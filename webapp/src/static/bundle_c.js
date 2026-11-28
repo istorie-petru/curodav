@@ -475,7 +475,7 @@ try {
   // A row whose editor is a list of choices other than the status (a rating, say): it saves the picked label as plain text.
   function isChoice(host) {
     const tpl = host.querySelector("template.vi-editor");
-    return !!(tpl && tpl.content.querySelector(".vi-choice-radio"));
+    return !!(tpl && tpl.content.querySelector(".vi-choice-radio, .vi-multi-check"));
   }
 
   function openEditor(host) {
@@ -519,6 +519,25 @@ try {
       openEditor(host);
     }
   }, true);
+
+  // A list of checkboxes (tags): every tick saves the whole list and repaints the pills; the editor stays open for more ticks.
+  // The panel may be portaled out of the row while open, so the open row is found directly when the tick is not inside it.
+  document.addEventListener("change", async (e) => {
+    if (!(e.target.classList && e.target.classList.contains("vi-multi-check"))) return;
+    const host = e.target.closest(".vi-editable.is-editing") || document.querySelector(".vi-editable.is-editing");
+    if (!host) return;
+    const boxes = Array.from(document.querySelectorAll('input.vi-multi-check[name="' + e.target.name + '"]'));
+    const picked = boxes.filter((b) => b.checked);
+    try {
+      await save(host, picked.map((b) => b.value));
+      paint(host, "tags", "", "");
+      const shown = host.querySelector(".vi-display");
+      if (picked.length) shown.innerHTML = "";
+      picked.forEach((b) => { const pill = document.createElement("span"); pill.className = "cell-tag cal-" + (b.dataset.color || "gray"); pill.textContent = b.value; shown.appendChild(pill); shown.appendChild(document.createTextNode(" ")); });
+      const tpl = host.querySelector("template.vi-editor");
+      if (tpl) tpl.content.querySelectorAll("input.vi-multi-check").forEach((b) => { if (picked.some((p) => p.value === b.value)) b.setAttribute("checked", ""); else b.removeAttribute("checked"); });
+    } catch (err) { fail(err.message); e.target.checked = !e.target.checked; }
+  });
 
   document.addEventListener("change", async (e) => {
     const host = e.target.closest && e.target.closest(".vi-editable.is-editing");
@@ -581,6 +600,77 @@ try {
 })();
 
 } catch (err) { console.error('view_inline.js', err); }
+/* notebook_export.js */
+try {
+// The note export window (templates/notebook_export_modal.html): shows the Texign options only for the Texign formats, and sends the
+// form itself so the built file downloads (a modal form would otherwise be posted for a page refresh). A Texign build takes some seconds.
+(function () {
+  const FORM = "notebook-export-form";
+
+  function value(form, name) {
+    const picked = document.querySelector('input[form="' + FORM + '"][name="' + name + '"]:checked, #' + FORM + ' input[name="' + name + '"]:checked');
+    return picked ? picked.value : "";
+  }
+
+  function sync() {
+    const form = document.getElementById(FORM);
+    if (!form) return;
+    const fmt = value(form, "format");
+    const texign = fmt === "texign" || fmt === "tex";
+    form.querySelectorAll(".export-texign").forEach((el) => { el.hidden = !texign || (el.classList.contains("export-book") && value(form, "doc_class") !== "book"); });
+    form.querySelectorAll(".export-together").forEach((el) => { el.hidden = value(form, "together") === "0" || fmt === "print"; });
+  }
+
+  document.addEventListener("change", (e) => {
+    if (e.target && (e.target.getAttribute("form") === FORM || (e.target.closest && e.target.closest("#" + FORM)))) sync();
+  });
+  document.addEventListener("cc-modal-loaded", sync);
+  new MutationObserver(() => { if (document.getElementById(FORM) && !document.getElementById(FORM).dataset.synced) { document.getElementById(FORM).dataset.synced = "1"; sync(); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+
+  function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
+
+  document.addEventListener("submit", async (e) => {
+    const form = e.target;
+    if (!form || form.id !== FORM) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const button = document.querySelector('button[type="submit"][form="' + FORM + '"]') || form.querySelector('button[type="submit"]');
+    if (button) { button.disabled = true; button.classList.add("is-loading"); }
+    const fmt = value(form, "format");
+    if (fmt === "texign") toast("Building with Texign, this takes a few seconds a document");
+    try {
+      const resp = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } });
+      const kind = resp.headers.get("content-type") || "";
+      if (kind.includes("application/json")) {
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "The export did not work");
+        if (data.print_url) window.open(data.print_url, "_blank", "noopener");
+      } else if (!resp.ok) {
+        throw new Error("The export did not work");
+      } else {
+        const blob = await resp.blob();
+        const header = resp.headers.get("content-disposition") || "";
+        const match = header.match(/filename\*=UTF-8''([^;]+)/);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = match ? decodeURIComponent(match[1]) : "export";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+        toast("Exported " + link.download);
+      }
+      if (window.CCModal) window.CCModal.close();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      if (button) { button.disabled = false; button.classList.remove("is-loading"); }
+    }
+  }, true);
+})();
+
+} catch (err) { console.error('notebook_export.js', err); }
 /* tag_input.js */
 try {
 // Progressive enhancement for `<input class="tag-input" list="...">`

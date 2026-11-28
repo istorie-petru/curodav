@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% block title %}Export {{ uids|length }} note{{ '' if uids|length == 1 else 's' }}{% endblock %}
+{% block content %}
+{% macro choice(name, label, options, selected, extra_class='') %}
+{% set ms_name = name %}{% set ms_mode = 'single' %}{% set ms_label = label %}{% set ms_selected = selected %}{% set ms_wide = false %}
+{% set ms_form_id = 'notebook-export-form' %}{% set ms_extra_class = extra_class %}
+{% set ms_items = [] %}{% for value, text in options %}{% set _ = ms_items.append({'uid': value, 'name': text}) %}{% endfor %}
+{% include "_widget_list_multiselect.html" %}
+{% endmacro %}
+{% call modal(kind="form", title='Export ' ~ (uids|length) ~ ' note' ~ ('' if uids|length == 1 else 's'), size="small", form='notebook-export-form', save_label='Export', save_icon='download') %}
+<form method="post" id="notebook-export-form" action="/notebook/export" data-export-form>
+    {% for uid in uids %}<input type="hidden" name="uids" value="{{ uid }}">{% endfor %}
+    <div class="field-grid">
+        {{ choice('format', 'Format', formats, chosen.format) }}
+        {% if uids|length > 1 %}{{ choice('together', 'Notes', [('1', 'One document'), ('0', 'One file per note')], chosen.together) }}{% endif %}
+        {{ choice('doc_class', 'Document', classes, chosen.doc_class, 'export-texign') }}
+        {{ choice('lang', 'Language', langs, chosen.lang, 'export-texign') }}
+        {{ choice('notes', 'Notes placed as', notes_modes, chosen.notes, 'export-texign') }}
+        {{ choice('citations', 'Citations', citations, chosen.citations, 'export-texign') }}
+        {{ choice('sides', 'Pages', [('two', 'Two-sided'), ('one', 'One-sided')], chosen.sides, 'export-texign export-book') }}
+        {% if uids|length > 1 %}<div class="field field-wide export-together"><label for="export-title">Title of the document</label>{{ text_input({'name': 'title', 'id': 'export-title', 'value': chosen.title, 'autocomplete': 'off'}) }}</div>{% endif %}
+    </div>
+    {% if not texign_ready %}<p class="export-hint">Texign is not installed here, so PDF with Texign is not available. The simple PDF uses the browser's Save as PDF.</p>{% endif %}
+</form>
+{% endcall %}
+{% endblock %}

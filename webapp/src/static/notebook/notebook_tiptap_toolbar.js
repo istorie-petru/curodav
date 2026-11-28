@@ -24,31 +24,29 @@
     if (window.ccToast) window.ccToast({ message: message, variant: "error" });
   }
 
-  // Pictures are downscaled in the browser and kept in the image store; the note holds only the URL.
+  // Pictures are downscaled in the browser and kept in the image store; the note holds only the URL. The file is decoded with
+  // createImageBitmap, not through a blob: address, which the app's content security policy does not allow for images.
   function uploadImage(file) {
-    return new Promise(function (resolve, reject) {
-      if (IMAGE_TYPES.indexOf(file.type) === -1) return reject(new Error("Only JPEG, PNG, GIF and WebP images can be added"));
-      var url = URL.createObjectURL(file);
-      var img = new Image();
-      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("The image could not be read")); };
-      img.onload = function () {
-        URL.revokeObjectURL(url);
-        var longest = Math.max(img.naturalWidth, img.naturalHeight);
-        function send(blob) {
-          fetch("/notebook/images", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: blob })
-            .then(function (resp) { return resp.json().then(function (body) { if (!resp.ok) throw new Error(body.error || "The image could not be saved"); return body.url; }); })
-            .then(resolve, reject);
-        }
-        if (file.type === "image/gif" || (longest <= MAX_EDGE && file.size <= 400000)) return send(file);
-        var scale = Math.min(1, MAX_EDGE / longest);
-        var canvas = document.createElement("canvas");
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(function (blob) { return blob ? send(blob) : reject(new Error("The image could not be read")); }, file.type === "image/png" ? "image/png" : "image/jpeg", 0.85);
-      };
-      img.src = url;
-    });
+    if (IMAGE_TYPES.indexOf(file.type) === -1) return Promise.reject(new Error("Only JPEG, PNG, GIF and WebP images can be added"));
+    function send(blob) {
+      return fetch("/notebook/images", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: blob })
+        .then(function (resp) { return resp.json().then(function (body) { if (!resp.ok) throw new Error(body.error || "The image could not be saved"); return body.url; }); });
+    }
+    if (file.type === "image/gif" || !window.createImageBitmap) return send(file);
+    return createImageBitmap(file).then(function (bitmap) {
+      var longest = Math.max(bitmap.width, bitmap.height);
+      if (longest <= MAX_EDGE && file.size <= 400000) { bitmap.close && bitmap.close(); return send(file); }
+      var scale = Math.min(1, MAX_EDGE / longest);
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close && bitmap.close();
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) { if (blob) resolve(send(blob)); else reject(new Error("The image could not be read")); },
+          file.type === "image/png" ? "image/png" : "image/jpeg", 0.85);
+      });
+    }, function () { throw new Error("The image could not be read"); });
   }
 
   function build(editor, mount, hooks) {
@@ -85,6 +83,10 @@
     }
     var root = el("div", "nbtb");
     var rowOne = el("div", "nbtb-row");
+    // Formatting lives in a bubble over the selected text; the block under the mouse gets a handle to insert and to act on it.
+    var bubble = el("div", "nbtb-bubble", { role: "toolbar", "aria-label": "Format the selected text" });
+    bubble.hidden = true;
+    document.body.appendChild(bubble);
     // What the caret is in (table, timeline, callout, link, color) is shown on the same row as the other editing choices.
     var rowTwo = el("div", "nbtb-context");
     var rowThree = el("div", "nbtb-context");
@@ -183,6 +185,7 @@
       var shell = menuShell(iconGlyph(glyph), label, "nbtb-actions");
       shell.trigger.classList.add("icon-btn", "nbtb-btn");
       items.forEach(function (item) {
+        if (item === "-") { shell.panel.appendChild(el("div", "nbtb-menu-sep")); return; }
         var radio = option(shell, item[0], item[1], item[1]);
         radio.addEventListener("change", function () { radio.checked = false; setTimeout(item[2], 30); });
       });
@@ -278,31 +281,66 @@
     var history = group(rowOne);
     button(history, "undo-2", "Undo", function () { chain().undo().run(); });
     button(history, "redo-2", "Redo", function () { chain().redo().run(); });
-    blockSelect = dropdown(rowOne, "Text style", STYLES, function (value) {
-      STYLES.forEach(function (s) { if (s[0] === value) s[2](); });
-    });
-    var marks = group(rowOne);
-    button(marks, "bold", "Bold", function () { chain().toggleBold().run(); }, function () { return editor.isActive("bold"); });
-    button(marks, "italic", "Italic", function () { chain().toggleItalic().run(); }, function () { return editor.isActive("italic"); });
-    button(marks, "underline", "Underline", function () { chain().toggleUnderline().run(); }, function () { return editor.isActive("underline"); });
-    button(marks, "strikethrough", "Strikethrough", function () { chain().toggleStrike().run(); }, function () { return editor.isActive("strike"); });
-    button(marks, "code", "Inline code", function () { chain().toggleCode().run(); }, function () { return editor.isActive("code"); });
-    button(marks, "subscript", "Subscript", function () { chain().toggleSubscript().run(); }, function () { return editor.isActive("subscript"); });
-    button(marks, "superscript", "Superscript", function () { chain().toggleSuperscript().run(); }, function () { return editor.isActive("superscript"); });
-    button(marks, "brackets", "Link to a note or entry", function () {
-      chain().run();
-      document.execCommand("insertText", false, "[[");
-    });
-    button(marks, "link", "Link", function () { mode = mode === "link" ? null : "link"; lastSig = ""; paintContext(); }, function () { return editor.isActive("link"); });
-    button(marks, "palette", "Text colour", function () { mode = mode === "color" ? null : "color"; lastSig = ""; paintContext(); }, function () { return editor.isActive("textColor"); });
-    button(marks, "eraser", "Clear formatting", function () { chain().unsetAllMarks().run(); });
-    var lists = group(rowOne);
+    function insertMenu(parent) {
+      return labelMenu(parent, "plus", "Insert", INSERTS);
+    }
+    var INSERTS = [
+      ["heading-2", "Heading", function () { insertBlock({ type: "heading", attrs: { level: 2 } }); }],
+      ["list", "Bulleted list", function () { insertBlock(null, "toggleBulletList"); }],
+      ["list-ordered", "Numbered list", function () { insertBlock(null, "toggleOrderedList"); }],
+      ["list-checks", "Checklist", function () { insertBlock(null, "toggleTaskList"); }],
+      ["quote", "Quote", function () { insertBlock(null, "toggleBlockquote"); }],
+      ["square-code", "Code block", function () { insertBlock(null, "toggleCodeBlock"); }],
+      "-",
+      ["ellipsis", "More blocks (callout, table, timeline, figure, divider, endnote)", function () { insertBlock(null, null, true); }],
+    ];
+    // A new empty line goes below the block the caret (or the handle) is on; it becomes the chosen block, or opens the slash
+    // menu, which lists every block the editor has.
+    function insertBlock(node, command, slash) {
+      var at = handleBlock || topBlock();
+      var pos = at ? at.pos + at.node.nodeSize : editor.state.doc.content.size;
+      var c = editor.chain().focus().insertContentAt(pos, node || { type: "paragraph" }).setTextSelection(pos + 1);
+      if (command) c = c[command]();
+      c.run();
+      if (slash) document.execCommand("insertText", false, "/");
+    }
+    var insert = insertMenu(rowOne);
+    // The bubble keeps the everyday marks; text styles, lists, colour and clearing sit in its "..." menu.
+    blockSelect = { set: function () {} };
     function toggleList(name, toggle) {
       return function () { if (editor.isActive(name)) chain().unwrapList().run(); else chain()[toggle]().run(); };
     }
-    button(lists, "list", "Bulleted list", toggleList("bulletList", "toggleBulletList"), function () { return editor.isActive("bulletList"); });
-    button(lists, "list-ordered", "Numbered list", toggleList("orderedList", "toggleOrderedList"), function () { return editor.isActive("orderedList"); });
-    button(lists, "list-checks", "Checklist", toggleList("taskList", "toggleTaskList"), function () { return editor.isActive("taskList"); });
+    // The bubble: one labelled Style menu (what the text is: paragraph, heading, quote, list; its colour; clearing it), then the
+    // everyday marks and links as buttons with tooltips.
+    labelMenu(bubble, "pilcrow", "Style", [
+      ["pilcrow", "Text", function () { chain().setParagraph().run(); }],
+      ["heading-2", "Heading 1", function () { chain().setHeading({ level: 1 }).run(); }],
+      ["heading-2", "Heading 2", function () { chain().setHeading({ level: 2 }).run(); }],
+      ["heading-2", "Heading 3", function () { chain().setHeading({ level: 3 }).run(); }],
+      ["quote", "Quote", function () { chain().toggleBlockquote().run(); }],
+      ["square-code", "Code block", function () { chain().toggleCodeBlock().run(); }],
+      "-",
+      ["list", "Bulleted list", toggleList("bulletList", "toggleBulletList")],
+      ["list-ordered", "Numbered list", toggleList("orderedList", "toggleOrderedList")],
+      ["list-checks", "Checklist", toggleList("taskList", "toggleTaskList")],
+      "-",
+      ["palette", "Colour and highlight", function () { mode = "color"; lastSig = ""; paintContext(); }],
+      ["subscript", "Subscript", function () { chain().toggleSubscript().run(); }],
+      ["superscript", "Superscript", function () { chain().toggleSuperscript().run(); }],
+      ["eraser", "Clear formatting", function () { chain().unsetAllMarks().run(); }],
+    ]);
+    var marks = group(bubble);
+    button(marks, "bold", "Bold (Ctrl+B)", function () { chain().toggleBold().run(); }, function () { return editor.isActive("bold"); });
+    button(marks, "italic", "Italic (Ctrl+I)", function () { chain().toggleItalic().run(); }, function () { return editor.isActive("italic"); });
+    button(marks, "underline", "Underline (Ctrl+U)", function () { chain().toggleUnderline().run(); }, function () { return editor.isActive("underline"); });
+    button(marks, "strikethrough", "Strikethrough", function () { chain().toggleStrike().run(); }, function () { return editor.isActive("strike"); });
+    button(marks, "code", "Inline code", function () { chain().toggleCode().run(); }, function () { return editor.isActive("code"); });
+    var links = group(bubble);
+    button(links, "link", "Link to a web page (Ctrl+K)", function () { mode = mode === "link" ? null : "link"; lastSig = ""; paintContext(); }, function () { return editor.isActive("link"); });
+    button(links, "brackets", "Link to a note or entry", function () {
+      chain().run();
+      document.execCommand("insertText", false, "[[");
+    });
     // Blocks are added from the slash menu in the editor; the editor tells the toolbar about the two that need its helpers.
     editor.view.dom.addEventListener("nb-add-figure", function () { files.click(); });
     editor.view.dom.addEventListener("nb-add-endnote", function () { hooks.insertEndnote(); });
@@ -329,18 +367,100 @@
       editor.view.focus();
     }
 
-    actionMenu(rowOne, "ellipsis", "Block actions", [
-      ["arrow-up", "Move up", function () { moveBlock(-1); }],
-      ["arrow-down", "Move down", function () { moveBlock(1); }],
-      ["copy", "Duplicate", function () {
+    var BLOCK_ACTIONS = [
+      ["pilcrow", "Turn into text", function () { onHandle(function () { chain().setParagraph().run(); }); }],
+      ["heading-2", "Turn into heading", function () { onHandle(function () { chain().setHeading({ level: 2 }).run(); }); }],
+      ["list", "Turn into list", function () { onHandle(function () { chain().toggleBulletList().run(); }); }],
+      ["quote", "Turn into quote", function () { onHandle(function () { chain().toggleBlockquote().run(); }); }],
+      "-",
+      ["arrow-up", "Move up", function () { onHandle(function () { moveBlock(-1); }); }],
+      ["arrow-down", "Move down", function () { onHandle(function () { moveBlock(1); }); }],
+      ["copy", "Duplicate", function () { onHandle(function () {
         var at = topBlock();
         if (at) chain().insertContentAt(at.pos + at.node.nodeSize, at.node.toJSON()).run();
-      }],
-      ["trash-2", "Delete block", function () {
+      }); }],
+      ["trash-2", "Delete", function () { onHandle(function () {
         var at = topBlock();
         if (at) chain().deleteRange({ from: at.pos, to: at.pos + at.node.nodeSize }).run();
-      }],
-    ]);
+      }); }],
+    ];
+
+    // The handle beside the block under the mouse: + adds a block below it, the grip opens the block's menu.
+    var handle = el("div", "nbtb-handle");
+    handle.hidden = true;
+    var handleBlock = null;
+    var plus = button(handle, "plus", "Add a block below", function () { insertBlock(null, null, true); });
+    plus.classList.add("nbtb-handle-btn");
+    var gripMenu = labelMenu(handle, "grip-vertical", "", BLOCK_ACTIONS);
+    mount.parentNode.appendChild(handle);
+    function onHandle(run) {
+      if (handleBlock) editor.chain().focus().setTextSelection(handleBlock.pos + 1).run();
+      run();
+    }
+    var coarse = window.matchMedia("(pointer: coarse)");
+    function placeHandle(event) {
+      if (document.querySelector(".multiselect-panel.is-open")) return;
+      var box = editor.view.dom.getBoundingClientRect();
+      var found = event.pos != null ? { pos: event.pos } : editor.view.posAtCoords({ left: box.left + 8, top: event.clientY });
+      if (!found) return;
+      var $pos = editor.state.doc.resolve(Math.min(found.pos, editor.state.doc.content.size));
+      var index = $pos.index(0);
+      if (index >= editor.state.doc.childCount) return;
+      var start = 0;
+      for (var i = 0; i < index; i++) start += editor.state.doc.child(i).nodeSize;
+      var dom = editor.view.nodeDOM(start);
+      if (!dom || !dom.getBoundingClientRect) return;
+      handleBlock = { index: index, node: editor.state.doc.child(index), pos: start };
+      var r = dom.getBoundingClientRect();
+      handle.hidden = false;
+      var host = mount.parentNode.getBoundingClientRect();
+      var line = parseFloat(getComputedStyle(dom).lineHeight) || 24;
+      handle.style.left = Math.max(0, box.left - host.left - handle.offsetWidth - 6) + "px";
+      handle.style.top = (r.top - host.top + Math.max(0, (Math.min(line, r.height) - 26) / 2)) + "px";
+    }
+    mount.addEventListener("mousemove", placeHandle);
+    // Touch screens have no hover: the handle follows the block the caret is in.
+    editor.on("selectionUpdate", function () { if (coarse.matches) placeHandle({ pos: editor.state.selection.from }); });
+    mount.addEventListener("mouseleave", function (e) { if (!handle.contains(e.relatedTarget) && !document.querySelector(".multiselect-panel.is-open")) handle.hidden = true; });
+    handle.addEventListener("mouseleave", function (e) { if (!mount.contains(e.relatedTarget) && !document.querySelector(".multiselect-panel.is-open")) handle.hidden = true; });
+
+    // The bubble shows over a text selection and follows it; it stays while one of its menus or the link field is open.
+    function placeBubble() {
+      var sel = editor.state.selection;
+      var keep = mode === "link" || mode === "color" || (bubble.contains(document.activeElement)) || !!document.querySelector(".multiselect-panel.is-open");
+      var hasText = !sel.empty && editor.state.doc.textBetween(sel.from, sel.to, " ").trim() !== "";
+      var show = (hasText && !sel.node && editor.isFocused && !ancestor(["codeBlock"])) || (keep && !bubble.hidden);
+      if (!show) { bubble.hidden = true; return; }
+      bubble.hidden = false;
+      // Measured after layout, from the selection's own box: the bubble sits above the first selected line with a clear gap, or
+      // below the last one when there is no room above, and never covers the text it formats.
+      var a = editor.view.coordsAtPos(sel.from);
+      var b = editor.view.coordsAtPos(sel.to, -1);
+      var dom = window.getSelection();
+      var rects = dom && dom.rangeCount ? Array.prototype.filter.call(dom.getRangeAt(0).getClientRects(), function (r) { return r.width > 0; }) : [];
+      if (rects.length) {
+        a = { top: rects[0].top, bottom: rects[0].bottom, left: rects[0].left, right: rects[0].right };
+        var last = rects[rects.length - 1];
+        b = { top: last.top, bottom: last.bottom, left: last.left, right: last.right };
+      }
+      var box = bubble.getBoundingClientRect();
+      var header = document.querySelector(".page-header-region");
+      var floor = (header ? header.getBoundingClientRect().bottom : 0) + 8;
+      // On a touch screen the phone's own copy and paste menu sits above the selection, so the bubble goes below it.
+      var below = Math.max(a.bottom, b.bottom) + 12;
+      var top = coarse.matches ? below : Math.min(a.top, b.top) - box.height - 12;
+      if (top < floor) top = below;
+      if (coarse.matches && top + box.height > window.innerHeight - 70) top = Math.min(a.top, b.top) - box.height - 12;
+      var mid = Math.abs(a.top - b.top) < 4 ? (a.left + b.right) / 2 : a.left + 40;
+      var left = mid - box.width / 2;
+      bubble.style.left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8)) + "px";
+      bubble.style.top = Math.round(top) + "px";
+    }
+    editor.on("selectionUpdate", placeBubble);
+    editor.on("blur", function () { setTimeout(placeBubble, 120); });
+    editor.on("focus", placeBubble);
+    window.addEventListener("scroll", function () { if (!bubble.hidden) placeBubble(); }, true);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !bubble.hidden && mode === null) { bubble.hidden = true; } });
 
     function addImages(list) {
       var picked = Array.prototype.slice.call(list).filter(function (f) { return f.type.indexOf("image/") === 0; });
@@ -454,6 +574,7 @@
 
     function paintContext() {
       paintContextRows();
+      setTimeout(placeBubble, 0);
       root.classList.toggle("has-context", !rowTwo.hidden || !rowThree.hidden);
       layoutContext();
       setTimeout(layoutContext, 60);
@@ -577,7 +698,7 @@
     contextBreak.hidden = true;
     rowOne.appendChild(contextBreak);
     rowOne.appendChild(rowTwo);
-    rowOne.appendChild(rowThree);
+    bubble.appendChild(rowThree);
     // On phones only the controls of what the caret is in show; this button brings the rest back.
     var more = button(rowOne, "pilcrow", "Show all formatting", function () { root.classList.toggle("show-all"); });
     more.classList.add("nbtb-more");

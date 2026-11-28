@@ -64,5 +64,9 @@
     {{ link_row('/settings/notebook?view=subjects', 'Subjects', 'What an entry is about') }}
     {{ link_row('/settings/notebook?view=fields', 'Frontmatter fields', 'The properties a note can carry') }}
 </div>
+{% call section_row('') %}Export{% endcall %}
+<div class="card">
+    {{ link_row('/notebook/export?all=1', 'Export notes', 'PDF with Texign, LaTeX or Markdown, one document or one file each. To export some notes, select them in the explorer.', modal=true) }}
+</div>
 </div>
 {% endblock %}

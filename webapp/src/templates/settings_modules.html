@@ -25,5 +25,25 @@
     </form>
     {% endfor %}
 </div>
+{% call section_row(services|length ~ ' defined' if services else '') %}Services beside Curodav{% endcall %}
+<div class="card">
+    {% for s in services %}
+    <div class="settings-field-row">
+        <span class="settings-field-label">{{ icon('server', 'icon-sm') }} {{ s.title }}
+            <span class="settings-field-hint">{% if s.running %}Running{% if s.uptime %} for {{ (s.uptime // 60) }} min{% endif %}{% if s.healthy is sameas true %}, answering{% elif s.healthy is sameas false %}, not answering at its health address{% endif %}{% elif s.exit_code is not none %}Stopped, it exited with code {{ s.exit_code }}{% else %}Stopped{% endif %}{% if s.url %} · <a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.url }}</a>{% endif %}</span>
+        </span>
+        <span class="spacer"></span>
+        {% if s.running %}
+        <form method="post" action="/settings/services/{{ s.key }}/restart" class="form-inline"><button type="submit" class="btn ghost btn-sm">{{ icon('rotate-ccw', 'icon-sm') }} Restart</button></form>
+        <form method="post" action="/settings/services/{{ s.key }}/stop" class="form-inline"><button type="submit" class="btn ghost btn-sm">{{ icon('square', 'icon-sm') }} Stop</button></form>
+        {% else %}
+        <form method="post" action="/settings/services/{{ s.key }}/start" class="form-inline"><button type="submit" class="btn primary btn-sm">{{ icon('play', 'icon-sm') }} Start</button></form>
+        {% endif %}
+    </div>
+    {% if s.log %}<details class="settings-service-log"><summary>Recent output of {{ s.title }}</summary><pre>{{ s.log }}</pre></details>{% endif %}
+    {% else %}
+    <p class="settings-field-hint settings-services-empty">Separate programs such as Pineart or Jellyfin can run beside Curodav, started and stopped from here. They are defined on the server in <code>{{ services_file }}</code>, so this page can only start and stop them, never add a new command.</p>
+    {% endfor %}
+</div>
 </div>
 {% endblock %}

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ name }}</title>
+    <script nonce="{{ csp_nonce() }}">
+      (function () {
+        var stored = null;
+        try { stored = localStorage.getItem("commandCenterWeb.theme"); } catch (e) {}
+        var theme = stored || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+      })();
+    </script>
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+</head>
+<body class="file-reader-body">
+{% include "_icons_sprite.html" %}
+<div class="file-reader" data-file-reader data-src="{{ src }}" data-name="{{ name }}" data-kind="{{ kind }}">
+    <div class="file-reader-stage"><foliate-view id="file-reader-view"></foliate-view></div>
+    <p class="file-reader-error" data-fr-error hidden></p>
+    <div class="file-reader-foot">
+        <button type="button" class="icon-btn" data-fr="prev" title="Previous" aria-label="Previous">{{ icon('chevron-left', 'icon-sm') }}</button>
+        <span class="music-player-time" data-fr-where>…</span>
+        <div class="music-player-seek" role="slider" tabindex="0" aria-label="Place in the file" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-fr-seek><span class="music-player-fill" data-fr-fill></span></div>
+        <button type="button" class="icon-btn" data-fr="next" title="Next" aria-label="Next">{{ icon('chevron-right', 'icon-sm') }}</button>
+        {% if kind == 'book' %}
+        <button type="button" class="icon-btn" data-fr="smaller" title="Smaller text" aria-label="Smaller text">{{ icon('a-arrow-down', 'icon-sm') }}</button>
+        <button type="button" class="icon-btn" data-fr="larger" title="Larger text" aria-label="Larger text">{{ icon('a-arrow-up', 'icon-sm') }}</button>
+        {% else %}
+        <button type="button" class="icon-btn" data-fr="zoom" title="Fit the width" aria-label="Fit the width" aria-pressed="false">{{ icon('scan', 'icon-sm') }}</button>
+        {% endif %}
+    </div>
+</div>
+<script defer src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
+<script type="module" src="{{ static_url('explorer_book_viewer.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import textarea_input %}
+{% from "_empty_state.html" import empty_state %}
+{% block title %}{{ name }}{% endblock %}
+{% set _lang = {'md': 'markdown', 'tex': 'latex', 'sty': 'latex', 'cls': 'latex', 'bib': 'latex', 'json': 'json', 'yml': 'yaml', 'yaml': 'yaml', 'toml': 'yaml', 'ini': 'yaml', 'py': 'code', 'js': 'code', 'css': 'code', 'sh': 'code', 'html': 'markup', 'xml': 'markup'}.get(ext, 'plain') %}
+{% set _footer %}
+{% set _label = {'markdown': 'Markdown', 'latex': 'LaTeX', 'json': 'JSON', 'yaml': 'Settings file', 'code': 'Code', 'markup': 'Markup', 'plain': 'Plain text'}[_lang] %}
+<span class="viewer-status" data-ce-status data-ce-label="{{ _label }}{% if not writable %} · read only{% endif %}">{{ _label }}{% if not writable %} · read only{% endif %}</span>
+<div class="action-menu">
+    <button type="button" class="action-menu-trigger icon-btn" title="Editor settings" aria-label="Editor settings" aria-haspopup="true" aria-expanded="false">{{ icon('settings', 'icon-sm') }}</button>
+    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
+        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="numbers">{{ icon('list-ordered', 'icon-sm') }} <span>Line numbers</span></button>
+        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="wrap">{{ icon('text-wrap', 'icon-sm') }} <span>Wrap long lines</span></button>
+        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="highlight">{{ icon('highlighter', 'icon-sm') }} <span>Highlighting</span></button>
+        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="smaller">{{ icon('a-arrow-down', 'icon-sm') }} <span>Smaller text</span></button>
+        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="larger">{{ icon('a-arrow-up', 'icon-sm') }} <span>Larger text</span></button>
+        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="tabs">{{ icon('list-indent-increase', 'icon-sm') }} <span>Tab width: <span data-ce-tabs>4</span></span></button>
+    </div></div>
+</div>
+<a class="btn ghost" href="{{ src }}&amp;download=1">{{ icon('download', 'icon-sm') }} Download</a>
+{% if writable and not error %}<button type="button" class="btn primary" data-ce-save>{{ icon('check-square', 'icon-sm') }} Save</button>{% endif %}
+{% endset %}
+{% block content %}
+{% call modal(kind="view", title=name, size="large", id="viewer-text", extra_html=_footer) %}
+{% if error %}{{ empty_state(error, 'file-text') }}
+{% else %}
+<div class="code-editor" data-code-editor data-lang="{{ _lang }}" data-path="{{ path }}"{% if not writable %} data-readonly{% endif %}>
+    <div class="ce-gutter" aria-hidden="true"></div>
+    <div class="ce-scroll">
+        <pre class="ce-highlight" aria-hidden="true"></pre>
+        {{ textarea_input({'class': 'ce-input', 'spellcheck': 'false', 'autocomplete': 'off', 'autocapitalize': 'off', 'wrap': 'off', 'aria-label': 'Text of ' ~ name, 'readonly': not writable}, text) }}
+    </div>
+</div>
+{% endif %}
+{% endcall %}
+{% endblock %}

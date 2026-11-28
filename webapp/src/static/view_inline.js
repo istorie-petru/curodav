@@ -77,7 +77,7 @@
   // A row whose editor is a list of choices other than the status (a rating, say): it saves the picked label as plain text.
   function isChoice(host) {
     const tpl = host.querySelector("template.vi-editor");
-    return !!(tpl && tpl.content.querySelector(".vi-choice-radio"));
+    return !!(tpl && tpl.content.querySelector(".vi-choice-radio, .vi-multi-check"));
   }
 
   function openEditor(host) {
@@ -121,6 +121,25 @@
       openEditor(host);
     }
   }, true);
+
+  // A list of checkboxes (tags): every tick saves the whole list and repaints the pills; the editor stays open for more ticks.
+  // The panel may be portaled out of the row while open, so the open row is found directly when the tick is not inside it.
+  document.addEventListener("change", async (e) => {
+    if (!(e.target.classList && e.target.classList.contains("vi-multi-check"))) return;
+    const host = e.target.closest(".vi-editable.is-editing") || document.querySelector(".vi-editable.is-editing");
+    if (!host) return;
+    const boxes = Array.from(document.querySelectorAll('input.vi-multi-check[name="' + e.target.name + '"]'));
+    const picked = boxes.filter((b) => b.checked);
+    try {
+      await save(host, picked.map((b) => b.value));
+      paint(host, "tags", "", "");
+      const shown = host.querySelector(".vi-display");
+      if (picked.length) shown.innerHTML = "";
+      picked.forEach((b) => { const pill = document.createElement("span"); pill.className = "cell-tag cal-" + (b.dataset.color || "gray"); pill.textContent = b.value; shown.appendChild(pill); shown.appendChild(document.createTextNode(" ")); });
+      const tpl = host.querySelector("template.vi-editor");
+      if (tpl) tpl.content.querySelectorAll("input.vi-multi-check").forEach((b) => { if (picked.some((p) => p.value === b.value)) b.setAttribute("checked", ""); else b.removeAttribute("checked"); });
+    } catch (err) { fail(err.message); e.target.checked = !e.target.checked; }
+  });
 
   document.addEventListener("change", async (e) => {
     const host = e.target.closest && e.target.closest(".vi-editable.is-editing");

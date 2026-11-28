@@ -137,6 +137,10 @@ async def lifespan(app: FastAPI):
         from . import modules as _modules
 
         _modules.load_stored(_conn)
+    from . import module_workers
+
+    module_workers.start_enabled()
+    module_workers.start_autostart_services(settings.db_path)
     app.state.settings = settings
     steps["database"] = time.perf_counter() - boot
 
@@ -198,6 +202,12 @@ async def lifespan(app: FastAPI):
     from . import auto_backups
 
     backup_stop = auto_backups.start_scheduler(settings.db_path, settings.backup_dir)
+    from . import files_tree
+
+    tree_stop = files_tree.start_scheduler(settings.db_path)
+    from . import syncthing_service
+
+    syncthing_stop = syncthing_service.start_scheduler(settings.db_path)
 
     total_ms = (time.perf_counter() - boot) * 1000
     breakdown = ", ".join(f"{name} {round(seconds * 1000)} ms" for name, seconds in steps.items())
@@ -208,11 +218,16 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    module_workers.stop_all()
+    module_workers.stop_all_services()
     if stop_event is not None:
         stop_event.set()
     reminder_stop.set()
     perf_stop.set()
     backup_stop.set()
+    tree_stop.set()
+    syncthing_stop.set()
+    syncthing_service.stop()
 
 
 def create_app() -> FastAPI:
@@ -261,7 +276,7 @@ def create_app() -> FastAPI:
 
     app.mount("/static", _VersionedStaticFiles(directory=_BASE_DIR / "static"), name="static")
 
-    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, finance, flairs as flairs_router, habits, label_pages, labels, media as media_router, notebook_highlights as notebook_highlights_router, notebook, opds as opds_router, perf as perf_router, projects, public_lists, published_lists, push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, timeline
+    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, flairs as flairs_router, habits, label_pages, labels, perf as perf_router, projects, public_lists, published_lists, push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, timeline
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error_page(request: Request, exc: StarletteHTTPException):
@@ -317,16 +332,11 @@ def create_app() -> FastAPI:
     app.include_router(contacts.router)
     app.include_router(quick_capture.router)
     app.include_router(taxonomy.router)
-    from . import university
 
-    app.include_router(university.app_router)
-    app.include_router(university.router)
-    app.include_router(university.legacy_router)
-    app.include_router(university.notes_router)
-    from . import university_discipline
+    from . import module_apps  # noqa: F401  (declares the core apps' routers and file types)
 
-    app.include_router(university_discipline.router)
-    app.include_router(university_discipline.legacy_router)
+    modules.mount(app)
+
     app.include_router(taxonomy.settings_router)
     app.include_router(taxonomy.calendar_router)
     app.include_router(labels.router)
@@ -337,24 +347,7 @@ def create_app() -> FastAPI:
     app.include_router(spaces.router)
     app.include_router(projects.router)
     app.include_router(habits.router)
-    app.include_router(opds_router.router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(media_router.router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(notebook_highlights_router.router, dependencies=[Depends(modules.required("notebook"))])
-    app.include_router(media_router.settings_router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(media_router.calibre_router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(notebook.legacy_citations_router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(notebook.citations_router, dependencies=[Depends(modules.required("library"))])
-    app.include_router(notebook.glossary_router, dependencies=[Depends(modules.required("notebook"))])
-    app.include_router(notebook.router, dependencies=[Depends(modules.required("notebook"))])
     app.include_router(defaults.router)
-    app.include_router(notebook.field_settings_router, dependencies=[Depends(modules.required("notebook"))])
-    app.include_router(notebook.frontmatter_settings_router, dependencies=[Depends(modules.required("notebook"))])
-    from .routers import accounts as accounts_router
-    app.include_router(accounts_router.router)
-    app.include_router(accounts_router.settings_router)
-    app.include_router(finance.router, dependencies=[Depends(modules.required("finance"))])
-    app.include_router(finance.settings_router, dependencies=[Depends(modules.required("finance"))])
-    app.include_router(finance.old_settings_router)
     app.include_router(push.router)
     app.include_router(perf_router.router)
     app.include_router(banners.router)

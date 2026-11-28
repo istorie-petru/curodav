@@ -1,0 +1,100 @@
+"""The Music module's pages: its Settings page with the scan, and the stream and cover of one track."""
+
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse, Response
+
+from .. import explorer_music, music, music_brainz
+from ..media_metadata import LookupError_
+from ..deps import get_db, templates
+
+router = APIRouter(prefix="/music", tags=["music"])
+settings_router = APIRouter(prefix="/settings/music", tags=["music"])
+
+
+@settings_router.get("")
+def settings_page():
+    return RedirectResponse("/settings/library#music", status_code=303)  # the music folder is part of Settings, Library
+
+
+@settings_router.post("/scan")
+def scan(conn=Depends(get_db)):
+    root, read = music.folder(), music.reader()
+    if root is None or not root.is_dir():
+        return RedirectResponse("/settings/library?" + urlencode({"error": "The music folder is not ready"}), status_code=303)
+    if read is None:
+        return RedirectResponse("/settings/library?" + urlencode({"error": "Tags cannot be read until mutagen is installed"}), status_code=303)
+    r = music.scan(conn, root, read)
+    note = f"{r['added']} added, {r['changed']} changed, {r['removed']} removed" + (f", {r['unreadable']} unreadable" if r["unreadable"] else "")
+    return RedirectResponse("/settings/library?" + urlencode({"note": "Music scanned: " + note}), status_code=303)
+
+
+def _file(conn, track_id: int):
+    t = music.track(conn, track_id)
+    path = music.inside(music.folder(), t["path"]) if t else None
+    if path is None:
+        raise HTTPException(404, "Not found")
+    return path
+
+
+@router.get("/track/{track_id}/stream")
+def stream(track_id: int, conn=Depends(get_db)):
+    path = _file(conn, track_id)
+    return FileResponse(path, media_type=music.media_type(path))  # answers Range requests, so the player can seek
+
+
+@router.get("/track/{track_id}/cover")
+def cover(track_id: int, conn=Depends(get_db)):
+    found = music.cover(_file(conn, track_id))
+    if found is None:
+        raise HTTPException(404, "Not found")
+    if isinstance(found, tuple):
+        return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(found, headers={"Cache-Control": "private, max-age=86400"})
+
+
+def _album(conn, folder: str) -> list[dict]:
+    tracks = explorer_music.items(conn, folder) if folder.startswith("music:album:") else []
+    if not tracks:
+        raise HTTPException(404, "Not found")
+    return tracks
+
+
+@router.get("/album/match")
+def album_match(request: Request, folder: str = "", conn=Depends(get_db)):
+    tracks = _album(conn, folder)
+    who, _, what = folder[len("music:album:"):].partition("|")
+    error = ""
+    from .. import db
+
+    if "musicbrainz" in db.sources_off(conn):
+        found, error = [], "MusicBrainz is off. Turn it on in Settings, Library, Find details."
+        return templates.TemplateResponse("music_match_modal.html", {"request": request, "folder": folder, "album": what, "artist": who,
+                                                                     "count": len(tracks), "found": found, "error": error})
+    try:
+        found = music_brainz.search("" if who == "Unknown artist" else who, "" if what == "Unknown album" else what, len(tracks))
+    except LookupError_:
+        found, error = [], "MusicBrainz could not be reached. Try again later."
+    return templates.TemplateResponse("music_match_modal.html", {"request": request, "folder": folder, "album": what, "artist": who,
+                                                                 "count": len(tracks), "found": found, "error": error})
+
+
+@router.post("/album/apply")
+def album_apply(folder: str = Form(""), release: str = Form(""), conn=Depends(get_db)):
+    tracks = _album(conn, folder)
+    try:
+        rel = music_brainz.release(release)
+    except LookupError_:
+        rel = None
+    if rel is None:
+        return RedirectResponse("/explorer?" + urlencode({"folder": folder, "error": "MusicBrainz could not be reached"}), status_code=303)
+    if len(rel["tracks"]) != len(tracks):
+        return RedirectResponse("/explorer?" + urlencode({"folder": folder, "error": "That release has a different number of tracks"}), status_code=303)
+    music_brainz.apply(conn, [int(t["uid"]) for t in tracks], rel, music_brainz.cover(rel["id"]))
+    root, read = music.folder(), music.reader()
+    if root is not None and read is not None:
+        music.scan(conn, root, read)
+    return RedirectResponse("/explorer?" + urlencode({"folder": "music:album:" + rel["artist"] + "|" + rel["title"]}), status_code=303)

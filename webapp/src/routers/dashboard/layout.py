@@ -89,7 +89,9 @@ def _type_for_view(view: str) -> str | None:
 def _widget_types_for_scope(scope: str) -> dict[str, dict]:
     from .views import WIDGET_TYPES
     excluded = _excluded_widget_types(scope)
-    return {k: v for k, v in WIDGET_TYPES.items() if k not in excluded}
+    from ... import modules
+
+    return {k: v for k, v in WIDGET_TYPES.items() if k not in excluded and (not v.get("module") or modules.is_enabled(v["module"]))}
 
 
 def _widget_views_for_scope(scope: str) -> dict[str, dict]:

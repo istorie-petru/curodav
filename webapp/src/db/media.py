@@ -265,6 +265,16 @@ def set_tracking(conn: sqlite3.Connection, citation_uid: str, fields: dict[str, 
         conn.commit()
 
 
+def set_citation_title(conn: sqlite3.Connection, citation_uid: str, title: str) -> None:
+    conn.execute("UPDATE citations SET title = ?, updated_at = ? WHERE uid = ?", (title.strip(), _now(), citation_uid))
+    conn.commit()
+
+
+def set_citation_space(conn: sqlite3.Connection, citation_uid: str, space: str) -> None:
+    conn.execute("UPDATE citations SET space = ?, updated_at = ? WHERE uid = ?", ((space or "").strip(), _now(), citation_uid))
+    conn.commit()
+
+
 def set_citation_year(conn: sqlite3.Connection, citation_uid: str, year: str) -> None:
     conn.execute("UPDATE citations SET year = ?, updated_at = ? WHERE uid = ?", (year[:10], _now(), citation_uid))
     conn.commit()

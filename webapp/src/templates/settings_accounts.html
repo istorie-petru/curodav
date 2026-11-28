@@ -38,6 +38,13 @@
     {% for t in types %}{{ link_row('/settings/accounts/type/' ~ (t.key|urlencode), t.name, t.fields | map(attribute='name') | join(', '), modal=true) }}{% endfor %}
     {{ link_row('/settings/accounts/type/new', 'New type', 'Another kind of entry with its own fields', modal=true) }}
 </div>
+{% call section_row('') %}Import and export{% endcall %}
+<div class="card">
+    {% if unlocked %}
+    {{ link_row('/accounts/import', 'Import', 'From KeePass, Bitwarden or a browser export', modal=true) }}
+    {{ link_row('/accounts/export', 'Export', 'The vault as a KeePass file', modal=true) }}
+    {% else %}<div class="settings-field-row"><span class="settings-field-label">Import and export<span class="settings-field-hint">Unlock the vault above first</span></span></div>{% endif %}
+</div>
 </div>
 {% endblock %}
 {% block extra_scripts %}<script defer src="{{ static_url('accounts.js') }}"></script>{% endblock %}

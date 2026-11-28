@@ -24,7 +24,7 @@ MAX_COVER_BYTES = 6 * 1024 * 1024
 COVER_HOSTS = ("covers.openlibrary.org", "s4.anilist.co", "static.tvmaze.com", "image.tmdb.org")
 COVER_HOST_SUFFIXES = (".mzstatic.com",)
 USER_AGENT = "Curodav library (self-hosted)"
-PROVIDERS = {"openlibrary": "Open Library", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes"}
+PROVIDERS = {"openlibrary": "Open Library", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes", "musicbrainz": "MusicBrainz"}
 # The sources Settings lists: what each one is used for and whether it asks for a key.
 SOURCES = {
     "openlibrary": {"used_for": "Books and web pages", "keyed": False},
@@ -33,6 +33,7 @@ SOURCES = {
     "tvmaze": {"used_for": "TV series", "keyed": False},
     "tmdb": {"used_for": "Films", "keyed": True},
     "itunes": {"used_for": "Films", "keyed": False},
+    "musicbrainz": {"used_for": "Music albums, with the Cover Art Archive for covers", "keyed": False},  # music_brainz.py
 }
 
 

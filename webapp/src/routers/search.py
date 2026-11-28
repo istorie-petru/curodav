@@ -30,7 +30,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
-from .. import db, search_index
+from .. import db, modules, search_index
 from ..deps import get_db, templates
 
 router = APIRouter(tags=["search"])
@@ -154,6 +154,8 @@ def api_search(
         # linkable to anything, and a type-filtered request has already
         # said it doesn't want anything outside that filter.
         picked.extend(_page_result(p) for p in _matching_pages(conn, q) + _notebook_pages(conn, q))
+        if q:
+            picked.extend(_page_result({"url": r["url"], "title": r["title"], "subtitle": r.get("subtitle", "")}) for r in modules.search(conn, q))
     return JSONResponse({"results": picked, "context": context_title})
 
 

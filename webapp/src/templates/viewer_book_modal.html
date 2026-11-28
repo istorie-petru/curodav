@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}{{ name }}{% endblock %}
+{% set _footer %}
+<a class="btn ghost" href="/explorer/files/read?{{ {'path': path} | urlencode }}" target="_blank" rel="noopener">{{ icon('external-link', 'icon-sm') }} Open in a tab</a>
+<a class="btn ghost" href="{{ src }}&amp;download=1">{{ icon('download', 'icon-sm') }} Download</a>
+{% endset %}
+{% block content %}
+{% call modal(kind="view", title=name, size="large", id="viewer-book", extra_html=_footer) %}
+<div class="book-viewer" data-book-viewer><iframe class="book-viewer-frame" src="/explorer/files/read?{{ {'path': path} | urlencode }}" title="{{ name }}"></iframe></div>
+{% endcall %}
+{% endblock %}

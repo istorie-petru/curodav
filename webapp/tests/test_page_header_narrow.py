@@ -87,7 +87,7 @@ def _request_with_app(path, db_path, backup_dir=None):
 
 def _assert_narrow_header(body: str, title: str, icon_name: str) -> None:
     assert 'class="page-header-narrow"' in body
-    assert f'class="page-header-narrow-title">{title}</h2>' in body
+    assert "page-header-narrow-title" not in body  # 2026-11-28: the header shows no title
 
 
 class TestPageHeaderNarrowRollout:
@@ -306,12 +306,11 @@ class TestNarrowHeaderBackPosition:
     title), not inside the right-aligned `.page-header-narrow-actions`
     slot -- see the macro's own comment."""
 
-    def test_back_arrow_precedes_icon_and_title(self, conn):
+    def test_settings_pages_keep_the_back_chevron_and_lose_the_menu(self, conn):
+        # 2026-11-28 (István): the menu button and the visible title left the header; pages with a parent keep the chevron.
         resp = taxonomy_router.manage_calendar(_bare_request("/settings/calendar"), view="holidays", conn=conn)
         body = resp.body.decode()
-        back_pos = body.index("page-header-narrow-back")
-        title_pos = body.index("page-header-narrow-title")
-        assert back_pos < title_pos
+        assert 'class="icon-btn page-header-narrow-back"' in body and "page-header-menu" not in body
 
 
 

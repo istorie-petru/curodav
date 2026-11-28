@@ -751,6 +751,17 @@ def _short_date(value) -> str:
 templates.env.filters["short_date"] = _short_date
 
 
+def _items_query(values: dict) -> str:
+    """A dict as a query string, leaving out empty values."""
+    from urllib.parse import urlencode
+
+    return urlencode({k: v for k, v in values.items() if v})
+
+
+templates.env.filters["items_query"] = _items_query
+templates.env.filters["combine"] = lambda base, over: {**base, **over}
+
+
 def _short_day(value) -> str:
     """"19 Oct", with the year only when it is not this year's: the shortest date there is."""
     from . import clock

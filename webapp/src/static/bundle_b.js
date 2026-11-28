@@ -1495,7 +1495,7 @@ try {
     var moved = [];
 
     function publish() {
-      if (!DESKTOP.matches) return;
+      if (!DESKTOP.matches || !region.isConnected) return;  // a header swapped out of the page (explorer.js) measures 0
       var root = document.documentElement.style;
       root.setProperty("--hdr-h", strip.getBoundingClientRect().height + "px");
       root.setProperty("--hdr-total", region.getBoundingClientRect().height + "px");
@@ -1565,6 +1565,7 @@ try {
 
     var queued = false;
     function schedule() {
+      if (!region.isConnected) return;
       if (queued) return;
       queued = true;
       requestAnimationFrame(function () { queued = false; fit(); });
@@ -1578,46 +1579,12 @@ try {
 
   function init() {
     var region = document.querySelector(".page-header-region");
-    if (region) setup(region);
+    if (region && !region.dataset.headerBar) { region.dataset.headerBar = "1"; setup(region); }
   }
+  window.ccPageHeader = { init: init };  // a page that swaps its header in place sets the new one up
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
-})();
-
-// The header's back arrow goes one level up (its href, the parent page) and lands on the view the parent page was last on
-// (view mode, filters); a parent not visited in this tab opens as its plain URL.
-(function () {
-  var KEY = "cc_last_views", SKIP = /^\/(login|setup|logout)(\/|$)/;
-  function read() {
-    try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (err) { return {}; }
-  }
-  function remember() {
-    if (SKIP.test(location.pathname)) return;
-    try {
-      var all = read(), keys = Object.keys(all);
-      if (all[location.pathname] === undefined && keys.length > 200) delete all[keys[0]];
-      all[location.pathname] = location.search;
-      sessionStorage.setItem(KEY, JSON.stringify(all));
-    } catch (err) { /* private mode: the back arrow just opens the plain parent */ }
-  }
-  ["pushState", "replaceState"].forEach(function (name) {
-    var original = history[name];
-    history[name] = function () { var out = original.apply(this, arguments); remember(); return out; };
-  });
-  window.addEventListener("pagehide", remember);
-  remember();
-  document.addEventListener("click", function (e) {
-    var back = e.target.closest && e.target.closest(".page-header-narrow-back");
-    if (!back || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    var target;
-    try { target = new URL(back.getAttribute("href"), location.href); } catch (err) { return; }
-    if (target.origin !== location.origin) return;
-    var saved = read()[target.pathname];
-    if (!saved || target.search) return;
-    e.preventDefault();
-    location.assign(target.pathname + saved);
-  });
 })();
 
 } catch (err) { console.error('page_header_bar.js', err); }

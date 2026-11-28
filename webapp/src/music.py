@@ -1,0 +1,211 @@
+"""Music, part of the Library: an index of the one music folder (plan-next-2026-11-26/music.md).
+
+The music lives in one place, `libraries/Music` next to the database: Syncthing syncs it there, the explorer, the player and the
+Library read it from there. A local build may point that place at an existing folder once (`CC_MUSIC_DIR` makes it a link), so
+nothing is moved or copied; it never comes from a web form, so a browser session cannot point the stream at other files. Tags
+are read with mutagen and edited from the explorer's information pane; music_brainz.py fills an album from MusicBrainz.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import modules
+
+MODULE_KEY = "library"  # music is part of the Library
+EXTENSIONS = (".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav")
+COVER_NAMES = ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg")
+EDITABLE = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre")
+FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover")
+
+Reader = Callable[[Path], "dict | None"]
+
+
+def _schema(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS music_tracks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL UNIQUE,
+        size INTEGER NOT NULL DEFAULT 0,
+        mtime INTEGER NOT NULL DEFAULT 0,
+        title TEXT NOT NULL DEFAULT '',
+        artist TEXT NOT NULL DEFAULT '',
+        albumartist TEXT NOT NULL DEFAULT '',
+        album TEXT NOT NULL DEFAULT '',
+        tracknumber INTEGER NOT NULL DEFAULT 0,
+        discnumber INTEGER NOT NULL DEFAULT 0,
+        date TEXT NOT NULL DEFAULT '',
+        genre TEXT NOT NULL DEFAULT '',
+        duration REAL NOT NULL DEFAULT 0,
+        mb_albumid TEXT NOT NULL DEFAULT '',
+        has_cover INTEGER NOT NULL DEFAULT 0,
+        added_at TEXT NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_music_tracks_album ON music_tracks(albumartist, album)")
+
+
+modules.migration("music", "001_tracks", _schema)
+
+
+def place() -> Path:
+    """The one music folder: `libraries/Music` next to the database."""
+    from . import config
+
+    return Path(os.environ.get("CC_DB_PATH") or config.default_db_path()).parent / "libraries" / "Music"
+
+
+def folder() -> Path | None:
+    """The music folder, made on first use; with `CC_MUSIC_DIR` set (a local build), a link to that folder instead."""
+    path = place()
+    raw = os.environ.get("CC_MUSIC_DIR", "").strip()
+    if not path.exists() and not path.is_symlink():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if raw and Path(raw).expanduser().is_dir():
+            path.symlink_to(Path(raw).expanduser().resolve(), target_is_directory=True)
+        else:
+            path.mkdir()
+    return path if path.is_dir() else None
+
+
+def _number(value) -> int:
+    head = str(value or "").split("/")[0].strip()
+    return int(head) if head.isdigit() else 0
+
+
+def media_type(path: Path) -> str:
+    """The audio type by the file's first bytes, since some files carry the wrong extension."""
+    with open(path, "rb") as f:
+        head = f.read(12)
+    if head[4:8] == b"ftyp":
+        return "audio/mp4"
+    if head[:3] == b"ID3" or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
+    return {b"fLaC": "audio/flac", b"OggS": "audio/ogg", b"RIFF": "audio/wav"}.get(head[:4], "application/octet-stream")
+
+
+def mutagen_reader() -> Reader | None:
+    try:
+        from . import music_tags
+    except ImportError:
+        return None
+
+    def read(path: Path) -> dict | None:
+        try:
+            audio = music_tags.AudioFile(path)
+            tags = audio.get_tags()
+        except Exception:
+            return None
+        return {**{f: tags.get(f, "") for f in EDITABLE}, "duration": audio.duration, "mb_albumid": tags.get("musicbrainz_albumid", ""),
+                "has_cover": audio.has_cover()}
+
+    return read
+
+
+def reader() -> Reader | None:
+    return mutagen_reader()
+
+
+def scan(conn, root: Path, read: Reader) -> dict:
+    """Brings the index in line with the folder: new and changed files are read, rows of files that are gone are dropped."""
+    known = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM music_tracks")}
+    seen, added, changed, unreadable = set(), 0, 0, 0
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for base, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for name in sorted(files):
+            if not name.lower().endswith(EXTENSIONS) or name.startswith("."):
+                continue
+            path = Path(base) / name
+            key = str(path)
+            seen.add(key)
+            st = path.stat()
+            stamp = (st.st_size, int(st.st_mtime))
+            if known.get(key) == stamp:
+                continue
+            tags = read(path)
+            if tags is None:
+                unreadable += 1
+                tags = {}
+            values = {f: tags.get(f) or "" for f in FIELDS}
+            values["title"] = values["title"] or path.stem
+            values["tracknumber"], values["discnumber"] = _number(values["tracknumber"]), _number(values["discnumber"])
+            values["duration"] = float(values["duration"] or 0)
+            values["has_cover"] = 1 if values["has_cover"] or _folder_cover(path) else 0
+            if key in known:
+                conn.execute(f"UPDATE music_tracks SET size=?, mtime=?, {', '.join(f + '=?' for f in FIELDS)} WHERE path=?",
+                             (*stamp, *(values[f] for f in FIELDS), key))
+                changed += 1
+            else:
+                conn.execute(f"INSERT INTO music_tracks (path, size, mtime, {', '.join(FIELDS)}, added_at) VALUES (?, ?, ?, {', '.join('?' * len(FIELDS))}, ?)",
+                             (key, *stamp, *(values[f] for f in FIELDS), now))
+                added += 1
+    gone = [p for p in known if p not in seen]
+    conn.executemany("DELETE FROM music_tracks WHERE path = ?", [(p,) for p in gone])
+    conn.commit()
+    return {"added": added, "changed": changed, "removed": len(gone), "unreadable": unreadable}
+
+
+def _folder_cover(path: Path) -> Path | None:
+    for name in COVER_NAMES:
+        candidate = path.parent / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def counts(conn) -> dict:
+    row = conn.execute("SELECT COUNT(*), COUNT(DISTINCT albumartist || '|' || album), COUNT(DISTINCT COALESCE(NULLIF(albumartist, ''), artist)),"
+                       " COALESCE(SUM(duration), 0) FROM music_tracks").fetchone()
+    return {"tracks": row[0], "albums": row[1], "artists": row[2], "hours": round(row[3] / 3600, 1)}
+
+
+def track(conn, track_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM music_tracks WHERE id = ?", (track_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def inside(root: Path | None, path: str) -> Path | None:
+    """The file, only when it sits inside the music folder."""
+    if root is None:
+        return None
+    resolved = Path(path).resolve()
+    return resolved if resolved.is_relative_to(root.resolve()) and resolved.is_file() else None
+
+
+def cover(path: Path) -> tuple[bytes, str] | Path | None:
+    """The embedded front cover as (bytes, media type), else a cover image in the album folder."""
+    try:
+        from . import music_tags
+
+        data = music_tags.AudioFile(path).get_cover()
+    except Exception:
+        data = None
+    if data:
+        return data, "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    return _folder_cover(path)
+
+
+def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:
+    """Writes the changed tags into the file and the index. Only the editable fields; the file must sit in the music folder."""
+    from . import music_tags
+
+    row = track(conn, track_id)
+    path = inside(folder(), row["path"]) if row else None
+    if path is None:
+        raise KeyError(track_id)
+    clean = {k: str(v or "").strip() for k, v in changes.items() if k in EDITABLE}
+    for k in ("tracknumber", "discnumber"):
+        if clean.get(k) and not clean[k].isdigit():
+            raise ValueError("A track or disc number is a whole number")
+    audio = music_tags.AudioFile(path)
+    audio.set_tags(clean)
+    audio.save()
+    st = path.stat()
+    values = {k: (_number(v) if k in ("tracknumber", "discnumber") else v) for k, v in clean.items()}
+    if values.get("title") == "":
+        values["title"] = path.stem
+    sets = ", ".join(f"{k} = ?" for k in values)
+    conn.execute(f"UPDATE music_tracks SET {sets}, size = ?, mtime = ? WHERE id = ?", (*values.values(), st.st_size, int(st.st_mtime), track_id))
+    conn.commit()
+    return track(conn, track_id)

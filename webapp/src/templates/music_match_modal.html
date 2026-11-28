@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_empty_state.html" import empty_state %}
+{% block title %}Find on MusicBrainz{% endblock %}
+{% block content %}
+{% call modal(kind="view", title="Find " ~ album ~ " on MusicBrainz", size="medium") %}
+<p class="text-muted">{{ artist }} · {{ count }} track{{ 's' if count != 1 else '' }} here. Choosing a release writes its titles, numbers, date and cover into these files, in their current order. Only a release with the same number of tracks can be used.</p>
+{% if error %}{{ empty_state(error, 'cloud-off', size='compact') }}
+{% elif not found %}{{ empty_state('No release found', 'search', size='compact') }}
+{% else %}
+<div class="card table-scroll table-responsive">
+    <table class="entity-table">
+        <thead><tr><th class="col-name">Release</th><th class="col-meta">Tracks</th><th class="col-meta col-opt-1">Date</th><th class="col-actions"></th></tr></thead>
+        <tbody>
+        {% for r in found %}
+        <tr>
+            <td class="col-name"><span class="label-name" title="{{ r.title }} · {{ r.artist }}">{{ r.title }} <span class="text-muted">{{ r.artist }}{% if r.country %} · {{ r.country }}{% endif %}</span></span></td>
+            <td class="col-meta">{{ r.tracks }}</td>
+            <td class="col-meta col-opt-1">{{ r.date or '—' }}</td>
+            <td class="col-actions">{% if r.tracks != count %}<span class="text-muted" title="This release has {{ r.tracks }} tracks and the album here {{ count }}, so they cannot be matched in order">Other count</span>{% else %}<form class="form-inline" method="post" action="/music/album/apply"
+                  data-confirm-sheet="Write {{ r.title }} by {{ r.artist }} into the {{ count }} file{{ 's' if count != 1 else '' }} of this album? The files' current tags are replaced." data-confirm-label="Write tags">
+                <input type="hidden" name="folder" value="{{ folder }}"><input type="hidden" name="release" value="{{ r.id }}">
+                <button type="submit" class="btn ghost btn-sm">Use this</button></form>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+{% endcall %}
+{% endblock %}

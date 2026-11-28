@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ notes[0].doc.title or 'Untitled' }}{% if notes|length > 1 %} and {{ notes|length - 1 }} more{% endif %}</title>
+<link rel="stylesheet" href="{{ static_url('notebook/note_print.css') }}">
+</head>
+<body>
+{% for n in notes %}
+<article class="nb-page">
+    <header class="nb-head">
+        <h1>{{ n.doc.title or 'Untitled' }}</h1>
+        <p class="nb-meta">{% for part in [n.doc.note_type | capitalize if n.doc.note_type else '', n.space, (n.doc.updated_at or '')[:10]] if part %}<span>{{ part }}</span>{% endfor %}</p>
+    </header>
+    <div class="nb-body">
+{{ n.body }}
+    </div>
+</article>
+{% endfor %}
+<nav class="nb-screen-only" aria-label="Print">
+    <button type="button" id="nb-print">Save as PDF or print</button>
+</nav>
+<script nonce="{{ csp_nonce() }}">
+document.getElementById("nb-print").addEventListener("click", function () { window.print(); });
+{% if auto_print %}window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 300); });{% endif %}
+</script>
+</body>
+</html>

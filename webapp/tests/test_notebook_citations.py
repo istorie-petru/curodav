@@ -591,15 +591,15 @@ class TestCitationsSearch:
         assert "Beta Paper" in by_author and "Alpha Book" not in by_author
 
 
-def test_pages_under_library_highlight_the_library_tab_not_the_notebook():
+def test_pages_under_library_highlight_the_explorer_tab():
     from starlette.testclient import TestClient
 
     from src.main import app
 
     with TestClient(app) as client:
         html = client.get("/library").text
-    nav = [l for l in html.splitlines() if 'data-tab="library"' in l or 'data-tab="notebook"' in l]
-    assert any("active" in l for l in nav if 'data-tab="library"' in l) and not any("active" in l for l in nav if 'data-tab="notebook"' in l)
+    nav = [l for l in html.splitlines() if 'data-tab="explorer"' in l]
+    assert nav and all("active" in l for l in nav)
 
 
 def test_the_notebook_citations_page_is_a_table_of_title_author_and_keywords_from_the_library(conn):

@@ -497,37 +497,128 @@ export const Figure = Node.create({
     return ["div", mergeAttributes(HTMLAttributes, { "data-type": "figure" })];
   },
   addNodeView() {
-    return ({ node }) => {
+    // A figure is a grid of pictures: an empty one is a drop zone, every picture can be moved or removed in place, a tile at the end
+    // adds more, and the handle on the right edge drags the figure's width in steps of 5%. Every change is one undoable step.
+    return ({ node, editor, getPos }) => {
+      let current = node;
       const dom = document.createElement("figure");
       dom.className = "nbfig";
       dom.contentEditable = "false";
+      const data = () => current.attrs.data || {};
+      const images = () => { const d = data(); return d.images ? d.images.slice() : d.url ? [{ src: d.url, alt: d.caption || "" }] : []; };
+      const commit = (patch) => {
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const next = { ...data(), ...patch };
+        delete next.url;
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { data: next }));
+      };
+      const select = () => {
+        const pos = getPos();
+        if (typeof pos === "number") editor.commands.setNodeSelection(pos);
+      };
+      const addPictures = () => { select(); editor.view.dom.dispatchEvent(new CustomEvent("nb-add-figure")); };
+      const button = (cls, label, text, run) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = cls;
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.textContent = text;
+        b.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+        b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); run(); });
+        return b;
+      };
       const paint = (n) => {
-        const d = n.attrs.data || {};
-        const images = d.images || (d.url ? [{ src: d.url, alt: d.caption || "" }] : []);
+        current = n;
+        const d = data();
+        const list = images();
+        const editable = editor.isEditable;
         dom.replaceChildren();
         dom.setAttribute("data-width", String(Math.round((d.width || 100) / 5) * 5));
         if (d.numbered) dom.setAttribute("data-numbered", "true");
         else dom.removeAttribute("data-numbered");
-        const grid = document.createElement("div");
-        grid.className = "nbfig-grid";
-        grid.setAttribute("data-columns", String(d.columns || 1));
-        for (const image of images) {
-          const img = document.createElement("img");
-          img.src = image.src;
-          img.alt = image.alt || "";
-          grid.appendChild(img);
+        if (!list.length) {
+          const empty = button("nbfig-empty", "Add pictures", "Drop pictures here, or click to choose them", addPictures);
+          dom.appendChild(empty);
+        } else {
+          const grid = document.createElement("div");
+          grid.className = "nbfig-grid";
+          grid.setAttribute("data-columns", String(Math.min(d.columns || 1, Math.max(list.length, 1))));
+          list.forEach((image, index) => {
+            const tile = document.createElement("div");
+            tile.className = "nbfig-tile";
+            const img = document.createElement("img");
+            img.src = image.src;
+            img.alt = image.alt || "";
+            img.loading = "lazy";
+            tile.appendChild(img);
+            if (editable) {
+              const tools = document.createElement("div");
+              tools.className = "nbfig-tools";
+              const move = (step) => () => {
+                const next = images();
+                const [moved] = next.splice(index, 1);
+                next.splice(index + step, 0, moved);
+                commit({ images: next });
+              };
+              if (index > 0) tools.appendChild(button("nbfig-tool", "Move earlier", "‹", move(-1)));
+              if (index < list.length - 1) tools.appendChild(button("nbfig-tool", "Move later", "›", move(1)));
+              tools.appendChild(button("nbfig-tool nbfig-remove", "Remove this picture", "×", () => {
+                const next = images();
+                next.splice(index, 1);
+                commit({ images: next, columns: Math.min(d.columns || 1, Math.max(next.length, 1)) });
+              }));
+              tile.appendChild(tools);
+            }
+            grid.appendChild(tile);
+          });
+          dom.appendChild(grid);
+          if (editable && list.length < 12) dom.appendChild(button("nbfig-add", "Add more pictures", "+", addPictures));
         }
-        dom.appendChild(grid);
         const caption = [d.caption, d.credit].filter(Boolean).join(" ");
         if (caption) {
           const text = document.createElement("figcaption");
           text.innerHTML = caption;
           dom.appendChild(text);
         }
+        if (editable && list.length) {
+          const handle = document.createElement("span");
+          handle.className = "nbfig-resize";
+          handle.title = "Drag to resize";
+          handle.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const column = (dom.parentElement || dom).getBoundingClientRect();
+            const start = dom.getBoundingClientRect();
+            const centred = getComputedStyle(dom).marginLeft !== "0px";
+            dom.classList.add("is-resizing");
+            handle.setPointerCapture(e.pointerId);
+            let width = d.width || 100;
+            const onMove = (ev) => {
+              const span = centred ? (ev.clientX - (start.left + start.width / 2)) * 2 : ev.clientX - start.left;
+              width = Math.max(20, Math.min(100, Math.round((span / column.width) * 100 / 5) * 5));
+              dom.setAttribute("data-width", String(width));
+            };
+            const onUp = () => {
+              handle.removeEventListener("pointermove", onMove);
+              dom.classList.remove("is-resizing");
+              if (width !== (d.width || 100)) commit({ width });
+            };
+            handle.addEventListener("pointermove", onMove);
+            handle.addEventListener("pointerup", onUp, { once: true });
+            handle.addEventListener("pointercancel", onUp, { once: true });
+          });
+          dom.appendChild(handle);
+        }
       };
+      // Pictures dragged in from the computer go into this figure: it becomes the selection before the drop is handled.
+      dom.addEventListener("dragenter", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) select(); });
       paint(node);
       return {
         dom,
+        stopEvent: (e) => !!(e.target && e.target.closest && e.target.closest(".nbfig-tool, .nbfig-add, .nbfig-empty, .nbfig-resize")),
+        ignoreMutation: () => true,
         update(updated) {
           if (updated.type !== node.type) return false;
           paint(updated);

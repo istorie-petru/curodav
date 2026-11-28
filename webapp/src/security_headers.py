@@ -92,6 +92,8 @@ READER_CSP = (
     "base-uri 'self'"
 )
 _READER_PATH = re.compile(r"^/library/[0-9a-fA-F-]{8,}/read/?$")
+# The explorer's book reader is the same reader shown inside a window of the explorer, so it may be framed by this origin only.
+_FRAMED_READER_PATH = re.compile(r"^/explorer/files/read/?$")
 
 HSTS_VALUE = "max-age=31536000; includeSubDomains"
 
@@ -123,13 +125,17 @@ class SecurityHeadersMiddleware:
         # header/attribute, long enough that guessing it is infeasible.
         nonce = secrets.token_urlsafe(16)
         scope.setdefault("state", {})["csp_nonce"] = nonce
-        csp_value = (READER_CSP if _READER_PATH.match(scope.get("path", "")) else CSP_POLICY).format(nonce=nonce)
+        path = scope.get("path", "")
+        framed = bool(_FRAMED_READER_PATH.match(path))
+        csp_value = (READER_CSP if _READER_PATH.match(path) or framed else CSP_POLICY).format(nonce=nonce)
+        if framed:
+            csp_value = csp_value.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 headers = message.setdefault("headers", [])
                 headers.append((b"x-content-type-options", b"nosniff"))
-                headers.append((b"x-frame-options", b"DENY"))
+                headers.append((b"x-frame-options", b"SAMEORIGIN" if framed else b"DENY"))
                 headers.append((b"referrer-policy", b"strict-origin-when-cross-origin"))
                 headers.append((b"content-security-policy", csp_value.encode("ascii")))
                 if is_https:

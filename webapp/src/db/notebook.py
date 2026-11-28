@@ -2018,3 +2018,15 @@ def list_notebook_content_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]
 def series_options(conn: sqlite3.Connection) -> list[str]:
     """Every series a work belongs to, for the Series dropdown."""
     return [r[0] for r in conn.execute("SELECT DISTINCT series FROM citations WHERE series != '' ORDER BY series COLLATE NOCASE")]
+
+
+def notebook_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every note (no templates) with its space, tags and folder, for the explorer."""
+    return _folder_rows(conn)
+
+
+def set_notebook_title(conn: sqlite3.Connection, uid: str, title: str) -> None:
+    from .media import _now
+
+    conn.execute("UPDATE notebook_documents SET title = ?, updated_at = ? WHERE uid = ?", (title.strip(), _now(), uid))
+    conn.commit()

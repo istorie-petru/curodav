@@ -67,7 +67,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, flairs, modules, offline_sync, push, release, reminders, secret_store
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, flairs, module_workers, modules, offline_sync, push, release, reminders, secret_store
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
@@ -205,7 +205,22 @@ def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
-                         "forced": m.key in modules.forced_keys()} for m in modules.MODULES.values()]})
+                         "forced": m.key in modules.forced_keys()} for m in modules.MODULES.values()],
+        "services": module_workers.services_status(request.app.state.settings.db_path),
+        "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
+
+
+@router.post("/settings/services/{key}/{action}")
+def service_action(key: str, action: str, request: Request):
+    """Starts, stops or restarts a service defined in the server's services file. Unknown services and actions are refused."""
+    db_path = request.app.state.settings.db_path
+    if key not in module_workers.load_services(db_path) or action not in ("start", "stop", "restart"):
+        raise HTTPException(404, "No such service")
+    if action in ("stop", "restart"):
+        module_workers.stop_service(key)
+    if action in ("start", "restart"):
+        module_workers.start_service(db_path, key)
+    return RedirectResponse(url="/settings/modules", status_code=303)
 
 
 @router.post("/settings/modules/{key}")
@@ -214,6 +229,7 @@ def set_module(key: str, enabled: str = Form("0"), conn=Depends(get_db)):
     if key not in modules.MODULES:
         raise HTTPException(404, "No such module")
     modules.set_enabled(conn, key, enabled == "1")
+    module_workers.sync(key)
     return RedirectResponse(url="/settings/modules", status_code=303)
 
 
@@ -1431,7 +1447,20 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
     }
     ctx.update(summary)
     ctx.update(export_context(conn))
+    from .. import files_tree
+
+    ctx["file_tree"] = files_tree.status(conn)
     return templates.TemplateResponse("settings_data_maintenance.html", ctx)
+
+
+@router.post("/settings/data-health/file-tree")
+def data_health_file_tree(conn=Depends(get_db)):
+    from urllib.parse import urlencode
+
+    from .. import files_tree
+
+    r = files_tree.sync(conn)
+    return RedirectResponse(url="/settings/data-maintenance?" + urlencode({"note": f"File tree rebuilt: {r['written']} written, {r['removed']} removed, {r['kept']} unchanged."}), status_code=303)
 
 
 @router.get("/settings/data-health")

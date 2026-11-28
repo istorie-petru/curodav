@@ -1,0 +1,285 @@
+"""Syncthing run by Curodav to bring the user's music and Calibre library from their computer to the server (Settings, Libraries).
+
+Curodav starts its own Syncthing with its own home (`syncthing/` next to the database), a GUI that answers only on the loopback
+address, and an API key Curodav makes, so the browser never talks to Syncthing. Folders sync both ways (István, 2026-11-28, as
+he ran Calibre-Web before): books added or tags edited in Curodav reach the computer too. Folders land where Curodav reads them: `libraries/Music` and `libraries/Calibre` next to the database. Pairing: the user adds the server's device ID in Syncthing
+on their computer, then accepts the computer on the page; a folder the computer offers is accepted as Music or Calibre.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from .log import get_logger
+
+logger = get_logger(__name__)
+
+TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre")}  # kind -> (label, folder under libraries/)
+KEY_META = "syncthing_api_key"
+ON_META = "syncthing_on"
+_process: subprocess.Popen | None = None
+_lock = threading.Lock()
+
+
+class SyncthingError(Exception):
+    pass
+
+
+def binary() -> str | None:
+    return os.environ.get("CC_SYNCTHING_BIN") or shutil.which("syncthing")
+
+
+def data_dir(db_path: str | Path) -> Path:
+    return Path(db_path).parent
+
+
+def home(db_path: str | Path) -> Path:
+    return data_dir(db_path) / "syncthing"
+
+
+def libraries_dir(db_path: str | Path) -> Path:
+    return data_dir(db_path) / "libraries"
+
+
+def target(db_path: str | Path, kind: str) -> Path:
+    return libraries_dir(db_path) / TARGETS[kind][1]
+
+
+def gui_port() -> int:
+    return int(os.environ.get("CC_SYNCTHING_GUI_PORT", "8385"))
+
+
+def sync_port() -> int:
+    return int(os.environ.get("CC_SYNCTHING_PORT", "22000"))
+
+
+def _key(conn) -> str:
+    from . import db
+
+    key = db.get_app_meta(conn, KEY_META)
+    if not key:
+        key = secrets.token_urlsafe(32)
+        db.set_app_meta(conn, KEY_META, key)
+    return key
+
+
+def running(conn=None) -> bool:
+    """Curodav's Syncthing runs: the process it started, or (after Curodav itself restarted) one still answering with its key."""
+    if _process is not None and _process.poll() is None:
+        return True
+    if conn is None:
+        return False
+    try:
+        _call(conn, "GET", "/rest/system/ping")
+        return True
+    except SyncthingError:
+        return False
+
+
+def start(conn, db_path: str | Path) -> None:
+    """Starts Curodav's Syncthing (making its keys the first time) and remembers that it should run."""
+    global _process
+    from . import db
+
+    exe = binary()
+    if not exe:
+        raise SyncthingError("Syncthing is not installed on the server")
+    with _lock:
+        if running(conn):
+            db.set_app_meta(conn, ON_META, "1")
+            return
+        folder = home(db_path)
+        if not (folder / "config.xml").is_file():
+            folder.mkdir(parents=True, exist_ok=True)
+            done = subprocess.run([exe, "generate", f"--home={folder}", "--no-port-probing"], capture_output=True, timeout=60)
+            if done.returncode != 0:
+                raise SyncthingError("Syncthing could not set itself up: " + done.stderr.decode("utf-8", "replace")[-300:])
+        log_dir = data_dir(db_path) / "services"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with open(log_dir / "syncthing.log", "ab") as log:
+            _process = subprocess.Popen([exe, "serve", f"--home={folder}", f"--gui-address=127.0.0.1:{gui_port()}", f"--gui-apikey={_key(conn)}",
+                                         "--no-browser", "--no-restart"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                        start_new_session=True)
+        db.set_app_meta(conn, ON_META, "1")
+    for _ in range(60):
+        try:
+            _call(conn, "GET", "/rest/system/ping")
+            break
+        except SyncthingError:
+            time.sleep(0.5)
+    else:
+        raise SyncthingError("Syncthing started but does not answer")
+    _settle(conn)
+
+
+def stop(conn=None) -> None:
+    global _process
+    from . import db
+
+    if (_process is None or _process.poll() is not None) and conn is not None and running(conn):
+        try:
+            _call(conn, "POST", "/rest/system/shutdown")
+        except SyncthingError:
+            pass
+    with _lock:
+        if _process is not None and _process.poll() is None:
+            _process.terminate()
+            try:
+                _process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                _process.kill()
+        _process = None
+    if conn is not None:
+        db.set_app_meta(conn, ON_META, "")
+
+
+def wanted(conn) -> bool:
+    from . import db
+
+    return db.get_app_meta(conn, ON_META) == "1"
+
+
+def _call(conn, method: str, path: str, body=None):
+    request = urllib.request.Request(f"http://127.0.0.1:{gui_port()}{path}", method=method, headers={"X-API-Key": _key(conn), "Content-Type": "application/json"},
+                                     data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as resp:  # noqa: S310 (Curodav's own Syncthing on the loopback address)
+            raw = resp.read()
+    except urllib.error.HTTPError as exc:
+        raise SyncthingError(f"Syncthing refused that ({exc.code})") from exc
+    except (urllib.error.URLError, OSError) as exc:
+        raise SyncthingError("Syncthing is not running") from exc
+    return json.loads(raw) if raw.strip() else None
+
+
+def _settle(conn) -> None:
+    """Server-side settings Curodav wants: its own sync port, no usage reports, no self-upgrade, no default folder."""
+    options = {"listenAddresses": [f"tcp://:{sync_port()}", f"quic://:{sync_port()}", "dynamic+https://relays.syncthing.net/endpoint"],
+               "urAccepted": -1, "autoUpgradeIntervalH": 0, "startBrowser": False}
+    _call(conn, "PATCH", "/rest/config/options", options)
+    for f in _call(conn, "GET", "/rest/config/folders") or []:
+        if f.get("id") == "default":
+            _call(conn, "DELETE", "/rest/config/folders/default")
+
+
+def status(conn, db_path: str | Path) -> dict:
+    """What the Libraries page shows: whether Syncthing runs, the server's ID, the paired computers, offers waiting and folder progress."""
+    out = {"installed": bool(binary()), "running": running(conn), "wanted": wanted(conn), "device_id": "", "devices": [], "pending_devices": [],
+           "pending_folders": [], "folders": [], "error": ""}
+    if not out["running"]:
+        return out
+    try:
+        me = _call(conn, "GET", "/rest/system/status")["myID"]
+        out["device_id"] = me
+        connections = (_call(conn, "GET", "/rest/system/connections") or {}).get("connections", {})
+        out["devices"] = [{"id": d["deviceID"], "name": d.get("name") or d["deviceID"][:7], "connected": connections.get(d["deviceID"], {}).get("connected", False)}
+                          for d in _call(conn, "GET", "/rest/config/devices") if d["deviceID"] != me]
+        out["pending_devices"] = [{"id": k, "name": v.get("name") or k[:7], "address": v.get("address", "")}
+                                  for k, v in (_call(conn, "GET", "/rest/cluster/pending/devices") or {}).items()]
+        for folder_id, offer in (_call(conn, "GET", "/rest/cluster/pending/folders") or {}).items():
+            for device_id, info in (offer.get("offeredBy") or {}).items():
+                out["pending_folders"].append({"id": folder_id, "label": info.get("label") or folder_id, "device": device_id})
+        for f in _call(conn, "GET", "/rest/config/folders") or []:
+            kind = next((k for k in TARGETS if Path(f["path"]).resolve() == target(db_path, k).resolve()), "")
+            state = _call(conn, "GET", "/rest/db/status?folder=" + f["id"]) or {}
+            total, need = state.get("globalBytes", 0), state.get("needBytes", 0)
+            out["folders"].append({"id": f["id"], "label": f.get("label") or f["id"], "kind": kind, "path": f["path"], "state": state.get("state", ""),
+                                   "files": state.get("localFiles", 0), "done": 100 if not total else round(100 * (total - need) / total),
+                                   "error": state.get("error", "")})
+    except SyncthingError as exc:
+        out["error"] = str(exc)
+    return out
+
+
+def accept_device(conn, device_id: str, name: str = "") -> None:
+    _call(conn, "PUT", "/rest/config/devices/" + urllib.request.quote(device_id), {"deviceID": device_id, "name": name or "My computer", "autoAcceptFolders": False})
+
+
+def remove_device(conn, device_id: str) -> None:
+    _call(conn, "DELETE", "/rest/config/devices/" + urllib.request.quote(device_id))
+
+
+def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kind: str) -> None:
+    """Takes a folder the computer offers as the Music or Calibre folder, synced both ways, at the place Curodav reads it from."""
+    if kind not in TARGETS:
+        raise SyncthingError("Choose Music or Calibre library")
+    path = target(db_path, kind)
+    taken = [f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == path.resolve()]
+    if taken:
+        raise SyncthingError(f"{TARGETS[kind][0]} already comes from another folder")
+    path.mkdir(parents=True, exist_ok=True)
+    _call(conn, "PUT", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""), {
+        "id": folder_id, "label": TARGETS[kind][0], "path": str(path), "type": "sendreceive",
+        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True})
+
+
+def remove_folder(conn, folder_id: str) -> None:
+    """Stops syncing a folder; the files already on the server stay."""
+    _call(conn, "DELETE", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""))
+
+
+def after_sync(conn, db_path: str | Path) -> list[str]:
+    """Rescans music when its folder has finished a sync that changed it since the last rescan; returns the folders rescanned."""
+    from . import db
+
+    try:
+        seen = json.loads(db.get_app_meta(conn, "syncthing_sequences") or "{}")
+    except ValueError:
+        seen = {}
+    done = []
+    for f in status(conn, db_path)["folders"]:
+        try:
+            sequence = (_call(conn, "GET", "/rest/db/status?folder=" + f["id"]) or {}).get("sequence", 0)
+        except SyncthingError:
+            continue
+        if f["state"] != "idle" or f["done"] != 100 or seen.get(f["id"]) == sequence:
+            continue
+        if f["kind"] == "music":
+            from . import music
+
+            root, read = music.folder(), music.reader()
+            if root is not None and read is not None and root.is_dir():
+                logger.info("Music synced, rescanning: %s", music.scan(conn, root, read))
+        seen[f["id"]] = sequence
+        done.append(f["id"])
+    db.set_app_meta(conn, "syncthing_sequences", json.dumps(seen))
+    return done
+
+
+def start_scheduler(db_path) -> threading.Event:
+    """Starts Syncthing with Curodav when it was on, and rescans what it brings in; stopped with the app."""
+    from . import db
+
+    stop_event = threading.Event()
+
+    def loop():
+        try:
+            with db.connect(db_path) as conn:
+                if wanted(conn) and binary():
+                    start(conn, db_path)
+        except Exception:
+            logger.exception("Syncthing did not start")
+        while not stop_event.wait(60):
+            try:
+                with db.connect(db_path) as conn:
+                    if not running(conn):
+                        continue
+            except Exception:
+                continue
+            try:
+                with db.connect(db_path) as conn:
+                    after_sync(conn, db_path)
+            except Exception:
+                logger.exception("Syncthing check failed")
+
+    threading.Thread(target=loop, daemon=True, name="syncthing").start()
+    return stop_event

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_settings_rows.html" import link_row, switch_row %}
+{% block title %}Find details{% endblock %}
+{% block content %}
+{% call modal(kind="view", title="Find details", size="small") %}
+<p class="text-muted">Where Find details looks up books, films and series, and whether it brings a cover.</p>
+<div class="card">
+    {{ switch_row('/settings/library/find', 'find-covers-form', 'auto_covers', 'Covers from Find details', 'Fetches a cover when details are found', auto_covers) }}
+    {% for s in sources %}{{ link_row('/settings/library/sources/' ~ s.key ~ '/edit', s.name, s.status, modal=true) }}{% endfor %}
+</div>
+{% endcall %}
+{% endblock %}

@@ -23,6 +23,8 @@
     {{ menu_row('Database', ('Healthy' if integrity.ok else 'Problem found') ~ ' · ' ~ (entities.task_count + entities.event_count + entities.contact_count) ~ ' records · ' ~ (storage.db_size_bytes | filesizeformat) ~ ((' · checked ' ~ (integrity.checked_at | fmt_dt)) if integrity.checked_at else ''),
                 [{'label': 'Check integrity', 'icon': 'eye', 'form_action': '/settings/data-health/integrity-check'},
                  {'label': 'Compact and reindex', 'icon': 'wrench', 'form_action': '/settings/data-health/repair', 'confirm': 'Compact and reindex the database? This rebuilds every index and reclaims disk space -- safe, but takes a moment on a large database.'}]) }}
+    {{ menu_row('File tree', (file_tree.root ~ ' · ' if file_tree.root else '') ~ file_tree.total ~ ' files and links · ' ~ ('your files are linked where they are' if file_tree.linking else 'your files are imported into it'),
+                [{'label': 'Rebuild now', 'icon': 'refresh-cw', 'form_action': '/settings/data-health/file-tree'}]) }}
     {{ menu_row('Backup files', backup_state ~ ((' · ' ~ (latest_backup.created_at | fmt_dt) ~ ' · ' ~ (latest_backup.size_bytes | filesizeformat)) if latest_backup else ''),
                 [{'label': 'Back up now', 'icon': 'archive', 'form_action': '/settings/data-health/backup'},
                  {'label': 'Download full backup', 'icon': 'download', 'href': '/export/data.json'}]

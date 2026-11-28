@@ -429,6 +429,16 @@ def find_details_redirect():
     return RedirectResponse(SETTINGS, status_code=303)
 
 
+@settings_router.get("/find-details")
+def find_details_modal(request: Request, conn=Depends(get_db)):
+    return _modal_page("settings_library_find_modal.html", request, sources=_sources(conn), auto_covers=db.auto_covers(conn))
+
+
+@settings_router.get("/lookups-list")
+def lookups_list_modal(request: Request, conn=Depends(get_db)):
+    return _modal_page("settings_library_lookups_modal.html", request, lookups=book_reader.lookups(conn))
+
+
 @settings_router.post("/find")
 def save_find_details(auto_covers: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     db.set_auto_covers(conn, bool(auto_covers))
@@ -458,6 +468,8 @@ def lookups_modal(request: Request, conn=Depends(get_db)):
 
 @settings_router.get("")
 def library_settings(request: Request, conn=Depends(get_db)):
+    from .settings_libraries import library_context
+
     criteria = db.list_rating_criteria(conn)
     names = dict(db.type_options(conn, db.CITATION_TYPES))
     for c in criteria:
@@ -468,6 +480,7 @@ def library_settings(request: Request, conn=Depends(get_db)):
         **_book_library_state(conn), "sources": _sources(conn), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
         "jobs": [{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], "job": media_calibre_audit.job_state(conn),
         "scale_name": media.SCALES.get(db.rating_scale(conn), ("",))[0], "reader_set": book_reader.settings(conn), "criteria_count": len(criteria),
+        **library_context(request, conn),
     })
 
 

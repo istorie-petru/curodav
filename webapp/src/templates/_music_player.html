@@ -1,0 +1,16 @@
+{# The music player bar (static/music_player.js): hidden until a track plays, then it stays at the foot of every page. #}
+<div class="music-player" id="music-player" hidden role="region" aria-label="Music player">
+    <img class="music-player-art" alt="" data-player-art hidden>
+    <span class="music-player-art music-player-art-blank" data-player-blank>{{ icon('music', 'icon-sm') }}</span>
+    <span class="music-player-text"><span class="music-player-title" data-player-title></span><span class="music-player-sub" data-player-sub></span></span>
+    <span class="music-player-buttons">
+        <button type="button" class="icon-btn" data-player="prev" title="Previous" aria-label="Previous">{{ icon('skip-back', 'icon-sm') }}</button>
+        <button type="button" class="icon-btn music-player-play" data-player="toggle" title="Play" aria-label="Play">
+            <span data-player-show="paused">{{ icon('play', 'icon-sm') }}</span><span data-player-show="playing" hidden>{{ icon('pause', 'icon-sm') }}</span></button>
+        <button type="button" class="icon-btn" data-player="next" title="Next" aria-label="Next">{{ icon('skip-forward', 'icon-sm') }}</button>
+    </span>
+    <span class="music-player-time" data-player-time>0:00</span>
+    <div class="music-player-seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-player-seek><span class="music-player-fill" data-player-fill></span></div>
+    <span class="music-player-time" data-player-length>0:00</span>
+    <button type="button" class="icon-btn" data-player="close" title="Stop and close" aria-label="Stop and close">{{ icon('x', 'icon-sm') }}</button>
+</div>

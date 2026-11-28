@@ -107,15 +107,13 @@
     <img class="page-header-narrow-bg" src="{{ _banner.image_url }}" alt="" referrerpolicy="no-referrer">
     {% endif %}
     {% endif %}
-    <button type="button" class="icon-btn page-header-menu" data-sidebar-toggle title="Expand sidebar" aria-label="Expand sidebar" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
+    {# 2026-11-28 (István): no menu button or title in the header; the sidebar's own toggle and the navigation drawer take their
+       place, and the page's <title> names it. A page with a parent (the Settings pages pass `crumbs`) keeps the back chevron. #}
     {% if crumbs is defined and crumbs %}
     <a class="icon-btn page-header-narrow-back" href="{{ crumbs[-1].url }}" aria-label="Back to {{ crumbs[-1].name }}" title="Back to {{ crumbs[-1].name }}">{{ icon('chevron-left', 'icon-sm') }}</a>
-    {% elif request.scope.get('path', '/') == '/' %}
-    <a class="icon-btn page-header-narrow-back" href="/" aria-label="Home" title="Home">{{ icon('home', 'icon-sm') }}</a>
-    {% else %}
-    <a class="icon-btn page-header-narrow-back" href="/" aria-label="Back to Home" title="Back to Home">{{ icon('chevron-left', 'icon-sm') }}</a>
+    {% elif request.scope.get('path', '').startswith('/settings/') %}
+    <a class="icon-btn page-header-narrow-back" href="/settings" aria-label="Back to Settings" title="Back to Settings">{{ icon('chevron-left', 'icon-sm') }}</a>
     {% endif %}
-    <h2 class="page-header-narrow-title">{{ _title }}</h2>
     {% if title_extra %}{{ title_extra }}{% endif %}
     <div class="spacer"></div>
     {% if caller %}

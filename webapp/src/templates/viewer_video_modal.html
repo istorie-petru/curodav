@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}{{ name }}{% endblock %}
+{% set _footer %}
+<span class="video-controls" role="toolbar" aria-label="Video controls">
+    <button type="button" class="icon-btn music-player-play" data-vp="toggle" title="Play" aria-label="Play"><span data-vp-show="paused">{{ icon('play', 'icon-sm') }}</span><span data-vp-show="playing" hidden>{{ icon('pause', 'icon-sm') }}</span></button>
+    <button type="button" class="icon-btn" data-vp="back" title="Back 10 seconds" aria-label="Back 10 seconds">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-vp="forward" title="Forward 10 seconds" aria-label="Forward 10 seconds">{{ icon('rotate-cw', 'icon-sm') }}</button>
+    <span class="music-player-time" data-vp-time>0:00</span>
+    <div class="music-player-seek" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-vp-seek><span class="music-player-fill" data-vp-fill></span></div>
+    <span class="music-player-time" data-vp-length>0:00</span>
+    <button type="button" class="icon-btn" data-vp="mute" title="Mute" aria-label="Mute"><span data-vp-show="sound">{{ icon('volume-2', 'icon-sm') }}</span><span data-vp-show="muted" hidden>{{ icon('volume-x', 'icon-sm') }}</span></button>
+    <button type="button" class="btn ghost btn-sm" data-vp="speed" title="Speed" aria-label="Speed">1×</button>
+    <button type="button" class="icon-btn" data-vp="full" title="Full screen" aria-label="Full screen">{{ icon('maximize', 'icon-sm') }}</button>
+</span>
+{% endset %}
+{% block content %}
+{% call modal(kind="view", title=name, size="large", id="viewer-video", extra_html=_footer) %}
+<div class="video-viewer" data-video-viewer><video class="vp-video" src="{{ src }}" preload="metadata" playsinline></video></div>
+{% endcall %}
+{% endblock %}

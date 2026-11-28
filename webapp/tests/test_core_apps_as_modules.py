@@ -28,7 +28,7 @@ def test_a_new_installation_starts_without_them(client):
 def test_switching_one_on_brings_back_its_pages_and_sidebar_entry(client):
     assert client.post("/settings/modules/notebook", data={"enabled": "1"}, follow_redirects=False).status_code == 303
     assert client.get("/notebook").status_code == 200
-    assert 'href="/notebook"' in client.get("/").text
+    assert 'href="/explorer"' in client.get("/").text  # Notebook and Library share the Explorer entry
     assert client.get("/library").status_code == 404
     client.post("/settings/modules/notebook", data={"enabled": "0"})
     assert client.get("/notebook").status_code == 404

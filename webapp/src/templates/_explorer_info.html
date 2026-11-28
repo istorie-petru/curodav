@@ -1,0 +1,43 @@
+{% from "_view_rows.html" import vi_rows, vi_row %}
+{% from "_label_pill.html" import tag_pill with context %}
+{% from "_inputs.html" import text_input, radio_input, checkbox_input %}
+{% set _upd = '/explorer/' ~ item.type ~ '/' ~ item.uid ~ '/update-field' %}
+{% macro _text_editor(name, value) %}{{ text_input({'name': name, 'value': value or '', 'class': 'vi-input', 'aria-label': name|capitalize}) }}{% endmacro %}
+<div class="explorer-info-body" data-type="{{ item.type }}" data-uid="{{ item.uid }}">
+    <div class="explorer-info-art">{% if item.person %}{{ avatar(item.person, 'explorer-avatar-xl') }}{% elif item.cover %}<img src="{{ item.cover }}" alt="">{% else %}{{ icon(item.icon, 'icon-lg cal-' ~ item.color) }}{% endif %}</div>
+    {% if item.type == 'term' or item.app %}<div class="explorer-info-title">{{ item.title }}</div>{% else %}<div class="vi-v vi-editable explorer-info-title" data-vi-field="title" data-vi-url="{{ _upd }}" data-vi-empty="Untitled" tabindex="0" role="button" aria-label="Edit title"><span class="vi-display"><span class="vi-text">{{ item.title }}</span></span><template class="vi-editor">{{ _text_editor('title', item.title) }}</template>{{ icon('edit', 'icon-sm vi-pen') }}</div>{% endif %}
+    <div class="explorer-info-actions">{% if item.type == 'track' %}<button type="button" class="btn primary" data-explorer-play="{{ item.uid }}">{{ icon('play', 'icon-sm') }} Play</button>{% elif item.type == 'file' and item.open_url.startswith('/library/') %}<a class="btn primary" href="{{ item.open_url }}">{{ icon('book-open', 'icon-sm') }} Read</a>{% elif item.type == 'file' and item.viewer in ('text', 'image', 'video', 'book') %}<a class="btn primary" href="/explorer/files/view?{{ {'path': item.uid} | urlencode }}" data-modal>{{ icon('external-link', 'icon-sm') }} Open</a><a class="btn ghost" href="{{ item.open_url }}&amp;download=1">{{ icon('download', 'icon-sm') }} Download</a>{% elif item.type == 'file' and item.open_url.startswith('/explorer/files/open') %}<a class="btn primary" href="{{ item.open_url }}" target="_blank" rel="noopener">{{ icon('external-link', 'icon-sm') }} Open</a><a class="btn ghost" href="{{ item.open_url }}&amp;download=1">{{ icon('download', 'icon-sm') }} Download</a>{% if item.writable %}<a class="btn ghost" href="/explorer/files/rename?{{ {'path': item.uid} | urlencode }}" data-modal>{{ icon('pencil', 'icon-sm') }} Rename</a>{% endif %}{% elif item.type == 'file' and item.open_url.startswith('/notebook/') %}<a class="btn primary" href="{{ item.open_url }}">{{ icon('external-link', 'icon-sm') }} Open the note</a>{% else %}<a class="btn primary" href="{{ item.open_url }}"{% if item.type != 'note' %} data-modal{% endif %}>{{ icon('external-link', 'icon-sm') }} Open</a>{% endif %}</div>
+    {% call vi_rows() %}
+    {% if item.type == 'note' %}
+    {% call vi_row(item.icon, 'Type') %}{{ item.sub }}{% endcall %}
+    {% call vi_row('layers', 'Space') %}{% if item.space %}{{ item.space }}{% else %}<span class="vi-empty">No space</span>{% endif %}{% endcall %}
+    {% if item.tag_options %}
+    {% set _tags_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="names" data-ms-label="tags" data-ms-empty="No tags"><button type="button" class="multiselect-trigger" aria-label="Tags" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.tags | join(', ') or 'No tags' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for t in item.tag_options %}<label class="multiselect-option">{{ checkbox_input({'name': 'vi-tags-' ~ item.uid, 'value': t.name, 'class': 'vi-multi-check', 'data-color': t.color, 'checked': t.name in item.tags, 'autocomplete': 'off'}) }}<span>{{ t.name }}</span></label>{% endfor %}</div></div>{% endset %}
+    {% call vi_row('tag', 'Tags', field='tags', url=_upd, editor=_tags_editor, empty='No tags') %}{% for t in item.tag_items %}{{ tag_pill(t, link=false) }} {% else %}<span class="vi-empty">No tags</span>{% endfor %}{% endcall %}
+    {% else %}
+    {% call vi_row('tag', 'Tags') %}<span class="vi-empty">Give the note a space to tag it</span>{% endcall %}
+    {% endif %}
+    {% call vi_row('calendar-plus', 'Created') %}{{ item.created }}{% endcall %}
+    {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
+    {% elif item.type == 'track' %}
+    {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
+    {% for label, value in item.facts %}{% call vi_row('info', label) %}{{ value }}{% endcall %}{% endfor %}
+    {% elif item.app %}
+    {% for label, value in item.facts %}{% call vi_row('info', label) %}{{ value }}{% endcall %}{% endfor %}
+    {% elif item.type == 'term' %}
+    {% call vi_row('tag', 'Kind') %}{{ item.kind_name }}{% endcall %}
+    {% if item.subject %}{% call vi_row('bookmark', 'Subject') %}{{ item.subject }}{% endcall %}{% endif %}
+    {% if item.definition %}{% call vi_row('align-left', 'Text') %}<span class="detail-text">{{ item.definition | striptags }}</span>{% endcall %}{% endif %}
+    {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
+    {% else %}
+    {% set _status_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="status"><button type="button" class="multiselect-trigger pill-select-trigger pill-gray" aria-label="Status" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.status_label or 'No status' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in item.statuses %}<label class="multiselect-option">{{ radio_input({'name': 'vi-status-' ~ item.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': ((item.status or '') == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+    {% call vi_row(item.icon, 'Type') %}{{ item.kind_name }}{% endcall %}
+    {% if item.authors %}{% call vi_row('user', 'By') %}{{ item.authors }}{% endcall %}{% endif %}
+    {% call vi_row('flag', 'Status', field='status', url=_upd, editor=_status_editor, empty='No status') %}{% if item.status_label %}<span class="cell-tag tag-{{ item.status_color }}">{{ item.status_label }}</span>{% else %}<span class="vi-empty">No status</span>{% endif %}{% endcall %}
+    {% call vi_row('calendar', 'Year', field='year', url=_upd, editor=_text_editor('year', item.year), empty='Add year') %}{% if item.year %}{{ item.year }}{% else %}<span class="vi-empty">Add year</span>{% endif %}{% endcall %}
+    {% if item.progress_text %}{% call vi_row('activity', 'Progress') %}{{ item.progress_text }}{% endcall %}{% endif %}
+    {% call vi_row('layers', 'Space') %}{% if item.space %}{{ item.space }}{% else %}<span class="vi-empty">No space</span>{% endif %}{% endcall %}
+    {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
+    {% endif %}
+    {% endcall %}
+</div>

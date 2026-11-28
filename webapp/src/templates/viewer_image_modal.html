@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import number_input %}
+{% block title %}{{ name }}{% endblock %}
+{% set _footer %}
+<span class="viewer-status" data-iv-hint></span>
+<a class="btn ghost" href="{{ src }}&amp;download=1">{{ icon('download', 'icon-sm') }} Download</a>
+{% if writable %}
+<div class="btn-split">
+    <button type="button" class="btn primary btn-split-main" data-iv="save-copy" disabled>{{ icon('copy', 'icon-sm') }} <span class="btn-split-label">Save a copy</span></button>
+    <div class="action-menu btn-split-more">
+        <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="More ways to save" aria-haspopup="true" aria-expanded="false">{{ icon('chevron-down', 'icon-sm') }}</button>
+        <div class="action-menu-panel" role="menu"><div class="action-menu-section">
+            <button type="button" class="action-menu-item" role="menuitem" data-iv="save-replace">{{ icon('save', 'icon-sm') }} Replace the original</button>
+        </div></div>
+    </div>
+</div>
+{% endif %}
+{% endset %}
+{% block content %}
+{% call modal(kind="view", title=name, size="large", id="viewer-image", extra_html=_footer) %}
+<div class="image-viewer" data-image-viewer data-src="{{ src }}" data-path="{{ path }}" data-type="{{ {'png': 'image/png', 'webp': 'image/webp'}.get(ext, 'image/jpeg') }}">
+    <div class="iv-bar" role="toolbar" aria-label="Picture tools" data-iv-tools>
+        <span class="iv-group">
+            <button type="button" class="icon-btn" data-iv="rotate-left" title="Rotate left" aria-label="Rotate left">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-iv="rotate-right" title="Rotate right" aria-label="Rotate right">{{ icon('rotate-cw', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-iv="flip" title="Flip" aria-label="Flip" aria-pressed="false">{{ icon('arrow-left-right', 'icon-sm') }}</button>
+        </span>
+        <span class="iv-sep" aria-hidden="true"></span>
+        <button type="button" class="btn ghost btn-sm" data-iv="crop">{{ icon('crop', 'icon-sm') }} Crop</button>
+        <span class="iv-sep" aria-hidden="true"></span>
+        <span class="iv-group iv-size" aria-label="Size">
+            <label class="iv-field"><span>W</span>{{ number_input({'class': 'iv-input', 'min': 1, 'max': 20000, 'aria-label': 'Width in pixels', 'data-iv-size': 'w'}) }}</label>
+            <button type="button" class="icon-btn" data-iv="lock" title="Keep the proportions" aria-label="Keep the proportions" aria-pressed="true">{{ icon('link', 'icon-sm') }}</button>
+            <label class="iv-field"><span>H</span>{{ number_input({'class': 'iv-input', 'min': 1, 'max': 20000, 'aria-label': 'Height in pixels', 'data-iv-size': 'h'}) }}</label>
+            <label class="iv-field"><span>%</span>{{ number_input({'class': 'iv-input iv-input-short', 'min': 1, 'max': 400, 'aria-label': 'Size in percent', 'data-iv-size': 'pct'}) }}</label>
+        </span>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost btn-sm" data-iv="reset" disabled>{{ icon('undo-2', 'icon-sm') }} Undo all</button>
+    </div>
+    <div class="iv-bar iv-cropbar" role="toolbar" aria-label="Crop" data-iv-cropbar hidden>
+        <span class="iv-group iv-chips" role="radiogroup" aria-label="Shape">
+            {% for key, label in [('free', 'Free'), ('original', 'Original'), ('1:1', 'Square'), ('4:3', '4:3'), ('3:2', '3:2'), ('16:9', '16:9'), ('9:16', '9:16')] %}
+            <button type="button" class="iv-chip{% if key == 'free' %} is-on{% endif %}" role="radio" aria-checked="{{ 'true' if key == 'free' else 'false' }}" data-iv-aspect="{{ key }}">{{ label }}</button>
+            {% endfor %}
+        </span>
+        <span class="viewer-status" data-iv-cropsize></span>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost btn-sm" data-iv="crop-cancel">Cancel</button>
+        <button type="button" class="btn primary btn-sm" data-iv="crop-apply">{{ icon('check', 'icon-sm') }} Apply</button>
+    </div>
+    <div class="iv-stage">
+        <div class="iv-frame">
+            <canvas class="iv-canvas" aria-label="{{ name }}"></canvas>
+            <div class="iv-crop" data-iv-cropbox hidden>
+                {% for h in ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] %}<span class="iv-handle iv-{{ h }}" data-handle="{{ h }}"></span>{% endfor %}
+                <span class="iv-thirds" aria-hidden="true"></span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endcall %}
+{% endblock %}
