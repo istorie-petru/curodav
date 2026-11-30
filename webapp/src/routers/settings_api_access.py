@@ -9,10 +9,12 @@ takes it out (the modal's own fetch of the redirect leaves it), so it never trav
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
+import segno
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
+from markupsafe import Markup
 
 from .. import access_tokens, api_activity, api_history, clock
 from ..api_write import EditError
@@ -38,13 +40,22 @@ def _take_fresh(request: Request) -> str | None:
     return secrets[-1] if secrets else None
 
 
+def _pairing(base: str, secret: str) -> dict[str, object]:
+    """The link that connects a phone app, and the same link as a QR code drawn here, so the token goes to no other service."""
+    link = f"curodav://pair?url={quote(base, safe='')}&token={quote(secret, safe='')}"
+    # Black on white in both themes: scanners need the contrast.
+    code = segno.make(link, error="m").svg_inline(scale=4, border=4, dark="#000", light="#fff", omitsize=True)
+    return {"link": link, "qr": Markup(code), "local": urlsplit(base).hostname in ("localhost", "127.0.0.1", "::1")}
+
+
 @router.get(PATH)
 def api_access_page(request: Request, conn=Depends(get_db)):
     tokens = [t | {"access": access_tokens.describe(t["scopes"])} for t in access_tokens.list_tokens(conn)]
+    secret = _take_fresh(request)
     return templates.TemplateResponse(request, "settings_api_access.html", {
         "active_tab": "settings_api_access", "crumbs": [{"url": "/settings", "name": "Settings"}], "title": "API access",
         "personal": [t for t in tokens if t["kind"] == "personal"], "apps": [t for t in tokens if t["kind"] == "oauth"],
-        "fresh_secret": _take_fresh(request), "base": base_url(request),
+        "fresh_secret": secret, "pairing": _pairing(base_url(request), secret) if secret else None, "base": base_url(request),
         "visits": api_activity.recent_visits(conn),
         "changes": [c | {"when": _local(c["at"])} for c in api_history.list_changes(conn)],
         "conflict": request.query_params.get("conflict", ""),

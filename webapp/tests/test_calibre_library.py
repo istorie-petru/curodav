@@ -113,12 +113,13 @@ def test_calibre_itself_reads_and_checks_a_library_curodav_wrote(lib, tmp_path):
                             capture_output=True, text=True, timeout=120, env=env)
     _skip_if_calibre_is_open(listed)
     assert listed.returncode == 0, listed.stderr
-    books = {b["uuid"]: b for b in json.loads(listed.stdout)}
+    # A newer Calibre prints its database upgrade after the list.
+    books = {b["uuid"]: b for b in json.JSONDecoder().raw_decode(listed.stdout.lstrip())[0]}
     assert books[first]["title"] == "The Dispossessed" and books[first]["identifiers"] == {"isbn": "9780441478125"}
     assert books[second]["authors"] == "Takehiko Inoue" and books[second]["formats"][0].endswith(".cbz")
     check = subprocess.run(["calibredb", "--library-path", str(lib.folder), "check_library", "--csv"], capture_output=True, text=True, timeout=120, env=env)
     assert check.returncode == 0, check.stderr
-    problems = [line for line in check.stdout.splitlines() if line.strip() and not line.startswith("Vacuuming")]
+    problems = [line for line in check.stdout.splitlines() if line.strip() and not line.startswith(("Vacuuming", "Upgrading database"))]
     assert problems == [], check.stdout
 
 

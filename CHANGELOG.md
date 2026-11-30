@@ -6,6 +6,16 @@ tagged release. Format loosely follows
 
 ## [Unreleased]
 
+## [5.1.2]
+
+- Phone apps: this release is the server for the Curodav Android apps (Files, Notes, Productivity, Media). `/api/v1` gains file browsing, search, recent files, thumbnails, streaming downloads, uploads, rename, move and a bin; task, event and habit writes; the whole notebook with offline-safe saves, history, journal weeks, sources, entries and pictures; the library with book files, covers, citations, reading places, highlights, bookmarks, ratings and statistics.
+- Pairing: a new token under Settings, API access is shown once with a link and a QR code that connect an app. New switches cover reading and editing files and the media library, and the page says which each app needs.
+- Rules: tasks and events written through the API take only existing tags from one space, habits are not changed as tasks, and University classes and exams follow the same rules as in the web app.
+- Music for phones: the track index, streams, covers, lyrics, plays, favourites, playlists by hand and by rules, collections and listening figures. A music folder that was never scanned is scanned on the first request.
+- Art: a new part of the Library that keeps pictures with tags and boards for the Media app, with a read-only importer for a Pineart folder. It has no web page yet.
+- Reader: a book with no saved web position opens at the fraction saved by a phone.
+- The server now installs the libraries that read music tags (mutagen) and draw the QR code (segno).
+
 ## [5.1.1]
 
 - Explorer: one page at `/explorer` replaces the Notebook and Library browsers (their old addresses open it). A folder tree with quick links (All items, Recent, Pinned), the disk (`/`), an Applications group (Notebook, Library with Music, Contacts, Finance, Accounts) and the Spaces with their tags; a list or grid in the middle with folders first; an information pane that edits titles, tags, status and year in place. One click selects, a double click opens, right click on an item gives its actions and on empty space a New menu that fits the folder. The address bar doubles as search, folders switch in place without a page load and are fetched ahead when the pointer rests on them, and each folder remembers grid or list. The View menu holds sorting (name, last edited, tag), item size, grouping and filters. Contacts, Finance and the Accounts vault live in the explorer and left the sidebar.

@@ -14,3 +14,6 @@ with content the new editor cannot hold yet opens read-only. Tiptap is the only 
 
 `node check-library.mjs /path/to/curodav.db` reads every note (read-only) and reports which open unchanged in the new
 editor, which would be rewritten, and which still use the old editor.
+
+`npm run build:mobile` builds the editor page of the Curodav Notes Android app (`mobile/`) into the app's assets in the
+`curodav-android` repository. Run it again after changing the editor or its styles.

@@ -47,7 +47,9 @@ def test_a_repeating_event_is_created_as_one_real_row_per_occurrence(conn):
 
 def test_an_open_ended_rule_is_created_to_the_horizon_and_topped_up_later(conn):
     rows = _create(conn, rule="FREQ=WEEKLY;BYDAY=MO", start="2026-10-05T09:00")
-    assert 100 <= len(rows) <= 110
+    start = date(2026, 10, 5)
+    weeks = (max(date.today(), start) + timedelta(days=event_series.HORIZON_DAYS) - start).days // 7 + 1
+    assert len(rows) == weeks
     later = date.today() + timedelta(days=400)
     assert event_series.ensure_horizon(conn, later) > 0
     assert len(event_series.members(conn, rows[0]["series_uid"])) > len(rows)

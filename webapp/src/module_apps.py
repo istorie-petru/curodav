@@ -5,7 +5,7 @@ Declaration order is mount order. The citation routers come before the notebook 
 
 from __future__ import annotations
 
-from . import modules, music  # noqa: F401  music registers its module and schema
+from . import art, modules, music, music_listening  # noqa: F401  they register their module and schemas
 
 
 def _r(path: str, name: str):

@@ -99,7 +99,7 @@ class TestHolidayDateRangeDisplay:
     shape for a single-day holiday) prints as one date, not "X -> X"."""
 
     def test_same_day_holiday_shows_one_date_not_a_range(self, conn):
-        db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "Romania", "label": "National day", "date_from": "2026-12-01", "date_to": "2026-12-01"})
+        db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "Romania", "label": "National day", "date_from": "2031-12-01", "date_to": "2031-12-01"})
         resp = taxonomy_router.manage_calendar(_request(), view="holidays", conn=conn)
         body = resp.body.decode()
         assert "1 Dec" in body

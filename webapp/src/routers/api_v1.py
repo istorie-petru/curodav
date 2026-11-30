@@ -2,7 +2,7 @@
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
-Every route needs a bearer token holding the scope of its area (read:notes, read:calendar, read:university), and an
+Every route needs a bearer token holding the scope of its area (read:notes, read:calendar, read:university, read:media), and an
 edit the matching write scope. Errors are
 {"detail": {"error", "message"}}. A note answers with an ETag holding its revision, and an edit names it in If-Match.
 """
@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, File, Form, UploadFile, Depends, Header, HTTPException, Query, Request, Response
 
-from .. import access_tokens, api_activity, api_history, api_service, api_write, book_search, note_versions
+from .. import access_tokens, api_activity, api_calendar, api_files, api_habits, api_history, api_media, api_service, api_write, book_search, note_versions
 from ..api_auth import require, require_read
 from ..deps import get_db
 
@@ -187,7 +188,7 @@ def get_discipline(request: Request, name: str, semester_uid: str = "", conn=Dep
     return _found(api_service.get_discipline, conn, name, semester_uid=semester_uid)
 
 
-_EDIT_STATUS = {"conflict": 409, "not_found": 404, "invalid": 422}
+_EDIT_STATUS = {"conflict": 409, "not_found": 404, "invalid": 422, "forbidden": 403}
 
 
 def _edit(run, *args, **kwargs):
@@ -221,3 +222,263 @@ def restore_note_version(request: Request, version_uid: str, conn=Depends(get_db
     access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "POST", request.url.path))
     return _edit(api_history.run_tracked, conn, "restore_note_version", {"version_uid": version_uid},
                  lambda: api_write.restore_version(conn, version_uid, source="api", token_uid=token["uid"]), source="api", token_uid=token["uid"])
+
+
+@router.post("/tasks", status_code=201)
+def create_task(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "POST", request.url.path))
+    return _edit(api_calendar.save_task, conn, fields=body)
+
+
+@router.patch("/tasks/{uid}")
+def change_task(request: Request, uid: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "PATCH", request.url.path))
+    return _edit(api_calendar.save_task, conn, uid=uid, fields=body)
+
+
+@router.post("/events", status_code=201)
+def create_event(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                 token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "POST", request.url.path))
+    return _edit(api_calendar.save_event, conn, fields=body)
+
+
+@router.patch("/events/{uid}")
+def change_event(request: Request, uid: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                 token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "PATCH", request.url.path))
+    return _edit(api_calendar.save_event, conn, uid=uid, fields=body)
+
+
+@router.delete("/tasks/{uid}")
+def delete_task(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "DELETE", request.url.path))
+    return _edit(api_calendar.delete_task, conn, uid)
+
+
+@router.delete("/events/{uid}")
+def delete_event(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "DELETE", request.url.path))
+    return _edit(api_calendar.delete_event, conn, uid)
+
+
+@router.get("/habits")
+def list_habits(request: Request, conn=Depends(get_db), token=Depends(require("read:calendar"))):
+    _log(conn, token, request)
+    return api_habits.list_habits(conn)
+
+
+@router.get("/habits/{uid}")
+def get_habit(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("read:calendar"))):
+    _log(conn, token, request)
+    return _edit(api_habits.get_habit, conn, uid)
+
+
+@router.put("/habits/{uid}/days/{day}")
+def set_habit_day(request: Request, uid: str, day: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                  token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "PUT", request.url.path))
+    return _edit(api_habits.set_day, conn, uid, day, body)
+
+
+@router.get("/files")
+def list_files(request: Request, path: str = "", conn=Depends(get_db), token=Depends(require("read:files"))):
+    _log(conn, token, request)
+    return _edit(api_files.list_folder, conn, path)
+
+
+@router.get("/files/search")
+def search_files(request: Request, q: str, conn=Depends(get_db), token=Depends(require("read:files"))):
+    _log(conn, token, request)
+    return _edit(api_files.search, conn, q)
+
+
+@router.get("/files/recent")
+def recent_files(request: Request, limit: int = 50, conn=Depends(get_db), token=Depends(require("read:files"))):
+    _log(conn, token, request)
+    return api_files.recent(conn, limit)
+
+
+@router.get("/files/thumbnail")
+def file_thumbnail(request: Request, path: str, size: int = 256, conn=Depends(get_db), token=Depends(require("read:files"))):
+    _log(conn, token, request)
+    data = _edit(api_files.thumbnail, conn, path, size)
+    return Response(data, media_type="image/png" if data[:4] == b"\x89PNG" else "image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/files/content")
+def file_content(request: Request, path: str, conn=Depends(get_db), token=Depends(require("read:files"))):
+    """The file's bytes, with Range support for streaming and resuming downloads."""
+    _log(conn, token, request)
+    return FileResponse(_edit(api_files.file_path, conn, path))
+
+
+@router.put("/files/content")
+def save_file(request: Request, path: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+              token=Depends(require("write:files"))):
+    """Body: {"text": "..."}; saves a text file under Home that is the user's own (up to 2 MB)."""
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "PUT", request.url.path))
+    return _edit(api_files.save_text, conn, path, str(body.get("text") or ""))
+
+
+def _file_write(request: Request, conn, token, method: str) -> None:
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, method, request.url.path))
+
+
+@router.post("/files/folder", status_code=201)
+def new_folder(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:files"))):
+    """Body: {"path": parent folder, "name": new folder name}."""
+    _file_write(request, conn, token, "POST")
+    return _edit(api_files.make_folder, conn, str(body.get("path") or ""), str(body.get("name") or ""))
+
+
+@router.post("/files/upload", status_code=201)
+def upload_file(request: Request, path: Annotated[str, Form()] = "", conflict: Annotated[str, Form()] = "keep_both",
+                file: UploadFile = File(...), conn=Depends(get_db), token=Depends(require("write:files"))):
+    """Multipart: `path` is the folder, `file` the content; `conflict` (keep_both, replace, skip) says what to do when the name is taken."""
+    _file_write(request, conn, token, "POST")
+    return _edit(api_files.upload, conn, path, file.filename or "", file.file, conflict)
+
+
+@router.post("/files/rename")
+def rename_file(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:files"))):
+    _file_write(request, conn, token, "POST")
+    return _edit(api_files.rename, conn, str(body.get("path") or ""), str(body.get("name") or ""))
+
+
+@router.post("/files/move")
+def move_file(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:files"))):
+    _file_write(request, conn, token, "POST")
+    return _edit(api_files.move, conn, str(body.get("path") or ""), str(body.get("to") or ""))
+
+
+@router.delete("/files")
+def delete_file(request: Request, path: str, conn=Depends(get_db), token=Depends(require("write:files"))):
+    """Moves to the trash; the answer's trash_id restores it (POST /files/trash/restore)."""
+    _file_write(request, conn, token, "DELETE")
+    return _edit(api_files.delete, conn, path)
+
+
+@router.get("/files/trash")
+def trash(request: Request, conn=Depends(get_db), token=Depends(require("write:files"))):
+    _log(conn, token, request)
+    return api_files.trash_list(conn)
+
+
+@router.post("/files/trash/restore")
+def trash_restore(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:files"))):
+    _file_write(request, conn, token, "POST")
+    return _edit(api_files.trash_restore, conn, str(body.get("id") or ""))
+
+
+@router.delete("/files/trash", status_code=204)
+def trash_purge(request: Request, id: str, conn=Depends(get_db), token=Depends(require("write:files"))):
+    """Permanently removes one item from the trash."""
+    _file_write(request, conn, token, "DELETE")
+    _edit(api_files.trash_purge, conn, id)
+    return Response(status_code=204)
+
+
+# ---- Media: the library for the phone Media app ----
+
+Body_ = Annotated[dict[str, Any], Body()]
+
+
+@router.get("/media/items")
+def media_items(request: Request, conn=Depends(get_db), token=Depends(require("read:media"))):
+    _log(conn, token, request)
+    return api_media.catalogue(conn)
+
+
+@router.get("/media/items/{uid}/cover")
+def media_cover(uid: str, size: int = 0, conn=Depends(get_db), token=Depends(require("read:media"))):
+    """The cover; `size` asks for a smaller JPEG for grids."""
+    found = _edit(api_media.cover_image, conn, uid, size)
+    headers = {"Cache-Control": "private, max-age=86400"}
+    return Response(found, media_type="image/jpeg", headers=headers) if isinstance(found, bytes) else FileResponse(found, headers=headers)
+
+
+@router.get("/media/items/{uid}/citation")
+def media_citation(uid: str, edition: str = "", conn=Depends(get_db), token=Depends(require("read:media"))):
+    return _edit(api_media.citation, conn, uid, edition)
+
+
+@router.get("/media/lookups")
+def media_lookups(conn=Depends(get_db), token=Depends(require("read:media"))):
+    return api_media.lookups(conn)
+
+
+@router.get("/media/items/{uid}/rating")
+def media_rating(uid: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    return _edit(api_media.rating, conn, uid)
+
+
+@router.get("/media/stats")
+def media_stats(range: str = "year", conn=Depends(get_db), token=Depends(require("read:media"))):
+    """Reading statistics for the week, month, year or all time."""
+    return api_service.reading_stats(conn, range)
+
+
+@router.get("/media/items/{uid}/file")
+def media_file(request: Request, uid: str, edition: str, format: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    """A book file, with Range support so a download can resume."""
+    _log(conn, token, request)
+    path, fmt = _edit(api_media.book_file, conn, uid, edition, format)
+    return FileResponse(path, filename=f"book.{fmt.lower()}")
+
+
+@router.get("/media/items/{uid}/reading")
+def media_reading(uid: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    return _edit(api_media.reading, conn, uid)
+
+
+def _media_write(request: Request, conn, token, run, *args):
+    result = _edit(run, conn, *args)
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, request.method, request.url.path))
+    return result
+
+
+@router.put("/media/items/{uid}/position")
+def media_position(uid: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    """Body: {"cfi", "fraction", "at"}. Not logged: a reader sends it every few pages."""
+    return _edit(api_media.save_position, conn, uid, body)
+
+
+@router.post("/media/items/{uid}/time")
+def media_time(uid: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    """Body: {"seconds", "day"}. Not logged, like the position."""
+    return _edit(api_media.add_reading_time, conn, uid, body)
+
+
+@router.post("/media/items/{uid}/highlights", status_code=201)
+def media_add_highlight(request: Request, uid: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    return _media_write(request, conn, token, api_media.add_highlight, uid, body)
+
+
+@router.patch("/media/items/{uid}/highlights/{highlight}")
+def media_change_highlight(request: Request, uid: str, highlight: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    return _media_write(request, conn, token, api_media.change_highlight, uid, highlight, body)
+
+
+@router.delete("/media/items/{uid}/highlights/{highlight}", status_code=204)
+def media_remove_highlight(request: Request, uid: str, highlight: str, conn=Depends(get_db), token=Depends(require("write:media"))):
+    _media_write(request, conn, token, api_media.remove_highlight, uid, highlight)
+    return Response(status_code=204)
+
+
+@router.post("/media/items/{uid}/bookmarks", status_code=201)
+def media_add_bookmark(request: Request, uid: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    return _media_write(request, conn, token, api_media.add_bookmark, uid, body)
+
+
+@router.delete("/media/items/{uid}/bookmarks/{bookmark}", status_code=204)
+def media_remove_bookmark(request: Request, uid: str, bookmark: str, conn=Depends(get_db), token=Depends(require("write:media"))):
+    _media_write(request, conn, token, api_media.remove_bookmark, uid, bookmark)
+    return Response(status_code=204)
+
+
+@router.patch("/media/items/{uid}/tracking")
+def media_tracking(request: Request, uid: str, body: Body_, conn=Depends(get_db), token=Depends(require("write:media"))):
+    return _media_write(request, conn, token, api_media.track, uid, body)

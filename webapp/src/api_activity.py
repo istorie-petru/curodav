@@ -64,7 +64,7 @@ def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, 
 
 
 _PATHS = {"search": "Search", "notes": "Notes", "citations": "Library", "entries": "Entries", "entry-kinds": "Entry kinds",
-          "tasks": "Tasks", "events": "Events", "organisation": "Spaces and tags", "media": "Reading and watching",
+          "tasks": "Tasks", "events": "Events", "habits": "Habits", "organisation": "Spaces and tags", "media": "Reading and watching",
           "university": "University", "note-versions": "Note version"}
 
 
@@ -72,19 +72,19 @@ def describe_request(conn: sqlite3.Connection, method: str, path: str, query: st
     """(what, where) for one REST call, from its method and path."""
     parts = [p for p in path.removeprefix("/api/v1/").split("/") if p]
     area = _PATHS.get(parts[0], parts[0]) if parts else "API"
-    verb = {"GET": "Read" if len(parts) > 1 else "List", "PATCH": "Edit", "POST": "Change"}.get(method, method)
+    verb = {"GET": "Read" if len(parts) > 1 else "List", "PATCH": "Edit", "POST": "Change", "PUT": "Change", "DELETE": "Delete"}.get(method, method)
     where = ""
     if len(parts) > 1 and parts[0] == "notes":
         where = _title(conn, "notebook_documents", "title", parts[1])
     elif len(parts) > 1 and parts[0] == "citations":
         where = _title(conn, "citations", "title", parts[1])
-    elif len(parts) > 1 and parts[0] in ("tasks", "events"):
-        where = _title(conn, parts[0], "title", parts[1])
+    elif len(parts) > 1 and parts[0] in ("tasks", "events", "habits"):
+        where = _title(conn, "tasks" if parts[0] == "habits" else parts[0], "title", parts[1])
     elif len(parts) > 2 and parts[0] == "university":
         where = parts[-1]
     elif query:
         where = query
-    what = "Search" if area == "Search" else f"{verb} {area.lower()}" if verb in ("List", "Read", "Edit", "Change") else area
+    what = "Search" if area == "Search" else f"{verb} {area.lower()}" if verb in ("List", "Read", "Edit", "Change", "Delete") else area
     return what, where[:120]
 
 

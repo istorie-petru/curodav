@@ -8,6 +8,7 @@ Paths never leave the root, except into the real folders sync linked in.
 from __future__ import annotations
 
 import shutil
+import uuid
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,7 @@ from urllib.parse import urlencode
 from . import files_tree
 
 BIN = ".bin"
+ORIGIN = ".origin"
 MAX_UPLOAD = 512 * 1024 * 1024
 ICONS = {**{e: "file-text" for e in ("txt", "md", "tex", "bib", "json", "xml", "toml", "yml", "yaml", "csv", "centry")},
          **{e: "file-text" for e in ("doc", "docx", "odt", "ods", "pdf")}, **{e: "book" for e in ("epub", "mobi", "azw3")},
@@ -220,14 +222,17 @@ def make_folder(conn, rel: str, name: str) -> str:
     return (rel + "/" if rel else "") + new.name
 
 
-def save_upload(conn, rel: str, name: str, stream) -> str:
+def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") -> str | None:
+    """Saves an upload. When the name is taken: keep_both adds " (2)", replace overwrites, skip saves nothing and returns None."""
     target = resolve(conn, rel)
     if target is None or not target.is_dir() or not writable(rel):
         raise PermissionError("Files can only be uploaded into Home")
     clean = _clean(Path(name).name)
     stem, ext = Path(clean).stem, Path(clean).suffix
     dest, n = target / clean, 1
-    while dest.exists():
+    if dest.exists() and conflict == "skip":
+        return None
+    while dest.exists() and conflict != "replace":
         n += 1
         dest = target / f"{stem} ({n}){ext}"
     tmp = target / ("." + dest.name + ".part")
@@ -260,10 +265,11 @@ def to_bin(conn, rel: str) -> bool:
     if path is None or not changeable(conn, rel):
         return False
     root = files_tree.root_for(conn)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
     bin_dir = root / BIN / stamp
     bin_dir.mkdir(parents=True, exist_ok=True)
     shutil.move(str(path), str(bin_dir / path.name))
+    (bin_dir / ORIGIN).write_text(rel.strip("/"), encoding="utf-8")  # where it came from, so it can be put back
     return True
 
 

@@ -11,9 +11,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 
-def add(conn: sqlite3.Connection, citation_uid: str, section: int, cfi: str, label: str, fraction: float) -> str:
-    uid = str(uuid.uuid4())
-    conn.execute("INSERT INTO book_bookmarks (uid, citation_uid, section, cfi, label, fraction, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+def add(conn: sqlite3.Connection, citation_uid: str, section: int, cfi: str, label: str, fraction: float, uid: str = "") -> str:
+    uid = uid[:64] or str(uuid.uuid4())
+    conn.execute("INSERT OR IGNORE INTO book_bookmarks (uid, citation_uid, section, cfi, label, fraction, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                  (uid, citation_uid, section, (cfi or "")[:2000], " ".join((label or "").split())[:200], max(0.0, min(1.0, float(fraction))),
                   datetime.now(timezone.utc).isoformat()))
     conn.commit()

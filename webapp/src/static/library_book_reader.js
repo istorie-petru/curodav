@@ -997,6 +997,8 @@ if (root) {
       if (view.book && view.book.toc && view.book.toc.length) renderToc(view.book.toc, toc);
       else toc.textContent = "No chapters in this book";
       await view.init({ lastLocation: position.cfi && !position.cfi.startsWith("section:") ? position.cfi : null });
+    // The phone app cannot name a place in a Kindle or FB2 book the way this reader does, so it sends only how far through it is.
+    if (!position.cfi && position.fraction > 0) await view.goToFraction(position.fraction);
       ticks();
       paint(position.fraction || 0);
     } catch (err) {

@@ -17,6 +17,12 @@
         <span class="spacer"></span>
         <button type="button" class="btn primary btn-sm" data-copy="{{ fresh_secret }}">{{ icon('clipboard', 'icon-sm') }} Copy</button>
     </div>
+    <p class="muted">To connect a Curodav app without typing, choose Scan QR code in the app and point it here. If this page is open on the phone, tap
+        <a href="{{ pairing.link }}">Connect an app</a> instead.</p>
+    <div class="api-qr" role="img" aria-label="QR code that connects a Curodav app">{{ pairing.qr }}</div>
+    {% if pairing.local %}<p class="muted">This page is open at an address only this computer can reach. Open it at the server's network address before scanning.</p>{% endif %}
+    <p class="muted">Each app needs its own switches. Files: read and edit files. Notes: edit notes and entries, edit the library.
+        Productivity: edit tasks and events. Media: read and save under the library, books, music and art.</p>
 </div>
 {% endif %}
 {% call section_row('') %}Connector{% endcall %}

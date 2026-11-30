@@ -14,12 +14,13 @@ MAX_QUOTE = 2000
 COLORS = ("yellow", "orange", "green", "blue", "pink")
 
 
-def add(conn: sqlite3.Connection, citation_uid: str, section: int, quote: str, note: str = "", cfi: str = "", color: str = "yellow") -> str | None:
+def add(conn: sqlite3.Connection, citation_uid: str, section: int, quote: str, note: str = "", cfi: str = "", color: str = "yellow", uid: str = "") -> str | None:
+    """Adds a highlight; with a `uid` made by the caller, sending the same one again changes nothing."""
     quote = " ".join((quote or "").split())[:MAX_QUOTE]
     if not quote:
         return None
-    uid = str(uuid.uuid4())
-    conn.execute("INSERT INTO book_annotations (uid, citation_uid, section, quote, note, cfi, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    uid = uid[:64] or str(uuid.uuid4())
+    conn.execute("INSERT OR IGNORE INTO book_annotations (uid, citation_uid, section, quote, note, cfi, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                  (uid, citation_uid, section, quote, (note or "").strip()[:2000], (cfi or "")[:2000], color if color in COLORS else "yellow",
                   datetime.now(timezone.utc).isoformat()))
     conn.commit()

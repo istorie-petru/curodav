@@ -233,7 +233,7 @@ def get_entry(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
 def _task_out(t: dict[str, Any]) -> dict[str, Any]:
     return {"uid": t["uid"], "title": t.get("title") or "", "description": t.get("description") or "", "status": t.get("status"),
             "start_at": t.get("start_at"), "due_at": t.get("due_at"), "completed_at": t.get("completed_at"),
-            "progress": t.get("progress"), "tags": _tag_names(t), "space": t.get("space"),
+            "progress": t.get("progress"), "recurring": bool(t.get("recurrence")), "tags": _tag_names(t), "space": t.get("space"),
             "updated_at": t.get("updated_at"), "url": _url("task", t["uid"])}
 
 

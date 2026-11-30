@@ -27,11 +27,16 @@ SCOPES = {
     "read:notes": "Read notes, entries and the library",
     "read:calendar": "Read tasks and events",
     "read:university": "Read university",
+    "read:files": "Read files",
+    "read:media": "Read the library, books, music and art",
     "write:notes": "Edit notes and entries",
+    "write:calendar": "Edit tasks and events",
+    "write:files": "Edit files",
     "write:library": "Edit the library",
     "write:university": "Edit university",
+    "write:media": "Save reading progress, ratings, playlists and pictures",
 }
-_IMPLIED_READ = {"write:notes": "read:notes", "write:library": "read:notes", "write:university": "read:university"}
+_IMPLIED_READ = {"write:files": "read:files", "write:calendar": "read:calendar", "write:notes": "read:notes", "write:library": "read:notes", "write:university": "read:university", "write:media": "read:media"}
 READ_SCOPES = ("read:notes", "read:calendar", "read:university")
 DEFAULT_SCOPES = " ".join(READ_SCOPES)
 _LEGACY = {"read": READ_SCOPES, "write": ("write:notes",)}
@@ -129,8 +134,8 @@ def scope_rows(scopes: str) -> list[dict[str, Any]]:
     return [{"key": key, "label": label, "on": key in held} for key, label in SCOPES.items()]
 
 
-_SHORT = {"read:notes": "notes", "read:calendar": "calendar", "read:university": "university",
-          "write:notes": "notes", "write:library": "library", "write:university": "university"}
+_SHORT = {"read:notes": "notes", "read:calendar": "calendar", "read:university": "university", "read:files": "files", "write:files": "files",
+          "write:calendar": "calendar", "write:notes": "notes", "write:library": "library", "write:university": "university", "read:media": "media", "write:media": "media"}
 
 
 def describe(scopes: str) -> str:

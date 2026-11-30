@@ -5322,6 +5322,8 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .uni-timeline .nbtl-item.is-now .nbtl-title{color:var(--fg-tertiary); font-size:var(--text-sm); text-transform:uppercase; letter-spacing:.12em;}
 .uni-timeline .nbtl-item.is-now .nbtl-bullet{background:transparent; border:2px solid var(--fg-tertiary);}
 .uni-timetable .time-grid-body{box-sizing:content-box;}
+/* API access: the pairing code of a new token. */
+.api-qr svg{display:block; width:16rem; max-width:100%; height:auto; margin:var(--space-3) 0;}
 /* API access, Recent activity: one log card per visit (who and when) that opens to its calls, one short line each. */
 .api-visit > summary{list-style:none; cursor:pointer;}
 .api-visit > summary::-webkit-details-marker{display:none;}

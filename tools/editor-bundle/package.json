@@ -4,6 +4,7 @@
   "description": "Builds the Notebook editor bundle committed at webapp/src/static/notebook/vendor/tiptap.bundle.js",
   "scripts": {
     "build": "node build.mjs",
+    "build:mobile": "node build-mobile.mjs",
     "test": "node --test test/"
   },
   "dependencies": {

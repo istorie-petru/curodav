@@ -15,6 +15,7 @@ from typing import Any
 from . import api_service, clock, db, media
 from .api_write import EditError
 
+EDITION_DETAILS = ("doi", "url", "publisher", "place", "edition", "isbn")
 TEXT_FIELDS = ("title", "subtitle", "year", "container_title", "publisher", "place", "edition", "volume", "issue", "pages",
                "doi", "isbn", "issn", "url", "accessed", "institution", "degree", "editors", "note", "summary")
 
@@ -76,8 +77,17 @@ def save_entry(conn: sqlite3.Connection, *, entry: dict[str, Any], uid: str = ""
         if twin:
             raise EditError("invalid", f'"{twin["title"]}" (uid {twin["uid"]}) is already in the library; pass allow_duplicate to keep both')
     saved = db.upsert_citation(conn, row)
+    _to_editions(conn, saved, {k: row[k] for k in EDITION_DETAILS if k in entry and k in row})
     media_books_push(conn, saved)
     return {"uid": saved, "entry": api_service.get_citation(conn, saved)}
+
+
+def _to_editions(conn: sqlite3.Connection, uid: str, changed: dict[str, str]) -> None:
+    """A detail an edition holds is the one shown for the entry (db.get_citation), so a change to it goes there too."""
+    for name, value in changed.items():
+        held = next((e for e in db.list_editions(conn, uid) if e[name]), None)
+        if held:
+            db.save_edition(conn, uid, {**held, name: value}, uid=held["uid"])
 
 
 def set_tracking(conn: sqlite3.Connection, *, uid: str, status: str | None = None, progress: int | None = None,

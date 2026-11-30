@@ -1,6 +1,6 @@
 [project]
 name = "command-center-web"
-version = "5.1.1"
+version = "5.1.2"
 description = "Curodav is a personal organiser for one person: calendar, tasks, habits, contacts, a notebook and finance in one structure of spaces, shelves and tags, hosted by you, working offline, with no cloud account and no telemetry."
 requires-python = ">=3.12"
 dependencies = [
@@ -39,6 +39,8 @@ dependencies = [
     "pywebpush>=2.0",
     # The Accounts vault (src/vault_kdbx.py) needs Argon2id, which cryptography has from 46.
     "cryptography>=46",
+    "mutagen>=1.48.1",
+    "segno>=1.6.6",
 ]
 
 [project.scripts]
