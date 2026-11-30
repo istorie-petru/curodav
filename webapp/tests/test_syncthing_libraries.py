@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from src import db, main, media_books, music
+from src import db, main, media_books, media_calibre_audit, music
 from src import syncthing_service as st
 
 
@@ -62,18 +62,17 @@ def test_pairing_and_a_receive_only_music_folder_where_curodav_reads_it(client, 
     assert "Connected" in page and "My Music" in page
     client.post("/settings/libraries/folder", data={"folder": "pc-music", "device": "PC", "kind": "music"})
     folder = client.fake.folders[0]
-    assert folder["type"] == "sendreceive" and folder["path"] == str(tmp_path / "libraries" / "Music") and folder["devices"] == [{"deviceID": "PC"}]
+    assert folder["versioning"]["type"] == "trashcan" and folder["type"] == "sendreceive" and folder["path"] == str(tmp_path / "libraries" / "Music") and folder["devices"] == [{"deviceID": "PC"}]
     assert music.folder() == (tmp_path / "libraries" / "Music").resolve()
 
     scans = []
-    monkeypatch.setattr(music, "reader", lambda: (lambda p: {}))
-    monkeypatch.setattr(music, "scan", lambda conn, root, read: scans.append(root) or {"added": 0})
+    monkeypatch.setattr(media_calibre_audit, "start_job", lambda conn, job, queue=False: scans.append(job) or True)
     with db.connect(tmp_path / "c.sqlite") as conn:
         assert st.after_sync(conn, str(tmp_path / "c.sqlite")) == ["pc-music"]
         assert st.after_sync(conn, str(tmp_path / "c.sqlite")) == []  # nothing new since the last rescan
         client.fake.sequence = 6
         assert st.after_sync(conn, str(tmp_path / "c.sqlite")) == ["pc-music"]
-    assert len(scans) == 2
+    assert scans == ["music_scan", "music_scan"]
 
 
 def test_a_calibre_folder_becomes_the_library_when_none_is_set(client, tmp_path):
@@ -81,6 +80,7 @@ def test_a_calibre_folder_becomes_the_library_when_none_is_set(client, tmp_path)
     client.post("/settings/libraries/folder", data={"folder": "pc-music", "device": "PC", "kind": "calibre"})
     with db.connect(tmp_path / "c.sqlite") as conn:
         assert media_books.library_path(conn) == tmp_path / "libraries" / "Calibre"
+        assert media_books.library(conn) is None  # nothing is made there before the user's database arrives
     refused = client.post("/settings/libraries/folder", data={"folder": "other", "device": "PC", "kind": "calibre"}, follow_redirects=False)
     assert "error" in refused.headers["location"]
 
@@ -90,3 +90,13 @@ def test_the_page_says_when_syncthing_is_missing(client, monkeypatch):
     monkeypatch.setattr(st, "running", lambda conn=None: False)
     assert "Syncthing is not installed on the server" in client.get("/settings/libraries/sync").text
     assert "error" in client.post("/settings/libraries/syncthing", data={"on": "1"}, follow_redirects=False).headers["location"]
+
+
+@pytest.mark.parametrize("help_text, expected", [
+    ("--no-port-probing   Don't try to find free ports", ["--no-port-probing"]),
+    ("--skip-port-probing   Don't try to find free ports", ["--skip-port-probing"]),
+    ("--no-default-folder   Don't create a default folder", []),
+])
+def test_setup_only_passes_a_port_probing_flag_this_syncthing_knows(monkeypatch, help_text, expected):
+    monkeypatch.setattr(st.subprocess, "run", lambda *a, **k: st.subprocess.CompletedProcess(a, 0, help_text.encode(), b""))
+    assert st._no_probing("syncthing") == expected

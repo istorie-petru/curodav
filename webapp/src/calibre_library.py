@@ -16,8 +16,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, BinaryIO, Iterator
 from xml.sax.saxutils import escape
+
+from . import uploads
 
 SCHEMA = Path(__file__).with_name("calibre_schema.sql")
 USER_VERSION = 27
@@ -259,7 +261,7 @@ class Library:
             if parent != self.folder and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
 
-    def add_format(self, book_uuid: str, data: bytes, ext: str) -> str:
+    def add_format(self, book_uuid: str, data: bytes | BinaryIO, ext: str) -> str:
         """Stores one file of the book (one per format, a second replaces the first) and returns the format name."""
         fmt = FORMATS.get(ext.lower().lstrip("."))
         if fmt is None:
@@ -270,9 +272,9 @@ class Library:
             name = self._file_stem(conn, bid)
             folder = self.folder / path
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"{name}.{fmt.lower()}").write_bytes(data)
+            size = uploads.save(data, folder / f"{name}.{fmt.lower()}")
             conn.execute("DELETE FROM data WHERE book = ? AND format = ?", (bid, fmt))
-            conn.execute("INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, ?, ?, ?)", (bid, fmt, len(data), name))
+            conn.execute("INSERT INTO data (book, format, uncompressed_size, name) VALUES (?, ?, ?, ?)", (bid, fmt, size, name))
             conn.execute("UPDATE books SET last_modified = ? WHERE id = ?", (_now(), bid))
         return fmt
 

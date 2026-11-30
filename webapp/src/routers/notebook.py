@@ -1650,7 +1650,7 @@ def _write_edition(conn, citation_uid: str, edition_uid: str, edition: dict, sou
         db.clear_edition_file(conn, uid)
         media_books.remove_files(conn, uid)
     elif has_file:
-        error = media_books.store_file(conn, uid, file.file.read(), file.filename) if in_calibre else db.set_edition_file(conn, uid, file.file.read(), file.filename)
+        error = media_books.store_file(conn, uid, file.file, file.filename) if in_calibre else db.set_edition_file(conn, uid, file.file, file.filename)
         if error:
             return {"field": "file", "message": error}
     return None

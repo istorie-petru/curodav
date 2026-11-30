@@ -7,7 +7,8 @@ server {
     listen 127.0.0.1:8080;
     server_name _;
 
-    client_max_body_size 50M;
+    # The app limits each file itself (src/uploads.py); the browser sends big files in parts of 32 MB.
+    client_max_body_size 4100M;
 
     # Clients hitting bare "/radicale" (no trailing slash) would otherwise
     # fall through to `location /` and get silently routed to the app

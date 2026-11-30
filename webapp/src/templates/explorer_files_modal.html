@@ -10,7 +10,7 @@
     <div class="field-grid">
         <div class="field field-wide">
         {% if mode == 'upload' %}
-            {{ upload_input('files', label='Choose files', multiple=true, large=true, formats='Any file, up to 512 MB each') }}
+            {{ upload_input('files', label='Choose files', multiple=true, large=true, formats='Any file, up to ' ~ upload_limit() ~ ' each') }}
         {% else %}
             <label for="explorer-files-name">Name</label>
             {{ text_input({'name': 'name', 'id': 'explorer-files-name', 'value': name or '', 'required': true, 'autofocus': true}) }}

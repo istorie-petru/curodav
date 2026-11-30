@@ -120,7 +120,9 @@ function explorerBoot() {
         try { localStorage.setItem(SIZE_KEY, b.dataset.explorerSize); } catch (e) { /* this page only */ }
     }));
     const pane = document.getElementById("explorer-info");
-    const list = document.getElementById("explorer-items");
+    let list = document.getElementById("explorer-items");
+    const host = root.querySelector(".explorer-list");
+    if (!list && host) { list = host.appendChild(document.createElement("div")); list.hidden = true; }  // an empty folder still takes drops
     const STORE = "cc-explorer-open";
 
     let remembered = {};
@@ -499,7 +501,7 @@ function explorerBoot() {
     });
     // Real files: drop files from the desktop onto the list (the folder shown), onto one of its own folders, or onto a space in
     // the tree to upload them; drag your own files onto one of your folders to move them.
-    const section = list ? list.closest(".explorer-list") : root.querySelector(".explorer-list");
+    const section = list.closest(".explorer-list");
     const dropzone = document.getElementById("explorer-dropzone");
     const fromDesktop = (event) => Array.from(event.dataTransfer.types || []).includes("Files");
     let lit = null;
@@ -519,14 +521,18 @@ function explorerBoot() {
         return section && section.dataset.uploadPath && section.contains(event.target) ? section : null;
     }
     async function upload(files, path) {
-        const form = new FormData();
-        form.append("path", path);
-        files.forEach((f) => form.append("files", f, f.name));
         toast("Uploading " + files.length + (files.length === 1 ? " file" : " files") + "…");
-        const response = await fetch("/explorer/files/upload", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: form });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "The upload did not work");
-        return data.saved || [];
+        const saved = [];
+        for (const file of files) {  // one request each: a long list stays within the server's limits, and what arrived stays
+            const form = new FormData();
+            form.append("path", path);
+            form.append("files", file, file.name);
+            const response = await fetch("/explorer/files/upload", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: form });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(file.name + ": " + (data.error || data.detail || "the upload did not work"));
+            saved.push(...(data.saved || []));
+        }
+        return saved;
     }
     root.addEventListener("dragover", (event) => {
         const target = dropTarget(event);

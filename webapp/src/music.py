@@ -9,6 +9,8 @@ are read with mutagen and edited from the explorer's information pane; music_bra
 from __future__ import annotations
 
 import os
+import re
+import threading
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +24,7 @@ EDITABLE = ("title", "artist", "albumartist", "album", "tracknumber", "discnumbe
 FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover")
 
 Reader = Callable[[Path], "dict | None"]
+_scanning = threading.Lock()  # one scan at a time, whoever asks
 
 
 def _schema(conn) -> None:
@@ -106,40 +109,70 @@ def reader() -> Reader | None:
     return mutagen_reader()
 
 
-def scan(conn, root: Path, read: Reader) -> dict:
+def _from_path(root: Path, path: Path) -> dict:
+    """What the name and folders say, for a file with missing tags: "Artist/Album/03 Title", "Artist/Title" or "Artist - Title"."""
+    parts = path.relative_to(root).parts
+    number = re.match(r"^(\d{1,3})\s*[-._)]\s*(.+)$", path.stem) or re.match(r"^(0\d)\s+(.+)$", path.stem)  # not "99 Luftballons"
+    out = {"tracknumber": number.group(1), "title": number.group(2)} if number else {"title": path.stem}
+    if len(parts) >= 3:
+        out.update(artist=parts[-3], album=parts[-2])
+    elif len(parts) == 2:
+        out.update(artist=parts[0])
+    named = out["title"].split(" - ", 1)
+    if len(named) == 2:
+        out.update(artist=named[0], title=named[1])
+    return out
+
+
+def scan(conn, root: Path, read: Reader, progress: "Callable[[int, int], None] | None" = None) -> dict:
     """Brings the index in line with the folder: new and changed files are read, rows of files that are gone are dropped."""
+    with _scanning:
+        return _scan(conn, root, read, progress)
+
+
+def _scan(conn, root: Path, read: Reader, progress) -> dict:
     known = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM music_tracks")}
     seen, added, changed, unreadable = set(), 0, 0, 0
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    found: list[Path] = []
     for base, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
-        for name in sorted(files):
-            if not name.lower().endswith(EXTENSIONS) or name.startswith("."):
-                continue
-            path = Path(base) / name
-            key = str(path)
-            seen.add(key)
+        found += [Path(base) / name for name in sorted(files) if name.lower().endswith(EXTENSIONS) and not name.startswith(".")]
+    for n, path in enumerate(found, 1):
+        if progress:
+            progress(n, len(found))
+        if n % 100 == 0:
+            conn.commit()  # a long first scan must not hold the database's write lock to the end
+        key = str(path)
+        seen.add(key)
+        try:
             st = path.stat()
-            stamp = (st.st_size, int(st.st_mtime))
-            if known.get(key) == stamp:
-                continue
-            tags = read(path)
-            if tags is None:
-                unreadable += 1
-                tags = {}
-            values = {f: tags.get(f) or "" for f in FIELDS}
-            values["title"] = values["title"] or path.stem
-            values["tracknumber"], values["discnumber"] = _number(values["tracknumber"]), _number(values["discnumber"])
-            values["duration"] = float(values["duration"] or 0)
-            values["has_cover"] = 1 if values["has_cover"] or _folder_cover(path) else 0
-            if key in known:
-                conn.execute(f"UPDATE music_tracks SET size=?, mtime=?, {', '.join(f + '=?' for f in FIELDS)} WHERE path=?",
-                             (*stamp, *(values[f] for f in FIELDS), key))
-                changed += 1
-            else:
-                conn.execute(f"INSERT INTO music_tracks (path, size, mtime, {', '.join(FIELDS)}, added_at) VALUES (?, ?, ?, {', '.join('?' * len(FIELDS))}, ?)",
-                             (key, *stamp, *(values[f] for f in FIELDS), now))
-                added += 1
+        except OSError:  # renamed or removed by a sync since the folder was listed
+            seen.discard(key)
+            continue
+        stamp = (st.st_size, int(st.st_mtime))
+        if known.get(key) == stamp:
+            continue
+        tags = read(path)
+        if tags is None:
+            unreadable += 1
+            tags = {}
+        values = {f: tags.get(f) or "" for f in FIELDS}
+        for field, guess in _from_path(root, path).items():
+            if field != "title" and not values[field] and (field != "artist" or not values["albumartist"]):
+                values[field] = guess
+        values["title"] = values["title"] or _from_path(root, path)["title"]
+        values["tracknumber"], values["discnumber"] = _number(values["tracknumber"]), _number(values["discnumber"])
+        values["duration"] = float(values["duration"] or 0)
+        values["has_cover"] = 1 if values["has_cover"] or _folder_cover(path) else 0
+        if key in known:
+            conn.execute(f"UPDATE music_tracks SET size=?, mtime=?, {', '.join(f + '=?' for f in FIELDS)} WHERE path=?",
+                         (*stamp, *(values[f] for f in FIELDS), key))
+            changed += 1
+        else:
+            conn.execute(f"INSERT INTO music_tracks (path, size, mtime, {', '.join(FIELDS)}, added_at) VALUES (?, ?, ?, {', '.join('?' * len(FIELDS))}, ?)",
+                         (key, *stamp, *(values[f] for f in FIELDS), now))
+            added += 1
     gone = [p for p in known if p not in seen]
     conn.executemany("DELETE FROM music_tracks WHERE path = ?", [(p,) for p in gone])
     conn.commit()
@@ -155,7 +188,7 @@ def _folder_cover(path: Path) -> Path | None:
 
 
 def counts(conn) -> dict:
-    row = conn.execute("SELECT COUNT(*), COUNT(DISTINCT albumartist || '|' || album), COUNT(DISTINCT COALESCE(NULLIF(albumartist, ''), artist)),"
+    row = conn.execute("SELECT COUNT(*), COUNT(DISTINCT COALESCE(NULLIF(albumartist, ''), artist) || '|' || album), COUNT(DISTINCT COALESCE(NULLIF(albumartist, ''), artist)),"
                        " COALESCE(SUM(duration), 0) FROM music_tracks").fetchone()
     return {"tracks": row[0], "albums": row[1], "artists": row[2], "hours": round(row[3] / 3600, 1)}
 

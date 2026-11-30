@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -116,15 +117,7 @@ def test_the_window_saves_tracking_and_criteria_ratings(conn):
 
 
 def _upload(name: str, data: bytes):
-    class _File:
-        filename = name
-
-        class file:
-            @staticmethod
-            def read():
-                return data
-
-    return _File()
+    return SimpleNamespace(filename=name, file=io.BytesIO(data))
 
 
 def test_an_article_keeps_a_word_file_and_a_film_keeps_no_file(conn):

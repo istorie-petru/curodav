@@ -1,4 +1,4 @@
-/* The Calibre maintenance jobs: starting one opens a toast that stays, with a progress bar, until the job is done. */
+/* The library jobs (imports, scans, Calibre maintenance): starting one opens a toast that stays, with a progress bar, until the job is done. */
 (function () {
   var URL = "/settings/library/books/job";
   var toast = null;
@@ -77,6 +77,6 @@
 
   // A job started earlier (or from another page) keeps its toast when this page opens.
   document.addEventListener("DOMContentLoaded", function () {
-    if (document.querySelector("form[data-job-form]")) poll();
+    if (document.querySelector("form[data-job-form], [data-job-watch]")) poll();
   });
 })();

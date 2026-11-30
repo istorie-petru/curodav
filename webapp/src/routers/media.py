@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import book_annotations, book_bookmarks, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata
+from .. import book_annotations, book_bookmarks, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
 
@@ -73,9 +73,11 @@ async def add_books(files: list[UploadFile] = File([]), x_requested_with: str | 
     for f in files:
         if not f.filename:
             continue
-        data = await f.read(media_books.MAX_FILE_BYTES + 1)
+        if uploads.size_of(f.file) > uploads.max_bytes():
+            problems.append(f'"{f.filename}": {uploads.too_large()}')
+            continue
         title, authors = _guess(f.filename)
-        inside = book_convert.read_metadata(data, f.filename)
+        inside = book_convert.read_metadata(f.file, f.filename)
         if inside.get("title") and inside["title"].lower() not in ("unknown", f.filename.lower()):
             title = inside["title"]
             if inside.get("authors"):
@@ -83,7 +85,7 @@ async def add_books(files: list[UploadFile] = File([]), x_requested_with: str | 
         manga = PurePath(f.filename).suffix.lower() in (".cbz", ".cbr", ".cb7")
         uid = db.upsert_citation(conn, {"title": title, "type": "manga" if manga else "book", "authors": authors})
         edition = db.save_edition(conn, uid, {})
-        error = media_books.store_file(conn, edition, data, f.filename)
+        error = media_books.store_file(conn, edition, f.file, f.filename)
         if error:
             media_books.delete_work(conn, uid)
             db.delete_citation(conn, uid)

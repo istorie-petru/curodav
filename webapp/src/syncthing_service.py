@@ -26,6 +26,7 @@ logger = get_logger(__name__)
 TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre")}  # kind -> (label, folder under libraries/)
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
+VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": "30"}}  # what a sync deletes or replaces on the server is kept 30 days
 _process: subprocess.Popen | None = None
 _lock = threading.Lock()
 
@@ -36,6 +37,12 @@ class SyncthingError(Exception):
 
 def binary() -> str | None:
     return os.environ.get("CC_SYNCTHING_BIN") or shutil.which("syncthing")
+
+
+def _no_probing(exe: str) -> list[str]:
+    """The flag that keeps `generate` from looking for free ports, under the name this Syncthing knows; none when it has no such flag."""
+    help_text = subprocess.run([exe, "generate", "--help"], capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
+    return next(([flag] for flag in ("--no-port-probing", "--skip-port-probing") if flag in help_text), [])  # 2.x and late 1.x differ
 
 
 def data_dir(db_path: str | Path) -> Path:
@@ -100,7 +107,7 @@ def start(conn, db_path: str | Path) -> None:
         folder = home(db_path)
         if not (folder / "config.xml").is_file():
             folder.mkdir(parents=True, exist_ok=True)
-            done = subprocess.run([exe, "generate", f"--home={folder}", "--no-port-probing"], capture_output=True, timeout=60)
+            done = subprocess.run([exe, "generate", f"--home={folder}", *_no_probing(exe)], capture_output=True, timeout=60)
             if done.returncode != 0:
                 raise SyncthingError("Syncthing could not set itself up: " + done.stderr.decode("utf-8", "replace")[-300:])
         log_dir = data_dir(db_path) / "services"
@@ -169,6 +176,8 @@ def _settle(conn) -> None:
     for f in _call(conn, "GET", "/rest/config/folders") or []:
         if f.get("id") == "default":
             _call(conn, "DELETE", "/rest/config/folders/default")
+        elif not (f.get("versioning") or {}).get("type"):  # folders accepted before 5.1.4
+            _call(conn, "PATCH", "/rest/config/folders/" + urllib.request.quote(f["id"], safe=""), {"versioning": VERSIONS})
 
 
 def status(conn, db_path: str | Path) -> dict:
@@ -219,7 +228,7 @@ def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kin
     path.mkdir(parents=True, exist_ok=True)
     _call(conn, "PUT", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""), {
         "id": folder_id, "label": TARGETS[kind][0], "path": str(path), "type": "sendreceive",
-        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True})
+        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
 
 
 def remove_folder(conn, folder_id: str) -> None:
@@ -228,8 +237,8 @@ def remove_folder(conn, folder_id: str) -> None:
 
 
 def after_sync(conn, db_path: str | Path) -> list[str]:
-    """Rescans music when its folder has finished a sync that changed it since the last rescan; returns the folders rescanned."""
-    from . import db
+    """When a folder has finished a sync that changed it: starts the music scan or the book import in the background. Returns those folders."""
+    from . import db, media_calibre_audit
 
     try:
         seen = json.loads(db.get_app_meta(conn, "syncthing_sequences") or "{}")
@@ -243,12 +252,8 @@ def after_sync(conn, db_path: str | Path) -> list[str]:
             continue
         if f["state"] != "idle" or f["done"] != 100 or seen.get(f["id"]) == sequence:
             continue
-        if f["kind"] == "music":
-            from . import music
-
-            root, read = music.folder(), music.reader()
-            if root is not None and read is not None and root.is_dir():
-                logger.info("Music synced, rescanning: %s", music.scan(conn, root, read))
+        if f["kind"]:
+            media_calibre_audit.start_job(conn, "music_scan" if f["kind"] == "music" else "sync_books", queue=True)
         seen[f["id"]] = sequence
         done.append(f["id"])
     db.set_app_meta(conn, "syncthing_sequences", json.dumps(seen))

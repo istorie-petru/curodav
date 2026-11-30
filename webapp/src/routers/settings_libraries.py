@@ -75,10 +75,10 @@ def folder(request: Request, folder: str = Form(""), device: str = Form(""), kin
             st.remove_folder(conn, folder)
         else:
             st.accept_folder(conn, db_path, folder, device, kind)
-            if kind == "calibre" and not media_books.library_path(conn):
-                from .. import db
-
-                db.set_app_meta(conn, media_books.PATH_KEY, str(st.target(db_path, "calibre")))  # Curodav reads the library where it arrives
+            if kind == "calibre":
+                kept = media_books.use_synced_library(conn, st.target(db_path, "calibre"))
+                if kept:
+                    return _back(note=f"The folder is syncing, but Curodav still reads the books in {kept}. To use the synced ones, set the Library folder to {st.target(db_path, 'calibre')}")
     except st.SyncthingError as exc:
         return _back(error=str(exc))
     return _back(note="Syncing stopped; the files already here stay" if action == "remove" else "The folder is syncing")

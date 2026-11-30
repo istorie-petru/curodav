@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
-from .. import explorer_music, music, music_brainz
+from .. import explorer_music, media_calibre_audit, music, music_brainz
 from ..media_metadata import LookupError_
 from ..deps import get_db, templates
 
@@ -27,9 +27,8 @@ def scan(conn=Depends(get_db)):
         return RedirectResponse("/settings/library?" + urlencode({"error": "The music folder is not ready"}), status_code=303)
     if read is None:
         return RedirectResponse("/settings/library?" + urlencode({"error": "Tags cannot be read until mutagen is installed"}), status_code=303)
-    r = music.scan(conn, root, read)
-    note = f"{r['added']} added, {r['changed']} changed, {r['removed']} removed" + (f", {r['unreadable']} unreadable" if r["unreadable"] else "")
-    return RedirectResponse("/settings/library?" + urlencode({"note": "Music scanned: " + note}), status_code=303)
+    media_calibre_audit.start_job(conn, "music_scan", queue=True)
+    return RedirectResponse("/settings/library?" + urlencode({"note": "Scanning the music folder in the background"}), status_code=303)
 
 
 def _file(conn, track_id: int):

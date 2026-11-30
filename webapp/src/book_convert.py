@@ -15,8 +15,9 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from typing import BinaryIO
 
-from . import config
+from . import config, uploads
 from .book_text import BookError
 
 CONVERTIBLE = ("docx", "doc", "odt", "rtf", "txt", "md", "cbr", "cb7")
@@ -132,7 +133,7 @@ def ocr_pdf(conn: sqlite3.Connection, source: Path) -> Path:
     return out
 
 
-def read_metadata(data: bytes, filename: str) -> dict[str, str]:
+def read_metadata(data: bytes | BinaryIO, filename: str) -> dict[str, str]:
     """Title, authors (joined with " & "), year and publisher written inside a book file, from Calibre's ebook-meta; {} when there is
     nothing to read or the tool is missing. Used to name an uploaded book better than its file name does."""
     tool = shutil.which("ebook-meta")
@@ -140,7 +141,7 @@ def read_metadata(data: bytes, filename: str) -> dict[str, str]:
         return {}
     with tempfile.TemporaryDirectory(prefix="curodav-meta-") as tmp:
         path = Path(tmp) / ("book" + Path(filename).suffix.lower())
-        path.write_bytes(data)
+        uploads.save(data, path)
         try:
             run = subprocess.run([tool, str(path)], capture_output=True, timeout=60, check=False, env=_ENV, text=True)
         except subprocess.TimeoutExpired:

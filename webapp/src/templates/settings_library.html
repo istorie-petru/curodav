@@ -8,7 +8,7 @@
 {% block content %}
 {{ page_header_narrow("Library", "library") }}
 {% include "_flash.html" %}
-<div id="modal-target">
+<div id="modal-target" data-job-watch>
 {% macro text_row(action, form_id, name, label, hint, value, icon_name, kind='text', extra={}) %}
 <form class="settings-field-row" method="post" action="{{ action }}" id="{{ form_id }}">
     {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
@@ -24,6 +24,7 @@
 <div class="card">
     {% set _books = ([{'label': 'Add ' ~ calibre_new ~ ' new books', 'icon': 'download', 'form_action': '/settings/library/books/import', 'confirm': 'Add ' ~ calibre_new ~ ' books from the Calibre library to Curodav? Their files stay where they are.'}] if calibre_ready and calibre_new else [])
         + ([{'label': 'Move ' ~ legacy_files ~ ' stored files into Calibre', 'icon': 'folder-input', 'form_action': '/settings/library/books/move-files', 'confirm': 'Move ' ~ legacy_files ~ ' stored book files into the Calibre library? Each old copy is removed once the library holds it.'}] if calibre_ready and legacy_files else [])
+        + ([{'label': 'Find missing covers and authors', 'icon': 'search', 'form_action': '/settings/library/books/job', 'fields': {'job': 'find_missing'}}] if calibre_ready else [])
         + [{'label': 'Calibre audit', 'icon': 'list-checks', 'href': '/settings/calibre'}, {'label': 'Maintenance', 'icon': 'wrench', 'href': '/settings/library/maintenance'}] %}
     {{ menu_row('Books', ((calibre_linked ~ ' books in Curodav, from Calibre') if calibre_ready else 'No Calibre library yet') ~ ((' · ' ~ calibre_new ~ ' new in Calibre') if calibre_ready and calibre_new else ''), _books, 'Book library actions') }}
     {{ text_row('/settings/library/books', 'library-books-form', 'path', 'Library folder', 'The Calibre library Curodav reads and writes', calibre_path, 'folder') }}
@@ -100,4 +101,7 @@
         {'label': 'Cited sources (BibLaTeX)', 'icon': 'download', 'href': '/settings/library/export/bib'}], 'Export the library') }}
 </div>
 </div>
+{% endblock %}
+{% block extra_scripts %}
+<script defer src="{{ static_url('library_jobs.js') }}"></script>
 {% endblock %}

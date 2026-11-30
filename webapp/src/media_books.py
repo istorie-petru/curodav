@@ -12,18 +12,17 @@ import os
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from . import book_speech
 from . import calibre_library as cl
-from . import db
+from . import config, db, syncthing_service, uploads
 from .log import get_logger
 
 log = get_logger("media")
 
 _lock = threading.RLock()  # one read of the library at a time, so no book is imported twice
 PATH_KEY = "media_calibre_path"
-MAX_FILE_BYTES = 200 * 1024 * 1024
 ACCEPT = ",".join(f".{ext}" for ext in cl.FORMATS)
 MIME = {"PDF": "application/pdf", "EPUB": "application/epub+zip", "CBZ": "application/vnd.comicbook+zip", "CBR": "application/vnd.comicbook-rar",
         "MOBI": "application/x-mobipocket-ebook", "DJVU": "image/vnd.djvu", "TXT": "text/plain", "MD": "text/markdown"}
@@ -48,6 +47,9 @@ def set_library_path(conn: sqlite3.Connection, value: str) -> str | None:
     if not path.is_absolute():
         return "Give the full path of the folder"
     try:
+        if path.is_relative_to(syncthing_service.libraries_dir(db_file(conn))) and not cl.is_library(path):
+            db.set_app_meta(conn, PATH_KEY, str(path))  # the library is still on its way from the user's computer
+            return None
         if not cl.is_library(path):
             if path.exists() and any(path.iterdir()):
                 return "That folder holds other files and no Calibre library"
@@ -62,9 +64,16 @@ def set_library_path(conn: sqlite3.Connection, value: str) -> str | None:
     return None
 
 
+def db_file(conn: sqlite3.Connection) -> Path:
+    row = conn.execute("PRAGMA database_list").fetchone()
+    return Path(row[2]) if row and row[2] else config.default_db_path()
+
+
 def library(conn: sqlite3.Connection) -> cl.Library | None:
     path = library_path(conn)
-    if path is not None and not cl.is_library(path) and path.is_dir() and not any(path.iterdir()):
+    synced = syncthing_service.libraries_dir(db_file(conn))
+    if path is not None and not cl.is_library(path) and path.is_dir() and not any(path.iterdir()) and not path.is_relative_to(synced):
+        # never in a synced folder: a new empty metadata.db there would clash with the one on its way from the user's computer
         try:
             cl.create(path)
         except (OSError, cl.CalibreError) as exc:
@@ -76,6 +85,16 @@ def library(conn: sqlite3.Connection) -> cl.Library | None:
     except cl.CalibreError as exc:
         log.warning("Calibre library at %s cannot be opened: %s", path, exc)
         return None
+
+
+def use_synced_library(conn: sqlite3.Connection, folder: Path) -> Path | None:
+    """Curodav reads the Calibre library where Syncthing delivers it, unless the current library holds books: then that one stays
+    and its folder is returned."""
+    current = library(conn)
+    if current is not None and current.folder.resolve() != folder.resolve() and current.uuids():
+        return current.folder
+    db.set_app_meta(conn, PATH_KEY, str(folder))
+    return None
 
 
 def _display_name(a: dict[str, str]) -> str:
@@ -175,7 +194,7 @@ def _push(conn: sqlite3.Connection, lib: cl.Library | None, citation_uid: str) -
             lib.set_cover(e["calibre_uuid"], cover)
 
 
-def store_file(conn: sqlite3.Connection, edition_uid: str, data: bytes, filename: str) -> str | None:
+def store_file(conn: sqlite3.Connection, edition_uid: str, data: bytes | BinaryIO, filename: str) -> str | None:
     """Puts an uploaded file into the edition's Calibre book (one file per format); returns an error message, or None."""
     lib = library(conn)
     e = db.get_edition(conn, edition_uid)
@@ -184,8 +203,8 @@ def store_file(conn: sqlite3.Connection, edition_uid: str, data: bytes, filename
     ext = Path(filename or "").suffix.lower().lstrip(".")
     if ext not in cl.FORMATS:
         return f"Books and manga are kept as {', '.join(sorted(cl.FORMATS))}"
-    if len(data) > MAX_FILE_BYTES:
-        return "The file is too large (at most 200 MB)"
+    if uploads.size_of(data) > uploads.max_bytes():
+        return uploads.too_large()
     if not e.get("calibre_uuid"):
         push(conn, e["citation_uid"])
         e = db.get_edition(conn, edition_uid)
@@ -370,7 +389,8 @@ def move_legacy_files(conn: sqlite3.Connection) -> tuple[int, list[str]]:
         if path is None:
             problems.append(f'"{e["title"]}": the stored file is missing')
             continue
-        error = store_file(conn, e["uid"], path.read_bytes(), e["file_label"] or path.name)
+        with open(path, "rb") as f:
+            error = store_file(conn, e["uid"], f, e["file_label"] or path.name)
         if error:
             problems.append(f'"{e["title"]}": {error}')
             continue

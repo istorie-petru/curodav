@@ -298,6 +298,7 @@ ensure_book_tools() {
   command -v pdftotext >/dev/null 2>&1 || missing+=(poppler-utils)
   command -v ocrmypdf >/dev/null 2>&1 || missing+=(ocrmypdf tesseract-ocr tesseract-ocr-eng)
   command -v espeak-ng >/dev/null 2>&1 || missing+=(espeak-ng)
+  command -v syncthing >/dev/null 2>&1 || missing+=(syncthing)  # brings music and books from the user's computer
   [ "${#missing[@]}" -eq 0 ] && return 0
   if ! command -v apt-get >/dev/null 2>&1; then
     warn "Books in Word, OpenDocument or RTF form and PDF search need these installed by hand: ${missing[*]}"
@@ -311,6 +312,19 @@ ensure_book_tools() {
 }
 
 # A consistent copy of the database (SQLite's own backup, so pages still in the WAL are included).
+# A site installed before 5.1.4 stops uploads at 50 MB; only that line of the installed nginx configuration is changed.
+ensure_upload_limit() {
+  local site="/etc/nginx/sites-available/curodav"
+  [ -f "$site" ] && grep -q "client_max_body_size 50M;" "$site" || return 0
+  log "Raising nginx's upload limit..."
+  sed -i "s/client_max_body_size 50M;/client_max_body_size 4100M;/" "$site"
+  if nginx -t >/dev/null 2>&1; then
+    systemctl reload nginx || warn "Could not reload nginx; the new limit applies after 'systemctl restart nginx'."
+  else
+    warn "nginx rejects its configuration; check 'nginx -t'."
+  fi
+}
+
 snapshot_db() {
   local target="$1"
   [ -f "$DB_FILE" ] || return 0
@@ -724,6 +738,7 @@ cmd_update() {
   require_root
   ensure_uv
   ensure_book_tools
+  ensure_upload_limit
 
   local repo_url
   repo_url="$(load_repo_url)"

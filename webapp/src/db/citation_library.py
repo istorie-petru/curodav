@@ -12,13 +12,12 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
-from .. import config
+from .. import config, uploads
 from .notebook import _attach_citation_authors
 
 PAGE_SIZE = 100
-MAX_FILE_BYTES = 200 * 1024 * 1024
 # The files an entry keeps in Curodav's own store (no Calibre, or not a book): extension -> (name, media type).
 FILE_FORMATS = {
     "pdf": ("PDF", "application/pdf"), "epub": ("EPUB", "application/epub+zip"), "mobi": ("MOBI", "application/x-mobipocket-ebook"),
@@ -229,19 +228,19 @@ def file_extension(name: str) -> str:
     return Path(name or "").suffix.lstrip(".").lower()
 
 
-def set_edition_file(conn: sqlite3.Connection, uid: str, data: bytes, label: str) -> str | None:
+def set_edition_file(conn: sqlite3.Connection, uid: str, data: bytes | BinaryIO, label: str) -> str | None:
     """Stores a file for the edition in Curodav's own store (any of FILE_FORMATS); returns an error message, or None when saved."""
-    ext = file_extension(label) or ("pdf" if data.startswith(b"%PDF") else "")
+    ext = file_extension(label) or ("pdf" if uploads.head(data).startswith(b"%PDF") else "")
     if ext not in FILE_FORMATS:
         return "That kind of file can't be attached. Use PDF, EPUB, DjVu, an e-book, a comic, Word, OpenDocument, RTF, text, HTML or an image"
-    if len(data) > MAX_FILE_BYTES:
-        return "The file is too large (at most 200 MB)"
-    if ext == "pdf" and not data.startswith(b"%PDF"):
+    if uploads.size_of(data) > uploads.max_bytes():
+        return uploads.too_large()
+    if ext == "pdf" and not uploads.head(data).startswith(b"%PDF"):
         return "That file is not a PDF"
     folder = files_dir(conn)
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{uid}-{uuid.uuid4().hex[:8]}.{ext}"
-    (folder / name).write_bytes(data)
+    uploads.save(data, folder / name)
     clear_edition_file(conn, uid)
     conn.execute("UPDATE citation_editions SET file_name = ?, file_label = ? WHERE uid = ?", (name, (label or f"document.{ext}")[:200], uid))
     conn.commit()

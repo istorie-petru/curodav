@@ -8,7 +8,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+import os
 import sqlite3
+import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,7 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Scope
 
 from .log import get_logger
-from . import banner_files, db, modules, perf, reminders, sync, tags
+from . import banner_files, db, modules, perf, reminders, sync, tags, uploads
 from .auth import AuthMiddleware, CSRFMiddleware
 from .caldav_bridge import CalDavBridge
 from .config import apply_persisted_radicale_overrides, apply_persisted_timezone, load_settings, uses_default_radicale_credentials
@@ -208,6 +210,9 @@ async def lifespan(app: FastAPI):
     from . import syncthing_service
 
     syncthing_stop = syncthing_service.start_scheduler(settings.db_path)
+    system_temp = tempfile.tempdir
+    if not os.environ.get("TMPDIR"):
+        tempfile.tempdir = str(uploads.temp_dir())  # an upload is spooled to disk beside the data: /tmp may be held in memory
 
     total_ms = (time.perf_counter() - boot) * 1000
     breakdown = ", ".join(f"{name} {round(seconds * 1000)} ms" for name, seconds in steps.items())
@@ -228,6 +233,7 @@ async def lifespan(app: FastAPI):
     tree_stop.set()
     syncthing_stop.set()
     syncthing_service.stop()
+    tempfile.tempdir = system_temp
 
 
 def create_app() -> FastAPI:
@@ -265,6 +271,8 @@ def create_app() -> FastAPI:
             return await call_next(request)
         finally:
             terminology.current_request.reset(token)
+
+    app.add_middleware(uploads.ChunkedUploadMiddleware)  # added first, so sign-in and CSRF run before it
 
     app.add_middleware(CSRFMiddleware)
 

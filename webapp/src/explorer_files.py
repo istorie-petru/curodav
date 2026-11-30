@@ -15,11 +15,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from . import files_tree
+from . import files_tree, uploads
 
 BIN = ".bin"
 ORIGIN = ".origin"
-MAX_UPLOAD = 512 * 1024 * 1024
 ICONS = {**{e: "file-text" for e in ("txt", "md", "tex", "bib", "json", "xml", "toml", "yml", "yaml", "csv", "centry")},
          **{e: "file-text" for e in ("doc", "docx", "odt", "ods", "pdf")}, **{e: "book" for e in ("epub", "mobi", "azw3")},
          **{e: "music" for e in ("mp3", "flac", "wav", "ogg", "opus", "m4a")}, **{e: "film" for e in ("mp4", "mkv", "webm")},
@@ -31,6 +30,7 @@ INLINE = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "
 VIEWERS = {**{e: "text" for e in ("txt", "md", "tex", "bib", "sty", "cls", "json", "xml", "toml", "yml", "yaml", "csv", "centry", "log", "ini", "py", "js", "css", "html", "sh")},
            **{e: "image" for e in ("jpg", "jpeg", "png", "webp", "gif")}, **{e: "video" for e in ("mp4", "webm", "mkv", "mov")},
            **{e: "audio" for e in ("mp3", "flac", "ogg", "opus", "m4a", "wav")}, **{e: "book" for e in ("epub", "mobi", "azw3", "fb2", "cbz", "pdf")}}
+MAX_IMAGE = 100 * 1024 * 1024  # an edited picture is held in memory
 TEXT_LIMIT = 2 * 1024 * 1024
 THUMBS = ("jpg", "jpeg", "png", "webp", "gif")  # pictures the list and grid show small (api_files.thumbnail)
 OPEN = {"note": "/notebook/{uid}", "entry": "/library/{uid}", "contact": "/contacts/{uid}", "book-file": "/library/{uid}/read", "entry-file": "/library/{uid}/read"}
@@ -238,14 +238,14 @@ def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") 
         n += 1
         dest = target / f"{stem} ({n}){ext}"
     tmp = target / ("." + dest.name + ".part")
-    written = 0
+    written, limit = 0, uploads.max_bytes()
     with open(tmp, "wb") as out:
         while chunk := stream.read(1024 * 1024):
             written += len(chunk)
-            if written > MAX_UPLOAD:
+            if written > limit:
                 out.close()
                 tmp.unlink()
-                raise ValueError("The file is larger than 512 MB")
+                raise ValueError(uploads.too_large())
             out.write(chunk)
     tmp.replace(dest)
     return (rel + "/" if rel else "") + dest.name
@@ -319,8 +319,8 @@ def save_image(conn, rel: str, stream, replace: bool) -> str:
     path = resolve(conn, rel)
     if path is None or not path.is_file() or not writable(rel) or (replace and not changeable(conn, rel)):
         raise PermissionError("Only your own pictures can be saved")
-    data = stream.read(MAX_UPLOAD + 1)
-    if len(data) > MAX_UPLOAD or not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):
+    data = stream.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE or not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):
         raise ValueError("That is not a picture Curodav can save")
     if replace:
         target = path

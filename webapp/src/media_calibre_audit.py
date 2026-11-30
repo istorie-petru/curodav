@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
+from pathlib import Path
 from typing import Any
 
-from . import db, media_books as mb
+from . import book_details, db, media_books as mb
 
 KINDS = {
     "dupe": "Entered twice",
@@ -222,8 +224,9 @@ def _apply_one(conn: sqlite3.Connection, issue_id: str, side: str) -> bool:
         path = db.edition_file_path(conn, key)
         if e is None or path is None:
             return False
-        if mb.store_file(conn, key, path.read_bytes(), e["file_label"] or path.name):
-            return False
+        with open(path, "rb") as f:
+            if mb.store_file(conn, key, f, e["file_label"] or path.name):
+                return False
         db.clear_edition_file(conn, key)
         return True
     return False
@@ -245,23 +248,35 @@ JOBS = {
     "reimport_list": ("Reimport the list", "Adds the Calibre books Curodav does not have, and links the ones that match an entry", ""),
     "reimport_metadata": ("Reimport metadata", "Reads every book's details from Calibre again; Calibre's values replace Curodav's", "Read every book's details from Calibre again? Where they differ, Calibre's values replace the ones in Curodav."),
     "write_metadata": ("Write metadata to Calibre", "Writes every book entry's details into Calibre; Curodav's values replace Calibre's", "Write the details of every book entry into Calibre? Where they differ, Curodav's values replace Calibre's."),
+    "find_missing": ("Find missing covers and authors", "Looks up online the books and manga without a cover or an author; only empty fields are filled", ""),
 }
+BACKGROUND = {"sync_books": "Importing books", "music_scan": "Scanning music"}  # started by Curodav itself, after a sync or a scan request
 JOB_KEY = "media_calibre_job"
+_guard = threading.Lock()
+_active: set[str] = set()  # the job this process is running
+_queue: list[str] = []
+
+
+def _label(job: str) -> str:
+    return JOBS[job][0] if job in JOBS else BACKGROUND[job]
 
 
 def job_state(conn: sqlite3.Connection) -> dict[str, Any]:
     import json
 
     try:
-        return json.loads(db.get_app_meta(conn, JOB_KEY) or "{}")
+        state = json.loads(db.get_app_meta(conn, JOB_KEY) or "{}")
     except ValueError:
         return {}
+    if state.get("state") == "running" and state.get("job") not in _active:  # Curodav restarted in the middle of it
+        state.update(state="failed", message="Interrupted by a restart. Run it again")
+    return state
 
 
 def _set_job(conn: sqlite3.Connection, job: str, state: str, message: str = "", done: int = 0, total: int = 0) -> None:
     import json
 
-    db.set_app_meta(conn, JOB_KEY, json.dumps({"job": job, "label": JOBS[job][0], "state": state, "message": message, "done": done, "total": total, "at": mb.cl._now()}))
+    db.set_app_meta(conn, JOB_KEY, json.dumps({"job": job, "label": _label(job), "state": state, "message": message, "done": done, "total": total, "at": mb.cl._now()}))
 
 
 def _reporter(conn: sqlite3.Connection, job: str):
@@ -278,6 +293,20 @@ def _reporter(conn: sqlite3.Connection, job: str):
 
 def _run(conn: sqlite3.Connection, job: str) -> str:
     report = _reporter(conn, job)
+    if job == "sync_books":
+        got = mb.pull(conn, progress=report)
+        book_details.catch_up(conn)
+        return f"{got['added']} added, {got['updated']} updated, {got['unlinked']} removed"
+    if job == "music_scan":
+        from . import music
+
+        root, read = music.folder(), music.reader()
+        if root is None or read is None:
+            raise ValueError("The music folder is not ready")
+        r = music.scan(conn, root, read, report)
+        return f"{r['added']} added, {r['changed']} changed, {r['removed']} removed" + (f", {r['unreadable']} unreadable" if r["unreadable"] else "")
+    if job == "find_missing":
+        return book_details.find_missing(conn, report)
     if job == "check":
         groups = duplicates(conn)
         extra = sum(len(g) - 1 for g in groups.values())
@@ -304,34 +333,54 @@ def _run(conn: sqlite3.Connection, job: str) -> str:
 
 
 def run_job(conn: sqlite3.Connection, job: str) -> None:
-    _set_job(conn, job, "running")
+    _active.add(job)
     try:
-        with mb._lock:
+        _set_job(conn, job, "running")
+        if job in ("music_scan", "find_missing"):  # these do not read the Calibre library throughout, so page loads still may
             message = _run(conn, job)
+        else:
+            with mb._lock:
+                message = _run(conn, job)
         total = job_state(conn).get("total", 0)
         _set_job(conn, job, "done", message, total, total)
     except Exception as exc:  # noqa: BLE001  a failed job is reported on the settings page, not raised
-        mb.log.exception("Calibre job %s failed", job)
+        mb.log.exception("Job %s failed", job)
         _set_job(conn, job, "failed", str(exc))
+    finally:
+        _active.discard(job)
 
 
-def start_job(conn: sqlite3.Connection, job: str) -> bool:
-    """Starts a maintenance job in the background; False when another is running or the name is unknown."""
-    import threading
-
-    if job not in JOBS or job_state(conn).get("state") == "running":
+def start_job(conn: sqlite3.Connection, job: str, queue: bool = False) -> bool:
+    """Starts a job in the background, one at a time. When another is running, `queue` keeps this one for afterwards; without it,
+    and for an unknown name, False."""
+    if job not in JOBS and job not in BACKGROUND:
         return False
     row = conn.execute("PRAGMA database_list").fetchone()
     path = row[2] if row and row[2] else ""
     if not path:
         run_job(conn, job)
         return True
+    with _guard:
+        if _active:
+            if queue and job not in _queue:
+                _queue.append(job)
+            return queue
+        _active.add(job)
     _set_job(conn, job, "running")
-    from pathlib import Path
 
     def work() -> None:
-        with db.connect(Path(path)) as c:
-            run_job(c, job)
+        current: str | None = job
+        while current:
+            try:
+                with db.connect(Path(path)) as c:
+                    run_job(c, current)
+            except Exception:  # noqa: BLE001
+                mb.log.exception("Job %s could not start", current)
+                _active.discard(current)
+            with _guard:
+                current = _queue.pop(0) if _queue else None
+                if current:
+                    _active.add(current)
 
-    threading.Thread(target=work, daemon=True, name="calibre-job").start()
+    threading.Thread(target=work, daemon=True, name="library-job").start()
     return True

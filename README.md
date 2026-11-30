@@ -130,6 +130,12 @@ configuration options and troubleshooting, are on the Wiki:
 [Deploying with curodav-ctl](../../wiki/Deploying-with-curodav-ctl) and
 [Deploying with Docker](../../wiki/Deploying-with-Docker).
 
+### Then: bring your books and music
+
+Curodav runs its own Syncthing, which `curodav-ctl` installs. Turn it on in Settings, Connections, add the server on your computer, accept the computer, then share your Calibre library folder and your music folder and tell Curodav which is which. The folders sync both ways. When a sync finishes, new books and songs are imported in the background, and the server keeps what a sync deletes or replaces for 30 days. Settings, Library, Books has a job that looks up missing covers and authors.
+
+The `curodav-ctl` firewall opens only SSH, so Syncthing connects through its public relays, which can be slow for a large first sync. To connect directly, open port 22000 (TCP and UDP) yourself, for example `sudo ufw allow 22000`.
+
 ## Before you expose it to a network
 
 The login page keeps strangers out of the app, but **the app doesn't encrypt
@@ -233,6 +239,7 @@ Settings these commands write to `/srv/curodav/shared/.env` (restart with
 |---|---|---|
 | `CC_LIBRARY_PATH` | `install --library` | The Calibre-compatible book folder |
 | `CC_OCR_LANGS` | `install --ocr` | Tesseract languages, joined with `+` |
+| `CC_MAX_UPLOAD_MB` | by hand | The largest single upload. Unset, it follows the free disk space: a quarter of it, between 512 MB and 4 GB. The browser sends big files in 32 MB parts, so a proxy limit such as Cloudflare's 100 MB does not apply to it; other clients are still held to the proxy's limit |
 | `CC_PIPER_URL` | `install --voice` | Where the Piper read-aloud service listens |
 | `CC_FLAIRS_DIR` | `install`, `flairs` | Folder of flair photos |
 | `CC_AUTH_USERNAME`, `CC_AUTH_PASSWORD` | `install` (admin prompt) | Login set at install time |

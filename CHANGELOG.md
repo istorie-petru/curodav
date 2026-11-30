@@ -6,6 +6,14 @@ tagged release. Format loosely follows
 
 ## [Unreleased]
 
+## [5.1.4]
+
+- Syncthing: setting it up works with 1.x and 2.x (it failed with "unknown flag --no-port-probing"). `curodav-ctl` and the Docker image install it.
+- Library import: when a synced folder finishes, new books from the Calibre library and new songs are imported in the background, with progress on Settings, Library. A song with missing tags is named from its folders and file name. Settings, Library, Books has a job that looks up missing covers and authors online (Open Library, AniList for manga), filling only empty fields.
+- Safer sync: a synced Calibre folder never gets a new empty database of Curodav's own, a library that already holds books is not replaced by a synced one, and the server keeps what a sync deletes or replaces for 30 days.
+- Uploads: one file may be a quarter of the free disk space, between 512 MB and 4 GB (`CC_MAX_UPLOAD_MB` fixes it). The browser sends big files in 32 MB parts, so Cloudflare's 100 MB limit does not apply to them; `curodav-ctl update` raises nginx's limit from the second update on.
+- Explorer: files can be dropped into an empty folder.
+
 ## [5.1.3]
 
 - Views edit in place: the edit windows for tasks, events, habits, contacts, library and glossary entries, transactions, accounts, tags, spaces, notebook properties, published lists, settings lists and University items are gone. A view's row opens where it is and looks like its text (no box, fill or pencil; pills keep their colour), a change saves as it is made (a pick at once, a text box when left or on Enter), Esc puts a row back, and New opens the view directly.

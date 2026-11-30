@@ -19,7 +19,7 @@ from jinja2 import pass_context
 from jinja2.ext import Extension
 from markupsafe import Markup, escape
 
-from . import db, habit_heatmap, habit_view, recurrence_text, tags, terminology
+from . import db, habit_heatmap, habit_view, recurrence_text, tags, terminology, uploads
 from .header_views import header_views, settings_group
 from .caldav_bridge import CalDavBridge
 
@@ -254,6 +254,7 @@ def _avatar(contact: dict | None, cls: str = "", lazy: bool = False) -> Markup:
 
 
 templates.env.globals["avatar"] = _avatar
+templates.env.globals["upload_limit"] = uploads.label
 
 
 def _sidebar_groups(request: Request) -> list[dict]:
