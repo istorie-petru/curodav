@@ -127,7 +127,7 @@ class TestHolidayEditModal:
         resp = settings_router.new_holiday_modal(_request("/settings/holidays/new"), conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        assert "Add holiday" in body
+        assert "New holiday" in body and "data-view-form" in body
         assert 'action="/settings/holidays"' in body
         assert 'id="holiday-form"' in body
         # audit-fixes-2.1.md fix: the Calendar picker's free-text "new"

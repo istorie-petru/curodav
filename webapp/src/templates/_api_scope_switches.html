@@ -1,9 +1,11 @@
-{# One switch per thing a token may do. Expects `scope_rows` (key, label, on) from the router. #}
-{% from "_inputs.html" import switch_input %}
+{# One switch per thing a token may do, as settings rows grouped into reading and editing. Expects `scope_rows` (key, label, on). #}
+{% from "_settings_rows.html" import window_group, form_switch_row %}
 <input type="hidden" name="scopes_sent" value="1">
-{% for row in scope_rows %}
-<div class="field field-wide switch-row">
-    <label for="scope-{{ loop.index }}">{{ row.label }}</label>
-    {{ switch_input({'name': 'grant', 'value': row.key, 'id': 'scope-' ~ loop.index, 'checked': row.on}) }}
-</div>
+{% set _icons = {'notes': 'book-open', 'calendar': 'calendar', 'university': 'graduation-cap', 'files': 'folder', 'media': 'music', 'library': 'library'} %}
+{% for title, prefix in [('Read', 'read:'), ('Edit', 'write:')] %}
+{% call window_group(title) %}
+{% for row in scope_rows if row.key.startswith(prefix) %}
+{{ form_switch_row('grant', row.label, '', row.on, _icons.get(row.key.split(':')[1], 'key'), row.key, 'scope-' ~ row.key|replace(':', '-')) }}
+{% endfor %}
+{% endcall %}
 {% endfor %}

@@ -473,7 +473,7 @@ class TestDataMaintenanceRedesign2026_08_26:
         # autosubmitting dropdown General/Appearance use, not <select>.
         body = self._page(conn, tmp_path)
         assert not re.search(r"<select\s", body)
-        assert body.count('data-ms-mode="single"') == 1
+        assert body.count('data-ms-mode="single"') == 3  # sync retention, and Export's data and format
         assert 'id="sync-retention-form"' in body and 'form="sync-retention-form"' in body
 
 

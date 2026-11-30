@@ -134,57 +134,17 @@ class TestSharedFooterPartial:
                 fragment = body[body.index('id="modal-target"'):body.index('id="modal-overlay"')]
                 assert fragment.count('class="modal-footer"') == 1, (name, label)
 
-    def test_shared_footer_ghost_back_link_and_primary_action(self, conn):
-        _seed_event(conn, "e1")
-        view = self.VIEWS["event"](conn, "e1").body.decode()
-        form = self.FORMS["event"](conn, "e1").body.decode()
-        # The form carries the ghost Cancel link; the view's primary is Done, with Edit fields in its menu.
-        assert 'class="btn ghost"' in form and 'class="btn primary btn-split-main"' in view
-        # View's primary is an Edit *link* into the edit form (data-modal),
-        # the form's primary is a Save *button* tied back to its <form>.
-        assert 'href="/events/e1/edit"' in view
-        assert 'form="event-form"' in form
-        assert "> Save</a>" not in view  # the view's primary is Edit, not Save
+    def test_views_edit_in_place_and_have_no_save(self, conn):
+        _seed_event(conn, "e1"); _seed_task(conn, "t1"); _seed_contact(conn, "c1")
+        for name, uid in (("event", "e1"), ("task", "t1"), ("contact", "c1")):
+            body = self.FORMS[name](conn, uid).body.decode()
+            assert "data-view-form" in body and 'data-modal-cancel>Cancel' not in body, name
+            assert 'aria-label="Delete"' in body.split('class="modal-footer"')[1], name
 
-    def test_edit_back_returns_to_the_view_and_cancel_closes(self, conn):
-        """Modal contract: the header Back chevron returns to the detail view, the footer Cancel always closes."""
-        _seed_event(conn, "e1")
-        _seed_task(conn, "t1")
-        _seed_contact(conn, "c1")
-        cases = [
-            (self.FORMS["event"](conn, "e1").body.decode(), "/events/e1"),
-            (self.FORMS["task"](conn, "t1").body.decode(), "/tasks/t1"),
-            (self.FORMS["contact"](conn, "c1").body.decode(), "/contacts/c1"),
-        ]
-        for body, view_url in cases:
-            header, footer = body.split('<div class="modal-footer">')
-            assert f'class="icon-btn modal-header-back" href="{view_url}' in header
-            assert 'data-modal-cancel>Cancel</a>' in footer
-    def test_new_form_cancel_still_closes_via_data_modal_cancel(self, conn):
-        # A brand-new object has no detail view to return to, so its Cancel
-        # stays a plain data-modal-cancel close.
-        for body in (
-            calendar_router.new_event_form(_request("/events/new"), conn=conn).body.decode(),
-            tasks_router.new_task_form(_request("/tasks/new"), conn=conn).body.decode(),
-            contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode(),
-        ):
-            ghost = body.index('class="btn ghost"')
-            back = body[body.rfind("<a ", 0, ghost):body.index("</a>", ghost)]
-            assert "data-modal-cancel" in back
-            assert "data-modal>" not in back
-
-    def test_delete_only_appears_in_footer_presence(self, conn):
-        # The edit forms no longer render their own filled-red delete; the
-        # shared partial's demoted text-link is the only delete affordance,
-        # and it exists only where the template opted in (event/task, not
-        # contact).
-        _seed_task(conn, "t1")
-        body = self.FORMS["task"](conn, "t1").body.decode()
-        assert 'aria-label="Delete"' in body.split('class="modal-footer"')[1]
-        assert 'class="btn danger"' not in body
-        _seed_contact(conn, "c1")
-        body = self.FORMS["contact"](conn, "c1").body.decode()
-        assert "/delete" not in body
+    def test_a_new_object_starts_as_its_view(self, conn):
+        assert 'data-vf-new="/tasks/"' in tasks_router.new_task_form(_request("/tasks/new"), conn=conn).body.decode()
+        assert 'data-vf-new="/events/"' in calendar_router.new_event_form(_request("/events/new"), conn=conn).body.decode()
+        assert 'data-vf-new="/contacts/"' in contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode()
 
 
 class TestStableHeightMarker:
@@ -200,12 +160,7 @@ class TestStableHeightMarker:
             seed(conn, f"{name}1")
             for label, fn in (("view", views), ("form", forms)):
                 body = fn(conn, f"{name}1").body.decode()
-                if (name, label) == ("event", "view"):
-                    # 2026-09-25 (UI audit C-21): the event VIEW sizes to its
-                    # content (the fixed height left ~430px blank); only the
-                    # edit form keeps the stable-height marker.
-                    assert 'id="modal-target">' in body
-                    assert 'class="modal-stable-height"' not in body
+                if name in ("event", "task", "contact"):  # a view that edits itself; there is no edit window to match in size
                     continue
                 assert 'id="modal-target" class="modal-stable-height"' in body, (name, label)
 

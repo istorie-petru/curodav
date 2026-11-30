@@ -136,3 +136,17 @@ def test_musicbrainz_candidates_and_applying_one(client, monkeypatch, tmp_path):
     monkeypatch.setattr(music_brainz, "apply", lambda conn, ids, rel, art: applied.append(ids))
     done = client.post("/music/album/apply", data={"folder": "music:album:Band|Record", "release": "r1"}, follow_redirects=False)
     assert done.status_code == 303 and "Deluxe" in done.headers["location"] and len(applied[0]) == 2
+
+
+def test_playlists_are_folders_with_their_tracks_in_order(client, tmp_path):
+    from src import music_listening
+
+    client.post("/settings/music/scan")
+    with db.connect(tmp_path / "c.sqlite") as conn:
+        paths = {r["title"]: r["path"] for r in conn.execute("SELECT title, path FROM music_tracks")}
+        uid = music_listening.save_playlist(conn, {"name": "Road trip", "tracks": [paths["Two"], paths["One"]]})
+    folders = client.get("/explorer?folder=music:playlists").text
+    assert "Road trip" in folders and f"music%3Aplaylist%3A{uid}" in folders
+    tracks = client.get(f"/explorer?folder=music:playlist:{uid}").text
+    assert "Road trip" in tracks and tracks.index(">Two<") < tracks.index(">One<")
+    assert client.get(f"/music/playlist/{uid}/picture").status_code == 404  # none set yet

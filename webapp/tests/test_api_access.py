@@ -333,8 +333,9 @@ def test_older_read_and_write_scopes_still_work(app_client):
 
 def test_a_new_token_is_shown_once_with_a_link_and_a_code_for_phones(app_client):
     _login(app_client)
-    assert app_client.post("/settings/api-access/tokens", data={"name": "Phone"}, headers={"Origin": "http://testserver"}).status_code == 303
-    page = app_client.get("/settings/api-access").text
-    assert 'href="curodav://pair?url=http%3A%2F%2Ftestserver&amp;token=cdv_' in page and 'class="api-qr"' in page and "<svg" in page.split('class="api-qr"')[1][:400]
-    again = app_client.get("/settings/api-access").text
+    made = app_client.post("/settings/api-access/apps/files", headers={"Origin": "http://testserver"})
+    assert made.status_code == 303
+    page = app_client.get(made.headers["location"]).text
+    assert 'href="curodav://pair?url=http%3A%2F%2Ftestserver&amp;token=cdv_' in page and 'class="api-qr' in page and "<svg" in page.split('class="api-qr')[1][:400]
+    again = app_client.get(made.headers["location"]).text
     assert "api-qr" not in again and "curodav://" not in again

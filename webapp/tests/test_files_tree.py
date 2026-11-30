@@ -162,3 +162,42 @@ def test_books_and_pdfs_open_in_the_framed_reader(monkeypatch, tmp_path):
         assert page.headers["x-frame-options"] == "SAMEORIGIN" and "frame-ancestors 'self'" in page.headers["content-security-policy"]
         assert client.get("/explorer").headers["x-frame-options"] == "DENY"
         assert client.get("/explorer/files/read", params={"path": "Home/Work/../../../c.sqlite"}).status_code == 404
+
+
+def test_the_bin_window_restores_and_deletes_for_good(monkeypatch, tmp_path):
+    with _client(monkeypatch, tmp_path) as client:
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            files_tree.sync(conn)
+        root = tmp_path / "files"
+        (root / "Home" / "Work").mkdir(exist_ok=True)
+        for name in ("keep.txt", "gone.txt"):
+            client.post("/explorer/files/upload", data={"path": "Home/Work"}, files={"files": (name, b"x", "text/plain")})
+            client.post("/explorer/delete", json={"items": [{"type": "file", "uid": f"Home/Work/{name}"}]})
+        assert 'title="Bin"' in client.get("/explorer?folder=files:Home/Work").text
+        window = client.get("/explorer/files/bin").text
+        assert "keep.txt" in window and "gone.txt" in window and "Home/Work" in window
+        ids = {p.name: p.parent.name for p in (root / ".bin").rglob("*.txt")}
+        assert "Restored" in client.post(f"/explorer/files/bin/{ids['keep.txt']}/restore", follow_redirects=False).headers["location"]
+        assert (root / "Home" / "Work" / "keep.txt").is_file()
+        client.post(f"/explorer/files/bin/{ids['gone.txt']}/purge")
+        assert not any((root / ".bin").rglob("gone.txt")) and "The bin is empty" in client.get("/explorer/files/bin").text
+        assert "error" in client.post("/explorer/files/bin/.x/purge", follow_redirects=False).headers["location"]
+
+
+def test_pictures_show_as_small_thumbnails_in_the_list(monkeypatch, tmp_path):
+    import io
+
+    from PIL import Image
+
+    png = io.BytesIO()
+    Image.new("RGB", (900, 600), "red").save(png, format="PNG")
+    with _client(monkeypatch, tmp_path) as client:
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            files_tree.sync(conn)
+        (tmp_path / "files" / "Home" / "Work").mkdir(exist_ok=True)
+        client.post("/explorer/files/upload", data={"path": "Home/Work"}, files={"files": ("red.png", png.getvalue(), "image/png")})
+        listing = client.get("/explorer?folder=files:Home/Work").text
+        assert "/explorer/files/thumbnail?path=Home%2FWork%2Fred.png" in listing
+        small = client.get("/explorer/files/thumbnail", params={"path": "Home/Work/red.png", "size": 128})
+        assert small.status_code == 200 and max(Image.open(io.BytesIO(small.content)).size) == 128
+        assert client.get("/explorer/files/thumbnail", params={"path": "../c.sqlite"}).status_code == 404

@@ -6,6 +6,16 @@ tagged release. Format loosely follows
 
 ## [Unreleased]
 
+## [5.1.3]
+
+- Views edit in place: the edit windows for tasks, events, habits, contacts, library and glossary entries, transactions, accounts, tags, spaces, notebook properties, published lists, settings lists and University items are gone. A view's row opens where it is and looks like its text (no box, fill or pencil; pills keep their colour), a change saves as it is made (a pick at once, a text box when left or on Enter), Esc puts a row back, and New opens the view directly.
+- One field per row: a library entry shows title, author, type, original year, status, publisher, year, file, series, volume and ISBN for books, DOI for articles, keywords and space, and offers Find details only when adding; a contact has home and work phone and email and one website, address and profile; a transaction, a way of evaluating, a weekly class, homework, a course book and a semester have a row per field. An event's Where is one box: a link becomes the meeting link, anything else the place. Fields without a row stay stored.
+- Library: one entry is one edition with one file. Migration 99 (after a backup) turns every extra edition of an entry into an entry of its own, with its file, handle, note links and the note text that cites it. Any readable file (25 formats) or a link can be attached to any entry that is not a film or game.
+- Citations: a source gets a handle when first cited (editable, unique, migration 97), BibLaTeX export is keyed by handle, and a note cites with `[@` or the slash command Cite a source, with Ibid. and op. cit. worked out and a page box beside the new endnote.
+- Notes as Markdown: every note keeps its body as Markdown beside the block list (migration 98, after a backup), and the Markdown view is the main editor, with line numbers, list continuation, find and replace, folding, a slash menu and floating block controls. The phone apps read and save notes as Markdown.
+- Settings: one Connections page with a single code that connects every phone app, each with its own token (Plack, Sound and Pineart replace Media); settings that opened windows (reader, lookups, ratings, Find details, export, new passwords, backups) are edited on their pages. Phone apps check in for their own reminders, and their browsers then get no Web Push for them.
+- Explorer: a Bin window with restore, picture thumbnails and playlists in Music.
+
 ## [5.1.2]
 
 - Phone apps: this release is the server for the Curodav Android apps (Files, Notes, Productivity, Media). `/api/v1` gains file browsing, search, recent files, thumbnails, streaming downloads, uploads, rename, move and a bin; task, event and habit writes; the whole notebook with offline-safe saves, history, journal weeks, sources, entries and pictures; the library with book files, covers, citations, reading places, highlights, bookmarks, ratings and statistics.

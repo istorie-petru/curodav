@@ -1,34 +1,103 @@
 {% extends "base.html" %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
-{% from "_settings_rows.html" import link_row, menu_row %}
+{% from "_settings_rows.html" import link_row, menu_row, select_row, switch_row, item_row, row_badge %}
+{% from "_inputs.html" import text_input, password_input, switch_input %}
+{% from "_action_menu.html" import action_menu %}
 {% block title %}Library - Settings{% endblock %}
 {% block content %}
 {{ page_header_narrow("Library", "library") }}
 {% include "_flash.html" %}
 <div id="modal-target">
+{% macro text_row(action, form_id, name, label, hint, value, icon_name, kind='text', extra={}) %}
+<form class="settings-field-row" method="post" action="{{ action }}" id="{{ form_id }}">
+    {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {{ row_badge(icon_name) }}
+    <label class="settings-field-label" for="{{ form_id }}-input">{{ label }}{% if hint %}<span class="settings-field-hint">{{ hint }}</span>{% endif %}</label>
+    <span class="spacer"></span>
+    {% if kind == 'password' %}{{ password_input({'name': name, 'id': form_id ~ '-input', 'autocomplete': 'off'}) }}{% else %}{{ text_input({'name': name, 'id': form_id ~ '-input', 'value': value, 'autocomplete': 'off'}) }}{% endif %}
+    <button type="submit" class="icon-btn" title="Save {{ label|lower }}" aria-label="Save {{ label|lower }}">{{ icon('check', 'icon-sm') }}</button>
+</form>
+{% endmacro %}
+
 {% call section_row('') %}Sources{% endcall %}
 <div class="card">
-    {% set _books = [{'label': 'Library folder', 'icon': 'folder', 'href': '/settings/library/folder', 'modal': true}]
-        + ([{'label': 'Add ' ~ calibre_new ~ ' new books', 'icon': 'download', 'form_action': '/settings/library/books/import', 'confirm': 'Add ' ~ calibre_new ~ ' books from the Calibre library to Curodav? Their files stay where they are.'}] if calibre_ready and calibre_new else [])
+    {% set _books = ([{'label': 'Add ' ~ calibre_new ~ ' new books', 'icon': 'download', 'form_action': '/settings/library/books/import', 'confirm': 'Add ' ~ calibre_new ~ ' books from the Calibre library to Curodav? Their files stay where they are.'}] if calibre_ready and calibre_new else [])
         + ([{'label': 'Move ' ~ legacy_files ~ ' stored files into Calibre', 'icon': 'folder-input', 'form_action': '/settings/library/books/move-files', 'confirm': 'Move ' ~ legacy_files ~ ' stored book files into the Calibre library? Each old copy is removed once the library holds it.'}] if calibre_ready and legacy_files else [])
         + [{'label': 'Calibre audit', 'icon': 'list-checks', 'href': '/settings/calibre'}, {'label': 'Maintenance', 'icon': 'wrench', 'href': '/settings/library/maintenance'}] %}
     {{ menu_row('Books', ((calibre_linked ~ ' books in Curodav, from Calibre') if calibre_ready else 'No Calibre library yet') ~ ((' · ' ~ calibre_new ~ ' new in Calibre') if calibre_ready and calibre_new else ''), _books, 'Book library actions') }}
+    {{ text_row('/settings/library/books', 'library-books-form', 'path', 'Library folder', 'The Calibre library Curodav reads and writes', calibre_path, 'folder') }}
     {{ menu_row('Music', ((music_counts.tracks ~ ' tracks, ' ~ music_counts.albums ~ ' albums') if music_folder else 'Not ready') ~ ('' if music_reader else ' · tags need mutagen on the server'),
                 ([{'label': 'Scan the music folder', 'icon': 'refresh-cw', 'form_action': '/settings/music/scan'}] if music_folder else []) + [{'label': 'Open in the explorer', 'icon': 'folder', 'href': '/explorer?folder=music'}], 'Music actions') }}
-    {{ link_row('/settings/libraries/sync', 'Sync from your computer', ('Syncthing on · ' ~ (sync.devices | length) ~ ' computer' ~ ('s' if (sync.devices | length) != 1 else '') ~ ', ' ~ (sync.folders | length) ~ ' folder' ~ ('s' if (sync.folders | length) != 1 else '')) if sync.running else ('Off' if sync.installed else 'Syncthing is not installed'), modal=true) }}
+    {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', ('Syncthing on · ' ~ (sync.devices | length) ~ ' computer' ~ ('s' if (sync.devices | length) != 1 else '') ~ ', ' ~ (sync.folders | length) ~ ' folder' ~ ('s' if (sync.folders | length) != 1 else '')) if sync.running else ('Off' if sync.installed else 'Syncthing is not installed')) }}
 </div>
-{% call section_row('') %}Reading and details{% endcall %}
+
+{% set R = {} %}{% for r in reader_rows %}{% set _ = R.update({r.key: r}) %}{% endfor %}
+{% set RI = {'font_size': 'type', 'font': 'case-sensitive', 'line_height': 'list', 'margin': 'columns-2', 'theme': 'palette', 'brightness': 'sun',
+    'layout': 'book-open', 'pdf_zoom': 'zoom-in', 'direction': 'arrow-left-right', 'voice': 'volume-2'} %}
+{% call section_row('', id='reader') %}Reader{% endcall %}
 <div class="card">
-    {{ link_row('/settings/library/reader', 'Reader', reader_set.font_size ~ '% text, ' ~ ('pages' if reader_set.layout != 'scrolled' else 'scrolling') ~ ', ' ~ reader_set.theme, modal=true) }}
-    {{ link_row('/settings/library/lookups-list', 'Word lookups', (lookups | selectattr('on') | list | length) ~ ' of ' ~ (lookups | length) ~ ' on', modal=true) }}
-    {{ link_row('/settings/library/ratings', 'Ratings', scale_name ~ (', ' ~ criteria_count ~ (' criterion' if criteria_count == 1 else ' criteria') if advanced_rating else ''), modal=true) }}
-    {{ link_row('/settings/library/find-details', 'Find details', (sources | length) ~ ' sources' ~ (' · covers on' if auto_covers else ''), modal=true) }}
+    {% for k in ['font_size', 'font', 'line_height', 'margin'] %}{{ select_row('/settings/library/reader', 'reader-' ~ k|replace('_', '-') ~ '-form', 'reader_' ~ k, R[k].label, '', R[k].choices, R[k].value, icon_name=RI[k]) }}{% endfor %}
+    {{ switch_row('/settings/library/reader-switch', 'reader-justify-form', 'on', 'Full justification', '', reader_set.justify == 'on', icon_name='text-align-justify', extra={'key': 'justify'}) }}
+    {{ switch_row('/settings/library/reader-switch', 'reader-hyphenate-form', 'on', 'Auto-hyphenation', '', reader_set.hyphenate == 'on', icon_name='minus', extra={'key': 'hyphenate'}) }}
+    {% for k in ['theme', 'brightness', 'layout', 'pdf_zoom', 'direction', 'voice'] %}{{ select_row('/settings/library/reader', 'reader-' ~ k|replace('_', '-') ~ '-form', 'reader_' ~ k, R[k].label, '', R[k].choices, R[k].value, icon_name=RI[k]) }}{% endfor %}
+</div>
+
+{% call section_row('', id='lookups') %}Word lookups{% endcall %}
+<div class="card">
+    {% for l in lookups %}
+    <form class="settings-field-row" method="post" action="/settings/library/lookups/toggle" id="lookup-{{ l.key }}-form">
+        <input type="hidden" name="key" value="{{ l.key }}">
+        {{ row_badge('globe') }}
+        <label class="settings-field-label settings-ellipsis" for="lookup-{{ l.key }}">{{ l.name }}<span class="settings-field-hint">{{ l.url }}</span></label>
+        <span class="spacer"></span>
+        {% if l.custom %}{{ action_menu([{'label': 'Remove', 'icon': 'trash', 'danger': true, 'form_action': '/settings/library/lookups/remove', 'fields': {'key': l.key}, 'confirm': 'Remove ' ~ l.name ~ '?'}], 'Actions for ' ~ l.name) }}{% endif %}
+        {{ switch_input({'name': 'on', 'value': '1', 'id': 'lookup-' ~ l.key, 'checked': l.on, 'data-change-submit': true}) }}
+    </form>
+    {% endfor %}
+    <form class="settings-field-row settings-add-row" method="post" action="/settings/library/lookups" id="lookup-add-form">
+        {% for l in lookups if l.on %}<input type="hidden" name="on" value="{{ l.key }}">{% endfor %}
+        {{ row_badge('plus') }}
+        <span class="settings-field-label">New source</span>
+        {{ text_input({'name': 'add_name', 'autocomplete': 'off', 'required': true, 'aria-label': 'Name of the new source'}) }}
+        {{ text_input({'name': 'add_url', 'autocomplete': 'off', 'required': true, 'aria-label': 'Address of the new source'}, 'url') }}
+        <button type="submit" class="btn btn-sm">{{ icon('plus', 'icon-sm') }} Add</button>
+    </form>
+</div>
+
+{% call section_row('', id='ratings') %}Ratings{% endcall %}
+<div class="card">
+    {{ select_row('/settings/library/scale', 'rating-scale-form', 'scale', 'Rating scale', '', scales, scale, icon_name='star') }}
+    {{ switch_row('/settings/library/rating', 'rating-advanced-form', 'advanced', 'Advanced rating', 'Several criteria, each with its weight', advanced_rating, icon_name='sliders-horizontal') }}
+    {% if advanced_rating %}
+    {% for cr in criteria %}
+    {% call item_row(cr.name, (cr.weight|round(1)|string|replace('.0', '')) ~ ' · ' ~ cr.kind_names, 'list-checks') %}
+    <a href="/settings/library/criteria/{{ cr.uid }}/edit" data-modal class="icon-btn" title="Edit {{ cr.name }}" aria-label="Edit {{ cr.name }}">{{ icon('edit', 'icon-sm') }}</a>
+    {% endcall %}
+    {% endfor %}
+    {{ link_row('/settings/library/criteria/new', 'Add a criterion', '', modal=true, icon_name='plus') }}
+    {% endif %}
+</div>
+
+{% call section_row('', id='find-details') %}Find details{% endcall %}
+<div class="card">
+    {{ switch_row('/settings/library/find', 'find-covers-form', 'auto_covers', 'Covers from Find details', 'Fetches a cover when details are found', auto_covers, icon_name='image') }}
+    {% for s in sources %}
+    {{ switch_row('/settings/library/sources/' ~ s.key, 'source-' ~ s.key ~ '-form', 'on', s.name, s.used_for ~ ((' · ' ~ s.status) if s.status not in ('On', 'Off') else ''), s.status != 'Off', icon_name='globe') }}
+    {% if s.keyed %}
+    {{ text_row('/settings/library/sources/' ~ s.key, 'source-' ~ s.key ~ '-key-form', 'api_key', s.name ~ ' key', 'Saved' if s.has_key else 'A free key from themoviedb.org, under Settings, API', '', 'key-round', 'password', ({'on': '1'} if s.status != 'Off' else {})) }}
+    {% endif %}
+    {% endfor %}
+</div>
+
+{% call section_row('') %}Export{% endcall %}
+<div class="card">
     {{ menu_row('Export', 'Download the library or a part of it', [
         {'label': 'The whole library (JSON)', 'icon': 'download', 'href': '/settings/library/export/all'},
         {'label': 'Films for Letterboxd', 'icon': 'download', 'href': '/settings/library/export/films'},
         {'label': 'Anime for MyAnimeList', 'icon': 'download', 'href': '/settings/library/export/anime'},
-        {'label': 'Manga for MyAnimeList', 'icon': 'download', 'href': '/settings/library/export/manga'}], 'Export the library') }}
+        {'label': 'Manga for MyAnimeList', 'icon': 'download', 'href': '/settings/library/export/manga'},
+        {'label': 'Cited sources (BibLaTeX)', 'icon': 'download', 'href': '/settings/library/export/bib'}], 'Export the library') }}
 </div>
 </div>
 {% endblock %}

@@ -49,5 +49,7 @@ def test_task_and_event_details_show_the_phrase_not_the_rule(tmp_path):
                                "recurrence": "FREQ=MONTHLY;BYDAY=2TU"})
         task_page = tasks_router.task_detail("t1", request, conn=conn).body.decode()
         event_page = calendar_router.event_detail("e1", request, conn=conn).body.decode()
-    assert "Every 2 weeks" in task_page and "FREQ=" not in task_page
-    assert "Monthly on the second Tuesday" in event_page and "FREQ=MONTHLY" not in event_page
+    # The rule itself sits only in the task's hidden recurrence input; every shown value is the phrase.
+    shown = task_page.replace('value="FREQ=WEEKLY;INTERVAL=2"', "")
+    assert "Every 2 weeks" in task_page and "FREQ=" not in shown
+    assert "Monthly on the second Tuesday" in event_page and "FREQ=MONTHLY" not in event_page.replace('value="FREQ=MONTHLY;BYDAY=2TU"', "")

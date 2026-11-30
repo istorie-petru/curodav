@@ -564,7 +564,6 @@ def document_page(uid: str, request: Request, back_to: str = "", back_label: str
             "entry_groups": db.group_entries_by_kind(conn, db.list_notebook_glossary_terms(conn, uid)),
             "crumbs": crumbs,
             "journal_weeks": db.journal_year_weeks(conn, document["journal_week"][:4], db.week_key(clock.today())) if document.get("journal_week") else [],
-            "sidebar_layout": db.get_notebook_settings(conn)["sidebar_layout"],
             "self_url": f"/notebook/{uid}", "self_title": document["title"],
             "toolbar_icons": icon_font.toolbar_icons(),
             "editor_choice": editor,
@@ -950,7 +949,6 @@ def settings_notebook(request: Request, view: str = "", conn=Depends(get_db)):
             "crumbs": [{"url": "/settings", "name": "Settings"}],
             "title": "Notebook",
             "default_rows_list": defaults.rows_for(conn, "notebook") + defaults.folder_rows(conn),
-            "sidebar_layout": db.get_notebook_settings(conn)["sidebar_layout"],
             "citation_format": db.get_citation_format(conn),
             "journal_template": db.get_journal_template(conn),
             "entry_kinds": db.list_entry_kinds(conn),
@@ -960,8 +958,15 @@ def settings_notebook(request: Request, view: str = "", conn=Depends(get_db)):
             "journal_templates": [{"uid": "", "name": "None"}] + [
                 {"uid": t["uid"], "name": t["title"] or "Untitled"} for t in db.list_notebook_documents(conn, scope="templates")],
             "citation_styles": [{"uid": k, "name": v} for k, v in citation_formats.STYLES.items()],
+            "export": _export_options(conn),
         },
     )
+
+
+def _export_options(conn):
+    from .notebook_export import export_options
+
+    return export_options(conn)
 
 
 @field_settings_router.post("/journal-template")
@@ -1015,7 +1020,13 @@ def save_entry_kind_form(
                                _s(match_mode) or None)
     if error:
         return _kind_error(error, x_requested_with)
-    return respond(x_requested_with, "/settings/notebook?view=entry-types")
+    return respond(x_requested_with, "/settings/notebook?view=entry-types", **_named_addresses("entry-kinds", name.strip()))
+
+
+def _named_addresses(kind: str, name: str) -> dict:
+    """An entry type or subject is saved by its name: the view keeps saving under the new one after a rename."""
+    return {"uid": name, "save_url": f"/settings/notebook/{kind}", "view_url": f"/settings/notebook/{kind}/edit?" + urlencode({"name": name}),
+            "form_values": {"original": name}}
 
 
 @field_settings_router.post("/entry-kinds/delete")
@@ -1051,7 +1062,7 @@ def save_entry_subject_form(original: str = Form(""), name: str = Form(""), colo
     error = db.save_entry_subject(conn, _s(original), name, color if color in COLORS else "teal")
     if error:
         return _kind_error(error, x_requested_with)
-    return respond(x_requested_with, "/settings/notebook?view=subjects")
+    return respond(x_requested_with, "/settings/notebook?view=subjects", **_named_addresses("entry-subjects", name.strip()))
 
 
 @field_settings_router.post("/entry-subjects/delete")
@@ -1068,18 +1079,6 @@ frontmatter_settings_router = APIRouter(prefix="/settings/frontmatter", tags=["n
 @frontmatter_settings_router.get("")
 def settings_frontmatter():
     """Old bookmark: the frontmatter fields live in Taxonomy & Data."""
-    return RedirectResponse(url="/settings/notebook", status_code=303)
-
-
-@field_settings_router.post("/layout")
-def save_notebook_layout(sidebar_layout: str = Form("stacked"), conn=Depends(get_db)):
-    """The Document editor's "sidebar layout" preference -- see db.save_notebook_settings' own docstring and
-        notebook_document.html's own header comment for what each of the two
-        values actually changes. A plain `data-change-submit` <select>, same
-        pattern settings_your_profile.html's Nickname field uses -- no Save
-        button needed.
-    """
-    db.save_notebook_settings(conn, sidebar_layout)
     return RedirectResponse(url="/settings/notebook", status_code=303)
 
 
@@ -1109,11 +1108,12 @@ def create_notebook_field(
     option_value: list[str] = Form([]),
     option_color: list[str] = Form([]),
     option_icon: list[str] = Form([]),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     label = _s(label)
     if not label:
-        return RedirectResponse(url="/settings/notebook?view=fields", status_code=303)
+        return _kind_error({"field": "label", "message": "A field needs a display tag"}, x_requested_with)
     uid = db.upsert_notebook_field_config(
         conn,
         {
@@ -1123,7 +1123,11 @@ def create_notebook_field(
     )
     if type in db.NOTEBOOK_FIELD_OPTION_TYPES:
         db.set_notebook_field_options(conn, uid, _field_option_rows_from_form(option_value, option_color, option_icon))
-    return RedirectResponse(url="/settings/notebook?view=fields", status_code=303)
+    return respond(x_requested_with, "/settings/notebook?view=fields", status_code=201, **_field_addresses(uid))
+
+
+def _field_addresses(uid: str) -> dict:
+    return {"uid": uid, "save_url": f"/settings/notebook/{uid}/update", "view_url": f"/settings/notebook/{uid}/edit"}
 
 
 def _rebuild_builtin_options(existing_options: list[dict], colors: list[str], icons: list[str]) -> list[dict]:
@@ -1152,6 +1156,7 @@ def update_notebook_field(
     option_value: list[str] = Form([]),
     option_color: list[str] = Form([]),
     option_icon: list[str] = Form([]),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     existing = db.get_notebook_field_config(conn, uid)
@@ -1167,11 +1172,11 @@ def update_notebook_field(
             db.set_notebook_field_options(
                 conn, uid, _rebuild_builtin_options(existing["options"], option_color, option_icon)
             )
-        return RedirectResponse(url="/settings/notebook?view=fields", status_code=303)
+        return respond(x_requested_with, "/settings/notebook?view=fields", **_field_addresses(uid))
 
     label = _s(label)
     if not label:
-        return RedirectResponse(url="/settings/notebook?view=fields", status_code=303)
+        return _kind_error({"field": "label", "message": "A field needs a display tag"}, x_requested_with)
     db.upsert_notebook_field_config(
         conn,
         {
@@ -1188,7 +1193,7 @@ def update_notebook_field(
         # applies on read; this is that same rule's write-time mirror, so
         # a later switch back to Select doesn't resurrect stale options.
         db.set_notebook_field_options(conn, uid, [])
-    return RedirectResponse(url="/settings/notebook?view=fields", status_code=303)
+    return respond(x_requested_with, "/settings/notebook?view=fields", **_field_addresses(uid))
 
 
 @field_settings_router.post("/{uid}/delete")
@@ -1248,7 +1253,7 @@ def _citation_delete_label(conn, c: dict | None) -> str:
     used = [f"{n} {word}" for n, word in ((usage["notes"], "notes"), (usage["readings"], "university readings"), (usage["terms"], "glossary terms")) if n]
     tail = f" It is used in {', '.join(used)}, which lose it." if used else ""
     files = sum(1 for e in db.list_editions(conn, c["uid"]) if e["file_name"])
-    return f'Delete "{c["title"]}" and its editions?{tail}' + (f" {files} stored PDF{'s' if files != 1 else ''} deleted too." if files else "")
+    return f'Delete "{c["title"]}" and its editions?{tail}' + (f" {files} stored file{'s' if files != 1 else ''} deleted too." if files else "")
 
 
 def _citation_edit_context(request: Request, c: dict | None, form_action: str, return_to: str = "", conn=None, kind: str = "", selected_edition: str = "") -> dict:
@@ -1271,6 +1276,7 @@ def _citation_edit_context(request: Request, c: dict | None, form_action: str, r
         "form_action": form_action,
         "citation_types": db.CITATION_TYPES,
         "statuses": db.CITATION_STATUSES,
+        "media_status_colors": media_router.STATUS_COLORS,
         "return_to": _safe_return_to(return_to),
         "cover_src": db.cover_url(stored) if stored else "",
         **(media_router.form_context(conn, stored or c) if conn else {}),
@@ -1484,11 +1490,19 @@ def search_citations(q: str = "", limit: int = 20, conn=Depends(get_db)):
         fields for the client to both render a result row and assemble the
         one hardcoded Chicago-inspired footnote string itself without a second round trip.
     """
+    from .. import citation_handles
+
     citations = db.search_citations(conn, q, limit)
+    named = citation_handles.resolve(conn, q.strip().lstrip("@")) if q.strip() else None
+    if named and not any(c["uid"] == named[0] for c in citations):
+        found = db.get_citation(conn, named[0])
+        citations = ([found] if found else []) + list(citations)
+    handles = citation_handles.handle_map(conn, [c["uid"] for c in citations])
     return JSONResponse(
         [
             {
                 "uid": c["uid"],
+                "handle": handles.get(c["uid"], ""),
                 "title": c["title"],
                 "type": c["type"],
                 "year": c.get("year") or "",
@@ -1535,10 +1549,9 @@ async def citation_footnote(request: Request, conn=Depends(get_db)):
 
 @citations_router.get("/new")
 def new_citation_modal(request: Request, return_to: str = "", kind: str = "", conn=Depends(get_db)):
-    return templates.TemplateResponse(
-        "citation_edit_modal.html",
-        _citation_edit_context(request, None, "/library", return_to, conn=conn, kind=kind),
-    )
+    """A new entry opens as its view with the work row open; its first save with a title creates it."""
+    ctx = _citation_edit_context(request, None, "/library", return_to, conn=conn, kind=kind)
+    return templates.TemplateResponse("citation_view_modal.html", {**ctx, "m": None, "editions": [], "entries": [], "rows": []})
 
 
 @citations_router.get("/{uid}")
@@ -1548,15 +1561,25 @@ def citation_view_modal(uid: str, request: Request, return_to: str = "", conn=De
         return RedirectResponse(url="/library", status_code=303)
     type_label = dict(db.CITATION_TYPES).get(c["type"], c["type"])
     rows = [(label, c.get(key)) for key, label in _CITATION_VIEW_FIELDS if c.get(key)]
+    view = media_router.view_context(conn, c)
+    edit = _citation_edit_context(request, c, f"/library/{uid}/update", return_to, conn=conn)
     return templates.TemplateResponse(
         "citation_view_modal.html",
         {
-            "request": request, "active_tab": "notebook", "c": c, "type_label": type_label, "rows": rows,
+            **edit, "active_tab": "notebook", "type_label": type_label, "rows": rows,
             "authors": db.format_citation_authors(c["authors"]), "entries": db.list_entries_citing(conn, uid),
-            "editions": db.list_editions(conn, uid), "delete_label": _citation_delete_label(conn, c),
-            "return_to": _safe_return_to(return_to), **media_router.view_context(conn, c),
+            "m": view["m"], "ratings": view["ratings"], "status_color": view["status_color"], "has_book": view["has_book"],
+            "handles": _handles_with_labels(conn, uid),
         },
     )
+
+
+def _handles_with_labels(conn, uid: str) -> list[dict]:
+    """The work's handles, each saying which edition it cites."""
+    from .. import citation_handles
+
+    editions = {e["uid"]: e["display"] for e in db.list_editions(conn, uid)}
+    return [{**h, "label": editions.get(h["edition_uid"], "") if h["edition_uid"] else ""} for h in citation_handles.handles_of(conn, uid)]
 
 
 _CITATION_VIEW_FIELDS = [
@@ -1568,13 +1591,7 @@ _CITATION_VIEW_FIELDS = [
 
 @citations_router.get("/{uid}/edit")
 def edit_citation_modal(uid: str, request: Request, edition: str = "", conn=Depends(get_db)):
-    c = db.get_citation(conn, uid)
-    if c is None:
-        return RedirectResponse(url="/library", status_code=303)
-    return templates.TemplateResponse(
-        "citation_edit_modal.html",
-        _citation_edit_context(request, c, f"/library/{uid}/update", conn=conn, selected_edition=edition),
-    )
+    return citation_view_modal(uid, request, conn=conn)  # the view edits everything the edit window did
 
 
 _TRACKING_FORM_FIELDS = ("summary",)
@@ -1614,20 +1631,22 @@ def _write_edition(conn, citation_uid: str, edition_uid: str, edition: dict, sou
         return None
     in_calibre = media_books.uses_calibre(conn, (db.get_citation_raw(conn, citation_uid) or {}).get("type") or "")
     has_file = file is not None and bool(getattr(file, "filename", ""))
-    source = source if source in ("none", "link", "local") else "none"
+    # The window sends a file and a link side by side; an older client still sends "Attached as" (source).
+    chosen = source if source in ("none", "link", "local") else ""
     details = {k: _s(v) for k, v in edition.items()}
     language = details.pop("language", None)
+    remove = bool(details.pop("remove_file", ""))
     if edition_uid:
         stored = db.get_edition(conn, edition_uid) or {}
         details = {**{k: stored.get(k) or "" for k in ("place", "doi")}, **details}
-    if source != "link":
+    if chosen and chosen != "link":
         details["url"] = ""
-    if not edition_uid and not (any(details.values()) or (source == "local" and has_file)):
+    if not edition_uid and not (any(details.values()) or has_file):
         return None
     uid = db.save_edition(conn, citation_uid, details, edition_uid)
     if language is not None:
         db.set_edition_language(conn, uid, language)
-    if source != "local":
+    if (chosen and chosen != "local") or (remove and not has_file):
         db.clear_edition_file(conn, uid)
         media_books.remove_files(conn, uid)
     elif has_file:
@@ -1652,8 +1671,8 @@ def _write_citation(conn, uid: str, values: dict, author_family, author_given, a
         row["status"] = media.normal_status(row["status"])
         if row["status"] != ((existing or {}).get("status") or ""):
             row = {**media.on_status_change({**(existing or {}), **{k: v for k, v in row.items() if k != "status"}}, row["status"], clock.now().date().isoformat()), **row}
-    if edition_form and edition_form.get("source") == "local" and _has_upload(edition_form.get("file")) and not db.kind_of(conn, row["type"]).uploads:
-        return validation_response({"field": "file", "message": "Only books and manga keep files. Give this entry a link instead"}, x_requested_with, "/library")
+    if edition_form and _has_upload(edition_form.get("file")) and db.kind_of(conn, row["type"]).screen:
+        return validation_response({"field": "file", "message": "Films, series and games keep a link, not a file"}, x_requested_with, "/library")
     saved = db.upsert_citation(conn, row)
     _write_criteria(conn, saved, values.get("crit_uid"), values.get("crit_value"))
     if values.get("item_tags_field") == "1" and isinstance(values.get("item_tags"), list):
@@ -1687,12 +1706,13 @@ def _write_criteria(conn, citation_uid: str, uids, values) -> None:
     db.set_citation_ratings(conn, citation_uid, {u: media.from_scale(v, scale) for u, v in zip(uids, values) if u in known})
 
 
-def _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language=None):
-    if not isinstance(ed_source, str) and not isinstance(edition_uid, str):
+def _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language=None, remove_file=None):
+    sent = (ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, remove_file)
+    if not isinstance(ed_source, str) and not isinstance(edition_uid, str) and not _has_upload(file) and not any(isinstance(v, str) and v for v in sent):
         return None
     return {"uid": _s(edition_uid), "source": _s(ed_source), "file": file, "delete": _s(delete_edition),
             "details": {k: v for k, v in {"edition": ed_edition, "year": ed_year, "publisher": ed_publisher, "place": ed_place, "isbn": ed_isbn, "doi": ed_doi, "url": ed_url,
-                                          "language": ed_language}.items() if v is not None}}
+                                          "language": ed_language, "remove_file": remove_file}.items() if v is not None}}
 
 
 @citations_router.post("")
@@ -1703,6 +1723,7 @@ def create_citation(
     container_title: str = Form(""),
     author_family: list[str] = Form([]),
     author_given: list[str] = Form([]),
+    author_name: str | None = Form(None),
     doi: str | None = Form(None),
     url: str | None = Form(None),
     subtitle: str | None = Form(None),
@@ -1734,7 +1755,7 @@ def create_citation(
     ed_edition: str = Form(""), ed_year: str = Form(""), ed_publisher: str = Form(""), ed_place: str | None = Form(None),
     ed_isbn: str = Form(""), ed_doi: str | None = Form(None), ed_url: str = Form(""), ed_source: str | None = Form(None), ed_language: str | None = Form(None),
     file: UploadFile | None = File(None),
-    delete_edition: str = Form(""),
+    delete_edition: str = Form(""), remove_file: str = Form(""),
     allow_duplicate: str = Form(""),
     found_provider: str = Form(""), found_id: str = Form(""), found_cover_url: str = Form(""), found_total: str = Form(""),
     cover_file: UploadFile | None = File(None), cover_remove: str = Form(""),
@@ -1747,9 +1768,24 @@ def create_citation(
     values = {k: v for k, v in locals().items() if k in (*_CITATION_FORM_KEYS, *_TRACKING_FORM_FIELDS, *_CITATION_TEXT_FIELDS)}
     if keywords_field != "1" and not keywords:  # a form that did not send the Keywords dropdown leaves them as they are
         values.pop("keywords", None)
-    edition_form = _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language)
+    author_family, author_given = _with_first_author(author_name, author_family, author_given)
+    edition_form = _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language, remove_file)
     found = _found_from_form(found_provider, found_id, found_cover_url, found_total, cover_file, cover_remove)
     return _write_citation(conn, "", values, author_family, author_given, _s(allow_duplicate), x_requested_with, edition_form, found)
+
+
+def _with_first_author(author_name, author_family, author_given):
+    """The view's one Author box is the first author ("Ana Popescu", or "Popescu, Ana"); the other authors come as hidden lists."""
+    family = list(author_family) if isinstance(author_family, list) else []
+    given = list(author_given) if isinstance(author_given, list) else []
+    if not isinstance(author_name, str):
+        return family, given
+    name = author_name.strip()
+    if "," in name:
+        last, first = (part.strip() for part in name.split(",", 1))
+    else:
+        first, _, last = name.rpartition(" ")
+    return [last.strip()] + family, [first.strip()] + given
 
 
 @citations_router.post("/{uid}/update")
@@ -1761,6 +1797,7 @@ def update_citation(
     container_title: str = Form(""),
     author_family: list[str] = Form([]),
     author_given: list[str] = Form([]),
+    author_name: str | None = Form(None),
     doi: str | None = Form(None),
     url: str | None = Form(None),
     subtitle: str | None = Form(None),
@@ -1792,10 +1829,11 @@ def update_citation(
     ed_edition: str = Form(""), ed_year: str = Form(""), ed_publisher: str = Form(""), ed_place: str | None = Form(None),
     ed_isbn: str = Form(""), ed_doi: str | None = Form(None), ed_url: str = Form(""), ed_source: str | None = Form(None), ed_language: str | None = Form(None),
     file: UploadFile | None = File(None),
-    delete_edition: str = Form(""),
+    delete_edition: str = Form(""), remove_file: str = Form(""),
     allow_duplicate: str = Form(""),
     found_provider: str = Form(""), found_id: str = Form(""), found_cover_url: str = Form(""), found_total: str = Form(""),
     cover_file: UploadFile | None = File(None), cover_remove: str = Form(""),
+    handle_ref: list[str] | None = Form(None), handle_value: list[str] | None = Form(None),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
@@ -1808,21 +1846,28 @@ def update_citation(
     values = {k: v for k, v in locals().items() if k in (*_CITATION_FORM_KEYS, *_TRACKING_FORM_FIELDS, *_CITATION_TEXT_FIELDS)}
     if keywords_field != "1" and not keywords:  # a form that did not send the Keywords dropdown leaves them as they are
         values.pop("keywords", None)
-    edition_form = _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language)
+    author_family, author_given = _with_first_author(author_name, author_family, author_given)
+    edition_form = _edition_form(edition_uid, ed_edition, ed_year, ed_publisher, ed_place, ed_isbn, ed_doi, ed_url, ed_source, file, delete_edition, ed_language, remove_file)
     found = _found_from_form(found_provider, found_id, found_cover_url, found_total, cover_file, cover_remove)
+    from .. import citation_handles
+
+    for ref, value in zip(handle_ref if isinstance(handle_ref, list) else [], handle_value if isinstance(handle_value, list) else []):
+        if ref.partition("@")[0] == uid and value.strip() and value.strip() != citation_handles.handle_for(conn, ref):
+            try:
+                citation_handles.set_handle(conn, ref, value)
+            except citation_handles.HandleError as exc:
+                return validation_response({"field": "handle_value", "message": str(exc)}, x_requested_with, "/library")
     return _write_citation(conn, uid, values, author_family, author_given, _s(allow_duplicate), x_requested_with, edition_form, found)
 
 
 @citations_router.get("/editions/{euid}/file")
 def edition_file(euid: str, format: str = "", conn=Depends(get_db)):
-    found = media_books.file_for(conn, euid, format)
-    if found:
-        return FileResponse(found[0], media_type=found[2], filename=found[1], content_disposition_type="inline")
-    path = db.edition_file_path(conn, euid)
-    if path is None:
-        raise HTTPException(404, "This edition has no PDF on disk")
-    label = (db.get_edition(conn, euid) or {}).get("file_label") or path.name
-    return FileResponse(path, media_type="application/pdf", filename=label, content_disposition_type="inline")
+    found = media_books.file_for(conn, euid, format) or media_books.file_for(conn, euid)
+    if not found:
+        raise HTTPException(404, "This edition has no file on disk")
+    # Pages that could run scripts here are downloaded, never shown inline.
+    inline = not found[2].startswith(("text/html", "image/svg"))
+    return FileResponse(found[0], media_type=found[2], filename=found[1], content_disposition_type="inline" if inline else "attachment")
 
 
 @citations_router.post("/{uid}/delete")
@@ -2009,10 +2054,9 @@ def glossary_library(request: Request, q: str = "", kind: str = "", subject: str
 
 @glossary_router.get("/new")
 def new_glossary_term_modal(request: Request, return_to: str = "", conn=Depends(get_db)):
-    return templates.TemplateResponse(
-        "glossary_term_edit_modal.html",
-        _glossary_edit_context(request, None, "/notebook/glossary", conn, return_to),
-    )
+    """A new entry opens as its view with the name row open; its first save with a name creates it."""
+    ctx = _glossary_edit_context(request, None, "/notebook/glossary", conn, return_to)
+    return templates.TemplateResponse("entry_view_modal.html", {**ctx, "active_tab": "notebook", "entry": None, "references": [], "mentions": [], "wiki": None})
 
 
 @glossary_router.get("/{uid}/card")
@@ -2036,13 +2080,12 @@ def entry_view_modal(uid: str, request: Request, return_to: str = "", conn=Depen
     return templates.TemplateResponse(
         "entry_view_modal.html",
         {
+            **_glossary_edit_context(request, entry, f"/notebook/glossary/{uid}/update", conn, return_to),
             "request": request,
             "active_tab": "notebook",
             "entry": entry,
             "look": db.entry_kind_looks(conn).get(entry["kind"], {"icon": "tag", "color": "teal"}),
             "subject_color": next((x["color"] for x in db.list_entry_subjects(conn) if x["name"] == entry["subject"]), "teal"),
-            "sections": db.entry_custom_sections(conn, uid, entry["kind"]),
-            "field_values": {k: v for k, v in db.entry_field_values(conn, uid, entry["kind"]).items() if v},
             "references": references,
             "section_refs": db.list_glossary_section_refs(conn, uid),
             "mentions": db.list_entry_mentions(conn, uid),
@@ -2054,13 +2097,7 @@ def entry_view_modal(uid: str, request: Request, return_to: str = "", conn=Depen
 
 @glossary_router.get("/{uid}/edit")
 def edit_glossary_term_modal(uid: str, request: Request, conn=Depends(get_db)):
-    t = db.get_glossary_term(conn, uid)
-    if t is None:
-        return RedirectResponse(url="/notebook/glossary", status_code=303)
-    return templates.TemplateResponse(
-        "glossary_term_edit_modal.html",
-        _glossary_edit_context(request, t, f"/notebook/glossary/{uid}/update", conn),
-    )
+    return entry_view_modal(uid, request, conn=conn)  # the view edits everything the edit window did
 
 
 @glossary_router.post("")

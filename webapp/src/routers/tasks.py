@@ -352,45 +352,13 @@ def new_task_form(
     request: Request, habit: bool = False, project: str = "", title: str = "", conn=Depends(get_db)
 ):
     if habit:
-        return templates.TemplateResponse(
-            "habit_task_form.html",
-            {"request": request, "active_tab": "tasks", "task": None, "default_reminder_time": app_defaults.get(conn, "habit_reminder")},
-        )
-    tag_names = db.list_tag_names_in_use(conn)
-    # `project` may be a freshly-promoted label with no object_labels rows
-    # yet (a brand-new, empty project's "+ New task" is exactly this case)
-    # -- list_tag_names_in_use only returns labels already *in use*, so the
-    # chip multiselect below would have nothing to pre-check without this.
-    # Same "offer it even though nothing points at it yet" idea as
-    # projects.html's promote-form datalist.
-    if project and project not in tag_names:
-        tag_names = sorted(tag_names + [project], key=str.lower)
-    return templates.TemplateResponse(
-        "task_form.html",
-        {
-            "request": request,
-            "active_tab": "tasks",
-            "task": None,
-            # Command palette actions (open.md) -- the palette's "Create
-            # task: '<query>'" row opens this form with ?title=<query> so
-            # the typed text isn't lost; blank for every other caller of
-            # this route, same as prefill_start/prefill_end below.
-            "prefill_title": title,
-            "statuses": STATUSES,
-            "status_items": STATUS_ITEMS,
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            "today": clock.today().isoformat(),
-            # 1.4 (Project pages & views: "newly created tasks automatically
-            # receive the project's label") -- the project detail page's "+
-            # New task" link opens this same form with ?project=<name>, which
-            # only pre-checks the label chip (still removable, same as any
-            # other prefill in this app) rather than silently forcing it.
-            "prefill_tags": [project] if project else [],
-            "holiday_calendar_names": db.list_holiday_calendar_names(conn),
-        },
-    )
+        ctx = _task_context(request)
+        ctx.update({"task": None, "creating": True, "default_reminder_time": app_defaults.get(conn, "habit_reminder"), **_work_allocation_context(conn, None)})
+        return templates.TemplateResponse("habit_task_detail.html", ctx)
+    ctx = _task_context(request)
+    ctx.update({"task": None, "creating": True, **_task_edit_context(conn, None), "prefill_title": title,
+                "prefill_tags": [project] if project else [], "banner": None})
+    return templates.TemplateResponse("task_detail.html", ctx)
 
 
 _WEEKDAY_ORDER = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
@@ -777,38 +745,24 @@ def _is_habit_task(conn, task: dict | None) -> bool:
 @router.get("/{uid}/edit")
 def edit_task_form(uid: str, request: Request, conn=Depends(get_db)):
     task = db.get_task(conn, uid)
-    if _is_habit_task(conn, task):
-        return templates.TemplateResponse(
-            "habit_task_form.html",
-            {
-                "request": request,
-                "active_tab": "tasks",
-                "task": task,
-                **_work_allocation_context(conn, task),
-            },
-        )
+    return task_detail(uid, request, conn=conn)  # the view edits everything the edit window did
+
+
+def _task_edit_context(conn, task: dict | None) -> dict:
+    """What the task's inputs need: statuses, tags, the project picker, work sessions, pending payments and holiday calendars.
+    The view window renders them behind its rows, so it can change everything the edit window could."""
     tag_names = db.list_tag_names_in_use(conn)
-    return templates.TemplateResponse(
-        "task_form.html",
-        {
-            "request": request,
-            "active_tab": "tasks",
-            "task": task,
-            "statuses": STATUSES,
-            "status_items": STATUS_ITEMS,
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            # Work sessions card (1.4) -- see _work_allocation_context above.
-            **_work_allocation_context(conn, task),
-            **_pending_transaction_context(conn, task),
-            # Fallback only -- every task has a real start_at since
-            # create_task always sets one now, this just covers a legacy
-            # row from before that was true.
-            "today": clock.today().isoformat(),
-            "holiday_calendar_names": db.list_holiday_calendar_names(conn),
-        },
-    )
+    return {
+        "statuses": STATUSES,
+        "status_items": STATUS_ITEMS,
+        "tag_names": tag_names,
+        "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
+        **db.project_picker_context(conn),
+        **_work_allocation_context(conn, task),
+        **(_pending_transaction_context(conn, task) if task else {}),
+        "today": clock.today().isoformat(),
+        "holiday_calendar_names": db.list_holiday_calendar_names(conn),
+    }
 
 
 @router.get("/{uid}")
@@ -867,6 +821,8 @@ def task_detail(uid: str, request: Request, month: str | None = None, conn=Depen
         ctx["habit_look"] = habit_view.habit_look(task)
         ctx["habit_notes"] = habit_view.recent_notes(rows)
         return templates.TemplateResponse("habit_task_detail.html", ctx)
+    if task:
+        ctx.update(_task_edit_context(conn, task))
     from .. import modules
 
     if task and modules.is_enabled("academic"):

@@ -47,6 +47,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.delenv("CC_MUSIC_DIR", raising=False)
     fake = FakeSyncthing()
     monkeypatch.setattr(st, "_call", fake)
+    monkeypatch.setattr(st, "binary", lambda: "syncthing")  # the page needs it installed; nothing is run
     monkeypatch.setattr(st, "running", lambda conn=None: True)
     with TestClient(main.create_app()) as c:
         c.fake = fake

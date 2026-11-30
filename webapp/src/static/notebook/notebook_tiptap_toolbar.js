@@ -81,8 +81,8 @@
       document.addEventListener("cc-highlight-picked", pickHandler);
       if (window.CCModal) window.CCModal.open("/notebook/highlights");
     }
-    var root = el("div", "nbtb");
-    var rowOne = el("div", "nbtb-row");
+    // The bar of the block the caret is in (table, timeline, callout, code, figure) floats over that block.
+    var root = el("div", "nbtb nbtb-blockbar", { role: "toolbar", "aria-label": "Block controls" });
     // Formatting lives in a bubble over the selected text; the block under the mouse gets a handle to insert and to act on it.
     var bubble = el("div", "nbtb-bubble", { role: "toolbar", "aria-label": "Format the selected text" });
     bubble.hidden = true;
@@ -92,10 +92,8 @@
     var rowThree = el("div", "nbtb-context");
     rowTwo.hidden = true;
     rowThree.hidden = true;
-    root.appendChild(rowOne);
-    var bar = document.querySelector(".page-header-rows");
-    if (bar) bar.appendChild(root);
-    else mount.parentNode.insertBefore(root, mount);
+    root.hidden = true;
+    document.body.appendChild(root);
     var mode = null; // "link" | "color" | null
     var lastSig = "";
     var buttons = [];
@@ -278,22 +276,6 @@
     ];
     var blockSelect = null;
 
-    var history = group(rowOne);
-    button(history, "undo-2", "Undo", function () { chain().undo().run(); });
-    button(history, "redo-2", "Redo", function () { chain().redo().run(); });
-    function insertMenu(parent) {
-      return labelMenu(parent, "plus", "Insert", INSERTS);
-    }
-    var INSERTS = [
-      ["heading-2", "Heading", function () { insertBlock({ type: "heading", attrs: { level: 2 } }); }],
-      ["list", "Bulleted list", function () { insertBlock(null, "toggleBulletList"); }],
-      ["list-ordered", "Numbered list", function () { insertBlock(null, "toggleOrderedList"); }],
-      ["list-checks", "Checklist", function () { insertBlock(null, "toggleTaskList"); }],
-      ["quote", "Quote", function () { insertBlock(null, "toggleBlockquote"); }],
-      ["square-code", "Code block", function () { insertBlock(null, "toggleCodeBlock"); }],
-      "-",
-      ["ellipsis", "More blocks (callout, table, timeline, figure, divider, endnote)", function () { insertBlock(null, null, true); }],
-    ];
     // A new empty line goes below the block the caret (or the handle) is on; it becomes the chosen block, or opens the slash
     // menu, which lists every block the editor has.
     function insertBlock(node, command, slash) {
@@ -304,7 +286,6 @@
       c.run();
       if (slash) document.execCommand("insertText", false, "/");
     }
-    var insert = insertMenu(rowOne);
     // The bubble keeps the everyday marks; text styles, lists, colour and clearing sit in its "..." menu.
     blockSelect = { set: function () {} };
     function toggleList(name, toggle) {
@@ -559,25 +540,53 @@
       }
     }
 
-    function layoutContext() {
-      contextBreak.hidden = true;
-      if (!root.classList.contains("has-context") || window.innerWidth <= 720) return;
-      var own = Array.prototype.filter.call(rowOne.children, function (c) { return !c.hidden && c !== contextBreak && !c.classList.contains("nbtb-context") && c.offsetParent; });
-      var ctx = Array.prototype.slice.call(rowTwo.children).concat(Array.prototype.slice.call(rowThree.children)).filter(function (c) { return c.offsetParent; });
-      if (!own.length || !ctx.length) return;
-      var first = own[0].getBoundingClientRect().top;
-      var wrapped = ctx.some(function (c) { return c.getBoundingClientRect().top > first + 4; });
-      contextBreak.hidden = !wrapped;
+    // Above the block when there is room under the page header, otherwise just inside its top edge.
+    // In the Markdown view the bar sits over the block's text there: `notebookBlockbarAnchor` gives its box, or null to hide it.
+    function placeBlockbar() {
+      var anchor = window.notebookBlockbarAnchor ? window.notebookBlockbarAnchor() : undefined;
+      var r;
+      if (anchor !== undefined) {
+        if (rowTwo.hidden || !anchor) {
+          root.hidden = true;
+          return;
+        }
+        root.hidden = false;
+        r = anchor;
+      } else {
+        var away = !editor.isFocused && !root.contains(document.activeElement) && !document.querySelector(".multiselect-panel.is-open");
+        if (rowTwo.hidden || away) {
+          root.hidden = true;
+          return;
+        }
+        var at = topBlock();
+        var sel = editor.state.selection;
+        var pos = sel.node && sel.$from.depth === 0 ? sel.from : at ? at.pos : null;
+        var dom = pos != null ? editor.view.nodeDOM(pos) : null;
+        if (!dom || !dom.getBoundingClientRect) {
+          root.hidden = true;
+          return;
+        }
+        root.hidden = false;
+        r = dom.getBoundingClientRect();
+      }
+      var header = document.querySelector(".page-header-rows, .page-header");
+      var floor = header ? header.getBoundingClientRect().bottom + 4 : 4;
+      var top = r.top - root.offsetHeight - 6;
+      if (top < floor) top = Math.min(Math.max(floor, r.top + 4), window.innerHeight - root.offsetHeight - 4);
+      root.style.left = Math.max(4, Math.min(r.left, window.innerWidth - root.offsetWidth - 4)) + "px";
+      root.style.top = top + "px";
     }
-    window.addEventListener("resize", layoutContext);
-    if (window.ResizeObserver) new ResizeObserver(layoutContext).observe(rowOne);
+    window.notebookPlaceBlockbar = placeBlockbar;
+    window.addEventListener("resize", placeBlockbar);
+    editor.on("blur", function () { setTimeout(placeBlockbar, 0); });
+    editor.on("focus", placeBlockbar);
+    window.addEventListener("scroll", placeBlockbar, true);
 
     function paintContext() {
       paintContextRows();
       setTimeout(placeBubble, 0);
-      root.classList.toggle("has-context", !rowTwo.hidden || !rowThree.hidden);
-      layoutContext();
-      setTimeout(layoutContext, 60);
+      placeBlockbar();
+      setTimeout(placeBlockbar, 60);
     }
 
     function paintContextRows() {
@@ -694,14 +703,9 @@
       paintContext();
     }
     // The context controls follow the other icons; when they would not all fit on the row they start a second row.
-    var contextBreak = el("span", "nbtb-break");
-    contextBreak.hidden = true;
-    rowOne.appendChild(contextBreak);
-    rowOne.appendChild(rowTwo);
+    root.appendChild(rowTwo);
     bubble.appendChild(rowThree);
     // On phones only the controls of what the caret is in show; this button brings the rest back.
-    var more = button(rowOne, "pilcrow", "Show all formatting", function () { root.classList.toggle("show-all"); });
-    more.classList.add("nbtb-more");
     editor.view.dom.addEventListener("nb-open-link", function () { mode = "link"; lastSig = ""; paintContext(); });
     editor.on("selectionUpdate", refresh);
     editor.on("transaction", function () { if (!root.contains(document.activeElement)) refresh(); });

@@ -113,7 +113,7 @@ def test_a_note_exports_as_markdown_with_its_frontmatter(conn):
     uid = db.create_journal_entry(conn, "2026-42", _template(conn))
     resp = router.export_document_markdown(uid, conn=conn)
     text = resp.body.decode()
-    assert text.startswith("---\n") and 'title: "2026-42"' in text and 'week: "2026-42"' in text and "## Goals" in text
+    assert text.startswith("---\n") and "title: 2026-42\n" in text and "journal: 2026-42\n" in text and "## Goals" in text
 
 
 def test_saving_a_note_does_not_erase_its_week(conn):

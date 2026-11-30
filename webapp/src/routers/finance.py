@@ -93,7 +93,7 @@ def _tag_context(conn, selected: list[str], uid: str = "", scheduled: bool = Fal
 def new_transaction_modal(request: Request, copy: str = "", conn=Depends(get_db)):
     """`copy` (Duplicate): a transaction whose values fill the create form; nothing is saved until Save."""
     source = finance.get_transaction(conn, copy) if copy else None
-    return templates.TemplateResponse("finance_transaction_modal.html",
+    return templates.TemplateResponse("finance_transaction_view.html",
                                       transaction_form_context(request, conn, source, "/finance/transactions", copy=bool(source)))
 
 
@@ -102,7 +102,7 @@ def edit_transaction_modal(uid: str, request: Request, conn=Depends(get_db)):
     txn = finance.get_transaction(conn, uid)
     if txn is None:
         return RedirectResponse(url="/finance/transactions", status_code=303)
-    return templates.TemplateResponse("finance_transaction_modal.html",
+    return templates.TemplateResponse("finance_transaction_view.html",
                                       transaction_form_context(request, conn, txn, f"/finance/transactions/{uid}/update"))
 
 
@@ -157,7 +157,7 @@ def edit_scheduled_modal(uid: str, request: Request, conn=Depends(get_db)):
     row = finance.get_scheduled(conn, uid)
     if row is None:
         return RedirectResponse(url="/finance/transactions", status_code=303)
-    return templates.TemplateResponse("finance_transaction_modal.html", {
+    return templates.TemplateResponse("finance_transaction_view.html", {
         **transaction_form_context(request, conn, row, f"/finance/scheduled/{uid}/update", scheduled=True),
         "delete_url": f"/finance/scheduled/{uid}/delete"})
 
@@ -217,7 +217,7 @@ def _account_context(request: Request, conn, account: dict | None, action: str) 
 
 @settings_router.get("/new")
 def new_account_modal(request: Request, conn=Depends(get_db)):
-    return templates.TemplateResponse("finance_account_modal.html", _account_context(request, conn, None, "/settings/finance"))
+    return templates.TemplateResponse("finance_account_view.html", _account_context(request, conn, None, "/settings/finance"))
 
 
 @settings_router.get("/{uid}/edit")
@@ -225,7 +225,7 @@ def edit_account_modal(uid: str, request: Request, conn=Depends(get_db)):
     account = finance.get_account(conn, uid)
     if account is None:
         return RedirectResponse(url="/settings/finance", status_code=303)
-    return templates.TemplateResponse("finance_account_modal.html", _account_context(request, conn, account, f"/settings/finance/{uid}/update"))
+    return templates.TemplateResponse("finance_account_view.html", _account_context(request, conn, account, f"/settings/finance/{uid}/update"))
 
 
 def _save_account(conn, form: dict, x_requested_with, uid: str | None):

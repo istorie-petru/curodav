@@ -600,47 +600,319 @@ try {
 })();
 
 } catch (err) { console.error('view_inline.js', err); }
+/* view_form.js */
+try {
+// A view window that is also its object's form (templates/_view_rows.html vf_row, rules/modals-and-inputs.md). Clicking a row
+// shows its inputs in place. A change saves the whole form as it is made (a text box when it is left), so a field never touched
+// is sent as it was. Esc puts an open row back as it was. A new object is created by its first save that has a title, and the
+// window then lives at the new object's address. Closing a row redraws the window with the saved values.
+(function () {
+  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet";
+  let saving = null;
+  const baseline = new WeakMap(); // form -> its values as last saved
+  const rowStart = new WeakMap(); // row -> its inputs' values when it opened
+  const savedSinceOpen = new WeakSet(); // forms saved since a row opened
+
+  function formOf(el) { return el && el.closest ? el.closest("form[data-view-form]") : formFor(el); }
+  function openRows(form) { return form.querySelectorAll("[data-vf-row].is-open, [data-vf-block].is-open"); }
+  function viewForms() { return document.querySelectorAll("#modal-overlay form[data-view-form], form[data-view-form]"); }
+
+  // An input moved out of the form while its panel is open still names the form it belongs to.
+  function formFor(el) {
+    const id = el && el.getAttribute && el.getAttribute("form");
+    const form = id ? document.getElementById(id) : null;
+    return form && form.hasAttribute("data-view-form") ? form : null;
+  }
+
+  function state(form) {
+    const parts = [];
+    for (const [k, v] of new FormData(form)) parts.push(k + "=" + (typeof v === "string" ? v : v.name + ":" + v.size));
+    return parts.join("&");
+  }
+
+  function fields(row) {
+    return Array.from(row.querySelectorAll(":scope > .vf-editor input, :scope > .vf-editor textarea, :scope > .vf-editor select"));
+  }
+
+  function remember(row) {
+    rowStart.set(row, fields(row).map((f) => [f, f.value, f.checked]));
+  }
+
+  // The fields a new object needs before its first save; a choice (radios) counts once a non-empty one is picked.
+  function needed(form) {
+    return (form.getAttribute("data-vf-required") || "title").split(" ").map((n) => {
+      const all = Array.from(form.elements).filter((f) => f.name === n);
+      if (!all.length || all[0].type !== "radio") return all[0];
+      const picked = all.find((f) => f.checked);
+      return { value: picked ? picked.value : "" };
+    }).filter(Boolean);
+  }
+
+  // A new object has something to save once its required fields are filled; a saved one once it differs from the last save.
+  function isDirty(form) {
+    if (form.hasAttribute("data-vf-new")) return needed(form).every((f) => f.value.trim());
+    return baseline.has(form) && state(form) !== baseline.get(form);
+  }
+
+  // A change saves at once when it differs from the last save.
+  function changed(form) {
+    if (isDirty(form)) save(form, true);
+  }
+
+  function show(row, open) {
+    row.classList.toggle("is-open", open);
+    const display = row.querySelector(".vf-display");
+    if (display) display.hidden = open;
+    const editor = row.querySelector(":scope > .vf-editor");
+    if (editor) editor.hidden = !open;
+    if (open) {
+      const form = formOf(row);
+      const wasDirty = form && isDirty(form);
+      prepare(editor);
+      if (form && !wasDirty && baseline.has(form)) baseline.set(form, state(form)); // the line an empty list starts with is not a change
+      remember(row);
+      const boxes = editor ? Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).filter((b) => !b.closest(".multiselect")) : [];
+      const first = boxes[0] || (editor && editor.querySelector(".multiselect-trigger"));
+      if (first) first.focus();
+    }
+  }
+
+  // An empty list in an open row starts with one line to fill. Labels stay hidden where the row holds one box; where it holds
+  // several (work, address), each box keeps its label as a small word before it.
+  function prepare(editor) {
+    if (!editor || editor.dataset.vfReady) return;
+    editor.dataset.vfReady = "1";
+    editor.querySelectorAll("[data-repeatable-add], [data-rows-add]").forEach((add) => {
+      const host = document.getElementById(add.getAttribute("data-repeatable-add") || add.getAttribute("data-rows-add"));
+      if (host && !host.querySelector("input:not([type=hidden]), textarea")) add.click();
+    });
+    labels(editor);
+  }
+
+  const BOXES = "input[type=text]:not(.dtf-input), input[type=url], input[type=email], input[type=tel], input[type=number], input:not([type]), textarea";
+  function labels(editor) {
+    const boxes = Array.from(editor.querySelectorAll(BOXES)).filter((b) => !b.closest(".multiselect"));
+    editor.classList.toggle("vf-show-labels", boxes.length > 1);
+  }
+
+  // A line added to a list in an open row may give it a second box.
+  document.addEventListener("click", (e) => {
+    const add = e.target.closest && e.target.closest(".vf-inline [data-repeatable-add], .vf-inline [data-rows-add]");
+    if (add) setTimeout(() => labels(add.closest(".vf-inline")), 0);
+  });
+  // Esc: the row's inputs go back to what they held when it opened.
+  function revert(row) {
+    (rowStart.get(row) || []).forEach(([f, value, checked]) => {
+      if (f.value === value && f.checked === checked) return;
+      f.value = value;
+      f.checked = checked;
+      f.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  // Saves the whole form. Resolves true when it saved.
+  async function save(form, quiet) {
+    if (saving) await saving; // one save at a time, so a new object is created once
+    const fresh = form.hasAttribute("data-vf-new");
+    if (fresh && needed(form).some((f) => !f.value.trim())) {
+      if (!quiet && window.ccToast) window.ccToast({ message: "Fill in what it needs first", variant: "error" });
+      return false;
+    }
+    if (!fresh && !isDirty(form)) return true;
+    let done;
+    saving = new Promise((resolve) => { done = resolve; });
+    let ok = false;
+    try {
+      const resp = await fetch(form.action, { method: "POST", headers: { "X-Requested-With": "fetch" }, body: new FormData(form) });
+      const body = await resp.json().catch(() => ({}));
+      if (resp.status === 409 && body.confirm && window.ccConfirmSheet) { // a change that removes things asks first
+        done();
+        saving = null;
+        return new Promise((resolve) => {
+          window.ccConfirmSheet({ message: body.confirm, confirmLabel: body.confirm_label || "Confirm", onConfirm: () => {
+            const yes = document.createElement("input");
+            Object.assign(yes, { type: "hidden", name: body.confirm_field || "confirmed", value: "1" });
+            form.appendChild(yes);
+            save(form).then((r) => { yes.remove(); resolve(r); });
+          } });
+        });
+      }
+      if (!resp.ok) {
+        const message = body.error || body.message || (typeof body.detail === "string" ? body.detail : Array.isArray(body.detail) ? body.detail[0] && body.detail[0].msg : body.detail && body.detail.message) || "Could not save that change";
+        if (window.ccToast) window.ccToast({ message, variant: "error" });
+        return false;
+      }
+      ok = true;
+      savedSinceOpen.add(form);
+      if (body.note && window.ccToast) window.ccToast({ message: body.note });
+      if (window.CCModal) window.CCModal.markChanged();
+      Object.entries(body.form_values || {}).forEach(([name, value]) => { // a save route keyed by a hidden field learns the saved key
+        const field = form.querySelector('input[type=hidden][name="' + name + '"]');
+        if (field) field.value = value;
+      });
+      Object.entries(body.row_keys || {}).forEach(([name, keys]) => { // new repeatable rows learn the ids the save gave them, in order
+        form.querySelectorAll('input[type=hidden][name="' + name + '"]').forEach((field, i) => { if (keys[i]) field.value = keys[i]; });
+      });
+      if (body.page_url && body.old_page_url === location.pathname) history.replaceState(null, "", body.page_url); // the page behind was renamed
+      if (body.save_url) { // an object addressed by its name moves when it is renamed
+        form.action = body.save_url;
+        form.removeAttribute("data-vf-new");
+        if (window.CCModal && body.view_url) window.CCModal.setUrl(body.view_url);
+      } else if (fresh && body.uid) {
+        const base = form.getAttribute("data-vf-new");
+        form.removeAttribute("data-vf-new");
+        form.action = base + body.uid + (form.getAttribute("data-vf-save-suffix") || "");
+        const draft = form.querySelector('[name="draft_uid"]');
+        if (draft) draft.remove(); // a buffer contact is real now: closing must not discard it
+        document.querySelectorAll("#modal-overlay [data-discard-url]").forEach((el) => el.remove());
+        if (window.CCModal) window.CCModal.setUrl(body.view_url || base + body.uid + (form.getAttribute("data-vf-view-suffix") || ""));
+      }
+      baseline.set(form, state(form));
+    } finally {
+      done();
+      saving = null;
+    }
+    return ok;
+  }
+
+  // Rows close when the person moves on; once something was saved, the window is drawn again with the saved values.
+  // `next` is the index of a row the person just clicked: it opens again once the window is drawn.
+  async function settle(form, except, next) {
+    const rows = Array.from(openRows(form)).filter((r) => r !== except);
+    if (!rows.length || form.hasAttribute("data-vf-new")) return; // a new object keeps its rows open until it exists
+    if (saving) await saving;
+    if (savedSinceOpen.has(form) && !except && window.CCModal && !form.hasAttribute("data-vf-new")) {
+      savedSinceOpen.delete(form);
+      await window.CCModal.refresh();
+      const fresh = next != null && document.querySelectorAll("#modal-overlay form[data-view-form] [data-vf-row]")[next];
+      if (fresh) show(fresh, true);
+      return;
+    }
+    rows.forEach((r) => show(r, false));
+  }
+
+  document.addEventListener("click", async (e) => {
+    const block = e.target.closest && e.target.closest("[data-vf-open-block]");
+    if (block) {
+      const wrap = block.closest("[data-vf-block]");
+      wrap.classList.add("is-open");
+      block.hidden = true;
+      wrap.querySelector(".vf-editor").hidden = false;
+      return;
+    }
+    const editor = e.target.closest && e.target.closest(".vf-inline");
+    if (editor && e.target === editor) { // a click in the empty part of an open row lands in its box
+      const box = Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).find((b) => !b.closest(".multiselect"));
+      if (box) box.focus();
+      return;
+    }
+    const value = e.target.closest && e.target.closest(".vf-v");
+    if (!value || e.target.closest("a[href]")) return;
+    const row = value.closest("[data-vf-row]");
+    const form = formOf(row);
+    if (!form || row.classList.contains("is-open")) return;
+    settle(form, row);
+    show(row, true);
+  });
+
+  // Done waits for a save under way, or saves a text still being typed, then closes. Runs before the modal's own close.
+  document.addEventListener("click", async (e) => {
+    const done = e.target.closest && e.target.closest("#modal-overlay .modal-footer [data-modal-cancel]");
+    if (!done) return;
+    const form = Array.from(viewForms()).find((f) => isDirty(f));
+    if (!form && !saving) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (saving) await saving;
+    if (form && isDirty(form)) await save(form, true);
+    if (window.CCModal) window.CCModal.close();
+  }, true);
+
+  document.addEventListener("keydown", (e) => {
+    const form = formOf(e.target);
+    if (!form) return;
+    const row = e.target.closest && e.target.closest("[data-vf-row]");
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".vf-v")) {
+      e.preventDefault();
+      e.target.click();
+    } else if (e.key === "Enter" && row && e.target.matches("input:not([type=checkbox]):not([type=radio]):not([type=file])") && !e.target.closest(".multiselect")) {
+      e.preventDefault(); // Enter saves the box and closes its row
+      if (isDirty(form)) save(form, true).then(() => settle(form, null));
+      else settle(form, null);
+    } else if (e.key === "Escape" && row && row.classList.contains("is-open")) {
+      e.stopPropagation();
+      revert(row);
+      settle(form, null);
+    }
+  }, true);
+
+  // Esc with the focus outside the form (after a click on a row's plus, say) still closes the open row before the window.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || formOf(e.target) || (e.target.closest && e.target.closest(FLOATING))) return;
+    const row = document.querySelector("#modal-overlay form[data-view-form] [data-vf-row].is-open");
+    if (!row) return;
+    e.stopPropagation();
+    revert(row);
+    settle(formOf(row), null);
+  }, true);
+
+  // Clicks outside an open row close it if it holds no change; dropdown panels and pickers float elsewhere but belong to the row.
+  document.addEventListener("pointerdown", (e) => {
+    viewForms().forEach((form) => {
+      const rows = openRows(form);
+      if (!rows.length) return;
+      if (Array.from(rows).some((r) => r.contains(e.target)) || (e.target.closest && e.target.closest(FLOATING))) return;
+      const target = e.target.closest && e.target.closest(".vf-v");
+      const row = target && target.closest("[data-vf-row]");
+      if (row && savedSinceOpen.has(form)) { // the click opens that row again after the window is drawn
+        e.preventDefault();
+        settle(form, null, Array.from(form.querySelectorAll("[data-vf-row]")).indexOf(row));
+        return;
+      }
+      settle(form, null);
+    });
+  });
+
+  // A text box saves when it is left (its change event); every other input saves on its change.
+  document.addEventListener("change", (e) => { const form = formOf(e.target); if (form) changed(form); });
+
+  // Removing a repeatable row changes the form without a change event.
+  document.addEventListener("click", (e) => {
+    const remove = e.target.closest && e.target.closest("[data-rows-remove], [data-repeatable-remove]");
+    const form = remove && formOf(remove);
+    if (form) setTimeout(() => changed(form), 0);
+  }, true);
+
+  // The baseline is taken at the first press in a newly drawn window, after every field script has set its starting values
+  // (the same moment the modal's own guard uses), so a script filling a hidden field never counts as a change.
+  function settleBaseline() {
+    viewForms().forEach((f) => { if (!baseline.has(f)) { baseline.set(f, state(f)); f.querySelectorAll("[data-vf-row].is-open").forEach(remember); } });
+  }
+  ["pointerdown", "keydown"].forEach((type) => document.addEventListener(type, (e) => { if (e.isTrusted) settleBaseline(); }, true));
+  document.addEventListener("cc-modal-content", () => setTimeout(settleBaseline, 300));
+
+  // The form is never submitted the plain way: it saves itself.
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (form && form.hasAttribute && form.hasAttribute("data-view-form")) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+})();
+
+} catch (err) { console.error('view_form.js', err); }
 /* notebook_export.js */
 try {
-// The note export window (templates/notebook_export_modal.html): shows the Texign options only for the Texign formats, and sends the
-// form itself so the built file downloads (a modal form would otherwise be posted for a page refresh). A Texign build takes some seconds.
+// Exporting notes (Settings > Notebook, Export): Export every note there, or ccExportNotes(uids) from the explorer and a note's window;
+// the file downloads with the choices kept in Settings. A Texign build takes some seconds.
 (function () {
   const FORM = "notebook-export-form";
 
-  function value(form, name) {
-    const picked = document.querySelector('input[form="' + FORM + '"][name="' + name + '"]:checked, #' + FORM + ' input[name="' + name + '"]:checked');
-    return picked ? picked.value : "";
-  }
-
-  function sync() {
-    const form = document.getElementById(FORM);
-    if (!form) return;
-    const fmt = value(form, "format");
-    const texign = fmt === "texign" || fmt === "tex";
-    form.querySelectorAll(".export-texign").forEach((el) => { el.hidden = !texign || (el.classList.contains("export-book") && value(form, "doc_class") !== "book"); });
-    form.querySelectorAll(".export-together").forEach((el) => { el.hidden = value(form, "together") === "0" || fmt === "print"; });
-  }
-
-  document.addEventListener("change", (e) => {
-    if (e.target && (e.target.getAttribute("form") === FORM || (e.target.closest && e.target.closest("#" + FORM)))) sync();
-  });
-  document.addEventListener("cc-modal-loaded", sync);
-  new MutationObserver(() => { if (document.getElementById(FORM) && !document.getElementById(FORM).dataset.synced) { document.getElementById(FORM).dataset.synced = "1"; sync(); } })
-    .observe(document.documentElement, { childList: true, subtree: true });
-
   function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
 
-  document.addEventListener("submit", async (e) => {
-    const form = e.target;
-    if (!form || form.id !== FORM) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const button = document.querySelector('button[type="submit"][form="' + FORM + '"]') || form.querySelector('button[type="submit"]');
+  async function run(body, button) {
     if (button) { button.disabled = true; button.classList.add("is-loading"); }
-    const fmt = value(form, "format");
-    if (fmt === "texign") toast("Building with Texign, this takes a few seconds a document");
+    toast("Exporting; a Texign build takes a few seconds a document");
     try {
-      const resp = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } });
+      const resp = await fetch("/notebook/export", { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
       const kind = resp.headers.get("content-type") || "";
       if (kind.includes("application/json")) {
         const data = await resp.json();
@@ -661,12 +933,33 @@ try {
         setTimeout(() => URL.revokeObjectURL(link.href), 4000);
         toast("Exported " + link.download);
       }
-      if (window.CCModal) window.CCModal.close();
     } catch (err) {
       toast(err.message, "error");
     } finally {
       if (button) { button.disabled = false; button.classList.remove("is-loading"); }
     }
+  }
+
+  // Exports these notes with the choices kept in Settings > Notebook (the explorer's Export, a note's Export button).
+  window.ccExportNotes = function (uids, button) {
+    const body = new FormData();
+    uids.forEach((u) => body.append("uids", u));
+    return run(body, button);
+  };
+
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest && e.target.closest("[data-export-uids]");
+    if (!button) return;
+    e.preventDefault();
+    window.ccExportNotes(button.dataset.exportUids.split(",").filter(Boolean), button);
+  });
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!form || form.id !== FORM) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run(new FormData(form), form.querySelector('button[type="submit"]'));
   }, true);
 })();
 
@@ -837,7 +1130,7 @@ try {
     const radioName = "recurrence-preset-" + uid; // group only, never submitted
     const endsRadioName = "recurrence-ends-" + uid; // group only, never submitted
 
-    const currentValue = input.value || "";
+    const currentValue = ["None", "Nothing"].includes(input.value) ? "" : input.value || ""; // a task that does not repeat stores "None"
     const parsedCurrent = parseValue(currentValue);
     const matched = PRESETS.find((p) => p.value === parsedCurrent.base);
 
@@ -2716,7 +3009,9 @@ try {
         if (i >= 0 && span) span.textContent = labels[i];
         if (radio.checked) {
           var summary = radio.closest("[data-ms]").querySelector(".ms-summary");
-          if (summary && span) summary.textContent = span.textContent;
+          var pill = summary && summary.querySelector(".pill-static");
+          if (pill && span) pill.textContent = span.textContent; // a status shown as its pill keeps the pill
+          else if (summary && span) summary.textContent = span.textContent;
         }
       });
     }
@@ -2874,64 +3169,51 @@ try {
 } catch (err) { console.error('library_find.js', err); }
 /* library_editions.js */
 try {
-// The book window's edition half (citation_edit_modal.html): choosing an edition fills the edition fields from the data
-// the page carries; "Provided as" shows the link box or the PDF drop slot.
+// The entry window's edition fields (citation_edit_modal.html): choosing an edition fills its file, link and details
+// from the data the page carries.
 (function () {
-  function root(el) {
-    return el.closest && el.closest("form") && el.closest("form").querySelector("[data-library-editions]");
-  }
-
-  function setField(scope, name, value) {
-    var input = scope.querySelector('[name="' + name + '"]');
+  function setField(form, name, value) {
+    var input = form.querySelector('[name="' + name + '"]');
     if (input) input.value = value || "";
   }
 
-  function showSource(scope, source) {
-    scope.querySelector("[data-edition-link]").hidden = source !== "link";
-    scope.querySelector("[data-edition-file]").hidden = source !== "local";
-    var language = scope.querySelector("[data-edition-language]");
-    if (language) language.hidden = source !== "local";
-  }
-
-  function pickSource(scope, source) {
-    var form = scope.closest("form");
-    var radio = form.querySelector('input[name="ed_source"][value="' + source + '"]');
-    if (!radio) return;
-    radio.checked = true;
-    radio.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function fillEdition(scope, uid) {
+  function fillEdition(form, scope, uid) {
     var editions = JSON.parse(scope.dataset.editions || "[]");
     var e = editions.find(function (x) { return x.uid === uid; }) || {};
-    ["edition", "year", "publisher", "place", "isbn", "doi", "url"].forEach(function (k) { setField(scope, "ed_" + k, e[k]); });
-    var language = scope.querySelector('input[name="ed_language"][value="' + (e.language || "") + '"]');
+    ["edition", "year", "publisher", "isbn", "url"].forEach(function (k) { setField(form, "ed_" + k, e[k]); });
+    var language = form.querySelector('input[name="ed_language"][value="' + (e.language || "") + '"]');
     if (language) { language.checked = true; language.dispatchEvent(new Event("change", { bubbles: true })); }
-    var file = scope.querySelector('input[type="file"]');
-    if (file) file.value = "";
-    var value = scope.querySelector("[data-upload-value]");
-    if (value) value.textContent = e.source === "local" && e.file_state === "ok" ? e.file_label : value.dataset.empty;
-    var open = scope.querySelector("[data-upload-input] a.icon-btn");
-    if (open) open.hidden = !(e.source === "local" && e.file_state === "ok");
+    var slot = form.querySelector("[data-edition-file]");
+    if (slot) {
+      var stored = e.source === "local" && e.file_state === "ok";
+      var file = slot.querySelector('input[type="file"]');
+      if (file) file.value = "";
+      var value = slot.querySelector("[data-upload-value]");
+      if (value) value.textContent = stored ? e.file_label : value.dataset.empty;
+      var open = slot.querySelector("[data-upload-input] a.icon-btn");
+      if (open) {
+        open.hidden = !stored;
+        if (stored) open.href = "/library/editions/" + e.uid + "/file";
+      }
+      var clear = slot.querySelector("[data-upload-clear]");
+      if (clear) clear.hidden = !stored;
+      var remove = slot.querySelector("[data-upload-remove]");
+      if (remove) remove.value = "";
+    }
     var del = scope.querySelector("[data-edition-delete]");
     if (del) {
       del.hidden = !e.uid;
       var box = del.querySelector("input");
       if (box) box.checked = false;
     }
-    pickSource(scope, e.source || "none");
   }
 
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (!t.matches) return;
-    if (t.matches('input[name="edition_uid"]')) {
-      var scope = root(t);
-      if (scope) fillEdition(scope, t.value);
-    } else if (t.matches('input[name="ed_source"]')) {
-      var scope2 = root(t);
-      if (scope2) showSource(scope2, t.value);
-    }
+    if (!t.matches || !t.matches('input[name="edition_uid"]')) return;
+    var form = t.closest("form");
+    var scope = form && form.querySelector("[data-library-editions]");
+    if (scope) fillEdition(form, scope, t.value);
   });
 })();
 
@@ -3216,7 +3498,7 @@ try {
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     const scope = btn.closest("form") || document;
     const flag = scope.querySelector('input[name="' + btn.getAttribute("data-flag-toggle") + '"]');
-    if (flag) flag.value = on ? "1" : "";
+    if (flag) { flag.value = on ? "1" : ""; flag.dispatchEvent(new Event("change", { bubbles: true })); }
     const target = scope.querySelector('input[name="' + btn.getAttribute("data-flag-target") + '"]');
     if (target) { target.readOnly = on; target.classList.toggle("is-greyed", on); }
   });
@@ -3618,7 +3900,7 @@ try {
 } catch (err) { console.error('finance_task_rows.js', err); }
 /* finance_transaction_form.js */
 try {
-// Transaction modal (templates/finance_transaction_modal.html): the Type choice shows or hides the transfer and
+// Transaction modal (templates/finance_transaction_view.html): the Type choice shows or hides the transfer and
 // tag fields.
 (function () {
   document.addEventListener("change", function (e) {

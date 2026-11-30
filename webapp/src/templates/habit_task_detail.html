@@ -1,18 +1,29 @@
 {% from "_empty_state.html" import empty_state %}
 {% from "_detail_section.html" import detail_section %}
-{% from "_view_rows.html" import vi_rows, vi_row %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row %}
 {% from "_inputs.html" import textarea_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_habit_heatmap.html" import heatmap %}
 {% from "_habit_history.html" import period_grid %}
+{% from "_task_work_allocations.html" import work_sessions_edit with context %}
 {% from "_label_pill.html" import label_pill, tag_pill with context %}
 {% from "_detail_cover.html" import detail_cover with context %}
-{% block title %}{{ task.title if task else "Habit" }}{% endblock %}
+{% block title %}{{ task.title if task else ("New habit" if creating else "Habit") }}{% endblock %}
+{% macro habit_form(open) %}
+{% set _rep0 = habit_repeat_choice(task, week_start(request)) %}
+<form method="post" id="habit-task-form" data-repeat="{{ _rep0.mode }}" data-goal="{{ 'amount' if task and (task.target_per_day or 1) > 1 else 'once' }}" class="habit-task-form vf-form{% if task and task.habit_kind == 'avoid' %} is-avoid{% endif %}" action="{{ ('/tasks/' ~ task.uid) if task else '/tasks' }}" data-view-form{% if not task %} data-vf-new="/tasks/"{% endif %} data-cc-change="task" autocomplete="off">
+<div class="vi-rows">{% call(part) vf_row('repeat', 'Habit', open=open, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ habit_cadence_label(task) }}</div>{% if task.description %}<div class="detail-text">{{ task.description }}</div>{% endif %}{% else %}{% include "_habit_task_fields.html" %}{% endif %}{% endcall %}</div>
+{% if task %}<div class="vf-block" data-vf-block><button type="button" class="btn ghost btn-sm" data-vf-open-block>{{ icon('edit', 'icon-sm') }} Plan work sessions</button>
+<div class="vf-editor" hidden>{{ work_sessions_edit(work_allocations, 'habit-task-form') }}</div></div>{% endif %}
+</form>
+{% endmacro %}
 {% block content %}
-{% if task %}
+{% if not task and creating %}
+{% call modal(kind="view", title="New habit", size="medium") %}{{ habit_form(true) }}{% endcall %}
+{% elif task %}
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ (habit_look.color or status_colors[task.status]) ~ ')', none if habit_look.color else banner, icon(habit_look.icon or 'repeat')) }}{% endset %}
-{% call modal(kind="view", title=((task.title)), size="medium", retire=[{'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/habits', 'change': 'task'}], edit_url='/tasks/' ~ task.uid ~ '/edit', done_menu=[{'label': 'Mark today done', 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/completion/today', 'change': 'task'}], cover_html=_cover) %}
+{% call modal(kind="view", title=((task.title)), size="medium", retire=[{'action': 'archive', 'url': '/tasks/' ~ task.uid ~ '/archive', 'restore_url': '/tasks/' ~ task.uid ~ '/unarchive', 'archived': task.status == 'archived', 'confirm': none, 'change': 'task'}, {'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/habits', 'change': 'task'}], done_menu=[{'label': 'Mark today done', 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/completion/today', 'change': 'task'}], cover_html=_cover) %}
 {% set _unit = habit_stats.unit if habit_stats else 'day' %}
 {% call vi_rows() %}
 {% call vi_row('repeat', 'How often') %}{{ habit_cadence_label(task) }}{% endcall %}
@@ -25,9 +36,7 @@
 {% endif %}
 {% if task.tag_items %}{% call vi_row('tag', 'Tags') %}{% for tag in task.tag_items %}{{ tag_pill(tag) }} {% endfor %}{% endcall %}{% endif %}
 {% endcall %}
-{% set _desc_editor %}{{ textarea_input({'name': 'description', 'rows': 4, 'aria-label': 'Description'}, task.description or '') }}{% endset %}
-{% call detail_section('Description') %}<div class="vi-v vi-editable vi-desc" data-vi-field="description" data-vi-url="/tasks/{{ task.uid }}/update-field" data-vi-empty="Add a description" tabindex="0" role="button" aria-label="Edit description"><span class="vi-display">{% if task.description %}<span class="detail-text">{{ task.description }}</span>{% else %}<span class="vi-empty">Add a description</span>{% endif %}</span><template class="vi-editor">{{ _desc_editor }}</template></div>{% endcall %}
-
+{{ habit_form(false) }}
 {% set _keep = 'data-modal-keep-open data-cc-change="task" data-cc-action="checkin"' %}
 {% set _is_amount = task.target_per_day and task.target_per_day > 1 and task.habit_kind != 'avoid' %}
 {% set _amount = {'url': '/tasks/' ~ task.uid ~ '/completions', 'target': task.target_per_day, 'unit': task.habit_unit} if _is_amount else none %}

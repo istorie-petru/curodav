@@ -144,3 +144,53 @@ async def move(request: Request, conn=Depends(get_db)):
     except (PermissionError, ValueError) as exc:
         return JSONResponse({"error": str(exc), "moved": moved}, status_code=400)
     return JSONResponse({"ok": True, "moved": moved})
+
+
+@router.get("/bin")
+def bin_modal(request: Request, conn=Depends(get_db)):
+    from .. import api_files
+
+    rows = api_files.trash_list(conn)["items"]
+    for r in rows:
+        r["icon"] = "folder" if r["type"] == "folder" else explorer_files.ICONS.get(r["name"].rsplit(".", 1)[-1].lower() if "." in r["name"] else "", "file")
+        r["from"] = r["origin"].rsplit("/", 1)[0] if "/" in r["origin"] else "Home"
+        r["day"] = r["deleted"][:10]
+    return templates.TemplateResponse("explorer_bin_modal.html", {"request": request, "rows": rows})
+
+
+@router.post("/bin/{trash_id}/restore")
+def bin_restore(trash_id: str, conn=Depends(get_db)):
+    from .. import api_files
+    from ..api_write import EditError
+
+    try:
+        api_files.trash_restore(conn, trash_id)
+    except EditError as exc:
+        return RedirectResponse("/explorer/files/bin?" + urlencode({"error": str(exc)}), status_code=303)
+    return RedirectResponse("/explorer/files/bin?" + urlencode({"note": "Restored"}), status_code=303)
+
+
+@router.post("/bin/{trash_id}/purge")
+def bin_purge(trash_id: str, conn=Depends(get_db)):
+    from .. import api_files
+    from ..api_write import EditError
+
+    try:
+        api_files.trash_purge(conn, trash_id)
+    except EditError as exc:
+        return RedirectResponse("/explorer/files/bin?" + urlencode({"error": str(exc)}), status_code=303)
+    return RedirectResponse("/explorer/files/bin?" + urlencode({"note": "Deleted for good"}), status_code=303)
+
+
+@router.get("/thumbnail")
+def thumbnail(path: str = "", size: int = 256, conn=Depends(get_db)):
+    from fastapi.responses import Response
+
+    from .. import api_files
+    from ..api_write import EditError
+
+    try:
+        data = api_files.thumbnail(conn, path, size)
+    except (EditError, OSError):
+        raise HTTPException(404) from None
+    return Response(data, media_type="image/png" if data.startswith(b"\x89PNG") else "image/jpeg", headers={"Cache-Control": "private, max-age=3600"})

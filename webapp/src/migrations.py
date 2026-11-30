@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .migrations_citations import citation_editions
 from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_university, migrations_spaces
+from . import migrations_library, migrations_university, migrations_spaces
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,45 @@ def _modules_stay_on(conn: sqlite3.Connection) -> None:
     row = conn.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone()
     keys = {k for k in ((row[0] if row else "") or "").split(",") if k} | {"notebook", "library", "finance"}
     conn.execute("INSERT INTO app_meta (key, value) VALUES ('modules_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (",".join(sorted(keys)),))
+
+
+def _citation_handles(conn: sqlite3.Connection) -> None:
+    """Library sources get a handle the first time a note cites them; sources already cited in a note get theirs now."""
+    conn.execute("CREATE TABLE IF NOT EXISTS citation_handles (handle TEXT PRIMARY KEY COLLATE NOCASE, citation_uid TEXT NOT NULL, "
+                 "edition_uid TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, UNIQUE (citation_uid, edition_uid))")
+    import json
+
+    from . import citation_handles
+    from .db.notebook import _extract_footnote_citation_uids
+
+    for (content,) in conn.execute("SELECT content_json FROM notebook_documents WHERE content_json LIKE '%data-footnote-data%'").fetchall():
+        try:
+            refs = _extract_footnote_citation_uids(json.loads(content or "{}"))
+        except ValueError:
+            continue
+        for ref in refs:
+            citation_handles.ensure(conn, ref)
+
+
+def _notes_as_markdown(conn: sqlite3.Connection) -> None:
+    """Every note gets its body as Curodav Markdown beside the block list; from now on each save writes both
+    (features/notebook-markdown.md). The block list stays what the app reads until the switch."""
+    import json
+
+    from . import notebook_markdown, notebook_markdown_names
+
+    if "content_md" not in _columns(conn, "notebook_documents"):
+        conn.execute("ALTER TABLE notebook_documents ADD COLUMN content_md TEXT NOT NULL DEFAULT ''")
+    rows = conn.execute("SELECT uid, content_json FROM notebook_documents WHERE content_md = ''").fetchall()
+    if not rows:
+        return
+    names = notebook_markdown_names.from_db(conn)
+    for uid, content in rows:
+        try:
+            blocks = json.loads(content or "{}").get("blocks") or []
+        except (ValueError, AttributeError):
+            continue
+        conn.execute("UPDATE notebook_documents SET content_md = ? WHERE uid = ?", (notebook_markdown.blocks_to_markdown(blocks, names), uid))
 
 
 def _note_templates(conn: sqlite3.Connection) -> None:
@@ -614,6 +653,9 @@ MIGRATIONS: list[Migration] = [
     Migration(94, "A library entry belongs to a space", citation_space),
     Migration(95, "Shelves become tags: every tag sits in one space, every item keeps its own space", migrations_spaces.apply, destructive=True),
     Migration(96, "Notebook, Library and Finance become modules, left on where they were in use", _modules_stay_on),
+    Migration(97, "Library sources get the handle notes cite them by", _citation_handles),
+    Migration(98, "Notes keep their body as Markdown beside the block list", _notes_as_markdown, destructive=True),
+    Migration(99, "One library entry is one edition: an entry's other editions become entries of their own", migrations_library.split_editions, destructive=True),
 ]
 
 

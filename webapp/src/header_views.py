@@ -35,7 +35,8 @@ SETTINGS_GROUPS = [
     {"name": "Modules", "icon": "puzzle", "items": [("Modules", "/settings/modules")]},
     {"name": "Apps", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks")]},
     {"name": "Organise", "icon": "tag", "items": [("Tags", "/settings/labels"), ("Spaces", "/settings/groups")]},
-    {"name": "System", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Backups", "/settings/backups"), ("Logs", "/settings/logs"), ("API access", "/settings/api-access")]},
+    {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections"), ("Activity", "/settings/connections/activity")]},
+    {"name": "System", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Backups", "/settings/backups"), ("Logs", "/settings/logs")]},
 ]
 
 

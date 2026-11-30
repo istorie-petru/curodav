@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% from "_label_pill.html" import label_pill with context %}
+{# A tag's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
+   The name is the tag's address, so a rename answers with the new save and view addresses. #}
+{% block title %}{{ l.name if l else 'New tag' }}{% endblock %}
+{% block content %}
+{% call modal(kind="view", title=(l.name if l else 'New tag'), size="medium",
+              back=(return_to if return_to else none), back_name='the previous window',
+              retire=([{'action': 'archive', 'url': '/labels/' ~ (l.name|urlencode) ~ '/archive', 'restore_url': '/labels/' ~ (l.name|urlencode) ~ '/unarchive', 'archived': l.archived_at, 'confirm': 'Archive ' ~ l.name ~ '? Everything tagged with it keeps the label.'}, {'action': 'delete', 'url': '/settings/labels/' ~ l.name ~ '/delete', 'mode': 'confirm', 'label': 'Remove "' ~ l.name ~ '" from every object that carries it? This doesn\'t delete anything else.'}] if l else none)) %}
+<form method="post" id="label-form" class="vf-form" action="{{ '/settings/labels/' ~ (l.name|urlencode) ~ '/update' if l else '/settings/labels/create' }}" data-view-form{% if not l %} data-vf-new="/settings/labels/" data-vf-required="new_name"{% endif %} data-cc-change="label" autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('tag', 'Tag', open=not l, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ label_pill(l.name) }}{% if l.label_group %} <span class="vi-empty">in {{ l.label_group }}</span>{% endif %}</div>{% if l.description %}<div class="detail-text">{{ l.description }}</div>{% endif %}{% else %}{% include "_label_form_fields.html" %}{% endif %}{% endcall %}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

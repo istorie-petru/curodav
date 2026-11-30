@@ -7,8 +7,15 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.LXC_IP }}
     steps:
+      # Without the server secrets (forks, or a server GitHub cannot reach) the deploy is skipped, not failed.
+      - name: Skip without a server
+        if: env.HOST == ''
+        run: echo "::notice::No LXC_IP secret set; deploy skipped. Update the server with 'sudo curodav-ctl update'."
       - name: Deploy via curodav-ctl update
+        if: env.HOST != ''
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.LXC_IP }}

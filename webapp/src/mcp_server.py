@@ -152,7 +152,7 @@ TOOLS = [
          "{op: delete, block_id}. Block ids come from get_note with include_blocks. Only paragraph, header, list, code, delimiter "
          "and table blocks can be replaced or deleted. "
          "Endnotes are Markdown footnotes ([^1] in the text, [^1]: words at the end). To cite a library source instead of typing the note, write the "
-         "definition as [@citation-uid, page] (uid from list_citations): the note is written in the user's citation style, repeated sources become "
+         "definition as [@handle, page] or [@citation-uid, page] (handle and uid from list_citations): the note is written in the user's citation style, repeated sources become "
          "Ibid. or op. cit. by themselves, and the source joins the bibliography. Other forms: [full @uid, page], [cf. @uid, page], [idem @uid, page], "
          "[passim @uid], [apud @original-uid in @secondary-uid, page]. "
          "The note is kept as a version first, so the change can be undone.",
@@ -165,7 +165,7 @@ TOOLS = [
     Tool("create_note", "Create a note",
          "Makes one new note with a title, an optional note type, an optional tag (an existing tag name) and a Markdown body, "
          "or starts it from a template (template_uid). Returns its uid and revision. "
-         "Endnotes cite a library source with a footnote definition [@citation-uid, page]; see edit_note.",
+         "Endnotes cite a library source with a footnote definition [@handle, page] (or its uid); see edit_note.",
          {"title": _s("The title."), "note_type": _s("Note type, such as person."), "tag": _s("An existing tag name."),
           "markdown": _s("The body as Markdown."), "template_uid": _s("A template to start from instead of markdown.")}, ("title",),
          lambda c, a, t: api_write.create_note(c, **a, source="mcp", token_uid=t.get("uid", "")), scope="write:notes"),

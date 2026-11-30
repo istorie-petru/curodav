@@ -94,7 +94,7 @@
     btn.setAttribute("aria-pressed", on ? "true" : "false");
     const scope = btn.closest("form") || document;
     const flag = scope.querySelector('input[name="' + btn.getAttribute("data-flag-toggle") + '"]');
-    if (flag) flag.value = on ? "1" : "";
+    if (flag) { flag.value = on ? "1" : ""; flag.dispatchEvent(new Event("change", { bubbles: true })); }
     const target = scope.querySelector('input[name="' + btn.getAttribute("data-flag-target") + '"]');
     if (target) { target.readOnly = on; target.classList.toggle("is-greyed", on); }
   });

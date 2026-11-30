@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar as py_calendar
 import json
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -1161,26 +1162,22 @@ def new_event_form(
     else:
         prefill_start = f"{date}T{start_time}" if date and start_time else (f"{date}T09:00" if date else None)
         prefill_end = f"{date}T{end_time}" if date and end_time else app_defaults.event_end(conn, prefill_start)
-    tag_names = db.list_tag_names_in_use(conn)
-    return templates.TemplateResponse(
-        "event_form.html",
-        {
-            "request": request,
-            "active_tab": "calendar",
-            "event": None,
-            # Command palette actions (open.md) -- see new_task_form's
-            # identical prefill_title comment; blank for every other caller.
-            "prefill_title": title,
-            "prefill_start": prefill_start,
-            "prefill_end": prefill_end,
-            "prefill_all_day": prefill_all_day,
-            "default_reminders": app_defaults.event_reminders(conn),
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            "holiday_calendar_names": db.list_holiday_calendar_names(conn),
-        },
-    )
+    return templates.TemplateResponse("event_detail.html", {
+        "request": request, "active_tab": "calendar", "event": None, "creating": True, "banner": None,
+        "prefill_title": title, "prefill_start": prefill_start, "prefill_end": prefill_end, "prefill_all_day": prefill_all_day,
+        "default_reminders": app_defaults.event_reminders(conn), "occurrence_date": None, "occurrence_override": None, "linked_tasks": [],
+        "university": None, "university_attach": False, **_event_edit_context(conn, "", None, None)})
+
+
+_LINK = re.compile(r"^(https?://|www\.)\S+$|^\S+\.\S+/\S*$", re.I)
+
+
+def _split_where(where: str) -> tuple[str, str]:
+    """The view's one Where box: a link is the meeting link, anything else the place."""
+    where = (where or "").strip()
+    if _LINK.match(where):
+        return "", where if "://" in where else "https://" + where
+    return where, ""
 
 
 @events_router.post("/events")
@@ -1192,6 +1189,7 @@ def create_event(
     all_day: str = Form(""),
     location: str = Form(""),
     meeting_url: str = Form(""),
+    where: str | None = Form(None),
     tags: str = Form(""),
     tags_labels: list[str] = Form([]),
     item_tags: list[str] = Form([]),
@@ -1210,6 +1208,8 @@ def create_event(
     error = validation.event_error(title, start_at, end_at)
     if error:
         return validation_response(error, x_requested_with, "/calendar")
+    if isinstance(where, str):
+        location, meeting_url = _split_where(where)
     if item_tags_field == "1":
         tags_labels = tag_store.labels_of(conn, item_tags)
     tags = dashboard_router._combine_tags(tags, tags_labels)
@@ -1295,6 +1295,7 @@ def event_detail(uid: str, request: Request, occurrence_date: str | None = None,
             "linked_tasks": db.links_for_event(conn, uid) if event else [],
             "university": _university_context(conn, event),
             "university_attach": _university_attachable(conn, event),
+            **(_event_edit_context(conn, uid, event, occurrence_date) if event else {}),
         },
     )
 
@@ -1355,7 +1356,12 @@ def apply_occurrence_times(conn, uid: str, occurrence_date: str, initial: tuple[
 
 @events_router.get("/events/{uid}/edit")
 def edit_event_form(uid: str, request: Request, occurrence_date: str | None = None, conn=Depends(get_db)):
-    event = db.get_event(conn, uid)
+    """The edit window became the view: the view edits every field (rules/modals-and-inputs.md). A class keeps its own window."""
+    return event_detail(uid, request, occurrence_date, conn=conn)
+
+
+def _event_edit_context(conn, uid: str, event: dict | None, occurrence_date: str | None) -> dict:
+    """What the event's inputs need, for the view that edits it: the series and this occurrence, tags, people, links."""
     occurrence_override = None
     if occurrence_date and event and event.get("recurrence"):
         occurrence_override = next(
@@ -1366,26 +1372,18 @@ def edit_event_form(uid: str, request: Request, occurrence_date: str | None = No
     if series:
         event = dict(event, recurrence=series["rule"])  # shown in the form; the stored rows carry no rule themselves
     tag_names = db.list_tag_names_in_use(conn)
-    return templates.TemplateResponse(
-        "event_form.html",
-        {
-            "request": request,
-            "active_tab": "calendar",
-            "event": event,
-            "series_member": bool(series),
-            "series_scope_items": [{"uid": "this", "name": "This event"}, {"uid": "following", "name": "This and following events"},
-                                   {"uid": "all", "name": "All events in the series"}],
-            "occurrence_date": occurrence_date,
-            "occurrence_override": occurrence_override,
-            "occurrence": occurrence_window(event, occurrence_date, occurrence_override) if occurrence_override is not None or (occurrence_date and event and event.get("recurrence")) else None,
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            "holiday_calendar_names": db.list_holiday_calendar_names(conn),
-            "link_candidates": db.link_candidate_tasks(conn, event) if event else [],
-            "link_selected": [link["task"]["uid"] for link in db.links_for_event(conn, uid)] if event else [],
-        },
-    )
+    return {
+        "series_member": bool(series),
+        "series_scope_items": [{"uid": "this", "name": "This event"}, {"uid": "following", "name": "This and following events"},
+                               {"uid": "all", "name": "All events in the series"}],
+        "occurrence": occurrence_window(event, occurrence_date, occurrence_override) if event and (occurrence_override is not None or (occurrence_date and event.get("recurrence"))) else None,
+        "tag_names": tag_names,
+        "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
+        **db.project_picker_context(conn),
+        "holiday_calendar_names": db.list_holiday_calendar_names(conn),
+        "link_candidates": db.link_candidate_tasks(conn, event) if event else [],
+        "link_selected": [link["task"]["uid"] for link in db.links_for_event(conn, uid)] if event else [],
+    }
 
 
 def _record_event_tags(conn, uid: str, names: list[str], scope: str) -> None:
@@ -1438,6 +1436,7 @@ def update_event(
     all_day: str = Form(""),
     location: str = Form(""),
     meeting_url: str = Form(""),
+    where: str | None = Form(None),
     tags: str = Form(""),
     tags_labels: list[str] = Form([]),
     item_tags: list[str] = Form([]),
@@ -1486,6 +1485,8 @@ def update_event(
     # event, and every other allocation of the same task) instead of onto
     # this row directly.
     work_task_uid = db.work_allocation_task_uid(conn, uid)
+    if isinstance(where, str):
+        location, meeting_url = _split_where(where)
     row = dict(existing)
     row.update(
         {

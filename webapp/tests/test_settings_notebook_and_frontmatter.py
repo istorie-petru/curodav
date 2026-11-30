@@ -95,44 +95,6 @@ class TestDbAccessors:
         assert db.list_notebook_field_options(conn, uid) == []
 
 
-class TestNotebookSidebarLayoutSetting:
-    """2026-10-04 direct request -- the Document editor's "sidebar layout"
-    preference (db.notebook_settings, a plain id=1 singleton same shape as
-    task_habit_settings). 'stacked' is the default; 'sidebar' is the only
-    other valid value, confirmed directly that mobile in that mode shows
-    the editor body only (no drawer/stacked fallback)."""
-
-    def test_defaults_to_stacked_with_no_row(self, conn):
-        assert db.get_notebook_settings(conn)["sidebar_layout"] == "stacked"
-
-    def test_save_then_get_round_trips(self, conn):
-        db.save_notebook_settings(conn, "sidebar")
-        assert db.get_notebook_settings(conn)["sidebar_layout"] == "sidebar"
-
-    def test_save_is_idempotent_on_repeat_calls(self, conn):
-        db.save_notebook_settings(conn, "sidebar")
-        db.save_notebook_settings(conn, "stacked")
-        assert db.get_notebook_settings(conn)["sidebar_layout"] == "stacked"
-
-    def test_unknown_value_falls_back_to_stacked(self, conn):
-        # Same defensive-fallback convention as save_task_habit_settings'
-        # own blank-string guard -- a bogus/stale value from a future
-        # removed option shouldn't wedge the page into neither branch.
-        db.save_notebook_settings(conn, "bogus")
-        assert db.get_notebook_settings(conn)["sidebar_layout"] == "stacked"
-
-    def test_settings_page_reflects_the_saved_value(self, conn):
-        db.save_notebook_settings(conn, "sidebar")
-        body = notebook_router.settings_notebook(_request(), conn=conn).body.decode()
-        assert re.search(r'value="sidebar"[^>]*\bchecked', body)
-
-    def test_save_route_redirects_to_settings_notebook(self, conn):
-        resp = notebook_router.save_notebook_layout(sidebar_layout="sidebar", conn=conn)
-        assert resp.status_code == 303
-        assert resp.headers["location"] == "/settings/notebook"
-        assert db.get_notebook_settings(conn)["sidebar_layout"] == "sidebar"
-
-
 class TestSettingsNotebookPage:
     def test_renders_with_breadcrumb_and_active_tab(self, conn):
         resp = notebook_router.settings_notebook(_request(), view="fields", conn=conn)

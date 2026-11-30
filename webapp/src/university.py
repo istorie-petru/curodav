@@ -11,15 +11,16 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from urllib.parse import quote
+import uuid
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from . import clock, db, modules, tags
 from . import university_evaluation as ue
 from . import university_attendance as ua
 from . import university_plan as up
-from .deps import get_db, templates
+from .deps import get_db, templates, wants_json
 
 MODULE = modules.register(modules.Module("academic", "Academic", "/settings/academic", icon="graduation-cap",
                                          description="Semesters, classes, exams and readings, with a study page"))
@@ -83,6 +84,14 @@ def _discipline(conn, semester: dict, name: str) -> dict:
     return found
 
 
+def _saved(x_requested_with, url: str, note: str = "", **payload):
+    """A save from a view answers where the item now lives (rules/modals-and-inputs.md); a plain form goes back to its page."""
+    if wants_json(x_requested_with if isinstance(x_requested_with, str) else None):
+        created = payload.pop("created", False)
+        return JSONResponse({"ok": True, "note": note, **payload}, status_code=201 if created else 200)
+    return _note(url, note)
+
+
 def _bad(exc: Exception):
     raise HTTPException(400, str(exc)) from exc
 
@@ -144,19 +153,26 @@ def semester_form(request: Request, new: str = "", conn=Depends(get_db)):
 @router.post("/semester")
 def semester_save(name: str = Form(""), start_date: str = Form(""), end_date: str = Form(""), class_end_date: str = Form(""),
                   holiday_calendar: str = Form(""), uid: str = Form(""), credits_target: str = Form(""), shelf: str = Form(""), space: str | None = Form(None),
-                  conn=Depends(get_db)):
+                  confirm_class_end: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     existing = up.get_semester(conn, uid) if uid else None
     note = ""
+    live = wants_json(x_requested_with if isinstance(x_requested_with, str) else None)
     try:
         new_end = up._date(class_end_date, "Class end date")
         if existing and new_end and (existing.get("class_end_date") or "") != new_end.isoformat():
             plan = up.plan_class_end(conn, existing["uid"], new_end)
             if plan["removed"]:
                 note = f"{plan['removed']} classes after {new_end.isoformat()} were removed" + (f", {plan['removed_with_text']} of them with contents" if plan["removed_with_text"] else "")
-        up.save_semester(conn, uid=existing["uid"] if existing else None, name=name, shelf_name=shelf, start_date=start_date, end_date=end_date,
-                         class_end_date=class_end_date, holiday_calendar=holiday_calendar, credits_target=credits_target, space=space)
+                if live and confirm_class_end != "1":  # the view saves as you go: removing classes asks first
+                    return JSONResponse({"confirm": note.replace("were removed", "will be removed") + ".", "confirm_label": "Remove them",
+                                         "confirm_field": "confirm_class_end"}, status_code=409)
+        saved = up.save_semester(conn, uid=existing["uid"] if existing else None, name=name, shelf_name=shelf, start_date=start_date, end_date=end_date,
+                                 class_end_date=class_end_date, holiday_calendar=holiday_calendar, credits_target=credits_target, space=space)
     except up.PlanError as exc:
         _bad(exc)
+    if live:
+        return JSONResponse({"ok": True, "uid": saved, "note": note, "save_url": "/settings/academic/semester", "view_url": "/settings/academic/semester",
+                             "form_values": {"uid": saved}}, status_code=200 if existing else 201)
     return _note(HOME, note)
 
 
@@ -180,7 +196,8 @@ def _discipline_form_context(request: Request, conn, semester: dict, d: dict | N
     values = up.get_sheet(conn, semester["uid"], d["name"])["values"] if d else {}
     banner = db.effective_page_banner(conn, banner_scope(d["name"]), name=d["name"]) if d else None
     return {"request": request, "d": d, "colors": _colors(), "icon_groups": _icon_groups(d.get("icon") if d else None), "values": values,
-            "banner": banner, "banner_scope": banner_scope(d["name"]) if d else ""}
+            "banner": banner, "banner_scope": banner_scope(d["name"]) if d else "",
+            "kinds": up.course_kinds(conn, semester["uid"], d["name"]) if d else [], "short": up.short_name(conn, semester["uid"], d["name"]) if d else ""}
 
 
 @router.get("/discipline/new")
@@ -196,17 +213,23 @@ def discipline_edit(name: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/discipline")
 def discipline_save(old: str = Form(""), name: str = Form(""), color: str = Form("gray"), icon: str = Form(""), abbreviation: str = Form(""), code: str = Form(""),
-                    credits: str = Form(""), type: str = Form(""), conn=Depends(get_db)):
+                    credits: str = Form(""), type: str = Form(""), kinds: list[str] = Form([]), kinds_field: str = Form(""),
+                    summary: str | None = Form(None), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     semester = _semester(conn)
     try:
         saved = up.save_discipline(conn, semester, old=old, name=name, color=color, icon=icon, teacher_names=None, colors=_colors())
-        values = {"code": code, "credits": credits, "type": type} if (code or credits or type) else {}
-        if abbreviation or not old:
-            values["abbreviation"] = abbreviation.strip() or up.auto_abbreviation(saved)
+        values = {"code": code, "credits": credits, "type": type}
+        values["abbreviation"] = abbreviation.strip() or up.auto_abbreviation(saved)
+        if isinstance(summary, str):
+            values["summary"] = summary
         up.save_sheet(conn, semester["uid"], saved, values)
+        if kinds_field == "1":
+            up.set_course_kinds(conn, semester["uid"], saved, [str(k) for k in (kinds if isinstance(kinds, list) else [])])
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(saved))
+    renamed = {"page_url": url_for_discipline(saved), "old_page_url": url_for_discipline(old)} if old and old != saved else {}
+    return _saved(x_requested_with, url_for_discipline(saved), uid=saved, save_url="/settings/academic/discipline", created=not old,
+                  view_url=f"/settings/academic/discipline/{quote(saved, safe='')}/edit", form_values={"old": saved}, **renamed)
 
 
 @router.post("/discipline/{name}/remove")
@@ -323,23 +346,25 @@ def way_edit(way_id: str, request: Request, discipline: str, conn=Depends(get_db
 
 
 @router.post("/evaluation")
-async def way_save(request: Request, conn=Depends(get_db)):
-    """One way of evaluating: name, type and weight, its components, and its milestones as a list of events and a list of tasks."""
+async def way_save(request: Request, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """One way of evaluating: name, type and weight, its components, and its milestones as a list of events and a list of tasks.
+    New rows get their ids here, and a save from the view answers them, so the next save changes the same rows."""
     semester = _semester(conn)
     form = await request.form()
     d = _discipline(conn, semester, str(form.get("discipline") or ""))
+    keys = {name: [str(v) or uuid.uuid4().hex[:8 if name == "sub_id" else 32] for v in form.getlist(name)] for name in ("ev_uid", "tk_uid", "sub_id")}
     milestones: dict[str, dict] = {}
-    for i, uid in enumerate(form.getlist("ev_uid")):
-        milestones.setdefault(uid or f"new-event-{i}", {"uid": uid})
-        milestones[uid or f"new-event-{i}"].update(title=form.getlist("ev_title")[i], day=form.getlist("ev_day")[i], start=form.getlist("ev_start")[i],
-                                                    end=form.getlist("ev_end")[i], location=form.getlist("ev_location")[i])
-    for i, uid in enumerate(form.getlist("tk_uid")):
-        milestones.setdefault(uid or f"new-task-{i}", {"uid": uid})
-        entry = milestones[uid or f"new-task-{i}"]
+    for i, uid in enumerate(keys["ev_uid"]):
+        milestones.setdefault(uid, {"uid": uid})
+        milestones[uid].update(title=form.getlist("ev_title")[i], day=form.getlist("ev_day")[i], start=form.getlist("ev_start")[i],
+                               end=form.getlist("ev_end")[i], location=form.getlist("ev_location")[i])
+    for i, uid in enumerate(keys["tk_uid"]):
+        milestones.setdefault(uid, {"uid": uid})
+        entry = milestones[uid]
         entry.update(due=form.getlist("tk_due")[i])
         entry.setdefault("title", form.getlist("tk_title")[i])
-    subs = [{"id": i, "name": n, "weight": w} for i, n, w in zip(form.getlist("sub_id"), form.getlist("sub_name"), form.getlist("sub_weight"))]
-    way_id = str(form.get("way_id") or "")
+    subs = [{"id": i, "name": n, "weight": w} for i, n, w in zip(keys["sub_id"], form.getlist("sub_name"), form.getlist("sub_weight"))]
+    way_id = str(form.get("way_id") or "") or uuid.uuid4().hex[:8]
     old = next((w for w in ue.get_evaluation(conn, semester["uid"], d["name"], with_milestones=False) if w["id"] == way_id), None) or {}
     # The window no longer edits the minimum grade, criteria, conditions or text notes; an older way keeps what it had.
     way = {"id": way_id, "name": str(form.get("name") or ""), "form": str(form.get("form") or ""), "weight": str(form.get("weight") or ""),
@@ -350,7 +375,9 @@ async def way_save(request: Request, conn=Depends(get_db)):
         warnings = ue.save_way(conn, semester["uid"], d["name"], way)
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(d["name"], "exams"), "; ".join(warnings))
+    return _saved(x_requested_with, url_for_discipline(d["name"], "exams"), "; ".join(warnings), uid=way_id, save_url="/settings/academic/evaluation",
+                  created=not form.get("way_id"), view_url=f"/settings/academic/evaluation/{way_id}/edit?discipline={quote(d['name'], safe='')}",
+                  form_values={"way_id": way_id}, row_keys=keys)
 
 
 def _conditions_from(form) -> list[dict]:
@@ -414,14 +441,17 @@ def milestone_edit(uid: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/milestone")
 def milestone_save(discipline: str = Form(...), way_id: str = Form(...), uid: str = Form(""), title: str = Form(""), day: str = Form(""), start: str = Form(""),
-                   end: str = Form(""), due: str = Form(""), description: str = Form(""), conn=Depends(get_db)):
+                   end: str = Form(""), due: str = Form(""), description: str = Form(""), x_requested_with: str | None = Header(default=None),
+                   conn=Depends(get_db)):
     semester = _semester(conn)
     d = _discipline(conn, semester, discipline)
     try:
-        ue.save_item(conn, semester["uid"], d["name"], way_id, {"uid": uid, "title": title, "day": day, "start": start, "end": end, "due": due, "description": description})
+        saved = ue.save_item(conn, semester["uid"], d["name"], way_id, {"uid": uid, "title": title, "day": day, "start": start, "end": end, "due": due,
+                                                                        "description": description})
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(d["name"]))
+    return _saved(x_requested_with, url_for_discipline(d["name"]), uid=saved, save_url="/settings/academic/milestone", created=not uid,
+                  view_url=f"/settings/academic/milestone/{saved}/edit", form_values={"uid": saved})
 
 
 @router.post("/milestone/{uid}/delete")
@@ -524,24 +554,34 @@ def slot_edit(series_uid: str, request: Request, conn=Depends(get_db)):
 @router.post("/slot")
 def slot_save(discipline: str = Form(""), discipline_new: str = Form(""), series_uid: str = Form(""), weekday: str = Form("0"), start: str = Form(""),
               end: str = Form(""), room: str = Form(""), kind: str = Form("lecture"), weeks: str = Form("all"), teachers: list[str] = Form(default=[]),
-              back: str = Form(""), conn=Depends(get_db)):
+              back: str = Form(""), confirm_lost: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     """Saves a weekly class. A discipline typed in the Discipline field is made on the spot, and typed teachers become contacts."""
     semester = _semester(conn)
+    live = wants_json(x_requested_with if isinstance(x_requested_with, str) else None)
     try:
         name = discipline_new.strip() or discipline.strip()
         if not name:
             raise up.PlanError("Pick a discipline")
+        known = next((d["name"] for d in up.disciplines(conn, semester) if d["name"].lower() == name.lower()), None)
+        if live and series_uid and known:
+            slot = _slot_from(weekday, start, end, room, kind, weeks, [t for t in teachers if t])
+            plan = up.plan_slot(conn, semester, known, slot, series_uid)
+            if plan["lost"] and confirm_lost != "1":  # the view saves as you go: losing class contents asks first
+                return JSONResponse({"confirm": f"The contents of {len(plan['lost'])} classes will be lost: those classes no longer exist after this change.",
+                                     "confirm_label": "Change it", "confirm_field": "confirm_lost"}, status_code=409)
         discipline = up.quick_discipline(conn, semester, name, _colors())
         slot = _slot_from(weekday, start, end, room, kind, weeks, up.tag_teachers(conn, discipline, teachers))
         plan = up.plan_slot(conn, semester, discipline, slot, series_uid or None)
-        up.save_slot(conn, semester, discipline, slot, series_uid or None)
+        saved = up.save_slot(conn, semester, discipline, slot, series_uid or None)
         up.sync_teachers(conn, semester["uid"], discipline)
     except up.PlanError as exc:
         _bad(exc)
     notes = ["Past classes were not moved"] if plan["past"] else []
     if plan["lost"]:
         notes.append(f"The contents of {len(plan['lost'])} classes were lost: they no longer exist")
-    return _note(HOME if back == "settings" else url_for_discipline(discipline, "sheet"), "; ".join(notes))
+    return _saved(x_requested_with, HOME if back == "settings" else url_for_discipline(discipline, "sheet"), "; ".join(notes), uid=saved,
+                  save_url="/settings/academic/slot", created=not series_uid, view_url=f"/settings/academic/slot/{saved}/edit",
+                  form_values={"series_uid": saved, "discipline": discipline})
 
 
 @router.post("/slot/{series_uid}/delete")
@@ -580,13 +620,16 @@ def reading_edit(task_uid: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/reading")
 def reading_save(discipline: str = Form(...), task_uid: str = Form(""), citation_id: str = Form(""), locator: str = Form(""), category: str = Form("recommended"),
-                 notes: str = Form(""), title: str = Form(""), author: str = Form(""), conn=Depends(get_db)):
+                 notes: str = Form(""), title: str = Form(""), author: str = Form(""), x_requested_with: str | None = Header(default=None),
+                 conn=Depends(get_db)):
+    semester = _semester(conn)
     try:
-        up.save_reading(conn, _semester(conn), discipline, task_uid=task_uid or None, title=title, author=author,
-                        citation_id=citation_id, locator=locator, category=category, notes=notes)
+        saved = up.save_reading(conn, semester, discipline, task_uid=task_uid or None, title=title, author=author,
+                                citation_id=citation_id, locator=locator, category=category, notes=notes)
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(discipline))
+    return _saved(x_requested_with, url_for_discipline(discipline), uid=saved, save_url="/settings/academic/reading", created=not task_uid,
+                  view_url=f"/settings/academic/reading/{saved}/edit", form_values={"task_uid": saved})
 
 
 @router.post("/reading/{task_uid}/delete")
@@ -622,12 +665,13 @@ def homework_edit(task_uid: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/homework")
 def homework_save(discipline: str = Form(...), task_uid: str = Form(""), title: str = Form(""), due: str = Form(""), status: str = Form("active"),
-                  back: str = Form(""), conn=Depends(get_db)):
+                  back: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     try:
-        up.save_homework(conn, _semester(conn), discipline, task_uid=task_uid or None, title=title, due=due, status=status)
+        saved = up.save_homework(conn, _semester(conn), discipline, task_uid=task_uid or None, title=title, due=due, status=status)
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(discipline, "" if back == "overview" else "exams"))
+    return _saved(x_requested_with, url_for_discipline(discipline, "" if back == "overview" else "exams"), uid=saved, save_url="/settings/academic/homework",
+                  created=not task_uid, view_url=f"/settings/academic/homework/{saved}/edit", form_values={"task_uid": saved})
 
 
 @router.post("/homework/{task_uid}/delete")

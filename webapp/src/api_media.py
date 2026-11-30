@@ -27,8 +27,9 @@ BOOK_TYPES = ("book", "manga")
 
 def _files(conn: sqlite3.Connection, edition: dict[str, Any]) -> list[dict[str, Any]]:
     formats = [f.strip().upper() for f in (edition.get("calibre_formats") or "").split(",") if f.strip()]
-    if edition.get("file_name") and "PDF" not in formats:
-        formats.append("PDF")
+    own = db.edition_file_format(edition)
+    if own and own not in formats:
+        formats.append(own)
     return [{"edition": edition["uid"], "format": f} for f in formats]
 
 

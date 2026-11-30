@@ -1,7 +1,9 @@
-// The editor page of the Curodav Notes Android app: the web's Tiptap editor and block conversion, with a narrow bridge to
-// the native app. The app draws the bars and sheets; this page holds the text, the block handle and the endnote list.
-// It has no network access of its own: pictures are answered by the app.
-import { create, forceConvert } from "../src/index.js";
+// The editor page of the Curodav Notes Android app. Writing happens in the web's Markdown editor (CodeMirror, phone
+// settings); the web's Tiptap document underneath turns the text into the stored blocks and is shown, read only, as the
+// Read view. The app draws the bars and sheets. The page has no network access of its own: pictures and lists come from the app.
+import { create, forceConvert, Names, toMarkdown, markdownToDoc, loadDoc } from "../src/index.js";
+import { createRaw, slashItems, matchSlash } from "../src/raw.js";
+import { undoDepth, redoDepth, undo, redo, indentMore, indentLess } from "@codemirror/commands";
 
 const app = window.NotesBridge || { ready() {}, changed() {}, state() {}, tapped() {}, pick() {} };
 const mount = document.getElementById("editor");
@@ -15,6 +17,7 @@ const send = (what, data) => app.tapped(what, JSON.stringify(data || {}));
 const editor = () => handle && handle.editor;
 
 function flush() {
+  applyNow();
   if (timer) clearTimeout(timer);
   timer = null;
   if (handle && !handle.readOnly && !loading) app.changed(JSON.stringify(handle.blocks()));
@@ -53,6 +56,8 @@ function pendingText(bag) {
 }
 
 function paintNotes() {
+  // While writing, the endnotes are in the text itself.
+  if (writing()) { footer.hidden = true; return; }
   const all = endnotes();
   footer.replaceChildren();
   footer.hidden = !all.length;
@@ -264,6 +269,7 @@ const commands = {
 function command(name, arg) {
   const e = editor();
   if (!e || handle.readOnly) return;
+  if (writing()) { textCommand(name, arg); report(); return; }
   const block = currentBlock();
   if (commands[name]) commands[name](e.chain().focus()).run();
   else if (name === "turn" && TURN[arg]) TURN[arg](e.chain().focus()).run();
@@ -296,6 +302,7 @@ function command(name, arg) {
 function report() {
   const e = editor();
   if (!e) return;
+  if (writing()) { reportText(); return; }
   app.state(JSON.stringify({
     bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), link: e.getAttributes("link").href || "",
     list: e.isActive("bulletList") || e.isActive("orderedList") || e.isActive("taskList"), table: e.isActive("table"),
@@ -320,6 +327,8 @@ window.CurodavMobile = {
     if (handle) handle.editor.destroy();
     mount.replaceChildren();
     labels = (options && options.labels) || {};
+    names = new Names((options && options.names) || {});
+    lists = { sources: (options && options.sources) || [] };
     handle = create(mount, blocks, changed);
     const e = handle.editor;
     if (options && options.reading) e.setEditable(!handle.readOnly);
@@ -341,10 +350,16 @@ window.CurodavMobile = {
     e.view.dom.addEventListener("nb-add-endnote", () => insertEndnote(null));
     e.view.dom.addEventListener("nb-open-link", () => send("pick", { what: "url", href: e.getAttributes("link").href || "" }));
     paintNotes();
+    openText(!(options && options.reading) && !handle.readOnly);
     loading = false;
     send("loaded", { readOnly: handle.readOnly, reasons: handle.reasons });
     report();
   },
+  /** Read shows the note as it will look; leaving it returns to the text at the same place. */
+  read(on) { openText(!on && !handle.readOnly); report(); },
+  names(next) { names = new Names(next || {}); },
+  markdown: () => (raw && writing() ? raw.getText() : handle ? toMarkdown(editor(), names).text : ""),
+  sources(next) { lists.sources = next || []; },
   command,
   flush,
   labels(next) { labels = next || {}; if (handle) paintNotes(); },
@@ -355,8 +370,9 @@ window.CurodavMobile = {
   // A generated citation turned back into plain text, or marked to be written again.
   editNote: (id, attrs) => setNote(id, attrs),
   removeNote,
-  insertLink,
+  insertLink(item) { if (writing()) typeAtCaret(item.kind === "entry" ? `[[${item.title}]]` : `[[${item.title}]]`); else insertLink(item); },
   insertPicture(src, alt) {
+    if (writing()) { typeLine(`![${(alt || "").replace(/[\[\]\\]/g, "")}](${src})`); return; }
     editor().chain().focus().insertContent({ type: "figure", attrs: { data: { images: [{ src, alt: alt || "" }], columns: 1, width: 100, caption: "", credit: "", numbered: false } } }).run();
   },
   outline: () => JSON.stringify(outline()),
@@ -364,7 +380,7 @@ window.CurodavMobile = {
     const dom = editor().view.nodeDOM(pos);
     if (dom && dom.scrollIntoView) dom.scrollIntoView({ block: "start", behavior: "smooth" });
   },
-  focus() { if (editor() && !handle.readOnly) editor().commands.focus("end"); },
+  focus() { if (writing()) raw.focus(); else if (editor() && !handle.readOnly) editor().commands.focus("end"); },
   theme(vars) { Object.keys(vars).forEach((k) => document.documentElement.style.setProperty(k, vars[k])); document.documentElement.setAttribute("data-theme", vars.dark ? "dark" : "light"); },
 };
 
@@ -380,6 +396,186 @@ document.addEventListener("click", (event) => {
     send("open", { type, uid, title: target.textContent });
   } else send("open", { type: "url", href: target.getAttribute("href") });
 }, true);
+
+// ---- Writing: the note as Markdown text ----
+
+const textBox = document.getElementById("text");
+let raw = null;
+let names = new Names();
+let lists = { sources: [] };
+let applyTimer = null;
+
+const writing = () => !!raw && !textBox.hidden;
+const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}+/gu, "").toLowerCase();
+const escapeName = (text) => text.replace(/[\[\]\\]/g, (c) => "\\" + c);
+
+// The text goes into the document underneath after a pause, and from there to the app as blocks.
+function applyText() {
+  clearTimeout(applyTimer);
+  applyTimer = null;
+  if (!raw || !handle) return;
+  loadDoc(editor(), markdownToDoc(raw.getText(), names));
+  changed();
+}
+
+function applyNow() {
+  if (applyTimer) applyText();
+}
+
+function matches(rows, query, limit = 12) {
+  const q = fold(query);
+  return rows.filter((r) => fold(r.label).includes(q)).slice(0, limit);
+}
+
+// The lists come from the app's offline copy, so completion works without a connection.
+async function complete(kind, query) {
+  if (kind === "slash") return matchSlash(slashItems({ figure: () => send("pick", { what: "picture" }) }), query);
+  if (kind === "link") {
+    const notes = Object.values(names.notes).map((n) => ({ label: n.title, detail: n.note_type || "", apply: escapeName(n.title) }));
+    const entries = Object.values(names.entries).map((t) => ({ label: t, detail: "Entry", apply: escapeName(t) }));
+    return matches(notes.concat(entries), query);
+  }
+  if (kind === "contact") return matches(Object.values(names.contacts).map((c) => ({ label: c, apply: escapeName(c) })), query);
+  if (kind === "item") {
+    const tasks = Object.values(names.tasks).map((t) => ({ label: t, detail: "Task", apply: escapeName(t) }));
+    const events = Object.values(names.events).map(([t, d]) => ({ label: t, detail: d || "Event", apply: escapeName(t) + (d ? ", " + d : "") }));
+    return matches(tasks.concat(events), query);
+  }
+  if (kind === "cite") {
+    // A source not cited before has no handle yet: its id goes in, and the server gives it a handle when the note is saved.
+    const rows = lists.sources.map((s) => {
+      const handleName = names.handles[s.uid] || "";
+      return { label: handleName ? "@" + handleName : s.title, detail: handleName ? s.title : s.detail || "", apply: handleName || s.uid, words: s.title + " " + (s.detail || "") + " " + handleName };
+    });
+    const q = fold(query);
+    return rows.filter((r) => fold(r.words).includes(q)).slice(0, 12).map(({ words, ...r }) => r);
+  }
+  return [];
+}
+
+function openText(on) {
+  if (on) {
+    const md = toMarkdown(editor(), names);
+    if (!raw) {
+      raw = createRaw(textBox, {
+        mobile: true,
+        text: md.text,
+        onChange() {
+          clearTimeout(applyTimer);
+          applyTimer = setTimeout(applyText, 400);
+          reportText();
+        },
+        onCaret: reportText,
+        complete,
+      });
+    } else raw.setText(md.text, md.cursor);
+    textBox.hidden = false;
+    document.body.classList.add("nb-raw");
+    mount.hidden = true;
+    footer.hidden = true;
+    handleButton.hidden = true;
+  } else {
+    applyNow();
+    textBox.hidden = true;
+    document.body.classList.remove("nb-raw");
+    mount.hidden = false;
+    editor().setEditable(false);
+    paintNotes();
+  }
+}
+
+function reportText() {
+  if (!raw) return;
+  const view = raw.view;
+  const line = view.state.doc.lineAt(view.state.selection.main.head).text;
+  app.state(JSON.stringify({
+    bold: false, italic: false, underline: false, link: "", list: /^\s*(?:[-*+]|\d+[.)])\s/.test(line), table: /^\s*\|/.test(line),
+    undo: undoDepth(view.state) > 0, redo: redoDepth(view.state) > 0, focused: view.hasFocus,
+    selection: view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to).slice(0, 200),
+  }));
+}
+
+function wrapSelection(open, close = open) {
+  const view = raw.view;
+  const { from, to } = view.state.selection.main;
+  const inner = view.state.sliceDoc(from, to);
+  const before = view.state.sliceDoc(from - open.length, from);
+  const after = view.state.sliceDoc(to, to + close.length);
+  if (before === open && after === close) {
+    view.dispatch({ changes: [{ from: from - open.length, to: from }, { from: to, to: to + close.length }], selection: { anchor: from - open.length, head: to - open.length } });
+  } else {
+    view.dispatch({ changes: { from, to, insert: open + inner + close }, selection: inner ? { anchor: from + open.length, head: to + open.length } : { anchor: from + open.length } });
+  }
+  view.focus();
+}
+
+// The marker at the start of the caret's line is turned to the next one in the cycle (heading, then list).
+function cycleLine(cycle) {
+  const view = raw.view;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const m = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] )?/.exec(line.text);
+  const now = (m[2] || "").replace(/^\d+\)/, "1.").replace(/^\d+\./, "1.").replace(/^[*+]/, "-").replace(/\[[xX]\]/, "[ ]");
+  const next = cycle[(cycle.indexOf(now) + 1) % cycle.length];
+  const from = line.from + m[1].length;
+  view.dispatch({ changes: { from, to: from + (m[2] || "").length, insert: next } });
+  view.focus();
+}
+
+function typeAtCaret(text) {
+  const view = raw.view;
+  const { from, to } = view.state.selection.main;
+  view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true, userEvent: "input" });
+  view.focus();
+}
+
+// A block of its own: on an empty line it goes there, otherwise on a new paragraph after the caret's line.
+function typeLine(text) {
+  const view = raw.view;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const insert = line.text.trim() ? "\n\n" + text + "\n" : text + "\n";
+  const from = line.text.trim() ? line.to : line.from;
+  view.dispatch({ changes: { from, to: line.text.trim() ? line.to : line.to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true, userEvent: "input" });
+  view.focus();
+}
+
+const TEXT = {
+  undo: () => undo(raw.view),
+  redo: () => redo(raw.view),
+  bold: () => wrapSelection("**"),
+  italic: () => wrapSelection("*"),
+  underline: () => wrapSelection("[", "]{.underline}"),
+  strike: () => wrapSelection("~~"),
+  highlight: () => wrapSelection("=="),
+  code: () => wrapSelection("`"),
+  heading: () => cycleLine(["# ", "## ", "### ", ""]),
+  list: () => cycleLine(["- ", "1. ", "- [ ] ", ""]),
+  indent: () => indentMore(raw.view),
+  outdent: () => indentLess(raw.view),
+  slash: () => raw.openSlash(),
+  cite: () => { typeAtCaret("[@"); raw.startCompletion(); },
+  wikilink: () => { typeAtCaret("[["); raw.startCompletion(); },
+  endnote: () => { raw.openSlash(); typeAtCaret("endnote"); raw.startCompletion(); },
+};
+
+function textCommand(name, arg) {
+  if (TEXT[name]) TEXT[name]();
+  else if (name === "color" && arg) wrapSelection("[", `]{.${arg}}`);
+  else if (name === "link") {
+    const view = raw.view;
+    const { from, to } = view.state.selection.main;
+    const label = view.state.sliceDoc(from, to) || "link";
+    const insert = `[${label}](${arg || ""})`;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: arg ? from + insert.length : from + insert.length - 1 } });
+    view.focus();
+  } else if ((name === "add" || name === "turn") && ADD[arg]) typeLine(ADD[arg]);
+}
+
+// The app's Add and Turn into sheets, written as their Markdown (the same templates as the slash menu).
+const ADD = {
+  paragraph: "", h1: "# ", h2: "## ", h3: "### ", bullet: "- ", ordered: "1. ", check: "- [ ] ", quote: "> ", code: "```\n\n```",
+  callout: "> [!note] Title\n> ", timeline: "::: timeline dates\n- Date: Title\n  Description\n:::",
+  table: "| Column | Column | Column |\n|---|---|---|\n|  |  |  |\n|  |  |  |", divider: "***",
+};
 
 // Leaving the app must not lose the last words.
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });

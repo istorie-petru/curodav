@@ -637,7 +637,8 @@ def settings_page(request: Request, conn=Depends(get_db)):
     _enabled()
     return templates.TemplateResponse("settings_accounts.html", {
         "request": request, "active_tab": "settings_accounts", "idle": session.idle_minutes(conn), "types": types(conn),
-        "rule_summary": _rule_summary(password_rule(conn)),
+        "rule_summary": _rule_summary(password_rule(conn)), "rule": (rule := password_rule(conn)), "sample": _make(rule),
+        "set_items": [{"uid": k, "name": n, "checked": k in rule["sets"]} for k, n in CHARSETS],
         "exists": session.exists(conn), "unlocked": _state(request, conn) is not None,
         "idle_items": [{"uid": str(m), "name": n} for m, n in ((1, "1 minute"), (5, "5 minutes"), (10, "10 minutes"), (30, "30 minutes"),
                                                                 (60, "1 hour"), (240, "4 hours"), (0, "Never"))]})
@@ -652,19 +653,15 @@ def save_idle(minutes: str = Form("10"), conn=Depends(get_db)):
 
 
 @settings_router.get("/generator")
-def rule_modal(request: Request, conn=Depends(get_db)):
-    _enabled()
-    rule = password_rule(conn)
-    return templates.TemplateResponse("accounts_generator_modal.html", {
-        "request": request, "rule": rule, "sample": _make(rule),
-        "set_items": [{"uid": k, "name": n, "checked": k in rule["sets"]} for k, n in CHARSETS]})
+def rule_modal():
+    return RedirectResponse("/settings/accounts#new-passwords", status_code=303)  # the rule is edited on the page now
 
 
 @settings_router.post("/generator")
 async def save_rule(request: Request, conn=Depends(get_db)):
     _enabled()
     db.set_app_meta(conn, RULE_KEY, json.dumps(_rule_from(await request.form())))
-    return RedirectResponse("/settings/accounts?" + urlencode({"note": "Saved"}), status_code=303)
+    return RedirectResponse("/settings/accounts?" + urlencode({"note": "Saved"}) + "#new-passwords", status_code=303)
 
 
 @settings_router.get("/snapshot/{name}")
@@ -744,6 +741,9 @@ async def save_type(request: Request, x_requested_with: str | None = Header(defa
             if t["key"] == key:
                 t.update({"name": name, "fields": fields})
     db.set_app_meta(conn, TYPES_KEY, json.dumps(all_types))
+    if wants_json(x_requested_with):
+        return JSONResponse({"ok": True, "uid": key, "save_url": "/settings/accounts/type", "view_url": f"/settings/accounts/type/{key}",
+                             "form_values": {"key": key}})
     return RedirectResponse("/settings/accounts", status_code=303)
 
 

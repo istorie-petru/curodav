@@ -74,8 +74,8 @@ def _request(path="/"):
 class TestHabitTaskFormFooter:
     def test_new_habit_task_uses_shared_footer(self, conn):
         body = tasks_router.new_task_form(_request(), habit=True, conn=conn).body.decode()
-        assert 'form="habit-task-form"' in body
-        assert 'data-modal-cancel>Cancel</a>' in body
+        assert 'id="habit-task-form"' in body and "data-view-form" in body  # a new habit opens as its view, which saves itself
+        assert 'data-modal-cancel>Done</a>' in body
 
 
 class TestLabelEditModalFooter:

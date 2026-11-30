@@ -16,32 +16,70 @@
                 <div class="detail-heading-sub">{{ [contact.title, _work] | select | join(' · ') }}</div>
                 {% endif %}{% endset %}
 {% set _done_menu = ([{'label': 'Call', 'icon': 'phone', 'href': 'tel:' ~ contact.phones[0].value}] if contact.phones else []) + ([{'label': 'Email', 'icon': 'mail', 'href': 'mailto:' ~ contact.emails[0].value}] if contact.emails else []) %}
-{% call modal(kind="view", title=((contact.full_name)), size="medium", retire=[{'action': 'delete', 'url': '/contacts/' ~ contact.uid ~ '/delete', 'mode': 'undo', 'label': contact.full_name, 'redirect': '/contacts', 'change': 'contact'}], edit_url='/contacts/' ~ contact.uid ~ '/edit', done_menu=_done_menu, cover_html=_cover, title_suffix=_alias, subtitle_html=_sub) %}
+{% call modal(kind="view", title=('New contact' if contact.is_draft else contact.full_name), size="medium", retire=(none if contact.is_draft else [{'action': 'delete', 'url': '/contacts/' ~ contact.uid ~ '/delete', 'mode': 'undo', 'label': contact.full_name, 'redirect': '/contacts', 'change': 'contact'}]), done_menu=_done_menu, cover_html=_cover, title_suffix=_alias, subtitle_html=_sub) %}
 
-{% from "_view_rows.html" import vi_rows, vi_row, vi_link %}
-{% set _t = namespace(any=false) %}
-{% call detail_section('Details') %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_contact_field_groups.html" as cg with context %}
+{% from "_inputs.html" import text_input %}
+{% set _draft = contact.is_draft %}
+{% if _draft %}<span data-discard-url="/contacts/{{ contact.uid }}/discard" hidden></span>{% endif %}
+{% set ms_form_id = 'contact-form' %}
+<form method="post" id="contact-form" class="vf-form" action="{{ '/contacts' if _draft else '/contacts/' ~ contact.uid }}" enctype="multipart/form-data" data-view-form{% if _draft %} data-vf-new="/contacts/" data-vf-required="full_name"{% endif %} data-cc-change="contact" autocomplete="off">
+{% if _draft %}<input type="hidden" name="draft_uid" value="{{ contact.uid }}">{% endif %}
+{% set _home_phone = (contact.phones | selectattr('type', 'in', ['Home', 'Cell']) | first) %}
+{% set _work_phone = (contact.phones | selectattr('type', 'equalto', 'Work') | first) %}
+{% set _home_email = (contact.emails | rejectattr('type', 'equalto', 'Work') | first) %}
+{% set _work_email = (contact.emails | selectattr('type', 'equalto', 'Work') | first) %}
+{% set _site = contact.websites | first %}
+{% set _addr = contact.addresses | first %}
+{% set _social = contact.social_profiles | first %}
 {% call vi_rows() %}
-{% for p in contact.phones %}{% set _t.any = true %}{% call vi_row('phone', 'Phone') %}<a href="tel:{{ p.value }}">{{ p.value }}</a>{% if p.type %} <span class="vi-empty">{{ p.type }}</span>{% endif %}{% endcall %}{% endfor %}
-{% for e in contact.emails %}{% set _t.any = true %}{% call vi_row('mail', 'Email') %}<a href="mailto:{{ e.value }}">{{ e.value }}</a>{% if e.type %} <span class="vi-empty">{{ e.type }}</span>{% endif %}{% endcall %}{% endfor %}
-{% for w in contact.websites %}{% set _t.any = true %}{% call vi_row('globe', 'Website') %}<a href="{{ w.url }}" target="_blank" rel="noopener">{{ w.url }}</a>{% if w.type %} <span class="vi-empty">{{ w.type }}</span>{% endif %}{% endcall %}{% endfor %}
-{% for a in contact.addresses %}{% set _t.any = true %}{% call vi_row('map-pin', 'Address') %}<span class="detail-meta-multiline">{{ a | fmt_address }}</span>{% if a.type %} <span class="vi-empty">{{ a.type }}</span>{% endif %}{% endcall %}{% endfor %}
-{% for s in contact.social_profiles %}{% set _t.any = true %}{% call vi_row('at-sign', 'Social') %}{% if s.value.startswith('http://') or s.value.startswith('https://') %}<a href="{{ s.value }}" target="_blank" rel="noopener">{{ s.value }}</a>{% else %}{{ s.value }}{% endif %}{% if s.type %} <span class="vi-empty">{{ s.type }}</span>{% endif %}{% endcall %}{% endfor %}
-{% if contact.birthday %}{% set _t.any = true %}{% call vi_row('cake', 'Birthday') %}{{ contact.birthday | fmt_birthday }}{% endcall %}{% endif %}
-{% if contact.tag_items %}{% set _t.any = true %}{% call vi_row('tag', 'Tags') %}{% for tag in contact.tag_items %}{{ tag_pill(tag) }} {% endfor %}{% endcall %}{% endif %}
+{% call(part) vf_row('user', 'Name', open=_draft) %}{% if part == 'show' %}<span class="vi-text">{{ contact.full_name }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="contact-full-name">Full name</label>{{ text_input({'id': 'contact-full-name', 'name': 'full_name', 'required': true, 'value': ('' if _draft else contact.full_name), 'aria-label': 'Full name', 'autofocus': _draft}) }}</div>{% endif %}{% endcall %}
+{% macro text_row(icon_name, label, name, value, empty, type='text', show='') -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}{{ show or value }}{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="contact-{{ name }}-{{ label|lower|replace(' ', '-') }}">{{ label }}</label>{{ text_input({'id': 'contact-' ~ name ~ '-' ~ label|lower|replace(' ', '-'), 'name': name, 'value': value or '', 'aria-label': label}, type) }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro typed_row(icon_name, label, name, kind, item, empty, type='text', link='') -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if item %}{% if link %}<a href="{{ link }}{{ item.value }}">{{ item.value }}</a>{% else %}{{ item.value }}{% endif %}{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><input type="hidden" name="{{ name }}_type" value="{{ kind }}"><label class="sr-only" for="contact-{{ name }}-{{ kind|lower }}">{{ label }}</label>{{ text_input({'id': 'contact-' ~ name ~ '-' ~ kind|lower, 'name': name ~ '_value', 'value': item.value if item else '', 'aria-label': label}, type) }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{# One value per row. A list the view shows one or two of (phones, emails, website, address, profile) keeps the rest stored:
+   they are sent back unchanged at the end of the form. A cell phone counts as the home phone. #}
+
+{{ text_row('building-2', 'Organization', 'org', contact.org, 'Add an organization') }}
+{{ text_row('briefcase', 'Role', 'role', contact.role, 'Add a role') }}
+{{ text_row('award', 'Honorary title', 'title', contact.title, 'Add a title') }}
+{{ text_row('user', 'Pseudonym', 'pseudonym', contact.pseudonym, 'Add a pseudonym') }}
+{{ typed_row('phone', 'Home phone', 'phone', 'Home', _home_phone, 'Add a home phone', 'tel', 'tel:') }}
+{{ typed_row('phone', 'Work phone', 'phone', 'Work', _work_phone, 'Add a work phone', 'tel', 'tel:') }}
+{{ typed_row('mail', 'Home email', 'email', 'Home', _home_email, 'Add a home email', 'email', 'mailto:') }}
+{{ typed_row('mail', 'Work email', 'email', 'Work', _work_email, 'Add a work email', 'email', 'mailto:') }}
+{% call(part) vf_row('tag', 'Tag') %}{% if part == 'show' %}{% if contact.tag_items %}{% for tag in contact.tag_items %}{{ tag_pill(tag, link=false) }} {% endfor %}{% else %}<span class="vi-empty">Add a tag</span>{% endif %}{% else %}
+    {% set tag_type = 'contact' %}{% set tag_uid = contact.uid %}{% set tag_old = contact.tags %}{% set tag_prefill = [] %}{% set tags_single = true %}
+    {% include "_tag_row.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('globe', 'Website') %}{% if part == 'show' %}{% if _site %}<a href="{{ _site.url }}" target="_blank" rel="noopener">{{ _site.url }}</a>{% else %}<span class="vi-empty">Add a website</span>{% endif %}{% else %}<div class="field field-wide"><input type="hidden" name="website_type" value="{{ _site.type if _site else 'Home' }}"><label class="sr-only" for="contact-website">Website</label>{{ text_input({'id': 'contact-website', 'name': 'website_url', 'value': _site.url if _site else '', 'aria-label': 'Website'}, 'url') }}</div>{% endif %}{% endcall %}
+<input type="hidden" name="address_type" value="{{ _addr.type if _addr and _addr.type else 'Home' }}"><input type="hidden" name="address_po_box" value="{{ _addr.po_box if _addr and _addr.po_box else '' }}"><input type="hidden" name="address_extended" value="{{ _addr.extended if _addr and _addr.extended else '' }}"><input type="hidden" name="address_region" value="{{ _addr.region if _addr and _addr.region else '' }}">
+{{ text_row('map-pin', 'Street', 'address_street', _addr.street if _addr else '', 'Add a street') }}
+{{ text_row('building', 'City', 'address_city', _addr.city if _addr else '', 'Add a city') }}
+{{ text_row('mail-open', 'Postal code', 'address_postal_code', _addr.postal_code if _addr else '', 'Add a postal code') }}
+{{ text_row('flag', 'Country', 'address_country', _addr.country if _addr else '', 'Add a country') }}
+{% call(part) vf_row('cake', 'Birthday') %}{% if part == 'show' %}{% if contact.birthday %}{{ contact.birthday | fmt_birthday }}{% else %}<span class="vi-empty">Add a birthday</span>{% endif %}{% else %}{{ cg.birthday(contact) }}{% endif %}{% endcall %}
+{% call(part) vf_row('at-sign', 'Social') %}{% if part == 'show' %}{% if _social %}{% if _social.value.startswith('http://') or _social.value.startswith('https://') %}<a href="{{ _social.value }}" target="_blank" rel="noopener">{{ _social.value }}</a>{% else %}{{ _social.value }}{% endif %}{% else %}<span class="vi-empty">Add a profile</span>{% endif %}{% else %}<div class="field field-wide"><input type="hidden" name="social_type" value="{{ _social.type if _social else 'Other' }}"><label class="sr-only" for="contact-social">Social profile</label>{{ text_input({'id': 'contact-social', 'name': 'social_value', 'value': _social.value if _social else '', 'aria-label': 'Profile link or username'}) }}</div>{% endif %}{% endcall %}
 {% endcall %}
-{% if not _t.any %}{% call empty_state('No other details yet', size='compact') %}<a href="/contacts/{{ contact.uid }}/edit" data-modal>Add some</a>{% endcall %}{% endif %}
+{% call detail_section('Notes') %}
+<div class="vi-rows">{% call(part) vf_row('text', 'Notes', cls='vf-row-wide vf-row-text') %}{% if part == 'show' %}{% if contact.notes %}<span class="detail-text">{{ contact.notes }}</span>{% else %}<span class="vi-empty">Add notes</span>{% endif %}{% else %}{{ cg.notes(contact) }}{% endif %}{% endcall %}</div>
 {% endcall %}
+{# The rest of each list, kept as it was. #}
+{% for p in contact.phones if p != _home_phone and p != _work_phone %}<input type="hidden" name="phone_type" value="{{ p.type }}"><input type="hidden" name="phone_value" value="{{ p.value }}">{% endfor %}
+{% for e in contact.emails if e != _home_email and e != _work_email %}<input type="hidden" name="email_type" value="{{ e.type }}"><input type="hidden" name="email_value" value="{{ e.value }}">{% endfor %}
+{% for w in contact.websites[1:] %}<input type="hidden" name="website_type" value="{{ w.type }}"><input type="hidden" name="website_url" value="{{ w.url }}">{% endfor %}
+{% for a in contact.addresses[1:] %}{% for k in ('type', 'po_box', 'extended', 'street', 'city', 'region', 'postal_code', 'country') %}<input type="hidden" name="address_{{ k }}" value="{{ a[k] or '' }}">{% endfor %}{% endfor %}
+{% for x in contact.social_profiles[1:] %}<input type="hidden" name="social_type" value="{{ x.type }}"><input type="hidden" name="social_value" value="{{ x.value }}">{% endfor %}
+</form>
 {% set _involved = contact_objects(request, contact.uid) %}
 {% if _involved.tasks or _involved.events %}
 {% call detail_section('Relations', (_involved.tasks | length) + (_involved.events | length)) %}
 {% from "_relation_rows.html" import relation_rows %}
 {{ relation_rows(_involved) }}
 {% endcall %}
-{% endif %}
-{% set _notes_editor %}{{ textarea_input({'name': 'notes', 'rows': 4, 'aria-label': 'Notes'}, contact.notes or '') }}{% endset %}
-{% if true %}
-{% call detail_section('Notes') %}<div class="vi-v vi-editable vi-desc" data-vi-field="notes" data-vi-url="/contacts/{{ contact.uid }}/update-field" data-vi-empty="Add notes" tabindex="0" role="button" aria-label="Edit notes"><span class="vi-display">{% if contact.notes %}<span class="detail-text">{{ contact.notes }}</span>{% else %}<span class="vi-empty">Add notes</span>{% endif %}</span><template class="vi-editor">{{ _notes_editor }}</template></div>{% endcall %}
 {% endif %}
 {% endcall %}
 {% else %}

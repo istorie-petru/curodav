@@ -1,8 +1,30 @@
 {# Rows of a settings card. Every control is the same width (style.css, .settings-field-row), whatever the page.
-   select_row posts the chosen value as soon as it is picked; link_row opens a page or a list. #}
-{% macro select_row(action, form_id, name, label, hint, items, selected, extra=none) %}
+   select_row posts the chosen value as soon as it is picked; link_row opens a page or a list.
+   `icon_name` puts an icon badge before the label; item_row is a plain row whose controls are the body of the call. #}
+{# The badge a link or menu row gets by its label when the page names none. #}
+{% set ROW_ICONS = {'Export': 'download', 'Import': 'upload', 'Export notes': 'file-down', 'Library lists': 'list', 'New semester': 'plus',
+    'Rule for new passwords': 'key-round', 'Master password': 'lock', 'New type': 'plus', 'New token': 'plus', 'New source': 'plus',
+    'Header banner': 'image', 'Holidays': 'calendar-x', 'Sleep and leisure hours': 'moon', 'Sync from your computer': 'folder-sync',
+    'Purge completed tasks': 'trash', 'Flairs': 'sparkles', 'Find details': 'search', 'Word lookups': 'book-a', 'Ratings': 'star',
+    'Reader': 'book-open', 'Entry types': 'shapes', 'Frontmatter fields': 'list-tree', 'Subjects': 'tags', 'Books': 'book-open',
+    'Music': 'music', 'Database': 'database', 'File tree': 'folder-tree', 'Backup files': 'archive', 'Sync': 'refresh-cw',
+    'Connection': 'server', 'Completed tasks': 'list-checks'} %}
+{% macro row_badge(name) %}{% if name %}<span class="settings-row-badge" aria-hidden="true">{{ icon(name, 'icon-sm') }}</span>{% endif %}{% endmacro %}
+
+{% macro item_row(label, hint='', icon_name=none, cls='') %}
+<div class="settings-field-row{% if cls %} {{ cls }}{% endif %}">
+    {{ row_badge(icon_name) }}
+    <span class="settings-field-label">{{ label }}{% if hint %}
+        <span class="settings-field-hint">{{ hint }}</span>{% endif %}
+    </span>
+    <span class="spacer"></span>
+    {{ caller() }}
+</div>
+{% endmacro %}
+{% macro select_row(action, form_id, name, label, hint, items, selected, extra=none, icon_name=none) %}
 <form class="settings-field-row" method="post" action="{{ action }}" id="{{ form_id }}">
     {% if extra %}{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+    {{ row_badge(icon_name) }}
     <span class="settings-field-label">{{ label }}{% if hint %}
         <span class="settings-field-hint">{{ hint }}</span>{% endif %}
     </span>
@@ -19,8 +41,9 @@
 </form>
 {% endmacro %}
 
-{% macro link_row(href, label, hint, modal=false) %}
-<a class="settings-field-row" href="{{ href }}"{% if modal %} data-modal{% endif %}>
+{% macro link_row(href, label, hint, modal=false, icon_name=none) %}
+<a class="settings-field-row settings-link-row" href="{{ href }}"{% if modal %} data-modal{% endif %}>
+    {{ row_badge(icon_name or ROW_ICONS.get(label)) }}
     <span class="settings-field-label">{{ label }}{% if hint %}
         <span class="settings-field-hint">{{ hint }}</span>{% endif %}
     </span>
@@ -31,12 +54,14 @@
 
 {# The rows of one page that come from routers/defaults.py (rows_for), each saving through /settings/defaults. #}
 {% macro default_rows(rows) %}
-{% for r in rows %}{{ select_row('/settings/defaults', 'default-' ~ r.key|replace('_', '-') ~ '-form', 'value', r.label, r.hint, r['items'], r.value, {'key': r.key, 'back': r.back}) }}{% endfor %}
+{% for r in rows %}{{ select_row('/settings/defaults', 'default-' ~ r.key|replace('_', '-') ~ '-form', 'value', r.label, r.hint, r['items'], r.value, {'key': r.key, 'back': r.back}, icon_name=r.icon) }}{% endfor %}
 {% endmacro %}
 
 {# An On/Off row that saves at once. #}
-{% macro switch_row(action, form_id, name, label, hint, checked) %}
+{% macro switch_row(action, form_id, name, label, hint, checked, icon_name=none, extra=none) %}
 <form class="settings-field-row" method="post" action="{{ action }}" id="{{ form_id }}">
+    {% if extra %}{% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+    {{ row_badge(icon_name) }}
     <label class="settings-field-label" for="{{ form_id }}-switch">{{ label }}{% if hint %}
         <span class="settings-field-hint">{{ hint }}</span>{% endif %}
     </label>
@@ -47,13 +72,48 @@
 {% endmacro %}
 
 {# A row whose actions sit in a three-dots menu (items as for _action_menu.html). #}
-{% macro menu_row(label, hint, items, aria) %}
+{% macro menu_row(label, hint, items, aria, icon_name=none) %}
 <div class="settings-field-row">
+    {{ row_badge(icon_name or ROW_ICONS.get(label)) }}
     <span class="settings-field-label">{{ label }}{% if hint %}
         <span class="settings-field-hint">{{ hint }}</span>{% endif %}
     </span>
     <span class="spacer"></span>
     {% from "_action_menu.html" import action_menu %}
     {{ action_menu(items, aria or ('Actions for ' ~ label)) }}
+</div>
+{% endmacro %}
+
+{# Rows for a window opened from Settings (rules/modals-and-inputs.md, Settings windows): the same rows as the pages, but the
+   controls belong to the window's form and save with its Save button. Group them in window_group. #}
+{% macro window_group(title='') %}
+{% if title %}<div class="settings-window-title" role="heading" aria-level="2">{{ title }}</div>{% endif %}
+<div class="settings-window-card">{{ caller() }}</div>
+{% endmacro %}
+
+{% macro form_select_row(form_id, name, label, hint, items, selected, icon_name=none, row_cls='', root_class='') %}
+<div class="settings-field-row{% if row_cls %} {{ row_cls }}{% endif %}">
+    {{ row_badge(icon_name) }}
+    <span class="settings-field-label">{{ label }}{% if hint %}
+        <span class="settings-field-hint">{{ hint }}</span>{% endif %}
+    </span>
+    <span class="spacer"></span>
+    {% set ms_name = name %}{% set ms_mode = 'single' %}{% set ms_label = label %}{% set ms_items = items %}{% set ms_selected = selected %}
+    {% set ms_autosubmit = false %}{% set ms_bare = true %}{% set ms_form_id = form_id %}{% set ms_remote = '' %}{% set ms_wide = false %}{% set ms_root_class = root_class %}
+    {% include "_widget_list_multiselect.html" %}
+</div>
+{% endmacro %}
+
+{% macro form_switch_row(name, label, hint, checked, icon_name=none, value='1', id=none, off_value=none) %}
+{% from "_inputs.html" import switch_input %}
+{% set _id = id or ('sw-' ~ name|replace('_', '-')) %}
+<div class="settings-field-row">
+    {{ row_badge(icon_name) }}
+    <label class="settings-field-label" for="{{ _id }}">{{ label }}{% if hint %}
+        <span class="settings-field-hint">{{ hint }}</span>{% endif %}
+    </label>
+    <span class="spacer"></span>
+    {% if off_value is not none %}<input type="hidden" name="{{ name }}" value="{{ off_value }}">{% endif %}
+    {{ switch_input({'name': name, 'value': value, 'id': _id, 'checked': checked}) }}
 </div>
 {% endmacro %}

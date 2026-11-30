@@ -364,7 +364,7 @@ class TestGlossaryTermReferences:
         db.set_glossary_term_references(conn, "t1", [("notebook", "d1"), ("citation", "c1")])
         body = notebook_router.entry_view_modal("t1", _bare_request(), conn=conn).body.decode()
         assert "References" in body
-        assert "Further Reading Doc" not in body
+        assert 'href="/notebook/d1"' not in body  # notes are no longer references; the title only appears among the Wiki note choices
 
     def test_reference_pages_saved_and_linked(self, conn):
         _citation(conn, uid="c1")

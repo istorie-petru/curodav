@@ -47,7 +47,7 @@ def _save_milestone(conn: sqlite3.Connection, semester_uid: str, discipline: str
     if day and (end_day, end) <= (day, start):
         raise PlanError("The event ends before it starts")
     title = _milestone_title(discipline, way["name"], ms.get("title") or "")
-    uid = uid if old else str(uuid.uuid4())
+    uid = uid or str(uuid.uuid4())  # a view names a new item's uid itself, so its next save finds the same item
     now = _now()
     event_uid, task_uid = (old["event_uid"] if old else None), (old["task_uid"] if old else None)
     if old and not day and event_uid:

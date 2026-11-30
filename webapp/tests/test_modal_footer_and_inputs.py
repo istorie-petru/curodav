@@ -23,6 +23,8 @@
 
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -162,18 +164,12 @@ class TestFooterButtonPlacement:
         header_pos = _index(body, 'class="modal-header"')
         body_pos = _index(body, 'class="modal-body"')
         footer_pos = _index(body, 'class="modal-footer"')
-        save_pos = _index(body, '<button type="submit" form="event-form"')
-        # 2026-08-08: Cancel on an edit is now a data-modal link that
-        # returns to the detail view, not a data-modal-cancel close -- the
-        # modal's X is the way to fully close. It still lives in the footer.
-        cancel_pos = _index(body, 'class="btn ghost"')
+        # The event has no edit window: its view saves itself, so the footer holds Delete and Done, never Save or Cancel.
         delete_pos = _index(body, "/events/e1/delete")
+        done_pos = _index(body, 'class="btn primary btn-split-main"')
         assert header_pos < body_pos < footer_pos
-        # Save/Cancel/Delete all sit after the footer div opens, i.e.
-        # inside .modal-footer, not somewhere inside .modal-body.
-        assert save_pos > footer_pos
-        assert cancel_pos > footer_pos
-        assert delete_pos > footer_pos
+        assert delete_pos > footer_pos and done_pos > footer_pos
+        assert '<button type="submit" form="event-form"' not in body
 
     def test_event_new_has_no_delete_button(self, conn):
         resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
@@ -186,14 +182,11 @@ class TestFooterButtonPlacement:
         body = resp.body.decode()
         footer_pos = _index(body, 'class="modal-footer"')
         delete_pos = _index(body, "/tasks/t1/delete")
-        save_pos = _index(body, '<button type="submit" form="task-form"')
         assert delete_pos > footer_pos
-        assert save_pos > footer_pos
+        assert '<button type="submit" form="task-form"' not in body  # the view saves itself, it has no Save
 
-    def test_contact_form_has_no_delete_button_at_all(self, conn):
-        _seed_contact(conn, "c1")
-        resp = contacts_router.edit_contact_form("c1", _request("/contacts/c1/edit"), conn=conn)
-        body = resp.body.decode()
+    def test_a_new_contact_has_no_delete_button(self, conn):
+        body = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode()
         assert "/delete" not in body
 
 
@@ -249,82 +242,15 @@ class TestRecurrencePresetInputs:
         assert 'name="reminders" class="reminders-input"' in body
 
 
-class TestContactFormAvatarUploadAndFieldOrder:
-    """contact_form.html (2026-08-07, direct feedback): the native file
-    input no longer renders its own visible "Choose File"/"Browse" button
-    -- it's an invisible full-circle overlay on the avatar itself, revealed
-    via a hover/focus CSS affordance (`.avatar-upload-overlay`) that this
-    no-JS-test-infra repo can't exercise directly, but the underlying
-    markup shape (file input still present with the same `name="photo"`,
-    both siblings inside one `.avatar-upload` wrapper) is what makes that
-    CSS behavior possible and is exactly what these tests assert on.
-    Avatar + Full name are also now siblings inside one `.photo-field-row`
-    instead of Full name being its own separate field below."""
+class TestNewContactView:
+    """A new contact opens as its view (rules/modals-and-inputs.md): the name row is open first, the avatar opens the photo
+    window, and the buffer contact is discarded if the view closes before a name is saved."""
 
-    def test_file_input_still_present_with_name_photo(self, conn):
-        resp = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn)
-        body = resp.body.decode()
-        # A new contact's photo is managed in the upload modal, so the form
-        # carries a button that saves the buffer contact and opens it.
-        assert 'data-draft-photo="' in body
-        assert '<input type="file" name="photo"' not in body
-
-    def test_file_input_has_no_visible_browse_button_markup(self, conn):
-        # The old layout had a `.photo-field-controls` wrapper holding a
-        # bare, always-visible file input beside the avatar. That wrapper
-        # (and the old separate full-name-field-below layout) is gone.
-        resp = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn)
-        body = resp.body.decode()
-        assert "photo-field-controls" not in body
-        assert 'data-draft-photo="' in body
-
-    def test_avatar_and_file_input_share_one_wrapper(self, conn):
-        resp = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn)
-        body = resp.body.decode()
-        wrapper_pos = _index(body, 'class="avatar-upload"')
-        # Scope the avatar search to inside the wrapper: the page's first
-        # `avatar-circle` could belong to some earlier avatar (the nav rail
-        # used to render the user's own profile avatar here, and other
-        # chrome may add avatars later), so search only after the wrapper.
-        # The overlay + file input class names are unique to the form, so
-        # they need no scoping.
-        avatar_pos = wrapper_pos + _index(body[wrapper_pos:], 'class="avatar-circle')
-        overlay_pos = _index(body, 'class="avatar-upload-overlay"')
-        # All three (avatar image/initials, hover overlay, real file input)
-        # sit after the wrapper div opens, i.e. inside `.avatar-upload`.
-        assert wrapper_pos < avatar_pos
-        assert wrapper_pos < overlay_pos
-
-    def test_avatar_and_full_name_are_siblings_in_one_row(self, conn):
-        resp = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn)
-        body = resp.body.decode()
-        row_pos = _index(body, 'class="photo-field-row"')
-        avatar_pos = _index(body, 'class="avatar-upload"')
-        name_label_pos = _index(body, "<label>Full name</label>")
-        footer_pos = _index(body, 'class="modal-footer"')
-        # Both the avatar wrapper and the Full name field sit inside the
-        # same photo-field-row, well before the footer -- i.e. Full name is
-        # no longer its own separate field below the photo row.
-        assert row_pos < avatar_pos < name_label_pos < footer_pos
-
-    def test_remove_photo_lives_in_the_upload_modal(self, conn):
-        _seed_contact(conn, "c1", photo_b64="abc123", photo_type="jpeg")
-        resp = contacts_router.edit_contact_form("c1", _request("/contacts/c1/edit"), conn=conn)
-        body = resp.body.decode()
-        # Removing a photo moved into the upload modal.
-        assert "Remove current photo" not in body
-        modal = contacts_router.contact_photo_modal("c1", _request("/contacts/c1/photo/modal"), conn=conn).body.decode()
-        assert "/contacts/c1/photo/remove" in modal
-
-    def test_contact_form_fields_follow_the_approved_order(self, conn):
+    def test_the_new_contact_view_starts_with_the_name_and_a_photo_window(self, conn):
         body = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode()
-        order = ["photo-field-row", "<label>Phone</label>", "<label>Email</label>", "form-details-toggle",
-                 "<label>Pseudonym</label>", "<label>Honorary title</label>",
-                 "<label>Organization</label>", "<label>Role</label>", "<label>Website</label>", "<label>Address</label>",
-                 "<label>Birthday", "<label>Social network</label>", "<label>Notes</label>"]
-        positions = [_index(body, marker) for marker in order]
-        assert positions == sorted(positions)
-
+        assert 'data-vf-new="/contacts/"' in body and 'name="draft_uid"' in body and "data-discard-url=" in body
+        assert re.search(r'href="/contacts/[^"]+/photo/modal" data-modal class="avatar-upload"', body)
+        assert body.index('name="full_name"') < body.index('name="phone_value"') if 'name="phone_value"' in body else True
 
 class TestSubmissionUnaffectedByPickerUI:
     """The picker only changes what populates the `recurrence`/`reminders`

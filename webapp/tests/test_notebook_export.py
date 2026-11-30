@@ -53,9 +53,15 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def test_the_export_window_and_the_formats_without_texign(client):
-    window = client.get("/notebook/export", params={"uids": "n1,n2"}).text
-    assert "Export 2 notes" in window and "LaTeX source" in window and "value=\"texign\"" not in window and "Texign is not installed" in window
+def test_export_choices_live_in_settings_and_the_formats_without_texign(client):
+    settings = client.get("/settings/notebook").text
+    assert 'id="export"' in settings and "LaTeX source" in settings and "value=\"texign\"" not in settings
+    assert client.get("/notebook/export", params={"uids": "n1,n2"}, follow_redirects=False).headers["location"] == "/settings/notebook#export"
+    client.post("/notebook/export-defaults", data={"format": "markdown"})
+    kept = client.post("/notebook/export", data={"uids": ["n2"]})
+    assert "Sun.md" in kept.headers["content-disposition"]
+    every = client.post("/notebook/export", data={"all": "1", "format": "markdown", "together": "0"})
+    assert sorted(zipfile.ZipFile(io.BytesIO(every.content)).namelist()) == ["Cave.md", "Sun.md"]
     md = client.post("/notebook/export", data={"uids": ["n1"], "format": "markdown"})
     assert md.headers["content-type"].startswith("text/markdown") and "Cave.md" in md.headers["content-disposition"]
     tex = client.post("/notebook/export", data={"uids": ["n1", "n2"], "format": "tex", "together": "0"})

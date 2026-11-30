@@ -70,9 +70,7 @@ def export_modal(request: Request, conn=Depends(get_db)):
     posting the same GET /export/download form the old card did. The
     per-option `data-dm-preview` phrases feed the modal's live
     "Includes: ..." line (static/data_maintenance.js)."""
-    ctx = {"request": request, "active_tab": "settings_data_maintenance"}
-    ctx.update(export_context(conn))
-    return templates.TemplateResponse("export_modal.html", ctx)
+    return RedirectResponse(url="/settings/data-maintenance#export", status_code=303)  # the choices sit on the page now
 
 
 @router.get("/import-modal")

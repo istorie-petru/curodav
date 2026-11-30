@@ -18,7 +18,7 @@
 {% call section_row('') %}Semester{% endcall %}
 <div class="card">
     {% if semester %}
-    {{ link_row('/settings/academic/semester', semester.name, (semester.start_date|short_day if semester.start_date else 'No start date') ~ ' to ' ~ (semester.end_date|short_day if semester.end_date else 'no end date') ~ ('. Classes end ' ~ semester.class_end_date|short_day if semester.class_end_date else '') ~ ((', ' ~ '%g'|format(credits_planned) ~ ' of ' ~ '%g'|format(semester.credits_target) ~ ' credits') if semester.credits_target else ((', ' ~ '%g'|format(credits_planned) ~ ' credits') if credits_planned else '')) ~ ((', ' ~ calendar) if calendar else ''), modal=true) }}
+    {{ link_row('/settings/academic/semester', semester.name, (semester.start_date|short_day if semester.start_date else 'No start date') ~ ' to ' ~ (semester.end_date|short_day if semester.end_date else 'no end date') ~ ('. Classes end ' ~ semester.class_end_date|short_day if semester.class_end_date else '') ~ ((', ' ~ '%g'|format(credits_planned) ~ ' of ' ~ '%g'|format(semester.credits_target) ~ ' credits') if semester.credits_target else ((', ' ~ '%g'|format(credits_planned) ~ ' credits') if credits_planned else '')) ~ ((', ' ~ calendar) if calendar else ''), modal=true, icon_name='graduation-cap') }}
     {% for s in semesters if s.uid != semester.uid %}
     <form class="settings-field-row" method="post" action="/settings/academic/semester/select">
         <input type="hidden" name="uid" value="{{ s.uid }}">

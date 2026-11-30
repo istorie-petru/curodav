@@ -144,7 +144,8 @@ class TestSettingsHub:
             "/settings/calendar",
             "/settings/data-maintenance",
             "/settings/logs",
-            "/settings/api-access",
+            "/settings/connections",
+            "/settings/connections/activity",
             "/settings/backups",
             # "/settings/flairs" was a hub category briefly (2026-09-29) --
             # moved into a modal button on Settings > Appearance the same
@@ -318,37 +319,13 @@ class TestDataAndBackupCategoryRemoved:
         assert resp.status_code == 303
         assert resp.headers["location"] == "/settings"
 
-    def test_export_import_live_in_sync_menu_dialogs_not_on_the_page(self, conn, tmp_path):
-        # 2026-08-26 third pass: the standalone Export & import card is
-        # gone from the merged page entirely -- Export… / Import… are menu
-        # items on the Sync status card now, each opening its own dialog.
-        # 2026-09-08 direct request: the Backup card's own "Restore a
-        # file…", a verbatim duplicate of this same Import dialog, was
-        # removed -- Import now has exactly one entry point (the Sync
-        # menu), not two.
+    def test_export_sits_on_the_page_and_import_opens_its_window(self, conn, tmp_path):
         resp = settings_router.settings_data_maintenance(_request_with_radicale("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
         body = resp.body.decode()
-        assert 'href="/export/modal" data-modal' in body
-        # 2 now, not 1: the Sync menu's own entry (this page's content) plus
-        # one more from base.html's command-palette overlay, present on
-        # every page -- its own Export…/Import… menu items (2026-09-24,
-        # "search window simplification" direct request) are a second,
-        # legitimate entry point, not a duplicate within this page's own
-        # content, which is what this assertion originally guarded against.
-        assert body.count('href="/export/import-modal" data-modal') == 2
-        # Neither form lives on the page anymore.
-        assert "/export/download" not in body
-        assert "/export/import/auto" not in body
-
-    def test_export_modal_renders_the_download_form(self, conn):
-        resp = export_router.export_modal(_request_with_radicale("/export/modal"), conn=conn)
-        assert resp.status_code == 200
-        body = resp.body.decode()
-        assert 'action="/export/download"' in body
-        assert 'method="get"' in body
-        assert "data-modal-get" in body  # keeps modal.js's POST interceptor out of the way
-        assert "data-dm-preview=" in body
-        assert "Includes:" in body
+        assert 'action="/export/download"' in body and "data-dm-preview=" in body and "Includes:" in body
+        assert all(f'value="{kind}"' in body for kind in ("events", "tasks", "contacts", "notes", "finance", "citations", "glossary"))
+        assert 'href="/export/import-modal" data-modal' in body
+        assert export_router.export_modal(_request_with_radicale("/export/modal"), conn=conn).headers["location"] == "/settings/data-maintenance#export"
 
     def test_import_modal_renders_the_drop_zone(self, conn):
         resp = export_router.import_modal(_request_with_radicale("/export/import-modal"))

@@ -217,9 +217,17 @@ def remove_files(conn: sqlite3.Connection, edition_uid: str) -> None:
 
 
 def file_for(conn: sqlite3.Connection, edition_uid: str, fmt: str = "") -> tuple[Path, str, str] | None:
-    """(path, download name, media type) of one of the edition's files in Calibre: the asked format, else the first."""
+    """(path, download name, media type) of one of the edition's files: in Calibre the asked format, else the first; otherwise
+    the file in Curodav's own store when it is of the asked format (or none is asked)."""
     lib = library(conn)
     e = db.get_edition(conn, edition_uid)
+    if e is not None and e.get("file_name") and not e.get("calibre_uuid"):
+        own = db.edition_file_format(e)
+        path = db.edition_file_path(conn, edition_uid)
+        if path is None or (fmt and fmt.upper() != own):
+            return None
+        mime = db.citation_library.FILE_FORMATS.get(db.citation_library.file_extension(e["file_name"]), ("", "application/pdf"))[1]
+        return path, e.get("file_label") or path.name, mime
     if lib is None or e is None or not e.get("calibre_uuid"):
         return None
     book = lib.book(e["calibre_uuid"])

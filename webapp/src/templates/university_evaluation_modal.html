@@ -1,76 +1,50 @@
-{% from "_inputs.html" import text_input, number_input, textarea_input %}
+{% from "_inputs.html" import text_input, number_input, switch_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_date_time_fields.html" import date_field, time_field with context %}
-{% block title %}{{ 'Edit evaluation' if way else 'New evaluation' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row, vi_link %}
+{% from "_detail_section.html" import detail_section %}
+{% block title %}{{ way.name if way else 'New way of evaluating' }}{% endblock %}
 {% block content %}
-{# One way of evaluating: its components (percent of the way) and its milestones, events and tasks kept apart. #}
-{% macro sub_row(sub) %}
-<div class="ms-block is-sub" data-row><input type="hidden" name="sub_id" value="{{ sub.id }}">
-    <div class="field"><label>Component</label>{{ text_input({'name': 'sub_name', 'value': sub.name}) }}</div>
-    <div class="field"><label>Weight (%)</label>{{ number_input({'name': 'sub_weight', 'value': ('%g'|format(sub.weight)) if sub.weight is not none else '', 'min': 0, 'max': 100, 'step': 'any'}) }}</div>
-    <button type="button" class="icon-btn" data-rows-remove title="Remove" aria-label="Remove">{{ icon('trash', 'icon-sm') }}</button>
-</div>
-{% endmacro %}
-{% macro event_row(m) %}
-<div class="ms-block is-event" data-row><input type="hidden" name="ev_uid" value="{{ m.uid }}"><input type="hidden" name="ev_location" value="{{ m.location }}">
-    <div class="field ms-title"><label>Title</label>{{ text_input({'name': 'ev_title', 'value': m.raw_title}) }}</div>
-    <button type="button" class="icon-btn" data-rows-remove title="Remove" aria-label="Remove">{{ icon('trash', 'icon-sm') }}</button>
-    <div class="field"><label>Date</label>{{ date_field('ev_day', m.day, label='Date', short=true) }}</div>
-    <div class="field"><label>Start time</label>{{ time_field('ev_start', m.start, label='Start time') }}</div>
-    <div class="field"><label>End time</label>{{ time_field('ev_end', m.end, label='End time') }}</div>
-</div>
-{% endmacro %}
-{% macro task_row(m) %}
-<div class="ms-block is-task" data-row><input type="hidden" name="tk_uid" value="{{ m.uid }}">
-    <div class="field"><label>Title</label>{{ text_input({'name': 'tk_title', 'value': m.raw_title}) }}</div>
-    <div class="field"><label>Deadline</label>{{ date_field('tk_due', m.due, label='Deadline', short=true) }}</div>
-    <button type="button" class="icon-btn" data-rows-remove title="Remove" aria-label="Remove">{{ icon('trash', 'icon-sm') }}</button>
-</div>
+{# One way of evaluating, one field per row (rules/modals-and-inputs.md); the form saves itself. Its events and tasks are lines
+   that open their own view; their values ride along as hidden fields, since a save rebuilds the way's items. Each component is
+   its own row with its name and its share. #}
+{% macro component_row(sub, open=false) %}
+{% call(part) vf_row('percent', sub.name or 'New component', open=open, attrs='data-row') %}{% if part == 'show' %}<span class="vi-text">{{ ('%g'|format(sub.weight) ~ ' %') if sub.weight is not none else 'No share' }}</span>{% else %}<input type="hidden" name="sub_id" value="{{ sub.id }}">
+    <div class="field"><label>Component</label>{{ text_input({'name': 'sub_name', 'value': sub.name, 'aria-label': 'Component'}) }}</div>
+    <div class="field"><label>Share (%)</label>{{ number_input({'name': 'sub_weight', 'value': ('%g'|format(sub.weight)) if sub.weight is not none else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': 'Share'}) }}</div>
+    <button type="button" class="icon-btn" data-rows-remove title="Remove the component" aria-label="Remove the component">{{ icon('trash', 'icon-sm') }}</button>{% endif %}{% endcall %}
 {% endmacro %}
 {% set _retire = [{'action': 'delete', 'url': '/settings/academic/evaluation/' ~ way.id ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete this way of evaluating with its events and tasks?', 'redirect': none, 'change': none}] if way else none %}
-{% call modal(kind="form", title=(('Edit ' ~ way.name) if way else 'New way of evaluating'), size="large", form='university-evaluation-form', creating=(not way), retire=_retire) %}
-<div class="card">
-<form method="post" id="university-evaluation-form" action="/settings/academic/evaluation" data-form-items="{{ form_items|tojson|forceescape }}">
-    <input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="way_id" value="{{ way.id if way else '' }}">
-    <div class="field-grid">
-        <div class="field field-wide"><label>Title</label>{{ text_input({'name': 'name', 'value': (way.name if way else ''), 'required': true}) }}</div>
-        <div class="field">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-evaluation-form' %}{% set ms_name = 'form' %}{% set ms_label = 'Type' %}
-            {% set ms_items = [{'uid': '', 'name': 'Not set'}] %}{% for o in forms %}{% set _ = ms_items.append({'uid': o, 'name': o}) %}{% endfor %}
-            {% set ms_selected = way.form if way else '' %}{% set ms_wide = false %}{% set ms_remote = '' %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        <div class="field"><label>Weight (%)</label>
-            <div class="input-with-action">{{ number_input({'name': 'weight', 'value': ('%g'|format(way.stored_weight)) if way and way.stored_weight is not none else '', 'min': 0, 'max': 100, 'step': 'any', 'readonly': true if way and way.elimination else none, 'class': 'is-greyed' if way and way.elimination else none}) }}
-                <input type="hidden" name="elimination" value="{{ '1' if way and way.elimination else '' }}">
-                <button type="button" class="icon-btn" data-flag-toggle="elimination" data-flag-target="weight" aria-pressed="{{ 'true' if way and way.elimination else 'false' }}" title="Eliminatory: passed or failed, it does not count toward the grade" aria-label="Eliminatory">{{ icon('x-circle', 'icon-sm') }}</button></div></div>
-        <div class="field field-wide">
-            <div class="field-label-row"><label>Events</label>
-                <button type="button" class="icon-btn" data-rows-add="university-event-rows" title="Add an event" aria-label="Add an event">{{ icon('plus', 'icon-sm') }}</button></div>
-            <div class="rows-host" id="university-event-rows" data-rows-host data-rows-template="university-event-template">{% for m in events %}{{ event_row(m) }}{% endfor %}</div>
-            <template id="university-event-template">{{ event_row({'uid': '', 'raw_title': '', 'day': '', 'start': '', 'end_day': '', 'end': '', 'location': ''}) }}</template>
-        </div>
-        <div class="field field-wide">
-            <div class="field-label-row"><label>Tasks</label>
-                <button type="button" class="icon-btn" data-rows-add="university-task-rows" title="Add a task" aria-label="Add a task">{{ icon('plus', 'icon-sm') }}</button></div>
-            <div class="rows-host" id="university-task-rows" data-rows-host data-rows-template="university-task-template">{% for m in tasks %}{{ task_row(m) }}{% endfor %}</div>
-            <template id="university-task-template">{{ task_row({'uid': '', 'raw_title': '', 'due': ''}) }}</template>
-        </div>
-        <div class="field field-wide">
-            <div class="field-label-row"><label>Components</label>
-                <button type="button" class="icon-btn" data-rows-add="university-sub-rows" title="Add a component" aria-label="Add a component">{{ icon('plus', 'icon-sm') }}</button></div>
-            <div class="rows-host" id="university-sub-rows" data-rows-host data-rows-template="university-sub-template">{% if way %}{% for s in way.subs %}{{ sub_row(s) }}{% endfor %}{% endif %}</div>
-            <template id="university-sub-template">{{ sub_row({'id': '', 'name': '', 'weight': none}) }}</template>
-        </div>
-        <div class="field field-wide">
-            {% set ms_mode = 'select' %}{% set ms_form_id = 'university-evaluation-form' %}{% set ms_name = 'note_uids' %}{% set ms_label = 'Notes' %}
-            {% set ms_items = note_items %}{% set ms_selected = way.note_uids if way else [] %}{% set ms_wide = true %}{% set ms_remote = '' %}{% set ms_bare = true %}
-            <label>Notes</label>
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-    </div>
+{% call modal(kind="view", title=(way.name if way else 'New way of evaluating'), size="medium", retire=_retire) %}
+<form method="post" id="university-evaluation-form" class="vf-form" action="/settings/academic/evaluation" data-view-form{% if not way %} data-vf-new="/settings/academic/evaluation/" data-vf-required="name"{% endif %} autocomplete="off">
+<input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="way_id" value="{{ way.id if way else '' }}">
+{% for m in events %}<input type="hidden" name="ev_uid" value="{{ m.uid }}"><input type="hidden" name="ev_title" value="{{ m.raw_title }}"><input type="hidden" name="ev_day" value="{{ m.day or '' }}"><input type="hidden" name="ev_start" value="{{ m.start or '' }}"><input type="hidden" name="ev_end" value="{{ m.end or '' }}"><input type="hidden" name="ev_location" value="{{ m.location or '' }}">{% endfor %}
+{% for m in tasks %}<input type="hidden" name="tk_uid" value="{{ m.uid }}"><input type="hidden" name="tk_title" value="{{ m.raw_title }}"><input type="hidden" name="tk_due" value="{{ m.due or '' }}">{% endfor %}
+{% call vi_rows() %}
+{% call(part) vf_row('type', 'Name', open=not way) %}{% if part == 'show' %}<span class="vi-text">{{ way.name if way else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="way-name">Name</label>{{ text_input({'id': 'way-name', 'name': 'name', 'value': (way.name if way else ''), 'required': true, 'autofocus': true, 'aria-label': 'Name'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if way and way.form %}<span class="vi-text">{{ way.form }}</span>{% else %}<span class="vi-empty">Not set</span>{% endif %}{% else %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-evaluation-form' %}{% set ms_name = 'form' %}{% set ms_label = 'Type' %}
+    {% set ms_items = [{'uid': '', 'name': 'Not set'}] %}{% for o in forms %}{% set _ = ms_items.append({'uid': o, 'name': o}) %}{% endfor %}
+    {% set ms_selected = way.form if way else '' %}{% set ms_wide = false %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
+{% call(part) vf_row('percent', 'Weight') %}{% if part == 'show' %}{% if way and way.elimination %}<span class="vi-empty">Does not count: eliminatory</span>{% elif way and way.stored_weight is not none %}<span class="vi-text">{{ '%g'|format(way.stored_weight) }} %</span>{% else %}<span class="vi-empty">No weight</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="way-weight">Weight</label>{{ number_input({'id': 'way-weight', 'name': 'weight', 'value': ('%g'|format(way.stored_weight)) if way and way.stored_weight is not none else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': 'Weight in percent'}) }}</div>{% endif %}{% endcall %}
+<div class="vi-row"><span class="vi-k">{{ icon('x-circle', 'icon-sm') }}Eliminatory</span><div class="vi-v"><label class="switch-row">{{ switch_input({'name': 'elimination', 'value': '1', 'checked': (way and way.elimination), 'aria-label': 'Eliminatory: passed or failed, it does not count toward the grade'}) }}</label></div></div>
+{% call(part) vf_row('file-text', 'Notes') %}{% if part == 'show' %}{% set _picked = note_items | selectattr('uid', 'in', (way.note_uids if way else [])) | map(attribute='name') | list %}{% if _picked %}<span class="vi-text">{{ _picked | join(', ') }}</span>{% else %}<span class="vi-empty">Link notes</span>{% endif %}{% else %}
+    {% set ms_mode = 'select' %}{% set ms_form_id = 'university-evaluation-form' %}{% set ms_name = 'note_uids' %}{% set ms_label = 'Notes' %}{% set ms_empty = 'Link notes' %}
+    {% set ms_items = note_items %}{% set ms_selected = way.note_uids if way else [] %}{% set ms_wide = false %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+{% endcall %}
+{% if way %}
+{% call detail_section('Events and tasks', count=(way.milestones | length)) %}
+<div class="vi-links">{% for m in way.milestones %}{{ vi_link('calendar' if m.event_uid else 'check-square', m.raw_title or m.title, '/settings/academic/milestone/' ~ m.uid ~ '/edit', ((m.day | short_day) if m.day else ('due ' ~ (m.due | short_day) if m.due else ''))) }}{% endfor %}</div>
+<a class="vf-add" href="/settings/academic/milestone/new?discipline={{ d.name | urlencode }}&amp;way={{ way.id }}" data-modal>{{ icon('plus', 'icon-sm') }} Add an event or a task</a>
+{% endcall %}
+{% call detail_section('Components', count=(way.subs | length)) %}
+<div class="vi-rows" id="way-component-rows" data-rows-host data-rows-template="way-component-template">{% for s in way.subs %}{{ component_row(s) }}{% endfor %}</div>
+<template id="way-component-template">{{ component_row({'id': '', 'name': '', 'weight': none}, open=true) }}</template>
+<button type="button" class="vf-add" data-rows-add="way-component-rows">{{ icon('plus', 'icon-sm') }} Add a component</button>
+{% endcall %}
+{% endif %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

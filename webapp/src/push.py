@@ -91,16 +91,19 @@ def _contact(conn=None) -> str:
     return value or DEFAULT_CONTACT
 
 
-def send_to_all(conn, title: str, body: str, url: str = "/", tag: str | None = None, sender=webpush) -> dict:
-    """Send one notification to every subscribed device. Returns
-    {"sent": n, "failed": n, "pruned": n}. `sender` is injectable for
+def send_to_all(conn, title: str, body: str, url: str = "/", tag: str | None = None, sender=webpush, skip=None) -> dict:
+    """Send one notification to every subscribed device, except those `skip(subscription)` is true for. Returns
+    {"sent": n, "failed": n, "pruned": n, "skipped": n}. `sender` is injectable for
     tests (pywebpush.webpush's signature)."""
     payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag})
     vapid = _vapid(conn)
     contact = _contact(conn)
     now = datetime.now(timezone.utc).isoformat()
-    sent = failed = pruned = 0
+    sent = failed = pruned = skipped = 0
     for sub in db.list_push_subscriptions(conn):
+        if skip is not None and skip(sub):
+            skipped += 1
+            continue
         info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
         try:
             sender(
@@ -126,4 +129,4 @@ def send_to_all(conn, title: str, body: str, url: str = "/", tag: str | None = N
             continue
         db.mark_push_subscription_ok(conn, sub["endpoint"], now)
         sent += 1
-    return {"sent": sent, "failed": failed, "pruned": pruned}
+    return {"sent": sent, "failed": failed, "pruned": pruned, "skipped": skipped}

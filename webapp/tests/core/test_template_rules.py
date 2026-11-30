@@ -10,9 +10,9 @@ TEMPLATES_DIR = SRC_DIR / "templates"
 DYNAMIC_STYLE_ATTR = re.compile(r'(?<!data-)style="[^"]*\{\{')
 
 MODAL_TEMPLATES = [
-    "contact_detail.html", "contact_form.html", "event_detail.html", "event_form.html",
-    "habit_task_form.html", "label_merge_modal.html", "quick_add.html", "task_detail.html",
-    "task_form.html", "banner_editor.html", "_widget_edit_modal.html",
+    "contact_detail.html", "event_detail.html",
+    "label_merge_modal.html", "quick_add.html", "task_detail.html",
+    "banner_editor.html", "_widget_edit_modal.html",
     "_modal_widget_customize.html", "settings_flairs.html",
 ]
 

@@ -1,0 +1,61 @@
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, link_row %}
+{% from "_action_menu.html" import action_menu %}
+{% extends "base.html" %}
+{% block title %}Connections - Settings{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{{ page_header_narrow("Connections", "link") }}
+{% include "_flash.html" %}
+{% macro connect_form(app, label, cls) %}
+<form class="form-inline" method="post" action="/settings/api-access/apps/{{ app.key }}" data-modal-follow>
+    <button type="submit" class="{{ cls }}">{{ icon('qr-code', 'icon-sm') }} {{ label }}</button>
+</form>
+{% endmacro %}
+{% macro used(t) %}{{ ('Used ' ~ (t.last_used_at|short_day)) if t.last_used_at else 'Not used yet' }}{% endmacro %}
+{% macro token_menu(t, label, extra=[]) %}
+{{ action_menu(extra + [
+    {'label': 'Change access', 'icon': 'edit', 'href': '/settings/api-access/tokens/' ~ t.uid ~ '/edit', 'modal': true},
+    {'label': 'Remove', 'icon': 'trash', 'danger': true, 'form_action': '/settings/api-access/tokens/' ~ t.uid ~ '/revoke', 'confirm': 'Remove access for ' ~ label ~ '? It stops working at once.'}], 'Actions for ' ~ label) }}
+{% endmacro %}
+
+{% call section_row('') %}Phone apps{% endcall %}
+<div class="card settings-card" id="connections-apps">
+    {% call item_row('All phone apps', 'One code connects every Curodav app on the phone, each with its own token', 'smartphone') %}
+    <form class="form-inline" method="post" action="/settings/api-access/apps-all" data-modal-follow>
+        <button type="submit" class="btn btn-sm">{{ icon('qr-code', 'icon-sm') }} Connect all</button>
+    </form>
+    {% endcall %}
+    {% for app in apps %}
+    {% if app.tokens %}
+    {% for t in app.tokens %}
+    {% call item_row(app.name, 'Connected · ' ~ used(t) ~ (' · since ' ~ (t.created_at|short_day) if app.tokens | length > 1 else ''), app.icon) %}
+    {{ token_menu(t, app.name, [{'label': 'Connect another phone', 'icon': 'qr-code', 'form_action': '/settings/api-access/apps/' ~ app.key, 'modal_follow': true}]) }}
+    {% endcall %}
+    {% endfor %}
+    {% else %}
+    {% call item_row(app.name, 'Not connected', app.icon) %}{{ connect_form(app, 'Connect', 'btn btn-sm') }}{% endcall %}
+    {% endif %}
+    {% endfor %}
+</div>
+
+{% call section_row('') %}Computers{% endcall %}
+<div id="connections-sync">
+{% include "_sync_steps.html" %}
+</div>
+
+{% call section_row('') %}AI and other tools{% endcall %}
+<div class="card settings-card" id="connections-tools">
+    {% call item_row('MCP address', base ~ '/mcp', 'bot') %}
+    <button type="button" class="icon-btn" data-copy="{{ base }}/mcp" title="Copy" aria-label="Copy the MCP address">{{ icon('clipboard', 'icon-sm') }}</button>
+    {% endcall %}
+    {% call item_row('REST API', base ~ '/api/v1', 'cable') %}
+    <button type="button" class="icon-btn" data-copy="{{ base }}/api/v1" title="Copy" aria-label="Copy the REST API address">{{ icon('clipboard', 'icon-sm') }}</button>
+    {% endcall %}
+    {% for t in tools %}
+    {% set _name = t.client_name or t.name %}
+    {% call item_row(_name, t.access ~ ' · ' ~ used(t), ('plug' if t.kind == 'oauth' else 'key')) %}{{ token_menu(t, _name) }}{% endcall %}
+    {% endfor %}
+    {{ link_row('/settings/api-access/new', 'New token', 'For a script or a tool without sign-in', modal=true, icon_name='plus') }}
+</div>
+{% endblock %}

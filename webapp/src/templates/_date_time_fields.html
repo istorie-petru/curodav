@@ -18,7 +18,7 @@
 </div>
 {% endmacro %}
 
-{% macro datetime_range(start_name, end_name, start_value='', end_value='', all_day_name='', all_day=false, title='Date & time', start_label='Start', end_label='End', required=false, compact=false) %}
+{% macro datetime_range(start_name, end_name, start_value='', end_value='', all_day_name='', all_day=false, title='Date & time', start_label='Start', end_label='End', required=false, compact=false, short=false) %}
 <div class="dtr{% if compact %} dtr--compact{% endif %}" data-dtr{% if all_day %} data-all-day{% endif %}>
     {% if title %}
     <div class="dtr-head"><span class="dtr-title">{{ title }}</span></div>
@@ -30,13 +30,13 @@
     {% endif %}
     <div class="dtr-row">
         <div class="dtr-fields">
-            <div class="field"><label>{{ start_label }} date</label>{{ date_field('', start_value, required=required, compact=compact, label=start_label ~ ' date', role='start-date') }}</div>
+            <div class="field"><label>{{ start_label }} date</label>{{ date_field('', start_value, required=required, compact=compact, label=start_label ~ ' date', role='start-date', short=short) }}</div>
             <div class="field dtr-time-field"><label>{{ start_label }} time</label>{{ time_field('', start_value[11:16] if start_value and start_value|length > 11 else '', compact=compact, label=start_label ~ ' time', role='start-time') }}</div>
         </div>
     </div>
     <div class="dtr-row">
         <div class="dtr-fields">
-            <div class="field"><label>{{ end_label }} date</label>{{ date_field('', end_value, compact=compact, label=end_label ~ ' date', role='end-date') }}</div>
+            <div class="field"><label>{{ end_label }} date</label>{{ date_field('', end_value, compact=compact, label=end_label ~ ' date', role='end-date', short=short) }}</div>
             <div class="field dtr-time-field"><label>{{ end_label }} time</label>{{ time_field('', end_value[11:16] if end_value and end_value|length > 11 else '', compact=compact, label=end_label ~ ' time', role='end-time') }}</div>
         </div>
     </div>

@@ -5347,6 +5347,12 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .uni-line-sub{color:var(--fg-secondary); font-size:var(--text-sm);}
 .uni-line-sub.is-warning, .uni-line-row.is-over{color:var(--danger, #c0392b);}
 .uni-line-text{white-space:pre-wrap;}
+.uni-line-opens{position:relative; cursor:pointer;}
+.uni-line-open{position:absolute; inset:0; z-index:0; border-radius:var(--radius-sm);}
+.uni-line-opens:hover{background:rgba(127,127,127,.06);}
+.uni-line-opens .uni-line-actions{position:relative; z-index:1;}
+.uni-line-opens .uni-line-value a{position:relative; z-index:1;}
+.uni-line-chevron{color:var(--fg-tertiary); display:inline-flex;}
 .uni-line-add{color:var(--fg-tertiary);}
 .uni-line-add:hover{color:var(--fg-primary);}
 @media (max-width:520px){.uni-line{grid-template-columns:1fr auto;}.uni-line-label{grid-column:1 / -1; font-size:var(--text-sm);}}
@@ -5397,9 +5403,9 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 
 /* The in-place editors blend into the window: no border, no focus shadow, the window's own background. Every kind of input an
    editor can hold is listed, and the rules are !important because the form field rules are more specific. */
-.vi-edit input, .vi-edit textarea, .vi-edit select, .vi-edit .dtf, .vi-edit .dtf-input, .vi-edit .dtf-btn, .vi-edit .multiselect-trigger.filter-dropdown-trigger,
-.vi-edit input:focus, .vi-edit textarea:focus, .vi-edit select:focus, .vi-edit .dtf:focus-within, .vi-edit .dtf-input:focus, .vi-edit .dtf.is-open,
-.vi-edit input:hover, .vi-edit textarea:hover, .vi-edit .dtf:hover, .vi-edit .dtf-input:hover{border:0 !important; border-width:0 !important; background:transparent !important; box-shadow:none !important; outline:none !important;}
+.vi-edit input:not([type=checkbox]):not([type=radio]), .vi-edit textarea, .vi-edit select, .vi-edit .dtf, .vi-edit .dtf-input, .vi-edit .dtf-btn, .vi-edit .multiselect-trigger.filter-dropdown-trigger,
+.vi-edit input:not([type=checkbox]):not([type=radio]):focus, .vi-edit textarea:focus, .vi-edit select:focus, .vi-edit .dtf:focus-within, .vi-edit .dtf-input:focus, .vi-edit .dtf.is-open,
+.vi-edit input:not([type=checkbox]):not([type=radio]):hover, .vi-edit textarea:hover, .vi-edit .dtf:hover, .vi-edit .dtf-input:hover{border:0 !important; border-width:0 !important; background:transparent !important; box-shadow:none !important; outline:none !important;}
 .vi-edit textarea{resize:none; min-height:0; padding-left:0 !important; padding-right:0 !important;}
 .vi-edit .dtf-input, .vi-edit input.vi-input{padding-left:0 !important;}
 .vi-edit .field{background:transparent !important; border:0 !important; box-shadow:none !important;}
@@ -5911,3 +5917,125 @@ html[data-explorer-size="l"] .explorer-tile-art{height:168px;}
 .sync-device-id{font-size:12px; padding:4px 8px; border-radius:var(--radius-sm); background:var(--bg-secondary); min-width:0; overflow-wrap:anywhere;}
 .sync-dot{width:8px; height:8px; border-radius:50%; flex:none; background:var(--fg-tertiary);}
 .sync-dot.is-on{background:var(--tag-green-fg, #2e9d5b);}
+
+/* Settings pages (base.html adds .settings-page under /settings): one centred column of rounded cards, a quiet
+   section title above each card and an icon badge before a row's label (_settings_rows.html, icon_name). */
+main.settings-page > :not(.page-header-region){max-width:760px; margin-inline:auto;}
+main.settings-page .card{background:var(--bg-elevated); border:1px solid var(--separator); border-radius:var(--radius-card); padding:var(--space-1) var(--space-4); margin-bottom:var(--space-3);}
+main.settings-page .card.settings-banner{border:0; background:none; padding:var(--space-5, 24px);}
+main.settings-page .card:has(> .entity-table), main.settings-page .card.log-view{padding:var(--space-2) var(--space-3);}
+main.settings-page .section-row{padding:var(--space-4) var(--space-1) var(--space-2); text-transform:uppercase; letter-spacing:.05em; font-size:var(--text-xs, 12px); color:var(--fg-tertiary);}
+main.settings-page .settings-stack{gap:0;}
+main.settings-page .settings-hub{padding:var(--space-1) var(--space-2);}
+main.settings-page .settings-hub-row + .settings-hub-row{border-top:1px solid var(--separator);}
+.settings-row-badge{flex:none; width:32px; height:32px; border-radius:var(--radius-sm); display:inline-flex; align-items:center; justify-content:center; background:var(--accent-subtle, var(--bg-secondary)); color:var(--accent);}
+.settings-field-row:has(> .settings-row-badge){padding:10px 0;}
+a.settings-link-row{color:inherit; text-decoration:none;}
+a.settings-link-row > .icon:last-child{color:var(--fg-tertiary);}
+a.settings-link-row:hover > .icon:last-child{color:var(--fg-primary);}
+.settings-field-row .settings-field-hint{overflow-wrap:anywhere;}
+#connections-sync > .card{margin-bottom:0;}
+#connections-sync .sync-steps{margin:var(--space-2) 0 var(--space-3);}
+/* The pairing window (settings_pair_modal.html): the QR code, then Open and Copy. */
+.pair-qr svg{width:14rem; margin:var(--space-2) auto; border-radius:var(--radius-sm);}
+.pair-actions{display:flex; gap:var(--space-2); justify-content:center; flex-wrap:wrap;}
+.pair-secret{display:flex; align-items:center; gap:var(--space-2);}
+.pair-secret .api-secret{flex:1; min-width:0; overflow-wrap:anywhere; padding:6px 10px; border-radius:var(--radius-sm); background:var(--bg-secondary);}
+/* A row without a badge in a card whose other rows have one keeps its label in line with theirs. */
+main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .settings-field-row:not(:has(> .settings-row-badge)){padding-left:calc(32px + var(--space-3));}
+/* The explorer's Bin window (explorer_bin_modal.html). */
+.bin-list{list-style:none; margin:0; padding:0;}
+.bin-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) 0; min-height:44px;}
+.bin-row + .bin-row{border-top:1px solid var(--separator);}
+.bin-row-text{flex:1; min-width:0; display:flex; flex-direction:column;}
+.bin-row-name{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.bin-row-meta{color:var(--fg-tertiary); font-size:var(--text-sm);}
+/* Windows opened from Settings (_settings_rows.html window_group, form_*_row): the pages' rows in soft rounded cards. */
+.settings-window-title{padding:var(--space-3) var(--space-1) var(--space-2); text-transform:uppercase; letter-spacing:.05em; font-size:var(--text-xs, 12px); font-weight:var(--font-weight-bold); color:var(--fg-tertiary);}
+.settings-window-title:first-child{padding-top:0;}
+.settings-window-card{background:var(--bg-secondary); border-radius:var(--radius-lg); padding:0 var(--space-3); margin-bottom:var(--space-3);}
+.settings-window-card > .settings-field-row + .settings-field-row{border-top:1px solid var(--separator);}
+.settings-window-card .settings-field-row{--settings-control-w:12rem;}
+.settings-window-card:has(> .settings-field-row > .settings-row-badge) > .settings-field-row:not(:has(> .settings-row-badge)){padding-left:calc(32px + var(--space-3));}
+.settings-window-card .settings-row-badge{background:var(--bg-elevated);}
+.settings-field-row[hidden]{display:none;}
+.settings-compare{display:inline-flex; align-items:center; gap:var(--space-2); color:var(--fg-secondary); font-variant-numeric:tabular-nums;}
+.settings-compare-then{color:var(--fg-tertiary);}
+.settings-field-row.settings-add-row :is(input[type="text"], input[type="url"]){flex:1 1 0; width:auto; min-width:0;}
+.accounts-example{flex:0 1 22rem; min-width:0; display:flex; flex-direction:column; gap:4px;}
+.accounts-rule-mode[hidden]{display:none;}
+.accounts-rule-mode > .settings-field-row{border-top:1px solid var(--separator);}
+/* A view that is also its form (_view_rows.html vf_row, static/view_form.js): the open row shows the app's own inputs below its label. */
+.vf-row.is-open{padding-bottom:var(--space-3);}
+.vf-row .vf-editor{grid-column:1 / -1; padding:var(--space-1) 0 0; margin:0;}
+.vf-row.is-open > .vf-v{min-height:0;}
+.vf-row .vf-editor[hidden], .vf-block .vf-editor[hidden]{display:none;}
+.vf-row.is-open .vi-pen{display:none;}
+.vf-row-wide{grid-template-columns:1fr;}
+.vf-row-wide .vi-k{display:none;}
+.vf-block{margin-top:var(--space-2);}
+.vf-row .vf-editor > .field:only-of-type > label:first-child{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
+/* Inline inputs (plan-next-2026-11-26/inline-inputs-plan.md): an open row keeps its place; the value cell becomes the input on a
+   the label column stays and pickers float. */
+.vf-row.is-open:not(.vf-row-wide){padding-bottom:0;}
+.vf-row.is-open:not(.vf-row-wide) > .vf-v{display:none;}
+.vf-row .vf-inline{grid-column:2; grid-row:1; display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:30px; margin:0; padding:0;}
+.vf-inline > .field, .vf-inline > .field-wide{flex:0 1 auto; min-width:0; width:auto; margin:0;}
+.vf-inline > .field:has(> input:not([type=hidden])), .vf-inline > .field:has(> textarea){flex:1 1 auto;}
+.vf-row-wide > .vf-inline{grid-column:1 / -1;}
+.vf-inline textarea{field-sizing:content; min-height:1lh; line-height:1.5; padding-top:0 !important; padding-bottom:0 !important;}
+.vf-inline .field > label, .vf-inline .field > .field-label-row > label{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
+.vf-inline input, .vf-inline textarea{font-size:var(--text-base);}
+.vf-inline input:not([type=checkbox]):not([type=radio]), .vf-inline .dtf, .vf-inline .multiselect-trigger{height:auto !important; min-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; line-height:1.5;}
+.vf-inline .vf-sep{flex:none; color:var(--fg-tertiary);}
+.vf-inline .field:has(> .dtf + .switch-row){display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:var(--space-3);}
+.vf-inline .field > .switch-row{position:static !important; min-height:0; display:inline-flex; align-items:center; gap:6px; width:auto; margin:0; font-size:var(--text-sm); color:var(--fg-secondary); text-transform:none; letter-spacing:0; font-weight:var(--font-weight-regular);}
+.vf-row-text > .vf-inline{min-height:0;}
+.vf-inline .notebook-field-option-row, .vf-inline .notebook-property-row, .vf-inline .contact-multi-row{flex-wrap:wrap; min-width:0; max-width:100%;}
+.vf-inline .notebook-field-option-row > *, .vf-inline .notebook-property-row > *{min-width:0;}
+.vf-row-text .vf-inline textarea{min-height:0 !important; height:auto; padding:0 !important; line-height:inherit;}
+.vf-add{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0; border:0; background:none; font:inherit; color:var(--accent); text-decoration:none; cursor:pointer;}
+.vf-add:hover{text-decoration:underline;}
+.vf-inline .multiselect, .vf-inline .widget-list-multiselect{flex:0 1 auto; width:auto !important; max-width:100%;}
+.vf-row .vf-inline .multiselect-trigger{width:auto !important; min-height:30px; padding:0 !important; gap:4px;}
+.vf-inline .dtf-btn, .vf-inline .filter-caret{opacity:.45;}
+.vf-row .vf-inline .dtf-btn{position:static !important; transform:none !important; flex:none; width:20px; height:20px; margin-left:2px;}
+
+.vf-row .vf-inline .dtf{width:auto !important;}
+.vf-row .vf-inline .dtf{display:inline-flex !important; align-items:center;}
+.vf-row .vf-inline .dtf-input{padding-left:0 !important; width:auto !important; field-sizing:content; min-width:6ch;}
+.vf-inline:has(.dtf) > .field{flex:0 1 auto;}
+.vf-inline .dtr{display:flex; flex-direction:row; flex-wrap:wrap; row-gap:2px; align-items:center; gap:6px; margin:0; padding:0; border:0; background:none;}
+.vf-inline .dtr-head{display:none;}
+.vf-inline > .field:has(.dtr){flex-direction:row;}
+.vf-inline .dtr-row, .vf-inline .dtr-fields{display:flex; flex-direction:row; align-items:center; gap:6px; margin:0; padding:0;}
+.vf-inline .dtr .field{margin:0; padding:0; justify-content:center;}
+.vf-inline .dtr-row + .dtr-row::before{content:"\2192"; color:var(--fg-tertiary);}
+.vf-inline .dtr-allday-row{order:3; flex:none; width:auto; background:none !important; padding:0 !important; display:inline-flex; align-items:center; gap:4px; margin:0 0 0 var(--space-2); font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-secondary); text-transform:none; letter-spacing:0;}
+.vf-inline .dtr-allday-row span{order:2;}
+.vf-inline input:not([type=checkbox]):not([type=radio]){padding-left:0 !important; padding-right:0 !important;}
+.vf-show-labels .field > label, .vf-show-labels .field > .field-label-row > label, .vf-inline .contact-address-part > span{position:static; width:auto; height:auto; overflow:visible; clip:auto;
+  margin:0 6px 0 0; font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-tertiary); text-transform:none; letter-spacing:0; white-space:nowrap;}
+.vf-row .vf-inline.vf-show-labels{flex-direction:row; flex-wrap:wrap; align-items:center; gap:0 var(--space-4);}
+.vf-show-labels .field-grid{display:contents;}
+.vf-show-labels .field:not(:has(> .field-label-row)){display:inline-flex; flex-direction:row; align-items:center; gap:6px; min-height:30px; width:auto; flex:0 1 auto; margin:0 !important; padding:0;}
+.vf-show-labels .field input:not([type=checkbox]):not([type=radio]){field-sizing:content; min-width:6ch; max-width:100%;}
+.vf-show-labels .field > label{margin:0 !important;}
+.vf-show-labels .field:has(> .field-label-row){flex:1 1 100%;}
+.vf-show-labels .ms-block{display:flex !important; flex-wrap:wrap; align-items:center; gap:4px var(--space-3); padding:4px 0 4px var(--space-4) !important; border-bottom:1px solid var(--separator) !important;}
+.vf-show-labels .ms-block .field{display:flex !important; flex-direction:row !important; align-items:center; gap:6px; width:auto !important; min-height:30px; flex:0 1 auto; margin:0 !important;}
+.vf-show-labels .ms-block .field > label{text-align:left;}
+.vf-show-labels .ms-block > .icon-btn{margin-left:auto; order:99;}
+.vf-inline.vf-show-labels .field > .field-label-row{order:0; display:flex; align-items:center; justify-content:space-between; min-height:36px;}
+.vf-show-labels .field > .field-label-row > label{color:var(--fg-secondary);}
+.vf-show-labels .ms-block .field.ms-title, .vf-show-labels .ms-block .field:first-of-type{flex:1 1 100%;}
+.vf-show-labels .ms-block .field > label{flex:none;}
+.vf-show-labels .multiselect-trigger .ms-summary{white-space:nowrap;}
+.vf-inline .contact-address-fields{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:2px var(--space-3); margin:0;}
+.vf-inline .contact-address-part{display:flex; flex-direction:row; align-items:center; gap:6px; margin:0;}
+.vf-inline .contact-address-part > span{flex:none; order:0; text-align:left;}
+.vf-inline .contact-address-part > input{flex:1 1 auto; min-width:0; order:1;}
+.vf-inline .field:has(> .field-label-row){display:flex; flex-direction:column;}
+.vf-inline .field > .field-label-row{order:9; margin:0;}
+.vf-inline .contact-multi-row, .vf-inline .ms-block{border:0 !important; background:none !important; padding:0 !important; box-shadow:none !important;}
+.vf-editor:not(.vf-inline) > .vf-editor .field[hidden]{display:none;}

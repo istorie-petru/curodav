@@ -28,6 +28,9 @@ def upsert_notebook_document(conn: sqlite3.Connection, row: dict[str, Any]) -> N
     tags = data.pop("tags", None)
     properties = data.pop("properties", None)
     cols = ["uid", "title", "content_json", "document_type", "note_type", "is_template", "created_at", "updated_at"]
+    if data.get("content_json") is not None:
+        cols.append("content_md")
+        data["content_md"] = _content_markdown(conn, data["content_json"])
     if "journal_week" in data:
         cols.append("journal_week")
         data["journal_week"] = data["journal_week"] or ""
@@ -745,16 +748,30 @@ def migrate_document_images(conn: sqlite3.Connection, uid: str) -> None:
     content = get_notebook_document_content(conn, uid)
     if content is not None and externalize_content_images(conn, content):
         updated = conn.execute("SELECT updated_at FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()["updated_at"]
-        conn.execute("UPDATE notebook_documents SET content_json = ?, updated_at = ? WHERE uid = ?", (json.dumps(content), updated, uid))
+        conn.execute("UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
+                     (json.dumps(content), _content_markdown(conn, content), updated, uid))
         _rebuild_notebook_image_refs(conn, uid, content)
         conn.commit()
+
+
+def _content_markdown(conn: sqlite3.Connection, content: dict[str, Any] | str) -> str:
+    """The note body as Curodav Markdown, written beside `content_json` on every save (features/notebook-markdown.md)."""
+    from .. import notebook_markdown, notebook_markdown_names
+
+    if isinstance(content, str):
+        try:
+            content = json.loads(content or "{}")
+        except ValueError:
+            return ""
+    blocks = (content or {}).get("blocks") or []
+    return notebook_markdown.blocks_to_markdown(blocks, notebook_markdown_names.for_content(conn, content))
 
 
 def set_notebook_document_content(conn: sqlite3.Connection, uid: str, content: dict[str, Any]) -> bool:
     externalize_content_images(conn, content)
     cur = conn.execute(
-        "UPDATE notebook_documents SET content_json = ?, updated_at = ? WHERE uid = ?",
-        (json.dumps(content), datetime.now(timezone.utc).isoformat(), uid),
+        "UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
+        (json.dumps(content), _content_markdown(conn, content), datetime.now(timezone.utc).isoformat(), uid),
     )
     if cur.rowcount > 0:
         _rebuild_notebook_links(conn, uid, content)
@@ -1100,6 +1117,7 @@ def delete_citation(conn: sqlite3.Connection, uid: str) -> None:
     delete_citation_media(conn, uid)
     conn.execute("DELETE FROM citations WHERE uid = ?", (uid,))
     conn.execute("DELETE FROM notebook_citations WHERE citation_uid = ?", (uid,))
+    conn.execute("DELETE FROM citation_handles WHERE citation_uid = ?", (uid,))
     conn.execute("DELETE FROM glossary_term_references WHERE ref_type = 'citation' AND ref_uid = ?", (uid,))
     conn.execute("DELETE FROM glossary_section_refs WHERE citation_uid = ?", (uid,))
     conn.commit()
@@ -1229,8 +1247,11 @@ def _rebuild_notebook_bibliography_from_footnotes(conn: sqlite3.Connection, uid:
     but append-only (`add_notebook_citation_if_missing`), never removing a
     citation the user attached directly without a footnote ever referencing
     it, per that item's own text."""
+    from .. import citation_handles
+
     for citation_uid in _extract_footnote_citation_uids(content):
         add_notebook_citation_if_missing(conn, uid, citation_uid)
+        citation_handles.ensure(conn, citation_uid)  # a source gets its handle the first time it is cited
 
 
 def citation_author_key(author: dict[str, Any]) -> str:
@@ -1984,27 +2005,6 @@ def attach_glossary_term_reference(conn: sqlite3.Connection, term_uid: str, ref_
         "INSERT OR REPLACE INTO glossary_term_references (term_uid, ref_type, ref_uid, position, created_at, page_start, page_end) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (term_uid, ref_type, ref_uid, position, created_at or datetime.now(timezone.utc).isoformat(), page_start or "", page_end or ""),
-    )
-    conn.commit()
-
-
-NOTEBOOK_SIDEBAR_LAYOUTS = ("stacked", "sidebar")
-
-
-def get_notebook_settings(conn: sqlite3.Connection) -> dict[str, Any]:
-    row = conn.execute("SELECT * FROM notebook_settings WHERE id = 1").fetchone()
-    if row is None:
-        return {"sidebar_layout": "stacked"}
-    return dict(row)
-
-
-def save_notebook_settings(conn: sqlite3.Connection, sidebar_layout: str) -> None:
-    if sidebar_layout not in NOTEBOOK_SIDEBAR_LAYOUTS:
-        sidebar_layout = "stacked"
-    conn.execute(
-        "INSERT INTO notebook_settings (id, sidebar_layout) VALUES (1, ?) "
-        "ON CONFLICT(id) DO UPDATE SET sidebar_layout=excluded.sidebar_layout",
-        (sidebar_layout,),
     )
     conn.commit()
 

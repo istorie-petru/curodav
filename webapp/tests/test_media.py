@@ -115,21 +115,39 @@ def test_the_window_saves_tracking_and_criteria_ratings(conn):
     assert db.overall_ratings(conn, [c])[uid] == 90.0
 
 
-def test_only_books_and_manga_keep_uploaded_files(conn):
-    from src.routers import notebook as notebook_router
-
-    class _Pdf:
-        filename = "a.pdf"
+def _upload(name: str, data: bytes):
+    class _File:
+        filename = name
 
         class file:
             @staticmethod
             def read():
-                return b"%PDF-1.4"
+                return data
+
+    return _File()
+
+
+def test_an_article_keeps_a_word_file_and_a_film_keeps_no_file(conn):
+    from src.routers import notebook as notebook_router
 
     resp = notebook_router.create_citation(title="Paper", type="article-journal", year="", container_title="", author_family=[], author_given=[],
-                                           edition_uid="", ed_source="local", file=_Pdf(), x_requested_with="fetch", conn=conn)
-    assert resp.status_code == 422
-    assert db.page_citations(conn)["total"] == 0
+                                           edition_uid="", file=_upload("paper.docx", b"PK\x03\x04word"), x_requested_with="fetch", conn=conn)
+    assert resp.status_code == 200
+    (paper,) = db.page_citations(conn)["items"]
+    (edition,) = db.list_editions(conn, paper["uid"])
+    assert edition["file_name"].endswith(".docx") and db.edition_file_format(edition) == "DOCX" and edition["file_label"] == "paper.docx"
+    refused = notebook_router.create_citation(title="Film", type="film", year="", container_title="", author_family=[], author_given=[],
+                                              edition_uid="", file=_upload("a.pdf", b"%PDF-1.4"), x_requested_with="fetch", conn=conn)
+    assert refused.status_code == 422
+
+
+def test_unknown_files_are_refused_and_a_link_sits_beside_a_file(conn):
+    uid = db.upsert_citation(conn, {"title": "Report", "type": "report"})
+    euid = db.save_edition(conn, uid, {"url": "https://example.org/r"})
+    assert "can't be attached" in db.set_edition_file(conn, euid, b"MZ", "setup.exe")
+    assert db.set_edition_file(conn, euid, b"%PDF-1.7", "r.pdf") is None
+    e = db.get_edition(conn, euid)
+    assert e["url"] == "https://example.org/r" and db.edition_file_format(e) == "PDF"
 
 
 def test_deleting_a_custom_kind_keeps_its_entries_as_other(conn):
@@ -300,3 +318,21 @@ def test_progress_is_worded_for_each_kind(type_key, row, text):
 
 
 
+
+
+def test_the_window_saves_a_dropped_file_without_an_edition_choice(tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+
+    from src import main
+
+    monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
+    monkeypatch.setenv("CC_SKIP_AUTH", "1")
+    with TestClient(main.create_app(), base_url="http://127.0.0.1") as c:
+        c.post("/settings/modules/library", data={"enabled": "1"}, headers={"Origin": "http://127.0.0.1"})
+        c.post("/library", data={"title": "Scan", "type": "report", "edition_uid": ""}, files={"file": ("scan.png", b"\x89PNG\r\n")},
+               headers={"Origin": "http://127.0.0.1", "X-Requested-With": "fetch"})
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            (scan,) = db.page_citations(conn)["items"]
+            (edition,) = db.list_editions(conn, scan["uid"])
+        served = c.get(f"/library/editions/{edition['uid']}/file")
+    assert served.headers["content-type"] == "image/png" and served.content == b"\x89PNG\r\n"

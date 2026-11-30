@@ -20,6 +20,8 @@ import { Markdown } from "./markdown.js";
 import { CodeHighlight } from "./highlight.js";
 import { HeadingNumbers } from "./headings.js";
 import { mergeAttributes } from "@tiptap/core";
+import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { Names, docToMarkdown, markdownToDoc, markdownCursor, documentCursor } from "./mdformat.js";
 
 const ALIGN = {
   default: null,
@@ -77,5 +79,43 @@ function create(mount, blocks, onChange) {
   return { editor, readOnly, reasons: readOnly ? unsupportedBlocks(blocks) : [], blocks: () => docToBlocks(editor.state.doc, editor.schema) };
 }
 
-window.CurodavEditor = { create, blocksToHtml, docToBlocks, forceConvert, lossy, extensions };
-export { create, blocksToHtml, docToBlocks, forceConvert, lossy, unsupportedBlocks, extensions };
+// The note as Markdown, with where the caret is in that text.
+function toMarkdown(editor, names) {
+  const out = {};
+  const text = docToMarkdown(editor.state.doc, names, out);
+  return { text, cursor: markdownCursor(editor.state.doc, text, out.offsets, editor.state.selection.head) };
+}
+
+// Replaces the note with a document read from Markdown (`markdownToDoc`). It is not an undo step: the undo history starts
+// again. With `caret` ({ text, ranges, cursor }) the caret goes where `cursor` is in that text.
+function loadDoc(editor, json, caret = null) {
+  editor.chain().setMeta("addToHistory", false).setMeta("preventAutolink", true).setMeta("fromMarkdown", true).setContent(json, true).run();
+  const state = editor.state;
+  editor.view.updateState(EditorState.create({ doc: state.doc, plugins: state.plugins }));
+  if (caret) {
+    const pos = Math.max(1, Math.min(documentCursor(editor.state.doc, caret.text, caret.ranges, caret.cursor), editor.state.doc.content.size));
+    editor.chain().setTextSelection(pos).scrollIntoView().run();
+  }
+}
+
+// Puts the live editor's selection on what the Markdown caret is in (a figure is selected whole), without focusing it.
+// Returns the type of the top-level block, or "" when the caret is outside every block.
+function selectFromMarkdown(editor, text, ranges, cursor) {
+  const doc = editor.state.doc;
+  let k = -1;
+  ranges.forEach(([a, b], i) => {
+    if (a <= cursor && cursor <= b) k = i;
+  });
+  if (k < 0 || k >= doc.childCount) return "";
+  const node = doc.child(k);
+  let start = 0;
+  for (let i = 0; i < k; i++) start += doc.child(i).nodeSize;
+  const tr = editor.state.tr.setMeta("fromMarkdown", true).setMeta("addToHistory", false);
+  if (node.isAtom) tr.setSelection(NodeSelection.create(doc, start));
+  else tr.setSelection(TextSelection.near(doc.resolve(Math.max(1, Math.min(documentCursor(doc, text, ranges, cursor), doc.content.size)))));
+  editor.view.dispatch(tr);
+  return node.type.name;
+}
+
+window.CurodavEditor = { create, blocksToHtml, docToBlocks, forceConvert, lossy, extensions, Names, docToMarkdown, markdownToDoc, toMarkdown, loadDoc, selectFromMarkdown };
+export { create, blocksToHtml, docToBlocks, forceConvert, lossy, unsupportedBlocks, extensions, Names, docToMarkdown, markdownToDoc, toMarkdown, loadDoc, selectFromMarkdown };

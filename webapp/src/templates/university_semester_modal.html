@@ -3,41 +3,30 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_date_time_fields.html" import date_field with context %}
-{% block title %}{{ 'Edit semester' if semester else 'New semester' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{# A semester's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
+   The name saves when it is left, since a new semester's code is made from it; moving the class end date over classes asks first. #}
+{% block title %}{{ semester.name if semester else 'New semester' }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=('Edit semester' if semester else 'New semester'), size="medium", form='university-semester-form', creating=(not semester)) %}
-<div class="card">
-<form method="post" id="university-semester-form" action="/settings/academic/semester">
+{% call modal(kind="view", title=(semester.name if semester else 'New semester'), size="medium") %}
+<form method="post" id="university-semester-form" class="vf-form" action="/settings/academic/semester" data-view-form{% if not semester %} data-vf-new="/settings/academic/semester/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="uid" value="{{ semester.uid if semester else '' }}">
-    <div class="field-grid">
-        <div class="field field-wide"><label>Name</label>{{ text_input({'name': 'name', 'value': (semester.name if semester else ''), 'required': true}) }}</div>
-        <div class="field field-wide">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'shelf' %}{% set ms_label = 'Code' %}
-            {% set ms_items = [] %}{% if not semester %}{% set _ = ms_items.append({'uid': '', 'name': 'Create one from the name'}) %}{% endif %}
-            {% for n in shelves %}{% set _ = ms_items.append({'uid': n, 'name': n}) %}{% endfor %}
-            {% set ms_selected = semester.shelf_name if semester else '' %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        <div class="field field-wide">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'space' %}{% set ms_label = 'Space' %}
-            {% set ms_items = [{'uid': '', 'name': 'No space'}] %}{% for n in spaces %}{% set _ = ms_items.append({'uid': n, 'name': n}) %}{% endfor %}
-            {% set ms_selected = space %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        <div class="field"><label>Start date</label>{{ date_field('start_date', semester.start_date if semester else '', label='Start date') }}</div>
-        <div class="field"><label>End date</label>{{ date_field('end_date', semester.end_date if semester else '', label='End date') }}</div>
-        {{ details_start(open=(semester and (semester.credits_target is not none or semester.holiday_calendar))) }}
-        <div class="field"><label>Class end date</label>{{ date_field('class_end_date', semester.class_end_date if semester else '', label='Class end date') }}</div>
-        <div class="field"><label>Credits to reach</label>{{ number_input({'name': 'credits_target', 'value': ((semester.credits_target|int if semester.credits_target == semester.credits_target|int else semester.credits_target) if semester and semester.credits_target is not none else ''), 'min': 0, 'step': 'any'}) }}</div>
-        <div class="field">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'holiday_calendar' %}{% set ms_label = 'Holidays' %}
-            {% set ms_items = [{'uid': '', 'name': 'None'}] %}{% for c in calendars %}{% set _ = ms_items.append({'uid': c, 'name': c}) %}{% endfor %}
-            {% set ms_selected = (semester.holiday_calendar or '') if semester else '' %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        {{ details_end() }}
-    </div>
+{% call vi_rows() %}
+{% set _codes = [] %}{% if not semester %}{% set _ = _codes.append({'uid': '', 'name': 'Create one from the name'}) %}{% endif %}{% for n in shelves %}{% set _ = _codes.append({'uid': n, 'name': n}) %}{% endfor %}
+{% set _spaces = [{'uid': '', 'name': 'No space'}] %}{% for n in spaces %}{% set _ = _spaces.append({'uid': n, 'name': n}) %}{% endfor %}
+{% set _cals = [{'uid': '', 'name': 'None'}] %}{% for c in calendars %}{% set _ = _cals.append({'uid': c, 'name': c}) %}{% endfor %}
+{{ fr.text_row('type', 'Name', 'name', semester.name if semester else '', 'Add a name', open=not semester, attrs={'required': true, 'autofocus': true, 'data-vf-on-change': true}) }}
+{% call(part) vf_row('hash', 'Code') %}{% if part == 'show' %}<span class="vi-text">{{ semester.shelf_name if semester else 'Made from the name' }}</span>{% else %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'shelf' %}{% set ms_label = 'Code' %}{% set ms_items = _codes %}{% set ms_selected = semester.shelf_name if semester else '' %}{% set ms_wide = false %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
+{{ fr.pick_row('layers', 'Space', 'space', _spaces, space, 'university-semester-form', empty='No space') }}
+{{ fr.date_row('calendar', 'Start', 'start_date', semester.start_date if semester else '', 'Add the start date') }}
+{{ fr.date_row('calendar', 'End', 'end_date', semester.end_date if semester else '', 'Add the end date') }}
+{{ fr.date_row('calendar-x', 'Classes end', 'class_end_date', semester.class_end_date if semester else '', 'When the last class is') }}
+{{ fr.text_row('award', 'Credits to reach', 'credits_target', ((semester.credits_target|int if semester.credits_target == semester.credits_target|int else semester.credits_target) if semester and semester.credits_target is number else ''), 'Add the credits', number=true, attrs={'min': 0, 'step': 'any'}) }}
+{{ fr.pick_row('sun', 'Holidays', 'holiday_calendar', _cals, (semester.holiday_calendar or '') if semester else '', 'university-semester-form', empty='None') }}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

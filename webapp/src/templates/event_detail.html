@@ -7,9 +7,13 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vi_person %}
 {% from "_inputs.html" import text_input, textarea_input %}
 {% from "_linked_items.html" import linked_tasks_view %}
-{% block title %}{{ event.title if event else "Event" }}{% endblock %}
+{% block title %}{{ event.title if event else ("New event" if creating else "Event") }}{% endblock %}
 {% block content %}
-{% if event %}
+{% if creating %}
+{% call modal(kind="view", title='New event', size="medium", cover_html=detail_cover('var(--cal-accent-blue)', none, icon('calendar'))) %}
+{% include "_event_view_form.html" %}
+{% endcall %}
+{% elif event %}
 {% set _delete = {'action': 'delete', 'url': ('/events/' ~ event.uid ~ '/delete-scope' ~ ('?occurrence_date=' ~ (occurrence_date | urlencode) if occurrence_date else '') if (event.recurrence or event.series_uid) else ('/events/' ~ event.uid ~ '/delete' if not (event.recurrence or event.series_uid) else none)), 'mode': ('link' if (event.recurrence or event.series_uid) else ('undo' if not (event.recurrence or event.series_uid) else none)), 'label': event.title, 'redirect': '/calendar', 'change': 'event', 'options': ([{'label': 'This event', 'url': '/events/' ~ event.uid ~ '/delete'}, {'label': 'This and following events', 'url': '/events/' ~ event.uid ~ '/delete-following'}, {'label': 'All events in the series', 'url': '/events/' ~ event.uid ~ '/delete-series'}] if event.series_uid else none)} %}
 {% set _retire = [_delete] %}
 {% if university and university.kind == 'class' %}
@@ -22,7 +26,11 @@
 {% endif %}
 {% set _done_menu = (_class_menu if (university and university.kind == 'class') else []) + university_menu(request, 'event', event.uid) + ([{'label': 'Attach to a way of evaluating', 'icon': 'file-check', 'href': '/settings/academic/attach?kind=event&uid=' ~ event.uid, 'modal': true}] if university_attach else []) %}
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ event.calendar_color ~ ')', banner, icon('calendar')) }}{% endset %}
-{% call modal(kind="view", title=((event.title)), size="small", retire=_retire, done_menu=_done_menu, edit_label=('Class content' if (university and university.kind == 'class') else 'Edit fields'), edit_url=(university.edit_url if (university and university.edit_url) else ('/events/' ~ event.uid ~ '/edit' ~ ('?occurrence_date=' ~ occurrence_date if occurrence_date and event.recurrence else ''))), cover_html=_cover) %}
+{% call modal(kind="view", title=((event.title)), size="medium", retire=_retire, done_menu=_done_menu, edit_label='Class content', edit_url=(university.edit_url if (university and university.edit_url) else none), cover_html=_cover) %}
+{% set _class = university and university.kind == 'class' %}
+{% if not _class %}
+{% include "_event_view_form.html" %}
+{% else %}
 {% set _people = object_contacts(request, 'event', event.uid) %}
 {% set _can_inline = not (event.series_uid or event.recurrence) and not (university and university.kind == 'class') %}
 {% set _url = '/events/' ~ event.uid ~ '/update-field' %}
@@ -46,6 +54,7 @@
 {% call detail_section('Description') %}<p class="detail-text">{{ _desc }}</p>{% endcall %}
 {% endif %}
 
+{% endif %}
 {% if occurrence_date and event.recurrence %}
 {% call detail_section('This occurrence') %}
 <div class="detail-meta-item">

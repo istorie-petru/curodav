@@ -42,6 +42,7 @@ test("blocks the new editor cannot hold yet make the note read-only", () => {
   assert.equal(lossy([{ type: "html", data: { html: "<p>x</p>" } }]), true);
   assert.equal(lossy([{ type: "paragraph", data: { text: "a <span class=\"x\">b</span>" } }]), true);
   assert.equal(lossy([{ type: "paragraph", data: { text: "a" }, tunes: { align: { alignment: "center" } } }]), false);
+  assert.equal(lossy([{ type: "paragraph", data: { text: "a <span>bare</span> span" } }]), false);
 });
 
 test("an empty note opens", () => {

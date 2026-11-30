@@ -347,7 +347,10 @@
         endnotes = buildEndnotes(handle.editor);
         window.NotebookTiptapToolbar.build(handle.editor, mount, { insertEndnote: function () { endnotes.insert(); } });
         if (window.notebookWireMentions) window.notebookWireMentions(mount);
+        if (window.notebookWireCite) window.notebookWireCite(handle.editor, mount);
       }
+      window.notebookTiptap = { saveNow: saveNow };
+      document.dispatchEvent(new CustomEvent("notebook-editor-ready", { detail: { editor: handle.editor, readOnly: handle.readOnly } }));
       measure("editor open", openedAt);
       if (handle.readOnly) {
         var banner = document.createElement("div");

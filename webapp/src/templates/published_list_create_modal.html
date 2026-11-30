@@ -1,15 +1,19 @@
 {% from "_empty_state.html" import empty_state %}
 {% from "_inputs.html" import text_input %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A published list's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
+   The name saves when it is left, since a rename moves the list's shared collection. #}
 {% set _editing = editing | default(none) %}
 {% set _form_id = 'edit-list-form' if _editing else 'create-list-form' %}
-{% call modal(kind="form", title='Edit published list' if _editing else 'Create a published list', size="medium", form=_form_id, creating=(not _editing), save_id='save-list-btn' if _editing else 'publish-btn', save_icon='check-square' if _editing else 'share-2') %}
-<div class="card">
-        <form method="post" action="{{ ('/published-lists/' ~ _editing.id ~ '/update') if _editing else '/published-lists/create' }}" id="{{ _form_id }}">
+{% call modal(kind="view", title=(_editing.name if _editing else 'New published list'), size="medium") %}
+        <form method="post" action="{{ ('/published-lists/' ~ _editing.id ~ '/update') if _editing else '/published-lists/create' }}" id="{{ _form_id }}" class="vf-form" data-view-form{% if not _editing %} data-vf-new="/published-lists/" data-vf-required="name"{% endif %} autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('share-2', 'List', open=not _editing, cls='vf-row-wide') %}{% if part == 'show' %}{% if _editing %}<div class="vi-text">{{ _editing.name }} <span class="cell-tag tag-{{ _editing.entity_type }}">{{ entity_labels[_editing.entity_type] }}</span></div><div class="vi-empty">{{ {'private': 'Private', 'public': 'Public', 'archived': 'Paused'}.get(_editing.visibility or 'private') }}{% if selected_labels %} · {{ selected_labels | join(', ') }}{% endif %}{% if selected_exclude_labels %} · not {{ selected_exclude_labels | join(', ') }}{% endif %}</div>{% endif %}{% else %}
             <div class="field-grid">
                 <div class="field field-wide">
                     <label for="name">Name</label>
-                    {{ text_input({'id': 'name', 'name': 'name', 'value': (_editing.name if _editing else ''), 'required': true, 'autocomplete': 'off'}) }}
+                    {{ text_input({'id': 'name', 'name': 'name', 'value': (_editing.name if _editing else ''), 'required': true, 'autocomplete': 'off', 'autofocus': true, 'data-vf-on-change': true}) }}
                 </div>
 
                 {% if _editing %}
@@ -97,6 +101,7 @@
                 </div>
                 {% endif %}
             </div>
+{% endif %}{% endcall %}
+{% endcall %}
         </form>
-        </div>
 {% endcall %}

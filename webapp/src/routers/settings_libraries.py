@@ -1,4 +1,4 @@
-"""Settings, Library's music and sync sections: the one music folder, and the Syncthing that brings music and the Calibre library from the user's computer."""
+"""The music folder (Settings > Library) and the Syncthing that brings music and the Calibre library from the user's computer (Settings > Connections)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/settings/libraries", tags=["settings"])
 
 
 def _back(**msg) -> RedirectResponse:
-    return RedirectResponse("/settings/library" + ("?" + urlencode(msg) if msg else ""), status_code=303)
+    return RedirectResponse("/settings/connections" + ("?" + urlencode(msg) if msg else ""), status_code=303)
 
 
 def _db_path(request: Request):

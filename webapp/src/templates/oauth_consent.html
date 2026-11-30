@@ -26,7 +26,7 @@
                 {% for key, value in fields.items() %}
                 <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
-                <div class="field-grid">{% include "_api_scope_switches.html" %}</div>
+                {% include "_api_scope_switches.html" %}
                 <button type="submit" name="decision" value="allow" class="btn primary auth-submit" autofocus>Allow</button>
                 <button type="submit" name="decision" value="deny" class="btn auth-submit">Cancel</button>
             </form>

@@ -1,0 +1,72 @@
+{# Syncthing between the server and the user's computers: the switch, then pair, accept, share. Expects `sync` and `kinds` (settings_libraries.library_context). #}
+{% from "_settings_rows.html" import switch_row %}
+{% from "_empty_state.html" import empty_state %}
+{% if not sync.installed %}
+{{ empty_state('Syncthing is not installed on the server', 'refresh-cw') }}
+{% else %}
+<div class="settings-window-card">{{ switch_row('/settings/libraries/syncthing', 'syncthing-form', 'on', 'Syncthing', 'Brings music and the Calibre library from your computer', sync.running, icon_name='folder-sync') }}</div>
+{% if sync.error %}<p class="settings-hint settings-hint-error">{{ sync.error }}</p>{% endif %}
+{% if sync.running and sync.device_id %}
+{% set _paired = sync.devices | length > 0 %}
+<ol class="sync-steps">
+    <li class="sync-step{% if _paired %} is-done{% endif %}">
+        <span class="sync-step-n">1</span>
+        <div class="sync-step-body">
+            <div class="sync-step-title">Add this server on your computer</div>
+            <div class="sync-step-row"><code class="sync-device-id">{{ sync.device_id }}</code>
+                <button type="button" class="icon-btn" data-copy="{{ sync.device_id }}" title="Copy the device ID" aria-label="Copy the device ID">{{ icon('copy', 'icon-sm') }}</button></div>
+        </div>
+    </li>
+    <li class="sync-step{% if _paired %} is-done{% endif %}">
+        <span class="sync-step-n">2</span>
+        <div class="sync-step-body">
+            <div class="sync-step-title">Accept your computer</div>
+            {% for d in sync.pending_devices %}
+            <form class="sync-step-row" method="post" action="/settings/libraries/device">
+                <input type="hidden" name="device" value="{{ d.id }}"><input type="hidden" name="name" value="{{ d.name }}">
+                <span class="sync-step-name">{{ d.name }}</span><span class="spacer"></span>
+                <button type="submit" class="btn primary btn-sm">{{ icon('check', 'icon-sm') }} Accept</button>
+            </form>
+            {% endfor %}
+            {% for d in sync.devices %}
+            <form class="sync-step-row" method="post" action="/settings/libraries/device" data-confirm-sheet="Stop syncing with {{ d.name }}? The files already on the server stay." data-confirm-label="Remove">
+                <input type="hidden" name="device" value="{{ d.id }}"><input type="hidden" name="action" value="remove">
+                <span class="sync-dot{% if d.connected %} is-on{% endif %}" title="{{ 'Connected' if d.connected else 'Not connected' }}"></span>
+                <span class="sync-step-name">{{ d.name }}</span><span class="spacer"></span>
+                <button type="submit" class="icon-btn" title="Remove {{ d.name }}" aria-label="Remove {{ d.name }}">{{ icon('x', 'icon-sm') }}</button>
+            </form>
+            {% endfor %}
+            {% if not sync.pending_devices and not sync.devices %}<div class="sync-step-wait">Waiting for your computer</div>{% endif %}
+        </div>
+    </li>
+    <li class="sync-step{% if sync.folders %} is-done{% endif %}">
+        <span class="sync-step-n">3</span>
+        <div class="sync-step-body">
+            <div class="sync-step-title">Share Music and the Calibre library</div>
+            {% for f in sync.pending_folders %}
+            <div class="sync-step-row">
+                <span class="sync-step-name">{{ f.label }}</span><span class="spacer"></span>
+                {% for k in kinds %}
+                <form class="form-contents" method="post" action="/settings/libraries/folder">
+                    <input type="hidden" name="folder" value="{{ f.id }}"><input type="hidden" name="device" value="{{ f.device }}"><input type="hidden" name="kind" value="{{ k.uid }}">
+                    <button type="submit" class="btn ghost btn-sm">{{ k.name }}</button>
+                </form>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            {% for f in sync.folders %}
+            <form class="sync-step-row" method="post" action="/settings/libraries/folder" data-confirm-sheet="Stop syncing {{ f.label }}? The files already on the server stay." data-confirm-label="Stop">
+                <input type="hidden" name="folder" value="{{ f.id }}"><input type="hidden" name="action" value="remove">
+                <span class="sync-dot{% if f.state == 'idle' %} is-on{% endif %}"></span>
+                <span class="sync-step-name">{{ f.label }}</span>
+                <span class="sync-step-meta">{{ f.done }}% · {{ {'idle': 'Up to date', 'syncing': 'Syncing', 'scanning': 'Checking', 'sync-preparing': 'Preparing'}.get(f.state, f.state or 'Waiting') }}{% if f.error %} · {{ f.error }}{% endif %}</span>
+                <span class="spacer"></span>
+                <button type="submit" class="icon-btn" title="Stop syncing {{ f.label }}" aria-label="Stop syncing {{ f.label }}">{{ icon('x', 'icon-sm') }}</button>
+            </form>
+            {% endfor %}
+            {% if not sync.pending_folders and not sync.folders %}<div class="sync-step-wait">Waiting for a shared folder</div>{% endif %}
+        </div>
+    </li>
+</ol>
+{% endif %}
+{% endif %}

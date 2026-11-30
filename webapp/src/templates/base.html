@@ -170,7 +170,7 @@
          of being covered by their own scrim. -->
     <div class="mobile-nav-scrim" id="mobile-nav-scrim" aria-hidden="true"></div>
 {% endif %}
-    <main id="main-content" class="{% block main_class %}{% endblock %}">
+    <main id="main-content" class="{% block main_class %}{% endblock %}{% if request and (request.url.path.startswith('/settings') or settings_group(request)) %} settings-page{% endif %}">
         {% block content %}{% endblock %}
     </main>
 </div>
@@ -210,7 +210,7 @@
                         <button type="button" class="action-menu-item" role="menuitem" id="command-palette-edit-mode-item">{{ icon('edit', 'icon-sm') }} Turn on Edit mode</button>
                     </div>
                     <div class="action-menu-section">
-                        <a class="action-menu-item" role="menuitem" href="/export/modal" data-modal>{{ icon('share-2', 'icon-sm') }} Export data&hellip;</a>
+                        <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#export">{{ icon('share-2', 'icon-sm') }} Export data&hellip;</a>
                         <a class="action-menu-item" role="menuitem" href="/export/import-modal" data-modal>{{ icon('upload', 'icon-sm') }} Import data&hellip;</a>
                         <a class="action-menu-item" role="menuitem" href="/export/data.json">{{ icon('download', 'icon-sm') }} Download full backup</a>
                     </div>

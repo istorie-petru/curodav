@@ -70,13 +70,17 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 #notebook-editor .tiptap.tiptap sup.cdx-footnote-ref{margin-left:.05em; font-size:.68em; line-height:0;}
 
 /* The selection bubble: a small floating bar over selected text, holding the text style, marks, lists and the link or colour field. */
+.nbtb.nbtb-blockbar{position:fixed; top:0; left:0; z-index:var(--z-overlay-panel, 60); display:flex; align-items:center; margin:0; max-width:min(760px, calc(100vw - 16px));
+  padding:4px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-3);}
+.nbtb.nbtb-blockbar[hidden]{display:none;}
+.nbtb-blockbar .nbtb-context{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1);}
 .nbtb-bubble{position:fixed; z-index:var(--z-overlay-panel, 60); display:flex; flex-wrap:wrap; align-items:center; gap:2px; max-width:min(760px, calc(100vw - 16px));
   padding:4px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-3);}
 .nbtb-bubble[hidden]{display:none;}
 .nbtb-bubble .nbtb-group{display:inline-flex; gap:1px; padding:0 2px;}
-.nbtb-bubble .nbtb-group + .nbtb-group{border-left:1px solid var(--separator); margin-left:2px; padding-left:4px;}
+.nbtb-bubble .nbtb-group + .nbtb-group{margin-left:6px;}
 .nbtb-bubble .nbtb-btn{width:30px; height:30px;}
-.nbtb-bubble .nbtb-context{flex-basis:100%; display:flex; align-items:center; gap:var(--space-1); padding:4px 2px 2px; border-top:1px solid var(--separator); margin-top:2px;}
+.nbtb-bubble .nbtb-context{flex-basis:100%; display:flex; align-items:center; gap:var(--space-1); padding:4px 2px 2px; margin-top:2px;}
 .nbtb-bubble .nbtb-context[hidden]{display:none;}
 
 /* The block handle: + and a grip, in the margin left of the block under the mouse, faint until hovered. */
@@ -94,7 +98,7 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 .nbtb-bubble .nbtb-labeled-trigger .nbtb-menu-text{display:inline-block; height:auto; line-height:1; text-box:trim-both cap alphabetic; transform:translateY(-.1em);}
 .nbtb-bubble .nbtb-btn{display:inline-flex; align-items:center; justify-content:center;}
 .nbtb-bubble .nbtb-labeled-trigger:hover{background:var(--row-hover);}
-.nbtb-bubble .nbtb-actions + .nbtb-group{border-left:1px solid var(--separator); margin-left:2px; padding-left:4px;}
+.nbtb-bubble .nbtb-actions + .nbtb-group{margin-left:6px;}
 .nbtb-panel-actions{max-height:min(60vh, 440px); overflow-y:auto;}
 /* Phones: a narrow column cannot justify without wide gaps, so text sits ragged right there; the handle stays clear of the text. */
 @media (max-width:720px){
@@ -134,3 +138,10 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 #notebook-editor .tiptap.tiptap .nbfig.is-resizing{outline:1px dashed var(--accent); outline-offset:4px;}
 @media (pointer:coarse){#notebook-editor .tiptap.tiptap .nbfig-tools, #notebook-editor .tiptap.tiptap .nbfig-add, #notebook-editor .tiptap.tiptap .nbfig-resize{opacity:1;}}
 #notebook-editor .tiptap.tiptap > hr.cdx-nb-delimiter{margin:var(--nb-block-gap) 0 0 !important;}
+
+/* Floating bars: groups are set apart by space, not lines; a menu's caret turns in place when it opens. */
+.nbtb-blockbar .nbtb-group{border-right:0; margin-right:var(--space-2); padding-right:0;}
+.nbtb-menu .filter-caret{display:inline-flex; align-items:center; justify-content:center; width:1em; height:1em; line-height:1; transform-origin:50% 50%;
+  transition:transform var(--dur-fast) var(--ease-standard);}
+.nbtb-menu .filter-caret .nbtb-glyph{display:inline-flex; align-items:center; justify-content:center; width:1em; height:1em; line-height:1;}
+.nbtb-menu.is-open > .multiselect-trigger .filter-caret{transform:rotate(180deg);}

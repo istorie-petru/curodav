@@ -1,15 +1,19 @@
 {% from "_inputs.html" import switch_input, text_input %}
+{% from "_date_time_fields.html" import date_field with context %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}{{ form_title }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A holiday's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% block title %}{{ (h.label or 'Holiday') if h else 'New holiday' }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=((form_title)), size="medium", retire=([({'action': 'delete', 'url': '/settings/holidays/' ~ h.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete &quot;' ~ (h.label or '(untitled)') ~ '&quot;? This removes the holiday dates from the calendar it references.', 'redirect': none, 'change': none} if (h) else none)] | select | list), form='holiday-form', creating=(not h), save_icon='check-square') %}
-<div class="card">
-<form method="post" id="holiday-form" action="{{ form_action }}">
+{% call modal(kind="view", title=((h.label or 'Holiday') if h else 'New holiday'), size="medium", retire=([{'action': 'delete', 'url': '/settings/holidays/' ~ h.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete &quot;' ~ (h.label or '(untitled)') ~ '&quot;? This removes the holiday dates from the calendar it references.', 'redirect': none, 'change': none}] if h else none)) %}
+<form method="post" id="holiday-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not h %} data-vf-new="/settings/holidays/" data-vf-required="date_from date_to"{% endif %} autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('calendar', 'Holiday', open=not h, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ h.label or 'Untitled holiday' }}</div><div class="vi-empty">{{ date_from_value }}{% if date_to_value != date_from_value %} to {{ date_to_value }}{% endif %} · {{ h.calendar_name }}{% if year_agnostic %} · every year{% endif %}</div>{% else %}
     <div class="field-grid">
         <div class="field">
             <label>Title</label>
-            {{ text_input({'name': 'label', 'value': (h.label if h else '')}) }}
+            {{ text_input({'name': 'label', 'value': (h.label if h else ''), 'autofocus': true}) }}
         </div>
         <div class="field">
             {% set ms_mode = 'single' %}
@@ -27,7 +31,6 @@
         </div>
         <div class="field">
             <label>Start date</label>
-            {% from "_date_time_fields.html" import date_field with context %}
             {{ date_field('date_from', date_from_value, required=true, label='Start date') }}
         </div>
         <div class="field">
@@ -39,10 +42,8 @@
             <div class="switch-row">{{ switch_input({'id': 'year_agnostic', 'name': 'year_agnostic', 'value': '1', 'checked': (true if (year_agnostic) else false)}) }}</div>
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}
-<!-- No extra_scripts block here -- like label_edit_modal.html, this page is
-     only ever opened via data-modal, so anything outside #modal-target above
-     is never part of what modal.js actually injects. -->

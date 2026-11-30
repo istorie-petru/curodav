@@ -2,47 +2,38 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_date_time_fields.html" import time_field with context %}
-{% block title %}{{ 'Edit weekly class' if series_uid else 'New weekly class' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A weekly class's view is also its form, one field per row (rules/modals-and-inputs.md); the form saves itself.
+   A change that would drop classes with contents asks first. #}
+{% block title %}{{ (d.name ~ ', ' ~ kinds[slot.kind]|lower) if series_uid else 'New weekly class' }}{% endblock %}
 {% block content %}
 {% set _retire = [{'action': 'delete', 'url': '/settings/academic/slot/' ~ series_uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete all ' ~ (slot.count or 0) ~ ' classes of this slot?', 'redirect': none, 'change': none}] if series_uid else none %}
-{% call modal(kind="form", title=('Edit weekly class' if series_uid else 'New weekly class'), size="medium", form='university-slot-form', creating=(not series_uid), retire=_retire) %}
-<div class="card">
-<form method="post" id="university-slot-form" action="/settings/academic/slot">
+{% call modal(kind="view", title=((d.name ~ ', ' ~ kinds[slot.kind]|lower) if series_uid else 'New weekly class'), size="medium", retire=_retire) %}
+<form method="post" id="university-slot-form" class="vf-form" action="/settings/academic/slot" data-view-form{% if not series_uid %} data-vf-new="/settings/academic/slot/" data-vf-required="start end"{% endif %} autocomplete="off">
     <input type="hidden" name="series_uid" value="{{ series_uid }}">
     {% if d %}<input type="hidden" name="discipline" value="{{ d.name }}">{% else %}<input type="hidden" name="back" value="settings">{% endif %}
-    <div class="field-grid">
-        {% if not d %}
-        <div class="field field-wide">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = 'discipline' %}{% set ms_label = 'Discipline' %}
-            {% set ms_items = [] %}{% for x in disciplines %}{% set _ = ms_items.append({'uid': x.name, 'name': x.name}) %}{% endfor %}
-            {% set ms_selected = '' %}{% set ms_wide = true %}{% set ms_allow_new = true %}{% set ms_placeholder = 'None' %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        {% set ms_allow_new = false %}
-        {% endif %}
-        {% macro pick(name, label, items, selected) %}
-        <div class="field">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = name %}{% set ms_label = label %}
-            {% set ms_items = items %}{% set ms_selected = selected %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        {% endmacro %}
-        {% set _days = [] %}{% for w in weekdays %}{% set _ = _days.append({'uid': loop.index0|string, 'name': w}) %}{% endfor %}
-        {{ pick('weekday', 'Day', _days, (slot.weekday|string) if slot else '0') }}
-        {% set _kinds = [] %}{% for k, n in kinds.items() %}{% set _ = _kinds.append({'uid': k, 'name': n}) %}{% endfor %}
-        {{ pick('kind', 'Kind', _kinds, slot.kind if slot else 'lecture') }}
-        <div class="field"><label>Start time</label>{{ time_field('start', slot.start if slot else '', required=true, label='Start time') }}</div>
-        <div class="field"><label>End time</label>{{ time_field('end', slot.end if slot else '', required=true, label='End time') }}</div>
-        {{ pick('weeks', 'Weeks', [{'uid': 'all', 'name': 'Every week'}, {'uid': 'odd', 'name': 'Odd weeks'}, {'uid': 'even', 'name': 'Even weeks'}], slot.weeks if slot else 'all') }}
-        <div class="field"><label>Room</label>{{ text_input({'name': 'room', 'value': (slot.room if slot else '')}) }}</div>
-        <div class="field field-wide">
-            {% set ms_mode = 'select' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = 'teachers' %}{% set ms_label = 'Teachers' %}
-            {% set ms_items = [] %}{% for t in teachers %}{% set _ = ms_items.append({'uid': t.uid, 'name': t.name}) %}{% endfor %}
-            {% set ms_selected = slot.teachers if slot else ((d.teachers | map(attribute='uid') | list) if d else []) %}{% set ms_wide = true %}{% set ms_allow_new = true %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-    </div>
+{% macro pick(name, label, items, selected, allow_new=false) %}{% set ms_mode = 'single' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = name %}{% set ms_label = label %}{% set ms_items = items %}{% set ms_selected = selected %}{% set ms_wide = false %}{% set ms_allow_new = allow_new %}{% set ms_remote = '' %}{% include '_widget_list_multiselect.html' %}{% endmacro %}
+{% set _days = [] %}{% for w in weekdays %}{% set _ = _days.append({'uid': loop.index0|string, 'name': w}) %}{% endfor %}
+{% set _kinds = [] %}{% for k, n in kinds.items() %}{% set _ = _kinds.append({'uid': k, 'name': n}) %}{% endfor %}
+{% set _weeks = [{'uid': 'all', 'name': 'Every week'}, {'uid': 'odd', 'name': 'Odd weeks'}, {'uid': 'even', 'name': 'Even weeks'}] %}
+{% call vi_rows() %}
+{% if not d %}
+{% call(part) vf_row('book-open', 'Discipline', open=true) %}{% if part == 'show' %}<span class="vi-empty">Choose a discipline</span>{% else %}
+    {% set ms_items = [] %}{% for x in disciplines %}{% set _ = ms_items.append({'uid': x.name, 'name': x.name}) %}{% endfor %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = 'discipline' %}{% set ms_label = 'Discipline' %}{% set ms_selected = '' %}{% set ms_wide = false %}{% set ms_allow_new = true %}{% set ms_placeholder = 'Choose a discipline' %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% set ms_allow_new = false %}{% endif %}{% endcall %}
+{% endif %}
+{% call(part) vf_row('shapes', 'Kind') %}{% if part == 'show' %}<span class="vi-text">{{ kinds[slot.kind] if slot else kinds['lecture'] }}</span>{% else %}{{ pick('kind', 'Kind', _kinds, slot.kind if slot else 'lecture') }}{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Day') %}{% if part == 'show' %}<span class="vi-text">{{ weekdays[slot.weekday] if slot else weekdays[0] }}</span>{% else %}{{ pick('weekday', 'Day', _days, (slot.weekday|string) if slot else '0') }}{% endif %}{% endcall %}
+{% call(part) vf_row('clock', 'Time', open=not series_uid) %}{% if part == 'show' %}{% if slot and slot.start %}<span class="vi-text">{{ slot.start }} → {{ slot.end }}</span>{% else %}<span class="vi-empty">Add the hours</span>{% endif %}{% else %}<div class="field"><label class="sr-only">Start time</label>{{ time_field('start', slot.start if slot else '', required=true, label='Start time') }}</div><span class="vf-sep" aria-hidden="true">→</span><div class="field"><label class="sr-only">End time</label>{{ time_field('end', slot.end if slot else '', required=true, label='End time') }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('repeat', 'Weeks') %}{% if part == 'show' %}<span class="vi-text">{{ (_weeks | selectattr('uid', 'equalto', (slot.weeks if slot else 'all')) | map(attribute='name') | first) }}</span>{% else %}{{ pick('weeks', 'Weeks', _weeks, slot.weeks if slot else 'all') }}{% endif %}{% endcall %}
+{% call(part) vf_row('map-pin', 'Room') %}{% if part == 'show' %}{% if slot and slot.room %}<span class="vi-text">{{ slot.room }}</span>{% else %}<span class="vi-empty">Add a room</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="slot-room">Room</label>{{ text_input({'id': 'slot-room', 'name': 'room', 'value': (slot.room if slot else ''), 'aria-label': 'Room'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('users', 'Teachers') %}{% if part == 'show' %}{% if slot and slot.teacher_names %}<span class="vi-text">{{ slot.teacher_names }}</span>{% else %}<span class="vi-empty">Add teachers</span>{% endif %}{% else %}
+    {% set ms_mode = 'select' %}{% set ms_form_id = 'university-slot-form' %}{% set ms_name = 'teachers' %}{% set ms_label = 'Teachers' %}{% set ms_empty = 'Add teachers' %}
+    {% set ms_items = [] %}{% for t in teachers %}{% set _ = ms_items.append({'uid': t.uid, 'name': t.name}) %}{% endfor %}
+    {% set ms_selected = slot.teachers if slot else ((d.teachers | map(attribute='uid') | list) if d else []) %}{% set ms_wide = false %}{% set ms_allow_new = true %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% set ms_allow_new = false %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

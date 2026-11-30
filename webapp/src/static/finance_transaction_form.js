@@ -1,4 +1,4 @@
-// Transaction modal (templates/finance_transaction_modal.html): the Type choice shows or hides the transfer and
+// Transaction modal (templates/finance_transaction_view.html): the Type choice shows or hides the transfer and
 // tag fields.
 (function () {
   document.addEventListener("change", function (e) {

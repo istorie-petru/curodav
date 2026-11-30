@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
 {% block title %}{{ t.name or 'New type' }}{% endblock %}
 {% block content %}
 {% from "_action_menu.html" import action_menu with context %}
-{# A KeePass field (User name, Password, Address, One-time code, Notes) keeps its name and kind; any other field is named freely. #}
+{# An account type's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
+   A KeePass field (User name, Password, Address, One-time code, Notes) keeps its name and kind; any other field is named freely. #}
 {% macro standard_row(i, f) %}
 <div class="ms-block accounts-field-row accounts-standard-row" data-row data-standard="{{ f.name }}"><input type="hidden" name="field_idx" value="{{ i }}">
     <input type="hidden" name="field_name_{{ i }}" value="{{ f.name }}"><input type="hidden" name="field_kind_{{ i }}" value="{{ standard[f.name] if f.name in standard else 'text' }}">
@@ -26,9 +28,11 @@
 </div>
 {% endmacro %}
 {% set _retire = [{'action': 'delete', 'url': '/settings/accounts/type/' ~ (t.key|urlencode) ~ '/delete', 'mode': 'confirm', 'label': 'Delete the type ' ~ t.name ~ '? Its entries keep their fields and show as logins.', 'redirect': none, 'change': none}] if can_delete else none %}
-{% call modal(kind="form", title=(t.name or 'New type'), size="medium", form='accounts-type-form', creating=is_new, retire=_retire) %}
-<form method="post" action="/settings/accounts/type" id="accounts-type-form">
+{% call modal(kind="view", title=(t.name or 'New type'), size="medium", retire=_retire) %}
+<form method="post" action="/settings/accounts/type" id="accounts-type-form" class="vf-form" data-view-form{% if is_new %} data-vf-new="/settings/accounts/type/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="key" value="{{ t.key }}">
+{% call vi_rows() %}
+{% call(part) vf_row(t.icon or 'key', 'Type', open=is_new, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ t.name }}</div><div class="vi-empty">{% if t.fields %}{{ t.fields | map(attribute='name') | join(', ') }}{% else %}No fields{% endif %}</div>{% else %}
     <div class="field-grid">
         <div class="field field-wide"><label>Name</label>{{ text_input({'name': 'name', 'value': t.name, 'required': true, 'autofocus': true}) }}</div>
         <div class="field field-wide">
@@ -41,6 +45,8 @@
             <template id="accounts-standard-template">{{ standard_row('__IDX__', {'name': '__NAME__'}) }}</template>
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

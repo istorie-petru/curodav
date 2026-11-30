@@ -1,12 +1,16 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A subject's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
 {% block title %}{{ subject.name or 'New subject' }}{% endblock %}
 {% block content %}
 {% from "_look_picker.html" import look_picker %}
-{% call modal(kind="form", title=((subject.name or 'New subject')), size="small", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ subject.name ~ '" subject?', 'redirect': none, 'change': none} if not is_new else none)] | select | list), form='entry-subject-form', creating=is_new, save_icon='check-square') %}
-<form method="post" id="entry-subject-form" action="/settings/notebook/entry-subjects" data-follow-redirect>
+{% call modal(kind="view", title=((subject.name or 'New subject')), size="medium", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ subject.name ~ '" subject?', 'redirect': none, 'change': none} if not is_new else none)] | select | list)) %}
+<form method="post" id="entry-subject-form" class="vf-form" action="/settings/notebook/entry-subjects" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-subjects/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ subject.name }}">
+{% call vi_rows() %}
+{% call(part) vf_row('bookmark', 'Subject', open=is_new, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text"><span class="cell-tag cal-{{ subject.color or 'teal' }}">{{ subject.name }}</span></div>{% if subject.used is defined %}<div class="vi-empty">{{ subject.used }} entr{{ 'y' if subject.used == 1 else 'ies' }}</div>{% endif %}{% else %}
     <div class="field-grid">
         <div class="field field-wide">
             <label>Name</label>
@@ -14,6 +18,8 @@
         </div>
         {{ look_picker('look-entry-subject', 'entry-subject-form', subject.color, '', colors, {}, show_icon=false, wide=true, label='Colour') }}
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

@@ -1,0 +1,23 @@
+{# Settings > Data, Export: what to export and in which format, with the live "Includes" line (static/data_maintenance.js). #}
+{% from "_settings_rows.html" import form_select_row, row_badge %}
+<form id="export-form" method="get" action="/export/download" class="dm-export-form" data-dm-export-root>
+    {% set _types = [
+        {'uid': 'all', 'name': 'All data', 'data': {'dm-preview': 'Includes: ' ~ event_count ~ ' Events, ' ~ task_count ~ ' Tasks, ' ~ contact_count ~ ' Contacts, ' ~ note_count ~ ' Notes, ' ~ transaction_count ~ ' Transactions'}},
+        {'uid': 'events', 'name': 'Calendar', 'data': {'dm-preview': 'Includes: ' ~ event_count ~ ' Events'}},
+        {'uid': 'tasks', 'name': 'Tasks', 'data': {'dm-preview': 'Includes: ' ~ task_count ~ ' Tasks'}},
+        {'uid': 'contacts', 'name': 'Address book', 'data': {'dm-preview': 'Includes: ' ~ contact_count ~ ' Contacts'}},
+        {'uid': 'notes', 'name': 'Notes', 'data': {'dm-preview': 'Includes: ' ~ note_count ~ ' Notes and templates'}},
+        {'uid': 'finance', 'name': 'Finance', 'data': {'dm-preview': 'Includes: ' ~ account_count ~ ' Accounts, ' ~ transaction_count ~ ' Transactions'}},
+        {'uid': 'citations', 'name': 'Citations', 'data': {'dm-preview': 'Includes: ' ~ citation_count ~ ' Citations'}},
+        {'uid': 'glossary', 'name': 'Glossary', 'data': {'dm-preview': 'Includes: ' ~ glossary_count ~ ' Terms'}},
+        {'uid': 'labels', 'name': 'Tags', 'data': {'dm-preview': 'Includes: every tag and its settings'}}] %}
+    {% for u in university_items | default([]) %}{% set _ = _types.append({'uid': u.uid, 'name': u.name, 'data': {'dm-preview': u.preview}}) %}{% endfor %}
+    {{ form_select_row('export-form', 'data_type', 'Data', '', _types, 'all', 'database', root_class='dm-type-select') }}
+    {{ form_select_row('export-form', 'format', 'Format', '', [{'uid': 'standard', 'name': 'Standard (.ics/.vcf)'}, {'uid': 'csv', 'name': 'Spreadsheet (.csv)'}], 'standard', 'file-text', root_class='dm-format-select') }}
+    <div class="settings-field-row">
+        {{ row_badge('download') }}
+        <span class="settings-field-label">Download<span class="settings-field-hint dm-count-hint" data-dm-hint role="status">Includes: {{ event_count }} Events, {{ task_count }} Tasks, {{ contact_count }} Contacts</span></span>
+        <span class="spacer"></span>
+        <button type="submit" class="btn btn-sm">{{ icon('download', 'icon-sm') }} Download</button>
+    </div>
+</form>

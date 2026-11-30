@@ -1,60 +1,47 @@
-// The book window's edition half (citation_edit_modal.html): choosing an edition fills the edition fields from the data
-// the page carries; "Provided as" shows the link box or the PDF drop slot.
+// The entry window's edition fields (citation_edit_modal.html): choosing an edition fills its file, link and details
+// from the data the page carries.
 (function () {
-  function root(el) {
-    return el.closest && el.closest("form") && el.closest("form").querySelector("[data-library-editions]");
-  }
-
-  function setField(scope, name, value) {
-    var input = scope.querySelector('[name="' + name + '"]');
+  function setField(form, name, value) {
+    var input = form.querySelector('[name="' + name + '"]');
     if (input) input.value = value || "";
   }
 
-  function showSource(scope, source) {
-    scope.querySelector("[data-edition-link]").hidden = source !== "link";
-    scope.querySelector("[data-edition-file]").hidden = source !== "local";
-    var language = scope.querySelector("[data-edition-language]");
-    if (language) language.hidden = source !== "local";
-  }
-
-  function pickSource(scope, source) {
-    var form = scope.closest("form");
-    var radio = form.querySelector('input[name="ed_source"][value="' + source + '"]');
-    if (!radio) return;
-    radio.checked = true;
-    radio.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function fillEdition(scope, uid) {
+  function fillEdition(form, scope, uid) {
     var editions = JSON.parse(scope.dataset.editions || "[]");
     var e = editions.find(function (x) { return x.uid === uid; }) || {};
-    ["edition", "year", "publisher", "place", "isbn", "doi", "url"].forEach(function (k) { setField(scope, "ed_" + k, e[k]); });
-    var language = scope.querySelector('input[name="ed_language"][value="' + (e.language || "") + '"]');
+    ["edition", "year", "publisher", "isbn", "url"].forEach(function (k) { setField(form, "ed_" + k, e[k]); });
+    var language = form.querySelector('input[name="ed_language"][value="' + (e.language || "") + '"]');
     if (language) { language.checked = true; language.dispatchEvent(new Event("change", { bubbles: true })); }
-    var file = scope.querySelector('input[type="file"]');
-    if (file) file.value = "";
-    var value = scope.querySelector("[data-upload-value]");
-    if (value) value.textContent = e.source === "local" && e.file_state === "ok" ? e.file_label : value.dataset.empty;
-    var open = scope.querySelector("[data-upload-input] a.icon-btn");
-    if (open) open.hidden = !(e.source === "local" && e.file_state === "ok");
+    var slot = form.querySelector("[data-edition-file]");
+    if (slot) {
+      var stored = e.source === "local" && e.file_state === "ok";
+      var file = slot.querySelector('input[type="file"]');
+      if (file) file.value = "";
+      var value = slot.querySelector("[data-upload-value]");
+      if (value) value.textContent = stored ? e.file_label : value.dataset.empty;
+      var open = slot.querySelector("[data-upload-input] a.icon-btn");
+      if (open) {
+        open.hidden = !stored;
+        if (stored) open.href = "/library/editions/" + e.uid + "/file";
+      }
+      var clear = slot.querySelector("[data-upload-clear]");
+      if (clear) clear.hidden = !stored;
+      var remove = slot.querySelector("[data-upload-remove]");
+      if (remove) remove.value = "";
+    }
     var del = scope.querySelector("[data-edition-delete]");
     if (del) {
       del.hidden = !e.uid;
       var box = del.querySelector("input");
       if (box) box.checked = false;
     }
-    pickSource(scope, e.source || "none");
   }
 
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (!t.matches) return;
-    if (t.matches('input[name="edition_uid"]')) {
-      var scope = root(t);
-      if (scope) fillEdition(scope, t.value);
-    } else if (t.matches('input[name="ed_source"]')) {
-      var scope2 = root(t);
-      if (scope2) showSource(scope2, t.value);
-    }
+    if (!t.matches || !t.matches('input[name="edition_uid"]')) return;
+    var form = t.closest("form");
+    var scope = form && form.querySelector("[data-library-editions]");
+    if (scope) fillEdition(form, scope, t.value);
   });
 })();

@@ -1,56 +1,76 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_detail_section.html" import detail_section %}
-{% from "_view_rows.html" import vi_rows, vi_row, vi_link %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vi_link %}
 {% from "_label_pill.html" import tag_pill with context %}
-{% from "_inputs.html" import radio_input, text_input %}
-{% block title %}{{ c.title }}{% endblock %}
+{% import "_citation_field_groups.html" as cg with context %}
+{% from "_inputs.html" import text_input as cg_text, upload_input %}
+{# A library entry's view is also its form (rules/modals-and-inputs.md): one row per field, and the form saves itself
+   (static/view_form.js). An entry is one edition with one file. A new entry starts here too, with the title row open, and only
+   a new entry offers Find details. #}
+{% block title %}{{ c.title if c else 'Add ' ~ noun|lower }}{% endblock %}
 {% block content %}
-
-{% set _readable = editions | selectattr('file_state', 'equalto', 'ok') | list %}
-{% set _menu = ([{'label': 'Read', 'icon': 'book-open', 'href': '/library/' ~ c.uid ~ '/read' ~ ('?edition=' ~ _readable[0].uid if _readable else '')}] if _readable else []) + ([{'label': 'Sync to Calibre', 'icon': 'refresh-cw', 'form_action': '/library/' ~ c.uid ~ '/sync'}] if has_book else []) %}
-{% set _upd = '/library/' ~ c.uid ~ '/update-field' %}
-{% set _status_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="status"><button type="button" class="multiselect-trigger pill-select-trigger pill-gray" aria-label="Status" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ m.status_label or 'No status' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in status_choices %}<label class="multiselect-option">{{ radio_input({'name': 'vi-status-' ~ c.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': ((c.status or '') == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
-{% macro _text_editor(name, value) %}{{ text_input({'name': name, 'value': value or '', 'class': 'vi-input', 'aria-label': name|capitalize}) }}{% endmacro %}
-{% call modal(kind="view", title=c.title, size="medium", back=(return_to), back_name='Back',
-              retire=[{'action': 'delete', 'url': '/library/' ~ c.uid ~ '/delete', 'mode': 'confirm', 'label': delete_label, 'redirect': none, 'change': none}], edit_url='/library/' ~ c.uid ~ '/edit', done_menu=_menu) %}
+{% set _new = not c %}
+{% set _readable = (editions | selectattr('file_state', 'equalto', 'ok') | list) if c else [] %}
+{% set _menu = ((([{'label': 'Read', 'icon': 'book-open', 'href': '/library/' ~ c.uid ~ '/read' ~ ('?edition=' ~ _readable[0].uid if _readable else '')}] if _readable else []) + ([{'label': 'Sync to Calibre', 'icon': 'refresh-cw', 'form_action': '/library/' ~ c.uid ~ '/sync'}] if has_book else []))) if c else [] %}
+{% call modal(kind="view", title=(c.title if c else 'Add ' ~ noun|lower), size="medium", back=(return_to or none), back_name='Back',
+              retire=([{'action': 'delete', 'url': '/library/' ~ c.uid ~ '/delete', 'mode': 'confirm', 'label': delete_label, 'redirect': none, 'change': none}] if c else none), done_menu=_menu) %}
+<form method="post" id="citation-form" class="vf-form" action="{{ ('/library/' ~ c.uid ~ '/update') if c else '/library' }}" enctype="multipart/form-data" data-view-form{% if _new %} data-vf-new="/library/" data-vf-save-suffix="/update"{% endif %}
+      data-status-verbs='{{ status_verbs | tojson }}' data-verb-labels='{{ verb_labels | tojson }}' autocomplete="off">
 <div class="media-view-top">
-    {% call vi_rows() %}
-    {% call vi_row('user', 'By') %}{{ authors or m.kind.name }}{% endcall %}
-    {% call vi_row(m.kind.icon, 'Type') %}{{ m.kind.name if (m.kind.custom or c.type in ('book', 'manga', 'film', 'tv', 'anime')) else type_label }}{% endcall %}
-    {% call vi_row('flag', 'Status', field='status', url=_upd, editor=_status_editor, empty='No status') %}{% if m.status_label %}<span class="cell-tag tag-{{ status_color }}">{{ m.status_label }}</span>{% else %}<span class="vi-empty">No status</span>{% endif %}{% endcall %}
-    {% call vi_row('calendar', 'Year', field='year', url=_upd, editor=_text_editor('year', c.year), empty='Add year') %}{% if c.year %}{{ c.year }}{% else %}<span class="vi-empty">Add year</span>{% endif %}{% endcall %}
-    {% if has_book %}
-    {% call vi_row('building', 'Publisher', field='publisher', url=_upd, editor=_text_editor('publisher', edition_first.publisher), empty='Add publisher') %}{% if edition_first.publisher %}{{ edition_first.publisher }}{% else %}<span class="vi-empty">Add publisher</span>{% endif %}{% endcall %}
-    {% call vi_row('hash', 'ISBN', field='isbn', url=_upd, editor=_text_editor('isbn', edition_first.isbn), empty='Add ISBN') %}{% if edition_first.isbn %}{{ edition_first.isbn }}{% else %}<span class="vi-empty">Add ISBN</span>{% endif %}{% endcall %}
-    {% endif %}
-    {% if advanced_rating %}{% if m.stars %}{% call vi_row('star', 'Rating') %}<span class="media-view-stars">{{ m.stars }}</span>{% endcall %}{% endif %}
-    {% else %}
-    {% set _score_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="rating"><button type="button" class="multiselect-trigger" aria-label="Rating" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ m.stars or 'None' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for ch in score_choices %}<label class="multiselect-option">{{ radio_input({'name': 'vi-score-' ~ c.uid, 'value': ch.uid, 'class': 'vi-choice-radio', 'checked': (score_value == ch.uid), 'autocomplete': 'off'}) }}<span>{{ ch.name }}</span></label>{% endfor %}</div></div>{% endset %}
-    {% call vi_row('star', 'Rating', field='score', url=_upd, editor=_score_editor, empty='No rating') %}{% if m.stars %}<span class="media-view-stars">{{ m.stars }}</span>{% else %}<span class="vi-empty">No rating</span>{% endif %}{% endcall %}
-    {% endif %}
-    {% if m.tag_items %}{% call vi_row('tag', 'Tags') %}{% for t in m.tag_items %}{{ tag_pill(t, '/library?tag=' ~ (t.name | urlencode)) }} {% endfor %}{% endcall %}{% endif %}
-    {% for r in ratings %}{% call vi_row('award', r.name) %}{{ r.value }}{% endcall %}{% endfor %}
-    {% if c.subtitle %}{% call vi_row('text', 'Subtitle') %}{{ c.subtitle }}{% endcall %}{% endif %}
-    {% if c.space %}{% call vi_row('layers', 'Space') %}{{ c.space }}{% endcall %}{% endif %}
-    {% if c.keywords %}{% call vi_row('hash', 'Keywords') %}{{ c.keywords | join(', ') }}{% endcall %}{% endif %}
-    {% if c.summary %}{% call vi_row('align-left', 'Summary') %}<span class="media-summary">{{ c.summary }}</span>{% endcall %}{% endif %}
-    {% for label, value in rows if not (has_book and label in ('Publisher', 'ISBN')) %}{% call vi_row('info', label) %}{% if label == 'URL' %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% else %}{{ value }}{% endif %}{% endcall %}{% endfor %}
-    {% endcall %}
-    <a href="/library/{{ c.uid }}/cover/modal" data-modal class="media-cover-button" title="Change the cover" aria-label="Change the cover">
-        {% if m.cover %}<img class="media-cover-img" src="{{ m.cover }}" alt="">{% else %}<span class="media-cover-empty">{{ icon(m.kind.icon) }}</span>{% endif %}
-    </a>
-</div>
-{% if editions %}
-{% call detail_section('Attached', count=editions|length) %}
 {% call vi_rows() %}
-{% for e in editions %}{% call vi_row('file', e.display) %}{% if e.isbn %}<span class="vi-empty">ISBN {{ e.isbn }}</span> {% endif %}{% if e.file_state == 'ok' %}<a href="/library/editions/{{ e.uid }}/file" target="_blank" rel="noopener">{{ e.file_label }}</a> <a href="/library/{{ c.uid }}/read?edition={{ e.uid }}">Read</a>{% elif e.file_state == 'missing' %}<span class="vi-empty">File missing, edit the edition to upload it again</span>{% endif %}{% if e.url %} <a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">Link</a>{% endif %}{% endcall %}{% endfor %}
-{% endcall %}
-{% endcall %}
+{% set _first = (c.authors[0] if c and c.authors else {}) %}
+{% set _type = c.type if c else default_type %}
+{% set _types = [] %}{% for t_key, t_label in citation_types %}{% set _ = _types.append({'uid': t_key, 'name': t_label}) %}{% endfor %}
+{% set _sel = (editions | selectattr('uid', 'equalto', selected_edition) | list | first) if (c and selected_edition) else none %}
+{% call(part) vf_row('type', 'Title', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ c.title if c else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="citation-title">Title</label>{{ cg_text({'id': 'citation-title', 'name': 'title', 'value': (c.title if c else ''), 'required': true, 'autofocus': true, 'aria-label': 'Title'}) }}</div>{% endif %}{% endcall %}
+{% if _new %}
+{% call(part) vf_row('search', 'Find details') %}{% if part == 'show' %}<span class="vi-empty">Look the details and a cover up online</span>{% else %}{{ cg.find() }}{% endif %}{% endcall %}
 {% endif %}
+{% call(part) vf_row('user', 'Author') %}{% if part == 'show' %}{% if _first %}<span class="vi-text">{{ [_first.get('given', ''), _first.get('family', '')] | select | join(' ') }}</span>{% else %}<span class="vi-empty">Add the author</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="citation-author">Author</label>{{ cg_text({'id': 'citation-author', 'name': 'author_name', 'value': ([_first.get('given', ''), _first.get('family', '')] | select | join(' ')), 'aria-label': 'Author'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}<span class="vi-text">{{ (_types | selectattr('uid', 'equalto', _type) | map(attribute='name') | first) or _type }}</span>{% else %}{{ cg.single('type', 'Type', _types, _type) }}{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Original year') %}{% if part == 'show' %}{% if c and c.year %}<span class="vi-text">{{ c.year }}</span>{% else %}<span class="vi-empty">Add the year</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="citation-year">Original year</label>{{ cg_text({'id': 'citation-year', 'name': 'year', 'value': (c.year if c else ''), 'inputmode': 'numeric', 'aria-label': 'Original year'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('flag', 'Status') %}{% if part == 'show' %}{% if m and m.status_label %}<span class="cell-tag tag-{{ status_color }}">{{ m.status_label }}</span>{% else %}<span class="vi-empty">No status</span>{% endif %}{% else %}
+    {% set _statuses = [] %}{% for s_key, s_label in statuses %}{% set _ = _statuses.append({'uid': s_key, 'name': s_label}) %}{% endfor %}
+    {{ cg.single('status', 'Status', _statuses, (c.status if c else ''), pill_colors=media_status_colors) }}{% endif %}{% endcall %}
+{% call(part) vf_row('building', 'Publisher', attrs='data-cite-types="' ~ edition_types ~ '"') %}{% if part == 'show' %}{% if _sel and _sel.publisher %}<span class="vi-text">{{ _sel.publisher }}</span>{% else %}<span class="vi-empty">Add the publisher</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="citation-publisher">Publisher</label>{{ cg_text({'id': 'citation-publisher', 'name': 'ed_publisher', 'value': (_sel.publisher if _sel else ''), 'aria-label': 'Publisher'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Year', attrs='data-cite-types="' ~ edition_types ~ '"') %}{% if part == 'show' %}{% if _sel and _sel.year %}<span class="vi-text">{{ _sel.year }}</span>{% else %}<span class="vi-empty">Add the year of this edition</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="citation-ed-year">Year of this edition</label>{{ cg_text({'id': 'citation-ed-year', 'name': 'ed_year', 'value': (_sel.year if _sel else ''), 'inputmode': 'numeric', 'aria-label': 'Year of this edition'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('file', 'File', attrs='data-cite-types="' ~ edition_types ~ '"') %}{% if part == 'show' %}{% if _sel and _sel.file_state == 'ok' %}<a href="/library/editions/{{ _sel.uid }}/file" target="_blank" rel="noopener">{{ _sel.file_label }}</a>{% elif _sel and _sel.file_state == 'missing' %}<span class="vi-empty">File missing, choose it again</span>{% else %}<span class="vi-empty">Attach a file</span>{% endif %}{% else %}
+    {% set _stored = _sel and _sel.source == 'local' and _sel.file_state == 'ok' %}
+    <div class="field field-wide"><label class="sr-only">File</label>{{ upload_input('file', accept=upload_accept, form='citation-form', label='Choose a file', current=(_sel.file_label if _stored else none), current_url=(('/library/editions/' ~ _sel.uid ~ '/file') if _stored else none), remove_name='remove_file', attrs={'class': 'edition-file-input'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('layers', 'Series', attrs='data-cite-types="book manga"') %}{% if part == 'show' %}{% if c and c.series %}<span class="vi-text">{{ c.series }}</span>{% else %}<span class="vi-empty">Add a series</span>{% endif %}{% else %}
+    {{ cg.single('series', 'Series', [{'uid': '', 'name': 'None'}] + series_items, (c.series if c else ''), allow_new=true) }}{% endif %}{% endcall %}
+{% call(part) vf_row('hash', 'Volume', attrs='data-cite-types="book manga"') %}{% if part == 'show' %}{% if c and c.volume %}<span class="vi-text">{{ c.volume }}</span>{% else %}<span class="vi-empty">Add the volume</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="citation-volume">Volume</label>{{ cg_text({'id': 'citation-volume', 'name': 'volume', 'value': (c.volume if c else ''), 'inputmode': 'decimal', 'aria-label': 'Volume'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('barcode', 'ISBN', attrs='data-cite-types="book manga"') %}{% if part == 'show' %}{% if _sel and _sel.isbn %}<span class="vi-text">{{ _sel.isbn }}</span>{% else %}<span class="vi-empty">Add the ISBN</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="citation-isbn">ISBN</label>{{ cg_text({'id': 'citation-isbn', 'name': 'ed_isbn', 'value': (_sel.isbn if _sel else ''), 'aria-label': 'ISBN'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('link', 'DOI', attrs='data-cite-types="article-journal"') %}{% if part == 'show' %}{% if c and c.doi %}<span class="vi-text">{{ c.doi }}</span>{% else %}<span class="vi-empty">Add the DOI</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="citation-doi">DOI</label>{{ cg_text({'id': 'citation-doi', 'name': 'doi', 'value': (c.doi if c else ''), 'aria-label': 'DOI'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('tag', 'Keywords') %}{% if part == 'show' %}{% if c and c.keywords %}{% for k in c.keywords %}<span class="cell-tag tag-gray">{{ k }}</span> {% endfor %}{% else %}<span class="vi-empty">Add keywords</span>{% endif %}{% else %}
+    <input type="hidden" name="keywords_field" value="1">
+    {% set _kw = (c.keywords if c else []) %}
+    {% set ms_items = [] %}{% for k in (_kw + keyword_items) | unique %}{% set _ = ms_items.append({'uid': k, 'name': k, 'color': 'gray'}) %}{% endfor %}
+    {% set ms_name = 'keywords' %}{% set ms_label = 'Keywords' %}{% set ms_mode = 'select' %}{% set ms_selected = _kw %}{% set ms_pill = true %}{% set ms_empty = 'Add keywords' %}
+    {% set ms_allow_new = true %}{% set ms_search_always = true %}{% set ms_wide = false %}{% set ms_form_id = 'citation-form' %}{% set ms_remote = '' %}
+    {% include "_widget_list_multiselect.html" %}
+    {% set ms_pill = false %}{% set ms_empty = '' %}{% set ms_allow_new = false %}{% endif %}{% endcall %}
+{% call(part) vf_row('layers', 'Space') %}{% if part == 'show' %}{% if c and c.space %}<span class="vi-text">{{ c.space }}</span>{% else %}<span class="vi-empty">No space</span>{% endif %}{% else %}{{ cg.single('space', 'Space', space_items, (c.space if c and c.space else '')) }}{% endif %}{% endcall %}
+{# What has no row any more stays as it is: the other authors and the edition's other details are sent back unchanged. #}
+{% for a in ((c.authors if c else [])[1:]) %}<input type="hidden" name="author_family" value="{{ a.family }}"><input type="hidden" name="author_given" value="{{ a.given }}">{% endfor %}
+<input type="hidden" name="container_title" value="{{ c.container_title if c and c.container_title else '' }}">
+<input type="hidden" name="edition_uid" value="{{ selected_edition }}">
+<input type="hidden" name="ed_url" value="{{ _sel.url if _sel and _sel.url else '' }}">
+<input type="hidden" name="ed_edition" value="{{ _sel.edition if _sel and _sel.edition else '' }}">
+{% endcall %}
+{% if c %}
+<a href="/library/{{ c.uid }}/cover/modal" data-modal class="media-cover-button" title="Change the cover" aria-label="Change the cover">
+    {% if m.cover %}<img class="media-cover-img" src="{{ m.cover }}" alt="">{% else %}<span class="media-cover-empty">{{ icon(m.kind.icon) }}</span>{% endif %}
+</a>
+{% endif %}
+</div>
+</form>
+{% if c %}
 {% call detail_section('Cited by entries', count=entries|length) %}
     {% if entries %}<div class="vi-links">{% for e in entries %}{{ vi_link('tag', e.term, '/notebook/glossary/' ~ e.uid ~ '?return_to=/library/' ~ c.uid, e.pages or '') }}{% endfor %}</div>
     {% else %}<span class="vi-empty">No entries yet</span>{% endif %}
 {% endcall %}
+{% endif %}
 {% endcall %}
 {% endblock %}

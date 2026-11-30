@@ -1,32 +1,42 @@
-{% from "_inputs.html" import text_input, number_input %}
-{% from "_form_rows.html" import details_start, details_end %}
+{% from "_inputs.html" import text_input, number_input, textarea_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_look_picker.html" import look_picker %}
-{% block title %}{{ 'Edit discipline' if d else 'New discipline' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A discipline's view is also its form, one field per row (rules/modals-and-inputs.md); the form saves itself.
+   The name saves when it is left, since a rename retitles every class of the discipline. #}
+{% block title %}{{ d.name if d else 'New discipline' }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=('Edit ' ~ d.name if d else 'New discipline'), size="medium", form='university-discipline-form', creating=(not d), retire=([{'action': 'delete', 'url': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/remove', 'mode': 'confirm', 'label': 'Remove ' ~ d.name ~ '? It must have no timetable, exams or readings.', 'redirect': none, 'change': none}] if d else none)) %}
-<div class="card">
-<form method="post" id="university-discipline-form" action="/settings/academic/discipline"{% if not d %} data-follow-redirect{% endif %}>
+{% call modal(kind="view", title=(d.name if d else 'New discipline'), size="medium", retire=([{'action': 'delete', 'url': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/remove', 'mode': 'confirm', 'label': 'Remove ' ~ d.name ~ '? It must have no timetable, exams or readings.', 'redirect': none, 'change': none}] if d else none)) %}
+<form method="post" id="university-discipline-form" class="vf-form" action="/settings/academic/discipline" data-view-form{% if not d %} data-vf-new="/settings/academic/discipline/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="old" value="{{ d.name if d else '' }}">
-    <div class="field-grid">
-        <div class="field field-wide"><label>Name</label>{{ text_input({'name': 'name', 'value': (d.name if d else ''), 'required': true}) }}</div>
-        {% call look_picker('look-discipline', 'university-discipline-form', d.color if d else 'blue', d.icon if d else none, colors, icon_groups, default_icon='book-open', label='Look') %}
-        {% if d %}<a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ ('/settings/academic/discipline/' ~ d.name ~ '/edit')|urlencode }}&amp;from_modal=1" data-modal class="look-side-btn" title="{{ 'Change banner' if banner else 'Add banner' }}" aria-label="{{ 'Change banner' if banner else 'Add banner' }}">{{ icon('upload') }}</a>{% endif %}
-        {% endcall %}
-        {{ details_start(open=(values.abbreviation or values.code or values.credits or values.type)) }}
-        <div class="field"><label>Abbreviation</label>{{ text_input({'name': 'abbreviation', 'value': values.abbreviation | default('')}) }}</div>
-        <div class="field"><label>Code</label>{{ text_input({'name': 'code', 'value': values.code | default('')}) }}</div>
-        <div class="field"><label>Credits</label>{{ number_input({'name': 'credits', 'value': values.credits | default(''), 'min': 0, 'step': 'any'}) }}</div>
-        <div class="field">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'type' %}{% set ms_label = 'Type' %}
-            {% set ms_items = [{'uid': '', 'name': 'Not set'}, {'uid': 'Compulsory', 'name': 'Compulsory'}, {'uid': 'Optional', 'name': 'Optional'}, {'uid': 'Facultative', 'name': 'Facultative'}] %}
-            {% set ms_selected = values.type | default('') %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        {{ details_end() }}
-    </div>
+{% macro text_row(icon_name, label, name, value, empty, extra={}) -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-{{ name }}">{{ label }}</label>{{ text_input(dict({'id': 'discipline-' ~ name, 'name': name, 'value': value or '', 'aria-label': label}, **extra)) }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% call vi_rows() %}
+{% call(part) vf_row('type', 'Name', open=not d) %}{% if part == 'show' %}<span class="vi-text">{{ d.name if d else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-name">Name</label>{{ text_input({'id': 'discipline-name', 'name': 'name', 'value': (d.name if d else ''), 'required': true, 'autofocus': true, 'data-vf-on-change': true, 'aria-label': 'Name'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('palette', 'Look') %}{% if part == 'show' %}<span class="cell-tag cal-{{ d.color if d else 'blue' }}">{{ icon((d.icon if d and d.icon else 'book-open'), 'icon-sm') }} {{ d.name if d else '' }}</span>{% else %}
+    {% call look_picker('look-discipline', 'university-discipline-form', d.color if d else 'blue', d.icon if d else none, colors, icon_groups, default_icon='book-open', label='Look') %}
+    {% if d %}<a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ ('/settings/academic/discipline/' ~ d.name ~ '/edit')|urlencode }}&amp;from_modal=1" data-modal class="look-side-btn" title="{{ 'Change banner' if banner else 'Add banner' }}" aria-label="{{ 'Change banner' if banner else 'Add banner' }}">{{ icon('upload') }}</a>{% endif %}
+    {% endcall %}{% endif %}{% endcall %}
+{{ text_row('text', 'Short name', 'abbreviation', short or (values.abbreviation | default('')), 'Add a short name') }}
+{% set _taught = [{'uid': 'lecture', 'name': 'Lectures'}, {'uid': 'seminar', 'name': 'Seminars'}, {'uid': 'lab', 'name': 'Labs'}] %}
+{% call(part) vf_row('school', 'Taught as') %}{% if part == 'show' %}{% set _names = _taught | selectattr('uid', 'in', kinds) | map(attribute='name') | list %}{% if _names %}<span class="vi-text">{{ _names | join(', ') }}</span>{% else %}<span class="vi-empty">Choose what the course has</span>{% endif %}{% else %}
+    <input type="hidden" name="kinds_field" value="1">
+    {% set ms_mode = 'select' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'kinds' %}{% set ms_label = 'Taught as' %}{% set ms_empty = 'Choose what the course has' %}
+    {% set ms_items = _taught %}{% set ms_selected = kinds %}{% set ms_wide = false %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+{{ text_row('hash', 'Code', 'code', values.code | default(''), 'Add the code') }}
+{{ text_row('award', 'Credits', 'credits', values.credits | default(''), 'Add the credits', {'inputmode': 'decimal'}) }}
+{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if values.type %}<span class="vi-text">{{ values.type }}</span>{% else %}<span class="vi-empty">Not set</span>{% endif %}{% else %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'type' %}{% set ms_label = 'Type' %}
+    {% set ms_items = [{'uid': '', 'name': 'Not set'}, {'uid': 'Compulsory', 'name': 'Compulsory'}, {'uid': 'Optional', 'name': 'Optional'}, {'uid': 'Facultative', 'name': 'Facultative'}] %}
+    {% set ms_selected = values.type | default('') %}{% set ms_wide = false %}
+    {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
+{% if d %}
+{% call(part) vf_row('align-left', 'Other notes', cls='vf-row-wide vf-row-text') %}{% if part == 'show' %}{% if values.summary %}<span class="detail-text">{{ values.summary }}</span>{% else %}<span class="vi-empty">Whatever did not make the cut but is good to know</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-summary">Other notes</label>{{ textarea_input({'id': 'discipline-summary', 'name': 'summary', 'rows': 3, 'aria-label': 'Other notes'}, values.summary | default('')) }}</div>{% endif %}{% endcall %}
+{% endif %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

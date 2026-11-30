@@ -63,6 +63,17 @@ def _album(conn, folder: str) -> list[dict]:
     return tracks
 
 
+@router.get("/playlist/{uid}/picture")
+def playlist_picture(uid: str, conn=Depends(get_db)):
+    from .. import music_listening
+
+    try:
+        data = music_listening.picture(conn, uid)
+    except KeyError:
+        raise HTTPException(404) from None
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/album/match")
 def album_match(request: Request, folder: str = "", conn=Depends(get_db)):
     tracks = _album(conn, folder)

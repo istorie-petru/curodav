@@ -421,7 +421,7 @@ class TestNoLabelsPresent:
         body = resp.body.decode()
         assert 'id="create-list-form"' in body
         assert "No labels available" not in body
-        assert "publish-btn" in body
+        assert "data-vf-new" in body
 
     def test_create_one_label_link_carries_return_to_this_modal(self, conn):
         """Modal-stack Cancel fix (curodav-notes memory curodav-webapp-

@@ -1,0 +1,26 @@
+{% from "_empty_state.html" import empty_state %}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}Bin{% endblock %}
+{% block content %}
+{% call modal(kind="manage", title='Bin', size="small") %}
+{% if rows %}
+<ul class="bin-list" data-keep-open>
+    {% for r in rows %}
+    <li class="bin-row">
+        <span class="settings-row-badge" aria-hidden="true">{{ icon(r.icon, 'icon-sm') }}</span>
+        <span class="bin-row-text"><span class="bin-row-name">{{ r.name }}</span><span class="bin-row-meta">{{ r.from }}{% if r.day %} · {{ r.day|short_day }}{% endif %}</span></span>
+        <form method="post" action="/explorer/files/bin/{{ r.id }}/restore" class="form-inline">
+            <button type="submit" class="icon-btn" title="Restore" aria-label="Restore {{ r.name }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+        </form>
+        <form method="post" action="/explorer/files/bin/{{ r.id }}/purge" class="form-inline" data-confirm-sheet="Delete {{ r.name }} for good? This cannot be undone.">
+            <button type="submit" class="icon-btn danger" title="Delete for good" aria-label="Delete {{ r.name }} for good">{{ icon('trash', 'icon-sm') }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+{{ empty_state('The bin is empty', icon_name='trash', size='compact') }}
+{% endif %}
+{% endcall %}
+{% endblock %}

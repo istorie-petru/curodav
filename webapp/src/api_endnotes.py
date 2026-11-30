@@ -37,9 +37,16 @@ class _Walk:
         self.used: set[str] = set()
 
     def citation(self, uid: str) -> dict[str, Any]:
-        c = db.get_citation(self.conn, uid)
+        """A source named by its handle (`giurescu1966`) or its uid."""
+        from . import citation_handles
+
+        ref = citation_handles.resolve_ref(self.conn, uid)
+        work, _, edition = (ref or "").partition("@")
+        c = db.with_edition(self.conn, db.get_citation(self.conn, work), edition) if ref else None
         if c is None:
-            raise CiteError(f"No citation with uid {uid}; list_citations lists the library")
+            raise CiteError(f"No citation with the handle or uid {uid}; list_citations lists the library with handles")
+        if edition:
+            c = {**c, "uid": ref}
         return c
 
     def marker(self, match: re.Match) -> str:
@@ -90,6 +97,27 @@ class _Walk:
         if isinstance(value, dict):
             return {k: self.walk(v) for k, v in value.items()}
         return value
+
+
+def resolve_markers(conn: sqlite3.Connection, markers: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Every endnote of a note in reading order, as attribute maps; each pending citation comes back generated. One that names no
+    source in the library becomes a plain note holding what was written, so nothing is lost."""
+    walker = _Walk(conn)
+    out = []
+    for attrs in markers:
+        html_marker = "<sup " + " ".join(f'{k}="{html.escape(str(v), quote=True)}"' for k, v in attrs.items()) + "></sup>"
+        try:
+            done = SUP.sub(walker.marker, html_marker)
+        except CiteError:
+            spec = json.loads(attrs.get("data-cite") or "{}")
+            refs = "@" + spec.get("uid", "") + (f" in @{spec['secondary']}" if spec.get("secondary") else "")
+            text = f"[{'' if spec.get('mode') in (None, 'auto') else spec['mode'] + ' '}{refs}" + (f", {spec['page']}" if spec.get("page") else "") + "]"
+            kept = {k: v for k, v in attrs.items() if k not in ("data-cite", "data-note-comment")}
+            out.append({**kept, "data-note": html.escape(text + attrs.get("data-note-comment", ""))})
+            walker.last = None
+            continue
+        out.append({k: html.unescape(v) for k, v in ATTR.findall(SUP.match(done).group(1))})
+    return out
 
 
 def resolve(conn: sqlite3.Connection, blocks: list[dict[str, Any]]) -> None:

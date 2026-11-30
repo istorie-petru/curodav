@@ -414,14 +414,14 @@ class TestLookEverywhereAndCancel20260926:
     """2026-09-26 (Peter): the Look dropdown wherever colour + icon are set;
     Cancel on the habit edit form returns to its view modal."""
 
-    def test_cancel_goes_back_to_view_modal(self, conn):
+    def test_a_habit_is_edited_in_its_view(self, conn):
         _habit(conn, "h1", "Read")
-        form = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
-        assert 'class="icon-btn modal-header-back" href="/tasks/h1' in form
+        view = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
+        assert 'id="habit-task-form"' in view and "data-view-form" in view and "Cancel</a>" not in view
 
-    def test_new_habit_cancel_still_closes(self, conn):
-        form = tasks_router.new_task_form(_request("/tasks/new"), habit=True, conn=conn).body.decode()
-        assert 'data-modal-cancel>Cancel</a>' in form and "modal-header-back" not in form
+    def test_a_new_habit_starts_as_its_view(self, conn):
+        view = tasks_router.new_task_form(_request("/tasks/new"), habit=True, conn=conn).body.decode()
+        assert 'data-vf-new="/tasks/"' in view and 'name="is_habit"' in view
 
     def test_group_form_uses_look_dropdown(self, conn):
         from src.routers import label_pages

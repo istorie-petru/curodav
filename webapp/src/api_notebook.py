@@ -15,7 +15,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import api_endnotes, api_library, api_service, api_write, clock, db, note_versions, tags
+from . import api_endnotes, api_library, api_service, api_write, clock, db, note_versions, notebook_markdown, notebook_markdown_names, tags
 from .api_write import EditError
 
 MAX_BODIES = 100
@@ -46,7 +46,9 @@ def _body(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     if doc is None:
         return None
     content = db.get_notebook_document_content(conn, uid) or {"blocks": []}
-    return {"uid": uid, "revision": doc.get("updated_at") or "", "blocks": content.get("blocks") or [],
+    row = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+    markdown = (row["content_md"] if row else None) or db._content_markdown(conn, content)
+    return {"uid": uid, "revision": doc.get("updated_at") or "", "blocks": content.get("blocks") or [], "markdown": markdown,
             "properties": {p["key"]: p["value"] for p in doc.get("properties") or [] if p.get("key")},
             "sources": [c["uid"] for c in db.list_notebook_citations(conn, uid)]}
 
@@ -78,6 +80,11 @@ def save_note(conn: sqlite3.Connection, uid: str, body: dict[str, Any], *, token
     """Creates or changes a note. Fields left out stay as they are. Answers with the note as stored."""
     uid = _uid(uid)
     blocks = body.get("blocks")
+    if body.get("markdown") is not None:
+        # The phone writes Curodav Markdown; it is read into blocks here, with names and citations from this server.
+        if blocks is not None or not isinstance(body["markdown"], str):
+            raise EditError("invalid", "send either markdown text or blocks")
+        blocks = notebook_markdown.markdown_to_blocks(body["markdown"], notebook_markdown_names.from_db(conn), cite_notes=True)
     if blocks is not None:
         if not isinstance(blocks, list) or len(blocks) > MAX_BLOCKS or not all(isinstance(b, dict) and isinstance(b.get("type"), str) for b in blocks):
             raise EditError("invalid", "blocks must be a list of blocks")

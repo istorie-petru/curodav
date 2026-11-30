@@ -151,6 +151,38 @@ def describe(scopes: str) -> str:
     return "; ".join(parts)
 
 
+# The Curodav phone apps: the token each one needs, made in one step from Settings > Connections. The token's name marks
+# which app it belongs to.
+APPS = {
+    "files": {"name": "Curodav Files", "icon": "folder", "scopes": "read:files write:files"},
+    "notes": {"name": "Curodav Notes", "icon": "book-open", "scopes": "read:notes write:notes write:library"},
+    "productivity": {"name": "Curodav Productivity", "icon": "check-square", "scopes": "read:calendar write:calendar"},
+    "plack": {"name": "Curodav Plack", "icon": "book-open", "scopes": "read:media write:media"},
+    "sound": {"name": "Curodav Sound", "icon": "headphones", "scopes": "read:media write:media"},
+    "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
+    # Media became Plack, Sound and Pineart; its tokens stay listed until revoked, but it is no longer offered.
+    "media": {"name": "Curodav Media", "icon": "music", "scopes": "read:media write:media", "retired": True},
+}
+
+
+def app_of(token: dict[str, Any]) -> str | None:
+    """The phone app a personal token was made for, from its name; None for any other token."""
+    if token.get("kind") != "personal":
+        return None
+    return next((key for key, app in APPS.items() if token.get("name") == app["name"]), None)
+
+
+def create_app_token(conn: sqlite3.Connection, app: str) -> tuple[str, str] | None:
+    if app not in APPS:
+        return None
+    return create_personal_token(conn, APPS[app]["name"], APPS[app]["scopes"])
+
+
+def create_all_app_tokens(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """One token per phone app that is still offered, each with only its own app's scopes, for one pairing code."""
+    return {key: create_personal_token(conn, app["name"], app["scopes"]) for key, app in APPS.items() if not app.get("retired")}
+
+
 def has_scope(token: dict[str, Any] | None, scope: str) -> bool:
     """Whether the token may do `scope`; "read" asks for any reading at all."""
     held = set(normal_scopes((token or {}).get("scopes"), "").split())

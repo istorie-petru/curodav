@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_inputs.html" import checkbox_input %}
-{% from "_settings_rows.html" import default_rows, link_row %}
+{% from "_settings_rows.html" import default_rows, link_row, select_row, row_badge %}
 {% from "_section_row.html" import section_row %}
 {% block title %}Notebook - Settings{% endblock %}
 {% block content %}
@@ -12,20 +12,6 @@
 <div class="card">{{ default_rows(default_rows_list) }}</div>
 {% call section_row('') %}Notebook{% endcall %}
 <div class="card">
-    <form class="settings-field-row" method="post" action="/settings/notebook/layout" id="notebook-layout-form">
-        <span class="settings-field-label">Document sidebar layout
-        </span>
-        <span class="spacer"></span>
-        {% set ms_name = 'sidebar_layout' %}
-        {% set ms_mode = 'single' %}
-        {% set ms_label = 'Document sidebar layout' %}
-        {% set ms_items = [{'uid': 'stacked', 'name': 'Stacked'}, {'uid': 'sidebar', 'name': 'Sidebar'}] %}
-        {% set ms_selected = sidebar_layout %}
-        {% set ms_autosubmit = true %}
-        {% set ms_bare = true %}
-        {% set ms_form_id = 'notebook-layout-form' %}
-        {% include "_widget_list_multiselect.html" %}
-    </form>
     <form class="settings-field-row" method="post" action="/settings/notebook/journal-template" id="journal-template-form">
         <span class="settings-field-label">Journal template
             <span class="settings-field-hint">New journal entries start from this template</span>
@@ -64,9 +50,19 @@
     {{ link_row('/settings/notebook?view=subjects', 'Subjects', 'What an entry is about') }}
     {{ link_row('/settings/notebook?view=fields', 'Frontmatter fields', 'The properties a note can carry') }}
 </div>
-{% call section_row('') %}Export{% endcall %}
+{% call section_row('', id='export') %}Export{% endcall %}
 <div class="card">
-    {{ link_row('/notebook/export?all=1', 'Export notes', 'PDF with Texign, LaTeX or Markdown, one document or one file each. To export some notes, select them in the explorer.', modal=true) }}
+    {% set _tex = export.format in ('texign', 'tex') %}
+    {% for r in export.rows if not r.only or (_tex and (r.only == 'texign' or export.doc_class == 'book')) %}
+    {{ select_row('/notebook/export-defaults', 'export-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, '', r['items'], r.value, icon_name=r.icon) }}
+    {% endfor %}
+    <form class="settings-field-row" method="post" action="/notebook/export" id="notebook-export-form">
+        <input type="hidden" name="all" value="1">
+        {{ row_badge('download') }}
+        <span class="settings-field-label">Every note<span class="settings-field-hint">To export some notes, select them in the explorer; they use the choices above</span></span>
+        <span class="spacer"></span>
+        <button type="submit" class="btn btn-sm">{{ icon('download', 'icon-sm') }} Export</button>
+    </form>
 </div>
 </div>
 {% endblock %}

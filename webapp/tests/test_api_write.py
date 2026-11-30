@@ -38,7 +38,7 @@ def test_insert_after_adds_blocks_from_markdown_with_fresh_ids(conn):
                         source="mcp")
     blocks = _blocks(conn)
     assert [b["type"] for b in blocks[2:4]] == ["paragraph", "list"]
-    assert blocks[2]["data"]["text"] == "New <b>idea</b>"
+    assert blocks[2]["data"]["text"] == "New <strong>idea</strong>"
     assert len({b["id"] for b in blocks}) == len(blocks)
 
 

@@ -2,27 +2,22 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_date_time_fields.html" import date_field with context %}
-{% block title %}{{ 'Edit homework' if item else 'New homework' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{# A homework's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% block title %}{{ item.title if item else 'New homework' }}{% endblock %}
 {% block content %}
 {% set _retire = [{'action': 'delete', 'url': '/settings/academic/homework/' ~ item.task_uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete this homework?', 'redirect': none, 'change': none}] if item else none %}
-{% call modal(kind="form", title=('Edit homework' if item else 'New homework'), size="small", form='university-homework-form', creating=(not item), retire=_retire) %}
-<div class="card">
-<form method="post" id="university-homework-form" action="/settings/academic/homework">
+{% call modal(kind="view", title=(item.title if item else 'New homework'), size="medium", retire=_retire) %}
+<form method="post" id="university-homework-form" class="vf-form" action="/settings/academic/homework" data-view-form{% if not item %} data-vf-new="/settings/academic/homework/"{% endif %} autocomplete="off">
     <input type="hidden" name="discipline" value="{{ d.name }}">
     <input type="hidden" name="task_uid" value="{{ item.task_uid if item else '' }}">
-    <div class="field-grid">
-        <div class="field field-wide"><label>Title</label>{{ text_input({'name': 'title', 'value': (item.title if item else ''), 'required': true}) }}</div>
-        <div class="field"><label>Due date</label>{{ date_field('due', item.due if item else due, label='Due date') }}</div>
-        {% if not item %}<input type="hidden" name="status" value="active"><input type="hidden" name="back" value="overview">{% else %}
-        <div class="field">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'university-homework-form' %}{% set ms_name = 'status' %}{% set ms_label = 'Status' %}
-            {% set ms_items = [{'uid': 'active', 'name': 'Active'}, {'uid': 'in_progress', 'name': 'In progress'}, {'uid': 'waiting', 'name': 'Waiting'}, {'uid': 'done', 'name': 'Done'}] %}
-            {% set ms_selected = item.status if item else 'active' %}{% set ms_wide = false %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        {% endif %}
-    </div>
+{% call vi_rows() %}
+{{ fr.text_row('check-square', 'Title', 'title', item.title if item else '', 'Add a title', open=not item, attrs={'required': true, 'autofocus': true}) }}
+{{ fr.date_row('calendar', 'Due', 'due', item.due if item else due, 'Add a due date') }}
+{% if item %}{{ fr.pick_row('flag', 'Status', 'status', [{'uid': 'active', 'name': 'Active'}, {'uid': 'in_progress', 'name': 'In progress'}, {'uid': 'waiting', 'name': 'Waiting'}, {'uid': 'done', 'name': 'Done'}], item.status, 'university-homework-form') }}
+{% else %}<input type="hidden" name="status" value="active"><input type="hidden" name="back" value="overview">{% endif %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

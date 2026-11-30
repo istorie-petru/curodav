@@ -48,7 +48,7 @@ def test_notes_export_as_one_markdown_file_each_with_templates_in_their_own_fold
     bundle = zipfile.ZipFile(io.BytesIO(resp.body))
     assert sorted(bundle.namelist()) == ["Notes/Plan.md", "Templates/Person template.md"]
     text = bundle.read("Notes/Plan.md").decode()
-    assert 'title: "Plan"' in text and "Hello **there**" in text
+    assert "title: Plan\n" in text and "uid" not in text and "Hello **there**" in text
 
 
 def test_a_markdown_zip_imports_back_as_notes_and_templates(conn):
@@ -58,17 +58,18 @@ def test_a_markdown_zip_imports_back_as_notes_and_templates(conn):
     db.purge_all_data(conn)
     location = _import(conn, "notes.zip", body)
     assert "Imported%202%20notes" in location
-    plan = db.get_notebook_document(conn, "n1")
+    docs = {d["title"]: d for d in db.list_notebook_documents(conn, scope="all")}
+    plan = docs["Plan"]
     assert plan["note_type"] == "wiki" and plan["tags"] == ["Work"]
-    assert db.get_notebook_document_content(conn, "n1")["blocks"][0]["data"]["text"] == "Goals"
-    assert db.get_notebook_document(conn, "t1")["is_template"] == 1
+    assert db.get_notebook_document_content(conn, plan["uid"])["blocks"][0]["data"]["text"] == "Goals"
+    assert docs["Template"]["is_template"] == 1
 
 
 def test_a_single_markdown_file_becomes_a_note_titled_by_its_first_heading(conn):
     _import(conn, "ideas.md", b"# Big idea\n\nSome *text*\n")
     [doc] = db.list_notebook_documents(conn)
     assert doc["title"] == "Big idea"
-    assert db.get_notebook_document_content(conn, doc["uid"])["blocks"][0]["data"]["text"] == "Some <i>text</i>"
+    assert db.get_notebook_document_content(conn, doc["uid"])["blocks"][0]["data"]["text"] == "Some <em>text</em>"
 
 
 def test_importing_without_merge_leaves_an_existing_note_alone(conn):
@@ -136,6 +137,5 @@ def test_the_import_dialog_names_the_file_types_and_export_offers_every_kind_of_
     request = Request({"type": "http", "method": "GET", "path": "/export/modal", "query_string": b"", "scheme": "http",
                        "server": ("testserver", 80), "root_path": "", "headers": []})
     assert ".ics · .vcf · .csv · .md · .zip · .json" in export_router.import_modal(request).body.decode()
-    export = export_router.export_modal(request, conn=conn).body.decode()
-    assert all(f'value="{kind}"' in export for kind in ("events", "tasks", "contacts", "notes", "finance", "citations", "glossary"))
+    assert export_router.export_modal(request, conn=conn).headers["location"] == "/settings/data-maintenance#export"
 

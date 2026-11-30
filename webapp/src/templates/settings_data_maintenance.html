@@ -40,9 +40,10 @@
     {% if radicale_env_drift %}<p class="settings-hint settings-hint-error">{{ radicale_env_drift }}</p>{% endif %}
 </div>
 
-{% call section_row('') %}Export and import{% endcall %}
+{% call section_row('', id='export') %}Export{% endcall %}
+<div class="card">{% include "_export_rows.html" %}</div>
+{% call section_row('') %}Import{% endcall %}
 <div class="card">
-    {{ link_row('/export/modal', 'Export', 'Standard files or a spreadsheet', modal=true) }}
     {{ link_row('/export/import-modal', 'Import', 'From files or a spreadsheet', modal=true) }}
     {{ menu_row('Library lists', 'Anime and manga for MyAnimeList or AniList, films for Letterboxd, everything as JSON',
                 [{'label': 'Anime', 'icon': 'download', 'href': '/settings/library/export/anime'}, {'label': 'Manga', 'icon': 'download', 'href': '/settings/library/export/manga'},

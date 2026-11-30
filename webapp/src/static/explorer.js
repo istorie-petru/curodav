@@ -435,7 +435,7 @@ function explorerBoot() {
             const from = cmd === "export-folder" ? items() : Array.from(picked);
             const uids = from.filter((el) => el.dataset.type === "note").map((el) => el.dataset.uid);
             if (!uids.length) { toast(cmd === "export-folder" ? "This folder has no notes" : "Select one or more notes to export", "error"); return; }
-            openModal("/notebook/export?uids=" + encodeURIComponent(uids.join(",")));
+            if (window.ccExportNotes) window.ccExportNotes(uids, button);
         }
         else if (cmd === "bulk-edit") {
             // One edit window per kind of item: the selection's most common kind decides which.

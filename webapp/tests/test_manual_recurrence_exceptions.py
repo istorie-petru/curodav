@@ -156,7 +156,7 @@ class TestEventDetailOccurrenceCard:
         ).body.decode()
         assert "This occurrence" in body and "Cancelled" in body
         assert "Cancel this occurrence" not in body and "Restore to series" not in body
-        assert "/edit?occurrence_date=2026-09-08T10:00:00" in body
+        assert 'name="occurrence_date" value="2026-09-08T10:00:00"' in body  # this occurrence's own date and time edit in the view
 
     def test_the_edit_form_offers_the_occurrence_date_and_time_instead_of_buttons(self, conn):
         uid = _seed_recurring_event(conn)

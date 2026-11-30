@@ -209,13 +209,13 @@ class TestDetailCardAndMetaGrid:
         _seed_event(conn, "e1")
         body = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
         assert 'class="detail-section"' in body
-        assert 'class="vi-row"' in body
+        assert 'class="vi-row' in body
 
     def test_task_card_has_status_accent(self, conn):
         _seed_task(conn, "t1", status="in_progress")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
         assert 'class="detail-section"' in body
-        assert 'class="vi-row"' in body  # the task window is a table of label and value rows
+        assert 'class="vi-row' in body  # the task window is a table of label and value rows
 
     def test_contact_uses_the_shared_meta_grid_not_the_old_table(self, conn):
         # Contacts field parity slices 2/5: phone and address are multi-
@@ -242,15 +242,14 @@ class TestDetailCardAndMetaGrid:
         assert 'class="detail-section-body"' in body
         assert 'class="detail-card' not in body
 
-    def test_task_view_work_sessions_are_read_only(self, conn):
+    def test_task_view_shows_work_sessions_and_keeps_their_inputs_closed(self, conn):
         _seed_task(conn, "t1")
         db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
         modal = body[body.index('class="modal-body"'):body.index('class="modal-footer"')]
         assert "Work sessions" in modal
-        # The editors of the in-place rows sit in inert <template> tags; the sessions themselves hold no controls.
-        live = re.sub(r"<template\b.*?</template>", "", modal, flags=re.S)
-        assert "<input" not in live and "<form" not in live and "<button" not in live
+        # The view is also the task's form: the sessions' inputs wait in a closed editor until Change sessions opens it.
+        assert 'data-vf-open-block' in modal and re.search(r'<div class="vf-editor" hidden>\s*', modal)
 
 
 class TestFooterActions:
@@ -269,7 +268,7 @@ class TestFooterActions:
         delete_pos = _index(body, 'aria-label="Delete"')
         edit_pos = _index(body, 'class="btn primary btn-split-main"')
         assert delete_pos > footer_pos
-        assert edit_pos > footer_pos and "Edit fields" in body  # Done is the primary and Edit fields is in its menu
+        assert edit_pos > footer_pos and "Edit fields" not in body  # Done is the primary; the view edits everything itself
         # Done (the primary action) comes after the demoted Delete button.
         assert edit_pos > delete_pos
 
@@ -279,8 +278,8 @@ class TestFooterActions:
         footer_pos = self._footer_pos(body)
         assert 'class="btn danger"' not in body
         assert _index(body, 'aria-label="Delete"') > footer_pos
-        assert _index(body, 'class="btn primary btn-split-main"') > footer_pos  # Done is the primary, Edit fields sits in its menu
-        assert "Edit fields" in body and "Mark done" in body
+        assert _index(body, 'class="btn primary btn-split-main"') > footer_pos  # Done is the primary; there is no edit window
+        assert "Edit fields" not in body and "Mark done" in body
         assert 'data-delete-undo-redirect="/tasks"' in body
 
     def test_task_delete_is_always_the_undo_path(self, conn):

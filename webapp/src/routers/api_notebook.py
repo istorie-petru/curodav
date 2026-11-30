@@ -53,6 +53,16 @@ def bodies(body: Body_, conn=Depends(_ready), token=Read):
     return _run(api_notebook.bodies, conn, body.get("uids"))
 
 
+@router.get("/names")
+def names(conn=Depends(_ready), token=Read):
+    """Note titles, glossary terms, contacts, tasks, events and citation handles, for writing and reading Markdown."""
+    from .. import notebook_markdown_names
+
+    found = notebook_markdown_names.from_db(conn)
+    return {"notes": found.notes, "entries": found.entries, "contacts": found.contacts, "tasks": found.tasks,
+            "events": found.events, "handles": found.handles}
+
+
 @router.get("/library")
 def library(conn=Depends(_ready), token=Read):
     return api_notebook.library(conn)

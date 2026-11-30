@@ -190,7 +190,7 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
         c["key"]: c["name"] for f in tree["notebook"] for c in f["children"]}
     is_files = folder == "files" or folder.startswith("files:")
     special |= {"spaces": "Spaces"}
-    title = (explorer_files.title(folder) if is_files else explorer_music.title(folder) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
+    title = (explorer_files.title(folder) if is_files else explorer_music.title(folder, conn) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
         "Unfiled" if space == explorer.UNFILED else space_name) or "All items"
     return templates.TemplateResponse("explorer.html", {
         "request": request, "active_tab": "explorer", "tree": tree, "items": listing, "total": total, "space": space, "tag": tag, "kind": kind, "folder": folder, "types": [t for t in type if t], "statuses": [s for s in status if s], "authors": [a for a in author if a], "sources": [s for s in source if s],

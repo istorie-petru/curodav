@@ -28,6 +28,7 @@ routers/schedule.py.
 
 from __future__ import annotations
 
+import json
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -142,7 +143,6 @@ class TestNewLabelModalReturnTo:
     def test_no_return_to_keeps_the_plain_cancel(self, conn):
         resp = labels_router.new_label_modal(_request("/settings/labels/new"), conn=conn)
         body = resp.body.decode()
-        assert 'data-modal-cancel' in body
         assert "modal-header-back" not in body
 
     def test_return_to_swaps_cancel_to_a_modal_link(self, conn):
@@ -150,7 +150,6 @@ class TestNewLabelModalReturnTo:
         resp = labels_router.new_label_modal(req, return_to="/published-lists/new", conn=conn)
         body = resp.body.decode()
         assert 'class="icon-btn modal-header-back" href="/published-lists/new"' in body
-        assert 'data-modal-cancel>Cancel</a>' in body
 
     def test_return_to_must_be_same_origin_relative(self, conn):
         """Same guard family as routers/notebook.py's `_safe_return_to` --
@@ -159,9 +158,29 @@ class TestNewLabelModalReturnTo:
         req = _request("/settings/labels/new")
         resp = labels_router.new_label_modal(req, return_to="//evil.example/x", conn=conn)
         body = resp.body.decode()
-        assert 'data-modal-cancel' in body
         assert "modal-header-back" not in body
         assert "evil.example" not in body
+
+
+class TestTagViewSavesItself:
+    """A tag's view is its form: a save from it answers with the tag's (possibly new) address."""
+
+    def test_edit_address_opens_the_view(self, conn):
+        db.upsert_label_config(conn, {"name": "Maths", "label_group": "Uni", "created_at": _now()})
+        body = labels_router.edit_label_modal("Maths", _request("/settings/labels/Maths/edit"), conn=conn).body.decode()
+        assert 'action="/settings/labels/Maths/update"' in body and "data-view-form" in body
+
+    def test_rename_answers_the_new_address(self, conn):
+        db.upsert_label_config(conn, {"name": "Maths", "label_group": "Uni", "created_at": _now()})
+        resp = labels_router.update_label("Maths", new_name="Maths II", color="teal", icon="", label_group="Uni", description="",
+                                          x_requested_with="fetch", conn=conn)
+        assert json.loads(resp.body)["save_url"] == "/settings/labels/Maths%20II/update"
+        assert db.get_label_config(conn, "Maths II")["color"] == "teal"
+
+    def test_new_tag_is_made_on_its_first_save(self, conn):
+        resp = labels_router.create_label(new_name="Reading", color="blue", icon="", label_group="", description="",
+                                          x_requested_with="fetch", conn=conn)
+        assert resp.status_code == 201 and db.get_label_config(conn, "Reading")
 
 
 class TestBannerEditorFromModal:
@@ -725,7 +744,6 @@ class TestSettingsLabelsTableIconInsteadOfDot:
 
     def test_async_region_fragment_matches_the_same_treatment(self, conn):
         self._label(conn, "Focus", color="purple", icon_name="target")
-        import json
 
         from src.routers import taxonomy
 

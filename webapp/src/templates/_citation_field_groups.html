@@ -1,24 +1,17 @@
+{# The library entry's inputs in groups, shared by the Add window and the entry's view (which edits each group in place).
+   Kind-specific rows carry data-cite-types and are shown by static/citation_fields.js. #}
 {% from "_inputs.html" import text_input, number_input, textarea_input, switch_input, upload_input, search_input %}
 {% from "_form_rows.html" import details_start, details_end %}
-{% extends "base.html" %}
-{% from "_modal.html" import modal, split_start, split_side, split_end %}
 {% from "_citation_author_row.html" import citation_author_row %}
-{# The book or media window: the work on the left; tracking and, for books and the like, the edition being edited in the side pane. Kind-specific rows carry
-   data-cite-types and are shown by static/citation_fields.js. #}
 {% set _sel = (editions | selectattr('uid', 'equalto', selected_edition) | list | first) if (c and selected_edition) else none %}
-{% macro single(name, label, items, selected, wide=false) %}
+{% macro single(name, label, items, selected, wide=false, pill_colors=none, allow_new=false) %}
+{% set ms_pill_colors = pill_colors %}{% set ms_allow_new = allow_new %}
 {% set ms_mode = 'single' %}{% set ms_form_id = 'citation-form' %}{% set ms_name = name %}{% set ms_label = label %}{% set ms_remote = '' %}
 {% set ms_items = items %}{% set ms_selected = selected %}{% set ms_wide = wide %}
 {% include "_widget_list_multiselect.html" %}
 {% endmacro %}
-{% block title %}{{ ("Edit " if c else "Add ") ~ noun|lower }}{% endblock %}
-{% block content %}
-{% call modal(kind="form", title=(("Edit " if c else "Add ") ~ noun|lower), size="large", back=(return_to or (crumbs[-1].url if crumbs else '')), back_name=('Back' if return_to else (crumbs[-1].name if crumbs else '')), retire=([({'action': 'delete', 'url': '/library/' ~ c.uid ~ '/delete', 'mode': 'confirm', 'label': delete_label, 'redirect': none, 'change': none} if (c) else none)] | select | list), form='citation-form', creating=(not c), save_icon='check-square') %}
-<form method="post" id="citation-form" action="{{ form_action }}" enctype="multipart/form-data"
-      data-status-verbs='{{ status_verbs | tojson }}' data-verb-labels='{{ verb_labels | tojson }}'>
-{{ split_start('library-work', noun) }}
-        <div class="card">
-            <div class="field-grid">
+{% macro work() %}
+<div class="field-grid">
                 <div class="field field-wide">
                     <label>Title</label>
                     {{ text_input({'name': 'title', 'value': (c.title if c else ''), 'required': true, 'autofocus': true}) }}
@@ -38,7 +31,10 @@
                     <label>Original year</label>
                     {{ text_input({'name': 'year', 'value': (c.year if c else '')}) }}
                 </div>
-{{ details_start(title='Publication') }}
+</div>
+{% endmacro %}
+{% macro publication() %}
+<div class="field-grid">
                 <div class="field field-wide">
                     <label>Subtitle</label>
                     {{ text_input({'name': 'subtitle', 'value': (c.subtitle if c else '')}) }}
@@ -72,8 +68,10 @@
                 {{ cfield('degree', 'Degree', 'thesis') }}
                 {{ cfield('issn', 'ISSN', 'article-journal') }}
                 {{ cfield('accessed', 'Accessed', 'webpage') }}
-                {{ details_end() }}
-                {{ details_start(title="Notes") }}
+</div>
+{% endmacro %}
+{% macro notes() %}
+<div class="field-grid">
                 <input type="hidden" name="keywords_field" value="1" form="citation-form">
                 <div class="field">
                     {% set _kw = (c.keywords if c else []) %}
@@ -113,8 +111,9 @@
                     <label for="citation-allow-duplicate">Allow duplicate</label>
                     {{ switch_input({'name': 'allow_duplicate', 'value': '1', 'id': 'citation-allow-duplicate'}) }}
                 </div>
-                {{ details_end() }}
-                {{ details_start(title="Attached file") }}
+</div>
+{% endmacro %}
+{% macro attached() %}
         <div class="field-wide" data-library-editions data-cite-types="{{ edition_types }}" data-editions='{{ edition_data | tojson }}'>
             <div class="field-grid">
                 {% if editions | length > 1 %}
@@ -122,47 +121,32 @@
                 {% set _ = _eds.append({'uid': '', 'name': 'Add a new edition'}) %}
                 {{ single('edition_uid', 'Edition', _eds, selected_edition, wide=true) }}
                 {% else %}<input type="hidden" name="edition_uid" value="{{ selected_edition }}">{% endif %}
-                {{ single('ed_source', 'Attached as', [{'uid': 'none', 'name': 'Nothing'}, {'uid': 'link', 'name': 'Link'}, {'uid': 'local', 'name': 'Local file'}], (_sel.source if _sel else 'none')) }}
-                <div class="field edition-source-slot" data-edition-link{% if not _sel or _sel.source != 'link' %} hidden{% endif %}>
-                    <label>Link</label>
-                    {{ text_input({'name': 'ed_url', 'value': (_sel.url if _sel else ''), 'aria-label': 'Link to the edition'}, 'url') }}
-                </div>
-                <div class="field edition-source-slot" data-edition-file{% if not _sel or _sel.source != 'local' %} hidden{% endif %}>
+                {% set _stored = _sel and _sel.source == 'local' and _sel.file_state == 'ok' %}
+                <div class="field" data-edition-file>
                     <label>File</label>
                     {{ upload_input('file', accept=upload_accept, form='citation-form', label='Choose a file',
-                                    current=(_sel.file_label if _sel and _sel.source == 'local' and _sel.file_state == 'ok' else none),
-                                    current_url=(('/library/editions/' ~ _sel.uid ~ '/file') if _sel and _sel.source == 'local' and _sel.file_state == 'ok' else none),
-                                    attrs={'class': 'edition-file-input'}) }}
+                                    current=(_sel.file_label if _stored else none),
+                                    current_url=(('/library/editions/' ~ _sel.uid ~ '/file') if _stored else none),
+                                    remove_name='remove_file', attrs={'class': 'edition-file-input'}) }}
                 </div>
-                <div data-edition-language{% if not _sel or _sel.source != 'local' %} hidden{% endif %}>
+                <div class="field" data-edition-link>
+                    <label>Link</label>
+                    {{ text_input({'name': 'ed_url', 'value': (_sel.url if _sel else ''), 'aria-label': 'Link to the source'}, 'url') }}
+                </div>
                 {% set _langs = [{'uid': '', 'name': "The book's own"}] %}{% for code, name in book_languages %}{% set _ = _langs.append({'uid': code, 'name': name}) %}{% endfor %}
                 {{ single('ed_language', 'Language', _langs, (_sel.language if _sel else '')) }}
-                </div>
                 <div class="field"><label>Publisher</label>{{ text_input({'name': 'ed_publisher', 'value': (_sel.publisher if _sel else '')}) }}</div>
                 <div class="field"><label>Year</label>{{ text_input({'name': 'ed_year', 'value': (_sel.year if _sel else '')}) }}</div>
                 <div class="field"><label>ISBN</label>{{ text_input({'name': 'ed_isbn', 'value': (_sel.isbn if _sel else '')}) }}</div>
                 <div class="field"><label>Edition no.</label>{{ text_input({'name': 'ed_edition', 'value': (_sel.edition if _sel else '')}) }}</div>
                 <div class="field field-wide switch-row" data-edition-delete{% if not _sel %} hidden{% endif %}>
-                    <label for="citation-delete-edition">Remove the attachment</label>
+                    <label for="citation-delete-edition">Remove this edition</label>
                     {{ switch_input({'name': 'delete_edition', 'value': '1', 'id': 'citation-delete-edition'}) }}
                 </div>
             </div>
         </div>
-                {{ details_end() }}
-            </div>
-        </div>
-{{ split_side('Details', tabs=[('status', 'Status'), ('find', 'Find details')]) }}
-<div data-side-panel="status">
-        <div class="card media-cover-card">
-            <div class="media-cover-edit">
-                <span class="media-cover-preview" data-cover-preview>{% if c and c.cover_custom or c and c.cover_fetched %}<img src="{{ cover_src }}" alt="">{% else %}<span class="media-cover-empty">{{ icon('image') }}</span>{% endif %}</span>
-                <div class="field-grid media-cover-fields">
-                    <div class="field field-wide">
-                        <label>Cover</label>
-                        {{ upload_input('cover_file', accept='image/*', form='citation-form', label='Choose an image', remove_name='cover_remove', current=('Current cover' if (c and (c.cover_custom or c.cover_fetched)) else none)) }}
-                    </div>
-                </div>
-            </div>
+{% endmacro %}
+{% macro status() %}
             <div class="field-grid media-status-fields">
                 {% set _statuses = [] %}{% for s_key, s_label in statuses %}{% set _ = _statuses.append({'uid': s_key, 'name': s_label}) %}{% endfor %}
                 {{ single('status', 'Status', _statuses, (c.status if c else '')) }}
@@ -192,10 +176,9 @@
                 </div>
                 {% endfor %}
                 {% endif %}
-            </div>
-        </div>
 </div>
-<div data-side-panel="find" hidden>
+{% endmacro %}
+{% macro find() %}
             <div data-find>
                 <div class="field-grid">
                     <div class="field field-wide">
@@ -209,8 +192,4 @@
                 <input type="hidden" name="found_cover_url" value="">
                 <input type="hidden" name="found_total" value="">
             </div>
-</div>
-{{ split_end() }}
-</form>
-{% endcall %}
-{% endblock %}
+{% endmacro %}

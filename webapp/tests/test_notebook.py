@@ -303,51 +303,15 @@ class TestDocumentPageBackButton:
         assert resp.context["self_title"] == "Thesis Notes"
 
 
-class TestDocumentPageSidebarLayout:
-    """2026-10-04 direct request -- the Document editor renders one of two
-    genuinely different template branches depending on Settings >
-    Notebook's sidebar-layout preference (db.get_notebook_settings). See
-    notebook_document.html's own header comment for the full shape of
-    each branch; this just checks the context value flows through and the
-    two branches' own markup are mutually exclusive."""
+class TestDocumentPageLayout:
+    """A note always opens with the sidebar (outline, relationships, bibliography, entries) beside the editor."""
 
-    def test_defaults_to_stacked_with_no_setting_saved(self, conn):
+    def test_the_document_page_always_has_the_sidebar_and_the_view_switch(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")
-        resp = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn)
-        assert resp.context["sidebar_layout"] == "stacked"
-        body = resp.body.decode()
-        assert "notebook-page-stacked" in body
-        assert "notebook-sidebar-toggle" not in body
-        assert "cdx-footnote-footer__heading\">Outline" in body
-
-    def test_sidebar_layout_renders_the_sidebar_shell_without_an_endnotes_tab(self, conn):
-        db.save_notebook_settings(conn, "sidebar")
-        _document(conn, uid="d1", title="Thesis Notes")
-        resp = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn)
-        assert resp.context["sidebar_layout"] == "sidebar"
-        body = resp.body.decode()
-        assert 'class="notebook-sidebar"' in body
-        assert "notebook-sidebar-toggle" in body
-        assert 'data-notebook-sidebar-tab="endnotes"' not in body
-        assert 'id="notebook-footnotes-sidebar-slot"' not in body
-        # The bottom-of-page Bibliography card is dropped in this branch
-        # (it lives only in the sidebar tab now) -- confirmed by checking
-        # for the specific bottom-card wrapper class, not just the word
-        # "Bibliography" (which the sidebar tab button also contains).
-        assert "notebook-bibliography-footer" not in body
-
-    def test_stacked_layout_shows_bibliography_as_a_bottom_card_when_attached(self, conn):
-        _document(conn, uid="d1", title="Thesis Notes")
-        db.upsert_citation(conn, {
-            "uid": "c1", "type": "book", "title": "A History of Something",
-            "authors": [{"family": "Bloch", "given": "Marc"}], "year": "1924",
-            "container_title": "", "doi": "", "url": "",
-        })
-        db.set_notebook_citations(conn, "d1", ["c1"])
-        resp = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn)
-        body = resp.body.decode()
-        assert "notebook-bibliography-footer" in body
-        assert "A History of Something" in body
+        body = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn).body.decode()
+        assert 'class="notebook-sidebar"' in body and "notebook-sidebar-toggle" in body
+        assert "notebook-page-stacked" not in body
+        assert 'id="nb-view-switch"' in body
 
 
 class TestCreateDocument:
@@ -454,7 +418,7 @@ class TestCreateDocument:
         resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
         body = resp.body.decode()
         assert 'value="Thesis Notes"' in body
-        assert "Document properties" in body
+        assert "data-view-form" in body and "Properties" in body
 
     def test_properties_modal_type_picker_is_usage_based_with_a_no_type_sentinel(self, conn):
         # 2026-10-02 direct request: the Type picker isn't a fixed starter

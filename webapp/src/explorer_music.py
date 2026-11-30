@@ -1,7 +1,8 @@
 """The Music folder of the explorer: artists, albums and genres as folders, tracks as items (plan-next-2026-11-26/music.md).
 
 Folder keys: `music`, `music:artists`, `music:artist:<name>`, `music:albums`, `music:album:<album artist>|<album>`, `music:genres`,
-`music:genre:<genre>`, `music:recent`. An album's folder carries the cover of its first track.
+`music:genre:<genre>`, `music:recent`, `music:playlists`, `music:playlist:<uid>`. An album's folder carries the cover of its first track,
+a playlist's folder its own picture.
 """
 
 from __future__ import annotations
@@ -12,7 +13,8 @@ from urllib.parse import urlencode
 
 from . import modules
 
-TOP = (("music:artists", "Artists", "mic"), ("music:albums", "Albums", "disc-3"), ("music:genres", "Genres", "tags"), ("music:recent", "Recently added", "clock"))
+TOP = (("music:artists", "Artists", "mic"), ("music:albums", "Albums", "disc-3"), ("music:genres", "Genres", "tags"), ("music:recent", "Recently added", "clock"),
+       ("music:playlists", "Playlists", "list-music"))
 _ARTIST = "COALESCE(NULLIF(albumartist, ''), NULLIF(artist, ''), 'Unknown artist')"
 _ALBUM = "COALESCE(NULLIF(album, ''), 'Unknown album')"
 
@@ -32,7 +34,8 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any] | None:
 
 def _counts(conn) -> dict[str, int]:
     row = conn.execute(f"SELECT COUNT(DISTINCT {_ARTIST}), COUNT(DISTINCT {_ARTIST} || '|' || {_ALBUM}), COUNT(DISTINCT NULLIF(genre, '')), COUNT(*) FROM music_tracks").fetchone()
-    return {"music:artists": row[0], "music:albums": row[1], "music:genres": row[2], "music:recent": min(row[3], RECENT)}
+    lists = conn.execute("SELECT COUNT(*) FROM music_playlists WHERE deleted_at = ''").fetchone()[0]
+    return {"music:artists": row[0], "music:albums": row[1], "music:genres": row[2], "music:recent": min(row[3], RECENT), "music:playlists": lists}
 
 
 def _href(folder: str) -> str:
@@ -66,6 +69,11 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         return [fold(r["genre"], "music:genre:" + r["genre"], r["n"], "tag") for r in rows]
     if folder.startswith("music:genre:"):
         return _albums(conn, "WHERE genre = ?", (folder[len("music:genre:"):],))
+    if folder == "music:playlists":
+        from . import music_listening
+
+        return [{**fold(p["name"], "music:playlist:" + p["uid"], len(p["tracks"]), "list-music"), "sub": "Smart playlist" if p["rules"] is not None else "",
+                 "cover": f"/music/playlist/{p['uid']}/picture?v={p['picture']}" if p["picture"] else ""} for p in music_listening.playlists(conn)]
     return []
 
 
@@ -88,15 +96,30 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         return [_track(r) for r in rows]
     if folder == "music:recent":
         return [_track(r) for r in conn.execute("SELECT * FROM music_tracks ORDER BY added_at DESC, id DESC LIMIT ?", (RECENT,))]
+    if folder.startswith("music:playlist:"):
+        playlist = _playlist(conn, folder[len("music:playlist:"):])
+        if playlist is None:
+            return []
+        rows = {r["path"]: r for r in conn.execute("SELECT * FROM music_tracks")}
+        return [_track(rows[p]) for p in playlist["tracks"] if p in rows]
     return []
 
 
-def title(folder: str) -> str:
+def _playlist(conn, uid: str) -> dict[str, Any] | None:
+    from . import music_listening
+
+    return next((p for p in music_listening.playlists(conn) if p["uid"] == uid), None)
+
+
+def title(folder: str, conn: sqlite3.Connection | None = None) -> str:
     for prefix in ("music:artist:", "music:genre:"):
         if folder.startswith(prefix):
             return folder[len(prefix):]
     if folder.startswith("music:album:"):
         return folder.partition("|")[2]
+    if folder.startswith("music:playlist:"):
+        found = _playlist(conn, folder[len("music:playlist:"):]) if conn is not None else None
+        return found["name"] if found else "Playlist"
     return dict((k, n) for k, n, _ in TOP).get(folder, "Music")
 
 
@@ -107,6 +130,8 @@ def parent(folder: str) -> str:
         return _href("music:genres")
     if folder.startswith("music:album:"):
         return _href("music:artist:" + folder[len("music:album:"):].partition("|")[0])
+    if folder.startswith("music:playlist:"):
+        return _href("music:playlists")
     return _href("music") if ":" in folder else _href("library")
 
 

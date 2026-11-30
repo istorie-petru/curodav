@@ -48,28 +48,6 @@
         document.body.removeChild(textarea);
     }
 
-    function initCreateFormValidation() {
-        var form = document.getElementById('create-list-form') || document.getElementById('edit-list-form');
-        if (!form) return;
-
-        var nameInput = document.getElementById('name');
-        var submitBtn = document.getElementById('publish-btn') || document.getElementById('save-list-btn');
-
-        function checkValidity() {
-            var hasName = nameInput && nameInput.value.trim().length > 0;
-            if (submitBtn) {
-                submitBtn.disabled = !hasName;
-            }
-        }
-
-        if (nameInput) {
-            nameInput.addEventListener('input', checkValidity);
-        }
-
-        // Initial check
-        checkValidity();
-    }
-
     // Truncate long URLs in table with tooltip on hover
     function initUrlTruncation() {
         document.querySelectorAll('.truncated-url').forEach(function (el) {
@@ -83,17 +61,6 @@
     // Initialize on DOM ready
     document.addEventListener('DOMContentLoaded', function () {
         initCopyButtons();
-        initCreateFormValidation();
         initUrlTruncation();
     });
-
-    // Re-initialize when modal content is swapped (for create modal)
-    if (window.CCModal) {
-        var originalRefresh = window.CCModal.refresh;
-        window.CCModal.refresh = function () {
-            return originalRefresh.apply(this, arguments).then(function () {
-                initCreateFormValidation();
-            });
-        };
-    }
 })();

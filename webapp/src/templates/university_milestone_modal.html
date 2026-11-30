@@ -2,23 +2,23 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_date_time_fields.html" import date_field, time_field with context %}
-{% block title %}{{ 'Edit item' if m else 'New item' }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{% block title %}{{ m.title if m else 'New event or task' }}{% endblock %}
 {% block content %}
-{# One event or task of a way of evaluating, on its own: a title, the day and hours of the event and/or the deadline of the task, and a description. #}
+{# One event or task of a way of evaluating, on its own: a title, the day and hours of the event and/or the deadline of the task, and a description.
+   Its view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
 {% set _retire = [{'action': 'delete', 'url': '/settings/academic/milestone/' ~ m.uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete this item with its event and task?', 'redirect': none, 'change': none}] if m else none %}
-{% call modal(kind="form", title=('Edit ' ~ (m.title if m else 'item')) if m else 'New event or task', size="medium", form='university-milestone-form', creating=(not m), retire=_retire) %}
-<div class="card">
-<form method="post" id="university-milestone-form" action="/settings/academic/milestone">
+{% call modal(kind="view", title=(m.title if m else 'New event or task'), size="medium", retire=_retire) %}
+<form method="post" id="university-milestone-form" class="vf-form" action="/settings/academic/milestone" data-view-form{% if not m %} data-vf-new="/settings/academic/milestone/"{% endif %} autocomplete="off">
     <input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="way_id" value="{{ way_id }}"><input type="hidden" name="uid" value="{{ m.uid if m else '' }}">
-    <div class="field-grid">
-        <div class="field field-wide"><label>Title</label>{{ text_input({'name': 'title', 'value': (m.raw_title if m else '')}) }}</div>
-        <div class="field"><label>Date</label>{{ date_field('day', m.day if m else '', label='Date', short=true) }}</div>
-        <div class="field"><label>Deadline</label>{{ date_field('due', m.due if m else '', label='Deadline', short=true) }}</div>
-        <div class="field"><label>Start time</label>{{ time_field('start', m.start if m else '', label='Start time') }}</div>
-        <div class="field"><label>End time</label>{{ time_field('end', m.end if m else '', label='End time') }}</div>
-        <div class="field field-wide"><label>Description</label>{{ textarea_input({'name': 'description', 'rows': 4}, description) }}</div>
-    </div>
+{% call vi_rows() %}
+{{ fr.text_row('type', 'Title', 'title', m.raw_title if m else '', 'Add a title', open=not m, attrs={'autofocus': true}) }}
+{{ fr.date_row('calendar', 'Date', 'day', m.day if m else '', 'The day of the event') }}
+{{ fr.time_range_row('clock', 'Time', 'start', m.start if m else '', 'end', m.end if m else '', 'Add the hours') }}
+{{ fr.date_row('flag', 'Deadline', 'due', m.due if m else '', 'The deadline of the task') }}
+{{ fr.long_row('align-left', 'Description', 'description', description, 'Add a description') }}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

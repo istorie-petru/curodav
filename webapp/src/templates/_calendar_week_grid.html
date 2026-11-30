@@ -104,7 +104,7 @@
                 <a class="sidebar-allday-row{% if bar.is_past %} is-past{% endif %}" href="/events/{{ bar.event.uid }}{% if bar.event.recurrence %}?occurrence_date={{ bar.event.occurrence_date | urlencode }}{% endif %}" data-modal title="{{ bar.event.title }}"><span class="color-dot cal-{{ bar.event.calendar_color }}"></span><span class="sidebar-allday-title">{{ bar.event.title }}</span></a>
                 {% endfor %}
                 {% for t in day.tasks %}
-                <a class="sidebar-allday-row{% if day.is_past and t.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ t.uid }}/edit" data-modal title="{{ t.title }}">{{ icon(((t.tag_items | first).icon if t.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="sidebar-allday-title">{{ t.title }}</span></a>
+                <a class="sidebar-allday-row{% if day.is_past and t.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ t.uid }}" data-modal title="{{ t.title }}">{{ icon(((t.tag_items | first).icon if t.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="sidebar-allday-title">{{ t.title }}</span></a>
                 {% endfor %}
             </div>
             {% endif %}

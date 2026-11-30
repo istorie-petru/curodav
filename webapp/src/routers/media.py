@@ -119,8 +119,12 @@ def _paged_source(conn, uid: str, edition: str) -> dict | None:
                 found.append((book_reader.PAGED_FORMATS.index(fmt), e["uid"], fmt.upper()))
             elif fmt in book_convert.CONVERTIBLE and book_convert.tools_available() and media_books.file_for(conn, e["uid"], fmt.upper()):
                 convertible.append((e["uid"], fmt.upper()))
-        if e.get("file_name") and "pdf" not in formats and db.edition_file_path(conn, e["uid"]) is not None:
-            found.append((book_reader.PAGED_FORMATS.index("pdf"), e["uid"], "PDF"))
+        own = db.edition_file_format(e).lower()
+        if own and own not in formats and db.edition_file_path(conn, e["uid"]) is not None:
+            if own in book_reader.PAGED_FORMATS:
+                found.append((book_reader.PAGED_FORMATS.index(own), e["uid"], own.upper()))
+            elif own in book_convert.CONVERTIBLE and book_convert.tools_available():
+                convertible.append((e["uid"], own.upper()))
     if found:
         _, euid, fmt = min(found, key=lambda f: f[0])
         ocr = False
@@ -407,16 +411,6 @@ def _modal_page(name: str, request: Request, **ctx):
     return templates.TemplateResponse(name, {"request": request, **ctx})
 
 
-@settings_router.get("/ratings")
-def ratings_modal(request: Request, conn=Depends(get_db)):
-    criteria = db.list_rating_criteria(conn)
-    names = dict(db.type_options(conn, db.CITATION_TYPES))
-    for c in criteria:
-        c["kind_names"] = ", ".join(names.get(k, k) for k in c["kinds"]) or "All kinds"
-    return _modal_page("media_settings_ratings_modal.html", request, scale=db.rating_scale(conn), advanced_rating=db.advanced_rating(conn),
-                       scales=[{"uid": k, "name": v[0]} for k, v in media.SCALES.items()], criteria=criteria)
-
-
 @settings_router.post("/ratings")
 def save_ratings(scale: str = Form(media.DEFAULT_SCALE), advanced: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     db.set_rating_scale(conn, scale)
@@ -429,41 +423,16 @@ def find_details_redirect():
     return RedirectResponse(SETTINGS, status_code=303)
 
 
-@settings_router.get("/find-details")
-def find_details_modal(request: Request, conn=Depends(get_db)):
-    return _modal_page("settings_library_find_modal.html", request, sources=_sources(conn), auto_covers=db.auto_covers(conn))
-
-
-@settings_router.get("/lookups-list")
-def lookups_list_modal(request: Request, conn=Depends(get_db)):
-    return _modal_page("settings_library_lookups_modal.html", request, lookups=book_reader.lookups(conn))
-
-
 @settings_router.post("/find")
 def save_find_details(auto_covers: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     db.set_auto_covers(conn, bool(auto_covers))
     return respond(x_requested_with, SETTINGS)
 
 
-@settings_router.get("/folder")
-def book_folder_modal(request: Request, conn=Depends(get_db)):
-    return _modal_page("media_settings_library_modal.html", request, **_book_library_state(conn), wiki_url=WIKI_URL)
-
-
 @settings_router.get("/maintenance")
 def maintenance_page(request: Request, conn=Depends(get_db)):
     return _modal_page("settings_library_maintenance.html", request, crumbs=[{"url": SETTINGS, "name": "Library"}], calibre_ready=media_books.library(conn) is not None,
                        jobs=[{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], job=media_calibre_audit.job_state(conn))
-
-
-@settings_router.get("/reader")
-def reader_modal(request: Request, conn=Depends(get_db)):
-    return _modal_page("media_settings_reader_modal.html", request, reader_rows=book_reader.rows(conn), reader=book_reader.settings(conn))
-
-
-@settings_router.get("/lookups")
-def lookups_modal(request: Request, conn=Depends(get_db)):
-    return _modal_page("media_settings_lookups_modal.html", request, on_keys=[l["key"] for l in book_reader.lookups(conn) if l["on"]])
 
 
 @settings_router.get("")
@@ -495,18 +464,9 @@ def _sources(conn) -> list[dict]:
             status = "Needs a key"
         else:
             status = "On"
-        rows.append({"key": source, "name": media_metadata.PROVIDERS[source], "used_for": info["used_for"], "status": status})
+        rows.append({"key": source, "name": media_metadata.PROVIDERS[source], "used_for": info["used_for"], "status": status,
+                     "keyed": info["keyed"], "has_key": bool(key)})
     return rows
-
-
-@settings_router.get("/sources/{source}/edit")
-def source_modal(source: str, request: Request, conn=Depends(get_db)):
-    if source not in media_metadata.SOURCES:
-        raise HTTPException(404)
-    return templates.TemplateResponse("media_source_modal.html", {
-        "request": request, "source": source, "name": media_metadata.PROVIDERS[source], "info": media_metadata.SOURCES[source],
-        "on": source not in db.sources_off(conn), "has_key": bool(db.tmdb_key(conn)) if source == "tmdb" else False,
-    })
 
 
 @settings_router.post("/sources/{source}")
@@ -632,6 +592,19 @@ async def save_reader_settings(request: Request, x_requested_with: str | None = 
     return respond(x_requested_with, SETTINGS)
 
 
+@settings_router.post("/reader-switch")
+def save_reader_switch(key: str = Form(""), on: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    if key in ("justify", "hyphenate"):
+        book_reader.save_settings(conn, {key: "on" if on else "off"})
+    return respond(x_requested_with, SETTINGS)
+
+
+@settings_router.post("/scale")
+def save_rating_scale(scale: str = Form(media.DEFAULT_SCALE), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    db.set_rating_scale(conn, scale)
+    return respond(x_requested_with, SETTINGS)
+
+
 @settings_router.post("/rating")
 def save_rating_mode(advanced: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     db.set_advanced_rating(conn, bool(advanced))
@@ -667,8 +640,9 @@ def save_criterion(name: str = Form(...), weight: str = Form("1"), kinds: list[s
         return validation_response({"field": "name", "message": "The criterion needs a name"}, x_requested_with, SETTINGS)
     picked = kinds if isinstance(kinds, list) else []
     valid = {k["uid"] for k in _kind_choices(conn)}
-    db.save_rating_criterion(conn, name, weight, [k for k in picked if k in valid], uid)
-    return respond(x_requested_with, SETTINGS)
+    uid = db.save_rating_criterion(conn, name, weight, [k for k in picked if k in valid], uid)
+    return respond(x_requested_with, SETTINGS, uid=uid, save_url="/settings/library/criteria", view_url=f"/settings/library/criteria/{uid}/edit",
+                   form_values={"uid": uid})
 
 
 @settings_router.post("/criteria/{uid}/delete")
@@ -702,7 +676,7 @@ def form_context(conn, c: dict | None) -> dict:
         "link_types": " ".join(k for k, kind in kinds.items() if kind.screen or kind.custom),
         "series_items": [{"uid": n, "name": n} for n in db.series_options(conn)],
         "advanced_rating": db.advanced_rating(conn),
-        "upload_accept": media_books.ACCEPT if media_books.library(conn) else "application/pdf",
+        "upload_accept": ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + (media_books.ACCEPT.split(",") if media_books.library(conn) else []))),
     }
 
 
@@ -770,7 +744,14 @@ _EXPORTS = {
     "manga": ("manga-list.xml", "application/xml", lambda conn: media_exchange.mal_xml(conn, "manga")),
     "films": ("films-letterboxd.csv", "text/csv", media_exchange.letterboxd_csv),
     "all": ("curodav-media.json", "application/json", media_exchange.media_json),
+    "bib": ("curodav-sources.bib", "application/x-bibtex", lambda conn: _bib(conn)),
 }
+
+
+def _bib(conn) -> str:
+    from .. import biblatex
+
+    return biblatex.bib(conn)
 
 
 @settings_router.get("/export/{what}")
@@ -800,3 +781,16 @@ def list_controls(request: Request, conn, types: list[str], sort: str) -> dict:
     keep = [(k, v) for k, v in request.query_params.multi_items() if k not in ("offset", "limit", "fragment", "sort")]
     sorts = {key: "/library?" + _enc(keep + ([("sort", key)] if key != "status" else [])) for key in ("title", "type", "year", "rating", "author")}
     return {"sort_hrefs": sorts, "sort": sort}
+
+
+# The windows these settings had now live on the page itself.
+_SECTIONS = {"ratings": "ratings", "find-details": "find-details", "lookups-list": "lookups", "lookups": "lookups", "folder": "", "reader": "reader"}
+
+
+@settings_router.get("/sources/{source}/edit")
+@settings_router.get("/{window}")
+def old_window(window: str = "", source: str = ""):
+    if window and window not in _SECTIONS:
+        raise HTTPException(404)
+    anchor = "find-details" if source else _SECTIONS.get(window, "")
+    return RedirectResponse(SETTINGS + (f"#{anchor}" if anchor else ""), status_code=303)

@@ -24,11 +24,11 @@ import contextlib
 from datetime import date, datetime, timezone
 from urllib.parse import quote, unquote, urlparse
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from .. import clock, db, modules, tags
-from ..deps import get_db, templates
+from ..deps import get_db, respond, templates
 
 router = APIRouter(prefix="/settings/labels", tags=["labels"])
 
@@ -257,7 +257,7 @@ def edit_label_modal(name: str, request: Request, conn=Depends(get_db)):
     """The label edit modal -- uses the unified label_form_modal.html."""
     cfg = db.effective_label_config(conn, name)
     return templates.TemplateResponse(
-        "label_form_modal.html",
+        "label_view_modal.html",
         {
             "request": request,
             "l": cfg,
@@ -288,6 +288,7 @@ def update_label(
     icon: str = Form(""),
     label_group: str = Form(""),
     description: str = Form(""),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     new_name = (new_name or "").strip() or name
@@ -308,7 +309,13 @@ def update_label(
     db.upsert_label_config(conn, {
         "name": name, "color": color if color in COLORS else "blue", "icon": (icon or "").strip() or None, "label_group": space,
         "description": _clean_description(description), "created_at": existing.get("created_at") or _now()})
-    return RedirectResponse(url="/settings/labels", status_code=303)
+    return respond(x_requested_with, "/settings/labels", **_tag_addresses(name))
+
+
+def _tag_addresses(name: str) -> dict:
+    """The name is a tag's address: the view's form saves and reopens at these after a rename."""
+    base = f"/settings/labels/{quote(name, safe='')}"
+    return {"uid": name, "save_url": base + "/update", "view_url": base + "/edit"}
 
 
 def _required_space(conn, label_group) -> str:
@@ -365,7 +372,7 @@ def new_label_modal(request: Request, return_to: str = "", copy: str = "", conn=
         return_to = ""
     prefill = db.effective_label_config(conn, copy) if copy else None
     return templates.TemplateResponse(
-        "label_form_modal.html",
+        "label_view_modal.html",
         {
             "request": request,
             "l": None,
@@ -385,6 +392,7 @@ def create_label(
     icon: str = Form(""),
     label_group: str = Form(""),
     description: str = Form(""),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     """Creates a tag in a space."""
@@ -397,7 +405,7 @@ def create_label(
     db.upsert_label_config(conn, {
         "name": new_name, "color": color if color in COLORS else "blue", "icon": (icon or "").strip() or None,
         "label_group": _required_space(conn, label_group), "description": _clean_description(description), "created_at": _now()})
-    return RedirectResponse(url="/settings/labels", status_code=303)
+    return respond(x_requested_with, "/settings/labels", status_code=201, **_tag_addresses(new_name))
 
 
 @router.post("/{name}/delete")

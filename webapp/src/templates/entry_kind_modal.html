@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# An entry type's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
 {% block title %}{{ kind.name or 'New entry type' }}{% endblock %}
 {% block content %}
 {% from "_look_picker.html" import look_picker %}
@@ -14,9 +16,11 @@
     <button type="button" class="icon-btn" data-repeatable-remove title="Remove field" aria-label="Remove field">{{ icon('x', 'icon-sm') }}</button>
 </div>
 {% endmacro %}
-{% call modal(kind="form", title=((kind.name or 'New entry type')), size="small", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-kinds/delete?name=' ~ (kind.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ kind.name ~ '" type?', 'redirect': none, 'change': none} if (not is_new and kind.name != 'Term') else none)] | select | list), form='entry-kind-form', creating=(not kind.name), save_icon='check-square') %}
-<form method="post" id="entry-kind-form" action="/settings/notebook/entry-kinds" data-follow-redirect>
+{% call modal(kind="view", title=((kind.name or 'New entry type')), size="medium", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-kinds/delete?name=' ~ (kind.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ kind.name ~ '" type?', 'redirect': none, 'change': none} if (not is_new and kind.name != 'Term') else none)] | select | list)) %}
+<form method="post" id="entry-kind-form" class="vf-form" action="/settings/notebook/entry-kinds" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-kinds/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ kind.name }}">
+{% call vi_rows() %}
+{% call(part) vf_row(kind.icon or 'tag', 'Entry type', open=is_new, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ kind.name }}</div><div class="vi-empty">{{ match_modes.get(kind.match_mode, '') }}{% if kind.fields %} · {{ kind.fields | join(', ') }}{% endif %} · {{ in_use }} entr{{ 'y' if in_use == 1 else 'ies' }}</div>{% else %}
     <div class="field-grid">
         <div class="field field-wide">
             <label>Name</label>
@@ -39,6 +43,8 @@
             <template id="entry-kind-field-template">{{ field_row('', false) }}</template>
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

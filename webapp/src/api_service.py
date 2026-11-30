@@ -169,8 +169,12 @@ def _with_tracking(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> lis
 
 def list_citations(conn: sqlite3.Connection, *, q: str = "", types: list[str] | None = None, cursor: str = "",
                    limit: int | None = None) -> dict[str, Any]:
+    from . import citation_handles
+
     page = page_citations(conn, q=q, types=types or None, after=cursor, limit=_limit(limit))
-    return {"items": _with_tracking(conn, page["items"]), "next": page["next"], "total": page["total"]}
+    items = _with_tracking(conn, page["items"])
+    handles = citation_handles.handle_map(conn, [c["uid"] for c in items])
+    return {"items": [{**c, "handle": handles.get(c["uid"], "")} for c in items], "next": page["next"], "total": page["total"]}
 
 
 def media_now(conn: sqlite3.Connection, *, finished_days: int = 60) -> dict[str, Any]:
@@ -191,7 +195,10 @@ def get_citation(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     c = db.get_citation(conn, uid)
     if c is None:
         raise NotFound(uid)
+    from . import citation_handles
+
     out = _with_tracking(conn, [c])[0]
+    out["handles"] = [h["handle"] for h in citation_handles.handles_of(conn, uid)]
     criteria = {r["uid"]: r["name"] for r in media_db.list_rating_criteria(conn)}
     scale = media_db.rating_scale(conn)
     out["media"]["criteria"] = {criteria[k]: media.to_scale(v, scale) for k, v in media_db.citation_ratings(conn, uid).items() if k in criteria}
@@ -273,7 +280,8 @@ def _event_out(e: dict[str, Any]) -> dict[str, Any]:
     return {"uid": e["uid"], "title": e.get("title") or "", "description": e.get("description") or "", "status": e.get("status"),
             "start_at": e.get("start_at"), "end_at": e.get("end_at"), "all_day": bool(e.get("all_day")),
             "location": e.get("location") or "", "series_uid": e.get("series_uid"), "space": e.get("space"),
-            "tags": _tag_names(e), "updated_at": e.get("updated_at"), "url": _url("event", e["uid"])}
+            "tags": _tag_names(e), "updated_at": e.get("updated_at"), "url": _url("event", e["uid"]),
+            "reminders": [int(m) for m in (e.get("reminders") or []) if isinstance(m, (int, float))]}
 
 
 def list_events(conn: sqlite3.Connection, *, start: str = "", end: str = "", tag: str = "", cursor: str = "",

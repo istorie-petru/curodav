@@ -1,0 +1,503 @@
+{
+ "names": {
+  "notes": {
+   "u1": {
+    "title": "The 1848 Revolution"
+   },
+   "u2": {
+    "title": "Union notes"
+   }
+  },
+  "contacts": {
+   "p1": "Ana Pop"
+  },
+  "tasks": {
+   "t1": "Write the essay"
+  },
+  "events": {
+   "e1": [
+    "Seminar 3",
+    "2026-12-04"
+   ]
+  }
+ },
+ "cases": [
+  {
+   "name": "headings and paragraphs",
+   "blocks": [
+    {
+     "type": "header",
+     "data": {
+      "text": "Plan",
+      "level": 1
+     }
+    },
+    {
+     "type": "header",
+     "data": {
+      "text": "Sub <em>part</em>",
+      "level": 5
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Plain text"
+     }
+    }
+   ],
+   "markdown": "# Plan\n\n##### Sub *part*\n\nPlain text\n"
+  },
+  {
+   "name": "inline marks",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "<strong>bold</strong>, <em>italic</em>, <strong><em>both</em></strong>, <s>gone</s>, <code>x = 1</code>, H<sub>2</sub>O, x<sup>2</sup>, <u>under</u>"
+     }
+    }
+   ],
+   "markdown": "**bold**, *italic*, ***both***, ~~gone~~, `x = 1`, H~2~O, x^2^, [under]{.underline}\n"
+  },
+  {
+   "name": "pills and highlight",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "An <mark class=\"nb-hl-red\">exam</mark> topic and a <mark class=\"nb-hl-yellow\">highlight</mark>; text colour <mark class=\"nb-tc-blue\">becomes a pill</mark>"
+     }
+    }
+   ],
+   "markdown": "An [exam]{.red} topic and a ==highlight==; text colour [becomes a pill]{.blue}\n"
+  },
+  {
+   "name": "links",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "See <a href=\"https://arhivelenationale.ro\">the archives</a>, <a href=\"https://x.org/a b\">spaced</a> and <a href=\"https://x.org\">https://x.org</a>"
+     }
+    }
+   ],
+   "markdown": "See [the archives](https://arhivelenationale.ro), [spaced](<https://x.org/a b>) and <https://x.org>\n"
+  },
+  {
+   "name": "line breaks",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "one<br>two<br><br>four"
+     }
+    }
+   ],
+   "markdown": "one\\\ntwo\\\n\\\nfour\n"
+  },
+  {
+   "name": "characters that need escaping",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "2 * 3 = 6, a_b, _x_, [brackets], ~tilde~, x^2, ==, a|b, &lt;b&gt;, back\\slash, :book-open: and @[x]"
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "# not a heading"
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "- not a list"
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "1. not a list"
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "&gt; not a quote"
+     }
+    },
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "--- not a rule"
+     }
+    }
+   ],
+   "markdown": "2 \\* 3 = 6, a_b, \\_x\\_, \\[brackets\\], \\~tilde\\~, x\\^2, \\==, a|b, \\<b>, back\\\\slash, \\:book-open: and @\\[x\\]\n\n\\# not a heading\n\n\\- not a list\n\n1\\. not a list\n\n\\> not a quote\n\n\\--- not a rule\n"
+  },
+  {
+   "name": "icons",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Read  then"
+     }
+    }
+   ],
+   "markdown": "Read :circle-check-big: then\n"
+  },
+  {
+   "name": "wikilinks and mentions",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "See <span class=\"cdx-wikilink\" contenteditable=\"false\" data-target-uid=\"u1\" data-target-title=\"The 1848 Revolution\">The 1848 Revolution</span>, <span class=\"cdx-wikilink\" contenteditable=\"false\" data-target-uid=\"u2\" data-target-title=\"Union notes\" data-target-heading=\"Cuza\">abdication</span> and ask <data class=\"cdx-mention\" data-kind=\"contact\" value=\"contact:p1\" contenteditable=\"false\">Ana Pop</data> before <data class=\"cdx-mention\" data-kind=\"event\" value=\"event:e1\" data-date=\"2026-12-04\" contenteditable=\"false\">Seminar 3</data> about <data class=\"cdx-mention\" data-kind=\"task\" value=\"task:t1\" contenteditable=\"false\">Write the essay</data>"
+     }
+    }
+   ],
+   "markdown": "See [[The 1848 Revolution]], [[Union notes#Cuza|abdication]] and ask @[Ana Pop] before $[Seminar 3, 2026-12-04] about $[Write the essay]\n"
+  },
+  {
+   "name": "endnotes",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "Claim<sup class=\"cdx-footnote-ref\" data-note-id=\"a\" data-note=\"A <em>source</em>\"></sup> and more<sup class=\"cdx-footnote-ref\" data-note-id=\"b\" data-note=\"Line one<br>line two\"></sup>."
+     }
+    }
+   ],
+   "markdown": "Claim[^1] and more[^2].\n\n[^1]: A *source*\n[^2]: Line one\\\n    line two\n"
+  },
+  {
+   "name": "citations",
+   "blocks": [
+    {
+     "type": "paragraph",
+     "data": {
+      "text": "First<sup class=\"cdx-footnote-ref\" data-note-id=\"a\" data-note=\"x\" data-footnote-kind=\"page_citation\" data-footnote-data=\"{&quot;citation&quot;: {&quot;uid&quot;: &quot;c1&quot;}, &quot;page&quot;: &quot;45&quot;}\"></sup> again<sup class=\"cdx-footnote-ref\" data-note-id=\"b\" data-note=\"x\" data-footnote-kind=\"ibidem\" data-footnote-data=\"{&quot;citation&quot;: {&quot;uid&quot;: &quot;c1&quot;}, &quot;page&quot;: &quot;47&quot;}\"></sup> other<sup class=\"cdx-footnote-ref\" data-note-id=\"c\" data-note=\"x\" data-footnote-kind=\"confer\" data-footnote-data=\"{&quot;citation&quot;: {&quot;uid&quot;: &quot;c2&quot;}, &quot;page&quot;: &quot;12-14&quot;}\"></sup> back<sup class=\"cdx-footnote-ref\" data-note-id=\"d\" data-note=\"x\" data-footnote-kind=\"opere_citato\" data-footnote-data=\"{&quot;citation&quot;: {&quot;uid&quot;: &quot;c1&quot;}, &quot;page&quot;: &quot;50&quot;}\"></sup> full<sup class=\"cdx-footnote-ref\" data-note-id=\"e\" data-note=\"x\" data-footnote-kind=\"page_citation\" data-footnote-data=\"{&quot;citation&quot;: {&quot;uid&quot;: &quot;c1&quot;}, &quot;page&quot;: &quot;&quot;}\"></sup>"
+     }
+    }
+   ],
+   "markdown": "First[^1] again[^2] other[^3] back[^4] full[^5]\n\n[^1]: [@c1, 45]\n[^2]: [@c1, 47]\n[^3]: [cf. @c2, 12-14]\n[^4]: [@c1, 50]\n[^5]: [full @c1]\n"
+  },
+  {
+   "name": "lists",
+   "blocks": [
+    {
+     "type": "list",
+     "data": {
+      "style": "unordered",
+      "items": [
+       {
+        "content": "one",
+        "meta": {},
+        "items": [
+         {
+          "content": "nested",
+          "meta": {},
+          "items": []
+         }
+        ]
+       },
+       {
+        "content": "two<br>lines",
+        "meta": {},
+        "items": []
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "data": {
+      "style": "unordered",
+      "items": [
+       {
+        "content": "a second list",
+        "meta": {},
+        "items": []
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "data": {
+      "style": "ordered",
+      "items": [
+       {
+        "content": "first",
+        "meta": {},
+        "items": [
+         {
+          "content": "inner",
+          "meta": {},
+          "items": []
+         }
+        ]
+       },
+       {
+        "content": "second",
+        "meta": {},
+        "items": []
+       }
+      ]
+     }
+    },
+    {
+     "type": "list",
+     "data": {
+      "style": "checklist",
+      "items": [
+       {
+        "content": "done",
+        "meta": {
+         "checked": true
+        },
+        "items": [
+         {
+          "content": "sub",
+          "meta": {
+           "checked": false
+          },
+          "items": []
+         }
+        ]
+       },
+       {
+        "content": "",
+        "meta": {
+         "checked": false
+        },
+        "items": []
+       }
+      ]
+     }
+    }
+   ],
+   "markdown": "- one\n  - nested\n- two\\\n  lines\n\n+ a second list\n\n1. first\n   1. inner\n2. second\n\n- [x] done\n  - [ ] sub\n- [ ]\n"
+  },
+  {
+   "name": "quotes",
+   "blocks": [
+    {
+     "type": "quote",
+     "data": {
+      "text": "Unirea e cea mai mare faptă<br>a generației noastre.",
+      "caption": "Mihail Kogălniceanu",
+      "color": "blue"
+     }
+    },
+    {
+     "type": "quote",
+     "data": {
+      "text": "-- not a caption",
+      "caption": "",
+      "color": "red"
+     }
+    }
+   ],
+   "markdown": "> Unirea e cea mai mare faptă\\\n> a generației noastre.\n> -- Mihail Kogălniceanu\n\n> [!quote|red]\n> \\-- not a caption\n"
+  },
+  {
+   "name": "callouts",
+   "blocks": [
+    {
+     "type": "callout",
+     "data": {
+      "type": "important",
+      "title": "Exam topic",
+      "message": "Read chapter 3.<br>Then the notes.",
+      "hideTitle": false
+     }
+    },
+    {
+     "type": "callout",
+     "data": {
+      "type": "tip",
+      "title": "",
+      "message": "No title",
+      "hideTitle": true
+     }
+    }
+   ],
+   "markdown": "> [!important] Exam topic\n> Read chapter 3.\\\n> Then the notes.\n\n> [!tip]\n> No title\n"
+  },
+  {
+   "name": "timeline",
+   "blocks": [
+    {
+     "type": "timeline",
+     "data": {
+      "showDates": true,
+      "color": "teal",
+      "items": [
+       {
+        "date": "24 Jan 1859",
+        "title": "<strong>Double election</strong>",
+        "description": "Elected in Iași<br>and Bucharest."
+       },
+       {
+        "date": "1862",
+        "title": "Unified government",
+        "description": "",
+        "noDescription": true
+       },
+       {
+        "date": "",
+        "title": "Undated: with a colon",
+        "description": "",
+        "noDescription": true
+       }
+      ]
+     }
+    }
+   ],
+   "markdown": "::: timeline dates teal\n- 24 Jan 1859: **Double election**\n  Elected in Iași\\\n  and Bucharest.\n- 1862: Unified government\n- : Undated: with a colon\n:::\n"
+  },
+  {
+   "name": "code and rules",
+   "blocks": [
+    {
+     "type": "code",
+     "data": {
+      "code": "print(1)\n```\nx",
+      "language": "python"
+     }
+    },
+    {
+     "type": "code",
+     "data": {
+      "code": "plain",
+      "language": "plaintext"
+     }
+    },
+    {
+     "type": "delimiter",
+     "data": {
+      "style": "stars"
+     }
+    },
+    {
+     "type": "delimiter",
+     "data": {
+      "style": "line"
+     }
+    },
+    {
+     "type": "delimiter",
+     "data": {
+      "style": "dots"
+     }
+    }
+   ],
+   "markdown": "````python\nprint(1)\n```\nx\n````\n\n```\nplain\n```\n\n***\n\n---\n\n___\n"
+  },
+  {
+   "name": "tables",
+   "blocks": [
+    {
+     "type": "table",
+     "data": {
+      "withHeadings": true,
+      "content": [
+       [
+        "Reform",
+        "Year"
+       ],
+       [
+        "Rural law",
+        "1864"
+       ],
+       [
+        "a | b",
+        "<code>x|y</code><br>two"
+       ]
+      ],
+      "align": {
+       "1": "center"
+      },
+      "colWidths": [
+       300,
+       0
+      ]
+     }
+    },
+    {
+     "type": "table",
+     "data": {
+      "withHeadings": false,
+      "content": [
+       [
+        "no",
+        "heading"
+       ]
+      ]
+     }
+    }
+   ],
+   "markdown": "| Reform | Year |\n|---|:---:|\n| Rural law | 1864 |\n| a \\| b | `x\\|y`<br>two |\n{widths=300,0}\n\n| | |\n|---|---|\n| no | heading |\n"
+  },
+  {
+   "name": "figures",
+   "blocks": [
+    {
+     "type": "image",
+     "data": {
+      "images": [
+       {
+        "src": "attachments/map.jpg",
+        "alt": "Map"
+       }
+      ],
+      "columns": 1,
+      "width": 50,
+      "caption": "The 1859 map",
+      "credit": "",
+      "numbered": false
+     }
+    },
+    {
+     "type": "image",
+     "data": {
+      "images": [
+       {
+        "src": "attachments/iasi.jpg",
+        "alt": "Iași"
+       },
+       {
+        "src": "attachments/bucuresti.jpg",
+        "alt": "Bucharest"
+       },
+       {
+        "src": "attachments/a b.jpg",
+        "alt": "Spaced"
+       }
+      ],
+      "columns": 2,
+      "width": 80,
+      "caption": "The two <em>capitals</em>.",
+      "credit": "Photos: Ana Pop",
+      "numbered": true
+     }
+    }
+   ],
+   "markdown": "![Map](attachments/map.jpg \"The 1859 map\"){50%}\n\n::: figure 80% numbered\n![Iași](attachments/iasi.jpg) ![Bucharest](attachments/bucuresti.jpg)\n![Spaced](<attachments/a b.jpg>)\n\nThe two *capitals*.\n-- Photos: Ana Pop\n:::\n"
+  },
+  {
+   "name": "the dialect's example note",
+   "markdown": "# The Union of the Principalities\n\n> [!important] Exam topic\n> This lecture is part of the [exam]{.red} material. Read chapter 3 before $[Seminar 3, 2026-12-04].\n\n## Background\n\nThe ==Paris Convention== of 1858 allowed two princes, one for each principality.[^1] The unionists found a way around it.[^2]\\\nThe idea was older than the convention itself.[^3]\n\n%% compare with the Hitchins chapter on the 1848 programmes %%\n\n::: timeline dates teal\n- 5 Jan 1859: **Cuza elected in Moldavia**\n- 24 Jan 1859: **Cuza elected in Wallachia**\n  The same prince for both, which the convention had not forbidden.\n- 1862: Unified government in Bucharest\n- 1866: Abdication and the arrival of Carol I\n:::\n\n## The reforms\n\n| Reform | Year | Effect |\n|---|:---:|---|\n| Secularisation of monastic estates | 1863 | about a quarter of the land to the state |\n| Rural law | 1864 | land for peasant families |\n| Education law | 1864 | free, compulsory primary school |\n{widths=3,1,4}\n\nCuza's reforms were sweeping[^4] and not all of them lasted.[^5] Cuza abdicated in February 1866.\n\n> Unirea e cea mai mare faptă a generației noastre.\n> -- Mihail Kogălniceanu\n\n## Places\n\n::: figure 80%\n![Iași, the Palace of Culture](attachments/iasi.jpg) ![Bucharest, the old Princely Court](attachments/curtea-veche.jpg)\n\nThe two capitals of the union.\n-- Photos: Ana Pop, 2025\n:::\n\n## To do\n\n- [x] Read chapter 3 :book-open:\n- [ ] Ask @[Ana Pop] for the 1859 map\n- [ ] Draft $[Write the union essay]\n  - Use the timeline above\n  - Compare with [[The 1848 Revolution|1848]]\n\n***\n\nSee also [[Union notes#Cuza's abdication]] and [the national archives](https://arhivelenationale.ro).\n\n[^1]: [@giurescu1966, 45]\n[^2]: [@giurescu1966, 47]. He calls it a \"legal trick\".\n[^3]: [cf. @hitchins1996, 12-14]\n[^4]: [apud @kogalniceanu1891 in @giurescu1966, 80]\n[^5]: Not the rural law, which was amended in 1866.\n"
+  },
+  {
+   "name": "Obsidian and CommonMark alternatives read in",
+   "markdown": "* star bullet\n* second\n\n> [!info] Obsidian type\n> body\n\n![[map.png]]\n\n__bold__ and _italic_\n",
+   "canonical": "- star bullet\n- second\n\n> [!note] Obsidian type\n> body\n\n![](map.png)\n\n**bold** and *italic*\n"
+  }
+ ]
+}

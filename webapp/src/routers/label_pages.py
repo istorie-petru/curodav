@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from .. import clock, db, habit_view, modules, recurrence_expand
 from .. import tags as tag_store
-from ..deps import EDIT_MODE_KEY, get_db, templates
+from ..deps import EDIT_MODE_KEY, get_db, templates, wants_json
 from . import dashboard as dashboard_router
 from . import secretariat_page
 from . import tasks as tasks_router
@@ -449,7 +449,7 @@ def _group_form_context(conn, request: Request, group: dict | None, copy_of: dic
 @group_router.get("/new")
 def new_group_modal(request: Request, copy: str = "", conn=Depends(get_db)):
     copy_of = db.get_group(conn, copy) if copy else None
-    return templates.TemplateResponse("group_form_modal.html", _group_form_context(conn, request, None, copy_of))
+    return templates.TemplateResponse("group_view_modal.html", _group_form_context(conn, request, None, copy_of))
 
 
 @group_router.post("/create")
@@ -459,6 +459,7 @@ def create_group(
     icon: str = Form(""),
     members: list[str] = Form([]),
     page_type: str = Form("dashboard"),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     from .labels import COLORS
@@ -476,27 +477,29 @@ def create_group(
     if members:
         db.set_group_members(conn, name, members)
     db.set_group_page_type(conn, name, page_type if isinstance(page_type, str) else "dashboard")
+    if wants_json(x_requested_with if isinstance(x_requested_with, str) else None):
+        return JSONResponse({"ok": True, **_space_addresses(name)}, status_code=201)
     return RedirectResponse(url="/settings/groups", status_code=303)
 
 
 @group_router.get("/{name}/view")
 def group_view_modal(name: str, request: Request, conn=Depends(get_db)):
-    """A group's view modal: its cover (banner, or its colour), icon,
-    labels and usage; Edit swaps in the edit form, Open page leaves."""
+    """A space's view, which is also its form: cover, name, look, sidebar place, tags and usage."""
     g = _group_or_404(conn, name)
-    style = db.get_group_style(conn, g["name"])
     labels = [db.effective_label_config(conn, n) for n in db.group_member_names(conn, g["name"])]
-    return templates.TemplateResponse(
-        "group_view_modal.html",
-        {
-            "request": request,
-            "group": {"name": g["name"], **style},
-            "labels": labels,
-            "usage": sum(_usage_by_label(conn).get(lbl["name"], 0) for lbl in labels),
-            "banner": _cover_banner(conn, db.group_page_key(g["name"]), g["name"]),
-            "group_default_icon": db.GROUP_DEFAULT_ICON,
-        },
-    )
+    ctx = _group_form_context(conn, request, g)
+    ctx.update({
+        "labels": labels,
+        "usage": sum(_usage_by_label(conn).get(lbl["name"], 0) for lbl in labels),
+        "banner": _cover_banner(conn, db.group_page_key(g["name"]), g["name"]),
+    })
+    return templates.TemplateResponse("group_view_modal.html", ctx)
+
+
+def _space_addresses(name: str) -> dict:
+    """The name is a space's address: the view's form saves and reopens at these after a rename."""
+    base = f"/groups/{quote(name, safe='')}"
+    return {"uid": name, "save_url": base + "/update", "view_url": base + "/view"}
 
 
 @group_router.post("/{name}/delete")
@@ -551,8 +554,7 @@ def group_page(name: str, request: Request, conn=Depends(get_db)):
 
 @group_router.get("/{name}/edit")
 def edit_group_modal(name: str, request: Request, conn=Depends(get_db)):
-    g = _group_or_404(conn, name)
-    return templates.TemplateResponse("group_form_modal.html", _group_form_context(conn, request, g))
+    return group_view_modal(name, request, conn=conn)  # the view edits everything the edit window did
 
 
 @group_router.post("/{name}/update")
@@ -566,6 +568,7 @@ def update_group(
     sidebar_show: str = Form(""),
     sidebar_order: str = Form("0"),
     request: Request = None,
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     from urllib.parse import urlparse
@@ -578,6 +581,9 @@ def update_group(
     new_name = new_name.strip() if isinstance(new_name, str) else ""
     if new_name.startswith(db.GROUP_KEY_PREFIX):
         raise HTTPException(400, "A space name can't start with \"group:\".")
+    live = wants_json(x_requested_with if isinstance(x_requested_with, str) else None)
+    if live and new_name and new_name.lower() != name.lower() and db.get_group(conn, new_name):
+        raise HTTPException(400, "A space with that name already exists")  # the view saves as you type: never merge mid-word
     db.set_group_style(conn, name, icon or None, color)
     if isinstance(sidebar_submitted, str) and sidebar_submitted:
         order = sidebar_order.strip() if isinstance(sidebar_order, str) else ""
@@ -585,6 +591,8 @@ def update_group(
     if isinstance(page_type, str) and page_type:
         db.set_group_page_type(conn, name, page_type)
     final = db.rename_group(conn, name, new_name) if new_name else name
+    if live:
+        return JSONResponse({"ok": True, **_space_addresses(final)})
     ref = urlparse((request.headers.get("referer") if request is not None else "") or "")
     if ref.path.startswith("/settings/groups"):
         return RedirectResponse(url="/settings/groups", status_code=303)

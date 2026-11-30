@@ -32,6 +32,8 @@ Times are the server's local wall clock -- the same clock event
 
 from __future__ import annotations
 
+import json
+import re
 import threading
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -67,6 +69,64 @@ def enabled_types(conn) -> set[str]:
 
 def digest_time_str(conn) -> str:
     return _digest_time(conn).strftime("%H:%M")
+
+
+# The phone apps make their own reminders. While one has checked in recently, the types it handles are not sent as
+# Web Push to browsers on phones, so a phone does not get each reminder twice; desktop browsers still get them.
+PHONE_KEY = "push_phone_checkins"
+PHONE_OFF_KEY = "push_phone_handover_off"
+PHONE_FRESH = timedelta(hours=36)
+_PHONE_UA = re.compile(r"Android|iPhone|iPad|iPod|Mobile", re.I)
+_KEY_TYPE = {"event": "events", "tasks": "tasks", "habits": "habits", "habit": "habits", "block": "blocks"}
+
+
+def is_phone(user_agent: str | None) -> bool:
+    return bool(_PHONE_UA.search(user_agent or ""))
+
+
+def phone_checkin(conn, app: str, types: list[str], now: datetime | None = None) -> dict:
+    """Records that a phone app handles these reminder types from now on; answers with what the app should follow."""
+    seen = _checkins(conn)
+    seen[app[:40]] = {"at": (now or datetime.now()).isoformat(timespec="seconds"), "types": sorted({t for t in types if t in TYPES})}
+    db.set_app_meta(conn, PHONE_KEY, json.dumps(seen))
+    conn.commit()
+    return phone_settings(conn)
+
+
+def _checkins(conn) -> dict:
+    try:
+        value = json.loads(db.get_app_meta(conn, PHONE_KEY) or "{}")
+        return value if isinstance(value, dict) else {}
+    except ValueError:
+        return {}
+
+
+def last_phone_checkin(conn) -> str:
+    """When a phone app last checked in (ISO, local), or "" if none ever did."""
+    stamps = [entry.get("at", "") for entry in _checkins(conn).values() if isinstance(entry, dict)]
+    return max((s for s in stamps if isinstance(s, str)), default="")
+
+
+def phone_types(conn, now: datetime | None = None) -> set[str]:
+    """The reminder types phone apps have handled within PHONE_FRESH; none while the handover is switched off."""
+    if db.get_app_meta(conn, PHONE_OFF_KEY) == "1":
+        return set()
+    since = (now or datetime.now()) - PHONE_FRESH
+    out: set[str] = set()
+    for entry in _checkins(conn).values():
+        try:
+            if datetime.fromisoformat(entry.get("at", "")) >= since:
+                out |= set(entry.get("types") or [])
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def phone_settings(conn) -> dict:
+    """What a phone app needs to remind the way the web is set: which types are on, the digest time, quiet hours."""
+    return {"types": sorted(enabled_types(conn)), "digest_time": digest_time_str(conn),
+            "quiet_start": app_defaults.get(conn, "quiet_start") or "", "quiet_end": app_defaults.get(conn, "quiet_end") or "",
+            "handover": db.get_app_meta(conn, PHONE_OFF_KEY) != "1"}
 
 
 @dataclass(frozen=True)
@@ -265,10 +325,14 @@ def run_once(conn, now: datetime | None = None, sender=None) -> int:
     if not db.list_push_subscriptions(conn):
         return 0
     sent = 0
+    on_phones = phone_types(conn, now)
     for n in due_notifications(conn, now):
         kwargs = {"sender": sender} if sender else {}
+        if _KEY_TYPE.get(n.key.split(":", 1)[0]) in on_phones:
+            kwargs["skip"] = lambda sub: is_phone(sub.get("user_agent"))
         result = push.send_to_all(conn, n.title, n.body, url=n.url, tag=n.tag, **kwargs)
-        if result["sent"] or not db.list_push_subscriptions(conn):
+        # Skipped for a phone that reminds by itself counts as delivered.
+        if result["sent"] or result.get("skipped") and not result["failed"] or not db.list_push_subscriptions(conn):
             db.record_push_sent(conn, n.key, (now or datetime.now()).isoformat())
             sent += 1
         # else: every device failed (network?) -- leave it unrecorded and

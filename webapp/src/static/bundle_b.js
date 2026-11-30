@@ -583,7 +583,7 @@ try {
     if (!body) return "";
     const parts = [];
     body.querySelectorAll("form").forEach((form) => {
-      if (form.hasAttribute("data-modal-get") || (form.method || "").toLowerCase() === "get") return;
+      if (form.hasAttribute("data-modal-get") || form.hasAttribute("data-view-form") || (form.method || "").toLowerCase() === "get") return;
       for (const [k, v] of new FormData(form)) parts.push(k + "=" + (typeof v === "string" ? v : v.name + ":" + v.size));
     });
     return parts.join("&");
@@ -915,6 +915,14 @@ try {
               if (q.get("error")) lastSaveToast = { message: q.get("error"), variant: "error" };
               else if (q.get("note")) lastSaveToast = { message: q.get("note") };
               if (lastSaveToast) window.ccToast(lastSaveToast);
+            }
+            if (form.hasAttribute("data-modal-follow") && resp.redirected) {
+              // The answer is the next window (a pairing code after Connect): it replaces this one, and closing it reloads the page.
+              pendingReload = true;
+              pendingForceReload = true;
+              currentUrl = null;
+              await openModal(resp.url);
+              return;
             }
             if (keepOpen) {
               pendingReload = true;
@@ -1272,6 +1280,30 @@ try {
     handle.addEventListener("pointerup", endDrag);
     handle.addEventListener("pointercancel", endDrag);
   }
+
+  // A page form marked data-modal-follow opens the window its POST redirects to (Settings > Connections, Connect).
+  document.addEventListener("submit", async (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-modal-follow") || overlay.contains(form)) return;
+    if (e.defaultPrevented || (form.getAttribute("data-confirm-sheet") && !form.dataset.confirmed)) return;
+    e.preventDefault();
+    const btn = e.submitter || form.querySelector('button[type="submit"]');
+    if (btn) btn.classList.add("is-loading");
+    try {
+      const resp = await fetch(form.action, { method: "POST", headers: { "X-Requested-With": "fetch" }, body: new FormData(form) });
+      if (resp.ok && resp.redirected) {
+        await openModal(resp.url, btn);
+        pendingReload = true; // after opening, which starts a fresh modal with nothing pending
+        pendingForceReload = true;
+      } else {
+        window.ccToast({ message: "Could not connect. Please try again.", variant: "error" });
+      }
+    } catch (err) {
+      form.submit();
+    } finally {
+      if (btn) btn.classList.remove("is-loading");
+    }
+  });
 
   window.CCModal = {
     open: openModal,

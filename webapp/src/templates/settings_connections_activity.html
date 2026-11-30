@@ -1,0 +1,63 @@
+{% from "_empty_state.html" import empty_state %}
+{% from "_section_row.html" import section_row %}
+{% extends "base.html" %}
+{% block title %}Activity - Settings{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{{ page_header_narrow("Activity", "activity") }}
+{% include "_flash.html" %}
+<div class="settings-stack">
+{% call section_row('') %}Changes{% endcall %}
+<div class="card table-scroll table-responsive" id="api-changes">
+    {% if changes %}
+    <table class="entity-table">
+        <thead><tr><th class="col-opt-1">When</th><th class="col-name">What</th><th class="col-opt-2">Who</th><th class="col-actions">Actions</th></tr></thead>
+        <tbody>
+        {% for c in changes %}
+        <tr>
+            <td class="col-opt-1">{{ c.when|short_day }} {{ c.when|fmt_time }}</td>
+            <td class="col-name">{{ c.summary }}{% if c.undone_at %} <span class="text-muted">undone</span>{% endif %}</td>
+            <td class="col-opt-2">{{ c.token_name or 'You' }}</td>
+            <td class="col-actions">{% if not c.undone_at %}
+                <form class="form-inline" method="post" action="/settings/api-access/changes/{{ c.uid }}/undo"
+                      data-confirm-sheet="{{ 'Undo it anyway? The later changes to the same thing are replaced too.' if conflict == c.uid else 'Undo: ' ~ c.summary ~ '?' }}">
+                    {% if conflict == c.uid %}<input type="hidden" name="force" value="1">{% endif %}
+                    <button type="submit" class="icon-btn{% if conflict == c.uid %} danger{% endif %}" title="{{ 'Undo anyway' if conflict == c.uid else 'Undo' }}"
+                            aria-label="{{ 'Undo anyway' if conflict == c.uid else 'Undo' }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+                </form>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    {{ empty_state('No changes in the last 7 days', icon_name='rotate-ccw', size='compact') }}
+    {% endif %}
+</div>
+{% call section_row('') %}Recent activity{% endcall %}
+<div class="card log-view" id="api-activity">
+    {% if visits %}
+    <div class="log-lines">
+        {% for v in visits %}
+        <details class="log-card api-visit">
+            <summary class="log-card-head">
+                <span class="log-card-toggle">
+                    <span class="log-card-title">{{ v.who }}</span>
+                    <span class="log-card-meta"><span>{{ v.start_local|short_day }}</span><span>{{ v.start_local|fmt_time }}{% if v.last_local != v.start_local %}–{{ v.last_local|fmt_time }}{% endif %}</span></span>
+                </span>
+                <span class="log-card-count cell-tag">{{ v.calls|length }}</span>
+            </summary>
+            <ul class="api-visit-calls">
+                {% for c in v.calls %}
+                <li><span class="api-visit-time">{{ c.time }}</span> {{ c.action }}{% if c.target %} <span class="api-visit-where">· {{ c.target }}</span>{% endif %}</li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('Nothing yet', icon_name='list', size='compact') }}
+    {% endif %}
+</div>
+</div>
+{% endblock %}

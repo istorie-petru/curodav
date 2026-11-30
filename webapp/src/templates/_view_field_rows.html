@@ -1,0 +1,22 @@
+{# One-field rows for a view's form (rules/modals-and-inputs.md): each is a vf_row whose quiet value is the text and whose open
+   state is the one app input, label hidden. `form_id` names the view's form for pickers that float outside it. #}
+{% from "_view_rows.html" import vf_row %}
+{% from "_inputs.html" import text_input, number_input, textarea_input %}
+{% from "_date_time_fields.html" import date_field, time_field with context %}
+{% macro text_row(icon_name, label, name, value, empty, open=false, attrs={}, number=false) -%}
+{% call(part) vf_row(icon_name, label, open=open) %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="vf-{{ name }}">{{ label }}</label>{% set _a = dict({'id': 'vf-' ~ name, 'name': name, 'value': value if value is not none else '', 'aria-label': label}, **attrs) %}{{ number_input(_a) if number else text_input(_a) }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro long_row(icon_name, label, name, value, empty) -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}<span class="detail-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="vf-{{ name }}">{{ label }}</label>{{ textarea_input({'id': 'vf-' ~ name, 'name': name, 'rows': 2, 'aria-label': label}, value or '') }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro date_row(icon_name, label, name, value, empty) -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value | relative_date }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only">{{ label }}</label>{{ date_field(name, value or '', label=label, short=true) }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro time_range_row(icon_name, label, start_name, start, end_name, end, empty, open=false) -%}
+{% call(part) vf_row(icon_name, label, open=open) %}{% if part == 'show' %}{% if start %}<span class="vi-text">{{ start }}{% if end %} → {{ end }}{% endif %}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only">Start time</label>{{ time_field(start_name, start or '', label='Start time') }}</div><span class="vf-sep" aria-hidden="true">→</span><div class="field"><label class="sr-only">End time</label>{{ time_field(end_name, end or '', label='End time') }}</div>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro pick_row(icon_name, label, name, items, selected, form_id, empty='Not set', allow_new=false, remote='') -%}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% set _n = (items | selectattr('uid', 'equalto', selected) | map(attribute='name') | first) if selected else '' %}{% if _n %}<span class="vi-text">{{ _n }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}
+{% set ms_mode = 'single' %}{% set ms_form_id = form_id %}{% set ms_name = name %}{% set ms_label = label %}{% set ms_items = items %}{% set ms_selected = selected %}{% set ms_wide = false %}{% set ms_allow_new = allow_new %}{% set ms_remote = remote %}
+{% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
+{%- endmacro %}

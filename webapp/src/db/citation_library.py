@@ -18,7 +18,19 @@ from .. import config
 from .notebook import _attach_citation_authors
 
 PAGE_SIZE = 100
-MAX_PDF_BYTES = 50 * 1024 * 1024
+MAX_FILE_BYTES = 200 * 1024 * 1024
+# The files an entry keeps in Curodav's own store (no Calibre, or not a book): extension -> (name, media type).
+FILE_FORMATS = {
+    "pdf": ("PDF", "application/pdf"), "epub": ("EPUB", "application/epub+zip"), "mobi": ("MOBI", "application/x-mobipocket-ebook"),
+    "azw3": ("AZW3", "application/vnd.amazon.ebook"), "azw": ("AZW", "application/vnd.amazon.ebook"), "fb2": ("FB2", "application/x-fictionbook+xml"),
+    "djvu": ("DJVU", "image/vnd.djvu"), "cbz": ("CBZ", "application/vnd.comicbook+zip"), "cbr": ("CBR", "application/vnd.comicbook-rar"),
+    "cb7": ("CB7", "application/x-cb7"), "docx": ("DOCX", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    "doc": ("DOC", "application/msword"), "odt": ("ODT", "application/vnd.oasis.opendocument.text"), "rtf": ("RTF", "application/rtf"),
+    "txt": ("TXT", "text/plain"), "md": ("MD", "text/markdown"), "html": ("HTML", "text/html"), "htm": ("HTML", "text/html"),
+    "png": ("PNG", "image/png"), "jpg": ("JPEG", "image/jpeg"), "jpeg": ("JPEG", "image/jpeg"), "webp": ("WEBP", "image/webp"),
+    "gif": ("GIF", "image/gif"), "tif": ("TIFF", "image/tiff"), "tiff": ("TIFF", "image/tiff"),
+}
+UPLOAD_ACCEPT = ",".join(f".{ext}" for ext in FILE_FORMATS)
 
 _YEAR = "CASE WHEN trim(year) != '' AND trim(year) NOT GLOB '*[^0-9-]*' THEN CAST(year AS INTEGER) END"
 _FIRST_FAMILY = "json_extract(authors_json, '$[0].family')"
@@ -213,18 +225,25 @@ def delete_citation_editions(conn: sqlite3.Connection, citation_uid: str) -> Non
         delete_edition(conn, row[0])
 
 
+def file_extension(name: str) -> str:
+    return Path(name or "").suffix.lstrip(".").lower()
+
+
 def set_edition_file(conn: sqlite3.Connection, uid: str, data: bytes, label: str) -> str | None:
-    """Stores a PDF for the edition; returns an error message, or None when saved."""
-    if len(data) > MAX_PDF_BYTES:
-        return "The PDF is too large (at most 50 MB)"
-    if not data.startswith(b"%PDF"):
+    """Stores a file for the edition in Curodav's own store (any of FILE_FORMATS); returns an error message, or None when saved."""
+    ext = file_extension(label) or ("pdf" if data.startswith(b"%PDF") else "")
+    if ext not in FILE_FORMATS:
+        return "That kind of file can't be attached. Use PDF, EPUB, DjVu, an e-book, a comic, Word, OpenDocument, RTF, text, HTML or an image"
+    if len(data) > MAX_FILE_BYTES:
+        return "The file is too large (at most 200 MB)"
+    if ext == "pdf" and not data.startswith(b"%PDF"):
         return "That file is not a PDF"
     folder = files_dir(conn)
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"{uid}-{uuid.uuid4().hex[:8]}.pdf"
+    name = f"{uid}-{uuid.uuid4().hex[:8]}.{ext}"
     (folder / name).write_bytes(data)
     clear_edition_file(conn, uid)
-    conn.execute("UPDATE citation_editions SET file_name = ?, file_label = ? WHERE uid = ?", (name, (label or "document.pdf")[:200], uid))
+    conn.execute("UPDATE citation_editions SET file_name = ?, file_label = ? WHERE uid = ?", (name, (label or f"document.{ext}")[:200], uid))
     conn.commit()
     return None
 
@@ -235,6 +254,11 @@ def clear_edition_file(conn: sqlite3.Connection, uid: str) -> None:
         (files_dir(conn) / row["file_name"]).unlink(missing_ok=True)
     conn.execute("UPDATE citation_editions SET file_name = '', file_label = '' WHERE uid = ?", (uid,))
     conn.commit()
+
+
+def edition_file_format(e: dict[str, Any]) -> str:
+    """The format name (PDF, EPUB, DOCX...) of the edition's file in Curodav's own store; files from before 5.1.3 are PDFs."""
+    return FILE_FORMATS.get(file_extension(e.get("file_name") or ""), ("PDF", ""))[0] if e.get("file_name") else ""
 
 
 def edition_file_path(conn: sqlite3.Connection, uid: str) -> Path | None:

@@ -2,11 +2,14 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_notebook_field_option_row.html" import notebook_field_option_row %}
-{% block title %}{{ "Edit field" if f else "Add field" }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A frontmatter field's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% block title %}{{ (f.label or f.key) if f else "New field" }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=(("Edit field" if f else "Add field")), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), retire=([({'action': 'delete', 'url': '/settings/notebook/' ~ f.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (using_templates | map(attribute='title') | join(', ')) ~ '.' if using_templates else ''), 'redirect': none, 'change': none} if (f and not f.builtin) else none)] | select | list), form='notebook-field-form', creating=(not f), save_icon='check-square') %}
-<div class="card">
-<form method="post" id="notebook-field-form" action="{{ form_action }}">
+{% call modal(kind="view", title=((f.label or f.key) if f else "New field"), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), retire=([({'action': 'delete', 'url': '/settings/notebook/' ~ f.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (using_templates | map(attribute='title') | join(', ')) ~ '.' if using_templates else ''), 'redirect': none, 'change': none} if (f and not f.builtin) else none)] | select | list)) %}
+<form method="post" id="notebook-field-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not f %} data-vf-new="/settings/notebook/" data-vf-required="label"{% endif %} autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('list', 'Field', open=not f, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ f.label or f.key }}</div><div class="vi-empty">{{ (field_types | selectattr(0, 'equalto', f.type) | map(attribute=1) | first) or f.type }}{% if f.default_value %} · default {{ f.default_value }}{% endif %}{% if f.options %} · {{ f.options | map(attribute='value') | join(', ') }}{% endif %}</div>{% else %}
     <div class="field-grid notebook-field-form-grid" data-field-type="{{ f.type if f else 'text' }}">
         <div class="field">
             <label>Display tag</label>
@@ -53,8 +56,9 @@
             {% endif %}
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}
 <!-- No extra_scripts block here -- like holiday_edit_modal.html, this page

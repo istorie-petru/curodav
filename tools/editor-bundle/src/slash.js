@@ -19,6 +19,7 @@ const ITEMS = [
   { label: "Figure", hint: "", words: "image picture photo", event: "nb-add-figure" },
   { label: "Endnote", hint: "", words: "footnote note reference", event: "nb-add-endnote" },
   { label: "Link to a note", hint: "[[", words: "wikilink entry mention", insert: "[[" },
+  { label: "Cite a source", hint: "[@", words: "citation reference library endnote", insert: "[@" },
 ];
 
 const key = new PluginKey("slashMenu");

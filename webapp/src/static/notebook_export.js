@@ -1,42 +1,15 @@
-// The note export window (templates/notebook_export_modal.html): shows the Texign options only for the Texign formats, and sends the
-// form itself so the built file downloads (a modal form would otherwise be posted for a page refresh). A Texign build takes some seconds.
+// Exporting notes (Settings > Notebook, Export): Export every note there, or ccExportNotes(uids) from the explorer and a note's window;
+// the file downloads with the choices kept in Settings. A Texign build takes some seconds.
 (function () {
   const FORM = "notebook-export-form";
 
-  function value(form, name) {
-    const picked = document.querySelector('input[form="' + FORM + '"][name="' + name + '"]:checked, #' + FORM + ' input[name="' + name + '"]:checked');
-    return picked ? picked.value : "";
-  }
-
-  function sync() {
-    const form = document.getElementById(FORM);
-    if (!form) return;
-    const fmt = value(form, "format");
-    const texign = fmt === "texign" || fmt === "tex";
-    form.querySelectorAll(".export-texign").forEach((el) => { el.hidden = !texign || (el.classList.contains("export-book") && value(form, "doc_class") !== "book"); });
-    form.querySelectorAll(".export-together").forEach((el) => { el.hidden = value(form, "together") === "0" || fmt === "print"; });
-  }
-
-  document.addEventListener("change", (e) => {
-    if (e.target && (e.target.getAttribute("form") === FORM || (e.target.closest && e.target.closest("#" + FORM)))) sync();
-  });
-  document.addEventListener("cc-modal-loaded", sync);
-  new MutationObserver(() => { if (document.getElementById(FORM) && !document.getElementById(FORM).dataset.synced) { document.getElementById(FORM).dataset.synced = "1"; sync(); } })
-    .observe(document.documentElement, { childList: true, subtree: true });
-
   function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
 
-  document.addEventListener("submit", async (e) => {
-    const form = e.target;
-    if (!form || form.id !== FORM) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const button = document.querySelector('button[type="submit"][form="' + FORM + '"]') || form.querySelector('button[type="submit"]');
+  async function run(body, button) {
     if (button) { button.disabled = true; button.classList.add("is-loading"); }
-    const fmt = value(form, "format");
-    if (fmt === "texign") toast("Building with Texign, this takes a few seconds a document");
+    toast("Exporting; a Texign build takes a few seconds a document");
     try {
-      const resp = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } });
+      const resp = await fetch("/notebook/export", { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
       const kind = resp.headers.get("content-type") || "";
       if (kind.includes("application/json")) {
         const data = await resp.json();
@@ -57,11 +30,32 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 4000);
         toast("Exported " + link.download);
       }
-      if (window.CCModal) window.CCModal.close();
     } catch (err) {
       toast(err.message, "error");
     } finally {
       if (button) { button.disabled = false; button.classList.remove("is-loading"); }
     }
+  }
+
+  // Exports these notes with the choices kept in Settings > Notebook (the explorer's Export, a note's Export button).
+  window.ccExportNotes = function (uids, button) {
+    const body = new FormData();
+    uids.forEach((u) => body.append("uids", u));
+    return run(body, button);
+  };
+
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest && e.target.closest("[data-export-uids]");
+    if (!button) return;
+    e.preventDefault();
+    window.ccExportNotes(button.dataset.exportUids.split(",").filter(Boolean), button);
+  });
+
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    if (!form || form.id !== FORM) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run(new FormData(form), form.querySelector('button[type="submit"]'));
   }, true);
 })();

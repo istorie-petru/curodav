@@ -84,8 +84,12 @@ def glossary_csv(conn) -> bytes:
 # Import
 
 def import_note(conn, text: str, filename: str, skip_existing: bool) -> bool:
-    note = notebook_markdown.parse_note(text, filename)
-    uid = note["uid"] or str(uuid.uuid4())
+    """A Markdown note; an exported file names no id, so a note with the same title counts as the same note."""
+    from . import notebook_markdown_names
+
+    note = notebook_markdown.parse_note(text, filename, notebook_markdown_names.from_db(conn))
+    same = next((d["uid"] for d in db.list_notebook_documents(conn, scope="all") if d["title"] == note["title"] and d["is_template"] == note["is_template"]), "")
+    uid = note["uid"] or same or str(uuid.uuid4())
     if skip_existing and db.get_notebook_document(conn, uid) is not None:
         return False
     now = datetime.now(timezone.utc).isoformat()

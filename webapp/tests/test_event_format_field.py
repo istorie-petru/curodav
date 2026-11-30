@@ -29,6 +29,9 @@ Format also gains a half-width state (grid-column:span 1) once In
 person/Online reveals its Location/Meeting URL follow-up, same rule the
 habit form's How often/Daily goal fields use -- new coverage in
 TestFormatFieldIsNowADropdown/TestFormatFieldCss below.
+
+2026-11-30 (István): the event's view has no Format choice any more. Its Where row is one box: a link becomes the meeting
+link and anything else the place (TestWhereBox). Quick add keeps its Format field.
 """
 
 from __future__ import annotations
@@ -88,67 +91,7 @@ def _seed_event(conn, uid, **overrides):
     return db.get_event(conn, uid)
 
 
-class TestFormatFieldMarkup:
-    def test_new_event_form_has_format_field_with_neither_radio_checked(self, conn):
-        resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
-        body = resp.body.decode()
-        assert 'id="event_format_in_person"' in body
-        assert 'id="event_format_online"' in body
-        # Brand-new event: nothing set yet, so neither radio is checked --
-        # both Location and Meeting URL stay hidden until a Format is
-        # actually picked.
-        in_person_tag = body.split('id="event_format_in_person"')[1].split(">")[0]
-        online_tag = body.split('id="event_format_online"')[1].split(">")[0]
-        assert "checked" not in in_person_tag
-        assert "checked" not in online_tag
-
-    def test_location_and_meeting_fields_carry_the_hidden_by_default_classes(self, conn):
-        resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
-        body = resp.body.decode()
-        assert "field-format-location" in body
-        assert "field-format-meeting" in body
-
-    def test_edit_form_with_only_location_set_checks_in_person(self, conn):
-        _seed_event(conn, "e1", location="Room 204")
-        resp = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn)
-        body = resp.body.decode()
-        in_person_tag = body.split('id="event_format_in_person"')[1].split(">")[0]
-        online_tag = body.split('id="event_format_online"')[1].split(">")[0]
-        assert "checked" in in_person_tag
-        assert "checked" not in online_tag
-
-    def test_edit_form_with_only_meeting_url_set_checks_online(self, conn):
-        _seed_event(conn, "e2", meeting_url="https://meet.example.com/abc123")
-        resp = calendar_router.edit_event_form("e2", _request("/events/e2/edit"), conn=conn)
-        body = resp.body.decode()
-        in_person_tag = body.split('id="event_format_in_person"')[1].split(">")[0]
-        online_tag = body.split('id="event_format_online"')[1].split(">")[0]
-        assert "checked" not in in_person_tag
-        assert "checked" in online_tag
-
-    def test_edit_form_with_neither_set_checks_neither(self, conn):
-        _seed_event(conn, "e3")
-        resp = calendar_router.edit_event_form("e3", _request("/events/e3/edit"), conn=conn)
-        body = resp.body.decode()
-        in_person_tag = body.split('id="event_format_in_person"')[1].split(">")[0]
-        online_tag = body.split('id="event_format_online"')[1].split(">")[0]
-        assert "checked" not in in_person_tag
-        assert "checked" not in online_tag
-
-    def test_edit_form_with_both_set_prefers_in_person(self, conn):
-        # Legacy data predating this field (both columns non-empty) -- no
-        # real "both" state in the new model, so Location/In person wins
-        # the tie, documented in _event_form_fields.html's own comment.
-        _seed_event(
-            conn, "e4", location="Room 204", meeting_url="https://meet.example.com/abc123"
-        )
-        resp = calendar_router.edit_event_form("e4", _request("/events/e4/edit"), conn=conn)
-        body = resp.body.decode()
-        in_person_tag = body.split('id="event_format_in_person"')[1].split(">")[0]
-        online_tag = body.split('id="event_format_online"')[1].split(">")[0]
-        assert "checked" in in_person_tag
-        assert "checked" not in online_tag
-
+class TestQuickAddKeepsTheFormatField:
     def test_quick_add_event_tab_also_gets_the_format_field(self, conn):
         from src.routers import dashboard as dashboard_router
 
@@ -156,39 +99,6 @@ class TestFormatFieldMarkup:
         body = resp.body.decode()
         assert 'id="event_format_in_person"' in body
         assert 'id="event_format_online"' in body
-
-
-class TestFormatFieldNoneOption:
-    """2026-09-03: "neither picked" is now a real third radio,
-    `event_format_none`, rather than an implicit state -- checked whenever
-    neither Location nor Meeting URL has a value."""
-
-    def _none_tag(self, body: str) -> str:
-        return body.split('id="event_format_none"')[1].split(">")[0]
-
-    def test_new_event_form_checks_none(self, conn):
-        resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
-        body = resp.body.decode()
-        assert 'id="event_format_none"' in body
-        assert "checked" in self._none_tag(body)
-
-    def test_edit_form_with_neither_set_checks_none(self, conn):
-        _seed_event(conn, "e3")
-        resp = calendar_router.edit_event_form("e3", _request("/events/e3/edit"), conn=conn)
-        body = resp.body.decode()
-        assert "checked" in self._none_tag(body)
-
-    def test_edit_form_with_location_set_does_not_check_none(self, conn):
-        _seed_event(conn, "e1", location="Room 204")
-        resp = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn)
-        body = resp.body.decode()
-        assert "checked" not in self._none_tag(body)
-
-    def test_edit_form_with_meeting_set_does_not_check_none(self, conn):
-        _seed_event(conn, "e2", meeting_url="https://meet.example.com/abc123")
-        resp = calendar_router.edit_event_form("e2", _request("/events/e2/edit"), conn=conn)
-        body = resp.body.decode()
-        assert "checked" not in self._none_tag(body)
 
 
 class TestFormatFieldDoesNotChangeSavePath:
@@ -210,27 +120,6 @@ class TestFormatFieldDoesNotChangeSavePath:
 
 
 
-class TestFormatFieldIsNowADropdown:
-    """2026-09-26: Format is the shared single-select dropdown, not the
-    tile/card picker -- same trigger+panel markup every other app-wide
-    single-select (habit form's Kind/How often, widget builder's View/
-    Range) uses."""
-
-    def test_new_event_form_renders_the_shared_dropdown_not_tiles(self, conn):
-        resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
-        body = resp.body.decode()
-        assert 'class="field field-wide event-format-segmented event-format-field"' in body
-        assert 'data-ms-mode="single" data-ms-label="format"' in body
-        assert "tile-select event-format-segmented" not in body
-
-    def test_selected_option_reads_its_name_in_the_trigger_summary(self, conn):
-        _seed_event(conn, "e1", location="Room 204")
-        resp = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn)
-        body = resp.body.decode()
-        field = body[body.index('data-ms-mode="single" data-ms-label="format"'):]
-        assert '<span class="ms-summary">In person</span>' in field[:400]
-
-
 class TestAllDayKeepsDatePickerVisible:
     """2026-09-21 direct report: All day used to hide the WHOLE start/end
     picker via `#event-form:has(#all_day:checked)
@@ -248,13 +137,24 @@ class TestAllDayKeepsDatePickerVisible:
         assert 'class="field field-wide event-start-end-field"' in body
 
 
-class TestFormatFieldIsVisible:
-    def test_format_field_does_not_inherit_the_holiday_fields_hidden_flag(self, conn):
-        # `ms_hidden` set for the Holiday calendar field leaked into the Format
-        # include and hid it on every form.
-        body = calendar_router.new_event_form(_request("/events/new"), conn=conn).body.decode()
-        opening = body.split('event-format-field"')[1].split(">")[0]
-        assert "hidden" not in opening
+class TestWhereBox:
+    def test_the_view_has_one_where_box_holding_the_place_or_the_link(self, conn):
+        _seed_event(conn, "e1", location="Room 204")
+        _seed_event(conn, "e2", meeting_url="https://meet.example.com/abc123")
+        one = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
+        two = calendar_router.event_detail("e2", _request("/events/e2"), conn=conn).body.decode()
+        assert 'name="where" value="Room 204"' in one and "event_format_in_person" not in one
+        assert 'name="where" value="https://meet.example.com/abc123"' in two
+
+    @pytest.mark.parametrize("typed, place, link", [
+        ("Room 204, Faculty of History", "Room 204, Faculty of History", ""),
+        ("https://meet.example.com/abc", "", "https://meet.example.com/abc"),
+        ("meet.google.com/abc-defg-hij", "", "https://meet.google.com/abc-defg-hij"),
+        ("www.zoom.us/j/123", "", "https://www.zoom.us/j/123"),
+        ("", "", ""),
+    ])
+    def test_a_link_is_the_meeting_and_anything_else_the_place(self, typed, place, link):
+        assert calendar_router._split_where(typed) == (place, link)
 
 
 class TestProjectDeadlineOption:

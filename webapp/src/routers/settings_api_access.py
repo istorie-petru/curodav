@@ -1,9 +1,11 @@
-"""Settings > API access: personal tokens, connected apps, the connector address and recent API activity.
+"""Settings > Connections: the phone apps, the computers that sync with Syncthing, AI and other tools (MCP, personal
+tokens), and the API's change history and activity.
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
-A new token's secret is shown once: the create POST keeps it in memory for a few minutes and the next full page load
-takes it out (the modal's own fetch of the redirect leaves it), so it never travels in a URL or lands in the database.
+A new token's secret is shown once: the create POST keeps it in memory for a few minutes under the token's uid, and the
+pairing window takes it out on a plain page or modal load (a fetch that only follows the redirect leaves it), so it never
+travels in a URL or lands in the database.
 """
 
 from __future__ import annotations
@@ -19,51 +21,119 @@ from markupsafe import Markup
 from .. import access_tokens, api_activity, api_history, clock
 from ..api_write import EditError
 from ..deps import get_db, templates, wants_json
+from .settings_libraries import library_context
 
 router = APIRouter(tags=["settings-api-access"])
 
+PAGE = "/settings/connections"
 PATH = "/settings/api-access"
+_CRUMBS = [{"url": "/settings", "name": "Settings"}]
 _REVEAL_FOR = timedelta(minutes=5)
-_fresh: list[tuple[str, object]] = []
+_fresh: dict[str, tuple[str, datetime]] = {}
 
 
 def base_url(request: Request) -> str:
     return str(request.base_url).rstrip("/")
 
 
-def _take_fresh(request: Request) -> str | None:
+def _keep_fresh(uid: str, secret: str) -> None:
+    now = clock.now()
+    for key in [k for k, (_s, at) in _fresh.items() if now - at > _REVEAL_FOR]:
+        del _fresh[key]
+    _fresh[uid] = (secret, now)
+
+
+def _take_fresh(request: Request, uid: str) -> str | None:
     if wants_json(request.headers.get("x-requested-with")):
         return None
-    now = clock.now()
-    secrets = [secret for secret, at in _fresh if now - at <= _REVEAL_FOR]
-    _fresh.clear()
-    return secrets[-1] if secrets else None
+    secret, at = _fresh.pop(uid, (None, None))
+    return secret if secret and clock.now() - at <= _REVEAL_FOR else None
 
 
-def _pairing(base: str, secret: str) -> dict[str, object]:
-    """The link that connects a phone app, and the same link as a QR code drawn here, so the token goes to no other service."""
-    link = f"curodav://pair?url={quote(base, safe='')}&token={quote(secret, safe='')}"
+def _pairing(base: str, secret: str = "", secrets: dict[str, str] | None = None) -> dict[str, object]:
+    """The link that connects a phone app (or, with `secrets`, every app at once, each with its own token), and the same
+    link as a QR code drawn here, so the tokens go to no other service."""
+    if secrets:
+        link = f"curodav://pair-all?url={quote(base, safe='')}&" + "&".join(f"{k}={quote(v, safe='')}" for k, v in secrets.items())
+    else:
+        link = f"curodav://pair?url={quote(base, safe='')}&token={quote(secret, safe='')}"
     # Black on white in both themes: scanners need the contrast.
     code = segno.make(link, error="m").svg_inline(scale=4, border=4, dark="#000", light="#fff", omitsize=True)
     return {"link": link, "qr": Markup(code), "local": urlsplit(base).hostname in ("localhost", "127.0.0.1", "::1")}
 
 
-@router.get(PATH)
-def api_access_page(request: Request, conn=Depends(get_db)):
-    tokens = [t | {"access": access_tokens.describe(t["scopes"])} for t in access_tokens.list_tokens(conn)]
-    secret = _take_fresh(request)
-    return templates.TemplateResponse(request, "settings_api_access.html", {
-        "active_tab": "settings_api_access", "crumbs": [{"url": "/settings", "name": "Settings"}], "title": "API access",
-        "personal": [t for t in tokens if t["kind"] == "personal"], "apps": [t for t in tokens if t["kind"] == "oauth"],
-        "fresh_secret": secret, "pairing": _pairing(base_url(request), secret) if secret else None, "base": base_url(request),
+def _redirect(url: str, **msg) -> RedirectResponse:
+    return RedirectResponse(url=url + ("?" + urlencode(msg, quote_via=quote) if msg else ""), status_code=303)
+
+
+@router.get(PAGE)
+def connections_page(request: Request, conn=Depends(get_db)):
+    tokens = [t | {"access": access_tokens.describe(t["scopes"]), "app": access_tokens.app_of(t)} for t in access_tokens.list_tokens(conn)]
+    apps = [{"key": key, **app, "tokens": [t for t in tokens if t["app"] == key]} for key, app in access_tokens.APPS.items()
+            if not app.get("retired") or any(t["app"] == key for t in tokens)]
+    return templates.TemplateResponse(request, "settings_connections.html", {
+        "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "Connections",
+        "apps": apps, "tools": [t for t in tokens if not t["app"]], "base": base_url(request),
+        **library_context(request, conn),
+    })
+
+
+@router.get(PAGE + "/activity")
+def activity_page(request: Request, conn=Depends(get_db)):
+    return templates.TemplateResponse(request, "settings_connections_activity.html", {
+        "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "Activity",
         "visits": api_activity.recent_visits(conn),
         "changes": [c | {"when": _local(c["at"])} for c in api_history.list_changes(conn)],
         "conflict": request.query_params.get("conflict", ""),
     })
 
 
+@router.get(PATH)
+def api_access_page(request: Request):
+    return _redirect(PAGE)  # the page became Settings > Connections
+
+
 def _local(stamp: str) -> str:
     return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%dT%H:%M")
+
+
+@router.post(PATH + "/apps/{app}")
+def connect_app(app: str, conn=Depends(get_db)):
+    made = access_tokens.create_app_token(conn, app)
+    if made is None:
+        return _redirect(PAGE, error="Unknown app")
+    _keep_fresh(*made)
+    return _redirect(f"{PATH}/pair/{made[0]}")
+
+
+@router.post(PATH + "/apps-all")
+def connect_all_apps(conn=Depends(get_db)):
+    """Every phone app at once: one code that the first app scanned hands on to the others on the same phone."""
+    made = access_tokens.create_all_app_tokens(conn)
+    group = "all-" + next(iter(made.values()))[0]
+    _keep_fresh(group, "\n".join(f"{key}={secret}" for key, (_uid, secret) in made.items()))
+    return _redirect(f"{PATH}/pair-all/{group}")
+
+
+@router.get(PATH + "/pair-all/{group}")
+def pair_all_modal(group: str, request: Request):
+    packed = _take_fresh(request, group)
+    secrets = dict(line.split("=", 1) for line in packed.split("\n")) if packed else None
+    return templates.TemplateResponse(request, "settings_pair_modal.html", {
+        "token": {"name": "All phone apps"}, "app": {"name": "All phone apps"}, "all": True, "secret": packed,
+        "pairing": _pairing(base_url(request), secrets=secrets) if secrets else None})
+
+
+@router.get(PATH + "/pair/{uid}")
+def pair_modal(uid: str, request: Request, conn=Depends(get_db)):
+    token = access_tokens.get_token(conn, uid)
+    if token is None:
+        return _redirect(PAGE, error="That connection no longer exists")
+    secret = _take_fresh(request, uid)
+    app = access_tokens.APPS.get(access_tokens.app_of(token) or "")
+    return templates.TemplateResponse(request, "settings_pair_modal.html", {
+        "token": token, "app": app, "secret": secret,
+        "pairing": _pairing(base_url(request), secret) if secret and app else None})
 
 
 @router.get(PATH + "/new")
@@ -76,29 +146,29 @@ def new_token_modal(request: Request):
 def edit_token_modal(uid: str, request: Request, conn=Depends(get_db)):
     token = access_tokens.get_token(conn, uid)
     if token is None:
-        return RedirectResponse(url=f"{PATH}?error=That token no longer exists", status_code=303)
+        return _redirect(PAGE, error="That token no longer exists")
     return templates.TemplateResponse(request, "settings_api_token_modal.html", {
         "token": token, "scope_rows": access_tokens.scope_rows(token["scopes"])})
 
 
 @router.post(PATH + "/tokens")
 def create_token(name: str = Form(""), grant: list[str] = Form(default=[]), scopes_sent: str = Form(""), conn=Depends(get_db)):
-    _uid, secret = access_tokens.create_personal_token(conn, name, " ".join(grant) if scopes_sent else access_tokens.DEFAULT_SCOPES)
-    _fresh.append((secret, clock.now()))
-    return RedirectResponse(url=PATH, status_code=303)
+    uid, secret = access_tokens.create_personal_token(conn, name, " ".join(grant) if scopes_sent else access_tokens.DEFAULT_SCOPES)
+    _keep_fresh(uid, secret)
+    return _redirect(f"{PATH}/pair/{uid}")
 
 
 @router.post(PATH + "/tokens/{uid}")
 def save_token_access(uid: str, grant: list[str] = Form(default=[]), conn=Depends(get_db)):
     if not access_tokens.set_scopes(conn, uid, " ".join(grant)):
-        return RedirectResponse(url=f"{PATH}?error=That token no longer exists", status_code=303)
-    return RedirectResponse(url=f"{PATH}?note=Access saved", status_code=303)
+        return _redirect(PAGE, error="That token no longer exists")
+    return _redirect(PAGE, note="Access saved")
 
 
 @router.post(PATH + "/tokens/{uid}/revoke")
 def revoke_token(uid: str, conn=Depends(get_db)):
     access_tokens.revoke_token(conn, uid)
-    return RedirectResponse(url=f"{PATH}?note=Access removed", status_code=303)
+    return _redirect(PAGE, note="Access removed")
 
 
 @router.post(PATH + "/changes/{uid}/undo")
@@ -109,5 +179,5 @@ def undo_change(uid: str, force: str = Form(""), conn=Depends(get_db)):
         query = {"error": f"{exc}. Undo anyway replaces those later changes too." if exc.code == "conflict" else str(exc)}
         if exc.code == "conflict":
             query["conflict"] = uid
-        return RedirectResponse(url=f"{PATH}?{urlencode(query)}", status_code=303)
-    return RedirectResponse(url=f"{PATH}?note=Undone", status_code=303)
+        return _redirect(PAGE + "/activity", **query)
+    return _redirect(PAGE + "/activity", note="Undone")

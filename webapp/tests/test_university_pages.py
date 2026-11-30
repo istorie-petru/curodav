@@ -1,5 +1,6 @@
 """University module pages: the Settings page, its modals and previews, and the study page."""
 
+import json
 from datetime import date, datetime
 
 import pytest
@@ -336,9 +337,14 @@ def test_editing_a_way_keeps_its_place_and_the_other_ways_and_deleting_one_remov
     assert [w["name"] for w in ue.get_evaluation(conn, sem["uid"], "Biology")] == ["Written exam"] and db.get_task(conn, second["milestones"][0]["task_uid"]) is None and notes
 
 
-def test_a_new_discipline_window_follows_the_redirect_to_the_discipline_page_and_an_edit_does_not(conn, sem):
-    assert "data-follow-redirect" in _html(university.discipline_new(_request(), conn=conn))
-    assert "data-follow-redirect" not in _html(university.discipline_edit("Biology", _request(), conn=conn))
+def test_a_discipline_view_saves_itself_and_a_rename_moves_the_page_behind(conn, sem):
+    assert "data-vf-new" in _html(university.discipline_new(_request(), conn=conn))
+    assert "data-view-form" in _html(university.discipline_edit("Biology", _request(), conn=conn))
+    resp = university.discipline_save(old="Biology", name="Biology II", color="green", icon="", abbreviation="", code="", credits="", type="",
+                                      x_requested_with="fetch", conn=conn)
+    body = json.loads(resp.body)
+    assert body["form_values"] == {"old": "Biology II"} and body["page_url"] == up.discipline_url("Biology II")
+    assert body["old_page_url"] == up.discipline_url("Biology")
 
 
 

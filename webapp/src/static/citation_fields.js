@@ -34,7 +34,9 @@
         if (i >= 0 && span) span.textContent = labels[i];
         if (radio.checked) {
           var summary = radio.closest("[data-ms]").querySelector(".ms-summary");
-          if (summary && span) summary.textContent = span.textContent;
+          var pill = summary && summary.querySelector(".pill-static");
+          if (pill && span) pill.textContent = span.textContent; // a status shown as its pill keeps the pill
+          else if (summary && span) summary.textContent = span.textContent;
         }
       });
     }

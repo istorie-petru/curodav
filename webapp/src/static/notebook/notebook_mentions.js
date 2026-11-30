@@ -77,6 +77,7 @@
     var m = TRIGGER.exec(before);
     if (m) return { editable: editable, node: node, trigger: m[2], query: m[3], open: 1, start: before.length - m[3].length - 1 };
     m = WIKI_TRIGGER.exec(before);
+    if (m && m[2] === "[" && m[3].charAt(0) === "@") return null;  // `[@` cites a source (notebook_cite.js)
     if (!m || editable.classList.contains("nbt-cell") || (node.parentElement && node.parentElement.closest(".cdx-wikilink, .cdx-footnote-ref"))) return null;
     return { editable: editable, node: node, trigger: "[", query: m[3], open: m[2].length, start: before.length - m[3].length - m[2].length };
   }

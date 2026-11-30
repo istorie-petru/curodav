@@ -33,7 +33,7 @@
             </a>
             {% endfor %}
             {% for t in tasks %}
-            <a class="allday-task{% if day < today_iso and t.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ t.uid }}/edit" data-modal title="{{ t.title }}">{{ icon(((t.tag_items | first).icon if t.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="allday-title">{{ t.title }}</span></a>
+            <a class="allday-task{% if day < today_iso and t.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ t.uid }}" data-modal title="{{ t.title }}">{{ icon(((t.tag_items | first).icon if t.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="allday-title">{{ t.title }}</span></a>
             {% endfor %}
             {% for h in habits | default([]) %}
             {% set _c = ' habit-c-' ~ h.color if h.color else '' %}

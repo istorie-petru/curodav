@@ -18,9 +18,9 @@ const block = (start) => {
   if (from < 0) throw new Error(`style.css has no ${start}`);
   return style.slice(from, style.indexOf("\n}", from) + 2);
 };
-const sheets = ["notebook_tiptap.css", "notebook_blocks.css", "notebook_inline.css", "notebook_design.css"].map((f) => readFileSync(`${web}/notebook/${f}`, "utf8"));
+const sheets = ["notebook_tiptap.css", "notebook_blocks.css", "notebook_inline.css", "notebook_design.css", "notebook_raw.css"].map((f) => readFileSync(`${web}/notebook/${f}`, "utf8"));
 writeFileSync(`${out}/editor.css`, [block(":root{"), block('[data-theme="dark"]{'), ...sheets, readFileSync("mobile/mobile.css", "utf8")].join("\n"));
 copyFileSync(`${web}/notebook/vendor/prism.js`, `${out}/prism.js`);
 copyFileSync("mobile/index.html", `${out}/index.html`);
 const commit = execSync("git rev-parse --short HEAD").toString().trim();
-writeFileSync(`${out}/SOURCE.md`, `Built from curodav-webapp tools/editor-bundle (commit ${commit} or later) with \`npm run build:mobile\`.\nTiptap and ProseMirror are MIT licensed; Prism is MIT licensed. Do not edit these files by hand.\n`);
+writeFileSync(`${out}/SOURCE.md`, `Built from curodav-webapp tools/editor-bundle (commit ${commit} or later) with \`npm run build:mobile\`.\nTiptap, ProseMirror and CodeMirror are MIT licensed; Prism is MIT licensed. Do not edit these files by hand.\n`);

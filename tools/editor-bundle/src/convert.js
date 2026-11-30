@@ -7,6 +7,13 @@ const SUPPORTED_BLOCKS = new Set(["paragraph", "header", "list", "checklist", "q
 const COLORS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"];
 const CALLOUT_TYPES = ["note", "tip", "warning", "danger", "important"];
 
+// Older notes stored some dates with their characters as entities (&lt;); the date itself is plain text.
+function decodeEntities(text) {
+  const box = document.createElement("textarea");
+  box.innerHTML = String(text);
+  return box.value;
+}
+
 function escapeHtml(text) {
   return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -15,7 +22,8 @@ function inlineIsSupported(markup) {
   for (const match of String(markup || "").matchAll(/<\/?([a-zA-Z][a-zA-Z0-9]*)([^>]*)>/g)) {
     const tag = match[1].toLowerCase();
     if (tag === "span") {
-      if (!/class="[^"]*cdx-wikilink/.test(match[2]) && !match[0].startsWith("</")) return false;
+      // A bare <span> (pasted text often has them) carries nothing: the editor keeps its text and drops the tag.
+      if (!/class="[^"]*cdx-wikilink/.test(match[2]) && !match[0].startsWith("</") && match[2].trim()) return false;
     } else if (tag === "svg" || tag === "use" || tag === "path") {
       continue;
     } else if (!SUPPORTED_INLINE.has(tag)) return false;
@@ -186,7 +194,7 @@ export function blocksToHtml(blocks) {
           return (
             `<div data-type="timeline" data-color="${data.color || ""}" data-dates="${!!data.showDates}">` +
             (data.items || [])
-              .map((item) => `<div data-type="timeline-item"><div data-type="timeline-date">${escapeHtml(item.date || "")}</div><div data-type="timeline-title">${item.title || ""}</div>${item.noDescription ? "" : `<div data-type="timeline-desc">${item.description || ""}</div>`}</div>`)
+              .map((item) => `<div data-type="timeline-item"><div data-type="timeline-date">${escapeHtml(decodeEntities(item.date || ""))}</div><div data-type="timeline-title">${item.title || ""}</div>${item.noDescription ? "" : `<div data-type="timeline-desc">${item.description || ""}</div>`}</div>`)
               .join("") +
             "</div>"
           );

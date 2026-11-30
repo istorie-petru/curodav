@@ -97,15 +97,31 @@ class TestGroupModalsAndPages:
         db.set_group_style(conn, "Uni", None, "teal")
         body = label_pages.group_view_modal("Uni", _req("/groups/Uni/view"), conn=conn).body.decode()
         assert "var(--cal-accent-teal)" in body and 'href="#icon-layers"' in body  # default glyph
-        assert 'href="/groups/Uni/edit"' in body and "Maths" in body
+        assert 'action="/groups/Uni/update"' in body and "data-view-form" in body and "Maths" in body
 
-    def test_edit_modal_has_look_banner_and_cancel_to_view(self, conn):
+    def test_edit_address_opens_the_view_with_look_and_banner(self, conn):
         db.create_group(conn, "Uni")
         body = label_pages.edit_group_modal("Uni", _req("/groups/Uni/edit"), conn=conn).body.decode()
-        assert 'id="look-group-form"' in body and "look-side-btn" in body
+        assert 'id="look-group-form"' in body and "look-side-btn" in body and "data-view-form" in body
         assert "/banners/editor?scope=group%3AUni" in body
-        assert 'class="icon-btn modal-header-back" href="/groups/Uni/view' in body
         assert "field-hint" not in body
+
+    def test_view_save_answers_the_renamed_address(self, conn):
+        db.create_group(conn, "Uni")
+        resp = label_pages.update_group("Uni", color="teal", icon="", new_name="Uni work", x_requested_with="fetch", conn=conn)
+        assert json.loads(resp.body) == {"ok": True, "uid": "Uni work", "save_url": "/groups/Uni%20work/update", "view_url": "/groups/Uni%20work/view"}
+        assert db.get_group_style(conn, "Uni work")["color"] == "teal"
+
+    def test_view_save_never_merges_into_another_space(self, conn):
+        db.create_group(conn, "Art")
+        db.create_group(conn, "Arts")
+        with pytest.raises(HTTPException):
+            label_pages.update_group("Arts", new_name="Art", x_requested_with="fetch", conn=conn)
+        assert db.get_group(conn, "Arts")
+
+    def test_view_creates_a_space_and_answers_its_address(self, conn):
+        resp = label_pages.create_group(new_name="Home", x_requested_with="fetch", conn=conn)
+        assert resp.status_code == 201 and json.loads(resp.body)["view_url"] == "/groups/Home/view"
 
     def test_new_modal_has_no_banner_button(self, conn):
         body = label_pages.new_group_modal(_req("/groups/new"), conn=conn).body.decode()

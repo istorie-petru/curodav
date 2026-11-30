@@ -17,6 +17,12 @@
 {% from "_section_row.html" import section_row %}
 {% call section_row('') %}Quiet hours{% endcall %}
 <div class="card">{{ default_rows(quiet_rows) }}</div>
+{% call section_row('') %}Phones{% endcall %}
+<div class="card">
+    {% from "_settings_rows.html" import switch_row %}
+    {{ switch_row('/settings/notifications/phone-handover', 'phone-handover-form', 'on', 'Reminders on phones come from the Curodav apps',
+                  ('Last check-in ' ~ (phone_last_checkin[:10] | short_day) ~ ' ' ~ phone_last_checkin[11:16]) if phone_last_checkin else 'No app has checked in yet', phone_handover, icon_name='smartphone') }}
+</div>
 {% call section_row('') %}Push notifications{% endcall %}
 <div class="card push-settings" id="push-settings">
     <div class="settings-field-row">

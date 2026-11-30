@@ -1,4 +1,4 @@
-"""Settings > API access: a new token is shown once and can be removed."""
+"""Settings > Connections: phone apps connect in one step, a new token is shown once and can be removed."""
 
 from __future__ import annotations
 
@@ -23,15 +23,54 @@ def _conn(client):
     return db.connect(client.app.state.settings.db_path, reuse_schema=True)
 
 
-def test_a_new_token_is_shown_once_on_the_next_full_page_load(client):
+def test_a_new_token_is_shown_once_in_its_window(client):
     created = client.post("/settings/api-access/tokens", data={"name": "Claude Code"}, headers={"Origin": "http://testserver"})
-    assert created.status_code == 303
+    assert created.status_code == 303 and "/settings/api-access/pair/" in created.headers["location"]
     assert "api-secret" not in client.get(created.headers["location"], headers={"X-Requested-With": "fetch"}).text
-    page = client.get(created.headers["location"]).text
-    secret = page.split('class="api-secret">', 1)[1].split("<", 1)[0]
-    assert "Claude Code" in page and secret not in client.get(created.headers["location"]).text
+    window = client.get(created.headers["location"]).text
+    secret = _secret(window)
+    assert "Claude Code" in window and secret not in client.get(created.headers["location"]).text
     with _conn(client) as conn:
         assert access_tokens.check_token(conn, secret) is not None
+    assert "Claude Code" in client.get("/settings/connections").text
+
+
+def test_connecting_an_app_makes_its_token_and_shows_the_qr_code(client):
+    made = client.post("/settings/api-access/apps/plack", headers={"Origin": "http://testserver"})
+    window = client.get(made.headers["location"]).text
+    assert 'class="api-qr pair-qr"' in window and "curodav://pair?url=" in window and "Curodav Plack" in window
+    page = client.get("/settings/connections").text
+    assert page.count("Not connected") == 5 and "Connect another phone" in page and "Curodav Media" not in page
+    with _conn(client) as conn:
+        (token,) = [t for t in access_tokens.list_tokens(conn) if access_tokens.app_of(t) == "plack"]
+    assert token["scopes"] == "read:media write:media"
+    assert "Unknown" in client.post("/settings/api-access/apps/nope", headers={"Origin": "http://testserver"}).headers["location"]
+
+
+def test_one_code_connects_every_phone_app_each_with_its_own_token(client):
+    made = client.post("/settings/api-access/apps-all", headers={"Origin": "http://testserver"})
+    window = client.get(made.headers["location"]).text
+    assert "curodav://pair-all?url=" in window and 'class="api-qr pair-qr"' in window and "Copy token" not in window
+    with _conn(client) as conn:
+        tokens = {access_tokens.app_of(t): t for t in access_tokens.list_tokens(conn)}
+        assert set(tokens) == {"files", "notes", "productivity", "plack", "sound", "pineart"}
+        assert tokens["files"]["scopes"] == "read:files write:files" and tokens["sound"]["scopes"] == "read:media write:media"
+        link = window.split('href="curodav://pair-all?', 1)[1].split('"', 1)[0].replace("&amp;", "&")
+        secrets = dict(part.split("=", 1) for part in link.split("&"))
+        assert access_tokens.check_token(conn, secrets["notes"], "read:notes")["uid"] == tokens["notes"]["uid"]
+        assert access_tokens.check_token(conn, secrets["notes"], "read:files") is None
+    # The code is shown once.
+    assert "shown only once" in client.get(made.headers["location"]).text
+
+
+def test_an_old_media_token_stays_listed_until_removed(client):
+    with _conn(client) as conn:
+        access_tokens.create_app_token(conn, "media")
+    assert "Curodav Media" in client.get("/settings/connections").text
+
+
+def test_the_old_page_address_opens_connections(client):
+    assert client.get("/settings/api-access").headers["location"] == "/settings/connections"
 
 
 def test_removing_a_token_stops_it(client):
@@ -40,7 +79,7 @@ def test_removing_a_token_stops_it(client):
     client.post(f"/settings/api-access/tokens/{uid}/revoke", headers={"Origin": "http://testserver"})
     with _conn(client) as conn:
         assert access_tokens.check_token(conn, secret) is None
-    assert "Script" not in client.get("/settings/api-access").text
+    assert "Script" not in client.get("/settings/connections").text
 
 
 def _secret(page: str) -> str:
@@ -53,13 +92,13 @@ def test_the_new_token_window_starts_with_the_three_read_switches_on(client):
 
 
 def test_a_token_gets_exactly_the_switches_that_were_on(client):
-    client.post("/settings/api-access/tokens", data={"name": "Uni", "scopes_sent": "1", "grant": ["write:university"]},
-                headers={"Origin": "http://testserver"})
-    page = client.get("/settings/api-access").text
+    made = client.post("/settings/api-access/tokens", data={"name": "Uni", "scopes_sent": "1", "grant": ["write:university"]},
+                       headers={"Origin": "http://testserver"})
+    window = client.get(made.headers["location"]).text
     with _conn(client) as conn:
-        token = access_tokens.check_token(conn, _secret(page), None)
+        token = access_tokens.check_token(conn, _secret(window), None)
     assert token["scopes"] == "read:university write:university"
-    assert "Reads university; edits university" in page
+    assert "Reads university; edits university" in client.get("/settings/connections").text
 
 
 def test_changing_a_token_saves_and_says_so(client):
@@ -83,12 +122,12 @@ def test_a_change_is_listed_and_undone_from_settings(client):
             "name": "create_note", "arguments": {"title": "From the assistant"}}}, {"uid": "t", "scopes": "write:notes"})
         uid = result["result"]["structuredContent"]["uid"]
         change = conn.execute("SELECT uid FROM api_changes").fetchone()[0]
-    assert "Created note From the assistant" in client.get("/settings/api-access").text
+    assert "Created note From the assistant" in client.get("/settings/connections/activity").text
     done = client.post(f"/settings/api-access/changes/{change}/undo", headers={"Origin": "http://testserver"})
     assert done.headers["location"].endswith("note=Undone")
     with _conn(client) as conn:
         assert db.get_notebook_document(conn, uid) is None
-    assert "undone" in client.get("/settings/api-access").text
+    assert "undone" in client.get("/settings/connections/activity").text
 
 
 def test_the_backups_page_lists_the_start_backup_and_opens_it(client):

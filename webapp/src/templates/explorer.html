@@ -109,6 +109,7 @@
                 {% endif %}
             </div>
         </div>
+        {% if folder == 'files' or folder.startswith('files:') %}<a class="icon-btn" href="/explorer/files/bin" data-modal title="Bin" aria-label="Bin">{{ icon('trash-2', 'icon-sm') }}</a>{% endif %}
         <a class="icon-btn" href="/notebook/find" data-modal title="Find and replace in notes" aria-label="Find and replace in notes">{{ icon('replace', 'icon-sm') }}</a>
         <button type="button" class="icon-btn" data-explorer-pane="info" title="Hide information" aria-label="Hide information" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
     </div>

@@ -103,3 +103,20 @@ def test_the_library_shows_and_changes_what_an_edition_holds(app_client):
     assert (first()["publisher"], first()["isbn"]) == ("Editor", "9780000000001")
     assert app_client.put(_url(f"sources/{uid}"), json={"fields": {"publisher": "New"}}, headers=h).status_code == 200
     assert (first()["publisher"], first()["isbn"]) == ("New", "9780000000001")
+
+
+def test_the_phone_saves_and_reads_a_note_as_markdown(app_client):
+    h = _h(app_client)
+    app_client.put(_url("notes/other"), json={"title": "The 1848 Revolution", "blocks": [PARA]}, headers=h)
+    app_client.put(_url("sources/s1"), json={"fields": {"type": "book", "title": "On Rivers", "year": "2020", "authors": [{"family": "Pop", "given": "Ana"}]}}, headers=h)
+    handle = app_client.get(_url("names"), headers=h).json()["handles"]
+    text = "# Union\n\nSee [[The 1848 Revolution]] and **this**.\n"
+    got = app_client.put(_url("notes/n1"), json={"title": "Union", "markdown": text}, headers=h).json()
+    kinds = [b["type"] for b in got["blocks"]]
+    assert kinds[0] == "header" and "<strong>this</strong>" in got["blocks"][1]["data"]["text"] and "data-target-uid" in got["blocks"][1]["data"]["text"]
+    assert "[[The 1848 Revolution]]" in got["markdown"] and "**this**" in got["markdown"]
+    body = app_client.post(_url("bodies"), json={"uids": ["n1"]}, headers=h).json()["notes"][0]
+    assert body["markdown"] == got["markdown"]
+    assert app_client.put(_url("notes/n1"), json={"markdown": text, "blocks": [PARA]}, headers=h).status_code == 422
+    assert app_client.get(_url("names"), headers=_h(app_client, "read:files")).status_code == 403
+    assert isinstance(handle, dict)

@@ -29,13 +29,11 @@
     {% if unlocked %}{{ link_row('/settings/accounts/master', 'Master password', 'Change the key that opens the vault', modal=true) }}
     {% else %}<div class="settings-field-row"><span class="settings-field-label">Master password<span class="settings-field-hint">{{ 'Unlock the vault above to change it' if exists else 'Set when the vault is created' }}</span></span></div>{% endif %}
 </div>
-{% call section_row('') %}New passwords{% endcall %}
-<div class="card">
-    {{ link_row('/settings/accounts/generator', 'Rule for new passwords', rule_summary, modal=true) }}
-</div>
+{% call section_row('', id='new-passwords') %}New passwords{% endcall %}
+{% include "_accounts_rule_rows.html" %}
 {% call section_row('') %}Entry types{% endcall %}
 <div class="card">
-    {% for t in types %}{{ link_row('/settings/accounts/type/' ~ (t.key|urlencode), t.name, t.fields | map(attribute='name') | join(', '), modal=true) }}{% endfor %}
+    {% for t in types %}{{ link_row('/settings/accounts/type/' ~ (t.key|urlencode), t.name, t.fields | map(attribute='name') | join(', '), modal=true, icon_name='key') }}{% endfor %}
     {{ link_row('/settings/accounts/type/new', 'New type', 'Another kind of entry with its own fields', modal=true) }}
 </div>
 {% call section_row('') %}Import and export{% endcall %}

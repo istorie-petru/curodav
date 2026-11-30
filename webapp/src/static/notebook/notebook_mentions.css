@@ -22,3 +22,7 @@
 ::highlight(cdx-entry-link){text-decoration:underline dotted; text-underline-offset:3px;}
 #notebook-editor.has-entry-hover{cursor:default;}
 .cdx-entry-card-pop{position:fixed; z-index:10050; max-width:340px; padding:var(--space-1); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-2);}
+
+/* The page field next to a citation just put in (notebook_cite.js). */
+.cdx-cite-page{position:fixed; z-index:60; background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--elevation-2); padding:4px;}
+.cdx-cite-page-input{width:120px; height:28px; border:0; background:transparent; font:inherit; color:var(--fg-primary); outline:none;}

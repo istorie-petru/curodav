@@ -97,7 +97,7 @@ class TestSend:
                 raise WebPushException("server error", response=_Resp(500))
 
         result = push.send_to_all(conn, "Hi", "Body", url="/habits", tag="t", sender=fake)
-        assert result == {"sent": 1, "failed": 1, "pruned": 1}
+        assert result == {"sent": 1, "failed": 1, "pruned": 1, "skipped": 0}
         assert [s["endpoint"] for s in db.list_push_subscriptions(conn)] == ["https://a.example/1", "https://c.example/3"]
         endpoint, payload, kw = calls[0]
         assert payload == {"title": "Hi", "body": "Body", "url": "/habits", "tag": "t"}
@@ -111,7 +111,7 @@ class TestSend:
         def boom(**kw):
             raise ConnectionError("offline")
 
-        assert push.send_to_all(conn, "Hi", "B", sender=boom) == {"sent": 0, "failed": 1, "pruned": 0}
+        assert push.send_to_all(conn, "Hi", "B", sender=boom) == {"sent": 0, "failed": 1, "pruned": 0, "skipped": 0}
 
     def test_test_endpoint_needs_a_device(self, conn):
         assert push_router.send_test(conn=conn).status_code == 400
@@ -140,7 +140,7 @@ class TestRealSigning:
         def curl_sender(**kw):
             built.append(webpush(curl=True, **kw))
 
-        assert push.send_to_all(conn, "Hi", "Body", sender=curl_sender) == {"sent": 1, "failed": 0, "pruned": 0}
+        assert push.send_to_all(conn, "Hi", "Body", sender=curl_sender) == {"sent": 1, "failed": 0, "pruned": 0, "skipped": 0}
         assert "authorization: vapid t=" in built[0].lower()
         assert "fcm.googleapis.com" in built[0]
 

@@ -19,6 +19,8 @@ TestAddEntityLabel classes went with them."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from starlette.requests import Request
 
@@ -42,7 +44,7 @@ class TestCreateFromPaletteTitlePrefill:
     def test_new_task_form_blank_title_is_still_blank(self, conn):
         req = Request({"type": "http", "method": "GET", "path": "/tasks/new", "headers": []})
         body = tasks_router.new_task_form(req, conn=conn).body.decode()
-        assert 'name="title" required value=""' in body
+        assert re.search(r'name="title" value="" required', body)
 
     def test_new_event_form_prefills_title(self, conn):
         req = Request({"type": "http", "method": "GET", "path": "/events/new", "headers": []})

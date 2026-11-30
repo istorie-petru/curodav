@@ -41,7 +41,7 @@
     const radioName = "recurrence-preset-" + uid; // group only, never submitted
     const endsRadioName = "recurrence-ends-" + uid; // group only, never submitted
 
-    const currentValue = input.value || "";
+    const currentValue = ["None", "Nothing"].includes(input.value) ? "" : input.value || ""; // a task that does not repeat stores "None"
     const parsedCurrent = parseValue(currentValue);
     const matched = PRESETS.find((p) => p.value === parsedCurrent.base);
 

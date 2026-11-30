@@ -289,9 +289,9 @@ def test_the_window_renders_for_a_new_book_a_new_media_and_an_edited_book(conn):
 
     uid = json.loads(_save(conn, edition_uid="", ed_source="local", ed_year="1999", file=_Upload(b"%PDF-1.4")).body)["uid"]
     new = notebook_router.new_citation_modal(_bare_request(), kind="media", conn=conn).body.decode()
-    assert "Add media" in new and 'name="ed_source"' in new
+    assert "Add media" in new and 'name="remove_file"' in new and 'name="ed_source"' not in new
     edit = notebook_router.edit_citation_modal(uid, _bare_request(), conn=conn).body.decode()
-    assert "Edit book" in edit and 'data-library-editions' in edit and "paper.pdf" in edit
+    assert "data-view-form" in edit and 'name="ed_publisher"' in edit and "paper.pdf" in edit
     page = notebook_router.citations_library(_bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn)
     assert "1 entry" not in page.body.decode()
     assert "paper.pdf" in notebook_router.citation_view_modal(uid, _bare_request(), conn=conn).body.decode()
@@ -318,3 +318,15 @@ def test_a_note_can_cite_one_edition_of_a_work(conn):
     options = [i["uid"] for i in db.picker_items(conn, [], "Capital", editions=True)]
     assert options == [uid, f"{uid}@{first}", f"{uid}@{second}"]
     assert [i["uid"] for i in db.picker_items(conn, [], "Capital")] == [uid]
+
+
+def test_the_views_author_box_is_the_first_author_and_the_others_stay(conn):
+    uid = json.loads(_save(conn, author_family=["Marx", "Engels"], author_given=["Karl", "Friedrich"], subtitle="Volume I").body)["uid"]
+    # the view sends one Author box plus the other authors as hidden lists, and no subtitle row
+    _save(conn, uid, author_name="Karl H. Marx", author_family=["Engels"], author_given=["Friedrich"])
+    c = db.get_citation(conn, uid)
+    assert [(a["given"], a["family"]) for a in c["authors"]] == [("Karl H.", "Marx"), ("Friedrich", "Engels")]
+    assert c["subtitle"] == "Volume I"
+    _save(conn, uid, author_name="Marx, Karl", author_family=["Engels"], author_given=["Friedrich"])
+    first = db.get_citation(conn, uid)["authors"][0]
+    assert (first["family"], first["given"]) == ("Marx", "Karl")

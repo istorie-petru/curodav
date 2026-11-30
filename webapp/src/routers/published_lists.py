@@ -32,12 +32,12 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Header, Request
 from fastapi.responses import RedirectResponse
 
 from ..log import get_logger
 from .. import clock, db
-from ..deps import get_bridge, get_db, templates
+from ..deps import get_bridge, get_db, respond, templates, validation_response
 from ..published_lists import collection_url, materialize, new_public_token, teardown_collection
 
 router = APIRouter(prefix="/published-lists", tags=["published-lists"])
@@ -214,13 +214,14 @@ def create_list(
     exclude_labels: list[str] = Form([]),
     visibility: str = Form("private"),
     contact_name_field: str = Form("full_name"),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
     bridge=Depends(get_bridge),
     background_tasks: BackgroundTasks = None,
 ):
     name = (name or "").strip()
     if not name or entity_type not in ENTITY_TYPES:
-        return RedirectResponse(url="/published-lists", status_code=303)
+        return validation_response({"field": "name", "message": "A list needs a name and a type"}, _fetch(x_requested_with), "/published-lists")
     if visibility not in VISIBILITIES:
         visibility = "private"
     list_id = uuid.uuid4().hex
@@ -244,7 +245,16 @@ def create_list(
     # deferred to a background task so the response doesn't wait on it
     # (see _dispatch_materialize's own comment).
     _dispatch_materialize(background_tasks, conn, bridge, list_id)
-    return RedirectResponse(url="/published-lists", status_code=303)
+    return respond(_fetch(x_requested_with), "/published-lists", status_code=201, **_list_addresses(list_id))
+
+
+def _fetch(x_requested_with):
+    return x_requested_with if isinstance(x_requested_with, str) else None
+
+
+def _list_addresses(list_id: str) -> dict:
+    """Where a list's view saves and reopens (rules/modals-and-inputs.md)."""
+    return {"uid": list_id, "save_url": f"/published-lists/{list_id}/update", "view_url": f"/published-lists/{list_id}/edit"}
 
 
 @router.get("/{list_id}/edit")
@@ -283,6 +293,7 @@ def update_list(
     exclude_labels: list[str] = Form([]),
     visibility: str = Form("private"),
     contact_name_field: str = Form("full_name"),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
     bridge=Depends(get_bridge),
     background_tasks: BackgroundTasks = None,
@@ -314,7 +325,7 @@ def update_list(
 
     name = (name or "").strip()
     if not name:
-        return RedirectResponse(url="/published-lists", status_code=303)
+        return validation_response({"field": "name", "message": "A list needs a name"}, _fetch(x_requested_with), "/published-lists")
     if visibility not in VISIBILITIES:
         visibility = "private"
 
@@ -339,7 +350,7 @@ def update_list(
     if visibility != (existing.get("visibility") or "private"):
         set_visibility(list_id, visibility=visibility, conn=conn, bridge=bridge, background_tasks=background_tasks)
 
-    return RedirectResponse(url="/published-lists", status_code=303)
+    return respond(_fetch(x_requested_with), "/published-lists", **_list_addresses(list_id))
 
 
 @router.post("/{list_id}/visibility")

@@ -224,6 +224,32 @@ def restore_note_version(request: Request, version_uid: str, conn=Depends(get_db
                  lambda: api_write.restore_version(conn, version_uid, source="api", token_uid=token["uid"]), source="api", token_uid=token["uid"])
 
 
+@router.get("/reminders")
+def reminder_settings(request: Request, conn=Depends(get_db), token=Depends(require("read:calendar"))):
+    """How the web is set to remind, for a phone app that makes its reminders itself."""
+    from .. import reminders
+    return reminders.phone_settings(conn)
+
+
+@router.get("/time-blocks")
+def time_blocks(request: Request, conn=Depends(get_db), token=Depends(require("read:calendar"))):
+    """Sleep and leisure time as set on the web, for the phone's own reminders and its calendar."""
+    from .. import db
+    return {"items": [{"uid": b["uid"], "kind": b["kind"], "label": b.get("label") or "", "start_time": b["start_time"], "end_time": b["end_time"],
+                       "days": db.time_block_days(b)} for b in db.list_time_blocks(conn)]}
+
+
+@router.post("/reminders/phone")
+def phone_checkin(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("read:calendar"))):
+    """A phone app says which reminder types it now makes, so phone browsers stop getting them as Web Push."""
+    from .. import reminders
+    types = body.get("types")
+    if not isinstance(types, list) or not all(isinstance(t, str) for t in types):
+        raise HTTPException(422, {"error": "types_must_be_a_list"})
+    _log(conn, token, request)
+    return reminders.phone_checkin(conn, access_tokens.app_of(token) or "phone", types)
+
+
 @router.post("/tasks", status_code=201)
 def create_task(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
                 token=Depends(require("write:calendar"))):

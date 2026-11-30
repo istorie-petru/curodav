@@ -32,6 +32,7 @@ VIEWERS = {**{e: "text" for e in ("txt", "md", "tex", "bib", "sty", "cls", "json
            **{e: "image" for e in ("jpg", "jpeg", "png", "webp", "gif")}, **{e: "video" for e in ("mp4", "webm", "mkv", "mov")},
            **{e: "audio" for e in ("mp3", "flac", "ogg", "opus", "m4a", "wav")}, **{e: "book" for e in ("epub", "mobi", "azw3", "fb2", "cbz", "pdf")}}
 TEXT_LIMIT = 2 * 1024 * 1024
+THUMBS = ("jpg", "jpeg", "png", "webp", "gif")  # pictures the list and grid show small (api_files.thumbnail)
 OPEN = {"note": "/notebook/{uid}", "entry": "/library/{uid}", "contact": "/contacts/{uid}", "book-file": "/library/{uid}/read", "entry-file": "/library/{uid}/read"}
 
 
@@ -155,7 +156,8 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         open_url = OPEN[source].format(uid=uid) if source in OPEN else "/explorer/files/open?" + urlencode({"path": child})
         out.append({"type": "file", "uid": child, "title": p.name, "icon": ICONS.get(ext, "file"), "color": "gray", "tags": [], "space": "",
                     "sub": (ext.upper() + " · " if ext else "") + _size(st.st_size), "updated": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()[:16],
-                    "cover": "", "progress": "", "open_url": open_url, "source": source, "type_name": "File",
+                    "cover": ("/explorer/files/thumbnail?" + urlencode({"path": child, "size": 256})) if ext in THUMBS and st.st_size <= 40 * 1024 * 1024 else "",
+                    "progress": "", "open_url": open_url, "source": source, "type_name": "File",
                     "inline": ext in INLINE, "note_like": source == "note", "viewer": "" if source in OPEN else VIEWERS.get(ext, ""),
                     "src": "/explorer/files/open?" + urlencode({"path": child})})
     return out

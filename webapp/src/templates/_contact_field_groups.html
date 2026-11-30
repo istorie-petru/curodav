@@ -1,0 +1,172 @@
+{# The contact's inputs in groups, shared by the quick-add form and the contact's view (which edits each group in place). #}
+{% from "_inputs.html" import text_input, textarea_input, switch_input %}
+{% from "_date_time_fields.html" import date_field with context %}
+{% from "_contact_type_picker.html" import contact_type_picker with context %}
+{% macro phones(contact, phone_types) %}
+    <div class="field field-wide" data-repeatable-rows-scope>
+        <div class="field-label-row">
+            <label>Phone</label>
+            <button type="button" class="icon-btn" data-repeatable-add="phone-rows" data-repeatable-template="phone-row-template" title="Add phone" aria-label="Add phone">{{ icon('plus', 'icon-sm') }}</button>
+        </div>
+        <div id="phone-rows" class="contact-multi-rows">
+            {% for p in (contact.phones if contact else []) %}
+            <div class="contact-multi-row">
+                {{ contact_type_picker('phone_type', phone_types, p.type, loop.index) }}
+                {{ text_input({'aria-label': 'Phone number', 'name': 'phone_value', 'value': (p.value)}) }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove phone" aria-label="Remove phone">{{ icon('x') }}</button>
+            </div>
+            {% endfor %}
+        </div>
+        <template id="phone-row-template">
+            <div class="contact-multi-row">
+                {{ contact_type_picker('phone_type', phone_types, 'Other', 'tmpl') }}
+                {{ text_input({'aria-label': 'Phone number', 'name': 'phone_value', 'value': ''}) }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove phone" aria-label="Remove phone">{{ icon('x') }}</button>
+            </div>
+        </template>
+    </div>
+{% endmacro %}
+{% macro emails(contact, email_types) %}
+    <div class="field field-wide" data-repeatable-rows-scope>
+        <div class="field-label-row">
+            <label>Email</label>
+            <button type="button" class="icon-btn" data-repeatable-add="email-rows" data-repeatable-template="email-row-template" title="Add email" aria-label="Add email">{{ icon('plus', 'icon-sm') }}</button>
+        </div>
+        <div id="email-rows" class="contact-multi-rows">
+            {% for e in (contact.emails if contact else []) %}
+            <div class="contact-multi-row">
+                {{ contact_type_picker('email_type', email_types, e.type, loop.index) }}
+                {{ text_input({'aria-label': 'Email address', 'name': 'email_value', 'value': (e.value)}, 'email') }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove email" aria-label="Remove email">{{ icon('x') }}</button>
+            </div>
+            {% endfor %}
+        </div>
+        <template id="email-row-template">
+            <div class="contact-multi-row">
+                {{ contact_type_picker('email_type', email_types, 'Other', 'tmpl') }}
+                {{ text_input({'aria-label': 'Email address', 'name': 'email_value', 'value': ''}, 'email') }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove email" aria-label="Remove email">{{ icon('x') }}</button>
+            </div>
+        </template>
+    </div>
+{% endmacro %}
+{% macro websites(contact, website_types) %}
+    <div class="field field-wide" data-repeatable-rows-scope>
+        <div class="field-label-row">
+            <label>Website</label>
+            <button type="button" class="icon-btn" data-repeatable-add="website-rows" data-repeatable-template="website-row-template" title="Add website" aria-label="Add website">{{ icon('plus', 'icon-sm') }}</button>
+        </div>
+        <div id="website-rows" class="contact-multi-rows">
+            {% for w in (contact.websites if contact else []) %}
+            <div class="contact-multi-row">
+                {{ contact_type_picker('website_type', website_types, w.type, loop.index) }}
+                {{ text_input({'aria-label': 'https://example.com', 'name': 'website_url', 'value': (w.url)}, 'url') }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove website" aria-label="Remove website">{{ icon('x') }}</button>
+            </div>
+            {% endfor %}
+        </div>
+        <template id="website-row-template">
+            <div class="contact-multi-row">
+                {{ contact_type_picker('website_type', website_types, 'Other', 'tmpl') }}
+                {{ text_input({'aria-label': 'https://example.com', 'name': 'website_url', 'value': ''}, 'url') }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove website" aria-label="Remove website">{{ icon('x') }}</button>
+            </div>
+        </template>
+    </div>
+{% endmacro %}
+{% macro addresses(contact, address_types) %}
+    <div class="field field-wide" data-repeatable-rows-scope>
+        <div class="field-label-row">
+            <label>Address</label>
+            <button type="button" class="icon-btn" data-repeatable-add="address-rows" data-repeatable-template="address-row-template" title="Add address" aria-label="Add address">{{ icon('plus', 'icon-sm') }}</button>
+        </div>
+        <div id="address-rows" class="contact-multi-rows">
+            {% for a in (contact.addresses if contact else []) %}
+            <div class="contact-multi-row contact-address-row">
+                {{ contact_type_picker('address_type', address_types, a.type, loop.index) }}
+                <div class="contact-address-fields">
+                    <label class="contact-address-part"><span>PO Box</span>{{ text_input({'name': 'address_po_box', 'value': (a.po_box)}) }}</label>
+                    <label class="contact-address-part"><span>Extended address</span>{{ text_input({'name': 'address_extended', 'value': (a.extended)}) }}</label>
+                    <label class="contact-address-part contact-address-full"><span>Street</span>{{ text_input({'name': 'address_street', 'value': (a.street)}) }}</label>
+                    <label class="contact-address-part"><span>City</span>{{ text_input({'name': 'address_city', 'value': (a.city)}) }}</label>
+                    <label class="contact-address-part"><span>Region / State</span>{{ text_input({'name': 'address_region', 'value': (a.region)}) }}</label>
+                    <label class="contact-address-part"><span>Postal code</span>{{ text_input({'name': 'address_postal_code', 'value': (a.postal_code)}) }}</label>
+                    <label class="contact-address-part"><span>Country</span>{{ text_input({'name': 'address_country', 'value': (a.country)}) }}</label>
+                </div>
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove address" aria-label="Remove address">{{ icon('x') }}</button>
+            </div>
+            {% endfor %}
+        </div>
+        <template id="address-row-template">
+            <div class="contact-multi-row contact-address-row">
+                {{ contact_type_picker('address_type', address_types, 'Other', 'tmpl') }}
+                <div class="contact-address-fields">
+                    <label class="contact-address-part"><span>PO Box</span>{{ text_input({'name': 'address_po_box', 'value': ''}) }}</label>
+                    <label class="contact-address-part"><span>Extended address</span>{{ text_input({'name': 'address_extended', 'value': ''}) }}</label>
+                    <label class="contact-address-part contact-address-full"><span>Street</span>{{ text_input({'name': 'address_street', 'value': ''}) }}</label>
+                    <label class="contact-address-part"><span>City</span>{{ text_input({'name': 'address_city', 'value': ''}) }}</label>
+                    <label class="contact-address-part"><span>Region / State</span>{{ text_input({'name': 'address_region', 'value': ''}) }}</label>
+                    <label class="contact-address-part"><span>Postal code</span>{{ text_input({'name': 'address_postal_code', 'value': ''}) }}</label>
+                    <label class="contact-address-part"><span>Country</span>{{ text_input({'name': 'address_country', 'value': ''}) }}</label>
+                </div>
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove address" aria-label="Remove address">{{ icon('x') }}</button>
+            </div>
+        </template>
+    </div>
+{% endmacro %}
+{% macro socials(contact, social_types) %}
+    <div class="field field-wide" data-repeatable-rows-scope>
+        <div class="field-label-row">
+            <label>Social network</label>
+            <button type="button" class="icon-btn" data-repeatable-add="social-rows" data-repeatable-template="social-row-template" title="Add social network" aria-label="Add social network">{{ icon('plus', 'icon-sm') }}</button>
+        </div>
+        <div id="social-rows" class="contact-multi-rows">
+            {% for s in (contact.social_profiles if contact else []) %}
+            <div class="contact-multi-row">
+                {{ contact_type_picker('social_type', social_types, s.type, loop.index) }}
+                {{ text_input({'aria-label': 'Profile URL or username', 'name': 'social_value', 'value': (s.value)}) }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove social profile" aria-label="Remove social profile">{{ icon('x') }}</button>
+            </div>
+            {% endfor %}
+        </div>
+        <template id="social-row-template">
+            <div class="contact-multi-row">
+                {{ contact_type_picker('social_type', social_types, 'Other', 'tmpl') }}
+                {{ text_input({'aria-label': 'Profile URL or username', 'name': 'social_value', 'value': ''}) }}
+                <button type="button" class="checklist-delete" data-repeatable-remove title="Remove social profile" aria-label="Remove social profile">{{ icon('x') }}</button>
+            </div>
+        </template>
+    </div>
+{% endmacro %}
+{% macro birthday(contact) %}
+    <div class="field field-wide">
+        <label>Birthday</label>
+        {% set _yearless = (contact.birthday or '').startswith('--') %}
+        {{ date_field('birthday', ('2000-' ~ contact.birthday[2:]) if _yearless else (contact.birthday or ''), label='Birthday') }}
+        <label class="switch-row">{{ switch_input({'name': 'birthday_yearless', 'value': '1', 'checked': _yearless}) }} Year unknown</label>
+    </div>
+{% endmacro %}
+{% macro work(contact) %}
+    <div class="field">
+        <label>Pseudonym</label>
+        {{ text_input({'name': 'pseudonym', 'value': (contact.pseudonym if contact else '')}) }}
+    </div>
+    <div class="field">
+        <label>Honorary title</label>
+        {{ text_input({'name': 'title', 'value': (contact.title if contact else '')}) }}
+    </div>
+    <div class="field">
+        <label>Organization</label>
+        {{ text_input({'name': 'org', 'value': (contact.org if contact else '')}) }}
+    </div>
+    <div class="field">
+        <label>Role</label>
+        {{ text_input({'name': 'role', 'value': (contact.role if contact else '')}) }}
+    </div>
+{% endmacro %}
+{% macro notes(contact) %}
+    <div class="field field-wide">
+        <label>Notes</label>
+        {{ textarea_input({'name': 'notes', 'rows': '3'}, contact.notes if contact else '') }}
+    </div>
+{% endmacro %}

@@ -598,6 +598,16 @@ document.addEventListener("submit", (event) => {
     // of assuming it's still a plain descendant of `ms`.
     const panel = resolvePanel(ms);
     const mode = ms.dataset.msMode || "filter";
+    if (ms.classList.contains("ms-pill-summary")) { // the choices show as their own pills
+      const picked = panel ? Array.from(panel.querySelectorAll("input:checked")).map((i) => i.closest(".multiselect-option")).filter(Boolean) : [];
+      const pills = picked.map((row) => row.querySelector(".pill-static, .cell-tag")).filter(Boolean);
+      if (pills.length) {
+        summary.replaceChildren(...pills.flatMap((p) => [p.cloneNode(true), document.createTextNode(" ")]));
+        return;
+      }
+      summary.textContent = mode === "single" ? "Select" : ms.dataset.msEmpty || "No " + (ms.dataset.msLabel || "selection");
+      return;
+    }
     if (mode === "single") {
       const checked = panel ? panel.querySelector('input[type="radio"]:checked') : null;
       const row = checked ? checked.closest(".multiselect-option") : null;
@@ -627,7 +637,7 @@ document.addEventListener("submit", (event) => {
       return span ? span.textContent.trim() : "";
     };
     if (mode === "select") {
-      summary.textContent = checked === 0 ? "No " + (ms.dataset.msLabel || "selection") : checked === 1 ? oneName() || "1 selected" : checked + " selected";
+      summary.textContent = checked === 0 ? ms.dataset.msEmpty || "No " + (ms.dataset.msLabel || "selection") : checked === 1 ? oneName() || "1 selected" : checked + " selected";
     } else {
       summary.textContent = checked === 0 || checked === boxes.length ? "All" : checked === 1 ? oneName() || "1 selected" : checked + " selected";
     }

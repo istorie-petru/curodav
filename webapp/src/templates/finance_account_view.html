@@ -2,11 +2,14 @@
 {% from "_date_time_fields.html" import date_field with context %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}{{ "Edit account" if a else "New account" }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A finance account's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% block title %}{{ a.name if a else "New account" }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=(("Edit account" if a else "New account")), size="medium", retire=([({'action': 'delete', 'url': '/settings/finance-accounts/' ~ a.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ a.name ~ '"? Its transactions are deleted with it.', 'redirect': none, 'change': none} if (a) else none)] | select | list), form='finance-account-form', creating=(not a), save_icon='check-square') %}
-<div class="card">
-<form method="post" id="finance-account-form" action="{{ form_action }}">
+{% call modal(kind="view", title=(a.name if a else "New account"), size="medium", retire=([{'action': 'delete', 'url': '/settings/finance-accounts/' ~ a.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ a.name ~ '"? Its transactions are deleted with it.', 'redirect': none, 'change': none}] if a else none)) %}
+<form method="post" id="finance-account-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not a %} data-vf-new="/settings/finance/" data-vf-save-suffix="/update" data-vf-view-suffix="/edit" data-vf-required="name"{% endif %} autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('wallet', 'Account', open=not a, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ a.name }} ({{ a.abbreviation }}) · {{ currency }}</div><div class="vi-empty">Opening balance {{ opening_text }}{% if opening_date %} on {{ opening_date | relative_date }}{% endif %}</div>{% else %}
     <div class="field-grid">
         <div class="field field-wide">
             <label>Name</label>
@@ -39,7 +42,8 @@
             {{ date_field('opening_date', opening_date, required=true, label='Opening date') }}
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

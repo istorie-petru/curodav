@@ -398,25 +398,25 @@ def unarchive_contact(uid: str, x_requested_with: str | None = Header(default=No
 
 @router.get("/new")
 def new_contact_form(request: Request, conn=Depends(get_db)):
-    tag_names = db.list_tag_names_in_use(conn)
+    """A new contact is a buffer contact from the start, opened in its view; its first save with a name makes it real, and
+    closing the view before that deletes it."""
     draft_uid = db.create_contact_draft(conn)
-    return templates.TemplateResponse(
-        "contact_form.html",
-        {
-            "request": request,
-            "active_tab": "contacts",
-            "contact": None,
-            "draft_uid": draft_uid,
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            "phone_types": db.CONTACT_PHONE_TYPES,
-            "email_types": db.CONTACT_EMAIL_TYPES,
-            "website_types": db.CONTACT_WEBSITE_TYPES,
-            "address_types": db.CONTACT_ADDRESS_TYPES,
-            "social_types": db.CONTACT_SOCIAL_TYPES,
-        },
-    )
+    return contact_detail(draft_uid, request, conn=conn)
+
+
+def _contact_edit_context(conn, contact: dict | None) -> dict:
+    tag_names = db.list_tag_names_in_use(conn)
+    return {
+        "draft_uid": contact["uid"] if contact and contact.get("is_draft") else "",
+        "tag_names": tag_names,
+        "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
+        **db.project_picker_context(conn),
+        "phone_types": db.CONTACT_PHONE_TYPES,
+        "email_types": db.CONTACT_EMAIL_TYPES,
+        "website_types": db.CONTACT_WEBSITE_TYPES,
+        "address_types": db.CONTACT_ADDRESS_TYPES,
+        "social_types": db.CONTACT_SOCIAL_TYPES,
+    }
 
 
 def _clean_optional(value: str) -> str | None:
@@ -520,6 +520,7 @@ def contact_detail(uid: str, request: Request, conn=Depends(get_db)):
             "active_tab": "contacts",
             "contact": contact,
             "banner": db.banner_for_object(conn, "contact", contact) if contact else None,
+            **(_contact_edit_context(conn, contact) if contact else {}),
         },
     )
 
@@ -569,27 +570,7 @@ def contact_photo_image(uid: str, request: Request, conn=Depends(get_db)):
 
 @router.get("/{uid}/edit")
 def edit_contact_form(uid: str, request: Request, conn=Depends(get_db)):
-    contact = db.get_contact(conn, uid)
-    if contact:
-        _attach_photo_url(contact)
-    tag_names = db.list_tag_names_in_use(conn)
-    return templates.TemplateResponse(
-        "contact_form.html",
-        {
-            "request": request,
-            "active_tab": "contacts",
-            "contact": contact,
-            "draft_uid": uid if contact and contact.get("is_draft") else "",
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            **db.project_picker_context(conn),
-            "phone_types": db.CONTACT_PHONE_TYPES,
-            "email_types": db.CONTACT_EMAIL_TYPES,
-            "website_types": db.CONTACT_WEBSITE_TYPES,
-            "address_types": db.CONTACT_ADDRESS_TYPES,
-            "social_types": db.CONTACT_SOCIAL_TYPES,
-        },
-    )
+    return contact_detail(uid, request, conn=conn)  # the view edits everything the edit window did
 
 
 @router.post("/{uid}")

@@ -3,12 +3,14 @@
 {% from "_action_menu.html" import action_menu %}
 {% block title %}{{ d.name }}{% endblock %}
 {# The course sheet: sections of three-column lines (what, its value, its actions on the far right). The last line of a section adds to it. #}
-{% macro edit_btn(url, label) %}<a href="{{ url }}" data-modal class="icon-btn" title="{{ label }}" aria-label="{{ label }}">{{ icon('edit', 'icon-sm') }}</a>{% endmacro %}
+{% macro edit_btn(url, label) %}<a href="{{ url }}" data-modal class="icon-btn" title="{{ label }}" aria-label="{{ label }}">{{ icon('sliders-horizontal', 'icon-sm') }}</a>{% endmacro %}
+{# A line that opens a view is a link over its label and value; its menu, when it has one, stays beside it. #}
 {% macro line(label, edit=none, edit_label='Edit', items=none) %}
-<div class="uni-line">
+<div class="uni-line{% if edit %} uni-line-opens{% endif %}">
+    {% if edit %}<a class="uni-line-open" href="{{ edit }}" data-modal aria-label="{{ edit_label }}"></a>{% endif %}
     <span class="uni-line-label">{{ label }}</span>
     <div class="uni-line-value">{{ caller() }}</div>
-    <div class="uni-line-actions">{% if edit %}{{ edit_btn(edit, edit_label) }}{% endif %}{% if items %}{{ action_menu(items, 'Actions for ' ~ label) }}{% endif %}</div>
+    <div class="uni-line-actions">{% if items %}{{ action_menu(items | rejectattr('icon', 'equalto', 'edit') | list, 'Actions for ' ~ label) }}{% elif edit %}<span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span>{% endif %}</div>
 </div>
 {% endmacro %}
 {% macro add_line(url, label) %}
@@ -17,21 +19,21 @@
 {% macro g(v) %}{{ '%g'|format(v) }}{% endmacro %}
 {% block content %}
 {% call page_header_narrow(d.name, d.icon or 'book-open', icon_color=d.color, banner=banner, banner_image_scope=banner_image_scope) %}
-    {{ edit_btn('/settings/academic/discipline/' ~ enc ~ '/edit', 'Edit the discipline') }}
+    {{ edit_btn('/settings/academic/discipline/' ~ enc ~ '/edit', 'The discipline: name, look, code, credits') }}
 {% endcall %}
 {% include "_flash.html" %}
 {% set sheet_url = '/settings/academic/sheet/' ~ enc ~ '?section=' %}
 {% set st = standing %}
 <div class="uni-course">
 <section class="uni-sec">
-    {% call line('Short name', sheet_url ~ 'identification', 'Edit the title and short name') %}{{ short }}{% endcall %}
-    {% call line('Taught as', sheet_url ~ 'identification', 'Edit what the course has') %}{% if kinds %}{{ kinds|map(attribute='label')|join(', ') }}{% else %}<span class="text-muted">Nothing chosen yet</span>{% endif %}{% endcall %}
+    {% call line('Short name', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{{ short }}{% endcall %}
+    {% call line('Taught as', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if kinds %}{{ kinds|map(attribute='label')|join(', ') }}{% else %}<span class="text-muted">Nothing chosen yet</span>{% endif %}{% endcall %}
 </section>
 
 <section class="uni-sec">
     <h2 class="uni-sec-title">Timetable</h2>
     {% for s in slots %}
-    {% call line(s.kind_label, items=[
+    {% call line(s.kind_label, '/settings/academic/slot/' ~ s.series_uid ~ '/edit', 'Open the ' ~ s.kind_label|lower, items=[
         {'href': '/settings/academic/slot/' ~ s.series_uid ~ '/edit', 'icon': 'edit', 'label': 'Edit', 'modal': true},
         {'form_action': '/settings/academic/slot/' ~ s.series_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': 'Delete', 'danger': true, 'confirm': 'Delete all classes of this slot?'}]) %}
         {{ s.weekday_name }} {{ s.start }} to {{ s.end }}{% if s.weeks != 'all' %}, {{ s.weeks }} weeks{% endif %}{% if s.room %}, {{ s.room }}{% endif %}{% if s.teacher_names %}<small class="uni-line-sub">{{ s.teacher_names }}</small>{% endif %}
@@ -70,7 +72,7 @@
 <section class="uni-sec">
     <h2 class="uni-sec-title">Bibliography</h2>
     {% for r in readings %}
-    {% call line(r.category_label, items=[
+    {% call line(r.category_label, '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'Open the book', items=[
         {'href': '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'icon': 'edit', 'label': 'Edit', 'modal': true},
         {'form_action': '/settings/academic/reading/' ~ r.task_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': 'Remove from the course', 'danger': true}]) %}
         {% if r.citation_id %}<a href="/library/{{ r.citation_id }}" data-modal>{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}{% if r.author %}<small class="uni-line-sub">{{ r.author }}{% if r.locator %}, {{ r.locator }}{% endif %}</small>{% elif r.locator %}<small class="uni-line-sub">{{ r.locator }}</small>{% endif %}
@@ -81,7 +83,7 @@
 
 <section class="uni-sec">
     <h2 class="uni-sec-title">Other notes</h2>
-    {% call line('Summary', sheet_url ~ 'content', 'Edit the other notes') %}{% if notes_text %}<span class="uni-line-text">{{ notes_text }}</span>{% else %}<span class="text-muted">Whatever did not make the cut but is good to know without searching for the file</span>{% endif %}{% endcall %}
+    {% call line('Summary', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if notes_text %}<span class="uni-line-text">{{ notes_text }}</span>{% else %}<span class="text-muted">Whatever did not make the cut but is good to know without searching for the file</span>{% endif %}{% endcall %}
 </section>
 </div>
 {% endblock %}

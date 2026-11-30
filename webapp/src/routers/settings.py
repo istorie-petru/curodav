@@ -103,7 +103,8 @@ HUB_DESCRIPTIONS = {
     "Modules": "Switch Notebook, Library, Finance, University and Accounts on or off",
     "Apps": "The settings of each app: Calendar, Tasks and every module that is on",
     "Organise": "Tags and spaces",
-    "System": "Data and maintenance, backups, published lists, logs, API access",
+    "System": "Data and maintenance, backups, published lists, logs",
+    "Connections": "Phone apps, computers that sync, AI and other tools",
 }
 def _hub_groups() -> list[dict]:
     return [
@@ -276,8 +277,17 @@ def settings_notifications(request: Request, conn=Depends(get_db)):
             "push_digest_time": reminders.digest_time_str(conn),
             "push_contact_email": push.contact_email(conn),
             "quiet_rows": defaults.rows_for(conn, "notifications"),
+            "phone_handover": reminders.phone_settings(conn)["handover"],
+            "phone_last_checkin": reminders.last_phone_checkin(conn),
         },
     )
+
+
+@router.post("/settings/notifications/phone-handover")
+def save_phone_handover(on: str = Form(""), conn=Depends(get_db)):
+    """While on, a Curodav app that checked in lately gives the reminders on that phone, and Web Push leaves phone browsers alone."""
+    db.set_app_meta(conn, reminders.PHONE_OFF_KEY, "" if on else "1")
+    return RedirectResponse("/settings/notifications?note=Saved", status_code=303)
 
 
 @router.get("/settings/your-profile")
@@ -1041,21 +1051,27 @@ def create_holiday(
     date_from: str = Form(...),
     date_to: str = Form(...),
     year_agnostic: str = Form(""),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     # Repeating events are real rows now: event_series.reconcile_holidays brings them in line.
     before = db.list_holidays_by_calendar(conn)
+    uid = str(uuid.uuid4())
     db.upsert_holiday(
         conn,
         {
-            "uid": str(uuid.uuid4()), "calendar_name": _resolve_calendar_name(calendar_name, calendar_name_new),
+            "uid": uid, "calendar_name": _resolve_calendar_name(calendar_name, calendar_name_new),
             "label": label,
             "date_from": _parse_holiday_date_field(date_from, bool(year_agnostic)),
             "date_to": _parse_holiday_date_field(date_to, bool(year_agnostic)),
         },
     )
     event_series.reconcile_holidays(conn, before)
-    return RedirectResponse(url="/settings/calendar", status_code=303)
+    return respond(x_requested_with, "/settings/calendar", status_code=201, **_holiday_addresses(uid))
+
+
+def _holiday_addresses(uid: str) -> dict:
+    return {"uid": uid, "save_url": f"/settings/holidays/{uid}/update", "view_url": f"/settings/holidays/{uid}/edit"}
 
 
 @router.post("/settings/holidays/{uid}/update")
@@ -1067,6 +1083,7 @@ def update_holiday(
     date_from: str = Form(...),
     date_to: str = Form(...),
     year_agnostic: str = Form(""),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     """The Holiday edit modal's single Save button (pattern B) -- one
@@ -1088,7 +1105,7 @@ def update_holiday(
         },
     )
     event_series.reconcile_holidays(conn, before)
-    return RedirectResponse(url="/settings/calendar", status_code=303)
+    return respond(x_requested_with, "/settings/calendar", **_holiday_addresses(uid))
 
 
 @router.post("/settings/holidays/{uid}/delete")
@@ -1202,18 +1219,26 @@ def create_time_block(
     start_time: str = Form(...),
     end_time: str = Form(...),
     days: list[str] = Form([]),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
+    uid = str(uuid.uuid4())
     if kind in db.TIME_BLOCK_KINDS and start_time and end_time and end_time > start_time:
         valid_days = [d for d in days if d in db.TIME_BLOCK_DAYS]
         db.upsert_time_block(
             conn,
             {
-                "uid": str(uuid.uuid4()), "kind": kind, "label": label,
+                "uid": uid, "kind": kind, "label": label,
                 "start_time": start_time, "end_time": end_time, "days": ",".join(valid_days),
             },
         )
-    return RedirectResponse(url="/settings/calendar?view=time-blocks", status_code=303)
+    elif wants_json(x_requested_with):
+        return JSONResponse({"error": "The block has to end after it starts"}, status_code=400)
+    return respond(x_requested_with, "/settings/calendar?view=time-blocks", status_code=201, **_time_block_addresses(uid))
+
+
+def _time_block_addresses(uid: str) -> dict:
+    return {"uid": uid, "save_url": f"/settings/time-blocks/{uid}/update", "view_url": f"/settings/time-blocks/{uid}/edit"}
 
 
 @router.post("/settings/time-blocks/{uid}/update")
@@ -1224,6 +1249,7 @@ def update_time_block(
     start_time: str = Form(...),
     end_time: str = Form(...),
     days: list[str] = Form([]),
+    x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     """The time block edit modal's single Save button (pattern B) -- one
@@ -1250,7 +1276,9 @@ def update_time_block(
                 "days": ",".join(valid_days),
             },
         )
-    return RedirectResponse(url="/settings/calendar?view=time-blocks", status_code=303)
+    elif wants_json(x_requested_with):
+        return JSONResponse({"error": "The block has to end after it starts"}, status_code=400)
+    return respond(x_requested_with, "/settings/calendar?view=time-blocks", **_time_block_addresses(uid))
 
 
 @router.post("/settings/time-blocks/{uid}/delete")

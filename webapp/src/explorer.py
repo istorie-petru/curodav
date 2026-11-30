@@ -358,6 +358,9 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
                 progress_text=f"{citation.get('progress') or 0} of {citation.get('progress_total') or '?'} {k.unit}" if k.unit != "none" and citation.get("progress") else "",
                 edited=(citation.get("updated_at") or "")[:10])
     item["status_color"] = STATUS_COLORS.get(status, "gray")
+    from . import citation_handles
+
+    item["handles"] = [h["handle"] for h in citation_handles.handles_of(conn, uid)]
     return item
 
 

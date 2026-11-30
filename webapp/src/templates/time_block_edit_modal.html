@@ -1,11 +1,16 @@
 {% from "_inputs.html" import radio_input, text_input %}
+{% from "_date_time_fields.html" import time_field with context %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}{{ form_title }}{% endblock %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{# A time block's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% set _name = (b.label or (kind|capitalize) ~ ' time') if b else 'New time block' %}
+{% block title %}{{ _name }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=((form_title)), size="medium", retire=([({'action': 'delete', 'url': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete &quot;' ~ (b.label or kind ~ ' time block') ~ '&quot;? This stops the Week/Day grid from hatching these hours.', 'redirect': none, 'change': none} if (b) else none)] | select | list), form='time-block-form', creating=(not b), save_icon='check-square') %}
-<div class="card">
-<form method="post" id="time-block-form" action="{{ form_action }}">
+{% call modal(kind="view", title=_name, size="medium", retire=([{'action': 'delete', 'url': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete &quot;' ~ (b.label or kind ~ ' time block') ~ '&quot;? This stops the Week/Day grid from hatching these hours.', 'redirect': none, 'change': none}] if b else none)) %}
+<form method="post" id="time-block-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not b %} data-vf-new="/settings/time-blocks/" data-vf-required="start_time end_time"{% endif %} autocomplete="off">
+{% call vi_rows() %}
+{% call(part) vf_row('moon' if kind == 'sleep' else 'sun', 'Time block', open=not b, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ b.label or (kind|capitalize) }}</div><div class="vi-empty">{{ b.start_time }} to {{ b.end_time }}{% if b.days %} · {{ b.days.replace(',', ', ') }}{% endif %}</div>{% else %}
     <div class="field-grid">
         <div class="field">
             <label>Type</label>
@@ -18,7 +23,6 @@
             <label>Title</label>
             {{ text_input({'name': 'label', 'value': (b.label if b else '')}) }}
         </div>
-        {% from "_date_time_fields.html" import time_field with context %}
         <div class="field">
             <label>From</label>
             {{ time_field('start_time', b.start_time if b else '', required=true, label='From') }}
@@ -40,10 +44,8 @@
             {% include '_widget_list_multiselect.html' %}
         </div>
     </div>
+{% endif %}{% endcall %}
+{% endcall %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}
-<!-- No extra_scripts block here -- like label_edit_modal.html, this page is
-     only ever opened via data-modal, so anything outside #modal-target above
-     is never part of what modal.js actually injects. -->

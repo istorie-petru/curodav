@@ -139,7 +139,7 @@ class TestTimeBlockEditModal:
         resp = settings_router.new_time_block_modal(_request("/settings/time-blocks/new"), kind="sleep", conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        assert "Add time block" in body
+        assert "New time block" in body
         assert 'action="/settings/time-blocks"' in body
         assert 'id="time-block-form"' in body
         # Both chooser options always render (it's a real Sleep/Leisure
@@ -154,7 +154,7 @@ class TestTimeBlockEditModal:
     def test_new_modal_kind_flows_into_the_form(self, conn):
         resp = settings_router.new_time_block_modal(_request("/settings/time-blocks/new"), kind="leisure", conn=conn)
         body = resp.body.decode()
-        assert "Add time block" in body
+        assert "New time block" in body
         assert 'value="leisure" class="seg-radio" checked' in body
         assert 'value="sleep" class="seg-radio" checked' not in body
 

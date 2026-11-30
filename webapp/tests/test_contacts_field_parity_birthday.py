@@ -277,7 +277,7 @@ class TestRenderedMarkup:
         uid = _make_contact(conn)
         resp = contacts_router.contact_detail(uid, _fake_request(f"/contacts/{uid}"), conn=conn)
         body = resp.body.decode()
-        assert ">Birthday<" not in body
+        assert "Add a birthday" in body  # the row waits empty, ready to edit in place
 
     def test_edit_form_leaves_birthday_input_empty_not_literal_none(self, conn):
         """A contact with no birthday must render an empty input, not the
