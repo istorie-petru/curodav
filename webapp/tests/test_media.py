@@ -212,13 +212,36 @@ def _fake_service(monkeypatch, answers: dict[str, object]):
 def test_the_service_is_chosen_by_kind_and_an_isbn_or_doi(monkeypatch):
     asked = _fake_service(monkeypatch, {"https://": {}})
     for kind, q in (("book", "9780140449136"), ("book", "10.1000/xyz"), ("tv", "Severance"), ("film", "Dune")):
-        media_metadata.search(kind, q)
+        media_metadata.search(kind, q, off=frozenset({"googlebooks"}))
     assert asked[0].startswith("https://openlibrary.org/search.json?") and "isbn=9780140449136" in asked[0]
     assert asked[1].startswith("https://api.crossref.org/works/10.1000/xyz")
     assert asked[2].startswith("https://api.tvmaze.com/search/shows")
     assert asked[3].startswith("https://itunes.apple.com/search")
     media_metadata.search("film", "Dune", tmdb_key="k")
     assert asked[4].startswith("https://api.themoviedb.org/3/search/movie")
+
+
+def test_books_ask_open_library_and_google_books_and_take_their_answers_in_turn(monkeypatch):
+    asked = _fake_service(monkeypatch, {
+        "https://openlibrary.org/": {"docs": [{"title": "Dune"}, {"title": "Dune Messiah"}]},
+        "https://www.googleapis.com/books/": {"items": [{"volumeInfo": {"title": "Dune", "authors": ["Frank Herbert"], "publishedDate": "1965-08-01", "publisher": "Chilton",
+                                                                        "imageLinks": {"thumbnail": "http://books.google.com/books/content?id=1&edge=curl"}}}]}})
+    found = media_metadata.search("book", "Dune", google_key="g")
+    assert [f["provider"] for f in found] == ["openlibrary", "googlebooks", "openlibrary"]
+    google = found[1]
+    assert google["year"] == "1965" and google["authors"] == [{"family": "Herbert", "given": "Frank"}]
+    assert google["cover_url"] == "https://books.google.com/books/content?id=1" and media_metadata.cover_allowed(google["cover_url"])
+    assert "key=g" in asked[1]
+
+
+def test_one_book_source_being_down_leaves_the_other(monkeypatch):
+    _fake_service(monkeypatch, {"https://www.googleapis.com/books/": {"items": [{"volumeInfo": {"title": "Dune"}}]}})
+    assert [f["title"] for f in media_metadata.search("book", "Dune")] == ["Dune"]
+    _fake_service(monkeypatch, {"https://openlibrary.org/": {"docs": []}})
+    assert media_metadata.search("book", "Nothing") == []
+    _fake_service(monkeypatch, {})
+    with pytest.raises(media_metadata.LookupError_):
+        media_metadata.search("book", "Dune")
 
 
 def test_a_chosen_result_saves_its_ids_total_and_cover_with_the_entry(conn, monkeypatch):

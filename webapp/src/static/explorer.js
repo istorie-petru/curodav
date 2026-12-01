@@ -49,6 +49,7 @@ function explorerNavigate(url, push = true) {
     const fresh = !push || target.searchParams.has("view") || target.searchParams.has("sort");
     if (fresh) explorerAhead.clear();
     const loading = setTimeout(() => main.classList.add("is-loading"), 120);
+    const menuOpen = document.getElementById("explorer-view-panel")?.hidden === false;
     // The clicked folder shows as current in the tree at once.
     document.querySelectorAll(".xt-row.active").forEach((row) => row.classList.remove("active"));
     document.querySelectorAll(".xt-label").forEach((a) => { if (a.href === target.href) a.closest(".xt-row").classList.add("active"); });
@@ -72,6 +73,8 @@ function explorerNavigate(url, push = true) {
         explorerBoot();
         if (window.ccPageHeader) window.ccPageHeader.init();
         if (window.CCActionMenu) window.CCActionMenu.init();
+        // A filter ticked in the view menu leaves the menu open for the next one.
+        if (menuOpen) document.querySelector("[data-explorer-view]")?.click();
         document.dispatchEvent(new CustomEvent("cc-explorer-swapped"));
     }).catch(() => { window.location.href = target.href; });
 }
@@ -227,6 +230,9 @@ function explorerBoot() {
     const bar = document.getElementById("explorer-selection");
     const barCount = document.getElementById("explorer-selection-count");
     const menu = document.getElementById("explorer-context");
+    // The book table selects by its boxes: a plain click on a row only shows it, so editing a cell keeps the selection.
+    const boxes = list.classList.contains("explorer-books");
+    const bookBar = document.getElementById("book-bar");
 
     function paintSelection() {
         items().forEach((el) => {
@@ -237,6 +243,12 @@ function explorerBoot() {
         if (bar) {
             bar.hidden = picked.size < 2;
             if (barCount) barCount.textContent = picked.size + " selected";
+        }
+        if (bookBar) {
+            bookBar.querySelector("#book-bar-count").textContent = picked.size + " selected";
+            bookBar.querySelectorAll("[data-book-needs]").forEach((b) => { b.disabled = !picked.size; });
+            const all = list.querySelector('[data-explorer-cmd="select-all"]');
+            if (all) all.classList.toggle("is-on", picked.size > 0 && picked.size === items().length);
         }
     }
 
@@ -266,8 +278,14 @@ function explorerBoot() {
         if (picked.has(item)) showInfo(item);
     }
 
+    function view(item) {
+        items().forEach((el) => el.classList.toggle("is-current", el === item));
+        showInfo(item);
+    }
+
     function open(item) {
         if (item.dataset.type === "folder") { explorerNavigate(item.dataset.open); return; }
+        if (item.dataset.read) { window.location.href = item.dataset.read; return; }
         if (item.dataset.viewer === "audio" && window.ccMusic) {
             const rows = Array.from(list.querySelectorAll('.explorer-item[data-viewer="audio"]'));
             window.ccMusic.play(rows.map((el) => ({ src: el.dataset.src, title: el.dataset.title, sub: "", art: "" })), rows.indexOf(item));
@@ -301,7 +319,7 @@ function explorerBoot() {
     function restoreSummary() { focused = null; pane.innerHTML = summaryHtml; }
     // A click on empty space in the list clears the selection and shows the folder again.
     list.parentElement.addEventListener("click", (event) => {
-        if (event.target.closest(".explorer-item, a, button")) return;
+        if (event.target.closest(".explorer-item, a, button") || boxes) return;
         picked.clear();
         paintSelection();
         restoreSummary();
@@ -338,7 +356,9 @@ function explorerBoot() {
                 explorerNavigate(window.location.href, false);
             } catch (err) { toast(err.message, "error"); }
         };
-        const message = n === 1 ? "Delete this item? This cannot be undone." : "Delete " + n + " items? This cannot be undone.";
+        const pictures = chosen().every((c) => c.type === "picture");
+        const message = pictures ? (n === 1 ? "Move this picture to the bin?" : "Move " + n + " pictures to the bin?")
+            : n === 1 ? "Delete this item? This cannot be undone." : "Delete " + n + " items? This cannot be undone.";
         if (window.ccConfirmSheet) window.ccConfirmSheet({ anchor: anchorEl, message, onConfirm: run });
     }
 
@@ -358,15 +378,22 @@ function explorerBoot() {
         if (!item) return;
         // On a phone a tap opens the item, as file managers there do; a long press still brings up the item menu.
         if (phone.matches && !event.ctrlKey && !event.shiftKey && !picked.size) { open(item); return; }
+        if (boxes) {
+            if (event.target.closest("[data-explorer-check]")) select(item, event.shiftKey ? "range" : "toggle");
+            else if (event.shiftKey) select(item, "range");
+            else if (event.ctrlKey || event.metaKey) select(item, "toggle");
+            else view(item);
+            return;
+        }
         select(item, event.shiftKey ? "range" : (event.ctrlKey || event.metaKey) ? "toggle" : "one");
     });
     list.addEventListener("dblclick", (event) => {
         const item = event.target.closest(".explorer-item");
-        if (item) open(item);
+        if (item && !event.target.closest("[data-cell], [data-explorer-check]")) open(item);
     });
     list.addEventListener("keydown", (event) => {
         const item = event.target.closest(".explorer-item");
-        if (!item) return;
+        if (!item || event.target.matches("input")) return;
         if (event.key === "Enter") { event.preventDefault(); open(item); }
         else if (event.key === " ") { event.preventDefault(); select(item, "toggle"); }
         else if (event.key === "Delete") { event.preventDefault(); if (!picked.size) select(item, "one"); confirmDelete(item); }
@@ -375,7 +402,7 @@ function explorerBoot() {
         else if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) {
             if (!list.classList.contains("explorer-grid") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
             const next = neighbour(item, event.key);
-            if (next) { event.preventDefault(); next.focus(); select(next, event.shiftKey ? "range" : "one"); }
+            if (next) { event.preventDefault(); next.focus(); if (boxes && !event.shiftKey) view(next); else select(next, event.shiftKey ? "range" : "one"); }
         }
     });
 
@@ -433,6 +460,14 @@ function explorerBoot() {
         const item = menuItem || Array.from(picked)[0];
         closeMenu();
         if (cmd === "clear") { picked.clear(); paintSelection(); restoreSummary(); }
+        else if (cmd === "select-all") {
+            const every = items();
+            if (picked.size === every.length) picked.clear(); else every.forEach((el) => picked.add(el));
+            paintSelection();
+        }
+        else if (cmd.startsWith("book-")) {
+            if (window.ccBooks) window.ccBooks.command(cmd, Array.from(picked).filter((el) => el.dataset.type === "entry").map((el) => el.dataset.uid));
+        }
         else if (cmd === "export" || cmd === "export-folder") {
             const from = cmd === "export-folder" ? items() : Array.from(picked);
             const uids = from.filter((el) => el.dataset.type === "note").map((el) => el.dataset.uid);
@@ -577,10 +612,14 @@ function explorerBoot() {
         if (event.detail && ["notebook", "contact"].includes(event.detail.type)) { event.detail.claimed = true; explorerNavigate(window.location.href, false); }
     });
 
+    // The rows as the page shows them after an edit: the pane of the one being viewed is drawn again.
+    on(document, "cc-books-changed", (event) => { if (focused && event.detail.uids.includes(focused.dataset.uid) && !event.detail.fromPane) showInfo(focused); });
+    paintSelection();
+
     // A title changed in the pane shows in the list at once.
     on(document, "focusout", (event) => {
         if (!focused || !event.target.matches || !event.target.matches(".explorer-info-title input.vi-input")) return;
         const value = event.target.value.trim();
-        if (value) focused.querySelector(".explorer-item-title").textContent = value;
+        if (value && !boxes) focused.querySelector(".explorer-item-title").textContent = value;
     });
 }

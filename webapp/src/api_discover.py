@@ -1,0 +1,214 @@
+"""Finding something new to add from the phone: browse lists and search from the lookup sources, and adding a result.
+
+Feature document: curodav-notes: documentation/features/api-and-mcp.md
+
+The sources are the ones Find details uses, and a source switched off in Settings, Library stays unasked. Browse lists are kept
+in memory for an hour. Adding goes by the same rules as the library window.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+import urllib.parse
+from datetime import date
+from typing import Any, Callable
+
+from . import api_library, db, media, media_metadata
+from .db import media as media_db
+from .api_write import EditError
+
+KINDS = ("anime", "manga", "book", "tv", "film")
+KEPT_FOR = 3600
+SHOWN = 18
+GENRES = ("Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Thriller")
+_kept: dict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = {}
+
+_MEDIA = """id siteUrl title { romaji english } startDate { year } episodes chapters genres description(asHtml: false)
+  coverImage { extraLarge large } studios(isMain: true) { nodes { name } }"""
+
+
+def _anilist_item(m: dict[str, Any], kind: str) -> dict[str, Any]:
+    title = m.get("title") or {}
+    cover = m.get("coverImage") or {}
+    found = media_metadata._candidate(
+        provider="anilist", id=str(m.get("id", "")), type=kind, title=title.get("english") or title.get("romaji") or "",
+        publisher=", ".join(n["name"] for n in (m.get("studios") or {}).get("nodes", [])), year=str((m.get("startDate") or {}).get("year") or ""),
+        total=(m.get("chapters") if kind == "manga" else m.get("episodes")) or 0, url=m.get("siteUrl", ""),
+        summary=media_metadata._text(m.get("description")), cover_url=cover.get("extraLarge") or cover.get("large") or "")
+    found["genres"] = list(m.get("genres") or [])[:5]
+    return found
+
+
+def _anilist_lists(kind: str, genre: str, year: int) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    today = date.today()
+    season = ("WINTER", "SPRING", "SUMMER", "FALL")[(today.month - 1) // 3]
+    kind_arg = "MANGA" if kind == "manga" else "ANIME"
+    extra = (f', genre: "{genre}"' if genre else "") + (f", startDate_greater: {year - 1}1231, startDate_lesser: {year + 1}0101" if year else "")
+    wanted = [("trending", "Trending now", "sort: TRENDING_DESC")]
+    if genre or year:
+        wanted = [("popular", "Most popular", "sort: POPULARITY_DESC"), ("top", "Highest rated", "sort: SCORE_DESC")]
+    elif kind == "anime":
+        wanted += [("season", "Popular this season", f"sort: POPULARITY_DESC, season: {season}, seasonYear: {today.year}"),
+                   ("top", "All-time favourites", "sort: SCORE_DESC")]
+    else:
+        wanted += [("popular", "Most popular", "sort: POPULARITY_DESC"), ("top", "All-time favourites", "sort: SCORE_DESC")]
+    query = "query {" + " ".join(
+        f"{key}: Page(perPage: {SHOWN}) {{ media(type: {kind_arg}, isAdult: false, {args}{extra}) {{ {_MEDIA} }} }}" for key, _, args in wanted) + "}"
+    data = media_metadata._json("https://graphql.anilist.co", json.dumps({"query": query}).encode(), {"Content-Type": "application/json"})
+    pages = data.get("data") or {}
+    return [(key, title, [_anilist_item(m, kind) for m in (pages.get(key) or {}).get("media", [])]) for key, title, _ in wanted]
+
+
+def _books(period: str) -> list[dict[str, Any]]:
+    data = media_metadata._json(f"https://openlibrary.org/trending/{period}.json?limit={SHOWN}")
+    out = []
+    for d in data.get("works", [])[:SHOWN]:
+        out.append(media_metadata._candidate(
+            provider="openlibrary", id=d.get("key", ""), type="book", title=d.get("title", ""),
+            authors=[media_metadata.split_name(a) for a in d.get("author_name", [])[:4]], year=str(d.get("first_publish_year") or ""),
+            cover_url=f"https://covers.openlibrary.org/b/id/{d['cover_i']}-L.jpg" if d.get("cover_i") else ""))
+    return out
+
+
+def _book_lists() -> list[tuple[str, str, list[dict[str, Any]]]]:
+    """Open Library works each list out as it is asked and can be slow: one that does not answer is left out."""
+    out = []
+    failed = None
+    for period, title in (("daily", "Trending today"), ("weekly", "Trending this week"), ("yearly", "Trending this year")):
+        try:
+            out.append((period, title, _books(period)))
+        except media_metadata.LookupError_ as exc:
+            failed = exc
+    if not out and failed:
+        raise failed
+    return out
+
+
+def _shows() -> list[tuple[str, str, list[dict[str, Any]]]]:
+    shows = media_metadata._json("https://api.tvmaze.com/shows?page=0")
+
+    def item(s: dict[str, Any]) -> dict[str, Any]:
+        network = (s.get("network") or s.get("webChannel") or {}).get("name", "")
+        found = media_metadata._candidate(
+            provider="tvmaze", id=str(s.get("id", "")), type="tv", title=s.get("name", ""), year=(s.get("premiered") or "")[:4], publisher=network,
+            url=s.get("url", ""), summary=media_metadata._text(s.get("summary")), cover_url=(s.get("image") or {}).get("original") or "")
+        found["genres"] = list(s.get("genres") or [])[:5]
+        return found
+
+    shows = [s for s in shows if isinstance(s, dict)] if isinstance(shows, list) else []
+    popular = sorted(shows, key=lambda s: s.get("weight") or 0, reverse=True)[:SHOWN]
+    rated = sorted(shows, key=lambda s: (s.get("rating") or {}).get("average") or 0, reverse=True)[:SHOWN]
+    return [("popular", "Popular", [item(s) for s in popular]), ("top", "Highest rated", [item(s) for s in rated])]
+
+
+def _films(key: str) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    out = []
+    for name, title, path in (("trending", "Trending now", "trending/movie/week"), ("popular", "Popular", "movie/popular"), ("top", "Highest rated", "movie/top_rated")):
+        data = media_metadata._json(f"https://api.themoviedb.org/3/{path}?" + urllib.parse.urlencode({"api_key": key}))
+        out.append((name, title, [media_metadata._candidate(
+            provider="tmdb", id=str(m.get("id", "")), type="film", title=m.get("title", ""), year=(m.get("release_date") or "")[:4],
+            summary=m.get("overview", ""), url=f"https://www.themoviedb.org/movie/{m.get('id')}",
+            cover_url=f"https://image.tmdb.org/t/p/w780{m['poster_path']}" if m.get("poster_path") else "") for m in data.get("results", [])[:SHOWN]]))
+    return out
+
+
+def _check(kind: str) -> None:
+    if kind not in KINDS:
+        raise EditError("invalid", f"kind must be one of {', '.join(KINDS)}")
+
+
+def _held(key: tuple[Any, ...], make: Callable[[], Any]) -> Any:
+    found = _kept.get(key)
+    if found and time.monotonic() - found[0] < KEPT_FOR:
+        return found[1]
+    made = make()
+    if len(_kept) > 60:
+        _kept.clear()
+    _kept[key] = (time.monotonic(), made)
+    return made
+
+
+def _marked(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each result with the uid of the entry the library already holds for it, "" when it holds none."""
+    out = []
+    for item in items:
+        twin = db.find_duplicate(conn, {"type": item["type"], "title": item["title"], "year": item["year"], "authors": item["authors"],
+                                        "isbn": item["isbn"], "doi": "", "container_title": ""}, "")
+        out.append({**item, "in_library": twin["uid"] if twin else ""})
+    return out
+
+
+def browse(conn: sqlite3.Connection, kind: str, genre: str = "", year: int = 0) -> dict[str, Any]:
+    """The lists to look through for a kind. `note` says why there are none; genre and year narrow anime and manga."""
+    _check(kind)
+    if genre and genre not in GENRES:
+        raise EditError("invalid", "unknown genre")
+    year = year if kind in ("anime", "manga") and 1900 <= year <= 2100 else 0
+    genre = genre if kind in ("anime", "manga") else ""
+    key, off = db.tmdb_key(conn), db.sources_off(conn)
+    source = media_metadata.provider_for(kind, key, off)
+    answer: dict[str, Any] = {"sections": [], "note": "", "genres": list(GENRES) if kind in ("anime", "manga") else []}
+    if not source or source in off:
+        return {**answer, "note": "The source for this kind is switched off in Settings, Library."}
+    if kind == "film" and source != "tmdb":
+        return {**answer, "note": "Add a TMDB key in Settings, Library to browse films. Search works without it."}
+    try:
+        if kind in ("anime", "manga"):
+            lists = _held((kind, genre, year), lambda: _anilist_lists(kind, genre, year))
+        elif kind == "tv":
+            lists = _held((kind,), _shows)
+        elif kind == "film":
+            lists = _held((kind, key), lambda: _films(key))
+        else:
+            lists = _held((kind,), _book_lists)
+    except media_metadata.LookupError_:
+        return {**answer, "note": f"{media_metadata.PROVIDERS[source]} could not be reached. Try again in a moment."}
+    answer["sections"] = [{"key": k, "title": t, "items": _marked(conn, items)} for k, t, items in lists if items]
+    return answer
+
+
+def search(conn: sqlite3.Connection, kind: str, q: str) -> dict[str, Any]:
+    _check(kind)
+    key, off = db.tmdb_key(conn), db.sources_off(conn)
+    try:
+        results = media_metadata.search(kind, q, key, off)
+    except media_metadata.LookupError_:
+        return {"items": [], "note": "The source could not be reached. Try again in a moment."}
+    return {"items": _marked(conn, [{**r, "type": r["type"] or kind} for r in results]), "note": ""}
+
+
+def cover(url: str) -> bytes:
+    """A result's picture, fetched by the server so the phone talks to no one else."""
+    data = media_metadata.download_cover(url, thumbnail=True)
+    if data is None:
+        raise EditError("not_found", "No picture")
+    return data
+
+
+def add(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    """Body: a search or browse result (or at least {"type", "title"}), with "status" and "stars" (1 to 5) or "rating" if wanted."""
+    kind = str(body.get("type") or "")
+    _check(kind)
+    entry = {"type": kind, "title": str(body.get("title") or "").strip(), "keywords": [str(g) for g in (body.get("genres") or [])][:8]}
+    for name in ("authors", "year", "publisher", "isbn", "url", "summary"):
+        if body.get(name):
+            entry[name] = body[name]
+    saved = api_library.save_entry(conn, entry=entry)["uid"]
+    provider, source_id = str(body.get("provider") or ""), str(body.get("id") or "")
+    if provider and source_id:
+        db.set_tracking(conn, saved, {"external_json": json.dumps({provider: source_id})})
+    total = media.parse_count(body.get("total"))
+    if kind == "tv" and provider == "tvmaze" and not total:
+        total = media_metadata.tvmaze_episode_count(source_id)
+    status = str(body.get("status") or "")
+    stars = body.get("stars")  # one to five, whatever scale the library rates in
+    rating = media.to_scale(media.from_scale(stars, "stars5"), media_db.rating_scale(conn)) if stars else body.get("rating")
+    if status or rating or total:
+        api_library.set_tracking(conn, uid=saved, status=status or None, rating=rating or None, progress_total=total or None)
+    if body.get("cover_url") and db.auto_covers(conn):
+        data = media_metadata.download_cover(str(body["cover_url"]))
+        if data:
+            db.set_cover(conn, saved, data, "fetched")
+    return {"uid": saved}

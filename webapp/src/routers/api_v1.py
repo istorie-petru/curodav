@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi.responses import FileResponse
 from fastapi import APIRouter, Body, File, Form, UploadFile, Depends, Header, HTTPException, Query, Request, Response
 
-from .. import access_tokens, api_activity, api_calendar, api_files, api_habits, api_history, api_media, api_service, api_write, book_search, note_versions
+from .. import access_tokens, api_activity, api_calendar, api_files, api_habits, api_history, api_discover, api_media, api_service, api_write, book_search, note_versions
 from ..api_auth import require, require_read
 from ..deps import get_db
 
@@ -416,6 +416,30 @@ Body_ = Annotated[dict[str, Any], Body()]
 def media_items(request: Request, conn=Depends(get_db), token=Depends(require("read:media"))):
     _log(conn, token, request)
     return api_media.catalogue(conn)
+
+
+@router.get("/media/browse")
+def media_browse(request: Request, kind: str, genre: str = "", year: int = 0, conn=Depends(get_db), token=Depends(require("read:media"))):
+    """Lists of things to add: trending, popular and highest rated, from the lookup sources."""
+    _log(conn, token, request)
+    return _edit(api_discover.browse, conn, kind, genre, year)
+
+
+@router.get("/media/search")
+def media_search(request: Request, kind: str, q: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    _log(conn, token, request)
+    return _edit(api_discover.search, conn, kind, q)
+
+
+@router.get("/media/browse/cover")
+def media_browse_cover(u: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    return Response(_edit(api_discover.cover, u), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/media/items", status_code=201)
+def media_add(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:media"))):
+    """Adds a browse or search result to the library, with its status and rating."""
+    return _media_write(request, conn, token, api_discover.add, body)
 
 
 @router.get("/media/items/{uid}/cover")

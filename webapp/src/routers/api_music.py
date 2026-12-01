@@ -101,6 +101,11 @@ def lyrics(track_id: int, again: bool = False, conn=Depends(_ready), token=Read)
     return {**music_lyrics.find(conn, rel, path, t, again), "online": music_lyrics.online(conn)}
 
 
+@router.get("/lyrics-online")
+def lyrics_online_state(conn=Depends(_ready), token=Read):
+    return {"online": music_lyrics.online(conn)}
+
+
 @router.put("/lyrics-online")
 def lyrics_online(body: Body_, conn=Depends(_ready), token=Write):
     """Body: {"on": true}. Whether missing lyrics may be asked of LRCLIB."""

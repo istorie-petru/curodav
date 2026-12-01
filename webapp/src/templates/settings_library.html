@@ -24,7 +24,6 @@
 <div class="card">
     {% set _books = ([{'label': 'Add ' ~ calibre_new ~ ' new books', 'icon': 'download', 'form_action': '/settings/library/books/import', 'confirm': 'Add ' ~ calibre_new ~ ' books from the Calibre library to Curodav? Their files stay where they are.'}] if calibre_ready and calibre_new else [])
         + ([{'label': 'Move ' ~ legacy_files ~ ' stored files into Calibre', 'icon': 'folder-input', 'form_action': '/settings/library/books/move-files', 'confirm': 'Move ' ~ legacy_files ~ ' stored book files into the Calibre library? Each old copy is removed once the library holds it.'}] if calibre_ready and legacy_files else [])
-        + ([{'label': 'Find missing covers and authors', 'icon': 'search', 'form_action': '/settings/library/books/job', 'fields': {'job': 'find_missing'}}] if calibre_ready else [])
         + [{'label': 'Calibre audit', 'icon': 'list-checks', 'href': '/settings/calibre'}, {'label': 'Maintenance', 'icon': 'wrench', 'href': '/settings/library/maintenance'}] %}
     {{ menu_row('Books', ((calibre_linked ~ ' books in Curodav, from Calibre') if calibre_ready else 'No Calibre library yet') ~ ((' · ' ~ calibre_new ~ ' new in Calibre') if calibre_ready and calibre_new else ''), _books, 'Book library actions') }}
     {{ text_row('/settings/library/books', 'library-books-form', 'path', 'Library folder', 'The Calibre library Curodav reads and writes', calibre_path, 'folder') }}
@@ -82,11 +81,17 @@
 
 {% call section_row('', id='find-details') %}Find details{% endcall %}
 <div class="card">
+    {{ menu_row('Books with missing details', find_todo ~ ' to look up · ' ~ find_waiting ~ ' waiting for review',
+        ([{'label': 'Find details', 'icon': 'search', 'form_action': '/settings/library/books/job', 'fields': {'job': 'find_missing'}}] if find_todo else [])
+        + ([{'label': 'Review what was found', 'icon': 'list-checks', 'href': '/explorer/books/found', 'modal': true}] if find_waiting else [])
+        + [{'label': 'Look at every book again', 'icon': 'refresh-cw', 'form_action': '/settings/library/find-again', 'confirm': 'Forget which books were looked up, and what is waiting for review?'}], 'Find details actions', icon_name='search') }}
+    {{ select_row('/settings/library/find-pages', 'find-pages-form', 'pages', 'Pages read from each book', 'The first pages of a PDF or EPUB, for its ISBN, title and author', find_page_choices, find_pages, icon_name='book-open') }}
+    {{ switch_row('/settings/library/find-fill', 'find-fill-form', 'on', 'Fill sure matches', 'Empty covers and authors only; everything else waits for review', find_fill, icon_name='check-circle') }}
     {{ switch_row('/settings/library/find', 'find-covers-form', 'auto_covers', 'Covers from Find details', 'Fetches a cover when details are found', auto_covers, icon_name='image') }}
     {% for s in sources %}
     {{ switch_row('/settings/library/sources/' ~ s.key, 'source-' ~ s.key ~ '-form', 'on', s.name, s.used_for ~ ((' · ' ~ s.status) if s.status not in ('On', 'Off') else ''), s.status != 'Off', icon_name='globe') }}
     {% if s.keyed %}
-    {{ text_row('/settings/library/sources/' ~ s.key, 'source-' ~ s.key ~ '-key-form', 'api_key', s.name ~ ' key', 'Saved' if s.has_key else 'A free key from themoviedb.org, under Settings, API', '', 'key-round', 'password', ({'on': '1'} if s.status != 'Off' else {})) }}
+    {{ text_row('/settings/library/sources/' ~ s.key, 'source-' ~ s.key ~ '-key-form', 'api_key', s.name ~ ' key', 'Saved' if s.has_key else s.key_help, '', 'key-round', 'password', ({'on': '1'} if s.status != 'Off' else {})) }}
     {% endif %}
     {% endfor %}
 </div>
@@ -103,5 +108,5 @@
 </div>
 {% endblock %}
 {% block extra_scripts %}
-<script defer src="{{ static_url('library_jobs.js') }}"></script>
+<script defer src="{{ static_url('library_jobs.js') }}"></script><script defer src="{{ static_url('explorer_books.js') }}"></script>
 {% endblock %}

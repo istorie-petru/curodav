@@ -533,6 +533,8 @@ from .media import (  # noqa: E402
     set_rating_scale,
     set_source_off,
     set_tmdb_key,
+    google_books_key,
+    set_google_books_key,
     set_tracking,
     set_citation_title,
     set_citation_space,

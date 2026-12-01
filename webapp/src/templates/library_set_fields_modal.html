@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% block title %}Set details{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Set details", size="medium", form="book-set-form", save_label="Apply") %}
+{# One value for every selected book: only the fields filled in are written (static/explorer_books.js sends them). #}
+<form id="book-set-form" class="field-grid" method="post" action="/explorer/books/apply" autocomplete="off" data-book-set data-count="{{ count }}">
+    {% for name, label in [('author', 'Author'), ('publisher', 'Publisher'), ('series', 'Series'), ('year', 'Year'), ('language', 'Language'), ('keywords', 'Add keywords')] %}
+    <div class="field"><label for="book-set-{{ name }}">{{ label }}</label>{{ text_input({'id': 'book-set-' ~ name, 'name': name}) }}</div>
+    {% endfor %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'book-set-form' %}{% set ms_remote = '' %}{% set ms_wide = false %}
+    {% set ms_name = 'type' %}{% set ms_label = 'Type' %}{% set ms_items = types %}{% set ms_selected = '' %}{% include "_widget_list_multiselect.html" %}
+    {% set ms_name = 'status' %}{% set ms_label = 'Status' %}{% set ms_items = statuses %}{% include "_widget_list_multiselect.html" %}
+    {% set ms_name = 'space' %}{% set ms_label = 'Space' %}{% set ms_items = spaces %}{% include "_widget_list_multiselect.html" %}
+</form>
+{% endcall %}
+{% endblock %}

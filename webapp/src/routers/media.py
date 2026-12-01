@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import book_annotations, book_bookmarks, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
+from .. import book_annotations, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
 
@@ -376,7 +376,7 @@ def remove_cover(uid: str, x_requested_with: str | None = Header(default=None), 
 def lookup_results(kind: str = "book", q: str = "", conn=Depends(get_db)):
     """The Find details pane of the entry window: candidates from the kind's source, as JSON the window fills its fields from."""
     try:
-        results = media_metadata.search(kind, q, db.tmdb_key(conn), db.sources_off(conn))
+        results = media_metadata.search(kind, q, db.tmdb_key(conn), db.sources_off(conn), db.google_books_key(conn))
     except media_metadata.LookupError_:
         return {"results": [], "source": _provider_name(conn, kind), "error": f"{_provider_name(conn, kind)} could not be reached. Try again in a moment."}
     return {"results": results, "source": _provider_name(conn, kind), "error": ""}
@@ -451,6 +451,8 @@ def library_settings(request: Request, conn=Depends(get_db)):
         **_book_library_state(conn), "sources": _sources(conn), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
         "jobs": [{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], "job": media_calibre_audit.job_state(conn),
         "scale_name": media.SCALES.get(db.rating_scale(conn), ("",))[0], "reader_set": book_reader.settings(conn), "criteria_count": len(criteria),
+        "find_todo": len(book_details.missing(conn)), "find_waiting": book_find.waiting_count(conn), "find_fill": book_details.fill_sure(conn),
+        "find_pages": str(book_find.pages_to_read(conn)), "find_page_choices": [{"uid": str(n), "name": f"{n} page{'s' if n > 1 else ''}"} for n in range(1, book_find.MOST_PAGES + 1)],
         **library_context(request, conn),
     })
 
@@ -458,6 +460,7 @@ def library_settings(request: Request, conn=Depends(get_db)):
 def _sources(conn) -> list[dict]:
     """One row per lookup source: what it is used for and whether it works right now."""
     key, off = db.tmdb_key(conn), db.sources_off(conn)
+    google = db.google_books_key(conn)
     rows = []
     for source, info in media_metadata.SOURCES.items():
         if source in off:
@@ -466,8 +469,11 @@ def _sources(conn) -> list[dict]:
             status = "Needs a key"
         else:
             status = "On"
+        optional = info.get("optional_key", False)
         rows.append({"key": source, "name": media_metadata.PROVIDERS[source], "used_for": info["used_for"], "status": status,
-                     "keyed": info["keyed"], "has_key": bool(key)})
+                     "keyed": info["keyed"] or optional, "has_key": bool(google if optional else key),
+                     "key_help": "Optional, a free key from the Google Cloud console raises the daily limit" if optional
+                     else "A free key from themoviedb.org, under Settings, API"})
     return rows
 
 
@@ -477,11 +483,13 @@ def save_source(source: str, on: str = Form(""), api_key: str = Form(""), clear_
     if source not in media_metadata.SOURCES:
         raise HTTPException(404)
     db.set_source_off(conn, source, not on)
-    if media_metadata.SOURCES[source]["keyed"]:
+    info = media_metadata.SOURCES[source]
+    if info["keyed"] or info.get("optional_key"):
+        store = db.set_google_books_key if source == "googlebooks" else db.set_tmdb_key
         if clear_key:
-            db.set_tmdb_key(conn, "")
+            store(conn, "")
         elif api_key.strip():
-            db.set_tmdb_key(conn, api_key)
+            store(conn, api_key)
     return respond(x_requested_with, SETTINGS)
 
 
@@ -585,6 +593,24 @@ def toggle_reader_lookup(key: str = Form(""), on: str = Form(""), x_requested_wi
 def remove_reader_lookup(key: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     book_reader.save_lookups(conn, [l["key"] for l in book_reader.lookups(conn) if l["on"] and l["key"] != key], remove=key)
     return respond(x_requested_with, SETTINGS)
+
+
+@settings_router.post("/find-pages")
+def save_find_pages(pages: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    db.set_app_meta(conn, book_find.PAGES_KEY, pages if pages.isdigit() and 1 <= int(pages) <= book_find.MOST_PAGES else "")
+    return respond(x_requested_with, f"{SETTINGS}#find-details")
+
+
+@settings_router.post("/find-fill")
+def save_find_fill(on: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    db.set_app_meta(conn, book_find.FILL_KEY, "1" if on else "0")
+    return respond(x_requested_with, f"{SETTINGS}#find-details")
+
+
+@settings_router.post("/find-again")
+def find_again(x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    book_find.forget(conn)
+    return respond(x_requested_with, f"{SETTINGS}#find-details")
 
 
 @settings_router.post("/reader")

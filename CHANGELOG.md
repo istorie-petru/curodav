@@ -4,7 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [5.1.6]
+
+- Explorer, books: the book folder is a table whose title, author, year and publisher are edited in place. A bar at the foot of the folder edits the selected books together (set details, tidy titles that are file names, swap title and author, find details online, delete), with undo. The view menu filters by what is missing. The information pane edits every detail.
+- Find details online reads the ISBN inside a file, asks Open Library and Google Books (a new source, with an optional free key in Settings, Library; searched titles are sent to Google) and shows what was found for review before anything changes.
+- Find details checks answers against the first one to five pages of the book (ISBN, title page lines, author). Settings, Library, Find details runs it over every book with something missing, fills empty covers and authors from sure matches (can be switched off) and keeps the rest for review. It replaces "Find missing covers and authors".
+- Explorer: an entry with a file has Read as its main button, and a double click opens the reader. Library has a Pictures folder with the pictures from Pineart.
+- Phone app Plack: `/api/v1` can browse trending and popular titles from the lookup sources, search them and add a result to the library with its status and rating.
+- Online lyrics: when LRCLIB has no record with the same album and length, the song is searched by artist and title; timed lines are taken only from a recording of about the same length. The phone app can read whether online lyrics are allowed.
 
 ## [5.1.5]
 

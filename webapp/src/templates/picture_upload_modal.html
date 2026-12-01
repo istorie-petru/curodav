@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import upload_input %}
+{% block title %}Add pictures{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Add pictures", size="small", form="picture-upload-form", save_label="Add") %}
+<form id="picture-upload-form" data-cc-change="picture" method="post" action="/explorer/pictures/upload" enctype="multipart/form-data">
+    {{ upload_input('files', accept=accept, form='picture-upload-form', label='Choose or drop pictures', multiple=true, large=true) }}
+</form>
+{% endcall %}
+{% endblock %}

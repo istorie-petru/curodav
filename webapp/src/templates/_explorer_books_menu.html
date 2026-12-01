@@ -1,0 +1,15 @@
+{# The book folder's filters and order, every choice in view; each row is a link that keeps the others. #}
+<div class="explorer-view-group" role="group" aria-label="Missing">
+    <span class="explorer-view-label">Missing</span>
+    {% for key, label, count in book_missing %}{% set _on = key in missing %}
+    <a class="explorer-view-row explorer-view-switch{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'missing': ''}) }}{% for m in (missing | reject('equalto', key) | list if _on else missing + [key]) %}&amp;missing={{ m }}{% endfor %}">{{ icon('check', 'icon-sm explorer-view-tick') }}<span>{{ label }}</span><span class="spacer"></span><span class="explorer-view-state">{{ count }}</span></a>
+    {% endfor %}
+</div>
+<div class="explorer-view-group" role="group" aria-label="Status">
+    <span class="explorer-view-label">Status</span>
+    <div class="explorer-view-chips">{% for key, label in book_statuses %}{% set _on = key in statuses %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'status': ''}) }}{% for s in (statuses | reject('equalto', key) | list if _on else statuses + [key]) %}&amp;status={{ s }}{% endfor %}">{{ label }}</a>{% endfor %}</div>
+</div>
+<div class="explorer-view-group" role="group" aria-label="Sort">
+    <span class="explorer-view-label">Sort</span>
+    <div class="explorer-view-chips">{% for key, label in book_sorts %}<a class="explorer-view-chip{% if sort == key %} active{% endif %}" href="{{ qs({'sort': key}) }}">{{ label }}</a>{% endfor %}</div>
+</div>

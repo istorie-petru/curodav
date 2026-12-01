@@ -95,7 +95,9 @@ def test_lyrics_come_from_the_file_and_the_online_source_only_when_allowed(libra
     asked = []
     monkeypatch.setattr(music_lyrics, "_ask", lambda t: asked.append(t["title"]) or ("[00:01.00]found", ""))
     assert library.get(_url(f"tracks/{two}/lyrics"), headers=h).json()["synced"] == "" and asked == []
+    assert library.get(_url("lyrics-online"), headers=h).json() == {"online": False}
     assert library.put(_url("lyrics-online"), json={"on": True}, headers=h).json() == {"online": True}
+    assert library.get(_url("lyrics-online"), headers=h).json() == {"online": True}
     for _ in range(2):
         assert library.get(_url(f"tracks/{two}/lyrics"), headers=h).json()["source"] == "LRCLIB"
     assert asked == ["Two"]
@@ -116,3 +118,24 @@ def test_a_folder_never_scanned_is_read_on_the_first_ask(app_client, tmp_path, m
     monkeypatch.setattr(music, "reader", lambda: lambda path: {"title": "One"})
     items = app_client.get(_url("tracks"), headers=_h(app_client, "read:media")).json()["items"]
     assert [t["title"] for t in items] == ["One"]
+
+
+def test_online_lyrics_fall_back_to_a_search_by_artist_and_title(monkeypatch):
+    track = {"artist": "Band", "title": "Song (Remastered 2011)", "album": "Best of", "duration": 200.0}
+    asked = []
+    results = [{"duration": 260, "syncedLyrics": "[00:01.00] long cut"}, {"duration": 203, "syncedLyrics": "[00:02.00] close cut", "plainLyrics": "close cut"}]
+
+    def answer(path, query):
+        asked.append((path, query["track_name"]))
+        return [] if path == "get" else results
+
+    monkeypatch.setattr(music_lyrics, "_call", answer)
+    assert music_lyrics._ask(track) == ("[00:02.00] close cut", "close cut")
+    assert asked == [("get", "Song (Remastered 2011)"), ("search", "Song")]
+    # Another length: only the words are taken.
+    results[:] = results[:1]
+    assert music_lyrics._ask(track) == ("", "long cut")
+    results[:] = []
+    assert music_lyrics._ask(track) == ("", "")
+    monkeypatch.setattr(music_lyrics, "_call", lambda path, query: None)
+    assert music_lyrics._ask(track) is None

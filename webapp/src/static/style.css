@@ -5619,7 +5619,7 @@ html[data-explorer-tree-hidden] .explorer{column-gap:var(--space-2);}
 .explorer-info-art img{max-height:180px; max-width:100%; border-radius:var(--radius-sm); box-shadow:var(--elevation-1);}
 .explorer-info-art .icon{width:64px; height:64px;}
 .explorer-info-title{font-size:var(--text-lg); margin-bottom:var(--space-2);}
-.explorer-info-actions{display:flex; gap:var(--space-2); margin-bottom:var(--space-3);}
+.explorer-info-actions{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);}
 .explorer-info .vi-row{grid-template-columns:124px 1fr;}
 @media (max-width:1180px){.explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:220px minmax(0, 1fr); grid-template-areas:"tree view" "tree list" "info info";}
   html[data-explorer-tree-hidden] .explorer{grid-template-columns:0 minmax(0, 1fr);}
@@ -6039,3 +6039,74 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .vf-inline .field > .field-label-row{order:9; margin:0;}
 .vf-inline .contact-multi-row, .vf-inline .ms-block{border:0 !important; background:none !important; padding:0 !important; box-shadow:none !important;}
 .vf-editor:not(.vf-inline) > .vf-editor .field[hidden]{display:none;}
+
+/* The explorer's view menu for books: every choice listed (templates/_explorer_books_menu.html). */
+.explorer-view-panel{max-height:calc(100dvh - var(--hdr-h, 56px) - var(--space-5)); overflow-y:auto;}
+.explorer-view-group{display:flex; flex-direction:column; gap:2px; border-top:1px solid var(--separator); padding-top:var(--space-2);}
+.explorer-view-group > .explorer-view-label{padding:0 var(--space-1);}
+.explorer-view-group .explorer-view-row{padding:4px var(--space-2); flex-wrap:nowrap;}
+.explorer-view-tick{visibility:hidden;}
+.explorer-view-switch.active .explorer-view-tick{visibility:visible; color:var(--accent);}
+.explorer-view-chips{display:flex; flex-wrap:wrap; gap:var(--space-1); padding:2px var(--space-1);}
+.explorer-view-chip{font-size:var(--text-sm); color:var(--fg-primary); border:1px solid var(--border); border-radius:999px; padding:3px 10px;}
+.explorer-view-chip:hover{background:var(--row-hover); text-decoration:none;}
+.explorer-view-chip.active{background:var(--accent-subtle); border-color:var(--accent);}
+
+/* The book table (templates/_explorer_book_table.html): cells edit in place. */
+.explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.6fr) minmax(0, 1.5fr) 64px minmax(0, 1.2fr); gap:var(--space-2);}
+.explorer-books{padding-bottom:0;}
+.explorer-book-row.is-current:not(.selected){background:var(--row-hover);}
+.explorer-check{display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:1.5px solid var(--border); border-radius:5px; background:none; color:transparent; cursor:pointer;}
+.explorer-check .icon{width:12px; height:12px;}
+.explorer-item.selected .explorer-check, .explorer-check.is-on{background:var(--accent); border-color:var(--accent); color:var(--accent-contrast, #fff);}
+.explorer-book-cover{display:flex; align-items:center; justify-content:center; height:34px; cursor:pointer;}
+.explorer-book-cover img{max-height:34px; max-width:28px; border-radius:3px;}
+.explorer-edit{cursor:text; min-height:28px; line-height:28px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:var(--radius-sm); padding:0 var(--space-1);}
+.explorer-edit:hover{box-shadow:inset 0 0 0 1px var(--border);}
+.explorer-edit.is-empty{color:var(--fg-tertiary);}
+.explorer-item .explorer-edit.explorer-item-title{font-weight:400;}
+input.explorer-cell-input{width:100%; min-height:0; height:26px; padding:0 4px; margin:0 -4px; font:inherit; line-height:24px; border:0; border-radius:var(--radius-sm); background:var(--bg-elevated);
+  box-shadow:inset 0 0 0 2px var(--accent);}
+.explorer-page:has(.book-bar) .explorer-list, .explorer-page:has(.book-bar) .explorer-info{padding-bottom:calc(var(--music-player-h) + var(--space-5));}
+
+/* The bulk bar: the music player's floating card, always at the foot of the book folder. */
+.book-bar{position:fixed; z-index:39; bottom:var(--space-3); left:calc(50% + 26px); transform:translateX(-50%); height:var(--music-player-h); display:flex; align-items:center; gap:var(--space-1);
+  padding:0 var(--space-3); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--elevation-2, var(--elevation-1)); white-space:nowrap;}
+.book-bar-count{font-size:var(--text-sm); color:var(--fg-secondary); min-width:7.5em;}
+.book-bar-sep{width:1px; height:24px; background:var(--separator); margin:0 var(--space-1);}
+.book-bar .icon-btn:disabled{opacity:.35; cursor:default;}
+body:has(#music-player:not([hidden])) .book-bar{bottom:calc(var(--space-3) * 2 + var(--music-player-h));}
+body:has(#music-player:not([hidden])) .explorer-page:has(.book-bar) .explorer-list{padding-bottom:calc(var(--music-player-h) * 2 + var(--space-6));}
+
+/* The review window of details found online. */
+.book-find{display:flex; flex-direction:column; gap:var(--space-2);}
+.book-find-list{display:flex; flex-direction:column; gap:var(--space-2);}
+.book-found{border:1px solid var(--separator); border-radius:var(--radius-md); padding:var(--space-2) var(--space-3); display:flex; flex-direction:column; gap:var(--space-2);}
+.book-found-head{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2);}
+.book-found-title{min-width:0; overflow-wrap:anywhere;}
+.book-found-tools{display:flex; align-items:center; gap:var(--space-2); flex:none;}
+.book-found-answer{display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-1);}
+.book-found-answer[hidden]{display:none;}
+.book-found-rows{align-self:stretch;}
+.book-found-row{display:grid; grid-template-columns:20px 80px minmax(0, 1fr) minmax(0, 1fr); gap:var(--space-2); align-items:center; padding:2px 0; margin:0; font-weight:400; text-transform:none;}
+.book-found-row > span{overflow-wrap:anywhere;}
+.book-found-name{color:var(--fg-secondary);}
+.book-found-cover{max-height:90px; border-radius:var(--radius-sm);}
+
+/* The Pictures folder: a wall, each picture at its own proportions. */
+.explorer-grid.explorer-pictures{display:block; columns:180px; column-gap:var(--space-2);}
+html[data-explorer-size="s"] .explorer-grid.explorer-pictures{columns:120px;}
+html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
+.explorer-picture{display:block; break-inside:avoid; margin-bottom:var(--space-2); border-radius:var(--radius-md); cursor:pointer;}
+.explorer-picture img{display:block; width:100%; height:auto; border-radius:var(--radius-md); background:var(--bg-secondary);}
+.explorer-picture.selected{outline:3px solid var(--accent); outline-offset:1px;}
+.explorer-info-picture img{max-height:260px;}
+.picture-view{display:block; max-width:100%; max-height:calc(100dvh - 220px); margin:0 auto; border-radius:var(--radius-sm);}
+@media (max-width:760px){
+  .explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 1fr) minmax(0, .8fr);}
+  .explorer-thead.explorer-book-row > span:nth-child(n+5), .explorer-book-row [data-cell="year"], .explorer-book-row [data-cell="publisher"]{display:none;}
+  .explorer-thead.explorer-book-row span:nth-child(3), .explorer-thead.explorer-book-row span:nth-child(4){display:block;}
+  .explorer-tr.explorer-book-row .explorer-cell:nth-child(3), .explorer-tr.explorer-book-row .explorer-cell:nth-child(4){display:block;}
+  .book-bar{left:50%; gap:0; padding:0 var(--space-2);}
+  .book-bar-count{min-width:0;}
+}

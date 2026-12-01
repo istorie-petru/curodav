@@ -248,7 +248,7 @@ JOBS = {
     "reimport_list": ("Reimport the list", "Adds the Calibre books Curodav does not have, and links the ones that match an entry", ""),
     "reimport_metadata": ("Reimport metadata", "Reads every book's details from Calibre again; Calibre's values replace Curodav's", "Read every book's details from Calibre again? Where they differ, Calibre's values replace the ones in Curodav."),
     "write_metadata": ("Write metadata to Calibre", "Writes every book entry's details into Calibre; Curodav's values replace Calibre's", "Write the details of every book entry into Calibre? Where they differ, Curodav's values replace Calibre's."),
-    "find_missing": ("Find missing covers and authors", "Looks up online the books and manga without a cover or an author; only empty fields are filled", ""),
+    "find_missing": ("Find details", "Looks up online the books and manga with something missing, and keeps what it finds for review", ""),
 }
 BACKGROUND = {"sync_books": "Importing books", "music_scan": "Scanning music"}  # started by Curodav itself, after a sync or a scan request
 JOB_KEY = "media_calibre_job"

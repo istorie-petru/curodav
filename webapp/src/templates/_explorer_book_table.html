@@ -1,0 +1,11 @@
+{# The book folder as a table: a click on a cell edits it (static/explorer_books.js), the box selects, the cover opens the book. #}
+<div class="explorer-table explorer-books" id="explorer-items" role="listbox" aria-label="{{ folder_title }}" aria-multiselectable="true">
+    <div class="explorer-thead explorer-book-row"><button type="button" class="explorer-check" data-explorer-cmd="select-all" title="Select all" aria-label="Select all">{{ icon('check', 'icon-sm') }}</button><span></span><span>Title</span><span>Author</span><span>Year</span><span>Publisher</span></div>
+    {% for i in items %}
+    <div class="explorer-item explorer-tr explorer-book-row" tabindex="0" role="option" aria-selected="false" data-type="entry" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}>
+        <span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>
+        <span class="explorer-book-cover"{% if i.read %} title="Double click to read"{% endif %}>{% if i.cover %}<img src="{{ i.cover }}" alt="" loading="lazy">{% else %}{{ icon('book-open', 'icon-sm') }}{% endif %}</span>
+        {% for field, label in [('title', 'Title'), ('author', 'Author'), ('year', 'Year'), ('publisher', 'Publisher')] %}<span class="explorer-cell explorer-edit{% if field == 'title' %} explorer-item-title{% endif %}{% if not i.row[field] %} is-empty{% endif %}" data-cell="{{ field }}" data-label="{{ label }}" title="{{ i.row[field] }}">{{ i.row[field] or 'Add' }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+</div>

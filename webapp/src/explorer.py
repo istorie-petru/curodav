@@ -98,12 +98,13 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any]:
             for k in s["kinds"]:
                 row = by_kind.setdefault(k["key"], {"key": "library:type:" + k["key"], "name": k["name"], "icon": k["icon"], "count": 0})
                 row["count"] += k["count"]
-        from . import explorer_music
+        from . import explorer_music, explorer_pictures
 
         music = explorer_music.tree(conn)  # music is part of the Library: its folder sits beside the kinds
         apps.append({"key": "library", "name": "Library", "icon": "library", "count": len(entries),
                      "children": sorted(by_kind.values(), key=lambda r: r["name"].lower())
                      + ([{"key": "music", "name": "Music", "icon": "music", "count": music["count"]}] if music else [])
+                     + [{"key": "pictures", "name": "Pictures", "icon": "image", "count": explorer_pictures.count(conn)}]
                      + [{k: v for k, v in f.items() if k != "children"} for f in library]})
     return {"spaces": shown, "notes": len(notes), "entries": len(entries), "special": special, "notebook": notebook, "library": library, "apps": apps}
 
@@ -350,6 +351,7 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
         return None
     k = db.kind_of(conn, citation["type"])
     item = _entry_item(citation, k, "")
+    from . import library_edit
     status = citation.get("status") or ""
     item.update(kind_name=k.name, year=citation.get("year") or "", status=status, space=citation.get("space") or "",
                 authors=", ".join(a if isinstance(a, str) else a.get("name", "") for a in (citation.get("authors") or [])),
@@ -359,6 +361,12 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
                 edited=(citation.get("updated_at") or "")[:10])
     item["status_color"] = STATUS_COLORS.get(status, "gray")
     from . import citation_handles
+
+    item["row"] = library_edit.row_of(conn, uid)
+    item["title"] = item["row"]["title"] or "Untitled"
+    item["types"] = db.type_options(conn, db.CITATION_TYPES)
+    item["spaces"] = library_edit.space_names(conn)
+    item["uploads"] = k.uploads
 
     item["handles"] = [h["handle"] for h in citation_handles.handles_of(conn, uid)]
     return item
@@ -400,7 +408,7 @@ def update_field(conn: sqlite3.Connection, type_: str, uid: str, field: str, val
 
 def delete_items(conn: sqlite3.Connection, picked: list[dict[str, str]]) -> int:
     """Deletes the picked notes, library entries and glossary entries the way their own pages do. Returns how many were deleted."""
-    from . import media_books
+    from . import art_edit, media_books
 
     done = 0
     for p in picked:
@@ -412,6 +420,8 @@ def delete_items(conn: sqlite3.Connection, picked: list[dict[str, str]]) -> int:
             db.delete_citation(conn, uid)
         elif p.get("type") == "term" and db.get_glossary_term(conn, uid):
             db.delete_glossary_term(conn, uid)
+        elif p.get("type") == "picture" and conn.execute("SELECT 1 FROM art_items WHERE uid = ? AND deleted_at = ''", (uid,)).fetchone():
+            art_edit.trash(conn, uid)
         else:
             continue
         done += 1

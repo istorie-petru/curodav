@@ -1,0 +1,27 @@
+{% from "_inputs.html" import checkbox_input %}
+{# One book's answers in the review window: the closest first, the others behind their numbers. Ticked rows are applied. #}
+{% set c = found.current %}
+<section class="book-found{% if not results or not results[0].rows %} is-empty{% endif %}" data-book-found="{{ found.uid }}">
+    <header class="book-found-head">
+        <span class="book-found-title">{{ c.title }}{% if c.author %}<span class="muted"> · {{ c.author }}</span>{% endif %}</span>
+        <span class="book-found-tools">{% if results|length > 1 %}<span class="segmented book-found-picks" role="group" aria-label="Other answers">{% for r in results %}<button type="button" class="seg-btn{% if loop.first %} active{% endif %}" data-book-pick="{{ loop.index0 }}" aria-label="Answer {{ loop.index }}">{{ loop.index }}</button>{% endfor %}</span>{% endif %}{% if dismiss %}<button type="button" class="icon-btn" data-book-dismiss title="Leave this book as it is" aria-label="Leave this book as it is">{{ icon('x', 'icon-sm') }}</button>{% endif %}</span>
+    </header>
+    {% if found.error %}<p class="muted">{{ found.error }}</p>
+    {% elif not results %}<p class="muted">Nothing found</p>{% endif %}
+    {% for r in results %}
+    <div class="book-found-answer" data-book-answer="{{ loop.index0 }}"{% if not loop.first %} hidden{% endif %}>
+        <span class="cell-tag tag-{{ 'green' if r.sure else 'amber' }}">{{ 'Sure' if r.sure else 'Check this one' }}{{ ' · ' ~ r.why if r.why }}{{ ' · ' ~ r.source if r.source }}</span>
+        {% if r.rows %}
+        <div class="book-found-rows">
+            {% for row in r.rows %}
+            <label class="book-found-row">{{ checkbox_input({'data-book-field': row.field, 'data-value': row.new, 'checked': row.ticked}) }}
+                <span class="book-found-name">{{ names[row.field] }}</span>
+                {% if row.field == 'cover' %}<span class="muted">No cover</span><span><img class="book-found-cover" src="/library/lookup/cover?{{ {'u': row.new} | urlencode }}" alt="Found cover" loading="lazy"></span>
+                {% else %}<span class="muted">{{ row.old or 'Empty' }}</span><span>{{ row.new }}</span>{% endif %}
+            </label>
+            {% endfor %}
+        </div>
+        {% else %}<p class="muted">Nothing new in this answer</p>{% endif %}
+    </div>
+    {% endfor %}
+</section>

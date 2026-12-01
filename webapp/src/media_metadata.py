@@ -1,5 +1,5 @@
-"""Automatic details and covers for library entries from public services: Open Library, Crossref, AniList, TVmaze, and TMDB
-(with a key) or the iTunes search for films.
+"""Automatic details and covers for library entries from public services: Open Library and Google Books, Crossref, AniList,
+TVmaze, and TMDB (with a key) or the iTunes search for films.
 
 Only these fixed hosts are ever asked, and covers are only downloaded from their image hosts.
 Feature document: curodav-notes/documentation/features/media.md
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import html
 import io
+import itertools
 import json
 import re
 import urllib.parse
@@ -21,13 +22,14 @@ log = get_logger("media")
 
 TIMEOUT = 8
 MAX_COVER_BYTES = 6 * 1024 * 1024
-COVER_HOSTS = ("covers.openlibrary.org", "s4.anilist.co", "static.tvmaze.com", "image.tmdb.org")
+COVER_HOSTS = ("covers.openlibrary.org", "books.google.com", "s4.anilist.co", "static.tvmaze.com", "image.tmdb.org")
 COVER_HOST_SUFFIXES = (".mzstatic.com",)
 USER_AGENT = "Curodav library (self-hosted)"
-PROVIDERS = {"openlibrary": "Open Library", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes", "musicbrainz": "MusicBrainz"}
+PROVIDERS = {"openlibrary": "Open Library", "googlebooks": "Google Books", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes", "musicbrainz": "MusicBrainz"}
 # The sources Settings lists: what each one is used for and whether it asks for a key.
 SOURCES = {
     "openlibrary": {"used_for": "Books and web pages", "keyed": False},
+    "googlebooks": {"used_for": "Books", "keyed": False, "optional_key": True},
     "crossref": {"used_for": "Articles and DOIs", "keyed": False},
     "anilist": {"used_for": "Anime and manga", "keyed": False},
     "tvmaze": {"used_for": "TV series", "keyed": False},
@@ -115,6 +117,42 @@ def _crossref(q: str, doi: str = "") -> list[dict[str, Any]]:
     return [_crossref_item(d) for d in (data.get("message") or {}).get("items", [])[:8]]
 
 
+def _googlebooks(q: str, isbn: str = "", key: str = "") -> list[dict[str, Any]]:
+    params = {"q": f"isbn:{isbn}" if isbn else q, "maxResults": "8", "printType": "books"}
+    if key:
+        params["key"] = key
+    data = _json("https://www.googleapis.com/books/v1/volumes?" + urllib.parse.urlencode(params))
+    out = []
+    for item in (data.get("items") or [])[:8] if isinstance(data, dict) else []:
+        v = item.get("volumeInfo") or {}
+        ids = {i.get("type"): i.get("identifier", "") for i in v.get("industryIdentifiers") or []}
+        image = (v.get("imageLinks") or {}).get("thumbnail", "")
+        out.append(_candidate(provider="googlebooks", id=item.get("id", ""), type="book", title=v.get("title", ""), subtitle=v.get("subtitle", ""),
+                              authors=[split_name(a) for a in v.get("authors", [])[:4]], year=str(v.get("publishedDate", ""))[:4],
+                              publisher=v.get("publisher", ""), isbn=ids.get("ISBN_13") or ids.get("ISBN_10") or isbn, total=v.get("pageCount") or 0,
+                              summary=_text(v.get("description")), url=v.get("canonicalVolumeLink", ""),
+                              cover_url=image.replace("http://", "https://").replace("&edge=curl", "")))
+    return out
+
+
+def _books(q: str, isbn: str, off: frozenset[str], google_key: str) -> list[dict[str, Any]]:
+    """Open Library and Google Books side by side, their answers taken in turn; one source being down leaves the other."""
+    asks = []
+    if "openlibrary" not in off:
+        asks.append(lambda: _openlibrary(q, isbn))
+    if "googlebooks" not in off:
+        asks.append(lambda: _googlebooks(q, isbn, google_key))
+    lists, failed = [], None
+    for ask in asks:
+        try:
+            lists.append(ask())
+        except LookupError_ as exc:
+            failed = exc
+    if failed and not lists:  # an empty answer from a source that works is an answer
+        raise failed
+    return [found for turn in itertools.zip_longest(*lists) for found in turn if found]
+
+
 _ANILIST_QUERY = """query ($q: String, $type: MediaType) { Page(perPage: 8) { media(search: $q, type: $type) {
   id siteUrl title { romaji english } startDate { year } episodes chapters volumes description(asHtml: false) coverImage { extraLarge large }
   staff(perPage: 3, sort: RELEVANCE) { edges { role node { name { full } } } } studios(isMain: true) { nodes { name } } } } }"""
@@ -178,7 +216,7 @@ _ISBN = re.compile(r"^(97[89])?\d{9}[\dXx]$")
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 
 
-def search(kind: str, q: str, tmdb_key: str = "", off: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
+def search(kind: str, q: str, tmdb_key: str = "", off: frozenset[str] = frozenset(), google_key: str = "") -> list[dict[str, Any]]:
     """Candidates for an entry of `kind` matching `q` (a title, an ISBN or a DOI). Raises LookupError_ when the service fails."""
     q = " ".join((q or "").split())[:200]
     if not q or kind == "game":
@@ -186,7 +224,10 @@ def search(kind: str, q: str, tmdb_key: str = "", off: frozenset[str] = frozense
     bare = q.replace("-", "").replace(" ", "")
     if _DOI.match(q.removeprefix("https://doi.org/")):
         return [] if "crossref" in off else _crossref("", q.removeprefix("https://doi.org/"))
-    if provider_for(kind, tmdb_key, off) in ("", *off):
+    provider = provider_for(kind, tmdb_key, off)
+    if provider == "openlibrary":
+        return _books(q, bare if _ISBN.match(bare) else "", off, google_key)
+    if provider in ("", *off):
         return []
     if kind in ("manga", "anime"):
         return _anilist(q, kind)
@@ -196,7 +237,7 @@ def search(kind: str, q: str, tmdb_key: str = "", off: frozenset[str] = frozense
         return _tmdb(q, tmdb_key) if provider_for(kind, tmdb_key, off) == "tmdb" else _itunes(q)
     if kind in ("article-journal", "conference-paper", "report"):
         return _crossref(q)
-    return _openlibrary(q, bare if _ISBN.match(bare) else "")
+    return []
 
 
 def provider_for(kind: str, tmdb_key: str = "", off: frozenset[str] = frozenset()) -> str:

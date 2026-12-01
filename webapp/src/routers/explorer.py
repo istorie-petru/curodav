@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import PurePath
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 
-from .. import db, explorer, explorer_apps, explorer_files, explorer_music, tags
-from ..deps import get_db, templates
+from .. import art, db, explorer, explorer_apps, explorer_books, explorer_files, explorer_music, explorer_pictures, library_edit, media, modules, tags
+from ..deps import get_db, respond, templates, validation_response
 
 router = APIRouter(prefix="/explorer", tags=["explorer"])
 
@@ -77,6 +78,8 @@ def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, 
         return [{"href": "/notebook/glossary/new?return_to=/explorer", "label": "Glossary entry", "icon": "tag"}]
     if top in ("notebook", "templates", "pinned", "recent"):
         return [note, {"form_action": "/notebook/journal/week", "label": "This week's journal", "icon": "calendar"}]
+    if folder == "pictures":
+        return [{"href": "/explorer/pictures/upload", "label": "Pictures", "icon": "image"}]
     if top in ("library", "lib"):
         k = folder.split(":", 2)[2] if folder.startswith("library:type:") else ""
         return [{**entry, "href": "/library/new" + ("?" + urlencode({"type": k}) if k else "")}, books]
@@ -125,9 +128,9 @@ def _special_path(folder: str, title: str, names: dict | None = None) -> list[di
     if folder == "spaces":
         return [{"name": "Spaces", "href": ""}]
     path = [{"name": "All items", "href": "/explorer"}]
-    if folder.startswith("music"):
+    if folder.startswith("music") or folder in ("pictures", "library:type:book"):
         path.append({"name": "Library", "href": "/explorer?folder=library"})  # music is part of the Library
-    if ":" in folder:
+    if ":" in folder and folder != "library:type:book":
         top = folder.split(":")[0]
         path.append({"name": (names or {}).get(top, top.capitalize()), "href": "/explorer?folder=" + top})
         if folder.startswith("notebook:tag:"):
@@ -143,9 +146,12 @@ def _query(space: str, tag: str, kind: str, sub: bool, view: str, sort: str, q: 
 @router.get("")
 def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = "", folder: str = "", sub: str = "1", view: str = "", sort: str = "",
                   q: str = "", limit: int = explorer.PAGE, type: list[str] = Query([]), status: list[str] = Query([]), author: list[str] = Query([]),
-                  source: list[str] = Query([]), month: str = "", group: str = "", ctag: list[str] = Query([]), conn=Depends(get_db)):
+                  source: list[str] = Query([]), month: str = "", group: str = "", ctag: list[str] = Query([]), missing: list[str] = Query([]),
+                  sensitive: str = "", conn=Depends(get_db)):
     folder = "files" if folder == "root" else folder
     include_sub = sub != "0"
+    book_table = modules.is_enabled("library") and explorer_books.is_book_folder(folder, kind) and not tag
+    pictures = folder == explorer_pictures.FOLDER and modules.is_enabled("library")
     sort = sort if sort in dict(explorer.SORTS) else ""  # empty: the folder's own order (Modified for notes and entries)
     view_key = "explorer_view:" + (folder or f"{space}|{tag}|{kind}")
     if view in ("list", "grid"):
@@ -153,10 +159,18 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
             db.set_app_meta(conn, view_key, view)  # each folder remembers its own view
     else:
         view = db.get_app_meta(conn, view_key) or ""
-    limit = max(explorer.PAGE, min(limit, 1000))
+    page = explorer_books.PAGE if book_table else explorer_pictures.PAGE if pictures else explorer.PAGE
+    limit = max(page, min(limit, library_edit.MOST if book_table or pictures else 1000))
     token = _vault_token(request)
     app_extra: dict = {}
-    if folder and folder.split(":")[0] in APP_FOLDERS:
+    books: dict = {}
+    if book_table:
+        books = explorer_books.listing(conn, space, q, sort, [s for s in status if s], [m for m in missing if m in dict(library_edit.MISSING)], limit)
+        listing, total = books["items"], books["total"]
+    elif pictures:
+        space = tag = kind = ""
+        listing, total = explorer_pictures.listing(conn, q, sensitive == "1", limit)
+    elif folder and folder.split(":")[0] in APP_FOLDERS:
         space = tag = kind = ""
         found, app_extra = explorer_apps.items(conn, folder, token, month)
         if folder.startswith("contacts"):
@@ -176,6 +190,15 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     else:
         listing, total = explorer.items(conn, space, tag, kind, include_sub, q.strip(), sort or "updated", 0, limit, [t for t in type if t], [s for s in status if s],
                                         [a for a in author if a], [s for s in source if s])
+    if folder != "files" and not book_table:
+        files_held = explorer_books.readable(conn)
+        for i in listing:
+            if i.get("type") == "entry":
+                i["read"] = explorer_books.read_url(files_held, i["uid"])
+    if pictures:
+        view = "grid"
+    elif book_table and view not in ("list", "grid"):
+        view = "list"
     view = view if view in ("list", "grid") else ("grid" if kind or folder == "music:albums" or folder.startswith(("music:artist:", "music:genre:")) else "list")
     tree = explorer.tree(conn)
     tree["apps"] = tree["apps"] + explorer_apps.tree(conn, token)
@@ -189,16 +212,20 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
         f["key"]: f["name"] for f in tree["apps"]} | {c["key"]: c["name"] for f in tree["apps"] for c in f["children"]} | {
         c["key"]: c["name"] for f in tree["notebook"] for c in f["children"]}
     is_files = folder == "files" or folder.startswith("files:")
-    special |= {"spaces": "Spaces"}
+    special |= {"spaces": "Spaces", "pictures": "Pictures", explorer_books.FOLDER: "Books"}
     title = (explorer_files.title(folder) if is_files else explorer_music.title(folder, conn) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
         "Unfiled" if space == explorer.UNFILED else space_name) or "All items"
     return templates.TemplateResponse("explorer.html", {
         "request": request, "active_tab": "explorer", "tree": tree, "items": listing, "total": total, "space": space, "tag": tag, "kind": kind, "folder": folder, "types": [t for t in type if t], "statuses": [s for s in status if s], "authors": [a for a in author if a], "sources": [s for s in source if s],
-        "filters": {} if folder else explorer.filter_options(conn),  # the filter fields show only outside special folders
+        "filters": {} if folder or book_table else explorer.filter_options(conn),  # the filter fields show only outside special folders
         "summary": _summary(conn, tree, space, kind, folder, title, total),
+        "book_table": book_table, "pictures": pictures, "sensitive": sensitive == "1", "missing": [m for m in missing if m],
+        "book_missing": [(key, label, books["counts"][key]) for key, label in library_edit.MISSING] if book_table else [],
+        "book_statuses": [("none", "No status")] + [(k, media.status_label(k, "read")) for k in media.STATUS_KEYS], "book_sorts": explorer_books.SORTS,
         "sub": include_sub, "view": view, "sort": sort, "q": q, "folder_title": title, "has_more": len(listing) < total,
-        "more_href": "/explorer?" + (urlencode({"folder": folder}) + "&" if folder else "") + _query(space, tag, kind, include_sub, view, sort, q) + f"&limit={len(listing) + explorer.PAGE}",
-        "subfolders": _subfolders(conn, tree, folder, space, tag, kind, q.strip()),
+        "more_href": "/explorer?" + (urlencode({"folder": folder}) + "&" if folder else "") + _query(space, tag, kind, include_sub, view, sort, q) + "".join(
+            "&" + urlencode({k: v}) for k, values in (("status", status), ("missing", missing), ("sensitive", [sensitive])) for v in values if v and (book_table or pictures)) + f"&limit={len(listing) + page}",
+        "subfolders": [] if book_table or pictures else _subfolders(conn, tree, folder, space, tag, kind, q.strip()),
         "app": app_extra, "ctags": [t for t in ctag if t], "group": _grouping(folder, group),
         "groupings": explorer_apps.GROUPINGS.get(folder.split(":")[0], ()),
         "groups": _groups(conn, folder, listing, group), "apps_on": {"finance": explorer_apps.modules.is_enabled("finance"), "accounts": explorer_apps.modules.is_enabled("accounts")},
@@ -234,10 +261,57 @@ def _parent(space: str, tag: str, kind: str) -> str:
 
 
 def _info_context(conn, request: Request, type_: str, uid: str):
-    item = explorer_apps.info(conn, type_, uid, _vault_token(request)) if type_ in ("contact", "txn", "scheduled", "vault", "track", "file") else explorer.info(conn, type_, uid)
+    if type_ == "picture":
+        item = explorer_pictures.info(conn, uid) if modules.is_enabled("library") else None
+    else:
+        item = explorer_apps.info(conn, type_, uid, _vault_token(request)) if type_ in ("contact", "txn", "scheduled", "vault", "track", "file") else explorer.info(conn, type_, uid)
     if item is None:
         raise HTTPException(404, "Not found")
+    if type_ == "entry":
+        item["read"] = explorer_books.read_url(explorer_books.readable(conn), uid)
     return {"request": request, "item": item}
+
+
+@router.get("/pictures/upload")
+def upload_pictures_modal(request: Request):
+    return templates.TemplateResponse("picture_upload_modal.html", {"request": request, "accept": ",".join(sorted({f".{ext}" for ext, _ in art.FORMATS.values()} | {".jpeg"}))})
+
+
+@router.post("/pictures/upload")
+async def upload_pictures(files: list[UploadFile] = File([]), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    problems, added = [], 0
+    for f in files:
+        if not f.filename:
+            continue
+        try:
+            _, new = art.add(conn, await f.read(art.MAX_BYTES + 1), title=PurePath(f.filename).stem.replace("_", " "))
+            added += 1 if new else 0
+        except ValueError as exc:
+            problems.append(f'"{f.filename}": {exc}')
+    conn.commit()
+    if problems and not added:
+        return validation_response({"field": "files", "message": "; ".join(problems[:3])}, x_requested_with, "/explorer?folder=pictures")
+    return respond(x_requested_with, "/explorer?folder=pictures", added=added)
+
+
+@router.get("/pictures/{uid}/image")
+def picture_image(uid: str, size: int = 0, conn=Depends(get_db)):
+    headers = {"Cache-Control": "private, max-age=31536000"}
+    try:
+        if size:
+            return FileResponse(art.thumbnail(conn, uid, size), headers=headers)
+        path, mime = art.file_of(conn, uid)
+    except KeyError:
+        raise HTTPException(404, "Not found") from None
+    return FileResponse(path, media_type=mime, headers=headers)
+
+
+@router.get("/pictures/{uid}/view")
+def picture_view(uid: str, request: Request, conn=Depends(get_db)):
+    item = explorer_pictures.info(conn, uid)
+    if item is None:
+        raise HTTPException(404, "Not found")
+    return templates.TemplateResponse("picture_view_modal.html", {"request": request, "item": item})
 
 
 @router.get("/info")
@@ -249,8 +323,15 @@ def info_pane(request: Request, type: str = "", uid: str = "", conn=Depends(get_
 async def update_field(type_: str, uid: str, request: Request, conn=Depends(get_db)):
     """In-place edit from the information pane, in the shape static/view_inline.js sends: {field, value}."""
     payload = await request.json()
+    before = None
     try:
-        if type_ == "track":
+        if type_ == "picture":
+            explorer_pictures.update_field(conn, uid, payload.get("field") or "", payload.get("value"))
+        elif type_ == "entry" and payload.get("field") in library_edit.FIELDS and payload.get("field") != "cover":
+            if db.get_citation_raw(conn, uid) is None:
+                raise KeyError(uid)
+            before = library_edit.apply(conn, {uid: {payload["field"]: payload.get("value") or ""}})
+        elif type_ == "track":
             from .. import music
 
             music.write_tags(conn, int(uid) if uid.isdigit() else -1, {payload.get("field") or "": payload.get("value")})
@@ -260,7 +341,7 @@ async def update_field(type_: str, uid: str, request: Request, conn=Depends(get_
         return JSONResponse({"error": "not found"}, status_code=404)
     except (tags.SpaceConflict, ValueError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True} if before is None else {"ok": True, "before": before})
 
 
 def _picked(payload) -> list[dict[str, str]]:

@@ -54,19 +54,23 @@ def test_a_cover_that_arrives_after_its_book_is_taken(conn, tmp_path):
     assert db.cover_path(conn, c["uid"]) is not None
 
 
-def test_missing_authors_come_only_from_the_same_book_and_are_asked_once(conn, monkeypatch):
-    uid = db.upsert_citation(conn, {"title": "Dune", "type": "book"})
+def test_missing_authors_come_only_from_a_sure_match_and_books_are_asked_once(conn, monkeypatch):
+    sure = db.upsert_citation(conn, {"title": "Dune", "type": "book", "year": "1965"})
+    unsure = db.upsert_citation(conn, {"title": "Emma", "type": "book"})
     asked = []
 
-    def search(kind, q, key="", off=frozenset()):
+    def search(kind, q, key="", off=frozenset(), google_key=""):
         asked.append(q)
-        return [media_metadata._candidate(title="Dune Messiah", authors=[{"family": "Wrong", "given": ""}]),
-                media_metadata._candidate(title="Dune", authors=[{"family": "Herbert", "given": "Frank"}])]
+        title = "Dune" if "Dune" in q else "Emma"
+        return [media_metadata._candidate(title=f"{title} Messiah", authors=[{"family": "Wrong", "given": ""}]),
+                media_metadata._candidate(title=title, year="1965", authors=[{"family": "Herbert", "given": "Frank"}])]
 
     monkeypatch.setattr(media_metadata, "search", search)
-    assert "1 authors" in book_details.find_missing(conn)
-    assert db.get_citation_raw(conn, uid)["authors"][0]["family"] == "Herbert"
-    assert book_details.find_missing(conn) == "Nothing is missing" and len(asked) == 1
+    assert "1 authors added" in book_details.find_missing(conn)
+    assert db.get_citation_raw(conn, sure)["authors"][0]["family"] == "Herbert"
+    assert db.get_citation_raw(conn, unsure)["authors"] == []  # the same title alone waits for review
+    count = len(asked)
+    assert book_details.find_missing(conn) == "Nothing is missing" and len(asked) == count
 
 
 def test_the_lookup_stops_when_the_source_is_down(conn, monkeypatch):

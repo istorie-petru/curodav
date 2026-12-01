@@ -18,10 +18,13 @@ from urllib.parse import urlencode
 from . import db, media_metadata
 
 SETTING = "music_lyrics_online"
-SERVICE = "https://lrclib.net/api/get"
+SERVICE = "https://lrclib.net/api"
 AGENT = {"User-Agent": "Curodav (self-hosted music library)"}
 MAX_BYTES = 512 * 1024
 SYNCED = re.compile(r"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", re.M)
+STAMP = re.compile(r"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\] ?", re.M)
+EXTRAS = re.compile(r"\s*(?:[(\[][^)\]]*(?:remaster|live|version|edit|feat|mono|stereo|bonus)[^)\]]*[)\]]|-\s[^-]*(?:remaster|live|version|edit|mono|stereo)[^-]*$)", re.I)
+TIMED_WITHIN = 8  # seconds
 
 
 def online(conn: sqlite3.Connection) -> bool:
@@ -59,16 +62,48 @@ def _tags(path: Path) -> tuple[str, str] | None:
     return (synced, plain) if synced or plain else None
 
 
-def _ask(track: dict[str, Any]) -> tuple[str, str] | None:
-    """LRCLIB's answer; ("", "") when it has none, None when it could not be reached."""
-    query = urlencode({"artist_name": track["artist"], "track_name": track["title"], "album_name": track["album"], "duration": int(round(track["duration"] or 0))})
+def _call(path: str, query: dict[str, Any]) -> Any:
+    """LRCLIB's answer; [] when it has none, None when it could not be reached."""
     try:
-        found = media_metadata._json(f"{SERVICE}?{query}", headers=AGENT)
+        return media_metadata._json(f"{SERVICE}/{path}?{urlencode(query)}", headers=AGENT)
     except media_metadata.LookupError_ as exc:
-        return ("", "") if "404" in str(exc) else None
-    if not isinstance(found, dict):
-        return None
+        return [] if "404" in str(exc) else None
+
+
+def _texts(found: dict[str, Any]) -> tuple[str, str]:
     return str(found.get("syncedLyrics") or "")[:MAX_BYTES], str(found.get("plainLyrics") or "")[:MAX_BYTES]
+
+
+def _plain_title(title: str) -> str:
+    """The title without what a release added to it ("(Remastered 2011)", "- Live", "[feat. ...]")."""
+    return EXTRAS.sub("", title).strip() or title
+
+
+def _ask(track: dict[str, Any]) -> tuple[str, str] | None:
+    """LRCLIB's lyrics; ("", "") when it has none, None when it could not be reached. The exact record is asked first; it needs
+    the same album and length, so otherwise the song is searched by artist and title."""
+    length = int(round(track["duration"] or 0))
+    found = _call("get", {"artist_name": track["artist"], "track_name": track["title"], "album_name": track["album"], "duration": length})
+    if found is None:
+        return None
+    if isinstance(found, dict) and any(_texts(found)):
+        return _texts(found)
+    results = _call("search", {"artist_name": track["artist"], "track_name": _plain_title(track["title"])})
+    if results is None:
+        return None
+    usable = [r for r in results if isinstance(r, dict) and any(_texts(r))] if isinstance(results, list) else []
+    if not usable:
+        return "", ""
+
+    def distance(r: dict[str, Any]) -> float:
+        return abs(float(r.get("duration") or 0) - length) if length else 0.0
+
+    # Timed lines only fit a recording of about the same length; the words fit any.
+    timed = [r for r in usable if _texts(r)[0] and distance(r) <= TIMED_WITHIN]
+    if timed:
+        return _texts(min(timed, key=distance))
+    synced, plain = _texts(min(usable, key=distance))
+    return "", plain or STAMP.sub("", synced).strip()
 
 
 def find(conn: sqlite3.Connection, rel: str, path: Path, track: dict[str, Any], again: bool = False) -> dict[str, str]:
