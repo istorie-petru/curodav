@@ -1,4 +1,4 @@
-// Builds the editor page of the Curodav Notes Android app into the app's assets: the bundle, the web's note styles with
+// Builds the notes editor page of the Curodav Mini Android app into the app's assets: the bundle, the web's note styles with
 // their colour tokens, and the page. Run with `npm run build:mobile [-- path/to/curodav-android]`.
 import { build } from "esbuild";
 import { execSync } from "node:child_process";
@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const android = resolve(process.argv[2] || "../../../curodav-android");
-const out = `${android}/apps/notes/src/main/assets/editor`;
+const out = `${android}/apps/mini/src/main/assets/editor`;
 const web = "../../webapp/src/static";
 mkdirSync(out, { recursive: true });
 

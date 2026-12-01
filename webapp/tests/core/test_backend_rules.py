@@ -109,6 +109,7 @@ F_STRING_SQL_FILES = {
     "db/citation_library.py", "db/contacts.py", "db/core.py", "db/events.py", "db/labels.py", "db/notebook.py", "db/pages.py", "db/sync.py", "db/tasks.py", "api_activity.py", "api_history.py", "auto_backups.py", "api_service.py", "finance.py", "migrations.py", "migrations_citations.py", "migrations_library.py", "migrations_media.py", "db/media.py", "calibre_library.py", "offline_sync.py", "search_index.py", "secret_store.py", "citation_handles.py",
     "study_page.py", "tags.py", "tags_legacy.py", "university_plan.py", "book_annotations.py",
     "music.py", "explorer_music.py", "files_tree.py", "explorer_files.py",  # reviewed 2026-11-28: fixed table/column lists and code-side WHERE fragments only
+    "art_edit.py", "art_import.py",  # reviewed 2026-12-01: table and column names are the modules' own tuples and dict keys, never request keys
 }
 
 

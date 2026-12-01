@@ -154,14 +154,16 @@ def describe(scopes: str) -> str:
 # The Curodav phone apps: the token each one needs, made in one step from Settings > Connections. The token's name marks
 # which app it belongs to.
 APPS = {
-    "files": {"name": "Curodav Files", "icon": "folder", "scopes": "read:files write:files"},
-    "notes": {"name": "Curodav Notes", "icon": "book-open", "scopes": "read:notes write:notes write:library"},
-    "productivity": {"name": "Curodav Productivity", "icon": "check-square", "scopes": "read:calendar write:calendar"},
+    "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files"},
     "plack": {"name": "Curodav Plack", "icon": "book-open", "scopes": "read:media write:media"},
     "sound": {"name": "Curodav Sound", "icon": "headphones", "scopes": "read:media write:media"},
     "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
     # Media became Plack, Sound and Pineart; its tokens stay listed until revoked, but it is no longer offered.
     "media": {"name": "Curodav Media", "icon": "music", "scopes": "read:media write:media", "retired": True},
+    # Files, Notes and Productivity became Mini.
+    "files": {"name": "Curodav Files", "icon": "folder", "scopes": "read:files write:files", "retired": True},
+    "notes": {"name": "Curodav Notes", "icon": "book-open", "scopes": "read:notes write:notes write:library", "retired": True},
+    "productivity": {"name": "Curodav Productivity", "icon": "check-square", "scopes": "read:calendar write:calendar", "retired": True},
 }
 
 

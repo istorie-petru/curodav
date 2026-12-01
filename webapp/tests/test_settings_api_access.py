@@ -40,7 +40,7 @@ def test_connecting_an_app_makes_its_token_and_shows_the_qr_code(client):
     window = client.get(made.headers["location"]).text
     assert 'class="api-qr pair-qr"' in window and "curodav://pair?url=" in window and "Curodav Plack" in window
     page = client.get("/settings/connections").text
-    assert page.count("Not connected") == 5 and "Connect another phone" in page and "Curodav Media" not in page
+    assert page.count("Not connected") == 3 and "Connect another phone" in page and "Curodav Media" not in page
     with _conn(client) as conn:
         (token,) = [t for t in access_tokens.list_tokens(conn) if access_tokens.app_of(t) == "plack"]
     assert token["scopes"] == "read:media write:media"
@@ -53,12 +53,12 @@ def test_one_code_connects_every_phone_app_each_with_its_own_token(client):
     assert "curodav://pair-all?url=" in window and 'class="api-qr pair-qr"' in window and "Copy token" not in window
     with _conn(client) as conn:
         tokens = {access_tokens.app_of(t): t for t in access_tokens.list_tokens(conn)}
-        assert set(tokens) == {"files", "notes", "productivity", "plack", "sound", "pineart"}
-        assert tokens["files"]["scopes"] == "read:files write:files" and tokens["sound"]["scopes"] == "read:media write:media"
+        assert set(tokens) == {"mini", "plack", "sound", "pineart"}
+        assert set(tokens["mini"]["scopes"].split()) == {f"{verb}:{area}" for area in ("calendar", "notes", "files") for verb in ("read", "write")} | {"write:library"} and tokens["sound"]["scopes"] == "read:media write:media"
         link = window.split('href="curodav://pair-all?', 1)[1].split('"', 1)[0].replace("&amp;", "&")
         secrets = dict(part.split("=", 1) for part in link.split("&"))
-        assert access_tokens.check_token(conn, secrets["notes"], "read:notes")["uid"] == tokens["notes"]["uid"]
-        assert access_tokens.check_token(conn, secrets["notes"], "read:files") is None
+        assert access_tokens.check_token(conn, secrets["mini"], "read:notes")["uid"] == tokens["mini"]["uid"]
+        assert access_tokens.check_token(conn, secrets["mini"], "read:media") is None
     # The code is shown once.
     assert "shown only once" in client.get(made.headers["location"]).text
 

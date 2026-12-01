@@ -6,6 +6,12 @@ tagged release. Format loosely follows
 
 ## [Unreleased]
 
+## [5.1.5]
+
+- Pineart sync: Settings, Syncthing takes Pineart's data folder as a third folder, receive only. New pictures, keywords, boards, links and graph rules come into Art on their own, and a change made in Pineart comes over unless the same thing was changed in Curodav. Deletions in Pineart are not carried over, and Pineart's password is never taken.
+- Art for the phone: `/api/v1` can edit pictures, keywords, categories, graph rules, boards, links and the profile, crop and add versions, use the bin and list look-alike pictures. A new link's title and cover are looked up from public addresses only.
+- Phone apps: one Curodav Mini token replaces the Files, Notes and Productivity ones.
+
 ## [5.1.4]
 
 - Syncthing: setting it up works with 1.x and 2.x (it failed with "unknown flag --no-port-probing"). `curodav-ctl` and the Docker image install it.

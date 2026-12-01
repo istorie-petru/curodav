@@ -48,6 +48,25 @@ def _schema(conn) -> None:
 modules.migration("art", "001_art", _schema)
 
 
+def _schema_pineart(conn) -> None:
+    """What Pineart has beyond pictures and boards: keyword categories, graph rules, links, the profile, and what the last
+    import saw, so a later one can tell a change made in Pineart from one made here."""
+    for sql in (
+        """CREATE TABLE IF NOT EXISTS art_categories (name TEXT PRIMARY KEY COLLATE NOCASE, color TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '',
+           links_enabled INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE IF NOT EXISTS art_rules (uid TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', from_category TEXT NOT NULL, to_category TEXT NOT NULL,
+           via_category TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS art_links (uid TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+           group_name TEXT NOT NULL DEFAULT '', icon TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, cover TEXT NOT NULL DEFAULT '')""",
+        "CREATE TABLE IF NOT EXISTS art_profile (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')",
+        "CREATE TABLE IF NOT EXISTS art_seen (kind TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (kind, key))",
+    ):
+        conn.execute(sql)
+
+
+modules.migration("art", "002_pineart", _schema_pineart)
+
+
 def folder() -> Path:
     """`libraries/Art` next to the database, made on first use."""
     from . import music
@@ -122,8 +141,11 @@ def _item(conn: sqlite3.Connection, uid: str) -> sqlite3.Row:
 
 
 def file_of(conn: sqlite3.Connection, uid: str) -> tuple[Path, str]:
-    """The picture's own file; a picture with a chosen version shows that version."""
-    row = _item(conn, uid)
+    """The picture's own file; a picture with a chosen version shows that version. A binned one still has its file, which
+    the bin shows."""
+    row = conn.execute("SELECT * FROM art_items WHERE uid = ?", (uid,)).fetchone()
+    if row is None:
+        raise KeyError(uid)
     if row["canonical"]:
         chosen = conn.execute("SELECT * FROM art_items WHERE uid = ? AND deleted_at = '' AND version_of = ?", (row["canonical"], uid)).fetchone()
         row = chosen or row
@@ -160,15 +182,26 @@ def items(conn: sqlite3.Connection, sensitive: bool = False) -> list[dict[str, A
     for r in conn.execute("SELECT item, tag FROM art_item_tags ORDER BY tag"):
         tags.setdefault(r["item"], []).append(r["tag"])
     hidden = set() if sensitive else {r["name"].casefold() for r in conn.execute("SELECT name FROM art_tags WHERE sensitive = 1")}
-    sizes = {r["uid"]: (r["width"], r["height"], r["hash"]) for r in conn.execute("SELECT uid, width, height, hash FROM art_items")}
+    files = {r["uid"]: r for r in conn.execute("SELECT uid, width, height, hash, filesize, mime, variant_label, version_of, deleted_at FROM art_items ORDER BY added_at, uid")}
+    versions: dict[str, list[str]] = {}
+    for uid, r in files.items():
+        if r["version_of"] and not r["deleted_at"]:
+            versions.setdefault(r["version_of"], []).append(uid)
+
+    def version(uid: str) -> dict[str, Any]:
+        r = files[uid]
+        return {"uid": uid, "width": r["width"], "height": r["height"], "filesize": r["filesize"], "label": r["variant_label"], "version": r["hash"][:12]}
+
     out = []
     for r in conn.execute("SELECT * FROM art_items WHERE deleted_at = '' AND version_of = '' AND crop_target = '' ORDER BY added_at DESC, uid"):
         mine = tags.get(r["uid"], [])
         if any(t.casefold() in hidden for t in mine):
             continue
-        width, height, digest = sizes.get(r["canonical"]) or (r["width"], r["height"], r["hash"])
-        out.append({"uid": r["uid"], "title": r["title"], "description": r["description"], "source_url": r["source_url"], "width": width, "height": height,
-                    "color": r["color"], "added_at": r["added_at"], "version": digest[:12], "tags": mine})
+        shown = files[r["canonical"] if r["canonical"] in versions.get(r["uid"], []) else r["uid"]]
+        out.append({"uid": r["uid"], "title": r["title"], "description": r["description"], "source_url": r["source_url"], "width": shown["width"],
+                    "height": shown["height"], "color": r["color"], "added_at": r["added_at"], "version": shown["hash"][:12], "tags": mine,
+                    "filesize": shown["filesize"], "shown": shown["uid"],
+                    "versions": [version(u) for u in [r["uid"], *versions[r["uid"]]]] if r["uid"] in versions else []})
     return out
 
 
@@ -187,7 +220,9 @@ def boards(conn: sqlite3.Connection, shown: list[dict[str, Any]], today: date | 
             picked = [r["item"] for r in conn.execute("SELECT item FROM art_board_items WHERE board = ? ORDER BY position", (b["uid"],)) if r["item"] in visible]
         subs = [r["tag"] for r in conn.execute("SELECT tag FROM art_board_tags WHERE board = ? AND kind = 'sub' AND active = 1 ORDER BY tag", (b["uid"],))]
         cover = b["cover"] if b["cover"] in visible else (picked[0] if picked else "")
-        out.append({"uid": b["uid"], "name": b["name"], "description": b["description"], "automatic": False, "by_hand": not b["dynamic"], "cover": cover, "sub_tags": subs, "items": picked})
+        query = [r["tag"] for r in conn.execute("SELECT tag FROM art_board_tags WHERE board = ? AND kind = 'query' ORDER BY tag", (b["uid"],))]
+        out.append({"uid": b["uid"], "name": b["name"], "description": b["description"], "automatic": False, "by_hand": not b["dynamic"], "cover": cover,
+                    "sub_tags": subs, "items": picked, "query": query, "match_mode": b["match_mode"]})
 
     def auto(uid: str, name: str, picked: list[str]) -> None:
         if picked:
@@ -203,6 +238,24 @@ def boards(conn: sqlite3.Connection, shown: list[dict[str, Any]], today: date | 
         if len(picked) >= 5:
             auto(f"auto:tag:{tag}", tag, picked)
     return out
+
+
+def library(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Everything around the pictures: keywords and their categories, graph rules, links, the profile and the bin."""
+    def rows(sql: str) -> list[dict[str, Any]]:
+        return [dict(r) for r in conn.execute(sql)]
+
+    last = conn.execute("SELECT data FROM art_kept WHERE kind = 'sync' AND key = 'last'").fetchone()
+    return {
+        "synced": last["data"] if last else "",
+        "keywords": [r | {"sensitive": bool(r["sensitive"])} for r in rows("SELECT name, color, category, sensitive, link_url, icon FROM art_tags ORDER BY name COLLATE NOCASE")],
+        "categories": [r | {"links_enabled": bool(r["links_enabled"])} for r in rows("SELECT name, color, icon, links_enabled FROM art_categories ORDER BY position, name COLLATE NOCASE")],
+        "rules": rows("SELECT uid, name, from_category, to_category, via_category FROM art_rules ORDER BY name, uid"),
+        "links": rows("SELECT uid, title, url, description, group_name, icon, cover FROM art_links ORDER BY position, title COLLATE NOCASE"),
+        "profile": {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM art_profile")},
+        "trash": rows("SELECT uid, title, deleted_at, substr(hash, 1, 12) AS version, width, height, color FROM art_items "
+                      "WHERE deleted_at != '' AND version_of = '' AND crop_target = '' ORDER BY deleted_at DESC, uid"),
+    }
 
 
 def related(shown: list[dict[str, Any]], uid: str, limit: int = 12) -> list[str]:

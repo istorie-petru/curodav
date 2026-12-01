@@ -1,4 +1,4 @@
-"""Syncthing run by Curodav to bring the user's music and Calibre library from their computer to the server (Settings, Libraries).
+"""Syncthing run by Curodav to bring the user's music, Calibre library and Pineart data from their computer to the server (Settings, Libraries).
 
 Curodav starts its own Syncthing with its own home (`syncthing/` next to the database), a GUI that answers only on the loopback
 address, and an API key Curodav makes, so the browser never talks to Syncthing. Folders sync both ways (István, 2026-11-28, as
@@ -23,7 +23,8 @@ from .log import get_logger
 
 logger = get_logger(__name__)
 
-TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre")}  # kind -> (label, folder under libraries/)
+TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre"), "pineart": ("Pineart", "Pineart")}  # kind -> (label, folder under libraries/)
+RECEIVE_ONLY = {"pineart"}  # folders Curodav only reads: Pineart's own data
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
 VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": "30"}}  # what a sync deletes or replaces on the server is kept 30 days
@@ -218,16 +219,17 @@ def remove_device(conn, device_id: str) -> None:
 
 
 def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kind: str) -> None:
-    """Takes a folder the computer offers as the Music or Calibre folder, synced both ways, at the place Curodav reads it from."""
+    """Takes a folder the computer offers as the Music, Calibre or Pineart folder, at the place Curodav reads it from. Music
+    and Calibre sync both ways; Pineart only comes in."""
     if kind not in TARGETS:
-        raise SyncthingError("Choose Music or Calibre library")
+        raise SyncthingError("Choose Music, Calibre library or Pineart")
     path = target(db_path, kind)
     taken = [f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == path.resolve()]
     if taken:
         raise SyncthingError(f"{TARGETS[kind][0]} already comes from another folder")
     path.mkdir(parents=True, exist_ok=True)
     _call(conn, "PUT", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""), {
-        "id": folder_id, "label": TARGETS[kind][0], "path": str(path), "type": "sendreceive",
+        "id": folder_id, "label": TARGETS[kind][0], "path": str(path), "type": "receiveonly" if kind in RECEIVE_ONLY else "sendreceive",
         "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
 
 
@@ -252,7 +254,13 @@ def after_sync(conn, db_path: str | Path) -> list[str]:
             continue
         if f["state"] != "idle" or f["done"] != 100 or seen.get(f["id"]) == sequence:
             continue
-        if f["kind"]:
+        if f["kind"] == "pineart":
+            from . import art_import
+
+            # Left unseen when it cannot be read yet, so it is read at the next look.
+            if art_import.sync_folder(conn, target(db_path, "pineart")) is None:
+                continue
+        elif f["kind"]:
             media_calibre_audit.start_job(conn, "music_scan" if f["kind"] == "music" else "sync_books", queue=True)
         seen[f["id"]] = sequence
         done.append(f["id"])
