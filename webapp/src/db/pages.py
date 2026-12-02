@@ -9,9 +9,8 @@ import hashlib
 import json
 import sqlite3
 from typing import Any
-from .. import flairs
 
-from .core import _SEASON_DATE_FIELD, get_app_meta, month_for_date, season_for_date, set_app_meta
+from .core import _SEASON_DATE_FIELD, get_app_meta, set_app_meta
 from .labels import GROUP_KEY_PREFIX, ensure_group, get_group, get_label_config, project_label_for
 
 
@@ -60,8 +59,8 @@ def time_block_days(row: dict[str, Any]) -> list[str]:
     return [d.strip() for d in (row.get("days") or "").split(",") if d.strip()]
 
 
-PAGE_TYPES = ("sections", "dashboard", "secretariat")
-PAGE_TYPE_LABELS = {"sections": "Sections", "dashboard": "Widget dashboard", "secretariat": "Secretariat"}
+PAGE_TYPES = ("sections",)
+PAGE_TYPE_LABELS = {"sections": "Sections"}
 
 
 def page_types() -> dict[str, str]:
@@ -70,31 +69,19 @@ def page_types() -> dict[str, str]:
 
     return {**PAGE_TYPE_LABELS, **modules.page_types()}
 _LABEL_PAGE_TYPE_MIGRATED_KEY = "label_page_type_migrated_v1"
-HOME_PAGE_TYPE_KEY = "home_page_type"
 
 
 def migrate_label_page_type(conn: sqlite3.Connection) -> None:
-    """Replaces the old has_dashboard flag with page_type, once. The old
-    column stays on disk, unused."""
-    if get_app_meta(conn, _LABEL_PAGE_TYPE_MIGRATED_KEY):
-        return
-    conn.execute("UPDATE label_config SET page_type = 'dashboard' WHERE has_dashboard = 1")
+    """Spaces have one page type, Sections: the widget dashboard and the Secretariat are gone as choices for them, so any space
+    that stored either is set back to Sections. Safe to run on every start."""
+    conn.execute("UPDATE label_config SET page_type = 'sections' WHERE page_type IN ('dashboard', 'secretariat')")
+    conn.execute("UPDATE label_groups SET page_type = 'sections' WHERE page_type IN ('dashboard', 'secretariat')")
     set_app_meta(conn, _LABEL_PAGE_TYPE_MIGRATED_KEY, "1")
-
-
-def get_home_page_type(conn: sqlite3.Connection) -> str:
-    value = get_app_meta(conn, HOME_PAGE_TYPE_KEY)
-    return value if value in PAGE_TYPES else "secretariat"
-
-
-def set_home_page_type(conn: sqlite3.Connection, page_type: str) -> None:
-    if page_type in PAGE_TYPES:
-        set_app_meta(conn, HOME_PAGE_TYPE_KEY, page_type)
 
 
 def get_group_page_type(conn: sqlite3.Connection, group: str) -> str:
     row = get_group(conn, group) or {}
-    return row.get("page_type") if row.get("page_type") in page_types() else "dashboard"
+    return row.get("page_type") if row.get("page_type") in page_types() else "sections"
 
 
 def set_group_page_type(conn: sqlite3.Connection, group: str, page_type: str) -> None:
@@ -262,31 +249,6 @@ _PAGE_BANNER_PREFIX = "page_banner_"
 
 PAGE_HEADER_BANNER_SCOPE = "__page_header__"
 
-SEASON_BANNER_SCOPES = {
-    "spring": "__season_spring__",
-    "summer": "__season_summer__",
-    "autumn": "__season_autumn__",
-    "winter": "__season_winter__",
-}
-
-MONTH_BANNER_SCOPES = {
-    "january": "__month_january__",
-    "february": "__month_february__",
-    "march": "__month_march__",
-    "april": "__month_april__",
-    "may": "__month_may__",
-    "june": "__month_june__",
-    "july": "__month_july__",
-    "august": "__month_august__",
-    "september": "__month_september__",
-    "october": "__month_october__",
-    "november": "__month_november__",
-    "december": "__month_december__",
-}
-
-_FLAIR_ELIGIBLE_TYPES = {"task", "event"}
-
-
 def _page_banner_key(page_key: str) -> str:
     """app_meta key for one dashboard page's banner -- "" is Home, any
     other value is that label's generated page (/labels/{name}). Label
@@ -319,113 +281,6 @@ def get_page_banner(conn: sqlite3.Connection, page_key: str) -> dict[str, Any] |
     return banner
 
 
-def _page_banner_explicitly_cleared(conn: sqlite3.Connection, page_key: str) -> bool:
-    """Item 10: True only when this page's banner was
-        deliberately cleared via `set_page_banner_cleared` below (banner_
-        editor's "Clear banner" button) -- distinct from simply never having
-        had a banner at all. `get_page_banner` itself can't tell the two apart
-        (both read as None there, on purpose -- every EXISTING caller only
-        ever needed "is there an image", not "was one explicitly refused"),
-        so this reads the raw stored kind directly rather than going through
-        it. The one thing this bool gates: whether `effective_page_banner`
-        below is allowed to fall through to a flair match -- confirmed via
-        AskUserQuestion that a flair default must stay genuinely removable,
-        not a permanent floor under labels/groups/projects the way the
-        original queued wording ("this default behavior can't be removed")
-        literally read.
-    """
-    raw = get_app_meta(conn, _page_banner_key(page_key))
-    if not raw:
-        return False
-    try:
-        banner = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return False
-    return isinstance(banner, dict) and banner.get("kind") == "none"
-
-
-def set_page_banner_cleared(conn: sqlite3.Connection, page_key: str) -> None:
-    """Item 10: the banner editor's "Clear banner" button
-        (routers/banners.py's `remove_banner`, renamed from "Remove banner"
-        the same slice) -- stores an explicit "there is deliberately no image
-        here" marker instead of `clear_page_banner`'s plain blank-out, so a
-        label/group/project/task/event whose name happens to match a flair
-        keyword can still end up with a real, sticky blank instead of the
-        flair reappearing the moment the stored override goes away. Every
-        EXISTING caller of get_page_banner keeps reading this exactly like
-        "no banner" (kind="none" isn't in that function's own remote/upload
-        allow-list) -- only `effective_page_banner` below, via
-        `_page_banner_explicitly_cleared`, treats it as meaningfully different
-        from "never set" at all.
-    """
-    set_app_meta(conn, _page_banner_key(page_key), json.dumps({"kind": "none"}))
-
-
-def active_flair_languages(conn: sqlite3.Connection) -> list[str]:
-    """Which of `flairs.FLAIR_KEYWORDS_BY_LANG`'s tables `flairs.
-    match_flair` should search, per Settings > General's "Flair languages"
-    checkbox-dropdown (routers/settings.py's `set_flair_languages`).
-    Comma-stored, same convention as `reminders.py`'s `TYPES_KEY`/
-    `enabled_types` -- but unlike that setting, missing OR an empty stored
-    value both mean "English only" here, not "every language": turning on
-    Romanian (or unchecking English) is a deliberate opt-in an install has
-    to actually make, never a default every existing install silently
-    gets just because a second language now exists, and "nothing
-    selected" would otherwise mean match_flair searches zero tables --
-    technically harmless (just never matches anything) but almost
-    certainly not what a user who cleared a checkbox by accident wanted.
-    A stored code that isn't in `flairs.FLAIR_LANGUAGES` any more (a
-    since-removed language) is dropped rather than kept -- `match_flair`
-    itself already tolerates an unknown code by skipping it, but filtering
-    here too keeps this function's own return value trustworthy for any
-    other caller (e.g. rendering the settings row's checked state) that
-    doesn't want to re-derive that same guard."""
-    raw = get_app_meta(conn, flairs.FLAIR_LANGUAGES_KEY)
-    if not raw:
-        return ["en"]
-    langs = [lang for lang in raw.split(",") if lang in flairs.FLAIR_LANGUAGES]
-    return langs or ["en"]
-
-
-def effective_page_banner(conn: sqlite3.Connection, page_key: str, name: str | None = None) -> dict[str, Any] | None:
-    """`get_page_banner`, extended with the flair default: an
-        explicit upload/remote banner always wins first; failing that, a page
-        explicitly cleared (`set_page_banner_cleared` above) stays blank on
-        purpose rather than falling through; failing THAT, `name`'s own
-        keyword match (`flairs.match_flair`) is the default, same as this
-        page's Add/Change-banner button would show before the user ever
-        touches it. `name` is optional (default None -- no flair at all) for
-        every page this doesn't apply to: Home, the global page-header
-        default, and the four season scopes (matched by DATE, not name --
-        see banner_for_object's own season tier, which calls this the same
-        way with name=None and its own flair lookup for the season photo
-        itself instead).
-
-        Callers: routers/dashboard.py's `_page_banner_context` (a label/
-        group/project's own page banner) and `banner_for_object` below (an
-        event/task's inherited label/Project/Space banner, and its own
-        season/global fallback) -- both now resolve every tier through this
-        one function instead of the raw `get_page_banner`, so a flair
-        default is available everywhere an explicit banner already was.
-    """
-    banner = get_page_banner(conn, page_key)
-    if banner:
-        return banner
-    if _page_banner_explicitly_cleared(conn, page_key):
-        return None
-    if name:
-        flair_id = flairs.match_flair(name, active_flair_languages(conn))
-        if flair_id:
-            image_url = flairs.flair_image_url(flair_id)
-            # A matched keyword with no actual file configured yet
-            # (flairs.py's own docstring: an operator-supplied directory,
-            # possibly still empty on a fresh install) is exactly "no
-            # flair available", same as match_flair finding nothing.
-            if image_url:
-                return {"kind": "remote", "image_url": image_url, "scope": page_key}
-    return None
-
-
 def card_strip(conn: sqlite3.Connection, task: dict[str, Any]) -> dict[str, Any]:
     """What a board card shows: the project pill, the labels whose icons sit by the title, and the strip on top
     (the project's banner, else the first label's, else none)."""
@@ -434,7 +289,7 @@ def card_strip(conn: sqlite3.Connection, task: dict[str, Any]) -> dict[str, Any]
     scope = project or (labels[0] if labels else None)
     banner = None
     if scope:
-        banner = effective_page_banner(conn, scope, name=scope)
+        banner = get_page_banner(conn, scope)
         if banner:
             banner["scope"] = scope
     return {"project": project, "labels": labels, "scope": scope, "banner": banner}
@@ -467,30 +322,18 @@ def banner_for_object(conn: sqlite3.Connection, object_type: str, obj: dict[str,
         which has no scope of its own). Safe to inject: this dict is a fresh
         json.loads() from get_page_banner, never written back through
         set_page_banner, so the extra key can't leak into storage.
-
-        Both the month and season tiers resolve the same way -- an explicit banner set on that scope
-        through the normal /banners/editor still wins first (get_page_banner,
-        unchanged), but failing that, `flairs.flair_image_url` is asked for
-        the exact season/month word as an id (NOT `flairs.match_flair` --
-        this is a direct lookup of the id `season_for_date`/`month_for_date`
-        already computed, never a keyword scan of the object's title), so an
-        operator can drop `summer.jpg`/`july.jpg` straight into flairs_dir
-        exactly like any other flair and it just works, no banner-editor
-        upload required. See SEASON_BANNER_SCOPES's own comment for why this
-        still isn't a FLAIR_KEYWORDS entry despite now sharing flairs_dir as
-        its photo source.
     """
     tags = obj.get("tags") or []
     project = project_label_for(conn, object_type, obj["uid"]) if obj.get("uid") else None
     for tag in tags:
         if tag == project:
             continue
-        banner = effective_page_banner(conn, tag, name=tag)
+        banner = get_page_banner(conn, tag)
         if banner:
             banner["scope"] = tag
             return banner
     if project:
-        banner = effective_page_banner(conn, project, name=project)
+        banner = get_page_banner(conn, project)
         if banner:
             banner["scope"] = project
             return banner
@@ -498,42 +341,11 @@ def banner_for_object(conn: sqlite3.Connection, object_type: str, obj: dict[str,
         group = ((cfg or {}).get("label_group") or "").strip()
         if group:
             key = group_page_key(group)
-            banner = effective_page_banner(conn, key, name=group)
+            banner = get_page_banner(conn, key)
             if banner:
                 banner["scope"] = key
                 return banner
-    if object_type in _FLAIR_ELIGIBLE_TYPES:
-        _flair_langs = active_flair_languages(conn)
-        flair_id = flairs.match_flair(obj.get("title"), _flair_langs)
-        image_url = flairs.flair_image_url(flair_id) if flair_id else None
-        if not image_url:
-            desc_flair_id = flairs.match_flair(obj.get("description"), _flair_langs)
-            if desc_flair_id:
-                image_url = flairs.flair_image_url(desc_flair_id)
-        if image_url:
-            return {"kind": "remote", "image_url": image_url, "scope": object_type}
-    date_field = _SEASON_DATE_FIELD.get(object_type)
-    if date_field:
-        month = month_for_date(obj.get(date_field))
-        if month:
-            month_scope = MONTH_BANNER_SCOPES[month]
-            banner = get_page_banner(conn, month_scope)
-            if banner:
-                banner["scope"] = month_scope
-                return banner
-            image_url = flairs.flair_image_url(month)
-            if image_url:
-                return {"kind": "remote", "image_url": image_url, "scope": month_scope}
-        season = season_for_date(obj.get(date_field))
-        if season:
-            season_scope = SEASON_BANNER_SCOPES[season]
-            banner = get_page_banner(conn, season_scope)
-            if banner:
-                banner["scope"] = season_scope
-                return banner
-            image_url = flairs.flair_image_url(season)
-            if image_url:
-                return {"kind": "remote", "image_url": image_url, "scope": season_scope}
+    if object_type in _SEASON_DATE_FIELD:
         banner = get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
         if banner:
             banner["scope"] = PAGE_HEADER_BANNER_SCOPE

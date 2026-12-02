@@ -102,7 +102,7 @@ class TestSettingsHub:
         resp = settings_router.settings_index(_request(), conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        for name in ("Account", "Preferences", "Organise", "Modules", "System"):
+        for name in ("General", "Core", "Modules", "Connections", "Data"):
             assert name in body
         # Habits is not a hub category (2026-08-08 follow-up #3): it's
         # reached from Tasks > Habits, so a hub shortcut would duplicate
@@ -145,14 +145,6 @@ class TestSettingsHub:
             "/settings/data-maintenance",
             "/settings/logs",
             "/settings/connections",
-            "/settings/connections/activity",
-            "/settings/backups",
-            # "/settings/flairs" was a hub category briefly (2026-09-29) --
-            # moved into a modal button on Settings > Appearance the same
-            # day (HUB_CATEGORIES' own comment); /settings/flairs itself
-            # still works, it just isn't one of these top-level tiles any
-            # more (test_settings_flairs.py's TestFlairsNotAHubCategory
-            # covers that directly).
             "/published-lists",
         }
 
@@ -278,9 +270,9 @@ class TestSettingsAppearance:
         assert resp.context["active_tab"] == "settings_appearance"
         body = resp.body.decode()
         assert "theme-select" in body
-        assert 'name="theme" value="system"' in body
-        assert 'name="theme" value="light"' in body
-        assert 'name="theme" value="dark"' in body
+        assert 'name="mode" value="system"' in body
+        assert 'name="mode" value="light"' in body
+        assert 'name="mode" value="dark"' in body
 
 
 class TestDataAndBackupCategoryRemoved:
@@ -335,33 +327,6 @@ class TestDataAndBackupCategoryRemoved:
         assert "data-upload-zone" in body and "data-dm-file" in body
         assert "Choose or drop a file" in body
         assert 'name="merge"' in body
-
-
-class TestCustomWidgetsToggleRemoved:
-    """2026-08-08 -- direct feedback: remove the "Custom widgets" toggle
-    entirely, not just from Settings. It was a boolean whose only effect
-    was hiding the Widget Builder (the one way to add a widget) inside
-    the Customize modal -- not a real preference. The Widget Builder is
-    unconditionally available now; there is no route, no app_meta key, no
-    Settings > Widgets page left for it."""
-
-    def test_settings_module_has_no_custom_widgets_route(self):
-        assert not hasattr(settings_router, "set_custom_widgets")
-        assert not hasattr(settings_router, "settings_widgets")
-
-    def test_dashboard_module_has_no_custom_widgets_helpers(self):
-        assert not hasattr(dashboard_router, "CUSTOM_WIDGETS_ENABLED_KEY")
-        assert not hasattr(dashboard_router, "custom_widgets_enabled")
-
-    def test_customize_route_no_longer_reports_custom_widgets_enabled(self, conn):
-        resp = dashboard_router.dashboard_customize(_request("/dashboard/customize"), conn=conn)
-        assert "custom_widgets_enabled" not in resp.context
-
-    def test_customize_modal_always_renders_the_builder(self, conn):
-        resp = dashboard_router.dashboard_customize(_request("/dashboard/customize"), conn=conn)
-        body = resp.body.decode()
-        assert 'id="widget-builder-form"' in body
-        assert "widget-builder-disabled" not in body
 
 
 class TestSettingsAdvanced:
@@ -470,32 +435,6 @@ class TestSettingsAdvanced:
         assert resp.headers["location"] == "/settings/data-maintenance"
         assert db.list_tasks(conn) == []
 
-    def test_purge_all_lets_home_reseed_fresh(self, conn):
-        # app_meta's seeded-dashboard flag is cleared by purge_all_data,
-        # so the next visit to Home re-seeds a default layout instead of
-        # landing on a permanently empty grid.
-        from src.routers import dashboard as dashboard_router
-
-        dashboard_router._ensure_default_widgets(conn)
-        assert db.list_dashboard_widgets(conn)
-
-        db.purge_all_data(conn)
-        assert db.list_dashboard_widgets(conn) == []
-
-        dashboard_router._ensure_default_widgets(conn)
-        assert db.list_dashboard_widgets(conn)
-
-
-def _make_task(conn, uid, status="active", **overrides):
-    row = {
-        "uid": uid, "title": f"Task {uid}", "description": "", "status": status,
-        "created_at": _now(), "updated_at": _now(),
-    }
-    row.update(overrides)
-    db.upsert_task(conn, row)
-    return uid
-
-
 class TestReleaseBanner:
     def test_banner_shows_version_and_title_from_release_module(self, conn):
         from src import release
@@ -510,3 +449,13 @@ class TestReleaseBanner:
 
         root = Path(__file__).resolve().parents[2]
         assert release.VERSION == (root / "VERSION").read_text().strip()
+
+
+def _make_task(conn, uid, status="active", **overrides):
+    row = {
+        "uid": uid, "title": f"Task {uid}", "description": "", "status": status,
+        "created_at": _now(), "updated_at": _now(),
+    }
+    row.update(overrides)
+    db.upsert_task(conn, row)
+    return uid

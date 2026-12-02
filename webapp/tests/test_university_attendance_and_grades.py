@@ -155,13 +155,12 @@ def test_the_timetable_is_no_longer_edited_on_the_settings_page_and_a_new_slot_c
 def test_the_semester_lists_render_across_disciplines(conn, sem, frozen_today):
     frozen_today(date(2026, 10, 26))
     _ways(conn, sem)
-    ue.save_way(conn, sem["uid"], "Biology", {"id": "exam", "name": "Exam", "weight": "60", "subs": [], "milestones": [{"title": "Final", "day": "2026-11-03", "start": "09:00"}],
+    ue.save_way(conn, sem["uid"], "Biology", {"id": "exam", "name": "Exam", "weight": "60", "subs": [], "milestones": [{"title": "Final", "day": "2026-12-15", "start": "09:00"}],
                                               "conditions": [], "min_grade": "5", "criteria": ""})
     ua.set_status(conn, _classes(conn, sem, "lecture")[0]["uid"], "missed")
     from src import study_page
-    for view, expected in ((b"view=exams", "nbtl-item"), (b"view=exams", "Final")):
-        html = study_page.render(conn, _request("/university", view)).body.decode()
-        assert expected in html, view
+    html = study_page.render(conn, _request("/university", b"")).body.decode()
+    assert "uni-tl-dot" in html and "Final" in html
     assert study_page.exams(conn, sem, date(2026, 10, 26))["groups"][0]["rows"][0]["title"] == "Final"
 
 

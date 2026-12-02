@@ -72,7 +72,7 @@ def folder(request: Request, folder: str = Form(""), device: str = Form(""), kin
     db_path = _db_path(request)
     try:
         if action == "remove":
-            st.remove_folder(conn, folder)
+            st.remove_folder(conn, folder, db_path)
         else:
             st.accept_folder(conn, db_path, folder, device, kind)
             if kind == "calibre":
@@ -82,3 +82,42 @@ def folder(request: Request, folder: str = Form(""), device: str = Form(""), kin
     except st.SyncthingError as exc:
         return _back(error=str(exc))
     return _back(note="Syncing stopped; the files already here stay" if action == "remove" else "The folder is syncing")
+
+
+@router.get("/volume")
+def volume_modal(request: Request, folder: str = "", device: str = "", action: str = "accept", conn=Depends(get_db)):
+    from ..deps import templates
+
+    sync = st.status(conn, _db_path(request))
+    offer = next((f for f in sync["pending_folders"] if f["id"] == folder and f["device"] == device), {})
+    name = st.volumes(conn).get(folder, {}).get("name", "") if action == "rename" else offer.get("label", folder)
+    return templates.TemplateResponse("settings_volume_modal.html", {"request": request, "action": "rename" if action == "rename" else "accept", "folder": folder,
+                                                                    "device": device, "name": name, "label": offer.get("label", folder),
+                                                                    "device_name": offer.get("device_name", "your device")})
+
+
+@router.post("/volume")
+def volume(request: Request, folder: str = Form(""), device: str = Form(""), name: str = Form(""), action: str = Form("accept"), conn=Depends(get_db)):
+    """Volumes: take an offered folder as one, rename, sync direction, share with another device, stop, or ignore an offer."""
+    db_path = _db_path(request)
+    try:
+        if action == "rename":
+            note = "Renamed to " + st.rename_volume(conn, folder, name)
+        elif action in ("both", "receive"):
+            st.set_volume_direction(conn, folder, action == "receive")
+            note = "Syncs both ways" if action == "both" else "Only receives from the devices"
+        elif action == "share":
+            st.add_volume_device(conn, folder, device)
+            note = "The volume is shared with that device too"
+        elif action == "stop":
+            moved = st.remove_folder(conn, folder, db_path)
+            note = "Syncing stopped" + ("; the files are in " + moved if moved else "")
+        elif action == "ignore":
+            st.ignore_folder(conn, folder, device, name)
+            note = "That folder is no longer offered"
+        else:
+            note = "Syncing as the volume " + st.accept_volume(conn, db_path, folder, device, name)
+    except st.SyncthingError as exc:
+        return _back(error=str(exc))
+    files_tree.kick(conn)
+    return _back(note=note)

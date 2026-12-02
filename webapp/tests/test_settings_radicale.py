@@ -14,6 +14,7 @@ from starlette.requests import Request
 
 from src import db
 from src.routers import settings as settings_router
+from src.routers.settings_api_access import connections_page
 
 
 @pytest.fixture()
@@ -27,8 +28,8 @@ class TestSettingsDataMaintenanceRadicaleCard:
         from test_data_health import _request as _dm_request
 
         req = _dm_request(path="/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
-        body = settings_router.settings_data_maintenance(req, conn=conn).body.decode()
-        assert 'href="/settings/your-profile"' in body
+        body = connections_page(req, conn=conn).body.decode()
+        assert 'href="/settings/your-profile"' in body and "Calendar and contacts server" in body
         # No POST form/action for this card any more -- it's a plain
         # read-only display now.
         assert 'action="/settings/radicale"' not in body
@@ -38,7 +39,7 @@ class TestSettingsDataMaintenanceRadicaleCard:
 
         req = _dm_request(path="/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
         req.app.state.settings.radicale_env_configured = True
-        body = settings_router.settings_data_maintenance(req, conn=conn).body.decode()
+        body = connections_page(req, conn=conn).body.decode()
         assert "CC_RADICALE_URL" in body
 
 

@@ -1,7 +1,7 @@
 """The Files folder of the explorer: the file tree (files_tree.py) as it is on disk (plan-next-2026-11-26/file-tree.md).
 
-Folder keys are `files` and `files:<path>`. Every folder can be opened; only Home takes uploads, new
-folders, renames and deletes, and a delete moves the file to `.bin/` at the root. A decorative file opens the item it copies.
+Folder keys are `files` and `files:<path>`. Every folder can be opened; Home takes uploads, new
+folders, renames and deletes (Collections only songs and videos), and a delete moves the file to `.bin/` at the root. A decorative file opens the item it copies.
 Paths never leave the root, except into the real folders sync linked in.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from . import files_tree, uploads
+from . import drops, files_tree, music_watch, uploads
 
 BIN = ".bin"
 ORIGIN = ".origin"
@@ -67,17 +67,49 @@ def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
     return None
 
 
+STANDARD = ("Home/Documents", "Home/Downloads")  # Home's own folders: they stay and keep their names
+OWN_COLLECTIONS = ("Music", "Videos")  # the managed folders that hold the user's real files (songs, videos)
+
+
+def _parts(rel: str) -> list[str]:
+    return (rel or "").strip("/").split("/")
+
+
 def writable(rel: str) -> bool:
-    """Files and folders may be added here: anywhere under Home."""
-    parts = (rel or "").strip("/").split("/")
-    return parts[0] == "Home" and not any(p.startswith(".") for p in parts)
+    """Files may be added here: anywhere in Home and in a volume, and the Music and Videos collections."""
+    parts = _parts(rel)
+    if any(p.startswith(".") for p in parts):
+        return False
+    return parts[0] == "Home" or (parts[0] == "Volumes" and len(parts) >= 2) or (parts[0] == "Collections" and len(parts) >= 2 and parts[1] in OWN_COLLECTIONS)
+
+
+def accepts(rel: str) -> bool:
+    """Files may be dropped here: a folder of the user's, or a folder that imports what is dropped into it."""
+    return writable(rel) or drops.accepts(rel)
+
+
+def custom_area(rel: str) -> bool:
+    """Folders may be made, renamed, moved and deleted here: Home, a volume, and the folders inside them."""
+    return writable(rel) and _parts(rel)[0] in ("Home", "Volumes")
+
+
+def custom_folder(rel: str) -> bool:
+    """A folder the user made: inside Home or a volume, and not Home's standard folders or the volume itself."""
+    return custom_area(rel) and len(_parts(rel)) >= (3 if _parts(rel)[0] == "Volumes" else 2) and (rel or "").strip("/") not in STANDARD
+
+
+def _in_music(*rels: str) -> bool:
+    return any(_parts(r)[:2] == ["Collections", "Music"] for r in rels)
 
 
 def changeable(conn, rel: str) -> bool:
-    """This file or folder may be renamed, moved, edited or deleted: the user's own, not a copy sync keeps, not a base folder."""
+    """This file or folder may be renamed, moved, edited or deleted: the user's own, not a copy sync keeps, not a standard folder."""
     rel = (rel or "").strip("/")
-    if not writable(rel) or rel.count("/") < 1 or rel in {"Home/" + h for h in files_tree.HOME} | {"Home/Music"}:
+    if not writable(rel) or rel.count("/") < 1 or rel in STANDARD:
         return False
+    path = resolve(conn, rel)
+    if path is not None and path.is_dir() and not custom_folder(rel):
+        return False  # folders are the user's only inside Home
     files_tree._schema(conn)
     return conn.execute("SELECT 1 FROM file_tree WHERE path = ? OR path LIKE ? LIMIT 1", (rel, rel + "/%")).fetchone() is None
 
@@ -97,8 +129,18 @@ def _entries(path: Path) -> list[Path]:
         return []
 
 
-APPS = (("notebook", "Notebook", "notebook", "notebook"), ("library", "Library", "library", "library"), ("contacts", "Contacts", "address-book", ""),
+APPS = (("notebook", "Notebook", "notebook", "notebook"), ("library", "Library", "library", "library"), ("music", "Music", "music", "library"), ("pictures", "Pictures", "image", "library"), ("contacts", "Contacts", "address-book", ""),
         ("finance", "Finance", "dollar-sign", "finance"), ("vault", "Accounts", "lock", "accounts"))
+
+
+# The folders of the applications (the keys of APPS, the Notebook's own folders, Music and Pictures): they open from /Applications, and the
+# Explorer shows them under it.
+APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures"})
+APPLICATIONS_HREF = "/explorer?folder=files%3AApplications"
+
+
+def in_application(folder: str) -> bool:
+    return folder.split(":")[0] in APP_FOLDERS
 
 
 def applications() -> list[dict[str, Any]]:
@@ -107,6 +149,10 @@ def applications() -> list[dict[str, Any]]:
 
     return [{"name": name, "href": "/explorer?" + urlencode({"folder": key}), "count": "", "icon": icon, "color": "", "drop_space": "", "drop_tag": "",
              "sub": "Application", "cover": "", "upload": ""} for key, name, icon, module in APPS if not module or modules.is_enabled(module)]
+
+
+def applications_count() -> int:
+    return len(applications())
 
 
 def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
@@ -121,9 +167,11 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         if p.is_dir():
             child = (rel + "/" if rel else "") + p.name
             kind = files_tree.kind_of(child)
-            out.append({"name": p.name, "href": _href(child), "count": sum(1 for _ in _entries(p)), "color": "",
-                        "icon": "link" if p.is_symlink() else {"own": "folder", "generated": "folder-cog", "protected": "folder-lock"}[kind],
-                        "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if writable(child) else ""})
+            count = applications_count() if child == "Applications" else sum(1 for _ in _entries(p))
+            out.append({"name": p.name, "href": _href(child), "count": count, "color": "",
+                        "icon": "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
+                                {"own": "folder", "generated": "folder-cog", "protected": "folder-lock", "managed": "folder-lock"}[kind],  # a linked folder (Music) is a folder like any other
+                        "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if accepts(child) else ""})
     return out
 
 
@@ -197,7 +245,7 @@ def info(conn: sqlite3.Connection, rel: str) -> dict[str, Any] | None:
     if item is None:
         return None
     kind = files_tree.kind_of(rel)
-    item["facts"] = [("Kind", {"own": "Your file", "generated": "Kept by Curodav from your data", "protected": "Protected"}[kind]),
+    item["facts"] = [("Kind", {"own": "Your file", "generated": "Kept by Curodav from your data", "protected": "Protected", "managed": "Kept by Curodav from your data"}[kind]),
                      ("Size", item["sub"].split(" · ")[-1]), ("Modified", item["updated"].replace("T", " ")), ("Path", rel)]
     if path.is_symlink():
         item["facts"].append(("Links to", str(path.resolve())))
@@ -215,20 +263,24 @@ def _clean(name: str) -> str:
 
 def make_folder(conn, rel: str, name: str) -> str:
     target = resolve(conn, rel)
-    if target is None or not target.is_dir() or not writable(rel):
-        raise PermissionError("Folders can only be made in Home")
+    if target is None or not target.is_dir() or not custom_area(rel):
+        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Folders can be made in Home and in volumes; Collections is looked after by Curodav")
     new = target / _clean(name)
     if new.exists():
         raise ValueError("That name is taken")
     new.mkdir()
+    if _in_music(rel):
+        music_watch.notify(conn)
     return (rel + "/" if rel else "") + new.name
 
 
 def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") -> str | None:
     """Saves an upload. When the name is taken: keep_both adds " (2)", replace overwrites, skip saves nothing and returns None."""
+    if drops.accepts(rel):
+        return drops.handle(conn, rel, name, stream)  # a filled folder: the app that owns it takes the file in
     target = resolve(conn, rel)
     if target is None or not target.is_dir() or not writable(rel):
-        raise PermissionError("Files can only be uploaded into Home")
+        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Your own files go in Home or a volume; Collections is looked after by Curodav")
     clean = _clean(Path(name).name)
     stem, ext = Path(clean).stem, Path(clean).suffix
     dest, n = target / clean, 1
@@ -248,17 +300,21 @@ def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") 
                 raise ValueError(uploads.too_large())
             out.write(chunk)
     tmp.replace(dest)
+    if _in_music(rel):
+        music_watch.notify(conn)
     return (rel + "/" if rel else "") + dest.name
 
 
 def rename(conn, rel: str, name: str) -> str:
     path = resolve(conn, rel)
     if path is None or not changeable(conn, rel):
-        raise PermissionError("Only your own files and folders can be renamed")
+        raise PermissionError(drops.reason(rel, "rename") if drops.owner(rel) else "Only your own files and folders can be renamed")
     new = path.with_name(_clean(name))
     if new.exists():
         raise ValueError("That name is taken")
     path.rename(new)
+    if _in_music(rel):
+        music_watch.notify(conn)
     return rel.rsplit("/", 1)[0] + "/" + new.name
 
 
@@ -272,18 +328,35 @@ def to_bin(conn, rel: str) -> bool:
     bin_dir.mkdir(parents=True, exist_ok=True)
     shutil.move(str(path), str(bin_dir / path.name))
     (bin_dir / ORIGIN).write_text(rel.strip("/"), encoding="utf-8")  # where it came from, so it can be put back
+    if _in_music(rel):
+        music_watch.notify(conn)
     return True
+
+
+def why_not(conn, rel: str) -> str:
+    """Why this file or folder cannot be deleted, renamed or moved here."""
+    if drops.owner(rel):
+        return drops.reason(rel, "delete")
+    if rel.strip("/") in STANDARD or rel.strip("/") in ("Home", "Collections"):
+        return f"{rel.strip('/').rsplit('/', 1)[-1]} is one of the standard folders and stays"
+    if _parts(rel)[0] == "Volumes" and len(_parts(rel)) <= 2:
+        return "A volume is renamed or stopped in Settings, Connections, Syncthing"
+    if _parts(rel)[0] == "Collections":
+        return "Collections is looked after by Curodav; only the songs and videos in it can be changed, and your own folders go in Home"
+    return "Only your own files and folders can be deleted"
 
 
 def move(conn, rel: str, dest_rel: str) -> str:
     path, dest = resolve(conn, rel), resolve(conn, dest_rel)
-    if path is None or dest is None or not dest.is_dir() or not changeable(conn, rel) or not writable(dest_rel):
-        raise PermissionError("Only your own files move, and only into your own folders")
+    if path is None or dest is None or not dest.is_dir() or not changeable(conn, rel) or not writable(dest_rel) or (path.is_dir() and not custom_area(dest_rel)):
+        raise PermissionError(drops.reason(rel, "moved") if drops.owner(rel) else drops.reason(dest_rel, "moved to") if drops.owner(dest_rel) else "Only your own files move, and folders only move inside Home and volumes")
     if (dest / path.name).exists():
         raise ValueError("A file with that name is already there")
     if path.is_dir() and (dest.resolve() == path.resolve() or path.resolve() in dest.resolve().parents):
         raise ValueError("A folder cannot move into itself")
     shutil.move(str(path), str(dest / path.name))
+    if _in_music(rel, dest_rel):
+        music_watch.notify(conn)
     return dest_rel + "/" + path.name
 
 

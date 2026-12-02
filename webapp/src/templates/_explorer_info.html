@@ -39,14 +39,25 @@
     {% macro _choice(name, label, options, value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ name ~ '-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
     {% set r = item.row %}
     {% macro _field(name, label, ic) %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, r[name]), empty='Add ' ~ (label if label == 'ISBN' or label == 'DOI' else label|lower)) %}{% if r[name] %}<span class="vi-text">{{ r[name] }}</span>{% else %}<span class="vi-empty">Add {{ label if label == 'ISBN' or label == 'DOI' else label|lower }}</span>{% endif %}{% endcall %}{% endmacro %}
-    {{ _field('author', 'Author', 'user') }}
-    {{ _field('subtitle', 'Subtitle', 'type') }}
-    {{ _field('year', 'Year', 'calendar') }}
-    {% if item.uploads %}{{ _field('publisher', 'Publisher', 'briefcase') }}
-    {{ _field('series', 'Series', 'layers') }}
-    {{ _field('volume', 'Volume', 'list') }}
-    {{ _field('language', 'Language', 'globe') }}
-    {{ _field('isbn', 'ISBN', 'hash') }}{% else %}{{ _field('doi', 'DOI', 'link') }}{% endif %}
+    {% set F = item.fields %}
+    {% macro _fact(label, value, ic) %}{% if value %}{% call vi_row(ic, label) %}<span class="vi-text">{{ value }}</span>{% endcall %}{% endif %}{% endmacro %}
+    {% if 'author' in F %}{{ _field('author', item.author_label, 'user') }}{% endif %}
+    {% if 'subtitle' in F %}{{ _field('subtitle', 'Subtitle', 'type') }}{% endif %}
+    {% if 'year' in F %}{{ _field('year', 'Year', 'calendar') }}{% endif %}
+    {% if 'publisher' in F %}{{ _field('publisher', 'Publisher', 'briefcase') }}{% endif %}
+    {% if 'series' in F %}{{ _field('series', 'Series', 'layers') }}{% endif %}
+    {% if 'volume' in F %}{{ _field('volume', 'Volume', 'list') }}{% endif %}
+    {% if 'language' in F %}{{ _field('language', 'Language', 'globe') }}{% endif %}
+    {% if 'isbn' in F %}{{ _field('isbn', 'ISBN', 'hash') }}{% endif %}
+    {% if 'doi' in F %}{{ _field('doi', 'DOI', 'link') }}{% endif %}
+    {% if 'container_title' in F %}{{ _fact(item.container_label, r.container_title, 'book-open') }}{% endif %}
+    {% if 'institution' in F %}{{ _fact('Institution', r.institution, 'building') }}{% endif %}
+    {% if 'degree' in F %}{{ _fact('Degree', r.degree, 'graduation-cap') }}{% endif %}
+    {% if 'editors' in F %}{{ _fact('Editors', r.editors, 'users') }}{% endif %}
+    {% if 'issue' in F %}{{ _fact('Issue', r.issue, 'hash') }}{% endif %}
+    {% if 'pages' in F %}{{ _fact('Pages', r.pages, 'file-text') }}{% endif %}
+    {% if 'accessed' in F %}{{ _fact('Accessed', r.accessed, 'calendar') }}{% endif %}
+    {% if 'url' in F and r.url %}{% call vi_row('link', 'Link') %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.url }}</a>{% endcall %}{% endif %}
     {{ _field('keywords', 'Keywords', 'tag') }}
     {% call vi_row(item.icon, 'Type', field='type', url=_upd, editor=_choice('type', 'Type', item.types, r.type)) %}<span class="vi-text">{{ item.kind_name }}</span>{% endcall %}
     {% call vi_row('flag', 'Status', field='status', url=_upd, editor=_status_editor, empty='No status') %}{% if item.status_label %}<span class="cell-tag tag-{{ item.status_color }}">{{ item.status_label }}</span>{% else %}<span class="vi-empty">No status</span>{% endif %}{% endcall %}

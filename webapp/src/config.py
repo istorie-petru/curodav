@@ -57,7 +57,6 @@ class Settings:
     sync_interval_seconds: int
     backup_dir: Path
     photo_cache_dir: Path
-    flairs_dir: Path
     auth_username: str | None = None
     auth_password: str | None = None
     auth_session_secret: str | None = None
@@ -94,9 +93,6 @@ def load_settings() -> Settings:
         ),
         photo_cache_dir=Path(
             os.environ.get("CC_PHOTO_CACHE_DIR", str(db_path.parent / "photo_cache"))
-        ),
-        flairs_dir=Path(
-            os.environ.get("CC_FLAIRS_DIR", str(db_path.parent / "flairs"))
         ),
         auth_username=os.environ.get("CC_AUTH_USERNAME") or None,
         auth_password=os.environ.get("CC_AUTH_PASSWORD") or None,

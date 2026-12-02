@@ -1,6 +1,0 @@
-{% from "_widget_items.html" import stat_block %}
-<div class="at-a-glance-row">
-    {{ stat_block(data.overdue_count, 'Overdue', href=data.overdue_link, number_class='is-overdue') }}
-    {{ stat_block(data.today_count, 'Due today', href=data.today_link) }}
-    {{ stat_block(data.week_count, 'Due this week', href=data.week_link) }}
-</div>

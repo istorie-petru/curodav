@@ -136,11 +136,11 @@ class TestPageHeaderNarrowRollout:
 
     def test_settings_holidays(self, conn):
         resp = taxonomy_router.manage_calendar(_bare_request("/settings/calendar"), view="holidays", conn=conn)
-        _assert_narrow_header(resp.body.decode(), "Apps", "calendar")
+        _assert_narrow_header(resp.body.decode(), "Core", "calendar")
 
     def test_settings_time_blocks(self, conn):
         resp = taxonomy_router.manage_calendar(_bare_request("/settings/calendar"), view="time-blocks", conn=conn)
-        _assert_narrow_header(resp.body.decode(), "Apps", "calendar")
+        _assert_narrow_header(resp.body.decode(), "Core", "calendar")
 
     def test_settings_data_maintenance(self, conn, tmp_path):
         req = _request_with_app("/settings/data-maintenance", tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")

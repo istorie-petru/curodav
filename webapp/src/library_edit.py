@@ -62,7 +62,9 @@ def row(c: dict[str, Any], e: dict[str, Any]) -> dict[str, str]:
     return {"title": c.get("title") or "", "subtitle": c.get("subtitle") or "", "author": author_text(_known_authors(c)), "year": c.get("year") or e.get("year") or "",
             "publisher": e.get("publisher") or "", "series": c.get("series") or "", "volume": c.get("volume") or "", "isbn": e.get("isbn") or "",
             "doi": e.get("doi") or "", "language": e.get("language") or "", "keywords": ", ".join(c.get("keywords") or []), "type": c.get("type") or "book",
-            "status": c.get("status") or "", "space": c.get("space") or "", "cover": db.cover_url(c)}
+            "status": c.get("status") or "", "space": c.get("space") or "", "cover": db.cover_url(c),
+            "container_title": c.get("container_title") or "", "institution": c.get("institution") or "", "degree": c.get("degree") or "", "issue": c.get("issue") or "",
+            "pages": c.get("pages") or "", "editors": c.get("editors") or "", "url": c.get("url") or "", "accessed": c.get("accessed") or ""}
 
 
 def space_names(conn: sqlite3.Connection) -> list[str]:

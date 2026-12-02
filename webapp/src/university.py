@@ -22,7 +22,7 @@ from . import university_attendance as ua
 from . import university_plan as up
 from .deps import get_db, templates, wants_json
 
-MODULE = modules.register(modules.Module("academic", "Academic", "/settings/academic", icon="graduation-cap",
+MODULE = modules.register(modules.Module("academic", "University", "/settings/academic", icon="graduation-cap",
                                          description="Semesters, classes, exams and readings, with a study page"))
 
 
@@ -194,7 +194,7 @@ def banner_scope(name: str) -> str:
 
 def _discipline_form_context(request: Request, conn, semester: dict, d: dict | None) -> dict:
     values = up.get_sheet(conn, semester["uid"], d["name"])["values"] if d else {}
-    banner = db.effective_page_banner(conn, banner_scope(d["name"]), name=d["name"]) if d else None
+    banner = db.get_page_banner(conn, banner_scope(d["name"])) if d else None
     return {"request": request, "d": d, "colors": _colors(), "icon_groups": _icon_groups(d.get("icon") if d else None), "values": values,
             "banner": banner, "banner_scope": banner_scope(d["name"]) if d else "",
             "kinds": up.course_kinds(conn, semester["uid"], d["name"]) if d else [], "short": up.short_name(conn, semester["uid"], d["name"]) if d else ""}

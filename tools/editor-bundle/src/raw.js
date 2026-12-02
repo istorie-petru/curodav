@@ -2,14 +2,15 @@
 // ([@handle], [[links]], @[mentions], ::: blocks), completion after [@, [[, @[ and $[, and the editor's own shortcuts.
 // Built on its own (codemirror.bundle.js) and loaded the first time the raw view is opened.
 import { EditorState, EditorSelection } from "@codemirror/state";
-import { EditorView, keymap, drawSelection, ViewPlugin, Decoration, MatchDecorator, hoverTooltip, lineNumbers, highlightActiveLine,
-  highlightActiveLineGutter, rectangularSelection, crosshairCursor } from "@codemirror/view";
+import { EditorView, keymap, ViewPlugin, Decoration, MatchDecorator, hoverTooltip, lineNumbers,
+  highlightActiveLineGutter } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { Language, defineLanguageFacet, syntaxHighlighting, HighlightStyle, foldGutter, foldKeymap, foldService, bracketMatching } from "@codemirror/language";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionKeymap, closeBrackets, startCompletion } from "@codemirror/autocomplete";
 import { parser as mdParser, GFM, Subscript, Superscript } from "@lezer/markdown";
 import { tags } from "@lezer/highlight";
+import { spansFor } from "./codelang.js";
 
 const markdown = new Language(defineLanguageFacet({ commentTokens: { block: { open: "%%", close: "%%" } } }), mdParser.configure([GFM, Subscript, Superscript, { remove: ["SetextHeading"] }]), [], "curodav-markdown");
 
@@ -53,6 +54,50 @@ function dialectPlugin() {
       update(update) {
         this.sets = decorators.map((d, i) => d.updateDeco(update, this.sets[i]));
         this.decorations = Decoration.set(this.sets.flatMap((set) => collect(set)), true);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+}
+
+// Fenced code: one block (the fence lines dimmed, the lines between on one background) painted with Prism's colours,
+// by the fence's word or, with none, a guess from the code.
+const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})[ \t]*([^\s`]*)/;
+function codePlugin() {
+  const build = (view) => {
+    const Prism = window.Prism;
+    const doc = view.state.doc;
+    const out = [];
+    for (let n = 1; n <= doc.lines; n++) {
+      const open = FENCE_OPEN.exec(doc.line(n).text);
+      if (!open) continue;
+      const close = new RegExp("^ {0,3}" + (open[2][0] === "`" ? "`" : "~") + "{" + open[2].length + ",}[ \\t]*$");
+      let end = n + 1;
+      while (end <= doc.lines && !close.test(doc.line(end).text)) end++;
+      const last = Math.min(end, doc.lines);
+      const bodyEnd = end <= doc.lines ? end - 1 : doc.lines;
+      const body = bodyEnd > n ? doc.sliceString(doc.line(n + 1).from, doc.line(bodyEnd).to) : "";
+      for (let k = n; k <= last; k++) {
+        const edge = k === n ? " cm-md-code-first cm-md-fence" : k === end ? " cm-md-code-last cm-md-fence" : "";
+        out.push(Decoration.line({ class: "cm-md-codeline" + edge }).range(doc.line(k).from));
+      }
+      if (Prism && body) {
+        const base = doc.line(n + 1).from;
+        for (const span of spansFor(Prism, open[3], body)) {
+          if (span.to > span.from) out.push(Decoration.mark({ class: span.classes }).range(base + span.from, base + span.to));
+        }
+      }
+      n = last;
+    }
+    return Decoration.set(out, true);
+  };
+  return ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = build(view);
+      }
+      update(update) {
+        if (update.docChanged) this.decorations = build(update.view);
       }
     },
     { decorations: (v) => v.decorations },
@@ -140,6 +185,56 @@ function wrap(open, close = open) {
     view.dispatch(view.state.update(changes, { scrollIntoView: true, userEvent: "input" }));
     return true;
   };
+}
+
+// The block markers at the start of a line: headings, lists, checklists and quotes.
+const LINE_MARKER = /^(?:#{1,6}[ \t]+|[-*+][ \t]+\[[ xX]\][ \t]+|[-*+][ \t]+|\d+[.)][ \t]+|>[ \t]?)/;
+
+// Puts a block marker on every line the selection touches (the same marker again takes it off); `make(i)` gives the marker of line i.
+function lineMark(make, same) {
+  return (view) => {
+    const { state } = view;
+    const lines = [];
+    for (const range of state.selection.ranges) {
+      for (let n = state.doc.lineAt(range.from).number; n <= state.doc.lineAt(range.to).number; n++) if (!lines.includes(n)) lines.push(n);
+    }
+    const texts = lines.map((n) => state.doc.line(n));
+    const off = texts.every((line) => same.test(line.text));
+    const changes = texts.map((line, i) => {
+      const old = LINE_MARKER.exec(line.text);
+      return { from: line.from, to: line.from + (old ? old[0].length : 0), insert: off ? "" : make(i) };
+    });
+    view.dispatch({ changes, scrollIntoView: true, userEvent: "input" });
+    return true;
+  };
+}
+
+// The selected lines go inside a code fence (or the fence around the caret's line comes off).
+function codeFence(view) {
+  const { state } = view;
+  const range = state.selection.main;
+  const first = state.doc.lineAt(range.from);
+  const last = state.doc.lineAt(range.to);
+  if (first.text.startsWith("```") && last.text.startsWith("```") && first.number !== last.number) {
+    view.dispatch({ changes: [{ from: first.from, to: first.to + 1 }, { from: last.from - 1, to: last.to }], userEvent: "input" });
+    return true;
+  }
+  const empty = range.empty && !first.text.trim();
+  view.dispatch({
+    changes: [{ from: first.from, insert: "```\n" }, { from: last.to, insert: "\n```" }],
+    selection: empty ? { anchor: first.from + 4 } : undefined,
+    scrollIntoView: true,
+    userEvent: "input",
+  });
+  return true;
+}
+
+// A link: the selection becomes the text and the caret waits inside the brackets for the address.
+function linkMark(view) {
+  const range = view.state.selection.main;
+  const text = view.state.sliceDoc(range.from, range.to);
+  view.dispatch({ changes: { from: range.from, to: range.to, insert: `[${text}]()` }, selection: { anchor: range.from + text.length + 3 }, scrollIntoView: true, userEvent: "input" });
+  return true;
 }
 
 const TRIGGERS = [
@@ -245,6 +340,8 @@ export function slashItems(hooks = {}) {
     { label: "Heading 1", words: "title h1", apply: put("# ") },
     { label: "Heading 2", words: "h2", apply: put("## ") },
     { label: "Heading 3", words: "h3", apply: put("### ") },
+    { label: "Heading 4", words: "h4", apply: put("#### ") },
+    { label: "Heading 5", words: "h5", apply: put("##### ") },
     { label: "Bulleted list", words: "bullets unordered", apply: put("- ") },
     { label: "Numbered list", words: "ordered", apply: put("1. ") },
     { label: "Checklist", words: "tasks todo", apply: put("- [ ] ") },
@@ -258,13 +355,13 @@ export function slashItems(hooks = {}) {
     { label: "Link to a note", words: "wikilink entry mention", apply: picker("[[") },
     { label: "Cite a source", words: "citation reference library endnote", apply: picker("[@") },
   ];
-  if (hooks.figure) items.splice(12, 0, { label: "Figure", words: "image picture photo", apply: (view, c, from, to) => hooks.figure(view, clearLine(view, from, to)) });
+  if (hooks.figure) items.splice(14, 0, { label: "Figure", words: "image picture photo", apply: (view, c, from, to) => hooks.figure(view, clearLine(view, from, to)) });
   return items;
 }
 
 export function matchSlash(items, query) {
   const q = (query || "").toLowerCase();
-  return items.filter((item) => !q || `${item.label} ${item.words}`.toLowerCase().includes(q)).map((item) => ({ label: item.label, apply: item.apply }));
+  return items.filter((item) => !q || q.split(/\s+/).every((w) => `${item.label} ${item.words}`.toLowerCase().split(/\s+/).some((t) => t.startsWith(w)))).map((item) => ({ label: item.label, apply: item.apply }));
 }
 
 // options: { mobile (a touch screen: native selection handles and the keyboard's own corrections), text, nonce (the page's CSP nonce, for the editor's own styles), onChange(text), complete(kind, query) -> Promise<[{label, detail, apply}]>, describe(handle) -> Promise<string>,
@@ -276,13 +373,10 @@ export function createRaw(parent, options) {
       history(),
       lineNumbers(),
       highlightActiveLineGutter(),
-      highlightActiveLine(),
       foldGutter({ openText: "\u25be", closedText: "\u25b8" }),
       folding,
-      ...(options.mobile ? [] : [drawSelection()]),
       EditorState.allowMultipleSelections.of(true),
       EditorView.clickAddsSelectionRange.of((e) => e.altKey),
-      ...(options.mobile ? [] : [rectangularSelection(), crosshairCursor()]),
       bracketMatching(),
       search({ top: true }),
       highlightSelectionMatches(),
@@ -290,6 +384,7 @@ export function createRaw(parent, options) {
       markdown,
       syntaxHighlighting(highlight),
       dialectPlugin(),
+      codePlugin(),
       closeBrackets(),
       autocompletion({ override: [completionSource(options.complete || (async () => []))], activateOnTyping: true, icons: false }),
       citeHover(options.describe || (async () => "")),
@@ -299,8 +394,23 @@ export function createRaw(parent, options) {
         { key: "Mod-i", run: wrap("*") },
         { key: "Mod-u", run: wrap("[", "]{.underline}") },
         { key: "Mod-Shift-h", run: wrap("==") },
+        { key: "Mod-Shift-s", run: wrap("~~") },
         { key: "Mod-Shift-x", run: wrap("~~") },
         { key: "Mod-`", run: wrap("`") },
+        { key: "Mod-,", run: wrap("~") },
+        { key: "Mod-.", run: wrap("^") },
+        { key: "Mod-k", run: linkMark },
+        { key: "Mod-Alt-1", run: lineMark(() => "# ", /^# /) },
+        { key: "Mod-Alt-2", run: lineMark(() => "## ", /^## /) },
+        { key: "Mod-Alt-3", run: lineMark(() => "### ", /^### /) },
+        { key: "Mod-Alt-4", run: lineMark(() => "#### ", /^#### /) },
+        { key: "Mod-Alt-5", run: lineMark(() => "##### ", /^##### /) },
+        { key: "Mod-Alt-0", run: lineMark(() => "", /^(?!)/) },
+        { key: "Mod-Shift-7", run: lineMark((i) => `${i + 1}. `, /^\d+[.)] /) },
+        { key: "Mod-Shift-8", run: lineMark(() => "- ", /^[-*+] (?!\[)/) },
+        { key: "Mod-Shift-9", run: lineMark(() => "- [ ] ", /^[-*+] \[[ xX]\] /) },
+        { key: "Mod-Alt-q", run: lineMark(() => "> ", /^>/) },
+        { key: "Mod-Alt-c", run: codeFence },
         { key: "Enter", run: (view) => continueMarkup(view) || insertNewlineAndIndent(view) },
         { key: "Tab", run: indentMore, shift: indentLess },
         ...searchKeymap,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from src import db, modules, tags, university_plan as up
 from src.routers.labels import COLORS
 from tests.test_api_access import _bearer, _conn, _personal_token, app_client  # noqa: F401
@@ -16,12 +18,13 @@ def test_task_create_change_and_read_back(app_client):
     h = _bearer(_token(app_client, "write:calendar"))
     with _conn(app_client) as conn:
         tags.add_tag(conn, "home")
-    made = app_client.post("/api/v1/tasks", json={"title": "Buy milk", "due_at": "2026-12-01", "tags": ["home"]}, headers=h)
+    due = (date.today() + timedelta(days=3)).isoformat()
+    made = app_client.post("/api/v1/tasks", json={"title": "Buy milk", "due_at": due, "tags": ["home"]}, headers=h)
     assert made.status_code == 201
     uid = made.json()["uid"]
     assert made.json()["status"] == "active"
     done = app_client.patch(f"/api/v1/tasks/{uid}", json={"status": "done"}, headers=h).json()
-    assert (done["status"], done["title"], done["due_at"]) == ("done", "Buy milk", "2026-12-01")
+    assert (done["status"], done["title"], done["due_at"]) == ("done", "Buy milk", due)
     assert app_client.get(f"/api/v1/tasks/{uid}", headers=h).json()["tags"] == ["home"]
 
 

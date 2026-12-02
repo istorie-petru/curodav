@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import explorer_files, files_tree
+from . import drops, explorer_files, files_tree
 from .api_write import EditError
 
 
@@ -46,7 +46,7 @@ def list_folder(conn: sqlite3.Connection, rel: str = "") -> dict[str, Any]:
             items.append(_row(conn, child, p))
         except OSError:
             continue
-    return {"path": rel, "can_add": explorer_files.writable(rel), "items": items}
+    return {"path": rel, "can_add": explorer_files.accepts(rel), "can_add_folder": explorer_files.custom_area(rel), "items": items}
 
 
 def file_path(conn: sqlite3.Connection, rel: str) -> Path:
@@ -91,7 +91,11 @@ def upload(conn: sqlite3.Connection, rel: str, name: str, stream, conflict: str 
     if conflict not in ("keep_both", "replace", "skip"):
         raise EditError("invalid", "conflict must be keep_both, replace or skip")
     saved = _guard(explorer_files.save_upload, conn, _clean(rel), name, stream, conflict)
-    return {"skipped": True, "name": name} if saved is None else _item(conn, saved)
+    if saved is None:
+        return {"skipped": True, "name": name}
+    if isinstance(saved, drops.Imported):
+        return {"imported": str(saved), "name": name}  # taken in by the app that owns the folder
+    return _item(conn, saved)
 
 
 def rename(conn: sqlite3.Connection, rel: str, name: str) -> dict[str, Any]:

@@ -8,11 +8,7 @@
 
 {% block content %}
 {% call page_header_narrow(label.name, label.icon or 'tag', banner=banner, banner_image_scope=banner_image_scope, icon_color=label.color, views=header_views("scope", scope_view|default("overview"), page_url)) %}
-    {% if edit_mode %}
-    <a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ page_url|urlencode }}" data-modal class="btn ghost">{{ icon('image', 'icon-sm') }}{% if has_own_banner %} Change banner{% else %} Add banner{% endif %}</a>
-    {% endif %}
     {% if label.pooled %}
-    {% if header_edit_url %}<a href="{{ header_edit_url }}" data-modal class="icon-btn label-page-edit" title="Page options" aria-label="Page options">{{ icon('edit', 'icon-sm') }}</a>{% endif %}
     {% else %}
     {% if tag_items %}
     <form method="get" action="{{ page_url }}" id="label-tag-filter-form" data-smart-form>

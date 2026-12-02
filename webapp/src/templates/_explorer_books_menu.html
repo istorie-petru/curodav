@@ -5,6 +5,10 @@
     <a class="explorer-view-row explorer-view-switch{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'missing': ''}) }}{% for m in (missing | reject('equalto', key) | list if _on else missing + [key]) %}&amp;missing={{ m }}{% endfor %}">{{ icon('check', 'icon-sm explorer-view-tick') }}<span>{{ label }}</span><span class="spacer"></span><span class="explorer-view-state">{{ count }}</span></a>
     {% endfor %}
 </div>
+{% if book_types %}<div class="explorer-view-group" role="group" aria-label="Type">
+    <span class="explorer-view-label">Type</span>
+    <div class="explorer-view-chips">{% for key, label in book_types %}{% set _on = key in book_type_filter %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'type': ''}) }}{% for t in (book_type_filter | reject('equalto', key) | list if _on else book_type_filter + [key]) %}&amp;type={{ t }}{% endfor %}">{{ label }}</a>{% endfor %}</div>
+</div>{% endif %}
 <div class="explorer-view-group" role="group" aria-label="Status">
     <span class="explorer-view-label">Status</span>
     <div class="explorer-view-chips">{% for key, label in book_statuses %}{% set _on = key in statuses %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'status': ''}) }}{% for s in (statuses | reject('equalto', key) | list if _on else statuses + [key]) %}&amp;status={{ s }}{% endfor %}">{{ label }}</a>{% endfor %}</div>

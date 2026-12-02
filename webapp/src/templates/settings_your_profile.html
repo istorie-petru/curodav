@@ -34,14 +34,14 @@
     </div>
     <form class="settings-field-row" method="post" action="/settings/display-name">
         <span class="settings-field-label">Nickname
-            <span class="settings-field-hint">Used in Home's greeting ("Good evening, {name}")</span>
+            <span class="settings-field-hint">Shown beside your picture in Home's header</span>
         </span>
         <span class="spacer"></span>
         {{ text_input({'name': 'display_name', 'value': (display_name), 'placeholder': '(not set)', 'data-change-submit': true}) }}
     </form>
 </div>
 
-{% call section_row('') %}Sign-in and sync{% endcall %}
+{% call section_row('') %}Sign-in{% endcall %}
 {% set env_managed = auth_is_env or radicale_env_configured %}
 <div class="settings-group">
     <div class="card">
@@ -49,9 +49,9 @@
         <p class="settings-hint">Login/Radicale are set via environment variables (<code>CC_AUTH_USERNAME</code>/<code>CC_RADICALE_URL</code>) -- edit <code>curodav.env</code> and restart to change them.</p>
         {% else %}
         <p class="settings-hint">
-            {% if has_account %}Signed in as <strong>{{ account_username }}</strong> -- this is also your Radicale username. Enter your current password to make changes.
-            {% else %}No account set up yet. Choose a username and password -- used for both signing in and syncing to Radicale.{% endif %}
-            {% if env_managed %}Saved to <code>curodav.env</code> -- saving here takes you to Data &amp; Maintenance to restart and apply it.{% endif %}
+            {% if has_account %}Signed in as <strong>{{ account_username }}</strong> -- this is also your calendar server username. Enter your current password to make changes.
+            {% else %}No account set up yet. Choose a username and password -- used for both signing in and the calendar and contacts server.{% endif %}
+            {% if env_managed %}Saved to <code>curodav.env</code> -- saving here takes you to Connections to restart and apply it.{% endif %}
         </p>
         <form method="post" action="/settings/account">
             <div class="settings-field-row">
@@ -79,7 +79,8 @@
                 {{ password_input({'name': 'new_password_confirm', 'autocomplete': 'off', 'class': 'field-narrow'}) }}
             </div>
             <div class="settings-field-row">
-                <span class="settings-field-label">Radicale server URL
+                <span class="settings-field-label">Calendar server address
+                    <span class="settings-field-hint">Shown under Connections</span>
                 </span>
                 <span class="spacer"></span>
                 {{ text_input({'name': 'radicale_url', 'value': (radicale_url), 'placeholder': 'http://127.0.0.1:5232/you/', 'autocomplete': 'off', 'class': 'field-narrow'}) }}

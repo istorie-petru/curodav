@@ -8,7 +8,8 @@ curodav-notes/documentation/features/home-and-secretariat.md.
 from datetime import date, timedelta
 
 MAX_HABITS = 2
-MAX_NOTES = 6
+MAX_RECENT_NOTES = 2
+MAX_LATER = 6
 UPCOMING_EVENT_DAYS = 3
 AGENDA_DAYS = 30
 
@@ -26,22 +27,28 @@ def _is_open(task: dict) -> bool:
     return task.get("status") not in ("done", "archived")
 
 
-def pinned_first(notes: list[dict]) -> list[dict]:
-    """Pinned notes lead; each group keeps its incoming (newest edited first) order."""
-    return sorted(notes, key=lambda n: not n.get("pinned"))[:MAX_NOTES]
+def notes_to_show(notes: list[dict], recent_uids: list[str]) -> list[dict]:
+    """Every pinned note, then the MAX_RECENT_NOTES unpinned notes opened most recently (`recent_uids`, latest first)."""
+    pinned = [n for n in notes if n.get("pinned")]
+    by_uid = {n["uid"]: n for n in notes if not n.get("pinned")}
+    recent = [by_uid[u] for u in recent_uids if u in by_uid][:MAX_RECENT_NOTES]
+    return pinned + recent
 
 
 def end_of_week(today: date) -> date:
     return today + timedelta(days=6 - today.weekday())
 
 
-def build(today: date, tasks: list[dict], events: list[dict], habits: list[dict], notes: list[dict] | None = None) -> dict:
-    """The four Secretariat sections.
+def build(today: date, tasks: list[dict], events: list[dict], habits: list[dict], notes: list[dict] | None = None,
+          recent_uids: list[str] | None = None) -> dict:
+    """The Secretariat sections.
 
     `events` must already be expanded into occurrences. Overdue open tasks
     lead the "due today" list. "Other reminders" holds up to MAX_HABITS
     habits due today, events in the next UPCOMING_EVENT_DAYS days and
-    in-progress tasks that are not already listed above.
+    in-progress tasks that are not already listed above. A day with no events and
+    nothing due (`quiet`) lets the page bring the reminders and `later` forward:
+    open tasks due after this week, then undated ones, newest added first.
     """
     today_iso = today.isoformat()
     week_end_iso = end_of_week(today).isoformat()
@@ -74,12 +81,18 @@ def build(today: date, tasks: list[dict], events: list[dict], habits: list[dict]
         for t in open_tasks
         if t.get("status") == "in_progress" and t["uid"] not in listed
     ]
+    shown = listed | {r["item"]["uid"] for r in reminders if r["kind"] == "task"}
+    later = [t for t in open_tasks if t["uid"] not in shown and (not t.get("due_at") or _day(t["due_at"]) > week_end_iso)]
+    later.sort(key=lambda t: t.get("created_at") or "", reverse=True)
+    later.sort(key=lambda t: (not t.get("due_at"), _day(t.get("due_at"))))
     return {
+        "quiet": not (events_today or due_today or due_week),
+        "later": later[:MAX_LATER],
         "events_today": events_today,
         "tasks_today": [{"task": t, "overdue": _is_open(t) and _day(t["due_at"]) < today_iso} for t in due_today],
         "tasks_week": due_week,
         "reminders": reminders,
-        "notes": pinned_first(notes or []),
+        "notes": notes_to_show(notes or [], recent_uids or []),
     }
 
 

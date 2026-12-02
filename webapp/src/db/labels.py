@@ -365,8 +365,22 @@ _LABEL_MODULE_FLAGS = (
 )
 
 
+def _config_rows(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Every label_config row by name, read once per connection (until it writes): the sidebar alone asked for one row per tag."""
+    token = conn.total_changes
+    held = getattr(conn, "_config_rows", None)
+    if held is not None and held[0] == token:
+        return held[1]
+    rows = {r["name"]: dict(r) for r in conn.execute("SELECT * FROM label_config")}
+    try:
+        conn._config_rows = (token, rows)
+    except AttributeError:
+        pass
+    return rows
+
+
 def get_label_config(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:
-    row = conn.execute("SELECT * FROM label_config WHERE name = ?", (name,)).fetchone()
+    row = _config_rows(conn).get(name)
     return dict(row) if row else None
 
 
@@ -428,7 +442,7 @@ def upsert_label_config(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
         data.setdefault(key, existing.get(key, default))
     _mirror_legacy_module_fields(row, existing, data)
     if "has_dashboard" in row and "page_type" not in row:
-        data["page_type"] = "dashboard" if row["has_dashboard"] else "sections"
+        data["page_type"] = "sections"
     if data.get("page_type") not in page_types():
         data["page_type"] = "sections"
     data["label_group"] = ensure_group(conn, data.get("label_group"))
@@ -508,8 +522,7 @@ def backfill_label_modules(conn: sqlite3.Connection) -> None:
         - sidebar_pin: everything the sidebar shows today, which is Spaces,
           the children of real Spaces, and projects.
         - widget_pin: Spaces and projects (the "Spaces & Projects" widget).
-        - page_type: Spaces, projects, and any label whose page already has
-          its own widgets.
+        - page_type: Sections for every label.
         - has_deadline/deadline_date: a project's end_date.
         - agenda/tasks/contacts_widget: all on, matching the plain label page
           they replace (Agenda + Contacts + Kanban).
@@ -522,10 +535,6 @@ def backfill_label_modules(conn: sqlite3.Connection) -> None:
         return
     rows = [dict(r) for r in conn.execute("SELECT * FROM label_config").fetchall()]
     spaces = {r["name"] for r in rows if r.get("generate_space")}
-    with_widgets = {
-        r["label_name"]
-        for r in conn.execute("SELECT DISTINCT label_name FROM dashboard_widgets WHERE label_name IS NOT NULL")
-    }
     for r in rows:
         is_space = bool(r.get("generate_space"))
         is_project = bool(r.get("is_project"))
@@ -539,7 +548,7 @@ def backfill_label_modules(conn: sqlite3.Connection) -> None:
                 group,
                 1 if (is_space or is_project or parent) else 0,
                 1 if (is_space or is_project) else 0,
-                "dashboard" if (is_space or is_project or r["name"] in with_widgets) else "sections",
+                "sections",
                 1 if has_deadline else 0,
                 r.get("end_date") if has_deadline else None,
                 r["name"],

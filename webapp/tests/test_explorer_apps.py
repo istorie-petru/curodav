@@ -31,8 +31,8 @@ def _seed(client):
 def test_contacts_folders_info_and_delete(client):
     _seed(client)
     page = client.get("/explorer", params={"folder": "contacts"}).text
-    assert "Ada Lovelace" in page and "Old Friend" not in page and 'data-xt-key="disk"' in page
-    assert "Old Friend" in client.get("/explorer", params={"folder": "contacts:archived"}).text
+    assert "Ada Lovelace" in page and "Old Friend" in page and 'data-xt-key="disk"' in page  # one list; the archived are marked, not in a subfolder
+    assert 'data-title="Archived"' not in page
     pane = client.get("/explorer/info", params={"type": "contact", "uid": "p1"}).text
     assert "Analytical" in pane and 'href="/contacts/p1"' in pane
     assert client.post("/explorer/delete", json={"items": [{"type": "contact", "uid": "p1"}]}).json()["deleted"] == 1

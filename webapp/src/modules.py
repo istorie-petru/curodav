@@ -69,7 +69,6 @@ ROUTES: list[Route] = []
 REDIRECTS: list[Callable[[str, Any], str | None]] = []
 MIGRATIONS: list[tuple[str, str, Callable[[Any], None]]] = []  # (module, key, apply(conn)), applied once each in declaration order
 SEARCHES: dict[str, Callable[[Any, str, int], list[dict]]] = {}  # module -> search(conn, q, limit) for the global search
-WIDGETS: dict[str, dict] = {}  # dashboard widget type -> spec, with "module" naming its owner  # (path, query params) -> where a browser opening that page goes instead, or None
 PAGE_TYPES: dict[str, PageType] = {}
 
 
@@ -104,10 +103,6 @@ def mount(app) -> None:
     for r in ROUTES:
         app.include_router(r.loader(), dependencies=[Depends(required(r.module))] if r.guard else [])
     _redirect_middleware(app)
-    if WIDGETS:
-        from .routers.dashboard.views import WIDGET_TYPES
-
-        WIDGET_TYPES.update(WIDGETS)
 
 
 def migration(module: str, key: str, apply: Callable[[Any], None]) -> None:
@@ -149,11 +144,6 @@ def search(conn, q: str, limit: int = 5) -> list[dict]:
         if is_enabled(module):
             out += [{**r, "module": module} for r in find(conn, q, limit)][:limit]
     return out
-
-
-def widget(module: str, key: str, spec: dict) -> None:
-    """A dashboard widget type that a module adds; it is offered only while the module is on."""
-    WIDGETS[key] = {**spec, "module": module}
 
 
 def redirect(rule: Callable[[str, Any], str | None]) -> None:

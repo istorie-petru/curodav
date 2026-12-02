@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,10 +9,11 @@
         var stored = null;
         try { stored = localStorage.getItem("commandCenterWeb.theme"); } catch (e) {}
         var theme = stored || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        if ((theme === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") document.documentElement.setAttribute("data-theme", "dark");
       })();
     </script>
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('themes.css') }}">
 </head>
 <body class="file-reader-body">
 {% include "_icons_sprite.html" %}

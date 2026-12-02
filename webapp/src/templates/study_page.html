@@ -2,47 +2,16 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_widget_items.html" import icon_pill %}
-{% from "_widget_cards.html" import wcard_stat, wcard_row %}
 {% block title %}{{ name }}{% endblock %}
+{% block main_class %}main-calendar uni-fit{% endblock %}
 {% block content %}
 {% call page_header_narrow(name, label.icon or 'graduation-cap', icon_color=label.color, views=views) %}{% endcall %}
 {% include "_flash.html" %}
 {% if not semester %}
 <div class="card">{{ empty_state('No semester set up', 'graduation-cap') }}</div>
 
-{% elif view == 'exams' %}
-{% if timeline|length > 1 %}
-<div class="nbtl has-dates uni-timeline">
-    {% for it in timeline %}
-    {% if loop.first or it.month != timeline[loop.index0 - 1].month %}<h2 class="uni-month">{{ it.month }}</h2>{% endif %}
-    {% if it.now %}
-    <div class="nbtl-item is-now"><span class="nbtl-date"></span><span class="nbtl-bullet"></span><span class="nbtl-text"><span class="nbtl-title">Today</span></span></div>
-    {% else %}
-    <div class="nbtl-item{{ ' is-past' if it.past }}" data-style="--nbtl-fg:var(--cal-accent-{{ it.color }}); --nbtl-line:color-mix(in srgb, var(--cal-accent-{{ it.color }}) 45%, transparent)">
-        <span class="nbtl-date">{{ (it.day|short_day) if it.day else 'No date' }}</span><span class="nbtl-bullet"></span>
-        <span class="nbtl-text"><span class="nbtl-title">{{ it.title }}{% if it.grade is not none %} · {{ '%g'|format(it.grade) }}{% endif %}</span><span class="nbtl-desc">{{ it.sub }}</span></span>
-        <span class="nbtl-actions">
-            <a class="icon-btn" href="{{ it.url }}" data-modal title="Open it" aria-label="Open {{ it.title }}">{{ icon('external-link', 'icon-sm') }}</a>
-            {% if it.way_url %}<a class="icon-btn" href="{{ it.way_url }}" data-modal title="Its way of evaluating" aria-label="Way of evaluating of {{ it.title }}">{{ icon('file-check', 'icon-sm') }}</a>
-            <a class="icon-btn" href="{{ it.grades_url }}" data-modal title="Grades" aria-label="Grades of {{ it.title }}">{{ icon('award', 'icon-sm') }}</a>{% endif %}
-        </span>
-    </div>
-    {% endif %}
-    {% endfor %}
-</div>
 {% else %}
-{{ empty_state('Nothing on the timeline yet', 'file-check') }}
-{% endif %}
-
-{% else %}
-{% set nc = next_classes[0] if next_classes else none %}
-{% set ne = exams_soon[0] if exams_soon else none %}
-{% set nd = due[0] if due else none %}
-<div class="card-grid wcard-grid">
-    {{ wcard_stat('Next class', (nc.discipline ~ ' ' ~ nc.kind_label|lower) if nc else '', ((nc.event.start_at[:10]|relative_date) ~ ', ' ~ (nc.event.start_at|fmt_time)) if nc else '', ('/events/' ~ nc.event.uid) if nc else '') }}
-    {{ wcard_stat('Next examination', ne.title if ne else '', (ne.look.name ~ ', ' ~ (ne.date|relative_date)) if ne else '', (ne.item_url or ne.url) if ne else '') }}
-    {{ wcard_stat('Next due', nd.title if nd else '', (nd.look.name ~ (', ' ~ (nd.due|relative_date) if nd.due else '')) if nd else '', nd.url if nd else '') }}
-</div>
+{% include "_university_timeline.html" %}
 
 {% if schedule.empty %}
 <div class="card">{{ empty_state('No timetable yet', 'clock') }}</div>

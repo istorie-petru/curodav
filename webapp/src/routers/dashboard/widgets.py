@@ -249,29 +249,8 @@ def _filtered_events_expanded(conn, config: dict, window_start: date, window_end
     return db.annotate_item_colors(conn, expanded)
 
 
-def _agenda_show(config: dict) -> set[str]:
-    from .views import AGENDA_DEFAULT_SHOW
-    show = config.get("show")
-    return set(show) if show is not None else set(AGENDA_DEFAULT_SHOW)
 
 
-def _agenda_range(config: dict) -> str:
-    from .views import AGENDA_RANGES
-    range_ = config.get("range")
-    if range_ in AGENDA_RANGES:
-        return range_
-    # Tolerates a not-yet-migrated or hand-built config that only has the
-    # legacy `range_days` key (e.g. a preview call built before the range
-    # string is resolved) -- best-effort translation, "today" is the safe
-    # fallback for anything else.
-    range_days = config.get("range_days")
-    if range_days == 7:
-        return "next_7_days"
-    if range_days == 30:
-        return "next_30_days"
-    if range_days is None and "range_days" in config:
-        return "all_upcoming"
-    return "today"
 
 
 def _agenda_habits(conn, config: dict, show: set[str]) -> list[dict]:
@@ -286,100 +265,6 @@ def _agenda_habits(conn, config: dict, show: set[str]) -> list[dict]:
     ]
 
 
-def _render_agenda(conn, config: dict, nav: dict | None = None) -> dict:
-    """Consolidated Agenda widget -- replaces the four separate
-        today_agenda/weekly_overview/upcoming_events/overdue_tasks types with
-        one configurable widget: Range (today / next 7 days / next 30 days /
-        all upcoming) picks how far out to look, Show (overdue / tasks /
-        events, independent checkboxes) picks which sections render.
-
-        "Overdue" is always every currently-open overdue task regardless of
-        Range -- Range only bounds the forward-looking Tasks/Events sections.
-        Today and Next 7 days are the only two ranges still shaped for their
-        own old widget: Today renders a flat single-day list (`mode: "flat"`,
-        same shape today_agenda used); Next 7 days renders day-by-day
-        (`mode: "days"`, same shape weekly_overview used, plus an Overdue
-        section ahead of the grid when that's shown too) -- 7 boxes is still
-        small enough to read at a glance. Next 30 days and All upcoming both
-        render the same flat, `limit`-capped chronological list; Next 30 days bounds Tasks/Events to
-        its own 30-day window, All upcoming bounds Tasks/Events to 364 days
-        out.
-    """
-    show = _agenda_show(config)
-    range_ = _agenda_range(config)
-    today = clock.today()
-    today_iso = today.isoformat()
-    _raw_limit = config.get("limit")
-    limit = int(_raw_limit) if _raw_limit is not None else 8
-    if not limit:
-        limit = 8
-
-    overdue_tasks: list[dict] = []
-    if "overdue" in show:
-        overdue_tasks = _agenda_with_grace(conn, config, lambda t: t.get("due_at") and t["due_at"][:10] < today_iso)
-        overdue_tasks.sort(key=lambda t: t["due_at"])
-
-    if range_ == "today":
-        tasks = []
-        if "tasks" in show:
-            tasks = [
-                t for t in _filtered_tasks(conn, config, open_only=False)
-                if t.get("due_at") and t["due_at"][:10] == today_iso and t["status"] != "archived"
-            ]
-            tasks.sort(key=lambda t: (t["status"] == "done", t["due_at"]))
-        events = []
-        if "events" in show:
-            events = [e for e in _filtered_events_expanded(conn, config, today, today) if e.get("start_at") and e["start_at"][:10] == today_iso]
-            events.sort(key=lambda e: e.get("start_at") or "")
-        return {"mode": "flat", "range": range_, "show": show, "overdue_tasks": overdue_tasks, "tasks": tasks, "events": events, "today": today_iso, "habits": _agenda_habits(conn, config, show)}
-
-    if range_ == "next_7_days":
-        end = today + timedelta(days=6)
-        days = [(today + timedelta(days=i)) for i in range(7)]
-
-        tasks_pool: list[dict] = []
-        if "tasks" in show:
-            tasks_pool = [t for t in _filtered_tasks(conn, config) if t.get("due_at") and today_iso <= t["due_at"][:10] <= end.isoformat()]
-        events_pool: list[dict] = []
-        if "events" in show:
-            events_pool = _filtered_events_expanded(conn, config, today, end)
-
-        by_day = []
-        for d in days:
-            iso = d.isoformat()
-            day_tasks = sorted(
-                [t for t in tasks_pool if t["due_at"][:10] == iso],
-                key=lambda t: (t.get("title") or "").lower(),
-            )
-            day_events = sorted([e for e in events_pool if e.get("start_at") and e["start_at"][:10] == iso], key=lambda e: e.get("start_at") or "")
-            by_day.append({"date": iso, "label": d.strftime("%a %b %d"), "is_today": iso == today_iso, "tasks": day_tasks, "events": day_events})
-        return {"mode": "days", "range": range_, "show": show, "overdue_tasks": overdue_tasks, "days": by_day, "today": today_iso, "habits": _agenda_habits(conn, config, show)}
-
-    task_end_iso = (today + timedelta(days=364)).isoformat() if range_ == "all_upcoming" else (today + timedelta(days=29)).isoformat()
-    event_window_end = (today + timedelta(days=364)) if range_ == "all_upcoming" else (today + timedelta(days=29))
-
-    tasks = []
-    if "tasks" in show:
-        tasks = _agenda_with_grace(
-            conn, config,
-            lambda t: t.get("due_at") and t["due_at"][:10] >= today_iso and (task_end_iso is None or t["due_at"][:10] <= task_end_iso),
-        )
-        tasks.sort(key=lambda t: t["due_at"])
-        if limit:
-            tasks = tasks[:limit]
-    events = []
-    if "events" in show:
-        event_window_end_iso = event_window_end.isoformat()
-        events = [
-            e for e in _filtered_events_expanded(conn, config, today, event_window_end)
-            if e.get("start_at") and today_iso <= e["start_at"][:10] <= event_window_end_iso
-        ]
-        events.sort(key=lambda e: e.get("start_at") or "")
-        events = recurrence_expand.collapse_recurring(events)
-        if limit:
-            events = events[:limit]
-    return {"mode": "flat", "range": range_, "show": show, "overdue_tasks": overdue_tasks, "tasks": tasks, "events": events, "today": today_iso,
-            "recurring_window": "in the next year" if range_ == "all_upcoming" else "in the next 30 days"}
 
 
 def _render_at_a_glance(conn, config: dict, nav: dict | None = None) -> dict:
@@ -430,7 +315,7 @@ def _render_mini_month_calendar(conn, config: dict, nav: dict | None = None) -> 
     what the real Calendar page is for). Same Monday-first grid math as
     routers/calendar.py's month view (`py_calendar.Calendar
     (firstweekday=0)`), so it reads as the same calendar, just smaller.
-    Defaults to half-width (see WIDGET_TYPES/WIDGET_WIDTHS below) so it
+    Defaults to half-width  so it
     sits next to Today's Agenda out of the box, but that's just a
     starting point -- each widget's own width is user-editable now, not
     hardcoded per type.
@@ -485,90 +370,8 @@ def _render_mini_month_calendar(conn, config: dict, nav: dict | None = None) -> 
     }
 
 
-def _render_spaces_projects(conn, config: dict, nav: dict | None = None) -> dict:
-    """Consolidated Spaces & Projects widget -- replaces the
-        two separate project_preview/filled_cards types with one, switched by
-        `config["style"]` ("list", the default, or "cards"). List reuses
-        project_preview's own rows (a project/label + progress bar); Cards
-        reuses filled_cards' own Material-You-style filled squares (one per
-        Space). Both styles honor `config["label_name"]` the same way
-        project_preview always did -- scoped to that label's own children
-        (projects AND sub-Spaces both, db.list_child_labels doesn't
-        distinguish -- a Space's "children" were always both kinds structurally,
-        nothing new needed there) on a Space/Project page, every top-level
-        label/Space on Home.
-
-        `config["scope"]` -- a Space/Project
-        page's widget is auto-scoped to that page via `label_name`
-        (widget_page_context/add_widget's own auto-scope), which used to be
-        the only option: there was no way to place a "show literally
-        everything, every Space/project app-wide" instance of this widget on
-        a Space's own dashboard. `scope == "everything"` opts a single widget
-        instance out of that auto-scoping and renders exactly like the Home/
-        unscoped case instead -- a per-instance override, not a second widget
-        type. Default ("space")
-        preserves every existing/migrated widget's current behavior
-        unchanged.
-    """
-    from ..label_pages import deadline_info
-
-    style = config.get("style") or "list"
-    label_name = config.get("label_name") if config.get("scope") != "everything" else None
-    group = db.group_from_page_key(label_name) if label_name else None
-    if group is not None:
-        labels = [lbl for lbl in (db.effective_label_config(conn, name) for name in db.group_member_names(conn, group)) if not lbl.get("archived_at")]
-    elif label_name:
-        labels = []  # a plain label page (not a group) has no sub-labels
-    else:
-        labels = [lbl for lbl in db.list_labels(conn) if lbl.get("widget_pin") and not lbl.get("archived_at")]
-
-    if style == "cards":
-        cards = []
-        if not label_name:
-            for g in db.list_groups(conn):
-                n = len(g["labels"])
-                cards.append({
-                    "uid": db.group_page_key(g["name"]),
-                    "name": g["name"],
-                    "href": f"/groups/{g['name']}",
-                    "icon": g.get("icon") or "layers",
-                    "color": g.get("color") or "gray",
-                    "description": "",
-                    "meta": f"{n} label{'' if n == 1 else 's'}",
-                })
-        for lbl in labels:
-            if not label_name and lbl.get("label_group"):
-                continue  # already reachable through its group's card
-            cards.append({
-                "uid": lbl["name"],
-                "name": lbl["name"],
-                "href": f"/labels/{lbl['name']}",
-                "icon": lbl.get("icon") or ("folder" if lbl.get("is_project") else "tag"),
-                "color": lbl.get("color") or "blue",
-                "description": lbl.get("description") or "",
-                "meta": "Project" if lbl.get("is_project") else "Shelf",
-            })
-        return {"style": "cards", "cards": cards, "scoped": group is not None}
-
-    previews = []
-    all_tasks = db.list_tasks(conn)
-    for lbl in labels:
-        previews.append({"project": lbl, "attention": _label_attention(all_tasks, lbl["name"])})
-    return {"style": "list", "previews": previews, "scoped": group is not None}
 
 
-def _label_attention(tasks: list[dict], name: str) -> str | None:
-    """"overdue" (red) or "soon" (yellow) when an open task under the label is due this month, else None."""
-    today = clock.today().isoformat()
-    state = None
-    for t in tasks:
-        due = (t.get("due_at") or "")[:10]
-        if name not in (t.get("tags") or []) or t.get("status") in ("done", "archived") or due[:7] != today[:7]:
-            continue
-        if due < today:
-            return "overdue"
-        state = "soon"
-    return state
 
 
 def _render_group_members(conn, config: dict, nav: dict | None = None) -> dict:
@@ -624,135 +427,10 @@ def _render_group_members(conn, config: dict, nav: dict | None = None) -> dict:
     return {"rows": rows}
 
 
-def _minutes_of_day(iso_dt: str) -> int:
-    """Minutes since midnight from an "...THH:MM..." string -- local copy
-    of grid_layout._minutes' own trivial slice (that module's own function
-    is private, and this is a one-line calculation, same "not worth
-    exposing a private helper across a module boundary" reasoning
-    _hours_between's own copy at the top of this file already used)."""
-    return int(iso_dt[11:13]) * 60 + int(iso_dt[14:16])
 
 
-def _is_long_lived_recurrence(event: dict) -> bool:
-    """Whether `event`'s own recurrence rule spans at least
-    `_WEEKLY_SCHEDULE_MIN_SPAN_DAYS` from its first to its last occurrence
-    -- filters a short-lived recurring reminder (e.g. a 3-day daily pill
-    reminder, COUNT=3) out of the Weekly Schedule widget, while keeping
-    anything that reads as a real standing pattern (a semester's worth of
-    twice-weekly lectures, or a literally open-ended recurring event).
-    Expands the event on its own, from its own start date out to a
-    generous 2-year cap (`recurrence_expand.expand_events` takes a shared
-    window, not a per-event one, so this calls it once per candidate
-    rather than trying to force every candidate through one shared window)
-    -- an open-ended rule (no UNTIL/COUNT) naturally produces occurrences
-    spanning nearly the whole 2-year window, so it qualifies without a
-    separate "has no end condition" branch; a rule that legitimately ends
-    within `_WEEKLY_SCHEDULE_MIN_SPAN_DAYS` of its own start is correctly
-    excluded either way. Malformed/unparseable rules degrade to `False`
-    (excluded, not crashed -- expand_events itself already degrades a
-    malformed row to a single non-expanded occurrence, which is 1 row,
-    below the "at least 2 occurrences" floor this function also checks)."""
-    from .views import _WEEKLY_SCHEDULE_MIN_SPAN_DAYS
-    if not event.get("start_at"):
-        return False
-    try:
-        start_date = date.fromisoformat(event["start_at"][:10])
-    except ValueError:
-        return False
-    window_end = start_date + timedelta(days=730)
-    occurrences = recurrence_expand.expand_events([event], start_date, window_end)
-    occ_dates = sorted({o["start_at"][:10] for o in occurrences if o.get("start_at")})
-    if len(occ_dates) < 2:
-        return False
-    span = (date.fromisoformat(occ_dates[-1]) - date.fromisoformat(occ_dates[0])).days
-    return span >= _WEEKLY_SCHEDULE_MIN_SPAN_DAYS
 
 
-def _render_weekly_schedule(conn, config: dict, nav: dict | None = None) -> dict:
-    """Weekly Schedule widget -- a compact, STATIC weekly-pattern view of
-        a label's long-lived recurring events (see _is_long_lived_recurrence),
-        deliberately lighter than the removed Schedule module: no new data model, no course/semester
-        fields, purely a presentation over ordinary recurring Calendar events
-        that already exist -- add a class as a normal weekly (optionally
-        every-2-weeks) recurring event and it shows up here automatically.
-
-        "Static" is the operative word: every qualifying event's grid slot
-        comes straight from its own `start_at`/`end_at` time-of-day and
-        `start_at`'s weekday, not from expanding any one real calendar week.
-        This is correct, not a shortcut -- `FREQ=WEEKLY` (optionally
-        `INTERVAL=2` for the odd/even-week presets, see recurrence_picker.js)
-        always recurs on the exact weekday/time of its own anchor, so no
-        occurrence expansion is needed for *display*, only for the long-lived
-        *qualification* check. A real week's holidays/manual exceptions are
-        deliberately not reflected -- this widget answers "what does my
-        typical week look like," not "what's actually on the calendar this
-        particular week" (that's Agenda's job).
-
-        Grid geometry is computed here, not via grid_layout.py's 24-hour Week/
-        Day grid math -- reusing that would render mostly empty space for a
-        widget whose whole point is showing just a handful of class-shaped
-        blocks; the grid's own vertical range is tightened to
-        (earliest start - 30min) .. (latest end + 30min) across every
-        qualifying event, and only weekdays that actually have a block become
-        columns (no blank Saturday/Sunday column for a Mon/Wed/Fri course
-        load). A companion agenda-style list (day + time + title, sorted by
-        weekday then time) renders below the grid -- the grid's blocks
-        necessarily truncate a longer title, and pairing it with a plain
-        readable list is what makes a handful of narrow colored blocks not
-        read as "a lot of dead space with three thin bars in it".
-
-        Excludes `all_day` events -- an all-day event has
-        no time-of-day to place on this grid, and its `start_at` isn't even
-        guaranteed to carry one: contact-birthday sync (db.sync_contact_
-        birthday_event) writes a bare "1900-MM-DD" (no "THH:MM"), which
-        crashed `_minutes_of_day`'s fixed-offset slice on any dashboard with a
-        Weekly Schedule widget whose label matched a birthday'd contact --
-        reachable by just adding a birthday, not an edge case. Same exclusion
-        grid_layout.py's `layout_day` already applies before its own
-        time-of-day math, for the same reason -- all-day events get their own
-        separate strip there, and have no place in a purely time-slotted grid
-        like this one either.
-    """
-    from .views import _WEEKDAY_LABELS
-    events = [
-        e for e in _filtered_events(conn, config)
-        if e.get("recurrence") and e.get("start_at") and not e.get("all_day")
-    ]
-    long_lived = [e for e in events if _is_long_lived_recurrence(e)]
-
-    items = []
-    for e in long_lived:
-        start_min = _minutes_of_day(e["start_at"])
-        end_min = _minutes_of_day(e["end_at"]) if e.get("end_at") else start_min + 60
-        if end_min <= start_min:
-            end_min = start_min + 60
-        items.append({
-            "event": e,
-            "weekday": date.fromisoformat(e["start_at"][:10]).weekday(),
-            "start_min": start_min,
-            "end_min": end_min,
-            "biweekly": "INTERVAL=2" in (e.get("recurrence") or ""),
-        })
-
-    if not items:
-        return {"days": [], "agenda_rows": []}
-
-    grid_start_min = max(0, min(i["start_min"] for i in items) - 30)
-    grid_end_min = min(24 * 60, max(i["end_min"] for i in items) + 30)
-    span_min = max(grid_end_min - grid_start_min, 60)
-
-    days = []
-    for wd in sorted({i["weekday"] for i in items}):
-        blocks = []
-        for i in sorted((i for i in items if i["weekday"] == wd), key=lambda i: i["start_min"]):
-            top_pct = round((i["start_min"] - grid_start_min) / span_min * 100, 2)
-            height_pct = max(round((i["end_min"] - i["start_min"]) / span_min * 100, 2), 4.0)
-            blocks.append({"event": i["event"], "top_pct": top_pct, "height_pct": height_pct, "biweekly": i["biweekly"]})
-        days.append({"weekday": wd, "label": _WEEKDAY_LABELS[wd], "blocks": blocks})
-
-    agenda_rows = sorted(items, key=lambda i: (i["weekday"], i["start_min"]))
-
-    return {"days": days, "agenda_rows": agenda_rows}
 
 
 def _render_contact_list(conn, config: dict, nav: dict | None = None) -> dict:
@@ -855,75 +533,7 @@ def _render_habit_checkin(conn, config: dict, nav: dict | None = None) -> dict:
     }
 
 
-def _render_scheduled_work_today(conn, config: dict, nav: dict | None = None) -> dict:
-    """Scheduled Work Hours Today -- today's work-allocation sessions plus a
-        completed/total hours readout. Scoped like every
-        other widget via `_filtered_events`.
-
-        /today also had an "Important & urgent, not due today" section, ported
-        to its own Dashboard widget type at the same time -- that widget type
-        (and the whole Importance/Urgency feature behind it) is now removed;
-        see src/derived_state.py's module docstring.
-    """
-    today_iso = clock.today().isoformat()
-    events = _filtered_events(conn, config, start=f"{today_iso}T00:00:00", end=f"{today_iso}T23:59:59")
-    events = [e for e in events if e.get("start_at") and e["start_at"][:10] == today_iso]
-    sessions = []
-    total_hours = 0.0
-    for e in events:
-        task_uid = db.work_allocation_task_uid(conn, e["uid"])
-        if not task_uid:
-            continue
-        task = db.get_task(conn, task_uid)
-        hours = _hours_between(e.get("start_at"), e.get("end_at"))
-        sessions.append({"event": e, "task": task, "hours": hours})
-        total_hours += hours
-    sessions.sort(key=lambda w: w["event"].get("start_at") or "")
-    return {"sessions": sessions, "total_hours": round(total_hours, 1), "today": today_iso}
 
 
-def _widget_width(widget: dict, spec: dict | None) -> dict:
-    """A stack (type="stack") has no WIDGET_TYPES entry -- it's not "content"
-        of its own, just a container of 1+ other widgets grouped by a drag-
-        onto-another-widget interaction -- so it has no `default_width` to
-        fall back on. It keeps reading its own stored config["width"] instead,
-        seeded once at creation time from whichever widget triggered the
-        stack (stack_widget below) or from _DEFAULT_STACK_CONFIG for the
-        seed-time Space/Project stack, and never edited after that (no Edit/
-        Filters form renders for a stack's own top-level card, only for the
-        member widgets inside it -- see _widget_workspace.html's stack
-        header) -- this is what lets every member of a stack share one width
-        so they visually align in a single card (only the stack's own
-        top-level card carries `data-span`; see _widget_workspace.html).
-        Falls back to "half" if that stored value isn't a real key (e.g.
-        never set).
-    """
-    from .views import WIDGET_WIDTHS, WIDGET_WIDTH_CHOICES
-    config = widget.get("config") or {}
-    if spec is not None and config.get("width") in WIDGET_WIDTH_CHOICES:
-        key = config["width"]
-    elif spec is None:
-        key = config.get("width")
-        if key not in WIDGET_WIDTHS:
-            key = "half"
-    else:
-        key = spec.get("default_width", "full")
-    return {"key": key, **WIDGET_WIDTHS[key]}
 
 
-def _agenda_show_from_form(show: list[str] | None) -> list[str]:
-    """Always
-        returned in AGENDA_SHOWS' own canonical order regardless of the
-        submitted order, and silently drops anything that isn't a real Show
-        value -- same "not our job to validate a forged/stale value here"
-        convention `_config_from_form`'s width handling already follows. `show` is defensively coerced to a list -- same reason
-        `_combine_tags`'s own `tags_labels` coercion exists (see its own
-        comment): a test that calls add_widget/edit_widget/preview_widget as a
-        plain Python function without passing `show` gets this parameter's own
-        `Form([])` default, a FastAPI marker object rather than an actual
-        empty list outside of real request handling, which isn't iterable.
-    """
-    from .views import AGENDA_SHOWS
-    if not isinstance(show, list):
-        show = []
-    return [name for name in AGENDA_SHOWS if name in set(show)]

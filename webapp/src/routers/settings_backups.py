@@ -17,6 +17,7 @@ from ..deps import get_db, templates
 router = APIRouter(tags=["settings-backups"])
 
 PATH = "/settings/backups"
+DATA_PAGE = "/settings/data-maintenance"
 
 
 def _dir(request: Request):
@@ -24,14 +25,12 @@ def _dir(request: Request):
 
 
 def _back(message: str, error: bool = False) -> RedirectResponse:
-    return RedirectResponse(url=f"{PATH}?{'error' if error else 'note'}={quote(message)}", status_code=303)
+    return RedirectResponse(url=f"{DATA_PAGE}?{'error' if error else 'note'}={quote(message)}#backups", status_code=303)
 
 
 @router.get(PATH)
-def backups_page(request: Request):
-    return templates.TemplateResponse(request, "settings_backups.html", {
-        "active_tab": "settings_backups", "crumbs": [{"url": "/settings", "name": "Settings"}], "title": "Backups",
-        "backups": auto_backups.list_backups(_dir(request)), "kinds": auto_backups.KINDS, "daily": auto_backups.DAILY})
+def backups_page():
+    return RedirectResponse(url=DATA_PAGE + "#backups", status_code=303)
 
 
 @router.post(PATH + "/now")

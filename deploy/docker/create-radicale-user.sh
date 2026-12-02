@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-time (or password-rotation) step: writes the bcrypt htpasswd entry
+# No longer needed: the radicale container now writes this file itself on every start.
+# Kept for anyone who wants to write the file by hand. One-time (or password-rotation) step: writes the bcrypt htpasswd entry
 # Radicale authenticates against, into the same named volume the radicale
 # service mounts at /data. Run this once before the first `docker compose
 # up`, using the RADICALE_USER/RADICALE_PASSWORD you put in .env.

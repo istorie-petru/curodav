@@ -14,7 +14,8 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import book_annotations, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
+from ..drops import _guess  # noqa: F401  (kept importable from here)
+from .. import drops, book_annotations, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
 
@@ -49,18 +50,6 @@ def decorate(conn, items: list[dict]) -> list[dict]:
     return items
 
 
-def _guess(filename: str) -> tuple[str, list[dict[str, str]]]:
-    """A title and authors from a file name: "Author - Title.epub", "Title (Author).epub" or just the title."""
-    stem = PurePath(filename).stem.replace("_", " ").strip()
-    if " - " in stem:
-        author, _, title = stem.partition(" - ")
-        return title.strip() or stem, [media_metadata.split_name(author)]
-    m = re.match(r"^(.*?)\s*\(([^()]+)\)$", stem)
-    if m and m.group(1):
-        return m.group(1).strip(), [media_metadata.split_name(m.group(2))]
-    return stem, []
-
-
 @router.get("/add-books")
 def add_books_modal(request: Request, conn=Depends(get_db)):
     return templates.TemplateResponse("library_add_books_modal.html", {
@@ -76,22 +65,10 @@ async def add_books(files: list[UploadFile] = File([]), x_requested_with: str | 
         if uploads.size_of(f.file) > uploads.max_bytes():
             problems.append(f'"{f.filename}": {uploads.too_large()}')
             continue
-        title, authors = _guess(f.filename)
-        inside = book_convert.read_metadata(f.file, f.filename)
-        if inside.get("title") and inside["title"].lower() not in ("unknown", f.filename.lower()):
-            title = inside["title"]
-            if inside.get("authors"):
-                authors = [media_metadata.split_name(a) for a in inside["authors"].split(" & ")]
-        manga = PurePath(f.filename).suffix.lower() in (".cbz", ".cbr", ".cb7")
-        uid = db.upsert_citation(conn, {"title": title, "type": "manga" if manga else "book", "authors": authors})
-        edition = db.save_edition(conn, uid, {})
-        error = media_books.store_file(conn, edition, f.file, f.filename)
+        uid, error = drops.add_book(conn, f.file, f.filename)
         if error:
-            media_books.delete_work(conn, uid)
-            db.delete_citation(conn, uid)
             problems.append(f'"{f.filename}": {error}')
         else:
-            media_books.push(conn, uid)
             added.append(uid)
     note = f"{len(added)} books added" + (f"; {len(problems)} not added: {'; '.join(problems[:3])}" if problems else "")
     return respond(x_requested_with, "/library?" + urlencode({"note": note}), added=added, problems=problems)
@@ -438,7 +415,7 @@ def maintenance_page(request: Request, conn=Depends(get_db)):
 
 
 @settings_router.get("")
-def library_settings(request: Request, conn=Depends(get_db)):
+def library_settings(request: Request, view: str = "", conn=Depends(get_db)):
     from .settings_libraries import library_context
 
     criteria = db.list_rating_criteria(conn)
@@ -446,7 +423,7 @@ def library_settings(request: Request, conn=Depends(get_db)):
     for c in criteria:
         c["kind_names"] = ", ".join(names.get(k, k) for k in c["kinds"]) or "All kinds"
     return templates.TemplateResponse("settings_library.html", {
-        "request": request, "criteria": criteria, "scale": db.rating_scale(conn),
+        "request": request, "view": view if view in ("reader", "lookups", "find") else "", "crumbs": [{"url": SETTINGS, "name": "Library"}] if view in ("reader", "lookups", "find") else [{"url": "/settings", "name": "Settings"}], "criteria": criteria, "scale": db.rating_scale(conn),
         "scales": [{"uid": k, "name": v[0]} for k, v in media.SCALES.items()], "auto_covers": db.auto_covers(conn), "advanced_rating": db.advanced_rating(conn),
         **_book_library_state(conn), "sources": _sources(conn), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
         "jobs": [{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], "job": media_calibre_audit.job_state(conn),
@@ -700,6 +677,9 @@ def form_context(conn, c: dict | None) -> dict:
         "score_value": media.format_value(media.to_scale((c or {}).get("score"), scale)),
         "scale_top": media.SCALES[scale][1],
         "criteria": criteria,
+        "ft": media.field_types(kinds.keys()),  # per detail, the types that have it: the window shows a row only for those
+        "author_label": media.author_label((c or {}).get("type") or ""),
+        "container_label": media.CONTAINER_LABELS.get((c or {}).get("type") or "", "Source"),
         "edition_types": " ".join(k for k, kind in kinds.items() if not kind.screen and not kind.custom),
         "link_types": " ".join(k for k, kind in kinds.items() if kind.screen or kind.custom),
         "series_items": [{"uid": n, "name": n} for n in db.series_options(conn)],

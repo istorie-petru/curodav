@@ -165,11 +165,6 @@ class TestWidget:
         data = dashboard_router._render_habit_checkin(conn, {})
         assert (data["done_count"], data["total"], data["all_done"]) == (1, 1, True)
 
-    def test_empty_state_links_to_new_habit(self, conn):
-        html = self._render(conn)
-        assert "No habits yet" in html and 'href="/tasks/new?habit=1"' in html
-
-
 class TestNotificationsForm:
     def test_one_form_saves_email_via_fetch(self, conn):
         resp = settings_router.set_notifications(types=["tasks"], digest_time="07:30", email="me@example.org",
@@ -238,4 +233,3 @@ class TestHabitReminderTimeForm:
         assert item["reminder_time"] == "19:30"
         db.set_task_reminder_time(conn, uid, "")
         assert habit_view.habit_items(conn)[0]["reminder_time"] is None
-

@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from .log import get_logger
-from . import app_defaults, db, habit_view, perf, push, recurrence_expand
+from . import app_defaults, db, habit_view, perf, push, recurrence_expand, terminology
 
 log = get_logger(__name__)
 
@@ -192,11 +192,11 @@ def _event_notifications(conn, now: datetime) -> list[Notification]:
                 if not _in_window(moment, now):
                     continue
                 if minutes == 0:
-                    body = f"Starting now ({_fmt_clock(start)})."
+                    body = terminology.say(conn, f"Starting now ({_fmt_clock(start)}).", f"It starts now ({_fmt_clock(start)}). Off you go.")
                 elif minutes < 60:
-                    body = f"Starts in {minutes} min, at {_fmt_clock(start)}."
+                    body = terminology.say(conn, f"Starts in {minutes} min, at {_fmt_clock(start)}.", f"{minutes} min until it starts, at {_fmt_clock(start)}. Shoes on.")
                 else:
-                    body = f"Coming up at {_fmt_clock(start)}."
+                    body = terminology.say(conn, f"Coming up at {_fmt_clock(start)}.", f"Heads up: {_fmt_clock(start)} is coming.")
                 out.append(
                     Notification(
                         key=f"event:{e['uid']}:{start.isoformat()}:{minutes}",
@@ -220,7 +220,8 @@ def _digest_notifications(conn, now: datetime) -> list[Notification]:
         if t.get("status") not in ("done", "archived") and (t.get("due_at") or "")[:10] == today_iso
     ]
     if tasks:
-        body = f"“{tasks[0]['title']}” is due today." if len(tasks) == 1 else f"You have {len(tasks)} tasks due today. One at a time."
+        body = (terminology.say(conn, f"“{tasks[0]['title']}” is due today.", f"“{tasks[0]['title']}” is waiting for you today.") if len(tasks) == 1
+                else terminology.say(conn, f"You have {len(tasks)} tasks due today. One at a time.", f"{len(tasks)} tasks want your attention today. Pick a fight."))
         out.append(Notification(f"tasks:{today_iso}", "Today's tasks", body, "/tasks", "tasks-today"))
     habits = [
         h for h in habit_view.habit_items(conn, now.date())
@@ -228,9 +229,9 @@ def _digest_notifications(conn, now: datetime) -> list[Notification]:
     ]
     if habits:
         if len(habits) == 1:
-            body = f"Time for “{habits[0]['title']}” today."
+            body = terminology.say(conn, f"Time for “{habits[0]['title']}” today.", f"“{habits[0]['title']}” is calling. Answer it.")
         else:
-            body = f"{len(habits)} habits lined up for today. You've got this."
+            body = terminology.say(conn, f"{len(habits)} habits lined up for today. You've got this.", f"{len(habits)} habits are queueing up. Don't keep them waiting.")
         out.append(Notification(f"habits:{today_iso}", "Habits", body, "/habits", "habits-today"))
     return out
 
@@ -253,9 +254,9 @@ def _habit_time_notifications(conn, now: datetime) -> list[Notification]:
         if not _in_window(moment, now):
             continue
         if h["is_quantity"] and h.get("today_value"):
-            body = f"{h['today_value']:g} of {h['target']:g} so far. Keep going."
+            body = terminology.say(conn, f"{h['today_value']:g} of {h['target']:g} so far. Keep going.", f"{h['today_value']:g} of {h['target']:g}. Almost a hero.")
         else:
-            body = "Still to do today."
+            body = terminology.say(conn, "Still to do today.", "Still on the list. It will not do itself.")
         out.append(
             Notification(
                 key=f"habit:{h['uid']}:{today_iso}",
@@ -282,9 +283,9 @@ def _time_block_notifications(conn, now: datetime) -> list[Notification]:
         if not _in_window(moment, now):
             continue
         if b["kind"] == "sleep":
-            title, body = "Wind-down time", "Sleep time starts now. Rest well."
+            title, body = terminology.say(conn, "Wind-down time", "Bedtime"), terminology.say(conn, "Sleep time starts now. Rest well.", "The screens can wait. Sleep is starting.")
         else:
-            title, body = "Leisure time", "Your leisure time starts now. Enjoy it."
+            title, body = terminology.say(conn, "Leisure time", "Free time"), terminology.say(conn, "Your leisure time starts now. Enjoy it.", "Your leisure time starts now. Guilt-free, officially.")
         label = (b.get("label") or "").strip()
         out.append(
             Notification(

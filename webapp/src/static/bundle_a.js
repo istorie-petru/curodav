@@ -503,7 +503,7 @@ try {
     closeConfirm();
   }, true);
 
-  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, typedConfirm }) {
+  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, typedConfirm }) {
     closeConfirm();
     openConfirm = ccToast({
       title: "Please confirm",
@@ -513,7 +513,7 @@ try {
       className: "toast-confirm" + (typedConfirm ? " toast-confirm-typed" : ""),
       typedConfirm,
       actions: [
-        { label: "Cancel", className: "toast-confirm-cancel", onAction: () => {} },
+        { label: "Cancel", className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
         { label: confirmLabel, className: "toast-confirm-ok", onAction: onConfirm, gated: !!typedConfirm },
       ],
     });
@@ -615,7 +615,7 @@ try {
 
   function render() {
     const choice = storedChoice();
-    if (effectiveTheme(choice) === "dark") {
+    if ((effectiveTheme(choice) === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") {
       document.documentElement.setAttribute("data-theme", "dark");
     } else {
       document.documentElement.removeAttribute("data-theme");
@@ -647,10 +647,10 @@ try {
   // panel is open it's portaled out to #multiselect-portal (app.js's own
   // multiselect IIFE further down), no longer a DOM descendant of
   // `.theme-select` at all, so an ancestry-based selector would silently
-  // stop matching the moment the panel ever opens. `name="theme"` is
+  // stop matching the moment the panel ever opens. `name="mode"` is
   // unique to this one control app-wide.
   document.addEventListener("change", (e) => {
-    if (e.target.matches && e.target.matches('input[name="theme"]')) {
+    if (e.target.matches && e.target.matches('input[name="mode"]')) {
       setChoice(e.target.value);
     }
   });

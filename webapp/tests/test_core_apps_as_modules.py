@@ -36,5 +36,5 @@ def test_switching_one_on_brings_back_its_pages_and_sidebar_entry(client):
 
 def test_the_modules_page_lists_them_all(client):
     page = client.get("/settings/modules").text
-    for name in ("Notebook", "Library", "Finance", "Academic", "Accounts"):
+    for name in ("Notebook", "Library", "Finance", "University", "Accounts"):
         assert name in page

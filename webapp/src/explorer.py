@@ -77,39 +77,24 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any]:
         {"key": "terms", "name": "Entries", "icon": "tag", "color": "teal", "count": len(terms), "children": _term_groups(terms)},
         {"key": "templates", "name": "Templates", "icon": "copy", "color": "sand", "count": len(db.list_notebook_documents(conn, scope="templates")), "children": []},
     ] if _notes_on() else []
-    library = []
-    if _entries_on():
-        by_status = {}
-        for c in entries:
-            by_status[c.get("status") or ""] = by_status.get(c.get("status") or "", 0) + 1
-        library = [{"key": "lib:" + k, "name": label, "icon": icon, "count": by_status.get(k, 0), "children": []} for k, label, icon in LIBRARY_FOLDERS]
+    library: list[dict[str, Any]] = []
     shown = [s for s in ordered if s["key"] != UNFILED or s["notes"] or s["entries"]]
     apps = []
     if _notes_on():
-        # The Notebook application, laid out as the Notebook home of the released version: the journal, entries and templates,
-        # then one folder per space holding its notes (and that space's tag folders), then Unfiled.
+        # The Notebook application: the journal, entries and templates, and every note in the folder itself (no subfolders, spaces are not folders).
         apps.append({"key": "notebook", "name": "Notebook", "icon": "notebook", "count": len(notes),
-                     "children": [{"key": f["key"], "name": f["name"], "icon": f["icon"], "count": f["count"]} for f in notebook]
-                     + [{"key": "notebook:space:" + s["key"], "name": s["name"], "icon": s["icon"], "count": s["notes"]} for s in shown if s["notes"]]})
+                     "children": []})  # no subfolders: the folder lists the notes
     if _entries_on():
-        # The Library application: one folder per kind of entry, across spaces, then the reading and watching states.
-        by_kind: dict[str, dict] = {}
-        for s in shown:
-            for k in s["kinds"]:
-                row = by_kind.setdefault(k["key"], {"key": "library:type:" + k["key"], "name": k["name"], "icon": k["icon"], "count": 0})
-                row["count"] += k["count"]
+        # The Library application: the entries themselves in one list (the folder is that list), then Music and Pictures.
         from . import explorer_music, explorer_pictures
 
         music = explorer_music.tree(conn)  # music is part of the Library: its folder sits beside the kinds
-        apps.append({"key": "library", "name": "Library", "icon": "library", "count": len(entries),
-                     "children": sorted(by_kind.values(), key=lambda r: r["name"].lower())
-                     + ([{"key": "music", "name": "Music", "icon": "music", "count": music["count"]}] if music else [])
-                     + [{"key": "pictures", "name": "Pictures", "icon": "image", "count": explorer_pictures.count(conn)}]
-                     + [{k: v for k, v in f.items() if k != "children"} for f in library]})
+        apps.append({"key": "library", "name": "Library", "icon": "library", "count": len(entries), "children": []})  # the entries in one list
+        # Music and Pictures are applications of their own, not subfolders of the Library.
+        if music:  # always there: it is where songs are added, even before the first one
+            apps.append({"key": "music", "name": "Music", "icon": "music", "count": music["count"], "children": []})
+        apps.append({"key": "pictures", "name": "Pictures", "icon": "image", "count": explorer_pictures.count(conn), "children": []})
     return {"spaces": shown, "notes": len(notes), "entries": len(entries), "special": special, "notebook": notebook, "library": library, "apps": apps}
-
-
-LIBRARY_FOLDERS = (("current", "In progress", "play"), ("planned", "Planned", "bookmark"), ("paused", "On hold", "pause"), ("finished", "Finished", "check"))
 
 
 RECENT = 20
@@ -135,7 +120,7 @@ def special_items(conn: sqlite3.Connection, folder: str, query: str = "", sort: 
         looks = db.notebook_note_type_looks(conn)
         rows = db_notebook.notebook_rows(conn)
         if folder == "notebook":
-            picked = sorted(rows, key=lambda n: n["updated_at"] or "", reverse=True)[:RECENT]
+            picked = sorted(rows, key=lambda n: n["updated_at"] or "", reverse=True)
         elif folder.startswith("notebook:tag:"):
             space_key, _, tag_name = folder[len("notebook:tag:"):].partition("|")
             want = "" if space_key == UNFILED else space_key
@@ -145,7 +130,7 @@ def special_items(conn: sqlite3.Connection, folder: str, query: str = "", sort: 
             want = "" if space_key == UNFILED else space_key
             picked = [n for n in rows if not n["journal_week"] and (n["space"] or "").lower() == want.lower()]
         out = [_note_item(n, looks) for n in picked]
-        return _page(out, query, sort, 0, 100000)[0] if folder != "notebook" else out
+        return _page(out, query, sort, 0, 100000)[0]
     if folder == "library" or folder.startswith("library:type:"):
         if not _entries_on() or folder == "library":
             return []
@@ -153,14 +138,6 @@ def special_items(conn: sqlite3.Connection, folder: str, query: str = "", sort: 
         entries = [c for c in db.list_citations(conn) if c["type"] == kind]
         kinds = _entry_kinds(conn, entries)
         out = [_entry_item(c, kinds[c["type"]], media.status_label(c["status"], kinds[c["type"]].verb) if c.get("status") in media.STATUS_KEYS else "") for c in entries]
-        return _page(out, query, sort, 0, 100000)[0]
-    if folder.startswith("lib:"):
-        if not _entries_on():
-            return []
-        status = folder[4:]
-        entries = [c for c in db.list_citations(conn) if (c.get("status") or "") == status]
-        kinds = _entry_kinds(conn, entries)
-        out = [_entry_item(c, kinds[c["type"]], media.status_label(status, kinds[c["type"]].verb)) for c in entries]
         return _page(out, query, sort, 0, 100000)[0]
     if not _notes_on():
         return []
@@ -367,6 +344,9 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
     item["types"] = db.type_options(conn, db.CITATION_TYPES)
     item["spaces"] = library_edit.space_names(conn)
     item["uploads"] = k.uploads
+    item["fields"] = media.fields_of(citation["type"])  # only the details this type has are shown
+    item["author_label"] = media.author_label(citation["type"])
+    item["container_label"] = media.CONTAINER_LABELS.get(citation["type"], "Source")
 
     item["handles"] = [h["handle"] for h in citation_handles.handles_of(conn, uid)]
     return item
@@ -464,7 +444,7 @@ def folder_summary(conn: sqlite3.Connection, title: str, icon: str, listing_tota
     from . import book_stats, clock
 
     out: dict[str, Any] = {"title": title, "icon": icon, "count": listing_total, "stats": None}
-    if _entries_on() and (kind or folder.startswith("lib:")):
+    if _entries_on() and (kind or folder.startswith("library:type:")):
         start, end = book_stats.period("year", clock.today())
         s = book_stats.stats(conn, start, end, clock.today())
         out["stats"] = {"finished": s["finished"]["total"], "days": s["days_read"], "hours": round(s["seconds"] / 3600, 1), "books": s["books_read"]}

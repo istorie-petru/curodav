@@ -5,6 +5,7 @@
 (function () {
   const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet";
   let saving = null;
+  let confirming = null; // the change a confirm sheet is asking about
   const baseline = new WeakMap(); // form -> its values as last saved
   const rowStart = new WeakMap(); // row -> its inputs' values when it opened
   const savedSinceOpen = new WeakSet(); // forms saved since a row opened
@@ -108,6 +109,8 @@
 
   // Saves the whole form. Resolves true when it saved.
   async function save(form, quiet) {
+    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return confirming; //
+    confirming = null; // the change is waiting for a yes: asking again would stack a second sheet
     if (saving) await saving; // one save at a time, so a new object is created once
     const fresh = form.hasAttribute("data-vf-new");
     if (fresh && needed(form).some((f) => !f.value.trim())) {
@@ -124,14 +127,20 @@
       if (resp.status === 409 && body.confirm && window.ccConfirmSheet) { // a change that removes things asks first
         done();
         saving = null;
-        return new Promise((resolve) => {
+        confirming = new Promise((resolve) => {
           window.ccConfirmSheet({ message: body.confirm, confirmLabel: body.confirm_label || "Confirm", onConfirm: () => {
             const yes = document.createElement("input");
             Object.assign(yes, { type: "hidden", name: body.confirm_field || "confirmed", value: "1" });
             form.appendChild(yes);
+            confirming = null;
             save(form).then((r) => { yes.remove(); resolve(r); });
+          }, onCancel: () => { // declined: the fields go back to what was saved, so the window shows what is true
+            confirming = null;
+            form.querySelectorAll("[data-vf-row]").forEach(revert);
+            resolve(false);
           } });
         });
+        return confirming;
       }
       if (!resp.ok) {
         const message = body.error || body.message || (typeof body.detail === "string" ? body.detail : Array.isArray(body.detail) ? body.detail[0] && body.detail[0].msg : body.detail && body.detail.message) || "Could not save that change";
@@ -216,10 +225,11 @@
     const done = e.target.closest && e.target.closest("#modal-overlay .modal-footer [data-modal-cancel]");
     if (!done) return;
     const form = Array.from(viewForms()).find((f) => isDirty(f));
-    if (!form && !saving) return;
+    if (!form && !saving && !confirming) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (saving) await saving;
+    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) await confirming;
     if (form && isDirty(form)) await save(form, true);
     if (window.CCModal) window.CCModal.close();
   }, true);

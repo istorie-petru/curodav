@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from . import clock
@@ -37,6 +38,35 @@ SLOWDOWN = 2.0
 MIN_SAMPLES = 10
 
 _lock = threading.Lock()
+
+# What one request has asked of the database, kept per request so a slow page says whether it was the queries (their number, their time).
+request_stats: ContextVar[dict | None] = ContextVar("request_stats", default=None)
+SLOW_REQUEST_MS = 400  # a page slower than this gets a line in the log with its numbers
+
+
+def count_query(seconds: float) -> None:
+    stats = request_stats.get()
+    if stats is not None:
+        stats["queries"] += 1
+        stats["db_ms"] += seconds * 1000
+
+
+class TimedConnection(sqlite3.Connection):
+    """A connection that counts what a request runs and how long the database took to answer it."""
+
+    def execute(self, *args, **kwargs):
+        started = time.perf_counter()
+        try:
+            return super().execute(*args, **kwargs)
+        finally:
+            count_query(time.perf_counter() - started)
+
+    def executemany(self, *args, **kwargs):
+        started = time.perf_counter()
+        try:
+            return super().executemany(*args, **kwargs)
+        finally:
+            count_query(time.perf_counter() - started)
 
 
 @dataclass
@@ -199,15 +229,25 @@ class TimingMiddleware:
             return
         started = time.perf_counter()
         status = 0
+        stats = {"queries": 0, "db_ms": 0.0}
+        request_stats.set(stats)
 
         async def timed_send(message):
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
+                # The browser's own network panel shows these (Server-Timing): the page, and how much of it was the database.
+                spent = (time.perf_counter() - started) * 1000
+                headers = list(message.get("headers") or [])
+                headers.append((b"server-timing", f'app;dur={spent:.0f}, db;dur={stats["db_ms"]:.0f};desc="{stats["queries"]} queries"'.encode()))
+                message = {**message, "headers": headers}
             elif message["type"] == "http.response.body" and not message.get("more_body"):
                 path = getattr(scope.get("route"), "path", None) or "(unmatched)"
                 watched = path in WATCHED_ROUTES
-                record("request", f"{scope['method']} {path}", (time.perf_counter() - started) * 1000, f"status {status}", always=watched)
+                total = (time.perf_counter() - started) * 1000
+                record("request", f"{scope['method']} {path}", total, f"status {status}", always=watched)
+                if total > SLOW_REQUEST_MS:
+                    log.warning("Slow page: %s %s took %.0f ms (%d queries, %.0f ms in the database)", scope["method"], scope["path"], total, stats["queries"], stats["db_ms"])
             await send(message)
 
         await self.app(scope, receive, timed_send)

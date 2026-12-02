@@ -1707,7 +1707,7 @@ img.avatar-circle{object-fit:cover;}
 .field.has-error select,
 .field.has-error textarea{border-color:var(--danger);}
 .field-error{display:block; font-size:var(--text-sm); color:var(--danger); margin-top:2px;}
-.field[hidden], .field-grid[hidden]{display:none;}
+.field[hidden], .field-grid[hidden], .vi-row[hidden]{display:none;}
 .field-toggle{flex-direction:row; align-items:center; gap:8px;}
 .field-toggle label{text-transform:none; font-weight:var(--font-weight-bold); font-size:var(--text-base);}
 /* An arbitrary-length set of checkboxes (e.g. published_lists.html's
@@ -4573,6 +4573,8 @@ button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 .sec-grid{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-6); align-items:start;}
 .sec-col{display:flex; flex-direction:column; gap:var(--space-4); min-width:0;}
 .sec-col:nth-child(2){grid-column:2;}
+.sec-heading-row{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3);}
+.sec-heading-row .sec-heading{margin:0 0 var(--space-2);}
 .sec-section{display:flex; flex-direction:column; gap:2px;}
 .sec-heading{margin:0 0 var(--space-2); font-size:calc(var(--text-xl) + 6px); font-weight:var(--font-weight-bold); color:var(--fg-primary); letter-spacing:-0.3px;}
 .sec-title, .ov-next-title, .sidebar-allday-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
@@ -4768,8 +4770,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .task-row-title{flex:0 1 auto; max-width:55%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-base);}
 .task-row-completed .task-row-title{text-decoration:line-through; color:var(--fg-tertiary);}
 .task-row-date{flex:none; color:var(--fg-secondary); font-size:var(--text-sm);}
-.task-row-date.is-overdue, .task-row-date.is-soon{color:var(--danger);}
-.task-row-date .icon{margin-right:var(--space-1); vertical-align:-3px;}
+.task-row-flag{flex:none; padding:3px 6px;}
 .task-row-tags{margin-left:auto;}
 .task-row-tags{flex:none; display:flex; justify-content:flex-end; gap:var(--space-1); max-width:30%; overflow:hidden;}
 @media (max-width:720px){ .task-row-date, .task-row-tags{display:none;} .task-row-title{flex:1 1 0; max-width:none;} .task-row .task-status-select{width:auto; max-width:118px;} }
@@ -4975,7 +4976,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .nbtb .nbtb-context{font-size:var(--text-sm);}
 }
 @media (max-width:720px){
-  .header-add{display:none;}
+  .header-add, .header-add-menu{display:none;}
   .header-view.active::after{bottom:-3px;}
   .header-views{order:3; flex:1 1 100%; justify-content:stretch;}
   .header-view{flex:1; justify-content:center;}
@@ -5087,6 +5088,9 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .uni-timetable{padding:0; overflow:hidden;}
 .uni-timetable .time-col{cursor:default;}
 .uni-timetable .week-event{z-index:2;}
+.uni-diag{left:0; right:0; padding:3px 6px;}
+.uni-diag-odd{clip-path:polygon(0 0, calc(100% - 1px) 0, 0 calc(100% - 1px)); padding-right:45%; z-index:3;}
+.uni-diag-even{clip-path:polygon(100% 1px, 100% 100%, 1px 100%); padding-left:45%; text-align:right; z-index:3; display:flex; flex-direction:column; justify-content:flex-end;}
 .uni-hour{position:absolute; left:0; right:0; z-index:1; border-radius:6px;}
 .uni-hour:hover,.uni-hour:focus-visible{background:var(--accent-neutral-subtle);}
 .uni-timetable-note{margin:0; padding:var(--space-2) var(--page-inset); color:var(--fg-tertiary); font-size:var(--text-sm);}
@@ -5120,6 +5124,30 @@ a.wcard-row:hover{text-decoration:none; color:var(--fg-primary);}
 .wcard-bar span{display:block; height:100%; background:var(--accent); border-radius:2px;}
 .wcard-head{display:flex; align-items:center; gap:var(--space-3);}
 .wcard-head .wcard-main{display:flex; flex-direction:column; min-width:0;}
+.uni-tl-track{position:relative; height:calc(34px + var(--lanes, 1) * 20px); margin:var(--space-2) var(--space-3) var(--space-1);}
+.uni-tl-line{position:absolute; left:0; right:0; bottom:22px; height:4px; border-radius:2px; background:var(--control-bg);}
+.uni-tl-month{position:absolute; bottom:0; transform:translateX(-50%); font-size:var(--text-xs); color:var(--fg-tertiary);}
+.uni-tl-dot{position:absolute; bottom:calc(24px + var(--lane, 0) * 20px - 8px); width:16px; height:16px; margin-left:-8px; border-radius:50%; background:var(--dot, var(--fg-tertiary)); box-shadow:0 0 0 2px var(--bg-secondary);}
+.uni-tl-dot:hover{transform:scale(1.25);}
+/* The overview's one card (Now | Ahead) and the timetable that takes the rest of the page's height, so the page itself does not scroll. */
+.uni-hub{flex:none; flex-direction:row; gap:var(--space-5, 24px); margin-block:var(--space-3);}
+.uni-hub-now{flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:var(--space-2);}
+.uni-hub-ahead{flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--space-1);}
+.uni-now{display:flex; align-items:center; gap:var(--space-2); color:var(--fg-secondary); font-size:var(--text-sm); text-decoration:none;}
+.uni-now b{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--font-weight-normal);}
+.uni-now span{margin-left:auto; flex:none;}
+a.uni-now:hover b{text-decoration:underline;}
+main.uni-fit .uni-timetable{min-height:22rem; margin-bottom:var(--space-3);}
+main.uni-fit .uni-timetable .time-grid-wrap{display:flex; flex-direction:column; overflow:hidden;}
+main.uni-fit .uni-timetable .time-grid-head{position:static; flex:none;}
+main.uni-fit .uni-timetable .time-grid-body{flex:1 1 auto; height:auto; min-height:0; padding:0;}
+main.uni-fit{overflow-y:auto;}
+@media (max-width:720px){
+  .uni-hub{flex-direction:column;}
+  .uni-hub-now{flex:none;}
+  main.main-calendar.uni-fit{height:auto; overflow:visible;}
+  main.uni-fit .uni-timetable .time-grid-body{height:640px; flex:none;}
+}
 .wcard-actions{display:inline-flex; gap:var(--space-1); margin-left:auto;}
 .wcard > .uni-text{margin:0;}
 .wcard.is-plain{background:transparent; padding:var(--space-1) 0;}
@@ -5274,8 +5302,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .uni-sheet-row{grid-template-columns:minmax(90px,150px) 1fr; padding:var(--space-1) 0;}
 .card-grid + .card-grid.exam-cards{margin-top:var(--space-3);}
 .uni-classes td{padding-top:var(--space-1); padding-bottom:var(--space-1);}
-.tab-add{color:var(--accent);}
-.tab-add:hover{color:var(--accent-hover, var(--accent));}
 .sidebar-add-form{display:contents;}
 .header-add.action-menu-trigger:hover{background:var(--accent); color:var(--accent-contrast, #fff); filter:brightness(1.08);}
 .header-add-menu{order:9;}
@@ -5315,12 +5341,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 /* The weekly timetable of the study page is one general week: no scrolling, solid blocks, all the height it needs. */
 .uni-timetable{overflow:visible; height:auto;}
 .uni-timetable .time-grid-wrap{overflow:visible;}
-.uni-timeline{padding-left:0; max-width:760px;}
-.uni-timeline .nbtl-item{color:inherit; text-decoration:none;}
-.uni-timeline a.nbtl-item:hover .nbtl-title{text-decoration:underline;}
-.uni-timeline .nbtl-item.is-past .nbtl-title, .uni-timeline .nbtl-item.is-past .nbtl-desc{color:var(--fg-tertiary);}
-.uni-timeline .nbtl-item.is-now .nbtl-title{color:var(--fg-tertiary); font-size:var(--text-sm); text-transform:uppercase; letter-spacing:.12em;}
-.uni-timeline .nbtl-item.is-now .nbtl-bullet{background:transparent; border:2px solid var(--fg-tertiary);}
 .uni-timetable .time-grid-body{box-sizing:content-box;}
 /* API access: the pairing code of a new token. */
 .api-qr svg{display:block; width:16rem; max-width:100%; height:auto; margin:var(--space-3) 0;}
@@ -5331,7 +5351,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .api-visit-calls li{line-height:1.5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .api-visit-time{display:inline-block; min-width:3.2em; color:var(--fg-tertiary); font-variant-numeric:tabular-nums;}
 .api-visit-where{color:var(--fg-tertiary);}
-.uni-month{margin:var(--space-4) 0 var(--space-1); font-size:var(--text-base); font-weight:var(--font-weight-bold); color:var(--fg-secondary);}
 .uni-sheet-col{display:flex; flex-direction:column; gap:var(--space-4); max-width:760px; margin-bottom:var(--space-4);}
 /* University: the course sheet is sections of three-column lines (what, value, actions on the far right); the sections flow into one, two or three columns. */
 .uni-course{column-width:34rem; column-gap:var(--space-4); margin-bottom:var(--space-4);}
@@ -5360,8 +5379,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .uni-unscheduled{margin-top:var(--space-4);}
 .uni-unscheduled-list{display:flex; flex-wrap:wrap; gap:var(--space-2); padding:var(--space-2) var(--page-inset) var(--space-3);}
 /* Timeline: the line joins the circles of one month and stops at the last one; the next month starts a new line. */
-.uni-timeline .nbtl-item:has(+ .uni-month) .nbtl-bullet::after{display:none;}
-.uni-month{margin:var(--space-4) 0 var(--space-1); padding:0;}
 .nbtl-actions{display:inline-flex; gap:var(--space-1); flex:none;}
 /* A University class that was missed or excused stays on the calendar, faded, so it is still there to be made up. */
 .time-event.is-skipped, .month-event-item.is-skipped{opacity:.4;}
@@ -5544,13 +5561,10 @@ html[data-notebook-sidebar-collapsed] body main.accounts-page:has(.accounts-side
 
 /* Explorer: a file explorer over notes and library entries (features/explorer.md). Tree on the left, items in the middle,
    the information pane on the right in the view window's rows. */
-.explorer{display:grid; grid-template-columns:260px minmax(0, 1fr) 320px; grid-template-areas:"tree view info" "tree list info";
+.explorer{display:grid; grid-template-columns:minmax(0, 1fr) 320px; grid-template-areas:"view info" "list info";
   grid-template-rows:auto 1fr; column-gap:var(--space-4); align-items:start; padding:var(--space-3) 0 var(--space-4);}
-html[data-explorer-tree-hidden] .explorer{grid-template-columns:0 minmax(0, 1fr) 320px;}
-html[data-explorer-info-hidden] .explorer{grid-template-columns:260px minmax(0, 1fr) 0;}
-html[data-explorer-tree-hidden][data-explorer-info-hidden] .explorer{grid-template-columns:0 minmax(0, 1fr) 0;}
-html[data-explorer-tree-hidden] .explorer-tree, html[data-explorer-info-hidden] .explorer-info{display:none;}
-html[data-explorer-tree-hidden] .explorer{column-gap:var(--space-2);}
+html[data-explorer-info-hidden] .explorer{grid-template-columns:minmax(0, 1fr) 0;}
+html[data-explorer-info-hidden] .explorer-info{display:none;}
 .explorer-page .page-header-narrow > .spacer{display:none;}
 .explorer-page .page-header-narrow-actions{flex:1 1 0; min-width:0;}
 .explorer-bar{flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-1);}
@@ -5571,7 +5585,10 @@ html[data-explorer-tree-hidden] .explorer{column-gap:var(--space-2);}
 .seg-toggle:hover{text-decoration:none;}
 
 /* The folder tree: twisty, icon, name and count on one row; children indented with a guide line. */
-.explorer-tree{grid-area:tree; position:sticky; top:var(--space-3); max-height:calc(100vh - 150px); overflow:auto; padding-right:var(--space-1);}
+/* It lives in the app's sidebar, under the Explorer entry; the sidebar's own scroll carries it, and it shows only while the sidebar is wide. */
+.explorer-tree{padding-right:var(--space-1);}
+.sidebar-explorer-tree{display:none; width:100%; padding:0 var(--space-1) var(--space-2) var(--space-2);}
+html[data-sidebar-expanded] .sidebar-explorer-tree{display:block;}
 .xt, .xt-group{list-style:none; margin:0; padding:0;}
 .xt-group{margin-left:15px; padding-left:var(--space-1); border-left:1px solid var(--separator);}
 .xt li[aria-expanded="false"] > .xt-group{display:none;}
@@ -5621,14 +5638,10 @@ html[data-explorer-tree-hidden] .explorer{column-gap:var(--space-2);}
 .explorer-info-title{font-size:var(--text-lg); margin-bottom:var(--space-2);}
 .explorer-info-actions{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);}
 .explorer-info .vi-row{grid-template-columns:124px 1fr;}
-@media (max-width:1180px){.explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:220px minmax(0, 1fr); grid-template-areas:"tree view" "tree list" "info info";}
-  html[data-explorer-tree-hidden] .explorer{grid-template-columns:0 minmax(0, 1fr);}
+@media (max-width:1180px){.explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"view" "list" "info";}
   .explorer-info{position:static; border-left:0; border-top:1px solid var(--separator); margin-top:var(--space-4);}}
 @media (max-width:760px){.explorer, html[data-explorer-tree-hidden] .explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"view" "list" "info";}
   /* On a phone the folder tree is a drawer opened by the Folders button, the list fills the screen, and tapping an item opens it. */
-  .explorer-tree, html[data-explorer-tree-hidden] .explorer-tree{display:none;}
-  html[data-explorer-drawer] .explorer-tree{display:block; position:fixed; z-index:var(--z-overlay-panel, 60); left:0; right:0; top:var(--hdr-h, 56px); bottom:0; max-height:none;
-    padding:var(--space-3) var(--space-3) calc(var(--space-6) + 64px); background:var(--bg-elevated); overflow:auto;}
   .explorer-search{width:auto; flex:1; min-width:0;} .explorer-address, .explorer-bar [data-explorer-pane], .explorer-bar [data-explorer-forward]{display:none;}
   .explorer-viewbar{gap:var(--space-2);} .explorer-viewbar .spacer{display:none;}
   .explorer-viewbar .segmented{flex-direction:row; width:auto; flex:none;} .explorer-viewbar .seg-btn{width:auto; display:inline-flex;}
@@ -5687,9 +5700,8 @@ html[data-explorer-tree-hidden] .explorer{column-gap:var(--space-2);}
    inside their own column. The view bar is gone: view, sort and filters sit in one header menu, folders lead the list. */
 main.explorer-page{display:flex; flex-direction:column; overflow:hidden; height:100vh; height:100dvh; padding-bottom:0;}
 main.explorer-page > .page-header-region{flex:none;}
-main.explorer-page > .explorer{flex:1 1 auto; min-height:0; grid-template-rows:minmax(0, 1fr); grid-template-areas:"tree list info"; padding:var(--space-3) 0 0; align-items:stretch;}
-html[data-explorer-tree-hidden] main.explorer-page > .explorer, html[data-explorer-info-hidden] main.explorer-page > .explorer{grid-template-areas:"tree list info";}
-.explorer-page .explorer-tree, .explorer-page .explorer-list, .explorer-page .explorer-info{position:static; top:auto; max-height:none; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+main.explorer-page > .explorer{flex:1 1 auto; min-height:0; grid-template-rows:minmax(0, 1fr); grid-template-areas:"list info"; padding:var(--space-3) 0 0; align-items:stretch;}
+.explorer-page .explorer-list, .explorer-page .explorer-info{position:static; top:auto; max-height:none; min-height:0; overflow-y:auto; overscroll-behavior:contain;
   padding-bottom:var(--space-5);}
 .explorer-page .explorer-list{padding-right:2px;}
 .explorer-month{display:inline-flex; align-items:center; gap:2px; flex:none;}
@@ -5713,12 +5725,12 @@ html[data-explorer-tree-hidden] main.explorer-page > .explorer, html[data-explor
 .explorer-folder .explorer-item-title{font-weight:500;}
 .explorer-folder.is-drop{background:var(--accent-subtle); outline:2px dashed var(--accent); outline-offset:-2px;}
 @media (max-width:1180px){
-  main.explorer-page > .explorer{grid-template-columns:220px minmax(0, 1fr); grid-template-areas:"tree list";}
+  main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"list";}
   .explorer-page .explorer-info{display:none;}
 }
 @media (max-width:760px){
   main.explorer-page{height:calc(100dvh - 64px);}
-  main.explorer-page > .explorer, html[data-explorer-tree-hidden] main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"list"; padding-top:var(--space-2);}
+  main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"list"; padding-top:var(--space-2);}
   .explorer-page .explorer-tree, html[data-explorer-drawer] .explorer-page .explorer-tree{display:none;}
   .explorer-bar .explorer-search{display:flex; flex:1 1 auto; min-width:0; width:auto;}
   .explorer-month-label{display:none;}
@@ -6053,7 +6065,8 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .explorer-view-chip.active{background:var(--accent-subtle); border-color:var(--accent);}
 
 /* The book table (templates/_explorer_book_table.html): cells edit in place. */
-.explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.6fr) minmax(0, 1.5fr) 64px minmax(0, 1.2fr); gap:var(--space-2);}
+.explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.4fr) minmax(0, 1.4fr) 64px minmax(0, 1.2fr) 108px; gap:var(--space-2);}
+.has-type .explorer-thead.explorer-book-row, .has-type .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.3fr) 64px minmax(0, 1.1fr) 108px;}
 .explorer-books{padding-bottom:0;}
 .explorer-book-row.is-current:not(.selected){background:var(--row-hover);}
 .explorer-check{display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:1.5px solid var(--border); border-radius:5px; background:none; color:transparent; cursor:pointer;}
@@ -6104,9 +6117,28 @@ html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
 .picture-view{display:block; max-width:100%; max-height:calc(100dvh - 220px); margin:0 auto; border-radius:var(--radius-sm);}
 @media (max-width:760px){
   .explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 1fr) minmax(0, .8fr);}
-  .explorer-thead.explorer-book-row > span:nth-child(n+5), .explorer-book-row [data-cell="year"], .explorer-book-row [data-cell="publisher"]{display:none;}
-  .explorer-thead.explorer-book-row span:nth-child(3), .explorer-thead.explorer-book-row span:nth-child(4){display:block;}
-  .explorer-tr.explorer-book-row .explorer-cell:nth-child(3), .explorer-tr.explorer-book-row .explorer-cell:nth-child(4){display:block;}
+  .explorer-book-row .explorer-book-extra{display:none !important;}
+  .has-type .explorer-thead.explorer-book-row, .has-type .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 1fr) minmax(0, .8fr);}
   .book-bar{left:50%; gap:0; padding:0 var(--space-2);}
   .book-bar-count{min-width:0;}
 }
+
+/* Page timing badge (?timing=1), see page_timing.js. */
+.cc-timing-badge{position:fixed; right:var(--space-3); bottom:var(--space-3); z-index:90; padding:2px var(--space-2); border-radius:var(--radius-md); background:var(--bg-elevated); border:1px solid var(--border); color:var(--fg-secondary); font-size:11px; font-variant-numeric:tabular-nums; pointer-events:none;}
+
+/* The profile picture at the far right of the header bar, on every page; its border is the translucent glass of the header's buttons, and it opens a menu. */
+.header-profile{display:inline-flex; align-items:center; order:10; position:relative; z-index:1;}
+.action-menu-trigger.header-profile-trigger{width:36px; height:36px; padding:0; border-radius:50%; border:3px solid var(--hdr-glass, var(--hdr-glass)); background:none; overflow:hidden;}
+.action-menu-trigger.header-profile-trigger:hover{background:none; filter:brightness(1.1);}
+.header-profile-trigger .avatar-circle{width:100%; height:100%; font-size:var(--text-sm);}
+
+/* A header with no banner picture is filled with the accent color, as a gradient; its controls take the glass look of a banner header. */
+.page-header-narrow:not(.has-banner){
+  --hdr-fg:#fff; --hdr-glass:rgba(255,255,255,.16); --hdr-glass-hover:rgba(255,255,255,.26); --hdr-glass-active:rgba(255,255,255,.24);
+  background:linear-gradient(120deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, #000) 100%); border-color:transparent; color:#fff;
+}
+.page-header-narrow:not(.has-banner) .page-header-narrow-icon, .page-header-narrow:not(.has-banner) .page-header-narrow-back, .page-header-narrow:not(.has-banner) .cal-nav-label{color:#fff;}
+.page-header-narrow:not(.has-banner) .page-header-narrow-icon.has-color{color:var(--hdr-icon-fill, var(--accent)); background:#fff; padding:5px; border-radius:var(--radius-sm);}
+.page-header-narrow:not(.has-banner) .header-add{background:rgba(255,255,255,.22); color:#fff;}
+.page-header-narrow:not(.has-banner) .header-add:hover{background:rgba(255,255,255,.32); filter:none;}
+.page-header-narrow:not(.has-banner) .btn.primary{background:rgba(255,255,255,.22); color:#fff;}

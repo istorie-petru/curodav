@@ -14,7 +14,6 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 .nb-raw-editor .cm-scroller{font-family:inherit; line-height:inherit;}
 .nb-raw-editor .cm-content{caret-color:var(--fg-primary); padding:0 0 45vh;}
 .nb-raw-editor .cm-line{padding:0 0 0 var(--space-2);}
-.nb-raw-editor .cm-activeLine{background:color-mix(in srgb, var(--bg-secondary) 55%, transparent);}
 .nb-raw-editor .cm-gutters{background:transparent; border:0; color:var(--fg-tertiary); font-size:12px; font-variant-numeric:tabular-nums;}
 .nb-raw-editor .cm-lineNumbers .cm-gutterElement{padding:0 var(--space-2) 0 0; min-width:2.5em;}
 .nb-raw-editor .cm-activeLineGutter{background:transparent; color:var(--fg-secondary);}
@@ -30,8 +29,9 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 .nb-raw-editor .cm-panel.cm-search button{font:inherit; color:var(--fg-primary); background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-sm); padding:2px 8px;}
 .nb-raw-editor .cm-panel.cm-search label{font-size:var(--text-sm); color:var(--fg-secondary);}
 .nb-raw-editor .cm-cursor{border-left-color:var(--fg-primary);}
-.nb-raw-editor .cm-selectionBackground,
-.nb-raw-editor .cm-focused .cm-selectionBackground{background:var(--accent-neutral-subtle) !important;}
+/* The browser's own selection, so only the selected text is coloured (not the whole line). */
+.nb-raw-editor .cm-content ::selection,
+.nb-raw-editor .cm-content::selection{background:color-mix(in srgb, var(--accent) 24%, transparent); color:inherit;}
 
 /* Markers are quiet; the text they shape keeps the theme's text colour, and the dialect's own pieces read as soft pills. */
 .nb-raw-editor .cm-md-mark,
@@ -52,6 +52,15 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 .nb-raw-editor .cm-md-mention{background:var(--tag-teal-bg); border-radius:var(--radius-sm);}
 .nb-raw-editor .cm-md-noteref{background:var(--tag-gray-bg); border-radius:var(--radius-sm);}
 .nb-raw-editor .cm-md-highlight{background:var(--tag-yellow-bg); border-radius:var(--radius-sm);}
+
+/* Fenced code is one block: the fences are quiet, every line between shares the background, and the colours are the live editor's. */
+.nb-raw-editor .cm-line.cm-md-codeline{background:var(--nb-code-bg); font-family:var(--nb-code-font); font-size:13px; line-height:1.65; padding:0 var(--space-4) 0 var(--space-4);}
+.nb-raw-editor .cm-md-codeline .cm-md-code,
+.nb-raw-editor .cm-md-codeline .cm-md-mark{background:none; font-size:inherit; border-radius:0;}
+.nb-raw-editor .cm-line.cm-md-code-first{border-radius:var(--radius-md) var(--radius-md) 0 0; padding-top:var(--space-2);}
+.nb-raw-editor .cm-line.cm-md-code-last{border-radius:0 0 var(--radius-md) var(--radius-md); padding-bottom:var(--space-2);}
+.nb-raw-editor .cm-md-fence,
+.nb-raw-editor .cm-md-fence *{color:var(--fg-tertiary);}
 
 .cm-tooltip{background:var(--bg-elevated); color:var(--fg-primary); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-2);}
 .cm-tooltip.cm-tooltip-autocomplete > ul{font-family:inherit; max-height:50vh;}

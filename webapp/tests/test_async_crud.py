@@ -198,25 +198,3 @@ class TestMutationDualMode:
         body = resp.body.decode()
         assert f'action="/tasks/a1/delete"' in body
         assert 'data-cc-change="task"' in body
-
-
-class TestWidgetCardRegion:
-    def _seed_agenda(self, conn):
-        dashboard_router._ensure_default_widgets(conn)
-        widgets = db.list_dashboard_widgets(conn)
-        return next(w for w in widgets if w["type"] == "agenda" and not w.get("group_uid"))
-
-    def test_renders_the_widget_card_with_task_marker(self, conn):
-        ag = self._seed_agenda(conn)
-        _task(conn, "a1", "Do it", due_at="2026-08-01")
-        resp = dashboard_router.widget_card_region(_request("/dashboard"), ag["uid"], conn=conn)
-        assert resp.status_code == 200
-        body = resp.body.decode()
-        assert f'id="widget-{ag["uid"]}"' in body
-        assert 'data-widget-uses="tasks"' in body
-        assert "Do it" in body
-
-    def test_unknown_widget_404s(self, conn):
-        with pytest.raises(HTTPException) as exc:
-            dashboard_router.widget_card_region(_request("/dashboard"), "nope", conn=conn)
-        assert exc.value.status_code == 404

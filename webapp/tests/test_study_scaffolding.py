@@ -108,7 +108,7 @@ def test_the_university_module_is_registered_but_off_by_default(monkeypatch):
 
 def test_turning_the_module_on_adds_its_settings_entry_and_page(monkeypatch, tmp_path):
     monkeypatch.setenv("CC_MODULES", "academic")
-    assert ("Academic", "/settings/academic") in header_views.current_settings_groups()[3]["items"]
+    assert ("University", "/settings/academic") in header_views.current_settings_groups()[2]["items"]
     with db.connect(tmp_path / "c.sqlite") as conn:
         assert "No semester yet" in university.university_settings(_request("/settings/academic"), conn=conn).body.decode()
 
@@ -138,7 +138,7 @@ def test_a_module_is_turned_on_and_off_from_settings_and_the_choice_is_stored(mo
     with db.connect(tmp_path / "c.sqlite") as conn:
         assert not modules.is_enabled("academic")
         settings_router.set_module("academic", enabled="1", conn=conn)
-        assert modules.is_enabled("academic") and ("Academic", "/settings/academic") in header_views.current_settings_groups()[3]["items"]
+        assert modules.is_enabled("academic") and ("University", "/settings/academic") in header_views.current_settings_groups()[2]["items"]
         modules._stored.clear()  # a restart forgets the memory, the database remembers
         modules.load_stored(conn)
         assert modules.is_enabled("academic")
@@ -160,7 +160,7 @@ def test_the_environment_still_forces_a_module_on_and_the_modules_page_lists_mod
         req = _request("/settings/general")
         req.scope["app"] = fake_app()
         html = settings_router.settings_modules(req).body.decode()
-        assert "Academic" in html and "/settings/modules/academic" in html
+        assert "University" in html and "/settings/modules/academic" in html
 
 
 def _legacy_exams(conn):

@@ -1,11 +1,18 @@
-{# The book folder as a table: a click on a cell edits it (static/explorer_books.js), the box selects, the cover opens the book. #}
-<div class="explorer-table explorer-books" id="explorer-items" role="listbox" aria-label="{{ folder_title }}" aria-multiselectable="true">
-    <div class="explorer-thead explorer-book-row"><button type="button" class="explorer-check" data-explorer-cmd="select-all" title="Select all" aria-label="Select all">{{ icon('check', 'icon-sm') }}</button><span></span><span>Title</span><span>Author</span><span>Year</span><span>Publisher</span></div>
+{# The Library as one table of entries: a click on a cell edits it (static/explorer_books.js), the box selects, the cover opens the entry.
+   Each row shows only the details its type has (media.FIELDS): a film has a director and a year, a book an author, a year and a publisher. #}
+<div class="explorer-table explorer-books{% if book_columns.mixed %} has-type{% endif %}" id="explorer-items" role="listbox" aria-label="{{ folder_title }}" aria-multiselectable="true">
+    <div class="explorer-thead explorer-book-row"><button type="button" class="explorer-check" data-explorer-cmd="select-all" title="Select all" aria-label="Select all">{{ icon('check', 'icon-sm') }}</button><span></span><span>Title</span>{% if book_columns.mixed %}<span class="explorer-book-extra">Type</span>{% endif %}<span>{{ book_columns.author or 'Author' }}</span><span class="explorer-book-extra">Year</span><span class="explorer-book-extra">{{ book_columns.detail }}</span><span class="explorer-book-extra">Status</span></div>
     {% for i in items %}
     <div class="explorer-item explorer-tr explorer-book-row" tabindex="0" role="option" aria-selected="false" data-type="entry" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}>
         <span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>
-        <span class="explorer-book-cover"{% if i.read %} title="Double click to read"{% endif %}>{% if i.cover %}<img src="{{ i.cover }}" alt="" loading="lazy">{% else %}{{ icon('book-open', 'icon-sm') }}{% endif %}</span>
-        {% for field, label in [('title', 'Title'), ('author', 'Author'), ('year', 'Year'), ('publisher', 'Publisher')] %}<span class="explorer-cell explorer-edit{% if field == 'title' %} explorer-item-title{% endif %}{% if not i.row[field] %} is-empty{% endif %}" data-cell="{{ field }}" data-label="{{ label }}" title="{{ i.row[field] }}">{{ i.row[field] or 'Add' }}</span>{% endfor %}
+        <span class="explorer-book-cover"{% if i.read %} title="Double click to read"{% endif %}>{% if i.cover %}<img src="{{ i.cover }}" alt="" loading="lazy">{% else %}{{ icon(i.icon or 'book-open', 'icon-sm') }}{% endif %}</span>
+        <span class="explorer-cell explorer-edit explorer-item-title{% if not i.row.title %} is-empty{% endif %}" data-cell="title" data-label="Title" title="{{ i.row.title }}">{{ i.row.title or 'Add' }}</span>
+        {% if book_columns.mixed %}<span class="explorer-cell explorer-book-extra">{{ i.kind_name }}</span>{% endif %}
+        {% if 'author' in i.fields %}<span class="explorer-cell explorer-edit{% if not i.row.author %} is-empty{% endif %}" data-cell="author" data-label="{{ i.author_label }}" title="{{ i.row.author }}">{{ i.row.author or 'Add' }}</span>{% else %}<span class="explorer-cell"></span>{% endif %}
+        {% if 'year' in i.fields %}<span class="explorer-cell explorer-edit explorer-book-extra{% if not i.row.year %} is-empty{% endif %}" data-cell="year" data-label="Year" title="{{ i.row.year }}">{{ i.row.year or 'Add' }}</span>{% else %}<span class="explorer-cell explorer-book-extra"></span>{% endif %}
+        {% if i.detail == 'publisher' %}<span class="explorer-cell explorer-edit explorer-book-extra{% if not i.row.publisher %} is-empty{% endif %}" data-cell="publisher" data-label="Publisher" title="{{ i.row.publisher }}">{{ i.row.publisher or 'Add' }}</span>
+        {% else %}<span class="explorer-cell explorer-book-extra" title="{{ i.detail_value }}">{{ i.detail_value }}</span>{% endif %}
+        <span class="explorer-cell explorer-book-extra">{% if i.status_label %}<span class="cell-tag tag-{{ i.status_color }}">{{ i.status_label }}</span>{% endif %}</span>
     </div>
     {% endfor %}
 </div>

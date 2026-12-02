@@ -4,6 +4,17 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.0]
+
+- Themes: Settings, Appearance has a Theme (Fidelity, Nord, Gruvbox, Black, White) next to the Mode (system, light, dark). Black is always dark and White always light. Each theme has its own accent colours and a Custom hex colour; tag and event colours take the theme's palette.
+- Settings: four groups (General, Apps, Connections, Data); Core and Modules split; backups and activity folded into Data and Connections; Library settings split into Reader, Word lookups and Find details; notifications regrouped.
+- Visual rework: overdue and due-soon pills, "from ... to ..." dates, accent-gradient headers, an avatar menu in every header, Home keeps only the Secretariat. Flairs and seasonal banners are gone and defaults are neutral.
+- The widget dashboard is removed (stored widget rows stay in the database).
+- Explorer: a root split into Collections (managed) and Home (yours), Applications with no subfolders, Music and Pictures as applications, new folder and page icons, Library as type folders with an editable table, volumes for folders shared through Syncthing.
+- Speed: the file tree is rebuilt only when data changed, page helpers share one connection, per-item queries are batched; every page reports Server-Timing (`?timing=1` shows a badge).
+- Editor: the slash menu follows scrolling, code is guessed by language, Markdown view colours only the selection, heading 4 and 5 in the menus.
+- Docker: the Radicale container writes its own password file, so `docker compose up -d --build` is the only step; the wiki has Windows PowerShell steps.
+
 ## [5.1.6]
 
 - Explorer, books: the book folder is a table whose title, author, year and publisher are edited in place. A bar at the foot of the folder edits the selected books together (set details, tidy titles that are file names, swap title and author, find details online, delete), with undo. The view menu filters by what is missing. The information pane edits every detail.

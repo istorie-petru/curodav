@@ -105,6 +105,11 @@ def get_event(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     return _attach_tags(conn, "event", _row_to_dict(row, _EVENT_JSON_FIELDS)) if row else None
 
 
+def events_of_series(conn: sqlite3.Connection, series_uid: str) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT * FROM events WHERE series_uid = ? ORDER BY start_at, uid", (series_uid,)).fetchall()
+    return _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows])
+
+
 def list_events(
     conn: sqlite3.Connection,
     start: str | None = None,

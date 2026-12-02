@@ -639,7 +639,7 @@ CREATE TABLE IF NOT EXISTS label_groups (
     icon TEXT,
     color TEXT NOT NULL DEFAULT 'gray',
     created_at TEXT,
-    page_type TEXT NOT NULL DEFAULT 'dashboard'
+    page_type TEXT NOT NULL DEFAULT 'sections'
 );
 
 -- 2026-08-08 ("add habits page as a view on tasks") -- app-wide setting

@@ -31,7 +31,7 @@ def test_the_limit_follows_free_disk_between_512_mb_and_4_gb(monkeypatch, free_g
 
 
 def _multipart(data: bytes) -> bytes:
-    return (b'--b\r\nContent-Disposition: form-data; name="path"\r\n\r\nHome\r\n'
+    return (b'--b\r\nContent-Disposition: form-data; name="path"\r\n\r\nHome/Downloads\r\n'
             b'--b\r\nContent-Disposition: form-data; name="files"; filename="big.bin"\r\n\r\n' + data + b"\r\n--b--\r\n")
 
 
@@ -42,7 +42,7 @@ def test_a_file_sent_in_parts_arrives_whole(client, tmp_path):
         assert client.put(f"/uploads/parts/{ID}?offset={at}", content=body[at:at + 1_000_000]).status_code == 200
     assert client.put(f"/uploads/parts/{ID}?offset=1000000", content=body[1_000_000:]).json()["size"] == len(body)  # a retried part
     done = client.post("/explorer/files/upload", headers={"X-Upload-Id": ID, "Content-Type": "multipart/form-data; boundary=b"})
-    assert done.json()["saved"] == ["Home/big.bin"]
+    assert done.json()["saved"] == ["Home/Downloads/big.bin"]
     assert next(tmp_path.rglob("big.bin")).read_bytes() == data
     assert not list(uploads.temp_dir().glob("*.part"))
 
@@ -67,5 +67,5 @@ def test_parts_need_the_sign_in_and_the_same_origin(client, monkeypatch):
 
 def test_a_file_over_the_limit_is_refused(client, monkeypatch):
     monkeypatch.setenv("CC_MAX_UPLOAD_MB", "1")
-    answer = client.post("/explorer/files/upload", data={"path": "Home"}, files={"files": ("two.bin", b"0" * (2 * uploads.MB))})
+    answer = client.post("/explorer/files/upload", data={"path": "Home/Downloads"}, files={"files": ("two.bin", b"0" * (2 * uploads.MB))})
     assert answer.status_code == 400 and "at most 1 MB" in answer.json()["error"]

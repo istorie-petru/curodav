@@ -39,21 +39,6 @@ _CONTENT_TYPE_TO_TYPE = {
 }
 
 
-def _flair_name_for_scope(scope: str) -> str | None:
-    """Item 10: the display name to try a flair
-        match against for this banner scope, or None for a scope with no
-        real "name" at all (Home, the global page-header default, the four
-        season scopes -- a season photo gets its OWN flair default a
-        different way, see db.banner_for_object's own season tier, not
-        matched by name here). A plain label/project's own scope IS its name
-        already; a group's scope is the prefixed `group:<name>` key, unwrapped
-        back to the plain name `db.flairs.match_flair` actually needs.
-    """
-    if not scope or scope == db.PAGE_HEADER_BANNER_SCOPE or scope in db.SEASON_BANNER_SCOPES.values():
-        return None
-    return db.group_from_page_key(scope) or scope
-
-
 def _safe_page_url(page_url: str, scope: str) -> str:
     """Where a banner-mutating POST should redirect back to -- the
     `page_url` hidden field the opening page supplied when it's a valid
@@ -100,7 +85,7 @@ def banner_editor(
             "scope": scope,
             "page_url": page_url,
             "from_modal": from_modal,
-            "banner": db.effective_page_banner(conn, scope, name=_flair_name_for_scope(scope)),
+            "banner": db.get_page_banner(conn, scope),
         },
     )
 
@@ -192,8 +177,5 @@ def remove_banner(scope: str = Form(""), page_url: str = Form(""), conn=Depends(
         page_url ride along as hidden fields so the redirect lands back on
         the exact page the editor was opened from.
     """
-    if db.get_page_banner(conn, scope):
-        db.clear_page_banner(conn, scope)
-    else:
-        db.set_page_banner_cleared(conn, scope)
+    db.clear_page_banner(conn, scope)
     return RedirectResponse(url=_safe_page_url(page_url, scope), status_code=303)

@@ -7,6 +7,8 @@ const ITEMS = [
   { label: "Heading 1", hint: "#", words: "title h1", run: (c) => c.setHeading({ level: 1 }) },
   { label: "Heading 2", hint: "##", words: "h2", run: (c) => c.setHeading({ level: 2 }) },
   { label: "Heading 3", hint: "###", words: "h3", run: (c) => c.setHeading({ level: 3 }) },
+  { label: "Heading 4", hint: "####", words: "h4", run: (c) => c.setHeading({ level: 4 }) },
+  { label: "Heading 5", hint: "#####", words: "h5", run: (c) => c.setHeading({ level: 5 }) },
   { label: "Bulleted list", hint: "-", words: "bullets unordered", run: (c) => c.toggleBulletList() },
   { label: "Numbered list", hint: "1.", words: "ordered", run: (c) => c.toggleOrderedList() },
   { label: "Checklist", hint: "[ ]", words: "tasks todo", run: (c) => c.toggleTaskList() },
@@ -35,7 +37,8 @@ function find(state) {
   return { query: match[1].toLowerCase(), from: $from.start(), to: $from.pos };
 }
 
-const matches = (query) => ITEMS.filter((item) => !query || `${item.label} ${item.words}`.toLowerCase().includes(query));
+// Each typed word must start a word of the label or its keywords ("ordered" finds Numbered list, not Bulleted list via "unordered").
+const matches = (query) => ITEMS.filter((item) => !query || query.split(/\s+/).every((q) => `${item.label} ${item.words}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))));
 
 export const SlashMenu = Extension.create({
   name: "slashMenu",
@@ -46,7 +49,26 @@ export const SlashMenu = Extension.create({
     const close = () => {
       if (menu) menu.remove();
       menu = null;
+      shown = null;
     };
+    // The menu hangs under the slash itself (not under the caret, so it stays put while the word is typed) and follows the page when it scrolls.
+    let shown = null;
+    const place = (view, spot) => {
+      if (!menu) return;
+      shown = { view, spot };
+      try {
+        const at = view.coordsAtPos(spot.from);
+        menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 248))}px`;
+        const below = at.bottom + 6;
+        const flip = below + menu.offsetHeight > window.innerHeight;
+        menu.style.top = `${flip ? Math.max(8, at.top - menu.offsetHeight - 6) : below}px`;
+      } catch (err) {
+        /* no layout (tests) */
+      }
+    };
+    const follow = () => shown && place(shown.view, shown.spot);
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
 
     const choose = (item, spot) => {
       const chain = editor.chain().focus().deleteRange({ from: spot.from, to: spot.to });
@@ -137,15 +159,7 @@ export const SlashMenu = Extension.create({
                 });
                 menu.appendChild(row);
               });
-              try {
-                const at = view.coordsAtPos(data.spot.to);
-                menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 248))}px`;
-                const below = at.bottom + 6;
-                const flip = below + menu.offsetHeight > window.innerHeight;
-                menu.style.top = `${flip ? Math.max(8, at.top - menu.offsetHeight - 6) : below}px`;
-              } catch (err) {
-                /* no layout (tests) */
-              }
+              place(view, data.spot);
               const active = menu.querySelector(".is-active");
               if (active && active.scrollIntoView) active.scrollIntoView({ block: "nearest" });
             },

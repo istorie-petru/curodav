@@ -10,7 +10,7 @@
     {% for m in module_rows %}
     <form class="settings-field-row" method="post" action="/settings/modules/{{ m.key }}" id="module-{{ m.key }}-form">
         <span class="settings-field-label">{{ icon(m.icon, 'icon-sm') }} {{ m.title }}
-            <span class="settings-field-hint">{{ m.description }}{% if m.forced %}. Kept on by the CC_MODULES setting of this run{% endif %}</span>
+            <span class="settings-field-hint">{{ m.description }}{% if m.forced %}. Always on on this server{% endif %}</span>
         </span>
         <span class="spacer"></span>
         {% set ms_name = 'enabled' %}
@@ -42,7 +42,7 @@
     </div>
     {% if s.log %}<details class="settings-service-log"><summary>Recent output of {{ s.title }}</summary><pre>{{ s.log }}</pre></details>{% endif %}
     {% else %}
-    <p class="settings-field-hint settings-services-empty">Separate programs such as Pineart or Jellyfin can run beside Curodav, started and stopped from here. They are defined on the server in <code>{{ services_file }}</code>, so this page can only start and stop them, never add a new command.</p>
+    <p class="settings-field-hint settings-services-empty">Separate programs such as Pineart or Jellyfin can run beside Curodav, started and stopped from here. They are set up on the server, outside the app.</p>
     {% endfor %}
 </div>
 </div>

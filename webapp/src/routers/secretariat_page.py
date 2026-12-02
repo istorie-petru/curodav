@@ -8,10 +8,9 @@ from __future__ import annotations
 from datetime import timedelta
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi import Request
 
-from .. import clock, db, habit_view, secretariat
+from .. import clock, db, habit_view, modules, secretariat
 from ..deps import EDIT_MODE_KEY, get_db, templates
 from . import dashboard as dashboard_router
 
@@ -73,11 +72,13 @@ def render(conn, request: Request, *, scope_key: str | None, title: str, icon_na
     ctx = {
         "request": request,
         "active_tab": "dashboard" if is_home else "label",
-        "page": secretariat.build(today, tasks, events, habits, notes),
+        "page": secretariat.build(today, tasks, events, habits, notes, db.recent_opened_note_uids(conn)),
         "agenda_sections": agenda_sections,
         "scope_choice": chosen,
         "scope_options": [{"value": "", "name": "Everything"}] + filter_options,
         "today": today.isoformat(),
+        "notebook_on": modules.is_enabled("notebook"),
+        "journal_week": db.week_key(today),
         "greeting": secretariat.greeting(clock.local_hour()),
         "display_name": display_name,
         "profile_photo": db.get_profile_photo(conn),
@@ -92,21 +93,3 @@ def render(conn, request: Request, *, scope_key: str | None, title: str, icon_na
     }
     ctx.update(banner_ctx)
     return templates.TemplateResponse("secretariat.html", ctx)
-
-
-home_router = APIRouter(prefix="/home", tags=["home-page"])
-
-
-@home_router.get("/page")
-def home_page_modal(request: Request, conn=Depends(get_db)):
-    return templates.TemplateResponse(
-        "home_page_modal.html",
-        {"request": request, "page_types": [(k, db.PAGE_TYPE_LABELS[k]) for k in db.PAGE_TYPES],
-         "page_type": db.get_home_page_type(conn)},
-    )
-
-
-@home_router.post("/page")
-def set_home_page(page_type: str = Form(...), conn=Depends(get_db)):
-    db.set_home_page_type(conn, page_type)
-    return RedirectResponse(url="/", status_code=303)

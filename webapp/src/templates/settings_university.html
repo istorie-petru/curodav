@@ -1,7 +1,7 @@
 {% from "_inputs.html" import text_input %}
 {% set page_add = ({'href': '/settings/academic/semester', 'label': 'Set up a semester'} if not semester else {'href': '/settings/academic/discipline/new', 'label': 'New discipline'}) %}
 {% extends "base.html" %}
-{% block title %}Academic - Settings{% endblock %}
+{% block title %}University - Settings{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_empty_state.html" import empty_state %}
@@ -10,7 +10,7 @@
 {% from "_settings_rows.html" import link_row %}
 {% from "_label_pill.html" import tag_pill %}
 {% from "_view_rows.html" import vi_person %}
-{% call page_header_narrow("Academic", "graduation-cap") %}
+{% call page_header_narrow("University", "graduation-cap") %}
     {% if semester %}<a href="/university" class="icon-btn" title="Open the University app" aria-label="Open the University app">{{ icon('arrow-right', 'icon-sm') }}</a>{% endif %}
 {% endcall %}
 {% include "_flash.html" %}

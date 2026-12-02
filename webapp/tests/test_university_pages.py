@@ -412,9 +412,10 @@ def test_the_schedule_is_the_timetable_with_odd_weeks_left_even_weeks_right_and_
     assert [d["label"] for d in days] == ["Mon", "Tue", "Wed", "Thu", "Fri"]
     monday, wednesday = days[0]["blocks"][0], {b["weeks"]: b for b in days[2]["blocks"]}
     assert (monday["left"], monday["width"]) == (0.0, 100.0) and monday["top"] == 96.0 and monday["height"] == 96.0
-    assert (wednesday["odd"]["left"], wednesday["odd"]["width"]) == (0.0, 50.0) and (wednesday["even"]["left"], wednesday["even"]["width"]) == (50.0, 50.0)
+    assert (wednesday["odd"]["left"], wednesday["odd"]["width"]) == (0.0, 100.0) and (wednesday["even"]["left"], wednesday["even"]["width"]) == (0.0, 100.0)
+    assert (wednesday["odd"]["diagonal"], wednesday["even"]["diagonal"]) == ("odd", "even")
     html = _study(conn)
-    assert "week-event uni-class" in html and "is-translucent" not in html and "Left half odd weeks, right half even weeks" in html and 'title="Previous week"' not in html
+    assert "week-event uni-class" in html and "is-translucent" not in html and "Odd weeks top left, even weeks bottom right" in html and 'title="Previous week"' not in html
 
 
 def test_overlapping_classes_of_one_kind_share_their_half(conn, sem):
@@ -439,7 +440,7 @@ def test_the_overview_shows_the_week_the_exams_coming_and_what_is_due(conn, sem,
     assert [m["title"] for m in data["exams_soon"]] == ["Final", "Later"] and data["exams_this_fortnight"] == 1
     assert [w["title"] for w in data["due"]] == ["Lab 1", "Lab 3"]
     html = _study(conn)
-    assert "Next examination" in html and "Final" in html and "Lab 1" in html and "Done one" not in html and "Week 4 of" not in html and "Absences" not in html
+    assert ">Soon<" in html and "Final" in html and "Lab 1" in html and "Done one" not in html and "Week 4 of" not in html and "Absences" not in html
 
 
 def test_the_overview_says_so_when_there_is_nothing_and_the_semester_can_be_over(conn, sem):
@@ -448,7 +449,7 @@ def test_the_overview_says_so_when_there_is_nothing_and_the_semester_can_be_over
     assert study_page.summary(conn, sem, date(2027, 3, 1))["left"] == "over"
     assert study_page.summary(conn, sem, date(2026, 9, 1))["left"].startswith("starts")
     empty = _study(conn)
-    assert "Next class" in empty and "Next examination" in empty and "Next due" in empty and "Nothing due" not in empty
+    assert ">Soon<" in empty and "Nothing soon" in empty and ">Ahead<" in empty
 
 
 def test_the_dates_are_as_short_as_they_can_be():

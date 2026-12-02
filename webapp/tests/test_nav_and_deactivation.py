@@ -73,38 +73,6 @@ def _request(path="/"):
 # --------------------------------------------------------------------- #
 
 
-class TestTabbarContents:
-    def test_tabbar_reaches_contacts_through_the_explorer_not_databases_or_schedule(self, conn):
-        db.set_app_meta(conn, dashboard_router._MINI_CALENDAR_BACKFILL_KEY, "1")
-        resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
-        body = resp.body.decode()
-        # 2026-11-27: Contacts, Finance and Accounts live in the explorer; the tabbar has one Explorer tab for them.
-        assert 'data-tab="explorer"' in body and 'data-tab="contacts"' not in body
-        # Databases is gone from the tabbar entirely -- no tab, no link.
-        assert 'data-tab="databases"' not in body
-        assert 'href="/databases"' not in body
-        # 2026-08-15: Schedule is gone entirely too -- no tab, no link.
-        assert 'data-tab="schedule"' not in body
-        assert 'href="/schedule"' not in body
-
-    def test_dashboard_see_more_no_longer_links_databases_or_contacts(self, conn):
-        # Contacts is a primary tab now (no longer needed in the mobile
-        # "See more" overflow list); Databases is gone outright. The old
-        # `dashboard-see-more` overflow list itself is gone too -- it was
-        # removed with the 2026-08-07 dashboard rework (the single "+" quick
-        # add + edit-mode buttons replaced the old page-actions bar).
-        db.set_app_meta(conn, dashboard_router._MINI_CALENDAR_BACKFILL_KEY, "1")
-        resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
-        body = resp.body.decode()
-        assert "dashboard-see-more" not in body
-        assert 'href="/databases"' not in body
-
-
-# --------------------------------------------------------------------- #
-# 2. active_tab highlighting on Contacts pages and sub-pages
-# --------------------------------------------------------------------- #
-
-
 class TestActiveTabHighlighting:
     def test_contacts_list_page_highlights_the_explorer_tab(self, conn):
         resp = contacts_router.list_contacts(_request("/contacts"), conn=conn)
@@ -165,11 +133,11 @@ class TestSpacePageNavHighlighting:
         assert 'data-tab="settings" class="tab-btn active"' not in body
 
 
-    def test_labels_manage_page_still_highlights_settings(self, conn):
+    def test_the_ribbon_has_no_settings_button(self, conn):
         self._make_space(conn, "Uni")
         resp = labels_router.manage_labels(self._space_page_request("/labels", conn), conn=conn)
         body = resp.body.decode()
-        assert 'data-tab="settings" class="tab-btn active"' in body
+        assert 'class="tab-btn' in body and 'data-tab="settings" class="tab-btn' not in body
 
 
 # --------------------------------------------------------------------- #
@@ -217,16 +185,6 @@ class TestDatabasesFeatureRemoved:
         ):
             with pytest.raises(ModuleNotFoundError):
                 importlib.import_module(module_name)
-
-    def test_no_widget_type_offers_databases(self):
-        assert "databases" not in dashboard_router.WIDGET_TYPES
-        assert "grades" not in dashboard_router.WIDGET_TYPES
-
-
-# --------------------------------------------------------------------- #
-# 4. Routes are unregistered, not just unlinked -- 404 (not just missing
-#    a nav link) is the real acceptance for "deleted", not "deactivated".
-# --------------------------------------------------------------------- #
 
 
 class TestRoutesNotRegistered:

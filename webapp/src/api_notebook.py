@@ -47,7 +47,7 @@ def _body(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
         return None
     content = db.get_notebook_document_content(conn, uid) or {"blocks": []}
     row = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
-    markdown = (row["content_md"] if row else None) or db._content_markdown(conn, content)
+    markdown = (row["content_md"] if row else None) or db.content_markdown(conn, content)
     return {"uid": uid, "revision": doc.get("updated_at") or "", "blocks": content.get("blocks") or [], "markdown": markdown,
             "properties": {p["key"]: p["value"] for p in doc.get("properties") or [] if p.get("key")},
             "sources": [c["uid"] for c in db.list_notebook_citations(conn, uid)]}

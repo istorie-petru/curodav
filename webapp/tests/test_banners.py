@@ -19,7 +19,7 @@ from fastapi import HTTPException
 from fastapi.responses import Response
 from starlette.requests import Request
 
-from src import db, deps, flairs
+from src import db, deps
 from src.routers import banners as banners_router
 from src.routers import label_pages
 from src.routers import calendar as calendar_router
@@ -48,27 +48,6 @@ def _request(path="/", query=b""):
 
 def _make_label(conn, name):
     db.upsert_label_config(conn, {"name": name, "color": "blue", "created_at": _now()})
-
-
-@pytest.fixture()
-def flairs_dir(tmp_path):
-    """Not autouse (most of this file's tests have nothing to do with
-    flairs) -- opt-in per test via the fixture argument, same `flairs.
-    configure`/teardown convention test_flairs.py's own autouse fixture
-    uses, just scoped to only the tests below that actually need it (the
-    month/season-tier-now-reads-flairs_dir-too tests, 2026-09-29)."""
-    directory = tmp_path / "flairs"
-    directory.mkdir()
-    flairs.configure(directory)
-    yield directory
-    flairs.configure(None)
-
-
-_TINY_JPEG = b"\xff\xd8\xff" + b"\x00" * 16
-
-
-def _put_flair(flairs_dir, flair_id: str, ext: str = ".jpg") -> None:
-    (flairs_dir / f"{flair_id}{ext}").write_bytes(_TINY_JPEG)
 
 
 class _FakeUploadFile:
@@ -247,28 +226,6 @@ class TestPageBannerDefaultFallback:
         assert resp.context["has_own_banner"] is False
         assert 'class="page-banner"' not in resp.body.decode()
 
-    def test_home_edit_mode_button_says_add_banner_while_only_default_shows(self, conn):
-        _set_remote(conn, cached=True, scope=deps.PAGE_HEADER_BANNER_SCOPE)
-        db.set_app_meta(conn, deps.EDIT_MODE_KEY, "1")
-        body = dashboard_router.dashboard_view(_request("/"), conn=conn).body.decode()
-        link_start = body.index("/banners/editor?scope=&")
-        link_end = body.index("</a>", link_start)
-        link = body[link_start:link_end]
-        assert "Add banner" in link
-        assert "Change banner" not in link
-
-    def test_home_edit_mode_button_says_change_banner_once_home_has_its_own(self, conn):
-        _set_remote(conn, cached=True, scope="")
-        db.set_app_meta(conn, deps.EDIT_MODE_KEY, "1")
-        body = dashboard_router.dashboard_view(_request("/"), conn=conn).body.decode()
-        link_start = body.index("/banners/editor?scope=&")
-        link_end = body.index("</a>", link_start)
-        link = body[link_start:link_end]
-        assert "Change banner" in link
-
-
-
-
     def test_removing_a_page_own_banner_reverts_to_the_default(self, conn):
         _set_remote(conn, cached=True, scope=deps.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         _set_remote(conn, cached=True, scope="", image_url="https://cdn.example.com/home-own.jpg")
@@ -335,272 +292,41 @@ class TestBannerForTask:
         assert db.banner_for_task(conn, task) is None
 
 
-class TestBannerSeasonAndDefaultFallback:
-    """2026-09-07 (direct request: "all data (events and tasks) default to
-    their season") -- a task/event with no matching label/Project/Space
-    banner now falls back further than None: first to the seasonal banner
-    matching its own due/start date (db.SEASON_BANNER_SCOPES,
-    db.season_for_date), then to the single global default every page
-    already uses (db.PAGE_HEADER_BANNER_SCOPE). Contacts are untouched --
-    db._SEASON_DATE_FIELD has no "contact" entry, so
-    test_contact_detail_falls_back_to_a_stable_color_when_no_banner above
-    still passes unchanged."""
+class TestBannerGlobalDefaultFallback:
+    """There are no seasonal or monthly banners. A task or event with no label banner of its own takes the global
+    default the user set in Settings, if any (db._SEASON_DATE_FIELD lists the types that fall back to it); a contact
+    never does."""
 
-    def test_season_for_date_covers_all_twelve_months(self):
-        assert db.season_for_date("2026-01-15") == "winter"
-        assert db.season_for_date("2026-02-01") == "winter"
-        assert db.season_for_date("2026-03-01") == "spring"
-        assert db.season_for_date("2026-04-01") == "spring"
-        assert db.season_for_date("2026-05-01") == "spring"
-        assert db.season_for_date("2026-06-01") == "summer"
-        assert db.season_for_date("2026-07-04T09:00:00") == "summer"
-        assert db.season_for_date("2026-08-01") == "summer"
-        assert db.season_for_date("2026-09-07") == "autumn"
-        assert db.season_for_date("2026-10-01") == "autumn"
-        assert db.season_for_date("2026-11-01") == "autumn"
-        assert db.season_for_date("2026-12-25") == "winter"
+    def _task(self, conn, tags=()):
+        db.upsert_task(conn, {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": list(tags),
+                              "due_at": "2026-07-15", "created_at": _now()})
+        return db.get_task(conn, "t1")
 
-    def test_season_for_date_none_for_missing_or_bad_input(self):
-        assert db.season_for_date(None) is None
-        assert db.season_for_date("") is None
-        assert db.season_for_date("not-a-date") is None
-
-    def test_task_with_no_label_falls_back_to_its_season_banner(self, conn):
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["summer"], image_url="https://cdn.example.com/summer.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/summer.jpg"
-        assert banner["scope"] == db.SEASON_BANNER_SCOPES["summer"]
-
-    def test_a_labels_own_banner_still_beats_the_season_fallback(self, conn):
+    def test_a_labels_own_banner_beats_the_global_default(self, conn):
         _make_label(conn, "Client call")
         _set_remote(conn, cached=True, scope="Client call", image_url="https://cdn.example.com/label.jpg")
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["summer"], image_url="https://cdn.example.com/summer.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": ["Client call"],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/label.jpg"
-
-    def test_task_falls_back_to_the_global_default_when_its_season_has_no_banner(self, conn):
         _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
+        assert db.banner_for_task(conn, self._task(conn, ["Client call"]))["image_url"] == "https://cdn.example.com/label.jpg"
+
+    def test_task_falls_back_to_the_global_default(self, conn):
+        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        banner = db.banner_for_task(conn, self._task(conn))
         assert banner["image_url"] == "https://cdn.example.com/default.jpg"
         assert banner["scope"] == db.PAGE_HEADER_BANNER_SCOPE
 
-    def test_undated_task_skips_season_straight_to_the_global_default(self, conn):
+    def test_no_default_means_no_banner(self, conn):
+        assert db.banner_for_task(conn, self._task(conn)) is None
+
+    def test_event_falls_back_to_the_global_default(self, conn):
         _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
-        db.upsert_task(conn, {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [], "created_at": _now()})
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/default.jpg"
+        db.upsert_event(conn, {"uid": "e1", "title": "e1", "description": "", "start_at": "2026-01-10T09:00:00", "status": "active",
+                               "all_day": False, "created_at": _now(), "updated_at": _now()})
+        assert db.banner_for_object(conn, "event", db.get_event(conn, "e1"))["image_url"] == "https://cdn.example.com/default.jpg"
 
-    def test_event_with_no_label_falls_back_to_its_season_banner(self, conn):
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["winter"], image_url="https://cdn.example.com/winter.jpg")
-        db.upsert_event(
-            conn,
-            {
-                "uid": "e1", "title": "e1", "description": "", "start_at": "2026-01-10T09:00:00",
-                "status": "active", "all_day": False, "created_at": _now(), "updated_at": _now(),
-            },
-        )
-        event = db.get_event(conn, "e1")
-        banner = db.banner_for_object(conn, "event", event)
-        assert banner["image_url"] == "https://cdn.example.com/winter.jpg"
-
-    def test_contact_is_unaffected_by_season_or_default_fallback(self, conn):
-        # No due_at/start_at concept for a contact -- _SEASON_DATE_FIELD has
-        # no "contact" entry, so even with a global default set, a
-        # label-less contact still resolves to None (the gradient fallback),
-        # exactly as before this change.
+    def test_contact_never_takes_the_default(self, conn):
         _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         db.upsert_contact(conn, {"uid": "c1", "full_name": "Ada Lovelace", "created_at": _now(), "updated_at": _now()})
-        contact = db.get_contact(conn, "c1")
-        assert db.banner_for_object(conn, "contact", contact) is None
-
-    def test_season_falls_back_to_flairs_dir_when_no_explicit_banner_is_set(self, conn, flairs_dir):
-        # 2026-09-29 (direct request: "the months/seasons should work
-        # through the flairs system, even the default ones") -- no
-        # get_page_banner set for the summer scope at all, just a plain
-        # summer.jpg dropped under flairs_dir, same as any other flair.
-        _put_flair(flairs_dir, "summer")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner is not None
-        assert "/flairs/summer" in banner["image_url"]
-        assert banner["scope"] == db.SEASON_BANNER_SCOPES["summer"]
-
-    def test_an_explicit_season_banner_still_beats_the_flairs_dir_default(self, conn, flairs_dir):
-        _put_flair(flairs_dir, "summer")
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["summer"], image_url="https://cdn.example.com/summer-upload.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/summer-upload.jpg"
-
-
-class TestBannerMonthAndDefaultFallback:
-    """2026-09-29 (direct correction of an earlier keyword-based attempt at
-    the same thing) -- a month tier (db.MONTH_BANNER_SCOPES, db.month_for_
-    date), more specific than season, tried first: an object dated in July
-    matches both "summer" and "july", and if an operator has set a photo
-    for both, the more specific month one should win. Uses the same
-    due/start date field as season (db._SEASON_DATE_FIELD) and the same
-    operator-uploads-it-via-the-banner-editor storage (db.get_page_banner)
-    -- nothing to do with flairs.FLAIR_KEYWORDS."""
-
-    def test_month_for_date_covers_all_twelve_months(self):
-        assert db.month_for_date("2026-01-15") == "january"
-        assert db.month_for_date("2026-02-01") == "february"
-        assert db.month_for_date("2026-03-01") == "march"
-        assert db.month_for_date("2026-04-01") == "april"
-        assert db.month_for_date("2026-05-01") == "may"
-        assert db.month_for_date("2026-06-01") == "june"
-        assert db.month_for_date("2026-07-04T09:00:00") == "july"
-        assert db.month_for_date("2026-08-01") == "august"
-        assert db.month_for_date("2026-09-07") == "september"
-        assert db.month_for_date("2026-10-01") == "october"
-        assert db.month_for_date("2026-11-01") == "november"
-        assert db.month_for_date("2026-12-25") == "december"
-
-    def test_month_for_date_none_for_missing_or_bad_input(self):
-        assert db.month_for_date(None) is None
-        assert db.month_for_date("") is None
-        assert db.month_for_date("not-a-date") is None
-
-    def test_task_with_no_label_falls_back_to_its_month_banner(self, conn):
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["july"], image_url="https://cdn.example.com/july.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/july.jpg"
-        assert banner["scope"] == db.MONTH_BANNER_SCOPES["july"]
-
-    def test_month_banner_beats_season_banner_on_the_same_date(self, conn):
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["july"], image_url="https://cdn.example.com/july.jpg")
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["summer"], image_url="https://cdn.example.com/summer.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/july.jpg"
-
-    def test_falls_through_to_season_when_its_own_month_has_no_banner(self, conn):
-        _set_remote(conn, cached=True, scope=db.SEASON_BANNER_SCOPES["summer"], image_url="https://cdn.example.com/summer.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/summer.jpg"
-        assert banner["scope"] == db.SEASON_BANNER_SCOPES["summer"]
-
-    def test_a_labels_own_banner_still_beats_the_month_fallback(self, conn):
-        _make_label(conn, "Client call")
-        _set_remote(conn, cached=True, scope="Client call", image_url="https://cdn.example.com/label.jpg")
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["july"], image_url="https://cdn.example.com/july.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": ["Client call"],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/label.jpg"
-
-    def test_event_with_no_label_falls_back_to_its_month_banner(self, conn):
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["january"], image_url="https://cdn.example.com/january.jpg")
-        db.upsert_event(
-            conn,
-            {
-                "uid": "e1", "title": "e1", "description": "", "start_at": "2026-01-10T09:00:00",
-                "status": "active", "all_day": False, "created_at": _now(), "updated_at": _now(),
-            },
-        )
-        event = db.get_event(conn, "e1")
-        banner = db.banner_for_object(conn, "event", event)
-        assert banner["image_url"] == "https://cdn.example.com/january.jpg"
-
-    def test_contact_is_unaffected_by_month_fallback(self, conn):
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["january"], image_url="https://cdn.example.com/january.jpg")
-        db.upsert_contact(conn, {"uid": "c1", "full_name": "Ada Lovelace", "created_at": _now(), "updated_at": _now()})
-        contact = db.get_contact(conn, "c1")
-        assert db.banner_for_object(conn, "contact", contact) is None
-
-    def test_month_falls_back_to_flairs_dir_when_no_explicit_banner_is_set(self, conn, flairs_dir):
-        # Same flairs_dir-as-default behavior as season (see
-        # TestBannerSeasonAndDefaultFallback), one tier finer: no
-        # get_page_banner set for the july scope, just july.jpg dropped
-        # under flairs_dir.
-        _put_flair(flairs_dir, "july")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner is not None
-        assert "/flairs/july" in banner["image_url"]
-        assert banner["scope"] == db.MONTH_BANNER_SCOPES["july"]
-
-    def test_month_flairs_dir_default_beats_season_flairs_dir_default(self, conn, flairs_dir):
-        _put_flair(flairs_dir, "july")
-        _put_flair(flairs_dir, "summer")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert "/flairs/july" in banner["image_url"]
-
-    def test_an_explicit_month_banner_still_beats_the_flairs_dir_default(self, conn, flairs_dir):
-        _put_flair(flairs_dir, "july")
-        _set_remote(conn, cached=True, scope=db.MONTH_BANNER_SCOPES["july"], image_url="https://cdn.example.com/july-upload.jpg")
-        db.upsert_task(
-            conn,
-            {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": [],
-             "due_at": "2026-07-15", "created_at": _now()},
-        )
-        task = db.get_task(conn, "t1")
-        banner = db.banner_for_task(conn, task)
-        assert banner["image_url"] == "https://cdn.example.com/july-upload.jpg"
-
-
+        assert db.banner_for_object(conn, "contact", db.get_contact(conn, "c1")) is None
 
 
 class TestBannerRendersOnTaskDetailAndKanban:

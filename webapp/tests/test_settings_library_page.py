@@ -15,7 +15,9 @@ def _client(monkeypatch, tmp_path):
 def test_the_page_saves_each_row_and_the_old_windows_lead_to_it(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as c:
         page = c.get("/settings/library").text
-        assert 'id="reader"' in page and 'id="lookups"' in page and 'id="ratings"' in page and 'id="find-details"' in page
+        assert 'id="ratings"' in page and "view=reader" in page and "view=lookups" in page and "view=find" in page
+        assert 'id="reader"' in c.get("/settings/library?view=reader").text and 'id="lookups"' in c.get("/settings/library?view=lookups").text
+        assert 'id="find-details"' in c.get("/settings/library?view=find").text
         c.post("/settings/library/reader", data={"reader_font": "serif"})
         c.post("/settings/library/reader-switch", data={"key": "justify"})
         c.post("/settings/library/scale", data={"scale": "points10"})

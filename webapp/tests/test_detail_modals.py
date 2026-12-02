@@ -242,14 +242,12 @@ class TestDetailCardAndMetaGrid:
         assert 'class="detail-section-body"' in body
         assert 'class="detail-card' not in body
 
-    def test_task_view_shows_work_sessions_and_keeps_their_inputs_closed(self, conn):
+    def test_task_view_does_not_show_work_sessions(self, conn):
         _seed_task(conn, "t1")
         db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
         modal = body[body.index('class="modal-body"'):body.index('class="modal-footer"')]
-        assert "Work sessions" in modal
-        # The view is also the task's form: the sessions' inputs wait in a closed editor until Change sessions opens it.
-        assert 'data-vf-open-block' in modal and re.search(r'<div class="vf-editor" hidden>\s*', modal)
+        assert "Work sessions" not in modal and "work-session" not in modal
 
 
 class TestFooterActions:

@@ -4,6 +4,8 @@ CalDavBridge singleton (writes go through this to reach Radicale)."""
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import hashlib
 import re
 import sqlite3
@@ -50,7 +52,8 @@ ACCENT_COLOR_KEY = "accent_color"
 # clears 4.5:1 against white text, since both apps put white text on a
 # filled accent button). "blue" is this app's own pre-existing default
 # accent; "red" is Pineart's -- keeping both as options in both apps
-# means neither app's existing users see their color disappear.
+# means neither app's existing users see their color disappear. Green is
+# the default when nothing has been chosen.
 ACCENT_PRESETS = [
     {"key": "blue", "name": "Blue", "hex": "#0070eb"},
     {"key": "red", "name": "Red", "hex": "#e42735"},
@@ -62,6 +65,60 @@ ACCENT_PRESETS = [
     {"key": "indigo", "name": "Indigo", "hex": "#4c51bf"},
 ]
 ACCENT_PRESET_BY_KEY = {p["key"]: p for p in ACCENT_PRESETS}
+DEFAULT_ACCENT_KEY = "green"
+
+# Colour themes (Settings > Appearance > Theme): a palette on top of the
+# light/dark mode. Stored per account; the accent is stored per theme.
+COLOR_THEME_KEY = "color_theme"
+THEMES = [
+    {"key": "fidelity", "name": "Fidelity"},
+    {"key": "nord", "name": "Nord"},
+    {"key": "gruvbox", "name": "Gruvbox"},
+    {"key": "black", "name": "Black"},
+    {"key": "white", "name": "White"},
+]
+THEME_KEYS = {t["key"] for t in THEMES}
+DEFAULT_THEME = "fidelity"
+THEME_ALIASES = {"curodav": "fidelity", "oled": "black"}  # keys stored before the rename
+DARK_ONLY_THEMES = {"black"}
+LIGHT_ONLY_THEMES = {"white"}
+THEME_ACCENT_PRESETS = {
+    "fidelity": ACCENT_PRESETS,
+    "black": ACCENT_PRESETS,
+    "white": ACCENT_PRESETS,
+    "nord": [
+        {"key": "cyan", "name": "Frost cyan", "hex": "#88c0d0"},
+        {"key": "blue", "name": "Frost blue", "hex": "#81a1c1"},
+        {"key": "deep-blue", "name": "Deep blue", "hex": "#708fb5"},
+        {"key": "teal", "name": "Teal", "hex": "#8fbcbb"},
+        {"key": "green", "name": "Green", "hex": "#a3be8c"},
+        {"key": "yellow", "name": "Yellow", "hex": "#e4b963"},
+        {"key": "orange", "name": "Orange", "hex": "#d08770"},
+        {"key": "red", "name": "Red", "hex": "#c7757d"},
+        {"key": "purple", "name": "Purple", "hex": "#b48ead"},
+    ],
+    "gruvbox": [
+        {"key": "orange", "name": "Orange", "hex": "#da5f0f"},
+        {"key": "yellow", "name": "Yellow", "hex": "#d79921"},
+        {"key": "red", "name": "Red", "hex": "#e6534d"},
+        {"key": "green", "name": "Green", "hex": "#98971a"},
+        {"key": "aqua", "name": "Aqua", "hex": "#689d6a"},
+        {"key": "blue", "name": "Blue", "hex": "#4a8f92"},
+        {"key": "purple", "name": "Purple", "hex": "#b76e90"},
+    ],
+}
+THEME_DEFAULT_ACCENT = {"fidelity": "green", "black": "green", "white": "green", "nord": "cyan", "gruvbox": "orange"}
+
+
+def accent_meta_key(theme: str) -> str:
+    """The app_meta key holding the accent chosen for one theme (Curodav keeps the original key)."""
+    return ACCENT_COLOR_KEY if theme == DEFAULT_THEME else f"{ACCENT_COLOR_KEY}_{theme}"
+
+
+def stored_theme(raw: str | None) -> str:
+    """A stored theme value as a current theme key (old keys renamed, unknown values the default)."""
+    raw = THEME_ALIASES.get(raw or "", raw or "")
+    return raw if raw in THEME_KEYS else DEFAULT_THEME
 HIDE_SLEEP_HOURS_KEY = "planner_hide_sleep_hours"
 PAGE_HEADER_BANNER_SCOPE = db.PAGE_HEADER_BANNER_SCOPE
 _BASE_DIR = Path(__file__).resolve().parent
@@ -265,8 +322,10 @@ def _sidebar_groups(request: Request) -> list[dict]:
         for the same reasons as before: a bare test Request has no `.app`, and
         a DB error should degrade to an empty section, not a 500.
     """
+    if hasattr(request.state, "_cc_sidebar_groups"):
+        return request.state._cc_sidebar_groups  # base.html asks more than once; the rail is built once per page
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             groups = sorted((g for g in db.list_groups(conn) if g["sidebar_show"]),
                             key=lambda g: (g["sidebar_order"] == 0, g["sidebar_order"], g["name"].lower()))
             from urllib.parse import quote
@@ -274,12 +333,26 @@ def _sidebar_groups(request: Request) -> list[dict]:
             for g in groups:
                 g["children"] = [{**t, "href": f"/groups/{quote(g['name'], safe='')}?tag={quote(t['name'], safe='')}", "path": f"/groups/{g['name']}",
                                   "abbreviation": ""} for t in g["labels"] if not t.get("archived_at")]
+            request.state._cc_sidebar_groups = groups
             return groups
     except Exception:
         return []
 
 
 templates.env.globals["sidebar_groups"] = _sidebar_groups
+
+
+@contextmanager
+def _request_conn(request: Request):
+    """The request's own database connection when it has one (every route does), else a short-lived one. The helpers a template calls
+    (sidebar, settings, pills) used to open a connection each, which on a busy page was dozens per request."""
+    held = getattr(request.state, "_cc_db", None)
+    if held is not None:
+        yield held
+        return
+    with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        yield conn
+
 
 
 def _university_app_name(request: Request = None) -> str:
@@ -293,6 +366,10 @@ def _university_app_name(request: Request = None) -> str:
 templates.env.globals["university_app_name"] = _university_app_name
 
 
+
+
+_PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
+                                     HABIT_STREAK_TERMINOLOGY_KEY, "academic_app_name")  # what every page reads
 
 
 def _cached_app_meta(request: Request, key: str, default: str) -> str:
@@ -312,11 +389,23 @@ def _cached_app_meta(request: Request, key: str, default: str) -> str:
     if cache is None:
         cache = {}
         setattr(request.state, cache_attr, cache)
-    if key in cache:
+    if key in cache and cache[key] is not None:
         return cache[key]
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
-            value = db.get_app_meta(conn, key) or default
+        if not getattr(request.state, "_cc_app_meta_loaded", False):
+            # Every page asks for a handful of settings (week start, time format, accent, terminology ...): one connection and one
+            # query for all of them instead of a connection each.
+            setattr(request.state, "_cc_app_meta_loaded", True)
+            with _request_conn(request) as conn:
+                marks = ", ".join("?" for _ in _PAGE_META_KEYS)
+                loaded = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM app_meta WHERE key IN (" + marks + ")", _PAGE_META_KEYS)}  # only placeholders
+            for known in _PAGE_META_KEYS:
+                cache[known] = loaded.get(known)
+        if key in _PAGE_META_KEYS:
+            value = cache.get(key) or default
+        else:
+            with _request_conn(request) as conn:
+                value = db.get_app_meta(conn, key) or default
     except Exception:
         value = default
     cache[key] = value
@@ -398,21 +487,64 @@ def _edit_mode_enabled(request: Request) -> bool:
 templates.env.globals["edit_mode_enabled"] = _edit_mode_enabled
 
 
+def _color_theme(request: Request) -> str:
+    """The signed-in user's colour theme key; an unknown stored value reads as the default."""
+    key = _cached_app_meta(request, COLOR_THEME_KEY, DEFAULT_THEME)
+    key = THEME_ALIASES.get(key, key)
+    return key if key in THEME_KEYS else DEFAULT_THEME
+
+
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def theme_accent(theme: str, stored: str | None) -> dict:
+    """The accent for a theme: one of its presets, a custom colour stored as "custom:#rrggbb", or the theme's default
+    when the stored key is not one of them."""
+    if stored and stored.startswith("custom:") and _HEX_RE.match(stored[7:]):
+        return {"key": "custom", "name": "Custom", "hex": stored[7:].lower()}
+    presets = {p["key"]: p for p in THEME_ACCENT_PRESETS[theme]}
+    return presets.get(stored or "", presets[THEME_DEFAULT_ACCENT[theme]])
+
+
 def _accent_color_hex(request: Request) -> str:
-    """The hex value for the signed-in user's chosen accent preset
-    (Settings > Appearance's "Accent color", see ACCENT_COLOR_KEY's own
-    comment above). Same per-request-memoized app_meta pattern as
-    show_label_icons()/edit_mode_enabled() above. Falls back to "blue"
-    (this app's own pre-existing default) both when nothing's been chosen
-    yet and if app_meta somehow holds a key outside ACCENT_PRESETS (a
-    stale value from a since-removed preset, say) -- base.html calls this
-    on every page render, so it can never raise."""
-    key = _cached_app_meta(request, ACCENT_COLOR_KEY, "blue")
-    preset = ACCENT_PRESET_BY_KEY.get(key, ACCENT_PRESET_BY_KEY["blue"])
-    return preset["hex"]
+    """The hex value for the signed-in user's accent in the current theme (Settings > Appearance's "Accent colour").
+    Memoized per request like the other app_meta globals; base.html calls it on every page, so it never raises."""
+    theme = _color_theme(request)
+    return theme_accent(theme, _cached_app_meta(request, accent_meta_key(theme), ""))["hex"]
 
 
+def _accent_text_color(request: Request) -> str:
+    """Ink for text on a filled accent: white or near-black, whichever reads better."""
+    from .readability import text_for
+
+    return text_for(_accent_color_hex(request))
+
+
+templates.env.globals["color_theme"] = _color_theme
+templates.env.globals["accent_text_color"] = _accent_text_color
 templates.env.globals["accent_color_hex"] = _accent_color_hex
+
+
+def _profile_info(request: Request) -> dict | None:
+    """What the header's avatar menu needs: the nickname, the profile picture and whether someone is signed in. Memoized per request
+    like the header banner."""
+    cache_attr = "_cc_profile_info_cache"
+    if hasattr(request.state, cache_attr):
+        return getattr(request.state, cache_attr)
+    try:
+        from . import auth
+
+        with _request_conn(request) as conn:
+            photo = db.get_profile_photo(conn)
+            name = db.get_app_meta(conn, "dashboard_display_name") or ""
+        profile = {"name": name, "photo": photo, "signed_in": auth.SESSION_COOKIE in request.cookies}
+    except Exception:
+        profile = None
+    setattr(request.state, cache_attr, profile)
+    return profile
+
+
+templates.env.globals["profile_info"] = _profile_info
 
 
 def _page_header_banner(request: Request) -> dict | None:
@@ -430,7 +562,7 @@ def _page_header_banner(request: Request) -> dict | None:
     if hasattr(request.state, cache_attr):
         return getattr(request.state, cache_attr)
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             banner = db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
     except Exception:
         banner = None
@@ -538,7 +670,7 @@ def _label_icon(request: Request, label: str) -> str:
     if label in cache:
         return cache[label]
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             cfg = db.effective_label_config_ci(conn, label or "")
             icon_name = cfg.get("icon") or ""
     except Exception:
@@ -570,7 +702,7 @@ def _label_color(request: Request, label: str) -> str:
     if label in cache:
         return cache[label]
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             cfg = db.effective_label_config_ci(conn, label or "")
             color = cfg.get("color") or "blue"
     except Exception:
@@ -588,7 +720,7 @@ def _university_locked(request: Request, kind: str, uid: str) -> bool:
     if not uid or not modules.is_enabled("academic"):
         return False
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return university_plan.is_locked(conn, kind, uid)
     except Exception:
         return False
@@ -600,7 +732,7 @@ templates.env.globals["university_locked"] = _university_locked
 def _contact_items(request: Request) -> list[dict[str, str]]:
     """Every contact as a {uid, name} pair, for the Contacts row's dropdown."""
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return [{"uid": c["uid"], "name": c["full_name"] or "Unnamed"} for c in db.list_contacts(conn)]
     except Exception:
         return []
@@ -611,7 +743,7 @@ def _object_contact_uids(request: Request, object_type: str, object_id: str) -> 
     if not object_id:
         return []
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return [c["uid"] for c in db.list_object_contacts(conn, object_type, object_id)]
     except Exception:
         return []
@@ -619,7 +751,7 @@ def _object_contact_uids(request: Request, object_type: str, object_id: str) -> 
 
 def _object_contacts(request: Request, object_type: str, object_id: str) -> list[dict]:
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return db.list_object_contacts(conn, object_type, object_id)
     except Exception:
         return []
@@ -627,7 +759,7 @@ def _object_contacts(request: Request, object_type: str, object_id: str) -> list
 
 def _contact_objects(request: Request, contact_uid: str) -> dict:
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return db.list_contact_objects(conn, contact_uid)
     except Exception:
         return {"tasks": [], "events": []}
@@ -652,7 +784,7 @@ def _project_label_names(request: Request) -> frozenset[str]:
     if cached is not None:
         return cached
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             names = frozenset(p["name"] for p in db.list_project_labels(conn))
     except Exception:
         names = frozenset()
@@ -666,7 +798,7 @@ templates.env.globals["project_label_names"] = _project_label_names
 def _tag_picker(request: Request, object_type: str, object_id: str, old_labels: list[str]) -> dict:
     """Options and picks of the Tag dropdown (tags.picker); the old labels alone when the DB cannot be read."""
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return tags.picker(conn, object_type, object_id, list(old_labels or []))
     except Exception:
         names = list(old_labels or [])
@@ -909,7 +1041,11 @@ def get_db(request: Request) -> Iterator[sqlite3.Connection]:
         from . import event_series
 
         event_series.ensure_horizon_daily(conn)  # open-ended series get their next occurrences created, once a day
-        yield conn
+        request.state._cc_db = conn  # what the page's own helpers (sidebar, settings, pills) read through, instead of a connection each
+        try:
+            yield conn
+        finally:
+            request.state._cc_db = None
 
 
 def get_bridge(request: Request) -> CalDavBridge:
@@ -962,7 +1098,7 @@ def _discipline_href(request: Request, tag: dict) -> str:
         try:
             from urllib.parse import quote
 
-            with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+            with _request_conn(request) as conn:
                 row = conn.execute("SELECT shelf_name FROM university_semesters WHERE shelf_name = ? COLLATE NOCASE", (label,)).fetchone()
                 if row:
                     cache[label] = f"/university/disciplines/"
@@ -983,7 +1119,7 @@ def _university_menu(request: Request, kind: str, uid: str) -> list:
     if not uid or not modules.is_enabled("academic"):
         return []
     try:
-        with db.connect(request.app.state.settings.db_path, reuse_schema=True) as conn:
+        with _request_conn(request) as conn:
             return university_context.menu_for(conn, kind, uid)
     except Exception:
         return []

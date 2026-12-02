@@ -5,6 +5,7 @@ FROM python:3.12-slim
 
 RUN pip install --no-cache-dir "radicale>=3.3" bcrypt
 
+COPY radicale-entrypoint.py /radicale-entrypoint.py
+
 EXPOSE 5232
-ENTRYPOINT ["python", "-m", "radicale"]
-CMD ["--config", "/etc/radicale/config"]
+ENTRYPOINT ["python", "/radicale-entrypoint.py"]

@@ -1,13 +1,12 @@
 """One file tree for everything Curodav shows (plan-next-2026-11-26/file-tree.md).
 
-The root is `files/` next to the database, or `CC_FILES_DIR`, laid out like a home computer (István, 2026-11-28), not by
-space or tag: Home holds Documents (Notes, Books, Library, Contacts, Finance), Music (always there; the music folder is linked
-in when there is one), Pictures, Videos and Downloads; Applications lists the apps, each opening its own view (explorer_files);
-System holds backups, logs and the vault file. Home is the user's: they add files and folders anywhere in
-it, but the files sync wrote stay read-only. Applications and System are protected. Sync writes the decorative files, which are
-read-only copies of database items, rewritten when the item changes, and real files kept elsewhere are linked in a local build
-(`CC_DEPLOY_MODE=local`) or copied in on a server. The database stays the truth; `file_tree` records what sync wrote, so sync
-only ever removes its own files.
+The root is `files/` next to the database, or `CC_FILES_DIR`, in two halves like a Linux system (István, 2026-12-02):
+Collections is what Curodav manages (Notes, Books, Contacts, Library, Finance, Music, Pictures, Videos), locked: nobody renames,
+moves or deletes those folders and they hold no folders of their own. Home is the user's (Documents and Downloads to start with):
+folders and files of any name, anywhere in it. Applications lists the apps, each opening its own view (explorer_files); System
+holds backups, logs and the vault file. Sync writes the decorative files, which are read-only copies of database items, rewritten
+when the item changes, and real files kept elsewhere are linked in a local build (`CC_DEPLOY_MODE=local`) or copied in on a
+server. The database stays the truth; `file_tree` records what sync wrote, so sync only ever removes its own files.
 """
 
 from __future__ import annotations
@@ -16,15 +15,20 @@ import hashlib
 import os
 import shutil
 import sqlite3
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-OWN, GENERATED, PROTECTED = "own", "generated", "protected"
-TOP = (("Home", OWN), ("Applications", PROTECTED), ("System", PROTECTED))
-HOME = ("Documents", "Documents/Notes", "Documents/Books", "Documents/Contacts", "Music", "Pictures", "Videos", "Downloads")  # made on every pass, never removed
+OWN, GENERATED, PROTECTED, MANAGED = "own", "generated", "protected", "managed"
+TOP = (("Collections", MANAGED), ("Home", OWN), ("Applications", PROTECTED), ("System", PROTECTED))
+HOME = ("Documents", "Downloads")  # made on every pass, never removed or renamed
+COLLECTIONS = ("Notes", "Books", "Contacts", "Library", "Finance", "Music", "Pictures", "Videos")  # the managed folders
+COLLECTIONS_MADE = ("Notes", "Books", "Contacts", "Music", "Pictures", "Videos")  # always there; Library and Finance appear with their first item
+FILLED = ("Notes", "Books", "Contacts", "Library", "Finance", "Pictures")  # filled from the database: nothing is dropped in as a file
 _BAD = '/\\\0:*?"<>|'
 NAME_LIMIT = 120
+LAYOUT = "collections-1"  # changes when the tree's layout changes, so an existing tree is rewritten once
 
 
 @dataclass(frozen=True)
@@ -50,9 +54,32 @@ def linking() -> bool:
     return os.environ.get("CC_DEPLOY_MODE", "local") == "local"
 
 
+def migrate_layout(root: Path) -> None:
+    """The 5.2.0 development layout kept Videos in Home: the files move into Collections/Videos."""
+    old, new = root / "Home" / "Videos", root / "Collections" / "Videos"
+    if not old.is_dir() or old.is_symlink():
+        return
+    new.mkdir(parents=True, exist_ok=True)
+    for item in sorted(old.iterdir()):
+        dest, n = new / item.name, 1
+        while dest.exists():
+            n += 1
+            dest = new / f"{item.stem} ({n}){item.suffix}"
+        shutil.move(str(item), str(dest))
+    try:
+        old.rmdir()
+    except OSError:
+        pass
+
+
 def kind_of(rel: str) -> str:
-    top = rel.strip("/").split("/", 1)[0]
-    return dict(TOP).get(top, PROTECTED if top else GENERATED)
+    parts = rel.strip("/").split("/")
+    if parts[0] == "Volumes":
+        return OWN  # the volumes are the user's, like Home
+    kind = dict(TOP).get(parts[0], PROTECTED if parts[0] else GENERATED)
+    if kind == MANAGED and len(parts) > 2 and parts[1] in ("Music", "Videos"):
+        return OWN  # the songs and videos in them are the user's own files
+    return kind
 
 
 def safe_name(text: str, fallback: str = "Untitled") -> str:
@@ -94,7 +121,7 @@ def _notes(conn, names: _Names) -> Iterator[Entry]:
     from .db import notebook as db_notebook
 
     for row in sorted(db_notebook.notebook_rows(conn), key=lambda r: r["uid"]):
-        folder = "Home/Documents/Notes/Journal/" + row["folder"][1] if row["folder"][0] == "journal" else "Home/Documents/Notes"
+        folder = "Collections/Notes/Journal/" + row["folder"][1] if row["folder"][0] == "journal" else "Collections/Notes"
         doc = db.get_notebook_document(conn, row["uid"])
         content = db.get_notebook_document_content(conn, row["uid"]) or {}
         text = notebook_markdown.note_to_markdown(doc, content.get("blocks", [])) if doc else ""
@@ -126,7 +153,7 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
     for c in sorted(db.list_citations(conn), key=lambda c: c["uid"]):
         who = _authors(c)
         kind = (c.get("type") or "other").replace("_", " ")
-        folder = ("Home/Documents/Books/" if kind == "book" else "Home/Documents/Library/" + safe_name(kind.capitalize()) + "/") + safe_name(who, "Unknown author")
+        folder = ("Collections/Books/" if kind == "book" else "Collections/Library/" + safe_name(kind.capitalize()) + "/") + safe_name(who, "Unknown author")
         name = safe_name(c.get("title") or "")
         card = names.take(folder, name, ".centry")
         lines = [f"Title: {c.get('title') or ''}", f"By: {who}", f"Type: {c.get('type') or ''}", f"Year: {c.get('year') or ''}",
@@ -145,12 +172,27 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
                         yield Entry(names.take(folder, name, f["path"].suffix.lower()), "book-file", c["uid"], target=f["path"])
 
 
+def _pictures(conn, names: _Names) -> Iterator[Entry]:
+    """The picture library's pictures as files in Collections/Pictures, so the folder and the Pictures application are one place."""
+    try:
+        from . import art
+
+        rows = conn.execute("SELECT uid, title, file FROM art_items WHERE deleted_at = '' AND version_of = '' ORDER BY added_at, uid").fetchall()
+        base = art.folder()
+    except Exception:
+        return
+    for r in rows:
+        real = base / r["file"]
+        if real.is_file():
+            yield Entry(names.take("Collections/Pictures", safe_name(r["title"] or r["uid"][:8]), real.suffix.lower()), "art", r["uid"], target=real)
+
+
 def _contacts(conn, names: _Names) -> Iterator[Entry]:
     from . import db
     from .vcard_rows import contact_row_to_vcard
 
     for c in sorted(db.list_contacts(conn, include_archived=True), key=lambda c: c["uid"]):
-        folder = "Home/Documents/Contacts/Archived" if c.get("archived_at") else "Home/Documents/Contacts"
+        folder = "Collections/Contacts/Archived" if c.get("archived_at") else "Collections/Contacts"
         try:
             card = contact_row_to_vcard(c)
         except Exception:
@@ -178,7 +220,7 @@ def _finance(conn, names: _Names) -> Iterator[Entry]:
         for t in rows:
             out.writerow([t.get("date") or "", t.get("type") or "", t.get("description") or "", t.get("amount") or 0, account.get("currency", ""),
                           accounts.get(t.get("to_account_uid"), {}).get("name", "") if t.get("to_account_uid") else "", ", ".join(t.get("tags") or [])])
-        folder = "Home/Documents/Finance/" + safe_name(account.get("name") or "No account") + "/" + month[:4]
+        folder = "Collections/Finance/" + safe_name(account.get("name") or "No account") + "/" + month[:4]
         yield Entry(names.take(folder, month, ".csv"), "finance", acct, buffer.getvalue().encode())
 
 
@@ -193,7 +235,14 @@ def _links(conn) -> Iterator[Entry]:
 
         folder = music.folder()
         if folder and folder.is_dir():
-            yield Entry("Home/Music", "music", target=folder)
+            yield Entry("Collections/Music", "music", target=folder)
+    if data_dir:
+        from . import syncthing_service
+
+        for folder_id, volume in sorted(syncthing_service.volumes(conn).items()):
+            path = syncthing_service.volume_path(data_dir / "x", folder_id)
+            if path.is_dir():
+                yield Entry("Volumes/" + safe_name(volume["name"], folder_id), "volume", folder_id, target=path)
     if data_dir and (data_dir / "accounts.kdbx").is_file():
         yield Entry("System/Vault/accounts.kdbx", "vault", target=data_dir / "accounts.kdbx")
     backups = Path(os.environ.get("CC_BACKUP_DIR", "")) if os.environ.get("CC_BACKUP_DIR") else (data_dir / "backups" if data_dir else None)
@@ -211,6 +260,8 @@ def plan(conn: sqlite3.Connection) -> list[Entry]:
         out += _notes(conn, names)
     if modules.is_enabled("library"):
         out += _library(conn, names)
+    if modules.is_enabled("library"):
+        out += _pictures(conn, names)
     out += _contacts(conn, names)
     out += _finance(conn, names)
     out += _links(conn)
@@ -271,7 +322,7 @@ def _remove(path: Path) -> None:
 
 def _prune(root: Path, rel: str) -> None:
     folder = (root / rel).parent
-    keep = {root / "Home"} | {root / "Home" / sub for sub in HOME} | {root / name for name, _ in TOP}
+    keep = {root / "Collections" / sub for sub in COLLECTIONS} | {root / "Home" / sub for sub in HOME} | {root / name for name, _ in TOP}
     while folder != root and folder not in keep and folder.is_dir():
         try:
             folder.rmdir()
@@ -283,12 +334,18 @@ def _prune(root: Path, rel: str) -> None:
 def _signature(conn) -> str:
     parts = []
     for table, column in (("notebook_documents", "updated_at"), ("citations", "updated_at"), ("contacts", "updated_at"),
-                          ("finance_transactions", "updated_at"), ("object_labels", "rowid"), ("object_spaces", "rowid"), ("citation_editions", "rowid")):
+                          ("finance_transactions", "updated_at"), ("object_labels", "rowid"), ("object_spaces", "rowid"), ("citation_editions", "rowid"),
+                          ("art_items", "updated_at")):
         try:
-            parts.append(str(conn.execute(f"SELECT COUNT(*), MAX({column}) FROM {table}").fetchone()))
+            parts.append(str(tuple(conn.execute(f"SELECT COUNT(*), MAX({column}) FROM {table}").fetchone())))  # the values, not the row object (whose text changes every time)
         except sqlite3.Error:
             parts.append("-")
-    return "|".join(parts)
+    try:
+        row = conn.execute("SELECT value FROM app_meta WHERE key = 'syncthing_volumes'").fetchone()
+        parts.append(row[0] if row else "")
+    except sqlite3.Error:
+        parts.append("-")
+    return LAYOUT + "|" + "|".join(parts)
 
 
 def sync_if_changed(conn: sqlite3.Connection) -> dict | None:
@@ -313,13 +370,12 @@ def sync(conn: sqlite3.Connection) -> dict:
     for name, _kind in TOP:
         if not (root / name).is_symlink():
             (root / name).mkdir(exist_ok=True)
+    migrate_layout(root)
     for sub in HOME:
         (root / "Home" / sub).mkdir(parents=True, exist_ok=True)
-    for old in ("Notebook", "Library", "Music", "Contacts", "Finance", "Accounts", "Spaces"):  # the first layout's folders, once empty
-        try:
-            (root / old).rmdir()
-        except OSError:
-            pass
+    for sub in COLLECTIONS_MADE:
+        if not (root / "Collections" / sub).is_symlink():
+            (root / "Collections" / sub).mkdir(parents=True, exist_ok=True)
     link = linking()
     known = {r[0]: r[1] for r in conn.execute("SELECT path, digest FROM file_tree")}
     wanted, written, kept = set(), 0, 0
@@ -349,6 +405,20 @@ def sync(conn: sqlite3.Connection) -> dict:
             _remove(path)
             _prune(root, rel)
         conn.execute("DELETE FROM file_tree WHERE path = ?", (rel,))
+    spaces = root / "Spaces"  # spaces are not folders: their empty folders go
+    if spaces.is_dir() and not spaces.is_symlink():
+        for sub in spaces.iterdir():
+            try:
+                sub.rmdir()
+            except OSError:
+                pass
+    for old in ("Notebook", "Library", "Music", "Contacts", "Finance", "Accounts", "Spaces", "Home/Music", "Home/Pictures", "Home/Videos",
+                "Home/Documents/Notes/Journal", "Home/Documents/Notes", "Home/Documents/Books", "Home/Documents/Contacts/Archived", "Home/Documents/Contacts",
+                "Home/Documents/Library", "Home/Documents/Finance"):  # earlier layouts' folders, once empty
+        try:
+            (root / old).rmdir()
+        except OSError:
+            pass
     conn.commit()
     return {"written": written, "removed": len(gone), "kept": kept}
 
@@ -360,7 +430,34 @@ def status(conn: sqlite3.Connection) -> dict:
     return {"root": root, "linking": linking(), "counts": {r[0]: r[1] for r in rows}, "total": sum(r[1] for r in rows)}
 
 
-INTERVAL = 120
+INTERVAL = 15  # a look at the data every 15 seconds; the tree is rewritten only when the data has settled (see start_scheduler)
+
+
+_running = threading.Lock()
+
+
+def kick(conn) -> None:
+    """Opening a folder: if the data changed, bring the tree up to date in the background. The page never waits for it (a rewrite of a big
+    tree takes seconds), so it shows what is there and the next look shows the change."""
+    row = conn.execute("PRAGMA database_list").fetchone()
+    if not (row and row[2]) or _running.locked():
+        return
+
+    def work(db_path: str) -> None:
+        from . import db
+        from .log import get_logger
+
+        if not _running.acquire(blocking=False):
+            return
+        try:
+            with db.connect(Path(db_path)) as c:
+                sync_if_changed(c)
+        except Exception:
+            get_logger(__name__).exception("File tree refresh failed")
+        finally:
+            _running.release()
+
+    threading.Thread(target=work, args=(row[2],), daemon=True, name="file-tree-kick").start()
 
 
 def start_scheduler(db_path) -> "threading.Event":
@@ -376,10 +473,17 @@ def start_scheduler(db_path) -> "threading.Event":
     def loop():
         if stop.wait(20):
             return
+        seen = None
         while True:
             try:
                 with db.connect(db_path) as conn:
-                    sync_if_changed(conn)
+                    now = _signature(conn)
+                    if now == seen and _running.acquire(blocking=False):  # the data has been still for a whole interval: not while someone is typing
+                        try:
+                            sync_if_changed(conn)
+                        finally:
+                            _running.release()
+                    seen = now
             except Exception:
                 logger.exception("File tree sync failed")
             if stop.wait(INTERVAL):

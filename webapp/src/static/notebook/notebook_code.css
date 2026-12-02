@@ -1,3 +1,6 @@
+/* One look for code in both editors: a soft block, no border, the same monospace. */
+:root{--nb-code-bg:color-mix(in srgb, var(--bg-secondary) 70%, var(--bg-elevated)); --nb-code-font:var(--font-mono, ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace);}
+
 .cdx-nb-code {
   position: relative;
   margin: 0.4em 0;

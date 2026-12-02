@@ -34,6 +34,16 @@ def test_a_note_made_offline_is_made_once_and_listed(app_client):
     assert app_client.put(_url("notes/n1"), json={"blocks": "x"}, headers=h).status_code == 422
 
 
+def test_a_note_whose_markdown_is_empty_is_still_downloaded(app_client):
+    h = _h(app_client)
+    app_client.put(_url("notes/n1"), json={"title": "Mine", "blocks": [PARA]}, headers=h)
+    with _conn(app_client) as conn:
+        conn.execute("UPDATE notebook_documents SET content_md = '' WHERE uid = 'n1'")
+        conn.commit()
+    got = app_client.post(_url("bodies"), json={"uids": ["n1"]}, headers=h)
+    assert got.status_code == 200 and got.json()["notes"][0]["markdown"].strip() == "phone words"
+
+
 def test_text_written_elsewhere_is_kept_before_the_phone_replaces_it(app_client):
     h = _h(app_client)
     first = app_client.put(_url("notes/n1"), json={"title": "T", "blocks": [PARA]}, headers=h).json()

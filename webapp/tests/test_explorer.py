@@ -38,7 +38,7 @@ def _seed(client):
 
 def test_the_page_lists_notes_and_entries_in_one_tree(client):
     _seed(client)
-    page = client.get("/explorer").text
+    page = client.get("/explorer?sub=1").text
     assert "Plato notes" in page and "Loose thought" in page and "Ikiru" in page
     assert "Study" in page and "Greek" in page
 
@@ -82,7 +82,7 @@ def test_the_information_pane_and_its_inline_edits(client):
 def test_the_address_bar_and_up_button(client):
     _seed(client)
     page = client.get("/explorer", params={"space": "Study", "kind": "film"}).text
-    assert "All items" in page and "Library" in page and 'aria-current="page">Film<' in page
+    assert "Library" in page and 'aria-current="page">Film<' in page
     assert 'href="/explorer?space=Study" title="Up one folder"' in page
 
 
@@ -135,7 +135,7 @@ def test_moving_onto_folders_and_deleting(client):
         assert db.get_citation(conn, "c1")["space"] == "Home"
     assert client.post("/explorer/move", json={"items": [{"type": "note", "uid": "n1"}], "space": "Study", "tag": "Nope"}).status_code == 400
     done = client.post("/explorer/delete", json={"items": [{"type": "note", "uid": "n2"}, {"type": "entry", "uid": "c1"}, {"type": "note", "uid": "missing"}]})
-    assert done.json() == {"ok": True, "deleted": 2}
+    assert done.json()["deleted"] == 2
     with _conn(client) as conn:
         assert db.get_notebook_document(conn, "n2") is None and db.get_citation(conn, "c1") is None
 
@@ -156,14 +156,15 @@ def test_type_and_status_filters(client):
     assert "Ikiru" in done and "Phaedo" not in done and "Plato notes" not in done
 
 
-def test_library_status_folders_and_folder_summary(client):
+def test_library_has_type_folders_only_and_each_is_the_editable_table(client):
     _seed(client)
     with _conn(client) as conn:
         conn.execute("UPDATE citations SET status = 'current' WHERE uid = 'c1'")
         conn.commit()
-    page = client.get("/explorer", params={"folder": "lib:current"}).text
-    assert "Ikiru" in page and "Plato notes" not in page and "In progress" in page
-    assert "Hours read" in page
+    tree = client.get("/explorer?sub=1").text
+    assert "folder=lib%3A" not in tree and "lib:" not in tree
+    page = client.get("/explorer", params={"folder": "library:type:film"}).text
+    assert "Ikiru" in page and "Phaedo" not in page and 'id="book-bar"' in page and "explorer-books" in page
     study = client.get("/explorer", params={"space": "Study"}).text
     assert 'id="explorer-folder-summary"' in study and "Items" in study
 
@@ -203,8 +204,8 @@ def test_old_browse_pages_open_in_the_explorer(client):
 
 def test_folders_come_first_in_the_list(client):
     _seed(client)
-    root = client.get("/explorer").text
-    assert 'data-type="folder"' in root and root.index('data-title="Study"') < root.index("Plato notes")
+    root = client.get("/explorer?sub=1").text
+    assert 'data-title="Notebook"' in root and 'data-title="Study"' not in root  # spaces are not folders
     study = client.get("/explorer", params={"space": "Study"}).text
     assert 'data-title="Greek"' in study and 'data-drop-tag="Greek"' in study
     assert study.index('data-title="Greek"') < study.index("Plato notes")
@@ -213,15 +214,56 @@ def test_folders_come_first_in_the_list(client):
 
 def test_notebook_and_library_application_folders(client):
     _seed(client)
-    page = client.get("/explorer").text
+    page = client.get("/explorer?sub=1").text
     assert 'data-title="Notebook"' in page and 'data-title="Library"' in page
     notebook = client.get("/explorer", params={"folder": "notebook"}).text
-    assert 'data-title="Journal"' in notebook and 'data-title="Study"' in notebook and "Plato notes" in notebook
-    study = client.get("/explorer", params={"folder": "notebook:space:Study"}).text
-    assert "Plato notes" in study and "Ikiru" not in study and 'data-title="Greek"' in study
-    greek = client.get("/explorer", params={"folder": "notebook:tag:Study|Greek"}).text
-    assert "Plato notes" in greek and "Loose thought" not in greek
+    assert 'data-type="folder"' not in notebook and "Plato notes" in notebook and "Loose thought" in notebook  # only notes, no subfolders
     library = client.get("/explorer", params={"folder": "library"}).text
-    assert 'data-title="Film"' in library
+    assert "Ikiru" in library and 'data-title="Film"' not in library and 'id="book-bar"' in library  # the entries themselves, not folders of types
     films = client.get("/explorer", params={"folder": "library:type:film"}).text
     assert "Ikiru" in films and "Plato notes" not in films
+
+
+def test_library_rows_show_only_what_their_type_has(client):
+    _seed(client)
+    with _conn(client) as conn:
+        conn.execute("INSERT INTO citations (uid, type, title, space, year, created_at, updated_at) VALUES ('c2', 'book', 'Phaedo', 'Study', '1990', '2026-11-01', '2026-11-01')")
+        conn.commit()
+    both = client.get("/explorer", params={"folder": "library"}).text
+    assert "has-type" in both and ">Type<" in both and "Ikiru" in both and "Phaedo" in both
+    film_row = both[both.index('data-uid="c1"'):both.index('data-uid="c2"')] if both.index('data-uid="c1"') < both.index('data-uid="c2"') else both[both.index('data-uid="c1"'):]
+    book_row = both[both.index('data-uid="c2"'):both.index('data-uid="c1"')] if both.index('data-uid="c2"') < both.index('data-uid="c1"') else both[both.index('data-uid="c2"'):]
+    assert 'data-cell="publisher"' not in film_row and 'data-cell="publisher"' in book_row  # a film has no publisher
+    films = client.get("/explorer", params={"folder": "library", "type": "film"}).text
+    assert "Ikiru" in films and "Phaedo" not in films and ">Director<" in films and "has-type" not in films
+
+
+def test_a_folders_count_is_the_number_of_items_it_lists(client):
+    from src import explorer
+
+    _seed(client)
+    with _conn(client) as conn:
+        tree = explorer.tree(conn)
+        apps = {a["key"]: a for a in tree["apps"]}
+        assert apps["notebook"]["children"] == [] and apps["library"]["count"] == 1  # the apps hold their files, not subfolders
+        assert apps["notebook"]["count"] == len(explorer.special_items(conn, "notebook"))
+        assert all(n["count"] for n in apps["library"]["children"])  # empty generated folders (Music, Pictures) are left out
+
+
+def test_the_roots_applications_folder_counts_its_applications(client):
+    from src import explorer_files, files_tree
+
+    with _conn(client) as conn:
+        files_tree.sync(conn)
+        counts = {f["name"]: f["count"] for f in explorer_files.subfolders(conn, "files")}
+    assert counts["Applications"] == len(explorer_files.applications()) > 0
+
+
+def test_no_application_has_subfolders(client):
+    from src import explorer, explorer_apps
+
+    _seed(client)
+    with _conn(client) as conn:
+        apps = explorer.tree(conn)["apps"] + explorer_apps.tree(conn, None)
+    assert {a["key"] for a in apps} >= {"notebook", "library", "contacts"}
+    assert all(a["children"] == [] for a in apps)  # every application is one flat list of its files

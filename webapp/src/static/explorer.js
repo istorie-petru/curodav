@@ -23,7 +23,7 @@ function explorerFetch(href, fresh) {
 
 function explorerTargetOf(el) {
     const link = el.closest && el.closest("a[href], .explorer-item[data-type='folder'][data-open]");
-    if (!link || !link.closest("#explorer, .explorer-bar, .explorer-view-panel")) return null;
+    if (!link || !link.closest("#explorer, .explorer-bar, .explorer-view-panel, .sidebar-explorer-tree")) return null;
     if (link.matches("a") && (link.target || link.hasAttribute("data-modal") || link.hasAttribute("download"))) return null;
     const href = new URL(link.getAttribute("href") || link.dataset.open, window.location.href);
     return href.origin === window.location.origin && href.pathname === "/explorer" ? href.href : null;
@@ -66,6 +66,8 @@ function explorerNavigate(url, push = true) {
         document.title = doc.title;
         if (push) history.pushState({ explorer: true }, "", target.href);
         const tree = document.querySelector(".explorer-tree");
+        const freshTree = doc.querySelector(".explorer-tree");
+        if (tree && freshTree) tree.innerHTML = freshTree.innerHTML;  // the tree is in the sidebar, outside what was swapped
         if (tree) {
             opened.forEach((key) => { const li = tree.querySelector('li[data-xt-key="' + CSS.escape(key) + '"]'); if (li) li.setAttribute("aria-expanded", "true"); });
             tree.scrollTop = scrollTree;
@@ -85,7 +87,7 @@ document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest("a[href]");
     if (!link || link.target || link.hasAttribute("data-modal") || link.hasAttribute("download")) return;
-    if (!link.closest("#explorer, .explorer-bar, .explorer-view-panel")) return;
+    if (!link.closest("#explorer, .explorer-bar, .explorer-view-panel, .sidebar-explorer-tree")) return;
     const href = new URL(link.href, window.location.href);
     if (href.origin !== window.location.origin || href.pathname !== "/explorer") return;
     event.preventDefault();
@@ -130,12 +132,12 @@ function explorerBoot() {
 
     let remembered = {};
     try { remembered = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { remembered = {}; }
-    root.querySelectorAll(".xt li[data-xt-key]").forEach((li) => {
+    document.querySelectorAll(".xt li[data-xt-key]").forEach((li) => {
         const key = li.dataset.xtKey;
         if (key in remembered && li.getAttribute("aria-expanded") !== "true") li.setAttribute("aria-expanded", remembered[key] ? "true" : "false");
         if (li.querySelector(":scope > .xt-row.active, .xt-row.active")) li.setAttribute("aria-expanded", "true");
     });
-    root.addEventListener("click", (event) => {
+    on(document, "click", (event) => {
         const twisty = event.target.closest("[data-xt-toggle]");
         if (!twisty) return;
         const li = twisty.closest("li");
@@ -148,6 +150,8 @@ function explorerBoot() {
     });
     // The header buttons hide the folder tree and the information pane; the choice is kept for the next visit.
     const html = document.documentElement;
+    // The folder tree is in the sidebar, so the sidebar is wide here; the choice made with its own toggle is not touched.
+    if (window.innerWidth > 720) html.setAttribute("data-sidebar-expanded", "1");
     function paintPane(button) {
         const which = button.dataset.explorerPane;
         const hidden = html.hasAttribute("data-explorer-" + which + "-hidden");
@@ -352,7 +356,8 @@ function explorerBoot() {
         const run = async () => {
             try {
                 const done = await post("/explorer/delete", { items: chosen() });
-                toast(done.deleted + (done.deleted === 1 ? " item deleted" : " items deleted"));
+                if (done.reason) toast(done.reason, "error");
+                if (done.deleted || !done.reason) toast(done.deleted + (done.deleted === 1 ? " item deleted" : " items deleted"));
                 explorerNavigate(window.location.href, false);
             } catch (err) { toast(err.message, "error"); }
         };
@@ -512,7 +517,7 @@ function explorerBoot() {
         event.dataTransfer.setData("application/x-curodav-items", JSON.stringify(chosen()));
     });
     list.addEventListener("dragend", () => items().forEach((el) => el.classList.remove("is-dragging")));
-    root.querySelectorAll(".xt-row[data-drop-space], .explorer-folder[data-drop-space]").forEach((row) => {
+    document.querySelectorAll(".xt-row[data-drop-space], .explorer-folder[data-drop-space]").forEach((row) => {
         row.addEventListener("dragover", (event) => {
             if (!event.dataTransfer.types.includes("application/x-curodav-items")) return;
             event.preventDefault();

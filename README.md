@@ -222,7 +222,6 @@ prints the usage line and exits with status 2.
 | `revert` | `--yes` skips the question; `--keep-data` swaps the code only | Points `current` back at `previous` and restores the data snapshot taken by the update that made this release current, then restarts and health-checks. Data saved since that update is lost, so it asks first. There is no redo | yes |
 | `password-reset` | none | Asks for the recovery token, a new username and a new password, then restarts | yes |
 | `token` | `--new` | Prints the recovery token; `--new` replaces it and the old one stops working | yes |
-| `flairs` | none | Creates the flair-photos folder and `CC_FLAIRS_DIR` in an existing install. Safe to re-run | yes |
 | `remove` | none | Stops and removes the services and the `curodav` user and deletes `/srv/curodav` (releases and data). Asks you to type `yes`. The book library and the installed script stay | yes |
 
 `curodav-update` is the short form for the two commands you use most:
@@ -241,7 +240,6 @@ Settings these commands write to `/srv/curodav/shared/.env` (restart with
 | `CC_OCR_LANGS` | `install --ocr` | Tesseract languages, joined with `+` |
 | `CC_MAX_UPLOAD_MB` | by hand | The largest single upload. Unset, it follows the free disk space: a quarter of it, between 512 MB and 4 GB. The browser sends big files in 32 MB parts, so a proxy limit such as Cloudflare's 100 MB does not apply to it; other clients are still held to the proxy's limit |
 | `CC_PIPER_URL` | `install --voice` | Where the Piper read-aloud service listens |
-| `CC_FLAIRS_DIR` | `install`, `flairs` | Folder of flair photos |
 | `CC_AUTH_USERNAME`, `CC_AUTH_PASSWORD` | `install` (admin prompt) | Login set at install time |
 
 Where things live: releases in `/srv/curodav/releases`, the live one at
@@ -258,8 +256,7 @@ which is split into two tracks:
   [Deploying with curodav-ctl](../../wiki/Deploying-with-curodav-ctl) ·
   [Deploying with Docker](../../wiki/Deploying-with-Docker) ·
   [Configuration](../../wiki/Configuration) ·
-  [Maintenance & Troubleshooting](../../wiki/Maintenance-and-Troubleshooting) ·
-  [Flairs](../../wiki/Flairs)
+  [Maintenance & Troubleshooting](../../wiki/Maintenance-and-Troubleshooting)
 - **Changing the code:** [Architecture](../../wiki/Architecture) (read this
   first) · [Feature Map](../../wiki/Feature-Map) ·
   [Code Style & Structure](../../wiki/Code-Style-and-Structure) ·

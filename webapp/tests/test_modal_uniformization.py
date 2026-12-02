@@ -45,9 +45,6 @@ from src.routers import labels as labels_router
 from src.routers import tasks as tasks_router
 
 
-pytestmark = pytest.mark.usefixtures("home_is_dashboard")
-
-
 @pytest.fixture()
 def conn(tmp_path):
     db_path = tmp_path / "cache.sqlite"
@@ -108,60 +105,6 @@ class TestQuickAddFooter:
         assert "detail-delete-link" not in body
 
 
-class TestNewWidgetTriggerWideSizing:
-    def test_new_widget_trigger_carries_wide_attribute(self, conn):
-        # "New widget" only renders in edit mode (dashboard.html's own
-        # {% if edit_mode %} gate) -- a persistent Settings > Appearance
-        # toggle now (2026-08-29, sidebar redesign item 13d), not a
-        # per-page `?edit=1` query param.
-        db.set_app_meta(conn, deps.EDIT_MODE_KEY, "1")
-        body = dashboard_router.dashboard_view(_request(), conn=conn).body.decode()
-        # the New widget link must open the same wide dialog
-        # _widget_edit_modal.html's own trigger already opens.
-        assert "/dashboard/customize" in body
-        idx = body.index("/dashboard/customize")
-        surrounding = body[max(0, idx - 40) : idx + 200]
-        assert 'data-modal-size="wide"' in surrounding
-
-
-class TestWidgetCustomizeModalFooter:
-    def test_customize_modal_has_cancel_and_primary(self, conn):
-        # 2026-08-07 made this footer primary-only (no back/cancel link,
-        # relying on the dialog's own X); 2026-08-31 direct feedback ("add
-        # a button to cancel ... adding a new widget") brings a Cancel
-        # link back -- see _modal_widget_customize.html's own comment for
-        # why this is safe (nothing POSTs here until Add widget is
-        # clicked, so Cancel is a plain close with no side effects, unlike
-        # the old stay-open/Duplicate/Edit flow 2026-08-07 removed).
-        body = dashboard_router.dashboard_customize(_request(), conn=conn).body.decode()
-        assert 'class="modal-footer"' in body
-        assert 'form="widget-builder-form"' in body
-        assert "Add widget" in body
-        assert "data-modal-cancel" in body
-        assert "Cancel</a>" in body
-        assert "detail-delete-link" not in body
-        # plain title, no icon prefix -- rule 3.
-        assert "<h1>Customize" in body
-
-
-class TestWidgetEditModalFooter:
-    def test_widget_edit_modal_has_done_only_footer(self, conn):
-        dashboard_router.add_widget(
-            source="calendar_tasks", view="agenda", range="today", title="", project_uid="",
-            tags="", task_list_uids=[], calendar_uids=[], limit="", space_uid="", conn=conn,
-        )
-        widget = db.list_dashboard_widgets(conn)[-1]
-        body = dashboard_router.widget_edit_form(_request(), widget["uid"], conn=conn).body.decode()
-        assert 'class="modal-footer"' in body
-        assert "Done" in body
-        # no second Save in the footer -- the real one is still the body's
-        # own progressive-enhancement fallback button (widget-save-filters-btn).
-        assert 'form="widget-builder-form"' not in body
-        assert "widget-save-filters-btn" in body
-        # plain title, no icon prefix -- rule 3.
-        assert "<h1>Edit widget</h1>" in body
-
-
 class TestBannerEditorFooter:
     def test_banner_editor_has_done_only_footer_with_real_page_url(self, conn):
         body = banners_router.banner_editor(_request(), scope="", page_url="/dashboard", conn=conn).body.decode()
@@ -171,5 +114,3 @@ class TestBannerEditorFooter:
         assert "detail-delete-link" not in body
         # plain title, no icon prefix -- rule 3.
         assert "<h1>Page banner</h1>" in body
-
-

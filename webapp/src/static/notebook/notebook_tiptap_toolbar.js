@@ -14,7 +14,6 @@
   }
 
   var glyphs = {};
-  var CODE_LANGUAGES = [["plaintext", "Plain text"], ["javascript", "JavaScript"], ["typescript", "TypeScript"], ["python", "Python"], ["bash", "Bash / Shell"], ["json", "JSON"], ["yaml", "YAML"], ["sql", "SQL"], ["markup", "HTML / XML"], ["css", "CSS"], ["c", "C"], ["go", "Go"], ["markdown", "Markdown"]];
 
   function iconGlyph(name) {
     return '<span class="nbtb-glyph" aria-hidden="true">' + (glyphs[name] || "") + "</span>";
@@ -140,7 +139,10 @@
       return { wrap: wrap, trigger: trigger, panel: panel, name: "nbtb-menu-" + (++menuCount) };
     }
 
-    function option(shell, glyph, label, value) {
+    // The shortcut a button or menu row answers to, written for the keyboard in use.
+    var MOD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "\u2318" : "Ctrl";
+    function shortcut(keys) { return keys ? keys.replace("Mod", MOD) : ""; }
+    function option(shell, glyph, label, value, keys) {
       var row = el("label", "multiselect-option");
       var radio = el("input", null, { type: "radio", name: shell.name, value: value });
       row.appendChild(radio);
@@ -152,6 +154,11 @@
       var span = el("span");
       span.textContent = label;
       row.appendChild(span);
+      if (keys) {
+        var hint = el("kbd", "nbtb-key");
+        hint.textContent = shortcut(keys);
+        row.appendChild(hint);
+      }
       shell.panel.appendChild(row);
       return radio;
     }
@@ -184,7 +191,7 @@
       shell.trigger.classList.add("icon-btn", "nbtb-btn");
       items.forEach(function (item) {
         if (item === "-") { shell.panel.appendChild(el("div", "nbtb-menu-sep")); return; }
-        var radio = option(shell, item[0], item[1], item[1]);
+        var radio = option(shell, item[0], item[1], item[1], item[3]);
         radio.addEventListener("change", function () { radio.checked = false; setTimeout(item[2], 30); });
       });
       parent.appendChild(shell.wrap);
@@ -198,7 +205,7 @@
       shell.trigger.querySelector(".nbtb-menu-text").textContent = text;
       items.forEach(function (item) {
         if (item === "-") { shell.panel.appendChild(el("div", "nbtb-menu-sep")); return; }
-        var radio = option(shell, item[0], item[1], item[1]);
+        var radio = option(shell, item[0], item[1], item[1], item[3]);
         radio.addEventListener("change", function () { radio.checked = false; setTimeout(item[2], 30); });
       });
       parent.appendChild(shell.wrap);
@@ -294,30 +301,32 @@
     // The bubble: one labelled Style menu (what the text is: paragraph, heading, quote, list; its colour; clearing it), then the
     // everyday marks and links as buttons with tooltips.
     labelMenu(bubble, "pilcrow", "Style", [
-      ["pilcrow", "Text", function () { chain().setParagraph().run(); }],
-      ["heading-2", "Heading 1", function () { chain().setHeading({ level: 1 }).run(); }],
-      ["heading-2", "Heading 2", function () { chain().setHeading({ level: 2 }).run(); }],
-      ["heading-2", "Heading 3", function () { chain().setHeading({ level: 3 }).run(); }],
-      ["quote", "Quote", function () { chain().toggleBlockquote().run(); }],
-      ["square-code", "Code block", function () { chain().toggleCodeBlock().run(); }],
+      ["pilcrow", "Text", function () { chain().setParagraph().run(); }, "Mod+Alt+0"],
+      ["heading-1", "Heading 1", function () { chain().setHeading({ level: 1 }).run(); }, "Mod+Alt+1"],
+      ["heading-2", "Heading 2", function () { chain().setHeading({ level: 2 }).run(); }, "Mod+Alt+2"],
+      ["heading-3", "Heading 3", function () { chain().setHeading({ level: 3 }).run(); }, "Mod+Alt+3"],
+      ["heading-4", "Heading 4", function () { chain().setHeading({ level: 4 }).run(); }, "Mod+Alt+4"],
+      ["heading-5", "Heading 5", function () { chain().setHeading({ level: 5 }).run(); }, "Mod+Alt+5"],
+      ["quote", "Quote", function () { chain().toggleBlockquote().run(); }, "Mod+Alt+Q"],
+      ["square-code", "Code block", function () { chain().toggleCodeBlock().run(); }, "Mod+Alt+C"],
       "-",
-      ["list", "Bulleted list", toggleList("bulletList", "toggleBulletList")],
-      ["list-ordered", "Numbered list", toggleList("orderedList", "toggleOrderedList")],
-      ["list-checks", "Checklist", toggleList("taskList", "toggleTaskList")],
+      ["list", "Bulleted list", toggleList("bulletList", "toggleBulletList"), "Mod+Shift+8"],
+      ["list-ordered", "Numbered list", toggleList("orderedList", "toggleOrderedList"), "Mod+Shift+7"],
+      ["list-checks", "Checklist", toggleList("taskList", "toggleTaskList"), "Mod+Shift+9"],
       "-",
-      ["palette", "Colour and highlight", function () { mode = "color"; lastSig = ""; paintContext(); }],
-      ["subscript", "Subscript", function () { chain().toggleSubscript().run(); }],
-      ["superscript", "Superscript", function () { chain().toggleSuperscript().run(); }],
+      ["palette", "Colour and highlight", function () { mode = "color"; lastSig = ""; paintContext(); }, "Mod+Shift+H"],
+      ["subscript", "Subscript", function () { chain().toggleSubscript().run(); }, "Mod+,"],
+      ["superscript", "Superscript", function () { chain().toggleSuperscript().run(); }, "Mod+."],
       ["eraser", "Clear formatting", function () { chain().unsetAllMarks().run(); }],
     ]);
     var marks = group(bubble);
-    button(marks, "bold", "Bold (Ctrl+B)", function () { chain().toggleBold().run(); }, function () { return editor.isActive("bold"); });
-    button(marks, "italic", "Italic (Ctrl+I)", function () { chain().toggleItalic().run(); }, function () { return editor.isActive("italic"); });
-    button(marks, "underline", "Underline (Ctrl+U)", function () { chain().toggleUnderline().run(); }, function () { return editor.isActive("underline"); });
-    button(marks, "strikethrough", "Strikethrough", function () { chain().toggleStrike().run(); }, function () { return editor.isActive("strike"); });
-    button(marks, "code", "Inline code", function () { chain().toggleCode().run(); }, function () { return editor.isActive("code"); });
+    button(marks, "bold", "Bold (" + shortcut("Mod+B") + ")", function () { chain().toggleBold().run(); }, function () { return editor.isActive("bold"); });
+    button(marks, "italic", "Italic (" + shortcut("Mod+I") + ")", function () { chain().toggleItalic().run(); }, function () { return editor.isActive("italic"); });
+    button(marks, "underline", "Underline (" + shortcut("Mod+U") + ")", function () { chain().toggleUnderline().run(); }, function () { return editor.isActive("underline"); });
+    button(marks, "strikethrough", "Strikethrough (" + shortcut("Mod+Shift+S") + ")", function () { chain().toggleStrike().run(); }, function () { return editor.isActive("strike"); });
+    button(marks, "code", "Inline code (" + shortcut("Mod+`") + ")", function () { chain().toggleCode().run(); }, function () { return editor.isActive("code"); });
     var links = group(bubble);
-    button(links, "link", "Link to a web page (Ctrl+K)", function () { mode = mode === "link" ? null : "link"; lastSig = ""; paintContext(); }, function () { return editor.isActive("link"); });
+    button(links, "link", "Link to a web page (" + shortcut("Mod+K") + ")", function () { mode = mode === "link" ? null : "link"; lastSig = ""; paintContext(); }, function () { return editor.isActive("link"); });
     button(links, "brackets", "Link to a note or entry", function () {
       chain().run();
       document.execCommand("insertText", false, "[[");
@@ -595,11 +604,7 @@
       rowTwo.hidden = true;
       var show = function () { rowTwo.hidden = false; };
       var codeBlock = ancestor(["codeBlock"]);
-      if (codeBlock) {
-        show();
-        dropdown(rowTwo, "Language", CODE_LANGUAGES, function (value) { chain().updateAttributes("codeBlock", { language: value }).run(); }).set(codeBlock.attrs.language || "plaintext");
-        return;
-      }
+      if (codeBlock) return;
       var figure = figureNode();
       if (figure) {
         show();

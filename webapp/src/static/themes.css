@@ -1,0 +1,144 @@
+/* Colour themes (Settings > Appearance > Theme). style.css holds the Curodav tokens; <html data-palette> picks
+   a theme here and the light/dark mode (data-theme) picks its variant. OLED is dark only. A palette overrides
+   tokens only, never rules; tag and event colours are derived from the palette's hues. */
+
+.settings-field-row.is-disabled{opacity:.45; pointer-events:none;}
+
+/* Text on the accent follows the accent's own ink (white on a deep accent, near-black on a pale one), so the header,
+   its glass buttons and primary buttons stay readable in every theme. */
+.page-header-narrow:not(.has-banner){
+  --hdr-fg:var(--fg-on-accent); --hdr-glass:color-mix(in srgb, var(--fg-on-accent) 16%, transparent);
+  --hdr-glass-hover:color-mix(in srgb, var(--fg-on-accent) 26%, transparent); --hdr-glass-active:color-mix(in srgb, var(--fg-on-accent) 24%, transparent);
+  background:linear-gradient(120deg, var(--accent) 0%, var(--accent-grad-end, var(--accent)) 100%); color:var(--fg-on-accent);
+}
+.page-header-narrow:not(.has-banner) .page-header-narrow-icon, .page-header-narrow:not(.has-banner) .page-header-narrow-back, .page-header-narrow:not(.has-banner) .cal-nav-label{color:var(--fg-on-accent);}
+.page-header-narrow:not(.has-banner) .header-add, .page-header-narrow:not(.has-banner) .btn.primary{background:var(--hdr-glass-hover); color:var(--fg-on-accent);}
+.page-header-narrow:not(.has-banner) .header-add:hover, .page-header-narrow:not(.has-banner) .btn.primary:hover{background:color-mix(in srgb, var(--fg-on-accent) 36%, transparent);}
+
+/* ---- Shared: derive the 24 tag and event colours from a palette's hues ---- */
+[data-palette="nord"],[data-palette="gruvbox"]{
+  --pal-brown:color-mix(in srgb, var(--pal-orange) 55%, var(--pal-gray));
+  --pal-pink:color-mix(in srgb, var(--pal-red) 50%, var(--pal-purple));
+  --pal-lime:color-mix(in srgb, var(--pal-green) 60%, var(--pal-yellow));
+  --pal-mint:color-mix(in srgb, var(--pal-aqua) 60%, var(--pal-green));
+  --pal-teal:var(--pal-aqua);
+  --pal-indigo:color-mix(in srgb, var(--pal-blue) 55%, var(--pal-purple));
+  --pal-magenta:color-mix(in srgb, var(--pal-purple) 55%, var(--pal-red));
+  --pal-slate:color-mix(in srgb, var(--pal-gray) 60%, var(--pal-blue));
+  --pal-coral:color-mix(in srgb, var(--pal-orange) 60%, var(--pal-red));
+  --pal-amber:color-mix(in srgb, var(--pal-orange) 50%, var(--pal-yellow));
+  --pal-sage:color-mix(in srgb, var(--pal-green) 55%, var(--pal-gray));
+  --pal-sky:color-mix(in srgb, var(--pal-cyan) 55%, var(--pal-blue));
+  --pal-violet:color-mix(in srgb, var(--pal-purple) 60%, var(--pal-blue));
+  --pal-plum:color-mix(in srgb, var(--pal-purple) 55%, var(--pal-red));
+  --pal-rose:color-mix(in srgb, var(--pal-red) 60%, var(--pal-purple));
+  --pal-sand:color-mix(in srgb, var(--pal-yellow) 50%, var(--pal-gray));
+  --tag-gray-fg:color-mix(in srgb, var(--pal-gray) var(--tag-fg-mix), var(--fg-primary));--tag-gray-bg:color-mix(in srgb, var(--pal-gray) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-brown-fg:color-mix(in srgb, var(--pal-brown) var(--tag-fg-mix), var(--fg-primary));--tag-brown-bg:color-mix(in srgb, var(--pal-brown) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-orange-fg:color-mix(in srgb, var(--pal-orange) var(--tag-fg-mix), var(--fg-primary));--tag-orange-bg:color-mix(in srgb, var(--pal-orange) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-yellow-fg:color-mix(in srgb, var(--pal-yellow) var(--tag-fg-mix), var(--fg-primary));--tag-yellow-bg:color-mix(in srgb, var(--pal-yellow) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-green-fg:color-mix(in srgb, var(--pal-green) var(--tag-fg-mix), var(--fg-primary));--tag-green-bg:color-mix(in srgb, var(--pal-green) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-blue-fg:color-mix(in srgb, var(--pal-blue) var(--tag-fg-mix), var(--fg-primary));--tag-blue-bg:color-mix(in srgb, var(--pal-blue) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-purple-fg:color-mix(in srgb, var(--pal-purple) var(--tag-fg-mix), var(--fg-primary));--tag-purple-bg:color-mix(in srgb, var(--pal-purple) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-pink-fg:color-mix(in srgb, var(--pal-pink) var(--tag-fg-mix), var(--fg-primary));--tag-pink-bg:color-mix(in srgb, var(--pal-pink) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-red-fg:color-mix(in srgb, var(--pal-red) var(--tag-fg-mix), var(--fg-primary));--tag-red-bg:color-mix(in srgb, var(--pal-red) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-lime-fg:color-mix(in srgb, var(--pal-lime) var(--tag-fg-mix), var(--fg-primary));--tag-lime-bg:color-mix(in srgb, var(--pal-lime) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-mint-fg:color-mix(in srgb, var(--pal-mint) var(--tag-fg-mix), var(--fg-primary));--tag-mint-bg:color-mix(in srgb, var(--pal-mint) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-teal-fg:color-mix(in srgb, var(--pal-teal) var(--tag-fg-mix), var(--fg-primary));--tag-teal-bg:color-mix(in srgb, var(--pal-teal) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-cyan-fg:color-mix(in srgb, var(--pal-cyan) var(--tag-fg-mix), var(--fg-primary));--tag-cyan-bg:color-mix(in srgb, var(--pal-cyan) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-indigo-fg:color-mix(in srgb, var(--pal-indigo) var(--tag-fg-mix), var(--fg-primary));--tag-indigo-bg:color-mix(in srgb, var(--pal-indigo) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-magenta-fg:color-mix(in srgb, var(--pal-magenta) var(--tag-fg-mix), var(--fg-primary));--tag-magenta-bg:color-mix(in srgb, var(--pal-magenta) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-slate-fg:color-mix(in srgb, var(--pal-slate) var(--tag-fg-mix), var(--fg-primary));--tag-slate-bg:color-mix(in srgb, var(--pal-slate) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-coral-fg:color-mix(in srgb, var(--pal-coral) var(--tag-fg-mix), var(--fg-primary));--tag-coral-bg:color-mix(in srgb, var(--pal-coral) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-amber-fg:color-mix(in srgb, var(--pal-amber) var(--tag-fg-mix), var(--fg-primary));--tag-amber-bg:color-mix(in srgb, var(--pal-amber) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-sage-fg:color-mix(in srgb, var(--pal-sage) var(--tag-fg-mix), var(--fg-primary));--tag-sage-bg:color-mix(in srgb, var(--pal-sage) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-sky-fg:color-mix(in srgb, var(--pal-sky) var(--tag-fg-mix), var(--fg-primary));--tag-sky-bg:color-mix(in srgb, var(--pal-sky) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-violet-fg:color-mix(in srgb, var(--pal-violet) var(--tag-fg-mix), var(--fg-primary));--tag-violet-bg:color-mix(in srgb, var(--pal-violet) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-plum-fg:color-mix(in srgb, var(--pal-plum) var(--tag-fg-mix), var(--fg-primary));--tag-plum-bg:color-mix(in srgb, var(--pal-plum) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-rose-fg:color-mix(in srgb, var(--pal-rose) var(--tag-fg-mix), var(--fg-primary));--tag-rose-bg:color-mix(in srgb, var(--pal-rose) var(--tag-bg-mix), var(--bg-elevated));
+  --tag-sand-fg:color-mix(in srgb, var(--pal-sand) var(--tag-fg-mix), var(--fg-primary));--tag-sand-bg:color-mix(in srgb, var(--pal-sand) var(--tag-bg-mix), var(--bg-elevated));
+  --cal-bg-gray:color-mix(in srgb, var(--pal-gray), #ffffff var(--cal-pastel));--cal-fg-gray:#1d1d1f;--cal-text-gray:var(--tag-gray-fg);
+  --cal-bg-brown:color-mix(in srgb, var(--pal-brown), #ffffff var(--cal-pastel));--cal-fg-brown:#1d1d1f;--cal-text-brown:var(--tag-brown-fg);
+  --cal-bg-orange:color-mix(in srgb, var(--pal-orange), #ffffff var(--cal-pastel));--cal-fg-orange:#1d1d1f;--cal-text-orange:var(--tag-orange-fg);
+  --cal-bg-yellow:color-mix(in srgb, var(--pal-yellow), #ffffff var(--cal-pastel));--cal-fg-yellow:#1d1d1f;--cal-text-yellow:var(--tag-yellow-fg);
+  --cal-bg-green:color-mix(in srgb, var(--pal-green), #ffffff var(--cal-pastel));--cal-fg-green:#1d1d1f;--cal-text-green:var(--tag-green-fg);
+  --cal-bg-blue:color-mix(in srgb, var(--pal-blue), #ffffff var(--cal-pastel));--cal-fg-blue:#1d1d1f;--cal-text-blue:var(--tag-blue-fg);
+  --cal-bg-purple:color-mix(in srgb, var(--pal-purple), #ffffff var(--cal-pastel));--cal-fg-purple:#1d1d1f;--cal-text-purple:var(--tag-purple-fg);
+  --cal-bg-pink:color-mix(in srgb, var(--pal-pink), #ffffff var(--cal-pastel));--cal-fg-pink:#1d1d1f;--cal-text-pink:var(--tag-pink-fg);
+  --cal-bg-red:color-mix(in srgb, var(--pal-red), #ffffff var(--cal-pastel));--cal-fg-red:#1d1d1f;--cal-text-red:var(--tag-red-fg);
+  --cal-bg-lime:color-mix(in srgb, var(--pal-lime), #ffffff var(--cal-pastel));--cal-fg-lime:#1d1d1f;--cal-text-lime:var(--tag-lime-fg);
+  --cal-bg-mint:color-mix(in srgb, var(--pal-mint), #ffffff var(--cal-pastel));--cal-fg-mint:#1d1d1f;--cal-text-mint:var(--tag-mint-fg);
+  --cal-bg-teal:color-mix(in srgb, var(--pal-teal), #ffffff var(--cal-pastel));--cal-fg-teal:#1d1d1f;--cal-text-teal:var(--tag-teal-fg);
+  --cal-bg-cyan:color-mix(in srgb, var(--pal-cyan), #ffffff var(--cal-pastel));--cal-fg-cyan:#1d1d1f;--cal-text-cyan:var(--tag-cyan-fg);
+  --cal-bg-indigo:color-mix(in srgb, var(--pal-indigo), #ffffff var(--cal-pastel));--cal-fg-indigo:#1d1d1f;--cal-text-indigo:var(--tag-indigo-fg);
+  --cal-bg-magenta:color-mix(in srgb, var(--pal-magenta), #ffffff var(--cal-pastel));--cal-fg-magenta:#1d1d1f;--cal-text-magenta:var(--tag-magenta-fg);
+  --cal-bg-slate:color-mix(in srgb, var(--pal-slate), #ffffff var(--cal-pastel));--cal-fg-slate:#1d1d1f;--cal-text-slate:var(--tag-slate-fg);
+  --cal-bg-coral:color-mix(in srgb, var(--pal-coral), #ffffff var(--cal-pastel));--cal-fg-coral:#1d1d1f;--cal-text-coral:var(--tag-coral-fg);
+  --cal-bg-amber:color-mix(in srgb, var(--pal-amber), #ffffff var(--cal-pastel));--cal-fg-amber:#1d1d1f;--cal-text-amber:var(--tag-amber-fg);
+  --cal-bg-sage:color-mix(in srgb, var(--pal-sage), #ffffff var(--cal-pastel));--cal-fg-sage:#1d1d1f;--cal-text-sage:var(--tag-sage-fg);
+  --cal-bg-sky:color-mix(in srgb, var(--pal-sky), #ffffff var(--cal-pastel));--cal-fg-sky:#1d1d1f;--cal-text-sky:var(--tag-sky-fg);
+  --cal-bg-violet:color-mix(in srgb, var(--pal-violet), #ffffff var(--cal-pastel));--cal-fg-violet:#1d1d1f;--cal-text-violet:var(--tag-violet-fg);
+  --cal-bg-plum:color-mix(in srgb, var(--pal-plum), #ffffff var(--cal-pastel));--cal-fg-plum:#1d1d1f;--cal-text-plum:var(--tag-plum-fg);
+  --cal-bg-rose:color-mix(in srgb, var(--pal-rose), #ffffff var(--cal-pastel));--cal-fg-rose:#1d1d1f;--cal-text-rose:var(--tag-rose-fg);
+  --cal-bg-sand:color-mix(in srgb, var(--pal-sand), #ffffff var(--cal-pastel));--cal-fg-sand:#1d1d1f;--cal-text-sand:var(--tag-sand-fg);
+}
+
+/* ---- Nord ---- */
+[data-palette="nord"]{
+  --pal-red:#bf616a;--pal-orange:#d08770;--pal-yellow:#ebcb8b;--pal-green:#a3be8c;--pal-aqua:#8fbcbb;--pal-cyan:#88c0d0;--pal-blue:#81a1c1;--pal-purple:#b48ead;--pal-gray:#7b88a1;
+  --tag-fg-mix:34%;--tag-bg-mix:20%;--cal-pastel:40%;
+  --accent-neutral:#dde2ea;--accent-neutral-hover:#d2d8e3;--accent-neutral-active:#c7cedb;--accent-neutral-subtle:rgba(76,86,106,.1);--accent-neutral-subtle-strong:rgba(76,86,106,.18);
+  --success:#4f7f3a;--warning:#a8741a;--danger:#a5434d;--info:#3b7f93;
+  --bg-base:#e5e9f0;--bg-elevated:#f2f4f8;--bg-secondary:#dbe1ea;--bg-tertiary:#d2d9e4;--bg-sidebar:#eceff4;
+  --fg-primary:#2e3440;--fg-secondary:#4c566a;--fg-tertiary:#5a6579;--fg-on-accent-neutral:#2e3440;
+  --border:rgba(46,52,64,.14);--border-strong:rgba(46,52,64,.24);--scrollbar-thumb:rgba(46,52,64,.26);--scrollbar-thumb-hover:rgba(46,52,64,.44);--separator:rgba(46,52,64,.1);--row-alt:rgba(46,52,64,.03);--row-hover:rgba(46,52,64,.06);
+  --control-bg:#f8f9fb;--control-bg-hover:#e9edf3;--control-border:rgba(46,52,64,.18);
+}
+[data-palette="nord"][data-theme="dark"]{
+  --tag-fg-mix:97%;--tag-bg-mix:17%;--cal-pastel:0%;
+  --accent-neutral:#434c5e;--accent-neutral-hover:#4c566a;--accent-neutral-active:#3b4252;--accent-neutral-subtle:rgba(236,239,244,.08);--accent-neutral-subtle-strong:rgba(236,239,244,.14);
+  --success:#a3be8c;--warning:#ebcb8b;--danger:#d57780;--info:#88c0d0;
+  --bg-base:#2e3440;--bg-elevated:#3b4252;--bg-secondary:#343b49;--bg-tertiary:#292e39;--bg-sidebar:#323946;
+  --fg-primary:#eceff4;--fg-secondary:#b4bdcd;--fg-tertiary:#a0aabc;--fg-on-accent-neutral:#d8dee9;
+  --border:rgba(216,222,233,.14);--border-strong:rgba(216,222,233,.24);--scrollbar-thumb:rgba(216,222,233,.26);--scrollbar-thumb-hover:rgba(216,222,233,.44);--separator:rgba(216,222,233,.1);--row-alt:rgba(236,239,244,.03);--row-hover:rgba(236,239,244,.07);
+  --control-bg:#434c5e;--control-bg-hover:#4c566a;--control-border:rgba(216,222,233,.16);
+}
+
+/* ---- Gruvbox ---- */
+[data-palette="gruvbox"]{
+  --pal-red:#9d0006;--pal-orange:#af3a03;--pal-yellow:#b57614;--pal-green:#79740e;--pal-aqua:#427b58;--pal-cyan:#357a86;--pal-blue:#076678;--pal-purple:#8f3f71;--pal-gray:#7c6f64;
+  --tag-fg-mix:88%;--tag-bg-mix:16%;--cal-pastel:48%;
+  --accent-neutral:#ebdbb2;--accent-neutral-hover:#e0cf9f;--accent-neutral-active:#d5c4a1;--accent-neutral-subtle:rgba(102,92,84,.1);--accent-neutral-subtle-strong:rgba(102,92,84,.18);
+  --success:#79740e;--warning:#b57614;--danger:#9d0006;--info:#076678;
+  --bg-base:#f2e5bc;--bg-elevated:#fbf1c7;--bg-secondary:#ebdbb2;--bg-tertiary:#e0d0a3;--bg-sidebar:#f7edc0;
+  --fg-primary:#3c3836;--fg-secondary:#665c54;--fg-tertiary:#6f6358;--fg-on-accent-neutral:#3c3836;
+  --border:rgba(60,56,54,.16);--border-strong:rgba(60,56,54,.28);--scrollbar-thumb:rgba(60,56,54,.28);--scrollbar-thumb-hover:rgba(60,56,54,.46);--separator:rgba(60,56,54,.12);--row-alt:rgba(60,56,54,.035);--row-hover:rgba(60,56,54,.07);
+  --control-bg:#fdf6d3;--control-bg-hover:#f2e5bc;--control-border:rgba(60,56,54,.2);
+}
+[data-palette="gruvbox"][data-theme="dark"]{
+  --pal-red:#fb4934;--pal-orange:#fe8019;--pal-yellow:#fabd2f;--pal-green:#b8bb26;--pal-aqua:#8ec07c;--pal-cyan:#7fb3b5;--pal-blue:#83a598;--pal-purple:#d3869b;--pal-gray:#a89984;
+  --tag-fg-mix:92%;--tag-bg-mix:22%;--cal-pastel:0%;
+  --accent-neutral:#3c3836;--accent-neutral-hover:#504945;--accent-neutral-active:#32302f;--accent-neutral-subtle:rgba(235,219,178,.08);--accent-neutral-subtle-strong:rgba(235,219,178,.14);
+  --success:#b8bb26;--warning:#fabd2f;--danger:#fb4934;--info:#83a598;
+  --bg-base:#282828;--bg-elevated:#32302f;--bg-secondary:#2d2c2b;--bg-tertiary:#1d2021;--bg-sidebar:#2b2a29;
+  --fg-primary:#ebdbb2;--fg-secondary:#bdae93;--fg-tertiary:#a89984;--fg-on-accent-neutral:#d5c4a1;
+  --border:rgba(235,219,178,.14);--border-strong:rgba(235,219,178,.24);--scrollbar-thumb:rgba(235,219,178,.26);--scrollbar-thumb-hover:rgba(235,219,178,.44);--separator:rgba(235,219,178,.1);--row-alt:rgba(235,219,178,.03);--row-hover:rgba(235,219,178,.07);
+  --control-bg:#3c3836;--control-bg-hover:#504945;--control-border:rgba(235,219,178,.16);
+}
+
+/* ---- Black: the Fidelity dark tokens on true black ---- */
+[data-palette="black"][data-theme="dark"]{
+  --accent-neutral:#1c1c1e;--accent-neutral-hover:#262628;--accent-neutral-active:#141416;--accent-neutral-subtle:rgba(255,255,255,.08);--accent-neutral-subtle-strong:rgba(255,255,255,.14);
+  --bg-base:#000000;--bg-elevated:#0e0e0f;--bg-secondary:#080808;--bg-tertiary:#161617;--bg-sidebar:#000000;
+  --fg-primary:#f5f5f7;--fg-secondary:#a8a8ae;--fg-tertiary:#9a9aa0;
+  --border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.24);--separator:rgba(255,255,255,.1);--row-alt:rgba(255,255,255,.035);--row-hover:rgba(255,255,255,.08);
+  --control-bg:#151516;--control-bg-hover:#1f1f21;--control-border:rgba(255,255,255,.16);
+  --overlay-scrim:rgba(0,0,0,.72);
+}
+
+/* ---- White: the Fidelity light tokens on pure white, the match of Black ---- */
+[data-palette="white"]{
+  --bg-base:#ffffff;--bg-elevated:#ffffff;--bg-secondary:#f4f4f6;--bg-tertiary:#eaeaee;--bg-sidebar:#ffffff;
+  --border:rgba(0,0,0,.12);--border-strong:rgba(0,0,0,.2);--separator:rgba(0,0,0,.09);--row-alt:rgba(0,0,0,.03);
+  --control-bg:#ffffff;--control-bg-hover:#f4f4f6;--control-border:rgba(0,0,0,.16);
+}

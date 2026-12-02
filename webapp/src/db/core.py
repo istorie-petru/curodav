@@ -294,7 +294,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
     _relax_legacy_not_null(conn, "contacts", ("href", "etag", "addressbook_path"))
     _ensure_column(conn, "published_lists", "visibility", "TEXT NOT NULL DEFAULT 'private'")
     _ensure_column(conn, "published_lists", "public_token", "TEXT")
-    _ensure_column(conn, "label_groups", "page_type", "TEXT NOT NULL DEFAULT 'dashboard'")
+    _ensure_column(conn, "label_groups", "page_type", "TEXT NOT NULL DEFAULT 'sections'")
     _ensure_column(conn, "published_lists", "contact_name_field", "TEXT NOT NULL DEFAULT 'full_name'")
     backfill_server_sync_writes(conn)
     backfill_work_allocation_flags(conn)
@@ -342,6 +342,27 @@ def _init_once(conn: sqlite3.Connection, db_path: Path, reuse_schema: bool) -> N
     _initialized.add(key)
 
 
+_wal_set: set[str] = set()
+
+
+def memo(conn: sqlite3.Connection, key: tuple, compute):
+    """Something read from the database more than once in a request (a series' events, a teacher's contact) is worked out once per
+    connection, until the connection writes. The caller gets its own copy, so changing it changes nothing for the next caller."""
+    import copy
+
+    token = conn.total_changes
+    held = getattr(conn, "_memo", None)
+    if held is None or held[0] != token:
+        held = (token, {})
+        try:
+            conn._memo = held
+        except AttributeError:
+            return compute()  # a plain connection takes no attributes: no memo, still correct
+    if key not in held[1]:
+        held[1][key] = compute()
+    return copy.deepcopy(held[1][key])
+
+
 @contextmanager
 def connect(db_path: Path, reuse_schema: bool = False) -> Iterator[sqlite3.Connection]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -355,11 +376,15 @@ def connect(db_path: Path, reuse_schema: bool = False) -> Iterator[sqlite3.Conne
     # each request gets its own fresh connection via this context manager
     # (see deps.get_db) -- it's never shared *concurrently* across threads,
     # just potentially closed by a different thread than opened it.
-    conn = sqlite3.connect(db_path, check_same_thread=False)
+    from .. import perf
+
+    conn = sqlite3.connect(db_path, check_same_thread=False, factory=perf.TimedConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     # WAL lets reads run beside a write; NORMAL sync is safe under WAL and skips an fsync per commit.
-    conn.execute("PRAGMA journal_mode = WAL")
+    if str(db_path) not in _wal_set:  # the mode is stored in the file: asking again on every connection of every request is wasted time
+        conn.execute("PRAGMA journal_mode = WAL")
+        _wal_set.add(str(db_path))
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.execute("PRAGMA cache_size = -16000")
     conn.execute("PRAGMA temp_store = MEMORY")
@@ -568,13 +593,13 @@ def _mirror_legacy_module_fields(row: dict[str, Any], existing: dict[str, Any], 
     if row.get("generate_space"):
         put("sidebar_pin", 1)
         put("widget_pin", 1)
-        put("page_type", "dashboard")
+        put("page_type", "sections")
         if not data.get("label_group"):
             put("label_group", data["name"])
     if row.get("is_project"):
         put("sidebar_pin", 1)
         put("widget_pin", 1)
-        put("page_type", "dashboard")
+        put("page_type", "sections")
     if "parent_name" in row:
         if row["parent_name"]:
             put("label_group", row["parent_name"])
@@ -605,48 +630,6 @@ PROFILE_PHOTO_TYPE_KEY = "profile_photo_type"
 PROFILE_PHOTO_VERSION_KEY = "profile_photo_version"
 
 _SEASON_DATE_FIELD = {"task": "due_at", "event": "start_at"}
-
-
-def season_for_date(value: Any) -> str | None:
-    """Meteorological Northern-Hemisphere season for a stored start_at/
-        due_at value --
-        Dec/Jan/Feb winter, Mar/Apr/May spring, Jun/Jul/Aug summer, Sep/Oct/Nov
-        autumn. None for anything missing or unparseable (a bare date's first
-        10 characters cover both shapes) -- callers treat that exactly like
-        "no season resolved" and fall through to the next tier rather than
-        guessing a season for a malformed value.
-    """
-    if not value or not isinstance(value, str):
-        return None
-    try:
-        month = date.fromisoformat(value[:10]).month
-    except ValueError:
-        return None
-    if month in (12, 1, 2):
-        return "winter"
-    if month in (3, 4, 5):
-        return "spring"
-    if month in (6, 7, 8):
-        return "summer"
-    return "autumn"
-
-
-_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
-
-
-def month_for_date(value: Any) -> str | None:
-    """Same input/None-handling contract as `season_for_date` above (in
-    fact the same parsing -- kept as its own function rather than having
-    one derive the other so neither has to know the other exists), just
-    at calendar-month instead of season granularity: `MONTH_BANNER_SCOPES`
-    keys, lowercase English month name."""
-    if not value or not isinstance(value, str):
-        return None
-    try:
-        month = date.fromisoformat(value[:10]).month
-    except ValueError:
-        return None
-    return _MONTH_NAMES[month - 1]
 
 
 def get_profile_photo(conn: sqlite3.Connection) -> dict[str, str] | None:

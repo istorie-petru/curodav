@@ -193,7 +193,7 @@ def test_the_settings_job_fills_sure_matches_and_keeps_the_rest_for_review(clien
         assert "1 authors added, 1 books waiting" in book_details.find_missing(conn)
         assert library_edit.row_of(conn, uid)["author"] == "Frank Herbert" and library_edit.row_of(conn, uid)["publisher"] == ""
         assert book_details.find_missing(conn) == "Nothing is missing" and book_find.waiting_count(conn) == 1
-    settings = client.get("/settings/library").text
+    settings = client.get("/settings/library?view=find").text
     assert "1 waiting for review" in settings and 'id="find-pages-form"' in settings
     review = client.get("/explorer/books/found").text
     assert "Chilton" in review and "data-book-dismiss" in review

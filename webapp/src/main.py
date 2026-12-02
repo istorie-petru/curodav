@@ -37,69 +37,81 @@ _BASE_DIR = Path(__file__).resolve().parent
 
 _PICTURES_DIR = _BASE_DIR.parent.parent / "assets"
 _DEFAULT_MEDIA_SEEDED_KEY = "default_media_seeded_v1"
-_DEFAULT_PAGE_BANNER_FILE = "banner_51.jpg"
 _DEFAULT_AVATAR_FILE = "avatar.jpg"
-_DEFAULT_SEASON_FILES = {
-    "spring": "spring_51.jpg",
-    "summer": "summer_51.jpg",
-    "autumn": "autumn_51.jpg",
-    "winter": "winter_51.jpg",
-}
+_DEFAULT_NICKNAME = "William"
+_DEFAULT_MEDIA_V3_KEY = "default_media_v3_william"
+# Defaults shipped earlier, so the swap only replaces an image that is still one of them, never one the user chose:
+# md5 of the avatar bytes (the first jpeg, the penguin) and the first 12 hex of a banner's md5 (the first banner, the mountain).
+_OLD_AVATAR_MD5S = {"1e851bfa496ecc97cca6bbb3beea5842", "4c8f7c2e53f2960d4b2b66cc8d5f6ad1"}
+_OLD_BANNER_VERSIONS = {"612f265a2fa9", "91a7029381d5"}
+_OLD_NICKNAMES = {"Penguin"}
 
 
 def _seed_default_media(conn: sqlite3.Connection, pictures_dir: Path = _PICTURES_DIR) -> None:
-    """Pre-populates the global page banner (db.PAGE_HEADER_BANNER_SCOPE,
-    all pages' fallback), the four seasonal task/event banners
-    (db.SEASON_BANNER_SCOPES), and the app's own avatar (db.
-    set_profile_photo) from `pictures_dir` so a fresh install already looks
-    finished instead of showing bare gradients/initials everywhere.
+    """Gives a fresh install its profile picture and nickname, once. There are no default banners: a page without a
+    banner shows the accent color.
 
-    Gated on a one-time app_meta flag, checked and set unconditionally
-    (even when some/all source files are missing) so this only ever
-    attempts the seed once per database -- a value the user has since
-    edited or removed in Settings is never re-applied or overwritten by a
-    later startup. Each file is read independently and a missing/unreadable
-    one is skipped with a warning rather than failing the others or
-    aborting startup -- a partial `assets/` directory still boots the app
-    and seeds whatever it can.
-
-    Stores images the exact same way an upload through routers/banners.py
-    or routers/settings.py's profile-photo route would (base64 in app_meta,
-    content-hash `version` for cache-busting) -- these seeded defaults are
-    real, normal banners/avatar from every other code path's point of view,
-    not a separate mechanism."""
+    Gated on a one-time app_meta flag, checked and set unconditionally so this only ever attempts the seed once per
+    database -- a value the user has since edited or removed in Settings is never re-applied. A missing or unreadable
+    file is skipped with a warning rather than aborting startup."""
     if db.get_app_meta(conn, _DEFAULT_MEDIA_SEEDED_KEY):
         return
-
-    def _read(filename: str) -> bytes | None:
-        path = pictures_dir / filename
-        try:
-            return path.read_bytes()
-        except OSError:
-            logger.warning("Default media seed: could not read %s, skipping", path)
-            return None
-
-    def _upload_banner(scope: str, data: bytes) -> None:
-        db.set_page_banner(
-            conn,
-            scope,
-            {"kind": "upload", **banner_files.store(conn, data, "jpeg")},
-        )
-
-    banner_bytes = _read(_DEFAULT_PAGE_BANNER_FILE)
-    if banner_bytes:
-        _upload_banner(db.PAGE_HEADER_BANNER_SCOPE, banner_bytes)
-
-    for season, filename in _DEFAULT_SEASON_FILES.items():
-        season_bytes = _read(filename)
-        if season_bytes:
-            _upload_banner(db.SEASON_BANNER_SCOPES[season], season_bytes)
-
-    avatar_bytes = _read(_DEFAULT_AVATAR_FILE)
-    if avatar_bytes:
-        db.set_profile_photo(conn, base64.b64encode(avatar_bytes).decode("ascii"), "jpeg")
-
+    avatar_path = pictures_dir / _DEFAULT_AVATAR_FILE
+    try:
+        db.set_profile_photo(conn, base64.b64encode(avatar_path.read_bytes()).decode("ascii"), "jpeg")
+    except OSError:
+        logger.warning("Default media seed: could not read %s, skipping", avatar_path)
+    _set_default_nickname(conn)
     db.set_app_meta(conn, _DEFAULT_MEDIA_SEEDED_KEY, "1")
+    db.set_app_meta(conn, _DEFAULT_MEDIA_V3_KEY, "1")
+
+
+def _set_default_nickname(conn: sqlite3.Connection) -> None:
+    from .routers.dashboard import DISPLAY_NAME_KEY
+
+    if db.get_app_meta(conn, DISPLAY_NAME_KEY) in (None, "", *_OLD_NICKNAMES):
+        db.set_app_meta(conn, DISPLAY_NAME_KEY, _DEFAULT_NICKNAME)
+
+
+def _drop_banner(conn: sqlite3.Connection, key: str) -> None:
+    """Empties one stored banner, and deletes its image file when no other banner still uses it."""
+    import json
+
+    try:
+        banner = json.loads(db.get_app_meta(conn, key) or "{}")
+    except (ValueError, TypeError):
+        banner = {}
+    db.set_app_meta(conn, key, "")
+    name = banner.get("image_file") if isinstance(banner, dict) else None
+    directory = banner_files.banners_dir(conn)
+    if not name or directory is None:
+        return
+    if conn.execute("SELECT 1 FROM app_meta WHERE key LIKE ? AND value LIKE ? LIMIT 1", ("page_banner_%", f'%"{name}"%')).fetchone():
+        return
+    (directory / Path(name).name).unlink(missing_ok=True)
+
+
+def _upgrade_default_media(conn: sqlite3.Connection, pictures_dir: Path = _PICTURES_DIR) -> None:
+    """Once per database that was seeded with the earlier defaults: the seasonal and monthly banners go, the default
+    page banner goes where it is still an earlier default, the portrait and the nickname William replace the earlier
+    defaults where those are still in place."""
+    if db.get_app_meta(conn, _DEFAULT_MEDIA_V3_KEY) or not db.get_app_meta(conn, _DEFAULT_MEDIA_SEEDED_KEY):
+        return
+    for (key,) in conn.execute("SELECT key FROM app_meta WHERE key LIKE 'page_banner___season_%' OR key LIKE 'page_banner___month_%'").fetchall():
+        _drop_banner(conn, key)
+    header = db.get_page_banner(conn, db.PAGE_HEADER_BANNER_SCOPE)
+    if header and header.get("version") in _OLD_BANNER_VERSIONS:
+        _drop_banner(conn, "page_banner_" + db.PAGE_HEADER_BANNER_SCOPE)
+    photo = db.get_profile_photo(conn)
+    avatar_path = pictures_dir / _DEFAULT_AVATAR_FILE
+    if photo and avatar_path.exists():
+        try:
+            if hashlib.md5(base64.b64decode(photo["photo_b64"])).hexdigest() in _OLD_AVATAR_MD5S:
+                db.set_profile_photo(conn, base64.b64encode(avatar_path.read_bytes()).decode("ascii"), "jpeg")
+        except ValueError:
+            pass
+    _set_default_nickname(conn)
+    db.set_app_meta(conn, _DEFAULT_MEDIA_V3_KEY, "1")
 
 
 class _VersionedStaticFiles(StaticFiles):
@@ -131,6 +143,7 @@ async def lifespan(app: FastAPI):
         apply_persisted_timezone(_conn)
         try:
             _seed_default_media(_conn)
+            _upgrade_default_media(_conn)
         except Exception:
             logger.exception("Default media seed failed; continuing without it")
         from . import auth as auth_core
@@ -145,10 +158,6 @@ async def lifespan(app: FastAPI):
     module_workers.start_autostart_services(settings.db_path)
     app.state.settings = settings
     steps["database"] = time.perf_counter() - boot
-
-    from . import flairs
-
-    flairs.configure(settings.flairs_dir)
 
     # The bridge's constructor connects to Radicale (DAVClient -> principal,
     # plus eager default collection lookups). Radicale is OPTIONAL -- the app
@@ -284,7 +293,7 @@ def create_app() -> FastAPI:
 
     app.mount("/static", _VersionedStaticFiles(directory=_BASE_DIR / "static"), name="static")
 
-    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, flairs as flairs_router, habits, label_pages, labels, perf as perf_router, projects, public_lists, published_lists, push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, timeline
+    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, habits, label_pages, labels, perf as perf_router, projects, public_lists, published_lists, push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, timeline
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error_page(request: Request, exc: StarletteHTTPException):
@@ -323,7 +332,6 @@ def create_app() -> FastAPI:
     app.include_router(mcp_router.router)
     app.include_router(public_lists.router)
     app.include_router(dashboard.router)
-    app.include_router(secretariat_page.home_router)
     app.include_router(search.router)
     app.include_router(sync_api.router)
     app.include_router(pwa.router)
@@ -362,7 +370,6 @@ def create_app() -> FastAPI:
     app.include_router(push.router)
     app.include_router(perf_router.router)
     app.include_router(banners.router)
-    app.include_router(flairs_router.router)
     app.include_router(settings.router)
     app.include_router(published_lists.router)
     app.include_router(export.router)

@@ -1,22 +1,9 @@
 // Syntax colors for code blocks: Prism (already on the page) tokenizes, ProseMirror decorations paint the tokens.
+// The language comes from the fence (```java) or, with none, is guessed from the code (codelang.js).
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-
-function tokenSpans(tokens, offset, out, parentTypes) {
-  let at = offset;
-  for (const token of tokens) {
-    if (typeof token === "string") {
-      at += token.length;
-      continue;
-    }
-    const types = parentTypes.concat(token.type, token.alias || []);
-    const inner = Array.isArray(token.content) ? token.content : [String(token.content)];
-    out.push({ from: at, to: at + token.length, classes: "token " + types.join(" ") });
-    tokenSpans(inner, at, out, types);
-    at += token.length;
-  }
-}
+import { spansFor } from "./codelang.js";
 
 function decorate(doc) {
   const Prism = window.Prism;
@@ -24,11 +11,8 @@ function decorate(doc) {
   const decorations = [];
   doc.descendants((node, pos) => {
     if (node.type.name !== "codeBlock") return true;
-    const grammar = Prism.languages[node.attrs.language];
-    if (grammar) {
-      const spans = [];
-      tokenSpans(Prism.tokenize(node.textContent, grammar), 0, spans, []);
-      for (const span of spans) decorations.push(Decoration.inline(pos + 1 + span.from, pos + 1 + span.to, { class: span.classes }));
+    for (const span of spansFor(Prism, node.attrs.language, node.textContent)) {
+      decorations.push(Decoration.inline(pos + 1 + span.from, pos + 1 + span.to, { class: span.classes }));
     }
     return false;
   });

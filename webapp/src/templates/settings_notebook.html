@@ -50,19 +50,12 @@
     {{ link_row('/settings/notebook?view=subjects', 'Subjects', 'What an entry is about') }}
     {{ link_row('/settings/notebook?view=fields', 'Frontmatter fields', 'The properties a note can carry') }}
 </div>
-{% call section_row('', id='export') %}Export{% endcall %}
+{% call section_row('', id='export') %}Exporting notes{% endcall %}
 <div class="card">
     {% set _tex = export.format in ('texign', 'tex') %}
     {% for r in export.rows if not r.only or (_tex and (r.only == 'texign' or export.doc_class == 'book')) %}
     {{ select_row('/notebook/export-defaults', 'export-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, '', r['items'], r.value, icon_name=r.icon) }}
     {% endfor %}
-    <form class="settings-field-row" method="post" action="/notebook/export" id="notebook-export-form">
-        <input type="hidden" name="all" value="1">
-        {{ row_badge('download') }}
-        <span class="settings-field-label">Every note<span class="settings-field-hint">To export some notes, select them in the explorer; they use the choices above</span></span>
-        <span class="spacer"></span>
-        <button type="submit" class="btn btn-sm">{{ icon('download', 'icon-sm') }} Export</button>
-    </form>
 </div>
 </div>
 {% endblock %}

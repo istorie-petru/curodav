@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import re
 import io
 import os
 import threading
@@ -64,15 +65,24 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
+from .. import auto_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, flairs, module_workers, modules, offline_sync, push, release, reminders, secret_store
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
-    ACCENT_COLOR_KEY,
-    ACCENT_PRESETS,
+    COLOR_THEME_KEY,
+    DARK_ONLY_THEMES,
+    THEME_ALIASES,
+    LIGHT_ONLY_THEMES,
+    stored_theme,
+    THEME_ACCENT_PRESETS,
+    THEME_KEYS,
+    THEMES,
+    accent_meta_key,
+    theme_accent,
     EDIT_MODE_KEY,
     FOUR_WEEK_POSITION_KEY,
     HABIT_STREAK_TERMINOLOGY_KEY,
@@ -98,13 +108,11 @@ router = APIRouter(tags=["settings"])
 logger = get_logger(__name__)
 
 HUB_DESCRIPTIONS = {
-    "Account": "Profile picture, nickname, login and security, notifications",
-    "Preferences": "Time zone, week start, time format, theme and header banner",
-    "Modules": "Switch Notebook, Library, Finance, University and Accounts on or off",
-    "Apps": "The settings of each app: Calendar, Tasks and every module that is on",
-    "Organise": "Tags and spaces",
-    "System": "Data and maintenance, backups, published lists, logs",
-    "Connections": "Phone apps, computers that sync, AI and other tools",
+    "General": "Profile, notifications, time zone, wording and colours",
+    "Core": "Calendar, Tasks, tags and spaces",
+    "Modules": "Switch Notebook, Library, Finance, University and Accounts on or off, and their settings",
+    "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
+    "Data": "Backups, export and import, maintenance, published lists, logs",
 }
 def _hub_groups() -> list[dict]:
     return [
@@ -190,10 +198,6 @@ def settings_general(request: Request, conn=Depends(get_db)):
             or db.get_app_meta(conn, HABIT_STREAK_TERMINOLOGY_KEY)
             or "standard",
             "current_hide_sleep_hours": db.get_app_meta(conn, HIDE_SLEEP_HOURS_KEY) == "1",
-            "current_flair_languages": db.active_flair_languages(conn),
-            "flair_language_options": [
-                {"uid": code, "name": label} for code, label in flairs.FLAIR_LANGUAGE_LABELS.items()
-            ],
             "current_timezone": db.get_app_meta(conn, config.TIMEZONE_KEY) or "",
             "timezone_options": [{"uid": "", "name": "System default"}]
             + [{"uid": z, "name": z} for z in config.TIMEZONE_CHOICES],
@@ -451,7 +455,7 @@ def account_settings(
                 "Could not save -- the app couldn't write to its env file. Check file permissions.",
             )
         return _redirect_with_note(
-            '/settings/data-maintenance', 'Saved. Click "Restart app" below to apply it.'
+            '/settings/connections', 'Saved. Restart the app from Calendar and contacts to apply it.'
         )
 
     # Not env-managed -- app_meta, same storage as before this merge.
@@ -472,7 +476,7 @@ def account_settings(
     token = auth.make_session_token(secret, username, sid=auth.start_session(conn))
     restart_relevant = bool(new_password or radicale_url)
     response = _redirect_with_note(
-        "/settings/data-maintenance" if restart_relevant else "/settings/your-profile",
+        "/settings/connections" if restart_relevant else "/settings/your-profile",
         "Saved. Restart the app for the Radicale connection to pick up the change."
         if restart_relevant
         else "Saved.",
@@ -522,13 +526,13 @@ def restart_app(request: Request):
     settings = request.app.state.settings
     if getattr(settings, "deploy_mode", "local") != "production":
         return _redirect_with_error(
-            "/settings/data-maintenance",
+            "/settings/connections",
             "Restart isn't available outside a systemd-managed (production) deploy -- stop and restart the process yourself.",
         )
     logger.warning("Restart requested from Settings > Data & Maintenance -- exiting for systemd to relaunch.")
     threading.Timer(0.5, os._exit, args=(0,)).start()
     return _redirect_with_note(
-        "/settings/data-maintenance", "Restarting -- this page will reconnect in a few seconds."
+        "/settings/connections", "Restarting -- this page will reconnect in a few seconds."
     )
 
 
@@ -644,107 +648,6 @@ def profile_photo_image(conn=Depends(get_db)):
 
 
 _FLAIRS_CRUMB = _ROOT_CRUMB
-
-_MAX_ZIP_UPLOAD_BYTES = 50 * 1024 * 1024  # 50MB compressed
-_MAX_UPLOAD_ENTRIES = 500
-
-
-def _known_flair_ids() -> list[str]:
-    """Every id the app currently recognizes across all three flair
-        mechanisms -- keyword-matched (flairs.FLAIR_KEYWORDS) and the two
-        date-matched tiers. Sorted for a stable, readable settings_flairs.html
-        listing -- ordering has no bearing on the matching logic itself.
-    """
-    return sorted(set(flairs.FLAIR_KEYWORDS) | set(db.MONTH_BANNER_SCOPES) | set(db.SEASON_BANNER_SCOPES))
-
-
-@router.get("/settings/flairs")
-def settings_flairs(request: Request, conn=Depends(get_db)):
-    all_ids = _known_flair_ids()
-    configured_ids = {i for i in all_ids if flairs.flair_image_url(i)}
-    return templates.TemplateResponse(
-        "settings_flairs.html",
-        {
-            "request": request,
-            "active_tab": "settings_flairs",
-            "crumbs": _FLAIRS_CRUMB,
-            "title": "Flairs",
-            "flairs_dir_configured": flairs.get_flairs_dir() is not None,
-            "total_count": len(all_ids),
-            "configured_count": len(configured_ids),
-            "missing_ids": [i for i in all_ids if i not in configured_ids],
-        },
-    )
-
-
-@router.post("/settings/flairs/upload")
-def upload_flairs(
-    files: list[UploadFile] = File(default=[]),
-    zip_file: UploadFile | None = File(None),
-    conn=Depends(get_db),
-):
-    """Bulk version of an operator manually copying files into flairs_dir
-        over SSH -- accepts any combination of a .zip
-        (any file at any depth, smart-filtered by basename -- see flairs.
-        ingest_uploaded_photos's own docstring) and/or multiple individual
-        files (one `<input multiple>` or `webkitdirectory` folder picker,
-        same form field either way -- the browser sends N files under one
-        field name, FastAPI hands them back as a list already). Both sources
-        feed the SAME ingest call so one submission gets one summary message
-        covering everything dropped in at once, not one message per source.
-
-        Zip entries are read through `ZipFile.open(...).read(cap)` rather
-        than trusting `ZipInfo.file_size` -- that header is attacker-supplied
-        and a crafted zip can under-report it while the real deflate stream
-        decompresses to far more, the classic zip-bomb shape; bounding the
-        READ itself (not the size a lying header claims) means this can never
-        decompress more than `MAX_UPLOAD_BYTES + 1` for any single entry
-        regardless of what the header says. An entry that hits that cap is
-        reported as "too large" (same message ingest_uploaded_photos would
-        give it) without ever holding the full decompressed bytes in memory.
-
-        Confirmed via AskUserQuestion: overwrites an existing photo for an id
-        silently (flair_image_url's own mtime cache-bust means the new photo
-        shows up immediately everywhere, same as replacing the file by hand
-        already did), and non-matching zip contents (icons/*.svg, unmatched/*,
-        mapping.csv, a nested folder structure, ...) are smart-filtered by
-        basename regardless of depth rather than requiring a flat top-level
-        zip.
-    """
-    if flairs.get_flairs_dir() is None:
-        return _redirect_with_error(
-            "/settings/flairs",
-            "No flairs folder is configured (CC_FLAIRS_DIR) -- there's nowhere to save these to.",
-        )
-    entries: list[tuple[str, bytes]] = []
-    pre_skipped: list[tuple[str, str]] = []
-    if zip_file is not None and zip_file.filename:
-        zip_bytes = zip_file.file.read(_MAX_ZIP_UPLOAD_BYTES + 1)
-        if len(zip_bytes) > _MAX_ZIP_UPLOAD_BYTES:
-            return _redirect_with_error("/settings/flairs", "That zip file is too large (max 50MB).")
-        try:
-            with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
-                for info in archive.infolist()[:_MAX_UPLOAD_ENTRIES]:
-                    if info.is_dir():
-                        continue
-                    with archive.open(info) as member:
-                        data = member.read(flairs.MAX_UPLOAD_BYTES + 1)
-                    if len(data) > flairs.MAX_UPLOAD_BYTES:
-                        pre_skipped.append((info.filename, "file too large (max 8MB)"))
-                        continue
-                    entries.append((info.filename, data))
-        except zipfile.BadZipFile:
-            return _redirect_with_error("/settings/flairs", "That file isn't a valid zip archive.")
-    for upload in (files or [])[:_MAX_UPLOAD_ENTRIES]:
-        if upload.filename:
-            entries.append((upload.filename, upload.file.read()))
-    result = flairs.ingest_uploaded_photos(entries)
-    result.skipped = pre_skipped + result.skipped
-    message = result.summary()
-    if result.saved or not result.skipped:
-        return _redirect_with_note("/settings/flairs", message)
-    return _redirect_with_error("/settings/flairs", message)
-
 
 @router.post("/settings/week-start")
 def set_week_start(week_start: str = Form("monday"), conn=Depends(get_db)):
@@ -878,30 +781,10 @@ def set_hide_sleep_hours(enabled: str = Form(""), conn=Depends(get_db)):
     return RedirectResponse(url="/settings/calendar", status_code=303)
 
 
-@router.post("/settings/flair-languages")
-def set_flair_languages(languages: list[str] = Form([]), conn=Depends(get_db)):
-    """"Flair languages" -- which of `flairs.
-        FLAIR_KEYWORDS_BY_LANG`'s keyword tables `flairs.match_flair` searches
-        when guessing a flair from an event/task/label/group/project's own
-        name (db.active_flair_languages reads this back). Same checkbox-
-        dropdown shape as General's other multi-value settings (ms_mode=
-        "select"), autosubmitting like every other row on that page. Only
-        ever stores a subset of `flairs.FLAIR_LANGUAGES` -- an unrecognized
-        value can't reach app_meta from this route even if the submitted form
-        were hand-crafted, same allowlist-not-blocklist discipline set_
-        accent_color already applies to its own fixed choice set. Unticking
-        every option stores an explicit empty string rather than refusing the
-        submission -- db.active_flair_languages's own comment is what turns
-        that back into "English only" on read, not a "zero languages" crash
-        state anywhere downstream.
-    """
-    valid = [lang for lang in languages if lang in flairs.FLAIR_LANGUAGES]
-    db.set_app_meta(conn, flairs.FLAIR_LANGUAGES_KEY, ",".join(valid))
-    return RedirectResponse(url="/settings/general", status_code=303)
-
-
 @router.get("/settings/appearance")
 def settings_appearance(request: Request, conn=Depends(get_db)):
+    theme = stored_theme(db.get_app_meta(conn, COLOR_THEME_KEY))
+    accent = theme_accent(theme, db.get_app_meta(conn, accent_meta_key(theme)))
     return templates.TemplateResponse(
         "settings_appearance.html",
         {
@@ -911,12 +794,13 @@ def settings_appearance(request: Request, conn=Depends(get_db)):
             "title": "Appearance",
             "current_show_label_icons": db.get_app_meta(conn, SHOW_LABEL_ICONS_KEY) == "1",
             "current_edit_mode": db.get_app_meta(conn, EDIT_MODE_KEY) == "1",
-            "current_accent_color": db.get_app_meta(conn, ACCENT_COLOR_KEY) or "blue",
-            "accent_presets": ACCENT_PRESETS,
-            "accent_items": [{"uid": p["key"], "name": p["name"]} for p in ACCENT_PRESETS],
+            "current_accent_color": accent["key"],
+            "current_accent_hex": accent["hex"],
+            "accent_items": [{"uid": p["key"], "name": p["name"]} for p in THEME_ACCENT_PRESETS[theme]] + [{"uid": "custom", "name": "Custom"}],
+            "theme_items": [{"uid": t["key"], "name": t["name"]} for t in THEMES],
+            "current_theme": theme,
+            "theme_mode_note": "Black is always dark" if theme in DARK_ONLY_THEMES else "White is always light" if theme in LIGHT_ONLY_THEMES else "",
             "current_page_header_banner": db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE),
-            "flairs_configured_count": len({i for i in _known_flair_ids() if flairs.flair_image_url(i)}),
-            "flairs_total_count": len(_known_flair_ids()),
         },
     )
 
@@ -936,7 +820,7 @@ def set_label_icons(show: str = Form(""), conn=Depends(get_db)):
 
 
 @router.post("/settings/edit-mode")
-def set_edit_mode(enabled: str = Form(""), x_requested_with: str | None = Header(None), conn=Depends(get_db)):
+def set_edit_mode(enabled: str = Form(""), back: str = Form("/"), x_requested_with: str | None = Header(None), conn=Depends(get_db)):
     """"Edit mode" -- shows the widget grid's editing controls (move/resize/
         reorder/delete a widget, New widget, Reset layout, Add/Change banner)
         on every dashboard/label/Space page until turned off here, replacing
@@ -946,23 +830,34 @@ def set_edit_mode(enabled: str = Form(""), x_requested_with: str | None = Header
     """
     new_value = enabled == "1"
     db.set_app_meta(conn, EDIT_MODE_KEY, "1" if new_value else "")
-    return respond(x_requested_with, "/settings/appearance", edit_mode=new_value)
+    target = back if isinstance(back, str) and back.startswith("/") and not back.startswith("//") else "/"
+    return respond(x_requested_with, target, edit_mode=new_value)
+
+
+@router.post("/settings/appearance/theme")
+def set_color_theme(theme: str = Form(...), conn=Depends(get_db)):
+    """Colour theme (Curodav, Nord, Gruvbox, OLED). Allowlisted like the accent; the accent chosen for each theme is kept apart."""
+    theme = THEME_ALIASES.get(theme, theme)
+    if theme not in THEME_KEYS:
+        raise HTTPException(status_code=422, detail=f"Unknown theme: {theme!r}")
+    db.set_app_meta(conn, COLOR_THEME_KEY, theme)
+    return RedirectResponse(url="/settings/appearance", status_code=303)
 
 
 @router.post("/settings/appearance/accent")
-def set_accent_color(color: str = Form(...), conn=Depends(get_db)):
-    """"Accent color" -- one of the 8 fixed presets in deps.py's
-        ACCENT_PRESETS, never a raw hex (a free color picker was deliberately
-        rejected -- see ACCENT_COLOR_KEY's own comment). Rejects anything
-        outside that set instead of silently falling back, same as any other
-        allowlisted Form value elsewhere in this router -- a request that
-        isn't the settings page's own swatch grid (hand-crafted, a stale
-        client) shouldn't be able to wedge an unsupported key into app_meta
-        that accent_color_hex() would then have to paper over.
-    """
-    if color not in {p["key"] for p in ACCENT_PRESETS}:
+def set_accent_color(color: str = Form(...), hex: str = Form(""), conn=Depends(get_db)):
+    """The accent for the current theme: one of that theme's presets, or "custom" with a #rrggbb colour (the colour
+    in use when none is given). Anything else is refused rather than stored."""
+    theme = stored_theme(db.get_app_meta(conn, COLOR_THEME_KEY))
+    if color == "custom":
+        value = hex.strip() or theme_accent(theme, db.get_app_meta(conn, accent_meta_key(theme)))["hex"]
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            raise HTTPException(status_code=422, detail="The custom colour must be written as #rrggbb")
+        db.set_app_meta(conn, accent_meta_key(theme), "custom:" + value.lower())
+    elif color in {p["key"] for p in THEME_ACCENT_PRESETS[theme]}:
+        db.set_app_meta(conn, accent_meta_key(theme), color)
+    else:
         raise HTTPException(status_code=422, detail=f"Unknown accent color: {color!r}")
-    db.set_app_meta(conn, ACCENT_COLOR_KEY, color)
     return RedirectResponse(url="/settings/appearance", status_code=303)
 
 
@@ -1420,7 +1315,7 @@ def test_radicale_connection(request: Request):
     result shows up as a floating toast right next to the button that
     triggered it instead of a full page reload changing anything else."""
     ok, message = _check_radicale_connection(request.app.state.settings)
-    target = "/settings/data-maintenance"
+    target = "/settings/connections"
     return _redirect_with_note(target, message) if ok else _redirect_with_error(target, message)
 
 
@@ -1472,6 +1367,8 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
         "radicale_public_url_warning": _radicale_public_url_mismatch(request.app.state.settings),
         "radicale_env_drift": _env_file_drift(request.app.state.settings),
         "restart_available": getattr(request.app.state.settings, "deploy_mode", "local") == "production",
+        "kept_backups": auto_backups.list_backups(request.app.state.settings.backup_dir),
+        "daily": auto_backups.DAILY,
     }
     ctx.update(summary)
     ctx.update(export_context(conn))

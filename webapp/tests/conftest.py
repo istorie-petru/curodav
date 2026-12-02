@@ -32,12 +32,6 @@ def frozen_today():
 
 
 @pytest.fixture
-def home_is_dashboard(monkeypatch):
-    """Home defaults to the Secretariat; tests of the widget dashboard ask for it explicitly."""
-    monkeypatch.setattr(db, "get_home_page_type", lambda conn: "dashboard")
-
-
-@pytest.fixture
 def local_today():
     """Pin src.clock to the machine's own calendar day, for tests that seed data with date.today()."""
     clock.set_override(datetime.combine(date.today(), time(12, 0), tzinfo=timezone.utc))

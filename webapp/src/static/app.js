@@ -32,7 +32,7 @@
 
   function render() {
     const choice = storedChoice();
-    if (effectiveTheme(choice) === "dark") {
+    if ((effectiveTheme(choice) === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") {
       document.documentElement.setAttribute("data-theme", "dark");
     } else {
       document.documentElement.removeAttribute("data-theme");
@@ -64,10 +64,10 @@
   // panel is open it's portaled out to #multiselect-portal (app.js's own
   // multiselect IIFE further down), no longer a DOM descendant of
   // `.theme-select` at all, so an ancestry-based selector would silently
-  // stop matching the moment the panel ever opens. `name="theme"` is
+  // stop matching the moment the panel ever opens. `name="mode"` is
   // unique to this one control app-wide.
   document.addEventListener("change", (e) => {
-    if (e.target.matches && e.target.matches('input[name="theme"]')) {
+    if (e.target.matches && e.target.matches('input[name="mode"]')) {
       setChoice(e.target.value);
     }
   });

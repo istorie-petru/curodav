@@ -60,6 +60,45 @@ SCALES = {
 DEFAULT_SCALE = "stars5"
 
 
+# The details an entry of each type has: only these are shown for it, in the Library table, the information pane and its window.
+# `author` is the main person; the labels below name that person for each type.
+FIELDS: dict[str, tuple[str, ...]] = {
+    "book": ("author", "subtitle", "year", "publisher", "series", "volume", "language", "isbn", "file"),
+    "manga": ("author", "year", "publisher", "series", "volume", "language", "isbn", "file"),
+    "article-journal": ("author", "subtitle", "year", "container_title", "volume", "issue", "pages", "doi", "url"),
+    "chapter": ("author", "subtitle", "year", "container_title", "editors", "pages", "publisher"),
+    "film": ("author", "year", "url"), "tv": ("author", "year", "url"), "anime": ("author", "year", "url"), "game": ("author", "year", "url"),
+    "webpage": ("author", "year", "container_title", "url", "accessed"),
+    "thesis": ("author", "subtitle", "year", "institution", "degree", "file", "url"),
+    "report": ("author", "subtitle", "year", "institution", "url"),
+    "conference-paper": ("author", "year", "container_title", "editors", "pages", "url"),
+    "other": ("author", "year", "publisher", "url"),
+}
+CUSTOM_FIELDS = ("author", "year", "url")
+AUTHOR_LABELS = {"film": "Director", "tv": "Creator", "anime": "Studio", "game": "Developer"}
+CONTAINER_LABELS = {"article-journal": "Journal", "chapter": "Book title", "webpage": "Website", "conference-paper": "Proceedings"}
+DETAIL = {"book": "publisher", "manga": "publisher", "chapter": "publisher", "other": "publisher", "article-journal": "container_title", "webpage": "container_title",
+          "conference-paper": "container_title", "thesis": "institution", "report": "institution"}  # the one more detail the table shows
+DETAIL_LABELS = {"publisher": "Publisher", "container_title": "Source", "institution": "Institution"}
+
+
+def fields_of(type_key: str) -> tuple[str, ...]:
+    return FIELDS.get(type_key, CUSTOM_FIELDS)
+
+
+def author_label(type_key: str) -> str:
+    return AUTHOR_LABELS.get(type_key, "Author")
+
+
+def field_types(type_keys) -> dict[str, str]:
+    """For each detail, the types that have it (space separated), for the window's rows that show and hide with the type."""
+    out: dict[str, list[str]] = {}
+    for t in type_keys:
+        for f in fields_of(t):
+            out.setdefault(f, []).append(t)
+    return {f: " ".join(ts) for f, ts in out.items()}
+
+
 def kind_for(type_key: str, custom_kinds: dict[str, dict[str, Any]] | None = None) -> Kind:
     """The kind of a citation type: a built-in one, a custom one (`custom:<uid>`) or a plain reading type."""
     if type_key in BUILTIN:

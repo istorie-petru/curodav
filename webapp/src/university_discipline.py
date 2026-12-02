@@ -69,7 +69,7 @@ def discipline_page(name: str, request: Request, conn=Depends(get_db)):
     from .routers import dashboard as dashboard_router
 
     ctx = build(conn, semester, found, clock.today())
-    ctx.update(dashboard_router._page_banner_context(conn, university.banner_scope(found["name"]), name=found["name"]))
+    ctx.update(dashboard_router._page_banner_context(conn, university.banner_scope(found["name"])))
     ctx.update(request=request, active_tab="university", semester=semester, d=found, group=semester["shelf_name"], enc=quote(found["name"], safe=""),
                crumbs=[{"url": up.APP_URL, "name": "University"}], WEEKDAYS=up.WEEKDAYS)
     return templates.TemplateResponse("university_discipline_page.html", ctx)

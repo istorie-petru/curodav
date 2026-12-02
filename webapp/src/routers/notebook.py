@@ -543,6 +543,8 @@ def document_page(uid: str, request: Request, back_to: str = "", back_label: str
     document = db.get_notebook_document(conn, uid)
     if document is None:
         return RedirectResponse(url="/notebook", status_code=303)
+    if not document["is_template"]:
+        db.note_opened(conn, uid)
     back_to = _safe_return_to(back_to)
     crumbs = [{"url": back_to, "name": back_label or "Notebook"}] if back_to else _NOTEBOOK_HOME_CRUMB
     if not back_to and not document["is_template"]:

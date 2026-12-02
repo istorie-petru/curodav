@@ -135,6 +135,7 @@ def test_the_backups_page_lists_the_start_backup_and_opens_it(client):
 
     settings = client.app.state.settings
     name = auto_backups.make(settings.db_path, settings.backup_dir, "morning").name
-    assert "Morning" in client.get("/settings/backups").text
+    assert "Morning" in client.get("/settings/data-maintenance").text
+    assert client.get("/settings/backups").headers["location"].startswith("/settings/data-maintenance")
     window = client.get(f"/settings/backups/{name}").text
     assert "Compared with now" in window and "Restore everything" in window

@@ -119,15 +119,13 @@ def _label_exists(conn, name: str) -> bool:
     return db.label_is_carried(conn, name)
 
 
-def _cover_banner(conn, page_key: str, name: str):
+def _cover_banner(conn, page_key: str):
     """The banner a view modal's cover strip (_detail_cover.html) shows.
     That macro builds its /banners/image URL from `banner.scope`, a key
     get_page_banner itself never sets (only banner_for_object injects it),
     so passing the raw stored banner rendered a broken image -- the
-    "label view modal doesn't show the banner" bug. Resolving through
-    effective_page_banner also gives the modal the same flair default the
-    label's own page already shows."""
-    banner = db.effective_page_banner(conn, page_key, name)
+    "label view modal doesn't show the banner" bug."""
+    banner = db.get_page_banner(conn, page_key)
     if banner:
         banner = {**banner, "scope": page_key}
     return banner
@@ -139,29 +137,6 @@ def _page_common(conn, name: str) -> dict:
         yet" empty state.
     """
     return {"label_usage_count": db.label_usage_count(conn, name), "library_count": 0}
-
-
-def _dashboard_page(conn, request: Request, name: str, label: dict):
-    dashboard_router._ensure_default_label_widgets(conn, name)
-    ctx = dashboard_router.widget_page_context(conn, project_uid=name)
-    ctx.update(
-        {
-            "request": request,
-            "active_tab": "label",
-            "label": label,
-            "group_labels": [],
-            # base.html's quick-add restricts the Labels picker to this
-            # label's group (db.label_selector_scope); None when ungrouped.
-            "page_label_scope": name if label.get("label_group") else None,
-            "profile_photo": db.get_profile_photo(conn),
-            "display_name": db.get_app_meta(conn, dashboard_router.DISPLAY_NAME_KEY),
-            "page_url": label_url(name),
-        }
-    )
-    ctx.update(_status_context(conn, label))
-    ctx.update(_page_common(conn, name))
-    ctx.update(dashboard_router._page_banner_context(conn, name, name=name))
-    return templates.TemplateResponse("label_detail.html", ctx)
 
 
 def _agenda_items(conn, scope: set[str] | None, label: dict, tasks: list[dict], limit: int, tag: str = "") -> list[dict]:
@@ -240,7 +215,7 @@ def _sections_page(conn, request: Request, name: str, label: dict):
     )
     ctx.update(_status_context(conn, label))
     ctx.update(_page_common(conn, name))
-    ctx.update(dashboard_router._page_banner_context(conn, name, name=name))
+    ctx.update(dashboard_router._page_banner_context(conn, name))
     return templates.TemplateResponse("label_sections.html", ctx)
 
 
@@ -442,7 +417,7 @@ def _group_form_context(conn, request: Request, group: dict | None, copy_of: dic
         "banner": db.get_page_banner(conn, db.group_page_key(name)) if group else None,
         "page_types": [(k, db.PAGE_TYPE_LABELS[k]) for k in db.PAGE_TYPES],
         "sidebar": {"show": group.get("sidebar_show", 1) != 0, "order": group.get("sidebar_order") or 0} if group else None,
-        "page_type": db.get_group_page_type(conn, (group or copy_of)["name"]) if (group or copy_of) else "dashboard",
+        "page_type": db.get_group_page_type(conn, (group or copy_of)["name"]) if (group or copy_of) else "sections",
     }
 
 
@@ -458,7 +433,7 @@ def create_group(
     color: str = Form("gray"),
     icon: str = Form(""),
     members: list[str] = Form([]),
-    page_type: str = Form("dashboard"),
+    page_type: str = Form("sections"),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
@@ -476,7 +451,7 @@ def create_group(
     members = members if isinstance(members, list) else []
     if members:
         db.set_group_members(conn, name, members)
-    db.set_group_page_type(conn, name, page_type if isinstance(page_type, str) else "dashboard")
+    db.set_group_page_type(conn, name, page_type if isinstance(page_type, str) else "sections")
     if wants_json(x_requested_with if isinstance(x_requested_with, str) else None):
         return JSONResponse({"ok": True, **_space_addresses(name)}, status_code=201)
     return RedirectResponse(url="/settings/groups", status_code=303)
@@ -491,7 +466,7 @@ def group_view_modal(name: str, request: Request, conn=Depends(get_db)):
     ctx.update({
         "labels": labels,
         "usage": sum(_usage_by_label(conn).get(lbl["name"], 0) for lbl in labels),
-        "banner": _cover_banner(conn, db.group_page_key(g["name"]), g["name"]),
+        "banner": _cover_banner(conn, db.group_page_key(g["name"])),
     })
     return templates.TemplateResponse("group_view_modal.html", ctx)
 
@@ -522,7 +497,7 @@ def group_page(name: str, request: Request, conn=Depends(get_db)):
         return _sections_page(conn, request, picked_tag["name"], db.effective_label_config(conn, picked_tag["name"]))
     key = db.group_page_key(name)
     style = db.get_group_style(conn, name)
-    banner_ctx = dashboard_router._page_banner_context(conn, key, name=name)
+    banner_ctx = dashboard_router._page_banner_context(conn, key)
     icon_name = style["icon"] or db.GROUP_DEFAULT_ICON
     edit_url = f"/groups/{quote(name)}/edit"
     module_page = modules.PAGE_TYPES.get((db.get_group(conn, name) or {}).get("page_type"))

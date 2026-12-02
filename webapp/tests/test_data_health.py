@@ -394,7 +394,9 @@ class TestDataMaintenanceRedesign2026_08_26:
     def test_restart_app_shown_in_production(self, conn, tmp_path):
         req = _request(path="/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
         req.app.state.settings.deploy_mode = "production"
-        body = settings_router.settings_data_maintenance(req, conn=conn).body.decode()
+        from src.routers.settings_api_access import connections_page
+
+        body = connections_page(req, conn=conn).body.decode()  # "Restart app" moved to Connections with the calendar server row
         assert 'action="/settings/restart"' in body
         assert "Restart app" in body
         assert 'data-confirm-sheet' in body

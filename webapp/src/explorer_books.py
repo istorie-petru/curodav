@@ -6,14 +6,21 @@ import sqlite3
 from typing import Any
 
 from . import db, library_edit, media
+from .explorer import STATUS_COLORS
 
 PAGE = 200
 SORTS = (("", "Added"), ("title", "Name"), ("author", "Author"), ("year", "Year"))
-FOLDER = "library:type:book"
+PREFIX = "library:type:"
+ALL = "*"
 
 
-def is_book_folder(folder: str, kind: str) -> bool:
-    return folder == FOLDER or (not folder and kind == "book")
+def table_type(folder: str, kind: str) -> str:
+    """The entry type a folder shows as the editable table with the bulk bar: every Library type folder (books, films, series, web pages ...)."""
+    if folder == "library":
+        return ALL  # the Library itself: every entry, whatever its type
+    if folder.startswith(PREFIX):
+        return folder[len(PREFIX):]
+    return kind if not folder else ""
 
 
 def readable(conn: sqlite3.Connection) -> dict[str, str]:
@@ -28,14 +35,14 @@ def read_url(files: dict[str, str], uid: str) -> str:
     return f"/library/{uid}/read?edition={files[uid]}" if uid in files else ""
 
 
-def listing(conn: sqlite3.Connection, space: str, query: str, sort: str, statuses: list[str], missing: list[str], limit: int) -> dict[str, Any]:
-    """{items, total, counts}: the books of the folder, and how many of them lack each thing (before that filter)."""
+def listing(conn: sqlite3.Connection, entry_type: str, space: str, query: str, sort: str, statuses: list[str], missing: list[str], limit: int, types: list[str] | None = None) -> dict[str, Any]:
+    """{items, total, counts}: the entries of the type, and how many of them lack each thing (before that filter)."""
     editions = library_edit.first_editions(conn)
     files = readable(conn)
     needle = query.strip().lower()
     found = []
     for c in db.list_citations(conn):
-        if c["type"] != "book" or (space and (c.get("space") or "").lower() != ("" if space == "~" else space.lower())):
+        if (entry_type != ALL and c["type"] != entry_type) or (types and c["type"] not in types) or (space and (c.get("space") or "").lower() != ("" if space == "~" else space.lower())):
             continue
         e = editions.get(c["uid"], {})
         row = library_edit.row(c, e)
@@ -51,9 +58,17 @@ def listing(conn: sqlite3.Connection, space: str, query: str, sort: str, statuse
         found.sort(key=lambda f: (not f[1][sort], f[1][sort].casefold(), f[1]["title"].casefold()))
     else:
         found.sort(key=lambda f: f[0].get("created_at") or "", reverse=True)
+    mixed = len({f[0]["type"] for f in found}) > 1
     items = []
     for c, row, _ in found[:limit]:
-        items.append({"type": "entry", "uid": c["uid"], "title": row["title"] or "Untitled", "row": row, "cover": row["cover"], "icon": "book-open", "color": "teal",
+        kind = db.kind_of(conn, c["type"])
+        fields = media.fields_of(c["type"])
+        detail = media.DETAIL.get(c["type"], "")
+        items.append({"type": "entry", "uid": c["uid"], "title": row["title"] or "Untitled", "row": row, "cover": row["cover"], "icon": kind.icon, "color": "teal",
                       "sub": " · ".join(x for x in (row["author"], row["year"]) if x), "tags": [], "updated": c.get("updated_at") or "", "open_url": f"/library/{c['uid']}",
-                      "read": read_url(files, c["uid"]), "progress": media.status_label(row["status"], "read") if row["status"] in media.STATUS_KEYS else ""})
-    return {"items": items, "total": len(found), "counts": counts}
+                      "read": read_url(files, c["uid"]), "progress": media.status_label(row["status"], kind.verb) if row["status"] in media.STATUS_KEYS else "",
+                      "fields": fields, "kind_name": kind.name, "author_label": media.author_label(c["type"]), "detail": detail, "detail_value": row.get(detail, "") if detail else "",
+                      "status_label": media.status_label(row["status"], kind.verb) if row["status"] in media.STATUS_KEYS else "", "status_color": STATUS_COLORS.get(row["status"] or "", "gray")})
+    one = next(iter({f[0]["type"] for f in found}), "")
+    columns = {"mixed": mixed, "author": "By" if mixed else media.author_label(one), "detail": "Details" if mixed else media.DETAIL_LABELS.get(media.DETAIL.get(one, ""), "")}
+    return {"items": items, "total": len(found), "counts": counts, "columns": columns, "types_present": sorted({f[0]["type"] for f in found})}

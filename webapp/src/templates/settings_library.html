@@ -6,7 +6,8 @@
 {% from "_action_menu.html" import action_menu %}
 {% block title %}Library - Settings{% endblock %}
 {% block content %}
-{{ page_header_narrow("Library", "library") }}
+{% set views = {"reader": "Reader", "lookups": "Word lookups", "find": "Find details"} %}
+{{ page_header_narrow(views.get(view, "Library"), "library") }}
 {% include "_flash.html" %}
 <div id="modal-target" data-job-watch>
 {% macro text_row(action, form_id, name, label, hint, value, icon_name, kind='text', extra={}) %}
@@ -20,6 +21,7 @@
 </form>
 {% endmacro %}
 
+{% if not view %}
 {% call section_row('') %}Sources{% endcall %}
 <div class="card">
     {% set _books = ([{'label': 'Add ' ~ calibre_new ~ ' new books', 'icon': 'download', 'form_action': '/settings/library/books/import', 'confirm': 'Add ' ~ calibre_new ~ ' books from the Calibre library to Curodav? Their files stay where they are.'}] if calibre_ready and calibre_new else [])
@@ -32,6 +34,8 @@
     {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', ('Syncthing on · ' ~ (sync.devices | length) ~ ' computer' ~ ('s' if (sync.devices | length) != 1 else '') ~ ', ' ~ (sync.folders | length) ~ ' folder' ~ ('s' if (sync.folders | length) != 1 else '')) if sync.running else ('Off' if sync.installed else 'Syncthing is not installed')) }}
 </div>
 
+{% endif %}
+{% if view == "reader" %}
 {% set R = {} %}{% for r in reader_rows %}{% set _ = R.update({r.key: r}) %}{% endfor %}
 {% set RI = {'font_size': 'type', 'font': 'case-sensitive', 'line_height': 'list', 'margin': 'columns-2', 'theme': 'palette', 'brightness': 'sun',
     'layout': 'book-open', 'pdf_zoom': 'zoom-in', 'direction': 'arrow-left-right', 'voice': 'volume-2'} %}
@@ -43,6 +47,8 @@
     {% for k in ['theme', 'brightness', 'layout', 'pdf_zoom', 'direction', 'voice'] %}{{ select_row('/settings/library/reader', 'reader-' ~ k|replace('_', '-') ~ '-form', 'reader_' ~ k, R[k].label, '', R[k].choices, R[k].value, icon_name=RI[k]) }}{% endfor %}
 </div>
 
+{% endif %}
+{% if view == "lookups" %}
 {% call section_row('', id='lookups') %}Word lookups{% endcall %}
 <div class="card">
     {% for l in lookups %}
@@ -65,6 +71,8 @@
     </form>
 </div>
 
+{% endif %}
+{% if not view %}
 {% call section_row('', id='ratings') %}Ratings{% endcall %}
 <div class="card">
     {{ select_row('/settings/library/scale', 'rating-scale-form', 'scale', 'Rating scale', '', scales, scale, icon_name='star') }}
@@ -79,6 +87,8 @@
     {% endif %}
 </div>
 
+{% endif %}
+{% if view == "find" %}
 {% call section_row('', id='find-details') %}Find details{% endcall %}
 <div class="card">
     {{ menu_row('Books with missing details', find_todo ~ ' to look up · ' ~ find_waiting ~ ' waiting for review',
@@ -96,15 +106,15 @@
     {% endfor %}
 </div>
 
-{% call section_row('') %}Export{% endcall %}
+{% endif %}
+{% if not view %}
+{% call section_row('') %}More{% endcall %}
 <div class="card">
-    {{ menu_row('Export', 'Download the library or a part of it', [
-        {'label': 'The whole library (JSON)', 'icon': 'download', 'href': '/settings/library/export/all'},
-        {'label': 'Films for Letterboxd', 'icon': 'download', 'href': '/settings/library/export/films'},
-        {'label': 'Anime for MyAnimeList', 'icon': 'download', 'href': '/settings/library/export/anime'},
-        {'label': 'Manga for MyAnimeList', 'icon': 'download', 'href': '/settings/library/export/manga'},
-        {'label': 'Cited sources (BibLaTeX)', 'icon': 'download', 'href': '/settings/library/export/bib'}], 'Export the library') }}
+    {{ link_row('/settings/library?view=reader', 'Reader', 'Text, spacing, theme and voice for reading books', icon_name='book-open') }}
+    {{ link_row('/settings/library?view=lookups', 'Word lookups', (lookups|selectattr('on')|list|length) ~ ' of ' ~ (lookups|length) ~ ' dictionaries on', icon_name='book-a') }}
+    {{ link_row('/settings/library?view=find', 'Find details', find_todo ~ ' books to look up', icon_name='search') }}
 </div>
+{% endif %}
 </div>
 {% endblock %}
 {% block extra_scripts %}

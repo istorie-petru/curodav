@@ -8,13 +8,13 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import art, db, explorer, explorer_apps, explorer_books, explorer_files, explorer_music, explorer_pictures, library_edit, media, modules, tags
+from .. import files_tree, art, db, explorer, explorer_apps, explorer_books, explorer_files, explorer_music, explorer_pictures, library_edit, media, modules, tags
 from ..deps import get_db, respond, templates, validation_response
 
 router = APIRouter(prefix="/explorer", tags=["explorer"])
 
 
-APP_FOLDERS = ("contacts", "finance", "vault", "music", "files", "spaces")
+APP_FOLDERS = ("contacts", "finance", "vault", "music", "files")
 
 
 def _subfolders(conn, tree: dict, folder: str, space: str, tag: str, kind: str, q: str = "") -> list[dict]:
@@ -23,20 +23,12 @@ def _subfolders(conn, tree: dict, folder: str, space: str, tag: str, kind: str, 
     def fold(name, href, count, icon="folder", color="", drop_space="", drop_tag=""):
         return {"name": name, "href": href, "count": count or 0, "icon": icon, "color": color, "drop_space": drop_space, "drop_tag": drop_tag}
 
-    if folder == "spaces":
-        return [fold(s["name"], "/explorer?" + urlencode({"space": s["key"]}), s["notes"] + s["entries"], s["icon"], s["color"], s["key"])
-                for s in tree["spaces"] if q.lower() in s["name"].lower()]
     if folder == "files" or folder.startswith("files:"):
         return [f for f in explorer_files.subfolders(conn, folder) if q.lower() in f["name"].lower()]
     if folder.startswith("music"):
         return [f for f in explorer_music.subfolders(conn, folder) if q.lower() in (f["name"] + " " + f["sub"]).lower()]
     if q:
         return []
-    if folder.startswith("notebook:space:"):
-        space_key = folder[len("notebook:space:"):]
-        node = next((s for s in tree["spaces"] if s["key"] == space_key), None)
-        return [fold(t["name"], "/explorer?" + urlencode({"folder": "notebook:tag:" + space_key + "|" + t["name"]}), t["count"], "folder", t["color"] or "gray", space_key, t["name"])
-                for t in (node or {}).get("tags", []) if t["count"]]
     if folder:
         top = folder.split(":")[0]
         if ":" in folder and top != "terms":
@@ -48,8 +40,7 @@ def _subfolders(conn, tree: dict, folder: str, space: str, tag: str, kind: str, 
                             for c in node.get("children", [])]
         return []
     if not space:
-        return ([fold(s["name"], "/explorer?" + urlencode({"space": s["key"]}), s["notes"] + s["entries"], s["icon"], s["color"], s["key"]) for s in tree["spaces"]]
-                + [fold(f["name"], "/explorer?" + urlencode({"folder": f["key"]}), f["count"] if isinstance(f.get("count"), int) else 0, f["icon"])
+        return ([fold(f["name"], "/explorer?" + urlencode({"folder": f["key"]}), f["count"] if isinstance(f.get("count"), int) else 0, f["icon"])
                    for f in tree.get("apps", [])])
     if tag or kind:
         return []
@@ -60,7 +51,7 @@ def _subfolders(conn, tree: dict, folder: str, space: str, tag: str, kind: str, 
             + [fold(k["name"], "/explorer?" + urlencode({"space": space, "kind": k["key"]}), k["count"], k["icon"]) for k in node["kinds"]])
 
 
-def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, files_writable: bool, vault_open: bool) -> list[dict]:
+def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, files_writable: bool, vault_open: bool, files_folders: bool = False) -> list[dict]:
     """What a right click on the folder's empty space offers to make, by what the folder holds; the header's + stays general."""
     from .. import modules
 
@@ -69,9 +60,16 @@ def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, 
     note = {"href": "/notebook/new" + ("?" + urlencode(note_params) if note_params else ""), "label": "Note" + (" in " + (tag or space) if note_params else ""), "icon": "notebook"}
     entry = {"href": "/library/new" + ("?" + urlencode({"type": kind}) if kind else ""), "label": "Library entry", "icon": "library"}
     books = {"href": "/library/add-books", "label": "Add books", "icon": "book-open"}
+    upload = {"href": "/explorer/files/upload?" + urlencode({"path": files_path}), "label": "Upload files", "icon": "upload"}
+    if top == "music":
+        return [{**upload, "href": "/explorer/files/upload?" + urlencode({"path": "Collections/Music"}), "label": "Upload songs"}]
+    if files_path in ("Collections/Notes", "Collections/Books", "Collections/Contacts", "Collections/Pictures"):
+        own = {"Collections/Notes": [note], "Collections/Books": [books], "Collections/Contacts": [{"href": "/contacts/new", "label": "Contact", "icon": "user-plus"}],
+               "Collections/Pictures": [{"href": "/explorer/pictures/upload", "label": "Pictures", "icon": "image"}]}[files_path]
+        return own + [{**upload, "label": {"Collections/Notes": "Upload a note file", "Collections/Books": "Upload book files", "Collections/Contacts": "Upload a vCard", "Collections/Pictures": "Upload pictures"}[files_path]}]
     if files_writable:
-        return [{"href": "/explorer/files/new-folder?" + urlencode({"path": files_path}), "label": "Folder", "icon": "folder-plus"},
-                {"href": "/explorer/files/upload?" + urlencode({"path": files_path}), "label": "Upload files", "icon": "upload"}]
+        return ([{"href": "/explorer/files/new-folder?" + urlencode({"path": files_path}), "label": "Folder", "icon": "folder-plus"}] if files_folders else []) + [
+            {"href": "/explorer/files/upload?" + urlencode({"path": files_path}), "label": "Upload files", "icon": "upload"}]
     if top in ("journal",):
         return [{"form_action": "/notebook/journal/week", "label": "This week's journal", "icon": "calendar"}]
     if top == "terms":
@@ -79,7 +77,7 @@ def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, 
     if top in ("notebook", "templates", "pinned", "recent"):
         return [note, {"form_action": "/notebook/journal/week", "label": "This week's journal", "icon": "calendar"}]
     if folder == "pictures":
-        return [{"href": "/explorer/pictures/upload", "label": "Pictures", "icon": "image"}]
+        return [{"href": "/explorer/pictures/upload", "label": "Upload pictures", "icon": "image"}]
     if top in ("library", "lib"):
         k = folder.split(":", 2)[2] if folder.startswith("library:type:") else ""
         return [{**entry, "href": "/library/new" + ("?" + urlencode({"type": k}) if k else "")}, books]
@@ -127,10 +125,12 @@ def _vault_token(request: Request) -> str | None:
 def _special_path(folder: str, title: str, names: dict | None = None) -> list[dict[str, str]]:
     if folder == "spaces":
         return [{"name": "Spaces", "href": ""}]
-    path = [{"name": "All items", "href": "/explorer"}]
-    if folder.startswith("music") or folder in ("pictures", "library:type:book"):
-        path.append({"name": "Library", "href": "/explorer?folder=library"})  # music is part of the Library
-    if ":" in folder and folder != "library:type:book":
+    path = [{"name": "/", "href": "/explorer"}]
+    if explorer_files.in_application(folder):
+        path.append({"name": "Applications", "href": explorer_files.APPLICATIONS_HREF})
+    if folder.startswith("library:type:"):
+        path.append({"name": "Library", "href": "/explorer?folder=library"})
+    if ":" in folder and not folder.startswith("library:type:"):
         top = folder.split(":")[0]
         path.append({"name": (names or {}).get(top, top.capitalize()), "href": "/explorer?folder=" + top})
         if folder.startswith("notebook:tag:"):
@@ -148,9 +148,14 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
                   q: str = "", limit: int = explorer.PAGE, type: list[str] = Query([]), status: list[str] = Query([]), author: list[str] = Query([]),
                   source: list[str] = Query([]), month: str = "", group: str = "", ctag: list[str] = Query([]), missing: list[str] = Query([]),
                   sensitive: str = "", conn=Depends(get_db)):
+    if not request.url.query:
+        folder = "files"  # the explorer opens in the root folder
     folder = "files" if folder == "root" else folder
+    if folder == "files" or folder.startswith("files:"):
+        files_tree.kick(conn)  # a change in the data reaches the folders in the background; this page does not wait for it
     include_sub = sub != "0"
-    book_table = modules.is_enabled("library") and explorer_books.is_book_folder(folder, kind) and not tag
+    table_type = explorer_books.table_type(folder, kind) if modules.is_enabled("library") and not tag else ""
+    book_table = bool(table_type)
     pictures = folder == explorer_pictures.FOLDER and modules.is_enabled("library")
     sort = sort if sort in dict(explorer.SORTS) else ""  # empty: the folder's own order (Modified for notes and entries)
     view_key = "explorer_view:" + (folder or f"{space}|{tag}|{kind}")
@@ -165,7 +170,7 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     app_extra: dict = {}
     books: dict = {}
     if book_table:
-        books = explorer_books.listing(conn, space, q, sort, [s for s in status if s], [m for m in missing if m in dict(library_edit.MISSING)], limit)
+        books = explorer_books.listing(conn, table_type, space, q, sort, [s for s in status if s], [m for m in missing if m in dict(library_edit.MISSING)], limit, [t for t in type if t])
         listing, total = books["items"], books["total"]
     elif pictures:
         space = tag = kind = ""
@@ -203,6 +208,8 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     tree = explorer.tree(conn)
     tree["apps"] = tree["apps"] + explorer_apps.tree(conn, token)
     tree["home"] = explorer_files.subfolders(conn, "files:Home")
+    tree["collections"] = explorer_files.subfolders(conn, "files:Collections")
+    tree["volumes"] = explorer_files.subfolders(conn, "files:Volumes")  # each volume is also a top-level drive in the sidebar
     space_name = next((s["name"] for s in tree["spaces"] if s["key"] == space), space)
     if folder.startswith("notebook:tag:"):
         tree_tag = folder.partition("|")[2]
@@ -212,38 +219,40 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
         f["key"]: f["name"] for f in tree["apps"]} | {c["key"]: c["name"] for f in tree["apps"] for c in f["children"]} | {
         c["key"]: c["name"] for f in tree["notebook"] for c in f["children"]}
     is_files = folder == "files" or folder.startswith("files:")
-    special |= {"spaces": "Spaces", "pictures": "Pictures", explorer_books.FOLDER: "Books"}
+    special |= {"spaces": "Spaces", "pictures": "Pictures"}
     title = (explorer_files.title(folder) if is_files else explorer_music.title(folder, conn) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
-        "Unfiled" if space == explorer.UNFILED else space_name) or "All items"
+        "Unfiled" if space == explorer.UNFILED else space_name) or "Files"
     return templates.TemplateResponse("explorer.html", {
         "request": request, "active_tab": "explorer", "tree": tree, "items": listing, "total": total, "space": space, "tag": tag, "kind": kind, "folder": folder, "types": [t for t in type if t], "statuses": [s for s in status if s], "authors": [a for a in author if a], "sources": [s for s in source if s],
         "filters": {} if folder or book_table else explorer.filter_options(conn),  # the filter fields show only outside special folders
         "summary": _summary(conn, tree, space, kind, folder, title, total),
-        "book_table": book_table, "pictures": pictures, "sensitive": sensitive == "1", "missing": [m for m in missing if m],
+        "book_table": book_table, "book_columns": books.get("columns", {}), "book_types": ([(k, n) for k, n in db.type_options(conn, db.CITATION_TYPES)] if table_type == explorer_books.ALL else []), "book_type_filter": [t for t in type if t], "pictures": pictures, "sensitive": sensitive == "1", "missing": [m for m in missing if m],
         "book_missing": [(key, label, books["counts"][key]) for key, label in library_edit.MISSING] if book_table else [],
         "book_statuses": [("none", "No status")] + [(k, media.status_label(k, "read")) for k in media.STATUS_KEYS], "book_sorts": explorer_books.SORTS,
         "sub": include_sub, "view": view, "sort": sort, "q": q, "folder_title": title, "has_more": len(listing) < total,
         "more_href": "/explorer?" + (urlencode({"folder": folder}) + "&" if folder else "") + _query(space, tag, kind, include_sub, view, sort, q) + "".join(
-            "&" + urlencode({k: v}) for k, values in (("status", status), ("missing", missing), ("sensitive", [sensitive])) for v in values if v and (book_table or pictures)) + f"&limit={len(listing) + page}",
+            "&" + urlencode({k: v}) for k, values in (("status", status), ("missing", missing), ("type", type if book_table else []), ("sensitive", [sensitive])) for v in values if v and (book_table or pictures)) + f"&limit={len(listing) + page}",
         "subfolders": [] if book_table or pictures else _subfolders(conn, tree, folder, space, tag, kind, q.strip()),
         "app": app_extra, "ctags": [t for t in ctag if t], "group": _grouping(folder, group),
         "groupings": explorer_apps.GROUPINGS.get(folder.split(":")[0], ()),
         "groups": _groups(conn, folder, listing, group), "apps_on": {"finance": explorer_apps.modules.is_enabled("finance"), "accounts": explorer_apps.modules.is_enabled("accounts")},
         "vault_open": any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"]),
         "path": explorer_files.path_crumbs(folder) if is_files else _special_path(folder, title, special) if folder else _path(space, space_name, tag, kind, title),
-        "files_path": explorer_files._rel(folder) if is_files else "",
-        "files_writable": is_files and explorer_files.writable(explorer_files._rel(folder)),
-        "parent_href": "" if folder == "spaces" else explorer_files.parent(folder) if is_files else explorer_music.parent(folder) if folder.startswith("music") else ("/explorer?" + urlencode({"folder": "notebook:space:" + folder[len("notebook:tag:"):].partition("|")[0]}) if folder.startswith("notebook:tag:")
+        "files_path": explorer_files._rel(folder) if is_files else ("Collections/Music" if folder.startswith("music") else "Collections/Pictures" if folder == "pictures" else ""),
+        "files_writable": (is_files and explorer_files.accepts(explorer_files._rel(folder))) or folder.startswith("music") or folder == "pictures",
+        "files_folders": is_files and explorer_files.custom_area(explorer_files._rel(folder)),
+        "in_app_of": explorer_files.in_application,
+        "parent_href": "" if folder == "spaces" else explorer_files.APPLICATIONS_HREF if folder in explorer_files.APP_FOLDERS else explorer_files.parent(folder) if is_files else explorer_music.parent(folder) if folder.startswith("music") else ("/explorer?" + urlencode({"folder": "notebook:space:" + folder[len("notebook:tag:"):].partition("|")[0]}) if folder.startswith("notebook:tag:")
                         else ("/explorer?folder=" + folder.split(":")[0]) if ":" in folder else "/explorer") if folder else _parent(space, tag, kind),
         "context_new": _context_new(folder, space, tag, kind, explorer_files._rel(folder) if is_files else "", is_files and explorer_files.writable(explorer_files._rel(folder)),
-                                    any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"])),
+                                    any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"]), is_files and explorer_files.custom_area(explorer_files._rel(folder))),
         "new_href": "/notebook/new" + ("?" + urlencode({"label": space} | ({"tag": tag} if tag else {})) if space and space != explorer.UNFILED else ""),
         "crumbs": [], "title": "Explorer"})
 
 
 def _path(space: str, space_name: str, tag: str, kind: str, title: str) -> list[dict[str, str]]:
-    """The address bar: / and Spaces then the space (or All items), then Library for a kind folder, then the folder itself; the last has no link."""
-    path = [{"name": "Spaces", "href": "/explorer?folder=spaces"}] if space else [{"name": "All items", "href": "/explorer"}]
+    """The address bar: / and Spaces then the space (or the root), then Library for a kind folder, then the folder itself; the last has no link."""
+    path = [{"name": "Spaces", "href": "/explorer?folder=spaces"}] if space else [{"name": "/", "href": "/explorer"}]
     if space:
         path.append({"name": space_name, "href": "/explorer?" + urlencode({"space": space})})
     if kind:
@@ -353,8 +362,9 @@ async def delete_items(request: Request, conn=Depends(get_db)):
     """Deletes the selected items. The page asks first."""
     payload = await request.json()
     picked = _picked(payload)
-    done = explorer.delete_items(conn, picked) + explorer_apps.delete(conn, picked, _vault_token(request))
-    return JSONResponse({"ok": True, "deleted": done})
+    refused: list[str] = []
+    done = explorer.delete_items(conn, picked) + explorer_apps.delete(conn, picked, _vault_token(request), refused)
+    return JSONResponse({"ok": True, "deleted": done, "reason": refused[0] if refused else ""})
 
 
 @router.post("/move")

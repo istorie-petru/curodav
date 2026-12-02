@@ -30,13 +30,11 @@ def header_views(kind: str, active: str, label: str = "", day: str = "", agenda:
 
 
 SETTINGS_GROUPS = [
-    {"name": "Account", "icon": "user-check", "items": [("Profile", "/settings/your-profile"), ("Notifications", "/settings/notifications")]},
-    {"name": "Preferences", "icon": "sun", "items": [("General", "/settings/general"), ("Appearance", "/settings/appearance")]},
+    {"name": "General", "icon": "user-check", "items": [("Profile", "/settings/your-profile"), ("Notifications", "/settings/notifications"), ("Preferences", "/settings/general"), ("Appearance", "/settings/appearance")]},
+    {"name": "Core", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Tags", "/settings/labels"), ("Spaces", "/settings/groups")]},
     {"name": "Modules", "icon": "puzzle", "items": [("Modules", "/settings/modules")]},
-    {"name": "Apps", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks")]},
-    {"name": "Organise", "icon": "tag", "items": [("Tags", "/settings/labels"), ("Spaces", "/settings/groups")]},
-    {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections"), ("Activity", "/settings/connections/activity")]},
-    {"name": "System", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Backups", "/settings/backups"), ("Logs", "/settings/logs")]},
+    {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections")]},
+    {"name": "Data", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Logs", "/settings/logs")]},
 ]
 
 
@@ -45,7 +43,7 @@ def current_settings_groups() -> list[dict]:
     from . import modules
 
     extra = modules.settings_items()
-    return [{**g, "items": [*g["items"], *extra]} if g["name"] == "Apps" else g for g in SETTINGS_GROUPS]
+    return [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
 
 
 def settings_group(request) -> dict | None:

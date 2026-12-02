@@ -30,7 +30,7 @@ def upsert_notebook_document(conn: sqlite3.Connection, row: dict[str, Any]) -> N
     cols = ["uid", "title", "content_json", "document_type", "note_type", "is_template", "created_at", "updated_at"]
     if data.get("content_json") is not None:
         cols.append("content_md")
-        data["content_md"] = _content_markdown(conn, data["content_json"])
+        data["content_md"] = content_markdown(conn, data["content_json"])
     if "journal_week" in data:
         cols.append("journal_week")
         data["journal_week"] = data["journal_week"] or ""
@@ -274,6 +274,25 @@ def set_folder_readme(conn: sqlite3.Connection, label_name: str, body: str) -> N
             (label_name, body, datetime.now(timezone.utc).isoformat()),
         )
     conn.commit()
+
+
+_RECENT_OPENED_KEY = "notebook_recently_opened"
+_RECENT_OPENED_KEPT = 12
+
+
+def note_opened(conn: sqlite3.Connection, uid: str) -> None:
+    """Remembers that a note was opened, for the Secretariat's two most recently opened notes."""
+    uids = [u for u in recent_opened_note_uids(conn) if u != uid]
+    set_app_meta(conn, _RECENT_OPENED_KEY, json.dumps([uid] + uids[:_RECENT_OPENED_KEPT - 1]))
+
+
+def recent_opened_note_uids(conn: sqlite3.Connection) -> list[str]:
+    """Uids of the notes opened lately, latest first."""
+    try:
+        uids = json.loads(get_app_meta(conn, _RECENT_OPENED_KEY) or "[]")
+    except (json.JSONDecodeError, TypeError):
+        return []
+    return [u for u in uids if isinstance(u, str)]
 
 
 def recent_notebook_documents(conn: sqlite3.Connection, limit: int = 5) -> list[dict[str, Any]]:
@@ -749,12 +768,12 @@ def migrate_document_images(conn: sqlite3.Connection, uid: str) -> None:
     if content is not None and externalize_content_images(conn, content):
         updated = conn.execute("SELECT updated_at FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()["updated_at"]
         conn.execute("UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
-                     (json.dumps(content), _content_markdown(conn, content), updated, uid))
+                     (json.dumps(content), content_markdown(conn, content), updated, uid))
         _rebuild_notebook_image_refs(conn, uid, content)
         conn.commit()
 
 
-def _content_markdown(conn: sqlite3.Connection, content: dict[str, Any] | str) -> str:
+def content_markdown(conn: sqlite3.Connection, content: dict[str, Any] | str) -> str:
     """The note body as Curodav Markdown, written beside `content_json` on every save (features/notebook-markdown.md)."""
     from .. import notebook_markdown, notebook_markdown_names
 
@@ -771,7 +790,7 @@ def set_notebook_document_content(conn: sqlite3.Connection, uid: str, content: d
     externalize_content_images(conn, content)
     cur = conn.execute(
         "UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
-        (json.dumps(content), _content_markdown(conn, content), datetime.now(timezone.utc).isoformat(), uid),
+        (json.dumps(content), content_markdown(conn, content), datetime.now(timezone.utc).isoformat(), uid),
     )
     if cur.rowcount > 0:
         _rebuild_notebook_links(conn, uid, content)

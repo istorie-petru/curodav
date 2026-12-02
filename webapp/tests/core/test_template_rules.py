@@ -12,8 +12,7 @@ DYNAMIC_STYLE_ATTR = re.compile(r'(?<!data-)style="[^"]*\{\{')
 MODAL_TEMPLATES = [
     "contact_detail.html", "event_detail.html",
     "label_merge_modal.html", "quick_add.html", "task_detail.html",
-    "banner_editor.html", "_widget_edit_modal.html",
-    "_modal_widget_customize.html", "settings_flairs.html",
+    "banner_editor.html",
 ]
 
 

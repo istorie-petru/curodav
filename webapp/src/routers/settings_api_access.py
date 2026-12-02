@@ -71,9 +71,15 @@ def connections_page(request: Request, conn=Depends(get_db)):
     tokens = [t | {"access": access_tokens.describe(t["scopes"]), "app": access_tokens.app_of(t)} for t in access_tokens.list_tokens(conn)]
     apps = [{"key": key, **app, "tokens": [t for t in tokens if t["app"] == key]} for key, app in access_tokens.APPS.items()
             if not app.get("retired") or any(t["app"] == key for t in tokens)]
+    from . import settings as settings_page
+
+    cfg = request.app.state.settings
     return templates.TemplateResponse(request, "settings_connections.html", {
         "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "Connections",
         "apps": apps, "tools": [t for t in tokens if not t["app"]], "base": base_url(request),
+        "radicale_url": cfg.radicale_base_url, "radicale_source": settings_page._radicale_config_source(cfg, conn),
+        "radicale_public_url_warning": settings_page._radicale_public_url_mismatch(cfg), "radicale_env_drift": settings_page._env_file_drift(cfg),
+        "restart_available": getattr(cfg, "deploy_mode", "local") == "production",
         **library_context(request, conn),
     })
 

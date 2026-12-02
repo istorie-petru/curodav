@@ -238,7 +238,7 @@ class TestAccountSettingsAppMetaPath:
             _request(), username="alice", current_password="oldpassword1", new_password="newpassword1",
             new_password_confirm="newpassword1", radicale_url="", conn=conn,
         )
-        assert resp.headers["location"].startswith("/settings/data-maintenance?")
+        assert resp.headers["location"].startswith("/settings/connections?")
 
     def test_radicale_url_only_change_redirects_to_data_maintenance(self, conn):
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
@@ -246,7 +246,7 @@ class TestAccountSettingsAppMetaPath:
             _request(), username="alice", current_password="oldpassword1", new_password="",
             new_password_confirm="", radicale_url="http://127.0.0.1:5232/me/", conn=conn,
         )
-        assert resp.headers["location"].startswith("/settings/data-maintenance?")
+        assert resp.headers["location"].startswith("/settings/connections?")
 
     def test_rotates_session_secret_so_old_sessions_are_revoked(self, conn):
         """2026-09-07 audit fix, carried over from change_login_password
@@ -296,7 +296,7 @@ class TestAccountSettingsEnvPath:
         # 2026-09-11 direct request: env-file saves always need a restart
         # to actually take effect, so this always lands on Data &
         # Maintenance (where "Restart app" now lives), never Your Profile.
-        assert resp.headers["location"].startswith("/settings/data-maintenance?")
+        assert resp.headers["location"].startswith("/settings/connections?")
         written = env_file.read_env_file(env_path)
         assert written["CC_AUTH_USERNAME"] == "petru"
         assert written["CC_AUTH_PASSWORD"] == "newpassword1"
@@ -378,7 +378,7 @@ class TestRestartApp:
         # 2026-09-11 direct request: "Restart app" moved to Data &
         # Maintenance -- both its success and error redirects land there
         # now, not back on Your Profile.
-        assert resp.headers["location"].startswith("/settings/data-maintenance?")
+        assert resp.headers["location"].startswith("/settings/connections?")
 
     def test_no_op_when_deploy_mode_missing(self, conn):
         req = _request()
@@ -402,7 +402,7 @@ class TestRestartApp:
         resp = settings_router.restart_app(_request(deploy_mode="production"))
         assert resp.status_code == 303
         assert "note=" in resp.headers["location"]
-        assert resp.headers["location"].startswith("/settings/data-maintenance?")
+        assert resp.headers["location"].startswith("/settings/connections?")
         # Deferred, not called inline -- the test process is still alive
         # to make this assertion at all.
         assert scheduled["started"] is True

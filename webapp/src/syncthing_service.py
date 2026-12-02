@@ -1,4 +1,5 @@
-"""Syncthing run by Curodav to bring the user's music, Calibre library and Pineart data from their computer to the server (Settings, Libraries).
+"""Syncthing run by Curodav to bring the user's music, Calibre library and Pineart data from their computer to the server (Settings, Libraries),
+and volumes: any other folder a device shares, shown in the explorer as a folder of its own (`Volumes/<name>`, István 2026-12-02).
 
 Curodav starts its own Syncthing with its own home (`syncthing/` next to the database), a GUI that answers only on the loopback
 address, and an API key Curodav makes, so the browser never talks to Syncthing. Folders sync both ways (István, 2026-11-28, as
@@ -24,6 +25,7 @@ from .log import get_logger
 logger = get_logger(__name__)
 
 TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre"), "pineart": ("Pineart", "Pineart")}  # kind -> (label, folder under libraries/)
+VOLUMES_META = "syncthing_volumes"  # {folder id: {"name": shown name}}; a volume's files live in libraries/Volumes/<folder id>
 RECEIVE_ONLY = {"pineart"}  # folders Curodav only reads: Pineart's own data
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
@@ -60,6 +62,39 @@ def libraries_dir(db_path: str | Path) -> Path:
 
 def target(db_path: str | Path, kind: str) -> Path:
     return libraries_dir(db_path) / TARGETS[kind][1]
+
+
+def volume_path(db_path: str | Path, folder_id: str) -> Path:
+    from . import files_tree
+
+    return libraries_dir(db_path) / "Volumes" / files_tree.safe_name(folder_id, "volume")
+
+
+def volumes(conn) -> dict[str, dict]:
+    """The volumes: folders shared by the user's devices that show in the explorer as their own folder, by Syncthing folder id."""
+    from . import db
+
+    try:
+        return json.loads(db.get_app_meta(conn, VOLUMES_META) or "{}")
+    except ValueError:
+        return {}
+
+
+def _save_volumes(conn, value: dict) -> None:
+    from . import db
+
+    db.set_app_meta(conn, VOLUMES_META, json.dumps(value, sort_keys=True))
+
+
+def _volume_name(conn, name: str, keep: str = "") -> str:
+    from . import files_tree
+
+    clean = files_tree.safe_name(name, "")
+    if not clean or clean.startswith("."):
+        raise SyncthingError("Choose a name for the volume")
+    if any(v["name"].lower() == clean.lower() for k, v in volumes(conn).items() if k != keep):
+        raise SyncthingError(f"A volume called {clean} already exists")
+    return clean
 
 
 def gui_port() -> int:
@@ -184,7 +219,7 @@ def _settle(conn) -> None:
 def status(conn, db_path: str | Path) -> dict:
     """What the Libraries page shows: whether Syncthing runs, the server's ID, the paired computers, offers waiting and folder progress."""
     out = {"installed": bool(binary()), "running": running(conn), "wanted": wanted(conn), "device_id": "", "devices": [], "pending_devices": [],
-           "pending_folders": [], "folders": [], "error": ""}
+           "pending_folders": [], "folders": [], "volumes": [], "error": ""}
     if not out["running"]:
         return out
     try:
@@ -197,14 +232,22 @@ def status(conn, db_path: str | Path) -> dict:
                                   for k, v in (_call(conn, "GET", "/rest/cluster/pending/devices") or {}).items()]
         for folder_id, offer in (_call(conn, "GET", "/rest/cluster/pending/folders") or {}).items():
             for device_id, info in (offer.get("offeredBy") or {}).items():
-                out["pending_folders"].append({"id": folder_id, "label": info.get("label") or folder_id, "device": device_id})
+                out["pending_folders"].append({"id": folder_id, "label": info.get("label") or folder_id, "device": device_id,
+                                               "device_name": next((d["name"] for d in out["devices"] if d["id"] == device_id), device_id[:7]),
+                                               "joins": folder_id if folder_id in volumes(conn) else ""})  # the same folder from a second device joins its volume
+        shared = volumes(conn)
+        names = {d["id"]: d["name"] for d in out["devices"]}
         for f in _call(conn, "GET", "/rest/config/folders") or []:
             kind = next((k for k in TARGETS if Path(f["path"]).resolve() == target(db_path, k).resolve()), "")
+            kind = "volume" if not kind and f["id"] in shared else kind
             state = _call(conn, "GET", "/rest/db/status?folder=" + f["id"]) or {}
             total, need = state.get("globalBytes", 0), state.get("needBytes", 0)
             out["folders"].append({"id": f["id"], "label": f.get("label") or f["id"], "kind": kind, "path": f["path"], "state": state.get("state", ""),
                                    "files": state.get("localFiles", 0), "done": 100 if not total else round(100 * (total - need) / total),
-                                   "error": state.get("error", "")})
+                                   "error": state.get("error", ""), "name": shared.get(f["id"], {}).get("name", ""),
+                                   "receive_only": f.get("type") == "receiveonly", "devices": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", []) if d["deviceID"] != me],
+                                   "device_ids": [d["deviceID"] for d in f.get("devices", [])]})
+        out["volumes"] = [f for f in out["folders"] if f["kind"] == "volume"]
     except SyncthingError as exc:
         out["error"] = str(exc)
     return out
@@ -233,9 +276,86 @@ def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kin
         "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
 
 
-def remove_folder(conn, folder_id: str) -> None:
-    """Stops syncing a folder; the files already on the server stay."""
+def remove_folder(conn, folder_id: str, db_path: str | Path | None = None) -> str:
+    """Stops syncing a folder; the files already on the server stay. A volume's files move into Home, under its name; returns where."""
     _call(conn, "DELETE", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""))
+    shared = volumes(conn)
+    if folder_id not in shared or db_path is None:
+        return ""
+    name = shared.pop(folder_id)["name"]
+    _save_volumes(conn, shared)
+    from . import files_tree
+
+    path = volume_path(db_path, folder_id)
+    root = files_tree.root_for(conn)
+    if not path.is_dir() or root is None:
+        return ""
+    home = root / "Home"
+    home.mkdir(parents=True, exist_ok=True)
+    dest, n = home / name, 1
+    while dest.exists():
+        n += 1
+        dest = home / f"{name} ({n})"
+    shutil.move(str(path), str(dest))
+    return "Home/" + dest.name
+
+
+def _folder_url(folder_id: str) -> str:
+    return "/rest/config/folders/" + urllib.request.quote(folder_id, safe="")
+
+
+def accept_volume(conn, db_path: str | Path, folder_id: str, device_id: str, name: str) -> str:
+    """Takes a folder a device offers as a new volume, synced both ways, or adds the device to the volume with that folder id."""
+    shared = volumes(conn)
+    if folder_id in shared:
+        add_volume_device(conn, folder_id, device_id)
+        return shared[folder_id]["name"]
+    clean = _volume_name(conn, name)
+    path = volume_path(db_path, folder_id)
+    path.mkdir(parents=True, exist_ok=True)
+    _call(conn, "PUT", _folder_url(folder_id), {
+        "id": folder_id, "label": clean, "path": str(path), "type": "sendreceive", "devices": [{"deviceID": device_id}],
+        "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
+    shared[folder_id] = {"name": clean}
+    _save_volumes(conn, shared)
+    return clean
+
+
+def rename_volume(conn, folder_id: str, name: str) -> str:
+    """Renames the volume in Curodav; the device keeps its own folder name."""
+    shared = volumes(conn)
+    if folder_id not in shared:
+        raise SyncthingError("That volume is gone")
+    shared[folder_id]["name"] = _volume_name(conn, name, keep=folder_id)
+    _save_volumes(conn, shared)
+    return shared[folder_id]["name"]
+
+
+def set_volume_direction(conn, folder_id: str, receive_only: bool) -> None:
+    if folder_id not in volumes(conn):
+        raise SyncthingError("That volume is gone")
+    _call(conn, "PATCH", _folder_url(folder_id), {"type": "receiveonly" if receive_only else "sendreceive"})
+
+
+def add_volume_device(conn, folder_id: str, device_id: str) -> None:
+    """Shares the volume with one more paired device."""
+    folder = next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == folder_id), None)
+    if folder is None:
+        raise SyncthingError("That volume is gone")
+    devices = folder.get("devices") or []
+    if not any(d["deviceID"] == device_id for d in devices):
+        _call(conn, "PATCH", _folder_url(folder_id), {"devices": devices + [{"deviceID": device_id}]})
+
+
+def ignore_folder(conn, folder_id: str, device_id: str, label: str = "") -> None:
+    """A folder the user never wants stops being offered by that device."""
+    device = next((d for d in _call(conn, "GET", "/rest/config/devices") or [] if d["deviceID"] == device_id), None)
+    if device is None:
+        raise SyncthingError("That device is not paired")
+    ignored = device.get("ignoredFolders") or []
+    if not any(i.get("id") == folder_id for i in ignored):
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        _call(conn, "PATCH", "/rest/config/devices/" + urllib.request.quote(device_id), {"ignoredFolders": ignored + [{"id": folder_id, "label": label, "time": stamp}]})
 
 
 def after_sync(conn, db_path: str | Path) -> list[str]:

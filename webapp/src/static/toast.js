@@ -285,7 +285,7 @@
     closeConfirm();
   }, true);
 
-  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, typedConfirm }) {
+  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, typedConfirm }) {
     closeConfirm();
     openConfirm = ccToast({
       title: "Please confirm",
@@ -295,7 +295,7 @@
       className: "toast-confirm" + (typedConfirm ? " toast-confirm-typed" : ""),
       typedConfirm,
       actions: [
-        { label: "Cancel", className: "toast-confirm-cancel", onAction: () => {} },
+        { label: "Cancel", className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
         { label: confirmLabel, className: "toast-confirm-ok", onAction: onConfirm, gated: !!typedConfirm },
       ],
     });

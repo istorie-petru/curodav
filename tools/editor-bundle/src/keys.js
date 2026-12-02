@@ -154,6 +154,9 @@ export const BlockKeys = Extension.create({
         if (from <= start && to >= end) return false;
         return editor.commands.setTextSelection({ from: start, to: end });
       },
+      // Quote and inline code, as in the Markdown view (Ctrl+E is the switch between the two views).
+      "Mod-Alt-q": ({ editor }) => editor.commands.toggleBlockquote(),
+      "Mod-`": ({ editor }) => editor.commands.toggleCode(),
       "Mod-Shift-h": ({ editor }) => editor.chain().toggleMark("textColor", { class: "nb-hl-yellow" }).run(),
       "Mod-k": ({ editor }) => {
         editor.view.dom.dispatchEvent(new CustomEvent("nb-open-link"));

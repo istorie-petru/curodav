@@ -3,7 +3,7 @@
 {% set _add = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
 {% set active_tab = 'library' if (request is defined and request.url.path.startswith('/library')) else active_tab %}
 <!DOCTYPE html>
-<html lang="en" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
+<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,6 +16,7 @@
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
     <link rel="stylesheet" href="{{ static_url('media.css') }}">
+    <link rel="stylesheet" href="{{ static_url('themes.css') }}">
     {# Per-page extra stylesheets (2026-10-01) -- mirrors {% block
        extra_scripts %} at the end of <body>, just for <head>. First (only)
        consumer: Notebook's vendored Editor.js CSS (notebook_document.html)
@@ -25,7 +26,7 @@
        its own <style> tags at runtime; a same-origin linked stylesheet
        needs no nonce at all. #}
     {% block extra_head %}{% endblock %}
-    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};}</style>
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};--accent-grad-end:color-mix(in srgb, var(--accent) 55%, {{ '#000' if accent_text_color(request) == '#ffffff' else '#fff' }});}</style>
     <!-- Theme must be applied before first paint, not after DOMContentLoaded
          (app.js used to do this at the bottom of <body>, which painted the
          light theme first and then flashed to dark once the script ran).
@@ -38,11 +39,11 @@
         var KEY = "commandCenterWeb.theme";
         var stored = localStorage.getItem(KEY);
         var theme = stored || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        if (theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
+        if ((theme === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") document.documentElement.setAttribute("data-theme", "dark");
         // System chrome (phone status bar, browser toolbar) follows the page background, in either theme.
         var chrome = document.querySelector('meta[name="theme-color"]');
         function syncChrome() {
-          if (chrome) chrome.setAttribute("content", document.documentElement.getAttribute("data-theme") === "dark" ? "#3e3e3e" : "#ffffff");
+          if (chrome) chrome.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg-elevated").trim() || "#ffffff");
         }
         syncChrome();
         new MutationObserver(syncChrome).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -113,6 +114,7 @@
         <a href="/calendar/fourweek" data-tab="calendar" class="tab-btn {% if active_tab in ('calendar', 'calendar_week') %}active{% endif %}" title="Calendar" aria-label="Calendar">{{ icon('calendar') }}<span>Calendar</span></a>
         <a href="/tasks/open" data-tab="tasks" class="tab-btn {% if active_tab in ('tasks', 'habits') %}active{% endif %}" title="Tasks" aria-label="Tasks">{{ icon('check-square') }}<span>Tasks</span></a>
         <a href="/explorer" data-tab="explorer" class="tab-btn {% if active_tab in ('explorer', 'notebook', 'library', 'contacts', 'finance', 'accounts') %}active{% endif %}" title="Explorer" aria-label="Explorer">{{ icon('folder') }}<span>Explorer</span></a>
+        {% block sidebar_explorer %}{% endblock %}
         {% if module_on('academic') %}<a href="/university" data-tab="university" class="tab-btn {% if active_tab == 'university' %}active{% endif %}" title="{{ university_app_name(request) }}" aria-label="{{ university_app_name(request) }}">{{ icon('graduation-cap') }}<span>{{ university_app_name(request) }}</span></a>{% endif %}
         {% set _sb_groups = sidebar_groups(request) %}
         {% if _sb_groups %}
@@ -146,13 +148,11 @@
         {% endfor %}
         {% endif %}
         <div class="spacer"></div>
-        {{ add_control(_add, 'tab-btn tab-add') }}
         <!-- Universal command surface (1.2 side work) -- Ctrl-K/Cmd-K opens
              the same overlay from anywhere; this tab is the discoverable,
              clickable entry point plus a real /search fallback for no-JS
              (command_palette.js preventDefaults the click and opens the
              overlay instead of navigating when JS is available). -->
-        <a href="/settings" data-tab="settings" class="tab-btn {% if active_tab and (active_tab.startswith('settings') or active_tab in ('labels', 'published_lists', 'export')) %}active{% endif %}" title="Settings" aria-label="Settings">{{ icon('settings') }}<span>Settings</span></a>
     </nav>
     {# Phone bar: menu, home, add (the find-or-add window, same target as the header + on desktop) and settings. #}
     <nav class="mobile-tabbar" role="navigation" aria-label="Main (mobile)">
@@ -229,6 +229,7 @@
 </div>
 
 <script type="speculationrules" nonce="{{ csp_nonce() }}">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/static/*","/api/*","/login*","/setup*","/logout*","/download*","/export*","/public/*","/*.md"]}},{"not":{"selector_matches":"[data-modal], [download], [target=_blank], [data-no-prefetch]"}}]},"eagerness":"moderate"}]}</script>
+<script defer src="{{ static_url('page_timing.js') }}"></script>
 <script defer src="{{ static_url('bundle_a.js') }}"></script>
 <script defer src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 <script defer src="{{ static_url('bundle_b.js') }}"></script>

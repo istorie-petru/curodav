@@ -226,13 +226,27 @@ def bulk_change(conn: sqlite3.Connection, object_type: str, object_id: str, labe
     return labels_of(conn, wanted, keep_unknown=True)
 
 
+def _look_table(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Every tag's look, read once per connection and again only after this connection has written (a page asks for it for every item it lists)."""
+    token = conn.total_changes
+    held = getattr(conn, "_look_table", None)
+    if held is not None and held[0] == token:
+        return held[1]
+    table = {r["name"].lower(): dict(r) for r in conn.execute("SELECT name, color, icon, label_group, code FROM label_config")}
+    try:
+        conn._look_table = (token, table)
+    except AttributeError:
+        pass  # a plain connection takes no attributes: no memo, still correct
+    return table
+
+
 def attach_items(conn: sqlite3.Connection, object_type: str, dicts: list[dict[str, Any]]) -> None:
     """Gives each item dict `tag_items`: its tags with their colour and icon, for every pill and colour in the app. An item
     with no tag but a space gets one entry that stands for the space (`is_space`), so it never shows as untagged."""
     if not dicts:
         return
     kind = _kind(object_type)
-    cfg = {r["name"].lower(): dict(r) for r in conn.execute("SELECT name, color, icon, label_group, code FROM label_config")}
+    cfg = _look_table(conn)
     spaces: dict[str, str] = {}
     ids = [d["uid"] for d in dicts]
     for i in range(0, len(ids), 500):

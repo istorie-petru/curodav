@@ -5,7 +5,7 @@
 # block out, and CC_RADICALE_* in .env, if you only want the web UI.
 #
 # Usage (from this directory):
-#   cp .env.example .env && edit .env
+#   cp .env.example .env && edit .env     (Windows PowerShell: Copy-Item .env.example .env)
 #   docker compose up -d --build
 #   docker compose logs -f app
 services:
@@ -34,6 +34,9 @@ services:
       context: .
       dockerfile: radicale.Dockerfile
     restart: unless-stopped
+    environment:
+      RADICALE_USER: ${RADICALE_USER:-curodav}
+      RADICALE_PASSWORD: "${RADICALE_PASSWORD:?set RADICALE_PASSWORD in .env}"
     volumes:
       - radicale_data:/data
       - ./radicale.config:/etc/radicale/config:ro

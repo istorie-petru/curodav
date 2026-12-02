@@ -5,7 +5,7 @@
     const undoStack = [];  // each entry is the server's answer to a change: applying it puts the old values back
 
     const toast = (message, variant, extra) => { if (window.ccToast) window.ccToast({ message, variant, ...(extra || {}) }); };
-    const books = (n) => n + (n === 1 ? " book" : " books");
+    const books = (n) => n + (n === 1 ? " item" : " items");
 
     async function send(url, body) {
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" }, body: JSON.stringify(body) });
@@ -87,7 +87,7 @@
         command(cmd, uids) {
             if (cmd === "book-undo") return undo();
             if (!uids.length) return;
-            if (uids.length > 500 && cmd === "book-find") { toast("Look up at most 500 books at a time", "error"); return; }
+            if (uids.length > 500 && cmd === "book-find") { toast("Look up at most 500 items at a time", "error"); return; }
             if (cmd === "book-find") openModal("/explorer/books/find?uids=" + encodeURIComponent(uids.join(",")));
             else if (cmd === "book-set") { setting = uids; openModal("/explorer/books/set?uids=" + encodeURIComponent(uids.join(","))); }
             else if (cmd === "book-tidy") change("/explorer/books/tidy", { uids }, "No title among these is a file name");

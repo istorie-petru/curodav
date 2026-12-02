@@ -132,8 +132,7 @@ def get_series(conn, series_uid: str | None) -> dict[str, Any] | None:
 
 
 def members(conn, series_uid: str) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT uid FROM events WHERE series_uid = ? ORDER BY start_at, uid", (series_uid,)).fetchall()
-    return [db.get_event(conn, r["uid"]) for r in rows]
+    return db.core.memo(conn, ("series members", series_uid), lambda: db.events_of_series(conn, series_uid))  # a page asks for the same series several times
 
 
 def _save_series(conn, series: dict[str, Any]) -> None:

@@ -1,9 +1,9 @@
-"""The study page: the page of the shelf that holds the Academic semester, with the views Overview and Timeline.
+"""The study page: the page of the shelf that holds the Academic semester, with the one view Overview.
 
-Overview is a row of widget cards (the next class, the next examination, what is due, the semester, the absences), the weekly timetable
-drawn with the calendar's own event blocks (odd weeks in the left half of a day, even weeks in the right half) and cards of short lists.
-Timeline is every exam and every piece of work of the semester, each with a way to its event or task, its way of evaluating and its grades. The timetable comes from the slots, so it is the same for any week;
-the lists read the dated classes, milestones and tasks.
+Overview is a row of widget cards (the next class, the next examination, what is due), the semester timeline (a strip of the whole
+semester with every exam and piece of work on its date, and the coming ones listed under it), the weekly timetable drawn with the
+calendar's own event blocks (odd weeks in the left half of a day, even weeks in the right half) and cards of short lists. The timetable
+comes from the slots, so it is the same for any week; the timeline and the lists read the dated classes, milestones and tasks.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from . import university_plan as up
 from .deps import templates
 
 _OPEN = ("done", "archived")
-VIEWS = (("overview", "Overview"), ("exams", "Timeline"))
+VIEWS = (("overview", "Overview"),)
 
 
 def _minutes(clock_text: str) -> int:
@@ -47,7 +47,8 @@ def when(day: str | None, today: date) -> str:
 
 def layout_day(blocks: list[dict], start_min: int, total_min: int) -> None:
     """Top and height in pixels, left and width in percent, of each block of one day. Odd-week classes take the left half, even-week
-    classes the right half, weekly classes the whole width; blocks of one kind that overlap share their width."""
+    classes the right half, weekly classes the whole width; blocks of one kind that overlap share their width. An odd and an even class in
+    exactly the same timeslot, and nothing else there, share one cell instead, split along its diagonal (`diagonal` is the parity the block draws)."""
     base = {"all": (0.0, 100.0), "odd": (0.0, 50.0), "even": (50.0, 100.0)}
     for group in base:
         members = sorted([b for b in blocks if b["weeks"] == group], key=lambda x: (x["from"], x["to"]))
@@ -65,6 +66,11 @@ def layout_day(blocks: list[dict], start_min: int, total_min: int) -> None:
         for b in members:
             width = (hi - lo) / count
             b.update(left=round(lo + b["lane"] * width, 3), width=round(width, 3))
+    for b in blocks:
+        mirror = {"odd": "even", "even": "odd"}.get(b["weeks"])
+        touching = [o for o in blocks if o is not b and o["from"] < b["to"] and b["from"] < o["to"]]
+        if mirror and len(touching) == 1 and touching[0]["weeks"] == mirror and (touching[0]["from"], touching[0]["to"]) == (b["from"], b["to"]):
+            b.update(left=0.0, width=100.0, diagonal=b["weeks"])
     px = grid_layout.PX_PER_HOUR / 60
     for b in blocks:
         b.update(top=round((b["from"] - start_min) * px, 1), height=max(round((b["to"] - b["from"]) * px, 1), 18))
@@ -196,19 +202,57 @@ def timeline(exam_rows: list[dict], work_rows: list[dict], today: date) -> list[
     for m in exam_rows:
         extra = [m["look"]["name"]] + ([f"{m['weight']:g}%"] if m.get("weight") is not None else []) + ([m["start"]] if m.get("start") else []) \
             + (["can sit"] if m.get("eligible") is True else (["conditions not met"] if m.get("eligible") is False else []))
-        items.append({"day": m["date"] or "", "title": m["title"], "sub": " · ".join(extra), "url": m["item_url"] or m["url"], "color": m["look"].get("color") or "gray",
-                      "grade": m.get("grade"), "way_url": m["url"], "grades_url": m["grades_url"]})
+        items.append({"day": m["date"] or "", "title": m["title"], "sub": " · ".join(extra), "url": m["item_url"] or m["url"], "color": m["look"].get("color") or "gray", "icon": m["look"].get("icon") or "file-check",
+                      "grade": m.get("grade"), "way_url": m["url"], "grades_url": m["grades_url"], "kind": "Examination"})
     for w in work_rows:
         items.append({"day": w["due"] or "", "title": w["title"], "sub": f"{w['look']['name']} · {w['kind'].lower()}", "url": w["url"],
-                      "color": w["look"].get("color") or "gray", "grade": None, "way_url": "", "grades_url": ""})
+                      "color": w["look"].get("color") or "gray", "icon": w["look"].get("icon") or "book-open", "grade": None, "way_url": "", "grades_url": "", "kind": w["kind"]})
     iso = today.isoformat()
     items.sort(key=lambda i: (not i["day"], i["day"], i["title"]))
     for i in items:
         i["past"] = bool(i["day"]) and i["day"] < iso
-        i["month"] = date.fromisoformat(i["day"]).strftime("%B %Y") if i["day"] else "No date"
-    at = next((n for n, i in enumerate(items) if not i["past"]), len(items))
-    items.insert(at, {"now": True, "day": iso, "title": "Today", "sub": "", "url": "", "color": "gray", "past": False, "grade": None, "way_url": "", "grades_url": "", "month": date.fromisoformat(iso).strftime("%B %Y")})
+        i["when"] = when(i["day"], today) if i["day"] else "No date"
     return items
+
+
+AHEAD_ROWS = 5  # the list under the strip is the nearest few; the strip holds all of them
+AHEAD_DAYS = 14  # what is nearer than this belongs to the cards above (next class, examination, due)
+MAX_LANES = 4
+LANE_GAP = 4.0  # percent of the strip that two markers need between them to share a lane
+
+
+def semester_timeline(semester: dict, items: list[dict], today: date) -> dict:
+    """The "Ahead" component: what the student must plan for beyond the next two weeks (examinations, evaluations, deadlines), as a strip from
+    the horizon to the last item (a marker each, month labels, markers that would touch go up a lane) and a list grouped by month."""
+    horizon = today + timedelta(days=AHEAD_DAYS)
+    far = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) > horizon and i["kind"] != "Reading"]
+    soon = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) <= horizon and (not i["past"] or i["kind"] == "Homework")][:AHEAD_ROWS]
+    out = {"strip": None, "rows": [], "soon": soon, "undated": [i for i in items if not i["day"] and i["kind"] != "Reading"], "count": len(far)}
+    if not far:
+        return out
+    start, end = horizon, date.fromisoformat(far[-1]["day"][:10])
+    span = max((end - start).days, 1)
+
+    def pct(d: date) -> float:
+        return round(min(max((d - start).days / span, 0.0), 1.0) * 96 + 2, 2)
+
+    markers, lanes = [], [-100.0] * MAX_LANES
+    for i in far:
+        d = date.fromisoformat(i["day"][:10])
+        at = pct(d)
+        lane = next((n for n, last in enumerate(lanes) if at - last >= LANE_GAP), MAX_LANES - 1)
+        lanes[lane] = at
+        weeks = round((d - today).days / 7)
+        i["away"] = f"in {weeks} weeks" if weeks < 9 else f"in {round((d - today).days / 30)} months"
+        markers.append({**i, "at": at, "lane": lane})
+    ticks, d = [], date(start.year, start.month, 1)
+    while d <= end:
+        if d > start:
+            ticks.append({"label": d.strftime("%b"), "at": pct(d)})
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    out["rows"] = far[:AHEAD_ROWS]
+    out["strip"] = {"markers": markers, "ticks": ticks, "lanes": max(m["lane"] for m in markers) + 1}
+    return out
 
 
 def overview(conn, semester: dict, group: str, today: date, now: datetime) -> dict:
@@ -225,7 +269,8 @@ def overview(conn, semester: dict, group: str, today: date, now: datetime) -> di
     missed = sorted([{**c, "look": a["discipline"]} for a in attendance for c in a["missed"]], key=lambda c: c["date"], reverse=True)[:5]
     over = len([s for s in standing_rows if s["over"]])
     tight = sorted([s for s in standing_rows if s["left"] is not None], key=lambda s: s["left"])
-    return {"summary": summary(conn, semester, today), "next_classes": next_classes(conn, semester, now), "exams_soon": coming[:5], "tight": tight[:1], "today": today,
+    items = timeline(exam_rows["rows"], due, today)
+    return {"summary": summary(conn, semester, today), "timeline": semester_timeline(semester, items, today), "next_classes": next_classes(conn, semester, now), "exams_soon": coming[:5], "tight": tight[:1], "today": today,
             "exams_this_fortnight": len([r for r in coming if r["days_left"] <= 14]), "due": due[:6], "over": over,
             "absences": standing_rows, "missed": missed, "disciplines": list(looks.values()), "schedule": schedule(conn, semester, group),
             "unscheduled": [{"name": d["name"], "color": d.get("color") or "gray", "icon": d.get("icon") or "book-open", "short": up.short_name(conn, semester["uid"], d["name"]),
@@ -238,9 +283,8 @@ def _page_add(semester: dict | None, view: str, disciplines: list[dict]) -> dict
         return {"href": "/settings/academic/semester", "label": "Set up a semester"}
     items = [{"href": "/settings/academic/slot/new", "icon": "clock", "label": "New weekly class"},
              {"href": "/settings/academic/discipline/new", "icon": "book-open", "label": "New discipline"}]
-    if view == "exams":
-        items += [{"href": f"/settings/academic/evaluation/new?discipline={quote(d['name'], safe='')}", "icon": "file-check", "label": f"Examination: {d['name']}"}
-                  for d in disciplines]
+    items += [{"href": f"/settings/academic/evaluation/new?discipline={quote(d['name'], safe='')}", "icon": "file-check", "label": f"Examination: {d['name']}"}
+              for d in disciplines]
     return {"label": "Add", "items": items}
 
 
@@ -254,12 +298,8 @@ def render(conn, request: Request, semester: dict | None = None):
     asked = request.query_params.get("view") or "overview"
     view = asked if asked in dict(VIEWS) else "overview"
     ctx = {"request": request, "active_tab": "university", "label": label, "name": name, "enc": quote(name, safe=""), "semester": semester, "view": view,
-           "views": [{"key": k, "label": text, "url": base if k == "overview" else f"{base}?view={k}", "active": k == view} for k, text in VIEWS]}
+           "views": None}
     if semester:
-        if view == "exams":
-            ctx.update(exams=exams(conn, semester, today), work=work(conn, semester, today), today=today, disciplines=list(_looks(conn, semester).values()))
-            ctx["timeline"] = timeline(ctx["exams"]["rows"], ctx["work"], today)
-        else:
-            ctx.update(overview(conn, semester, name, today, clock.local_now()))
+        ctx.update(overview(conn, semester, name, today, clock.local_now()))
     ctx["page_add"] = _page_add(semester, view, ctx.get("disciplines") or [])
     return templates.TemplateResponse("study_page.html", ctx)

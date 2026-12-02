@@ -1,7 +1,6 @@
 {% from "_empty_state.html" import empty_state %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_task_work_allocations.html" import work_sessions_view, work_sessions_summary, work_sessions_edit with context %}
 {% from "_task_transactions.html" import pending_transactions_edit with context %}
 {% from "_detail_section.html" import detail_section %}
 {% from "_view_rows.html" import vi_rows, vi_row, vi_person, vf_row %}
@@ -26,8 +25,8 @@
 <input type="hidden" name="contacts_present" value="1">
 {% call vi_rows() %}
 {% call(part) vf_row('type', 'Title', open=not task) %}{% if part == 'show' %}<span class="vi-text">{{ task.title if task else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="task-title">Title</label>{{ text_input({'id': 'task-title', 'name': 'title', 'value': (task.title if task else (prefill_title or '')), 'required': true, 'aria-label': 'Title', 'autofocus': not task}) }}</div>{% endif %}{% endcall %}
-{% call(part) vf_row('calendar', 'Dates') %}{% if part == 'show' %}<span class="vi-text">{% if task and task.start_at %}{{ task.start_at | relative_date }}{% endif %}{% if task and task.due_at %} → {{ task.due_at | relative_date }}{% elif not (task and task.start_at) %}<span class="vi-empty">Add a due date</span>{% endif %}</span>{% else %}
-    <div class="field"><label>Start date</label>{{ date_field('start_at', task.start_at[:10] if task and task.start_at else today, label='Start date', short=true) }}</div><span class="vf-sep" aria-hidden="true">→</span>
+{% call(part) vf_row('calendar', 'Dates') %}{% if part == 'show' %}<span class="vi-text">{% if task and task.start_at and task.due_at %}from {{ task.start_at | relative_date }} to {{ task.due_at | relative_date }}{% elif task and task.start_at %}from {{ task.start_at | relative_date }}{% elif task and task.due_at %}due {{ task.due_at | relative_date }}{% else %}<span class="vi-empty">Add a due date</span>{% endif %}</span>{% else %}
+    <span class="vf-sep" aria-hidden="true">from</span><div class="field"><label>Start date</label>{{ date_field('start_at', task.start_at[:10] if task and task.start_at else today, label='Start date', short=true) }}</div><span class="vf-sep" aria-hidden="true">to</span>
     <div class="field"><label>Due date</label>{{ date_field('due_at', task.due_at[:10] if task and task.due_at else '', label='Due date', short=true) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('flag', 'Status') %}{% if part == 'show' %}<span class="cell-tag tag-{{ status_colors[_status] }}">{{ status_labels[_status] }}</span>{% else %}
     {% set st_name = 'status' %}{% set st_label = 'Status' %}{% set st_items = status_items %}{% set st_selected = _status %}{% set st_form_id = 'task-form' %}{% set ms_pill_colors = status_colors %}
@@ -66,11 +65,6 @@
 {% if linked_events %}
 {% call detail_section('Linked events', linked_events|length) %}{{ linked_events_view(linked_events) }}{% endcall %}
 {% endif %}
-{% call detail_section('Work sessions', work_allocations|length, work_sessions_summary(work_allocations, work_hours) if work_allocations else '') %}
-{% if work_allocations %}{{ work_sessions_view(work_allocations, work_hours) }}{% endif %}
-<div class="vf-block" data-vf-block><button type="button" class="btn ghost btn-sm" data-vf-open-block>{{ icon('edit', 'icon-sm') }} {{ 'Change sessions' if work_allocations else 'Plan work sessions' }}</button>
-<div class="vf-editor" hidden>{{ work_sessions_edit(work_allocations, 'task-form') }}</div></div>
-{% endcall %}
 {% if pending_account_names %}
 {% call detail_section('Payments') %}<div class="vf-block" data-vf-block><button type="button" class="btn ghost btn-sm" data-vf-open-block>{{ icon('edit', 'icon-sm') }} Change payments</button>
 <div class="vf-editor" hidden>{{ pending_transactions_edit(pending_transactions, 'task-form') }}</div></div>{% endcall %}

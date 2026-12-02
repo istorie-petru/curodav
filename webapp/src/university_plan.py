@@ -274,9 +274,12 @@ def _teacher_uids(conn: sqlite3.Connection, tag: str) -> list[str]:
 
 
 def teachers(conn: sqlite3.Connection, tag: str) -> list[dict[str, str]]:
-    uids = _teacher_uids(conn, tag)
-    contacts = {u: db.get_contact(conn, u) or {} for u in uids}
-    return [{"uid": u, "name": contacts[u].get("full_name") or "", "contact": contacts[u]} for u in uids]
+    def read() -> list[dict[str, str]]:
+        uids = _teacher_uids(conn, tag)
+        contacts = {u: db.get_contact(conn, u) or {} for u in uids}
+        return [{"uid": u, "name": contacts[u].get("full_name") or "", "contact": contacts[u]} for u in uids]
+
+    return db.core.memo(conn, ("teachers", tag.lower()), read)
 
 
 def disciplines(conn: sqlite3.Connection, semester: dict[str, Any]) -> list[dict[str, Any]]:
@@ -792,9 +795,26 @@ def save_topic_rows(conn: sqlite3.Connection, semester_uid: str, discipline: str
     return len(themes)
 
 
+def _links_table(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """Every class's topics and competences, read in one query per connection (a page asked for them class by class, hundreds of times)."""
+    token = conn.total_changes
+    held = getattr(conn, "_class_links", None)
+    if held is not None and held[0] == token:
+        return held[1]
+    table: dict[str, list[dict[str, Any]]] = {}
+    for r in conn.execute("SELECT c.event_uid AS _event, t.* FROM university_topic_classes c JOIN university_topics t ON t.uid = c.topic_uid ORDER BY t.number"):
+        row = dict(r)
+        table.setdefault(row.pop("_event"), []).append(row)
+    try:
+        conn._class_links = (token, table)
+    except AttributeError:
+        pass
+    return table
+
+
 def class_links(conn: sqlite3.Connection, event_uid: str) -> dict[str, list[dict[str, Any]]]:
     """The planned contents and competences applied to one class."""
-    rows = conn.execute("SELECT t.* FROM university_topic_classes c JOIN university_topics t ON t.uid = c.topic_uid WHERE c.event_uid = ? ORDER BY t.number", (event_uid,)).fetchall()
+    rows = _links_table(conn).get(event_uid, [])
     return {"topics": [dict(r) for r in rows if r["kind"] != "competence"], "competences": [dict(r) for r in rows if r["kind"] == "competence"]}
 
 

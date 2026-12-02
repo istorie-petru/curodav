@@ -75,3 +75,49 @@ def test_the_discipline_view_saves_what_the_course_has_and_its_notes(client):
                                                      "kinds": ["lecture", "lab"], "kinds_field": "1", "summary": "Bring a lab coat"})
     page = client.get(up.discipline_url(D)).text
     assert "Lectures, Labs" in page and "Bring a lab coat" in page
+
+
+def test_odd_and_even_classes_in_one_timeslot_split_the_cell_diagonally():
+    from src import study_page
+
+    def block(weeks, start=600, end=720):
+        return {"weeks": weeks, "from": start, "to": end}
+
+    same = [block("odd"), block("even")]
+    study_page.layout_day(same, 480, 600)
+    assert [(b["diagonal"], b["left"], b["width"]) for b in same] == [("odd", 0.0, 100.0), ("even", 0.0, 100.0)]
+    other = [block("odd"), block("even", 660, 780)]
+    study_page.layout_day(other, 480, 600)
+    assert not any("diagonal" in b for b in other)
+
+
+def test_a_class_view_opens_the_move_and_the_weekly_slot_editors(client):
+    saved = _save(client, "/settings/academic/slot", {"discipline": D, "weekday": "0", "start": "09:00", "end": "11:00", "kind": "lecture", "weeks": "all"})
+    html = client.get(f"/events/{_class_uid_from_db()}").text
+    assert "/makeup" in html and f"/settings/academic/slot/{saved['uid']}/edit" in html
+
+
+def _class_uid_from_db():
+    import os
+    import sqlite3
+
+    row = sqlite3.connect(os.environ["CC_DB_PATH"]).execute(
+        "SELECT e.uid FROM events e JOIN university_slots s ON s.series_uid = e.series_uid ORDER BY e.start_at LIMIT 1").fetchone()
+    return row[0]
+
+
+def test_a_weekly_class_changes_its_weeks_rule_and_keeps_one_slot(client):
+    from src import university_plan as up
+
+    slot = _save(client, "/settings/academic/slot", {"discipline": D, "weekday": "1", "start": "10:00", "end": "12:00", "kind": "lecture", "weeks": "all"})
+    for weeks in ("odd", "even", "all"):
+        slot = _save(client, "/settings/academic/slot", {"discipline": D, "series_uid": slot["uid"], "weekday": "1", "start": "10:00", "end": "12:00",
+                                                         "kind": "lecture", "weeks": weeks})
+    import os
+    import sqlite3
+
+    con = sqlite3.connect(os.environ["CC_DB_PATH"])
+    con.row_factory = sqlite3.Row
+    sem = up.current_semester(con)
+    slots = up.list_slots(con, sem["uid"])
+    assert [(s["weeks"], s["weekday"]) for s in slots] == [("all", 1)]

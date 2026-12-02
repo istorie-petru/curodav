@@ -74,3 +74,21 @@ def test_agenda_runs_30_days_with_overdue_and_deadlines_first():
     names = {s["title"]: [x["item"]["title"] for x in s["entries"]] for s in sections}
     assert names == {"Overdue": ["old"], "Today": ["e1"], "This week": ["soon"],
                      "Later": ["Trip deadline", "e2"]}
+
+
+def test_a_quiet_day_brings_open_tasks_forward_dated_first_then_undated_newest_first():
+    tasks = [{**_task("undated-old"), "created_at": "2026-09-01"}, {**_task("undated-new"), "created_at": "2026-10-01"},
+             _task("far", "2026-12-30"), _task("next", "2026-10-20"), _task("done", status="done")]
+    page = secretariat.build(TODAY, tasks, [], [])
+    assert page["quiet"] is True
+    assert [t["uid"] for t in page["later"]] == ["next", "far", "undated-new", "undated-old"]
+
+
+def test_a_day_with_something_due_is_not_quiet():
+    assert secretariat.build(TODAY, [_task("today", "2026-10-07")], [], [])["quiet"] is False
+
+
+def test_notes_are_every_pinned_note_and_the_two_most_recently_opened():
+    notes = [{"uid": "p", "pinned": 1}, {"uid": "a"}, {"uid": "b"}, {"uid": "c"}, {"uid": "never"}]
+    page = secretariat.build(TODAY, [], [], [], notes, ["b", "gone", "c", "a"])
+    assert [n["uid"] for n in page["notes"]] == ["p", "b", "c"]

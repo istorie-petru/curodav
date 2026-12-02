@@ -23,18 +23,14 @@ def _vault(conn, token: str | None):
 
 
 def tree(conn: sqlite3.Connection, token: str | None) -> list[dict[str, Any]]:
-    """The Applications section: Contacts, Finance with its accounts, the vault with its spaces, health lists and bin, and Music."""
+    """The Applications section: Contacts, Finance and the Accounts vault, each one flat list (no subfolders)."""
     out: list[dict[str, Any]] = []
     if True:  # Contacts is a core application, always there
-        active = db.list_contacts(conn)
         everyone = db.list_contacts(conn, include_archived=True)
-        out.append({"key": "contacts", "name": "Contacts", "icon": "address-book", "count": len(active),
-                    "children": [{"key": "contacts:archived", "name": "Archived", "icon": "archive", "count": len(everyone) - len(active)}]})
+        out.append({"key": "contacts", "name": "Contacts", "icon": "address-book", "count": len(everyone), "children": []})  # one list, archived ones marked
     if modules.is_enabled("finance"):
         accounts = finance.list_accounts(conn)
-        kids = [{"key": "finance:acct:" + a["uid"], "name": a["short"], "icon": "wallet", "count": a["transaction_count"],
-                 "sub": finance_stats.format_money(a["balance"], a["currency"])} for a in accounts]
-        out.append({"key": "finance", "name": "Finance", "icon": "dollar-sign", "count": sum(a["transaction_count"] for a in accounts), "children": kids})
+        out.append({"key": "finance", "name": "Finance", "icon": "dollar-sign", "count": sum(a["transaction_count"] for a in accounts), "children": []})  # every account in one list
     if modules.is_enabled("accounts"):
         from . import vault_service as vs
         from . import vault_session
@@ -45,13 +41,6 @@ def tree(conn: sqlite3.Connection, token: str | None) -> list[dict[str, Any]]:
         if state is not None:
             everything = vs.list_entries(state.db)
             node["count"] = len(everything)
-            spaces: dict[str, int] = {}
-            for e in everything:
-                spaces[e["space"]] = spaces.get(e["space"], 0) + 1
-            node["children"] = [{"key": "vault:space:" + s, "name": s or "No space", "icon": "layers", "count": n} for s, n in sorted(spaces.items(), key=lambda x: (not x[0], x[0].lower()))]
-            report = vs.health(state.db)
-            node["children"] += [{"key": "vault:health:" + k, "name": label, "icon": "shield-alert", "count": len(report[k])} for k, label in VAULT_HEALTH if report[k]]
-            node["children"].append({"key": "vault:trash", "name": "Recycle bin", "icon": "trash-2", "count": len(vs.list_entries(state.db, trash=True))})
         out.append(node)
     return out
 
@@ -101,8 +90,8 @@ def items(conn: sqlite3.Connection, folder: str, token: str | None, month: str =
     """The items of an application folder, and what the page needs around them (the month shown, the vault's state, totals)."""
     extra: dict[str, Any] = {}
     if folder in ("contacts", "contacts:archived"):
-        everyone = db.list_contacts(conn, include_archived=folder == "contacts:archived")
-        rows = [c for c in everyone if bool(c.get("archived_at")) == (folder == "contacts:archived")]
+        everyone = db.list_contacts(conn, include_archived=True)
+        rows = [c for c in everyone if folder == "contacts" or bool(c.get("archived_at"))]
         return sorted((_contact(c) for c in rows), key=lambda i: i["title"].lower()), extra
     if folder == "finance" or folder.startswith("finance:"):
         accounts = {a["uid"]: a for a in finance.list_accounts(conn)}
@@ -158,7 +147,7 @@ def in_space(conn: sqlite3.Connection, space: str) -> list[dict[str, Any]]:
     return [_contact(c) for c in db.list_contacts(conn) if c["uid"] in uids]
 
 
-def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | None) -> int:
+def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | None, refused: list[str] | None = None) -> int:
     """Deletes contacts, transactions, scheduled payments and vault entries (into the vault's bin) among the picked items."""
     done = 0
     vault_ids = []
@@ -167,7 +156,10 @@ def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | 
         if kind == "file":
             from . import explorer_files
 
-            done += 1 if explorer_files.to_bin(conn, uid) else 0
+            if explorer_files.to_bin(conn, uid):
+                done += 1
+            elif refused is not None:
+                refused.append(explorer_files.why_not(conn, uid))
             continue
         if kind == "contact" and db.get_contact(conn, uid):
             db.delete_contact(conn, uid)

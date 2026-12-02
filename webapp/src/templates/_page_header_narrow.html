@@ -127,7 +127,7 @@
     {% if sidebar_toggle %}
     <button type="button" id="notebook-sidebar-toggle" class="icon-btn header-icon" title="Collapse sidebar" aria-label="Collapse sidebar" aria-pressed="true">{{ icon('sidebar', 'icon-sm notebook-sidebar-toggle-icon') }}</button>
     {% endif %}
-    {% if quick_add and not edit_mode %}
+    {% if quick_add and not edit_mode and not (page_add_hidden is defined and page_add_hidden) %}
     {% set _hadd = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
     {% if _hadd.get('items') %}
     <div class="action-menu header-add-menu" aria-label="{{ _hadd.label }}">
@@ -148,6 +148,8 @@
     <a class="header-add" href="{{ _hadd.href }}" data-modal title="{{ _hadd.label }}" aria-label="{{ _hadd.label }}">{{ icon('plus', 'icon-sm') }}</a>
     {% endif %}
     {% endif %}
+    {% set _hp = profile_info(request) %}
+    {% if _hp %}{% include "_header_profile.html" %}{% endif %}
 </div>
 <div class="page-header-rows"></div>
 </div>

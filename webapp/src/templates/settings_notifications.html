@@ -15,54 +15,26 @@
 {% endif %}
 
 {% from "_section_row.html" import section_row %}
-{% call section_row('') %}Quiet hours{% endcall %}
-<div class="card">{{ default_rows(quiet_rows) }}</div>
-{% call section_row('') %}Phones{% endcall %}
-<div class="card">
-    {% from "_settings_rows.html" import switch_row %}
-    {{ switch_row('/settings/notifications/phone-handover', 'phone-handover-form', 'on', 'Reminders on phones come from the Curodav apps',
-                  ('Last check-in ' ~ (phone_last_checkin[:10] | short_day) ~ ' ' ~ phone_last_checkin[11:16]) if phone_last_checkin else 'No app has checked in yet', phone_handover, icon_name='smartphone') }}
-</div>
-{% call section_row('') %}Push notifications{% endcall %}
+{% call section_row('') %}Reminders{% endcall %}
 <div class="card push-settings" id="push-settings">
-    <div class="settings-field-row">
-        <span class="settings-field-label">Notifications on this device
-            <span class="settings-field-hint" id="push-status">Checking&hellip;</span>
-        </span>
-        <span class="spacer"></span>
-        <button type="button" class="btn primary btn-sm" id="push-enable" hidden>{{ icon('bell', 'icon-sm') }} Turn on</button>
-        <button type="button" class="btn ghost btn-sm" id="push-test" hidden>Send test</button>
-        <button type="button" class="btn ghost btn-sm" id="push-disable" hidden>Turn off</button>
-    </div>
     <form class="push-prefs-form" id="push-prefs-form" method="post" action="/settings/notifications">
         <div class="settings-field-row">
-            <span class="settings-field-label">Remind me about
-            </span>
+            <span class="settings-field-label">Remind me about</span>
             <span class="spacer"></span>
-            {# ms_label is "Reminder types", not this row's own visible
-               "Remind me about" -- ms_bare skips rendering the macro's own
-               <label> (the row's span above already is one), but ms_label
-               still feeds the trigger's aria-label and "select" mode's own
-               "No {{ ms_label|lower }}" empty-state text, where "No remind
-               me about" would read as broken English; "No reminder types"
-               doesn't. #}
             {% set ms_name = 'types' %}
             {% set ms_mode = 'select' %}
             {% set ms_label = 'Reminder types' %}
             {% set ms_items = [] %}
             {% for key, label in push_types %}{% set _ = ms_items.append({'uid': key, 'name': label}) %}{% endfor %}
             {% set ms_selected = push_types_on %}
-            {% set ms_autosubmit = false %}
+            {% set ms_autosubmit = true %}
             {% set ms_bare = true %}
             {% set ms_form_id = 'push-prefs-form' %}
             {% include "_widget_list_multiselect.html" %}
         </div>
         <div class="settings-field-row">
-            <span class="settings-field-label">Morning reminder at</span>
+            <span class="settings-field-label">Morning reminder at<span class="settings-field-hint">When tasks and habits due today are announced</span></span>
             <span class="spacer"></span>
-            {# Half-hour slots (plus the saved time if it's off-grid), shown
-               with fmt_time; the app's single-choice dropdown, like every
-               other setting on this page. #}
             {% set _slots = [] %}
             {% for h in range(24) %}{% for m in (0, 30) %}{% set _ = _slots.append('%02d:%02d'|format(h, m)) %}{% endfor %}{% endfor %}
             {% if push_digest_time not in _slots %}{% set _ = _slots.append(push_digest_time) %}{% endif %}
@@ -72,22 +44,34 @@
             {% set ms_items = [] %}
             {% for t in _slots|sort %}{% set _ = ms_items.append({'uid': t, 'name': t|fmt_time}) %}{% endfor %}
             {% set ms_selected = push_digest_time %}
-            {% set ms_autosubmit = false %}
+            {% set ms_autosubmit = true %}
             {% set ms_bare = true %}
             {% set ms_form_id = 'push-prefs-form' %}
             {% include "_widget_list_multiselect.html" %}
         </div>
-        <div class="settings-field-row">
-            <label class="settings-field-label" for="push-contact-email">Contact email for push services
-                <span class="settings-field-hint">Push services (Google, Mozilla, Apple) use it to reach you about delivery problems. Leave blank for the default.</span>
-            </label>
-            <span class="spacer"></span>
-            {{ text_input({'id': 'push-contact-email', 'name': 'email', 'value': (push_contact_email), 'maxlength': '254', 'autocomplete': 'email', 'placeholder': 'you@example.com'}, 'email') }}
-        </div>
-        <div class="settings-field-row push-prefs-actions">
-            <span class="spacer"></span>
-            <button type="submit" class="btn tonal btn-sm">Save</button>
-        </div>
+    </form>
+    {{ default_rows(quiet_rows) }}
+</div>
+{% call section_row('') %}Where they arrive{% endcall %}
+<div class="card">
+    <div class="settings-field-row">
+        <span class="settings-field-label">This device
+            <span class="settings-field-hint" id="push-status">Checking&hellip;</span>
+        </span>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary btn-sm" id="push-enable" hidden>{{ icon('bell', 'icon-sm') }} Turn on</button>
+        <button type="button" class="btn ghost btn-sm" id="push-test" hidden>Send test</button>
+        <button type="button" class="btn ghost btn-sm" id="push-disable" hidden>Turn off</button>
+    </div>
+    {% from "_settings_rows.html" import switch_row %}
+    {{ switch_row('/settings/notifications/phone-handover', 'phone-handover-form', 'on', 'Phones',
+                  ('Reminders come from the Curodav apps · last check-in ' ~ (phone_last_checkin[:10] | short_day) ~ ' ' ~ phone_last_checkin[11:16]) if phone_last_checkin else 'Reminders come from the Curodav apps · no app has checked in yet', phone_handover, icon_name='smartphone') }}
+    <form class="settings-field-row" method="post" action="/settings/push-contact">
+        <label class="settings-field-label" for="push-contact-email">Contact email for push services
+            <span class="settings-field-hint">Google, Mozilla and Apple use it to reach you about delivery problems. Blank uses the default.</span>
+        </label>
+        <span class="spacer"></span>
+        {{ text_input({'id': 'push-contact-email', 'name': 'email', 'value': (push_contact_email), 'maxlength': '254', 'autocomplete': 'email', 'placeholder': 'you@example.com', 'data-change-submit': true}, 'email') }}
     </form>
 </div>
 </div>

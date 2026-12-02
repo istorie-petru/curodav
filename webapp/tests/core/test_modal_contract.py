@@ -1,7 +1,7 @@
 """Core tests for the modal contract (rules/frontend-conventions.md): every modal template calls the `modal` macro from `_modal.html`,
 sets no `footer_*` variable, and the macro keeps Back in the header, Cancel in the footer and Archive and Delete inside
 the retire button. EXEMPT_PAGES lists the pages that also open as a modal (Settings pages, Taxonomy) and a few special
-dialogs (widget and banner editors, flairs, citation filters); they keep their own layout and the old footer include.
+dialogs (the banner editor, citation filters); they keep their own layout and the old footer include.
 """
 
 import re
@@ -13,22 +13,19 @@ from src.deps import templates
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "src" / "templates"
 EXEMPT_PAGES = {
-    "_widget_edit_modal.html",
     "banner_editor.html",
-    "dashboard_customize.html",
     "notebook_citations_list.html",
     "library_reader_missing.html",
     "library_reader_book.html",
     "settings_appearance.html",
     "settings_data_maintenance.html",
-    "settings_flairs.html",
+   
     "settings_general.html",
     "settings_library.html",
     "settings_notebook.html",
     "settings_notebook_list.html",
     "settings_notifications.html",
     "settings_university.html",
-    "settings_backups.html",
     "settings_your_profile.html",
     "taxonomy.html",
 }

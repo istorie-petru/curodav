@@ -4,7 +4,8 @@
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
-{% from "_settings_rows.html" import select_row, menu_row, link_row %}
+{% from "_settings_rows.html" import select_row, menu_row, link_row, row_badge %}
+{% from "_action_menu.html" import action_menu %}
 {{ page_header_narrow("Data & Maintenance", "database") }}
 <div id="modal-target">
 
@@ -25,29 +26,54 @@
                  {'label': 'Compact and reindex', 'icon': 'wrench', 'form_action': '/settings/data-health/repair', 'confirm': 'Compact and reindex the database? This rebuilds every index and reclaims disk space -- safe, but takes a moment on a large database.'}]) }}
     {{ menu_row('File tree', (file_tree.root ~ ' · ' if file_tree.root else '') ~ file_tree.total ~ ' files and links · ' ~ ('your files are linked where they are' if file_tree.linking else 'your files are imported into it'),
                 [{'label': 'Rebuild now', 'icon': 'refresh-cw', 'form_action': '/settings/data-health/file-tree'}]) }}
+    {{ menu_row('Sync', sync.detail, [{'label': 'Clean up leftovers', 'icon': 'trash', 'form_action': '/settings/data-health/sync-gc'}]) }}
+</div>
+
+{% call section_row('', id='backups') %}Backups{% endcall %}
+<div class="card">
     {{ menu_row('Backup files', backup_state ~ ((' · ' ~ (latest_backup.created_at | fmt_dt) ~ ' · ' ~ (latest_backup.size_bytes | filesizeformat)) if latest_backup else ''),
                 [{'label': 'Back up now', 'icon': 'archive', 'form_action': '/settings/data-health/backup'},
                  {'label': 'Download full backup', 'icon': 'download', 'href': '/export/data.json'}]
                 + ([{'label': 'Verify integrity', 'icon': 'check', 'form_action': '/settings/data-health/verify', 'fields': {'filename': latest_backup.filename}},
                     {'label': 'Restore this backup', 'icon': 'rotate-ccw', 'danger': true, 'form_action': '/settings/data-health/restore', 'fields': {'filename': latest_backup.filename},
                      'confirm': 'Restore ' ~ latest_backup.filename ~ '? Your current data will be backed up first, then replaced with this backup\'s contents.'}] if latest_backup else [])) }}
-    {{ menu_row('Sync', sync.detail, [{'label': 'Clean up leftovers', 'icon': 'trash', 'form_action': '/settings/data-health/sync-gc'}]) }}
-    {{ menu_row('Connection', radicale_url ~ ' · ' ~ radicale_source,
-                [{'label': 'Test connection', 'icon': 'repeat', 'form_action': '/settings/radicale/test-connection'}]
-                + ([{'label': 'Restart app', 'icon': 'rotate-ccw', 'form_action': '/settings/restart', 'confirm': 'Restart the app now? It will be unreachable for a few seconds while it comes back up.'}] if restart_available else [])
-                + [{'label': 'Edit in your profile', 'icon': 'user', 'href': '/settings/your-profile'}]) }}
-    {% if radicale_public_url_warning %}<p class="settings-hint settings-hint-error">{{ radicale_public_url_warning }}</p>{% endif %}
-    {% if radicale_env_drift %}<p class="settings-hint settings-hint-error">{{ radicale_env_drift }}</p>{% endif %}
+    <p class="settings-hint">A copy is also made at {{ daily.morning }} and {{ daily.evening }} and at every start, and kept for a week.</p>
+    {% if kept_backups %}
+    <table class="entity-table settings-table">
+        <thead><tr><th class="col-name">When</th><th class="col-meta col-opt-1">Made</th><th class="col-meta col-opt-2">Size</th><th class="col-actions-narrow"></th></tr></thead>
+        <tbody>
+        {% for b in kept_backups %}
+        <tr>
+            <td class="col-name"><a href="/settings/backups/{{ b.name }}" data-modal class="label-name">{{ b.at.strftime('%Y-%m-%d') | short_day }}, {{ b.time }}</a></td>
+            <td class="col-meta col-opt-1">{{ b.label }}</td>
+            <td class="col-meta col-opt-2">{{ b.size_label }}</td>
+            <td class="col-actions-narrow">{{ action_menu([{'label': 'Compare and restore', 'icon': 'git-pull-request', 'href': '/settings/backups/' ~ b.name, 'modal': true}], 'Actions for the backup of ' ~ b.time) }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
 </div>
 
 {% call section_row('', id='export') %}Export{% endcall %}
-<div class="card">{% include "_export_rows.html" %}</div>
+<div class="card">{% include "_export_rows.html" %}
+    {% if module_on('notebook') %}
+    <form class="settings-field-row" method="post" action="/notebook/export" id="notebook-export-form">
+        <input type="hidden" name="all" value="1">
+        {{ row_badge('download') }}
+        <span class="settings-field-label">All notes as one document<span class="settings-field-hint">Format and options are set in Notebook settings; to export some notes, select them in the explorer</span></span>
+        <span class="spacer"></span>
+        <button type="submit" class="btn btn-sm">{{ icon('download', 'icon-sm') }} Export</button>
+    </form>
+    {% endif %}
+    {{ menu_row('Library lists', 'Anime and manga for MyAnimeList or AniList, films for Letterboxd, cited sources, everything as JSON',
+                [{'label': 'Anime', 'icon': 'download', 'href': '/settings/library/export/anime'}, {'label': 'Manga', 'icon': 'download', 'href': '/settings/library/export/manga'},
+                 {'label': 'Films', 'icon': 'download', 'href': '/settings/library/export/films'}, {'label': 'Everything (JSON)', 'icon': 'download', 'href': '/settings/library/export/all'},
+                 {'label': 'Cited sources (BibLaTeX)', 'icon': 'download', 'href': '/settings/library/export/bib'}]) }}
+</div>
 {% call section_row('') %}Import{% endcall %}
 <div class="card">
     {{ link_row('/export/import-modal', 'Import', 'From files or a spreadsheet', modal=true) }}
-    {{ menu_row('Library lists', 'Anime and manga for MyAnimeList or AniList, films for Letterboxd, everything as JSON',
-                [{'label': 'Anime', 'icon': 'download', 'href': '/settings/library/export/anime'}, {'label': 'Manga', 'icon': 'download', 'href': '/settings/library/export/manga'},
-                 {'label': 'Films', 'icon': 'download', 'href': '/settings/library/export/films'}, {'label': 'Everything (JSON)', 'icon': 'download', 'href': '/settings/library/export/all'}]) }}
     <form class="settings-field-row" method="post" action="/settings/library/import" enctype="multipart/form-data" id="library-import-form">
         <span class="settings-field-label">Import a library list
             <span class="settings-field-hint">An entry with the same title is updated, the rest are added</span>

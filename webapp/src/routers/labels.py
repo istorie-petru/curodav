@@ -43,7 +43,7 @@ def _reject_reserved_label_name(name: str) -> None:
         naturally type collides with them; this just makes that non-collision
         enforced instead of assumed.
     """
-    reserved = {db.PAGE_HEADER_BANNER_SCOPE, *db.SEASON_BANNER_SCOPES.values()}
+    reserved = {db.PAGE_HEADER_BANNER_SCOPE}
     if name in reserved:
         raise HTTPException(400, f'"{name}" is a reserved name and can\'t be used for a label.')
     if name.startswith(db.GROUP_KEY_PREFIX):

@@ -82,7 +82,7 @@ class TestBackfill:
         assert [cfg[n]["label_group"] for n in cfg] == ["School", "School", "School", None, None]
         assert [cfg[n]["sidebar_pin"] for n in cfg] == [True, True, True, True, False]
         assert [cfg[n]["widget_pin"] for n in cfg] == [True, False, True, True, False]
-        assert [cfg[n]["page_type"] == "dashboard" for n in cfg] == [True, False, True, True, False]
+        assert [cfg[n]["page_type"] == "sections" for n in cfg] == [True] * 5
         assert cfg["Thesis"]["has_deadline"] is True
         assert cfg["Thesis"]["deadline_date"] == "2027-06-30"
         # A project with no end date has no deadline.
@@ -110,7 +110,7 @@ class TestBackfill:
             "INSERT INTO dashboard_widgets (uid, type, label_name) VALUES ('w1', 'tasks', 'Reading')"
         )
         _rerun_backfill(conn)
-        assert db.effective_label_config(conn, "Reading")["page_type"] == "dashboard"
+        assert db.effective_label_config(conn, "Reading")["page_type"] == "sections"
 
     def test_runs_once(self, conn):
         _legacy(conn, "School", generate_space=1)
@@ -145,7 +145,7 @@ class TestLegacyWriteMirror:
     def test_making_a_space(self, conn):
         db.upsert_label_config(conn, {"name": "Home", "generate_space": 1})
         cfg = db.effective_label_config(conn, "Home")
-        assert (cfg["sidebar_pin"], cfg["widget_pin"], cfg["page_type"] == "dashboard") == (True, True, True)
+        assert (cfg["sidebar_pin"], cfg["widget_pin"], cfg["page_type"] == "sections") == (True, True, True)
         assert cfg["label_group"] == "Home"
 
     def test_joining_and_leaving_a_space(self, conn):
@@ -167,7 +167,7 @@ class TestLegacyWriteMirror:
         db.upsert_label_config(conn, {"name": "Move", "is_project": 1, "start_date": "2026-10-01", "end_date": "2026-11-01"})
         cfg = db.effective_label_config(conn, "Move")
         assert cfg["has_deadline"] is True and cfg["deadline_date"] == "2026-11-01"
-        assert cfg["page_type"] == "dashboard" and cfg["widget_pin"] is True
+        assert cfg["page_type"] == "sections" and cfg["widget_pin"] is True
 
     def test_switching_project_off_keeps_the_deadline(self, conn):
         # Slice b: a deadline is a plain label field now, not project-only.

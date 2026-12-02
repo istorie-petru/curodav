@@ -23,7 +23,7 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from src import db, deps, flairs
+from src import db, deps
 from src.routers import calendar as calendar_router
 from src.routers import settings as settings_router
 from src.routers import tasks as tasks_router
@@ -244,60 +244,6 @@ class TestFmtTimeFilterInCalendarPages:
         assert '<span class="te-time">14:30' not in body
 
 
-class TestFmtTimeFilterInWorkSessionsCard:
-    """1.9 side work, direct feedback ("the app should respect the user
-    choice of date preference 12 or 24 hours") -- the Work sessions card's
-    when used to slice the raw stored ISO string directly
-    (`wa.start_at[:16]`/`wa.end_at[11:16]`), ignoring this preference
-    regardless of what Settings > General said. Fixed to use fmt_time; also
-    needed `with context` added to task_detail.html/task_form.html's macro
-    imports -- a Jinja macro imported across files doesn't inherit the
-    caller's template context (and so can't see `request`) unless imported
-    that way, which is why the filter silently fell back to its 24h default
-    before this fix even after the field itself was switched to fmt_time.
-
-    Since 2026-08-17 the when is the shared datetime picker, whose label is
-    rendered client-side; the server's job is to pass the preference down
-    as data-dtp-12h (still via time_format(request), still needing the
-    `with context` import) alongside the raw stored values in the hidden
-    start_at/end_at inputs the picker submits."""
-
-    def test_session_respects_24h_default(self, tmp_path):
-        db_path = tmp_path / "cache.sqlite"
-        with db.connect(db_path) as c:
-            _make_task(c, "t1", title="Write report")
-            db.create_work_allocation(c, "t1", "2026-08-17T14:00:00", "2026-08-17T16:00:00")
-            view = tasks_router.task_detail("t1", _request_with_app("/tasks/t1", db_path), conn=c).body.decode()
-            form = tasks_router.edit_task_form("t1", _request_with_app("/tasks/t1/edit", db_path), conn=c).body.decode()
-        assert "14:00 to 16:00" in view
-        assert 'data-dtf-12h=""' in form  # 24h is the default, no 12h flag
-        assert 'value="14:00"' in form
-        assert 'value="2026-08-17T14:00:00"' in form
-        assert 'value="2026-08-17T16:00:00"' in form
-
-    def test_session_respects_12h_when_set(self, tmp_path):
-        db_path = tmp_path / "cache.sqlite"
-        with db.connect(db_path) as c:
-            db.set_app_meta(c, deps.TIME_FORMAT_KEY, "12h")
-            _make_task(c, "t1", title="Write report")
-            db.create_work_allocation(c, "t1", "2026-08-17T14:00:00", "2026-08-17T16:00:00")
-            view = tasks_router.task_detail("t1", _request_with_app("/tasks/t1", db_path), conn=c).body.decode()
-            form = tasks_router.edit_task_form("t1", _request_with_app("/tasks/t1/edit", db_path), conn=c).body.decode()
-        assert "2:00 PM to 4:00 PM" in view
-        assert 'data-dtf-12h="1"' in form
-        assert 'value="2:00 PM"' in form
-
-    def test_task_edit_form_also_respects_12h(self, tmp_path):
-        db_path = tmp_path / "cache.sqlite"
-        with db.connect(db_path) as c:
-            db.set_app_meta(c, deps.TIME_FORMAT_KEY, "12h")
-            _make_task(c, "t1", title="Write report")
-            db.create_work_allocation(c, "t1", "2026-08-17T14:00:00", "2026-08-17T16:00:00")
-            resp = tasks_router.edit_task_form("t1", _request_with_app("/tasks/t1/edit", db_path), conn=c)
-        body = resp.body.decode()
-        assert 'data-dtf-12h="1"' in body
-
-
 # --------------------------------------------------------------------- #
 # 3. Auto-archive completed tasks
 # --------------------------------------------------------------------- #
@@ -419,44 +365,6 @@ class TestSettingsGeneralNewFields:
         assert "current_time_format" in resp.context
         assert "week_start" not in resp.context
         assert "time_format" not in resp.context
-
-
-class TestFlairLanguagesSetting:
-    """"Flair languages" (Settings > General, 2026-09-29 direct request --
-    first step of multilingual support, English default + Romanian).
-    src/flairs.py's own FLAIR_KEYWORDS_RO/match_flair(languages=...) and
-    db.active_flair_languages are covered in test_flairs.py; these tests
-    focus on the Settings > General route/context/markup."""
-
-    def test_renders_flair_languages_control(self, conn):
-        resp = settings_router.settings_general(_settings_request("/settings/general"), conn=conn)
-        body = resp.body.decode()
-        assert 'action="/settings/flair-languages"' in body
-        assert resp.context["current_flair_languages"] == ["en"]
-        assert {"uid": "en", "name": "English"} in resp.context["flair_language_options"]
-        assert {"uid": "ro", "name": "Română"} in resp.context["flair_language_options"]
-
-    def test_set_flair_languages_route(self, conn):
-        resp = settings_router.set_flair_languages(languages=["en", "ro"], conn=conn)
-        assert resp.status_code == 303
-        assert resp.headers["location"] == "/settings/general"
-        assert db.get_app_meta(conn, flairs.FLAIR_LANGUAGES_KEY) == "en,ro"
-
-    def test_set_flair_languages_drops_unrecognized_values(self, conn):
-        settings_router.set_flair_languages(languages=["en", "fr"], conn=conn)
-        assert db.get_app_meta(conn, flairs.FLAIR_LANGUAGES_KEY) == "en"
-
-    def test_set_flair_languages_can_store_an_empty_selection(self, conn):
-        # Unticking every option is a real, storable state -- it's
-        # db.active_flair_languages's own read-time fallback (not this
-        # route) that turns it back into "English only" for match_flair.
-        settings_router.set_flair_languages(languages=[], conn=conn)
-        assert db.get_app_meta(conn, flairs.FLAIR_LANGUAGES_KEY) == ""
-
-    def test_general_page_reflects_a_stored_selection(self, conn):
-        settings_router.set_flair_languages(languages=["ro"], conn=conn)
-        resp = settings_router.settings_general(_settings_request("/settings/general"), conn=conn)
-        assert resp.context["current_flair_languages"] == ["ro"]
 
 
 class TestSettingsAutoArchive:
@@ -638,7 +546,7 @@ class TestSettingsAppearanceEditMode:
     def test_renders_toggle_defaulting_to_off(self, conn):
         resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
         body = resp.body.decode()
-        assert 'action="/settings/edit-mode"' in body
+        assert 'action="/settings/edit-mode"' not in body  # the toggle is the "Edit layout" button on Home now
         assert resp.context["current_edit_mode"] is False
 
     def test_renders_toggle_on_when_set(self, conn):
@@ -649,7 +557,7 @@ class TestSettingsAppearanceEditMode:
     def test_set_edit_mode_route_stores_1(self, conn):
         resp = settings_router.set_edit_mode(enabled="1", conn=conn)
         assert resp.status_code == 303
-        assert resp.headers["location"] == "/settings/appearance"
+        assert resp.headers["location"] == "/"
         assert db.get_app_meta(conn, deps.EDIT_MODE_KEY) == "1"
 
     def test_set_edit_mode_route_clears_on_off(self, conn):
@@ -683,11 +591,11 @@ class TestSettingsAppearanceAccentColor:
     pattern as the toggles above but validated against an allowlist
     instead of a plain "1"/"" on/off."""
 
-    def test_renders_swatch_grid_defaulting_to_blue(self, conn):
+    def test_renders_swatch_grid_defaulting_to_green(self, conn):
         resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
         body = resp.body.decode()
         assert 'action="/settings/appearance/accent"' in body
-        assert resp.context["current_accent_color"] == "blue"
+        assert resp.context["current_accent_color"] == "green"
         for preset in deps.ACCENT_PRESETS:
             assert f'value="{preset["key"]}"' in body
 
@@ -716,14 +624,94 @@ class TestSettingsAppearanceAccentColor:
             db.set_app_meta(c, deps.ACCENT_COLOR_KEY, "indigo")
             resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=c)
         body = resp.body.decode()
-        assert ":root{--accent:#4c51bf;}" in body
+        assert ":root{--accent:#4c51bf;--fg-on-accent:#ffffff;" in body
 
-    def test_rendered_page_falls_back_to_blue_when_unset(self, tmp_path):
+    def test_rendered_page_falls_back_to_green_when_unset(self, tmp_path):
         db_path = tmp_path / "cache.sqlite"
         with db.connect(db_path) as c:
             resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=c)
         body = resp.body.decode()
-        assert ":root{--accent:#0070eb;}" in body
+        assert ":root{--accent:#1b8849;--fg-on-accent:#ffffff;" in body
+
+
+class TestColorThemes:
+    """Colour themes (Fidelity, Nord, Gruvbox, Black, White): a palette on top of light/dark, with one accent kept per theme."""
+
+    def test_default_is_curodav(self, conn):
+        resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
+        assert resp.context["current_theme"] == "fidelity"
+        assert 'action="/settings/appearance/theme"' in resp.body.decode()
+
+    def test_set_theme_stores_key_and_rejects_unknown(self, conn):
+        resp = settings_router.set_color_theme(theme="nord", conn=conn)
+        assert resp.status_code == 303
+        assert db.get_app_meta(conn, deps.COLOR_THEME_KEY) == "nord"
+        with pytest.raises(HTTPException):
+            settings_router.set_color_theme(theme="solarized", conn=conn)
+        assert db.get_app_meta(conn, deps.COLOR_THEME_KEY) == "nord"
+
+    def test_accent_is_kept_per_theme(self, conn):
+        settings_router.set_accent_color(color="purple", conn=conn)
+        settings_router.set_color_theme(theme="gruvbox", conn=conn)
+        resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
+        assert resp.context["current_accent_color"] == "orange"
+        settings_router.set_accent_color(color="aqua", conn=conn)
+        assert db.get_app_meta(conn, deps.accent_meta_key("gruvbox")) == "aqua"
+        assert db.get_app_meta(conn, deps.ACCENT_COLOR_KEY) == "purple"
+        with pytest.raises(HTTPException):
+            settings_router.set_accent_color(color="indigo", conn=conn)
+
+    def test_black_and_white_fix_the_mode(self, conn):
+        settings_router.set_color_theme(theme="black", conn=conn)
+        body = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn).body.decode()
+        assert "Black is always dark" in body
+        settings_router.set_color_theme(theme="white", conn=conn)
+        body = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn).body.decode()
+        assert "White is always light" in body
+
+    def test_old_theme_keys_read_as_renamed(self, conn):
+        db.set_app_meta(conn, deps.COLOR_THEME_KEY, "oled")
+        resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
+        assert resp.context["current_theme"] == "black"
+        settings_router.set_color_theme(theme="curodav", conn=conn)
+        assert db.get_app_meta(conn, deps.COLOR_THEME_KEY) == "fidelity"
+
+    def test_custom_accent(self, conn):
+        settings_router.set_accent_color(color="custom", hex="#AA3366", conn=conn)
+        assert db.get_app_meta(conn, deps.ACCENT_COLOR_KEY) == "custom:#aa3366"
+        resp = settings_router.settings_appearance(_settings_request("/settings/appearance"), conn=conn)
+        assert resp.context["current_accent_color"] == "custom"
+        assert 'id="accent-custom-hex"' in resp.body.decode()
+        with pytest.raises(HTTPException):
+            settings_router.set_accent_color(color="custom", hex="red", conn=conn)
+        settings_router.set_accent_color(color="custom", hex="", conn=conn)
+        assert db.get_app_meta(conn, deps.ACCENT_COLOR_KEY) == "custom:#aa3366"
+
+    def test_page_carries_theme_attribute_and_accent(self, tmp_path):
+        db_path = tmp_path / "cache.sqlite"
+        with db.connect(db_path) as c:
+            db.set_app_meta(c, deps.COLOR_THEME_KEY, "nord")
+            resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=c)
+        body = resp.body.decode()
+        assert 'data-palette="nord"' in body
+        assert ":root{--accent:#88c0d0;--fg-on-accent:#1d1d1f;" in body
+
+    def test_every_theme_accent_is_readable_in_both_modes(self):
+        from src import readability
+
+        surfaces = {
+            "nord": {"light": ("#f2f4f8", "#e5e9f0"), "dark": ("#3b4252", "#2e3440")},
+            "gruvbox": {"light": ("#fbf1c7", "#f2e5bc"), "dark": ("#32302f", "#282828")},
+        }
+        saved = dict(readability.SURFACES)
+        try:
+            for theme, modes in surfaces.items():
+                readability.SURFACES.update(modes)
+                for preset in deps.THEME_ACCENT_PRESETS[theme]:
+                    for mode in modes:
+                        assert readability.meets(preset["hex"], mode), (theme, preset["key"], mode)
+        finally:
+            readability.SURFACES.update(saved)
 
 
 class TestFmtDtFilter:

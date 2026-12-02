@@ -288,13 +288,12 @@ class TestTaskDetailRouter:
         assert allocations[0]["end_at"] is None
         assert db.first_undated_work_allocation_for_task(conn, "t1")["uid"] == allocations[0]["uid"]
 
-    def test_task_detail_renders_work_sessions_read_only(self, conn):
+    def test_task_detail_does_not_render_work_sessions(self, conn):
         _seed_task(conn, "t1", title="Research")
         db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
-        assert "Work sessions" in body
+        assert "Work sessions" not in body
         assert "/work-allocations" not in body
-        assert "16:00 to 18:00" in body
 
     def test_work_sessions_card_keeps_sessions_in_creation_order(self, conn):
         _seed_task(conn, "t1", title="Research")
@@ -302,14 +301,6 @@ class TestTaskDetailRouter:
         db.create_work_allocation(conn, "t1")  # undated placeholder, added second
         ctx = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).context
         assert [a["start_at"] is None for a in ctx["work_allocations"]] == [False, True]
-
-    def test_task_form_renders_work_sessions_rows_on_edit(self, conn):
-        _seed_task(conn, "t1", title="Research")
-        event_uid = db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
-        body = tasks_router.edit_task_form("t1", _request("/tasks/t1/edit"), conn=conn).body.decode()
-        assert 'name="work_sessions_present"' in body
-        assert f'name="ws_uid" value="{event_uid}"' in body
-        assert 'name="ws_start" value="2026-08-17T16:00:00"' in body
 
 
 class TestSyncWorkSessions:

@@ -31,6 +31,6 @@ def test_search_hits_become_rows_of_each_kind():
     assert rows[1]["title"] == "Ana" and rows[1]["tags"] == ["Uni"]
 
 
-def test_pinned_notes_lead_and_keep_their_order():
-    notes = [{"uid": "a"}, {"uid": "b", "pinned": 1}, {"uid": "c"}, {"uid": "d", "pinned": 1}]
-    assert [n["uid"] for n in secretariat.pinned_first(notes)] == ["b", "d", "a", "c"]
+def test_notes_are_pinned_ones_then_the_two_most_recently_opened():
+    notes = [{"uid": "a"}, {"uid": "b", "pinned": 1}, {"uid": "c"}, {"uid": "d", "pinned": 1}, {"uid": "e"}]
+    assert [n["uid"] for n in secretariat.notes_to_show(notes, ["e", "a", "c"])] == ["b", "d", "e", "a"]

@@ -73,14 +73,15 @@ def test_recent_and_thumbnail(app_client):
     from PIL import Image
     h = _h(app_client, "read:files")
     root = _root(app_client)
-    (root / "Home/Pictures").mkdir(parents=True, exist_ok=True)
-    Image.new("RGB", (800, 400), "red").save(root / "Home/Pictures/a.jpg")
+    (root / "Collections/Pictures").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (800, 400), "red").save(root / "Collections/Pictures/a.jpg")
+    (root / "Home").mkdir(exist_ok=True)
     (root / "Home/b.txt").write_text("x")
     (root / "Applications").mkdir(exist_ok=True)
     (root / "Applications/hidden.txt").write_text("x")
     names = [i["name"] for i in app_client.get("/api/v1/files/recent", headers=h).json()["items"]]
     assert "a.jpg" in names and "b.txt" in names and "hidden.txt" not in names
-    thumb = app_client.get("/api/v1/files/thumbnail", params={"path": "Home/Pictures/a.jpg", "size": 100}, headers=h)
+    thumb = app_client.get("/api/v1/files/thumbnail", params={"path": "Collections/Pictures/a.jpg", "size": 100}, headers=h)
     assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/jpeg"
     assert max(Image.open(io.BytesIO(thumb.content)).size) == 100
     assert app_client.get("/api/v1/files/thumbnail", params={"path": "Home/b.txt"}, headers=h).status_code == 422

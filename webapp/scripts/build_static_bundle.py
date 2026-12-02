@@ -19,7 +19,7 @@ BUNDLES = {
     ],
     "bundle_c.js": [
         "async_crud", "inline_edit", "view_inline", "view_form", "notebook_export", "tag_input", "recurrence_picker", "series_scope", "reminders_picker",
-        "date_time_fields", "stepper", "dashboard_widget_preview", "avatar_cropper", "upload_zone", "contact_draft",
+        "date_time_fields", "stepper", "avatar_cropper", "upload_zone", "contact_draft",
         "contact_phone_email_rows", "entry_reference_pages", "citation_fields", "library_find", "library_editions", "entry_fields",
         "label_role_picker", "label_form_picker", "event_format_toggle", "repeatable_rows", "university_way",
         "holiday_date_sync", "notebook_properties_rows", "notebook_field_options_rows", "notebook_new_note",

@@ -1,5 +1,5 @@
 {% from "_section_row.html" import section_row %}
-{% from "_settings_rows.html" import item_row, link_row %}
+{% from "_settings_rows.html" import item_row, link_row, menu_row %}
 {% from "_action_menu.html" import action_menu %}
 {% extends "base.html" %}
 {% block title %}Connections - Settings{% endblock %}
@@ -44,6 +44,16 @@
 {% include "_sync_steps.html" %}
 </div>
 
+{% call section_row('') %}Calendar and contacts{% endcall %}
+<div class="card settings-card" id="connections-radicale">
+    {{ menu_row('Calendar and contacts server', radicale_url ~ ' · ' ~ radicale_source,
+                [{'label': 'Test connection', 'icon': 'repeat', 'form_action': '/settings/radicale/test-connection'}]
+                + ([{'label': 'Restart app', 'icon': 'rotate-ccw', 'form_action': '/settings/restart', 'confirm': 'Restart the app now? It will be unreachable for a few seconds while it comes back up.'}] if restart_available else [])
+                + [{'label': 'Change address or password', 'icon': 'user', 'href': '/settings/your-profile'}]) }}
+    {% if radicale_public_url_warning %}<p class="settings-hint settings-hint-error">{{ radicale_public_url_warning }}</p>{% endif %}
+    {% if radicale_env_drift %}<p class="settings-hint settings-hint-error">{{ radicale_env_drift }}</p>{% endif %}
+</div>
+
 {% call section_row('') %}AI and other tools{% endcall %}
 <div class="card settings-card" id="connections-tools">
     {% call item_row('MCP address', base ~ '/mcp', 'bot') %}
@@ -56,6 +66,7 @@
     {% set _name = t.client_name or t.name %}
     {% call item_row(_name, t.access ~ ' · ' ~ used(t), ('plug' if t.kind == 'oauth' else 'key')) %}{{ token_menu(t, _name) }}{% endcall %}
     {% endfor %}
+    {{ link_row('/settings/connections/activity', 'Activity', 'What tools changed, with undo', icon_name='activity') }}
     {{ link_row('/settings/api-access/new', 'New token', 'For a script or a tool without sign-in', modal=true, icon_name='plus') }}
 </div>
 {% endblock %}
