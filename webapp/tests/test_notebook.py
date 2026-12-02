@@ -418,7 +418,7 @@ class TestCreateDocument:
         resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
         body = resp.body.decode()
         assert 'value="Thesis Notes"' in body
-        assert "data-view-form" in body and "Properties" in body
+        assert "data-view-form" in body and "Other properties" in body
 
     def test_properties_modal_type_picker_is_usage_based_with_a_no_type_sentinel(self, conn):
         # 2026-10-02 direct request: the Type picker isn't a fixed starter

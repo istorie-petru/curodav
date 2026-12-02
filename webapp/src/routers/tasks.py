@@ -8,9 +8,10 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .. import app_defaults, clock, db, derived_state, finance, finance_stats, habit_heatmap, habit_view, university_plan, work_sessions
+from .. import app_defaults, clock, db, derived_state, duplicate, finance, finance_stats, habit_heatmap, habit_view, university_plan, work_sessions
 from .. import tags as tag_store
 from .. import validation
+from ..api_write import EditError
 from ..deps import get_db, respond, templates, validation_response
 from . import dashboard as dashboard_router
 from . import calendar as calendar_router  # _annotate_calendar_colors, for related events' identity dots
@@ -1051,6 +1052,16 @@ async def update_field(uid: str, request: Request, conn=Depends(get_db)):
     if field == "title" and university_plan.is_locked(conn, "task", uid):
         university_plan.rename_everywhere(conn, "task", uid, row["title"])
     return JSONResponse({"ok": True})
+
+
+@router.post("/{uid}/duplicate")
+def duplicate_task(uid: str, conn=Depends(get_db)):
+    """A copy of the task, opened afterwards so it can be edited in place."""
+    try:
+        copy = duplicate.duplicate_task(conn, uid)
+    except EditError as exc:
+        raise HTTPException(duplicate.HTTP_STATUS[exc.code], str(exc)) from None
+    return RedirectResponse(f"/tasks/{copy['uid']}", status_code=303)
 
 
 @router.post("/{uid}/complete")

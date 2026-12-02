@@ -121,11 +121,19 @@ def _notes(conn, names: _Names) -> Iterator[Entry]:
     from .db import notebook as db_notebook
 
     for row in sorted(db_notebook.notebook_rows(conn), key=lambda r: r["uid"]):
-        folder = "Collections/Notes/Journal/" + row["folder"][1] if row["folder"][0] == "journal" else "Collections/Notes"
+        space = row.get("space") or ""
+        if row["folder"][0] == "journal":
+            folders = ["Collections/Notes/Journal/" + row["folder"][1]]
+        elif space:  # a note sits in its space's folder and again in a folder for each of its tags (folders are tags, as in the Notebook)
+            home = "Collections/Notes/" + safe_name(space)
+            folders = [home] + [home + "/" + safe_name(t) for t in row.get("tags") or []]
+        else:
+            folders = ["Collections/Notes"]
         doc = db.get_notebook_document(conn, row["uid"])
         content = db.get_notebook_document_content(conn, row["uid"]) or {}
         text = notebook_markdown.note_to_markdown(doc, content.get("blocks", [])) if doc else ""
-        yield Entry(names.take(folder, safe_name(row["title"] or row["journal_week"] or ""), ".md"), "note", row["uid"], text.encode())
+        for folder in folders:
+            yield Entry(names.take(folder, safe_name(row["title"] or row["journal_week"] or ""), ".md"), "note", row["uid"], text.encode())
 
 
 def _authors(c: dict) -> str:
@@ -153,7 +161,8 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
     for c in sorted(db.list_citations(conn), key=lambda c: c["uid"]):
         who = _authors(c)
         kind = (c.get("type") or "other").replace("_", " ")
-        folder = ("Collections/Books/" if kind == "book" else "Collections/Library/" + safe_name(kind.capitalize()) + "/") + safe_name(who, "Unknown author")
+        space = safe_name(c["space"]) + "/" if kind == "book" and c.get("space") else ""
+        folder = (f"Collections/Books/{space}" if kind == "book" else "Collections/Library/" + safe_name(kind.capitalize()) + "/") + safe_name(who, "Unknown author")
         name = safe_name(c.get("title") or "")
         card = names.take(folder, name, ".centry")
         lines = [f"Title: {c.get('title') or ''}", f"By: {who}", f"Type: {c.get('type') or ''}", f"Year: {c.get('year') or ''}",

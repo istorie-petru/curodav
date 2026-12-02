@@ -4,6 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.2]
+
+- Duplicate: tasks and events can be duplicated, also through the API. Duplicating a University class makes an extra class of its course.
+- Attendance: a class's status and note are edited in place in its window.
+- Explorer: Collections/Notes is grouped by space and tag, Collections/Books by space.
+- University: "Taught as" now comes from the weekly timetable.
+- The new note window and the note properties window are laid out as labelled rows, with split Create and Done buttons.
+
 ## [5.2.1]
 
 - Academic timetable: a class that two week types share (odd and even weeks in the same timeslot) is drawn as one cell split along its diagonal, odd weeks top left and even weeks bottom right. The grid's hour lines now follow the hour labels at any height, the first label is no longer cut off, and the "Ahead" strip is gone (the list stays).

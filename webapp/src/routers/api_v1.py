@@ -278,6 +278,18 @@ def change_event(request: Request, uid: str, body: Annotated[dict[str, Any], Bod
     return _edit(api_calendar.save_event, conn, uid=uid, fields=body)
 
 
+@router.post("/tasks/{uid}/duplicate", status_code=201)
+def duplicate_task(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "POST", request.url.path))
+    return _edit(api_calendar.duplicate_task, conn, uid)
+
+
+@router.post("/events/{uid}/duplicate", status_code=201)
+def duplicate_event(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:calendar"))):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "POST", request.url.path))
+    return _edit(api_calendar.duplicate_event, conn, uid)
+
+
 @router.delete("/tasks/{uid}")
 def delete_task(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:calendar"))):
     access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "DELETE", request.url.path))

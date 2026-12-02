@@ -9,9 +9,10 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from .. import app_defaults, clock, db, event_series, grid_layout, habit_heatmap, habit_view, recurrence_expand, university_plan
+from .. import app_defaults, clock, db, duplicate, event_series, grid_layout, habit_heatmap, habit_view, recurrence_expand, university_plan
 from .. import tags as tag_store
 from .. import validation
+from ..api_write import EditError
 from ..deps import HIDE_SLEEP_HOURS_KEY, _four_week_position, _week_start, get_db, respond, templates, validation_response, wants_json
 from . import dashboard as dashboard_router
 
@@ -1295,6 +1296,7 @@ def event_detail(uid: str, request: Request, occurrence_date: str | None = None,
             "linked_tasks": db.links_for_event(conn, uid) if event else [],
             "university": _university_context(conn, event),
             "university_attach": _university_attachable(conn, event),
+            "duplicable": bool(event) and not db.work_allocation_task_uid(conn, uid),
             **(_event_edit_context(conn, uid, event, occurrence_date) if event else {}),
         },
     )
@@ -1664,6 +1666,16 @@ def delete_scope_modal(uid: str, request: Request, occurrence_date: str = "", co
     return templates.TemplateResponse(
         "event_delete_scope_modal.html",
         {"request": request, "event": event, "occurrence_date": occurrence_date, "in_series": bool(event.get("series_uid"))})
+
+
+@events_router.post("/events/{uid}/duplicate")
+def duplicate_event(uid: str, conn=Depends(get_db)):
+    """A copy of the event, opened afterwards so it can be moved and edited in place. A class becomes an extra class of its course."""
+    try:
+        copy = duplicate.duplicate_event(conn, uid)
+    except EditError as exc:
+        raise HTTPException(duplicate.HTTP_STATUS[exc.code], str(exc)) from None
+    return RedirectResponse(f"/events/{copy['uid']}", status_code=303)
 
 
 _EVENT_INLINE_FIELDS = {"location", "description"}

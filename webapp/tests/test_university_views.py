@@ -68,13 +68,13 @@ def test_a_weekly_class_asks_before_losing_class_contents(client, monkeypatch):
     assert client.post("/settings/academic/slot", data={**data, "confirm_lost": "1"}, headers=FETCH).status_code == 200
 
 
-def test_the_discipline_view_saves_what_the_course_has_and_its_notes(client):
+def test_the_discipline_view_saves_its_notes_and_shows_what_the_timetable_holds(client):
     from src import university_plan as up
 
     _save(client, "/settings/academic/discipline", {"old": D, "name": D, "abbreviation": "Bio", "code": "B1", "credits": "5", "type": "Compulsory",
-                                                     "kinds": ["lecture", "lab"], "kinds_field": "1", "summary": "Bring a lab coat"})
+                                                     "summary": "Bring a lab coat"})
     page = client.get(up.discipline_url(D)).text
-    assert "Lectures, Labs" in page and "Bring a lab coat" in page
+    assert "Bring a lab coat" in page
 
 
 def test_odd_and_even_classes_in_one_timeslot_split_the_cell_diagonally():

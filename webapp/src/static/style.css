@@ -6009,6 +6009,9 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .vf-add{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0; border:0; background:none; font:inherit; color:var(--accent); text-decoration:none; cursor:pointer;}
 .vf-add:hover{text-decoration:underline;}
 .vf-inline .multiselect, .vf-inline .widget-list-multiselect{flex:0 1 auto; width:auto !important; max-width:100%;}
+.vf-row .vf-inline .look-row{width:100%; align-items:center;}
+.vf-row .vf-inline > .field, .vf-row .vf-inline .look-row .look-select{margin:0; padding:0; min-width:0;}
+.vf-row .vf-inline .look-trigger{min-height:30px; width:auto;}
 .vf-row .vf-inline .multiselect-trigger{width:auto !important; min-height:30px; padding:0 !important; gap:4px;}
 .vf-inline .dtf-btn, .vf-inline .filter-caret{opacity:.45;}
 .vf-row .vf-inline .dtf-btn{position:static !important; transform:none !important; flex:none; width:20px; height:20px; margin-left:2px;}

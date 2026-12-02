@@ -27,7 +27,7 @@
 <div class="uni-course">
 <section class="uni-sec">
     {% call line('Short name', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{{ short }}{% endcall %}
-    {% call line('Taught as', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if kinds %}{{ kinds|map(attribute='label')|join(', ') }}{% else %}<span class="text-muted">Nothing chosen yet</span>{% endif %}{% endcall %}
+    {% call line('Taught as', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if kinds %}{{ kinds|map(attribute='label')|join(', ') }}{% else %}<span class="text-muted">Add classes to the timetable</span>{% endif %}{% endcall %}
 </section>
 
 <section class="uni-sec">

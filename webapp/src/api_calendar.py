@@ -13,7 +13,7 @@ import sqlite3
 import uuid
 from typing import Any
 
-from . import api_service, clock, db, event_series, modules, tags, university_plan, validation
+from . import api_service, clock, db, duplicate, event_series, modules, tags, university_plan, validation
 from .api_write import EditError
 
 TASK_STATUSES = ["active", "in_progress", "waiting", "done", "archived"]
@@ -88,6 +88,16 @@ def save_task(conn: sqlite3.Connection, *, uid: str = "", fields: dict[str, Any]
         elif existing.get("status") == "done" and base["status"] != "done":
             db.delete_task_completion(conn, uid, today)
     return api_service.get_task(conn, base["uid"])
+
+
+def duplicate_task(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """A copy of the task (open again, same fields, tags and people)."""
+    return api_service.get_task(conn, duplicate.duplicate_task(conn, uid)["uid"])
+
+
+def duplicate_event(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """A copy of the event as a single event; a University class becomes an extra class of its course."""
+    return api_service.get_event(conn, duplicate.duplicate_event(conn, uid)["uid"])
 
 
 def delete_task(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:

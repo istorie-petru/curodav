@@ -383,7 +383,7 @@ def test_the_discipline_window_has_no_evaluation_menu_and_a_full_width_look_with
     for html in (_html(university.discipline_edit("Biology", _request(), conn=conn)), _html(university.discipline_new(_request(), conn=conn))):
         assert 'name="evaluation"' not in html and "Evaluation" not in html.split("<main")[0] + html.split("</form>")[0].split("<form")[1] and 'look-row' in html
     edit = _html(university.discipline_edit("Biology", _request(), conn=conn))
-    assert "field-wide" in edit.split("look-row")[0].rsplit("<div class=\"field", 1)[1] and "/banners/editor?scope=discipline%3ABiology" in edit and "Add banner" in edit
+    assert "field-wide" in edit.split("look-row")[0].rsplit("<div class=\"field", 1)[1] and "/banners/editor?scope=discipline%3ABiology" in edit and "Add a banner" in edit
     assert "banners/editor" not in _html(university.discipline_new(_request(), conn=conn))
 
 
@@ -537,13 +537,13 @@ def test_deleting_one_occurrence_of_a_calendar_series_splits_the_rule(conn, sem)
     assert len(up.list_classes(conn, sem["uid"], "Biology")) == len(members) - 1
 
 
-def test_the_window_of_a_class_holds_its_attendance_menu_and_what_it_covers_and_the_exam_window_its_steps(conn, sem):
+def test_the_window_of_a_class_holds_its_inline_attendance_and_what_it_covers_and_the_exam_window_its_steps(conn, sem):
     from src.routers import calendar as cal, tasks as tasks_router
 
     series = up.save_slot(conn, sem, "Biology", {"weekday": 0, "start": "10:00", "end": "12:00", "kind": "lecture", "weeks": "all"})
     first = up.series_members(conn, series)[0]
     body = cal.event_detail(first["uid"], _request(f"/events/{first['uid']}"), conn=conn).body.decode()
-    assert 'name="status" value="missed"' in body and "/makeup" in body and "/delete" not in body and 'value="cancelled"' in body and "Cancel class" in body and 'value="marked_present"' in body
+    assert "/attendance-field" in body and 'value="missed"' in body and 'value="cancelled"' in body and 'value="marked_present"' in body and "/makeup" in body and "/delete" not in body
     task_uid = add_exam(conn, sem, title="Final", day="2027-01-20", start="09:00", end="11:00", weight="60")
     exam = ue.list_milestones(conn, sem["uid"])[0]
     assert "Final" in cal.event_detail(exam["event_uid"], _request("/events/x"), conn=conn).body.decode() and "60% of the grade" in cal.event_detail(exam["event_uid"], _request("/events/x"), conn=conn).body.decode()

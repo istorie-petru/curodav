@@ -70,6 +70,17 @@ def set_status(conn: sqlite3.Connection, event_uid: str, status: str, note: str 
     conn.commit()
 
 
+def set_field(conn: sqlite3.Connection, event_uid: str, field: str, value: Any) -> dict[str, str]:
+    """The inline edit of the attendance rows of a class window: the status or the note. A note on a class nobody marked keeps it attended."""
+    if field not in ("status", "note"):
+        raise up.PlanError(f"'{field}' cannot be edited here")
+    mark = statuses_of(conn, [event_uid]).get(event_uid) or {"status": "attended", "note": ""}
+    status, note = (str(value or ""), mark["note"]) if field == "status" else (mark["status"], str(value or ""))
+    set_status(conn, event_uid, status, note)
+    done = statuses_of(conn, [event_uid]).get(event_uid) or {"status": "attended", "note": ""}
+    return {"status": done["status"], "label": STATUSES[done["status"]], "tone": TONES[done["status"]], "note": done["note"]}
+
+
 EXAM_NOTE = "Exam: "
 
 
@@ -112,6 +123,9 @@ def make_up(conn: sqlite3.Connection, event_uid: str, start_at: str, end_at: str
     if end_at <= start_at:
         raise up.PlanError("The class ends before it starts")
     old = _mark(conn, event_uid)
+    if slot["weeks"] == "once" and not old:  # an extra class has no first time to come back to: it is only moved
+        db.upsert_event(conn, {**event, "start_at": start_at, "end_at": end_at, "updated_at": up._now()})
+        return
     origin = (old["original_start"], old["original_end"]) if old and old["original_start"] else (event["start_at"], event.get("end_at") or "")
     db.upsert_event(conn, {**event, "start_at": start_at, "end_at": end_at, "status": "active", "updated_at": up._now()})
     conn.execute("INSERT INTO university_attendance (event_uid, semester_uid, discipline_tag, status, note, updated_at, kind, original_start, original_end, moved_start, moved_end) "
@@ -145,7 +159,7 @@ def reattach(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> in
 
 def for_event(conn: sqlite3.Connection, event: dict[str, Any]) -> dict[str, Any] | None:
     """The attendance of an event that is a class of the semester, for the calendar's event window; None for any other event."""
-    row = conn.execute("SELECT discipline_tag, kind FROM university_slots WHERE series_uid = ?", (event.get("series_uid"),)).fetchone() if event.get("series_uid") else None
+    row = conn.execute("SELECT discipline_tag, kind, weeks FROM university_slots WHERE series_uid = ?", (event.get("series_uid"),)).fetchone() if event.get("series_uid") else None
     if not row:
         return None
     mark = statuses_of(conn, [event["uid"]]).get(event["uid"]) or {"status": "", "note": ""}
@@ -153,7 +167,9 @@ def for_event(conn: sqlite3.Connection, event: dict[str, Any]) -> dict[str, Any]
     mark = {**mark, "moved_start": stored["moved_start"] if stored else ""}
     status = mark["status"] or ("attended" if (event.get("start_at") or "") < clock.local_now().strftime("%Y-%m-%dT%H:%M") else "")
     return {"discipline": row["discipline_tag"], "kind": up.SLOT_KINDS.get(row["kind"], "Class"), "status": status, "label": STATUSES.get(status, "Not held yet"),
-            "note": mark["note"], "choices": [(k, v) for k, v in STATUSES.items() if k != status], "moved": bool(mark.get("moved_start"))}
+            "note": mark["note"], "choices": [(k, v) for k, v in STATUSES.items() if k != status], "moved": bool(mark.get("moved_start")),
+            "tone": TONES.get(status, "gray"), "options": [(k, v, TONES[k]) for k, v in STATUSES.items() if k != "made_up" or status == "made_up"],
+            "extra": row["weeks"] == "once"}
 
 
 def _number(value: Any) -> float | None:

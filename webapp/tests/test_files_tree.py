@@ -47,6 +47,27 @@ def test_notes_become_markdown_and_follow_renames(monkeypatch, tmp_path):
             assert (tmp_path / "files" / "Collections" / "Notes" / "Better idea.md").is_file()
 
 
+def test_notes_and_books_group_by_space_and_tag(monkeypatch, tmp_path):
+    from src import tags
+
+    with _client(monkeypatch, tmp_path):
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            for uid, title in (("n1", "Thesis plan"), ("n2", "Loose note")):
+                db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": '{"blocks": []}', "document_type": "note", "note_type": "note",
+                                                 "created_at": "2026-11-28T00:00:00", "updated_at": "2026-11-28T00:00:00"})
+            tags.add_tag(conn, "Dissertation", space="Work")
+            tags.set_object_tags(conn, "notebook", "n1", ["Dissertation"])
+            conn.commit()
+            files_tree.sync(conn)
+            notes = tmp_path / "files" / "Collections" / "Notes"
+            assert (notes / "Work" / "Thesis plan.md").is_file() and (notes / "Work" / "Dissertation" / "Thesis plan.md").is_file()
+            assert (notes / "Loose note.md").is_file() and not (notes / "Thesis plan.md").exists()
+            tags.set_object_tags(conn, "notebook", "n1", [])
+            conn.commit()
+            files_tree.sync(conn)
+            assert (notes / "Work" / "Thesis plan.md").is_file() and not (notes / "Work" / "Dissertation").exists()
+
+
 def test_real_files_are_linked_locally_and_copied_on_a_server(monkeypatch, tmp_path):
     music_dir = tmp_path.parent / (tmp_path.name + "-Music")  # outside the data folder: what lives inside it is always linked
     music_dir.mkdir()

@@ -8,53 +8,41 @@
 {# A note's properties view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
 {% block title %}{{ document.title }}{% endblock %}
 {% block content %}
-{% set _extra %}{% if not document.is_template %}<form method="post" action="/notebook/{{ document.uid }}/pin" class="form-inline"><input type="hidden" name="pinned" value="{{ '0' if document.pinned else '1' }}"><button type="submit" class="btn ghost" title="{{ 'Unpin' if document.pinned else 'Pin to the top of the Notebook' }}" aria-label="{{ 'Unpin' if document.pinned else 'Pin to the top of the Notebook' }}">{{ icon('pin', 'icon-sm') }} {{ 'Unpin' if document.pinned else 'Pin' }}</button></form>{% endif %}<button type="button" class="btn ghost" data-export-uids="{{ document.uid }}" title="Export with the choices in Settings, Notebook" aria-label="Export with the choices in Settings, Notebook">{{ icon('download', 'icon-sm') }} Export</button><a href="/notebook/{{ document.uid }}/sources.bib" class="btn ghost" download title="The sources this note cites, as BibLaTeX" aria-label="The sources this note cites, as BibLaTeX">{{ icon('file-down', 'icon-sm') }} Sources</a>{% endset %}
-{% call modal(extra_html=_extra, kind="view", title=document.title, size="medium", back=('/notebook/' ~ document.uid), back_name=(document.title), retire=([{'action': 'delete', 'url': '/notebook/' ~ document.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ document.title ~ '"? This cannot be undone.', 'redirect': none, 'change': none}] | select | list)) %}
+{% set _menu = ([{'label': ('Unpin' if document.pinned else 'Pin'), 'icon': 'pin', 'form_action': '/notebook/' ~ document.uid ~ '/pin', 'fields': {'pinned': ('0' if document.pinned else '1')}}] if not document.is_template else []) + [
+    {'label': 'Export', 'icon': 'download', 'attrs': 'data-export-uids="' ~ document.uid ~ '"'},
+    {'label': 'Sources (BibLaTeX)', 'icon': 'file-down', 'href': '/notebook/' ~ document.uid ~ '/sources.bib', 'download': true}] %}
+{% call modal(done_menu=_menu, kind="view", title=document.title, size="medium", back=('/notebook/' ~ document.uid), back_name=(document.title), retire=([{'action': 'delete', 'url': '/notebook/' ~ document.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ document.title ~ '"? This cannot be undone.', 'redirect': none, 'change': none}] | select | list)) %}
 <form method="post" id="notebook-properties-form" class="vf-form" action="/notebook/{{ document.uid }}" data-view-form autocomplete="off">
 {% call vi_rows() %}
-{% call(part) vf_row('file-text', 'Properties', cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ document.title }}{% if document.note_type %} <span class="vi-empty">{{ document.note_type }}</span>{% endif %}{% if document.is_template %} <span class="vi-empty">Template</span>{% endif %}</div>{% if document.tags %}<div>{% for t in document.tags %}{{ label_pill(t) }} {% endfor %}</div>{% endif %}{% for p in document.properties %}<div class="vi-empty">{{ p.key }}: {{ p.value }}</div>{% endfor %}{% else %}
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label>Title</label>
-            {{ text_input({'name': 'title', 'required': true, 'value': (document.title)}) }}
-        </div>
-        {% if not document.is_template %}
-        {% set ms_form_id = 'notebook-properties-form' %}
-        {% set tag_type = 'notebook' %}{% set tag_uid = document.uid %}{% set tag_old = document.tags %}{% set tags_single = true %}
-        {% include "_tag_row.html" %}
-        {% endif %}
-        <div class="field">
-            {% set ms_form_id = 'notebook-properties-form' %}
-            {% set ms_name = 'note_type' %}
-            {% set ms_label = 'Type' %}
-            {% set ms_items = note_type_items %}
-            {% set ms_selected = document.note_type %}
-            {% set ms_mode = 'single' %}
-            {% set ms_allow_new = true %}
-            {% include "_widget_list_multiselect.html" %}
-        </div>
-        <div class="field">
-            {% set st_name = 'kind' %}{% set st_label = 'Kind' %}{% set st_items = kind_items %}{% set st_selected = 'template' if document.is_template else 'note' %}{% set st_form_id = 'notebook-properties-form' %}
-            {% include "_status_type_row.html" %}
-        </div>
-        {% for f in typed_fields %}
-        {% set typed_form_id = 'notebook-properties-form' %}
-        {% include "_notebook_typed_field.html" %}
-        {% endfor %}
-        {# `data-notebook-properties-scope`, not the generic
-           `data-repeatable-rows-scope` contacts' rows use -- both scripts
-           query DOMContentLoaded-wide for their own scope attribute and
-           guard re-wiring via a shared `data-cc-wired` marker; sharing the
-           *same* attribute here would let whichever script's listener
-           registers first "claim" this container, and contacts' own
-           remove handler looks for `.closest(".contact-multi-row")`,
-           which would silently never match `.notebook-property-row` --
-           a real collision, not just redundant wiring. A feature-scoped
-           attribute name keeps the two scripts from ever touching the
-           same container. #}
+{% call(part) vf_row('type', 'Title') %}{% if part == 'show' %}<span class="vi-text">{{ document.title }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="note-title">Title</label>{{ text_input({'id': 'note-title', 'name': 'title', 'required': true, 'value': document.title, 'aria-label': 'Title'}) }}</div>{% endif %}{% endcall %}
+{% if not document.is_template %}
+{% call(part) vf_row('tag', 'Tag') %}{% if part == 'show' %}{% if document.tags %}{% for t in document.tags %}{{ label_pill(t) }} {% endfor %}{% else %}<span class="vi-empty">None</span>{% endif %}{% else %}
+    {% set ms_form_id = 'notebook-properties-form' %}
+    {% set tag_type = 'notebook' %}{% set tag_uid = document.uid %}{% set tag_old = document.tags %}{% set tags_single = true %}
+    {% include "_tag_row.html" %}{% endif %}{% endcall %}
+{% endif %}
+{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if document.note_type %}<span class="vi-text">{{ document.note_type }}</span>{% else %}<span class="vi-empty">None</span>{% endif %}{% else %}
+    {% set ms_form_id = 'notebook-properties-form' %}
+    {% set ms_name = 'note_type' %}
+    {% set ms_label = 'Type' %}
+    {% set ms_items = note_type_items %}
+    {% set ms_selected = document.note_type %}
+    {% set ms_mode = 'single' %}
+    {% set ms_allow_new = true %}
+    {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('file-text', 'Kind') %}{% if part == 'show' %}<span class="vi-text">{{ 'Template' if document.is_template else 'Note' }}</span>{% else %}
+    {% set st_name = 'kind' %}{% set st_label = 'Kind' %}{% set st_items = kind_items %}{% set st_selected = 'template' if document.is_template else 'note' %}{% set st_form_id = 'notebook-properties-form' %}
+    {% include "_status_type_row.html" %}{% endif %}{% endcall %}
+{% for f in typed_fields %}
+{% call(part) vf_row('list', f.label) %}{% if part == 'show' %}{% set _v = (f.values | join(', ')) if f.type == 'multi-select' else f.value %}{% if _v %}<span class="vi-text">{{ _v }}</span>{% else %}<span class="vi-empty">None</span>{% endif %}{% else %}
+    {% set typed_form_id = 'notebook-properties-form' %}
+    {% include "_notebook_typed_field.html" %}{% endif %}{% endcall %}
+{% endfor %}
+{# Feature-scoped scope attribute, not contacts' `data-repeatable-rows-scope`: both scripts wire the same way and sharing it would let one claim the other's container. #}
+{% call(part) vf_row('plus', 'Other properties', cls='vf-row-wide') %}{% if part == 'show' %}{% for p in free_properties %}<div class="vi-text">{{ p.key }}: {{ p.value }}</div>{% else %}<span class="vi-empty">Add a property</span>{% endfor %}{% else %}
         <div class="field field-wide" data-notebook-properties-scope>
             <div class="field-label-row">
-                <label>Properties</label>
+                <label>Other properties</label>
                 <button type="button" class="icon-btn" data-repeatable-add="notebook-property-rows" data-repeatable-template="notebook-property-row-template" title="Add property" aria-label="Add property">{{ icon('plus', 'icon-sm') }}</button>
             </div>
             <div id="notebook-property-rows" class="notebook-property-rows">
@@ -73,9 +61,7 @@
                     <button type="button" class="checklist-delete" data-repeatable-remove title="Remove property" aria-label="Remove property">{{ icon('x') }}</button>
                 </div>
             </template>
-        </div>
-    </div>
-{% endif %}{% endcall %}
+        </div>{% endif %}{% endcall %}
 {% endcall %}
 </form>
 {% endcall %}

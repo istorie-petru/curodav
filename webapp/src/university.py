@@ -213,7 +213,7 @@ def discipline_edit(name: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/discipline")
 def discipline_save(old: str = Form(""), name: str = Form(""), color: str = Form("gray"), icon: str = Form(""), abbreviation: str = Form(""), code: str = Form(""),
-                    credits: str = Form(""), type: str = Form(""), kinds: list[str] = Form([]), kinds_field: str = Form(""),
+                    credits: str = Form(""), type: str = Form(""),
                     summary: str | None = Form(None), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     semester = _semester(conn)
     try:
@@ -223,8 +223,6 @@ def discipline_save(old: str = Form(""), name: str = Form(""), color: str = Form
         if isinstance(summary, str):
             values["summary"] = summary
         up.save_sheet(conn, semester["uid"], saved, values)
-        if kinds_field == "1":
-            up.set_course_kinds(conn, semester["uid"], saved, [str(k) for k in (kinds if isinstance(kinds, list) else [])])
     except up.PlanError as exc:
         _bad(exc)
     renamed = {"page_url": url_for_discipline(saved), "old_page_url": url_for_discipline(old)} if old and old != saved else {}
@@ -272,7 +270,6 @@ async def sheet_save(name: str, request: Request, conn=Depends(get_db)):
             if new_name and new_name != d["name"]:
                 saved = up.save_discipline(conn, semester, old=d["name"], name=new_name, color=d.get("color") or "gray", icon=d.get("icon") or "", teacher_names=None, colors=_colors())
             up.save_sheet(conn, semester["uid"], saved, {"abbreviation": str(form.get("f_abbreviation") or "").strip() or up.auto_abbreviation(saved)})
-            up.set_course_kinds(conn, semester["uid"], saved, [str(k) for k in form.getlist("kinds")])
         else:
             up.save_sheet(conn, semester["uid"], saved, {"summary": str(form.get("f_summary") or "")})
     except up.PlanError as exc:
@@ -757,6 +754,21 @@ def attendance_save(event_uid: str, status: str = Form(...), note: str = Form(""
     if back == "semester":
         return _note(up.APP_URL)
     return _note(url_for_discipline(discipline) if discipline else HOME)
+
+
+@notes_router.post("/class/{event_uid}/attendance-field")
+async def attendance_field(event_uid: str, request: Request, conn=Depends(get_db)):
+    """Inline edit from the class window: the status or the note of the class, saved at once (the window's rows post {field, value})."""
+    _semester(conn)
+    payload = await request.json()
+    event = db.get_event(conn, event_uid)
+    if not event or not _class_discipline(conn, event):
+        return JSONResponse({"error": "That event is not a class of the semester"}, status_code=404)
+    try:
+        saved = ua.set_field(conn, event_uid, payload.get("field"), payload.get("value"))
+    except up.PlanError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, **saved})
 
 
 def _class_discipline(conn, event) -> str:

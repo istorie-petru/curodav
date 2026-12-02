@@ -3,7 +3,7 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ sec.label }}{% endblock %}
 {% block content %}
-{# The two parts of the course sheet that are plain text: the title with its short name and what the course has, and the other notes. #}
+{# The two parts of the course sheet that are plain text: the title with its short name, and the other notes. #}
 {% call modal(kind="form", title=(d.name ~ ': ' ~ ('title and short name' if sec.key == 'identification' else 'other notes')), size="medium", form='university-sheet-form') %}
 <div class="card">
 <form method="post" id="university-sheet-form" action="/settings/academic/sheet/{{ d.name|urlencode }}">
@@ -12,12 +12,6 @@
         {% if sec.key == 'identification' %}
         <div class="field field-wide"><label>Title</label>{{ text_input({'name': 'name', 'value': d.name, 'required': true}) }}</div>
         <div class="field"><label>Short name</label>{{ text_input({'name': 'f_abbreviation', 'value': short}) }}</div>
-        <div class="field">
-            {% set ms_mode = 'select' %}{% set ms_form_id = 'university-sheet-form' %}{% set ms_name = 'kinds' %}{% set ms_label = 'Taught as' %}
-            {% set ms_items = [{'uid': 'lecture', 'name': 'Lectures'}, {'uid': 'seminar', 'name': 'Seminars'}, {'uid': 'lab', 'name': 'Labs'}] %}
-            {% set ms_selected = kinds %}{% set ms_wide = false %}{% set ms_remote = '' %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
         {% else %}
         <div class="field field-wide"><label>Other notes</label>{{ textarea_input({'name': 'f_summary', 'rows': 6}, notes_text) }}</div>
         {% endif %}

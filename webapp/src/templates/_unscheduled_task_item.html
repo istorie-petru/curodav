@@ -29,6 +29,7 @@
         </form>
         {{ action_menu([
             {'label': 'Edit task', 'icon': 'edit', 'href': '/tasks/' ~ item.task.uid ~ '/edit', 'modal': true},
+            {'label': 'Duplicate', 'icon': 'copy', 'form_action': '/tasks/' ~ item.task.uid ~ '/duplicate', 'modal_follow': true},
             {'label': 'Remove latest session', 'icon': 'minus', 'form_action': '/tasks/' ~ item.task.uid ~ '/work-allocations/remove-latest', 'fields': {'next': next_url}, 'form_class': 'unscheduled-remove-latest-form'},
             {'label': 'Delete task', 'icon': 'trash', 'danger': true, 'form_action': '/tasks/' ~ item.task.uid ~ '/delete', 'undo': item.task.title, 'change': 'task'},
         ], aria_label='More actions for ' ~ item.task.title) }}

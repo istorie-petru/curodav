@@ -34,11 +34,11 @@ def test_the_short_name_is_the_first_word_and_a_new_discipline_gets_it_once(conn
     assert up.short_name(conn, sem["uid"], "Biologie Celulară") == "BC"
 
 
-def test_a_course_has_the_kinds_it_is_taught_as_and_a_timetable_kind_is_always_on(conn, sem):
+def test_a_course_is_taught_as_the_kinds_its_timetable_holds(conn, sem):
     assert up.course_kinds(conn, sem["uid"], "Istoria Antică") == []
-    up.set_course_kinds(conn, sem["uid"], "Istoria Antică", ["lab", "lecture", "nonsense"])
     up.save_slot(conn, sem, "Istoria Antică", {"weekday": 0, "start": "10:00", "end": "12:00", "kind": "seminar", "weeks": "all"})
-    assert up.course_kinds(conn, sem["uid"], "Istoria Antică") == ["lecture", "seminar", "lab"]
+    up.save_slot(conn, sem, "Istoria Antică", {"weekday": 1, "start": "10:00", "end": "12:00", "kind": "lecture", "weeks": "all"})
+    assert up.course_kinds(conn, sem["uid"], "Istoria Antică") == ["lecture", "seminar"]
 
 
 def test_absences_come_from_a_percent_of_the_classes_unless_a_number_replaces_it(conn, sem):

@@ -17,7 +17,7 @@
 {% set _status = task.status if task else 'active' %}
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ status_colors[_status] ~ ')', banner, icon('check-square')) }}{% endset %}
 {% set _retire = [{'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/tasks', 'change': 'task'}] if task else none %}
-{% set _done_menu = (([{'label': 'Mark done', 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/complete', 'change': 'task'}] if task.status not in ('done', 'archived') else []) + university_menu(request, 'task', task.uid) + ([{'label': 'Attach to a way of evaluating', 'icon': 'file-check', 'href': '/settings/academic/attach?kind=task&uid=' ~ task.uid, 'modal': true}] if university_attach else [])) if task else [] %}
+{% set _done_menu = (([{'label': 'Mark done', 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/complete', 'change': 'task'}] if task.status not in ('done', 'archived') else []) + [{'label': 'Duplicate', 'icon': 'copy', 'form_action': '/tasks/' ~ task.uid ~ '/duplicate', 'modal_follow': true}] + university_menu(request, 'task', task.uid) + ([{'label': 'Attach to a way of evaluating', 'icon': 'file-check', 'href': '/settings/academic/attach?kind=task&uid=' ~ task.uid, 'modal': true}] if university_attach else [])) if task else [] %}
 {% call modal(kind="view", title=(task.title if task else 'New task'), size="medium", retire=_retire, done_menu=_done_menu, edit_url=(university.edit_url if (university and university.edit_url) else none), cover_html=_cover) %}
 {% set _people = object_contacts(request, 'task', task.uid) if task else [] %}
 {% set ms_form_id = 'task-form' %}

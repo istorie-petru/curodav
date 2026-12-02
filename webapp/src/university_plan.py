@@ -1432,16 +1432,10 @@ def short_name(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> 
     return abbreviations(conn, semester_uid).get(discipline) or auto_abbreviation(discipline)
 
 
-# The class kinds a course has (lectures, seminars, labs) are chosen on the course sheet; a kind that already has a timetable slot is always on.
+# The class kinds a course has (lectures, seminars, labs) come from the timetable: a kind with a slot, past or present, is on.
 def course_kinds(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> list[str]:
-    import json
-    row = _sheet_rows(conn, semester_uid, discipline).get("kinds")
-    try:
-        chosen = json.loads(row["value"]) if row else []
-    except ValueError:
-        chosen = []
-    used = {s["kind"] for s in list_slots(conn, semester_uid, discipline)}
-    return [k for k in ("lecture", "seminar", "lab") if k in chosen or k in used]
+    used = {s["kind"] for s in list_slots(conn, semester_uid, discipline, history=True)}
+    return [k for k in ("lecture", "seminar", "lab") if k in used]
 
 
 def set_course_kinds(conn: sqlite3.Connection, semester_uid: str, discipline: str, kinds: list[str]) -> None:

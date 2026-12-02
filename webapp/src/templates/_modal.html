@@ -8,6 +8,7 @@
    subtitle_html: lines under the title in a cover header (contact role and organisation).
    cover_html: the cover block (.detail-cover-wrap) for a header with a cover image.
    creating: a form that makes a new object says Create; one that changes an object says Save. save_label overrides both for the actions that are neither.
+   done_menu (view): list of items for the Done arrow: {label, icon} plus form_action (+fields), or attrs (a button carrying data attributes), or href (+modal, download).
    save_options (form only): list of {label, icon, form, name, value}, turns the primary into a split button. #}
 {% from "_modal_header_back.html" import modal_header_back %}
 {% set MODAL_SIZES = {'small': '', 'medium': 'modal-stable-height', 'large': 'modal-height-lg'} %}
@@ -113,11 +114,13 @@
             {% if edit_url %}<a class="action-menu-item" role="menuitem" href="{{ edit_url }}" data-modal>{{ icon('edit', 'icon-sm') }} {{ edit_label }}</a>{% endif %}
             {% for it in done_menu %}
             {% if it.form_action %}
-            <form class="form-inline" method="post" action="{{ it.form_action }}"{% if it.change %} data-cc-change="{{ it.change }}"{% endif %}>{% for k, v in (it.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+            <form class="form-inline" method="post" action="{{ it.form_action }}"{% if it.change %} data-cc-change="{{ it.change }}"{% endif %}{% if it.modal_follow %} data-modal-follow{% endif %}>{% for k, v in (it.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
                 <button type="submit" class="action-menu-item" role="menuitem">{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</button>
             </form>
+            {% elif it.attrs %}
+            <button type="button" class="action-menu-item" role="menuitem" {{ it.attrs|safe }}>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</button>
             {% else %}
-            <a class="action-menu-item" role="menuitem" href="{{ it.href }}"{% if it.modal %} data-modal{% endif %}>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</a>
+            <a class="action-menu-item" role="menuitem" href="{{ it.href }}"{% if it.modal %} data-modal{% endif %}{% if it.download %} download{% endif %}>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</a>
             {% endif %}
             {% endfor %}
         </div></div>
