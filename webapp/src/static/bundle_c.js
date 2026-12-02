@@ -656,9 +656,17 @@ try {
     return baseline.has(form) && state(form) !== baseline.get(form);
   }
 
-  // A change saves at once when it differs from the last save.
-  function changed(form) {
-    if (isDirty(form)) save(form, true);
+  // Nothing saves while the window is open: the form is the buffer, and Done applies it (modals-and-inputs.md). A change only keeps its row open.
+  function changed() {}
+
+  // True once the form holds anything different from when the window was drawn.
+  function edited(form) {
+    return baseline.has(form) && state(form) !== baseline.get(form);
+  }
+  window.ccViewFormEdited = () => Array.from(viewForms()).some(edited);
+
+  function rowEdited(row) {
+    return (rowStart.get(row) || []).some(([f, value, checked]) => f.value !== value || f.checked !== checked);
   }
 
   function show(row, open) {
@@ -716,7 +724,7 @@ try {
   async function save(form, quiet) {
     if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return confirming; //
     confirming = null; // the change is waiting for a yes: asking again would stack a second sheet
-    if (saving) await saving; // one save at a time, so a new object is created once
+    while (saving) await saving; // one save at a time, so a new object is created once and two waiting saves never run together
     const fresh = form.hasAttribute("data-vf-new");
     if (fresh && needed(form).some((f) => !f.value.trim())) {
       if (!quiet && window.ccToast) window.ccToast({ message: "Fill in what it needs first", variant: "error" });
@@ -739,9 +747,8 @@ try {
             form.appendChild(yes);
             confirming = null;
             save(form).then((r) => { yes.remove(); resolve(r); });
-          }, onCancel: () => { // declined: the fields go back to what was saved, so the window shows what is true
+          }, onCancel: () => { // declined: the window stays open with the change still in the buffer
             confirming = null;
-            form.querySelectorAll("[data-vf-row]").forEach(revert);
             resolve(false);
           } });
         });
@@ -798,7 +805,7 @@ try {
       if (fresh) show(fresh, true);
       return;
     }
-    rows.forEach((r) => show(r, false));
+    rows.forEach((r) => { if (!rowEdited(r)) show(r, false); }); // an edited row stays open: its new value is only in the buffer until Done
   }
 
   document.addEventListener("click", async (e) => {
@@ -829,14 +836,15 @@ try {
   document.addEventListener("click", async (e) => {
     const done = e.target.closest && e.target.closest("#modal-overlay .modal-footer [data-modal-cancel]");
     if (!done) return;
-    const form = Array.from(viewForms()).find((f) => isDirty(f));
+    const form = Array.from(viewForms()).find((f) => edited(f));
     if (!form && !saving && !confirming) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (saving) await saving;
-    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) await confirming;
-    if (form && isDirty(form)) await save(form, true);
-    if (window.CCModal) window.CCModal.close();
+    let ok = true;
+    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) ok = await confirming;
+    else if (form && edited(form)) ok = await save(form, false);
+    if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
   }, true);
 
   document.addEventListener("keydown", (e) => {
@@ -848,8 +856,7 @@ try {
       e.target.click();
     } else if (e.key === "Enter" && row && e.target.matches("input:not([type=checkbox]):not([type=radio]):not([type=file])") && !e.target.closest(".multiselect")) {
       e.preventDefault(); // Enter saves the box and closes its row
-      if (isDirty(form)) save(form, true).then(() => settle(form, null));
-      else settle(form, null);
+      settle(form, null);
     } else if (e.key === "Escape" && row && row.classList.contains("is-open")) {
       e.stopPropagation();
       revert(row);
@@ -1693,12 +1700,24 @@ try {
     return true;
   }
   // Sets a field's value (already normalized) and tells everyone.
+  // A lone start and end time (a class's hours): moving the start moves the end by the same amount, so the length stays.
+  function carryEnd(f, before, value) {
+    const h = hidden(f);
+    if (kindOf(f) !== "time" || f.closest(".dtr") || h.name !== "start") return;
+    const scope = f.closest("form") || document;
+    const end = Array.from(scope.querySelectorAll('.dtf-time .dtf-value[name="end"]')).map((x) => x.closest(".dtf"))[0];
+    const was = minutes(before), now = minutes(value), until = end && minutes(hidden(end).value);
+    if (was === null || now === null || until === null || until <= was) return;
+    setValue(end, hhmmOf(Math.min(now + (until - was), 23 * 60 + 59)));
+  }
   function setValue(f, value, fromRange) {
     const h = hidden(f);
     const changed = h.value !== value;
+    const before = h.value;
     h.value = value;
     input(f).value = display(f, value);
     f.classList.remove("is-invalid");
+    if (changed) carryEnd(f, before, value);
     if (changed) h.dispatchEvent(new Event("change", { bubbles: true }));
     const range = f.closest(".dtr");
     if (range && !fromRange) syncRange(range, f.dataset.dtrRole);

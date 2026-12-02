@@ -148,30 +148,25 @@ def test_changing_the_weekday_rebuilds_and_names_the_text_it_would_lose(conn, se
     assert up.list_slots(conn, sem["uid"])[0]["weekday"] == 1 and len(up.list_slots(conn, sem["uid"])) == 1
 
 
-def test_editing_a_time_moves_only_the_classes_from_today_on(conn, sem):
+def test_editing_a_time_changes_every_class_from_the_semester_start(conn, sem):
     _bio(conn, sem)
     series = up.save_slot(conn, sem, "Biology", LECTURE)
     all_classes = up.series_members(conn, series)
     up.save_slot(conn, sem, "Biology", dict(LECTURE, start="11:00", end="13:00", room="B1"), series, date(2026, 10, 20))
-    after = {m["start_at"][:10]: m for m in (db.get_event(conn, c["uid"]) for c in all_classes)}
-    assert after["2026-10-12"]["start_at"].endswith("10:00") and after["2026-10-19"]["location"] == "A2"
-    assert after["2026-10-26"]["start_at"].endswith("11:00") and after["2026-11-02"]["location"] == "B1"
-    assert len(all_classes) == len(after) and up.plan_slot(conn, sem, "Biology", LECTURE, series, date(2026, 10, 20))["past"] == 3
+    after = [db.get_event(conn, c["uid"]) for c in all_classes]
+    assert all(m["start_at"].endswith("11:00") and m["location"] == "B1" for m in after)
 
 
-def test_moving_the_weekday_keeps_past_classes_and_the_timetable_one_slot(conn, sem):
+def test_moving_the_weekday_moves_every_class_and_keeps_one_slot(conn, sem):
     _bio(conn, sem)
     series = up.save_slot(conn, sem, "Biology", LECTURE)
     future = [m for m in up.series_members(conn, series) if m["start_at"][:10] >= "2026-10-26"]
     db.upsert_event(conn, {**future[1], "description": "Osmosis"})
+    assert up.plan_slot(conn, sem, "Biology", dict(LECTURE, weekday=1), series)["lost"] == [future[1]["start_at"][:10]]  # asked before it is lost
     new = up.save_slot(conn, sem, "Biology", dict(LECTURE, weekday=1), series, date(2026, 10, 20))
-    assert new != series
-    old_days = [m["start_at"][:10] for m in up.series_members(conn, series)]
-    assert old_days == ["2026-10-05", "2026-10-12", "2026-10-19"]
     moved = up.series_members(conn, new)
-    assert moved[0]["start_at"].startswith("2026-10-20") and all(date.fromisoformat(m["start_at"][:10]).weekday() == 1 for m in moved)
-    slots = up.list_slots(conn, sem["uid"])
-    assert [(s["series_uid"], s["weekday"]) for s in slots] == [(new, 1)]
+    assert moved[0]["start_at"].startswith("2026-10-06") and all(date.fromisoformat(m["start_at"][:10]).weekday() == 1 for m in moved)
+    assert [(s["series_uid"], s["weekday"]) for s in up.list_slots(conn, sem["uid"])] == [(new, 1)]
 
 
 def test_a_slot_needs_sensible_times_and_dates(conn, sem):
@@ -508,3 +503,71 @@ def test_a_semester_can_take_another_code_and_its_tags_follow(conn, sem):
     _bio(conn, sem)
     up.save_semester(conn, uid=sem["uid"], name="Autumn 2026", shelf_name="Winter", start_date="", end_date="", class_end_date="")
     assert up.get_semester(conn, sem["uid"])["shelf_name"] == "Winter" and tags.get_tag(conn, "Biology")["code"] == "Winter"
+
+
+# ---- saving a weekly class again: the cases that used to go wrong ----
+
+def _weekly(conn, sem, today, **over):
+    _bio(conn, sem)
+    slot = {**LECTURE, "weekday": 2, "start": "09:00", "end": "11:00", **over}
+    return slot, up.save_slot(conn, sem, "Biology", slot, None, today)
+
+
+def _slots(conn, sem):
+    return [(s["weekday"], s["weeks"], s["start"]) for s in up.list_slots(conn, sem["uid"], "Biology")]
+
+
+def test_a_class_made_up_on_another_day_does_not_change_what_the_slot_says(conn, sem):
+    from src import university_attendance
+
+    today = date(2026, 10, 14)
+    slot, sid = _weekly(conn, sem, today)
+    cls = [m for m in up.series_members(conn, sid) if m["start_at"][:10] > today.isoformat()][0]
+    university_attendance.make_up(conn, cls["uid"], "2026-10-23T16:00", "2026-10-23T18:00")
+    assert _slots(conn, sem) == [(2, "all", "09:00")]
+    new = up.save_slot(conn, sem, "Biology", {**slot, "room": "B7"}, sid, today)
+    later = [m for m in up.series_members(conn, new) if m["start_at"][:10] > "2026-10-24"]
+    assert {m["start_at"][11:16] for m in later} == {"09:00"}
+    assert any(m["start_at"] == "2026-10-23T16:00" for m in up.series_members(conn, new))  # still where it was moved to
+    new = up.save_slot(conn, sem, "Biology", {**slot, "start": "13:00", "end": "15:00"}, new, today)
+    assert _slots(conn, sem) == [(2, "all", "13:00")]
+
+
+def test_editing_a_slot_twice_keeps_the_earlier_half_out_of_the_timetable(conn, sem):
+    today = date(2026, 11, 4)
+    slot, sid = _weekly(conn, sem, today, weeks="even")
+    sid = up.save_slot(conn, sem, "Biology", {**slot, "weeks": "odd"}, sid, today)
+    sid = up.save_slot(conn, sem, "Biology", {**slot, "weeks": "odd", "weekday": 4}, sid, today)
+    assert _slots(conn, sem) == [(4, "odd", "09:00")]
+
+
+def test_a_window_opened_before_the_calendar_cut_its_slot_still_finds_it(conn, sem):
+    from src import event_series
+
+    slot, old = _weekly(conn, sem, date(2026, 11, 4))
+    members = up.series_members(conn, old)
+    event_series.delete_scope(conn, members[4]["uid"], "this")  # what the calendar's delete does: the rest becomes a series of its own
+    later = db.get_event(conn, members[5]["uid"])["series_uid"]
+    assert later != old and up.current_series(conn, sem["uid"], old) == later
+
+
+def test_a_refused_edit_says_why(conn, sem):
+    slot, sid = _weekly(conn, sem, date(2026, 11, 4))
+    up.save_slot(conn, sem, "Biology", {**slot, "weekday": 3}, sid)
+    with pytest.raises(up.PlanError, match="changed or removed elsewhere.*open it again"):
+        up.save_slot(conn, sem, "Biology", {**slot, "weekday": 4}, sid)
+    with pytest.raises(up.PlanError, match="no classes between the semester start and the class end date"):
+        up.save_slot(conn, up.get_semester(conn, up.save_semester(conn, uid=None, name="Short", shelf_name="Short", start_date="2026-10-06", end_date="2026-10-20",
+                                                                    class_end_date="2026-10-06")), "Biology", {**slot, "weekday": 1, "weeks": "even"})
+
+
+def test_a_slot_whose_later_half_lost_all_its_classes_is_still_the_slot(conn, sem):
+    from src import event_series
+
+    slot, old = _weekly(conn, sem, date(2026, 11, 4))
+    members = up.series_members(conn, old)
+    event_series.delete_scope(conn, members[4]["uid"], "this")
+    later = db.get_event(conn, members[5]["uid"])["series_uid"]
+    for m in up.series_members(conn, later):
+        db.delete_event(conn, m["uid"])
+    assert up.current_series(conn, sem["uid"], old) == old

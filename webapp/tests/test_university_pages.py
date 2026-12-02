@@ -519,8 +519,8 @@ def test_editing_a_timetable_slot_keeps_every_class_in_the_contents(conn, sem):
     later = up.save_slot(conn, sem, "Biology", {"weekday": 2, "start": "14:00", "end": "16:00", "kind": "seminar", "weeks": "all"}, series, _d(2026, 11, 3))
     assert len(up.list_slots(conn, sem["uid"], "Biology")) == 1 and up.list_slots(conn, sem["uid"], "Biology")[0]["series_uid"] == later
     classes = up.list_classes(conn, sem["uid"], "Biology")
-    assert total == 11 and len(classes) == 12  # five lectures stay, seven seminars follow
-    assert {c["kind"] for c in classes} == {"lecture", "seminar"}
+    assert total == 11 and len(classes) == 11  # the whole slot changes from the semester start: seminars replace the lectures
+    assert {c["kind"] for c in classes} == {"seminar"}
     with pytest.raises(up.PlanError):
         up.save_slot(conn, sem, "Biology", {"weekday": 2, "start": "10:00", "end": "11:00", "kind": "seminar", "weeks": "all"}, series, _d(2027, 3, 1))
 

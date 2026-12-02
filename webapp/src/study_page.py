@@ -1,8 +1,8 @@
 """The study page: the page of the shelf that holds the Academic semester, with the one view Overview.
 
-Overview is a row of widget cards (the next class, the next examination, what is due), the semester timeline (a strip of the whole
-semester with every exam and piece of work on its date, and the coming ones listed under it), the weekly timetable drawn with the
-calendar's own event blocks (odd weeks in the left half of a day, even weeks in the right half) and cards of short lists. The timetable
+Overview is a row of widget cards (the next class, the next examination, what is due), the semester timeline (what is soon and what is ahead),
+the weekly timetable drawn with the calendar's own event blocks (odd weeks in the left half of a day, even weeks in the right half) and cards
+of short lists. The timetable
 comes from the slots, so it is the same for any week; the timeline and the lists read the dated classes, milestones and tasks.
 """
 
@@ -215,44 +215,21 @@ def timeline(exam_rows: list[dict], work_rows: list[dict], today: date) -> list[
     return items
 
 
-AHEAD_ROWS = 5  # the list under the strip is the nearest few; the strip holds all of them
+AHEAD_ROWS = 5  # the list of what is ahead is the nearest few
 AHEAD_DAYS = 14  # what is nearer than this belongs to the cards above (next class, examination, due)
-MAX_LANES = 4
-LANE_GAP = 4.0  # percent of the strip that two markers need between them to share a lane
 
 
 def semester_timeline(semester: dict, items: list[dict], today: date) -> dict:
-    """The "Ahead" component: what the student must plan for beyond the next two weeks (examinations, evaluations, deadlines), as a strip from
-    the horizon to the last item (a marker each, month labels, markers that would touch go up a lane) and a list grouped by month."""
+    """The "Ahead" component: what the student must plan for beyond the next two weeks (examinations, evaluations, deadlines), the nearest few
+    with how far away each is, next to what is due soon."""
     horizon = today + timedelta(days=AHEAD_DAYS)
     far = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) > horizon and i["kind"] != "Reading"]
     soon = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) <= horizon and (not i["past"] or i["kind"] == "Homework")][:AHEAD_ROWS]
-    out = {"strip": None, "rows": [], "soon": soon, "undated": [i for i in items if not i["day"] and i["kind"] != "Reading"], "count": len(far)}
-    if not far:
-        return out
-    start, end = horizon, date.fromisoformat(far[-1]["day"][:10])
-    span = max((end - start).days, 1)
-
-    def pct(d: date) -> float:
-        return round(min(max((d - start).days / span, 0.0), 1.0) * 96 + 2, 2)
-
-    markers, lanes = [], [-100.0] * MAX_LANES
     for i in far:
-        d = date.fromisoformat(i["day"][:10])
-        at = pct(d)
-        lane = next((n for n, last in enumerate(lanes) if at - last >= LANE_GAP), MAX_LANES - 1)
-        lanes[lane] = at
-        weeks = round((d - today).days / 7)
-        i["away"] = f"in {weeks} weeks" if weeks < 9 else f"in {round((d - today).days / 30)} months"
-        markers.append({**i, "at": at, "lane": lane})
-    ticks, d = [], date(start.year, start.month, 1)
-    while d <= end:
-        if d > start:
-            ticks.append({"label": d.strftime("%b"), "at": pct(d)})
-        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
-    out["rows"] = far[:AHEAD_ROWS]
-    out["strip"] = {"markers": markers, "ticks": ticks, "lanes": max(m["lane"] for m in markers) + 1}
-    return out
+        days = (date.fromisoformat(i["day"][:10]) - today).days
+        weeks = round(days / 7)
+        i["away"] = f"in {weeks} weeks" if weeks < 9 else f"in {round(days / 30)} months"
+    return {"rows": far[:AHEAD_ROWS], "soon": soon, "undated": [i for i in items if not i["day"] and i["kind"] != "Reading"], "count": len(far)}
 
 
 def overview(conn, semester: dict, group: str, today: date, now: datetime) -> dict:

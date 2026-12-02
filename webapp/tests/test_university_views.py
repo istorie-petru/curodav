@@ -121,3 +121,20 @@ def test_a_weekly_class_changes_its_weeks_rule_and_keeps_one_slot(client):
     sem = up.current_semester(con)
     slots = up.list_slots(con, sem["uid"])
     assert [(s["weeks"], s["weekday"]) for s in slots] == [("all", 1)]
+
+
+def test_saving_the_same_time_change_twice_with_the_old_window_moves_nothing_twice(client, monkeypatch):
+    """The window posts the series it was opened with; a second save of the same values (a blur and then Done) must change nothing."""
+    import os
+    import sqlite3
+    from datetime import date
+
+    from src import clock
+
+    monkeypatch.setattr(clock, "today", lambda: date(2026, 10, 14))
+    slot = _save(client, "/settings/academic/slot", {"discipline": D, "weekday": "2", "start": "09:00", "end": "11:00", "kind": "lecture", "weeks": "all"})
+    data = {"discipline": D, "series_uid": slot["uid"], "weekday": "2", "start": "13:00", "end": "15:00", "kind": "lecture", "weeks": "all"}
+    for _ in range(2):
+        assert client.post("/settings/academic/slot", data=data, headers=FETCH).status_code == 200
+    rows = sqlite3.connect(os.environ["CC_DB_PATH"]).execute("SELECT DISTINCT substr(start_at, 12, 5) FROM events WHERE start_at >= '2026-10-14'").fetchall()
+    assert rows == [("13:00",)]

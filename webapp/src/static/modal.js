@@ -130,7 +130,7 @@
   });
 
   function isDirty() {
-    return cleanState !== null && formState() !== cleanState;
+    return (cleanState !== null && formState() !== cleanState) || !!(window.ccViewFormEdited && window.ccViewFormEdited());
   }
 
   // Runs `leave` (close, or go back) at once, or after the user agrees to drop what they typed.

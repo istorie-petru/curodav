@@ -160,7 +160,7 @@ def test_the_semester_lists_render_across_disciplines(conn, sem, frozen_today):
     ua.set_status(conn, _classes(conn, sem, "lecture")[0]["uid"], "missed")
     from src import study_page
     html = study_page.render(conn, _request("/university", b"")).body.decode()
-    assert "uni-tl-dot" in html and "Final" in html
+    assert "uni-tl-track" not in html and "Final" in html
     assert study_page.exams(conn, sem, date(2026, 10, 26))["groups"][0]["rows"][0]["title"] == "Final"
 
 

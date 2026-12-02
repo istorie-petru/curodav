@@ -8,6 +8,7 @@
     <div class="time-grid-body" data-style="--rows:{{ schedule.hours|length }}">
         <div class="time-gutter">{% for h in schedule.hours %}<div class="hr-label" data-style="top:{{ (h.top / schedule.height * 100)|round(3) }}%">{{ h.hour | fmt_hour }}</div>{% endfor %}</div>
         <div class="time-cols week" data-style="grid-template-columns:repeat({{ schedule.days|length }},1fr)">
+            <div class="uni-rules" aria-hidden="true">{% for h in schedule.hours %}<i data-style="top:{{ (loop.index0 * 100 / schedule.hours|length)|round(3) }}%"></i>{% endfor %}</div>
             {% for d in schedule.days %}
             <div class="time-col">
                 {% for c in d.cells %}<a class="uni-hour" href="{{ c.url }}" data-modal aria-label="{{ c.label }}" title="{{ c.label }}" data-style="top:{{ (c.top / schedule.height * 100)|round(3) }}%; height:{{ (schedule.cell_height / schedule.height * 100)|round(3) }}%"></a>{% endfor %}

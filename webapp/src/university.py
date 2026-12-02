@@ -544,6 +544,7 @@ def slot_new(request: Request, discipline: str = "", weekday: str = "", start: s
 @router.get("/slot/{series_uid}/edit")
 def slot_edit(series_uid: str, request: Request, conn=Depends(get_db)):
     semester = _semester(conn)
+    series_uid = up.current_series(conn, semester["uid"], series_uid)
     slot = next((s for s in up.list_slots(conn, semester["uid"]) if s["series_uid"] == series_uid), None)
     if not slot:
         raise HTTPException(404, "No such timetable slot")
@@ -559,6 +560,7 @@ def slot_save(discipline: str = Form(""), discipline_new: str = Form(""), series
     semester = _semester(conn)
     live = wants_json(x_requested_with if isinstance(x_requested_with, str) else None)
     try:
+        series_uid = up.current_series(conn, semester["uid"], series_uid) if series_uid else ""
         name = discipline_new.strip() or discipline.strip()
         if not name:
             raise up.PlanError("Pick a discipline")
@@ -567,7 +569,7 @@ def slot_save(discipline: str = Form(""), discipline_new: str = Form(""), series
             slot = _slot_from(weekday, start, end, room, kind, weeks, [t for t in teachers if t])
             plan = up.plan_slot(conn, semester, known, slot, series_uid)
             if plan["lost"] and confirm_lost != "1":  # the view saves as you go: losing class contents asks first
-                return JSONResponse({"confirm": f"The contents of {len(plan['lost'])} classes will be lost: those classes no longer exist after this change.",
+                return JSONResponse({"confirm": f"The notes or attendance of {len(plan['lost'])} classes will be lost: those classes no longer exist after this change.",
                                      "confirm_label": "Change it", "confirm_field": "confirm_lost"}, status_code=409)
         discipline = up.quick_discipline(conn, semester, name, _colors())
         slot = _slot_from(weekday, start, end, room, kind, weeks, up.tag_teachers(conn, discipline, teachers))
@@ -576,9 +578,9 @@ def slot_save(discipline: str = Form(""), discipline_new: str = Form(""), series
         up.sync_teachers(conn, semester["uid"], discipline)
     except up.PlanError as exc:
         _bad(exc)
-    notes = ["Past classes were not moved"] if plan["past"] else []
+    notes = []
     if plan["lost"]:
-        notes.append(f"The contents of {len(plan['lost'])} classes were lost: they no longer exist")
+        notes.append(f"The notes or attendance of {len(plan['lost'])} classes were lost: they no longer exist")
     return _saved(x_requested_with, HOME if back == "settings" else url_for_discipline(discipline, "sheet"), "; ".join(notes), uid=saved,
                   save_url="/settings/academic/slot", created=not series_uid, view_url=f"/settings/academic/slot/{saved}/edit",
                   form_values={"series_uid": saved, "discipline": discipline})

@@ -5124,11 +5124,6 @@ a.wcard-row:hover{text-decoration:none; color:var(--fg-primary);}
 .wcard-bar span{display:block; height:100%; background:var(--accent); border-radius:2px;}
 .wcard-head{display:flex; align-items:center; gap:var(--space-3);}
 .wcard-head .wcard-main{display:flex; flex-direction:column; min-width:0;}
-.uni-tl-track{position:relative; height:calc(34px + var(--lanes, 1) * 20px); margin:var(--space-2) var(--space-3) var(--space-1);}
-.uni-tl-line{position:absolute; left:0; right:0; bottom:22px; height:4px; border-radius:2px; background:var(--control-bg);}
-.uni-tl-month{position:absolute; bottom:0; transform:translateX(-50%); font-size:var(--text-xs); color:var(--fg-tertiary);}
-.uni-tl-dot{position:absolute; bottom:calc(24px + var(--lane, 0) * 20px - 8px); width:16px; height:16px; margin-left:-8px; border-radius:50%; background:var(--dot, var(--fg-tertiary)); box-shadow:0 0 0 2px var(--bg-secondary);}
-.uni-tl-dot:hover{transform:scale(1.25);}
 /* The overview's one card (Now | Ahead) and the timetable that takes the rest of the page's height, so the page itself does not scroll. */
 .uni-hub{flex:none; flex-direction:row; gap:var(--space-5, 24px); margin-block:var(--space-3);}
 .uni-hub-now{flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:var(--space-2);}
@@ -5341,7 +5336,12 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 /* The weekly timetable of the study page is one general week: no scrolling, solid blocks, all the height it needs. */
 .uni-timetable{overflow:visible; height:auto;}
 .uni-timetable .time-grid-wrap{overflow:visible;}
-.uni-timetable .time-grid-body{box-sizing:content-box;}
+.uni-timetable .time-grid-body{box-sizing:content-box; margin-top:var(--space-2);}
+/* Labels, blocks and lines are all fractions of the grid's height, which stretches to the page: one line per hour row, not every 48px. */
+.uni-timetable .time-cols{position:relative; border-bottom:1px solid var(--separator);}
+.uni-timetable .time-col{background-image:none;}
+.uni-rules{position:absolute; inset:0; pointer-events:none; z-index:0;}
+.uni-rules i{position:absolute; left:0; right:0; height:1px; background:var(--separator);}
 /* API access: the pairing code of a new token. */
 .api-qr svg{display:block; width:16rem; max-width:100%; height:auto; margin:var(--space-3) 0;}
 /* API access, Recent activity: one log card per visit (who and when) that opens to its calls, one short line each. */

@@ -4,6 +4,15 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.1]
+
+- Academic timetable: a class that two week types share (odd and even weeks in the same timeslot) is drawn as one cell split along its diagonal, odd weeks top left and even weeks bottom right. The grid's hour lines now follow the hour labels at any height, the first label is no longer cut off, and the "Ahead" strip is gone (the list stays).
+- Academic timetable: adding or editing a weekly class applies to every class from the semester start, so an edit is no longer refused once the class end date has passed. The same weekday and weeks change the classes where they are (notes and attendance stay); another day or weeks rebuild them and ask before dropping notes or attendance.
+- Saving a weekly class: a class made up on another day no longer changes what the slot says or shifts the other classes, saving twice no longer moves a class twice, editing a slot twice no longer brings its earlier half back, and a window opened before an edit finds its slot. Refusals say why.
+- Windows that edit a whole object (a class slot, a semester, a discipline and others) keep a change in a buffer: nothing is saved until Done, a refused save keeps the window open with what was typed, and leaving without Done asks to discard. A change that would drop notes asks first and Done waits for the answer.
+- A start and end time keep their length when the start moves: a 6:00 to 8:00 class moved to start at 8:00 ends at 10:00 instead of reporting an error.
+- A class's window opens the move dialog from its "When" row and the weekly slot from its "Repeats" row.
+
 ## [5.2.0]
 
 - Themes: Settings, Appearance has a Theme (Fidelity, Nord, Gruvbox, Black, White) next to the Mode (system, light, dark). Black is always dark and White always light. Each theme has its own accent colours and a Custom hex colour; tag and event colours take the theme's palette.

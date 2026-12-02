@@ -113,12 +113,24 @@
     return true;
   }
   // Sets a field's value (already normalized) and tells everyone.
+  // A lone start and end time (a class's hours): moving the start moves the end by the same amount, so the length stays.
+  function carryEnd(f, before, value) {
+    const h = hidden(f);
+    if (kindOf(f) !== "time" || f.closest(".dtr") || h.name !== "start") return;
+    const scope = f.closest("form") || document;
+    const end = Array.from(scope.querySelectorAll('.dtf-time .dtf-value[name="end"]')).map((x) => x.closest(".dtf"))[0];
+    const was = minutes(before), now = minutes(value), until = end && minutes(hidden(end).value);
+    if (was === null || now === null || until === null || until <= was) return;
+    setValue(end, hhmmOf(Math.min(now + (until - was), 23 * 60 + 59)));
+  }
   function setValue(f, value, fromRange) {
     const h = hidden(f);
     const changed = h.value !== value;
+    const before = h.value;
     h.value = value;
     input(f).value = display(f, value);
     f.classList.remove("is-invalid");
+    if (changed) carryEnd(f, before, value);
     if (changed) h.dispatchEvent(new Event("change", { bubbles: true }));
     const range = f.closest(".dtr");
     if (range && !fromRange) syncRange(range, f.dataset.dtrRole);

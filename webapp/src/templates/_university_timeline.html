@@ -1,5 +1,5 @@
 {# The overview's one card (style.css, .uni-hub): on the left the next five things within two weeks ("Soon"), on the right what to plan for beyond
-   that ("Ahead": a strip from the horizon to the last item with a marker each, then the nearest five). Needs `timeline` from study_page.semester_timeline. #}
+   that ("Ahead": the nearest five). Needs `timeline` from study_page.semester_timeline. #}
 {% from "_widget_cards.html" import wcard_row %}
 {% set tl = timeline %}
 <section class="wcard uni-hub">
@@ -12,15 +12,7 @@
     </div>
     <div class="uni-hub-ahead">
         <div class="wcard-label">Ahead</div>
-        {% if tl.strip %}
-        {% set st = tl.strip %}
-        <div class="uni-tl-track" data-style="--lanes:{{ st.lanes }}">
-            <div class="uni-tl-line"></div>
-            {% for t in st.ticks %}<span class="uni-tl-month" data-style="left:{{ t.at }}%">{{ t.label }}</span>{% endfor %}
-            {% for m in st.markers %}
-            <a class="uni-tl-dot" href="{{ m.url }}" data-modal data-style="left:{{ m.at }}%; --lane:{{ m.lane }}; --dot:var(--cal-accent-{{ m.color }})" title="{{ m.title }}, {{ m.when }}" aria-label="{{ m.title }}, {{ m.when }}"></a>
-            {% endfor %}
-        </div>
+        {% if tl.rows %}
         <div class="wcard-rows">
             {% for it in tl.rows %}{{ wcard_row({'color': it.color, 'icon': it.icon}, it.title, '', it.away, it.url) }}{% endfor %}
         </div>

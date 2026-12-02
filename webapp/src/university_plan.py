@@ -491,17 +491,19 @@ def list_slots(conn: sqlite3.Connection, semester_uid: str, discipline: str | No
         sql += " AND discipline_tag = ? COLLATE NOCASE"
         args.append(discipline)
     out = []
+    moved = {r["event_uid"] for r in conn.execute("SELECT event_uid FROM university_attendance WHERE moved_start != ''")}
     for row in conn.execute(sql, args).fetchall():
         members = series_members(conn, row["series_uid"])
         series = event_series.get_series(conn, row["series_uid"])
         if not members or not series:
             continue
         first = members[0]
+        regular = next((m for m in members if m["uid"] not in moved), first)  # a class made up on another day is not what the slot says
         parts = event_series.parts_of(series["rule"])
         out.append({"series_uid": row["series_uid"], "continues": row["continues"] if "continues" in row.keys() else None, "discipline": row["discipline_tag"], "kind": row["kind"], "weeks": row["weeks"],
-                    "weekday": _BYDAY.index(parts.get("BYDAY", "MO").split(",")[0]), "start": first["start_at"][11:16], "end": (first.get("end_at") or "")[11:16],
-                    "room": first.get("location") or "", "count": len(members), "first": first["start_at"][:10], "last": members[-1]["start_at"][:10],
-                    "teachers": [c["uid"] for c in db.list_object_contacts(conn, "event", first["uid"])]})
+                    "weekday": _BYDAY.index(parts.get("BYDAY", "MO").split(",")[0]), "start": regular["start_at"][11:16], "end": (regular.get("end_at") or "")[11:16],
+                    "room": regular.get("location") or "", "count": len(members), "first": first["start_at"][:10], "last": members[-1]["start_at"][:10],
+                    "teachers": [c["uid"] for c in db.list_object_contacts(conn, "event", regular["uid"])]})
     if not history:
         out = [s for s in out if s["weeks"] != "once" and not _superseded(s, out)]
     out.sort(key=lambda s: (s["weekday"], s["start"]))
@@ -540,70 +542,51 @@ def _superseded(slot: dict[str, Any], slots: list[dict[str, Any]]) -> bool:
                and timedelta(0) < date.fromisoformat(o["first"]) - last <= timedelta(days=21) for o in slots)
 
 
+def current_series(conn: sqlite3.Connection, semester_uid: str, series_uid: str) -> str:
+    """A window opened before an edit still holds the series the edit cut short; the slot it stands for is the series that continues it."""
+    seen = set()
+    while series_uid and series_uid not in seen:
+        seen.add(series_uid)
+        nxt = conn.execute("SELECT series_uid FROM university_slots WHERE semester_uid = ? AND continues = ?", (semester_uid, series_uid)).fetchone()
+        if not nxt or not series_members(conn, nxt["series_uid"]):  # a later half whose classes are all gone leaves the earlier one as the slot
+            break
+        series_uid = nxt["series_uid"]
+    return series_uid
+
+
 def _slot_by_series(conn: sqlite3.Connection, semester_uid: str, series_uid: str) -> dict[str, Any] | None:
     return next((s for s in list_slots(conn, semester_uid) if s["series_uid"] == series_uid), None)
 
 
+def _chain(conn: sqlite3.Connection, semester_uid: str, series_uid: str) -> list[str]:
+    """The series of one slot from the semester's start: the halves earlier edits cut it into (oldest first), then `series_uid` itself."""
+    out = [series_uid]
+    while True:
+        row = conn.execute("SELECT continues FROM university_slots WHERE series_uid = ? AND semester_uid = ?", (out[0], semester_uid)).fetchone()
+        if not row or not row["continues"] or row["continues"] in out:
+            return out
+        out.insert(0, row["continues"])
+
+
 def plan_slot(conn: sqlite3.Connection, semester: dict[str, Any], discipline: str, slot: dict[str, Any], series_uid: str | None = None,
               today: date | None = None) -> dict[str, Any]:
-    """What saving a slot creates, the typed descriptions a rebuild would lose, and how many past classes stay as they are."""
+    """What saving a slot creates and what a rebuild would lose: classes with typed descriptions or attendance on days the new timetable has no
+    class. A slot is always saved from the semester's start, so `today` only stays for older callers."""
     slot = _validate_slot(slot)
-    today = (today or clock.today()).isoformat()
     dates = _planned_dates(conn, semester, slot)
     lost: list[str] = []
     rebuilds = True
-    past = 0
     if series_uid:
-        members = series_members(conn, series_uid)
-        past = sum(1 for m in members if m["start_at"][:10] < today)
+        members = [m for uid in _chain(conn, semester["uid"], series_uid) for m in series_members(conn, uid)]
         old = _slot_by_series(conn, semester["uid"], series_uid)
         if old and old["weekday"] == slot["weekday"] and old["weeks"] == slot["weeks"]:
             rebuilds = False
         else:
             keep = {d.isoformat() for d in dates}
-            lost = [m["start_at"][:10] for m in members if m["start_at"][:10] >= today and (m.get("description") or "").strip() and m["start_at"][:10] not in keep]
+            marked = {r["event_uid"] for r in conn.execute("SELECT event_uid FROM university_attendance")}
+            lost = [m["start_at"][:10] for m in members if m["start_at"][:10] not in keep and ((m.get("description") or "").strip() or m["uid"] in marked)]
     return {"classes": len(dates), "first": dates[0].isoformat() if dates else "", "last": dates[-1].isoformat() if dates else "",
-            "rebuilds": rebuilds, "lost": lost, "past": past, "slot": slot}
-
-
-def _minutes_between(a: str, b: str) -> timedelta:
-    return timedelta(minutes=(int(b[:2]) * 60 + int(b[3:5])) - (int(a[:2]) * 60 + int(a[3:5])))
-
-
-def _edit_following(conn: sqlite3.Connection, semester: dict[str, Any], discipline: str, slot: dict[str, Any], series_uid: str,
-                    members: list[dict[str, Any]], plan: dict[str, Any], today: str) -> str:
-    """Applies a timetable edit to the classes from today on with the calendar's "this and following" scope; past classes stay put."""
-    future = [m for m in members if m["start_at"][:10] >= today]
-    if not future:
-        raise PlanError("Every class of this slot is already past, so there is nothing left to change")
-    cut = future[0]
-    title = _class_title(discipline, slot["kind"])
-    if not plan["rebuilds"]:
-        event_series.apply_edit(conn, cut["uid"], "following", {"title": title, "location": slot["room"]},
-                                _minutes_between(cut["start_at"][11:16], slot["start"]), _minutes_between((cut.get("end_at") or "")[11:16] or slot["end"], slot["end"]),
-                                None, slot["teachers"])
-    else:
-        dates = [d for d in _planned_dates(conn, semester, slot) if d.isoformat() >= today]
-        if not dates:
-            raise PlanError("That timetable produces no classes from today on")
-        kept = {m["start_at"][:10]: m.get("description") or "" for m in future}
-        first = dates[0].isoformat()
-        base = {**cut, "title": title, "location": slot["room"], "description": kept.get(first, ""),
-                "start_at": f"{first}T{slot['start']}", "end_at": f"{first}T{slot['end']}", "updated_at": _now()}
-        event_series.change_rule(conn, cut["uid"], "following", slot_rule(slot["weekday"], slot["weeks"], _class_end(semester)), base, slot["teachers"])
-        for m in series_members(conn, (db.get_event(conn, cut["uid"]) or {}).get("series_uid") or ""):
-            if kept.get(m["start_at"][:10]) and not (m.get("description") or "").strip():
-                db.upsert_event(conn, {**m, "description": kept[m["start_at"][:10]]})
-    new_series = (db.get_event(conn, cut["uid"]) or {}).get("series_uid") or series_uid
-    if new_series != series_uid:
-        conn.execute("INSERT OR REPLACE INTO university_slots (series_uid, semester_uid, discipline_tag, kind, weeks, continues) VALUES (?, ?, ?, ?, ?, ?)",
-                     (new_series, semester["uid"], discipline, slot["kind"], slot["weeks"], series_uid if series_members(conn, series_uid) else None))
-        if not series_members(conn, series_uid):
-            conn.execute("DELETE FROM university_slots WHERE series_uid = ?", (series_uid,))
-    else:
-        conn.execute("UPDATE university_slots SET kind = ?, weeks = ? WHERE series_uid = ?", (slot["kind"], slot["weeks"], series_uid))
-    conn.commit()
-    return new_series
+            "rebuilds": rebuilds, "lost": lost, "past": 0, "slot": slot}
 
 
 def save_slot(conn: sqlite3.Connection, semester: dict[str, Any], discipline: str, slot: dict[str, Any], series_uid: str | None = None,
@@ -619,16 +602,17 @@ def save_slot(conn: sqlite3.Connection, semester: dict[str, Any], discipline: st
 
 def _save_slot(conn: sqlite3.Connection, semester: dict[str, Any], discipline: str, slot: dict[str, Any], series_uid: str | None = None,
                today: date | None = None) -> str:
-    """Creates a slot's series, or edits the existing one from today on (the whole series when no class is past yet)."""
-    today = today or clock.today()
-    plan = plan_slot(conn, semester, discipline, slot, series_uid, today)
+    """Creates a slot's classes from the semester's start, or changes every class of the existing slot, the past ones too. The same weekday and
+    weeks change the classes where they are (marks and notes stay); another weekday or weeks rebuild them, and `reattach` puts the marks back."""
+    plan = plan_slot(conn, semester, discipline, slot, series_uid)
     slot = plan["slot"]
     if not plan["classes"]:
-        raise PlanError("That timetable produces no classes between the semester dates")
+        raise PlanError("That timetable produces no classes between the semester start and the class end date. Check the weeks and the semester dates")
     title = _class_title(discipline, slot["kind"])
-    old_members = series_members(conn, series_uid) if series_uid else []
-    if series_uid and (plan["past"] or plan["rebuilds"]):
-        return _edit_following(conn, semester, discipline, slot, series_uid, old_members, plan, today.isoformat())
+    chain = _chain(conn, semester["uid"], series_uid) if series_uid else []
+    old_members = [m for uid in chain for m in series_members(conn, uid)]
+    if series_uid and not old_members:
+        raise PlanError("That timetable slot was changed or removed elsewhere. Close this window and open it again")
     if series_uid and not plan["rebuilds"]:
         moved = {r["event_uid"] for r in conn.execute("SELECT event_uid FROM university_attendance WHERE moved_start != ''")}
         for m in old_members:
@@ -636,13 +620,16 @@ def _save_slot(conn: sqlite3.Connection, semester: dict[str, Any], discipline: s
             at = {} if m["uid"] in moved else {"start_at": f"{day}T{slot['start']}", "end_at": f"{day}T{slot['end']}"}  # a made-up class keeps its new time
             db.upsert_event(conn, {**m, "title": title, "location": slot["room"], **at, "updated_at": _now()})
             db.set_object_contacts(conn, "event", m["uid"], slot["teachers"])
-        conn.execute("UPDATE university_slots SET kind = ? WHERE series_uid = ?", (slot["kind"], series_uid))
+        for uid in chain:
+            conn.execute("UPDATE university_slots SET kind = ? WHERE series_uid = ?", (slot["kind"], uid))
         conn.commit()
         return series_uid
     kept = {m["start_at"][:10]: m.get("description") or "" for m in old_members}
-    if series_uid:
-        event_series.delete_scope(conn, old_members[0]["uid"], "all")
-        conn.execute("DELETE FROM university_slots WHERE series_uid = ?", (series_uid,))
+    for uid in chain:
+        members = series_members(conn, uid)
+        if members:
+            event_series.delete_scope(conn, members[0]["uid"], "all")
+        conn.execute("DELETE FROM university_slots WHERE series_uid = ?", (uid,))
     dates = _planned_dates(conn, semester, slot)
     first = dates[0]
     until = _class_end(semester)
