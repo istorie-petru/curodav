@@ -4,6 +4,16 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.3.0]
+
+- Curodav Sound in the browser, at `/sound`: music laid out as a library column, song tables and a player bar, with a queue, playlists, liked songs, synced lyrics and a full screen player.
+- Films and series in Sound, from Collections, Videos: continue watching, seasons and episodes, resume, subtitles and next episode. Nothing is converted; a file the browser cannot open is repackaged once with ffmpeg. Settings, Connections takes a Videos folder through Syncthing.
+- Pineart in the browser, at `/pineart`: the feed, boards, pictures with versions and crops, links, the tag graph and the trash, on the same pictures as the phone app.
+- Sound and Pineart are listed under Settings, Modules, Services beside Curodav. A host named `sound.` or `pineart.` opens the app at its root; `EXTRA_DOMAINS` in `deploy.env` adds such hosts to the Cloudflare tunnel.
+- Comics added to the Library take their series and volume from `ComicInfo.xml` or the file name; pages and files named in capital letters open.
+- Phone apps: money over the API for Curodav Purse (scopes `read:finance` and `write:finance`), a dictionary lookup, and tappable checklists in the phone editor. Posting a scheduled payment early now moves it past the date it stood for.
+- Updating: `curodav-ctl` now installs ffmpeg. On a server installed earlier, run `curodav-ctl update` a second time so the new script installs it.
+
 ## [5.2.2]
 
 - Duplicate: tasks and events can be duplicated, also through the API. Duplicating a University class makes an extra class of its course.

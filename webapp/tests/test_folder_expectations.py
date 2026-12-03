@@ -150,8 +150,10 @@ def test_the_header_add_button_belongs_to_the_folder(monkeypatch, tmp_path):
         assert 'title="Contact"' in client.get("/explorer", params={"folder": "contacts"}).text
 
 
-def test_syncthing_shares_only_music_calibre_and_pineart():
-    assert sorted(st.TARGETS) == ["calibre", "music", "pineart"]
+def test_syncthing_shares_only_music_videos_calibre_and_pineart(tmp_path, monkeypatch):
+    assert sorted(st.TARGETS) == ["calibre", "music", "pineart", "videos"]
+    monkeypatch.delenv("CC_FILES_DIR", raising=False)
+    assert st.target(tmp_path / "c.sqlite", "videos") == tmp_path / "files" / "Collections" / "Videos"
 
 
 def test_an_existing_tree_is_rewritten_once_when_the_layout_changes(monkeypatch, tmp_path):

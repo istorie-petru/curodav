@@ -371,9 +371,8 @@ export function createRaw(parent, options) {
   const extensions = [
       EditorView.cspNonce.of(options.nonce || ""),
       history(),
-      lineNumbers(),
-      highlightActiveLineGutter(),
-      foldGutter({ openText: "\u25be", closedText: "\u25b8" }),
+      // A phone has no room for the gutters.
+      ...(options.mobile ? [] : [lineNumbers(), highlightActiveLineGutter(), foldGutter({ openText: "\u25be", closedText: "\u25b8" })]),
       folding,
       EditorState.allowMultipleSelections.of(true),
       EditorView.clickAddsSelectionRange.of((e) => e.altKey),
@@ -388,6 +387,7 @@ export function createRaw(parent, options) {
       closeBrackets(),
       autocompletion({ override: [completionSource(options.complete || (async () => []))], activateOnTyping: true, icons: false }),
       citeHover(options.describe || (async () => "")),
+      ...(options.extensions || []),
       keymap.of([
         ...extraKeys,
         { key: "Mod-b", run: wrap("**") },

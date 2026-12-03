@@ -5,7 +5,7 @@ Declaration order is mount order. The citation routers come before the notebook 
 
 from __future__ import annotations
 
-from . import art, book_find, modules, music, music_listening  # noqa: F401  they register their module and schemas
+from . import art, book_find, modules, music, music_listening, video  # noqa: F401  they register their module and schemas
 
 
 def _r(path: str, name: str):
@@ -17,6 +17,8 @@ def _r(path: str, name: str):
     return load
 
 
+modules.route("library", _r(".routers.sound", "router"))
+modules.route("library", _r(".routers.pineart", "router"))
 modules.route("library", _r(".routers.opds", "router"))
 modules.route("library", _r(".routers.media", "router"))
 modules.route("notebook", _r(".routers.notebook_highlights", "router"))

@@ -155,6 +155,15 @@ def file_of(conn: sqlite3.Connection, uid: str) -> tuple[Path, str]:
     return path, row["mime"]
 
 
+def own_file(conn: sqlite3.Connection, uid: str) -> tuple[Path, str]:
+    """A picture's own file, whichever version of it is shown."""
+    row = conn.execute("SELECT file, mime FROM art_items WHERE uid = ?", (uid,)).fetchone()
+    path = (folder() / row["file"]).resolve() if row else None
+    if path is None or not path.is_relative_to(folder().resolve()) or not path.is_file():
+        raise KeyError(uid)
+    return path, row["mime"]
+
+
 def thumbnail(conn: sqlite3.Connection, uid: str, size: int) -> Path:
     """A WebP no wider than one of `SIZES`, made once."""
     from PIL import Image, ImageOps
@@ -210,6 +219,7 @@ def boards(conn: sqlite3.Connection, shown: list[dict[str, Any]], today: date | 
     today = today or date.today()
     order = [i["uid"] for i in shown]
     visible = set(order)
+    crops = {r["uid"] for r in conn.execute("SELECT uid FROM art_items WHERE crop_target = 'board_cover' AND deleted_at = ''")}
     out = []
     for b in conn.execute("SELECT * FROM art_boards ORDER BY position, name COLLATE NOCASE"):
         if b["dynamic"]:
@@ -219,7 +229,7 @@ def boards(conn: sqlite3.Connection, shown: list[dict[str, Any]], today: date | 
         else:
             picked = [r["item"] for r in conn.execute("SELECT item FROM art_board_items WHERE board = ? ORDER BY position", (b["uid"],)) if r["item"] in visible]
         subs = [r["tag"] for r in conn.execute("SELECT tag FROM art_board_tags WHERE board = ? AND kind = 'sub' AND active = 1 ORDER BY tag", (b["uid"],))]
-        cover = b["cover"] if b["cover"] in visible else (picked[0] if picked else "")
+        cover = b["cover"] if b["cover"] in visible or b["cover"] in crops else (picked[0] if picked else "")
         query = [r["tag"] for r in conn.execute("SELECT tag FROM art_board_tags WHERE board = ? AND kind = 'query' ORDER BY tag", (b["uid"],))]
         out.append({"uid": b["uid"], "name": b["name"], "description": b["description"], "automatic": False, "by_hand": not b["dynamic"], "cover": cover,
                     "sub_tags": subs, "items": picked, "query": query, "match_mode": b["match_mode"]})

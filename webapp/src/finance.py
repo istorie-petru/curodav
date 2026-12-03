@@ -477,7 +477,9 @@ def post_scheduled(conn: sqlite3.Connection, uid: str, today: str) -> str | None
         return None
     new_uid = save_transaction(conn, clean)
     db.set_object_contacts(conn, "transaction", new_uid, [c["uid"] for c in db.list_object_contacts(conn, "scheduled", uid)])
-    following = finance_stats.next_occurrence(row["recurrence"], row["date"] or today, datetime.strptime(today, "%Y-%m-%d").date()) if row["recurrence"] else ""
+    # Posted early, the row still moves past the date it stood for.
+    passed = datetime.strptime(max(today, row["date"] or today), "%Y-%m-%d").date()
+    following = finance_stats.next_occurrence(row["recurrence"], row["date"] or today, passed) if row["recurrence"] else ""
     if following:
         conn.execute("UPDATE finance_scheduled SET date = ? WHERE uid = ?", (following, uid))
         conn.commit()

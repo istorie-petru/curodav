@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi.responses import FileResponse
 from fastapi import APIRouter, Body, File, Form, UploadFile, Depends, Header, HTTPException, Query, Request, Response
 
-from .. import access_tokens, api_activity, api_calendar, api_files, api_habits, api_history, api_discover, api_media, api_service, api_write, book_search, note_versions
+from .. import access_tokens, api_activity, api_calendar, api_files, api_finance, api_habits, api_history, api_discover, api_media, api_service, api_write, book_define, book_search, note_versions
 from ..api_auth import require, require_read
 from ..deps import get_db
 
@@ -470,6 +470,52 @@ def media_citation(uid: str, edition: str = "", conn=Depends(get_db), token=Depe
 @router.get("/media/lookups")
 def media_lookups(conn=Depends(get_db), token=Depends(require("read:media"))):
     return api_media.lookups(conn)
+
+
+@router.get("/finance")
+def finance_overview(request: Request, conn=Depends(get_db), token=Depends(require("read:finance"))):
+    _log(conn, token, request)
+    return _edit(api_finance.overview, conn)
+
+
+@router.get("/finance/transactions")
+def finance_transactions(request: Request, since: str = "", offset: int = 0, limit: int = api_finance.MAX_PAGE,
+                         conn=Depends(get_db), token=Depends(require("read:finance"))):
+    _log(conn, token, request)
+    return _edit(api_finance.list_transactions, conn, since, offset, limit)
+
+
+def _money_write(request: Request, conn, token, run, *args):
+    access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, request.method, request.url.path))
+    return _edit(run, conn, *args)
+
+
+@router.post("/finance/transactions", status_code=201)
+def finance_add(request: Request, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db), token=Depends(require("write:finance"))):
+    return _money_write(request, conn, token, api_finance.add_transaction, body)
+
+
+@router.put("/finance/transactions/{uid}")
+def finance_change(request: Request, uid: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                   token=Depends(require("write:finance"))):
+    return _money_write(request, conn, token, api_finance.change_transaction, uid, body)
+
+
+@router.delete("/finance/transactions/{uid}")
+def finance_delete(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:finance"))):
+    return _money_write(request, conn, token, api_finance.delete_transaction, uid)
+
+
+@router.post("/finance/scheduled/{uid}/post")
+def finance_post(request: Request, uid: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
+                 token=Depends(require("write:finance"))):
+    return _money_write(request, conn, token, api_finance.post_scheduled, uid, body)
+
+
+@router.get("/media/define")
+def media_define(q: str = "", lang: str = "en", token=Depends(require("read:media"))):
+    """The dictionary the web reader shows for selected words."""
+    return book_define.define(q, lang)
 
 
 @router.get("/media/items/{uid}/rating")

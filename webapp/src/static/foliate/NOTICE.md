@@ -12,7 +12,7 @@ from the upstream repositories.
 Left out on purpose: foliate's own reader page and UI, its PDF source maps, and PDF.js's CJK character maps (`cmaps/`), so some
 Chinese, Japanese or Korean PDFs may show gaps.
 
-Two local changes, both marked with a comment starting "Curodav:" in `pdf.js`: a PDF opens one page at a time unless the reader
+`comic-book.js` and `view.js` also accept capital letters in comic page and file names. Two more local changes, both marked with a comment starting "Curodav:" in `pdf.js`: a PDF opens one page at a time unless the reader
 asks for spreads, and the page's text layer announces itself (`cc-render`) once drawn so highlights and search marks can be put on it.
 
 Security. The reader page (`/library/<entry>/read`) has its own content security policy (`security_headers.py`): book frames may

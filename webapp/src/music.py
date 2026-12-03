@@ -8,6 +8,7 @@ are read with mutagen and edited from the explorer's information pane; music_bra
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import threading
@@ -217,6 +218,20 @@ def cover(path: Path) -> tuple[bytes, str] | Path | None:
     if data:
         return data, "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
     return _folder_cover(path)
+
+
+def cover_jpeg(found: tuple[bytes, str] | Path, size: int) -> bytes | None:
+    """A cover scaled to fit `size` pixels (64 to 1200) as a JPEG; None when it cannot be read, so the original is sent."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(found[0]) if isinstance(found, tuple) else found) as img:
+            img.thumbnail((max(64, min(size, 1200)),) * 2)
+            out = io.BytesIO()
+            img.convert("RGB").save(out, format="JPEG", quality=82)
+            return out.getvalue()
+    except Exception:
+        return None
 
 
 def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:

@@ -6,7 +6,6 @@ Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
 from __future__ import annotations
 
-import io
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Response, UploadFile
@@ -80,17 +79,9 @@ def cover(track_id: int, size: int = 0, conn=Depends(_ready), token=Read):
     if found is None:
         raise _fail(404, "not_found", "This track has no cover.")
     headers = {"Cache-Control": "private, max-age=86400"}
-    if size:
-        from PIL import Image
-
-        try:
-            with Image.open(io.BytesIO(found[0]) if isinstance(found, tuple) else found) as img:
-                img.thumbnail((max(64, min(size, 1200)),) * 2)
-                out = io.BytesIO()
-                img.convert("RGB").save(out, format="JPEG", quality=82)
-                return Response(out.getvalue(), media_type="image/jpeg", headers=headers)
-        except Exception:
-            pass
+    small = music.cover_jpeg(found, size) if size else None
+    if small:
+        return Response(small, media_type="image/jpeg", headers=headers)
     return Response(found[0], media_type=found[1], headers=headers) if isinstance(found, tuple) else FileResponse(found, headers=headers)
 
 

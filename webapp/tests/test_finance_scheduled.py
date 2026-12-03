@@ -76,6 +76,13 @@ def test_posting_a_recurring_row_moves_it_to_the_next_date_and_keeps_one_row(con
     assert len(finance.list_scheduled(conn)) == 1 and len(finance.list_transactions(conn)) == 1
 
 
+def test_posting_early_moves_past_the_date_the_row_stood_for(conn):
+    a = account(conn)
+    uid = schedule(conn, a, date="2026-10-05", recurrence="FREQ=MONTHLY;BYMONTHDAY=5")
+    finance.post_scheduled(conn, uid, "2026-10-04")
+    assert finance.get_scheduled(conn, uid)["date"] == "2026-11-05"
+
+
 def test_a_transfer_can_be_scheduled_and_posted(conn):
     a, b = account(conn, "Cash"), account(conn, "Revolut")
     uid = schedule(conn, a, type="transfer", to_account_uid=b, amount="500")

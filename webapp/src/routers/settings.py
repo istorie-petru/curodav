@@ -205,12 +205,17 @@ def settings_general(request: Request, conn=Depends(get_db)):
     )
 
 
+# The web apps built into Curodav that have their own screens: (title, address, icon, what it does, the module it follows).
+WEB_APPS = (("Sound", "/sound", "music", "Music, films and series", "library"), ("Pineart", "/pineart", "image", "Pictures and boards", "library"))
+
+
 @router.get("/settings/modules")
 def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
                          "forced": m.key in modules.forced_keys()} for m in modules.MODULES.values()],
+        "web_apps": [{"title": t, "url": url, "icon": icon, "description": what} for t, url, icon, what, key in WEB_APPS if modules.is_enabled(key)],
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
 

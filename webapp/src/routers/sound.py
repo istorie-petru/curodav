@@ -1,0 +1,146 @@
+"""Curodav Sound in the browser: its one page and the data its script reads and writes, signed in by the normal session.
+A host named sound.<domain> opens it at its root, as pineart.<domain> opens Pineart. Feature document: curodav-notes/documentation/features/web-sound.md
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse, Response
+
+from .. import clock, db, modules, music, music_listening, music_lyrics, video
+from ..deps import get_db, templates
+
+router = APIRouter(prefix="/sound", tags=["sound"])
+Body_ = Annotated[dict[str, Any], Body()]
+
+
+async def host_home(request: Request, call_next):
+    """The root of a sound.<domain> or pineart.<domain> host is that app, not the Curodav home page."""
+    app = (request.url.hostname or "").split(".")[0]
+    if request.method == "GET" and request.url.path == "/" and app in ("sound", "pineart") and "." in (request.url.hostname or "") and modules.is_enabled(music.MODULE_KEY):
+        return RedirectResponse(f"/{app}", status_code=303)
+    return await call_next(request)
+
+
+def _run(call, *args):
+    try:
+        return call(*args)
+    except KeyError:
+        raise HTTPException(404, "Not found") from None
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("")
+def page(request: Request):
+    return templates.TemplateResponse("sound.html", {"request": request})
+
+
+@router.get("/data/library")
+def library(conn=Depends(get_db)):
+    root, read = music.folder(), music.reader()
+    tracks = music_listening.tracks(conn)
+    if not tracks and root is not None and read is not None:  # nothing has scanned the folder yet
+        music.scan(conn, root, read)
+        tracks = music_listening.tracks(conn)
+    return {"tracks": tracks, "playlists": music_listening.playlists(conn), "collections": music_listening.collections(conn, clock.today())}
+
+
+@router.get("/data/lyrics/{track_id}")
+def lyrics(track_id: int, conn=Depends(get_db)):
+    t = music.track(conn, track_id)
+    path = music.inside(music.folder(), t["path"]) if t else None
+    if path is None:
+        raise HTTPException(404, "Not found")
+    return music_lyrics.find(conn, music_listening.relative(music.folder(), t["path"]), path, t)
+
+
+@router.post("/data/plays")
+def plays(body: Body_, conn=Depends(get_db)):
+    return {"added": _run(music_listening.add_plays, conn, body.get("plays"))}
+
+
+@router.post("/data/favourite")
+def favourite(body: Body_, conn=Depends(get_db)):
+    path = str(body.get("path") or "")
+    if not path:
+        raise HTTPException(422, "path is needed")
+    music_listening.set_favourite(conn, path, bool(body.get("on")))
+    return {"path": path}
+
+
+@router.post("/data/playlists", status_code=201)
+def new_playlist(body: Body_, conn=Depends(get_db)):
+    return {"uid": _run(music_listening.save_playlist, conn, body)}
+
+
+@router.post("/data/playlists/{uid}")
+def change_playlist(uid: str, body: Body_, conn=Depends(get_db)):
+    return {"uid": _run(music_listening.save_playlist, conn, body, uid)}
+
+
+@router.post("/data/playlists/{uid}/delete", status_code=204)
+def delete_playlist(uid: str, conn=Depends(get_db)):
+    music_listening.delete_playlist(conn, uid)
+    return Response(status_code=204)
+
+
+@router.post("/data/playlists/{uid}/restore")
+def restore_playlist(uid: str, conn=Depends(get_db)):
+    _run(music_listening.restore_playlist, conn, uid)
+    return {"uid": uid}
+
+
+# ---------------------------------------------------------------- films and series
+
+
+@router.get("/data/videos")
+def videos(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
+    video.scan(conn)
+    tasks.add_task(video.probe_pending, request.app.state.settings.db_path)
+    posters = {}
+    for c in db.list_citations(conn):
+        if c.get("type") in ("film", "tv", "anime"):
+            posters[(c.get("title") or "").casefold()] = {"cover": db.cover_url(c), "url": f"/library/{c['uid']}"}
+    return {"items": video.listing(conn), "library": posters}
+
+
+@router.get("/video/{video_id}/file")
+def video_file(video_id: int, conn=Depends(get_db)):
+    path, state = _run(video.prepared, conn, video_id)
+    if state != "ready":
+        raise HTTPException(409, "This video is not prepared yet")
+    kind = {".webm": "video/webm", ".mkv": "video/x-matroska"}.get(path.suffix.lower(), "video/mp4")
+    return FileResponse(path, media_type=kind)  # answers Range requests, so the player can seek
+
+
+@router.get("/video/{video_id}/state")
+def video_state(video_id: int, conn=Depends(get_db)):
+    item = _run(video.read_now, conn, video_id)
+    return {"state": _run(video.prepared, conn, video_id)[1], "item": item}
+
+
+@router.post("/video/{video_id}/prepare")
+def video_prepare(video_id: int, conn=Depends(get_db)):
+    return {"state": _run(video.prepare, conn, video_id)}
+
+
+@router.get("/video/{video_id}/subtitles/{which}")
+def video_subtitles(video_id: int, which: str, conn=Depends(get_db)):
+    return Response(_run(video.subtitles, conn, video_id, which), media_type="text/vtt; charset=utf-8")
+
+
+@router.get("/video/{video_id}/poster")
+def video_poster(video_id: int, conn=Depends(get_db)):
+    return FileResponse(_run(video.poster, conn, video_id), headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/video/{video_id}/place")
+def video_place(video_id: int, body: Body_, conn=Depends(get_db)):
+    if "watched" in body:
+        _run(video.set_watched, conn, video_id, bool(body["watched"]))
+    else:
+        _run(video.save_place, conn, video_id, body.get("position") or 0, body.get("duration") or 0)
+    return {"id": video_id}

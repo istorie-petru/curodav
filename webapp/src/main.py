@@ -352,6 +352,10 @@ def create_app() -> FastAPI:
     app.include_router(quick_capture.router)
     app.include_router(taxonomy.router)
 
+    from .routers import sound
+
+    app.middleware("http")(sound.host_home)
+
     from . import module_apps  # noqa: F401  (declares the core apps' routers and file types)
 
     modules.mount(app)

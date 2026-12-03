@@ -34,12 +34,11 @@ body { font-family: "Roboto Flex", Roboto, sans-serif; font-size: 16px; line-hei
 #text .cm-editor { min-height: 50vh; }
 #text .cm-scroller { font-family: "Roboto Flex", Roboto, sans-serif; }
 #text .cm-editor.cm-focused { outline: none; }
-#text .cm-gutters { background: transparent; border: 0; color: var(--fg-tertiary, var(--fg-secondary)); font-size: 11px; min-width: 22px; }
-#text .cm-lineNumbers .cm-gutterElement { padding: 0 4px 0 2px; min-width: 18px; }
 #text .cm-foldGutter { display: none; }
-#text .cm-content { padding: 4px 14px 4px 4px; caret-color: var(--accent); }
+#text .cm-content { padding: 4px 14px; caret-color: var(--accent); }
 
 #text .cm-tooltip-autocomplete { border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elevated); box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 #text .cm-tooltip-autocomplete ul li { padding: 8px 12px; font-family: "Roboto Flex", Roboto, sans-serif; }
 #text .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--bg-secondary); color: var(--fg-primary); }
 #text .cm-panels { background: var(--bg-elevated); color: var(--fg-primary); }
+#text .cm-task-box { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: -3px; accent-color: var(--accent); }

@@ -16,7 +16,7 @@ from typing import Any
 from . import art, link_preview
 
 PROFILE_KEYS = ("display_name", "description", "avatar", "banner")
-CROP_TARGETS = ("new", "avatar", "banner", "board_cover")
+CROP_TARGETS = ("new", "version", "avatar", "banner", "board_cover")
 
 
 def _text(value: Any, most: int) -> str:
@@ -55,7 +55,7 @@ def _add_keywords(conn, uid: str, names: list[str]) -> None:
 
 def change_item(conn: sqlite3.Connection, uid: str, fields: dict[str, Any]) -> None:
     art._item(conn, uid)
-    for column, most in (("title", 300), ("description", 5000), ("source_url", 2000)):
+    for column, most in (("title", 300), ("description", 5000), ("source_url", 2000), ("variant_label", 100)):
         if column in fields:
             conn.execute(f"UPDATE art_items SET {column} = ? WHERE uid = ?", (_text(fields[column], most), uid))  # noqa: S608
     if "tags" in fields:
@@ -157,9 +157,9 @@ def detach_version(conn: sqlite3.Connection, uid: str, version: str) -> None:
     conn.commit()
 
 
-def crop(conn: sqlite3.Connection, uid: str, box: list[float], target: str = "new", board: str = "") -> str:
+def crop(conn: sqlite3.Connection, uid: str, box: list[float], target: str = "new", board: str = "", width: int = 0) -> str:
     """Cuts a part out of the shown file; `box` is left, top, right, bottom as fractions. It becomes a new picture,
-    the avatar, the banner or a board's cover."""
+    the avatar, the banner, a board's cover or another version of the picture; `width` scales the result down."""
     from PIL import Image, ImageOps
 
     if target not in CROP_TARGETS:
@@ -173,6 +173,8 @@ def crop(conn: sqlite3.Connection, uid: str, box: list[float], target: str = "ne
         img = ImageOps.exif_transpose(img)
         w, h = img.size
         part = img.crop((round(box[0] * w), round(box[1] * h), max(round(box[2] * w), round(box[0] * w) + 1), max(round(box[3] * h), round(box[1] * h) + 1)))
+        if 0 < width < part.width:
+            part = part.resize((width, max(1, round(part.height * width / part.width))))
         if part.mode not in ("RGB", "RGBA"):
             part = part.convert("RGBA" if "A" in part.mode or part.mode == "P" else "RGB")
         out = io.BytesIO()
@@ -182,6 +184,8 @@ def crop(conn: sqlite3.Connection, uid: str, box: list[float], target: str = "ne
         made, _ = art.add(conn, out.getvalue(), title=source["title"], source_url=source["source_url"],
                           tags=[r["tag"] for r in conn.execute("SELECT tag FROM art_item_tags WHERE item = ?", (uid,))])
         conn.execute("UPDATE art_items SET parent = ? WHERE uid = ? AND uid != ?", (uid, made, uid))
+    elif target == "version":
+        made = add_version(conn, uid, out.getvalue())
     else:
         made = _keep_file(conn, out.getvalue(), crop_target=target, parent=uid)
         if target == "board_cover":

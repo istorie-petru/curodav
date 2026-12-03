@@ -46,10 +46,13 @@ def stream(track_id: int, conn=Depends(get_db)):
 
 
 @router.get("/track/{track_id}/cover")
-def cover(track_id: int, conn=Depends(get_db)):
+def cover(track_id: int, size: int = 0, conn=Depends(get_db)):
     found = music.cover(_file(conn, track_id))
     if found is None:
         raise HTTPException(404, "Not found")
+    small = music.cover_jpeg(found, size) if size else None
+    if small:
+        return Response(small, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
     if isinstance(found, tuple):
         return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400"})
     return FileResponse(found, headers={"Cache-Control": "private, max-age=86400"})

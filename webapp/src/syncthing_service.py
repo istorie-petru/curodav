@@ -24,7 +24,7 @@ from .log import get_logger
 
 logger = get_logger(__name__)
 
-TARGETS = {"music": ("Music", "Music"), "calibre": ("Calibre library", "Calibre"), "pineart": ("Pineart", "Pineart")}  # kind -> (label, folder under libraries/)
+TARGETS = {"music": ("Music", "Music"), "videos": ("Videos", "Videos"), "calibre": ("Calibre library", "Calibre"), "pineart": ("Pineart", "Pineart")}  # kind -> (label, folder name)
 VOLUMES_META = "syncthing_volumes"  # {folder id: {"name": shown name}}; a volume's files live in libraries/Volumes/<folder id>
 RECEIVE_ONLY = {"pineart"}  # folders Curodav only reads: Pineart's own data
 KEY_META = "syncthing_api_key"
@@ -61,6 +61,8 @@ def libraries_dir(db_path: str | Path) -> Path:
 
 
 def target(db_path: str | Path, kind: str) -> Path:
+    if kind == "videos":  # videos live in the file tree itself, where the explorer and Sound read them
+        return Path(os.environ.get("CC_FILES_DIR", "").strip() or Path(db_path).parent / "files").expanduser() / "Collections" / "Videos"
     return libraries_dir(db_path) / TARGETS[kind][1]
 
 
@@ -265,7 +267,7 @@ def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kin
     """Takes a folder the computer offers as the Music, Calibre or Pineart folder, at the place Curodav reads it from. Music
     and Calibre sync both ways; Pineart only comes in."""
     if kind not in TARGETS:
-        raise SyncthingError("Choose Music, Calibre library or Pineart")
+        raise SyncthingError("Choose Music, Videos, Calibre library or Pineart")
     path = target(db_path, kind)
     taken = [f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == path.resolve()]
     if taken:
@@ -380,7 +382,7 @@ def after_sync(conn, db_path: str | Path) -> list[str]:
             # Left unseen when it cannot be read yet, so it is read at the next look.
             if art_import.sync_folder(conn, target(db_path, "pineart")) is None:
                 continue
-        elif f["kind"]:
+        elif f["kind"] and f["kind"] != "videos":  # Sound reads the videos folder when it is opened
             media_calibre_audit.start_job(conn, "music_scan" if f["kind"] == "music" else "sync_books", queue=True)
         seen[f["id"]] = sequence
         done.append(f["id"])

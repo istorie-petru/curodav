@@ -1,0 +1,10 @@
+{
+  "name": "Curodav Pineart",
+  "short_name": "Pineart",
+  "start_url": "/pineart",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fafaf8",
+  "theme_color": "#fafaf8",
+  "icons": [{"src": "/static/pineart/favicon.png", "sizes": "any", "type": "image/png"}]
+}

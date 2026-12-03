@@ -68,7 +68,7 @@ def _guess(filename: str):
 
 def add_book(conn, stream, filename: str) -> tuple[str, str]:
     """Adds one book or comic file to the Library. Returns (uid, "") or ("", why not)."""
-    from . import book_convert, db, media_books, media_metadata
+    from . import book_convert, comic_info, db, media_books, media_metadata
 
     if uploads.size_of(stream) > uploads.max_bytes():
         return "", uploads.too_large()
@@ -78,14 +78,24 @@ def add_book(conn, stream, filename: str) -> tuple[str, str]:
         title = inside["title"]
         if inside.get("authors"):
             authors = [media_metadata.split_name(a) for a in inside["authors"].split(" & ")]
-    manga = PurePath(filename).suffix.lower() in (".cbz", ".cbr", ".cb7")
-    uid = db.upsert_citation(conn, {"title": title, "type": "manga" if manga else "book", "authors": authors})
-    edition = db.save_edition(conn, uid, {})
+    manga = PurePath(filename).suffix.lower() in comic_info.COMICS
+    comic = comic_info.details(stream, filename)
+    extra = {k: comic[k] for k in ("series", "volume", "year") if comic.get(k)}
+    if comic.get("series"):
+        title = f"{comic['series']} Vol. {comic['volume']}" if comic.get("volume") else comic["series"]
+        # A comic's file name is the series and number, never "Author - Title".
+        authors = []
+    if comic.get("writers"):
+        authors = [media_metadata.split_name(a) for a in comic["writers"].split(" & ")]
+    uid = db.upsert_citation(conn, {"title": title, "type": "manga" if manga else "book", "authors": authors, **extra})
+    edition = db.save_edition(conn, uid, {"publisher": comic.get("publisher", "")})
     error = media_books.store_file(conn, edition, stream, filename)
     if error:
         media_books.delete_work(conn, uid)
         db.delete_citation(conn, uid)
         return "", error
+    if comic.get("language"):
+        db.set_edition_language(conn, edition, comic["language"])
     media_books.push(conn, uid)
     return uid, ""
 

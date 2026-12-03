@@ -5,7 +5,7 @@
 {% if not sync.installed %}
 {{ empty_state('Syncthing is not installed on the server', 'refresh-cw') }}
 {% else %}
-<div class="settings-window-card">{{ switch_row('/settings/libraries/syncthing', 'syncthing-form', 'on', 'Syncthing', 'Brings music, the Calibre library, Pineart and your volumes from your devices', sync.running, icon_name='folder-sync') }}</div>
+<div class="settings-window-card">{{ switch_row('/settings/libraries/syncthing', 'syncthing-form', 'on', 'Syncthing', 'Brings music, videos, the Calibre library, Pineart and your volumes from your devices', sync.running, icon_name='folder-sync') }}</div>
 {% if sync.error %}<p class="settings-hint settings-hint-error">{{ sync.error }}</p>{% endif %}
 {% if sync.running and sync.device_id %}
 {% set _paired = sync.devices | length > 0 %}
@@ -43,7 +43,7 @@
     <li class="sync-step{% if sync.folders %} is-done{% endif %}">
         <span class="sync-step-n">3</span>
         <div class="sync-step-body">
-            <div class="sync-step-title">Share folders: as a volume, or as Music, the Calibre library or Pineart</div>
+            <div class="sync-step-title">Share folders: as a volume, or as Music, Videos, the Calibre library or Pineart</div>
             {% for f in sync.pending_folders %}
             <div class="sync-step-row">
                 <span class="sync-step-name">{{ f.label }}</span><span class="sync-step-meta">from {{ f.device_name }}</span><span class="spacer"></span>

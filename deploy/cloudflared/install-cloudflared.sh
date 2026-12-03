@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs cloudflared, creates (or reuses) a named Tunnel, routes
-# DOMAIN_APP's DNS at it, and runs it as a systemd service. Only ONE
-# hostname is ever routed -- Radicale is a path under it, split off
-# locally by nginx after the tunnel, not a second subdomain.
+# DOMAIN_APP's DNS at it, and runs it as a systemd service. Radicale is a
+# path under DOMAIN_APP, split off locally by nginx, not a second subdomain.
+# EXTRA_DOMAINS (optional, space-separated) names more hosts for the same
+# server, such as sound.<zone> and pineart.<zone>.
 # Idempotent except the interactive login (skipped if already authorized).
 set -euo pipefail
 
@@ -27,6 +28,13 @@ source "$ENV_FILE"
 for var in DOMAIN_APP TUNNEL_NAME; do
   if [ -z "${!var:-}" ] || [[ "${!var}" == *example.com* ]]; then
     echo "==> ${var} is unset or still a placeholder in deploy.env -- edit it first." >&2
+    exit 1
+  fi
+done
+
+for host in ${EXTRA_DOMAINS:-}; do
+  if ! [[ "$host" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; then
+    echo "==> EXTRA_DOMAINS holds '${host}', which is not a hostname -- fix it in ${ENV_FILE}." >&2
     exit 1
   fi
 done
@@ -100,6 +108,10 @@ fi
 
 echo "==> Routing DNS for ${DOMAIN_APP} at this tunnel..."
 cloudflared tunnel route dns "$TUNNEL_NAME" "$DOMAIN_APP" || echo "    (already routed, or needs manual attention -- see output above)"
+for host in ${EXTRA_DOMAINS:-}; do
+  echo "==> Routing DNS for ${host} at this tunnel..."
+  cloudflared tunnel route dns "$TUNNEL_NAME" "$host" || echo "    (already routed, or needs manual attention -- see output above)"
+done
 
 echo "==> Creating 'cloudflared' system user..."
 if ! id cloudflared >/dev/null 2>&1; then
@@ -109,9 +121,15 @@ fi
 echo "==> Installing config + credentials to ${CF_DIR}..."
 mkdir -p "$CF_DIR"
 cp "$CRED_FILE" "${CF_DIR}/${TUNNEL_ID}.json"
+extra="$(mktemp)"
+for host in ${EXTRA_DOMAINS:-}; do
+  printf '  - hostname: %s\n    service: http://127.0.0.1:8080\n' "$host" >> "$extra"
+done
 sed -e "s/{{TUNNEL_ID}}/${TUNNEL_ID}/g" \
     -e "s/{{DOMAIN_APP}}/${DOMAIN_APP}/g" \
+    -e "/{{EXTRA_INGRESS}}/{" -e "r ${extra}" -e "d" -e "}" \
     "${SCRIPT_DIR}/config.yml.template" > "${CF_DIR}/config.yml"
+rm -f "$extra"
 
 cloudflared tunnel --config "${CF_DIR}/config.yml" ingress validate
 

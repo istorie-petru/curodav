@@ -25,8 +25,17 @@
     </form>
     {% endfor %}
 </div>
-{% call section_row(services|length ~ ' defined' if services else '') %}Services beside Curodav{% endcall %}
+{% call section_row('') %}Services beside Curodav{% endcall %}
 <div class="card">
+    {% for a in web_apps %}
+    <div class="settings-field-row">
+        <span class="settings-field-label">{{ icon(a.icon, 'icon-sm') }} {{ a.title }}
+            <span class="settings-field-hint">{{ a.description }} · {{ a.url }}</span>
+        </span>
+        <span class="spacer"></span>
+        <a class="btn ghost btn-sm" href="{{ a.url }}" target="_blank" rel="noopener">{{ icon('external-link', 'icon-sm') }} Open</a>
+    </div>
+    {% endfor %}
     {% for s in services %}
     <div class="settings-field-row">
         <span class="settings-field-label">{{ icon('server', 'icon-sm') }} {{ s.title }}
@@ -42,7 +51,7 @@
     </div>
     {% if s.log %}<details class="settings-service-log"><summary>Recent output of {{ s.title }}</summary><pre>{{ s.log }}</pre></details>{% endif %}
     {% else %}
-    <p class="settings-field-hint settings-services-empty">Separate programs such as Pineart or Jellyfin can run beside Curodav, started and stopped from here. They are set up on the server, outside the app.</p>
+    {% if not web_apps %}<p class="settings-field-hint settings-services-empty">Separate programs can run beside Curodav, started and stopped from here. They are set up on the server, outside the app.</p>{% endif %}
     {% endfor %}
 </div>
 </div>

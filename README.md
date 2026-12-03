@@ -56,6 +56,8 @@ Probably not a fit if:
 - The Notebook is a block editor with tables and simple formulas, mentions of
   contacts, tasks and events, footnotes, a bibliography, a glossary, links
   between notes, undo, and find and replace across all notes.
+- Sound, a web app of its own at `/sound`, plays your music, films and series.
+- Pineart, at `/pineart`, keeps your pictures with boards, links and a tag graph.
 
 ## Try it in 2 minutes
 

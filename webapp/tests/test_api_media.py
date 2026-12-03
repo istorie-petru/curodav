@@ -92,3 +92,11 @@ def test_rating_is_read_and_set_in_the_users_scale(app_client, tmp_path):
 def test_lookups_lists_the_sources_switched_on(app_client):
     items = app_client.get("/api/v1/media/lookups", headers=_h(app_client, "read:media")).json()["items"]
     assert "Wikipedia" in [i["name"] for i in items] and all("%s" in i["url"] for i in items)
+
+
+def test_define_asks_the_web_readers_dictionary(app_client, monkeypatch):
+    from src import book_define
+
+    monkeypatch.setattr(book_define, "define", lambda q, lang="en": {"title": q, "source": "Dictionary", "url": "", "entries": [], "summary": lang})
+    found = app_client.get("/api/v1/media/define?q=entropy&lang=ro", headers=_h(app_client, "read:media")).json()
+    assert (found["title"], found["summary"]) == ("entropy", "ro")

@@ -65,7 +65,7 @@ def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, 
 
 _PATHS = {"search": "Search", "notes": "Notes", "citations": "Library", "entries": "Entries", "entry-kinds": "Entry kinds",
           "tasks": "Tasks", "events": "Events", "habits": "Habits", "organisation": "Spaces and tags", "media": "Reading and watching",
-          "university": "University", "note-versions": "Note version"}
+          "university": "University", "note-versions": "Note version", "finance": "Finance"}
 
 
 def describe_request(conn: sqlite3.Connection, method: str, path: str, query: str = "") -> tuple[str, str]:

@@ -3,6 +3,7 @@
 // Read view. The app draws the bars and sheets. The page has no network access of its own: pictures and lists come from the app.
 import { create, forceConvert, Names, toMarkdown, markdownToDoc, loadDoc } from "../src/index.js";
 import { createRaw, slashItems, matchSlash } from "../src/raw.js";
+import { taskBoxes } from "./tasks.js";
 import { undoDepth, redoDepth, undo, redo, indentMore, indentLess } from "@codemirror/commands";
 
 const app = window.NotesBridge || { ready() {}, changed() {}, state() {}, tapped() {}, pick() {} };
@@ -459,6 +460,7 @@ function openText(on) {
     if (!raw) {
       raw = createRaw(textBox, {
         mobile: true,
+        extensions: [taskBoxes],
         text: md.text,
         onChange() {
           clearTimeout(applyTimer);
