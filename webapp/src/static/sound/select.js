@@ -36,6 +36,7 @@
       act("Play next", "list-start", () => { S.enqueue(picked(), true); clear(); }),
       act("Add to queue", "list-end", () => { S.enqueue(picked(), false); clear(); }),
       act("Add to playlist", "list-plus", () => S.pickPlaylist(picked())),
+      act("Edit details", "pencil", () => S.editSongs(picked())),
       act("Like", "heart", () => S.favouriteAll(picked(), true)),
       act("Unlike", "heart-off", () => S.favouriteAll(picked(), false)),
       ...(playlist ? [act("Remove", "trash", () => {

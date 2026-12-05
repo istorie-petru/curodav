@@ -11,28 +11,36 @@ import threading
 import time
 from urllib.parse import quote, urlencode
 
-from . import media_metadata, music
+from . import media_metadata, music, release as app_release
 
 BASE = "https://musicbrainz.org/ws/2"
 COVERS = "https://coverartarchive.org/release"
-AGENT = {"User-Agent": "Curodav/5.1 (self-hosted music library)"}
+AGENT = {"User-Agent": f"Curodav/{app_release.VERSION} (self-hosted music library)"}
+TIMEOUT = 15
+PATIENCE = 30  # seconds spent asking again; the service often answers "busy, retry in 1 s"
+KEPT_FOR, KEPT = 3600, 64
+_kept: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 _last = [0.0]
 
 
 def _get(path: str, params: dict[str, str]) -> dict:
-    for attempt in range(3):
+    url = f"{BASE}{path}?{urlencode(params | {'fmt': 'json'})}"
+    held = _kept.get(url)
+    if held and time.monotonic() - held[0] < KEPT_FOR:
+        return held[1]
+
+    def ask() -> dict:
         with _lock:
-            wait = 1.05 * (attempt + 1) - (time.monotonic() - _last[0])
-            if wait > 0:
-                time.sleep(wait)
+            time.sleep(max(0.0, 1.1 - (time.monotonic() - _last[0])))
             _last[0] = time.monotonic()
-        try:
-            return media_metadata._json(f"{BASE}{path}?{urlencode(params | {'fmt': 'json'})}", headers=AGENT) or {}
-        except media_metadata.LookupError_ as exc:
-            if "503" not in str(exc) or attempt == 2:
-                raise
-    return {}
+        return media_metadata._json(url, headers=AGENT, timeout=TIMEOUT) or {}
+
+    data = media_metadata.patiently(ask, PATIENCE)
+    if len(_kept) >= KEPT:
+        _kept.pop(next(iter(_kept)), None)
+    _kept[url] = (time.monotonic(), data)
+    return data
 
 
 def _escape(s: str) -> str:
@@ -57,6 +65,42 @@ def search(artist: str, album: str, track_count: int = 0) -> list[dict]:
     return out
 
 
+def _same(a: str, b: str) -> bool:
+    return "".join(filter(str.isalnum, a.casefold())) == "".join(filter(str.isalnum, b.casefold()))
+
+
+def song(title: str, artist: str = "", album: str = "") -> dict | None:
+    """One song's details from the release that fits best: the album it already names, else an official studio album,
+    the earliest of them. None when nothing carries the title."""
+    if not title:
+        return None
+    terms = [f'recording:"{_escape(title)}"'] + ([f'artist:"{_escape(artist)}"'] if artist else [])
+    found: list[dict] = []
+    for extra in ([f'release:"{_escape(album)}"'] if album else []), []:
+        found = _get("/recording", {"query": " AND ".join(terms + extra), "limit": "100"}).get("recordings") or []
+        found = [r for r in found if int(r.get("score") or 0) >= 85]
+        if found:
+            break
+
+    def rank(pair: tuple[dict, dict]) -> tuple:
+        rec, rel = pair
+        group = rel.get("release-group") or {}
+        return (not (album and _same(rel.get("title") or "", album)), not _same(rec.get("title") or "", title), rel.get("status") != "Official",
+                bool(group.get("secondary-types")), group.get("primary-type") != "Album", rec.get("first-release-date") or "9999",
+                rel.get("date") or "9999", -int(rec.get("score") or 0))
+
+    pairs = [(rec, rel) for rec in found for rel in rec.get("releases") or []]
+    if not pairs:
+        return None
+    rec, rel = min(pairs, key=rank)
+    medium = (rel.get("media") or [{}])[0]
+    number = str(((medium.get("track") or [{}])[0]).get("number") or "")
+    names = [ac.get("name") or ac.get("artist", {}).get("name", "") for ac in rec.get("artist-credit") or [] if isinstance(ac, dict)]
+    return {"title": rec.get("title") or "", "artist": _credit(rec), "artists": [n for n in names if n], "albumartist": _credit(rel) or _credit(rec), "album": rel.get("title") or "",
+            "tracknumber": number if number.isdigit() else str(medium["track-offset"] + 1) if "track-offset" in medium else "",
+            "discnumber": str(medium.get("position") or ""), "date": rel.get("date") or ""}
+
+
 def release(release_id: str) -> dict | None:
     data = _get(f"/release/{quote(release_id)}", {"inc": "recordings+artist-credits+release-groups"})
     if not data.get("id"):
@@ -74,7 +118,7 @@ def release(release_id: str) -> dict | None:
 
 def cover(release_id: str) -> bytes | None:
     try:
-        data = media_metadata._fetch(f"{COVERS}/{quote(release_id)}/front-500", headers=AGENT)
+        data = media_metadata._fetch(f"{COVERS}/{quote(release_id)}/front-500", headers=AGENT, timeout=30)
     except media_metadata.LookupError_:
         return None
     return data if data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" else None

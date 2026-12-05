@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
 from . import db, media_metadata
+from .log import get_logger
+
+log = get_logger("media")
 
 SETTING = "music_lyrics_online"
 SERVICE = "https://lrclib.net/api"
@@ -25,6 +30,11 @@ SYNCED = re.compile(r"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", re.M)
 STAMP = re.compile(r"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\] ?", re.M)
 EXTRAS = re.compile(r"\s*(?:[(\[][^)\]]*(?:remaster|live|version|edit|feat|mono|stereo|bonus)[^)\]]*[)\]]|-\s[^-]*(?:remaster|live|version|edit|mono|stereo)[^-]*$)", re.I)
 TIMED_WITHIN = 8  # seconds
+TIMEOUT = 15  # a search can be slow
+PATIENCE = 20  # seconds spent asking again before a request counts as unanswered
+GAP = 0.3  # between two requests
+_lock = threading.Lock()
+_last = [0.0]
 
 
 def online(conn: sqlite3.Connection) -> bool:
@@ -63,11 +73,20 @@ def _tags(path: Path) -> tuple[str, str] | None:
 
 
 def _call(path: str, query: dict[str, Any]) -> Any:
-    """LRCLIB's answer; [] when it has none, None when it could not be reached."""
+    """LRCLIB's answer; [] when it has none or refuses the question, None when it could not be reached."""
+    def ask() -> Any:
+        with _lock:
+            time.sleep(max(0.0, GAP - (time.monotonic() - _last[0])))
+            _last[0] = time.monotonic()
+        return media_metadata._json(f"{SERVICE}/{path}?{urlencode(query)}", headers=AGENT, timeout=TIMEOUT)
+
     try:
-        return media_metadata._json(f"{SERVICE}/{path}?{urlencode(query)}", headers=AGENT)
+        return media_metadata.patiently(ask, PATIENCE, pause=2)
     except media_metadata.LookupError_ as exc:
-        return [] if "404" in str(exc) else None
+        if exc.status in (400, 404):
+            return []
+        log.warning("LRCLIB did not answer: %s", exc)
+        return None
 
 
 def _texts(found: dict[str, Any]) -> tuple[str, str]:
@@ -83,7 +102,8 @@ def _ask(track: dict[str, Any]) -> tuple[str, str] | None:
     """LRCLIB's lyrics; ("", "") when it has none, None when it could not be reached. The exact record is asked first; it needs
     the same album and length, so otherwise the song is searched by artist and title."""
     length = int(round(track["duration"] or 0))
-    found = _call("get", {"artist_name": track["artist"], "track_name": track["title"], "album_name": track["album"], "duration": length})
+    exact = {"artist_name": track["artist"], "track_name": track["title"], "album_name": track["album"], "duration": length}
+    found = _call("get", exact) if 1 <= length <= 3600 else []  # LRCLIB refuses other lengths
     if found is None:
         return None
     if isinstance(found, dict) and any(_texts(found)):
@@ -122,7 +142,12 @@ def find(conn: sqlite3.Connection, rel: str, path: Path, track: dict[str, Any], 
     if answer is None:
         return {"synced": "", "plain": "", "source": ""}
     result = {"synced": answer[0], "plain": answer[1], "source": "LRCLIB" if any(answer) else ""}
-    conn.execute("INSERT OR REPLACE INTO music_lyrics (path, synced, plain, source, at) VALUES (?, ?, ?, ?, ?)",
-                 (rel, result["synced"], result["plain"], result["source"], datetime.now(timezone.utc).isoformat(timespec="seconds")))
-    conn.commit()
+    keep(conn, rel, result["synced"], result["plain"])
     return result
+
+
+def keep(conn: sqlite3.Connection, rel: str, synced: str, plain: str) -> None:
+    """Remembers an answer; two empty texts mean the service had nothing."""
+    conn.execute("INSERT OR REPLACE INTO music_lyrics (path, synced, plain, source, at) VALUES (?, ?, ?, ?, ?)",
+                 (rel, synced, plain, "LRCLIB" if synced or plain else "", datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    conn.commit()

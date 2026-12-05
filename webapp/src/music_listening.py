@@ -58,13 +58,14 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     plays = {r["path"]: (r["n"], r["last"]) for r in conn.execute("SELECT path, COUNT(*) AS n, MAX(at) AS last FROM music_plays GROUP BY path")}
     favourites = {r[0] for r in conn.execute("SELECT path FROM music_favourites")}
     out = []
-    for r in conn.execute("SELECT * FROM music_tracks ORDER BY albumartist, artist, album, discnumber, tracknumber, title"):
+    rows = conn.execute("SELECT * FROM music_tracks ORDER BY albumartist, artist, album, discnumber, tracknumber, title").fetchall()
+    for r, (artists, album_artists) in zip(rows, music.artist_lists(rows)):
         rel = relative(root, r["path"])
         count, last = plays.get(rel, (0, ""))
         out.append({"id": r["id"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
                     "track": r["tracknumber"], "disc": r["discnumber"], "date": r["date"], "genre": r["genre"], "duration": r["duration"],
                     "added_at": r["added_at"], "has_cover": bool(r["has_cover"]), "version": r["mtime"], "plays": count, "last_played": last,
-                    "favourite": rel in favourites})
+                    "favourite": rel in favourites, "artists": artists, "album_artists": album_artists})
     return out
 
 

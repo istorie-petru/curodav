@@ -55,8 +55,8 @@
     const show = () => { if (!closed && !shown) shown = window.ccToast({ ...options(), persistent: true, className: "toast-job" }); };
     const wait = setTimeout(show, 500);
     return {
-      set(done, total) {
-        now = { message: total ? done + " of " + total : "Working…", progress: total ? done / total : null };
+      set(done, total, note) {
+        now = { message: total ? done + " of " + total + (note ? " · " + note : "") : "Working…", progress: total ? done / total : null };
         if (shown) shown.set(options());
       },
       end() { closed = true; clearTimeout(wait); if (shown) shown.dismiss(); },
@@ -87,6 +87,9 @@
 
   const albumArtist = (t) => t.albumartist || t.artist || "Unknown artist";
   const albumKey = (t) => albumArtist(t) + "\u001f" + (t.album || "");
+  const songArtists = (t) => (t.artists && t.artists.length ? t.artists : [albumArtist(t)]);
+  const albumArtists = (t) => (t.album_artists && t.album_artists.length ? t.album_artists : [albumArtist(t)]);
+  const takesPart = (t, name) => songArtists(t).includes(name) || albumArtists(t).includes(name);
   const title = (t) => t.title || t.path.split("/").pop();
   const cover = (t, size) => "/music/track/" + t.id + "/cover?size=" + size + "&v=" + t.version;
   const link = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
@@ -138,6 +141,7 @@
     return container;
   }
 
+  const artistLinks = (names) => names.flatMap((name, i) => [i ? ", " : null, h("a", { href: link("artist", name) }, name)]).filter(Boolean);
   const added = (t) => new Date(t.added_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   function songLine(t, i, list, extra) {
     const line = h("div", { class: "snd-line" + (chosen.has(i) ? " chosen" : ""), "data-path": t.path, "data-i": i, ondblclick: () => { if (!chosen.size) play(list, i); } },
@@ -145,7 +149,8 @@
         h("button", { type: "button", class: "snd-pick", role: "checkbox", "aria-checked": String(chosen.has(i)), "aria-label": "Select " + title(t), "data-pick": i }, icon("check")),
         h("button", { type: "button", class: "snd-num", title: "Play " + title(t), "aria-label": "Play " + title(t), onclick: () => play(list, i) }, h("span", {}, String(i + 1)), icon("play"))),
       h("div", { class: "snd-song" }, art(t, 96),
-        h("button", { type: "button", class: "snd-title", onclick: () => play(list, i) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist || albumArtist(t)))),
+        h("div", { class: "snd-title", onclick: (e) => { if (!e.target.closest("a")) play(list, i); } },
+          h("span", {}, h("button", { type: "button", class: "snd-name" }, title(t))), h("span", { class: "snd-sub" }, artistLinks(songArtists(t))))),
       h("a", { class: "snd-album", href: link("album", albumArtist(t), t.album || "No album") }, t.album),
       h("span", { class: "snd-sub snd-added" }, added(t)),
       h("button", { type: "button", class: "icon-btn snd-like", title: "Like", "aria-label": "Like", "aria-pressed": String(!!t.favourite), "data-like": t.path, onclick: () => favourite(t) }, icon("heart")),
@@ -233,8 +238,8 @@
     menu.style.left = Math.max(8, Math.min(point ? point.x : at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(point ? point.y : at.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
     if (point) menu.style.transformOrigin = "top left";
-    // A list that shrinks while searched stays against its button, also when it opened above it.
-    if (find && at && at.bottom + 4 + menu.offsetHeight > window.innerHeight - 8 && at.top > menu.offsetHeight) {
+    // With no room below, it opens above its button; a list that shrinks while searched then stays against it.
+    if (at && at.bottom + 4 + menu.offsetHeight > window.innerHeight - 8 && at.top > menu.offsetHeight) {
       menu.style.top = "auto";
       menu.style.bottom = window.innerHeight - at.top + 4 + "px";
     }
@@ -256,7 +261,7 @@
       ...(row ? [["Select", () => select(Number(row.dataset.i))]] : []),
       null,
       ["Go to album", () => { location.hash = link("album", albumArtist(t), t.album || "No album"); }],
-      ["Go to artist", () => { location.hash = link("artist", albumArtist(t)); }],
+      ...songArtists(t).map((name, _, all) => [all.length > 1 ? "Go to " + name : "Go to artist", () => { location.hash = link("artist", name); }]),
     ];
     if (playlist) entries.push(null, ["Remove from this playlist", () => {
       const kept = playlist.tracks.slice();
@@ -309,8 +314,10 @@
     chip("Favourites only", onlyLiked, () => { onlyLiked = !onlyLiked; chosen.clear(); render(); }));
   const artists = () => {
     const names = new Map();
-    for (const a of albums(lib.tracks)) { if (!names.has(a.artist)) names.set(a.artist, []); names.get(a.artist).push(a); }
-    return [...names];
+    for (const t of lib.tracks) {
+      for (const name of new Set([...songArtists(t), ...albumArtists(t)])) { if (!names.has(name)) names.set(name, []); names.get(name).push(t); }
+    }
+    return [...names].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => [name, albums(list)]);
   };
   const quick = (href, pictureEl, name) => h("a", { class: "snd-quick", href }, pictureEl, h("span", {}, name));
   const plays = (list) => list.reduce((sum, a) => sum + a.tracks.reduce((n, t) => n + (t.plays || 0), 0), 0);
@@ -373,16 +380,19 @@
       const a = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
       if (!a) return [empty("That album is not in your music")];
       const year = (a.tracks[0].date || "").slice(0, 4);
-      return [hero(art(a.tracks[0], 600), "Album", h("h1", {}, a.name), h("a", { href: link("artist", a.artist) }, a.artist),
+      return [hero(art(a.tracks[0], 600), "Album", h("h1", {}, a.name), artistLinks(albumArtists(a.tracks[0])),
         " · " + [year, many(a.tracks.length, "song"), clock(a.tracks.reduce((s, t) => s + t.duration, 0))].filter(Boolean).join(" · ")),
         playActions(a.tracks), songs(a.tracks)];
     },
     artist(name) {
-      const list = albums(lib.tracks.filter((t) => albumArtist(t) === name));
-      if (!list.length) return [empty("That artist is not in your music")];
-      const every = list.flatMap((a) => a.tracks);
-      return [hero(art(every[0], 600), "Artist", h("h1", {}, name), many(list.length, "album") + " · " + many(every.length, "song")),
-        playActions(every), songs(every), h("h2", {}, "Albums"), h("div", { class: "snd-grid" }, list.map(albumTile))];
+      const theirs = lib.tracks.filter((t) => takesPart(t, name));
+      if (!theirs.length) return [empty("That artist is not in your music")];
+      const list = albums(theirs.filter((t) => albumArtists(t).includes(name))), guest = albums(theirs.filter((t) => !albumArtists(t).includes(name)));
+      const every = [...list, ...guest].flatMap((a) => a.tracks);
+      return [hero(art(every[0], 600), "Artist", h("h1", {}, name), many(list.length + guest.length, "album") + " · " + many(every.length, "song")),
+        playActions(every), songs(every),
+        ...(list.length ? [h("h2", {}, "Albums"), h("div", { class: "snd-grid" }, list.map(albumTile))] : []),
+        ...(guest.length ? [h("h2", {}, "Appears on"), h("div", { class: "snd-grid" }, guest.map((a) => albumTile(albums(lib.tracks).find((x) => x.key === a.key))))] : [])];
     },
     collection(key) {
       const c = lib.collections.find((x) => x.key === key);
@@ -611,7 +621,6 @@
     all("[data-path]").forEach((el) => el.classList.toggle("playing", !!t && el.dataset.path === t.path));
     paintPressed();
     if (!t) { closeFull(); return; }
-    const artist = t.artist || albumArtist(t);
     if (shownPath !== t.path) {
       shownPath = t.path;
       bar.querySelector("[data-now-art]").replaceChildren(...art(t, 96).childNodes);
@@ -622,10 +631,9 @@
     const now = bar.querySelector("[data-now-title]"), sub = bar.querySelector("[data-now-sub]");
     now.textContent = title(t);
     now.href = link("album", albumArtist(t), t.album || "No album");
-    sub.textContent = artist;
-    sub.href = link("artist", albumArtist(t));
+    sub.replaceChildren(...artistLinks(songArtists(t)));
     full.querySelector("[data-full-title]").textContent = title(t);
-    full.querySelector("[data-full-sub]").textContent = artist;
+    full.querySelector("[data-full-sub]").replaceChildren(...artistLinks(songArtists(t)));
     all('[data-when="paused"]').forEach((el) => { el.hidden = !audio.paused; });
     all('[data-when="playing"]').forEach((el) => { el.hidden = audio.paused; });
     label("toggle", audio.paused ? "Play" : "Pause");
@@ -979,7 +987,7 @@
 
   // The other scripts (films, extras, selection) add their views and actions to these.
   window.ccSound = { h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
-    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
+    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
     library: () => lib, table: () => table, chosen, current: () => queue[index] };
 
   // ---------------------------------------------------------------- start

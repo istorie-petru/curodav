@@ -51,7 +51,9 @@ def page(request: Request):
 def library(conn=Depends(get_db)):
     root, read = music.folder(), music.reader()
     tracks = music_listening.tracks(conn)
-    if not tracks and root is not None and read is not None:  # nothing has scanned the folder yet
+    # Nothing has scanned the folder yet, or rows wait to be read again.
+    due = not tracks or root is not None and music.unread(conn, root)
+    if due and root is not None and read is not None:
         music.scan(conn, root, read)
         tracks = music_listening.tracks(conn)
     return {"tracks": tracks, "playlists": music_listening.playlists(conn), "collections": music_listening.collections(conn, clock.today())}

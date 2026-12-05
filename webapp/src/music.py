@@ -12,6 +12,7 @@ import io
 import os
 import re
 import threading
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,7 +38,7 @@ def check_genre(genre: str, kept: str = "") -> None:
     """Refuses a genre that is not on the list, unless the song already has it."""
     if genre and genre != kept and genre not in GENRES:
         raise ValueError("Choose a genre from the list")
-FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover")
+FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover", "artists")
 
 Reader = Callable[[Path], "dict | None"]
 _scanning = threading.Lock()  # one scan at a time, whoever asks
@@ -65,6 +66,56 @@ def _schema(conn) -> None:
 
 
 modules.migration("music", "001_tracks", _schema)
+
+
+def _artists_schema(conn) -> None:
+    if "artists" not in {r[1] for r in conn.execute("PRAGMA table_info(music_tracks)")}:
+        conn.execute("ALTER TABLE music_tracks ADD COLUMN artists TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE music_tracks SET mtime = -1")  # read every file's artists once
+
+
+modules.migration("music", "004_artists", _artists_schema)
+
+
+SEP = "\x1f"
+# A guest marker or ";" always separates two names; "&", "," and "x" only when one side is known as an artist by itself.
+GUEST = re.compile(r"\s*(?:;|[(\[]?\s*\b(?:feat\.?|ft\.?|featuring)\s)\s*", re.IGNORECASE)
+JOINT = re.compile(r"\s*(?:&|,| x )\s*", re.IGNORECASE)
+
+
+def _guests(text: str) -> list[str]:
+    first, *rest = GUEST.split(text or "")
+    return [p for p in [first.strip(), *(r.strip().rstrip(")]").strip() for r in rest)] if p]
+
+
+def _split(text: str, tagged: list[str], alone: set[str]) -> list[str]:
+    """The artists in a credit. The file's own list wins, as long as it still agrees with the credit."""
+    whole = (text or "").casefold()
+    if tagged and (any(n.casefold() == whole for n in tagged) or all(n.casefold() in whole for n in tagged)):
+        return tagged
+    out = []
+    for part in _guests(text):
+        names = [n for n in JOINT.split(part) if n]
+        out += names if len(names) > 1 and any(n.casefold() in alone for n in names) else [part]
+    return out
+
+
+def artist_lists(rows: list) -> list[tuple[list[str], list[str]]]:
+    """For each row: the song's artists and the album's, every name spelled as it is most often."""
+    tagged = [[n for n in r["artists"].split(SEP) if n] for r in rows]
+    alone = {p.casefold() for r in rows for text in (r["artist"], r["albumartist"]) for p in _guests(text) if not JOINT.search(p)}
+    alone |= {n.casefold() for names in tagged for n in names}
+    out = []
+    for r, names in zip(rows, tagged):
+        song = _split(r["artist"], names, alone)
+        album = _split(r["albumartist"], names if r["albumartist"] == r["artist"] else [], alone) or song
+        out.append((song, album))
+    spelled: dict[str, Counter] = defaultdict(Counter)
+    for pair in out:
+        for name in (*pair[0], *pair[1]):
+            spelled[name.casefold()][name] += 1
+    best = {key: counts.most_common(1)[0][0] for key, counts in spelled.items()}
+    return [tuple(list(dict.fromkeys(best[n.casefold()] for n in names)) for names in pair) for pair in out]
 
 
 def place() -> Path:
@@ -133,7 +184,7 @@ def mutagen_reader() -> Reader | None:
         except Exception:
             return None
         return {**{f: tags.get(f, "") for f in EDITABLE}, "duration": audio.duration, "mb_albumid": tags.get("musicbrainz_albumid", ""),
-                "has_cover": audio.has_cover()}
+                "has_cover": audio.has_cover(), "artists": SEP.join(n.strip() for n in audio.credited_artists() if n.strip())}
 
     return read
 
@@ -210,6 +261,11 @@ def _scan(conn, root: Path, read: Reader, progress) -> dict:
     conn.executemany("DELETE FROM music_tracks WHERE path = ?", [(p,) for p in gone])
     conn.commit()
     return {"added": added, "changed": changed, "removed": len(gone), "unreadable": unreadable}
+
+
+def unread(conn, root: Path) -> bool:
+    """Rows marked to be read again (a new column). A folder that looks missing or empty is left alone."""
+    return bool(conn.execute("SELECT 1 FROM music_tracks WHERE mtime = -1 LIMIT 1").fetchone()) and any(root.glob("*"))
 
 
 def _folder_cover(path: Path) -> Path | None:

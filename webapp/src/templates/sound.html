@@ -104,7 +104,7 @@
 <footer class="snd-player" id="player" hidden aria-label="Player">
     <div class="snd-left">
         <button type="button" class="snd-now" data-do="open" title="Now playing" aria-label="Now playing"><span class="snd-art" data-now-art></span></button>
-        <div class="snd-now-text"><a data-now-title href="#/"></a><a class="snd-sub" data-now-sub href="#/"></a></div>
+        <div class="snd-now-text"><a data-now-title href="#/"></a><span class="snd-sub" data-now-sub></span></div>
         <button type="button" class="icon-btn" data-do="favourite" title="Like" aria-label="Like" aria-pressed="false">{{ icon('heart', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="song-menu" title="More" aria-label="More" aria-haspopup="true">{{ icon('more', 'icon-sm') }}</button>
     </div>
@@ -174,6 +174,10 @@
         <label class="field is-wide" data-rule><span>Order</span><span class="snd-field-slot" data-order></span></label>
         <div class="field is-wide" data-other hidden><span>Other rules, removed when these change</span><span class="snd-sub" data-other-text></span></div>
     </div>
+</template>
+<template id="song-media">
+    <div class="field"><span>Cover</span>{{ upload_input('cover', accept='image/*', remove_name='remove_cover') }}</div>
+    <label class="field is-wide"><span>Lyrics</span>{{ textarea_input({'name': 'lyrics', 'rows': 4, 'spellcheck': 'false', 'placeholder': 'Lines starting with a time, such as [00:12.00], follow the song'}) }}</label>
 </template>
 <template id="switch">{{ switch_input({}) }}</template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>

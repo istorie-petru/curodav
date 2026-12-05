@@ -2,11 +2,12 @@
 
 import shutil
 import subprocess
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-from src import main, music_care
+from src import main, media_metadata, music, music_brainz, music_care
 
 ORIGIN = {"Origin": "http://testserver"}
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg makes the test files")
@@ -165,3 +166,118 @@ def test_a_genre_off_the_list_is_kept_until_changed_and_cannot_be_merged_into(cl
     assert _post(client, f"/songs/{song['id']}", genre="Synth Pop", title="Aria two") == {"changed": 1}
     refused = client.post("/sound/care/genres", json={"from": ["Pop"], "to": "Vaporwave"}, headers=ORIGIN)
     assert refused.status_code == 422
+
+
+def test_lyrics_misses_are_kept_and_a_silent_service_stops_the_run(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr(music_care.music_lyrics, "_ask", lambda track: asked.append(1) or ("", ""))
+    client.post("/sound/data/lyrics-online", json={"on": True}, headers=ORIGIN)
+    ids = [s["id"] for s in client.get("/sound/care/lyrics").json()["songs"]]
+
+    def run():
+        _post(client, "/fetch-lyrics", ids=ids)
+        for _ in range(100):
+            job = client.get("/sound/care/job").json()
+            if not job["running"]:
+                return job["message"]
+            time.sleep(0.05)
+
+    first = run()
+    again = run()
+    assert len(asked) == int(first.split(", ")[1].split()[0]) and "not asked again" in again
+    monkeypatch.setattr(music_care, "MISS_DAYS", -1)
+    monkeypatch.setattr(music_care, "GIVE_UP_AFTER", 1)
+    monkeypatch.setattr(music_care.music_lyrics, "_ask", lambda track: None)
+    assert run().startswith("The lyrics service is not answering")
+
+
+def test_busy_services_are_asked_again_and_refusals_are_not(monkeypatch):
+    monkeypatch.setattr(media_metadata.time, "sleep", lambda s: None)
+    replies = [media_metadata.LookupError_("busy", 503, 1), {"releases": []}]
+
+    def answer(url, **kwargs):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(media_metadata, "_json", answer)
+    music_brainz._kept.clear()
+    assert music_brainz.search("a", "b") == [] and replies == []
+    assert music_brainz.search("a", "b") == []  # kept, not asked again
+    replies.append(media_metadata.LookupError_("bad", 400))
+    assert music_care.music_lyrics._call("get", {}) == [] and replies == []
+    asked = []
+    monkeypatch.setattr(music_care.music_lyrics, "_call", lambda path, query: asked.append(path) or [])
+    assert music_care.music_lyrics._ask({"artist": "a", "title": "t", "album": "", "duration": 0}) == ("", "") and asked == ["search"]
+
+
+def test_a_songs_cover_and_words_are_saved_with_its_tags_and_undone_together(client):
+    import base64
+    import io
+
+    from PIL import Image
+
+    song = _tracks(client)["in/a.mp3"]["id"]
+    png = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(png, format="PNG")
+    _post(client, f"/songs/{song}", title="Air", lyrics="new words", cover=base64.b64encode(png.getvalue()).decode())
+    got = client.get(f"/sound/care/songs/{song}").json()
+    assert got["cover"] and got["tags"]["title"] == "Air"
+    assert client.get(f"/sound/care/lyrics/{song}").json()["plain"] == "new words"
+    _undo_last(client)
+    got = client.get(f"/sound/care/songs/{song}").json()
+    assert not got["cover"] and got["tags"]["title"] == "Aria"
+    assert client.get(f"/sound/care/lyrics/{song}").json() == {"synced": "", "plain": ""}
+    bad = client.post(f"/sound/care/songs/{song}", json={"cover": base64.b64encode(b"no").decode()}, headers=ORIGIN)
+    assert bad.status_code == 422
+
+
+def test_a_songs_details_come_from_the_release_that_fits_best(client, monkeypatch):
+    def release(title, date, kinds=(), number="3"):
+        return {"title": title, "date": date, "status": "Official", "release-group": {"primary-type": "Album", "secondary-types": list(kinds)},
+                "media": [{"position": 1, "track": [{"number": number}]}]}
+
+    recording = {"score": 100, "title": "Bay", "artist-credit": [{"name": "Mira"}],
+                 "releases": [release("Hits", "1990", ["Compilation"]), release("Trains", "2001-05-01")]}
+    monkeypatch.setattr(music_brainz, "_get", lambda path, params: {"recordings": [recording]})
+    got = client.get("/sound/care/match-song", params={"title": "Bay", "artist": "Mira"}).json()["song"]
+    assert (got["album"], got["albumartist"], got["tracknumber"], got["date"]) == ("Trains", "Mira", "3", "2001-05-01")
+    assert client.get("/sound/care/match-song", params={"title": "Bay", "album": "Hits"}).json()["song"]["album"] == "Hits"
+    monkeypatch.setattr(music_brainz, "_get", lambda path, params: {})
+    assert client.get("/sound/care/match-song", params={"title": "Bay"}).json()["song"] is None
+
+
+def test_each_artist_is_told_apart_and_several_are_kept_one_by_one(client):
+    def song(path):
+        return _tracks(client)[path]
+
+    assert song("in/b.mp3")["artists"] == ["Mira", "Lou"] and song("in/b.mp3")["album_artists"] == ["Mira"]
+    track = song("in/a.mp3")["id"]
+    _post(client, f"/songs/{track}", artists=["Mira", "Simon & Garfunkel", "Lou"])
+    got = song("in/a.mp3")
+    assert got["artist"] == "Mira, Simon & Garfunkel & Lou" and got["artists"] == ["Mira", "Simon & Garfunkel", "Lou"]
+    assert client.get(f"/sound/care/songs/{track}").json()["artists"] == got["artists"]
+    _post(client, f"/songs/{track}", artist="Other")  # a list that no longer agrees with the credit is not believed
+    assert song("in/a.mp3")["artists"] == ["Other"]
+
+
+def test_a_joined_credit_is_split_only_when_a_name_is_known_alone():
+    def names(*credits):
+        rows = [{"artist": c, "albumartist": "", "artists": ""} for c in credits]
+        return [song for song, _album in music.artist_lists(rows)]
+
+    assert names("Simon & Garfunkel", "Earth, Wind & Fire") == [["Simon & Garfunkel"], ["Earth, Wind & Fire"]]
+    assert names("Queen & David Bowie", "Queen")[0] == ["Queen", "David Bowie"]
+    assert names("A (feat. B)", "C ft. D; E") == [["A", "B"], ["C", "D", "E"]]
+
+
+def test_several_songs_take_the_same_details_and_are_put_back_together(client):
+    ids = [t["id"] for t in _tracks(client).values()]
+    assert _post(client, "/bulk", ids=ids, changes={"album": "Night", "date": "1999", "title": "no", "albumartist": ""},
+                 artists=["Mira", "Lou"]) == {"changed": len(ids)}
+    for t in _tracks(client).values():
+        assert (t["album"], t["date"], t["artists"]) == ("Night", "1999", ["Mira", "Lou"]) and t["title"] != "no"
+    _undo_last(client)
+    assert {t["album"] for t in _tracks(client).values()} == {"Trains"}
+    assert client.post("/sound/care/bulk", json={"ids": ids, "changes": {}}, headers=ORIGIN).status_code == 422

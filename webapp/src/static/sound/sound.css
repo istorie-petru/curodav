@@ -427,3 +427,12 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
   .snd-view .snd-head:has(> .snd-actions) > div:not(.snd-art, .snd-actions){grid-area:info; align-self:end; min-width:0; overflow-wrap:anywhere;}
   .snd-view .snd-head > .snd-actions{grid-area:actions; align-self:start; margin-left:0; padding:0; flex-wrap:wrap;}
 }
+.snd-name{display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer;}
+.snd-title .snd-sub a, [data-now-sub] a, [data-full-sub] a{color:inherit; text-decoration:none;}
+.snd-title .snd-sub a:hover, [data-now-sub] a:hover, [data-full-sub] a:hover{text-decoration:underline;}
+.snd-now-text [data-now-sub]{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.snd-song-fields .multiselect-trigger .ms-summary{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.snd-artist-panel .search-field{position:sticky; top:-6px; z-index:1; display:flex; padding:var(--space-1) 0; background:var(--bg-elevated);}
+.snd-artist-panel .search-field > .icon{left:10px;}
+.snd-artist-panel .search-field input{width:100%;}
+.snd-care-window .modal-footer .btn-split{margin-left:auto;}

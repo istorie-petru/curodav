@@ -395,6 +395,20 @@ class AudioFile:
         found = (self._audio.tags or {}).get("----:com.apple.iTunes:ARTISTS") or []
         return [bytes(v).decode("utf-8", "replace") for v in found]
 
+    def credited_artists(self) -> list[str]:
+        """The ARTISTS names, else the several values of ARTIST where the format keeps more than one."""
+        names = self.get_artists()
+        if names:
+            return names
+        if self._backend in ("flac", "vorbis"):
+            several = [str(v) for v in self._audio.get("artist") or []]
+        elif self._backend == "id3":
+            frame = self._audio.tags.get("TPE1") if self._audio.tags else None
+            several = [str(v) for v in frame.text] if frame else []
+        else:
+            several = [str(v) for v in (self._audio.tags or {}).get("\xa9ART") or []]
+        return several if len(several) > 1 else []
+
     def set_artists(self, names: list[str]) -> None:
         if self._backend in ("flac", "vorbis"):
             if names:

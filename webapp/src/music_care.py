@@ -7,6 +7,7 @@ Feature document: curodav-notes/documentation/features/web-sound.md
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import shutil
@@ -15,7 +16,7 @@ import threading
 import unicodedata
 import uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
@@ -29,6 +30,8 @@ LOSSLESS = (".flac", ".wav")
 TEMPLATES = {"folder": "{albumartist}/{album}", "file": "{tracknumber:02d} - {title}"}
 PLACES = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "year", "genre")
 _changing = threading.RLock()  # one change to the files at a time
+MISS_DAYS = 30  # a song the lyrics service had nothing for is not asked again sooner, unless asked alone
+GIVE_UP_AFTER = 5  # unanswered songs in a row
 
 
 def _schema(conn) -> None:
@@ -105,19 +108,21 @@ def _write(conn, batch: str, track_id: int, tags: dict[str, str], summary: str, 
     if artists is not None and artists != audio.get_artists():
         data["artists"], changed = audio.get_artists(), True
     picture = None
-    if art:
-        picture, changed = audio.get_cover(), True
-        data["cover"] = True
+    if art is not None:  # empty removes the cover
+        picture = audio.get_cover()
+        if art or picture:
+            changed = data["cover"] = True
     if not changed:
         return False
     audio.set_tags(new)
     if "artists" in data:
         audio.set_artists(artists or [])
-    if art:
-        audio.set_cover(art)
+    if data.get("cover"):
+        audio.set_cover(art) if art else audio.clear_cover()
     _log(conn, batch, "tags", summary, rel, data, picture)
     audio.save()
     _touched(conn, path)
+    conn.execute("DELETE FROM music_lyrics WHERE path = ? AND source = ''", (rel,))  # new names, ask again
     return True
 
 
@@ -184,13 +189,44 @@ def _try(work: Callable[[], bool]) -> int:
 def details(conn, track_id: int) -> dict[str, Any]:
     """The editable tags as the file has them (the index fills gaps from the file name; the window must not)."""
     _, path, rel = _file(conn, track_id)
-    have = _audio(path).get_tags()
-    return {"path": rel, "tags": {k: str(have.get(k, "") or "") for k in music.EDITABLE}, "genres": sorted(music.GENRES, key=str.casefold)}
+    audio = _audio(path)
+    have = audio.get_tags()
+    names = next((t["artists"] for t in music_listening.tracks(conn) if t["id"] == int(track_id)), [])
+    return {"path": rel, "tags": {k: str(have.get(k, "") or "") for k in music.EDITABLE}, "cover": bool(audio.get_cover()), "artists": names,
+            "genres": sorted(music.GENRES, key=str.casefold)}
 
 
-def edit(conn, track_id: int, changes: dict[str, Any]) -> int:
+def _picture(data: bytes) -> bytes:
+    """A chosen cover as a JPEG of at most 1200 pixels; empty stays empty."""
+    from PIL import Image, ImageOps
+
+    if not data:
+        return b""
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((1200, 1200))
+            out = io.BytesIO()
+            img.convert("RGB").save(out, format="JPEG", quality=90)
+            return out.getvalue()
+    except Exception:
+        raise ValueError("That file is not a picture Curodav can read") from None
+
+
+def _credit(names: list[str]) -> str:
+    return " & ".join([", ".join(names[:-1]), names[-1]] if len(names) > 2 else names)
+
+
+def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None, cover: bytes | None = None,
+         artists: list[str] | None = None) -> int:
+    """One song's tags, words, cover and artists, undone together. None leaves a part alone; empty removes it.
+    Given artists are kept one by one in ARTISTS, and ARTIST becomes the credit that names them all."""
+    art = None if cover is None else _picture(cover)
     clean = {k: str(v or "").strip()[:300] for k, v in changes.items() if k in music.EDITABLE}
-    if not clean:
+    if artists is not None:
+        artists = list(dict.fromkeys(n for n in (str(a).strip()[:300] for a in artists) if n))
+        clean["artist"] = _credit(artists)
+    if not clean and lyrics is None and art is None:
         raise ValueError("Nothing to change")
     for key in ("tracknumber", "discnumber"):
         if clean.get(key) and not clean[key].isdigit():
@@ -199,7 +235,33 @@ def edit(conn, track_id: int, changes: dict[str, Any]) -> int:
         row, path, _ = _file(conn, track_id)
         music.check_genre(clean.get("genre", ""), str(_audio(path).get_tags().get("genre", "") or ""))
         label = f"Edited: {row['artist']} - {row['title']}"
-        done = int(_write(conn, uuid.uuid4().hex, track_id, clean, label))
+        batch = uuid.uuid4().hex
+        done = int(_write(conn, batch, track_id, clean, label, artists=artists, art=art)) if clean or art is not None else 0
+        if lyrics is not None:
+            done = int(set_lyrics(conn, track_id, lyrics, batch))
+        rescan(conn)
+    return done
+
+
+SHARED = ("albumartist", "album", "date", "genre", "discnumber")  # what several songs can be given at once
+
+
+def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] | None = None) -> int:
+    """The same details written into several songs, undone together. A field not given, or empty, is left as each song has it."""
+    clean = {k: str(v).strip()[:300] for k, v in changes.items() if k in SHARED and str(v or "").strip()}
+    names = list(dict.fromkeys(n for n in (str(a).strip()[:300] for a in artists or []) if n))
+    if names:
+        clean["artist"] = _credit(names)
+    if not clean:
+        raise ValueError("Nothing to change")
+    if clean.get("discnumber") and not clean["discnumber"].isdigit():
+        raise ValueError("A track or disc number is a whole number")
+    music.check_genre(clean.get("genre", ""), "")
+    batch, done = uuid.uuid4().hex, 0
+    label = f"Edited {len(ids)} songs"
+    with _changing:
+        for track_id in _each("Writing the songs", ids):
+            done += _try(lambda: _write(conn, batch, track_id, clean, label, artists=names or None))
         rescan(conn)
     return done
 
@@ -506,32 +568,54 @@ def set_lyrics(conn, track_id: int, text: str, batch: str = "") -> bool:
     return True
 
 
-def fetch_lyrics(conn, ids: list[int], progress: Callable[[int, int], None]) -> str:
-    """Asks the online service for each song and writes what it finds into the file. A song that has plain words only
-    takes timed ones, never other plain ones."""
-    batch, written, missed = uuid.uuid4().hex, 0, 0
+def fetch_lyrics(conn, ids: list[int], progress: Callable[..., None]) -> str:
+    """Asks the online service for each song that needs it and writes what it finds into the file. A song that has plain
+    words only takes timed ones, never other plain ones. A miss is remembered, so several songs at once skip it for a while."""
+    batch, written, missed, skipped, failed, in_a_row, stopped = uuid.uuid4().hex, 0, 0, 0, 0, 0, 0
+    since = (datetime.now(timezone.utc) - timedelta(days=MISS_DAYS)).isoformat(timespec="seconds")
     for n, track_id in enumerate(ids, 1):
-        progress(n, len(ids))
+        progress(n, len(ids), f"{written} found" + (f", {failed} unanswered" if failed else ""))
         try:
-            row, path, _ = _file(conn, track_id)
+            row, path, rel = _file(conn, track_id)
             have = _state(path)
             if have == "synced" or not (row["artist"] and row["title"]):
                 continue
-            answer = music_lyrics._ask(row)
-            if answer is None:
-                return f"The lyrics service stopped answering; {written} written"
-            text = answer[0] if have == "plain" else answer[0] or answer[1]
+            kept = conn.execute("SELECT synced, plain, at FROM music_lyrics WHERE path = ?", (rel,)).fetchone()
+            text = (kept["synced"] if have == "plain" else kept["synced"] or kept["plain"]) if kept else ""
             if not text:
-                missed += 1
-                continue
+                if kept and len(ids) > 1 and not (kept["synced"] or kept["plain"]) and kept["at"] >= since:
+                    skipped += 1
+                    continue
+                answer = music_lyrics._ask(row)
+                if answer is None:
+                    failed += 1
+                    in_a_row += 1
+                    if in_a_row >= GIVE_UP_AFTER:
+                        stopped = len(ids) - n
+                        break
+                    continue
+                in_a_row = 0
+                text = answer[0] if have == "plain" else answer[0] or answer[1]
+                if not text:
+                    music_lyrics.keep(conn, rel, "", "")
+                    missed += 1
+                    continue
             set_lyrics(conn, track_id, text, batch)
             written += 1
         except Exception:
             logger.exception("Lyrics for track %s failed", track_id)
-            missed += 1
+            failed += 1
     conn.execute("UPDATE music_changes SET summary = ? WHERE batch = ?", (f"Lyrics found for {written} songs", batch))
     rescan(conn)
-    return f"{written} written, {missed} not found"
+    parts = [f"{written} written", f"{missed} not found"]
+    if skipped:
+        parts.append(f"{skipped} not asked again yet")
+    if failed:
+        parts.append(f"{failed} unanswered")
+    message = ", ".join(parts)
+    if in_a_row >= GIVE_UP_AFTER:
+        message = f"The lyrics service is not answering, so the look-up stopped with {stopped} songs left. {message}. Run it again later."
+    return message
 
 
 # ---------------------------------------------------------------- MusicBrainz
@@ -670,7 +754,7 @@ def apply_moves(conn, folder_template: str, file_template: str, ids: list[int]) 
 
 # ---------------------------------------------------------------- long work, in the background
 
-_job: dict[str, Any] = {"running": False, "name": "", "done": 0, "total": 0, "message": ""}
+_job: dict[str, Any] = {"running": False, "name": "", "done": 0, "total": 0, "note": "", "message": ""}
 _job_lock = threading.Lock()
 
 
@@ -696,10 +780,10 @@ def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int,
     with _job_lock:
         if _job["running"]:
             raise ValueError(f"Still busy: {_job['name']}")
-        _job.update(running=True, name=name, done=0, total=0, message="")
+        _job.update(running=True, name=name, done=0, total=0, note="", message="")
 
-    def progress(done: int, total: int) -> None:
-        _job.update(done=done, total=total)
+    def progress(done: int, total: int, note: str = "") -> None:
+        _job.update(done=done, total=total, note=note)
 
     def run() -> None:
         try:

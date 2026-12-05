@@ -12,9 +12,10 @@ import io
 import itertools
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
-from typing import Any
+from typing import Any, Callable
 
 from .log import get_logger
 
@@ -42,19 +43,45 @@ SOURCES = {
 class LookupError_(Exception):
     """A service could not be reached or answered something unreadable."""
 
+    def __init__(self, message: str, status: int | None = None, retry_after: float = 0) -> None:
+        super().__init__(message)
+        self.status, self.retry_after = status, retry_after
 
-def _fetch(url: str, data: bytes | None = None, headers: dict[str, str] | None = None) -> bytes:
+    @property
+    def passing(self) -> bool:
+        """Worth asking again: no answer at all, too many requests, or the service's own trouble."""
+        return self.status is None or self.status == 429 or self.status >= 500
+
+
+def _fetch(url: str, data: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = TIMEOUT) -> bytes:
     request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 (fixed https hosts only)
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (fixed https hosts only)
             return response.read(MAX_COVER_BYTES + 1)
     except Exception as exc:  # network, TLS, HTTP status: all mean "not reachable now"
-        raise LookupError_(str(exc)) from exc
+        status = getattr(exc, "code", None)
+        wait = str((getattr(exc, "headers", None) or {}).get("Retry-After") or "")
+        raise LookupError_(str(exc), status if isinstance(status, int) else None, float(wait) if wait.isdigit() else 0) from exc
 
 
-def _json(url: str, data: bytes | None = None, headers: dict[str, str] | None = None) -> Any:
+def patiently(ask: Callable[[], Any], within: float, pause: float = 1.0) -> Any:
+    """ask(), repeated with growing pauses (never shorter than the service asks) while the trouble may pass and `within` seconds last."""
+    until = time.monotonic() + within
+    while True:
+        try:
+            return ask()
+        except LookupError_ as exc:
+            wait = max(pause, exc.retry_after)
+            if not exc.passing or time.monotonic() + wait >= until:
+                raise
+            time.sleep(wait)
+            pause *= 2
+
+
+def _json(url: str, data: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = TIMEOUT) -> Any:
     try:
-        return json.loads(_fetch(url, data, headers))
+        extra = {} if timeout == TIMEOUT else {"timeout": timeout}
+        return json.loads(_fetch(url, data, headers, **extra))
     except ValueError as exc:
         raise LookupError_("unreadable answer") from exc
 

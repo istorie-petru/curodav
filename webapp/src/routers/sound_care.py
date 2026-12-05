@@ -4,6 +4,8 @@ list of changes (music_care.py). Signed in by the normal session.
 
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
@@ -14,6 +16,7 @@ from ..media_metadata import LookupError_
 
 router = APIRouter(prefix="/sound/care", tags=["sound"])
 Body_ = Annotated[dict[str, Any], Body()]
+MAX_COVER = 10 * 1024 * 1024
 
 
 def _run(call, *args, **kwargs):
@@ -23,8 +26,9 @@ def _run(call, *args, **kwargs):
         raise HTTPException(404, "That is no longer here") from None
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from None
-    except LookupError_:
-        raise HTTPException(502, "MusicBrainz could not be reached. Try again later.") from None
+    except LookupError_ as exc:
+        said = "is busy right now. Try again in a minute." if exc.status in (429, 503) else "could not be reached. Try again later."
+        raise HTTPException(502, f"MusicBrainz {said}") from None
     except OSError as exc:
         raise HTTPException(500, f"The files could not be changed: {exc.strerror}") from None
 
@@ -69,6 +73,12 @@ def change_genres(body: Body_, conn=Depends(get_db)):
     return {"changed": _run(music_care.set_genre, conn, _names(body), str(body.get("to") or ""))}
 
 
+@router.get("/match-song")
+def match_song(title: str = "", artist: str = "", album: str = "", conn=Depends(get_db)):
+    _brainz_on(conn)
+    return {"song": _run(music_brainz.song, title, artist, album)}
+
+
 @router.get("/songs/{track_id}")
 def song(track_id: int, conn=Depends(get_db)):
     return _run(music_care.details, conn, track_id)
@@ -76,7 +86,26 @@ def song(track_id: int, conn=Depends(get_db)):
 
 @router.post("/songs/{track_id}")
 def change_song(track_id: int, body: Body_, conn=Depends(get_db)):
-    return {"changed": _run(music_care.edit, conn, track_id, body)}
+    lyrics, cover = body.get("lyrics"), body.get("cover")
+    if cover is not None:
+        try:
+            cover = base64.b64decode(str(cover), validate=True)
+        except binascii.Error:
+            raise HTTPException(422, "The cover could not be read") from None
+        if len(cover) > MAX_COVER:
+            raise HTTPException(422, "The cover is over 10 MB")
+    artists = body.get("artists")
+    if artists is not None and not isinstance(artists, list):
+        raise HTTPException(422, "artists is a list of names")
+    return {"changed": _run(music_care.edit, conn, track_id, body, None if lyrics is None else str(lyrics), cover, artists)}
+
+
+@router.post("/bulk")
+def change_songs(body: Body_, conn=Depends(get_db)):
+    changes, artists = body.get("changes"), body.get("artists")
+    if not isinstance(changes, dict) or artists is not None and not isinstance(artists, list):
+        raise HTTPException(422, "changes is a set of fields, artists a list of names")
+    return {"changed": _run(music_care.edit_many, conn, _ids(body), changes, artists)}
 
 
 @router.get("/artists")

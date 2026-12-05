@@ -3,7 +3,7 @@
   "use strict";
   const S = window.ccSound;
   if (!S) return;
-  const { h, icon, art, picture, tracksOf, openMenu, closeMenu, toast, send, many, attempt, albums, albumArtist, link } = S;
+  const { h, icon, art, picture, tracksOf, openMenu, closeMenu, toast, send, many, attempt, albums, takesPart, link } = S;
 
   // ---------------------------------------------------------------- add to playlist
   let picker = null;
@@ -43,7 +43,7 @@
     const [name, ...rest] = href.replace(/^#\/?/, "").split("/").map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
     const lib = S.library(), all = lib.tracks;
     if (name === "album") { const a = albums(all).find((x) => x.artist === rest[0] && x.name === rest[1]); return a && { tracks: a.tracks, artist: a.artist }; }
-    if (name === "artist") return { tracks: albums(all.filter((t) => albumArtist(t) === rest[0])).flatMap((a) => a.tracks) };
+    if (name === "artist") return { tracks: albums(all.filter((t) => takesPart(t, rest[0]))).flatMap((a) => a.tracks) };
     if (name === "genre") return { tracks: all.filter((t) => (t.genre || "No genre") === rest[0]) };
     if (name === "folder") return { tracks: all.filter((t) => t.path.startsWith(rest.join("/") + "/")) };
     if (name === "liked") return { tracks: all.filter((t) => t.favourite) };
@@ -83,7 +83,7 @@
       const i = Number(line.dataset.i);
       if (S.chosen.has(i) && S.chosen.size > 1) {
         const list = S.selected();
-        show([...listEntries(list), null, ["Like", () => S.favouriteAll(list, true)], ["Unlike", () => S.favouriteAll(list, false)], null, ["Clear the selection", S.clearSelection]]);
+        show([...listEntries(list), null, ["Like", () => S.favouriteAll(list, true)], ["Unlike", () => S.favouriteAll(list, false)], ["Edit details…", () => S.editSongs(list), { icon: "pencil" }], null, ["Clear the selection", S.clearSelection]]);
       } else {
         e.preventDefault();
         closeMenu();

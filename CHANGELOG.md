@@ -4,6 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.3.3]
+
+- Curodav Sound: each singer on a song has an artist page and a place in Artists, and names on songs are links. A credit is split at "feat.", "ft." and ";", and at "&", "," and "x" only when one of the names also appears on its own.
+- Sound's Edit details: artists from a searchable checkbox list that also adds names, cover and lyrics saved into the file, "Delete track" to the bin with Undo, and "Fill from MusicBrainz" under the Save button. Two fields per row.
+- Several songs at once: select them and "Edit details" to give them the same artists, album artist, album, date, disc or genre, undone in one step.
+- Library care look-ups: a busy or slow service is asked again with pauses, a lyrics miss is not asked again for 30 days, and one failed song no longer ends the whole run. The progress toast shows what was found and what went unanswered.
+- Updating: every music file is read once more on the first visit to Sound, so that first load is slower.
+
 ## [5.3.2]
 
 - Curodav Sound: Home shows shortcuts, mixes, songs, playlists, albums and artists, with the full song list behind "All"; the library column folds; long work shows a progress bar that stays across pages; pages redraw only what changed.
