@@ -98,3 +98,11 @@ def test_the_page_offers_every_theme_with_curodav_by_name(client):
 def test_pineart_is_handed_curodavs_themes(client):
     page = client.get("/pineart").text
     assert 'id="curodavThemes"' in page and '"own": "fidelity"' in page and '"name": "Curodav"' in page
+
+
+def test_a_genre_rule_from_the_list_means_that_genre_alone():
+    from src import music_listening
+
+    songs = [{"path": g, "genre": g, "date": "2020", "added_at": "2026-01-01", "title": g, "plays": 0} for g in ("Pop", "Synth-Pop", "Indie Pop")]
+    assert music_listening.matching(songs, {"genre": "Pop", "order": "title"}) == ["Pop"]
+    assert music_listening.matching(songs, {"genre": "pop", "order": "title"}) == ["Indie Pop", "Pop", "Synth-Pop"]

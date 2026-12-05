@@ -258,21 +258,6 @@ def _run(conn: sqlite3.Connection, src: sqlite3.Connection, source: Path, dry_ru
                 conn.execute("INSERT INTO art_links (uid, title, url) VALUES (?, '', '')", (uid,))
             _update(conn, "art_links", "uid", uid, fields)
 
-    settings = {r["key"]: r.get("value") for r in _rows(src, "settings")}
-    for key, theirs in (("display_name", "profile.display_name"), ("description", "profile.description"),
-                        ("avatar", "profile.avatar_item_id"), ("banner", "profile.banner_item_id")):
-        if theirs not in settings:
-            continue
-        try:
-            value = json.loads(settings[theirs])
-        except (TypeError, ValueError):
-            value = settings[theirs]
-        value = uids.get(value, "") if key in ("avatar", "banner") else str(value or "")
-        current = _row(conn, "SELECT value FROM art_profile WHERE key = ?", key)
-        fields = merge.apply("profile", key, {"value": value}, current)
-        if fields:
-            conn.execute("INSERT OR REPLACE INTO art_profile (key, value) VALUES (?, ?)", (key, fields["value"]))
-
     for key, row in ((str(r.get("key")), r) for r in _rows(src, "settings")):
         if not key.startswith("auth."):  # Pineart's password stays behind
             conn.execute("INSERT OR REPLACE INTO art_kept (kind, key, data) VALUES ('settings', ?, ?)", (key, json.dumps(row, default=str)))

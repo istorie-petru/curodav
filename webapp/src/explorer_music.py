@@ -11,7 +11,7 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlencode
 
-from . import modules
+from . import modules, music
 
 TOP = (("music:artists", "Artists", "mic"), ("music:albums", "Albums", "disc-3"), ("music:genres", "Genres", "tags"), ("music:recent", "Recently added", "clock"),
        ("music:playlists", "Playlists", "list-music"))
@@ -145,5 +145,8 @@ def info(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
                       ("discnumber", "Disc", "disc", str(row["discnumber"] or "")), ("date", "Date", "calendar", row["date"]), ("genre", "Genre", "tag", row["genre"])]
     item["facts"] = [(k, v) for k, v in (("Length", item["progress"]), ("File", row["path"].rsplit("/", 1)[-1])) if v]
     item["app"] = True
+    # The song's own genre stays among the choices when it is not on the list, so it is not lost by looking.
+    others = [row["genre"]] if row["genre"] and row["genre"] not in music.GENRES else []
+    item["genres"] = [("", "No genre")] + [(g, g) for g in sorted([*music.GENRES, *others], key=str.casefold)]
     item["cover"] = item["art"]
     return item

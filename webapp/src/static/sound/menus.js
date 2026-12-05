@@ -16,22 +16,8 @@
     const added = (name) => "Added " + (list.length === 1 ? "" : many(list.length, "song") + " ") + "to " + name;
     const cell = (cover, name, sub, work) => h("button", { type: "button", class: "snd-tile snd-made", onclick: work }, cover, h("span", {}, name), h("span", { class: "snd-sub" }, sub));
     const naming = () => {
-      const form = document.getElementById("new-playlist").content.firstElementChild.cloneNode(true);
-      form.removeAttribute("data-new-playlist");
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const name = form.elements.name.value;
-        close();
-        attempt(async () => {
-          const uid = (await send("/sound/data/playlists", { name })).uid;
-          await send("/sound/data/playlists/" + encodeURIComponent(uid), { tracks: list.map((t) => t.path) });
-          await S.load();
-          S.render();
-          toast(added(name));
-        }, "The playlist could not be made");
-      });
-      grid.replaceWith(form);
-      form.elements.name.focus();
+      close();
+      S.playlistWindow(null, { songs: list, added: (name) => toast(added(name)) });
     };
     const grid = h("div", { class: "snd-picker-grid" },
       cell(h("span", { class: "snd-art" }, icon("plus")), "New playlist", list.length === 1 ? S.title(list[0]) : many(list.length, "song"), naming),
@@ -121,13 +107,13 @@
       const p = found.playlist;
       show([["Open", () => { location.hash = a.getAttribute("href"); }], null, ...listEntries(found.tracks),
         ...(found.artist ? [null, ["Go to artist", () => { location.hash = link("artist", found.artist); }]] : []),
-        ...(p ? [null, [p.rules ? "Change the rules" : "Edit", () => S.editPlaylist(p)], ["Delete", () => deletePlaylist(p)]] : [])]);
+        ...(p ? [null, ["Edit", () => S.editPlaylist(p)], ["Delete", () => deletePlaylist(p)]] : [])]);
       return;
     }
     if (target.closest("a, button, video, .snd-menu, .snd-picker")) return;
     const songs = table && table.list.length ? table.list : null;
     show([["Back", () => history.back()], ["Refresh the music list", () => attempt(async () => { await S.load(); S.render(); toast(many(S.library().tracks.length, "song") + " in your music"); }, "The music could not be read")], null,
-      ["New playlist", () => { location.hash = "#/new"; }], ...(songs ? [["Select all", () => S.selectAll(), { key: "Ctrl+A" }]] : []), null,
+      ["New playlist", () => S.playlistWindow()], ...(songs ? [["Select all", () => S.selectAll(), { key: "Ctrl+A" }]] : []), null,
       ["Library care", () => { location.hash = "#/care"; }], ["Statistics", () => { location.hash = "#/stats"; }], ["Settings", () => { location.hash = "#/settings"; }]]);
   });
 })();

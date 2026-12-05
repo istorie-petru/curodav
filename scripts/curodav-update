@@ -4,6 +4,7 @@
 #   sudo curodav-update            deploy the latest release: the pending migrations are tried on a copy of the database
 #                                  first, the data is snapshotted, and a failed health check rolls code and data back
 #   sudo curodav-update --dry-run  say what an update would do and try its migrations on a copy; deploys nothing
+#   sudo curodav-update --self     refresh only these two scripts from the repository; the app is not touched
 #   sudo curodav-update --force    redeploy even when the latest release is already running
 #   sudo curodav-update --revert   undo the last update, code and data (asks before discarding data saved since)
 #   sudo curodav-update --revert --yes | --keep-data    the same without the question, or code only
@@ -13,6 +14,9 @@ case "${1:-}" in
   "" | update)
     exec curodav-ctl update "${@:2}"
     ;;
+  --self)
+    exec curodav-ctl self-update
+    ;;
   --dry-run | --force)
     exec curodav-ctl update "$@"
     ;;
@@ -21,10 +25,10 @@ case "${1:-}" in
     exec curodav-ctl revert "$@"
     ;;
   -h | --help)
-    sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
   *)
-    echo "Usage: curodav-update [--dry-run | --force | --revert [--yes] [--keep-data]]" >&2
+    echo "Usage: curodav-update [--dry-run | --force | --self | --revert [--yes] [--keep-data]]" >&2
     exit 2
     ;;
 esac

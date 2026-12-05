@@ -6,6 +6,7 @@
 #   sudo curodav-ctl update [--force]                # deploy latest main: pending migrations tried on a copy of the database,
 #                                                     # a snapshot of the data, atomic swap, auto-rollback (code and data).
 #                                                     # Nothing is redeployed when the latest is already running (--force does)
+#   sudo curodav-ctl self-update                     # refresh only curodav-ctl and curodav-update from the repo; the app is not touched
 #   sudo curodav-ctl update --dry-run                # what an update would do, migrations tried on a copy; deploys nothing
 #   sudo curodav-update                              # the same, as one short command (scripts/curodav-update)
 #   sudo curodav-ctl install --dav [--proxy=cloudflare|manual] [--reconfigure]
@@ -290,7 +291,12 @@ load_repo_url() {
     cat "$REPO_URL_FILE"
     return
   fi
-  err "${REPO_URL_FILE} not found -- has 'install' been run yet?"
+  if [ -e "$REPO_URL_FILE" ]; then
+    err "${REPO_URL_FILE} does not belong to root, so it is not believed. If it names the right repository:"
+    err "    sudo chown root:root ${REPO_URL_FILE}"
+  else
+    err "${REPO_URL_FILE} not found -- has 'install' been run yet?"
+  fi
   exit 1
 }
 
@@ -305,7 +311,8 @@ ensure_user() {
 secure_layout() {
   [ -d "$SHARED_DIR" ] || return 0
   local f
-  if [ "$(stat -c %u "$SHARED_DIR")" != "0" ]; then
+  # not yet sticky, whoever owns it: a folder already root's would otherwise keep files nobody believes
+  if [ ! -k "$SHARED_DIR" ]; then
     log "Making the release folders and the installer's own files root-owned..."
     for f in "$REPO_URL_FILE" "$DEPLOY_ENV_FILE" "${SHARED_DIR}/texign_source" "$SNAPSHOT_FILE"; do
       if [ -f "$f" ] && [ ! -L "$f" ]; then chown root:root "$f"; fi
@@ -1101,6 +1108,26 @@ cmd_update() {
   fi
 }
 
+# The way back when the installed script is old or wrong: no clone by hand, no deploy.
+cmd_self_update() {
+  require_root
+  take_lock
+  trap cleanup_update EXIT
+  ensure_base_tools
+  secure_layout
+  local repo_url
+  repo_url="$(load_repo_url)"
+  UPDATE_TMP="$(mktemp -d)"
+  git clone -q --depth 1 --branch "$GIT_BRANCH" "$repo_url" "$UPDATE_TMP"
+  if ! bash -n "${UPDATE_TMP}/scripts/curodav-ctl"; then
+    err "The repository's curodav-ctl does not parse; keeping the installed one."
+    exit 1
+  fi
+  install -m 0755 "${UPDATE_TMP}/scripts/curodav-ctl" "$INSTALLED_CTL"
+  install_update_command "${UPDATE_TMP}/scripts/curodav-update"
+  log "curodav-ctl and curodav-update are those of $(release_version "$UPDATE_TMP") ($(git -C "$UPDATE_TMP" rev-parse --short HEAD)); the app was not touched."
+}
+
 cmd_revert() {
   require_root
   # Points current at previous and, when the update that made this release current took a data snapshot, puts that snapshot
@@ -1597,13 +1624,14 @@ case "${1:-}" in
     cmd_install
     ;;
   update)  shift; cmd_update "$@" ;;
+  self-update)  cmd_self_update ;;
   revert)  shift; cmd_revert "$@" ;;
   status)  cmd_status ;;
   remove)  cmd_remove ;;
   password-reset)  cmd_password_reset ;;
   token)  cmd_token "${2:-}" ;;
   *)
-    echo "Usage: curodav-ctl {install [--dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]|update [--force|--dry-run]|status|revert [--yes] [--keep-data]|remove|password-reset|token [--new]}" >&2
+    echo "Usage: curodav-ctl {install [--dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]|update [--force|--dry-run]|self-update|status|revert [--yes] [--keep-data]|remove|password-reset|token [--new]}" >&2
     exit 2
     ;;
 esac

@@ -63,7 +63,7 @@ export interface SettingsViewHandle {
 }
 
 const PANELS: { id: router.SettingsTab; label: string; desc: string }[] = [
-  { id: "profile", label: "Profile", desc: "Your display name and description." },
+  { id: "profile", label: "Profile", desc: "Your Curodav profile: the same in Curodav and every app." },
   { id: "appearance", label: "Appearance", desc: "Choose a theme and an accent color." },
   { id: "collection", label: "Collection", desc: "How the collection browses and sorts." },
   { id: "tags", label: "Tags", desc: "The tag graph, categories, graph rules and cleanup tools." },

@@ -52,7 +52,7 @@ def _deny(request: Request, status: int, error: str, message: str) -> HTTPExcept
                          headers={"WWW-Authenticate": challenge})
 
 
-def authenticate(request: Request, conn, scope: str = "read") -> dict[str, Any]:
+def authenticate(request: Request, conn, scope: str | None = "read") -> dict[str, Any]:
     key = client_ip(request)
     if len(_recent_failures(key)) >= FAILED_MAX:
         raise HTTPException(status_code=429, detail={"error": "rate_limited", "message": "Too many failed attempts; try later."},
@@ -64,7 +64,7 @@ def authenticate(request: Request, conn, scope: str = "read") -> dict[str, Any]:
             _failed.setdefault(key, []).append(clock.now().timestamp())
             raise _deny(request, 401, "invalid_token", "The token is unknown, expired or revoked.")
         raise _deny(request, 401, "", "A bearer token is required.")
-    if not access_tokens.has_scope(token, scope):
+    if scope is not None and not access_tokens.has_scope(token, scope):
         raise _deny(request, 403, "insufficient_scope", f"This token may not use {scope}; change its access in Settings, API access.")
     return token
 
@@ -77,3 +77,8 @@ def require(scope: str):
 
 
 require_read = require("read")
+
+
+def require_token(request: Request, conn=Depends(get_db)) -> dict[str, Any]:
+    """Any token in force, whatever its scopes: only for what every connected app shows, the user's profile."""
+    return authenticate(request, conn, None)

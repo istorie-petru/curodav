@@ -1,12 +1,14 @@
-/* Library care, built from Curodav's own parts: tabs, tables with tick boxes and a bulk bar, right-click and ⋮ menus,
-   rename in place, windows for longer work, and an Undo on every change. "To review" collects what is proposed. */
+/* Library care, built from Curodav's own parts: tables with tick boxes and a bulk bar, right-click and ⋮ menus,
+   rename in place, windows for longer work, and an Undo on every change. Its tabs, action and rules sit in Sound's
+   top bar, whose search field filters the table shown. "Review" collects what is proposed. */
 (function () {
   "use strict";
   const S = window.ccSound;
   if (!S) return;
   const { h, icon, views, toast, empty, many, clock } = S;
-  const SECTIONS = [["", "To review"], ["duplicates", "Duplicates"], ["genres", "Genres"], ["artists", "Artists"], ["lyrics", "Lyrics"],
-    ["albums", "Albums"], ["names", "File names"], ["changes", "History and bin"]];
+  const SECTIONS = { "": ["Review", "eye"], genres: ["Genres", "tags"], artists: ["Artists", "user"], albums: ["Albums", "disc-3"], lyrics: ["Lyrics", "mic"],
+    duplicates: ["Duplicates", "copy"], names: ["File names", "folder-tree"], changes: ["History", "rotate-ccw"] };
+  const TABS = [["Review", [""]], ["Tags", ["genres", "artists", "albums", "lyrics"]], ["Files", ["duplicates", "names"]], ["History", ["changes"]]];
   const q = (s) => "“" + s + "”";
 
   async function ask(url, body) {
@@ -18,74 +20,80 @@
   }
   const failed = (e) => toast(e.message, { variant: "error" });
   const confirm = (message, label, work) => window.ccConfirmSheet({ message, confirmLabel: label, onConfirm: () => work().catch(failed) });
+  // One request that may change many files: its count is read from the server while it runs.
+  async function changing(heading, request) {
+    const p = S.progress(heading);
+    const poll = setInterval(() => ask("/job").then((j) => { if (j.edit.running) p.set(j.edit.done, j.edit.total); }).catch(() => {}), 700);
+    try { return await request(); } finally { clearInterval(poll); p.end(); }
+  }
   const btn = (label, name, work, cls) => h("button", { type: "button", class: cls || "btn", onclick: async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
     try { await work(b); } catch (error) { failed(error); } finally { b.disabled = false; }
   } }, name ? icon(name) : null, " " + label);
-  const menuButton = (label, name, entries) => h("button", { type: "button", class: "btn", "aria-haspopup": "true", onclick: (e) => S.openMenu(e.currentTarget, entries()) },
-    icon(name), " " + label + " ", icon("chevron-down"));
-  const toolbar = (...kids) => h("div", { class: "snd-care-toolbar" }, ...kids.filter(Boolean));
   const spacer = () => h("span", { class: "spacer" });
   const hint = (text) => h("p", { class: "snd-care-hint" }, text);
   const pill = (label, color) => h("span", { class: "cell-tag tag-" + color }, label);
-  const search = (label, t) => {
-    const field = h("input", { type: "text", "aria-label": label, autocomplete: "off", spellcheck: "false" });
-    field.addEventListener("input", () => t.filter(field.value));
-    return h("span", { class: "search-field snd-care-search" }, icon("search"), field);
-  };
-
-  // After the files changed: read the music again, draw the page anew, and offer to put it back.
-  async function applied(message) {
+  // After the files changed: read the music again, draw what changed, and offer to put it back.
+  async function redraw() {
+    outdated();
     await S.load();
     S.render();
-    const last = (await ask("/changes").catch(() => ({ changes: [] }))).changes[0];
-    toast(message, last && last.undo ? { actionLabel: "Undo", onAction: () => undo(last.batch) } : {});
+  }
+  const newest = () => ask("/changes").then((x) => x.changes[0]).catch(() => undefined);
+  // Undo is offered for the newest change, unless that is still `before`: then this work wrote nothing of its own.
+  async function applied(message, before) {
+    await redraw();
+    const last = await newest();
+    toast(message, last && last.undo && last.batch !== before ? { actionLabel: "Undo", onAction: () => undo(last.batch) } : {});
   }
   async function undo(batch) {
     try {
-      const got = await ask("/changes/" + batch + "/undo", {});
-      await S.load();
-      S.render();
+      const got = await changing("Putting files back", () => ask("/changes/" + batch + "/undo", {}));
+      await redraw();
       toast(many(got.undone, "file") + " put back" + (got.failed ? ", " + got.failed + " could not be" : ""));
     } catch (e) { failed(e); }
   }
 
   // ---------------------------------------------------------------- a window, as Curodav's
-  function win({ title, body, primary, secondary = [], wide, onClose }) {
+  function win({ title, body, primary, secondary = [], wide, onClose, dirty }) {
     let closed = false;
-    const close = () => {
+    const close = (sure) => {
       if (closed) return;
+      // Typed changes are not thrown away without asking.
+      if (sure !== true && dirty && dirty()) { window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: "Discard", onConfirm: () => close(true) }); return; }
       closed = true;
       overlay.remove();
       document.removeEventListener("keydown", keys, true);
       if (onClose) onClose();
     };
-    const keys = (e) => { if (e.key === "Escape" && !document.querySelector(".snd-menu")) { e.stopPropagation(); close(); } };
+    const keys = (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && go) { e.preventDefault(); go.click(); }
+      else if (e.key === "Escape" && !document.querySelector(".snd-menu") && !(window.ccConfirmOpen && window.ccConfirmOpen())) { e.stopPropagation(); close(); }
+    };
     const go = primary ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
-      try { if ((await primary.work()) !== false) close(); } catch (error) { failed(error); } finally { b.disabled = false; }
+      try { if ((await primary.work()) !== false) close(true); } catch (error) { failed(error); } finally { b.disabled = false; }
     } }, icon(primary.icon || "check"), " " + primary.label) : null;
     const box = h("div", { class: "modal-body" }, ...body.filter(Boolean));
     const overlay = h("div", { class: "modal-overlay is-open snd-care-window", onclick: (e) => { if (e.target === overlay) close(); } },
       h("div", { class: "modal" + (wide ? " is-wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
         h("div", { class: "modal-header" }, h("h1", {}, title)),
-        h("button", { type: "button", class: "icon-btn snd-care-close", title: "Close", "aria-label": "Close", onclick: close }, icon("x")),
+        h("button", { type: "button", class: "icon-btn snd-care-close", title: "Close", "aria-label": "Close", onclick: () => close() }, icon("x")),
         box,
-        h("div", { class: "modal-footer" }, ...secondary, spacer(), h("button", { type: "button", class: "btn ghost", onclick: close }, primary ? "Cancel" : "Close"), go)));
+        h("div", { class: "modal-footer" }, ...secondary, spacer(), h("button", { type: "button", class: "btn ghost", onclick: () => close() }, primary ? "Cancel" : "Close"), go)));
     document.addEventListener("keydown", keys, true);
-    window.addEventListener("hashchange", close, { once: true });
+    window.addEventListener("hashchange", () => close(true), { once: true });
     document.body.append(overlay);
     return { close, body: box, go };
   }
-  function prompt(title, label, value, ok, options) {
+  function prompt(title, label, value, ok) {
     return new Promise((resolve) => {
-      const id = "snd-care-names-" + Math.random().toString(36).slice(2);
-      const field = h("input", { type: "text", "aria-label": label, autocomplete: "off", list: options ? id : false });
+      const field = h("input", { type: "text", "aria-label": label, autocomplete: "off" });
       field.value = value || "";
       let answer = null;
-      const w = win({ title, body: [h("label", { class: "field" }, h("span", {}, label), field), options ? h("datalist", { id }, options.map((o) => h("option", { value: o }))) : null],
+      const w = win({ title, body: [h("label", { class: "field" }, h("span", {}, label), field)],
         primary: { label: ok, work: () => { answer = field.value.trim(); if (!answer) { toast("Type a name"); return false; } } },
         onClose: () => resolve(answer) });
       field.addEventListener("keydown", (e) => { if (e.key === "Enter") w.go.click(); });
@@ -94,13 +102,62 @@
     });
   }
 
+  // ---------------------------------------------------------------- genres come from the list only
+  function genreField(current, genres, onPick, none = "No genre") {
+    let value = current;
+    const text = h("span", {}, value || none);
+    const button = h("button", { type: "button", class: "btn snd-select", "aria-haspopup": "true", "aria-label": "Genre", onclick: () => {
+      const names = ["", ...genres, ...(value && !genres.includes(value) ? [value] : [])];
+      S.openMenu(button, names.map((g) => [g || none, () => { value = g; text.textContent = g || none; button.focus(); if (onPick) onPick(g); }, { checked: g === value, icon: "tag" }]),
+        undefined, undefined, "Search genres");
+    } }, text, icon("chevron-down"));
+    return { el: button, value: () => value };
+  }
+
+  // ---------------------------------------------------------------- one song's details, from any of its menus
+  const DETAILS = [["title", "Title", true], ["artist", "Artist"], ["albumartist", "Album artist"], ["album", "Album", true],
+    ["tracknumber", "Track"], ["discnumber", "Disc"], ["date", "Date"]];
+  S.editSong = async (song) => {
+    // The window opens over the page, so the full-screen player is left first.
+    const full = document.getElementById("full");
+    if (!full.hidden) full.querySelector('[data-do="close-full"]').click();
+    let have;
+    try { have = await ask("/songs/" + song.id); } catch (e) { failed(e); return; }
+    const inputs = DETAILS.map(([key, name, wide]) => {
+      const input = h("input", { type: "text", name: key, autocomplete: "off", spellcheck: "false", inputmode: key.endsWith("number") ? "numeric" : false });
+      input.value = have.tags[key];
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) w.go.click(); });
+      return { key, input, el: h("label", { class: "field" + (wide ? " is-wide" : "") }, h("span", {}, name), input) };
+    });
+    const genre = genreField(have.tags.genre, have.genres);
+    const changes = () => {
+      const out = {};
+      for (const { key, input } of inputs) if (input.value.trim() !== have.tags[key]) out[key] = input.value.trim();
+      if (genre.value() !== have.tags.genre) out.genre = genre.value();
+      return out;
+    };
+    const w = win({ title: "Edit song", dirty: () => Object.keys(changes()).length > 0,
+      body: [h("div", { class: "snd-song-fields" }, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genre"), genre.el),
+        h("label", { class: "field is-wide" }, h("span", {}, "File"), h("span", { class: "snd-sub snd-song-file" }, have.path)))],
+      primary: { label: "Save", work: async () => {
+        const out = changes();
+        if (!Object.keys(out).length) return true;
+        await ask("/songs/" + song.id, out);
+        await applied("Song saved into the file");
+      } } });
+    inputs[0].input.focus();
+  };
+
+  S.win = win;
+  S.genreField = genreField;
+
   // ---------------------------------------------------------------- a table, as the explorer's
   function table(o) {
     const chosen = new Set(), page = o.page || 300, selectable = !!(o.bulk && o.bulk.length);
     const can = (r) => !o.off || !o.off(r);
     const tracks = [selectable ? "22px" : null, ...o.cols.map((c) => c[1] || "minmax(0,1fr)"), o.menu ? "32px" : null].filter(Boolean).join(" ");
     // Set through the style object: the page allows no inline style attributes.
-    const grid = (el) => { el.style.gridTemplateColumns = tracks; return el; };
+    const grid = (el) => { el.style.setProperty("--cols", tracks); return el; };
     const lines = new Map();
     let query = "", drawn = 0, current = null;
     const count = h("span", { class: "book-bar-count", role: "status" });
@@ -115,7 +172,7 @@
       visible.forEach((r) => (every ? chosen.delete(r) : chosen.add(r)));
       paint();
     } }, icon("check")) : null;
-    const list = h("div", { class: "explorer-table snd-care-list", role: "listbox", "aria-multiselectable": selectable ? "true" : false },
+    const list = h("div", { class: "explorer-table snd-care-list" + (selectable ? " is-selectable" : ""), role: "listbox", "aria-multiselectable": selectable ? "true" : false },
       grid(h("div", { class: "explorer-thead" }, all, o.cols.map((c) => h("span", {}, c[0])), o.menu ? h("span", {}) : null)));
     const more = h("button", { type: "button", class: "btn ghost btn-sm snd-care-more", onclick: () => draw() }, "Show more");
     list.append(more);
@@ -153,11 +210,13 @@
     }
     function line(r) {
       const cells = o.cells(r).map((c, i) => (i === 0 ? h("span", { class: "explorer-name" }, c instanceof Node ? c : h("span", { class: "explorer-item-title", title: String(c) }, String(c)))
-        : h("span", { class: "explorer-cell", title: c instanceof Node ? false : String(c) }, c instanceof Node ? c : String(c))));
+        : h("span", { class: "explorer-cell", title: c instanceof Node ? false : String(c),
+        // On a phone the headings are gone, so a bare figure or the new file name says what it is.
+        "data-label": o.cols[i][0] === "Will be" || /^(\d+( ♥)?|Yes|No)$/.test(String(c)) ? o.cols[i][0] : false }, c instanceof Node ? c : String(c))));
       const hasMenu = o.menu && o.menu(r).length;
       const el = grid(h("div", { class: "explorer-item explorer-tr" + (can(r) ? "" : " is-off"), tabindex: 0, role: "option", "aria-selected": "false" },
-        selectable ? (can(r) ? h("button", { type: "button", class: "explorer-check", "aria-label": "Select", onclick: (e) => { e.stopPropagation(); toggle(r); } }, icon("check")) : h("span", {})) : null,
-        ...cells,
+        selectable ? (can(r) ? h("button", { type: "button", class: "explorer-check", "aria-label": "Select", onclick: (e) => { e.stopPropagation(); toggle(r); } }, icon("check")) : h("span", { class: "explorer-check-gap" })) : null,
+        cells[0], h("span", { class: "snd-care-rest" }, ...cells.slice(1)),
         o.menu ? (hasMenu ? h("button", { type: "button", class: "icon-btn", title: "Actions", "aria-label": "Actions", "aria-haspopup": "true",
           onclick: (e) => { e.stopPropagation(); menuAt(el, r, e.currentTarget); } }, icon("more")) : h("span", {})) : null));
       el.addEventListener("click", (e) => {
@@ -209,6 +268,14 @@
       rename: (r) => { const el = lines.get(r); if (el) rename(el, r); }, current: () => current };
   }
 
+  function switchRow(name, text, on, changed, note) {
+    const node = document.getElementById("switch").content.firstElementChild.cloneNode(true), input = node.querySelector("input");
+    input.checked = on;
+    input.setAttribute("aria-label", text);
+    input.addEventListener("change", () => changed(input.checked, input));
+    return S.look.row(name, text, note, node);
+  }
+
   // ---------------------------------------------------------------- what is proposed, and skipping it
   const SKIP = "cc-sound-care-skipped";
   const skipped = () => { try { return new Set(JSON.parse(localStorage.getItem(SKIP) || "[]")); } catch (e) { return new Set(); } };
@@ -218,11 +285,11 @@
     try { localStorage.setItem(SKIP, JSON.stringify([...kept])); } catch (e) { /* storage blocked */ }
   };
   const setGenre = async (from, to) => {
-    const got = await ask("/genres", { from, to });
+    const got = await changing("Changing the genre", () => ask("/genres", { from, to }));
     await applied(to ? many(got.changed, "song") + " now " + q(to) : "Genre removed from " + many(got.changed, "song"));
   };
   const setArtist = async (s, to) => {
-    const got = await ask("/artists", { kind: s.kind, from: s.from, to });
+    const got = await changing("Changing the artist", () => ask("/artists", { kind: s.kind, from: s.from, to }));
     await applied(many(got.changed, "song") + " changed");
   };
   const proposals = {
@@ -233,7 +300,7 @@
       hint: (s.kind === "guests" ? "The guests move to the ARTISTS tag" : "One artist, spelled differently") + " · " + many(s.ids.length, "song"),
       label: "Apply", work: () => setArtist(s, s.to) }),
     duplicate: (g) => ({ key: "dup:" + g.map((s) => s.id).sort().join(","), icon: "copy", title: g[0].title + " · " + g[0].artist,
-      hint: many(g.length, "copy") + ": " + g.map((s) => s.format).join(", ") + " · keep one, the others go to the bin", label: "Review", work: () => duplicateWindow(g) }),
+      hint: g.length + " copies: " + g.map((s) => s.format).join(", ") + " · keep one, the others go to the bin", label: "Review", work: () => duplicateWindow(g) }),
   };
   function proposalCard(items, title) {
     const open = items.filter((p) => !skipped().has(p.key));
@@ -246,6 +313,24 @@
       return row;
     }));
     return [h("div", { class: "section-row", role: "heading", "aria-level": "2" }, h("span", { class: "section-row-title" }, title), h("span", { class: "section-row-count" }, String(open.length))), card];
+  }
+
+  // ---------------------------------------------------------------- work that goes on by itself on the server
+  let following = false;
+  async function follow() {
+    if (following) return;
+    let job = await ask("/job");
+    if (!job.running) return;
+    following = true;
+    const p = S.progress(job.name), earlier = await newest();
+    try {
+      while (job.running) {
+        p.set(job.done, job.total);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        job = await ask("/job").catch(() => job);
+      }
+    } finally { p.end(); following = false; }
+    await applied(job.message, earlier && earlier.batch);
   }
 
   // ---------------------------------------------------------------- to review
@@ -267,13 +352,15 @@
       ...(cards.length ? cards : [h("div", { class: "card snd-care-done" }, icon("check-circle"), h("span", {}, "Nothing to review. Proposals show here as they come up."))]),
       hidden ? h("button", { type: "button", class: "btn ghost btn-sm", onclick: () => { items.forEach((p) => skip(p.key, false)); S.render(); } }, icon("rotate-ccw"), " Show " + many(hidden, "skipped proposal")) : null,
       ...(later.length ? group("Also worth a look", ...later) : [])].filter(Boolean));
+    const card = body.querySelector(".snd-care-proposals");
+    body.ccFilter = (words) => card && [...card.children].forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(words.trim().toLowerCase()); });
   }
 
   // ---------------------------------------------------------------- duplicates
   let match = { artist: true, title: true, duration: true };
   const binOthers = async (groups) => {
     let moved = 0;
-    for (const g of groups) moved += (await ask("/trash", { ids: g.ids, keep: g.keep })).removed;
+    await S.each("Moving copies to the bin", groups, async (g) => { moved += (await ask("/trash", { ids: g.ids, keep: g.keep })).removed; });
     await applied(many(moved, "file") + " moved to the bin");
   };
   function duplicateWindow(group) {
@@ -300,30 +387,44 @@
       open: (r) => duplicateWindow(r.g),
       menu: (r) => [["Review…", () => duplicateWindow(r.g), { icon: "eye" }], null, ["Keep the best copy", () => binOthers(best([r])).catch(failed), { icon: "check" }]],
       bulk: [["Keep the best copy", "check", (rs) => confirm("Keep the best copy of " + many(rs.length, "song") + " and move the others to the bin?", "Keep", () => binOthers(best(rs)))]] });
-    body.replaceChildren(
-      toolbar(search("Search duplicates", t), menuButton("Match by", "sliders-horizontal", () => [["Same artist", "artist"], ["Same title", "title"], ["Same length", "duration"]].map(([label, key]) =>
-        [label, () => { match = { ...match, [key]: !match[key] }; if (!match.artist && !match.title) match.title = true; S.render(); }, { checked: match[key] }])), spacer(),
-        rows.length ? btn("Keep the best of each", "check", () => confirm("Keep the best copy of all " + many(rows.length, "song") + " and move the others to the bin?", "Keep", () => binOthers(best(rows))), "btn primary") : null),
-      hint("The best copy is lossless first, then the larger file. Double click a song to choose yourself."), t.el);
+    body.replaceChildren(t.el);
+    body.ccFilter = t.filter;
+    body.ccAction = rows.length ? { label: "Keep the best of each", icon: "check-square",
+      work: () => confirm("Keep the best copy of all " + many(rows.length, "song") + " and move the others to the bin?", "Keep", () => binOthers(best(rows))) } : null;
+    body.ccRules = () => {
+      const boxes = [["Same artist", "artist", "user"], ["Same title", "title", "music"], ["Same length", "duration", "timer"]].map(([label, key, name]) =>
+        switchRow(name, label, match[key], (on, input) => {
+          match = { ...match, [key]: on };
+          if (!match.artist && !match.title) { match.title = true; boxes[1].querySelector("input").checked = true; }
+          S.render();
+        }));
+      win({ title: "What counts as a copy", body: [h("div", { class: "card" }, ...boxes)] });
+    };
   }
 
   // ---------------------------------------------------------------- genres
+  function pickGenre(title, current, allowed, label) {
+    return new Promise((resolve) => {
+      const field = genreField(allowed.includes(current) ? current : "", allowed);
+      let answer = null;
+      win({ title, body: [h("label", { class: "field" }, h("span", {}, "Genre"), field.el)],
+        primary: { label, work: () => { answer = field.value(); if (!answer) { toast("Choose a genre"); return false; } } }, onClose: () => resolve(answer) });
+      field.el.focus();
+    });
+  }
   async function genres(body) {
-    const found = await ask("/genres"), names = found.genres.map((g) => g.name);
+    const found = await ask("/genres");
     const mergeInto = async (from) => {
-      const to = await prompt(from.length === 1 ? "Merge " + q(from[0]) : "Merge " + many(from.length, "genre"), "Genre to keep", from[0], "Merge", names);
+      const to = await pickGenre(from.length === 1 ? "Change " + q(from[0]) : "Merge " + many(from.length, "genre"), from[0], found.allowed, from.length === 1 ? "Change" : "Merge");
       if (to) await setGenre(from, to).catch(failed);
     };
     const t = table({ rows: found.genres, text: (g) => g.name, none: "No song has a genre", cols: [["Genre"], ["Songs", "100px"]],
-      cells: (g) => [g.name, many(g.songs, "song")],
+      cells: (g) => [found.allowed.includes(g.name) ? g.name : h("span", { class: "snd-off-list" }, h("span", { class: "explorer-item-title", title: g.name }, g.name), pill("Not on the list", "orange")), many(g.songs, "song")],
       open: (g) => { location.hash = S.link("genre", g.name); },
-      rename: (g, name) => setGenre([g.name], name).catch(failed),
-      menu: (g) => [["Open songs", () => { location.hash = S.link("genre", g.name); }], null, ["Rename", () => t.rename(g), { key: "F2" }],
-        ["Merge into…", () => mergeInto([g.name]), { icon: "git-merge" }], null, ["Delete genre", () => setGenre([g.name], "").catch(failed)]],
+      menu: (g) => [["Open songs", () => { location.hash = S.link("genre", g.name); }], null, ["Change to…", () => mergeInto([g.name]), { icon: "pencil" }], null, ["Delete genre", () => setGenre([g.name], "").catch(failed)]],
       bulk: [["Merge into…", "git-merge", (rs) => mergeInto(rs.map((g) => g.name))], ["Delete", "trash", (rs) => setGenre(rs.map((g) => g.name), "")]] });
-    body.replaceChildren(...proposalCard(found.suggestions.map(proposals.genre), "Proposed"),
-      toolbar(search("Search genres", t), h("span", { class: "snd-sub" }, many(found.genres.length, "genre") + (found.without ? " · " + many(found.without, "song") + " without" : ""))),
-      t.el, hint("Double click a name to rename it. Tick several to merge them into one."));
+    body.replaceChildren(...proposalCard(found.suggestions.map(proposals.genre), "Proposed"), t.el);
+    body.ccFilter = t.filter;
   }
 
   // ---------------------------------------------------------------- artists
@@ -336,27 +437,16 @@
       menu: (s) => [["Apply", () => setArtist(s, s.to).catch(failed), { icon: "check" }],
         ["Apply with another name…", async () => { const to = await prompt("Write the artist as", "Artist", s.to, "Apply"); if (to) setArtist(s, to).catch(failed); }, { icon: "pencil" }]],
       bulk: [["Apply", "check", async (rs) => {
-        for (const s of rs) await ask("/artists", { kind: s.kind, from: s.from, to: s.to });
+        await S.each("Changing artists", rs, (s) => ask("/artists", { kind: s.kind, from: s.from, to: s.to }));
         await applied(many(rs.length, "change") + " applied; History has each one");
       }]] });
-    body.replaceChildren(toolbar(search("Search artists", t)),
-      hint("Spelling: one artist written several ways. Guests: songs whose artist also names guests; the guests move to the ARTISTS tag."), t.el);
+    body.replaceChildren(t.el);
+    body.ccFilter = t.filter;
   }
 
   // ---------------------------------------------------------------- lyrics
-  let state = "none", polling = 0;
+  let state = "none";
   const STATES = { synced: ["Timed", "green"], plain: ["Words only", "blue"], none: ["None", "gray"] };
-  async function watch(status) {
-    clearTimeout(polling);
-    const job = await ask("/job");
-    if (!status.isConnected) return;
-    status.textContent = job.running ? job.name + ": " + job.done + " of " + job.total : "";
-    if (job.running) polling = setTimeout(async () => {
-      await watch(status).catch(failed);
-      const now = await ask("/job");
-      if (!now.running && location.hash.startsWith("#/care/lyrics")) applied(now.message);
-    }, 1000);
-  }
   function lyricsWindow(song, searchNow) {
     const text = h("textarea", { class: "snd-care-text", rows: 16, "aria-label": "Lyrics" });
     const results = h("div", {});
@@ -380,17 +470,16 @@
   async function lyrics(body) {
     const found = await ask("/lyrics"), counts = found.counts;
     const rows = found.songs.filter((s) => state === "all" || s.state === state).sort((a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title));
-    const status = h("span", { class: "snd-sub", role: "status" });
     const lookUp = (ids) => {
       if (!ids.length) { toast("No such songs"); return; }
-      if (!found.online) { toast("Turn on online lyrics first", { variant: "error" }); return; }
+      if (!found.online) { toast("Turn on online lyrics first", { variant: "error" }); onlineWindow(found.online); return; }
       confirm("Look up " + many(ids.length, "song") + " on LRCLIB and write what it finds into the files? It receives artist, title, album and length.", "Look up", async () => {
         await ask("/fetch-lyrics", { ids });
-        await watch(status);
+        await follow();
       });
     };
     const removeAll = (rs) => confirm("Delete the lyrics of " + many(rs.length, "song") + "?", "Delete", async () => {
-      for (const s of rs) await ask("/lyrics/" + s.id, { text: "" });
+      await S.each("Deleting lyrics", rs, (s) => ask("/lyrics/" + s.id, { text: "" }));
       await applied("Lyrics deleted from " + many(rs.length, "song"));
     });
     const t = table({ rows, text: (s) => s.title + " " + s.artist + " " + s.album, none: "No songs here",
@@ -398,21 +487,24 @@
       cells: (s) => [s.title, s.artist, s.album, pill(...STATES[s.state])],
       open: (s) => lyricsWindow(s),
       menu: (s) => [["Edit lyrics", () => lyricsWindow(s), { key: "Enter" }], ["Find online…", () => lyricsWindow(s, true), { icon: "search" }],
+        ["Edit details…", () => S.editSong(s), { icon: "pencil" }],
         ...(s.state !== "none" ? [null, ["Delete lyrics", () => removeAll([s])]] : [])],
       bulk: [["Look up online", "search", (rs) => lookUp(rs.map((s) => s.id))], ["Delete lyrics", "trash", removeAll]] });
     const tile = (key, label) => h("button", { type: "button", class: "snd-figure" + (state === key ? " is-on" : ""), "aria-pressed": String(state === key),
       onclick: () => { state = state === key ? "all" : key; S.render(); } }, h("span", { class: "snd-sub" }, label), h("strong", {}, String(counts[key])));
-    const { badge, label } = S.look;
-    body.replaceChildren(...[
-      h("div", { class: "snd-figures" }, tile("synced", "Timed lyrics"), tile("plain", "Words only"), tile("none", "No lyrics")),
-      found.online ? null : h("div", { class: "card" }, h("div", { class: "settings-field-row" }, badge("cloud-off"),
-        label("Online lyrics are off", "Looking lyrics up sends a song's artist, title, album and length to LRCLIB."), h("span", { class: "spacer" }),
-        btn("Turn on", "check", async () => { await fetch("/sound/data/lyrics-online", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: true }) }); S.render(); }, "btn primary"))),
-      toolbar(search("Search songs", t), status, spacer(), menuButton("Look up online", "search", () => [
-        ["Songs without lyrics (" + counts.none + ")", () => lookUp(found.songs.filter((s) => s.state === "none").map((s) => s.id))],
-        ["Timed lyrics for words-only songs (" + counts.plain + ")", () => lookUp(found.songs.filter((s) => s.state === "plain").map((s) => s.id))]])),
-      t.el, hint("Found lyrics are written into the song files. Double click a song to edit its lyrics.")].filter(Boolean));
-    watch(status).catch(failed);
+    body.replaceChildren(h("div", { class: "snd-figures" }, tile("synced", "Timed lyrics"), tile("plain", "Words only"), tile("none", "No lyrics")), t.el);
+    body.ccFilter = t.filter;
+    body.ccAction = { label: "Look up online", icon: "download", menu: () => [
+      ["Songs without lyrics (" + counts.none + ")", () => lookUp(found.songs.filter((s) => s.state === "none").map((s) => s.id))],
+      ["Timed lyrics for words-only songs (" + counts.plain + ")", () => lookUp(found.songs.filter((s) => s.state === "plain").map((s) => s.id))]] };
+    body.ccRules = () => onlineWindow(found.online);
+  }
+  function onlineWindow(on) {
+    win({ title: "Lyrics", body: [h("div", { class: "card" }, switchRow("cloud-off", "Look for lyrics online", on, async (value, input) => {
+      const resp = await fetch("/sound/data/lyrics-online", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on: value }) });
+      if (!resp.ok) { input.checked = !value; failed(new Error("The setting could not be saved")); return; }
+      S.render();
+    }, "Sends a song's artist, title, album and length to LRCLIB."))] });
   }
 
   // ---------------------------------------------------------------- albums on MusicBrainz
@@ -423,7 +515,7 @@
         const r = t && t.current();
         if (!r) { toast("Choose a release first"); return false; }
         if (r.tracks !== a.ids.length) { toast("That release has another number of tracks"); return false; }
-        const got = await ask("/match", { ids: a.ids, release: r.id });
+        const got = await changing("Writing the album", () => ask("/match", { ids: a.ids, release: r.id }));
         await applied(many(got.changed, "song") + " written");
       } } });
     let t = null;
@@ -445,9 +537,10 @@
       cells: (a) => [a.album, a.artist, String(a.ids.length), a.cover ? "Yes" : "No", pill(a.matched ? "Matched" : "Not matched", a.matched ? "green" : "gray")],
       open: releaseWindow,
       menu: (a) => [["Find on MusicBrainz…", () => releaseWindow(a), { icon: "search" }], ["Open album", () => { location.hash = S.link("album", a.artist, a.album); }]] });
-    body.replaceChildren(toolbar(search("Search albums", t), h("div", { class: "segmented", role: "group", "aria-label": "Show" },
-      [[true, "Not matched"], [false, "All albums"]].map(([v, label]) => h("button", { type: "button", class: "seg-btn" + (unmatched === v ? " active" : ""), onclick: () => { unmatched = v; S.render(); } }, label)))),
-      t.el, hint("Double click an album to match it."));
+    body.replaceChildren(t.el);
+    body.ccFilter = t.filter;
+    body.ccRules = () => win({ title: "Albums shown", body: [h("div", { class: "card" },
+      switchRow("disc-3", "Only albums not matched", unmatched, (on) => { unmatched = on; S.render(); }))] });
   }
 
   // ---------------------------------------------------------------- file names
@@ -456,7 +549,7 @@
     const found = await ask("/names?" + new URLSearchParams(patterns));
     const ready = found.moves.filter((m) => !m.clash);
     const go = (ids) => confirm("Rename and move " + many(ids.length, "file") + "? Lyrics and covers go along, and a synced folder does the same on your computer.", "Rename", async () => {
-      const got = await ask("/names", { folder: found.folder, file: found.file, ids });
+      const got = await changing("Renaming files", () => ask("/names", { folder: found.folder, file: found.file, ids }));
       patterns = { folder: "", file: "" };
       await applied(many(got.moved, "file") + " renamed");
     });
@@ -476,11 +569,12 @@
     const t = table({ rows: found.moves, off: (m) => m.clash, text: (m) => m.from + " " + m.to, none: "Every file is already where the pattern puts it",
       cols: [["Now"], ["Will be"], ["", "100px"]],
       cells: (m) => [m.from, m.to, m.clash ? pill("Name taken", "red") : pill("Ready", "green")],
+      menu: (m) => [["Edit details…", () => S.editSong(m), { icon: "pencil" }]],
       bulk: [["Rename", "check", (rs) => go(rs.map((m) => m.id))]] });
-    body.replaceChildren(
-      toolbar(h("span", { class: "snd-care-pattern" }, icon("folder-tree"), h("code", {}, found.folder + "/" + found.file)), btn("Change pattern…", "pencil", patternWindow, "btn ghost"), spacer(),
-        ready.length ? btn("Rename all " + ready.length, "check", () => go(ready.map((m) => m.id)), "btn primary") : null),
-      t.el);
+    body.replaceChildren(t.el);
+    body.ccFilter = t.filter;
+    body.ccAction = ready.length ? { label: "Rename all " + ready.length, icon: "check", work: () => go(ready.map((m) => m.id)) } : null;
+    body.ccRules = patternWindow;
   }
 
   // ---------------------------------------------------------------- history and bin
@@ -490,23 +584,74 @@
       cols: [["Change"], ["When", "170px"], ["Files", "70px"], ["", "100px"]],
       cells: (c) => [c.summary, new Date(c.at).toLocaleString(), String(c.files), c.undo ? pill("Done", "green") : pill("Undone", "gray")],
       menu: (c) => (c.undo ? [["Undo", () => undo(c.batch)]] : []) });
-    body.replaceChildren(toolbar(search("Search changes", t), spacer(), h("span", { class: "snd-sub" }, "Bin: " + (found.bin / 1048576).toFixed(1) + " MB"),
-      found.bin ? btn("Empty the bin", "trash", async () => confirm("Delete everything in the bin for good? This cannot be undone.", "Delete", async () => {
+    body.replaceChildren(t.el);
+    body.ccFilter = t.filter;
+    body.ccAction = found.bin ? { label: "Empty the bin (" + (found.bin / 1048576).toFixed(1) + " MB)", icon: "trash",
+      work: () => confirm("Delete everything in the bin for good? This cannot be undone.", "Delete", async () => {
         await ask("/bin/empty", {});
-        await applied("The bin is empty");
-      }), "btn ghost danger") : null),
-      t.el, hint("Every change is written into the music files. Undo puts the files back as they were; removed songs wait in the bin until it is emptied."));
+        await redraw();
+        toast("The bin is empty");
+      }) } : null;
   }
 
   const DRAW = { "": review, duplicates, genres, artists, lyrics, albums, names, changes };
-  views.care = (section = "") => {
-    const body = h("div", { class: "snd-care" }, empty("Reading your music…"));
-    (DRAW[section] || review)(body).catch((e) => body.replaceChildren(empty(e.message)));
-    return [h("div", { class: "snd-care-head" }, h("a", { class: "icon-btn snd-round", href: "#/settings", title: "Back to Settings", "aria-label": "Back to Settings" }, icon("chevron-left")),
-      h("h1", {}, "Library care")),
-      h("nav", { class: "segmented snd-care-tabs", "aria-label": "Library care" }, SECTIONS.map(([key, name]) =>
-        h("a", { class: "seg-btn" + ((DRAW[section] ? section : "") === key ? " active" : ""), href: key ? "#/care/" + key : "#/care", "aria-current": section === key ? "page" : false }, name))),
-      body];
+  // per section: the element on screen, the markup it was last drawn as, what was typed, and its bar's buttons
+  const pages = new Map(), lastIn = {};
+  const outdated = () => pages.forEach((page, key) => { page.mark = null; if (!location.hash.endsWith("/care" + (key ? "/" + key : ""))) pages.delete(key); });
+  const shownKey = () => { const { name, args } = S.route(); return name === "care" ? (DRAW[args[0]] ? args[0] : "") : null; };
+  async function draw(key, page) {
+    const turn = ++page.turn, next = h("div", {});
+    await DRAW[key](next);
+    if (turn !== page.turn) return;
+    page.action = next.ccAction;
+    page.rules = next.ccRules;
+    if (next.innerHTML !== page.mark) {
+      page.mark = next.innerHTML;
+      page.filter = next.ccFilter;
+      page.body.replaceChildren(...next.childNodes);
+      if (page.words && page.filter) page.filter(page.words);
+    }
+    if (shownKey() === key) bar(key, page);
+  }
+
+  // The top bar: four tabs, the view within one, the view's action and its rules.
+  const go = (key) => { location.hash = key ? "#/care/" + key : "#/care"; };
+  const entries = (keys, current) => keys.map((k) => [SECTIONS[k][0], () => go(k), { icon: SECTIONS[k][1], checked: k === current }]);
+  const picker = (cls, current, list) => h("button", { type: "button", class: "btn ghost btn-sm " + cls, "aria-haspopup": "true", "aria-label": "View: " + SECTIONS[current][0],
+    onclick: (e) => S.openMenu(e.currentTarget, list()) }, h("span", {}, SECTIONS[current][0]), icon("chevron-down"));
+  const round = (label, name, work) => h("button", { type: "button", class: "icon-btn snd-round", title: label, "aria-label": label, onclick: (e) => work(e.currentTarget) }, icon(name));
+  function bar(key, page) {
+    const [tab, keys] = TABS.find(([, list]) => list.includes(key));
+    lastIn[tab] = key;
+    const { action, rules } = page;
+    // Drawn again only when something in it changed, so an open menu and the keyboard's place stay.
+    const mark = [key, action && action.label, !!rules].join("|");
+    S.header(mark,
+      h("nav", { class: "segmented snd-tabs", "aria-label": "Library care" }, TABS.map(([name, list]) => {
+        const to = lastIn[name] !== undefined ? lastIn[name] : list[0];
+        return h("a", { class: "seg-btn" + (name === tab ? " active" : ""), href: to ? "#/care/" + to : "#/care", "aria-current": name === tab ? "page" : false }, name);
+      })),
+      keys.length > 1 ? picker("snd-pick-sub", key, () => entries(keys, key)) : null,
+      picker("snd-pick-all", key, () => TABS.flatMap(([, list], i) => [...(i ? [null] : []), ...entries(list, key)])),
+      action ? round(action.label, action.icon, (anchor) => { const now = pages.get(key).action; if (now) { if (now.menu) S.openMenu(anchor, now.menu()); else now.work(); } }) : null,
+      rules ? round("Rules for this view", "sliders-horizontal", () => pages.get(key).rules()) : null);
+  }
+  S.careSearch = (words) => {
+    const page = pages.get(shownKey());
+    if (!page) return;
+    page.words = words;
+    if (page.filter) page.filter(words);
   };
+  views.care = (section = "") => {
+    const key = DRAW[section] ? section : "";
+    if (!pages.has(key)) pages.set(key, { body: h("div", { class: "snd-care" }, empty("Reading your music…")), mark: null, turn: 0, words: "" });
+    const page = pages.get(key), field = document.querySelector("[data-search]");
+    field.value = page.words;
+    field.setAttribute("aria-label", "Search " + (key ? SECTIONS[key][0].toLowerCase() : "proposals"));
+    bar(key, page);
+    draw(key, page).catch((e) => { page.mark = null; page.body.replaceChildren(empty(e.message)); });
+    return [page.body];
+  };
+  follow().catch(() => {});
   if (/^#\/care/.test(location.hash) && S.library().tracks.length) S.render();
 })();

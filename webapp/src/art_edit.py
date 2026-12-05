@@ -13,9 +13,8 @@ import sqlite3
 import uuid
 from typing import Any
 
-from . import art, link_preview
+from . import art, link_preview, user_profile
 
-PROFILE_KEYS = ("display_name", "description", "avatar", "banner")
 CROP_TARGETS = ("new", "version", "avatar", "banner", "board_cover")
 
 
@@ -107,7 +106,6 @@ def purge(conn: sqlite3.Connection, uid: str) -> None:
             conn.execute(f"DELETE FROM {table} WHERE {column} = ?", (row["uid"],))  # noqa: S608
         conn.execute("UPDATE art_boards SET cover = '' WHERE cover = ?", (row["uid"],))
         conn.execute("UPDATE art_links SET cover = '' WHERE cover = ?", (row["uid"],))
-        conn.execute("DELETE FROM art_profile WHERE value = ? AND key IN ('avatar', 'banner')", (row["uid"],))
     conn.commit()
     root = art.folder().resolve()
     for row in doomed:
@@ -186,12 +184,12 @@ def crop(conn: sqlite3.Connection, uid: str, box: list[float], target: str = "ne
         conn.execute("UPDATE art_items SET parent = ? WHERE uid = ? AND uid != ?", (uid, made, uid))
     elif target == "version":
         made = add_version(conn, uid, out.getvalue())
-    else:
+    elif target == "board_cover":
         made = _keep_file(conn, out.getvalue(), crop_target=target, parent=uid)
-        if target == "board_cover":
-            conn.execute("UPDATE art_boards SET cover = ? WHERE uid = ?", (made, board))
-        else:
-            set_profile(conn, {target: made})
+        conn.execute("UPDATE art_boards SET cover = ? WHERE uid = ?", (made, board))
+    else:
+        user_profile.set_picture(conn, target, out.getvalue())
+        made = user_profile.for_art(conn)["profile"][target]
     conn.commit()
     return made
 
@@ -426,7 +424,6 @@ def delete_link(conn: sqlite3.Connection, uid: str) -> None:
 
 
 def set_profile(conn: sqlite3.Connection, fields: dict[str, Any]) -> None:
-    for key in PROFILE_KEYS:
-        if key in fields:
-            conn.execute("INSERT OR REPLACE INTO art_profile (key, value) VALUES (?, ?)", (key, _text(fields[key], 2000)))
+    """Pineart has no profile of its own: this writes Curodav's."""
+    user_profile.set_from_art(conn, fields)
     conn.commit()

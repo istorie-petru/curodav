@@ -1,4 +1,4 @@
-{% from "_inputs.html" import password_input, text_input %}
+{% from "_inputs.html" import password_input, text_input, textarea_input %}
 {% extends "base.html" %}
 {% block title %}Your Profile - Settings{% endblock %}
 {% block content %}
@@ -33,11 +33,26 @@
         </div>
     </div>
     <form class="settings-field-row" method="post" action="/settings/display-name">
-        <span class="settings-field-label">Nickname
-            <span class="settings-field-hint">Shown beside your picture in Home's header</span>
+        <span class="settings-field-label">Name
+            <span class="settings-field-hint">Shown with your picture here, in the web apps and in the phone apps</span>
         </span>
         <span class="spacer"></span>
         {{ text_input({'name': 'display_name', 'value': (display_name), 'placeholder': '(not set)', 'data-change-submit': true}) }}
+    </form>
+    <div class="settings-field-row">
+        <span class="settings-field-label">Banner
+            <span class="settings-field-hint">Behind Home's top bar and on your Pineart profile</span>
+        </span>
+        <span class="spacer"></span>
+        <a class="btn tonal" href="/banners/editor?scope={{ banner_scope }}&amp;page_url=/settings/your-profile" data-modal>{{ icon('image', 'icon-sm') }} {{ 'Change' if profile.banner else 'Add' }}</a>
+    </div>
+    {% if profile.banner %}
+    <img class="profile-banner-preview" src="/banners/image?scope={{ banner_scope }}&amp;v={{ profile.banner }}" alt="Your banner">
+    {% endif %}
+    <form class="settings-field-row" method="post" action="/settings/profile-bio">
+        <span class="settings-field-label">Bio</span>
+        <span class="spacer"></span>
+        {{ textarea_input({'name': 'bio', 'rows': 3, 'maxlength': max_bio, 'class': 'profile-bio', 'aria-label': 'Bio', 'data-change-submit': true}, profile.bio) }}
     </form>
 </div>
 

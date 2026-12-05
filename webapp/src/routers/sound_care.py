@@ -69,6 +69,16 @@ def change_genres(body: Body_, conn=Depends(get_db)):
     return {"changed": _run(music_care.set_genre, conn, _names(body), str(body.get("to") or ""))}
 
 
+@router.get("/songs/{track_id}")
+def song(track_id: int, conn=Depends(get_db)):
+    return _run(music_care.details, conn, track_id)
+
+
+@router.post("/songs/{track_id}")
+def change_song(track_id: int, body: Body_, conn=Depends(get_db)):
+    return {"changed": _run(music_care.edit, conn, track_id, body)}
+
+
 @router.get("/artists")
 def artists(conn=Depends(get_db)):
     return {"suggestions": _run(music_care.artist_suggestions, conn)}

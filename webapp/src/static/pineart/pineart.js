@@ -714,7 +714,7 @@
       const picture = (key) => key ? imageUrl(key, "", 1600) : null;
       return {
         ...local(),
-        "profile.display_name": p.display_name || "Pineart",
+        "profile.display_name": p.display_name || "",
         "profile.description": p.description || "",
         "profile.avatar_item_id": p.avatar ? id(p.avatar) : null,
         "profile.banner_item_id": p.banner ? id(p.banner) : null,
@@ -728,8 +728,6 @@
       for (const [key, value] of Object.entries(values)) {
         if (key === "profile.display_name") profile.display_name = value;
         else if (key === "profile.description") profile.description = value ?? "";
-        else if (key === "profile.avatar_item_id") profile.avatar = value ? uid(value) : "";
-        else if (key === "profile.banner_item_id") profile.banner = value ? uid(value) : "";
         else mine[key] = value;
       }
       localStorage.setItem(LOCAL, JSON.stringify(mine));
@@ -4177,7 +4175,7 @@
     }
     function renderProfile() {
       const settings = store.settings;
-      name.textContent = settings?.["profile.display_name"] ?? "Art Archive";
+      name.textContent = settings?.["profile.display_name"] || "Pineart";
       description.textContent = settings?.["profile.description"] || "";
       banner.style.background = settings?.["profile.banner_url"] ? `url(${settings["profile.banner_url"]}) center/cover` : "linear-gradient(120deg, #6d597a, #457b9d, #264653)";
       avatar.style.background = settings?.["profile.avatar_url"] ? `url(${settings["profile.avatar_url"]}) center/cover` : "linear-gradient(135deg, #3a5a40, #588157)";
@@ -5270,7 +5268,7 @@
     return store.settings?.["tagGraph.show_categories"] ?? false;
   }
   var PANELS = [
-    { id: "profile", label: "Profile", desc: "Your display name and description." },
+    { id: "profile", label: "Profile", desc: "Your Curodav profile: the same in Curodav and every app." },
     { id: "appearance", label: "Appearance", desc: "Choose a theme and an accent color." },
     { id: "collection", label: "Collection", desc: "How the collection browses and sorts." },
     { id: "tags", label: "Tags", desc: "The tag graph, categories, graph rules and cleanup tools." },

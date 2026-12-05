@@ -17,7 +17,7 @@ import uuid
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from . import db, modules, music, music_brainz, music_lyrics, music_listening
 from .log import get_logger
@@ -124,7 +124,7 @@ def _write(conn, batch: str, track_id: int, tags: dict[str, str], summary: str, 
 def genres(conn) -> dict[str, Any]:
     counts = Counter(t["genre"] for t in music_listening.tracks(conn))
     listed = [{"name": name, "songs": n} for name, n in sorted(counts.items(), key=lambda x: x[0].casefold()) if name]
-    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts)}
+    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts), "allowed": sorted(music.GENRES, key=str.casefold)}
 
 
 # Online sources spell one genre many ways; these are Forgesmith's replacements, applied to whole names only.
@@ -143,17 +143,14 @@ def _fold(name: str) -> str:
 
 
 def _genre_suggestions(counts: Counter) -> list[dict[str, Any]]:
+    """Other spellings of a genre on the list, proposed to be written as the list has it."""
+    listed = {_fold(g): g for g in music.GENRES}
     groups: dict[str, list[str]] = defaultdict(list)
     for name in counts:
-        if name:
-            groups[_fold(REPLACEMENTS.get(name.casefold(), name))].append(name)
-    out = []
-    for names in groups.values():
-        known = [REPLACEMENTS[n.casefold()] for n in names if n.casefold() in REPLACEMENTS]
-        to = known[0] if known else max(names, key=lambda n: (counts[n], n[:1].isupper(), n))
-        source = [n for n in names if n != to]
-        if source:
-            out.append({"from": sorted(source), "to": to, "songs": sum(counts[n] for n in source)})
+        to = listed.get(_fold(REPLACEMENTS.get(name.casefold(), name))) if name else None
+        if to and name != to:
+            groups[to].append(name)
+    out = [{"from": sorted(names), "to": to, "songs": sum(counts[n] for n in names)} for to, names in groups.items()]
     return sorted(out, key=lambda x: -x["songs"])
 
 
@@ -162,12 +159,13 @@ def set_genre(conn, names: list[str], to: str) -> int:
     to, wanted = to.strip()[:200], set(names)
     if not wanted or "" in wanted:
         raise ValueError("Choose a genre")
+    music.check_genre(to)
     batch, done = uuid.uuid4().hex, 0
     label = ", ".join(sorted(wanted)) + (f" → {to}" if to else " removed")
     with _changing:
-        for row in conn.execute("SELECT id, genre FROM music_tracks").fetchall():
-            if row["genre"] in wanted:
-                done += _try(lambda: _write(conn, batch, row["id"], {"genre": to}, f"Genre: {label}"))
+        rows = [r for r in conn.execute("SELECT id, genre FROM music_tracks").fetchall() if r["genre"] in wanted]
+        for row in _each("Changing the genre", rows):
+            done += _try(lambda: _write(conn, batch, row["id"], {"genre": to}, f"Genre: {label}"))
         rescan(conn)
     return done
 
@@ -179,6 +177,31 @@ def _try(work: Callable[[], bool]) -> int:
     except Exception:
         logger.exception("A music file could not be changed")
         return 0
+
+
+# ---------------------------------------------------------------- one song's details
+
+def details(conn, track_id: int) -> dict[str, Any]:
+    """The editable tags as the file has them (the index fills gaps from the file name; the window must not)."""
+    _, path, rel = _file(conn, track_id)
+    have = _audio(path).get_tags()
+    return {"path": rel, "tags": {k: str(have.get(k, "") or "") for k in music.EDITABLE}, "genres": sorted(music.GENRES, key=str.casefold)}
+
+
+def edit(conn, track_id: int, changes: dict[str, Any]) -> int:
+    clean = {k: str(v or "").strip()[:300] for k, v in changes.items() if k in music.EDITABLE}
+    if not clean:
+        raise ValueError("Nothing to change")
+    for key in ("tracknumber", "discnumber"):
+        if clean.get(key) and not clean[key].isdigit():
+            raise ValueError("A track or disc number is a whole number")
+    with _changing:
+        row, path, _ = _file(conn, track_id)
+        music.check_genre(clean.get("genre", ""), str(_audio(path).get_tags().get("genre", "") or ""))
+        label = f"Edited: {row['artist']} - {row['title']}"
+        done = int(_write(conn, uuid.uuid4().hex, track_id, clean, label))
+        rescan(conn)
+    return done
 
 
 # ---------------------------------------------------------------- artists
@@ -215,7 +238,9 @@ def set_artist(conn, kind: str, names: list[str], to: str) -> int:
         raise ValueError("Choose an artist and a name for it")
     batch, done = uuid.uuid4().hex, 0
     with _changing:
-        for row in conn.execute("SELECT id, artist, albumartist FROM music_tracks").fetchall():
+        rows = [r for r in conn.execute("SELECT id, artist, albumartist FROM music_tracks").fetchall()
+                if r["artist"] in wanted or kind != "guests" and r["albumartist"] in wanted]
+        for row in _each("Changing the artist", rows):
             tags, extra = {}, None
             if row["artist"] in wanted:
                 tags["artist"] = to
@@ -281,7 +306,7 @@ def trash(conn, ids: list[int], keep: int | None = None) -> int:
     batch, done = uuid.uuid4().hex, 0
     with _changing:
         kept = _file(conn, keep)[2] if keep is not None else None
-        for track_id in ids:
+        for track_id in _each("Moving songs to the bin", ids):
             if keep is not None and int(track_id) == int(keep):
                 continue
             row, path, rel = _file(conn, track_id)
@@ -352,7 +377,7 @@ def undo(conn, batch: str) -> dict[str, int]:
         if not rows:
             raise KeyError(batch)
         restored: list[tuple[str, str]] = []
-        for row in rows:
+        for row in _each("Putting files back", rows):
             data = json.loads(row["data"])
             try:
                 _revert(conn, row, data)
@@ -535,7 +560,7 @@ def apply_release(conn, ids: list[int], release_id: str) -> int:
     batch, done = uuid.uuid4().hex, 0
     label = f"Matched {release['artist']} - {release['title']}"
     with _changing:
-        for track_id, t in zip(ids, release["tracks"]):
+        for track_id, t in _each("Writing the album", list(zip(ids, release["tracks"]))):
             tags = {"title": t["title"], "artist": t["artist"] or release["artist"], "albumartist": release["artist"], "album": release["title"],
                     "tracknumber": str(t["number"]), "tracktotal": str(sum(1 for x in release["tracks"] if x["disc"] == t["disc"])),
                     "discnumber": str(t["disc"]), "disctotal": str(release["discs"]), "date": release["date"],
@@ -630,10 +655,7 @@ def apply_moves(conn, folder_template: str, file_template: str, ids: list[int]) 
     wanted, root = {int(i) for i in ids}, _root()
     batch, done = uuid.uuid4().hex, 0
     with _changing:
-        for m in plan_moves(conn, folder_template, file_template):
-            if m["id"] not in wanted or m["clash"]:
-                continue
-
+        for m in _each("Renaming files", [m for m in plan_moves(conn, folder_template, file_template) if m["id"] in wanted and not m["clash"]]):
             def work(m=m) -> bool:
                 _move(conn, root / m["from"], root / m["to"])
                 _log(conn, batch, "move", "Renamed and sorted files", m["from"], {"to": m["to"]})
@@ -653,7 +675,21 @@ _job_lock = threading.Lock()
 
 
 def job() -> dict[str, Any]:
-    return dict(_job)
+    return {**_job, "edit": dict(_edit)}
+
+
+# A change the page waits for (one at a time, under _changing), counted for its progress bar.
+_edit: dict[str, Any] = {"running": False, "name": "", "done": 0, "total": 0}
+
+
+def _each(name: str, items: list) -> Iterator:
+    _edit.update(running=True, name=name, done=0, total=len(items))
+    try:
+        for n, item in enumerate(items, 1):
+            yield item
+            _edit["done"] = n
+    finally:
+        _edit["running"] = False
 
 
 def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int, int], None]], str]) -> dict[str, Any]:

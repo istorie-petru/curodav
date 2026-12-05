@@ -644,7 +644,7 @@ export const api = {
     const p = raw.profile;
     const picture = (key?: string) => (key ? imageUrl(key, "", 1600) : null);
     return {
-      ...local(), "profile.display_name": p.display_name || "Pineart", "profile.description": p.description || "",
+      ...local(), "profile.display_name": p.display_name || "", "profile.description": p.description || "",
       "profile.avatar_item_id": p.avatar ? id(p.avatar) : null, "profile.banner_item_id": p.banner ? id(p.banner) : null,
       "profile.avatar_url": picture(p.avatar), "profile.banner_url": picture(p.banner),
     } as unknown as Settings;
@@ -655,8 +655,6 @@ export const api = {
     for (const [key, value] of Object.entries(values)) {
       if (key === "profile.display_name") profile.display_name = value;
       else if (key === "profile.description") profile.description = value ?? "";
-      else if (key === "profile.avatar_item_id") profile.avatar = value ? uid(value as number) : "";
-      else if (key === "profile.banner_item_id") profile.banner = value ? uid(value as number) : "";
       else mine[key] = value;
     }
     localStorage.setItem(LOCAL, JSON.stringify(mine));

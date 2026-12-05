@@ -19,7 +19,8 @@
     {% call vi_row('calendar-plus', 'Created') %}{{ item.created }}{% endcall %}
     {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
     {% elif item.type == 'track' %}
-    {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
+    {% macro _genre(value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="genre"><button type="button" class="multiselect-trigger" aria-label="Genre" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ value or 'No genre' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% set _ms_search_label = 'genre' %}{% include "_ms_search_row.html" %}{% for k, l in item.genres %}<label class="multiselect-option">{{ radio_input({'name': 'vi-genre-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
+    {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_genre(value) if name == 'genre' else _text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
     {% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ value }}</span>{% endcall %}{% endfor %}
     {% elif item.app %}
     {% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ value }}</span>{% endcall %}{% endfor %}

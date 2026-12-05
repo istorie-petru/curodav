@@ -21,7 +21,9 @@
     return (...args) => {
       if (fresh !== location.hash) {
         fresh = location.hash;
-        load().then(S.render).catch(() => toast("The videos could not be loaded", { variant: "error" }));
+        const known = JSON.stringify(data);
+        // Drawn again only when something changed.
+        load().then(() => { if (JSON.stringify(data) !== known && location.hash === fresh) S.render(); }).catch(() => toast("The videos could not be loaded", { variant: "error" }));
       }
       return data ? draw(...args) : [empty("Looking for your videos…")];
     };

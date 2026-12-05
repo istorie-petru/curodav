@@ -146,3 +146,22 @@ def test_a_musicbrainz_release_is_written_with_its_cover_and_undone(client, monk
     assert _undo_last(client) == {"undone": 3, "failed": 0}
     undone = _tracks(client)
     assert {p: (t["title"], t["album"], bool(t["has_cover"])) for p, t in undone.items()} == {p: (t["title"], t["album"], bool(t["has_cover"])) for p, t in before.items()}
+
+
+def test_a_songs_details_are_edited_in_the_file_with_a_listed_genre_only(client):
+    song = _tracks(client)["in/b.mp3"]
+    have = client.get(f"/sound/care/songs/{song['id']}").json()
+    assert have["tags"]["title"] == "Bay" and "Synth-Pop" in have["genres"]
+    refused = client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Vaporwave"}, headers=ORIGIN)
+    assert refused.status_code == 422 and _tracks(client)["in/b.mp3"]["genre"] == "Pop"
+    assert _post(client, f"/songs/{song['id']}", title="Cove", genre="Jazz") == {"changed": 1}
+    assert (_tracks(client)["in/b.mp3"]["title"], _tracks(client)["in/b.mp3"]["genre"]) == ("Cove", "Jazz")
+    _undo_last(client)
+    assert (_tracks(client)["in/b.mp3"]["title"], _tracks(client)["in/b.mp3"]["genre"]) == ("Bay", "Pop")
+
+
+def test_a_genre_off_the_list_is_kept_until_changed_and_cannot_be_merged_into(client):
+    song = _tracks(client)["in/a.mp3"]  # "Synth Pop" is not how the list spells it
+    assert _post(client, f"/songs/{song['id']}", genre="Synth Pop", title="Aria two") == {"changed": 1}
+    refused = client.post("/sound/care/genres", json={"from": ["Pop"], "to": "Vaporwave"}, headers=ORIGIN)
+    assert refused.status_code == 422

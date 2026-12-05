@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from .. import art, art_edit, clock, modules
+from .. import art, art_edit, clock, modules, user_profile
 from ..api_auth import require
 from ..deps import get_db
 
@@ -47,6 +47,9 @@ def collection(sensitive: bool = False, conn=Depends(_ready), token=Read):
 def image(uid: str, size: int = 0, conn=Depends(_ready), token=Read):
     """The picture; `size` asks for a smaller copy for walls or for the screen."""
     headers = {"Cache-Control": "private, max-age=31536000"}
+    mine = _run(user_profile.art_picture, conn, uid)
+    if mine:
+        return Response(mine[0], media_type=mine[1], headers=headers)
     if size:
         path = _run(art.thumbnail, conn, uid, size)
         return FileResponse(path, headers=headers)
@@ -221,5 +224,5 @@ def delete_link(uid: str, conn=Depends(_ready), token=Write):
 
 @router.put("/profile")
 def profile(body: Fields, conn=Depends(_ready), token=Write):
-    art_edit.set_profile(conn, body)
+    _run(art_edit.set_profile, conn, body)
     return {}

@@ -15,9 +15,9 @@
     return (owner(a) === owner(b) ? 3 : 0) + (same(a.album, b.album) ? 2 : 0) + (same(a.genre, b.genre) ? 2 : 0) + (one && other && Math.abs(one - other) <= 3 ? 1 : 0);
   }
   // Each song follows one like it; the same artist is held back after two in a row and an album does not play through.
-  function similar(tracks, random = Math.random) {
+  function similar(tracks, random = Math.random, first = null) {
     if (tracks.length < 3) return tracks.slice();
-    const left = tracks.slice(), made = left.splice(Math.floor(random() * left.length), 1);
+    const left = tracks.slice(), made = left.splice(first ? Math.max(0, left.indexOf(first)) : Math.floor(random() * left.length), 1);
     while (left.length) {
       const last = made[made.length - 1], before = made[made.length - 2], twice = before && owner(before) === owner(last);
       let best = 0, most = -Infinity;
@@ -44,5 +44,15 @@
       .sort((a, b) => b[1] - a[1]).slice(0, size - liked.length).map((x) => x[0]);
     return similar([...liked, ...near], random);
   }
-  window.ccPicks = { similar, daily };
+  // Two random songs, two much played and two that rested longest (never played fill what is missing), no song twice.
+  function grid(tracks, seed) {
+    const random = seeded(seed), taken = new Set();
+    const two = (from, rested) => from.filter((t) => !taken.has(t)).slice(0, 2).map((t) => { taken.add(t); return { track: t, rested }; });
+    const top = two(shuffled(tracks.filter((t) => t.plays > 0).sort((a, b) => b.plays - a.plays).slice(0, 30), random), false);
+    const heard = tracks.filter((t) => t.last_played).sort((a, b) => a.last_played.localeCompare(b.last_played));
+    const resting = shuffled(heard.slice(0, Math.max(Math.ceil(heard.length / 4), Math.min(8, heard.length))), random);
+    const old = two([...resting, ...shuffled(tracks.filter((t) => !t.last_played), random)], true);
+    return [...two(shuffled(tracks, random), false), ...top, ...old];
+  }
+  window.ccPicks = { similar, daily, grid, shuffle: (list, seed) => shuffled(list, seeded(seed)) };
 })();

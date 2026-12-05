@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import modules
+from . import modules, user_profile
 
 MODULE_KEY = "library"
 MAX_BYTES = 60 * 1024 * 1024
@@ -262,7 +262,7 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
         "categories": [r | {"links_enabled": bool(r["links_enabled"])} for r in rows("SELECT name, color, icon, links_enabled FROM art_categories ORDER BY position, name COLLATE NOCASE")],
         "rules": rows("SELECT uid, name, from_category, to_category, via_category FROM art_rules ORDER BY name, uid"),
         "links": rows("SELECT uid, title, url, description, group_name, icon, cover FROM art_links ORDER BY position, title COLLATE NOCASE"),
-        "profile": {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM art_profile")},
+        **user_profile.for_art(conn),
         "trash": rows("SELECT uid, title, deleted_at, substr(hash, 1, 12) AS version, width, height, color FROM art_items "
                       "WHERE deleted_at != '' AND version_of = '' AND crop_target = '' ORDER BY deleted_at DESC, uid"),
     }

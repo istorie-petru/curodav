@@ -7,9 +7,9 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from .. import art, art_edit, clock, web_themes
+from .. import art, art_edit, clock, user_profile, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/pineart", tags=["pineart"])
@@ -56,6 +56,9 @@ def collection(conn=Depends(get_db)):
 def image(uid: str, size: int = 0, own: bool = False, conn=Depends(get_db)):
     """The picture; `size` asks for a smaller copy, `own` for this file even when another version is chosen."""
     headers = {"Cache-Control": "private, max-age=31536000"}
+    mine = _run(user_profile.art_picture, conn, uid)
+    if mine:
+        return Response(mine[0], media_type=mine[1], headers=headers)
     if own:
         path, mime = _run(art.own_file, conn, uid)
         return FileResponse(path, media_type=mime, headers=headers)
@@ -216,5 +219,5 @@ def delete_link(uid: str, conn=Depends(get_db)):
 
 @router.post("/profile")
 def profile(body: Fields, conn=Depends(get_db)):
-    art_edit.set_profile(conn, body)
+    _run(art_edit.set_profile, conn, body)
     return _done()

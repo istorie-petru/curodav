@@ -60,7 +60,7 @@ export function renderBoardsView(root: HTMLElement, sub: "unorganized" | "organi
   // ---------- profile ----------
   function renderProfile(): void {
     const settings = store.settings;
-    name.textContent = settings?.["profile.display_name"] ?? "Art Archive";
+    name.textContent = settings?.["profile.display_name"] || "Pineart";
     description.textContent = settings?.["profile.description"] || "";
     banner.style.background = settings?.["profile.banner_url"]
       ? `url(${settings["profile.banner_url"]}) center/cover`

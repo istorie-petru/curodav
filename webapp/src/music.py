@@ -22,6 +22,21 @@ MODULE_KEY = "library"  # music is part of the Library
 EXTENSIONS = (".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav")
 COVER_NAMES = ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg")
 EDITABLE = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre")
+# The only genres a song can be given (Forgesmith's list). A file keeps another one until it is changed.
+GENRES = (
+    "Electronic", "House", "Techno", "Trance", "Ambient", "Drum and Bass", "Dubstep", "Synthwave", "Darkwave", "Industrial", "IDM", "Chillout",
+    "Rock", "Alternative", "Indie", "Progressive Rock", "Psychedelic", "Punk", "Grunge", "Hard Rock",
+    "Metal", "Heavy Metal", "Death Metal", "Black Metal", "Thrash Metal", "Pop", "Indie Pop", "Synth-Pop",
+    "Soul", "R&B", "Funk", "Disco", "Hip-Hop", "Trap", "Lo-fi", "Jazz", "Blues", "Jazz Fusion", "Classical", "Opera", "Baroque",
+    "Folk", "Acoustic", "Singer-Songwriter", "Country", "Bluegrass", "Americana",
+    "World Music", "Latin", "Reggae", "Gospel", "New Age", "Soundtrack", "Spoken Word", "Comedy",
+)
+
+
+def check_genre(genre: str, kept: str = "") -> None:
+    """Refuses a genre that is not on the list, unless the song already has it."""
+    if genre and genre != kept and genre not in GENRES:
+        raise ValueError("Choose a genre from the list")
 FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover")
 
 Reader = Callable[[Path], "dict | None"]
@@ -263,6 +278,7 @@ def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:
     for k in ("tracknumber", "discnumber"):
         if clean.get(k) and not clean[k].isdigit():
             raise ValueError("A track or disc number is a whole number")
+    check_genre(clean.get("genre", ""), row["genre"])
     audio = music_tags.AudioFile(path)
     audio.set_tags(clean)
     audio.save()

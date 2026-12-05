@@ -1,5 +1,6 @@
 {# The profile picture at the far right of every page's header bar (style.css, .header-profile), with a border. A click opens a menu:
-   Home, Settings, Logs and Backups, and Sign out when someone is signed in. Uses the app's action menu. Needs `_hp` from deps.profile_info. #}
+   Home, Settings, Logs and Backups, and Sign out when someone is signed in. Uses the app's action menu. Needs `_hp` from deps.profile_info.
+   With `profile_app` set to a web app (Sound), Settings is that app's own, its pages come first and its own link is left out. #}
 <div class="action-menu header-profile" aria-label="Your menu">
     <button type="button" class="action-menu-trigger header-profile-trigger" aria-label="{{ _hp.name or 'Your menu' }}" title="{{ _hp.name or 'Your menu' }}" aria-haspopup="true" aria-expanded="false">
         {{ avatar({'photo_url': '/settings/profile-photo/image?v=' ~ _hp.photo.version if _hp.photo else None, 'photo_b64': _hp.photo.photo_b64 if _hp.photo else None, 'photo_type': _hp.photo.photo_type if _hp.photo else None, 'full_name': (_hp.name or 'U')}, 'avatar-circle') }}
@@ -9,13 +10,21 @@
             {{ avatar({'photo_url': '/settings/profile-photo/image?v=' ~ _hp.photo.version if _hp.photo else None, 'photo_b64': _hp.photo.photo_b64 if _hp.photo else None, 'photo_type': _hp.photo.photo_type if _hp.photo else None, 'full_name': (_hp.name or 'U')}, 'avatar-circle') }}
             <span class="profile-card-text"><strong>{{ _hp.name or 'Curodav' }}</strong><span>{{ 'Signed in' if _hp.signed_in else 'This computer' }}</span></span>
         </div>
+        {% set _app = profile_app|default('') %}
+        {% if _app == 'sound' %}
         <div class="action-menu-section">
-            <a class="action-menu-item" role="menuitem" href="/">{{ icon('home', 'icon-sm') }} Home</a>
-            <a class="action-menu-item" role="menuitem" href="/settings">{{ icon('settings', 'icon-sm') }} Settings</a>
+            <a class="action-menu-item" role="menuitem" href="#/stats">{{ icon('bar-chart', 'icon-sm') }} Statistics</a>
+            <a class="action-menu-item" role="menuitem" href="#/care">{{ icon('sparkles', 'icon-sm') }} Library care</a>
+            <a class="action-menu-item" role="menuitem" href="#/settings">{{ icon('settings', 'icon-sm') }} Sound settings</a>
+        </div>
+        {% endif %}
+        <div class="action-menu-section">
+            <a class="action-menu-item" role="menuitem" href="/">{{ icon('home', 'icon-sm') }} {{ 'Curodav' if _app else 'Home' }}</a>
+            <a class="action-menu-item" role="menuitem" href="/settings">{{ icon('settings', 'icon-sm') }} {{ 'Curodav settings' if _app else 'Settings' }}</a>
             <a class="action-menu-item" role="menuitem" href="/settings/logs">{{ icon('file-text', 'icon-sm') }} Logs</a>
             <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#backups">{{ icon('database', 'icon-sm') }} Backups</a>
         </div>
-        {% set _apps = web_app_links(request) if request is defined else [] %}
+        {% set _apps = (web_app_links(request) if request is defined else [])|rejectattr('key', 'equalto', profile_app|default(''))|list %}
         {% if _apps %}
         <div class="action-menu-section">
             {% for a in _apps %}<a class="action-menu-item" role="menuitem" href="{{ a.url }}" target="_blank" rel="noopener">{{ icon(a.icon, 'icon-sm') }} {{ a.title }}</a>{% endfor %}

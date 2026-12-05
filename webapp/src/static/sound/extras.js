@@ -4,7 +4,7 @@
   "use strict";
   const S = window.ccSound;
   if (!S) return;
-  const { h, icon, views, chip, tile, link, art, picture, tracksOf, toast, send, empty, many, audio, attempt } = S;
+  const { h, icon, views, tile, link, art, picture, tracksOf, toast, send, empty, many, audio, attempt } = S;
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
   const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } };
   // Rows as in Curodav's Settings: a heading, then a card of rows with an icon badge, a label and its control.
@@ -26,19 +26,12 @@
   };
   const form = (id) => document.getElementById(id).content.firstElementChild.cloneNode(true);
   const playlistUrl = (uid) => "/sound/data/playlists/" + encodeURIComponent(uid);
-  const showForm = (el, ...title) => {
-    const view = document.getElementById("view");
-    view.replaceChildren(...title, el);
-    view.scrollTop = 0;
-    el.querySelector("[data-form-cancel]").addEventListener("click", S.render);
-    el.elements.name.focus();
-  };
 
   // ---------------------------------------------------------------- playlists
   views.playlists = () => {
     const lib = S.library();
-    return [h("div", { class: "snd-page-head" }, h("h1", {}, "Playlists"),
-        h("a", { class: "btn primary", href: "#/new" }, icon("plus"), " New playlist")),
+    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", "data-new-playlist": true, title: "New playlist", "aria-label": "New playlist" }, icon("plus")));
+    return [h("h1", {}, "Playlists"),
       h("div", { class: "snd-grid snd-playlists" },
         tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(lib.tracks.filter((t) => t.favourite).length, "song")),
         lib.playlists.map((p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song") + (p.rules ? " · fills itself" : "")))),
@@ -48,67 +41,88 @@
   };
 
   const ORDERS = [["recently_added", "Newest"], ["most_played", "Most played"], ["title", "Title"], ["year", "Year"], ["random", "Shuffled daily"]];
-  function rulesForm(p) {
-    const el = form("playlist-rules"), rules = (p && p.rules) || {}, box = el.querySelector("[data-order]");
-    let order = rules.order || "recently_added";
-    const paint = () => box.replaceChildren(...ORDERS.map(([key, name]) => chip(name, order === key, () => { order = key; paint(); })));
-    paint();
-    el.elements.name.value = p ? p.name : "";
-    for (const field of ["artist", "genre", "year_from", "year_to", "min_plays", "added_days", "limit"]) el.elements[field].value = rules[field] ?? "";
-    el.elements.favourite.checked = !!rules.favourite;
-    el.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const made = { order };
-      for (const field of ["artist", "genre"]) if (el.elements[field].value.trim()) made[field] = el.elements[field].value.trim();
-      for (const field of ["year_from", "year_to", "min_plays", "added_days", "limit"]) if (el.elements[field].value) made[field] = Number(el.elements[field].value);
-      if (el.elements.favourite.checked) made.favourite = true;
-      attempt(async () => {
-        const name = el.elements.name.value;
-        const uid = p ? p.uid : (await send("/sound/data/playlists", { name })).uid;
-        await send(playlistUrl(uid), { name, rules: made });
-        await S.load();
-        if (location.hash === link("playlist", uid)) S.render(); else location.hash = link("playlist", uid);
-      }, "The playlist could not be saved");
-    });
-    return el;
-  }
-  function editForm(p) {
-    const el = form("edit-playlist"), remove = el.querySelector("[data-picture-remove]");
-    el.elements.name.value = p.name;
-    el.elements.description.value = p.description || "";
-    remove.hidden = !p.picture;
-    const sendPicture = async (file) => {
-      const body = new FormData();
-      if (file) body.append("file", file);
-      const resp = await fetch(playlistUrl(p.uid) + "/picture", { method: "POST", body });
-      if (!resp.ok) throw new Error(resp.status);
-    };
-    const done = async () => { await S.load(); S.render(); };
-    remove.addEventListener("click", () => attempt(async () => { await sendPicture(null); await done(); }, "The picture could not be removed"));
-    el.addEventListener("submit", (e) => {
-      e.preventDefault();
-      attempt(async () => {
-        await send(playlistUrl(p.uid), { name: el.elements.name.value, description: el.elements.description.value });
-        if (el.elements.picture.files[0]) await sendPicture(el.elements.picture.files[0]);
-        await done();
-      }, "The playlist could not be saved");
-    });
-    return el;
-  }
-  S.editPlaylist = (p, naming) => {
-    if (p.rules && !naming) showForm(rulesForm(p), h("h2", {}, "Rules of " + p.name));
-    else showForm(editForm(p), h("h2", {}, "Edit playlist"));
+  // Rules the phone app or an earlier version may have set; this window does not offer them.
+  const OTHER = { artist: (v) => "artist has " + v, favourite: () => "favourites only", min_plays: (v) => "played " + v + " times or more",
+    added_days: (v) => "added in the last " + v + " days", limit: (v) => "at most " + v + " songs" };
+  const sendPicture = async (uid, file) => {
+    const body = new FormData();
+    if (file) body.append("file", file);
+    const resp = await fetch(playlistUrl(uid) + "/picture", { method: "POST", body });
+    if (!resp.ok) throw new Error("The picture could not be saved");
   };
-  const plainNew = views.new;
-  views.new = () => [...plainNew(), h("h2", {}, "Or fill it by rules"),
-    h("button", { type: "button", class: "btn", onclick: () => showForm(rulesForm(null), h("h2", {}, "Smart playlist")) }, icon("sparkles"), " Choose the rules")];
+  // One window makes and changes every playlist. With `songs`, the new one is made holding them.
+  S.playlistWindow = async (p, { songs, name, added } = {}) => {
+    S.closeMenu();
+    const rules = (p && p.rules) || {}, box = form("playlist-fields"), field = (key) => box.querySelector('[name="' + key + '"]');
+    const allowed = await fetch("/sound/care/genres").then((r) => r.json()).then((x) => x.allowed).catch(() => []);
+    field("name").value = p ? p.name : name || "";
+    field("description").value = (p && p.description) || "";
+    for (const key of ["year_from", "year_to"]) field(key).value = rules[key] ?? "";
+    field("by_rules").checked = !!(p && p.rules);
+    const genre = S.genreField(rules.genre || "", allowed, null, "Any genre");
+    box.querySelector("[data-genre]").append(genre.el);
+    let order = rules.order || "recently_added";
+    const named = () => (ORDERS.find(([key]) => key === order) || ORDERS[0])[1];
+    const orderButton = select(named(), () => ORDERS.map(([key, text]) => [text, () => { order = key; orderButton.querySelector("span").textContent = text; }, { checked: order === key }]));
+    orderButton.setAttribute("aria-label", "Order");
+    box.querySelector("[data-order]").append(orderButton);
+    const others = Object.entries(OTHER).filter(([key]) => rules[key]).map(([key, say]) => say(rules[key]));
+    box.querySelector("[data-other]").hidden = !others.length;
+    box.querySelector("[data-other-text]").textContent = others.join(" · ");
+    // A playlist keeps its kind; one made to hold given songs cannot fill itself.
+    box.querySelector("[data-fills]").hidden = !!(p || songs);
+    const upload = box.querySelector("[data-upload-input]");
+    if (p && p.picture) {
+      upload.setAttribute("data-upload-stored", "");
+      upload.querySelector("[data-upload-value]").textContent = "Current picture";
+      upload.querySelector("[data-upload-clear]").hidden = false;
+    }
+    if (songs) box.querySelectorAll("[data-more]").forEach((el) => { el.hidden = true; });
+    const filling = () => field("by_rules").checked;
+    const show = () => { box.querySelectorAll("[data-rule]").forEach((el) => { el.hidden = !filling(); }); if (!filling()) box.querySelector("[data-other]").hidden = true; };
+    field("by_rules").addEventListener("change", show);
+    show();
+    const ruled = () => {
+      const made = { order };
+      if (genre.value()) made.genre = genre.value();
+      for (const key of ["year_from", "year_to"]) if (field(key).value) made[key] = Number(field(key).value);
+      return made;
+    };
+    const state = () => JSON.stringify([field("name").value, field("description").value, field("picture").value, field("remove_picture").value, filling(), ruled()]);
+    const start = state(), startRules = JSON.stringify(ruled());
+    const w = S.win({ title: p ? "Edit playlist" : "New playlist", body: [box], dirty: () => state() !== start,
+      primary: { label: p ? "Save" : "Create", work: async () => {
+        const body = { name: field("name").value.trim(), description: field("description").value };
+        if (!body.name) { toast("A playlist needs a name"); return false; }
+        const uid = p ? p.uid : (await send("/sound/data/playlists", { name: body.name })).uid;
+        if (songs) body.tracks = songs.map((t) => t.path);
+        // The rules are written only when they changed, so renaming does not drop the others.
+        if (filling() && (!p || JSON.stringify(ruled()) !== startRules)) body.rules = ruled();
+        await send(playlistUrl(uid), body);
+        const file = field("picture").files[0];
+        if (file || field("remove_picture").value) await sendPicture(uid, file);
+        await S.load();
+        if (added) { added(body.name); S.render(); } else if (p || location.hash === link("playlist", uid)) S.render(); else location.hash = link("playlist", uid);
+      } } });
+    box.querySelectorAll('input[type="text"], input[type="number"]').forEach((input) => input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); w.go.click(); }
+    }));
+    field("name").focus();
+  };
+  S.editPlaylist = (p) => S.playlistWindow(p);
+  // An address or link to "new" opens the window over the playlists.
+  views.new = () => {
+    setTimeout(() => { history.replaceState(null, "", "#/playlists"); S.render(); S.playlistWindow(); }, 0);
+    return [];
+  };
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-new-playlist]")) S.playlistWindow(); });
 
   // ---------------------------------------------------------------- made for you, on Home
   views.made = () => {
     const lib = S.library(), day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
     const made = [["Daily mix", window.ccPicks.daily(lib.tracks, day)], ...lib.collections.map((c) => [c.name, tracksOf(c.tracks)])].filter((m) => m[1].length);
     if (!made.length) return [];
-    return [h("h2", {}, "Made for you"), h("div", { class: "snd-row" }, made.map(([name, list]) =>
+    return [h("div", { class: "snd-section" }, h("h2", {}, "Made for you")), h("div", { class: "snd-row" }, made.map(([name, list]) =>
       Object.assign(h("button", { type: "button", class: "snd-tile snd-made", title: "Play " + name, onclick: () => S.play(list, 0, false) }, art(list[0], 300), h("span", {}, name), h("span", { class: "snd-sub" }, many(list.length, "song"))),
         { ccTracks: list })))];
   };
@@ -116,26 +130,31 @@
   // ---------------------------------------------------------------- statistics
   let range = "month", figures = null;
   const spent = (s) => (!s ? "0 min" : s < 60 ? "under a minute" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min");
-  const top = (name, rows) => rows.length ? h("section", { class: "snd-ranked" }, h("h2", {}, name), rows.map(([label, plays]) => {
-    const line = h("div", { class: "snd-rank" }, h("span", {}, label), h("span", { class: "snd-sub" }, String(plays)));
+  const top = (name, rows) => rows.length ? h("section", { class: "snd-ranked" }, h("h2", {}, name), rows.map(([label, plays, path]) => {
+    // A song's row has the song's menu, by button and right click.
+    const song = path && S.byPath().get(path);
+    const line = h("div", { class: "snd-rank" }, h("span", {}, label), h("span", { class: "snd-rank-end" }, h("span", { class: "snd-sub" }, String(plays)),
+      song ? S.iconButton("More", "more", (e) => S.songMenu(e.currentTarget, song)) : null));
+    if (song) line.addEventListener("contextmenu", (e) => { e.preventDefault(); S.songMenu(line, song, null, { x: e.clientX, y: e.clientY }); });
     line.style.setProperty("--share", plays / rows[0][1]);
     return line;
   })) : null;
   views.stats = () => {
-    const periods = h("div", { class: "snd-chips" }, [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]]
-      .map(([key, name]) => chip(name, range === key, () => { range = key; S.render(); })));
+    S.header("stats:" + range, h("div", { class: "segmented snd-periods", role: "group", "aria-label": "Time" }, [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]]
+      .map(([key, name]) => h("button", { type: "button", class: "seg-btn" + (range === key ? " active" : ""), "aria-pressed": String(range === key), onclick: () => { range = key; S.render(); } }, name))));
     const body = h("div", {}, empty("Counting…"));
     const draw = (f) => body.replaceChildren(...[
       h("div", { class: "snd-figures" }, [[spent(f.seconds), "listened"], [f.plays, "songs played"], [f.days, "days with music"]]
         .map(([value, name]) => h("div", { class: "snd-figure" }, h("strong", {}, String(value)), h("span", { class: "snd-sub" }, name)))),
-      f.plays ? top("Top songs", f.songs.map((x) => [x.title || x.path, x.plays])) : empty("Nothing was played in this time"),
+      f.plays ? top("Top songs", f.songs.map((x) => [x.title || x.path, x.plays, x.path])) : empty("Nothing was played in this time"),
       top("Top artists", f.artists.map((x) => [x.artist, x.plays])), top("Top albums", f.albums.map((x) => [x.album, x.plays]))].filter(Boolean));
-    if (figures && figures.range === range) draw(figures.found);
+    const known = figures && figures.range === range ? JSON.stringify(figures.found) : "";
+    if (known) draw(figures.found);
     const mine = range;
     fetch("/sound/data/stats?range=" + mine).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then((found) => { figures = { range: mine, found }; if (mine === range) draw(found); })
+      .then((found) => { figures = { range: mine, found }; if (mine === range && JSON.stringify(found) !== known) draw(found); })
       .catch(() => body.replaceChildren(empty("The figures could not be loaded")));
-    return [h("h1", {}, "Statistics"), periods, body];
+    return [h("h1", {}, "Statistics"), body];
   };
 
   // ---------------------------------------------------------------- sleep timer

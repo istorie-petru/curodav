@@ -11,7 +11,8 @@
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
   let queue = [], index = 0, shuffle = false, repeat = "off", menu = null, shelfTab = "playlists", fullLyrics = true;
   let listened = 0, lastTick = 0, counted = false, lyrics = null;
-  let table = null, order = "title", onlyLiked = false, drawn = "";
+  let table = null, order = "title", onlyLiked = false, drawn = "", keptRows = 0;
+  const seed = Date.now() % 1000000;
   const chosen = new Set(); // places in the song table on the page
 
   // ---------------------------------------------------------------- small helpers
@@ -47,6 +48,30 @@
     return resp.status === 204 ? null : resp.json();
   }
   const attempt = (work, failed) => work().catch(() => toast(failed, { variant: "error" }));
+  // Work that takes a while: one toast with a bar, which stays across Sound's pages. Quick work shows none.
+  function progress(heading) {
+    let shown = null, closed = false, now = { message: "Working…", progress: null };
+    const options = () => ({ title: heading, icon: "refresh-cw", ...now });
+    const show = () => { if (!closed && !shown) shown = window.ccToast({ ...options(), persistent: true, className: "toast-job" }); };
+    const wait = setTimeout(show, 500);
+    return {
+      set(done, total) {
+        now = { message: total ? done + " of " + total : "Working…", progress: total ? done / total : null };
+        if (shown) shown.set(options());
+      },
+      end() { closed = true; clearTimeout(wait); if (shown) shown.dismiss(); },
+    };
+  }
+  // Runs `step` on each item in turn under one progress toast; leaving Curodav meanwhile asks first.
+  let busy = 0;
+  window.addEventListener("beforeunload", (e) => { if (busy) e.preventDefault(); });
+  async function each(heading, items, step) {
+    const p = progress(heading);
+    busy++;
+    try {
+      for (let i = 0; i < items.length; i++) { p.set(i, items.length); await step(items[i], i); }
+    } finally { busy--; p.end(); }
+  }
 
   // ---------------------------------------------------------------- the library
   async function load() {
@@ -55,6 +80,9 @@
     if (!resp.ok) throw new Error(resp.status);
     lib = await resp.json();
     byPath = new Map(lib.tracks.map((t) => [t.path, t]));
+    // The queue takes the songs' new details.
+    queue = queue.map((t) => byPath.get(t.path) || t);
+    if (queue.length) { paint(); paintSide(); }
   }
 
   const albumArtist = (t) => t.albumartist || t.artist || "Unknown artist";
@@ -104,7 +132,8 @@
     };
     const watch = new IntersectionObserver((entries) => { if (entries[0].isIntersecting) more(); }, { root: view, rootMargin: "600px" });
     container.append(end);
-    more();
+    // Drawn again in place, a list keeps as many rows as it showed, so the page does not jump.
+    do more(); while (shown < Math.min(items.length, keptRows));
     if (shown < items.length) watch.observe(end);
     return container;
   }
@@ -173,7 +202,8 @@
       "aria-checked": opts.checked === undefined ? false : String(opts.checked), onclick: (e) => { e.stopPropagation(); closeMenu(); work(); } },
       lead, h("span", {}, label), opts.key ? h("kbd", { class: "ctx-key" }, opts.key) : null);
   }
-  function openMenu(anchor, entries, host, point) {
+  // `find` names a search box for a long list: typing narrows the rows, Enter takes the first left.
+  function openMenu(anchor, entries, host, point, find) {
     const again = menu && menu.anchor === anchor;
     closeMenu();
     if (again) return;
@@ -182,19 +212,33 @@
     menu = h("div", { class: "action-menu-panel explorer-context snd-menu is-open", role: "menu" },
       groups.filter((g) => g.length).map((g) => h("div", { class: "action-menu-section" }, g.map(menuItem))));
     menu.anchor = anchor;
+    document.dispatchEvent(new CustomEvent("snd:menu"));
+    if (find) {
+      const field = h("input", { type: "text", "aria-label": find, autocomplete: "off", spellcheck: "false" });
+      const rows = () => [...menu.querySelectorAll(".action-menu-item")];
+      field.addEventListener("input", () => { const words = fold(field.value); rows().forEach((b) => { b.hidden = !fold(b.textContent).includes(words); }); });
+      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = rows().find((b) => !b.hidden); if (first) first.click(); } });
+      menu.classList.add("snd-menu-find");
+      menu.prepend(h("span", { class: "search-field" }, icon("search"), field));
+    }
     menu.addEventListener("keydown", (e) => {
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (!step) return;
       e.preventDefault();
-      const all = [...menu.querySelectorAll("button")];
+      const all = [...menu.querySelectorAll("button:not([hidden])")];
       all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
     });
-    (host || document.body).append(menu); // a menu over the film must be inside it to show in full screen
+    (host || anchor.closest && anchor.closest("#full") || document.body).append(menu); // a menu over the film must be inside it to show in full screen
     const at = point ? null : anchor.getBoundingClientRect(); // a right-click opens it where the pointer is
     menu.style.left = Math.max(8, Math.min(point ? point.x : at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px";
     menu.style.top = Math.max(8, Math.min(point ? point.y : at.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
     if (point) menu.style.transformOrigin = "top left";
-    menu.querySelector("button").focus({ preventScroll: true });
+    // A list that shrinks while searched stays against its button, also when it opened above it.
+    if (find && at && at.bottom + 4 + menu.offsetHeight > window.innerHeight - 8 && at.top > menu.offsetHeight) {
+      menu.style.top = "auto";
+      menu.style.bottom = window.innerHeight - at.top + 4 + "px";
+    }
+    menu.querySelector(find ? "input" : "button").focus({ preventScroll: true });
   }
   document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target) && !menu.anchor.contains(e.target)) closeMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
@@ -208,6 +252,7 @@
       null,
       [t.favourite ? "Remove from favourites" : "Add to favourites", () => favourite(t)],
       ["Add to playlist…", () => window.ccSound.pickPlaylist([t])],
+      ["Edit details…", () => window.ccSound.editSong(t), { icon: "pencil" }],
       ...(row ? [["Select", () => select(Number(row.dataset.i))]] : []),
       null,
       ["Go to album", () => { location.hash = link("album", albumArtist(t), t.album || "No album"); }],
@@ -224,9 +269,11 @@
   function savePlaylist(p, tracks, done) {
     return attempt(async () => {
       await send("/sound/data/playlists/" + encodeURIComponent(p.uid), { tracks });
-      await load();
+      p.tracks = tracks;
       if (done) toast(done);
-      render();
+      // Only a page that shows playlists is drawn again.
+      const { name, args } = route();
+      if (name === "home" || name === "playlists" || (name === "playlist" && args[0] === p.uid)) render(); else paintShelf();
     }, "The playlist could not be saved");
   }
 
@@ -245,7 +292,7 @@
   }
 
   async function favouriteAll(list, on) {
-    for (const t of list.filter((x) => !!x.favourite !== on)) await favourite(t);
+    await each(on ? "Liking songs" : "Unliking songs", list.filter((x) => !!x.favourite !== on), favourite);
   }
 
   // ---------------------------------------------------------------- views
@@ -266,15 +313,54 @@
     return [...names];
   };
   const quick = (href, pictureEl, name) => h("a", { class: "snd-quick", href }, pictureEl, h("span", {}, name));
+  const plays = (list) => list.reduce((sum, a) => sum + a.tracks.reduce((n, t) => n + (t.plays || 0), 0), 0);
+  // A song to play now, followed by songs like it.
+  const songCard = ({ track, rested }) => {
+    const start = () => play(window.ccPicks.similar([track, ...window.ccPicks.shuffle(lib.tracks.filter((t) => t !== track), Date.now()).slice(0, 60)], Math.random, track), 0, false);
+    return h("div", { class: "snd-quick snd-song-card", "data-path": track.path,
+      oncontextmenu: (e) => { e.preventDefault(); songMenu(e.currentTarget, track, null, { x: e.clientX, y: e.clientY }); } },
+      h("button", { type: "button", class: "snd-song-play", title: "Play " + title(track), onclick: start }, art(track, 96),
+        h("span", { class: "snd-entry-text" }, h("span", {}, title(track)),
+          h("span", { class: "snd-sub" }, rested ? h("span", { title: "Not heard for a while" }, icon("clock")) : null, track.artist || "Unknown artist"))),
+      iconButton("More", "more", (e) => songMenu(e.currentTarget, track)));
+  };
+  const heading = (name, href) => h("div", { class: "snd-section" }, h("h2", {}, name), href ? h("a", { href, "aria-label": "All: " + name }, "All") : null);
+  const shelfRow = (tiles) => h("div", { class: "snd-row" }, tiles);
+  const artistTile = ([name, list]) => {
+    const pictureEl = art(list[0].tracks[0], 300);
+    pictureEl.classList.add("snd-circle");
+    return tile(link("artist", name), pictureEl, name, many(list.length, "album"));
+  };
+  const playlistTile = (p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song"));
+  const newest = (list) => list.reduce((found, t) => (t.last_played > found ? t.last_played : found), "");
+  const byAdded = () => albums(lib.tracks).sort((a, b) => b.added.localeCompare(a.added));
   const views = {
+    // As the phone's Home: shortcuts, mixes, a few songs, then playlists, albums and artists.
     home() {
-      const tiles = [quick("#/liked", heartArt(), "Liked Songs"),
-        ...lib.collections.filter((c) => c.key !== "favourites").map((c) => quick(link("collection", c.key), art(tracksOf(c.tracks)[0], 96), c.name)),
-        ...lib.playlists.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name))].slice(0, 8);
-      const list = ordered(lib.tracks);
-      return [h("div", { class: "snd-quicks" }, tiles), ...(views.made ? views.made() : []), h("h2", {}, "Songs"), orderBar(), playActions(list),
-        list.length ? songs(list) : empty("Songs you like show up here")];
+      const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+      const every = albums(lib.tracks), fresh = byAdded().slice(0, 12);
+      const heard = every.filter((a) => newest(a.tracks)).sort((a, b) => newest(b.tracks).localeCompare(newest(a.tracks))).slice(0, 12);
+      const mine = lib.playlists.filter((p) => p.tracks.length).sort((a, b) => newest(tracksOf(b.tracks)).localeCompare(newest(tracksOf(a.tracks))));
+      const album = (a) => quick(link("album", a.artist, a.name), art(a.tracks[0], 96), a.name);
+      const tiles = [liked().length ? quick("#/liked", heartArt(), "Liked Songs") : null,
+        ...mine.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name)),
+        ...[...new Set([...heard, ...fresh].map((a) => a.key))].map((key) => album(every.find((a) => a.key === key)))].filter(Boolean).slice(0, 8);
+      const picks = window.ccPicks.grid(lib.tracks, seed);
+      const forYou = window.ccPicks.shuffle(every, day).slice(0, 12);
+      const favourites = artists().sort((a, b) => plays(b[1]) - plays(a[1])).slice(0, 12);
+      return [h("div", { class: "snd-quicks" }, tiles), ...(views.made ? views.made() : []),
+        heading("Songs", "#/songs"), h("div", { class: "snd-picks" }, picks.map(songCard)),
+        lib.playlists.length ? heading("Your playlists", "#/playlists") : null, lib.playlists.length ? shelfRow(lib.playlists.map(playlistTile)) : null,
+        heading("Albums for you", "#/search"), shelfRow(forYou.map(albumTile)),
+        heading("Artists for you", "#/artists"), shelfRow(favourites.map(artistTile)),
+        heading("New in your library", "#/recent"), shelfRow(fresh.map(albumTile))];
     },
+    songs() {
+      const list = ordered(lib.tracks);
+      return [h("h1", {}, "Songs"), orderBar(), playActions(list), list.length ? songs(list) : empty("Songs you like show up here")];
+    },
+    artists: () => [h("h1", {}, "Artists"), paged(h("div", { class: "snd-grid" }), artists(), artistTile)],
+    recent: () => [h("h1", {}, "New in your library"), paged(h("div", { class: "snd-grid" }), byAdded(), albumTile)],
     liked() {
       const list = liked();
       return [hero(heartArt(), "Playlist", h("h1", {}, "Liked Songs"), many(list.length, "song")),
@@ -282,8 +368,7 @@
     },
     library: () => [h("div", { class: "snd-chips" }, ["playlists", "albums", "artists", "genres", "folders"].map((tab) =>
       h("button", { type: "button", class: "snd-chip" + (tab === shelfTab ? " active" : ""), onclick: () => { shelfTab = tab; render(); } }, tab[0].toUpperCase() + tab.slice(1)))),
-      h("div", { class: "snd-shelf-list" }, shelfEntries()), h("a", { class: "btn", href: "#/new" }, "New playlist")],
-    new: () => [h("h2", {}, "New playlist"), document.getElementById("new-playlist").content.cloneNode(true)],
+      h("div", { class: "snd-shelf-list" }, shelfEntries()), h("button", { type: "button", class: "btn", "data-new-playlist": true }, "New playlist")],
     album(artist, name) {
       const a = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
       if (!a) return [empty("That album is not in your music")];
@@ -318,8 +403,7 @@
       const missing = p.tracks.length - list.length;
       const more = iconButton("Playlist options", "more", (e) => {
         const anchor = e.currentTarget;
-        openMenu(anchor, [[p.rules ? "Change the rules" : "Edit", () => window.ccSound.editPlaylist(p)],
-          ...(p.rules ? [["Edit name and picture", () => window.ccSound.editPlaylist(p, true)]] : []), null, ["Delete", () => remove(anchor)]]);
+        openMenu(anchor, [["Edit", () => window.ccSound.editPlaylist(p)], null, ["Delete", () => remove(anchor)]]);
       });
       const similar = iconButton("Play similar songs together", "sparkles", () => play(window.ccPicks.similar(list), 0, false));
       return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · "),
@@ -339,7 +423,7 @@
   };
 
   // ---------------------------------------------------------------- the library shelf
-  const entry = (href, pictureEl, name, sub) => h("a", { class: "snd-entry" + (location.hash === href ? " active" : ""), href }, pictureEl,
+  const entry = (href, pictureEl, name, sub) => h("a", { class: "snd-entry" + (location.hash === href ? " active" : ""), href, title: name }, pictureEl,
     h("span", { class: "snd-entry-text" }, h("span", {}, name), h("span", { class: "snd-sub" }, sub)));
   function shelfEntries() {
     if (shelfTab === "genres") return genres().map(([name, list]) => entry(link("genre", name), art(list[0], 96), name, many(list.length, "song")));
@@ -391,11 +475,14 @@
     closeMenu();
     const same = view.dataset.route === location.hash;
     const top = same ? view.scrollTop : 0;
+    keptRows = same ? view.querySelectorAll(".snd-line[data-i]").length : 0;
     view.dataset.route = location.hash;
     if (!same) chosen.clear();
     table = null;
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
     if (name !== "search") search.value = "";
+    search.setAttribute("aria-label", "Search music");
+    if (!["care", "stats", "playlists"].includes(name) || (name === "playlists" && !lib.tracks.length)) header("");
     view.replaceChildren();
     paintShelf();
     if (!lib.tracks.length && !["films", "series", "show", "settings", "stats", "care"].includes(name)) { view.append(empty("No music yet. Put files in the music folder, then scan in Settings, Library.")); return; }
@@ -406,12 +493,63 @@
     const head = inline && view.querySelector(".snd-head");
     if (head && head.nextElementSibling && head.nextElementSibling.classList.contains("snd-actions")) head.append(head.nextElementSibling);
     view.scrollTop = top;
+    fades();
     // A new page fades in; drawing the same one again does not move.
     if (drawn !== location.hash) { drawn = location.hash; view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); }
     document.dispatchEvent(new CustomEvent("snd:chosen"));
     paintPressed();
     if (name === "lyrics") paintLyrics();
   }
+
+  // ---------------------------------------------------------------- the library column and chip rows
+  const FOLDED = KEY + "-folded", foldButton = document.querySelector("[data-fold]");
+  function foldLibrary(on) {
+    document.body.classList.toggle("folded", on);
+    const text = on ? "Open your library" : "Collapse your library";
+    foldButton.title = text;
+    foldButton.setAttribute("aria-label", text);
+    foldButton.setAttribute("aria-expanded", String(!on));
+    try { localStorage.setItem(FOLDED, on ? "1" : ""); } catch (e) { /* storage blocked */ }
+    paintShelf();
+  }
+  foldButton.addEventListener("click", () => foldLibrary(!document.body.classList.contains("folded")));
+  // A row of chips wider than its place scrolls; the mouse wheel moves it sideways, and a faded edge says there is more.
+  const fade = (row) => {
+    row.classList.toggle("more-left", row.scrollLeft > 1);
+    row.classList.toggle("more-right", row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  };
+  const fades = () => document.querySelectorAll(".snd-chips").forEach(fade);
+  document.addEventListener("scroll", (e) => { if (e.target.classList && e.target.classList.contains("snd-chips")) fade(e.target); }, true);
+  document.addEventListener("wheel", (e) => {
+    const row = e.target.closest && e.target.closest(".snd-chips");
+    if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    row.scrollLeft += e.deltaY;
+  }, { passive: false });
+  const sizes = new ResizeObserver(fades);
+  sizes.observe(view);
+  sizes.observe(document.querySelector("[data-chips]"));
+
+  // ---------------------------------------------------------------- the top bar
+  // What the page puts after the search field. The same `mark` again leaves it as it is.
+  const context = document.querySelector("[data-context]");
+  function header(mark, ...nodes) {
+    if (mark && context.dataset.mark === mark) return;
+    context.dataset.mark = mark;
+    context.replaceChildren(...nodes.filter(Boolean));
+  }
+  const profile = document.querySelector(".header-profile"), profileButton = profile.querySelector(".header-profile-trigger"), profilePanel = profile.querySelector(".profile-menu");
+  function showProfile(on) {
+    profilePanel.classList.toggle("is-open", on);
+    profileButton.setAttribute("aria-expanded", String(on));
+    if (on) closeMenu();
+  }
+  profileButton.addEventListener("click", () => showProfile(!profilePanel.classList.contains("is-open")));
+  document.addEventListener("pointerdown", (e) => { if (!profile.contains(e.target)) showProfile(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") showProfile(false); });
+  profilePanel.addEventListener("click", (e) => { if (e.target.closest("a")) showProfile(false); });
+  window.addEventListener("hashchange", () => showProfile(false));
+  document.addEventListener("snd:menu", () => showProfile(false));
 
   // ---------------------------------------------------------------- playing
   function play(list, start, shuffled) {
@@ -546,13 +684,9 @@
     else if (what === "repeat") { repeat = { off: "all", all: "one", one: "off" }[repeat]; changed(); }
     else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); }
     else if (what === "queue-clear") { audio.pause(); audio.removeAttribute("src"); queue = []; index = 0; shownPath = null; changed(); }
-    else if (what === "queue-save") attempt(async () => {
-      const made = await send("/sound/data/playlists", { name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
-      await send("/sound/data/playlists/" + encodeURIComponent(made.uid), { tracks: queue.map((t) => t.path) });
-      await load();
-      location.hash = link("playlist", made.uid);
-    }, "The queue could not be saved");
+    else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }
+    else if (what === "song-menu" && queue[index]) songMenu(b, byPath.get(queue[index].path) || queue[index]);
     else if (what === "mute") { audio.muted = !audio.muted; paintVolume(); }
     else if (what === "open") openFull(false);
     else if (what === "full") openFull(true);
@@ -630,7 +764,8 @@
     queue.forEach((t, i) => {
       const row = h("div", { class: "snd-queued" + (i === index ? " playing" : "") }, art(t, 96),
         h("button", { type: "button", class: "snd-title", onclick: () => jump(i, 0, true) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist)),
-        i === index ? h("span", {}) : iconButton("Remove from queue", "x", () => { queue.splice(i, 1); if (i < index) index--; changed(); }));
+        h("span", { class: "snd-queued-do" }, iconButton("More", "more", (e) => songMenu(e.currentTarget, byPath.get(t.path) || t)),
+          i === index ? null : iconButton("Remove from queue", "x", () => { queue.splice(i, 1); if (i < index) index--; changed(); })));
       draggable(row, i, (from, to) => {
         const playing = queue[index];
         queue.splice(to, 0, ...queue.splice(from, 1));
@@ -843,31 +978,23 @@
   };
 
   // The other scripts (films, extras, selection) add their views and actions to these.
-  window.ccSound = { h, icon, iconButton, empty, toast, send, clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
+  window.ccSound = { h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
     audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
     library: () => lib, table: () => table, chosen, current: () => queue[index] };
 
   // ---------------------------------------------------------------- start
-  view.addEventListener("submit", (e) => {
-    const form = e.target.closest("[data-new-playlist]");
-    if (!form) return;
-    e.preventDefault();
-    attempt(async () => {
-      const made = await send("/sound/data/playlists", { name: form.elements.name.value });
-      await load();
-      location.hash = link("playlist", made.uid);
-    }, "The playlist could not be made");
-  });
   search.addEventListener("input", () => {
+    if (route().name === "care") { window.ccSound.careSearch(search.value); return; }
     const words = search.value.trim();
     if (!words) { history.replaceState(null, "", "#/search"); render(); return; }
     history.replaceState(null, "", link("search", words));
     render();
   });
   window.addEventListener("hashchange", () => { closeFull(); render(); if (route().name === "search") { search.value = route().args[0] || ""; search.focus(); } });
-  search.addEventListener("focus", () => { if (route().name !== "search" && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
+  search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
 
   view.append(empty("Loading your music…"));
+  try { if (localStorage.getItem(FOLDED)) foldLibrary(true); } catch (e) { /* storage blocked */ }
   load().then(() => {
     render();
     try {

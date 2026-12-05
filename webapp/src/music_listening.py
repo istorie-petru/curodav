@@ -140,7 +140,9 @@ def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: dat
         year = int(t["date"][:4]) if t["date"][:4].isdigit() else 0
         if rules.get("artist") and rules["artist"].casefold() not in f"{t['artist']}\n{t['albumartist']}".casefold():
             continue
-        if rules.get("genre") and rules["genre"].casefold() not in t["genre"].casefold():
+        wanted = rules.get("genre")
+        # A genre from the list means that genre alone ("Pop" is not "Synth-Pop"); other words are looked for inside it.
+        if wanted and (wanted != t["genre"] if wanted in music.GENRES else wanted.casefold() not in t["genre"].casefold()):
             continue
         if rules.get("year_from") and year < rules["year_from"] or rules.get("year_to") and not 0 < year <= rules["year_to"]:
             continue

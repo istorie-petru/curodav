@@ -14,8 +14,8 @@ from typing import Annotated, Any
 from fastapi.responses import FileResponse
 from fastapi import APIRouter, Body, File, Form, UploadFile, Depends, Header, HTTPException, Query, Request, Response
 
-from .. import access_tokens, api_activity, api_calendar, api_files, api_finance, api_habits, api_history, api_discover, api_media, api_service, api_write, book_define, book_search, note_versions
-from ..api_auth import require, require_read
+from .. import access_tokens, api_activity, api_calendar, api_files, api_finance, api_habits, api_history, api_discover, api_media, api_service, api_write, book_define, book_search, note_versions, user_profile
+from ..api_auth import require, require_read, require_token
 from ..deps import get_db
 
 router = APIRouter(prefix="/api/v1", tags=["api-v1"])
@@ -33,6 +33,23 @@ def _found(read, *args, **kwargs):
         return read(*args, **kwargs)
     except api_service.NotFound:
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Nothing has that uid."}) from None
+
+
+@router.get("/profile")
+def profile(conn=Depends(get_db), token=Depends(require_token)):
+    return user_profile.get(conn)
+
+
+@router.get("/profile/{kind}")
+def profile_picture(kind: str, conn=Depends(get_db), token=Depends(require_token)):
+    """`avatar` or `banner`; the caller adds `?v=` with the version from /profile to cache it."""
+    if kind not in ("avatar", "banner"):
+        raise HTTPException(404, detail={"error": "not_found", "message": "No such picture."})
+    try:
+        data, media_type = user_profile.picture(conn, kind)
+    except KeyError:
+        raise HTTPException(404, detail={"error": "not_found", "message": "No such picture."}) from None
+    return Response(data, media_type=media_type, headers={"Cache-Control": "private, max-age=31536000"})
 
 
 @router.get("/search")

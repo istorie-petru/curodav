@@ -222,6 +222,7 @@ prints the usage line and exits with status 2.
 | `install --voice` | `--voices=NAME,NAME` (default `en_US-lessac-medium`) | Installs Piper in its own virtualenv, downloads the named voices (Piper names such as `ro_RO-mihai-medium`), creates the `curodav-piper` service on 127.0.0.1:5150, sets `CC_PIPER_URL`, restarts. The first voice is the default one. Re-run to add voices | yes |
 | `install --texign` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. The PDF format appears only once this works. On Debian 12, which lacks the IBM Plex Math font, that one font is downloaded from IBM's release | yes |
 | `update` | `--force`, `--dry-run` | Deploys the latest `main`: adds missing tools, builds the release, tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. It installs the new `curodav-ctl` and `curodav-update` and carries on with them, so one run is enough. When the latest release is already running and healthy nothing is redeployed (`--force` does it anyway). `--dry-run` says what would change and tries the migrations on a copy, deploying nothing | yes |
+| `self-update` | none | Replaces the installed `curodav-ctl` and `curodav-update` with the repository's, without touching the app. If the installed script is too old to know it, download `scripts/curodav-ctl` from the repository and `sudo install -m 0755 curodav-ctl /usr/local/bin/curodav-ctl` | yes |
 | `status` | none | Shows the running release, the services and any missing tool, and checks Radicale. Changes nothing | no |
 | `revert` | `--yes` skips the question; `--keep-data` swaps the code only | Points `current` back at `previous` and restores the data snapshot taken by the update that made this release current, then restarts and health-checks. Data saved since that update is lost, so it asks first. There is no redo | yes |
 | `password-reset` | none | Asks for the recovery token, a new username and a new password, then restarts | yes |
@@ -233,6 +234,7 @@ prints the usage line and exits with status 2.
 | Command | Same as |
 |---|---|
 | `sudo curodav-update` | `sudo curodav-ctl update` |
+| `sudo curodav-update --self` | `sudo curodav-ctl self-update` |
 | `sudo curodav-update --dry-run` or `--force` | `sudo curodav-ctl update --dry-run` or `--force` |
 | `sudo curodav-update --revert [--yes] [--keep-data]` | `sudo curodav-ctl revert [--yes] [--keep-data]` |
 

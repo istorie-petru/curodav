@@ -43,12 +43,13 @@ def test_pictures_keywords_boards_links_and_profile_change_from_the_phone(client
     link = client.post(f"{API}/links", json={"url": "https://example.org/shop", "group_name": "Shops"}, headers=h).json()["uid"]
     assert client.post(f"{API}/links", json={"url": "javascript:alert(1)"}, headers=h).status_code == 422
     client.patch(f"{API}/links/{link}", json={"title": "Shop"}, headers=h)
-    client.put(f"{API}/profile", json={"display_name": "Me", "other": "x"}, headers=h)
+    client.put(f"{API}/profile", json={"display_name": "Me", "description": "Hi", "other": "x"}, headers=h)
     client.post(f"{API}/keywords/Heat/merge", json={"into": "Sky"}, headers=h)
     got = _all(client, h)
     boards = {b["name"]: b for b in got["boards"] if not b["automatic"]}
     assert boards["Hand"]["items"] == [blue, red] and boards["Hot"]["query"] == ["Sky"] and boards["Hot"]["sub_tags"] == ["Sky"]
-    assert [k["name"] for k in got["keywords"]] == ["Sky"] and got["profile"] == {"display_name": "Me"}
+    assert [k["name"] for k in got["keywords"]] == ["Sky"] and (got["profile"]["display_name"], got["profile"]["description"]) == ("Me", "Hi") and set(got["profile"]) == {"display_name", "description", "avatar", "banner"}
+    assert "profile_links" not in got
     assert got["links"][0]["title"] == "Shop" and got["links"][0]["cover"] and asked == ["https://example.org/shop"]
     assert len(got["items"]) == 2  # the link's picture is no picture of the collection
     assert client.put(f"{API}/keywords/Sky", json={}, headers=_h(client, "read:media")).status_code == 403
@@ -99,7 +100,7 @@ def test_changes_in_pineart_come_over_unless_changed_here_and_deletions_stay_her
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
         art_import.run(conn, root)
     got = _all(client, h)
-    assert got["profile"]["display_name"] == "Pine" and got["links"][0]["group_name"] == "Shops"
+    assert got["profile"]["display_name"] != "Pine" and got["links"][0]["group_name"] == "Shops"
     assert [(c["name"], c["color"]) for c in got["categories"]] == [("Subject", "#000000")]
     p1, p2 = (next(i["uid"] for i in got["items"] if i["title"] == t) for t in ("P1", "P2"))
     # Changed here: a title, a keyword's name. Removed here: a board, a link, a picture for good.

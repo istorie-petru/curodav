@@ -4,6 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.3.2]
+
+- Curodav Sound: Home shows shortcuts, mixes, songs, playlists, albums and artists, with the full song list behind "All"; the library column folds; long work shows a progress bar that stays across pages; pages redraw only what changed.
+- Sound's top bar is one line with the search field and Curodav's profile menu. Library care keeps its tabs, actions and rules there, and its tables fit a phone.
+- Sound: an "Edit details" window in every song menu; genres come from a fixed list, in Sound and in the explorer; playlists are made and edited in one window, with rules for genre, years and order. A genre rule now matches that genre alone.
+- One profile, owned by Curodav: name, picture, banner and bio under Settings, Profile, shown and edited in Pineart and read by the phone apps. A separate Pineart profile is no longer used, and any connected app's token can read the profile.
+- Installer: self-update refreshes only the scripts, and installer files move to root even when their folder already was.
+
 ## [5.3.1]
 
 - Updating the server: run `sudo curodav-update` twice this time (the first run is still done by the 5.3.0 script, the second applies the new file ownership). From now on once is enough: it adds missing tools, hands over to the new script by itself, redeploys nothing when the latest release is already running, and has `--dry-run` and `--force`. `curodav-ctl status` shows the release, services and missing tools. Release folders and the installer's own files now belong to root. Fixed: a build failure could still be deployed, and a server without CalDAV ended `install` and `update` with an error. A first install on Debian 12 no longer fails to build.

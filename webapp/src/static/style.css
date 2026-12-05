@@ -3682,6 +3682,8 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .settings-field-row .settings-field-label{min-width:0; flex:0 1 auto; overflow-wrap:anywhere;}
 .settings-field-row input[type="text"]{flex:0 1 220px; min-width:120px; width:auto;}
 .settings-field-row > :is(.multiselect, .btn, form){flex-shrink:0;}
+.profile-banner-preview{display:block; width:100%; max-height:160px; object-fit:cover; border-radius:var(--radius-md); margin-bottom:var(--space-3);}
+.settings-field-row .profile-bio{flex:1 1 280px; max-width:420px; min-width:0;}
 /* Every control of a settings row is the same width, so the controls line up down the page. */
 .settings-field-row{--settings-control-w:16rem;}
 .settings-field-row > .multiselect, .settings-field-row > .multiselect .ms-trigger, .settings-field-row input[type="text"], .settings-field-row input[type="email"], .settings-field-row input[type="number"], .settings-field-row input[type="time"]{width:var(--settings-control-w); max-width:100%; box-sizing:border-box;}

@@ -207,7 +207,7 @@ class TestSettingsYourProfile:
         assert resp.context["active_tab"] == "settings_your_profile"
         body = resp.body.decode()
         assert 'name="display_name"' in body
-        assert "Nickname" in body
+        assert "Banner" in body and "Linked accounts" not in body
         assert 'href="/settings"' in body  # breadcrumb back to the hub
 
     def test_display_name_autosaves_no_separate_save_button(self, conn):

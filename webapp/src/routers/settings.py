@@ -69,7 +69,7 @@ from .. import auto_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store, web_apps
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store, user_profile, web_apps
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
@@ -344,6 +344,9 @@ def settings_your_profile(request: Request, conn=Depends(get_db)):
             "title": "Your Profile",
             "display_name": db.get_app_meta(conn, DISPLAY_NAME_KEY) or "",
             "profile_photo": db.get_profile_photo(conn),
+            "profile": user_profile.get(conn),
+            "banner_scope": user_profile.BANNER_SCOPE,
+            "max_bio": user_profile.MAX_BIO,
             "auth_is_env": bool(
                 getattr(settings, "auth_username", None) and getattr(settings, "auth_password", None)
             ),
@@ -572,7 +575,13 @@ def set_display_name(display_name: str = Form(""), conn=Depends(get_db)):
     Home's greeting reads ("Good evening, {name}"), app_meta-backed.
     Empty/whitespace-only clears it, back to the name-less "Good evening"
     alone (routers/dashboard.py's _greeting_for_hour)."""
-    db.set_app_meta(conn, DISPLAY_NAME_KEY, display_name.strip())
+    user_profile.set_name(conn, display_name)
+    return RedirectResponse(url="/settings/your-profile", status_code=303)
+
+
+@router.post("/settings/profile-bio")
+def set_profile_bio(bio: str = Form(""), conn=Depends(get_db)):
+    user_profile.set_bio(conn, bio)
     return RedirectResponse(url="/settings/your-profile", status_code=303)
 
 
