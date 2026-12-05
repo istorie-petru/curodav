@@ -250,6 +250,8 @@ export interface Settings {
   "profile.avatar_url": string | null;
   "profile.banner_url": string | null;
   "appearance.theme": "light" | "dark" | "system";
+  /** "" follows Curodav's theme. */
+  "appearance.palette": string;
   "appearance.accent_color": string;
   "collection.page_size": number;
   "collection.default_sort": SortKey;

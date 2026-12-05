@@ -10,9 +10,7 @@
 {% from "_settings_rows.html" import link_row %}
 {% from "_label_pill.html" import tag_pill %}
 {% from "_view_rows.html" import vi_person %}
-{% call page_header_narrow("University", "graduation-cap") %}
-    {% if semester %}<a href="/university" class="icon-btn" title="Open the University app" aria-label="Open the University app">{{ icon('arrow-right', 'icon-sm') }}</a>{% endif %}
-{% endcall %}
+{{ page_header_narrow("University", "graduation-cap") }}
 {% include "_flash.html" %}
 <div id="modal-target">
 {% call section_row('') %}Semester{% endcall %}

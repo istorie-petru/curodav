@@ -93,7 +93,7 @@ def test_an_edit_in_the_info_pane_writes_the_tag(client, monkeypatch, tmp_path):
     written = []
     monkeypatch.setattr(music, "write_tags", lambda conn, track_id, changes: written.append((track_id, changes)))
     pane = client.get(f"/explorer/info?type=track&uid={one}").text
-    assert 'data-vi-field="album"' in pane and "data-explorer-play" in pane
+    assert 'data-vi-field="album"' in pane and 'data-explorer-cmd="play"' in client.get("/explorer?folder=music").text
     assert client.post(f"/explorer/track/{one}/update-field", json={"field": "album", "value": "New name"}).json() == {"ok": True}
     assert written == [(one, {"album": "New name"})]
 

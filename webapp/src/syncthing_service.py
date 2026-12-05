@@ -108,12 +108,12 @@ def sync_port() -> int:
 
 
 def _key(conn) -> str:
-    from . import db
+    from . import secret_store
 
-    key = db.get_app_meta(conn, KEY_META)
+    key = secret_store.get(conn, KEY_META)
     if not key:
         key = secrets.token_urlsafe(32)
-        db.set_app_meta(conn, KEY_META, key)
+        secret_store.put(conn, KEY_META, key)
     return key
 
 

@@ -27,7 +27,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import tags as tag_store
+from .. import note_templates, tags as tag_store
 from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
@@ -543,7 +543,12 @@ def document_page(uid: str, request: Request, back_to: str = "", back_label: str
     document = db.get_notebook_document(conn, uid)
     if document is None:
         return RedirectResponse(url="/notebook", status_code=303)
-    if not document["is_template"]:
+    if document["is_template"]:  # its file may have been edited since
+        note_templates.sync(conn)
+        document = db.get_notebook_document(conn, uid)
+        if document is None:
+            return RedirectResponse(url="/notebook/templates", status_code=303)
+    else:
         db.note_opened(conn, uid)
     back_to = _safe_return_to(back_to)
     crumbs = [{"url": back_to, "name": back_label or "Notebook"}] if back_to else _NOTEBOOK_HOME_CRUMB

@@ -102,7 +102,7 @@ class TestGroupModalsAndPages:
     def test_edit_address_opens_the_view_with_look_and_banner(self, conn):
         db.create_group(conn, "Uni")
         body = label_pages.edit_group_modal("Uni", _req("/groups/Uni/edit"), conn=conn).body.decode()
-        assert 'id="look-group-form"' in body and "look-side-btn" in body and "data-view-form" in body
+        assert 'id="look-group-form"' in body and "Add banner" in body and "data-view-form" in body
         assert "/banners/editor?scope=group%3AUni" in body
         assert "field-hint" not in body
 

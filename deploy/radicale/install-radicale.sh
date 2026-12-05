@@ -43,6 +43,10 @@ mkdir -p "${BASE_DIR}/collections"
 echo "==> Creating venv + installing radicale + bcrypt..."
 if [ ! -d "${BASE_DIR}/venv" ] || [ ! -x "${BASE_DIR}/venv/bin/pip" ]; then
   rm -rf "${BASE_DIR}/venv"
+  if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    apt-get update -y
+    apt-get install -y python3-venv
+  fi
   python3 -m venv "${BASE_DIR}/venv"
   if [ ! -x "${BASE_DIR}/venv/bin/pip" ]; then
     echo "==> venv created but has no pip -- install the venv/ensurepip package for your python3 (e.g. 'apt-get install -y python3-venv') and re-run." >&2

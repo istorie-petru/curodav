@@ -94,15 +94,14 @@ def test_tidy_swap_apply_and_the_pane_edit(client):
     assert client.get(f"/explorer/books/find?uids={messy}").status_code == 200
 
 
-def test_an_entry_with_a_file_offers_read_in_the_pane_and_on_its_row(client):
+def test_an_entry_with_a_file_offers_read_on_its_row_and_menu(client):
     with _conn(client) as conn:
         with_file, without = _book(conn, "With file"), _book(conn, "Without")
         euid = db.save_edition(conn, with_file, {})
         assert db.set_edition_file(conn, euid, b"%PDF-1.4 x", "a.pdf") is None
-    pane = client.get("/explorer/info", params={"type": "entry", "uid": with_file}).text
-    assert f'href="/library/{with_file}/read?edition={euid}"' in pane and "Read" in pane
-    assert "/read?" not in client.get("/explorer/info", params={"type": "entry", "uid": without}).text
-    assert f'data-read="/library/{with_file}/read?edition={euid}"' in client.get("/explorer", params={"folder": "library:type:book"}).text
+    page = client.get("/explorer", params={"folder": "library:type:book"}).text
+    assert f'data-read="/library/{with_file}/read?edition={euid}"' in page and 'data-explorer-cmd="read"' in page
+    assert page.count('data-read="') == 1  # the one without a file offers none
 
 
 def test_isbns_are_checked_and_read_from_text():

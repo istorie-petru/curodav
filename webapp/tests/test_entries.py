@@ -240,4 +240,4 @@ def test_the_settings_page_lists_the_types_and_the_modal_opens(conn):
     db.save_entry_kind(conn, "", "Person", "user", "blue", [], ["Born"])
     assert "Person" in router.settings_notebook(_request("/settings/notebook"), view="entry-types", conn=conn).body.decode()
     modal = router.edit_entry_kind_modal(_request(), name="Person", conn=conn).body.decode()
-    assert 'value="Born"' in modal and "readonly" in modal
+    assert 'name="field_keep" value="Born"' in modal

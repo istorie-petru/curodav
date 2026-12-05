@@ -4,6 +4,17 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.3.1]
+
+- Updating the server: run `sudo curodav-update` twice this time (the first run is still done by the 5.3.0 script, the second applies the new file ownership). From now on once is enough: it adds missing tools, hands over to the new script by itself, redeploys nothing when the latest release is already running, and has `--dry-run` and `--force`. `curodav-ctl status` shows the release, services and missing tools. Release folders and the installer's own files now belong to root. Fixed: a build failure could still be deployed, and a server without CalDAV ended `install` and `update` with an error. A first install on Debian 12 no longer fails to build.
+- Texign: exporting notes opens an Export window. Sources are notes, every note with a tag, or Markdown files from Files. Library citations, also written in the text as `[@handle, page]`, become footnotes or endnotes with a bibliography of only what is cited. Chicago is the default and Academia Română a choice.
+- Texign module (Settings, Modules): PDFs are built in the background and kept in Files under `Documents/Exports`, each beside a `.texign.json` that builds it again. Saved recipes, a one-line form, custom themes, and the same through the API and MCP. `sudo curodav-ctl install --texign` installs TeX Live and Texign on a Debian 12 or 13 server.
+- Curodav Sound: Library care (duplicates, genres, artists, lyrics, MusicBrainz matching, file names) with undo and a bin; word by word lyrics with duets, backing vocals, offset and text size; add to playlist as a grid of covers; right-click menus, song selection, a playlists page, themes, a new icon and the phone app's features.
+- Explorer: desktop-style right-click menus with cut, copy and paste, bulk selection everywhere, new files from a `Templates` folder, a tree that matches the folders on disk, and a Bin under System. Notebook templates are Markdown files in `Templates/Notes`.
+- Settings and organisation windows show one field per row, with the actions in a three-dots menu. Web apps get their own addresses and links in the profile menu.
+- Themes: Redpine, Pineart's look, in every web app; Curodav's themes in Pineart.
+- Security: an install without a login answers only to local names; push, CalDAV and Syncthing keys moved out of the database; backups are private; used refresh tokens are refused; passwords with non-English letters work; weak vault passwords are warned about. Packages with published advisories are updated (Pillow 13, aiohttp, urllib3, dnspython, certifi).
+
 ## [5.3.0]
 
 - Curodav Sound in the browser, at `/sound`: music laid out as a library column, song tables and a player bar, with a queue, playlists, liked songs, synced lyrics and a full screen player.

@@ -88,6 +88,23 @@ def media_type(path: Path) -> str:
     return {b"fLaC": "audio/flac", b"OggS": "audio/ogg", b"RIFF": "audio/wav"}.get(head[:4], "application/octet-stream")
 
 
+def replay_gain(path: Path) -> float | None:
+    """The track's ReplayGain in decibels, from whichever tag the file carries it in."""
+    try:
+        from mutagen import File
+
+        tags = File(path).tags
+        for key, value in tags.items():
+            if "replaygain_track_gain" in str(key).lower():
+                value = getattr(value, "text", value)
+                value = value[0] if isinstance(value, (list, tuple)) else value
+                value = bytes(value).decode() if isinstance(value, bytes) else str(value)
+                return float(value.strip().lower().removesuffix("db").strip())
+    except Exception:  # no tag, no mutagen, or a file it cannot read: play as it is
+        pass
+    return None
+
+
 def mutagen_reader() -> Reader | None:
     try:
         from . import music_tags

@@ -58,3 +58,43 @@ def test_settings_lists_the_web_apps_while_the_library_is_on(client, monkeypatch
     assert 'href="/sound"' in page and 'href="/pineart"' in page
     monkeypatch.setenv("CC_MODULES", "notebook")
     assert 'href="/sound"' not in client.get("/settings/modules").text
+
+
+def test_statistics_loudness_rules_and_the_lyrics_switch(client):
+    path = client.get("/sound/data/library").json()["tracks"][0]["path"]
+    client.post("/sound/data/plays", json={"plays": [{"uid": "p2", "path": path, "seconds": 40}]}, headers=ORIGIN)
+    assert client.get("/sound/data/stats?range=all").json()["plays"] == 1
+    track = client.get("/sound/data/library").json()["tracks"][0]["id"]
+    assert client.get(f"/sound/data/gain/{track}").json() == {"gain": None}
+    assert client.get("/sound/data/gain/999999").status_code == 404
+    uid = client.post("/sound/data/playlists", json={"name": "Heard"}, headers=ORIGIN).json()["uid"]
+    client.post(f"/sound/data/playlists/{uid}", json={"rules": {"min_plays": 1}}, headers=ORIGIN)
+    assert client.get("/sound/data/library").json()["playlists"][0]["tracks"] == [path]
+    assert client.post("/sound/data/lyrics-online", json={"on": True}, headers=ORIGIN).json() == {"online": True}
+
+
+def test_a_playlist_takes_a_picture_and_gives_it_up(client):
+    import io
+
+    from PIL import Image
+
+    uid = client.post("/sound/data/playlists", json={"name": "Pictured"}, headers=ORIGIN).json()["uid"]
+    out = io.BytesIO()
+    Image.new("RGB", (20, 20), "red").save(out, "PNG")
+    files = {"file": ("a.png", out.getvalue(), "image/png")}
+    assert client.post(f"/sound/data/playlists/{uid}/picture", files=files, headers=ORIGIN).status_code == 200
+    assert client.get(f"/music/playlist/{uid}/picture").headers["content-type"] == "image/jpeg"
+    assert client.post(f"/sound/data/playlists/{uid}/picture", headers=ORIGIN).status_code == 200
+    assert client.get(f"/music/playlist/{uid}/picture").status_code == 404
+
+
+def test_the_page_offers_every_theme_with_curodav_by_name(client):
+    page = client.get("/sound").text
+    for key in ("fidelity", "redpine", "nord", "gruvbox", "black", "white"):
+        assert f'"key": "{key}"' in page
+    assert '"name": "Curodav"' in page and "sound/favicon.svg" in page
+
+
+def test_pineart_is_handed_curodavs_themes(client):
+    page = client.get("/pineart").text
+    assert 'id="curodavThemes"' in page and '"own": "fidelity"' in page and '"name": "Curodav"' in page

@@ -7,6 +7,7 @@
  */
 
 import { api } from "./api";
+import { PINEART_ACCENT, themeFor } from "./themes";
 import type { Settings, Tag, TagGraphRule } from "./types";
 
 type Listener = () => void;
@@ -81,15 +82,23 @@ class Store {
    * theme before settings arrive.
    */
   applyTheme(): void {
-    const theme = this.settings?.["appearance.theme"] ?? "system";
-    const accent = this.settings?.["appearance.accent_color"] ?? "#e63946";
-    const dark =
-      theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    document.documentElement.style.setProperty("--color-accent", accent);
+    const mode = this.settings?.["appearance.theme"] ?? "system";
+    const picked = this.settings?.["appearance.palette"] ?? "";
+    const theme = themeFor(picked);
+    const chosen = this.settings?.["appearance.accent_color"] ?? "";
+    const own = !chosen || chosen === PINEART_ACCENT;
+    const accent = own ? theme.accent : chosen;
+    const dark = theme.key !== "white" && (theme.key === "black" ||
+      mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.palette = theme.key;
+    root.style.setProperty("--color-accent", accent);
+    root.style.setProperty("--color-on-accent", own ? theme.ink : "#fff");
     try {
-      localStorage.setItem("artboard.theme", theme);
-      localStorage.setItem("artboard.accent", accent);
+      localStorage.setItem("artboard.theme", mode);
+      localStorage.setItem("artboard.palette", picked);
+      localStorage.setItem("artboard.accent", own ? "" : accent);
     } catch {
       /* private mode: the flash-prevention cache is a nicety, not a requirement */
     }

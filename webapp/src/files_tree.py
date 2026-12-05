@@ -21,10 +21,23 @@ from dataclasses import dataclass
 from pathlib import Path
 
 OWN, GENERATED, PROTECTED, MANAGED = "own", "generated", "protected", "managed"
-TOP = (("Collections", MANAGED), ("Home", OWN), ("Applications", PROTECTED), ("System", PROTECTED))
+TOP = (("Collections", MANAGED), ("Home", OWN), ("Templates", OWN), ("Applications", PROTECTED), ("System", PROTECTED))
 HOME = ("Documents", "Downloads")  # made on every pass, never removed or renamed
 COLLECTIONS = ("Notes", "Books", "Contacts", "Library", "Finance", "Music", "Pictures", "Videos")  # the managed folders
 COLLECTIONS_MADE = ("Notes", "Books", "Contacts", "Music", "Pictures", "Videos")  # always there; Library and Finance appear with their first item
+# The starter files of the Templates folder. Each is written once: removed or changed, it stays that way.
+STARTERS = {
+    "Markdown note.md": "# Title\n\n",
+    "Meeting notes.md": "# Meeting\n\nDate:\nPresent:\n\n## Agenda\n\n- \n\n## Notes\n\n\n## Decisions\n\n- \n\n## Actions\n\n- [ ] Who: what, by when\n",
+    "Reading notes.md": "# Title of the work\n\nAuthor:\nYear:\n\n## Summary\n\n\n## Key ideas\n\n- \n\n## Quotes\n\n> Quote (p. )\n\n## My thoughts\n\n",
+    "To-do list.md": "# To do\n\n## Today\n\n- [ ] \n\n## This week\n\n- [ ] \n\n## Later\n\n- [ ] \n",
+    "Project readme.md": "# Project\n\nOne sentence on what this is.\n\n## Goals\n\n- \n\n## Status\n\n\n## Next steps\n\n- [ ] \n\n## Links\n\n- \n",
+    "Text file.txt": "",
+    "Letter.txt": "Your name\nYour address\n\nDate\n\nRecipient\nTheir address\n\nSubject: \n\nDear ,\n\n\n\nKind regards,\n\n",
+    "Checklist.txt": "CHECKLIST\n\n[ ] \n[ ] \n[ ] \n",
+    "LaTeX document.tex": "\\documentclass{article}\n\\usepackage[utf8]{inputenc}\n\n\\title{Title}\n\\author{}\n\\date{\\today}\n\n\\begin{document}\n\\maketitle\n\n\\end{document}\n",
+}
+SEEDED = ".starters"  # which starters were already written, so a removed one does not come back
 FILLED = ("Notes", "Books", "Contacts", "Library", "Finance", "Pictures")  # filled from the database: nothing is dropped in as a file
 _BAD = '/\\\0:*?"<>|'
 NAME_LIMIT = 120
@@ -369,6 +382,22 @@ def sync_if_changed(conn: sqlite3.Connection) -> dict | None:
     return result
 
 
+def ensure_templates(root: Path) -> None:
+    """The Templates folder, with each starter file written the first time it is known."""
+    templates = root / "Templates"
+    if templates.is_symlink():
+        return
+    templates.mkdir(parents=True, exist_ok=True)
+    marker = templates / SEEDED
+    done = set(marker.read_text(encoding="utf-8").splitlines()) if marker.is_file() else set()
+    new = [name for name in STARTERS if name not in done]
+    for name in new:
+        if not (templates / name).exists():
+            (templates / name).write_text(STARTERS[name], encoding="utf-8")
+    if new:
+        marker.write_text("\n".join(sorted(done | set(new))) + "\n", encoding="utf-8")
+
+
 def sync(conn: sqlite3.Connection) -> dict:
     """Brings the tree in line with the data and returns what changed. Own folders are never touched."""
     root = root_for(conn)
@@ -376,6 +405,10 @@ def sync(conn: sqlite3.Connection) -> dict:
         return {"written": 0, "removed": 0, "kept": 0}
     _schema(conn)
     root.mkdir(parents=True, exist_ok=True)
+    from . import note_templates
+
+    note_templates.sync(conn)
+    ensure_templates(root)
     for name, _kind in TOP:
         if not (root / name).is_symlink():
             (root / name).mkdir(exist_ok=True)

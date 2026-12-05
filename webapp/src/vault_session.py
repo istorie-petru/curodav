@@ -223,7 +223,8 @@ def unlock(conn: sqlite3.Connection, password: str, key_file: bytes | None) -> s
         raise kdbx.VaultError("There is no vault yet")
     composite = kdbx.composite_key(password or None, key_file or None)
     try:
-        database = kdbx.load(path.read_bytes(), composite)
+        data = path.read_bytes()
+        database = kdbx.load(data, composite)
     except kdbx.WrongKey:
         _failed(conn)
         logger.warning("accounts: failed unlock")
@@ -231,6 +232,9 @@ def unlock(conn: sqlite3.Connection, password: str, key_file: bytes | None) -> s
     token = secrets.token_urlsafe(32)
     with _lock:
         _open[_key(token)] = Unlocked(database, composite, _stamp(path))
+        if kdbx.weak_kdf(data):
+            _open[_key(token)].notice = ("This vault file is easy to guess at: its key derivation is below today's minimum. "
+                                         "In KeePassXC, raise it under Database Security, Encryption Settings.")
         _failures.clear()
     _store_failures(conn)
     logger.info("accounts: vault unlocked")

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input, switch_input %}
+{# Export a selection of notes, tags and Markdown files (curodav-notes features/texign.md). #}
+{% block title %}Export{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Export", size="medium", form='notebook-export-form', save_label='Export', save_icon='download', back=back or none, back_name='the note') %}
+<form method="post" action="/notebook/export" id="notebook-export-form" autocomplete="off">
+    <div class="field-grid">
+        {% with ms_name='uids', ms_label='Sources', ms_items=source_items, ms_selected=selected, ms_mode='select', ms_form_id='notebook-export-form', ms_empty='None', ms_search_always=true, ms_wide=true %}
+        {% include "_widget_list_multiselect.html" %}
+        {% endwith %}
+        {% for r in export.rows %}
+        {% with ms_name=r.key, ms_label=r.label, ms_items=r['items'], ms_selected=r.value, ms_mode='single', ms_form_id='notebook-export-form', ms_wide=false %}
+        {% include "_widget_list_multiselect.html" %}
+        {% endwith %}
+        {% endfor %}
+        <div class="field">
+            <label>Title</label>
+            {{ text_input({'name': 'title', 'value': ''}) }}
+        </div>
+        <div class="field">
+            <label>Bibliography</label>
+            <input type="hidden" name="bibliography" value="0">
+            {{ switch_input({'name': 'bibliography', 'value': '1', 'checked': chosen.bibliography != '0', 'aria-label': 'Bibliography'}) }}
+        </div>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{# The sidebar's folder tree, as the folders are on disk. A branch not yet filled is fetched when opened (/explorer/tree). #}
+{% macro node(href, icon_name, name, count, active, color='', children=false, drop_space='', drop_tag='', upload='') %}
+<div class="xt-row{% if active %} active{% endif %}"{% if upload %} data-upload="{{ upload }}"{% endif %}{% if drop_space %} data-drop-space="{{ drop_space }}"{% if drop_tag %} data-drop-tag="{{ drop_tag }}"{% endif %}{% endif %}>
+    {% if children %}<button type="button" class="xt-twisty" aria-label="Expand or collapse {{ name }}" data-xt-toggle>{{ icon('chevron-right', 'icon-sm') }}</button>{% else %}<span class="xt-twisty" aria-hidden="true"></span>{% endif %}
+    <a class="xt-label" href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ icon(icon_name, 'icon-sm' ~ (' cal-' ~ color if color else '')) }}<span class="xt-name">{{ name }}</span><span class="xt-count">{{ count }}</span></a>
+</div>
+{% endmacro %}
+{% macro branch(nodes, current) %}{% for n in nodes %}
+<li role="treeitem"{% if n.has %} aria-expanded="{{ 'true' if n.open else 'false' }}" data-xt-key="fs:{{ n.rel }}"{% if not n.children %} data-xt-load="{{ n.rel }}"{% endif %}{% endif %}>
+    {{ node(n.href, n.icon, n.name, n.count, current == n.rel, '', n.has, '', '', n.upload) }}
+    {% if n.has %}<ul class="xt-group" role="group">{{ branch(n.children, current) }}</ul>{% endif %}
+</li>
+{% endfor %}{% endmacro %}

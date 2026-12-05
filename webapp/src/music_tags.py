@@ -386,6 +386,32 @@ class AudioFile:
                 del t[key]
 
 
+    def get_artists(self) -> list[str]:
+        """The separate ARTISTS names, which players show beside the one ARTIST."""
+        if self._backend in ("flac", "vorbis"):
+            return [str(v) for v in self._audio.get("artists") or []]
+        if self._backend == "id3":
+            return [str(v) for f in self._audio.tags.getall("TXXX:ARTISTS") for v in f.text]
+        found = (self._audio.tags or {}).get("----:com.apple.iTunes:ARTISTS") or []
+        return [bytes(v).decode("utf-8", "replace") for v in found]
+
+    def set_artists(self, names: list[str]) -> None:
+        if self._backend in ("flac", "vorbis"):
+            if names:
+                self._audio["artists"] = names
+            else:
+                self._audio.pop("artists", None)
+        elif self._backend == "id3":
+            self._audio.tags.delall("TXXX:ARTISTS")
+            if names:
+                self._audio.tags.add(TXXX(encoding=3, desc="ARTISTS", text=names))
+        else:
+            if self._audio.tags is None:
+                self._audio.add_tags()
+            self._audio.tags.pop("----:com.apple.iTunes:ARTISTS", None)
+            if names:
+                self._audio.tags["----:com.apple.iTunes:ARTISTS"] = [MP4FreeForm(n.encode("utf-8")) for n in names]
+
     def has_cover(self) -> bool:
         return self.get_cover() is not None
 

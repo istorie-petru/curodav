@@ -128,7 +128,7 @@ const at = (value: string) => encodeURIComponent(value);
 
 const LOCAL = "pineart.settings";
 const DEFAULTS = {
-  "appearance.theme": "system", "appearance.accent_color": "#e63946", "collection.page_size": 40, "collection.default_sort": "added_at",
+  "appearance.theme": "system", "appearance.palette": "", "appearance.accent_color": "", "collection.page_size": 40, "collection.default_sort": "added_at",
   "collection.infinite_scroll": true, "collection.nsfw_mode": false, "tagGraph.charge_strength": -420, "tagGraph.link_distance": 110,
   "tagGraph.link_strength": 0.2, "tagGraph.center_strength": 0.1, "tagGraph.show_categories": false,
 };

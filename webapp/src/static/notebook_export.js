@@ -1,11 +1,33 @@
-// Exporting notes (Settings > Notebook, Export): Export every note there, or ccExportNotes(uids) from the explorer and a note's window;
-// the file downloads with the choices kept in Settings. A Texign build takes some seconds.
+// Exporting notes: ccExportNotes(uids) opens the Export window; its form, and "Export every note" in Settings > Notebook, post the
+// choices and download the file. A Texign build takes some seconds.
 (function () {
   const FORM = "notebook-export-form";
 
   function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
 
-  async function run(body, button) {
+  // A build queued on the server (the Texign module): wait for it, then download the file it kept in Files.
+  async function built(job) {
+    for (let i = 0; i < 900; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const resp = await fetch("/documents/jobs/" + job, { headers: { "X-Requested-With": "fetch" } });
+      if (!resp.ok) throw new Error("The build was lost");
+      const data = await resp.json();
+      if (data.state === "failed") throw new Error(data.error || "The build did not work");
+      if (data.state === "done") {
+        const link = document.createElement("a");
+        link.href = "/documents/jobs/" + job + "/file";
+        link.download = "";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        toast("Saved to Files: " + data.file);
+        return;
+      }
+    }
+    throw new Error("The build is taking long; the PDF will appear in Files, Exports");
+  }
+
+  async function run(body, button, done) {
     if (button) { button.disabled = true; button.classList.add("is-loading"); }
     toast("Exporting; a Texign build takes a few seconds a document");
     try {
@@ -15,6 +37,7 @@
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "The export did not work");
         if (data.print_url) window.open(data.print_url, "_blank", "noopener");
+        if (data.job) await built(data.job);
       } else if (!resp.ok) {
         throw new Error("The export did not work");
       } else {
@@ -30,6 +53,7 @@
         setTimeout(() => URL.revokeObjectURL(link.href), 4000);
         toast("Exported " + link.download);
       }
+      if (done) done();
     } catch (err) {
       toast(err.message, "error");
     } finally {
@@ -37,11 +61,14 @@
     }
   }
 
-  // Exports these notes with the choices kept in Settings > Notebook (the explorer's Export, a note's Export button).
+  // Opens the Export window for these notes (the explorer's Export, a note's Export button).
   window.ccExportNotes = function (uids, button) {
-    const body = new FormData();
-    uids.forEach((u) => body.append("uids", u));
-    return run(body, button);
+    let url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
+    if (uids.length === 1 && button && button.closest("#modal-dialog")) {
+      url += "&back=" + encodeURIComponent("/notebook/" + uids[0] + "/properties");
+    }
+    if (window.CCModal) window.CCModal.open(url, button);
+    else window.location.href = url;
   };
 
   document.addEventListener("click", (e) => {
@@ -56,6 +83,7 @@
     if (!form || form.id !== FORM) return;
     e.preventDefault();
     e.stopPropagation();
-    run(new FormData(form), form.querySelector('button[type="submit"]'));
+    const inWindow = form.closest("#modal-dialog");
+    run(new FormData(form), e.submitter, inWindow && window.CCModal ? () => window.CCModal.close() : null);
   }, true);
 })();

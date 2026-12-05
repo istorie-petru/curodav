@@ -26,7 +26,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from .. import auth, config, db
+from .. import auth, config, db, secret_store
 from ..deps import get_db, templates
 
 router = APIRouter(tags=["auth"])
@@ -167,7 +167,7 @@ def _save_radicale_fields(conn, url: str, username: str, password: str) -> None:
     if url:
         db.set_app_meta(conn, config.RADICALE_URL_KEY, url)
         db.set_app_meta(conn, config.RADICALE_USERNAME_KEY, username)
-        db.set_app_meta(conn, config.RADICALE_PASSWORD_KEY, password)
+        secret_store.put(conn, config.RADICALE_PASSWORD_KEY, password)
 
 
 @router.post("/setup")

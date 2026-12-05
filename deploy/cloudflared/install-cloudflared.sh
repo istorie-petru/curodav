@@ -41,10 +41,14 @@ done
 
 if ! command -v cloudflared >/dev/null 2>&1; then
   echo "==> Installing cloudflared from Cloudflare's official apt repo..."
+  if ! command -v gpg >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+    apt-get update -y
+    apt-get install -y gpg curl ca-certificates
+  fi
   mkdir -p --mode=0755 /usr/share/keyrings
   curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg \
     | gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-main.gpg
-  echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared $(lsb_release -cs 2>/dev/null || echo bookworm) main" \
+  echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared $(. /etc/os-release && echo "${VERSION_CODENAME:-bookworm}") main" \
     > /etc/apt/sources.list.d/cloudflared.list
   apt-get update -y
   apt-get install -y cloudflared

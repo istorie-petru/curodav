@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% from "_settings_rows.html" import window_group, item_row, form_switch_row %}
+{% block title %}{{ app.title }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title=app.title, size="small", form='web-app-form') %}
+<form method="post" id="web-app-form" action="/settings/web-apps/{{ app.key }}">
+{% call window_group() %}
+{% call item_row('Address', 'Such as ' ~ app.key ~ '.example.com', icon_name='link') %}{{ text_input({'name': 'address', 'value': app.address, 'aria-label': 'Address', 'autocomplete': 'off', 'maxlength': 200, 'autofocus': true}) }}{% endcall %}
+{{ form_switch_row('menu', 'In the profile menu', '', app.linked, icon_name='user') }}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

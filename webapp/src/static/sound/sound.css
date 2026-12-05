@@ -47,7 +47,7 @@ body.snd{display:grid; grid-template-columns:280px minmax(0,1fr) auto; grid-temp
 .snd-actions{display:flex; align-items:center; gap:16px; padding:12px 0;}
 .snd-big-play{display:inline-flex; align-items:center; justify-content:center; width:52px; height:52px; border:0; border-radius:50%; background:var(--accent); color:var(--fg-on-accent); cursor:pointer;}
 .snd-big-play .icon{width:22px; height:22px; fill:currentColor;}
-.snd-line{display:grid; grid-template-columns:32px minmax(0,4fr) minmax(0,3fr) 100px 36px 48px 36px; align-items:center; gap:12px; padding:4px 8px; border-radius:var(--radius-control);}
+.snd-line{display:grid; grid-template-columns:56px minmax(0,4fr) minmax(0,3fr) 100px 36px 48px 36px; align-items:center; gap:12px; padding:4px 8px; border-radius:var(--radius-control);}
 .snd-line:not(.snd-line-head):hover{background:var(--bg-secondary);}
 .snd-line.playing{background:var(--bg-secondary);}
 .snd-line-head{color:var(--fg-tertiary); font-size:var(--text-sm); box-shadow:0 1px 0 var(--bg-tertiary); border-radius:0; margin-bottom:6px; padding-block:8px;}
@@ -63,9 +63,10 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd .snd-like{visibility:hidden;}
 .snd-line:hover .snd-like, .snd .snd-like[aria-pressed="true"], .snd .snd-like:focus-visible{visibility:visible;}
 .snd .icon-btn[data-like][aria-pressed="true"] .icon, .snd [data-do="favourite"][aria-pressed="true"] .icon{fill:var(--accent); color:var(--accent);}
-.snd-menu{position:fixed; z-index:70; min-width:200px; max-height:60vh; overflow-y:auto; padding:6px; background:var(--bg-elevated); border-radius:var(--radius-control); box-shadow:0 8px 28px rgb(0 0 0 / .35);}
-.snd-menu button{display:block; width:100%; text-align:left; padding:8px 12px; background:none; border:0; border-radius:var(--radius-control); color:var(--fg-primary); font:inherit; cursor:pointer;}
-.snd-menu button:hover{background:var(--bg-secondary);}
+/* Menus are the app's (style.css, .explorer-context); Sound only keeps them above its player and film layers. */
+.snd .snd-menu{z-index:70; max-height:70vh; overflow-y:auto;}
+.snd-menu .action-menu-item{width:100%;}
+.snd-menu [role="menuitemradio"][aria-checked="true"]::after{margin-left:auto;}
 .snd-side{grid-column:3; grid-row:1; width:320px; overflow-y:auto; padding:10px;}
 .snd-side-head{display:flex; justify-content:space-between; align-items:center; padding:0 4px 8px;}
 .snd-queued{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:10px; padding:5px 6px; border-radius:var(--radius-control);}
@@ -89,14 +90,44 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-seek:hover .snd-track span, .snd-seek:focus-visible .snd-track span{background:var(--accent);}
 .snd-volume{flex:0 0 100px;}
 
-/* Lyrics: large lines, the sung one bright. */
-.snd-lyrics{display:flex; flex-direction:column; align-items:flex-start; gap:12px; font-size:1.9rem; line-height:1.3; font-weight:var(--font-weight-bold);}
-.snd-lyrics button{background:none; border:0; padding:0; text-align:left; font:inherit; color:color-mix(in srgb, currentColor 40%, transparent); cursor:pointer;}
-.snd-lyrics button.sung{color:color-mix(in srgb, var(--fg-primary) 60%, transparent);}
-.snd-lyrics button{color:color-mix(in srgb, var(--fg-primary) 35%, transparent); transition:color var(--dur-fast) var(--ease-standard);}
-.snd-lyrics button.now{color:var(--fg-primary);}
-.snd-lyrics p{margin:0; white-space:pre-wrap; line-height:1.7; font-size:var(--text-lg);}
-.snd-lyrics-page{min-height:100%; padding:30vh 6% 40vh; box-sizing:border-box;}
+/* Lyrics: large lines, the sung one bright, words filling as they are sung, far lines softer. */
+.snd-lyrics{--ly-scale:1; display:flex; flex-direction:column; align-items:flex-start; gap:14px; font-size:calc(1.9rem * var(--ly-scale)); line-height:1.3; font-weight:var(--font-weight-bold);}
+.snd-lyrics[data-size="s"]{--ly-scale:.78;}
+.snd-lyrics[data-size="l"]{--ly-scale:1.25;}
+.snd-lyrics p{margin:0; white-space:pre-wrap; line-height:1.7; font-size:calc(var(--text-lg) * var(--ly-scale));}
+.snd-ly-line{display:block; max-width:100%; background:none; border:0; padding:2px 0; text-align:left; font:inherit; cursor:pointer; overflow-wrap:anywhere;
+  color:color-mix(in srgb, var(--fg-primary) 35%, transparent); transform-origin:left center;
+  transition:color .25s var(--ease-standard), transform .3s var(--ease-standard), filter .3s var(--ease-standard), opacity .3s var(--ease-standard);}
+.snd-ly-line:hover{color:color-mix(in srgb, var(--fg-primary) 70%, transparent);}
+.snd-ly-line.sung{color:color-mix(in srgb, var(--fg-primary) 55%, transparent);}
+.snd-ly-line.now{color:var(--fg-primary); transform:scale(1.03);}
+.snd-ly-line.is-other{align-self:flex-end; text-align:right; transform-origin:right center;}
+.snd-ly-line .bg{display:block; font-size:.62em; font-weight:var(--font-weight-regular); opacity:.8;}
+/* Word by word: each word fills left to right as it is sung. */
+.snd-ly-line.now.has-words{color:color-mix(in srgb, var(--fg-primary) 40%, transparent);}
+.snd-ly-line.now .w{--p:0; background:linear-gradient(90deg, var(--fg-primary) calc(var(--p) * 100%), color-mix(in srgb, var(--fg-primary) 40%, transparent) calc(var(--p) * 100%));
+  -webkit-background-clip:text; background-clip:text; color:transparent;}
+.snd-lyrics.synced:not(.browsing) [data-d="3"]{filter:blur(.6px); opacity:.8;}
+.snd-lyrics.synced:not(.browsing) [data-d="4"]{filter:blur(1.2px); opacity:.65;}
+/* A long pause: three dots that breathe and fill. */
+.snd-ly-gap{--p:0; display:flex; gap:10px; padding:10px 0; opacity:.35; transition:opacity .3s var(--ease-standard);}
+.snd-ly-gap i{width:.42em; height:.42em; border-radius:50%; background:var(--fg-primary); opacity:.35;}
+.snd-ly-gap.now{opacity:1;}
+.snd-ly-gap.now i{animation:snd-breathe 1.6s ease-in-out infinite;}
+.snd-ly-gap.now i:nth-child(1){opacity:calc(.35 + .65 * min(1, var(--p) * 3));}
+.snd-ly-gap.now i:nth-child(2){opacity:calc(.35 + .65 * clamp(0, var(--p) * 3 - 1, 1)); animation-delay:.15s;}
+.snd-ly-gap.now i:nth-child(3){opacity:calc(.35 + .65 * clamp(0, var(--p) * 3 - 2, 1)); animation-delay:.3s;}
+@keyframes snd-breathe{50%{transform:scale(1.35);}}
+/* The lyrics' own bar: back to the sung line, timing, text size and where the words come from. */
+.snd-ly-tools{position:sticky; bottom:12px; align-self:flex-end; display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:24px; padding:6px 10px;
+  font-size:var(--text-sm); font-weight:var(--font-weight-regular); border-radius:14px; background:color-mix(in srgb, var(--bg-elevated) 85%, transparent);
+  box-shadow:0 6px 20px rgb(0 0 0 / .25); backdrop-filter:blur(8px); z-index:2;}
+.snd-ly-group{display:inline-flex; align-items:center; gap:2px; padding-left:8px; border-left:1px solid var(--separator);}
+.snd-ly-shift, .snd-ly-size{background:none; border:0; padding:4px 6px; border-radius:6px; color:var(--fg-secondary); font:inherit; cursor:pointer;}
+.snd-ly-shift{min-width:4.2em; font-variant-numeric:tabular-nums;}
+.snd-ly-size[data-size="s"]{font-size:.8em;} .snd-ly-size[data-size="l"]{font-size:1.2em;}
+.snd-ly-size.active{color:var(--fg-primary); background:var(--bg-secondary);}
+.snd-lyrics-page{min-height:100%; padding:30vh 6% 24vh; box-sizing:border-box;}
 .snd-lyrics-page:not(.synced){padding-top:24px;}
 
 /* Full screen: the cover and the lyrics over a blur of the cover. */
@@ -111,7 +142,7 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-full-song > .snd-art{width:min(100%, 58vh);}
 .snd-full-name{display:flex; align-items:center; gap:16px; width:min(100%, 58vh); justify-content:space-between;}
 .snd-full-name [data-full-title]{font-size:1.5rem; font-weight:var(--font-weight-bold);}
-.snd-full-body > .snd-lyrics{height:100%; overflow-y:auto; padding:35vh 0; box-sizing:border-box; scrollbar-width:none; font-size:2.2rem;}
+.snd-full-body > .snd-lyrics{height:100%; overflow-y:auto; padding:35vh 0 20vh; box-sizing:border-box; scrollbar-width:none; font-size:calc(2.2rem * var(--ly-scale));}
 .snd-full-body > .snd-lyrics:not(.synced){padding:24px 0;}
 .snd-full-foot{display:flex; flex-direction:column; align-items:center; gap:8px; width:min(100%, 760px); margin:12px auto 0;}
 
@@ -148,9 +179,116 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .inline .snd-episode .snd-title > span:first-child{flex:1; min-width:0;}
 .inline .snd-episode .snd-track{width:80px; margin:0; flex:none;}
 .snd-form{display:flex; gap:8px; align-items:flex-end; margin-bottom:20px; flex-wrap:wrap;}
+/* Choosing several songs: a tick box beside the number, shown on hover and while choosing. */
+.snd-lead{display:flex; align-items:center; gap:6px;}
+.snd-lead .snd-num{flex:1;}
+.snd-pick{display:flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:1.5px solid var(--fg-tertiary); border-radius:5px; background:none; color:transparent; cursor:pointer; opacity:0; transition:opacity var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);}
+.snd-pick .icon{width:14px; height:14px;}
+.snd-line:hover .snd-pick, .snd-pick:focus-visible, .choosing .snd-pick{opacity:1;}
+.snd-pick[aria-checked="true"]{background:var(--accent); border-color:var(--accent); color:var(--fg-on-accent);}
+.snd-line.chosen, .snd-line.chosen:hover{background:color-mix(in srgb, var(--accent) 16%, transparent);}
+.choosing .snd-line{cursor:pointer; user-select:none;}
+.snd-line.drop, .snd-queued.drop{box-shadow:inset 0 2px 0 var(--accent);}
+.snd-selection{display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:0 12px 12px; padding:8px 12px; border-radius:var(--radius-control); background:var(--bg-secondary); box-shadow:0 8px 24px rgb(0 0 0 / .25); animation:snd-rise var(--dur-fast) var(--ease-standard);}
+.snd-selection strong{margin-right:8px;}
+
+/* "Add to playlist": the playlists as covers with their names under them. */
+.snd-picker{position:fixed; inset:0; z-index:68; display:flex; align-items:center; justify-content:center; padding:16px; background:rgb(0 0 0 / .5);}
+.snd-picker-box{display:flex; flex-direction:column; width:min(640px, 100%); max-height:min(70vh, 640px); padding:16px; border-radius:14px; background:var(--bg-elevated); box-shadow:0 18px 50px rgb(0 0 0 / .4); animation:snd-pop .16s var(--ease-standard);}
+.snd-picker-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:16px; overflow-y:auto; padding:4px;}
+.snd-picker .snd-tile span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+
+/* Library care: Curodav's tabs, tables, bulk bar and windows. */
+.snd-care{max-width:1000px;}
+.snd-care-head{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);}
+.snd-care-head h1{margin:0;}
+.snd-care-tabs{display:flex; flex-wrap:wrap; width:fit-content; margin-bottom:var(--space-4);}
+.snd-care-tabs .seg-btn{text-decoration:none;}
+.snd-care-toolbar{display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; margin:var(--space-3) 0 var(--space-2);}
+.snd-care-toolbar .spacer{flex:1;}
+.snd-care-search{flex:0 1 280px;}
+.snd-care-hint{margin:var(--space-2) 0 0; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.snd-care-list .explorer-tr.is-current:not(.selected){background:var(--row-hover);}
+.snd-care-list .explorer-tr.is-off{opacity:.5;}
+.snd-care-list .explorer-tr input[type="radio"]{accent-color:var(--accent); width:16px; height:16px;}
+.snd-care-none{padding:var(--space-5); text-align:center; color:var(--fg-tertiary);}
+.snd-care-more{display:block; margin:var(--space-2) auto;}
+.snd-care-rename{width:100%; height:28px; padding:0 6px;}
+.snd-care-bulk{position:sticky; bottom:var(--space-3); left:auto; transform:none; width:fit-content; max-width:100%; margin:var(--space-3) auto 0; z-index:5; flex-wrap:wrap; height:auto; min-height:var(--music-player-h); padding-block:4px;}
+.snd-care-window{z-index:66;}
+.snd-care-window .modal{max-width:calc(100vw - 32px);}
+.snd-care-window .modal-body{padding:var(--space-4) var(--space-5); overflow-y:auto; display:flex; flex-direction:column; gap:var(--space-3); min-height:0; flex:1;}
+.snd-care-window .field{display:flex; flex-direction:column; gap:var(--space-1);}
+.snd-care-close{position:absolute; top:14px; right:14px;}
+.snd-care-text{width:100%; min-height:300px; box-sizing:border-box; resize:vertical; font-family:ui-monospace, monospace; font-size:var(--text-sm);}
+.snd-care-proposals .btn{flex:none;}
+.snd-care-done{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4) var(--space-3); color:var(--fg-secondary);}
+.snd-care-done .icon{color:var(--success); width:22px; height:22px;}
+.snd-care-pattern{display:inline-flex; align-items:center; gap:var(--space-2); color:var(--fg-secondary);}
+.snd-care-pattern code{padding:2px 8px; border-radius:6px; background:var(--bg-secondary);}
+a.snd-figure, button.snd-figure{border:0; font:inherit; color:inherit; text-align:left; cursor:pointer; text-decoration:none; transition:background-color var(--dur-fast) var(--ease-standard);}
+a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
+.snd-figure.is-on{box-shadow:inset 0 0 0 2px var(--accent);}
+
+/* Playlists, statistics and settings. */
+.snd-page-head{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;}
+.snd-page-head h1{margin:0;}
+.snd-page-head .btn{display:inline-flex; align-items:center; gap:6px;}
+.snd-playlists{grid-template-columns:repeat(auto-fill, minmax(180px, 1fr));}
+.snd-row{display:flex; gap:16px; overflow-x:auto; padding-bottom:6px; scroll-snap-type:x proximity;}
+.snd-row .snd-tile{flex:0 0 140px; scroll-snap-align:start;}
+.snd-made{background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer;}
+.snd-orders{padding:0; margin-bottom:4px;}
+.snd-about{margin:6px 0 0; white-space:pre-wrap;}
+.snd-side-tools{display:flex; gap:6px; flex-wrap:wrap; padding:0 0 8px;}
+.snd-form-tall{flex-direction:column; align-items:stretch; max-width:420px;}
+.snd-form-actions{display:flex; gap:8px; flex-wrap:wrap;}
+.snd-switch-row{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:8px 0;}
+.snd-switch-row > span:first-child{display:flex; flex-direction:column;}
+/* Settings as in Curodav: headings over cards of rows. */
+.snd-settings{max-width:720px;}
+.snd .card{background:var(--bg-secondary); border:0; border-radius:var(--radius-lg); padding:0 var(--space-3); margin:0 0 var(--space-3); box-shadow:none;}
+.snd .card > .settings-field-row + .settings-field-row{border-top:1px solid var(--separator);}
+.snd .settings-link-row{width:100%; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer;}
+.snd .settings-row-badge{background:var(--bg-elevated);}
+.snd-select{display:inline-flex; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:11rem;}
+.snd .card .snd-bands{padding:var(--space-3) 0; border-top:1px solid var(--separator);}
+.snd-swatch{width:16px; height:16px; flex:none; border-radius:50%; background:conic-gradient(var(--fg-tertiary) 50%, var(--bg-tertiary) 0);}
+.snd-bands{display:grid; grid-template-columns:repeat(10, minmax(0,1fr)); gap:4px; margin-top:12px;}
+.snd-band{display:flex; flex-direction:column; align-items:center; gap:6px;}
+.snd-band input{writing-mode:vertical-lr; direction:rtl; height:150px; width:24px; accent-color:var(--accent);}
+.snd-figures{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin:16px 0;}
+.snd-figure{display:flex; flex-direction:column; padding:16px; border-radius:var(--radius-control); background:var(--bg-secondary);}
+.snd-figure strong{font-size:1.6rem;}
+.snd-ranked{max-width:640px;}
+.snd-rank{position:relative; isolation:isolate; display:flex; justify-content:space-between; gap:12px; padding:6px 10px; margin-bottom:4px; border-radius:6px; overflow:hidden;}
+.snd-rank::before{content:""; position:absolute; inset:0 auto 0 0; z-index:-1; width:calc(var(--share, 0) * 100%); background:color-mix(in srgb, var(--accent) 16%, transparent); transform-origin:left; animation:snd-grow .4s var(--ease-standard);}
+
+/* Movement. style.css stops all of it for people who ask for less motion. */
+@keyframes snd-in{from{opacity:0; transform:translateY(8px);}}
+@keyframes snd-rise{from{opacity:0; transform:translateY(16px);}}
+@keyframes snd-pop{from{opacity:0; transform:scale(.95);}}
+@keyframes snd-slide{from{opacity:0; transform:translateX(24px);}}
+@keyframes snd-up{from{opacity:0; transform:translateY(40px);}}
+@keyframes snd-grow{from{transform:scaleX(0);}}
+@keyframes snd-beat{40%{transform:scale(1.35);}}
+.snd-view.enter > *{animation:snd-in .24s var(--ease-standard) backwards;}
+.snd-view.enter > :nth-child(2){animation-delay:.03s;}
+.snd-view.enter > :nth-child(n+3){animation-delay:.06s;}
+.snd-menu.is-open{animation:snd-pop .14s var(--ease-standard); transform-origin:top right;}
+.snd-side{animation:snd-slide .2s var(--ease-standard);}
+.snd-full{animation:snd-up .26s var(--ease-standard);}
+.snd-player{animation:snd-rise .24s var(--ease-standard);}
+.snd .icon-btn[aria-pressed="true"][data-like] .icon, .snd [data-do="favourite"][aria-pressed="true"] .icon{animation:snd-beat .3s var(--ease-standard);}
+.snd-tile .snd-art, .snd-quick, .snd-line, .snd-entry, .snd-nav a{transition:transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);}
+.snd-tile:hover .snd-art{transform:translateY(-3px);}
+.snd-big-play, .snd .snd-play{transition:transform var(--dur-fast) var(--ease-standard);}
+.snd-big-play:hover, .snd .snd-play:hover{transform:scale(1.07);}
+.snd-big-play:active, .snd .snd-play:active{transform:scale(.95);}
+
 @media (max-width:1100px){
   body.snd{grid-template-columns:220px minmax(0,1fr) auto;}
-  .snd-line{grid-template-columns:32px minmax(0,4fr) minmax(0,3fr) 36px 48px 36px;}
+  .snd-line{grid-template-columns:56px minmax(0,4fr) minmax(0,3fr) 36px 48px 36px;}
   .snd-added{display:none;}
   .snd-side{position:fixed; right:8px; top:8px; bottom:96px; z-index:40; box-shadow:0 8px 28px rgb(0 0 0 / .35);}
   .snd-volume{flex-basis:60px;}
@@ -177,7 +315,13 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
   .inline .snd-head > .snd-actions{margin-left:0;}
   .inline .snd-song .snd-title{flex-direction:column; align-items:flex-start; gap:0;}
   .snd-line{grid-template-columns:minmax(0,1fr) 36px 36px;}
-  .snd-line-head, .snd-line .snd-num, .snd-line .snd-album, .snd-line .snd-added, .snd-line .snd-len{display:none;}
+  .choosing .snd-line{grid-template-columns:20px minmax(0,1fr) 36px 36px;}
+  .choosing .snd-line .snd-lead{display:flex;}
+  .choosing .snd-line .snd-num{display:none;}
+  .snd-selection{margin:0 8px 8px;}
+  .snd-selection .btn span{display:none;}
+  .snd-bands{gap:0;}
+  .snd-line-head, .snd-line .snd-lead, .snd-line .snd-album, .snd-line .snd-added, .snd-line .snd-len{display:none;}
   .snd .snd-like{visibility:visible;}
   .snd-side{inset:0 0 120px 0; width:auto; border-radius:0;}
   .snd-full{padding:12px 16px calc(16px + env(safe-area-inset-bottom));}
@@ -185,5 +329,5 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
   .snd-full-song > .snd-art{width:min(70vw, 30vh);}
   .snd-full.no-lyrics .snd-full-body{grid-template-rows:minmax(0,1fr);}
   .snd-full.no-lyrics .snd-full-song > .snd-art{width:min(86vw, 52vh);}
-  .snd-full-body > .snd-lyrics{padding:18vh 0; font-size:1.5rem;}
+  .snd-full-body > .snd-lyrics{padding:18vh 0 12vh; font-size:calc(1.5rem * var(--ly-scale));}
 }

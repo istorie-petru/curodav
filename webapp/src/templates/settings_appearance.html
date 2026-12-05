@@ -19,7 +19,7 @@
      is a plain div with sibling forms instead of a form itself. -->
 {% call section_row('') %}Colours{% endcall %}
 <div class="card">
-    {{ select_row('/settings/appearance/theme', 'theme-palette-form', 'theme', 'Theme', 'Fidelity, Nord, Gruvbox, Black or White', theme_items, current_theme) }}
+    {{ select_row('/settings/appearance/theme', 'theme-palette-form', 'theme', 'Theme', 'Fidelity, Redpine, Nord, Gruvbox, Black or White', theme_items, current_theme) }}
     <div class="settings-field-row{% if theme_mode_note %} is-disabled{% endif %}">
         <span class="settings-field-label">Mode
             <span class="settings-field-hint">{% if theme_mode_note %}{{ theme_mode_note }}{% else %}Follows your system by default{% endif %}</span>

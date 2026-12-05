@@ -4,13 +4,23 @@
     <button type="button" class="action-menu-trigger header-profile-trigger" aria-label="{{ _hp.name or 'Your menu' }}" title="{{ _hp.name or 'Your menu' }}" aria-haspopup="true" aria-expanded="false">
         {{ avatar({'photo_url': '/settings/profile-photo/image?v=' ~ _hp.photo.version if _hp.photo else None, 'photo_b64': _hp.photo.photo_b64 if _hp.photo else None, 'photo_type': _hp.photo.photo_type if _hp.photo else None, 'full_name': (_hp.name or 'U')}, 'avatar-circle') }}
     </button>
-    <div class="action-menu-panel" role="menu">
+    <div class="action-menu-panel profile-menu" role="menu">
+        <div class="profile-card" role="presentation">
+            {{ avatar({'photo_url': '/settings/profile-photo/image?v=' ~ _hp.photo.version if _hp.photo else None, 'photo_b64': _hp.photo.photo_b64 if _hp.photo else None, 'photo_type': _hp.photo.photo_type if _hp.photo else None, 'full_name': (_hp.name or 'U')}, 'avatar-circle') }}
+            <span class="profile-card-text"><strong>{{ _hp.name or 'Curodav' }}</strong><span>{{ 'Signed in' if _hp.signed_in else 'This computer' }}</span></span>
+        </div>
         <div class="action-menu-section">
             <a class="action-menu-item" role="menuitem" href="/">{{ icon('home', 'icon-sm') }} Home</a>
             <a class="action-menu-item" role="menuitem" href="/settings">{{ icon('settings', 'icon-sm') }} Settings</a>
             <a class="action-menu-item" role="menuitem" href="/settings/logs">{{ icon('file-text', 'icon-sm') }} Logs</a>
             <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#backups">{{ icon('database', 'icon-sm') }} Backups</a>
         </div>
+        {% set _apps = web_app_links(request) if request is defined else [] %}
+        {% if _apps %}
+        <div class="action-menu-section">
+            {% for a in _apps %}<a class="action-menu-item" role="menuitem" href="{{ a.url }}" target="_blank" rel="noopener">{{ icon(a.icon, 'icon-sm') }} {{ a.title }}</a>{% endfor %}
+        </div>
+        {% endif %}
         {% if _hp.signed_in %}
         <div class="action-menu-section">
             <form class="form-inline" method="post" action="/logout"><button type="submit" class="action-menu-item" role="menuitem">{{ icon('log-out', 'icon-sm') }} Sign out</button></form>

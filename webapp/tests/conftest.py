@@ -45,3 +45,11 @@ def pytest_sessionfinish(session, exitstatus):
         base = session.config._tmp_path_factory.getbasetemp() if hasattr(session.config, "_tmp_path_factory") else None
         if base is not None:
             shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_texign_worker(monkeypatch):
+    """An app started with every module on must not spawn the real build worker; jobs are run by the test itself."""
+    from src import modules
+
+    monkeypatch.delitem(modules.WORKERS, "texign", raising=False)

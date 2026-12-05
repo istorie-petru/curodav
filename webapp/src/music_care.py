@@ -1,0 +1,679 @@
+"""Looking after the music files, after Forgesmith: duplicates, genres, artists, lyrics, MusicBrainz matching and tidy
+file names. Every change is made in the files (which a Syncthing folder carries to the other computers), written down so
+it can be undone, and a removed file waits in a bin beside the music folder.
+
+Feature document: curodav-notes/documentation/features/web-sound.md
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sqlite3
+import threading
+import unicodedata
+import uuid
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from . import db, modules, music, music_brainz, music_lyrics, music_listening
+from .log import get_logger
+
+logger = get_logger(__name__)
+SIDECARS = (".lrc", ".txt", ".ttml")
+PAIRS = {"tracknumber": "tracktotal", "discnumber": "disctotal"}
+LOSSLESS = (".flac", ".wav")
+TEMPLATES = {"folder": "{albumartist}/{album}", "file": "{tracknumber:02d} - {title}"}
+PLACES = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "year", "genre")
+_changing = threading.RLock()  # one change to the files at a time
+
+
+def _schema(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS music_changes (id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL, at TEXT NOT NULL,
+        kind TEXT NOT NULL, summary TEXT NOT NULL, path TEXT NOT NULL, data TEXT NOT NULL, picture BLOB, undone_at TEXT NOT NULL DEFAULT '')""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_music_changes_batch ON music_changes(batch)")
+    conn.execute("CREATE TABLE IF NOT EXISTS music_lyrics_state (path TEXT PRIMARY KEY, stamp TEXT NOT NULL, state TEXT NOT NULL)")
+
+
+modules.migration("music", "003_care", _schema)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _root() -> Path:
+    root = music.folder()
+    if root is None:
+        raise ValueError("The music folder is not ready")
+    return root
+
+
+def bin_folder() -> Path:
+    return music.place().parent / "MusicBin"  # outside the music folder, so nothing syncs it back
+
+
+def _file(conn, track_id: int) -> tuple[dict, Path, str]:
+    row = music.track(conn, int(track_id))
+    root = _root()
+    if row is None or music.inside(root, row["path"]) is None:
+        raise KeyError(track_id)
+    return row, Path(row["path"]), music_listening.relative(root, row["path"])
+
+
+def _audio(path: Path):
+    from . import music_tags
+
+    return music_tags.AudioFile(path)
+
+
+def _log(conn, batch: str, kind: str, summary: str, path: str, data: dict, picture: bytes | None = None) -> None:
+    conn.execute("INSERT INTO music_changes (batch, at, kind, summary, path, data, picture) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (batch, _now(), kind, summary, path, json.dumps(data), picture))
+    conn.commit()
+
+
+def _touched(conn, path: Path) -> None:
+    """Has the next scan read this file again, even when its size and second are the same."""
+    conn.execute("UPDATE music_tracks SET mtime = -1 WHERE path = ?", (str(path),))
+
+
+def rescan(conn) -> None:
+    conn.commit()
+    root, read = music.folder(), music.reader()
+    if root is not None and read is not None:
+        music.scan(conn, root, read)
+
+
+# ---------------------------------------------------------------- tags
+
+def _write(conn, batch: str, track_id: int, tags: dict[str, str], summary: str, artists: list[str] | None = None, art: bytes | None = None) -> bool:
+    _, path, rel = _file(conn, track_id)
+    audio = _audio(path)
+    have = audio.get_tags()
+    wanted = {k: str(v or "").strip() for k, v in tags.items()}
+    for number, total in PAIRS.items():  # a number and its total are one field in some formats
+        if number in wanted or total in wanted:
+            wanted.setdefault(number, have.get(number, ""))
+            wanted.setdefault(total, have.get(total, ""))
+    new = {k: v for k, v in wanted.items() if v != have.get(k, "") or k in PAIRS or k in PAIRS.values()}
+    data: dict[str, Any] = {"old": {k: have.get(k, "") for k in new}, "new": new}
+    changed = any(v != have.get(k, "") for k, v in new.items())
+    if artists is not None and artists != audio.get_artists():
+        data["artists"], changed = audio.get_artists(), True
+    picture = None
+    if art:
+        picture, changed = audio.get_cover(), True
+        data["cover"] = True
+    if not changed:
+        return False
+    audio.set_tags(new)
+    if "artists" in data:
+        audio.set_artists(artists or [])
+    if art:
+        audio.set_cover(art)
+    _log(conn, batch, "tags", summary, rel, data, picture)
+    audio.save()
+    _touched(conn, path)
+    return True
+
+
+def genres(conn) -> dict[str, Any]:
+    counts = Counter(t["genre"] for t in music_listening.tracks(conn))
+    listed = [{"name": name, "songs": n} for name, n in sorted(counts.items(), key=lambda x: x[0].casefold()) if name]
+    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts)}
+
+
+# Online sources spell one genre many ways; these are Forgesmith's replacements, applied to whole names only.
+REPLACEMENTS = {
+    "hip hop/rap": "Hip-Hop", "hip-hop/rap": "Hip-Hop", "hip hop": "Hip-Hop", "rap": "Hip-Hop", "alternative/indie": "Indie",
+    "singer/songwriter": "Singer-Songwriter", "electronica": "Electronic", "electronic/dance": "Electronic", "edm": "Electronic",
+    "r&b/soul": "R&B", "rnb": "R&B", "drum & bass": "Drum and Bass", "dnb": "Drum and Bass", "synthpop": "Synth-Pop",
+    "synth pop": "Synth-Pop", "lofi": "Lo-fi", "prog rock": "Progressive Rock", "score": "Soundtrack", "worldwide": "World Music",
+}
+
+
+def _fold(name: str) -> str:
+    """The letters and digits alone, so spelling variants meet: "Synth Pop", "synth-pop", "SynthPop"."""
+    plain = unicodedata.normalize("NFKD", name.casefold().replace("&", " and "))
+    return "".join(c for c in plain if c.isalnum())
+
+
+def _genre_suggestions(counts: Counter) -> list[dict[str, Any]]:
+    groups: dict[str, list[str]] = defaultdict(list)
+    for name in counts:
+        if name:
+            groups[_fold(REPLACEMENTS.get(name.casefold(), name))].append(name)
+    out = []
+    for names in groups.values():
+        known = [REPLACEMENTS[n.casefold()] for n in names if n.casefold() in REPLACEMENTS]
+        to = known[0] if known else max(names, key=lambda n: (counts[n], n[:1].isupper(), n))
+        source = [n for n in names if n != to]
+        if source:
+            out.append({"from": sorted(source), "to": to, "songs": sum(counts[n] for n in source)})
+    return sorted(out, key=lambda x: -x["songs"])
+
+
+def set_genre(conn, names: list[str], to: str) -> int:
+    """Renames or merges: every song in one of `names` gets `to`; an empty `to` removes the genre."""
+    to, wanted = to.strip()[:200], set(names)
+    if not wanted or "" in wanted:
+        raise ValueError("Choose a genre")
+    batch, done = uuid.uuid4().hex, 0
+    label = ", ".join(sorted(wanted)) + (f" → {to}" if to else " removed")
+    with _changing:
+        for row in conn.execute("SELECT id, genre FROM music_tracks").fetchall():
+            if row["genre"] in wanted:
+                done += _try(lambda: _write(conn, batch, row["id"], {"genre": to}, f"Genre: {label}"))
+        rescan(conn)
+    return done
+
+
+def _try(work: Callable[[], bool]) -> int:
+    """One file that cannot be written must not stop the others."""
+    try:
+        return int(bool(work()))
+    except Exception:
+        logger.exception("A music file could not be changed")
+        return 0
+
+
+# ---------------------------------------------------------------- artists
+
+SPLIT = re.compile(r"\s*(?:;|,| feat\.? | ft\.? | featuring |&| x )\s*", re.IGNORECASE)
+
+
+def artist_suggestions(conn) -> list[dict[str, Any]]:
+    """Two proposals: one name spelled several ways, and "Main feat. Guest" where Main is the album's own artist."""
+    rows = music_listening.tracks(conn)
+    counts = Counter(name for t in rows for name in (t["artist"], t["albumartist"]) if name)
+    spellings: dict[str, list[str]] = defaultdict(list)
+    for name in counts:
+        spellings[_fold(name)].append(name)
+    out = []
+    for names in spellings.values():
+        if len(names) > 1 and _fold(names[0]):
+            to = max(names, key=lambda n: (counts[n], n[:1].isupper(), n))
+            songs = [t["id"] for t in rows if any(v in names and v != to for v in (t["artist"], t["albumartist"]))]
+            out.append({"kind": "spelling", "from": sorted(n for n in names if n != to), "to": to, "ids": songs})
+    guests: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for t in rows:
+        parts = [p for p in SPLIT.split(t["artist"]) if p]
+        main = t["albumartist"]
+        if main and len(parts) > 1 and parts[0].casefold() == main.casefold():
+            guests[(t["artist"], main)].append(t["id"])
+    out += [{"kind": "guests", "from": [whole], "to": main, "ids": ids} for (whole, main), ids in sorted(guests.items())]
+    return out
+
+
+def set_artist(conn, kind: str, names: list[str], to: str) -> int:
+    to, wanted = to.strip()[:300], set(names)
+    if not to or not wanted:
+        raise ValueError("Choose an artist and a name for it")
+    batch, done = uuid.uuid4().hex, 0
+    with _changing:
+        for row in conn.execute("SELECT id, artist, albumartist FROM music_tracks").fetchall():
+            tags, extra = {}, None
+            if row["artist"] in wanted:
+                tags["artist"] = to
+                if kind == "guests":
+                    extra = [p for p in SPLIT.split(row["artist"]) if p]
+            if kind != "guests" and row["albumartist"] in wanted:
+                tags["albumartist"] = to
+            if tags:
+                done += _try(lambda: _write(conn, batch, row["id"], tags, f"Artist: {', '.join(sorted(wanted))} → {to}", extra))
+        rescan(conn)
+    return done
+
+
+# ---------------------------------------------------------------- duplicates and the bin
+
+def duplicates(conn, by_artist: bool = True, by_title: bool = True, by_duration: bool = True, within: float = 2.0) -> list[list[dict]]:
+    if not (by_artist or by_title):
+        raise ValueError("Match by artist, title or both")
+    buckets: dict[tuple, list[dict]] = defaultdict(list)
+    for t in music_listening.tracks(conn):
+        buckets[(_fold(t["artist"]) if by_artist else "", _fold(t["title"]) if by_title else "")].append(t)
+    groups = []
+    for items in buckets.values():
+        if by_duration:
+            items = sorted(items, key=lambda t: t["duration"])
+            runs = [items[:1]]
+            for before, now in zip(items, items[1:]):
+                if now["duration"] - before["duration"] <= within:
+                    runs[-1].append(now)
+                else:
+                    runs.append([now])
+        else:
+            runs = [items]
+        groups += [r for r in runs if len(r) > 1]
+    root = _root()
+    out = []
+    for group in groups:
+        found = []
+        for t in group:
+            path = root / t["path"]
+            size = path.stat().st_size if path.is_file() else 0
+            found.append({"id": t["id"], "path": t["path"], "title": t["title"], "artist": t["artist"], "album": t["album"], "duration": t["duration"],
+                          "size": size, "format": path.suffix.lstrip(".").upper(), "plays": t.get("plays", 0), "favourite": t.get("favourite", False)})
+        # The one to keep comes first: lossless, then the larger file.
+        found.sort(key=lambda f: (f["path"].lower().endswith(LOSSLESS), f["size"], f["plays"]), reverse=True)
+        out.append(found)
+    return sorted(out, key=lambda g: (g[0]["artist"].casefold(), g[0]["title"].casefold()))
+
+
+def _beside(path: Path) -> list[Path]:
+    return [f for s in SIDECARS if (f := path.with_suffix(s)).is_file() and not f.is_symlink()]
+
+
+def _to_bin(conn, batch: str, path: Path, rel: str, summary: str, extra: dict | None = None) -> None:
+    holder = bin_folder() / uuid.uuid4().hex
+    holder.mkdir(parents=True)
+    _log(conn, batch, "trash", summary, rel, {"holder": holder.name, **(extra or {})})
+    shutil.move(str(path), str(holder / path.name))
+
+
+def trash(conn, ids: list[int], keep: int | None = None) -> int:
+    """Moves songs (with their lyrics files) to the bin. With `keep`, playlists, favourites and plays move to that copy."""
+    batch, done = uuid.uuid4().hex, 0
+    with _changing:
+        kept = _file(conn, keep)[2] if keep is not None else None
+        for track_id in ids:
+            if keep is not None and int(track_id) == int(keep):
+                continue
+            row, path, rel = _file(conn, track_id)
+            moved = _repoint(conn, rel, kept) if kept else {}
+            for side in _beside(path):
+                if not any(path.with_suffix(e).is_file() for e in music.EXTENSIONS if path.with_suffix(e) != path):
+                    _to_bin(conn, batch, side, side.relative_to(_root()).as_posix(), "Removed " + side.name)
+            _to_bin(conn, batch, path, rel, f"Removed {row['artist']} - {row['title']}",
+                    {"added_at": row["added_at"], "kept": kept, "moved": moved})
+            conn.execute("DELETE FROM music_tracks WHERE id = ?", (row["id"],))
+            conn.commit()
+            done += 1
+        rescan(conn)
+    return done
+
+
+def _repoint(conn, old: str, new: str) -> dict:
+    """Moves what listening knows from one path to another. Returns what moved, so it can go back."""
+    lists = [[r[0], r[1]] for r in conn.execute("SELECT playlist_uid, position FROM music_playlist_tracks WHERE path = ?", (old,))]
+    plays = [r[0] for r in conn.execute("SELECT uid FROM music_plays WHERE path = ?", (old,))]
+    liked = conn.execute("SELECT at FROM music_favourites WHERE path = ?", (old,)).fetchone()
+    conn.execute("UPDATE music_playlist_tracks SET path = ? WHERE path = ?", (new, old))
+    conn.execute("UPDATE music_plays SET path = ? WHERE path = ?", (new, old))
+    if liked:
+        conn.execute("INSERT OR IGNORE INTO music_favourites (path, at) VALUES (?, ?)", (new, liked[0]))
+        conn.execute("DELETE FROM music_favourites WHERE path = ?", (old,))
+    conn.execute("UPDATE OR IGNORE music_lyrics SET path = ? WHERE path = ?", (new, old))
+    conn.execute("UPDATE OR IGNORE music_lyrics_state SET path = ? WHERE path = ?", (new, old))
+    return {"lists": lists, "plays": plays, "liked": liked[0] if liked else ""}
+
+
+def _point_back(conn, rel: str, moved: dict) -> None:
+    for uid, position in moved.get("lists", []):
+        conn.execute("UPDATE music_playlist_tracks SET path = ? WHERE playlist_uid = ? AND position = ?", (rel, uid, position))
+    for uid in moved.get("plays", []):
+        conn.execute("UPDATE music_plays SET path = ? WHERE uid = ?", (rel, uid))
+    if moved.get("liked"):
+        conn.execute("INSERT OR IGNORE INTO music_favourites (path, at) VALUES (?, ?)", (rel, moved["liked"]))
+
+
+def bin_size() -> int:
+    return sum(f.stat().st_size for f in bin_folder().rglob("*") if f.is_file()) if bin_folder().is_dir() else 0
+
+
+def empty_bin(conn) -> int:
+    """Deletes what the bin holds, for good."""
+    with _changing:
+        freed = bin_size()
+        shutil.rmtree(bin_folder(), ignore_errors=True)
+        conn.execute("UPDATE music_changes SET undone_at = 'gone' WHERE kind = 'trash' AND undone_at = ''")
+        conn.commit()
+    return freed
+
+
+# ---------------------------------------------------------------- the list of changes
+
+def changes(conn, limit: int = 100) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT batch, MIN(at) AS at, MIN(kind) AS kind, summary, COUNT(*) AS files, SUM(undone_at = '') AS open, MAX(id) AS last "
+                        "FROM music_changes GROUP BY batch ORDER BY last DESC LIMIT ?", (limit,))
+    return [{"batch": r["batch"], "at": r["at"], "kind": r["kind"], "summary": r["summary"], "files": r["files"], "undo": bool(r["open"])} for r in rows]
+
+
+def undo(conn, batch: str) -> dict[str, int]:
+    """Puts one action back, newest file first. A file that has since moved or gone is left and counted."""
+    done = failed = 0
+    with _changing:
+        rows = conn.execute("SELECT * FROM music_changes WHERE batch = ? AND undone_at = '' ORDER BY id DESC", (batch,)).fetchall()
+        if not rows:
+            raise KeyError(batch)
+        restored: list[tuple[str, str]] = []
+        for row in rows:
+            data = json.loads(row["data"])
+            try:
+                _revert(conn, row, data)
+                conn.execute("UPDATE music_changes SET undone_at = ? WHERE id = ?", (_now(), row["id"]))
+                conn.commit()
+                done += 1
+                if data.get("added_at"):
+                    restored.append((data["added_at"], str(_root() / row["path"])))
+            except Exception:
+                logger.exception("A change could not be undone")
+                failed += 1
+        rescan(conn)
+        conn.executemany("UPDATE music_tracks SET added_at = ? WHERE path = ?", restored)
+        conn.commit()
+    return {"undone": done, "failed": failed}
+
+
+def _revert(conn, row, data: dict) -> None:
+    root = _root()
+    path = root / row["path"]
+    if row["kind"] == "trash":
+        holder = bin_folder() / data["holder"]
+        held = holder / path.name
+        if not held.is_file() or path.exists():
+            raise ValueError("It is not in the bin, or its place is taken")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(held), str(path))
+        holder.rmdir()
+        _point_back(conn, row["path"], data.get("moved") or {})
+        return
+    if row["kind"] == "move":
+        _move(conn, root / data["to"], path)
+        return
+    if music.inside(root, str(path)) is None:
+        raise ValueError("The file is gone")
+    audio = _audio(path)
+    if row["kind"] == "lyrics":
+        audio.set_lyrics(synced=data["synced"], plain=data["plain"])
+    else:
+        audio.set_tags(data["old"])
+        if "artists" in data:
+            audio.set_artists(data["artists"])
+        if data.get("cover"):
+            if row["picture"]:
+                audio.set_cover(bytes(row["picture"]))
+            else:
+                audio.clear_cover()
+    audio.save()
+    _touched(conn, path)
+
+
+# ---------------------------------------------------------------- lyrics
+
+def _state(path: Path) -> str:
+    found = music_lyrics._beside(path) or music_lyrics._tags(path)
+    if not found:
+        return "none"
+    return "synced" if found[0] and (music_lyrics.SYNCED.search(found[0]) or found[0].lstrip().startswith("<")) else "plain"
+
+
+def lyrics_overview(conn) -> dict[str, Any]:
+    """Which songs have words, and which have them timed. Each file is read once, and again when it changes."""
+    root = _root()
+    known = {r["path"]: (r["stamp"], r["state"]) for r in conn.execute("SELECT * FROM music_lyrics_state")}
+    songs, fresh = [], []
+    for t in music_listening.tracks(conn):
+        path = root / t["path"]
+        try:
+            stamp = ":".join(str(int(f.stat().st_mtime_ns)) for f in [path, *_beside(path)])
+        except OSError:
+            continue
+        old = known.get(t["path"])
+        state = old[1] if old and old[0] == stamp else _state(path)
+        if not old or old[0] != stamp:
+            fresh.append((t["path"], stamp, state))
+        songs.append({"id": t["id"], "title": t["title"], "artist": t["artist"], "album": t["album"], "state": state})
+    conn.executemany("INSERT OR REPLACE INTO music_lyrics_state (path, stamp, state) VALUES (?, ?, ?)", fresh)
+    conn.commit()
+    counts = Counter(s["state"] for s in songs)
+    return {"songs": songs, "counts": {k: counts.get(k, 0) for k in ("synced", "plain", "none")}, "online": music_lyrics.online(conn)}
+
+
+def lyrics_of(conn, track_id: int) -> dict[str, str]:
+    _, path, _rel = _file(conn, track_id)
+    found = music_lyrics._beside(path) or music_lyrics._tags(path) or ("", "")
+    return {"synced": found[0], "plain": found[1]}
+
+
+def lyrics_search(conn, track_id: int) -> list[dict[str, Any]]:
+    """What the online service offers for a song, for choosing by hand."""
+    row, *_ = _file(conn, track_id)
+    if not music_lyrics.online(conn):
+        raise ValueError("Online lyrics are switched off")
+    found = music_lyrics._call("search", {"artist_name": row["artist"], "track_name": music_lyrics._plain_title(row["title"])})
+    if found is None:
+        raise ValueError("The lyrics service cannot be reached")
+    out = []
+    for r in found if isinstance(found, list) else []:
+        synced, plain = music_lyrics._texts(r)
+        if synced or plain:
+            out.append({"title": r.get("trackName") or "", "artist": r.get("artistName") or "", "album": r.get("albumName") or "",
+                        "duration": r.get("duration") or 0, "synced": synced, "plain": plain})
+    return out[:12]
+
+
+def set_lyrics(conn, track_id: int, text: str, batch: str = "") -> bool:
+    """Writes the words into the song file (timed lines are recognised); empty text removes them. A .lrc or .txt beside
+    the song would hide what is written, so it goes to the bin."""
+    row, path, rel = _file(conn, track_id)
+    text = (text or "").strip()[: music_lyrics.MAX_BYTES]
+    synced = text if music_lyrics.SYNCED.search(text) else ""
+    batch = batch or uuid.uuid4().hex
+    label = f"Lyrics: {row['artist']} - {row['title']}"
+    with _changing:
+        audio = _audio(path)
+        old = audio.get_lyrics()
+        for side in _beside(path):
+            _to_bin(conn, batch, side, side.relative_to(_root()).as_posix(), label)
+        audio.set_lyrics(synced=synced, plain="" if synced else text)
+        _log(conn, batch, "lyrics", label, rel, {"synced": old[0], "plain": old[1]})
+        audio.save()
+        _touched(conn, path)
+        conn.execute("DELETE FROM music_lyrics WHERE path = ?", (rel,))
+        conn.execute("DELETE FROM music_lyrics_state WHERE path = ?", (rel,))
+        conn.commit()
+    return True
+
+
+def fetch_lyrics(conn, ids: list[int], progress: Callable[[int, int], None]) -> str:
+    """Asks the online service for each song and writes what it finds into the file. A song that has plain words only
+    takes timed ones, never other plain ones."""
+    batch, written, missed = uuid.uuid4().hex, 0, 0
+    for n, track_id in enumerate(ids, 1):
+        progress(n, len(ids))
+        try:
+            row, path, _ = _file(conn, track_id)
+            have = _state(path)
+            if have == "synced" or not (row["artist"] and row["title"]):
+                continue
+            answer = music_lyrics._ask(row)
+            if answer is None:
+                return f"The lyrics service stopped answering; {written} written"
+            text = answer[0] if have == "plain" else answer[0] or answer[1]
+            if not text:
+                missed += 1
+                continue
+            set_lyrics(conn, track_id, text, batch)
+            written += 1
+        except Exception:
+            logger.exception("Lyrics for track %s failed", track_id)
+            missed += 1
+    conn.execute("UPDATE music_changes SET summary = ? WHERE batch = ?", (f"Lyrics found for {written} songs", batch))
+    rescan(conn)
+    return f"{written} written, {missed} not found"
+
+
+# ---------------------------------------------------------------- MusicBrainz
+
+def albums(conn) -> list[dict[str, Any]]:
+    root = _root()
+    found: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    for r in conn.execute("SELECT * FROM music_tracks ORDER BY discnumber, tracknumber, path"):
+        found[(r["albumartist"] or r["artist"], r["album"])].append(dict(r))
+    out = []
+    for (artist, album), rows in sorted(found.items(), key=lambda x: (x[0][0].casefold(), x[0][1].casefold())):
+        if album and music.inside(root, rows[0]["path"]):
+            out.append({"artist": artist, "album": album, "ids": [r["id"] for r in rows], "matched": all(r["mb_albumid"] for r in rows),
+                        "cover": any(r["has_cover"] for r in rows)})
+    return out
+
+
+def apply_release(conn, ids: list[int], release_id: str) -> int:
+    """Writes a MusicBrainz release into an album's files, in disc and track order."""
+    release = music_brainz.release(release_id)
+    if release is None:
+        raise ValueError("That release was not found")
+    if len(release["tracks"]) != len(ids):
+        raise ValueError(f"That release has {len(release['tracks'])} tracks, the album here has {len(ids)}")
+    art = music_brainz.cover(release["id"])
+    batch, done = uuid.uuid4().hex, 0
+    label = f"Matched {release['artist']} - {release['title']}"
+    with _changing:
+        for track_id, t in zip(ids, release["tracks"]):
+            tags = {"title": t["title"], "artist": t["artist"] or release["artist"], "albumartist": release["artist"], "album": release["title"],
+                    "tracknumber": str(t["number"]), "tracktotal": str(sum(1 for x in release["tracks"] if x["disc"] == t["disc"])),
+                    "discnumber": str(t["disc"]), "disctotal": str(release["discs"]), "date": release["date"],
+                    "musicbrainz_albumid": release["id"], "musicbrainz_trackid": t["recording"], "musicbrainz_releasetrackid": t["id"],
+                    "musicbrainz_releasegroupid": release["group"], "musicbrainz_albumartistid": release["artist_id"]}
+            done += _try(lambda: _write(conn, batch, track_id, tags, label, art=art))
+        rescan(conn)
+    return done
+
+
+# ---------------------------------------------------------------- names and folders
+
+def templates(conn) -> dict[str, str]:
+    return {k: db.get_app_meta(conn, f"music_template_{k}") or v for k, v in TEMPLATES.items()}
+
+
+def _clean(part: str) -> str:
+    part = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", part).strip().strip(".").strip()
+    return part.encode("utf-8")[:180].decode("utf-8", "ignore") or "Unknown"
+
+
+def _target(row: dict, folder_template: str, file_template: str, suffix: str) -> str:
+    # Only a bare name, or a number's zero padding: str.format would otherwise reach into the values.
+    for pattern in (folder_template, file_template):
+        for inside in re.findall(r"\{([^{}]*)\}", pattern):
+            name, _, shape = inside.partition(":")
+            if name not in PLACES or shape and not re.fullmatch(r"0?\dd", shape):
+                raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES))
+    values: dict[str, Any] = {k: _clean(str(row.get(k) or "")) for k in ("title", "artist", "genre")}
+    values.update(albumartist=_clean(row["albumartist"] or row["artist"] or "Unknown artist"), album=_clean(row["album"] or "Unknown album"),
+                  tracknumber=row["tracknumber"] or 0, discnumber=row["discnumber"] or 1, year=(row["date"] or "")[:4])
+    try:
+        parts = [_clean(p.format(**values)) for p in folder_template.split("/") if p]
+        name = _clean(file_template.format(**values))
+    except (KeyError, ValueError, IndexError, AttributeError):
+        raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES)) from None
+    return "/".join([*parts, name]) + suffix
+
+
+def plan_moves(conn, folder_template: str, file_template: str) -> list[dict[str, Any]]:
+    if not file_template.strip() or "/" in file_template:
+        raise ValueError("The file name pattern is a name, without folders")
+    root = _root()
+    out, taken = [], set()
+    for r in conn.execute("SELECT * FROM music_tracks ORDER BY path").fetchall():
+        if music.inside(root, r["path"]) is None:
+            continue
+        old = music_listening.relative(root, r["path"])
+        new = _target(dict(r), folder_template, file_template, Path(old).suffix)
+        if new == old:
+            continue
+        clash = new.casefold() in taken or ((root / new).exists() and new.casefold() != old.casefold())
+        taken.add(new.casefold())
+        out.append({"id": r["id"], "from": old, "to": new, "clash": clash})
+    return out
+
+
+def _move(conn, old: Path, new: Path) -> None:
+    root = _root()
+    if not old.is_file():
+        raise ValueError("The file is gone")
+    if new.exists() and not new.samefile(old):
+        raise ValueError("Another file is already there")
+    if not new.resolve().is_relative_to(root.resolve()):
+        raise ValueError("That place is outside the music folder")
+    new.parent.mkdir(parents=True, exist_ok=True)
+    sides = _beside(old)
+    old.rename(new)
+    for side in sides:
+        if not new.with_suffix(side.suffix).exists():
+            side.rename(new.with_suffix(side.suffix))
+    conn.execute("UPDATE music_tracks SET path = ? WHERE path = ?", (str(new), str(old)))
+    _repoint(conn, old.relative_to(root).as_posix(), new.relative_to(root).as_posix())
+    conn.commit()
+    _tidy(old.parent, new.parent)
+
+
+def _tidy(left: Path, to: Path) -> None:
+    """When no music is left in a folder, its cover pictures follow and the empty folders go."""
+    root = _root()
+    if left == root or not left.is_dir() or any(f.suffix.lower() in music.EXTENSIONS for f in left.rglob("*")):
+        return
+    for name in music.COVER_NAMES:
+        if (left / name).is_file() and not (to / name).exists():
+            shutil.move(str(left / name), str(to / name))
+    while left != root and left.is_dir() and not any(left.iterdir()):
+        left.rmdir()
+        left = left.parent
+
+
+def apply_moves(conn, folder_template: str, file_template: str, ids: list[int]) -> int:
+    wanted, root = {int(i) for i in ids}, _root()
+    batch, done = uuid.uuid4().hex, 0
+    with _changing:
+        for m in plan_moves(conn, folder_template, file_template):
+            if m["id"] not in wanted or m["clash"]:
+                continue
+
+            def work(m=m) -> bool:
+                _move(conn, root / m["from"], root / m["to"])
+                _log(conn, batch, "move", "Renamed and sorted files", m["from"], {"to": m["to"]})
+                return True
+
+            done += _try(work)
+        db.set_app_meta(conn, "music_template_folder", folder_template)
+        db.set_app_meta(conn, "music_template_file", file_template)
+        rescan(conn)
+    return done
+
+
+# ---------------------------------------------------------------- long work, in the background
+
+_job: dict[str, Any] = {"running": False, "name": "", "done": 0, "total": 0, "message": ""}
+_job_lock = threading.Lock()
+
+
+def job() -> dict[str, Any]:
+    return dict(_job)
+
+
+def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int, int], None]], str]) -> dict[str, Any]:
+    with _job_lock:
+        if _job["running"]:
+            raise ValueError(f"Still busy: {_job['name']}")
+        _job.update(running=True, name=name, done=0, total=0, message="")
+
+    def progress(done: int, total: int) -> None:
+        _job.update(done=done, total=total)
+
+    def run() -> None:
+        try:
+            with db.connect(Path(db_path)) as conn:
+                _job["message"] = work(conn, progress)
+        except Exception:
+            logger.exception("%s failed", name)
+            _job["message"] = f"{name} failed; see Settings, Logs"
+        finally:
+            _job["running"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+    return job()

@@ -1,24 +1,18 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_inputs.html" import text_input %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
-{# A subject's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
+{# A subject's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
 {% block title %}{{ subject.name or 'New subject' }}{% endblock %}
 {% block content %}
-{% from "_look_picker.html" import look_picker %}
-{% call modal(kind="view", title=((subject.name or 'New subject')), size="medium", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ subject.name ~ '" subject?', 'redirect': none, 'change': none} if not is_new else none)] | select | list)) %}
+{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'confirm': 'Delete the "' ~ subject.name ~ '" subject?'}] if not is_new else [] %}
+{% call modal(kind="view", title=(subject.name or 'New subject'), size="medium", menu=_menu) %}
 <form method="post" id="entry-subject-form" class="vf-form" action="/settings/notebook/entry-subjects" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-subjects/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ subject.name }}">
-{% call vi_rows() %}
-{% call(part) vf_row('bookmark', 'Subject', open=is_new, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text"><span class="cell-tag cal-{{ subject.color or 'teal' }}">{{ subject.name }}</span></div>{% if subject.used is defined %}<div class="vi-empty">{{ subject.used }} entr{{ 'y' if subject.used == 1 else 'ies' }}</div>{% endif %}{% else %}
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label>Name</label>
-            {{ text_input({'name': 'name', 'value': subject.name, 'required': true, 'autofocus': true}) }}
-        </div>
-        {{ look_picker('look-entry-subject', 'entry-subject-form', subject.color, '', colors, {}, show_icon=false, wide=true, label='Colour') }}
-    </div>
-{% endif %}{% endcall %}
+{% call vf_group('Subject') %}
+{{ fr.text_row('bookmark', 'Name', 'name', subject.name, 'None', open=is_new, attrs={'required': true, 'autofocus': is_new}) }}
+{{ fr.look_row('look-entry-subject', 'entry-subject-form', subject.color or 'teal', '', colors, {}, open=is_new, show_icon=false, label='Colour') }}
+{% if subject.used is defined and not is_new %}{% call vi_row('bar-chart', 'Used in') %}{{ subject.used }} entr{{ 'y' if subject.used == 1 else 'ies' }}{% endcall %}{% endif %}
 {% endcall %}
 </form>
 {% endcall %}

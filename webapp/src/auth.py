@@ -35,16 +35,17 @@ import base64
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import ipaddress
 import json
 import secrets
 import time
 from urllib.parse import urlencode, urlsplit
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
 from .log import get_logger
-from . import db, secret_store
+from . import db, secret_store, web_apps
 
 logger = get_logger(__name__)
 
@@ -179,7 +180,7 @@ def reset_credentials_with_token(settings, conn, token: str, username: str, pass
     logged out). Returns the new token; raises ValueError for a wrong token
     or an empty username/password."""
     stored = get_recovery_token(conn)
-    if not stored or not hmac.compare_digest(stored.upper(), (token or "").strip().upper()):
+    if not stored or not _same(stored.upper(), (token or "").strip().upper()):
         raise ValueError("That recovery token is not correct.")
     if not username.strip() or not password:
         raise ValueError("Username and password are required.")
@@ -204,6 +205,11 @@ def setup_required(settings, conn=None) -> bool:
     return not auth_enabled(settings, conn)
 
 
+def _same(a: str, b: str) -> bool:
+    """Constant-time text comparison; `hmac.compare_digest` itself refuses non-ASCII text."""
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
 def hash_password(password: str) -> str:
     """PBKDF2-HMAC-SHA256, self-describing so the iteration count/salt
     travel with the hash: `pbkdf2_sha256$<iterations>$<salt-hex>$<hash-hex>`.
@@ -216,9 +222,10 @@ def hash_password(password: str) -> str:
 
 
 def _verify_password_hash(password: str, encoded: str) -> bool:
-    """Constant-time check of `password` against a hash_password() value.
-    Any malformed/unrecognized encoding fails closed (False), never
-    raises -- a corrupted app_meta row must not crash the login path."""
+    """Constant-time check of `password` against a stored hash. Any malformed/unrecognized encoding fails closed (False),
+    never raises. Argon2id hashes are read ahead of a later release writing them, so that release can be rolled back."""
+    if str(encoded).startswith("argon2id$"):
+        return _verify_argon2id(password, encoded)
     try:
         algo, iterations_s, salt_hex, hash_hex = encoded.split("$", 3)
         if algo != "pbkdf2_sha256":
@@ -232,7 +239,23 @@ def _verify_password_hash(password: str, encoded: str) -> bool:
     return hmac.compare_digest(candidate, expected)
 
 
+def _verify_argon2id(password: str, encoded: str) -> bool:
+    """`argon2id$<memory KiB>$<iterations>$<lanes>$<salt-hex>$<hash-hex>`."""
+    from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+
+    try:
+        _, memory, iterations, lanes, salt_hex, hash_hex = encoded.split("$")
+        expected = bytes.fromhex(hash_hex)
+        candidate = Argon2id(salt=bytes.fromhex(salt_hex), length=len(expected), iterations=int(iterations),
+                             lanes=int(lanes), memory_cost=int(memory)).derive(password.encode("utf-8"))
+    except (ValueError, TypeError, OverflowError, MemoryError):
+        return False
+    return hmac.compare_digest(candidate, expected)
+
+
 def _needs_rehash(encoded: str) -> bool:
+    if encoded.startswith("argon2id$"):
+        return False
     try:
         return int(encoded.split("$", 3)[1]) < PBKDF2_ITERATIONS
     except (ValueError, IndexError):
@@ -251,9 +274,7 @@ def verify_credentials(
     if not username or not password or not settings:
         return False
     if settings.auth_username and settings.auth_password:
-        if hmac.compare_digest(username, settings.auth_username) and hmac.compare_digest(
-            password, settings.auth_password
-        ):
+        if _same(username, settings.auth_username) and _same(password, settings.auth_password):
             return True
     if conn is not None:
         persisted = get_persisted_credentials(conn)
@@ -262,7 +283,7 @@ def verify_credentials(
             persisted = get_persisted_credentials(c)
     if persisted:
         stored_user, stored_hash = persisted
-        if hmac.compare_digest(username, stored_user) and _verify_password_hash(
+        if _same(username, stored_user) and _verify_password_hash(
             password, stored_hash
         ):
             if conn is not None and _needs_rehash(stored_hash):
@@ -439,6 +460,28 @@ def skip_auth_applies(settings, scope: dict) -> bool:
     return bool(server and client and _is_loopback_host(server[0]) and _is_loopback_host(client[0]))
 
 
+_LOCAL_SUFFIXES = (".localhost", ".local", ".lan", ".home.arpa", ".internal", ".ts.net")
+
+
+def local_name(settings, scope: dict) -> bool:
+    """Whether the Host a request names is one a public web page cannot point at this server (DNS rebinding): an IP
+    address, a name without a dot, a local network name or a web app's configured address."""
+    header = dict(scope.get("headers") or []).get(b"host", b"").decode("latin-1")
+    try:
+        name = web_apps.hostname(header).rstrip(".")
+    except ValueError:
+        return False
+    if not name or "." not in name or name.endswith(_LOCAL_SUFFIXES):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    apps = web_apps.config(settings.db_path)["apps"].values() if settings.db_path else ()
+    return any(name == web_apps.hostname(a.get("address", "")) for a in apps)
+
+
 def _settings_from_scope(scope: dict):
     """The app's Settings, read off `scope["app"].state.settings` -- the
     lifespan sets them there (main.py). A bare/no-lifespan app (this
@@ -467,6 +510,10 @@ class AuthMiddleware:
             return await self.app(scope, receive, send)
         settings = self._get_settings(scope)
         path = scope["path"]
+        if self._rebindable(settings, scope):
+            response = PlainTextResponse("Curodav has no login here, so it answers only to localhost, an IP address or a local "
+                                         "network name. Set a login to use this address.", status_code=421)
+            return await response(scope, receive, send)
         if path in PUBLIC_PATHS or path.startswith("/static/") or path.startswith("/public/") or is_api_path(path):
             return await self.app(scope, receive, send)
 
@@ -491,6 +538,19 @@ class AuthMiddleware:
                 return await self.app(scope, receive, send)
 
         return await self._deny(scope, receive, send, "/login")
+
+    def _rebindable(self, settings, scope) -> bool:
+        """A request that would be answered without a login, under a name anyone could point here. Published feeds and
+        the token-checked API are left open; the OPDS catalogue is not, as it is open on an install without a login."""
+        if not settings or settings.deploy_mode != "local":
+            return False
+        path = scope["path"]
+        opds = path == OPDS_PREFIX or path.startswith(OPDS_PREFIX + "/")
+        if path == "/health" or path.startswith("/static/") or path.startswith("/public/") or (is_api_path(path) and not opds):
+            return False
+        if not (skip_auth_applies(settings, scope) or not self._configured(settings, scope)):
+            return False
+        return not local_name(settings, scope)
 
     async def _deny(self, scope, receive, send, target: str):
         if _wants_json(scope):

@@ -264,6 +264,7 @@ def edit_label_modal(name: str, request: Request, conn=Depends(get_db)):
             "colors": COLORS,
             "icon_groups": icon_groups_for(cfg.get("icon")),
             "group_options": [g["name"] for g in db.list_groups(conn)],
+            "usage": next((lbl.get("usage_count") or 0 for lbl in db.list_labels(conn) if lbl["name"] == name), 0),
         },
     )
 

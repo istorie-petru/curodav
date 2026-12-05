@@ -30,6 +30,7 @@ import { DECORATIVE_ICON_KEYS, icon } from "../icons";
 import { ACCENT_PRESETS } from "../palette";
 import * as router from "../router";
 import { store } from "../store";
+import { THEMES, themeFor, themeKey } from "../themes";
 import type { GraphNode, Item, NearDuplicatePair, SortKey, TagCategory } from "../types";
 import { appendModalCloseButton, confirmDialog, el, guard, openModal, toast, toggleSwitch } from "../ui";
 
@@ -161,7 +162,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
 
     const themeRow = el("div", { class: "field-row" });
     const themeLabel = el("span");
-    themeLabel.textContent = "Theme";
+    themeLabel.textContent = "Mode";
     const radioRow = el("div", { class: "radio-row" });
     for (const mode of ["light", "dark", "system"] as const) {
       const label = el("label");
@@ -190,17 +191,40 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const accentRow = el("div", { class: "field-row" });
     const accentLabel = el("span");
     accentLabel.textContent = "Accent color";
-    const accentPicker = createColorPicker(
-      store.settings?.["appearance.accent_color"] ?? ACCENT_PRESETS[0].hex,
+    const accentPicker = () => createColorPicker(
+      store.settings?.["appearance.accent_color"] || themeFor(store.settings?.["appearance.palette"] ?? "").accent,
       guard(async (hex) => {
         await store.saveSettings({ "appearance.accent_color": hex });
       }),
       "Accent color",
       { palette: ACCENT_PRESETS.map((preset) => ({ hex: preset.hex, name: preset.name })) },
-    );
-    accentRow.append(accentLabel, accentPicker.element);
+    ).element;
+    let accentControl = accentPicker();
+    accentRow.append(accentLabel, accentControl);
 
-    form.append(themeRow, accentRow);
+    const paletteRow = el("div", { class: "field-row theme-row" });
+    const paletteLabel = el("span");
+    paletteLabel.textContent = "Theme";
+    const swatches = el("div", { class: "theme-grid" });
+    for (const theme of [{ key: "", name: "As Curodav is set", accent: "" }, ...THEMES]) {
+      const button = el("button", { type: "button", class: "theme-choice" }) as HTMLButtonElement;
+      const dot = el("span", { class: "theme-dot" });
+      if (theme.accent) dot.style.background = theme.accent;
+      button.append(dot, document.createTextNode(theme.name));
+      button.setAttribute("aria-pressed", String(themeKey(store.settings?.["appearance.palette"] ?? "") === theme.key));
+      button.addEventListener("click", guard(async () => {
+        // A new theme brings its own accent; one picked afterwards is kept.
+        await store.saveSettings({ "appearance.palette": theme.key, "appearance.accent_color": "" });
+        for (const other of Array.from(swatches.children)) other.setAttribute("aria-pressed", String(other === button));
+        const next = accentPicker();
+        accentControl.replaceWith(next);
+        accentControl = next;
+      }));
+      swatches.append(button);
+    }
+    paletteRow.append(paletteLabel, swatches);
+
+    form.append(paletteRow, themeRow, accentRow);
     panel.append(form);
   }
 

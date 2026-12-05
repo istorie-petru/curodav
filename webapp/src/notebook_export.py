@@ -15,8 +15,10 @@ import zipfile
 from pathlib import Path
 
 from . import db, module_workers, notebook_latex, notebook_markdown
+from .texign import citations, sources, themes
 
 TEXIGN_KEY = "notebook_texign_dir"
+TEXIGN_TOOLS = ("lualatex", "biber")
 FORMATS = {"texign": "PDF with Texign", "print": "Simple PDF (print view)", "tex": "LaTeX source", "markdown": "Markdown"}
 MAX_SEPARATE = 25
 
@@ -38,25 +40,17 @@ def texign_root(conn) -> Path | None:
     return None
 
 
+def texign_ready(conn) -> bool:
+    """Whether a PDF can be built here: Texign itself and the TeX programs every build runs."""
+    return texign_root(conn) is not None and all(shutil.which(tool) for tool in TEXIGN_TOOLS)
+
+
 def _name(title: str) -> str:
     return re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title or "Untitled").strip(" .")[:120] or "Untitled"
 
 
-def _notes(conn, uids: list[str], inline_images: bool) -> list[dict]:
-    out = []
-    for uid in uids:
-        doc = db.get_notebook_document(conn, uid)
-        if doc is None:
-            continue
-        content = db.get_notebook_document_content(conn, uid) or {}
-        if inline_images:
-            content = db.inline_content_images(conn, content)
-        out.append({"uid": uid, "doc": doc, "title": doc["title"] or "Untitled", "blocks": content.get("blocks", []), "date": (doc.get("updated_at") or "")[:10]})
-    return out
-
-
-def _texign_pdf(root: Path, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
-    source, collected = notebook_latex.document(notes, options, title)
+def _texign_pdf(conn, root: Path, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
+    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn), palette=themes.palette(conn, options.theme))
     with tempfile.TemporaryDirectory(prefix="curodav-texign-") as tmp:
         folder = Path(tmp)
         (folder / "note.tex").write_text(source, encoding="utf-8")
@@ -70,8 +64,8 @@ def _texign_pdf(root: Path, notes: list[dict], options: notebook_latex.Options, 
         return pdf.read_bytes()
 
 
-def _tex_zip(notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
-    source, collected = notebook_latex.document(notes, options, title)
+def _tex_zip(conn, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
+    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn), palette=themes.palette(conn, options.theme))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(_name(title or notes[0]["title"]) + ".tex", source)
@@ -81,11 +75,15 @@ def _tex_zip(notes: list[dict], options: notebook_latex.Options, title: str) -> 
 
 
 def export(conn, uids: list[str], fmt: str, together: bool, options: notebook_latex.Options, title: str = "") -> tuple[bytes, str, str]:
-    """Builds the export and returns (bytes, file name, media type). Several notes become one document when `together`,
-    otherwise one file each, in a zip."""
+    """Builds the export and returns (bytes, file name, media type). `uids` are note uids or sources (texign/sources.py).
+    Several notes become one document when `together`, otherwise one file each, in a zip."""
     if fmt not in ("texign", "tex", "markdown"):
         raise ExportError("Choose a format")
-    notes = _notes(conn, uids, inline_images=True)
+    try:
+        themes.palette(conn, options.theme)
+        notes = sources.resolve(conn, uids)
+    except (sources.SourceError, themes.ThemeError) as exc:
+        raise ExportError(str(exc)) from exc
     if not notes:
         raise ExportError("No notes to export")
     single = len(notes) == 1
@@ -99,16 +97,16 @@ def export(conn, uids: list[str], fmt: str, together: bool, options: notebook_la
         return _zip({_name(n["title"]) + ".md": notebook_markdown.note_to_markdown(n["doc"], n["blocks"]).encode() for n in notes}), base + ".zip", "application/zip"
     if fmt == "tex":
         if single or together:
-            return _tex_zip(notes, options, title), base + ".zip", "application/zip"
-        return _zip({_name(n["title"]) + ".zip": _tex_zip([n], options, "") for n in notes}), base + ".zip", "application/zip"
+            return _tex_zip(conn, notes, options, title), base + ".zip", "application/zip"
+        return _zip({_name(n["title"]) + ".zip": _tex_zip(conn, [n], options, "") for n in notes}), base + ".zip", "application/zip"
+    if not texign_ready(conn):
+        raise ExportError("Texign or TeX Live (LuaLaTeX, Biber) is not installed on the server. On a server run: sudo curodav-ctl install --texign")
     root = texign_root(conn)
-    if root is None:
-        raise ExportError("Texign is not installed. Set its folder in Settings, Notebook, or install it with texign-ctl.")
     if single or together:
-        return _texign_pdf(root, notes, options, title), base + ".pdf", "application/pdf"
+        return _texign_pdf(conn, root, notes, options, title), base + ".pdf", "application/pdf"
     if len(notes) > MAX_SEPARATE:
         raise ExportError(f"Separate PDFs are limited to {MAX_SEPARATE} notes at a time; export them as one document or in smaller groups")
-    return _zip({_name(n["title"]) + ".pdf": _texign_pdf(root, [n], options, "") for n in notes}), base + ".zip", "application/zip"
+    return _zip({_name(n["title"]) + ".pdf": _texign_pdf(conn, root, [n], options, "") for n in notes}), base + ".zip", "application/zip"
 
 
 def _zip(files: dict[str, bytes]) -> bytes:

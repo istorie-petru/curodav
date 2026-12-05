@@ -1587,10 +1587,6 @@ tr:hover .task-row-delete, tr:focus-within .task-row-delete{opacity:1;}
 .notebook-property-row input[name="property_value"]{flex:1; width:auto;}
 .notebook-property-row .checklist-delete{flex:none;}
 
-.notebook-field-option-rows{display:flex; flex-direction:column; gap:6px; margin-bottom:6px;}
-.notebook-field-option-row{display:flex; align-items:center; gap:8px;}
-.notebook-field-option-row input[name="option_value"]{flex:1; width:auto;}
-.notebook-field-option-row .notebook-field-option-value{flex:1; color:var(--fg-primary);}
 .notebook-field-option-row .notebook-field-option-look{flex:0 0 auto; margin:0;}
 /* look_picker always renders a "Look" <label> above its trigger -- fine
    as the modal's one Look field, redundant repeated on every option row
@@ -1601,7 +1597,6 @@ tr:hover .task-row-delete, tr:focus-within .task-row-delete{opacity:1;}
   position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden;
   clip:rect(0,0,0,0); white-space:nowrap; border:0;
 }
-.notebook-field-option-row .checklist-delete{flex:none;}
 .notebook-field-form-grid:not([data-field-type="select"]):not([data-field-type="multi-select"]) .notebook-field-options-field{display:none;}
 
 .contact-address-row{flex-direction:column; align-items:stretch; gap:8px; position:relative; padding:10px 36px 10px 10px; border:1px solid var(--separator); border-radius:8px;}
@@ -4781,7 +4776,6 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .notebook-entry-kind{margin-bottom:var(--space-1);}
 
 /* Batch 2026-10-15: field-row spacing, one-row Entries header, plain folder titles (only a note's own title keeps the large size). */
-#entry-kind-field-rows{display:flex; flex-direction:column; gap:var(--space-2);}
 .notebook-folder-page .page-header-narrow-actions, .notebook-plain-title .page-header-narrow-actions{flex-wrap:nowrap;}
 .notebook-glossary-search-form{min-width:0;}
 .notebook-folder-filters{min-width:0; flex-wrap:nowrap;}
@@ -5502,7 +5496,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .accounts-fields{grid-template-columns:1fr;}
 .accounts-field .field-label-row{display:flex; align-items:center; gap:var(--space-1);}
 .accounts-field .field-label-row label{flex:1;}
-.accounts-field-row{display:grid; grid-template-columns:1fr 1.4fr auto auto; gap:var(--space-2); align-items:end;}
 .accounts-side-tools{display:flex; align-items:center; gap:var(--space-1);}
 .accounts-side-tools .accounts-search{flex:1; min-width:0;}
 .accounts-side-tools .accounts-search .search-field{width:100%;}
@@ -5510,7 +5503,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
    below that, collapsible at every width. */
 @media (max-width:860px){
   body:has(main.accounts-page) #notebook-sidebar-toggle{display:inline-flex;}
-  .accounts-field-row{grid-template-columns:1fr 1fr;}
 }
 @media (max-width:860px) and (min-width:721px){
   main.accounts-page .accounts-sidebar{display:flex; position:fixed; right:0; width:240px; height:auto; border-left:1px solid var(--separator); border-top:none;}
@@ -5523,7 +5515,6 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 }
 html[data-notebook-sidebar-collapsed] body main.accounts-page .accounts-sidebar{display:none;}
 html[data-notebook-sidebar-collapsed] body main.accounts-page:has(.accounts-sidebar){margin-right:0;}
-.accounts-standard-name, .accounts-standard-kind{display:flex; align-items:center; gap:var(--space-1); min-height:36px; color:var(--fg-secondary);}
 .accounts-label-actions{display:inline-flex; align-items:center; gap:var(--space-1);}
 .accounts-list-head .select-all{margin-right:var(--space-2);}
 .accounts-bulk-bar{display:flex; align-items:center; gap:var(--space-1); margin-left:var(--space-3);}
@@ -5636,13 +5627,18 @@ html[data-sidebar-expanded] .sidebar-explorer-tree{display:block;}
 .explorer-info-art img{max-height:180px; max-width:100%; border-radius:var(--radius-sm); box-shadow:var(--elevation-1);}
 .explorer-info-art .icon{width:64px; height:64px;}
 .explorer-info-title{font-size:var(--text-lg); margin-bottom:var(--space-2);}
-.explorer-info-actions{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3);}
-.explorer-info .vi-row{grid-template-columns:124px 1fr;}
+
+.explorer-info .vi-row{grid-template-columns:124px minmax(0, 1fr);}
+.explorer-info .vi-v{min-width:0;}
+.explorer-info .vi-display{min-width:0; max-width:100%;}
+/* Long paths and names are cut with dots; the full text is on hover. */
+.explorer-clip{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.explorer-info .explorer-info-title{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere;}
 @media (max-width:1180px){.explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"view" "list" "info";}
   .explorer-info{position:static; border-left:0; border-top:1px solid var(--separator); margin-top:var(--space-4);}}
 @media (max-width:760px){.explorer, html[data-explorer-tree-hidden] .explorer, html[data-explorer-info-hidden] .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"view" "list" "info";}
   /* On a phone the folder tree is a drawer opened by the Folders button, the list fills the screen, and tapping an item opens it. */
-  .explorer-search{width:auto; flex:1; min-width:0;} .explorer-address, .explorer-bar [data-explorer-pane], .explorer-bar [data-explorer-forward]{display:none;}
+  .explorer-search{width:auto; flex:1; min-width:0;} .explorer-address, .explorer-bar [data-explorer-forward]{display:none;}
   .explorer-viewbar{gap:var(--space-2);} .explorer-viewbar .spacer{display:none;}
   .explorer-viewbar .segmented{flex-direction:row; width:auto; flex:none;} .explorer-viewbar .seg-btn{width:auto; display:inline-flex;}
   .explorer-drawer-btn{display:inline-flex !important;}
@@ -5680,10 +5676,12 @@ html[data-sidebar-expanded] .sidebar-explorer-tree{display:block;}
   .explorer-table.is-money .explorer-tr .explorer-cell:nth-child(3), .explorer-table.is-money .explorer-thead span:nth-child(3){display:block;}
   .explorer-table.is-money .explorer-tr .explorer-cell:nth-child(4), .explorer-table.is-money .explorer-thead span:nth-child(4){display:none;}
 }
-/* Phones: no details pane; the header keeps Up, More and New on its line and puts search on one row of its own below. */
-@media (max-width:760px){
+/* Phones (600px and under) have no details pane; the header keeps Up, More and New on its line and puts search on one row of its own below. */
+@media (max-width:600px){
   .explorer-info{display:none !important;}
   .explorer-bar [data-explorer-back], .explorer-bar .explorer-search{display:none;}
+}
+@media (max-width:760px){
   .explorer-bar{justify-content:flex-end;}
   /* One row under the header: the folder, search and the list or grid switch. Filters, sort and counts stay on wider screens. */
   .explorer-viewbar{flex-wrap:nowrap;}
@@ -5724,13 +5722,30 @@ main.explorer-page > .explorer{flex:1 1 auto; min-height:0; grid-template-rows:m
 .explorer-selection[hidden]{display:none;}
 .explorer-folder .explorer-item-title{font-weight:500;}
 .explorer-folder.is-drop{background:var(--accent-subtle); outline:2px dashed var(--accent); outline-offset:-2px;}
-@media (max-width:1180px){
-  main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"list";}
-  .explorer-page .explorer-info{display:none;}
+/* The information pane stays: beside the list while there is room for both (slimmer under 1181px), under it on a narrow window. */
+@media (min-width:901px) and (max-width:1180px){
+  main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr) clamp(240px, 26vw, 300px);}
+  html[data-explorer-info-hidden] main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr) 0;}
+  .explorer-page .explorer-info{padding-left:var(--space-3); padding-right:var(--space-2);}
+  .explorer-page .explorer-info .vi-row{grid-template-columns:96px minmax(0, 1fr);}
+}
+@media (max-width:900px){
+  main.explorer-page > .explorer, html[data-explorer-info-hidden] main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(0, 1fr) auto; grid-template-areas:"list" "info";}
+  .explorer-page .explorer-info{max-height:34vh; border-left:0; border-top:1px solid var(--separator); padding:var(--space-2) var(--space-3) var(--space-3); min-height:0; margin-top:0;}
+  /* Wide and low: what it is on the left, its rows beside it. */
+  .explorer-page .explorer-info-body{display:grid; grid-template-columns:minmax(140px, 200px) minmax(0, 1fr); column-gap:var(--space-4); align-content:start; align-items:start;}
+  .explorer-page .explorer-info-body > *{grid-column:1; min-width:0;}
+  .explorer-page .explorer-info-body > .vi-rows{grid-column:2; grid-row:1 / span 6; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); column-gap:var(--space-4);}
+  .explorer-page .explorer-info-art{padding:0 0 var(--space-1); justify-content:flex-start;}
+  .explorer-page .explorer-info-art img{max-height:72px;}
+  .explorer-page .explorer-info-art .icon{width:32px; height:32px;}
+  .explorer-page .explorer-info-art .explorer-avatar-xl{width:56px; height:56px;}
+  .explorer-page .explorer-info-title{font-size:var(--text-base); margin-bottom:var(--space-1); overflow-wrap:anywhere;}
+  .explorer-page .explorer-info .vi-row{grid-template-columns:96px minmax(0, 1fr); min-height:34px;}
 }
 @media (max-width:760px){
   main.explorer-page{height:calc(100dvh - 64px);}
-  main.explorer-page > .explorer{grid-template-columns:minmax(0, 1fr); grid-template-areas:"list"; padding-top:var(--space-2);}
+  main.explorer-page > .explorer{padding-top:var(--space-2);}
   .explorer-page .explorer-tree, html[data-explorer-drawer] .explorer-page .explorer-tree{display:none;}
   .explorer-bar .explorer-search{display:flex; flex:1 1 auto; min-width:0; width:auto;}
   .explorer-month-label{display:none;}
@@ -5955,13 +5970,6 @@ a.settings-link-row:hover > .icon:last-child{color:var(--fg-primary);}
 .pair-secret .api-secret{flex:1; min-width:0; overflow-wrap:anywhere; padding:6px 10px; border-radius:var(--radius-sm); background:var(--bg-secondary);}
 /* A row without a badge in a card whose other rows have one keeps its label in line with theirs. */
 main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .settings-field-row:not(:has(> .settings-row-badge)){padding-left:calc(32px + var(--space-3));}
-/* The explorer's Bin window (explorer_bin_modal.html). */
-.bin-list{list-style:none; margin:0; padding:0;}
-.bin-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) 0; min-height:44px;}
-.bin-row + .bin-row{border-top:1px solid var(--separator);}
-.bin-row-text{flex:1; min-width:0; display:flex; flex-direction:column;}
-.bin-row-name{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.bin-row-meta{color:var(--fg-tertiary); font-size:var(--text-sm);}
 /* Windows opened from Settings (_settings_rows.html window_group, form_*_row): the pages' rows in soft rounded cards. */
 .settings-window-title{padding:var(--space-3) var(--space-1) var(--space-2); text-transform:uppercase; letter-spacing:.05em; font-size:var(--text-xs, 12px); font-weight:var(--font-weight-bold); color:var(--fg-tertiary);}
 .settings-window-title:first-child{padding-top:0;}
@@ -5976,7 +5984,7 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .settings-field-row.settings-add-row :is(input[type="text"], input[type="url"]){flex:1 1 0; width:auto; min-width:0;}
 .accounts-example{flex:0 1 22rem; min-width:0; display:flex; flex-direction:column; gap:4px;}
 .accounts-rule-mode[hidden]{display:none;}
-.accounts-rule-mode > .settings-field-row{border-top:1px solid var(--separator);}
+.accounts-rule-save{display:flex; justify-content:flex-end; margin-top:var(--space-3);}
 /* A view that is also its form (_view_rows.html vf_row, static/view_form.js): the open row shows the app's own inputs below its label. */
 .vf-row.is-open{padding-bottom:var(--space-3);}
 .vf-row .vf-editor{grid-column:1 / -1; padding:var(--space-1) 0 0; margin:0;}
@@ -6003,8 +6011,8 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .vf-inline .field:has(> .dtf + .switch-row){display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; gap:var(--space-3);}
 .vf-inline .field > .switch-row{position:static !important; min-height:0; display:inline-flex; align-items:center; gap:6px; width:auto; margin:0; font-size:var(--text-sm); color:var(--fg-secondary); text-transform:none; letter-spacing:0; font-weight:var(--font-weight-regular);}
 .vf-row-text > .vf-inline{min-height:0;}
-.vf-inline .notebook-field-option-row, .vf-inline .notebook-property-row, .vf-inline .contact-multi-row{flex-wrap:wrap; min-width:0; max-width:100%;}
-.vf-inline .notebook-field-option-row > *, .vf-inline .notebook-property-row > *{min-width:0;}
+.vf-inline .notebook-property-row, .vf-inline .contact-multi-row{flex-wrap:wrap; min-width:0; max-width:100%;}
+.vf-inline .notebook-property-row > *{min-width:0;}
 .vf-row-text .vf-inline textarea{min-height:0 !important; height:auto; padding:0 !important; line-height:inherit;}
 .vf-add{display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0; border:0; background:none; font:inherit; color:var(--accent); text-decoration:none; cursor:pointer;}
 .vf-add:hover{text-decoration:underline;}
@@ -6145,3 +6153,85 @@ html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
 .page-header-narrow:not(.has-banner) .header-add{background:rgba(255,255,255,.22); color:#fff;}
 .page-header-narrow:not(.has-banner) .header-add:hover{background:rgba(255,255,255,.32); filter:none;}
 .page-header-narrow:not(.has-banner) .btn.primary{background:rgba(255,255,255,.22); color:#fff;}
+@media (max-width:600px){.explorer-bar [data-explorer-pane]{display:none;}}
+
+/* Right-click menus as a desktop file manager draws them: compact rows, key hints on the right, submenus to the side. */
+.explorer-context{overflow:visible; min-width:220px; padding:var(--space-1);}
+.explorer-context .action-menu-item{min-height:30px; padding-block:4px; white-space:nowrap;}
+.explorer-context .action-menu-item:disabled{opacity:.4; pointer-events:none;}
+.explorer-context .action-menu-item.ctx-default{font-weight:600;}
+.explorer-context .action-menu-section + .action-menu-section{margin-top:2px; padding-top:3px;}
+.explorer-context .action-menu-section{padding:1px 0;}
+.explorer-context [hidden]{display:none !important;}
+.ctx-key{margin-left:auto; padding-left:var(--space-4); font:inherit; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.ctx-sub{position:relative;}
+.ctx-sub > .action-menu-item{width:100%;}
+.explorer-context .ctx-arrow{margin-left:auto;}
+.ctx-sub > .ctx-sub-panel{display:none; position:absolute; left:100%; right:auto; top:-5px; bottom:auto; min-width:200px; max-height:60vh; overflow-y:auto; padding:var(--space-1); margin:0;}
+.ctx-sub:hover > .ctx-sub-panel, .ctx-sub:focus-within > .ctx-sub-panel{display:block;}
+.explorer-context.flip .ctx-sub-panel{left:auto; right:100%;}
+.explorer-item.is-cut{opacity:.45;}
+/* The explorer's list meets the sidebar and the header bar: no margins and no card around it. */
+main.explorer-page{padding-left:0; padding-right:0;}
+main.explorer-page:has(> .page-header-region){padding-top:var(--hdr-total, var(--hdr-h, 56px));}
+main.explorer-page > .explorer{padding:0; column-gap:0;}
+.explorer-page .explorer-list{padding-right:0;}
+.explorer-page .explorer-table{border:0; border-radius:0; background:transparent;}
+.explorer-page .explorer-thead{position:sticky; top:0; z-index:1;}
+.explorer-page .explorer-tr:last-child{border-bottom:1px solid var(--separator);}
+.explorer-page .explorer-grid, .explorer-page .explorer-more, .explorer-page .explorer-month-row{padding:var(--space-2) var(--space-3);}
+.explorer-page .explorer-selection{margin:0; border-width:0 0 1px; border-radius:0;}
+
+/* The information pane is its own panel, flush under the header and down to the foot. */
+main.explorer-page .explorer-info{margin-top:0; background:var(--bg-secondary); border-top:0; border-left:1px solid var(--separator); padding:var(--space-4) var(--space-4) var(--space-5);}
+main.explorer-page .explorer-info-art{padding-top:var(--space-2);}
+main.explorer-page .explorer-info-title{text-align:center; justify-content:center; margin-bottom:var(--space-3);}
+main.explorer-page .explorer-info-hint{text-align:center;}
+@media (max-width:900px){
+  main.explorer-page .explorer-info{border-left:0; border-top:1px solid var(--separator); padding:var(--space-3);}
+  main.explorer-page .explorer-info-art{padding-top:0;}
+  main.explorer-page .explorer-info-title, main.explorer-page .explorer-info-hint{text-align:left;}
+}
+
+/* Bulk selection everywhere, as in the book folder: a box on each item and a floating bar at the foot. */
+.book-bar[hidden]{display:none;}
+.book-bar [hidden]{display:none;}
+.explorer-name .explorer-check, .explorer-check-gap{flex:none; width:18px; height:18px; margin-right:var(--space-2);}
+.explorer-item.is-current:not(.selected){background:var(--row-hover);}
+.explorer-tile, .explorer-picture{position:relative;}
+.explorer-tile > .explorer-check, .explorer-picture > .explorer-check{position:absolute; top:6px; left:6px; z-index:1; background:var(--bg-elevated); opacity:0;}
+.explorer-tile:hover > .explorer-check, .explorer-picture:hover > .explorer-check, .is-choosing .explorer-check, .explorer-item.selected > .explorer-check{opacity:1;}
+.explorer-item.selected > .explorer-check{background:var(--accent);}
+@media (hover:none){.explorer-tile > .explorer-check, .explorer-picture > .explorer-check{opacity:1;}}
+.explorer:has(#explorer-selection:not([hidden])) .explorer-list{padding-bottom:calc(var(--music-player-h) + var(--space-6));}
+/* The explorer's New is in the right-click menu; the header keeps its button only where there is no right click. */
+@media (hover:hover) and (pointer:fine){main.explorer-page .header-add, main.explorer-page .header-add-menu{display:none;}}
+
+/* The profile menu: who you are on top, then roomy rows. */
+.action-menu-panel.profile-menu{min-width:260px; padding:var(--space-2); border-radius:16px; box-shadow:0 18px 48px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.2);}
+.action-menu-panel.profile-menu.is-open{animation:profile-in .14s var(--ease-standard);}
+@keyframes profile-in{from{opacity:0; transform:translateY(-6px) scale(.97);}}
+.profile-card{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2) var(--space-2) var(--space-3); border-bottom:1px solid var(--separator); margin-bottom:var(--space-1);}
+.profile-card .avatar-circle{width:44px; height:44px; flex:none;}
+.profile-card-text{display:flex; flex-direction:column; min-width:0;}
+.profile-card-text strong{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.profile-card-text span{font-size:var(--text-sm); color:var(--fg-tertiary);}
+.profile-menu .action-menu-item{gap:var(--space-3); min-height:40px; padding:6px var(--space-2); border-radius:10px;}
+.profile-menu .action-menu-item .icon{width:28px; height:28px; padding:6px; border-radius:8px; background:var(--bg-secondary);}
+.profile-menu .action-menu-item:hover{background:var(--bg-secondary);}
+.profile-menu .action-menu-item:hover .icon{background:var(--accent); color:var(--fg-on-accent);}
+/* The three-dots menu of an organisation window, beside the close button. */
+.modal-header-menu{flex:none; margin:-4px 0; align-self:center;}
+.detail-heading-row .modal-header-menu{margin:0;}
+.detail-header-inner .detail-heading-row .action-menu-trigger{color:#fff;}
+.settings-window-card.vi-rows .vi-row:last-child{border-bottom:0;}
+.entity-table .col-actions .action-menu{justify-content:flex-end;}
+#taxonomy-table .entity-table .col-actions{width:72px; min-width:72px;}
+
+/* A list inside an organisation window (entry type fields, account type fields): one row per item, then the add line. */
+.settings-window-card.vi-rows .vf-list .vi-row:last-child{border-bottom:1px solid var(--separator);}
+.vf-list-row > .vi-v{flex-wrap:nowrap; min-width:0; margin:0; padding:0;}
+.vf-list-row .vf-list-value{flex:1 1 auto; min-width:0; overflow-wrap:anywhere;}
+.vf-list-row .icon-btn{flex:none; margin-left:auto;}
+.vf-list-add{display:flex; align-items:center; justify-content:space-between;}
+.vf-list > .vf-add{width:100%;}

@@ -22,7 +22,7 @@ BLOCKS = [
 
 def test_a_note_becomes_texign_latex():
     tex, _ = notebook_latex.document([{"title": "Cave & Sun", "blocks": BLOCKS, "date": "2026-11-02"}], notebook_latex.Options(lang="en"))
-    assert r"\documentclass[lang=en,notes=foot,citations=academia]{texign-article}" in tex
+    assert r"\documentclass[lang=en,notes=foot,citations=chicago]{texign-article}" in tex
     assert r"\title{Cave \& Sun}" in tex and r"\section{Setting}" in tex
     assert r"Plato \& co\note{Rep. 514a} 50\% \textbf{bold}" in tex
     assert r"\begin{warning}[Mind]" in tex and r"\begin{quotation}[515e]" in tex
@@ -41,7 +41,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setenv("CC_SKIP_AUTH", "1")
     monkeypatch.setenv("CC_TEXIGN_DIR", str(tmp_path / "no-texign"))
-    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    monkeypatch.setattr(modules, "is_enabled", lambda key: key != "texign")
     monkeypatch.setattr(notebook_export, "texign_root", lambda conn: None)
     from src.main import create_app
 
@@ -56,7 +56,6 @@ def client(tmp_path, monkeypatch):
 def test_export_choices_live_in_settings_and_the_formats_without_texign(client):
     settings = client.get("/settings/notebook").text
     assert 'id="export"' in settings and "LaTeX source" in settings and "value=\"texign\"" not in settings
-    assert client.get("/notebook/export", params={"uids": "n1,n2"}, follow_redirects=False).headers["location"] == "/settings/notebook#export"
     client.post("/notebook/export-defaults", data={"format": "markdown"})
     kept = client.post("/notebook/export", data={"uids": ["n2"]})
     assert "Sun.md" in kept.headers["content-disposition"]

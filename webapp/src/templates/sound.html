@@ -1,11 +1,12 @@
-{% from "_inputs.html" import search_input, text_input %}
+{% from "_inputs.html" import file_input, number_input, search_input, switch_input, text_input, textarea_input %}
 <!DOCTYPE html>
 <html lang="en" data-palette="{{ color_theme(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Curodav Sound</title>
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ static_url('favicon-32.png') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('sound/favicon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ static_url('sound/icon-192.png') }}">
     <link rel="manifest" href="{{ static_url('sound/manifest.webmanifest') }}">
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
@@ -13,10 +14,27 @@
     <link rel="stylesheet" href="{{ static_url('sound/sound.css') }}">
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
     <script nonce="{{ csp_nonce() }}">
+      // The theme is set before the first paint: Curodav's, unless one was picked here (kept in this browser).
       (function () {
-        var stored = localStorage.getItem("commandCenterWeb.theme"), palette = document.documentElement.getAttribute("data-palette");
-        var dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if ((dark || palette === "black") && palette !== "white") document.documentElement.setAttribute("data-theme", "dark");
+        var root = document.documentElement, themes = {{ themes|tojson }}, own = root.getAttribute("data-palette");
+        var read = function (key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } };
+        window.ccSoundTheme = {
+          themes: themes,
+          picked: function () { return read("cc-sound-theme"); },
+          mode: function () { return read("cc-sound-mode"); },
+          set: function (key, value) { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch (e) { /* storage blocked */ } this.apply(); },
+          apply: function () {
+            var picked = themes.find(function (t) { return t.key === read("cc-sound-theme"); });
+            var palette = picked ? picked.key : own, mode = read("cc-sound-mode") || read("commandCenterWeb.theme");
+            var dark = mode ? mode === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+            root.setAttribute("data-palette", palette);
+            if ((dark || palette === "black") && palette !== "white") root.setAttribute("data-theme", "dark");
+            else root.removeAttribute("data-theme");
+            if (picked) { root.style.setProperty("--accent", picked.accent); root.style.setProperty("--fg-on-accent", picked.ink); }
+            else { root.style.removeProperty("--accent"); root.style.removeProperty("--fg-on-accent"); }
+          }
+        };
+        window.ccSoundTheme.apply();
       })();
     </script>
 </head>
@@ -26,6 +44,7 @@
     <nav class="snd-card snd-nav" aria-label="Sound">
         <a href="#/" data-nav="home">{{ icon('home') }}<span>Home</span></a>
         <a href="#/search" data-nav="search">{{ icon('search') }}<span>Search</span></a>
+        <a href="#/playlists" data-nav="playlists">{{ icon('list-music') }}<span>Playlists</span></a>
         <a href="#/films" data-nav="films">{{ icon('film') }}<span>Films</span></a>
         <a href="#/series" data-nav="series">{{ icon('tv') }}<span>Series</span></a>
         <a href="#/library" class="snd-only-narrow" data-nav="library">{{ icon('library') }}<span>Library</span></a>
@@ -37,6 +56,8 @@
             <button type="button" class="snd-chip" data-shelf="playlists">Playlists</button>
             <button type="button" class="snd-chip" data-shelf="albums">Albums</button>
             <button type="button" class="snd-chip" data-shelf="artists">Artists</button>
+            <button type="button" class="snd-chip" data-shelf="genres">Genres</button>
+            <button type="button" class="snd-chip" data-shelf="folders">Folders</button>
         </div>
         <div class="snd-shelf-list" data-shelf-list></div>
     </div>
@@ -46,12 +67,19 @@
         <button type="button" class="icon-btn snd-round" data-history="back" title="Back" aria-label="Back">{{ icon('chevron-left', 'icon-sm') }}</button>
         <button type="button" class="icon-btn snd-round" data-history="forward" title="Forward" aria-label="Forward">{{ icon('chevron-right', 'icon-sm') }}</button>
         {{ search_input({'data-search': true, 'aria-label': 'Search music'}) }}
-        <a class="icon-btn snd-round snd-leave" href="/" title="Back to Curodav" aria-label="Back to Curodav">{{ icon('log-out', 'icon-sm') }}</a>
+        <a class="icon-btn snd-round snd-leave" href="#/stats" title="Statistics" aria-label="Statistics">{{ icon('bar-chart', 'icon-sm') }}</a>
+        <a class="icon-btn snd-round" href="#/settings" title="Settings" aria-label="Settings">{{ icon('settings', 'icon-sm') }}</a>
+        <a class="icon-btn snd-round" href="/" title="Back to Curodav" aria-label="Back to Curodav">{{ icon('log-out', 'icon-sm') }}</a>
     </header>
     <div class="snd-view" id="view" tabindex="-1"></div>
+    <div class="snd-selection" id="selection" hidden role="toolbar" aria-label="Selected songs"></div>
 </div>
 <aside class="snd-card snd-side" id="side" hidden aria-label="Queue">
     <div class="snd-side-head"><strong>Queue</strong><button type="button" class="icon-btn" data-do="queue" title="Close" aria-label="Close">{{ icon('x', 'icon-sm') }}</button></div>
+    <div class="snd-side-tools" id="side-tools">
+        <button type="button" class="btn ghost btn-sm" data-do="queue-save">{{ icon('list-plus', 'icon-sm') }} Save as playlist</button>
+        <button type="button" class="btn ghost btn-sm" data-do="queue-clear">{{ icon('x', 'icon-sm') }} Clear</button>
+    </div>
     <div id="side-body"></div>
 </aside>
 
@@ -82,6 +110,7 @@
     <div class="snd-right">
         <button type="button" class="icon-btn" data-do="lyrics" title="Lyrics" aria-label="Lyrics" aria-pressed="false">{{ icon('mic', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="queue" title="Queue" aria-label="Queue" aria-pressed="false">{{ icon('list', 'icon-sm') }}</button>
+        <button type="button" class="icon-btn" data-do="sleep" title="Sleep timer" aria-label="Sleep timer" aria-pressed="false">{{ icon('timer', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="mute" title="Mute" aria-label="Mute" aria-pressed="false">{{ icon('volume-2', 'icon-sm') }}</button>
         <div class="snd-seek snd-volume" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-volume><span class="snd-track"><span data-volume-fill></span></span></div>
         <button type="button" class="icon-btn" data-do="full" title="Full screen" aria-label="Full screen">{{ icon('maximize-2', 'icon-sm') }}</button>
@@ -92,6 +121,7 @@
     <div class="snd-full-top">
         <button type="button" class="icon-btn" data-do="close-full" title="Close" aria-label="Close">{{ icon('chevron-down') }}</button>
         <button type="button" class="icon-btn" data-do="full-lyrics" title="Lyrics" aria-label="Lyrics" aria-pressed="true">{{ icon('mic', 'icon-sm') }}</button>
+        <button type="button" class="icon-btn" data-do="sleep" title="Sleep timer" aria-label="Sleep timer" aria-pressed="false">{{ icon('timer', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="screen" title="Fill the screen" aria-label="Fill the screen">{{ icon('maximize-2', 'icon-sm') }}</button>
     </div>
     <div class="snd-full-body">
@@ -135,16 +165,41 @@
         <button type="submit" class="btn primary">Create</button>
     </form>
 </template>
-<template id="rename-playlist">
-    <form class="snd-form" data-rename-playlist>
+<template id="edit-playlist">
+    <form class="snd-form snd-form-tall" data-edit-playlist>
         <label class="field"><span>Name</span>{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off'}) }}</label>
-        <button type="submit" class="btn primary">Save</button>
-        <button type="button" class="btn ghost" data-rename-cancel>Cancel</button>
+        <label class="field"><span>About</span>{{ textarea_input({'name': 'description', 'rows': 3, 'maxlength': 2000}) }}</label>
+        <label class="field"><span>Picture</span>{{ file_input({'name': 'picture', 'accept': 'image/*'}) }}</label>
+        <div class="snd-form-actions"><button type="submit" class="btn primary">Save</button>
+            <button type="button" class="btn ghost" data-form-cancel>Cancel</button>
+            <button type="button" class="btn ghost" data-picture-remove hidden>Remove picture</button></div>
     </form>
 </template>
+<template id="playlist-rules">
+    <form class="snd-form snd-form-tall" data-playlist-rules>
+        <label class="field"><span>Name</span>{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off'}) }}</label>
+        <label class="field"><span>Artist contains</span>{{ text_input({'name': 'artist', 'maxlength': 200}) }}</label>
+        <label class="field"><span>Genre contains</span>{{ text_input({'name': 'genre', 'maxlength': 200}) }}</label>
+        <label class="field"><span>From year</span>{{ number_input({'name': 'year_from', 'min': 0}) }}</label>
+        <label class="field"><span>To year</span>{{ number_input({'name': 'year_to', 'min': 0}) }}</label>
+        <label class="field"><span>Played at least (times)</span>{{ number_input({'name': 'min_plays', 'min': 0}) }}</label>
+        <label class="field"><span>Added in the last (days)</span>{{ number_input({'name': 'added_days', 'min': 0}) }}</label>
+        <label class="field"><span>Most songs</span>{{ number_input({'name': 'limit', 'min': 1, 'max': 500}) }}</label>
+        <label class="snd-switch-row"><span>Favourites only</span>{{ switch_input({'name': 'favourite'}) }}</label>
+        <div class="field"><span>Order</span><div class="snd-chips" data-order></div></div>
+        <div class="snd-form-actions"><button type="submit" class="btn primary">Save</button>
+            <button type="button" class="btn ghost" data-form-cancel>Cancel</button></div>
+    </form>
+</template>
+<template id="switch">{{ switch_input({}) }}</template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 <script src="{{ static_url('toast.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
 <script src="{{ static_url('sound/video.js') }}"></script>
+<script src="{{ static_url('sound/picks.js') }}"></script>
+<script src="{{ static_url('sound/extras.js') }}"></script>
+<script src="{{ static_url('sound/select.js') }}"></script>
+<script src="{{ static_url('sound/menus.js') }}"></script>
+<script src="{{ static_url('sound/care.js') }}"></script>
 </body>
 </html>

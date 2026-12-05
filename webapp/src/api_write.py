@@ -169,6 +169,10 @@ def create_note(conn: sqlite3.Connection, *, title: str, note_type: str = "", ta
 
     from . import clock, tags
 
+    from . import note_templates
+
+    if template_uid:
+        note_templates.sync(conn)
     template = db.get_notebook_document(conn, template_uid) if template_uid else None
     if template_uid and (template is None or not template.get("is_template")):
         raise EditError("not_found", f"No template with uid {template_uid}")

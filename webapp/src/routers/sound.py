@@ -1,26 +1,35 @@
 """Curodav Sound in the browser: its one page and the data its script reads and writes, signed in by the normal session.
-A host named sound.<domain> opens it at its root, as pineart.<domain> opens Pineart. Feature document: curodav-notes/documentation/features/web-sound.md
+Its host name, set under Settings > Modules or starting with "sound.", opens it at its root, as Pineart's does. Feature document: curodav-notes/documentation/features/web-sound.md
 """
 
 from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
-from .. import clock, db, modules, music, music_listening, music_lyrics, video
+from .. import book_stats, clock, db, modules, music, music_listening, music_lyrics, video, web_apps, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/sound", tags=["sound"])
 Body_ = Annotated[dict[str, Any], Body()]
+MAX_PICTURE = 10 * 1024 * 1024
 
 
 async def host_home(request: Request, call_next):
-    """The root of a sound.<domain> or pineart.<domain> host is that app, not the Curodav home page."""
-    app = (request.url.hostname or "").split(".")[0]
-    if request.method == "GET" and request.url.path == "/" and app in ("sound", "pineart") and "." in (request.url.hostname or "") and modules.is_enabled(music.MODULE_KEY):
-        return RedirectResponse(f"/{app}", status_code=303)
+    """Opens an app at the root of its own host name, and answers nothing under a deactivated app's path."""
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:  # an app built without settings serves every app
+        return await call_next(request)
+    db_path = settings.db_path
+    first = request.url.path.split("/")[1]
+    if first in {key for key, *_ in web_apps.APPS} and not web_apps.is_on(db_path, first):
+        return PlainTextResponse("This web app is deactivated. Activate it under Settings > Modules.", status_code=404)
+    if request.method == "GET" and request.url.path == "/":
+        app = web_apps.at_root(db_path, request.url.hostname or "")
+        if app:
+            return RedirectResponse(f"/{app}", status_code=303)
     return await call_next(request)
 
 
@@ -35,7 +44,7 @@ def _run(call, *args):
 
 @router.get("")
 def page(request: Request):
-    return templates.TemplateResponse("sound.html", {"request": request})
+    return templates.TemplateResponse("sound.html", {"request": request, "themes": web_themes.choices(request)})
 
 
 @router.get("/data/library")
@@ -48,13 +57,40 @@ def library(conn=Depends(get_db)):
     return {"tracks": tracks, "playlists": music_listening.playlists(conn), "collections": music_listening.collections(conn, clock.today())}
 
 
-@router.get("/data/lyrics/{track_id}")
-def lyrics(track_id: int, conn=Depends(get_db)):
+def _track(conn, track_id: int):
     t = music.track(conn, track_id)
     path = music.inside(music.folder(), t["path"]) if t else None
     if path is None:
         raise HTTPException(404, "Not found")
-    return music_lyrics.find(conn, music_listening.relative(music.folder(), t["path"]), path, t)
+    return t, path
+
+
+@router.get("/data/lyrics/{track_id}")
+def lyrics(track_id: int, again: bool = False, conn=Depends(get_db)):
+    t, path = _track(conn, track_id)
+    return music_lyrics.find(conn, music_listening.relative(music.folder(), t["path"]), path, t, again)
+
+
+@router.get("/data/lyrics-online")
+def lyrics_online_state(conn=Depends(get_db)):
+    return {"online": music_lyrics.online(conn)}
+
+
+@router.post("/data/lyrics-online")
+def lyrics_online(body: Body_, conn=Depends(get_db)):
+    music_lyrics.set_online(conn, bool(body.get("on")))
+    return {"online": music_lyrics.online(conn)}
+
+
+@router.get("/data/gain/{track_id}")
+def gain(track_id: int, conn=Depends(get_db)):
+    return {"gain": music.replay_gain(_track(conn, track_id)[1])}
+
+
+@router.get("/data/stats")
+def stats(range: str = "month", conn=Depends(get_db)):
+    start, end = book_stats.period(range if range in ("week", "month", "year", "all") else "month", clock.today())
+    return music_listening.stats(conn, start, end)
 
 
 @router.post("/data/plays")
@@ -79,6 +115,16 @@ def new_playlist(body: Body_, conn=Depends(get_db)):
 @router.post("/data/playlists/{uid}")
 def change_playlist(uid: str, body: Body_, conn=Depends(get_db)):
     return {"uid": _run(music_listening.save_playlist, conn, body, uid)}
+
+
+@router.post("/data/playlists/{uid}/picture")
+async def playlist_picture(uid: str, file: UploadFile | None = File(None), conn=Depends(get_db)):
+    """Keeps the sent picture; without a file the picture is removed."""
+    data = await file.read(MAX_PICTURE + 1) if file is not None else b""
+    if len(data) > MAX_PICTURE:
+        raise HTTPException(422, "The picture is too large.")
+    _run(music_listening.set_picture, conn, uid, data)
+    return {"uid": uid}
 
 
 @router.post("/data/playlists/{uid}/delete", status_code=204)

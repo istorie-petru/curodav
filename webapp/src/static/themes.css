@@ -126,6 +126,24 @@
   --control-bg:#3c3836;--control-bg-hover:#504945;--control-border:rgba(235,219,178,.16);
 }
 
+/* ---- Redpine: warm paper and pine bark with a red accent (the look Pineart came with) ---- */
+[data-palette="redpine"]{
+  --accent-neutral:#e9e6e0;--accent-neutral-hover:#e0dcd3;--accent-neutral-active:#d8d3c9;--accent-neutral-subtle:rgba(80,60,40,.09);--accent-neutral-subtle-strong:rgba(80,60,40,.16);
+  --danger:#b3212e;--warning:#b45f06;--info:#3b6a85;
+  --bg-base:#f2f0ec;--bg-elevated:#fafaf8;--bg-secondary:#f2f0ec;--bg-tertiary:#e9e6e0;--bg-sidebar:#f5f3ef;
+  --fg-primary:#201d1a;--fg-secondary:#5f5a52;--fg-tertiary:#6b665e;--fg-on-accent-neutral:#201d1a;
+  --border:rgba(50,35,20,.13);--border-strong:rgba(50,35,20,.22);--scrollbar-thumb:rgba(50,35,20,.24);--scrollbar-thumb-hover:rgba(50,35,20,.42);--separator:rgba(50,35,20,.1);--row-alt:rgba(50,35,20,.028);--row-hover:rgba(50,35,20,.06);
+  --control-bg:#ffffff;--control-bg-hover:#f2f0ec;--control-border:rgba(50,35,20,.16);
+}
+[data-palette="redpine"][data-theme="dark"]{
+  --accent-neutral:#2a251d;--accent-neutral-hover:#342e24;--accent-neutral-active:#231f18;--accent-neutral-subtle:rgba(240,237,230,.08);--accent-neutral-subtle-strong:rgba(240,237,230,.14);
+  --danger:#ff8a93;--warning:#e0a04a;--info:#8cb8d0;
+  --bg-base:#17140f;--bg-elevated:#17140f;--bg-secondary:#211d17;--bg-tertiary:#2a251d;--bg-sidebar:#1c1913;
+  --fg-primary:#f0ede6;--fg-secondary:#bbb3a5;--fg-tertiary:#a49c8e;--fg-on-accent-neutral:#e2ddd3;
+  --border:rgba(240,237,230,.13);--border-strong:rgba(240,237,230,.22);--scrollbar-thumb:rgba(240,237,230,.24);--scrollbar-thumb-hover:rgba(240,237,230,.42);--separator:rgba(240,237,230,.09);--row-alt:rgba(240,237,230,.03);--row-hover:rgba(240,237,230,.07);
+  --control-bg:#2a251d;--control-bg-hover:#342e24;--control-border:rgba(240,237,230,.16);
+}
+
 /* ---- Black: the Fidelity dark tokens on true black ---- */
 [data-palette="black"][data-theme="dark"]{
   --accent-neutral:#1c1c1e;--accent-neutral-hover:#262628;--accent-neutral-active:#141416;--accent-neutral-subtle:rgba(255,255,255,.08);--accent-neutral-subtle-strong:rgba(255,255,255,.14);

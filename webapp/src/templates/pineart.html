@@ -9,14 +9,19 @@
     <link rel="icon" type="image/png" href="{{ static_url('pineart/favicon.png') }}">
     <link rel="manifest" href="{{ static_url('pineart/manifest.webmanifest') }}">
     <link rel="stylesheet" href="{{ static_url('pineart/pineart.css') }}">
+    <script type="application/json" id="curodavThemes" nonce="{{ csp_nonce() }}">{{ {"own": color_theme(request), "themes": themes}|tojson }}</script>
     <script nonce="{{ csp_nonce() }}">
       // The theme is set before the first paint; the choice is kept in this browser.
       (function () {
-        var theme = "system", accent = "";
-        try { theme = localStorage.getItem("artboard.theme") || theme; accent = localStorage.getItem("artboard.accent") || ""; } catch (e) { /* storage blocked */ }
-        var dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-        if (accent) document.documentElement.style.setProperty("--color-accent", accent);
+        var mode = "system", picked = "", accent = "", kept = JSON.parse(document.getElementById("curodavThemes").textContent);
+        try { mode = localStorage.getItem("artboard.theme") || mode; picked = localStorage.getItem("artboard.palette") || ""; accent = localStorage.getItem("artboard.accent") || ""; } catch (e) { /* storage blocked */ }
+        var palette = (picked === "pineart" ? "redpine" : picked) || kept.own, theme = kept.themes.filter(function (t) { return t.key === palette; })[0];
+        var dark = palette !== "white" && (palette === "black" || mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
+        var root = document.documentElement;
+        root.dataset.theme = dark ? "dark" : "light";
+        root.dataset.palette = palette;
+        if (accent && accent !== "#e63946") root.style.setProperty("--color-accent", accent);
+        else if (theme) { root.style.setProperty("--color-accent", theme.accent); root.style.setProperty("--color-on-accent", theme.ink); }
       })();
     </script>
 </head>

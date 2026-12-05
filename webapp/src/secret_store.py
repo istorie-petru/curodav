@@ -1,6 +1,7 @@
-"""The signing secret, password hash and recovery token live in an owner-only file next to the database, not in it.
+"""The signing secret, password hash, recovery token and the keys of other services live in an owner-only file next to
+the database, not in it.
 
-A backup, a pre-migration copy or an export of the database therefore never carries a way to forge or reset a login.
+A backup, a pre-migration copy or an export of the database therefore never carries them.
 A database with no file path (in memory) keeps them in app_meta."""
 
 from __future__ import annotations
@@ -13,7 +14,8 @@ from pathlib import Path
 from . import db
 
 FILE_NAME = "secrets.json"
-KEYS = ("auth_session_secret", "auth_username", "auth_password_hash", "auth_recovery_token")
+KEYS = ("auth_session_secret", "auth_username", "auth_password_hash", "auth_recovery_token",
+        "push_vapid_private_pem", "radicale_password", "syncthing_api_key")
 
 
 def _path(conn: sqlite3.Connection) -> Path | None:
@@ -36,6 +38,12 @@ def _write(path: Path, data: dict[str, str]) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(data, handle)
     os.replace(temp, path)
+
+
+def has_login(db_path: str | Path) -> bool:
+    """Whether an account is stored beside this database, without opening the database."""
+    data = _read(Path(db_path).parent / FILE_NAME)
+    return bool(data.get("auth_username") and data.get("auth_password_hash"))
 
 
 def get(conn: sqlite3.Connection, key: str) -> str | None:

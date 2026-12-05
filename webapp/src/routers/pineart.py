@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import art, art_edit, clock
+from .. import art, art_edit, clock, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/pineart", tags=["pineart"])
@@ -38,7 +38,7 @@ def _done(uid: str = "") -> dict[str, str]:
 
 @router.get("")
 def page(request: Request):
-    return templates.TemplateResponse("pineart.html", {"request": request})
+    return templates.TemplateResponse("pineart.html", {"request": request, "themes": web_themes.choices(request)})
 
 
 @router.get("/health")

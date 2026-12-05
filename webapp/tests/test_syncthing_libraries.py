@@ -138,7 +138,7 @@ def test_a_shared_folder_becomes_a_volume_in_the_explorer_and_is_managed_from_se
         from src import files_tree
         files_tree.sync(conn)
     root = client.get("/explorer?folder=files").text
-    assert "folder=files%3AVolumes" in root and 'data-xt-key="volume/Laptop documents"' in root  # in the root and as a drive of its own
+    assert "folder=files%3AVolumes" in root and '<span class="xt-name">Laptop documents</span>' in root  # under Volumes in the tree, as on disk
     inside = client.get("/explorer", params={"folder": "files:Volumes/Laptop documents"}).text
     assert "thesis.txt" in inside and "Upload files" in inside
     assert client.post("/explorer/files/new-folder", data={"path": "Volumes/Laptop documents", "name": "Drafts"}, follow_redirects=False).status_code == 303

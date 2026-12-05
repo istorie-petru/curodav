@@ -543,6 +543,12 @@ def _secrets_leave_the_database(conn: sqlite3.Connection) -> None:
     secret_store.move_from_database(conn)
 
 
+def _spent_refresh_tokens(conn: sqlite3.Connection) -> None:
+    from . import access_tokens
+
+    access_tokens.ensure_schema(conn)
+
+
 def _space_sidebar(conn: sqlite3.Connection) -> None:
     for column, spec in (("sidebar_show", "INTEGER NOT NULL DEFAULT 1"), ("sidebar_order", "INTEGER NOT NULL DEFAULT 0")):
         if column not in _columns(conn, "label_groups"):
@@ -656,6 +662,8 @@ MIGRATIONS: list[Migration] = [
     Migration(97, "Library sources get the handle notes cite them by", _citation_handles),
     Migration(98, "Notes keep their body as Markdown beside the block list", _notes_as_markdown, destructive=True),
     Migration(99, "One library entry is one edition: an entry's other editions become entries of their own", migrations_library.split_editions, destructive=True),
+    Migration(100, "Push key, Radicale password and Syncthing key move to the secrets file", _secrets_leave_the_database, destructive=True),
+    Migration(101, "Used refresh tokens are remembered", _spent_refresh_tokens),
 ]
 
 
@@ -681,6 +689,7 @@ def _backup(conn: sqlite3.Connection, number: int) -> Path | None:
         conn.backup(copy)
     finally:
         copy.close()
+    target.chmod(0o600)
     compress_old_backups(source)
     return target
 
@@ -711,6 +720,7 @@ def compress_old_backups(source: Path, keep: int = KEEP_UNCOMPRESSED_BACKUPS) ->
         target = old.with_name(old.name + ".gz")
         with old.open("rb") as src, gzip.open(target, "wb") as dst:
             shutil.copyfileobj(src, dst)
+        target.chmod(0o600)
         old.unlink()
         packed.append(target)
     return packed

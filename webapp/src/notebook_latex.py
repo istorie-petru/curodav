@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import html
 import re
+from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -30,14 +32,16 @@ class Options:
     doc_class: str = "article"
     lang: str = "ro"
     notes: str = "foot"
-    citations: str = "academia"
+    citations: str = "chicago"
     one_sided: bool = False
+    bibliography: bool = True
+    theme: str = "texign"
 
     @classmethod
     def from_form(cls, values: dict) -> "Options":
         pick = lambda key, allowed, default: values.get(key) if values.get(key) in allowed else default  # noqa: E731
         return cls(pick("doc_class", CLASSES, "article"), pick("lang", LANGS, "ro"), pick("notes", NOTES, "foot"),
-                   pick("citations", CITATIONS, "academia"), values.get("sides") == "one")
+                   pick("citations", CITATIONS, "chicago"), values.get("sides") == "one", values.get("bibliography") != "0", values.get("theme") or "texign")
 
 
 @dataclass
@@ -45,12 +49,17 @@ class Collected:
     images: dict[str, bytes] = field(default_factory=dict)  # file name -> bytes
 
 
+_CITER: ContextVar[Callable[[dict], str | None] | None] = ContextVar("citer", default=None)
+_INLINE_CITE = re.compile(r"\[(?:(full|cf\.|idem|passim|apud)\s+)?@([\w:.-]+?(?:@[\w-]+)?)(?:\s+in\s+@([\w:.-]+?(?:@[\w-]+)?))?(?:,\s*([^\[\]]*?))?\s*\](?![(\[])")
+
+
 class _Inline(HTMLParser):
-    def __init__(self):
+    def __init__(self, cite_text: bool = True):
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self.stack: list[str] = []
         self.skip = 0
+        self.cite_text = cite_text  # off inside an endnote, where a citation would become a note within a note
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -58,7 +67,8 @@ class _Inline(HTMLParser):
             self.skip += 1 if tag == "sup" else 0
             return
         if tag == "sup" and "cdx-footnote-ref" in (a.get("class") or ""):
-            self.out.append(r"\note{" + inline(html.unescape(a.get("data-note") or "")) + "}")
+            citer = _CITER.get()
+            self.out.append((citer and citer(a)) or r"\note{" + inline(html.unescape(a.get("data-note") or ""), cite_text=False) + "}")
             self.skip = 1
             return
         opener = {"b": r"\textbf{", "strong": r"\textbf{", "i": r"\emph{", "em": r"\emph{", "code": r"\texttt{", "sub": r"\textsubscript{",
@@ -85,15 +95,24 @@ class _Inline(HTMLParser):
                     break
 
     def handle_data(self, data):
-        if not self.skip:
-            self.out.append(escape(data))
+        if self.skip:
+            return
+        citer = _CITER.get() if self.cite_text and "code" not in self.stack else None
+        at = 0
+        for m in _INLINE_CITE.finditer(data) if citer else ():
+            spec = {"mode": m.group(1) or "auto", "uid": m.group(2), "secondary": m.group(3) or "", "page": (m.group(4) or "").strip()}
+            tex = citer.in_text(spec)
+            if tex:  # a handle nobody has stays as written
+                self.out.append(escape(data[at:m.start()].rstrip()) + tex)
+                at = m.end()
+        self.out.append(escape(data[at:]))
 
     def result(self) -> str:
         return "".join(self.out) + "}" * len(self.stack)
 
 
-def inline(markup: str) -> str:
-    parser = _Inline()
+def inline(markup: str, cite_text: bool = True) -> str:
+    parser = _Inline(cite_text)
     parser.feed(markup or "")
     parser.close()
     return re.sub(r"[ \t]+", " ", parser.result()).strip()
@@ -178,20 +197,26 @@ def blocks_to_latex(blocks: list[dict], collected: Collected, prefix: str = "n",
         elif kind == "delimiter":
             parts.append(r"\bigskip\begin{center}*\quad*\quad*\end{center}\bigskip")
         elif kind == "table":
-            parts.append(_table(data))
+            parts.append(_keep_notes(_table(data)))
         elif kind == "image":
-            parts.append(_figure(data, collected, prefix))
+            parts.append(_keep_notes(_figure(data, collected, prefix)))
         elif kind == "timeline":
             events = [rf"\event{{{escape(i.get('date') or '')}}}{{{inline(i.get('title') or '')}}}{{{'' if i.get('noDescription') else inline(i.get('description') or '')}}}"
                       for i in data.get("items") or [] if (i.get("date") or i.get("title"))]
             if events:
-                parts.append("\\begin{timeline}\n" + "\n".join(events) + "\n\\end{timeline}")
+                parts.append(_keep_notes("\\begin{timeline}\n" + "\n".join(events) + "\n\\end{timeline}"))
     return "\n\n".join(p for p in parts if p)
 
 
-def document(notes: list[dict], options: Options, title: str = "", author: str = "") -> tuple[str, Collected]:
+def _keep_notes(latex: str) -> str:
+    """LaTeX drops the text of a footnote set inside a table, a timeline or a caption unless it is saved around it."""
+    return "\\begin{savenotes}\n" + latex + "\n\\end{savenotes}" if "\\note{" in latex or "\\cite" in latex else latex
+
+
+def document(notes: list[dict], options: Options, title: str = "", author: str = "", citer=None, palette: dict | None = None) -> tuple[str, Collected]:
     """A whole Texign document. `notes` are {title, blocks, date}: one note is an article (or a one-chapter book); several are
-    sections of an article or chapters of a book."""
+    sections of an article or chapters of a book. With a `citer` (texign/citations.py), library citations become `\\cite` and the
+    cited sources are collected as `sources.bib` and printed at the end."""
     collected = Collected()
     sides = ",sides=one" if options.one_sided and options.doc_class == "book" else ""
     head = [rf"\documentclass[lang={options.lang},notes={options.notes},citations={options.citations}{sides}]{{texign-{options.doc_class}}}"]
@@ -199,7 +224,9 @@ def document(notes: list[dict], options: Options, title: str = "", author: str =
     doc_title = title or (notes[0]["title"] if single else "")
     head += [rf"\title{{{escape(doc_title or 'Untitled')}}}", rf"\author{{{escape(author)}}}", r"\date{" + escape(notes[0].get("date") or "" if single else "") + "}",
              r"\begin{document}", r"\maketitle"]
+    head[1:1] = [rf"\definecolor{{{name}}}{{HTML}}{{{value.lstrip('#').upper()}}}" for name, value in (palette or {}).items()]
     body = []
+    token = _CITER.set(citer)
     for n, note in enumerate(notes, start=1):
         if options.doc_class == "book":
             body.append(rf"\chapter{{{escape(note['title'] or 'Untitled')}}}")
@@ -209,5 +236,14 @@ def document(notes: list[dict], options: Options, title: str = "", author: str =
         else:
             body.append(rf"\section{{{escape(note['title'] or 'Untitled')}}}")
             body.append(blocks_to_latex(note["blocks"], collected, f"n{n}", 1))
+    _CITER.reset(token)
     tail = [r"\printnotes"] if options.notes == "end" else []
+    if any("\\begin{savenotes}" in part for part in body):
+        head.insert(1, r"\usepackage{footnotehyper}")
+    bib = citer.bib() if citer else ""
+    if bib:
+        collected.images["sources.bib"] = bib.encode("utf-8")
+        head.insert(1, r"\addbibresource{sources.bib}")
+        if options.bibliography:
+            tail.append(r"\printsources")
     return "\n".join(head) + "\n\n" + "\n\n".join(body) + "\n\n" + "\n".join(tail + [r"\end{document}"]) + "\n", collected

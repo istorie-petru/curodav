@@ -15,25 +15,26 @@
         </div>
     </div>
     {{ form_select_row('accounts-rule-form', 'mode', 'Kind', '', [{'uid': 'random', 'name': 'Random characters'}, {'uid': 'memorable', 'name': 'Memorable words'}], rule.mode, 'key-round') }}
+    </div>
     <div class="accounts-rule-mode" data-acc-mode="random"{% if rule.mode != 'random' %} hidden{% endif %}>
-        <div class="settings-field-row">
-            {{ row_badge('type') }}<span class="settings-field-label">Characters</span><span class="spacer"></span>
-            {% set ms_mode = 'names' %}{% set ms_name = 'sets' %}{% set ms_label = 'Characters' %}{% set ms_form_id = 'accounts-rule-form' %}
-            {% set ms_items = set_items %}{% set ms_selected = rule.sets %}{% set ms_wide = false %}{% set ms_remote = '' %}{% set ms_bare = true %}
-            {% include '_widget_list_multiselect.html' %}
+        <div class="settings-window-title" role="heading" aria-level="3">Characters</div>
+        <div class="card">
+            {% set set_icons = {'lower': 'type', 'upper': 'case-sensitive', 'digits': 'hash', 'symbols': 'sparkles'} %}
+            {% for s in set_items %}{{ form_switch_row('sets', s.name, '', s.checked, set_icons[s.uid], value=s.uid, id='sw-sets-' ~ s.uid) }}{% endfor %}
+            {% call item_row('Leave out', 'Characters never used', 'minus') %}{{ text_input({'name': 'exclude', 'value': rule.exclude, 'aria-label': 'Leave out'}) }}{% endcall %}
+            {% call item_row('Length', '', 'ruler') %}{{ number_input({'name': 'length', 'value': rule.length, 'min': 8, 'max': 128, 'aria-label': 'Length'}) }}{% endcall %}
         </div>
-        {% call item_row('Leave out', 'Characters never used', 'minus') %}{{ text_input({'name': 'exclude', 'value': rule.exclude, 'aria-label': 'Leave out'}) }}{% endcall %}
-        {% call item_row('Length', '', 'ruler') %}{{ number_input({'name': 'length', 'value': rule.length, 'min': 8, 'max': 128, 'aria-label': 'Length'}) }}{% endcall %}
     </div>
     <div class="accounts-rule-mode" data-acc-mode="memorable"{% if rule.mode != 'memorable' %} hidden{% endif %}>
-        {% call item_row('Words', '', 'list') %}{{ number_input({'name': 'words', 'value': rule.words, 'min': 3, 'max': 10, 'aria-label': 'Words'}) }}{% endcall %}
-        {% call item_row('Between words', '', 'minus') %}{{ text_input({'name': 'separator', 'value': rule.separator, 'maxlength': 3, 'aria-label': 'Between words'}) }}{% endcall %}
-        {{ form_switch_row('capitalize', 'Capital first letters', '', rule.capitalize, 'case-sensitive') }}
-        {{ form_switch_row('number', 'Add a number', '', rule.number, 'hash') }}
+        <div class="settings-window-title" role="heading" aria-level="3">Words</div>
+        <div class="card">
+            {% call item_row('Words', '', 'list') %}{{ number_input({'name': 'words', 'value': rule.words, 'min': 3, 'max': 10, 'aria-label': 'Words'}) }}{% endcall %}
+            {% call item_row('Between words', '', 'minus') %}{{ text_input({'name': 'separator', 'value': rule.separator, 'maxlength': 3, 'aria-label': 'Between words'}) }}{% endcall %}
+            {{ form_switch_row('capitalize', 'Capital first letters', '', rule.capitalize, 'case-sensitive') }}
+            {{ form_switch_row('number', 'Add a number', '', rule.number, 'hash') }}
+        </div>
     </div>
-    <div class="settings-field-row">
-        <span class="spacer"></span>
+    <div class="accounts-rule-save">
         <button type="submit" class="btn primary btn-sm">{{ icon('check-square', 'icon-sm') }} Save</button>
-    </div>
     </div>
 </form>

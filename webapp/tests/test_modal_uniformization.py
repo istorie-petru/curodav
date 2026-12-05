@@ -78,7 +78,8 @@ class TestHabitTaskFormFooter:
 class TestLabelEditModalFooter:
     def test_edit_label_uses_shared_footer_with_confirm_delete(self, conn):
         body = labels_router.edit_label_modal("work", _request(), conn=conn).body.decode()
-        assert "modal-retire" in body.split('<div class="modal-footer">')[1]
+        header, footer = body.split('<div class="modal-footer">')
+        assert "modal-header-menu" in header and "modal-retire" not in footer
         assert 'class="btn danger"' not in body
         assert "data-confirm-sheet=" in body
         assert "/labels/work/delete" in body

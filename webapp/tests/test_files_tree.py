@@ -190,7 +190,7 @@ def test_books_and_pdfs_open_in_the_framed_reader(monkeypatch, tmp_path):
         assert client.get("/explorer/files/read", params={"path": "Home/Documents/Work/../../../c.sqlite"}).status_code == 404
 
 
-def test_the_bin_window_restores_and_deletes_for_good(monkeypatch, tmp_path):
+def test_the_bin_folder_restores_and_deletes_for_good(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
@@ -200,13 +200,14 @@ def test_the_bin_window_restores_and_deletes_for_good(monkeypatch, tmp_path):
             client.post("/explorer/files/upload", data={"path": "Home/Documents/Work"}, files={"files": (name, b"x", "text/plain")})
             client.post("/explorer/delete", json={"items": [{"type": "file", "uid": f"Home/Documents/Work/{name}"}]})
         assert 'title="Bin"' in client.get("/explorer?folder=files:Home/Documents/Work").text
+        assert 'data-title="Bin"' in client.get("/explorer?folder=files:System").text
         window = client.get("/explorer/files/bin").text
         assert "keep.txt" in window and "gone.txt" in window and "Home/Documents/Work" in window
         ids = {p.name: p.parent.name for p in (root / ".bin").rglob("*.txt")}
         assert "Restored" in client.post(f"/explorer/files/bin/{ids['keep.txt']}/restore", follow_redirects=False).headers["location"]
         assert (root / "Home" / "Documents" / "Work" / "keep.txt").is_file()
         client.post(f"/explorer/files/bin/{ids['gone.txt']}/purge")
-        assert not any((root / ".bin").rglob("gone.txt")) and "The bin is empty" in client.get("/explorer/files/bin").text
+        assert not any((root / ".bin").rglob("gone.txt")) and 'data-type="binned"' not in client.get("/explorer/files/bin").text
         assert "error" in client.post("/explorer/files/bin/.x/purge", follow_redirects=False).headers["location"]
 
 

@@ -109,6 +109,10 @@ def list_notebook_documents(
         `scope` is "notes" (the default: templates stay out of every list),
         "templates" or "all" (backups).
     """
+    if scope == "templates":  # templates are files (note_templates.py); what is listed is what the folder holds now
+        from .. import note_templates
+
+        note_templates.sync(conn)
     clauses: list[str] = []
     params: list[str] = []
     if scope == "notes":
@@ -176,7 +180,11 @@ def list_notebook_subfolders(conn: sqlite3.Connection, space: str) -> list[dict[
 
 def get_journal_template(conn: sqlite3.Connection) -> str:
     """The uid of the template new journal entries start from, or an empty string."""
+    from .. import note_templates
+
     uid = get_app_meta(conn, "notebook_journal_template") or ""
+    if uid:
+        note_templates.sync(conn)
     doc = get_notebook_document(conn, uid) if uid else None
     return uid if doc and doc["is_template"] else ""
 

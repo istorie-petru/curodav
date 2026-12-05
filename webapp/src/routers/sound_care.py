@@ -1,0 +1,158 @@
+"""Sound's Library care: the reads and changes behind duplicates, genres, artists, lyrics, matching, file names and the
+list of changes (music_care.py). Signed in by the normal session.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
+
+from .. import db, music_brainz, music_care, music_lyrics
+from ..deps import get_db
+from ..media_metadata import LookupError_
+
+router = APIRouter(prefix="/sound/care", tags=["sound"])
+Body_ = Annotated[dict[str, Any], Body()]
+
+
+def _run(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except KeyError:
+        raise HTTPException(404, "That is no longer here") from None
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from None
+    except LookupError_:
+        raise HTTPException(502, "MusicBrainz could not be reached. Try again later.") from None
+    except OSError as exc:
+        raise HTTPException(500, f"The files could not be changed: {exc.strerror}") from None
+
+
+def _ids(body: dict[str, Any]) -> list[int]:
+    ids = body.get("ids")
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+        raise HTTPException(422, "ids is a list of songs")
+    return ids
+
+
+def _names(body: dict[str, Any]) -> list[str]:
+    names = body.get("from")
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise HTTPException(422, "from is a list of names")
+    return names
+
+
+def _brainz_on(conn) -> None:
+    if "musicbrainz" in db.sources_off(conn):
+        raise HTTPException(422, "MusicBrainz is off. Turn it on in Curodav: Settings, Library, Find details.")
+
+
+@router.get("/duplicates")
+def duplicates(artist: bool = True, title: bool = True, duration: bool = True, conn=Depends(get_db)):
+    return {"groups": _run(music_care.duplicates, conn, artist, title, duration)}
+
+
+@router.post("/trash")
+def trash(body: Body_, conn=Depends(get_db)):
+    keep = body.get("keep")
+    return {"removed": _run(music_care.trash, conn, _ids(body), keep if isinstance(keep, int) else None)}
+
+
+@router.get("/genres")
+def genres(conn=Depends(get_db)):
+    return _run(music_care.genres, conn)
+
+
+@router.post("/genres")
+def change_genres(body: Body_, conn=Depends(get_db)):
+    return {"changed": _run(music_care.set_genre, conn, _names(body), str(body.get("to") or ""))}
+
+
+@router.get("/artists")
+def artists(conn=Depends(get_db)):
+    return {"suggestions": _run(music_care.artist_suggestions, conn)}
+
+
+@router.post("/artists")
+def change_artists(body: Body_, conn=Depends(get_db)):
+    return {"changed": _run(music_care.set_artist, conn, str(body.get("kind") or ""), _names(body), str(body.get("to") or ""))}
+
+
+@router.get("/lyrics")
+def lyrics(conn=Depends(get_db)):
+    return _run(music_care.lyrics_overview, conn)
+
+
+@router.get("/lyrics/{track_id}")
+def lyrics_of(track_id: int, conn=Depends(get_db)):
+    return _run(music_care.lyrics_of, conn, track_id)
+
+
+@router.get("/lyrics/{track_id}/search")
+def lyrics_search(track_id: int, conn=Depends(get_db)):
+    return {"results": _run(music_care.lyrics_search, conn, track_id)}
+
+
+@router.post("/lyrics/{track_id}")
+def set_lyrics(track_id: int, body: Body_, conn=Depends(get_db)):
+    _run(music_care.set_lyrics, conn, track_id, str(body.get("text") or ""))
+    music_care.rescan(conn)
+    return {"id": track_id}
+
+
+@router.post("/fetch-lyrics")
+def fetch_lyrics(body: Body_, request: Request, conn=Depends(get_db)):
+    if not music_lyrics.online(conn):
+        raise HTTPException(422, "Online lyrics are switched off")
+    ids = _ids(body)
+    return _run(music_care.start, request.app.state.settings.db_path, "Finding lyrics", lambda c, progress: music_care.fetch_lyrics(c, ids, progress))
+
+
+@router.get("/job")
+def job():
+    return music_care.job()
+
+
+@router.get("/albums")
+def albums(conn=Depends(get_db)):
+    return {"albums": _run(music_care.albums, conn)}
+
+
+@router.get("/match")
+def match(artist: str = "", album: str = "", tracks: int = 0, conn=Depends(get_db)):
+    _brainz_on(conn)
+    return {"releases": _run(music_brainz.search, "" if artist == "Unknown artist" else artist, album, tracks)}
+
+
+@router.post("/match")
+def apply_match(body: Body_, conn=Depends(get_db)):
+    _brainz_on(conn)
+    return {"changed": _run(music_care.apply_release, conn, _ids(body), str(body.get("release") or ""))}
+
+
+@router.get("/names")
+def names(folder: str = "", file: str = "", conn=Depends(get_db)):
+    kept = music_care.templates(conn)
+    folder, file = folder or kept["folder"], file or kept["file"]
+    return {"folder": folder, "file": file, "moves": _run(music_care.plan_moves, conn, folder, file)}
+
+
+@router.post("/names")
+def apply_names(body: Body_, conn=Depends(get_db)):
+    return {"moved": _run(music_care.apply_moves, conn, str(body.get("folder") or ""), str(body.get("file") or ""), _ids(body))}
+
+
+@router.get("/changes")
+def changes(conn=Depends(get_db)):
+    return {"changes": music_care.changes(conn), "bin": music_care.bin_size()}
+
+
+@router.post("/changes/{batch}/undo")
+def undo(batch: str, conn=Depends(get_db)):
+    return _run(music_care.undo, conn, batch)
+
+
+@router.post("/bin/empty")
+def empty_bin(conn=Depends(get_db)):
+    return {"freed": _run(music_care.empty_bin, conn)}

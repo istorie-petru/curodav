@@ -117,6 +117,7 @@ def create_backup(conn: sqlite3.Connection, backups_dir: Path, payload: dict[str
     # real backup's name that a later verify/restore would trust.
     tmp_path = path.with_suffix(path.suffix + ".tmp")
     tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp_path.chmod(0o600)
     tmp_path.replace(path)
     return path
 

@@ -163,7 +163,7 @@ class TestTimeBlockEditModal:
         resp = settings_router.edit_time_block_modal("s1", _request("/settings/time-blocks/s1/edit"), conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        assert "Edit time block" in body
+        assert "data-view-form" in body
         assert 'action="/settings/time-blocks/s1/update"' in body
         assert 'value="sleep" class="seg-radio" checked' in body
         assert 'value="Night"' in body

@@ -15,8 +15,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -25,3 +25,17 @@ jobs:
       - name: Run tests
         working-directory: webapp
         run: PYTHONPATH=src uv run python -m pytest -q
+
+  # Known vulnerabilities in the pinned packages. Its own job, so a new advisory does not hide a test result.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+        with:
+          python-version: "3.12"
+      - name: Audit dependencies
+        working-directory: webapp
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-workspace > "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit==2.9.0 -r "$RUNNER_TEMP/requirements.txt"

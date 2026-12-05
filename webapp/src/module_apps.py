@@ -5,7 +5,8 @@ Declaration order is mount order. The citation routers come before the notebook 
 
 from __future__ import annotations
 
-from . import art, book_find, modules, music, music_listening, video  # noqa: F401  they register their module and schemas
+from . import art, book_find, modules, music, music_care, music_listening, video  # noqa: F401  they register their module and schemas
+from .texign import jobs as texign_jobs  # noqa: F401  registers the Texign module, its table and its worker
 
 
 def _r(path: str, name: str):
@@ -18,6 +19,7 @@ def _r(path: str, name: str):
 
 
 modules.route("library", _r(".routers.sound", "router"))
+modules.route("library", _r(".routers.sound_care", "router"))
 modules.route("library", _r(".routers.pineart", "router"))
 modules.route("library", _r(".routers.opds", "router"))
 modules.route("library", _r(".routers.media", "router"))
@@ -32,6 +34,8 @@ modules.route("notebook", _r(".routers.notebook_markdown", "router"))
 modules.route("notebook", _r(".routers.notebook", "router"))
 modules.route("notebook", _r(".routers.notebook", "field_settings_router"))
 modules.route("notebook", _r(".routers.notebook", "frontmatter_settings_router"))
+modules.route("texign", _r(".texign.router", "router"))
+modules.route("texign", _r(".texign.api", "router"))
 modules.route("finance", _r(".routers.finance", "router"))
 modules.route("finance", _r(".routers.finance", "settings_router"))
 modules.route("finance", _r(".routers.finance", "old_settings_router"), guard=False)

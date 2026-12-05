@@ -110,7 +110,7 @@ class TestAccountSettingsAppMetaPath:
         # Merged: the same username/password also become the stored
         # Radicale credential.
         assert db.get_app_meta(conn, config.RADICALE_USERNAME_KEY) == "alice"
-        assert db.get_app_meta(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
+        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
 
     def test_first_account_requires_a_password(self, conn):
         resp = settings_router.account_settings(
@@ -163,7 +163,7 @@ class TestAccountSettingsAppMetaPath:
         username, password_hash = auth.get_persisted_credentials(conn)
         assert username == "alice"
         assert auth._verify_password_hash("newpassword1", password_hash)
-        assert db.get_app_meta(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
+        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
 
     def test_username_only_change_keeps_existing_password(self, conn):
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
@@ -178,7 +178,7 @@ class TestAccountSettingsAppMetaPath:
         assert db.get_app_meta(conn, config.RADICALE_USERNAME_KEY) == "alicia"
         # Radicale password key is untouched -- never silently persists
         # settings.radicale_password's dev-default fallback.
-        assert db.get_app_meta(conn, config.RADICALE_PASSWORD_KEY) is None
+        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) is None
 
     def test_radicale_url_saved_and_defaults_to_current_when_blank(self, conn):
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")

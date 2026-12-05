@@ -1,0 +1,133 @@
+"""New files made in the explorer from the Templates folder, and the page's right-click menu."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src import main
+
+ORIGIN = {"Origin": "http://testserver"}
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    for name, value in {"CC_DB_PATH": str(tmp_path / "c.sqlite"), "CC_BACKUP_DIR": str(tmp_path / "bk"), "CC_SKIP_AUTH": "1",
+                        "CC_FILES_DIR": str(tmp_path / "files")}.items():
+        monkeypatch.setenv(name, value)
+    with TestClient(main.create_app()) as c:
+        c.get("/explorer?folder=files")
+        from src import db, files_tree
+
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            files_tree.sync(conn)
+        c.root = tmp_path / "files"
+        yield c
+
+
+def _new(client, **form):
+    return client.post("/explorer/files/new", data=form, headers=ORIGIN, follow_redirects=False)
+
+
+def test_the_starter_templates_come_once_and_a_removed_one_stays_removed(client):
+    from src import files_tree
+
+    folder = client.root / "Templates"
+    names = {p.name for p in folder.iterdir() if not p.name.startswith(".")}
+    assert names == set(files_tree.STARTERS) and {"Meeting notes.md", "Checklist.txt", "Letter.txt"} <= names
+    assert "\\documentclass{article}" in (folder / "LaTeX document.tex").read_text()
+    (folder / "Text file.txt").unlink()
+    files_tree.ensure_templates(client.root)
+    assert not (folder / "Text file.txt").exists()
+    page = client.get("/explorer?folder=files%3AHome").text
+    assert "New Text file" not in page and "New Meeting notes" in page
+
+
+def test_an_empty_folder_offers_a_new_file_from_each_template(client):
+    page = client.get("/explorer?folder=files%3AHome%2FDocuments").text
+    assert "explorer-new-menu" in page and "New Markdown note" in page and "<span>Markdown note</span>" in page and "New LaTeX document" in page
+
+
+def test_a_new_file_copies_its_template_and_never_overwrites(client):
+    (client.root / "Templates" / "Markdown note.md").write_text("# Mine\n")
+    for _ in range(2):
+        assert _new(client, path="Home/Documents", template="Markdown note.md", name="Plan").status_code == 303
+    made = client.root / "Home" / "Documents"
+    assert (made / "Plan.md").read_text() == "# Mine\n" and (made / "Plan (2).md").is_file()
+
+
+def test_templates_of_your_own_are_offered_too(client):
+    (client.root / "Templates" / "Code").mkdir()
+    (client.root / "Templates" / "Code" / "Script.py").write_text("print()\n")
+    assert "New Code/Script" in client.get("/explorer?folder=files%3AHome").text
+    _new(client, path="Home", template="Code/Script.py", name="run.py")
+    assert (client.root / "Home" / "run.py").read_text() == "print()\n"
+
+
+def test_a_new_file_stays_in_the_users_folders_and_comes_only_from_templates(client):
+    assert "error=" in _new(client, path="Collections/Notes", template="Text file.txt", name="x").headers["location"]
+    assert "error=" in _new(client, path="Home", template="../Home/x", name="x").headers["location"]
+    _new(client, path="Home", template="Text file.txt", name="../../out")
+    assert not (client.root.parent / "out.txt").exists()
+
+
+def test_every_explorer_folder_has_the_page_menu(client):
+    for url in ("/explorer", "/explorer?folder=files", "/explorer?folder=files%3ASystem"):
+        page = client.get(url).text
+        assert 'id="explorer-new-menu"' in page and 'data-explorer-cmd="refresh"' in page
+
+
+def test_a_tree_written_before_templates_gets_them_when_looked_at(client):
+    import shutil
+
+    shutil.rmtree(client.root / "Templates")
+    assert "New Meeting notes" in client.get("/explorer?folder=files%3AHome").text
+
+
+def test_a_book_card_shows_the_book_and_its_path(client):
+    from src import db, files_tree
+
+    with db.connect(client.root.parent / "c.sqlite") as conn:
+        db.upsert_citation(conn, {"uid": "c1", "type": "book", "title": "A very very long name of a book", "year": "2020",
+                                  "authors": [{"family": "Aciman", "given": "A"}], "created_at": "2026-01-01", "updated_at": "2026-01-01"})
+        files_tree.sync(conn)
+        card = conn.execute("SELECT path FROM file_tree WHERE source = 'entry'").fetchone()[0]
+    pane = client.get("/explorer/info", params={"type": "file", "uid": card}).text
+    assert 'data-type="entry"' in pane and 'data-uid="c1"' in pane and "2020" in pane
+    assert f'class="explorer-clip" title="{card}"' in pane
+
+
+def test_files_and_folders_are_copied_under_a_free_name(client):
+    docs = client.root / "Home" / "Documents"
+    (docs / "a.txt").write_text("x")
+    (docs / "Sub").mkdir()
+    for _ in range(2):
+        assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents/a.txt"], "to": "Home/Documents/Sub"}, headers=ORIGIN).status_code == 200
+    assert (docs / "Sub" / "a.txt").read_text() == "x" and (docs / "Sub" / "a (2).txt").is_file() and (docs / "a.txt").is_file()
+    assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents"], "to": "Home/Documents/Sub"}, headers=ORIGIN).status_code == 400
+    assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents/a.txt"], "to": "Collections/Notes"}, headers=ORIGIN).status_code == 400
+
+
+def test_the_bin_is_a_folder_under_system(client):
+    (client.root / "Home" / "Documents" / "old.txt").write_text("x")
+    client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Home/Documents/old.txt"}]}, headers=ORIGIN)
+    page = client.get("/explorer?folder=files%3ASystem%2FBin").text
+    assert 'data-type="binned"' in page and "old.txt" in page
+    uid = page.split('data-type="binned" data-uid="')[1].split('"')[0]
+    pane = client.get("/explorer/info", params={"type": "binned", "uid": uid}).text
+    assert "Home/Documents" in pane and "explorer-info-actions" not in pane  # the actions are in the right-click menu
+    assert 'data-explorer-cmd="bin-restore"' in page and 'data-explorer-cmd="bin-purge"' in page
+    got = client.post(f"/explorer/files/bin/{uid}/restore", headers={**ORIGIN, "X-Requested-With": "fetch"})
+    assert got.json() == {"ok": True} and (client.root / "Home" / "Documents" / "old.txt").is_file()
+
+
+def test_the_sidebar_tree_is_the_folders_as_they_are(client):
+    (client.root / "Home" / "Documents" / "Work" / "Deep").mkdir(parents=True)
+    page = client.get("/explorer?folder=files%3AHome%2FDocuments").text
+    tree = page.split("sidebar-explorer-tree", 1)[1].split("</nav>")[0]
+    for top in ("Collections", "Home", "Templates", "Applications", "System"):
+        assert f'<span class="xt-name">{top}</span>' in tree
+    assert '<span class="xt-name">Work</span>' in tree and 'data-xt-load="Home/Documents/Work"' in tree
+    assert '<span class="xt-name">Bin</span>' in tree and '<span class="xt-name">Documents</span>' in tree
+    system = client.get("/explorer/tree", params={"path": "System"}).text
+    assert '<span class="xt-name">Bin</span>' in system
+    assert '<span class="xt-name">Deep</span>' in client.get("/explorer/tree", params={"path": "Home/Documents/Work"}).text
+    assert "<li" not in client.get("/explorer/tree", params={"path": "../.."}).text

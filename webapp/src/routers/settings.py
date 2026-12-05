@@ -69,7 +69,7 @@ from .. import auto_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store, web_apps
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
@@ -205,19 +205,44 @@ def settings_general(request: Request, conn=Depends(get_db)):
     )
 
 
-# The web apps built into Curodav that have their own screens: (title, address, icon, what it does, the module it follows).
-WEB_APPS = (("Sound", "/sound", "music", "Music, films and series", "library"), ("Pineart", "/pineart", "image", "Pictures and boards", "library"))
-
-
 @router.get("/settings/modules")
 def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
                          "forced": m.key in modules.forced_keys()} for m in modules.MODULES.values()],
-        "web_apps": [{"title": t, "url": url, "icon": icon, "description": what} for t, url, icon, what, key in WEB_APPS if modules.is_enabled(key)],
+        "web_apps": web_apps.listed(request.app.state.settings.db_path, request.url.scheme),
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
+
+
+def _web_app(request: Request, key: str) -> dict:
+    app = next((a for a in web_apps.listed(request.app.state.settings.db_path, request.url.scheme) if a["key"] == key), None)
+    if app is None:
+        raise HTTPException(404, "No such web app")
+    return app
+
+
+@router.get("/settings/web-apps/{key}/edit")
+def web_app_modal(key: str, request: Request):
+    return templates.TemplateResponse("settings_web_app_modal.html", {"request": request, "app": _web_app(request, key)})
+
+
+@router.post("/settings/web-apps/{key}")
+def save_web_app(key: str, request: Request, address: str = Form(""), menu: str = Form(""), conn=Depends(get_db)):
+    app = _web_app(request, key)
+    try:
+        web_apps.save(conn, request.app.state.settings.db_path, key, address, bool(menu))
+    except ValueError as exc:
+        return _redirect_with_error("/settings/modules", str(exc))
+    return _redirect_with_note("/settings/modules", app["title"] + " saved")
+
+
+@router.post("/settings/web-apps/{key}/active")
+def set_web_app_active(key: str, request: Request, on: str = Form("0"), conn=Depends(get_db)):
+    app = _web_app(request, key)
+    web_apps.set_on(conn, request.app.state.settings.db_path, key, on == "1")
+    return _redirect_with_note("/settings/modules", app["title"] + (" activated" if on == "1" else " deactivated"))
 
 
 @router.post("/settings/services/{key}/{action}")
@@ -466,7 +491,7 @@ def account_settings(
     # Not env-managed -- app_meta, same storage as before this merge.
     if new_password:
         auth.set_persisted_credentials(conn, username, new_password)
-        db.set_app_meta(conn, config.RADICALE_PASSWORD_KEY, new_password)
+        secret_store.put(conn, config.RADICALE_PASSWORD_KEY, new_password)
     else:
         secret_store.put(conn, auth.AUTH_USERNAME_KEY, username)
     db.set_app_meta(conn, config.RADICALE_USERNAME_KEY, username)

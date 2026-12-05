@@ -127,3 +127,10 @@ def test_delete_is_a_labelled_button_and_splits_when_it_has_options():
     options = "[{'label': 'This event', 'url': '/d1'}, {'label': 'All events', 'url': '/d2'}]"
     split = _footer(_render("view", "retire=[{'action': 'delete', 'url': '/s', 'mode': 'link', 'label': 'x', 'options': " + options + "}]"))
     assert "btn-split-danger" in split and "This event" in split and "All events" in split
+
+
+def test_an_organisation_window_keeps_its_actions_in_the_header_menu():
+    menu = "menu=[{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/d', 'confirm': 'x'}]"
+    header, footer = _render("view", menu).split('<div class="modal-footer">')
+    assert "modal-header-menu" in header and 'action="/d"' in header
+    assert 'action="/d"' not in footer and "Done" in footer

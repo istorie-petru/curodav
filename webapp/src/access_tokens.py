@@ -80,6 +80,11 @@ CREATE TABLE IF NOT EXISTS oauth_codes (
     resource TEXT NOT NULL DEFAULT '',
     expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS oauth_spent_refresh (
+    refresh_hash TEXT PRIMARY KEY,
+    token_uid TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS api_activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,
@@ -375,11 +380,19 @@ def exchange_code(conn: sqlite3.Connection, form: dict[str, str]) -> dict[str, A
 
 
 def refresh(conn: sqlite3.Connection, form: dict[str, str]) -> dict[str, Any]:
-    """Rotates both tokens. A refresh token is good once; the old pair stops working."""
-    row = conn.execute("SELECT * FROM api_tokens WHERE refresh_hash = ?", (_hash(form.get("refresh_token", "")),)).fetchone()
+    """Rotates both tokens. A refresh token is good once; the old pair stops working, and using a spent one again ends
+    the whole connection, since only a copy of it can do that."""
+    sent = _hash(form.get("refresh_token", ""))
+    row = conn.execute("SELECT * FROM api_tokens WHERE refresh_hash = ?", (sent,)).fetchone()
+    spent = conn.execute("SELECT token_uid FROM oauth_spent_refresh WHERE refresh_hash = ?", (sent,)).fetchone()
+    if spent:
+        revoke_token(conn, spent["token_uid"])
     if (row is None or row["revoked_at"] or form.get("client_id") != row["client_id"]
             or datetime.fromisoformat(row["refresh_expires_at"]) <= _now()):
         raise OAuthError("invalid_grant", "The refresh token is unknown, revoked or expired.")
+    conn.execute("DELETE FROM oauth_spent_refresh WHERE expires_at <= ?", (_iso(_now()),))
+    conn.execute("INSERT OR IGNORE INTO oauth_spent_refresh (refresh_hash, token_uid, expires_at) VALUES (?, ?, ?)",
+                 (sent, row["uid"], row["refresh_expires_at"]))
     return _token_response(conn, row["uid"], row["scopes"])
 
 

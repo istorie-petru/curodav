@@ -51,7 +51,8 @@ def _subfolders(conn, tree: dict, folder: str, space: str, tag: str, kind: str, 
             + [fold(k["name"], "/explorer?" + urlencode({"space": space, "kind": k["key"]}), k["count"], k["icon"]) for k in node["kinds"]])
 
 
-def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, files_writable: bool, vault_open: bool, files_folders: bool = False) -> list[dict]:
+def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, files_writable: bool, vault_open: bool, files_folders: bool = False,
+                 file_templates: tuple = ()) -> list[dict]:
     """What a right click on the folder's empty space offers to make, by what the folder holds; the header's + stays general."""
     from .. import modules
 
@@ -69,7 +70,8 @@ def _context_new(folder: str, space: str, tag: str, kind: str, files_path: str, 
         return own + [{**upload, "label": {"Collections/Notes": "Upload a note file", "Collections/Books": "Upload book files", "Collections/Contacts": "Upload a vCard", "Collections/Pictures": "Upload pictures"}[files_path]}]
     if files_writable:
         return ([{"href": "/explorer/files/new-folder?" + urlencode({"path": files_path}), "label": "Folder", "icon": "folder-plus"}] if files_folders else []) + [
-            {"href": "/explorer/files/upload?" + urlencode({"path": files_path}), "label": "Upload files", "icon": "upload"}]
+            {"href": "/explorer/files/upload?" + urlencode({"path": files_path}), "label": "Upload files", "icon": "upload"}] + [
+            {"href": "/explorer/files/new?" + urlencode({"path": files_path, "template": t["path"]}), "label": "New " + t["name"], "icon": t["icon"]} for t in file_templates]
     if top in ("journal",):
         return [{"form_action": "/notebook/journal/week", "label": "This week's journal", "icon": "calendar"}]
     if top == "terms":
@@ -207,9 +209,6 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     view = view if view in ("list", "grid") else ("grid" if kind or folder == "music:albums" or folder.startswith(("music:artist:", "music:genre:")) else "list")
     tree = explorer.tree(conn)
     tree["apps"] = tree["apps"] + explorer_apps.tree(conn, token)
-    tree["home"] = explorer_files.subfolders(conn, "files:Home")
-    tree["collections"] = explorer_files.subfolders(conn, "files:Collections")
-    tree["volumes"] = explorer_files.subfolders(conn, "files:Volumes")  # each volume is also a top-level drive in the sidebar
     space_name = next((s["name"] for s in tree["spaces"] if s["key"] == space), space)
     if folder.startswith("notebook:tag:"):
         tree_tag = folder.partition("|")[2]
@@ -222,10 +221,15 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     special |= {"spaces": "Spaces", "pictures": "Pictures"}
     title = (explorer_files.title(folder) if is_files else explorer_music.title(folder, conn) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
         "Unfiled" if space == explorer.UNFILED else space_name) or "Files"
+    # Where the page is in the file tree, for the sidebar: an application's view counts as its folder in Applications.
+    tree_current = explorer_files._rel(folder) if is_files else "Applications" if explorer_files.in_application(folder) else None
+    tree["disk"] = explorer_files.tree_nodes(conn, "", tree_current or "", 1)
     return templates.TemplateResponse("explorer.html", {
+        "tree_current": tree_current, "tree_open": tree_current is not None,
         "request": request, "active_tab": "explorer", "tree": tree, "items": listing, "total": total, "space": space, "tag": tag, "kind": kind, "folder": folder, "types": [t for t in type if t], "statuses": [s for s in status if s], "authors": [a for a in author if a], "sources": [s for s in source if s],
         "filters": {} if folder or book_table else explorer.filter_options(conn),  # the filter fields show only outside special folders
-        "summary": _summary(conn, tree, space, kind, folder, title, total),
+        # A folder of files counts its folders as items too.
+        "summary": _summary(conn, tree, space, kind, folder, title, total + (len(explorer_files.subfolders(conn, folder)) if folder == "files" or folder.startswith("files:") else 0)),
         "book_table": book_table, "book_columns": books.get("columns", {}), "book_types": ([(k, n) for k, n in db.type_options(conn, db.CITATION_TYPES)] if table_type == explorer_books.ALL else []), "book_type_filter": [t for t in type if t], "pictures": pictures, "sensitive": sensitive == "1", "missing": [m for m in missing if m],
         "book_missing": [(key, label, books["counts"][key]) for key, label in library_edit.MISSING] if book_table else [],
         "book_statuses": [("none", "No status")] + [(k, media.status_label(k, "read")) for k in media.STATUS_KEYS], "book_sorts": explorer_books.SORTS,
@@ -245,7 +249,8 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
         "parent_href": "" if folder == "spaces" else explorer_files.APPLICATIONS_HREF if folder in explorer_files.APP_FOLDERS else explorer_files.parent(folder) if is_files else explorer_music.parent(folder) if folder.startswith("music") else ("/explorer?" + urlencode({"folder": "notebook:space:" + folder[len("notebook:tag:"):].partition("|")[0]}) if folder.startswith("notebook:tag:")
                         else ("/explorer?folder=" + folder.split(":")[0]) if ":" in folder else "/explorer") if folder else _parent(space, tag, kind),
         "context_new": _context_new(folder, space, tag, kind, explorer_files._rel(folder) if is_files else "", is_files and explorer_files.writable(explorer_files._rel(folder)),
-                                    any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"]), is_files and explorer_files.custom_area(explorer_files._rel(folder))),
+                                    any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"]), is_files and explorer_files.custom_area(explorer_files._rel(folder)),
+                                    tuple(explorer_files.templates(conn)) if is_files and explorer_files.writable(explorer_files._rel(folder)) else ()),
         "new_href": "/notebook/new" + ("?" + urlencode({"label": space} | ({"tag": tag} if tag else {})) if space and space != explorer.UNFILED else ""),
         "crumbs": [], "title": "Explorer"})
 
@@ -270,15 +275,25 @@ def _parent(space: str, tag: str, kind: str) -> str:
 
 
 def _info_context(conn, request: Request, type_: str, uid: str):
-    if type_ == "picture":
+    if type_ == "binned":
+        item = explorer_files.binned_item(conn, uid)
+    elif type_ == "picture":
         item = explorer_pictures.info(conn, uid) if modules.is_enabled("library") else None
     else:
         item = explorer_apps.info(conn, type_, uid, _vault_token(request)) if type_ in ("contact", "txn", "scheduled", "vault", "track", "file") else explorer.info(conn, type_, uid)
     if item is None:
         raise HTTPException(404, "Not found")
+    path = ""
+    if type_ == "file":
+        # A file Curodav keeps from an item (a book card, a note, a contact) shows that item, not only its size and date.
+        source, ref = item.get("ref") or ("", "")
+        kind = {"entry": "entry", "entry-file": "entry", "book-file": "entry", "note": "note", "contact": "contact"}.get(source)
+        rich = (explorer_apps.info(conn, kind, ref, None) if kind == "contact" else explorer.info(conn, kind, ref)) if kind else None
+        if rich:
+            item, type_, uid, path = rich, kind, ref, uid
     if type_ == "entry":
         item["read"] = explorer_books.read_url(explorer_books.readable(conn), uid)
-    return {"request": request, "item": item}
+    return {"request": request, "item": item, "file_path": path}
 
 
 @router.get("/pictures/upload")
@@ -379,6 +394,11 @@ async def move_items(request: Request, conn=Depends(get_db)):
     except (tags.SpaceConflict, ValueError) as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"ok": True, "moved": moved})
+
+
+@router.get("/tree")
+def tree_branch(request: Request, path: str = "", conn=Depends(get_db)):
+    return templates.TemplateResponse("_explorer_branch.html", {"request": request, "nodes": explorer_files.tree_nodes(conn, path.strip("/"))})
 
 
 def _summary(conn, tree, space: str, kind: str, folder: str, title: str, total: int) -> dict:

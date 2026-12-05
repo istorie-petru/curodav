@@ -2,6 +2,7 @@
 <div class="explorer-grid explorer-pictures" id="explorer-items" role="listbox" aria-label="{{ folder_title }}">
     {% for i in items %}
     <div class="explorer-item explorer-picture" tabindex="0" role="option" aria-selected="false" data-type="picture" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}">
+        <span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>
         <img src="{{ i.cover }}" alt="{{ i.title }}" width="{{ i.width }}" height="{{ i.height }}" loading="lazy">
     </div>
     {% endfor %}

@@ -1,7 +1,7 @@
 """Web Push delivery.
 
 - **VAPID keys**: one P-256 key pair per install, generated on first use
-  and kept in app_meta (the private key never leaves the server; the
+  and kept in the secrets file (the private key never leaves the server; the
   public key is what a browser's `pushManager.subscribe` needs as its
   `applicationServerKey`). No Settings field to paste keys into -- there's
   nothing for the user to manage, and regenerating would silently orphan
@@ -29,7 +29,7 @@ from py_vapid import Vapid02, _check_sub
 from pywebpush import WebPushException, webpush
 
 from .log import get_logger
-from . import db
+from . import db, secret_store
 
 log = get_logger(__name__)
 
@@ -44,12 +44,12 @@ _TTL = 6 * 60 * 60
 
 
 def _vapid(conn) -> Vapid02:
-    pem = db.get_app_meta(conn, _PRIVATE_KEY_META)
+    pem = secret_store.get(conn, _PRIVATE_KEY_META)
     if pem:
         return Vapid02.from_pem(pem.encode())
     vapid = Vapid02()
     vapid.generate_keys()
-    db.set_app_meta(conn, _PRIVATE_KEY_META, vapid.private_pem().decode())
+    secret_store.put(conn, _PRIVATE_KEY_META, vapid.private_pem().decode())
     return vapid
 
 

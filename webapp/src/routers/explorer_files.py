@@ -99,6 +99,24 @@ def new_folder(path: str = Form(""), name: str = Form(""), conn=Depends(get_db))
     return _back(path)
 
 
+@router.get("/new")
+def new_file_modal(request: Request, path: str = "", template: str = "", conn=Depends(get_db)):
+    chosen = next((t for t in explorer_files.templates(conn) if t["path"] == template), None)
+    if chosen is None:
+        raise HTTPException(404, "Not found")
+    return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": "new", "path": path, "template": template,
+                                                                    "name": chosen["name"].rsplit("/", 1)[-1] + chosen["suffix"]})
+
+
+@router.post("/new")
+def new_file(path: str = Form(""), template: str = Form(""), name: str = Form(""), conn=Depends(get_db)):
+    try:
+        explorer_files.make_file(conn, path, template, name)
+    except (PermissionError, ValueError) as exc:
+        return _back(path, error=str(exc))
+    return _back(path)
+
+
 @router.get("/upload")
 def upload_modal(request: Request, path: str = ""):
     return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": "upload", "path": path})
@@ -133,6 +151,19 @@ def rename(path: str = Form(""), name: str = Form(""), conn=Depends(get_db)):
     return _back(folder)
 
 
+@router.post("/copy")
+async def copy(request: Request, conn=Depends(get_db)):
+    payload = await request.json()
+    copied = 0
+    try:
+        for rel in payload.get("paths") or []:
+            explorer_files.copy(conn, str(rel), str(payload.get("to") or ""))
+            copied += 1
+    except (PermissionError, ValueError, OSError) as exc:
+        return JSONResponse({"error": str(exc), "copied": copied}, status_code=400)
+    return JSONResponse({"ok": True, "copied": copied})
+
+
 @router.post("/move")
 async def move(request: Request, conn=Depends(get_db)):
     payload = await request.json()
@@ -147,39 +178,33 @@ async def move(request: Request, conn=Depends(get_db)):
 
 
 @router.get("/bin")
-def bin_modal(request: Request, conn=Depends(get_db)):
-    from .. import api_files
+def bin_folder():
+    return _back(explorer_files.BIN_FOLDER)
 
-    rows = api_files.trash_list(conn)["items"]
-    for r in rows:
-        r["icon"] = "folder" if r["type"] == "folder" else explorer_files.ICONS.get(r["name"].rsplit(".", 1)[-1].lower() if "." in r["name"] else "", "file")
-        r["from"] = r["origin"].rsplit("/", 1)[0] if "/" in r["origin"] else "Home"
-        r["day"] = r["deleted"][:10]
-    return templates.TemplateResponse("explorer_bin_modal.html", {"request": request, "rows": rows})
+
+def _bin_change(conn, request: Request, change, trash_id: str, done: str):
+    from ..api_write import EditError
+
+    fetched = request.headers.get("x-requested-with") == "fetch"
+    try:
+        change(conn, trash_id)
+    except EditError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400) if fetched else _back(explorer_files.BIN_FOLDER, error=str(exc))
+    return JSONResponse({"ok": True}) if fetched else _back(explorer_files.BIN_FOLDER, note=done)
 
 
 @router.post("/bin/{trash_id}/restore")
-def bin_restore(trash_id: str, conn=Depends(get_db)):
+def bin_restore(trash_id: str, request: Request, conn=Depends(get_db)):
     from .. import api_files
-    from ..api_write import EditError
 
-    try:
-        api_files.trash_restore(conn, trash_id)
-    except EditError as exc:
-        return RedirectResponse("/explorer/files/bin?" + urlencode({"error": str(exc)}), status_code=303)
-    return RedirectResponse("/explorer/files/bin?" + urlencode({"note": "Restored"}), status_code=303)
+    return _bin_change(conn, request, api_files.trash_restore, trash_id, "Restored")
 
 
 @router.post("/bin/{trash_id}/purge")
-def bin_purge(trash_id: str, conn=Depends(get_db)):
+def bin_purge(trash_id: str, request: Request, conn=Depends(get_db)):
     from .. import api_files
-    from ..api_write import EditError
 
-    try:
-        api_files.trash_purge(conn, trash_id)
-    except EditError as exc:
-        return RedirectResponse("/explorer/files/bin?" + urlencode({"error": str(exc)}), status_code=303)
-    return RedirectResponse("/explorer/files/bin?" + urlencode({"note": "Deleted for good"}), status_code=303)
+    return _bin_change(conn, request, api_files.trash_purge, trash_id, "Deleted for good")
 
 
 @router.get("/thumbnail")

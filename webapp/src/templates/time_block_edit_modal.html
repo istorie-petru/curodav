@@ -1,50 +1,28 @@
-{% from "_inputs.html" import radio_input, text_input %}
-{% from "_date_time_fields.html" import time_field with context %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
-{# A time block's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
+{% from "_inputs.html" import radio_input %}
+{% from "_date_time_fields.html" import time_field with context %}
+{# A time block's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
 {% set _name = (b.label or (kind|capitalize) ~ ' time') if b else 'New time block' %}
 {% block title %}{{ _name }}{% endblock %}
 {% block content %}
-{% call modal(kind="view", title=_name, size="medium", retire=([{'action': 'delete', 'url': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete &quot;' ~ (b.label or kind ~ ' time block') ~ '&quot;? This stops the Week/Day grid from hatching these hours.', 'redirect': none, 'change': none}] if b else none)) %}
+{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'confirm': 'Delete "' ~ (b.label or kind ~ ' time block') ~ '"? This stops the Week/Day grid from hatching these hours.'}] if b else [] %}
+{% call modal(kind="view", title=_name, size="medium", menu=_menu) %}
 <form method="post" id="time-block-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not b %} data-vf-new="/settings/time-blocks/" data-vf-required="start_time end_time"{% endif %} autocomplete="off">
-{% call vi_rows() %}
-{% call(part) vf_row('moon' if kind == 'sleep' else 'sun', 'Time block', open=not b, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ b.label or (kind|capitalize) }}</div><div class="vi-empty">{{ b.start_time }} to {{ b.end_time }}{% if b.days %} · {{ b.days.replace(',', ', ') }}{% endif %}</div>{% else %}
-    <div class="field-grid">
-        <div class="field">
-            <label>Type</label>
-            <div class="segmented" role="radiogroup" aria-label="Type">
-                <label class="seg-btn">{{ radio_input({'name': 'kind', 'value': 'sleep', 'class': 'seg-radio', 'checked': (true if (kind == 'sleep') else false)}) }} {{ icon('moon', 'icon-sm') }} Sleep</label>
-                <label class="seg-btn">{{ radio_input({'name': 'kind', 'value': 'leisure', 'class': 'seg-radio', 'checked': (true if (kind == 'leisure') else false)}) }} {{ icon('sun', 'icon-sm') }} Leisure</label>
-            </div>
-        </div>
-        <div class="field">
-            <label>Title</label>
-            {{ text_input({'name': 'label', 'value': (b.label if b else '')}) }}
-        </div>
-        <div class="field">
-            <label>From</label>
-            {{ time_field('start_time', b.start_time if b else '', required=true, label='From') }}
-        </div>
-        <div class="field">
-            <label>Until</label>
-            {{ time_field('end_time', b.end_time if b else '', required=true, label='Until') }}
-        </div>
-        <div class="field">
-            {% set ms_mode = 'filter' %}
-            {% set ms_form_id = 'time-block-form' %}
-            {% set ms_name = 'days' %}
-            {% set ms_label = 'Days' %}
-            {% set ms_items = [] %}
-            {% for _d in time_block_days %}{% set _ = ms_items.append({'uid': _d, 'name': _d}) %}{% endfor %}
-            {% set ms_selected = b.days.split(',') if (b and b.days) else time_block_days %}
-            {% set ms_wide = false %}
-            {% set ms_extra_class = '' %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-    </div>
-{% endif %}{% endcall %}
+{% call vf_group('Time block') %}
+{{ fr.text_row('tag', 'Title', 'label', b.label if b else '', 'None', open=not b) }}
+{% call(part) vf_row('moon' if kind == 'sleep' else 'sun', 'Type', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ kind|capitalize }}</span>{% else %}<div class="field"><div class="segmented" role="radiogroup" aria-label="Type"><label class="seg-btn">{{ radio_input({'name': 'kind', 'value': 'sleep', 'class': 'seg-radio', 'checked': kind == 'sleep'}) }} {{ icon('moon', 'icon-sm') }} Sleep</label><label class="seg-btn">{{ radio_input({'name': 'kind', 'value': 'leisure', 'class': 'seg-radio', 'checked': kind == 'leisure'}) }} {{ icon('sun', 'icon-sm') }} Leisure</label></div></div>{% endif %}{% endcall %}
+{% endcall %}
+{% call vf_group('Hours') %}
+{% call(part) vf_row('clock', 'From', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.start_time }}</span>{% else %}<div class="field"><label class="sr-only">From</label>{{ time_field('start_time', b.start_time if b else '', required=true, label='From') }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('clock', 'Until', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.end_time }}</span>{% else %}<div class="field"><label class="sr-only">Until</label>{{ time_field('end_time', b.end_time if b else '', required=true, label='Until') }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Days', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.days.replace(',', ', ') if (b and b.days) else 'Every day' }}</span>{% else %}
+{% set ms_mode = 'filter' %}{% set ms_form_id = 'time-block-form' %}{% set ms_name = 'days' %}{% set ms_label = 'Days' %}
+{% set ms_items = [] %}{% for _d in time_block_days %}{% set _ = ms_items.append({'uid': _d, 'name': _d}) %}{% endfor %}
+{% set ms_selected = b.days.split(',') if (b and b.days) else time_block_days %}{% set ms_wide = false %}
+{% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {% endcall %}
 </form>
 {% endcall %}

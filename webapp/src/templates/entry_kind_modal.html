@@ -1,49 +1,39 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
 {% from "_inputs.html" import text_input %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
-{# An entry type's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{# An entry type's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
 {% block title %}{{ kind.name or 'New entry type' }}{% endblock %}
 {% block content %}
-{% from "_look_picker.html" import look_picker %}
 {% macro field_row(name, existing) %}
-<div class="field-label-row entry-kind-field-row" data-repeatable-row>
-    {% if existing %}
-    {{ text_input({'name': 'field_keep', 'value': name, 'readonly': true, 'class': 'is-fixed', 'aria-label': 'Field name, fixed'}) }}
-    {% else %}
-    {{ text_input({'name': 'field_new', 'value': '', 'aria-label': 'New field name'}) }}
-    {% endif %}
-    <button type="button" class="icon-btn" data-repeatable-remove title="Remove field" aria-label="Remove field">{{ icon('x', 'icon-sm') }}</button>
+<div class="vi-row vf-list-row" data-repeatable-row>
+    <span class="vi-k">{{ icon('list', 'icon-sm') }}Field</span>
+    <div class="vi-v vi-edit vf-inline">
+        {% if existing %}<input type="hidden" name="field_keep" value="{{ name }}"><span class="vi-text vf-list-value">{{ name }}</span>
+        {% else %}<div class="field vf-list-value"><label class="sr-only">Field name</label>{{ text_input({'name': 'field_new', 'value': '', 'aria-label': 'New field name'}) }}</div>{% endif %}
+        <button type="button" class="icon-btn" data-repeatable-remove title="Remove field" aria-label="Remove field">{{ icon('x', 'icon-sm') }}</button>
+    </div>
 </div>
 {% endmacro %}
-{% call modal(kind="view", title=((kind.name or 'New entry type')), size="medium", retire=([({'action': 'delete', 'url': '/settings/notebook/entry-kinds/delete?name=' ~ (kind.name | urlencode), 'mode': 'confirm', 'label': 'Delete the "' ~ kind.name ~ '" type?', 'redirect': none, 'change': none} if (not is_new and kind.name != 'Term') else none)] | select | list)) %}
+{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-kinds/delete?name=' ~ (kind.name | urlencode), 'confirm': 'Delete the "' ~ kind.name ~ '" type?'}] if (not is_new and kind.name != 'Term') else [] %}
+{% call modal(kind="view", title=(kind.name or 'New entry type'), size="medium", menu=_menu) %}
 <form method="post" id="entry-kind-form" class="vf-form" action="/settings/notebook/entry-kinds" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-kinds/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ kind.name }}">
-{% call vi_rows() %}
-{% call(part) vf_row(kind.icon or 'tag', 'Entry type', open=is_new, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ kind.name }}</div><div class="vi-empty">{{ match_modes.get(kind.match_mode, '') }}{% if kind.fields %} · {{ kind.fields | join(', ') }}{% endif %} · {{ in_use }} entr{{ 'y' if in_use == 1 else 'ies' }}</div>{% else %}
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label>Name</label>
-            {% if kind.name == 'Term' %}<input type="hidden" name="name" value="Term">{{ text_input({'value': 'Term', 'readonly': true, 'class': 'is-fixed', 'aria-label': 'Name, fixed'}) }}
-            {% else %}{{ text_input({'name': 'name', 'value': kind.name, 'required': true, 'autofocus': true}) }}{% endif %}
-        </div>
-        {{ look_picker('look-entry-kind', 'entry-kind-form', kind.color, kind.icon, colors, icon_groups, default_icon='tag', wide=true, label='Look') }}
-        <div class="field field-wide">
-            {% set ms_mode = 'single' %}{% set ms_form_id = 'entry-kind-form' %}{% set ms_name = 'match_mode' %}{% set ms_label = 'Detection' %}
-            {% set ms_items = [] %}{% for key, label in match_modes.items() %}{% set _ = ms_items.append({'uid': key, 'name': label}) %}{% endfor %}
-            {% set ms_selected = kind.match_mode | default('relative') %}{% set ms_wide = true %}
-            {% include '_widget_list_multiselect.html' %}
-        </div>
-        <div class="field field-wide" data-repeatable-rows-scope>
-            <div class="field-label-row">
-                <label>Fields</label>
-                <button type="button" class="icon-btn" data-repeatable-add="entry-kind-field-rows" data-repeatable-template="entry-kind-field-template" title="Add field" aria-label="Add field">{{ icon('plus', 'icon-sm') }}</button>
-            </div>
-            <div id="entry-kind-field-rows">{% for f in kind.fields %}{{ field_row(f, true) }}{% endfor %}</div>
-            <template id="entry-kind-field-template">{{ field_row('', false) }}</template>
-        </div>
-    </div>
-{% endif %}{% endcall %}
+{% call vf_group('Entry type') %}
+{% if kind.name == 'Term' %}<input type="hidden" name="name" value="Term">{% call vi_row('tag', 'Name') %}Term{% endcall %}
+{% else %}{{ fr.text_row('tag', 'Name', 'name', kind.name, 'None', open=is_new, attrs={'required': true, 'autofocus': is_new}) }}{% endif %}
+{{ fr.look_row('look-entry-kind', 'entry-kind-form', kind.color, kind.icon, colors, icon_groups, open=is_new) }}
+{% set _modes = [] %}{% for key, label in match_modes.items() %}{% set _ = _modes.append({'uid': key, 'name': label}) %}{% endfor %}
+{{ fr.pick_row('search', 'Detection', 'match_mode', _modes, kind.match_mode | default('relative'), 'entry-kind-form', open=is_new) }}
+{% if not is_new %}{% call vi_row('bar-chart', 'Used in') %}{{ in_use }} entr{{ 'y' if in_use == 1 else 'ies' }}{% endcall %}{% endif %}
+{% endcall %}
+{% call vf_group('Fields') %}
+<div class="vf-list" data-repeatable-rows-scope>
+    <div id="entry-kind-field-rows">{% for f in kind.fields %}{{ field_row(f, true) }}{% endfor %}</div>
+    <button type="button" class="vf-add" data-repeatable-add="entry-kind-field-rows" data-repeatable-template="entry-kind-field-template">{{ icon('plus', 'icon-sm') }} Add a field</button>
+    <template id="entry-kind-field-template">{{ field_row('', false) }}</template>
+</div>
 {% endcall %}
 </form>
 {% endcall %}

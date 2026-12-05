@@ -7,14 +7,14 @@
             {% for it in items %}
             {% if it.form_action %}
             <form class="form-inline{% if it.form_class %} {{ it.form_class }}{% endif %}" method="post" action="{{ it.form_action }}"
-                  {% if it.change %}data-cc-change="{{ it.change }}" {% endif %}{% if it.confirm %}data-confirm-sheet="{{ it.confirm }}" {% endif %}{% if it.modal_follow %}data-modal-follow {% endif %}{% if it.undo %}data-delete-undo="{{ it.undo }}" {% endif %}{% if it.archive_undo %}data-archive-undo="{{ it.archive_undo }}" {% endif %}{% if it.unarchive_url %}data-unarchive-url="{{ it.unarchive_url }}" {% endif %}>
+                  {% if it.change %}data-cc-change="{{ it.change }}" {% endif %}{% if it.confirm %}data-confirm-sheet="{{ it.confirm }}" {% endif %}{% if it.modal_follow %}data-modal-follow {% endif %}{% if it.undo %}data-delete-undo="{{ it.undo }}" {% endif %}{% if it.archive_undo %}data-archive-undo="{{ it.archive_undo }}" {% endif %}{% if it.unarchive_url %}data-unarchive-url="{{ it.unarchive_url }}" {% endif %}{% for k, v in (it.form_attrs or {}).items() %}{{ k }}="{{ v }}" {% endfor %}>
                 {% for k, v in (it.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
                 <button type="submit" class="action-menu-item{% if it.danger %} danger{% endif %}" role="menuitem">{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</button>
             </form>
             {% elif it.button %}
             <button type="button" class="action-menu-item{% if it.danger %} danger{% endif %}" role="menuitem"{% for k, v in (it.attrs or {}).items() %} {{ k }}="{{ v }}"{% endfor %}>{{ icon(it.icon, 'icon-sm') }} <span>{{ it.label }}</span></button>
             {% else %}
-            <a class="action-menu-item{% if it.danger %} danger{% endif %}" role="menuitem" href="{{ it.href }}"{% if it.modal %} data-modal{% endif %}>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</a>
+            <a class="action-menu-item{% if it.danger %} danger{% endif %}" role="menuitem" href="{{ it.href }}"{% if it.modal %} data-modal{% endif %}{% if it.new_tab %} target="_blank" rel="noopener"{% endif %}>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</a>
             {% endif %}
             {% endfor %}
         </div>

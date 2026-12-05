@@ -34,7 +34,7 @@ def test_contacts_folders_info_and_delete(client):
     assert "Ada Lovelace" in page and "Old Friend" in page and 'data-xt-key="disk"' in page  # one list; the archived are marked, not in a subfolder
     assert 'data-title="Archived"' not in page
     pane = client.get("/explorer/info", params={"type": "contact", "uid": "p1"}).text
-    assert "Analytical" in pane and 'href="/contacts/p1"' in pane
+    assert "Analytical" in pane and 'data-open="/contacts/p1"' in page  # opened from the row and its menu, not from the pane
     assert client.post("/explorer/delete", json={"items": [{"type": "contact", "uid": "p1"}]}).json()["deleted"] == 1
     with _conn(client) as conn:
         assert db.get_contact(conn, "p1") is None

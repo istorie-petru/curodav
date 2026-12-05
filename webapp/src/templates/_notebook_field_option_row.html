@@ -41,11 +41,13 @@
               picker stays fully interactive either way. #}
 {% from "_look_picker.html" import look_picker %}
 {% macro notebook_field_option_row(value, color, icon_name, row_key, form_id, colors, icon_groups, locked=false) %}
-<div class="notebook-field-option-row">
+<div class="vi-row vf-list-row notebook-field-option-row">
+    <span class="vi-k">{{ icon('list', 'icon-sm') }}Option</span>
+    <div class="vi-v vi-edit vf-inline">
     {% if locked %}
-    <span class="notebook-field-option-value">{{ value }}</span>
+    <span class="vi-text vf-list-value notebook-field-option-value">{{ value }}</span>
     {% else %}
-    {{ text_input({'name': 'option_value', 'value': (value or ''), 'form': (form_id)}) }}
+    <div class="field vf-list-value"><label class="sr-only">Option</label>{{ text_input({'name': 'option_value', 'value': (value or ''), 'form': (form_id), 'aria-label': 'Option'}) }}</div>
     {% endif %}
     {{ look_picker('field-option-look-' ~ row_key, form_id, color, icon_name, colors, icon_groups,
                     color_field='option_color_radio__' ~ row_key, icon_field='option_icon_radio__' ~ row_key,
@@ -53,7 +55,7 @@
     {% if not locked %}
     <input type="hidden" id="field-option-color-proxy-{{ row_key }}" name="option_color" value="{{ color or '' }}" form="{{ form_id }}">
     <input type="hidden" id="field-option-icon-proxy-{{ row_key }}" name="option_icon" value="{{ icon_name or '' }}" form="{{ form_id }}">
-    <button type="button" class="checklist-delete" data-repeatable-remove title="Remove option" aria-label="Remove option">{{ icon('x') }}</button>
+    <button type="button" class="icon-btn" data-repeatable-remove title="Remove option" aria-label="Remove option">{{ icon('x', 'icon-sm') }}</button>
     {% else %}
     {# Still needs the shared-array hidden proxies -- routers/notebook.py's
        update_notebook_field reads `option_color`/`option_icon` positionally
@@ -62,5 +64,6 @@
     <input type="hidden" id="field-option-color-proxy-{{ row_key }}" name="option_color" value="{{ color or '' }}" form="{{ form_id }}">
     <input type="hidden" id="field-option-icon-proxy-{{ row_key }}" name="option_icon" value="{{ icon_name or '' }}" form="{{ form_id }}">
     {% endif %}
+    </div>
 </div>
 {% endmacro %}

@@ -72,6 +72,7 @@ DEFAULT_ACCENT_KEY = "green"
 COLOR_THEME_KEY = "color_theme"
 THEMES = [
     {"key": "fidelity", "name": "Fidelity"},
+    {"key": "redpine", "name": "Redpine"},
     {"key": "nord", "name": "Nord"},
     {"key": "gruvbox", "name": "Gruvbox"},
     {"key": "black", "name": "Black"},
@@ -83,6 +84,9 @@ THEME_ALIASES = {"curodav": "fidelity", "oled": "black"}  # keys stored before t
 DARK_ONLY_THEMES = {"black"}
 LIGHT_ONLY_THEMES = {"white"}
 THEME_ACCENT_PRESETS = {
+    # Pineart's red, a shade deeper so text on it stays readable; indigo lifted to show on the dark bark.
+    "redpine": [{"key": "pine", "name": "Pine red", "hex": "#dc2f3d"}]
+    + [{**p, "hex": "#585dc3"} if p["key"] == "indigo" else p for p in ACCENT_PRESETS if p["key"] != "red"],
     "fidelity": ACCENT_PRESETS,
     "black": ACCENT_PRESETS,
     "white": ACCENT_PRESETS,
@@ -107,7 +111,7 @@ THEME_ACCENT_PRESETS = {
         {"key": "purple", "name": "Purple", "hex": "#b76e90"},
     ],
 }
-THEME_DEFAULT_ACCENT = {"fidelity": "green", "black": "green", "white": "green", "nord": "cyan", "gruvbox": "orange"}
+THEME_DEFAULT_ACCENT = {"redpine": "pine", "fidelity": "green", "black": "green", "white": "green", "nord": "cyan", "gruvbox": "orange"}
 
 
 def accent_meta_key(theme: str) -> str:
@@ -521,6 +525,19 @@ def _accent_text_color(request: Request) -> str:
 
 
 templates.env.globals["color_theme"] = _color_theme
+
+
+def _web_app_links(request: Request) -> list[dict]:
+    """The web apps the profile menu links to (Settings > Modules)."""
+    from . import web_apps
+
+    settings = getattr(getattr(getattr(request, "app", None), "state", None), "settings", None)
+    if settings is None:  # a page rendered outside the app
+        return []
+    return [a for a in web_apps.listed(settings.db_path, request.url.scheme) if a["menu"]]
+
+
+templates.env.globals["web_app_links"] = _web_app_links
 templates.env.globals["accent_text_color"] = _accent_text_color
 templates.env.globals["accent_color_hex"] = _accent_color_hex
 

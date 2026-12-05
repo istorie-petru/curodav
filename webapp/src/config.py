@@ -137,11 +137,11 @@ def apply_persisted_radicale_overrides(settings: "Settings", conn) -> "Settings"
         return settings
     from dataclasses import replace
 
-    from . import db
+    from . import db, secret_store
 
     url = db.get_app_meta(conn, RADICALE_URL_KEY)
     username = db.get_app_meta(conn, RADICALE_USERNAME_KEY)
-    password = db.get_app_meta(conn, RADICALE_PASSWORD_KEY)
+    password = secret_store.get(conn, RADICALE_PASSWORD_KEY)
     if not (url and username and password):
         return settings
     return replace(

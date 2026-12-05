@@ -185,15 +185,16 @@ def test_a_code_works_once_and_only_with_its_verifier(app_client):
     assert _exchange(app_client, client_id, code).json()["error"] == "invalid_grant"
 
 
-def test_refresh_rotates_and_the_old_refresh_token_dies(app_client):
+def test_refresh_rotates_and_reusing_the_old_refresh_token_ends_the_connection(app_client):
     client_id = _register(app_client).json()["client_id"]
     first = _exchange(app_client, client_id, _approve(app_client, client_id)).json()
     form = {"grant_type": "refresh_token", "refresh_token": first["refresh_token"], "client_id": client_id}
     second = app_client.post("/oauth/token", data=form).json()
     assert second["access_token"] != first["access_token"]
-    assert app_client.post("/oauth/token", data=form).json()["error"] == "invalid_grant"
     assert app_client.get("/api/v1/notes", headers=_bearer(first["access_token"])).status_code == 401
     assert app_client.get("/api/v1/notes", headers=_bearer(second["access_token"])).status_code == 200
+    assert app_client.post("/oauth/token", data=form).json()["error"] == "invalid_grant"
+    assert app_client.get("/api/v1/notes", headers=_bearer(second["access_token"])).status_code == 401
 
 
 def test_an_access_token_expires_after_an_hour(app_client):

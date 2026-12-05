@@ -90,7 +90,7 @@
             h("span", {}, v.episode + ". " + (v.title || "Episode " + v.episode)),
             h("span", { class: "snd-sub" }, [length(v.duration), v.watched ? "watched" : v.position ? length(v.duration - v.position) + " left" : "", v.play === "unsupported" ? "cannot be played" : ""].filter(Boolean).join(" · ")),
             bar(v)),
-          iconButton("More", "ellipsis", (e) => openMenu(e.currentTarget, [[v.watched ? "Mark as not watched" : "Mark as watched",
+          iconButton("More", "more", (e) => openMenu(e.currentTarget, [[v.watched ? "Mark as not watched" : "Mark as watched",
             () => send("/sound/video/" + v.id + "/place", { watched: !v.watched }).then(load).then(S.render).catch(() => toast("It could not be saved", { variant: "error" }))]]))))));
       }
       return out;

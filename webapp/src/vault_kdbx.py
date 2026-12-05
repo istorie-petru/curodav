@@ -165,6 +165,27 @@ def _block_key(base: bytes, index: int) -> bytes:
     return hashlib.sha512(struct.pack("<Q", index) + base).digest()
 
 
+def weak_kdf(data: bytes) -> bool:
+    """Whether a KDBX 4 file stretches its key less than OWASP's Argon2id minimum (19 MiB, 2 passes)."""
+    try:
+        position, params = 12, None
+        while position + 5 <= len(data):
+            field_id, size = data[position], struct.unpack_from("<I", data, position + 1)[0]
+            value = data[position + 5:position + 5 + size]
+            position += 5 + size
+            if field_id == 11:
+                params = _read_vd(value)
+            if field_id == 0:
+                break
+        if not params:
+            return False
+        if params.get("$UUID") == KDF_AES:
+            return True
+        return int(params["M"]) * int(params["I"]) < 19 * 1024 * 1024 * 2
+    except (KeyError, ValueError, TypeError, struct.error, VaultError):
+        return False
+
+
 # ---------------------------------------------------------------- values kept sealed in memory
 
 # Protected values (passwords, secret fields) are held in the open vault encrypted under a key made when the process

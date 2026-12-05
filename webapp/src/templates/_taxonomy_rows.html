@@ -1,7 +1,7 @@
 {# Rows of the Taxonomy & Data table for one view (labels, projects, groups,
    holidays); the page load and `/settings/taxonomy/rows` both render it. #}
 {% from "_inputs.html" import checkbox_input %}
-{% from "_row_action_buttons.html" import row_action_buttons %}
+{% from "_action_menu.html" import action_menu %}
 {% from "_empty_state_row.html" import empty_state_row %}
 {% macro _select(uid, name) %}<td class="col-select">{{ checkbox_input({'class': 'row-select', 'data-uid': uid, 'aria-label': 'Select ' ~ name, 'autocomplete': 'off'}) }}</td>{% endmacro %}
 {% if view == 'labels' %}
@@ -11,7 +11,7 @@
     <td class="col-name">
         <div class="label-cell">
             <span class="label-cell-icon" data-style="color: var(--cal-text-{{ l.color or 'blue' }})">{{ icon(l.icon or 'tag', 'icon-sm') }}</span>
-            <span class="label-name">{{ l.name }}</span>
+            <a href="/settings/labels/{{ l.name|urlencode }}/edit" data-modal class="label-name">{{ l.name }}</a>
             {% if l.archived_at %}<span class="cell-tag tag-gray label-row-badge">{{ icon('archive', 'icon-sm') }} Archived</span>{% endif %}
         </div>
     </td>
@@ -20,25 +20,16 @@
     </td>
     <td class="col-meta col-opt-1">{% if l.usage_count and l.usage_count > 0 %}Used in {{ l.usage_count }} item{{ 's' if l.usage_count != 1 }}{% else %}<span class="text-muted">Not used</span>{% endif %}</td>
     <td class="col-actions">
-        {% call row_action_buttons(
-            "/settings/labels/" ~ (l.name|urlencode) ~ "/edit",
-            "/settings/labels/" ~ (l.name|urlencode) ~ "/delete",
-            noun,
-            'Delete "' ~ l.name ~ '"? This removes it from every object that carries it and from this list.',
-            "/groups/" ~ ((l.label_group or "")|urlencode) ~ "?tag=" ~ (l.name|urlencode),
-            duplicate_url="/settings/labels/new?copy=" ~ (l.name|urlencode)
-        ) %}
-        <a href="/settings/labels/{{ l.name|urlencode }}/merge-modal" class="icon-btn" data-modal title="Merge {{ l.name }} into another {{ noun }}" aria-label="Merge {{ l.name }} into another {{ noun }}">{{ icon('git-pull-request', 'icon-sm') }}</a>
-        {% if l.archived_at %}
-        <form method="post" action="/labels/{{ l.name|urlencode }}/unarchive" data-row-toggle="Restored" data-undo-url="/labels/{{ l.name|urlencode }}/archive" data-row-name="{{ l.name }}">
-            <button type="submit" class="icon-btn" title="Unarchive {{ noun }}" aria-label="Unarchive {{ l.name }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
-        </form>
-        {% else %}
-        <form method="post" action="/labels/{{ l.name|urlencode }}/archive" data-row-toggle="Archived" data-undo-url="/labels/{{ l.name|urlencode }}/unarchive" data-row-name="{{ l.name }}">
-            <button type="submit" class="icon-btn" title="Archive {{ noun }}" aria-label="Archive {{ l.name }}">{{ icon('archive', 'icon-sm') }}</button>
-        </form>
-        {% endif %}
-        {% endcall %}
+        {% set _n = l.name|urlencode %}
+        {% set _menu = [{'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/settings/labels/' ~ _n ~ '/edit'}] %}
+        {% if l.label_group %}{% set _ = _menu.append({'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ (l.label_group|urlencode) ~ '?tag=' ~ _n}) %}{% endif %}
+        {% set _ = _menu.append({'label': 'Duplicate', 'icon': 'copy', 'modal': true, 'href': '/settings/labels/new?copy=' ~ _n}) %}
+        {% set _ = _menu.append({'label': 'Merge', 'icon': 'git-pull-request', 'modal': true, 'href': '/settings/labels/' ~ _n ~ '/merge-modal'}) %}
+        {% set _archived = l.archived_at %}
+        {% set _ = _menu.append({'label': 'Restore' if _archived else 'Archive', 'icon': 'rotate-ccw' if _archived else 'archive', 'form_action': '/labels/' ~ _n ~ ('/unarchive' if _archived else '/archive'),
+                                 'form_attrs': {'data-row-toggle': 'Restored' if _archived else 'Archived', 'data-undo-url': '/labels/' ~ _n ~ ('/archive' if _archived else '/unarchive'), 'data-row-name': l.name}}) %}
+        {% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/labels/' ~ _n ~ '/delete', 'confirm': 'Delete "' ~ l.name ~ '"? This removes it from every object that carries it and from this list.'}) %}
+        {{ action_menu(_menu, 'Actions for ' ~ l.name) }}
     </td>
 </tr>
 {% endfor %}
@@ -56,14 +47,11 @@
     <td class="col-meta col-opt-2">{% if g.labels %}{{ g.labels|length }} {{ 'tag' if g.labels|length == 1 else 'tags' }}{% else %}<span class="text-muted">Empty</span>{% endif %}</td>
     <td class="col-meta col-opt-1">{% if g.usage %}Used in {{ g.usage }} item{{ 's' if g.usage != 1 }}{% else %}<span class="text-muted">Not used</span>{% endif %}</td>
     <td class="col-actions">
-        {{ row_action_buttons(
-            "/groups/" ~ (g.name|urlencode) ~ "/edit",
-            "/groups/" ~ (g.name|urlencode) ~ "/delete",
-            "space",
-            'Delete the space "' ~ g.name ~ '"? ',
-            "/groups/" ~ (g.name|urlencode),
-            duplicate_url="/groups/new?copy=" ~ (g.name|urlencode)
-        ) }}
+        {% set _n = g.name|urlencode %}
+        {{ action_menu([{'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/groups/' ~ _n ~ '/view'},
+                        {'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ _n},
+                        {'label': 'Duplicate', 'icon': 'copy', 'modal': true, 'href': '/groups/new?copy=' ~ _n},
+                        {'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/groups/' ~ _n ~ '/delete', 'confirm': 'Delete the space "' ~ g.name ~ '"? Its tags stay, without a space.'}], 'Actions for ' ~ g.name) }}
     </td>
 </tr>
 {% endfor %}
@@ -76,18 +64,9 @@
     <td class="col-meta col-opt-2"><span class="cell-tag">{{ f.type }}</span></td>
     <td class="col-meta col-opt-1">{{ f.default_value or '—' }}</td>
     <td class="col-actions">
-        {% if f.builtin %}
-        <div class="action-buttons">
-            <a href="/settings/notebook/{{ f.uid }}/edit" class="icon-btn" data-modal title="Edit field" aria-label="Edit field">{{ icon('edit', 'icon-sm') }}</a>
-        </div>
-        {% else %}
-        {{ row_action_buttons(
-            "/settings/notebook/" ~ f.uid ~ "/edit",
-            "/settings/notebook/" ~ f.uid ~ "/delete",
-            "field",
-            'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (f.templates | map(attribute='title') | join(', ')) ~ '.' if f.templates else '')
-        ) }}
-        {% endif %}
+        {% set _menu = [{'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/settings/notebook/' ~ f.uid ~ '/edit'}] %}
+        {% if not f.builtin %}{% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/' ~ f.uid ~ '/delete', 'confirm': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (f.templates | map(attribute='title') | join(', ')) ~ '.' if f.templates else '')}) %}{% endif %}
+        {{ action_menu(_menu, 'Actions for ' ~ (f.label or f.key)) }}
     </td>
 </tr>
 {% endfor %}
@@ -99,12 +78,8 @@
     <td class="col-meta col-opt-2"><span class="settings-hint">{{ b.start_time }}&ndash;{{ b.end_time }}</span></td>
     <td class="col-meta col-opt-1"><span class="settings-hint">{{ b.days_label }}</span></td>
     <td class="col-actions">
-        {{ row_action_buttons(
-            "/settings/time-blocks/" ~ b.uid ~ "/edit",
-            "/settings/time-blocks/" ~ b.uid ~ "/delete",
-            b.kind ~ " time",
-            'Delete "' ~ (b.label or (b.kind ~ ' time block')) ~ '"? This stops the Week/Day grid from hatching these hours.'
-        ) }}
+        {{ action_menu([{'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/settings/time-blocks/' ~ b.uid ~ '/edit'},
+                        {'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'confirm': 'Delete "' ~ (b.label or (b.kind ~ ' time block')) ~ '"? This stops the Week/Day grid from hatching these hours.'}], 'Actions for ' ~ (b.label or (b.kind ~ ' time block'))) }}
     </td>
 </tr>
 {% endfor %}
@@ -117,12 +92,8 @@
     <td class="col-meta col-opt-2"><span class="group-badge">{{ h.calendar_name }}</span></td>
     <td class="col-meta col-opt-1">{% if h.date_from == h.date_to %}{{ h.date_from | holiday_date }}{% else %}{{ h.date_from | holiday_date }} &rarr; {{ h.date_to | holiday_date }}{% endif %}</td>
     <td class="col-actions">
-        {{ row_action_buttons(
-            "/settings/holidays/" ~ h.uid ~ "/edit",
-            "/settings/holidays/" ~ h.uid ~ "/delete",
-            "holiday",
-            'Delete "' ~ (h.label or '(untitled)') ~ '"? This removes the holiday dates from the calendar it references.'
-        ) }}
+        {{ action_menu([{'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/settings/holidays/' ~ h.uid ~ '/edit'},
+                        {'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/holidays/' ~ h.uid ~ '/delete', 'confirm': 'Delete "' ~ (h.label or '(untitled)') ~ '"? This removes the holiday dates from the calendar it references.'}], 'Actions for ' ~ (h.label or '(untitled)')) }}
     </td>
 </tr>
 {% endfor %}

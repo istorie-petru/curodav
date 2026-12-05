@@ -702,6 +702,7 @@ class TestColorThemes:
         surfaces = {
             "nord": {"light": ("#f2f4f8", "#e5e9f0"), "dark": ("#3b4252", "#2e3440")},
             "gruvbox": {"light": ("#fbf1c7", "#f2e5bc"), "dark": ("#32302f", "#282828")},
+            "redpine": {"light": ("#fafaf8", "#f2f0ec"), "dark": ("#17140f", "#211d17")},
         }
         saved = dict(readability.SURFACES)
         try:

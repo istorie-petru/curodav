@@ -61,6 +61,7 @@ def make(db_path: Path, backup_dir: Path, kind: str) -> Path:
         partial = path.with_suffix(".gz.part")
         with open(raw, "rb") as fin, gzip.open(partial, "wb", compresslevel=6) as fout:
             shutil.copyfileobj(fin, fout)
+        partial.chmod(0o600)
         partial.replace(path)
     prune(backup_dir)
     return path

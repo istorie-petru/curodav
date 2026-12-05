@@ -11,6 +11,12 @@
 <a class="vi-link{% if past %} is-past{% endif %}" href="{{ href }}" data-modal>{{ icon(icon_name, 'icon-sm') }}<span class="vi-link-title">{{ title }}</span>{% if when %}<span class="vi-link-when">{{ when }}</span>{% endif %}</a>
 {%- endmacro %}
 
+{# A titled card of rows, the Settings look, for the organisation windows (tags, spaces and the like). #}
+{% macro vf_group(title) -%}
+<div class="settings-window-title" role="heading" aria-level="2">{{ title }}</div>
+<div class="settings-window-card vi-rows">{{ caller() }}</div>
+{%- endmacro %}
+
 {# A row of a view that edits through the view's form (rules/modals-and-inputs.md, inline inputs). The caller gets 'show' for the
    quiet value and 'edit' for the app's own inputs, which stay in the form while hidden so a save never blanks them. An open row
    keeps its place: the inputs sit in the value column without boxes or labels, and static/view_form.js saves each change as

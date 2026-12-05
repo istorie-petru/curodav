@@ -157,7 +157,8 @@
   var LOCAL = "pineart.settings";
   var DEFAULTS = {
     "appearance.theme": "system",
-    "appearance.accent_color": "#e63946",
+    "appearance.palette": "",
+    "appearance.accent_color": "",
     "collection.page_size": 40,
     "collection.default_sort": "added_at",
     "collection.infinite_scroll": true,
@@ -1849,6 +1850,21 @@
     return parse2(window.location.hash);
   }
 
+  // src/themes.ts
+  var PINEART_ACCENT = "#e63946";
+  var REDPINE = { key: "redpine", name: "Redpine", accent: PINEART_ACCENT, ink: "#fff" };
+  function server() {
+    try {
+      return JSON.parse(document.getElementById("curodavThemes")?.textContent ?? "");
+    } catch {
+      return { own: "redpine", themes: [REDPINE] };
+    }
+  }
+  var { own, themes } = server();
+  var THEMES = themes;
+  var themeKey = (picked) => picked === "pineart" ? "redpine" : picked;
+  var themeFor = (picked) => THEMES.find((t) => t.key === (themeKey(picked) || own)) ?? REDPINE;
+
   // src/store.ts
   var Store = class {
     settings = null;
@@ -1912,14 +1928,22 @@
      * theme before settings arrive.
      */
     applyTheme() {
-      const theme = this.settings?.["appearance.theme"] ?? "system";
-      const accent = this.settings?.["appearance.accent_color"] ?? "#e63946";
-      const dark = theme === "dark" || theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
-      document.documentElement.style.setProperty("--color-accent", accent);
+      const mode = this.settings?.["appearance.theme"] ?? "system";
+      const picked = this.settings?.["appearance.palette"] ?? "";
+      const theme = themeFor(picked);
+      const chosen = this.settings?.["appearance.accent_color"] ?? "";
+      const own2 = !chosen || chosen === PINEART_ACCENT;
+      const accent = own2 ? theme.accent : chosen;
+      const dark = theme.key !== "white" && (theme.key === "black" || mode === "dark" || mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const root = document.documentElement;
+      root.dataset.theme = dark ? "dark" : "light";
+      root.dataset.palette = theme.key;
+      root.style.setProperty("--color-accent", accent);
+      root.style.setProperty("--color-on-accent", own2 ? theme.ink : "#fff");
       try {
-        localStorage.setItem("artboard.theme", theme);
-        localStorage.setItem("artboard.accent", accent);
+        localStorage.setItem("artboard.theme", mode);
+        localStorage.setItem("artboard.palette", picked);
+        localStorage.setItem("artboard.accent", own2 ? "" : accent);
       } catch {
       }
     }
@@ -5323,7 +5347,7 @@
       const form = panelHeader(info);
       const themeRow = el("div", { class: "field-row" });
       const themeLabel = el("span");
-      themeLabel.textContent = "Theme";
+      themeLabel.textContent = "Mode";
       const radioRow = el("div", { class: "radio-row" });
       for (const mode of ["light", "dark", "system"]) {
         const label = el("label");
@@ -5342,16 +5366,37 @@
       const accentRow = el("div", { class: "field-row" });
       const accentLabel = el("span");
       accentLabel.textContent = "Accent color";
-      const accentPicker = createColorPicker(
-        store.settings?.["appearance.accent_color"] ?? ACCENT_PRESETS[0].hex,
+      const accentPicker = () => createColorPicker(
+        store.settings?.["appearance.accent_color"] || themeFor(store.settings?.["appearance.palette"] ?? "").accent,
         guard(async (hex) => {
           await store.saveSettings({ "appearance.accent_color": hex });
         }),
         "Accent color",
         { palette: ACCENT_PRESETS.map((preset) => ({ hex: preset.hex, name: preset.name })) }
-      );
-      accentRow.append(accentLabel, accentPicker.element);
-      form.append(themeRow, accentRow);
+      ).element;
+      let accentControl = accentPicker();
+      accentRow.append(accentLabel, accentControl);
+      const paletteRow = el("div", { class: "field-row theme-row" });
+      const paletteLabel = el("span");
+      paletteLabel.textContent = "Theme";
+      const swatches = el("div", { class: "theme-grid" });
+      for (const theme of [{ key: "", name: "As Curodav is set", accent: "" }, ...THEMES]) {
+        const button = el("button", { type: "button", class: "theme-choice" });
+        const dot = el("span", { class: "theme-dot" });
+        if (theme.accent) dot.style.background = theme.accent;
+        button.append(dot, document.createTextNode(theme.name));
+        button.setAttribute("aria-pressed", String(themeKey(store.settings?.["appearance.palette"] ?? "") === theme.key));
+        button.addEventListener("click", guard(async () => {
+          await store.saveSettings({ "appearance.palette": theme.key, "appearance.accent_color": "" });
+          for (const other of Array.from(swatches.children)) other.setAttribute("aria-pressed", String(other === button));
+          const next = accentPicker();
+          accentControl.replaceWith(next);
+          accentControl = next;
+        }));
+        swatches.append(button);
+      }
+      paletteRow.append(paletteLabel, swatches);
+      form.append(paletteRow, themeRow, accentRow);
       panel.append(form);
     }
     function buildCollectionPanel(panel) {

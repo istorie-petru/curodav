@@ -4,9 +4,7 @@
 {% from "_settings_rows.html" import select_row, link_row %}
 {% block title %}Accounts - Settings{% endblock %}
 {% block content %}
-{% call page_header_narrow("Accounts", "lock") %}
-    <a href="/accounts" class="icon-btn" title="Open the vault" aria-label="Open the vault">{{ icon('chevron-right', 'icon-sm') }}</a>
-{% endcall %}
+{{ page_header_narrow("Accounts", "lock") }}
 {% include "_flash.html" %}
 <div class="settings-stack">
 {% call section_row('') %}Security{% endcall %}

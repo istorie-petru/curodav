@@ -1,68 +1,51 @@
-{% from "_inputs.html" import text_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
+{% from "_inputs.html" import text_input %}
 {% from "_notebook_field_option_row.html" import notebook_field_option_row %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
-{# A frontmatter field's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
+{# A frontmatter field's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
 {% block title %}{{ (f.label or f.key) if f else "New field" }}{% endblock %}
 {% block content %}
-{% call modal(kind="view", title=((f.label or f.key) if f else "New field"), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), retire=([({'action': 'delete', 'url': '/settings/notebook/' ~ f.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (using_templates | map(attribute='title') | join(', ')) ~ '.' if using_templates else ''), 'redirect': none, 'change': none} if (f and not f.builtin) else none)] | select | list)) %}
+{% set _menu = [] %}
+{% if f and not f.builtin %}{% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/' ~ f.uid ~ '/delete', 'confirm': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (using_templates | map(attribute='title') | join(', ')) ~ '.' if using_templates else '')}) %}{% endif %}
+{% set _type_name = ((field_types | selectattr(0, 'equalto', f.type) | map(attribute=1) | first) or f.type) if f else '' %}
+{% set _locked = f and f.builtin %}
+{% call modal(kind="view", title=((f.label or f.key) if f else "New field"), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), menu=_menu) %}
 <form method="post" id="notebook-field-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not f %} data-vf-new="/settings/notebook/" data-vf-required="label"{% endif %} autocomplete="off">
-{% call vi_rows() %}
-{% call(part) vf_row('list', 'Field', open=not f, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ f.label or f.key }}</div><div class="vi-empty">{{ (field_types | selectattr(0, 'equalto', f.type) | map(attribute=1) | first) or f.type }}{% if f.default_value %} · default {{ f.default_value }}{% endif %}{% if f.options %} · {{ f.options | map(attribute='value') | join(', ') }}{% endif %}</div>{% else %}
-    <div class="field-grid notebook-field-form-grid" data-field-type="{{ f.type if f else 'text' }}">
-        <div class="field">
-            <label>Display tag</label>
-            {{ text_input({'name': 'label', 'value': f.label if f else '', 'required': true, 'autofocus': (true if (not f or not f.builtin) else false)}) }}
-        </div>
-        <div class="field">
-            {% if f and f.builtin %}
-            <label>Type</label>
-            {{ text_input({'value': (field_types | selectattr(0, 'equalto', f.type) | map(attribute=1) | first) or f.type, 'readonly': true}) }}
-            <input type="hidden" name="type" value="{{ f.type }}">
-            {% else %}
-            {% set ms_mode = 'single' %}
-            {% set ms_form_id = 'notebook-field-form' %}
-            {% set ms_name = 'type' %}
-            {% set ms_label = 'Type' %}
-            {% set ms_items = [] %}
-            {% for t_key, t_label in field_types %}{% set _ = ms_items.append({'uid': t_key, 'name': t_label}) %}{% endfor %}
-            {% set ms_selected = f.type if f else 'text' %}
-            {% set ms_wide = false %}
-            {% set ms_extra_class = 'notebook-field-type-field' %}
-            {% include "_widget_list_multiselect.html" %}
-            {% endif %}
-        </div>
-        <div class="field">
-            <label>Default value</label>
-            {{ text_input({'name': 'default_value', 'value': f.default_value if f else '', 'readonly': (true if (f and f.builtin) else false)}) }}
-        </div>
-        <div class="field field-wide notebook-field-options-field">
-            <div class="field-label-row">
-                <label>Options</label>
-                {% if not (f and f.builtin) %}
-                <button type="button" class="icon-btn" data-repeatable-add="notebook-field-option-rows" data-repeatable-template="notebook-field-option-row-template" title="Add option" aria-label="Add option">{{ icon('plus', 'icon-sm') }}</button>
-                {% endif %}
-            </div>
-            <div id="notebook-field-option-rows" class="notebook-field-option-rows">
-                {% for o in (f.options if f else []) %}
-                {{ notebook_field_option_row(o.value, o.color, o.icon, loop.index, 'notebook-field-form', colors, icon_groups_for(o.icon), locked=(f and f.builtin)) }}
-                {% endfor %}
-            </div>
-            {% if not (f and f.builtin) %}
-            <template id="notebook-field-option-row-template">
-                {{ notebook_field_option_row('', none, none, 'tmpl', 'notebook-field-form', colors, icon_groups_for(none)) }}
-            </template>
-            {% endif %}
-        </div>
-    </div>
-{% endif %}{% endcall %}
+<div class="notebook-field-form-grid" data-field-type="{{ f.type if f else 'text' }}">
+{% call vf_group('Field') %}
+{{ fr.text_row('tag', 'Name', 'label', f.label if f else '', 'None', open=not f, attrs={'required': true, 'autofocus': not f}) }}
+{% if _locked %}
+<input type="hidden" name="type" value="{{ f.type }}"><input type="hidden" name="default_value" value="{{ f.default_value or '' }}">
+{% call vi_row('list', 'Type') %}{{ _type_name }}{% endcall %}
+{% call vi_row('file-text', 'Default value') %}{% if f.default_value %}{{ f.default_value }}{% else %}<span class="vi-empty">None</span>{% endif %}{% endcall %}
+{% else %}
+{% set _types = [] %}{% for t_key, t_label in field_types %}{% set _ = _types.append({'uid': t_key, 'name': t_label}) %}{% endfor %}
+{{ fr.pick_row('list', 'Type', 'type', _types, f.type if f else 'text', 'notebook-field-form', open=not f) }}
+{{ fr.text_row('file-text', 'Default value', 'default_value', f.default_value if f else '', 'None', open=not f) }}
+{% endif %}
 {% endcall %}
+{% if not (_locked and not f.options) %}
+<div class="notebook-field-options-field">
+{% call vf_group('Options') %}
+<div class="vf-list">
+    <div id="notebook-field-option-rows">
+        {% for o in (f.options if f else []) %}
+        {{ notebook_field_option_row(o.value, o.color, o.icon, loop.index, 'notebook-field-form', colors, icon_groups_for(o.icon), locked=_locked) }}
+        {% endfor %}
+    </div>
+    {% if not _locked %}
+    <button type="button" class="vf-add" data-repeatable-add="notebook-field-option-rows" data-repeatable-template="notebook-field-option-row-template">{{ icon('plus', 'icon-sm') }} Add an option</button>
+    <template id="notebook-field-option-row-template">
+        {{ notebook_field_option_row('', none, none, 'tmpl', 'notebook-field-form', colors, icon_groups_for(none)) }}
+    </template>
+    {% endif %}
+</div>
+{% endcall %}
+</div>
+{% endif %}
+</div>
 </form>
 {% endcall %}
 {% endblock %}
-<!-- No extra_scripts block here -- like holiday_edit_modal.html, this page
-     is only ever opened via data-modal, so anything outside #modal-target
-     above is never part of what modal.js actually injects.
-     static/notebook_field_options_rows.js is loaded globally in base.html
-     (same as holiday_date_sync.js), so no per-page script tag is needed. -->

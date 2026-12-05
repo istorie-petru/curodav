@@ -14,7 +14,7 @@ import pytest
 from pywebpush import WebPushException
 from starlette.requests import Request
 
-from src import db, push
+from src import db, push, secret_store
 from src.routers import push as push_router
 
 _STATIC = Path(__file__).resolve().parents[1] / "src" / "static"
@@ -47,7 +47,7 @@ class TestKeys:
         raw = base64.urlsafe_b64decode(k1 + "=" * (-len(k1) % 4))
         assert len(raw) == 65 and raw[0] == 4
         assert "=" not in k1
-        assert db.get_app_meta(conn, "push_vapid_private_pem").startswith("-----BEGIN PRIVATE KEY-----")
+        assert secret_store.get(conn, "push_vapid_private_pem").startswith("-----BEGIN PRIVATE KEY-----")
 
 
 class TestSubscribe:

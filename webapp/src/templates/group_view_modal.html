@@ -1,50 +1,43 @@
-{% from "_inputs.html" import text_input, number_input, switch_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
 {% from "_detail_cover.html" import detail_cover with context %}
 {% from "_label_pill.html" import label_pill with context %}
-{% from "_view_rows.html" import vi_rows, vi_row, vf_row %}
-{% from "_look_picker.html" import look_picker %}
-{# A space's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
+{# A space's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done; the header menu holds its actions.
    The name is the space's address, so a rename answers with the new save and view addresses. #}
 {% block title %}{{ group.name if group else 'New space' }}{% endblock %}
 {% block content %}
 {% set _p = group or prefill %}
 {% set _cover %}{% if group %}{{ detail_cover('var(--cal-accent-' ~ (group.color or 'gray') ~ ')', banner, icon(group.icon or group_default_icon)) }}{% endif %}{% endset %}
-{% call modal(kind="view", title=(group.name if group else 'New space'), size="medium",
-              done_menu=([{'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ (group.name|urlencode)}] if group else none),
-              retire=([{'action': 'delete', 'url': '/groups/' ~ (group.name|urlencode) ~ '/delete', 'mode': 'confirm', 'label': 'Delete the space "' ~ group.name ~ '"? Its shelves stay, ungrouped.', 'redirect': none, 'change': none}] if group else none),
+{% set _menu = [] %}
+{% if group %}
+{% set _n = group.name|urlencode %}
+{% set _ = _menu.append({'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ _n}) %}
+{% set _ = _menu.append({'label': 'Change banner' if banner else 'Add banner', 'icon': 'upload', 'modal': true, 'href': '/banners/editor?scope=' ~ (('group:' ~ group.name)|urlencode) ~ '&page_url=' ~ (('/groups/' ~ group.name ~ '/view')|urlencode) ~ '&from_modal=1'}) %}
+{% set _ = _menu.append({'label': 'Duplicate', 'icon': 'copy', 'href': '/groups/new?copy=' ~ _n, 'modal': true}) %}
+{% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/groups/' ~ _n ~ '/delete', 'change': 'group', 'confirm': 'Delete the space "' ~ group.name ~ '"? Its tags stay, without a space.'}) %}
+{% endif %}
+{% call modal(kind="view", title=(group.name if group else 'New space'), size="medium", menu=_menu,
               cover_html=(_cover if group else none)) %}
 <form method="post" id="group-form" class="vf-form" action="{{ '/groups/' ~ (group.name|urlencode) ~ '/update' if group else '/groups/create' }}" data-view-form{% if not group %} data-vf-new="/groups/" data-vf-required="new_name"{% endif %} data-cc-change="group" autocomplete="off">
-{% call vi_rows() %}
-{% call(part) vf_row(group.icon or group_default_icon if group else group_default_icon, 'Space', open=not group, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ group.name }}</div>{% if sidebar %}<div class="vi-empty">{{ ('In the sidebar, position ' ~ sidebar.order) if sidebar.show else 'Hidden from the sidebar' }}</div>{% endif %}{% else %}
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label for="group-new-name">Name</label>
-            {{ text_input({'id': 'group-new-name', 'name': 'new_name', 'value': group.name if group else (prefill.name if prefill else ''), 'required': true, 'maxlength': '60', 'autocomplete': 'off', 'autofocus': true}) }}
-        </div>
-        {% call look_picker('look-group-form', 'group-form', _p.color if _p else 'gray', _p.icon if _p else none, colors, icon_groups,
-                            no_icon_label='Default icon', default_icon=group_default_icon) %}
-        {% if group %}{% set _scope = 'group:' ~ group.name %}<a href="/banners/editor?scope={{ _scope|urlencode }}&amp;page_url={{ ('/groups/' ~ group.name ~ '/view')|urlencode }}&amp;from_modal=1" data-modal class="look-side-btn" title="{{ 'Change banner' if banner else 'Add banner' }}" aria-label="{{ 'Change banner' if banner else 'Add banner' }}">{{ icon('upload') }}</a>{% endif %}
-        {% endcall %}
-        {% if group and sidebar %}
-        <input type="hidden" name="sidebar_submitted" value="1">
-        <div class="field">
-            <label for="group-sidebar-show">Show in sidebar</label>
-            <div class="switch-row">{{ switch_input({'id': 'group-sidebar-show', 'name': 'sidebar_show', 'value': '1', 'checked': sidebar.show}) }}</div>
-        </div>
-        <div class="field">
-            <label for="group-sidebar-order">Sidebar position</label>
-            {{ number_input({'id': 'group-sidebar-order', 'name': 'sidebar_order', 'value': sidebar.order, 'min': '0', 'max': '999', 'inputmode': 'numeric'}) }}
-        </div>
-        {% endif %}
-    </div>
-{% endif %}{% endcall %}
-{% if group %}
-{% call vi_row('tag', 'Tags') %}{% if labels %}{% for l in labels %}{{ label_pill(l.name, 'modal') }} {% endfor %}{% else %}<span class="vi-empty">No tags yet</span>{% endif %}{% endcall %}
-{% call vi_row('bar-chart', 'Used in') %}{{ usage }} item{{ 's' if usage != 1 }}{% endcall %}
-{% endif %}
+{% call vf_group('Space') %}
+{{ fr.text_row(group_default_icon, 'Name', 'new_name', group.name if group else (prefill.name if prefill else ''), 'None', open=not group, attrs={'required': true, 'maxlength': '60', 'autofocus': not group}) }}
+{{ fr.look_row('look-group-form', 'group-form', _p.color if _p else 'gray', _p.icon if _p else none, colors, icon_groups, open=not group, default_icon=group_default_icon, no_icon_label='Default icon') }}
 {% endcall %}
+{% if group and sidebar %}
+{% call vf_group('Sidebar') %}
+<input type="hidden" name="sidebar_submitted" value="1">
+{{ fr.switch_row('list', 'Visible', 'sidebar_show', sidebar.show, on='Shown', off='Hidden') }}
+{{ fr.text_row('list', 'Position', 'sidebar_order', sidebar.order|string, 'None', number=true, attrs={'min': '0', 'max': '999', 'inputmode': 'numeric'}) }}
+{% endcall %}
+{% endif %}
+{% if group %}
+{% call vf_group('Contents') %}
+{% call vi_row('tag', 'Tags') %}{% if labels %}{% for l in labels %}{{ label_pill(l.name, 'modal') }} {% endfor %}{% else %}<span class="vi-empty">None</span>{% endif %}{% endcall %}
+{% call vi_row('bar-chart', 'Used in') %}{{ usage }} item{{ 's' if usage != 1 }}{% endcall %}
+{% endcall %}
+{% endif %}
 </form>
 {% endcall %}
 {% endblock %}

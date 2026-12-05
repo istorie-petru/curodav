@@ -386,7 +386,17 @@ app = create_app()
 def main() -> None:
     import uvicorn
 
-    uvicorn.run("src.main:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("src.main:app", host=listen_host(load_settings()), port=8000, reload=False)
+
+
+def listen_host(settings) -> str:
+    """`CC_HOST` when set. Else a local run without a login is reachable from this machine only."""
+    from . import secret_store
+
+    if os.environ.get("CC_HOST"):
+        return os.environ["CC_HOST"]
+    login = (settings.auth_username and settings.auth_password) or secret_store.has_login(settings.db_path)
+    return "0.0.0.0" if settings.deploy_mode != "local" or login else "127.0.0.1"
 
 
 if __name__ == "__main__":

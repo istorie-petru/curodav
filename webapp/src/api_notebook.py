@@ -15,7 +15,7 @@ import json
 import sqlite3
 from typing import Any
 
-from . import api_endnotes, api_library, api_service, api_write, clock, db, note_versions, notebook_markdown, notebook_markdown_names, tags
+from . import api_endnotes, api_library, api_service, api_write, clock, db, note_templates, note_versions, notebook_markdown, notebook_markdown_names, tags
 from .api_write import EditError
 
 MAX_BODIES = 100
@@ -25,6 +25,7 @@ SOURCE = "api"
 
 def index(conn: sqlite3.Connection) -> dict[str, Any]:
     """Every note and template without its text, and what the app needs to file and look them up."""
+    note_templates.sync(conn)
     docs = [dict(r) for r in conn.execute("SELECT uid, title, note_type, is_template, journal_week, pinned, created_at, updated_at FROM notebook_documents")]
     db._attach_tags_bulk(conn, "notebook", docs)
     spaces = {r["object_id"]: r["space"] for r in conn.execute("SELECT object_id, space FROM object_spaces WHERE object_type = 'notebook'")}

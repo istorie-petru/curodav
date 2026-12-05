@@ -41,6 +41,7 @@
             view = data.view;
             box.dataset.view = view;
             body.innerHTML = data.rows;
+            if (window.CCActionMenu) window.CCActionMenu.init();
             data.headers.forEach((text, i) => {
                 const th = document.getElementById("taxonomy-th-" + i);
                 if (th) th.textContent = text;

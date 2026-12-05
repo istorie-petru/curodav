@@ -11,6 +11,8 @@
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
   let queue = [], index = 0, shuffle = false, repeat = "off", menu = null, shelfTab = "playlists", fullLyrics = true;
   let listened = 0, lastTick = 0, counted = false, lyrics = null;
+  let table = null, order = "title", onlyLiked = false, drawn = "";
+  const chosen = new Set(); // places in the song table on the page
 
   // ---------------------------------------------------------------- small helpers
   const h = (tag, props, ...kids) => {
@@ -109,21 +111,44 @@
 
   const added = (t) => new Date(t.added_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   function songLine(t, i, list, extra) {
-    const line = h("div", { class: "snd-line", "data-path": t.path, ondblclick: () => play(list, i) },
-      h("button", { type: "button", class: "snd-num", title: "Play " + title(t), "aria-label": "Play " + title(t), onclick: () => play(list, i) }, h("span", {}, String(i + 1)), icon("play")),
+    const line = h("div", { class: "snd-line" + (chosen.has(i) ? " chosen" : ""), "data-path": t.path, "data-i": i, ondblclick: () => { if (!chosen.size) play(list, i); } },
+      h("span", { class: "snd-lead" },
+        h("button", { type: "button", class: "snd-pick", role: "checkbox", "aria-checked": String(chosen.has(i)), "aria-label": "Select " + title(t), "data-pick": i }, icon("check")),
+        h("button", { type: "button", class: "snd-num", title: "Play " + title(t), "aria-label": "Play " + title(t), onclick: () => play(list, i) }, h("span", {}, String(i + 1)), icon("play"))),
       h("div", { class: "snd-song" }, art(t, 96),
         h("button", { type: "button", class: "snd-title", onclick: () => play(list, i) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist || albumArtist(t)))),
       h("a", { class: "snd-album", href: link("album", albumArtist(t), t.album || "No album") }, t.album),
       h("span", { class: "snd-sub snd-added" }, added(t)),
       h("button", { type: "button", class: "icon-btn snd-like", title: "Like", "aria-label": "Like", "aria-pressed": String(!!t.favourite), "data-like": t.path, onclick: () => favourite(t) }, icon("heart")),
       h("span", { class: "snd-sub snd-len" }, clock(t.duration)),
-      iconButton("More", "ellipsis", (e) => songMenu(e.currentTarget, t, extra)));
+      iconButton("More", "more", (e) => songMenu(e.currentTarget, t, extra)));
     if (queue[index] && queue[index].path === t.path) line.classList.add("playing");
+    // A hand-made playlist, shown whole, is put in order by dragging.
+    if (extra && list.length === extra.tracks.length) draggable(line, i, (from, to) => {
+      const kept = extra.tracks.slice();
+      kept.splice(to, 0, ...kept.splice(from, 1));
+      savePlaylist(extra, kept);
+    });
     return line;
   }
-  const songs = (list, extra) => paged(h("div", { class: "snd-table" },
-    h("div", { class: "snd-line snd-line-head" }, h("span", { class: "snd-num" }, "#"), h("span", {}, "Title"), h("span", { class: "snd-album" }, "Album"),
-      h("span", { class: "snd-added" }, "Date added"), h("span", {}), h("span", { class: "snd-len" }, "Time"), h("span", {}))), list, (t, i) => songLine(t, i, list, extra));
+  function draggable(el, i, move) {
+    el.draggable = true;
+    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-snd-row", String(i)); e.dataTransfer.effectAllowed = "move"; });
+    el.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/x-snd-row")) { e.preventDefault(); el.classList.add("drop"); } });
+    el.addEventListener("dragleave", () => el.classList.remove("drop"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("drop");
+      const from = +e.dataTransfer.getData("text/x-snd-row");
+      if (from !== i) move(from, i);
+    });
+  }
+  const songs = (list, extra) => {
+    table = { list, playlist: extra || null };
+    return paged(h("div", { class: "snd-table" },
+      h("div", { class: "snd-line snd-line-head" }, h("span", { class: "snd-num" }, "#"), h("span", {}, "Title"), h("span", { class: "snd-album" }, "Album"),
+        h("span", { class: "snd-added" }, "Date added"), h("span", {}), h("span", { class: "snd-len" }, "Time"), h("span", {}))), list, (t, i) => songLine(t, i, list, extra));
+  };
   const playActions = (list, ...more) => h("div", { class: "snd-actions" },
     h("button", { type: "button", class: "snd-big-play", title: "Play", "aria-label": "Play", onclick: () => play(list, 0, false) }, icon("play")),
     iconButton("Shuffle play", "shuffle", () => play(list, Math.floor(Math.random() * list.length), true)), ...more);
@@ -133,42 +158,69 @@
 
   // ---------------------------------------------------------------- menus
   function closeMenu() { if (menu) { menu.remove(); menu = null; } }
-  function openMenu(anchor, entries, host) {
+  // Menus look and read like the explorer's: an icon per row, groups with lines between, key hints on the right.
+  const MENU_ICONS = [[/^Play next/, "list-start"], [/^Play$/, "play"], [/^Shuffle/, "shuffle"], [/^Add to queue/, "list-end"], [/^Add to playlist/, "list-plus"],
+    [/^(Remove from favourites|Unlike)/, "heart-off"], [/^(Add to favourites|Like)/, "heart"], [/^Select/, "check-square"], [/^Clear/, "x"], [/^Go to album/, "disc-3"],
+    [/^Go to artist/, "user"], [/^Open/, "external-link"], [/^(Edit|Change|Rename)/, "pencil"], [/^Delete/, "trash"], [/^Remove/, "x"], [/^New playlist/, "plus"],
+    [/^Back/, "arrow-left"], [/^Refresh/, "rotate-cw"], [/^Statistics/, "bar-chart"], [/^Settings/, "settings"], [/^Library care/, "sparkles"], [/^Turn off/, "x"],
+    [/(minutes|hour|this song)/, "timer"], [/^Mark/, "check"], [/^Find/, "search"], [/^Undo/, "rotate-ccw"]];
+  const iconFor = (label) => (MENU_ICONS.find(([pattern]) => pattern.test(label)) || [])[1];
+  function menuItem([label, work, opts = {}]) {
+    const name = opts.icon || iconFor(label);
+    let lead = name ? icon(name) : h("span", { class: "icon icon-sm" });
+    if (opts.dot !== undefined) { lead = h("span", { class: "snd-swatch" }); if (opts.dot) lead.style.background = opts.dot; }
+    return h("button", { type: "button", class: "action-menu-item" + (label.startsWith("Delete") ? " danger" : ""), role: opts.checked === undefined ? "menuitem" : "menuitemradio",
+      "aria-checked": opts.checked === undefined ? false : String(opts.checked), onclick: (e) => { e.stopPropagation(); closeMenu(); work(); } },
+      lead, h("span", {}, label), opts.key ? h("kbd", { class: "ctx-key" }, opts.key) : null);
+  }
+  function openMenu(anchor, entries, host, point) {
     const again = menu && menu.anchor === anchor;
     closeMenu();
     if (again) return;
-    menu = h("div", { class: "snd-menu", role: "menu" }, entries.map(([label, work]) =>
-      h("button", { type: "button", role: "menuitem", onclick: (e) => { e.stopPropagation(); closeMenu(); work(); } }, label)));
+    const groups = [[]];
+    for (const entry of entries) { if (entry) groups[groups.length - 1].push(entry); else groups.push([]); }
+    menu = h("div", { class: "action-menu-panel explorer-context snd-menu is-open", role: "menu" },
+      groups.filter((g) => g.length).map((g) => h("div", { class: "action-menu-section" }, g.map(menuItem))));
     menu.anchor = anchor;
+    menu.addEventListener("keydown", (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const all = [...menu.querySelectorAll("button")];
+      all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    });
     (host || document.body).append(menu); // a menu over the film must be inside it to show in full screen
-    const at = anchor.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(at.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
+    const at = point ? null : anchor.getBoundingClientRect(); // a right-click opens it where the pointer is
+    menu.style.left = Math.max(8, Math.min(point ? point.x : at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(point ? point.y : at.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
+    if (point) menu.style.transformOrigin = "top left";
+    menu.querySelector("button").focus({ preventScroll: true });
   }
   document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target) && !menu.anchor.contains(e.target)) closeMenu(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
   view.addEventListener("scroll", closeMenu);
 
-  function songMenu(anchor, t, playlist) {
+  function songMenu(anchor, t, playlist, point) {
+    const row = anchor.closest("[data-i]");
     const entries = [
       ["Play next", () => { if (!queue.length) play([t], 0); else { queue.splice(index + 1, 0, t); changed(); } }],
       ["Add to queue", () => { if (!queue.length) play([t], 0); else { queue.push(t); changed(); } }],
+      null,
       [t.favourite ? "Remove from favourites" : "Add to favourites", () => favourite(t)],
-      ["Add to playlist…", () => setTimeout(() => openMenu(anchor, playlistChoices(t)), 0)],
+      ["Add to playlist…", () => window.ccSound.pickPlaylist([t])],
+      ...(row ? [["Select", () => select(Number(row.dataset.i))]] : []),
+      null,
+      ["Go to album", () => { location.hash = link("album", albumArtist(t), t.album || "No album"); }],
       ["Go to artist", () => { location.hash = link("artist", albumArtist(t)); }],
     ];
-    if (playlist) entries.push(["Remove from this playlist", () => {
+    if (playlist) entries.push(null, ["Remove from this playlist", () => {
       const kept = playlist.tracks.slice();
       kept.splice(kept.indexOf(t.path), 1);
       savePlaylist(playlist, kept);
     }]);
-    openMenu(anchor, entries);
+    openMenu(anchor, entries, null, point);
   }
-  function playlistChoices(t) {
-    const made = lib.playlists.filter((p) => !p.rules);
-    if (!made.length) return [["New playlist…", () => { location.hash = "#/new"; }]];
-    return made.map((p) => [p.name, () => savePlaylist(p, [...p.tracks, t.path], "Added to " + p.name)]);
-  }
+  const select = (i) => { chosen.add(i); document.dispatchEvent(new CustomEvent("snd:chosen")); };
   function savePlaylist(p, tracks, done) {
     return attempt(async () => {
       await send("/sound/data/playlists/" + encodeURIComponent(p.uid), { tracks });
@@ -192,9 +244,22 @@
     }, "The favourite could not be saved");
   }
 
+  async function favouriteAll(list, on) {
+    for (const t of list.filter((x) => !!x.favourite !== on)) await favourite(t);
+  }
+
   // ---------------------------------------------------------------- views
   const liked = () => lib.tracks.filter((t) => t.favourite);
-  const byTitle = () => [...lib.tracks].sort((a, b) => title(a).localeCompare(title(b)));
+  const ORDERS = {
+    title: ["Title", (a, b) => title(a).localeCompare(title(b))],
+    artist: ["Artist", (a, b) => albumArtist(a).localeCompare(albumArtist(b)) || title(a).localeCompare(title(b))],
+    added: ["Newest added", (a, b) => (b.added_at || "").localeCompare(a.added_at || "")],
+    plays: ["Most played", (a, b) => (b.plays || 0) - (a.plays || 0)],
+  };
+  const ordered = (list) => list.filter((t) => !onlyLiked || t.favourite).sort(ORDERS[order][1]);
+  const chip = (label, active, onclick) => h("button", { type: "button", class: "snd-chip" + (active ? " active" : ""), "aria-pressed": String(active), onclick }, label);
+  const orderBar = () => h("div", { class: "snd-chips snd-orders" }, Object.entries(ORDERS).map(([key, [name]]) => chip(name, order === key, () => { order = key; chosen.clear(); render(); })),
+    chip("Favourites only", onlyLiked, () => { onlyLiked = !onlyLiked; chosen.clear(); render(); }));
   const artists = () => {
     const names = new Map();
     for (const a of albums(lib.tracks)) { if (!names.has(a.artist)) names.set(a.artist, []); names.get(a.artist).push(a); }
@@ -206,15 +271,16 @@
       const tiles = [quick("#/liked", heartArt(), "Liked Songs"),
         ...lib.collections.filter((c) => c.key !== "favourites").map((c) => quick(link("collection", c.key), art(tracksOf(c.tracks)[0], 96), c.name)),
         ...lib.playlists.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name))].slice(0, 8);
-      const list = byTitle();
-      return [h("div", { class: "snd-quicks" }, tiles), h("h2", {}, "Songs"), playActions(list), songs(list)];
+      const list = ordered(lib.tracks);
+      return [h("div", { class: "snd-quicks" }, tiles), ...(views.made ? views.made() : []), h("h2", {}, "Songs"), orderBar(), playActions(list),
+        list.length ? songs(list) : empty("Songs you like show up here")];
     },
     liked() {
       const list = liked();
       return [hero(heartArt(), "Playlist", h("h1", {}, "Liked Songs"), many(list.length, "song")),
         list.length ? playActions(list) : null, list.length ? songs(list) : empty("Songs you like show up here")];
     },
-    library: () => [h("div", { class: "snd-chips" }, ["playlists", "albums", "artists"].map((tab) =>
+    library: () => [h("div", { class: "snd-chips" }, ["playlists", "albums", "artists", "genres", "folders"].map((tab) =>
       h("button", { type: "button", class: "snd-chip" + (tab === shelfTab ? " active" : ""), onclick: () => { shelfTab = tab; render(); } }, tab[0].toUpperCase() + tab.slice(1)))),
       h("div", { class: "snd-shelf-list" }, shelfEntries()), h("a", { class: "btn", href: "#/new" }, "New playlist")],
     new: () => [h("h2", {}, "New playlist"), document.getElementById("new-playlist").content.cloneNode(true)],
@@ -243,17 +309,6 @@
       const p = lib.playlists.find((x) => x.uid === uid);
       if (!p) return [empty("That playlist is gone")];
       const list = tracksOf(p.tracks), heading = h("h1", {}, p.name);
-      const rename = () => {
-        const form = document.getElementById("rename-playlist").content.firstElementChild.cloneNode(true);
-        form.elements.name.value = p.name;
-        form.addEventListener("submit", (e) => {
-          e.preventDefault();
-          attempt(async () => { await send("/sound/data/playlists/" + encodeURIComponent(uid), { name: form.elements.name.value }); await load(); render(); }, "The name could not be saved");
-        });
-        form.querySelector("[data-rename-cancel]").addEventListener("click", render);
-        heading.replaceWith(form);
-        form.elements.name.focus();
-      };
       const remove = (anchor) => window.ccConfirmSheet({ anchor, message: "Delete the playlist " + p.name + "?", onConfirm: () => attempt(async () => {
         await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/delete");
         await load();
@@ -261,9 +316,15 @@
         toast("Playlist deleted", { actionLabel: "Undo", onAction: () => attempt(async () => { await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/restore"); await load(); render(); }, "It could not be restored") });
       }, "The playlist could not be deleted") });
       const missing = p.tracks.length - list.length;
-      const more = iconButton("Playlist options", "ellipsis", (e) => { const anchor = e.currentTarget; openMenu(anchor, [["Rename", rename], ["Delete", () => remove(anchor)]]); });
-      return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · ")),
-        playActions(list, more), list.length ? songs(list, p.rules ? null : p) : empty("No songs yet. Add them from a song's menu.")];
+      const more = iconButton("Playlist options", "more", (e) => {
+        const anchor = e.currentTarget;
+        openMenu(anchor, [[p.rules ? "Change the rules" : "Edit", () => window.ccSound.editPlaylist(p)],
+          ...(p.rules ? [["Edit name and picture", () => window.ccSound.editPlaylist(p, true)]] : []), null, ["Delete", () => remove(anchor)]]);
+      });
+      const similar = iconButton("Play similar songs together", "sparkles", () => play(window.ccPicks.similar(list), 0, false));
+      return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · "),
+          p.description ? h("p", { class: "snd-about" }, p.description) : null),
+        playActions(list, similar, more), list.length ? songs(list, p.rules ? null : p) : empty(p.rules ? "No song fits the rules" : "No songs yet. Add them from a song's menu.")];
     },
     search(words) {
       const wanted = fold(words || "").split(" ").filter(Boolean);
@@ -281,6 +342,8 @@
   const entry = (href, pictureEl, name, sub) => h("a", { class: "snd-entry" + (location.hash === href ? " active" : ""), href }, pictureEl,
     h("span", { class: "snd-entry-text" }, h("span", {}, name), h("span", { class: "snd-sub" }, sub)));
   function shelfEntries() {
+    if (shelfTab === "genres") return genres().map(([name, list]) => entry(link("genre", name), art(list[0], 96), name, many(list.length, "song")));
+    if (shelfTab === "folders") return folders("").map(([path, list]) => entry(link("folder", path), art(list[0], 96), path.split("/").pop(), many(list.length, "song")));
     if (shelfTab === "albums") return albums(lib.tracks).map((a) => entry(link("album", a.artist, a.name), art(a.tracks[0], 96), a.name, "Album · " + a.artist));
     if (shelfTab === "artists") return artists().map(([name, list]) => {
       const pictureEl = art(list[0].tracks[0], 96);
@@ -290,6 +353,24 @@
     return [entry("#/liked", heartArt(), "Liked Songs", many(liked().length, "song")),
       ...lib.playlists.map((p) => entry(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, "Playlist · " + many(p.tracks.length, "song")))];
   }
+  const genres = () => {
+    const found = new Map();
+    for (const t of lib.tracks) { const g = t.genre || "No genre"; if (!found.has(g)) found.set(g, []); found.get(g).push(t); }
+    return [...found].sort((a, b) => a[0].localeCompare(b[0]));
+  };
+  // The folders one level under `path`, each with every song below it.
+  const folders = (path) => {
+    const found = new Map(), head = path ? path + "/" : "";
+    for (const t of lib.tracks) {
+      if (!t.path.startsWith(head)) continue;
+      const rest = t.path.slice(head.length), cut = rest.indexOf("/");
+      if (cut < 0) continue;
+      const key = head + rest.slice(0, cut);
+      if (!found.has(key)) found.set(key, []);
+      found.get(key).push(t);
+    }
+    return [...found].sort((a, b) => a[0].localeCompare(b[0]));
+  };
   function paintShelf() {
     document.querySelectorAll("[data-chips] [data-shelf]").forEach((c) => c.classList.toggle("active", c.dataset.shelf === shelfTab));
     const top = shelf.scrollTop;
@@ -308,20 +389,26 @@
   function render() {
     const { name, args } = route();
     closeMenu();
-    const top = view.dataset.route === location.hash ? view.scrollTop : 0;
+    const same = view.dataset.route === location.hash;
+    const top = same ? view.scrollTop : 0;
     view.dataset.route = location.hash;
+    if (!same) chosen.clear();
+    table = null;
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
     if (name !== "search") search.value = "";
     view.replaceChildren();
     paintShelf();
-    if (!lib.tracks.length && !["films", "series", "show"].includes(name)) { view.append(empty("No music yet. Put files in the music folder, then scan in Settings, Library.")); return; }
+    if (!lib.tracks.length && !["films", "series", "show", "settings", "stats", "care"].includes(name)) { view.append(empty("No music yet. Put files in the music folder, then scan in Settings, Library.")); return; }
     view.append(...views[name](...args).filter(Boolean));
     // Series and playlists put the picture, the name and the buttons side by side.
-    const inline = ["series", "show", "playlist", "liked", "collection"].includes(name);
+    const inline = ["series", "show", "playlist", "liked", "collection", "genre", "folder"].includes(name);
     view.classList.toggle("inline", inline);
     const head = inline && view.querySelector(".snd-head");
     if (head && head.nextElementSibling && head.nextElementSibling.classList.contains("snd-actions")) head.append(head.nextElementSibling);
     view.scrollTop = top;
+    // A new page fades in; drawing the same one again does not move.
+    if (drawn !== location.hash) { drawn = location.hash; view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); }
+    document.dispatchEvent(new CustomEvent("snd:chosen"));
     paintPressed();
     if (name === "lyrics") paintLyrics();
   }
@@ -347,6 +434,7 @@
     index = i;
     listened = 0; counted = false; lastTick = 0; lyrics = null;
     audio.src = "/music/track/" + queue[i].id + "/stream";
+    document.dispatchEvent(new CustomEvent("snd:track", { detail: queue[i] }));
     if (at) audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; }, { once: true });
     if (autoplay) audio.play().catch(() => paint());
     if (window.MediaSession && navigator.mediaSession) {
@@ -356,6 +444,7 @@
     changed();
   }
   const next = (ended) => {
+    if (ended && window.ccSound.stopAfter && window.ccSound.stopAfter()) return paint();
     if (ended && repeat === "one") { jump(index, 0, true); return; }
     if (index + 1 < queue.length) jump(index + 1, 0, true);
     else if (repeat === "all" && queue.length) jump(0, 0, true);
@@ -456,6 +545,13 @@
     else if (what === "shuffle") { shuffle = !shuffle; if (shuffle) mix(queue, index + 1); changed(); }
     else if (what === "repeat") { repeat = { off: "all", all: "one", one: "off" }[repeat]; changed(); }
     else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); }
+    else if (what === "queue-clear") { audio.pause(); audio.removeAttribute("src"); queue = []; index = 0; shownPath = null; changed(); }
+    else if (what === "queue-save") attempt(async () => {
+      const made = await send("/sound/data/playlists", { name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
+      await send("/sound/data/playlists/" + encodeURIComponent(made.uid), { tracks: queue.map((t) => t.path) });
+      await load();
+      location.hash = link("playlist", made.uid);
+    }, "The queue could not be saved");
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }
     else if (what === "mute") { audio.muted = !audio.muted; paintVolume(); }
     else if (what === "open") openFull(false);
@@ -529,27 +625,142 @@
   function paintSide() {
     if (side.hidden) return;
     sideBody.replaceChildren();
+    document.getElementById("side-tools").hidden = !queue.length;
     if (!queue.length) { sideBody.append(empty("Nothing is playing")); return; }
-    queue.forEach((t, i) => sideBody.append(h("div", { class: "snd-queued" + (i === index ? " playing" : "") }, art(t, 96),
-      h("button", { type: "button", class: "snd-title", onclick: () => jump(i, 0, true) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist)),
-      i === index ? h("span", {}) : iconButton("Remove from queue", "x", () => { queue.splice(i, 1); if (i < index) index--; changed(); }))));
+    queue.forEach((t, i) => {
+      const row = h("div", { class: "snd-queued" + (i === index ? " playing" : "") }, art(t, 96),
+        h("button", { type: "button", class: "snd-title", onclick: () => jump(i, 0, true) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist)),
+        i === index ? h("span", {}) : iconButton("Remove from queue", "x", () => { queue.splice(i, 1); if (i < index) index--; changed(); }));
+      draggable(row, i, (from, to) => {
+        const playing = queue[index];
+        queue.splice(to, 0, ...queue.splice(from, 1));
+        index = queue.indexOf(playing);
+        changed();
+      });
+      sideBody.append(row);
+    });
   }
+  const enqueue = (list, next) => {
+    if (!list.length) return;
+    if (!queue.length) { play(list, 0); return; }
+    queue.splice(next ? index + 1 : queue.length, 0, ...list);
+    changed();
+  };
 
+  // ---------------------------------------------------------------- synced lyrics
+  // Files may be plain LRC, LRC with word times (<mm:ss.xx>) and [offset:], or Apple's TTML with words, duets and
+  // background vocals. The sung line follows the song frame by frame; long pauses show as breathing dots.
   const lyricBoxes = () => [...all("[data-page-lyrics]"), ...(full.hidden || !fullLyrics ? [] : [full.querySelector("[data-full-lyrics]")])];
+  const LY_SIZE = KEY + "-lyrics-size", LY_ADJUST = KEY + "-lyrics-adjust", GAP = 6;
+  const store = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
+  const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } };
+  let following = true, resumeFollow = 0, lyricFrame = 0;
+  const adjust = () => (lyrics ? store(LY_ADJUST, {})[lyrics.path] || 0 : 0);
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const stamp = (m, s) => +m * 60 + parseFloat(String(s).replace(":", "."));
+  function ttmlTime(value) {
+    if (!value) return NaN;
+    if (/s$/.test(value)) return parseFloat(value);
+    return value.split(":").map(Number).reduce((a, b) => a * 60 + b, 0);
+  }
+  function parseLrc(text) {
+    let offset = 0;
+    const out = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const shift = raw.match(/^\s*\[offset:\s*([+-]?\d+)\s*\]/i);
+      if (shift) { offset = +shift[1] / 1000; continue; }
+      const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+      if (!stamps.length) continue;
+      const body = raw.replace(/\[[^\]]*\]/g, "");
+      const words = [...body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>([^<]*)/g)].filter((m) => m[3].length).map((m) => ({ at: stamp(m[1], m[2]), text: m[3] }));
+      const text = body.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+      for (const st of stamps) out.push({ at: stamp(st[1], st[2]), text, words: words.length && stamps.length === 1 ? words : [] });
+    }
+    // A positive offset shows the words sooner.
+    out.forEach((l) => { l.at -= offset; l.words.forEach((w) => { w.at -= offset; }); });
+    return out;
+  }
+  function parseTtml(xml) {
+    const doc = new DOMParser().parseFromString(xml, "application/xml"), agents = [];
+    return [...doc.getElementsByTagName("p")].map((p) => {
+      const agent = p.getAttribute("ttm:agent") || "";
+      if (agent && !agents.includes(agent)) agents.push(agent);
+      const words = [], bg = [];
+      for (const node of p.childNodes) {
+        if (node.nodeType === 3) { if (words.length && /\s/.test(node.textContent)) words[words.length - 1].text += " "; continue; }
+        if (node.nodeType !== 1) continue;
+        if (node.getAttribute("ttm:role") === "x-bg") { bg.push(node.textContent.replace(/\s+/g, " ").trim()); continue; }
+        const at = ttmlTime(node.getAttribute("begin"));
+        if (!isNaN(at)) words.push({ at, end: ttmlTime(node.getAttribute("end")), text: node.textContent });
+      }
+      return { at: ttmlTime(p.getAttribute("begin")), end: ttmlTime(p.getAttribute("end")), text: p.textContent.replace(/\s+/g, " ").trim(),
+        words, bg: bg.join(" "), other: agents.indexOf(agent) === 1 };
+    }).filter((l) => !isNaN(l.at));
+  }
+  function parseLyrics(text, length) {
+    const raw = (text || "").trim().startsWith("<") ? parseTtml(text) : parseLrc(text || "");
+    const lines = raw.sort((a, b) => a.at - b.at);
+    lines.forEach((l, i) => {
+      const next = lines[i + 1];
+      if (!(l.end > l.at)) l.end = next ? next.at : Math.max(l.at + 5, length || 0);
+      l.words.forEach((w, k) => { if (!(w.end > w.at)) w.end = l.words[k + 1] ? l.words[k + 1].at : l.end; });
+    });
+    // Empty lines, the intro and long silences become breathing dots.
+    const out = [];
+    if (lines.length && lines[0].at >= GAP / 2) out.push({ gap: true, at: 0, end: lines[0].at });
+    lines.forEach((l, i) => {
+      const next = lines[i + 1];
+      if (!l.text) { if ((l.end - l.at) >= 2) out.push({ gap: true, at: l.at, end: l.end }); return; }
+      out.push(l);
+      if (next && next.at - l.end >= GAP) out.push({ gap: true, at: l.end, end: next.at });
+    });
+    return out;
+  }
+  function seekLyric(l) { audio.currentTime = Math.max(0, l.at - adjust()); if (audio.paused) audio.play().catch(() => {}); following = true; followLyrics(true); }
+  function lyricRow(l, i) {
+    if (l.gap) return h("div", { class: "snd-ly-gap", "data-i": i, "aria-hidden": "true" }, h("i"), h("i"), h("i"));
+    return h("button", { type: "button", class: "snd-ly-line" + (l.other ? " is-other" : "") + (l.words.length ? " has-words" : ""), "data-i": i, title: "Play from here", onclick: () => seekLyric(l) },
+      ...(l.words.length ? l.words.map((w) => h("span", { class: "w" }, w.text)) : [l.text]), l.bg ? h("span", { class: "bg" }, l.bg) : null);
+  }
+  const SOURCES = { file: "From a lyrics file", tags: "From the song file", LRCLIB: "From LRCLIB" };
+  function lyricTools() {
+    const size = store(LY_SIZE, "m"), shift = adjust();
+    const tool = (label, name, work, extra) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick: work, ...extra }, icon(name));
+    const nudge = (by) => () => { const all2 = store(LY_ADJUST, {}); all2[lyrics.path] = Math.round(((all2[lyrics.path] || 0) + by) * 100) / 100; if (!all2[lyrics.path]) delete all2[lyrics.path]; keep(LY_ADJUST, all2); paintTools(); followLyrics(true); };
+    const synced = lyrics.lines.length > 0;
+    return h("div", { class: "snd-ly-tools", role: "toolbar", "aria-label": "Lyrics" },
+      synced && !following ? h("button", { type: "button", class: "btn primary btn-sm", onclick: () => { following = true; paintTools(); followLyrics(true); } }, icon("locate"), " Back to now") : null,
+      h("span", { class: "snd-sub" }, SOURCES[lyrics.source] || ""),
+      synced ? h("span", { class: "snd-ly-group" }, tool("Lyrics later", "minus", nudge(-0.25)),
+        h("button", { type: "button", class: "snd-ly-shift", title: "Timing: reset", onclick: () => { const a2 = store(LY_ADJUST, {}); delete a2[lyrics.path]; keep(LY_ADJUST, a2); paintTools(); followLyrics(true); } },
+          (shift > 0 ? "+" : "") + shift.toFixed(2) + " s"),
+        tool("Lyrics earlier", "plus", nudge(0.25))) : null,
+      h("span", { class: "snd-ly-group" }, ...[["s", "Small text"], ["m", "Medium text"], ["l", "Large text"]].map(([k, label]) =>
+        h("button", { type: "button", class: "snd-ly-size" + (size === k ? " active" : ""), "data-size": k, title: label, "aria-label": label, "aria-pressed": String(size === k),
+          onclick: () => { keep(LY_SIZE, k); lyricBoxes().forEach((b) => { b.dataset.size = k; }); paintTools(); followLyrics(true); } }, "A"))));
+  }
+  function paintTools() {
+    if (!lyrics || lyrics.loading) return;
+    for (const box of lyricBoxes()) {
+      box.classList.toggle("browsing", !following);
+      const old = box.querySelector(":scope > .snd-ly-tools");
+      if (old) old.replaceWith(lyricTools()); else box.append(lyricTools());
+    }
+  }
   async function paintLyrics() {
     const t = queue[index];
     if (!t) { lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); return; }
     if (!lyrics || lyrics.path !== t.path) {
-      lyrics = { path: t.path, lines: [], plain: "", loading: true };
+      lyrics = { path: t.path, lines: [], plain: "", source: "", loading: true };
       const mine = lyrics;
+      following = true;
       lyricBoxes().forEach((box) => box.replaceChildren(empty("Looking for lyrics…")));
       try {
         const found = await (await fetch("/sound/data/lyrics/" + t.id)).json();
         mine.plain = found.plain || "";
-        mine.lines = (found.synced || "").split("\n").flatMap((row) => {
-          const text = row.replace(/\[[^\]]*\]/g, "").trim();
-          return [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)].map((m) => ({ at: +m[1] * 60 + +m[2], text }));
-        }).sort((a, b) => a.at - b.at);
+        mine.source = found.source || "";
+        mine.lines = parseLyrics(found.synced, audio.duration || t.duration);
+        if (!mine.lines.length && found.synced && !mine.plain) mine.plain = found.synced.replace(/<[^>]*>/g, " ").replace(/\[[^\]]*\]/g, "").trim();
       } catch (e) { /* shown as none */ }
       mine.loading = false;
       if (lyrics !== mine) return;
@@ -557,30 +768,84 @@
     if (lyrics.loading) return;
     for (const box of lyricBoxes()) {
       box.scrollTop = 0;
+      box.dataset.size = store(LY_SIZE, "m");
       box.classList.toggle("synced", !!lyrics.lines.length);
-      if (lyrics.lines.length) box.replaceChildren(...lyrics.lines.map((l) => h("button", { type: "button", onclick: () => { audio.currentTime = l.at; audio.play().catch(() => {}); } }, l.text || "♪")));
+      if (lyrics.lines.length) box.replaceChildren(...lyrics.lines.map(lyricRow));
       else box.replaceChildren(lyrics.plain ? h("p", {}, lyrics.plain) : empty("No lyrics for this song"));
     }
+    paintTools();
     followLyrics(true);
+    runLyrics();
   }
-  // The sung line is marked and kept in the middle of its box.
+  function centre(box, row) {
+    const scroller = box.matches("[data-page-lyrics]") ? view : box;
+    const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight * 0.4 + row.offsetHeight / 2, behavior: "smooth" });
+  }
+  // The sung line is marked and kept a little above the middle; words and pauses fill as they are sung.
   function followLyrics(again) {
     if (!lyrics || !lyrics.lines.length) return;
+    const t = audio.currentTime + adjust(), L = lyrics.lines;
     let now = -1;
-    while (now + 1 < lyrics.lines.length && lyrics.lines[now + 1].at <= audio.currentTime + 0.2) now++;
+    while (now + 1 < L.length && L[now + 1].at <= t + 0.05) now++;
+    const cur = L[now];
     for (const box of lyricBoxes()) {
-      const rows = box.querySelectorAll("button");
-      if (!rows.length || (again !== true && String(now) === box.dataset.now)) continue;
-      box.dataset.now = String(now);
-      rows.forEach((r, i) => { r.classList.toggle("now", i === now); r.classList.toggle("sung", i < now); });
-      const row = rows[Math.max(now, 0)], scroller = box.matches("[data-page-lyrics]") ? view : box;
-      const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      scroller.scrollTo({ top: scroller.scrollTop + offset - scroller.clientHeight / 2 + row.offsetHeight / 2, behavior: "smooth" });
+      const rows = box.querySelectorAll("[data-i]");
+      if (!rows.length) continue;
+      if (again === true || String(now) !== box.dataset.now) {
+        box.dataset.now = String(now);
+        rows.forEach((r) => { const i = +r.dataset.i; r.classList.toggle("now", i === now); r.classList.toggle("sung", i < now); r.dataset.d = String(Math.min(Math.abs(i - Math.max(now, 0)), 4)); });
+        if (following) centre(box, rows[Math.max(now, 0)]);
+      }
+      const row = cur && box.querySelector('[data-i="' + now + '"]');
+      if (!row) continue;
+      if (cur.gap) row.style.setProperty("--p", clamp((t - cur.at) / (cur.end - cur.at)));
+      else if (cur.words.length) row.querySelectorAll(".w").forEach((span, k) => { const w = cur.words[k]; span.style.setProperty("--p", clamp((t - w.at) / Math.max(0.05, w.end - w.at))); });
     }
   }
+  // Frame by frame while playing, so word timing is exact; timeupdate alone comes four times a second.
+  function runLyrics() {
+    cancelAnimationFrame(lyricFrame);
+    if (!lyrics || !lyrics.lines.length || audio.paused || !lyricBoxes().length) return;
+    const step = () => { followLyrics(); if (!audio.paused) lyricFrame = requestAnimationFrame(step); };
+    lyricFrame = requestAnimationFrame(step);
+  }
+  audio.addEventListener("play", runLyrics);
+  audio.addEventListener("seeked", () => followLyrics(true));
+  // Scrolling by hand stops the following until "Back to now", or a few seconds of quiet.
+  function browsed() {
+    if (!lyrics || !lyrics.lines.length) return;
+    clearTimeout(resumeFollow);
+    if (following) { following = false; paintTools(); }
+    resumeFollow = setTimeout(() => { following = true; paintTools(); followLyrics(true); }, 8000);
+  }
+  for (const scroller of [view, full.querySelector("[data-full-lyrics]")]) {
+    for (const type of ["wheel", "touchmove"]) scroller.addEventListener(type, (e) => {
+      if (e.target.closest && e.target.closest(".snd-lyrics.synced") && !e.target.closest(".snd-ly-tools")) browsed();
+    }, { passive: true });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "l" || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+    const button = full.hidden ? bar.querySelector('[data-do="lyrics"]') : full.querySelector('[data-do="full-lyrics"]');
+    if (button && queue.length) { e.preventDefault(); button.click(); }
+  });
 
-  // Films and series (video.js) add their views to these.
-  window.ccSound = { h, icon, iconButton, empty, toast, send, clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause() };
+  views.genre = (name) => {
+    const list = ordered(lib.tracks.filter((t) => (t.genre || "No genre") === name));
+    return [hero(art(list[0], 600), "Genre", h("h1", {}, name), many(list.length, "song")), playActions(list), songs(list)];
+  };
+  views.folder = (path = "") => {
+    const under = lib.tracks.filter((t) => !path || t.path.startsWith(path + "/")).sort((a, b) => a.path.localeCompare(b.path));
+    const below = folders(path);
+    return [hero(art(under[0], 600), "Folder", h("h1", {}, path.split("/").pop() || "Music"), many(under.length, "song")), playActions(under),
+      below.length ? h("div", { class: "snd-grid" }, below.map(([key, list]) => tile(link("folder", key), art(list[0], 300), key.split("/").pop(), many(list.length, "song")))) : null,
+      songs(under)];
+  };
+
+  // The other scripts (films, extras, selection) add their views and actions to these.
+  window.ccSound = { h, icon, iconButton, empty, toast, send, clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
+    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
+    library: () => lib, table: () => table, chosen, current: () => queue[index] };
 
   // ---------------------------------------------------------------- start
   view.addEventListener("submit", (e) => {

@@ -9,8 +9,10 @@
    cover_html: the cover block (.detail-cover-wrap) for a header with a cover image.
    creating: a form that makes a new object says Create; one that changes an object says Save. save_label overrides both for the actions that are neither.
    done_menu (view): list of items for the Done arrow: {label, icon} plus form_action (+fields), or attrs (a button carrying data attributes), or href (+modal, download).
+   menu: the header's three-dots menu (items as for _action_menu.html), for the organisation windows; it replaces the footer's retire button.
    save_options (form only): list of {label, icon, form, name, value}, turns the primary into a split button. #}
 {% from "_modal_header_back.html" import modal_header_back %}
+{% from "_action_menu.html" import action_menu %}
 {% set MODAL_SIZES = {'small': '', 'medium': 'modal-stable-height', 'large': 'modal-height-lg'} %}
 {% set MODAL_KINDS = ['view', 'form', 'pick', 'question', 'manage'] %}
 
@@ -84,14 +86,15 @@
 </div>
 {% endmacro %}
 
-{% macro modal(kind, title, size='medium', back=None, back_name=None, id=None, form=None, cancel_url=None, save_label=None, creating=False, save_icon='check-square', save_id=None, save_options=None, save_alt_label=None, cover_html=None, subtitle_html=None, retire=None, edit_url=None, done_url=None, extra_html=None, done_menu=None, edit_label='Edit fields', title_suffix=None) %}
+{% macro modal(kind, title, size='medium', back=None, back_name=None, id=None, form=None, cancel_url=None, save_label=None, creating=False, save_icon='check-square', save_id=None, save_options=None, save_alt_label=None, cover_html=None, subtitle_html=None, retire=None, edit_url=None, done_url=None, extra_html=None, done_menu=None, edit_label='Edit fields', title_suffix=None, menu=None) %}
 {% set _save = save_label or ('Create' if creating else 'Save') %}
 {% if kind not in MODAL_KINDS %}{{ raise_error('Unknown modal kind: ' ~ kind) }}{% endif %}
 {% if size not in MODAL_SIZES %}{{ raise_error('Unknown modal size: ' ~ size) }}{% endif %}
 <div id="modal-target"{% if MODAL_SIZES[size] %} class="{{ MODAL_SIZES[size] }}"{% endif %}{% if id %} data-modal-id="{{ id }}"{% endif %}>
 <div class="modal-header">
 {{ modal_header_back(back, back_name or 'the previous window') }}
-{% if cover_html %}<div class="detail-header-inner">{{ cover_html|safe }}<div class="detail-heading-row"><div class="detail-heading-text"><h1 class="detail-title">{{ title }}{% if title_suffix %} {{ title_suffix|safe }}{% endif %}</h1>{% if subtitle_html %}{{ subtitle_html|safe }}{% endif %}</div></div></div>{% else %}<h1>{{ title }}</h1>{% endif %}
+{% set _menu %}{% if menu %}<div class="modal-header-menu">{{ action_menu(menu) }}</div>{% endif %}{% endset %}
+{% if cover_html %}<div class="detail-header-inner">{{ cover_html|safe }}<div class="detail-heading-row"><div class="detail-heading-text"><h1 class="detail-title">{{ title }}{% if title_suffix %} {{ title_suffix|safe }}{% endif %}</h1>{% if subtitle_html %}{{ subtitle_html|safe }}{% endif %}</div>{{ _menu }}</div></div>{% else %}<h1>{{ title }}</h1>{{ _menu }}{% endif %}
 </div>
 <div class="modal-body">
 {{ caller() }}

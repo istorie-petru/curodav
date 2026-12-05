@@ -22,7 +22,7 @@ jobs:
       # running before" -- not for stepping back more than one release.
       - name: Roll back to previous release
         if: env.HOST != ''
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.LXC_IP }}
           username: ${{ secrets.LXC_USER }}

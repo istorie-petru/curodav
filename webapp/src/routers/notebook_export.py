@@ -3,7 +3,6 @@ simple PDF (features/notebook-export.md). Mounted before the notebook router, wh
 
 from __future__ import annotations
 
-import json
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -11,48 +10,47 @@ from fastapi.responses import JSONResponse, Response
 from markupsafe import Markup
 
 from .. import db
+from .. import modules
 from .. import tags as tag_store
 from ..deps import get_db, templates
+from ..texign import jobs as texign_jobs
+from ..texign import settings as texign_settings
+from ..texign import spec as texign_spec
+from ..texign import themes
 
 router = APIRouter(prefix="/notebook", tags=["notebook-export"])
-
-
-_EXPORT_DEFAULTS = "notebook_export_defaults"
-
-
-def _export_choices(conn) -> dict:
-    stored = {}
-    try:
-        stored = json.loads(db.get_app_meta(conn, _EXPORT_DEFAULTS) or "{}")
-    except ValueError:
-        pass
-    return {"format": "texign", "together": "1", "doc_class": "article", "lang": "ro", "notes": "foot", "citations": "academia", "sides": "two", "title": "", **stored}
 
 
 def export_options(conn) -> dict:
     """The export settings shown in Settings > Notebook: each choice with its options and the stored value."""
     from .. import notebook_export, notebook_latex
 
-    ready = notebook_export.texign_root(conn) is not None
-    chosen = _export_choices(conn)
+    ready = notebook_export.texign_ready(conn)
+    chosen = texign_settings.get(conn)
     formats = [(k, v) for k, v in notebook_export.FORMATS.items() if k != "texign" or ready]
     if chosen["format"] not in dict(formats):
         chosen["format"] = formats[0][0]
     rows = [("format", "Format", formats, "file-down", ""), ("together", "Several notes", [("1", "One document"), ("0", "One file per note")], "files", ""),
             ("doc_class", "Document", list(notebook_latex.CLASSES.items()), "file-text", "texign"), ("lang", "Language", list(notebook_latex.LANGS.items()), "languages", "texign"),
             ("notes", "Notes placed as", list(notebook_latex.NOTES.items()), "list", "texign"), ("citations", "Citations", list(notebook_latex.CITATIONS.items()), "quote", "texign"),
-            ("sides", "Pages", [("two", "Two-sided"), ("one", "One-sided")], "book-open", "book")]
+            ("sides", "Pages", [("two", "Two-sided"), ("one", "One-sided")], "book-open", "book"),
+            ("theme", "Theme", list(themes.names(conn).items()), "palette", "texign")]
     return {"texign_ready": ready, "format": chosen["format"], "doc_class": chosen["doc_class"],
             "rows": [{"key": k, "label": label, "items": [{"uid": v, "name": n} for v, n in items], "value": chosen.get(k, ""), "icon": icon, "only": only}
-                     for k, label, items, icon, only in rows]}
+                     for k, label, items, icon, only in rows if k != "theme" or len(items) > 1]}
 
 
 @router.get("/export")
-def export_window_gone():
-    """The export window became the Export section of Settings > Notebook; exporting a selection uses those choices."""
-    from fastapi.responses import RedirectResponse
+def export_modal(request: Request, uids: str = "", back: str = "", conn=Depends(get_db)):
+    """The Export window for a selection: its sources and this export's choices, starting from the ones last used."""
+    from ..texign import sources
 
-    return RedirectResponse("/settings/notebook#export", status_code=303)
+    selected = [u if ":" in u else f"note:{u}" for u in uids.split(",") if u]
+    settings = export_options(conn)
+    return templates.TemplateResponse("notebook_export_modal.html", {
+        "request": request, "export": settings, "chosen": texign_settings.get(conn), "selected": selected,
+        "source_items": [{"uid": c["uid"], "name": c["name"]} for c in sources.choices(conn, selected)],
+        "back": back if back.startswith("/notebook/") else ""})
 
 
 @router.post("/export-defaults")
@@ -60,9 +58,10 @@ async def save_export_defaults(request: Request, conn=Depends(get_db)):
     from fastapi.responses import RedirectResponse
 
     form = await request.form()
-    chosen = _export_choices(conn)
-    chosen.update({k: str(form.get(k)) for k in ("format", "together", "doc_class", "lang", "notes", "citations", "sides") if form.get(k)})
-    db.set_app_meta(conn, _EXPORT_DEFAULTS, json.dumps({k: v for k, v in chosen.items() if k != "title"}))
+    try:
+        texign_settings.update(conn, {k: str(form.get(k)) for k in texign_settings.DEFAULTS if form.get(k)})
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return RedirectResponse("/settings/notebook#export", status_code=303)
 
 
@@ -77,15 +76,22 @@ async def export_notes(request: Request, conn=Depends(get_db)):
         from ..db import notebook as db_notebook
 
         uids = [r["uid"] for r in db_notebook.notebook_rows(conn)][:500]
-    stored = _export_choices(conn)  # a choice the request leaves out is the one kept in Settings > Notebook
-    values = {k: str(form.get(k) or stored.get(k, "")) for k in ("format", "together", "doc_class", "lang", "notes", "citations", "sides", "title")}
+    stored = {**texign_settings.get(conn), "title": ""}  # a choice the request leaves out is the one kept in Settings > Notebook
+    values = {k: str(form.get(k) or stored.get(k, "")) for k in (*texign_settings.DEFAULTS, "title")}
     if values["format"] == "print" and len(uids) > 50:
         return JSONResponse({"error": "The simple PDF prints at most 50 notes at a time"}, status_code=422)
     fmt = values["format"]
     together = values["together"] != "0"
-    db.set_app_meta(conn, _EXPORT_DEFAULTS, json.dumps({k: v for k, v in values.items() if k != "title"}))
+    allowed = texign_settings.allowed(conn)
+    texign_settings.update(conn, {k: v for k, v in values.items() if k in allowed and v in allowed[k]})
     if fmt == "print":
         return JSONResponse({"print_url": "/notebook/print-many?" + urlencode([("uids", ",".join(uids))])})
+    if fmt == "texign" and modules.is_enabled(texign_jobs.MODULE):
+        try:
+            job = texign_jobs.add(conn, texign_spec.normalize(conn, {"sources": uids, "title": values["title"].strip(), **{k: values[k] for k in texign_spec.OPTIONS}}))
+        except texign_spec.SpecError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=422)
+        return JSONResponse({"job": job["id"]}, status_code=202)
     try:
         data, name, mime = notebook_export.export(conn, uids, fmt, together, notebook_latex.Options.from_form(values), values["title"].strip())
     except notebook_export.ExportError as exc:
@@ -111,13 +117,14 @@ def print_many(request: Request, uids: str = "", conn=Depends(get_db)):
     """Several notes as one printable page, each starting on a new page."""
     from .. import notebook_html
 
-    parts = []
-    for uid in [u for u in uids.split(",") if u][:50]:
-        doc = db.get_notebook_document(conn, uid)
-        if doc is None:
-            continue
-        blocks = (db.get_notebook_document_content(conn, uid) or {}).get("blocks", [])
-        parts.append({"doc": doc, "body": Markup(notebook_html.blocks_to_html(blocks)), "space": tag_store.item_space(conn, "notebook", uid) or ""})
+    from ..texign import sources
+
+    try:
+        notes = sources.resolve(conn, [u for u in uids.split(",") if u])[:50]
+    except sources.SourceError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    parts = [{"doc": n["doc"], "body": Markup(notebook_html.blocks_to_html(n["blocks"])),
+              "space": (tag_store.item_space(conn, "notebook", n["uid"]) or "") if n["uid"] else ""} for n in notes]
     if not parts:
         raise HTTPException(404, "Not found")
     return templates.TemplateResponse("notebook_print.html", {"request": request, "notes": parts, "auto_print": request.query_params.get("print") != "0"})

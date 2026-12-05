@@ -15,6 +15,9 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from . import access_tokens, api_history, book_search, api_library, api_service, api_university, api_write, note_versions
+from . import modules
+from .texign import jobs as texign_jobs
+from .texign import mcp as texign_mcp
 from .university_plan import SHEET_FIELDS
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -279,6 +282,9 @@ _AREA = {"search": "read", "list_organisation": "read", "list_tasks": "read:cale
          "list_events": "read:calendar", "get_event": "read:calendar", "academic_overview": "read:university",
          "list_exams": "read:university", "get_discipline": "read:university"}
 TOOLS = [replace(t, scope=_AREA[t.name]) if t.name in _AREA else t for t in TOOLS]
+_TEXIGN = texign_mcp.tools(Tool)
+TOOLS += _TEXIGN
+_MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN}
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 # The University tools were renamed Academic; the old names still work for one release and are not listed.
 LEGACY_NAMES = {name.replace("academic_", "university_", 1): name for name in TOOLS_BY_NAME if name.startswith("academic_")}
@@ -308,7 +314,7 @@ def _check_args(tool: Tool, args: Any) -> str | None:
 def visible_tools(token: dict[str, Any] | None) -> list[Tool]:
     """The tools this token may call: a token sees only the areas it may read, and the edit tools only with their scope."""
     token = token if token is not None else {"scopes": "read"}
-    return [t for t in TOOLS if access_tokens.has_scope(token, t.scope)]
+    return [t for t in TOOLS if access_tokens.has_scope(token, t.scope) and (t.name not in _MODULE_OF or modules.is_enabled(_MODULE_OF[t.name]))]
 
 
 def call_tool(conn: sqlite3.Connection, name: str, args: Any, token: dict[str, Any] | None = None) -> dict[str, Any]:

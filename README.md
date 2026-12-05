@@ -58,6 +58,8 @@ Probably not a fit if:
   between notes, undo, and find and replace across all notes.
 - Sound, a web app of its own at `/sound`, plays your music, films and series.
 - Pineart, at `/pineart`, keeps your pictures with boards, links and a tag graph.
+- Notes and Markdown files become PDF articles or books with real citations through [Texign](https://github.com/istorie-petru/texign)
+  (optional, `sudo curodav-ctl install --texign`).
 
 ## Try it in 2 minutes
 
@@ -192,10 +194,9 @@ For the `curodav-ctl` install:
 | See the logs | `sudo journalctl -u curodav -f` |
 
 `sudo curodav-update` also replaces the installed `curodav-ctl` script and the
-`curodav-update` shortcut with the copies from the new release, so the
-installer needs no separate update. The new script takes over from the next
-run, so after a release that changes `curodav-ctl` itself, run
-`sudo curodav-update` once more to be sure the new one did the work.
+`curodav-update` shortcut with the copies from the new release and carries on with
+them, so one run is enough. `sudo curodav-update --dry-run` shows what an update
+would do without deploying it.
 
 For Docker: `git pull && docker compose up -d --build` updates it, and
 `docker compose logs -f app` shows the logs.
@@ -219,8 +220,9 @@ prints the usage line and exits with status 2.
 | `install --library` | `--path=DIR` (default `/srv/curodav-library`) | Creates or adopts the book library folder (an existing Calibre library is kept as it is), gives the app write access, sets `CC_LIBRARY_PATH` and restarts. The path must be absolute and outside `/srv/curodav`, so `remove` never deletes books | yes |
 | `install --ocr` | `--langs=eng+ron` (default `eng`) | Installs `ocrmypdf`, tesseract and a language pack per code, sets `CC_OCR_LANGS`, restarts. Re-run with other languages to add them | yes |
 | `install --voice` | `--voices=NAME,NAME` (default `en_US-lessac-medium`) | Installs Piper in its own virtualenv, downloads the named voices (Piper names such as `ro_RO-mihai-medium`), creates the `curodav-piper` service on 127.0.0.1:5150, sets `CC_PIPER_URL`, restarts. The first voice is the default one. Re-run to add voices | yes |
-| `update` | none | Deploys the latest `main`: tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. Also refreshes the installed `curodav-ctl` and `curodav-update`, and adds any missing book tools | yes |
-| `status` | none | Checks Radicale reachability and that the environment file agrees with it. Changes nothing | no |
+| `install --texign` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. The PDF format appears only once this works. On Debian 12, which lacks the IBM Plex Math font, that one font is downloaded from IBM's release | yes |
+| `update` | `--force`, `--dry-run` | Deploys the latest `main`: adds missing tools, builds the release, tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. It installs the new `curodav-ctl` and `curodav-update` and carries on with them, so one run is enough. When the latest release is already running and healthy nothing is redeployed (`--force` does it anyway). `--dry-run` says what would change and tries the migrations on a copy, deploying nothing | yes |
+| `status` | none | Shows the running release, the services and any missing tool, and checks Radicale. Changes nothing | no |
 | `revert` | `--yes` skips the question; `--keep-data` swaps the code only | Points `current` back at `previous` and restores the data snapshot taken by the update that made this release current, then restarts and health-checks. Data saved since that update is lost, so it asks first. There is no redo | yes |
 | `password-reset` | none | Asks for the recovery token, a new username and a new password, then restarts | yes |
 | `token` | `--new` | Prints the recovery token; `--new` replaces it and the old one stops working | yes |
@@ -231,6 +233,7 @@ prints the usage line and exits with status 2.
 | Command | Same as |
 |---|---|
 | `sudo curodav-update` | `sudo curodav-ctl update` |
+| `sudo curodav-update --dry-run` or `--force` | `sudo curodav-ctl update --dry-run` or `--force` |
 | `sudo curodav-update --revert [--yes] [--keep-data]` | `sudo curodav-ctl revert [--yes] [--keep-data]` |
 
 Settings these commands write to `/srv/curodav/shared/.env` (restart with
@@ -242,7 +245,11 @@ Settings these commands write to `/srv/curodav/shared/.env` (restart with
 | `CC_OCR_LANGS` | `install --ocr` | Tesseract languages, joined with `+` |
 | `CC_MAX_UPLOAD_MB` | by hand | The largest single upload. Unset, it follows the free disk space: a quarter of it, between 512 MB and 4 GB. The browser sends big files in 32 MB parts, so a proxy limit such as Cloudflare's 100 MB does not apply to it; other clients are still held to the proxy's limit |
 | `CC_PIPER_URL` | `install --voice` | Where the Piper read-aloud service listens |
+| `CC_TEXIGN_DIR` | `install --texign` | Where Texign is, for PDF export |
 | `CC_AUTH_USERNAME`, `CC_AUTH_PASSWORD` | `install` (admin prompt) | Login set at install time |
+
+Releases and the installer's own files (`repo_url`, `deploy.env`) belong to root;
+the app owns only its data and `.env`.
 
 Where things live: releases in `/srv/curodav/releases`, the live one at
 `/srv/curodav/current`, the data and backups under `/srv/curodav/shared/data`.

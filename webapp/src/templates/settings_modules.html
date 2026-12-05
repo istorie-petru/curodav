@@ -3,8 +3,10 @@
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
+{% from "_action_menu.html" import action_menu %}
 {{ page_header_narrow("Modules", "puzzle") }}
 <div class="settings-stack">
+{% include "_flash.html" %}
 {% call section_row('') %}Apps you can switch on or off{% endcall %}
 <div class="card">
     {% for m in module_rows %}
@@ -25,15 +27,18 @@
     </form>
     {% endfor %}
 </div>
-{% call section_row('') %}Services beside Curodav{% endcall %}
+{% call section_row('', id='web-addresses') %}Services beside Curodav{% endcall %}
 <div class="card">
     {% for a in web_apps %}
     <div class="settings-field-row">
         <span class="settings-field-label">{{ icon(a.icon, 'icon-sm') }} {{ a.title }}
-            <span class="settings-field-hint">{{ a.description }} · {{ a.url }}</span>
+            <span class="settings-field-hint">{{ a.description }} · {{ a.url }}{% if not a.on %} · Deactivated{% endif %}</span>
         </span>
         <span class="spacer"></span>
-        <a class="btn ghost btn-sm" href="{{ a.url }}" target="_blank" rel="noopener">{{ icon('external-link', 'icon-sm') }} Open</a>
+        {% set _menu = [{'label': 'Open', 'icon': 'external-link', 'href': a.url, 'new_tab': true}] if a.on else [] %}
+        {% set _ = _menu.append({'label': 'Edit', 'icon': 'edit', 'modal': true, 'href': '/settings/web-apps/' ~ a.key ~ '/edit'}) %}
+        {% set _ = _menu.append({'label': 'Deactivate' if a.on else 'Activate', 'icon': 'x' if a.on else 'play', 'form_action': '/settings/web-apps/' ~ a.key ~ '/active', 'fields': {'on': '0' if a.on else '1'}}) %}
+        {{ action_menu(_menu, 'Actions for ' ~ a.title) }}
     </div>
     {% endfor %}
     {% for s in services %}

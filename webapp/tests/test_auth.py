@@ -232,7 +232,7 @@ class TestApplyPersistedRadicaleOverrides:
 
         db.set_app_meta(conn, "radicale_base_url", "http://persisted/me/")
         db.set_app_meta(conn, "radicale_username", "persisted-user")
-        db.set_app_meta(conn, "radicale_password", "persisted-pass")
+        secret_store.put(conn, "radicale_password", "persisted-pass")
         settings = _settings(radicale_env_configured=False)
         result = apply_persisted_radicale_overrides(settings, conn)
         assert result.radicale_base_url == "http://persisted/me/"
@@ -1089,7 +1089,7 @@ class TestSetupSubmit:
         )
         assert db.get_app_meta(conn, "radicale_base_url") == "http://127.0.0.1:5232/alice/"
         assert db.get_app_meta(conn, "radicale_username") == "alice"
-        assert db.get_app_meta(conn, "radicale_password") == "s3cret123"
+        assert secret_store.get(conn, "radicale_password") == "s3cret123"
 
     def test_radicale_fields_skipped_when_url_blank(self, conn):
         settings = _prod_no_account_settings()
@@ -1328,7 +1328,8 @@ def test_secrets_sit_in_an_owner_only_file_not_the_database(tmp_path):
     with db.connect(settings.db_path) as conn:
         auth.set_persisted_credentials(conn, "alice", "secret-pass")
         auth.session_secret(settings, conn)
-        assert conn.execute("SELECT COUNT(*) FROM app_meta WHERE key IN (?, ?, ?, ?)", secret_store.KEYS).fetchone()[0] == 0
+        marks = ", ".join("?" for _ in secret_store.KEYS)
+        assert conn.execute(f"SELECT COUNT(*) FROM app_meta WHERE key IN ({marks})", secret_store.KEYS).fetchone()[0] == 0
     path = settings.db_path.parent / secret_store.FILE_NAME
     assert path.exists() and oct(os.stat(path).st_mode & 0o777) == "0o600"
     assert b"alice" not in settings.db_path.read_bytes()

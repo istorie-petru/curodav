@@ -301,8 +301,8 @@ class TestBuiltinFields:
     def test_edit_modal_locks_type_and_default(self, conn):
         uid = db.BUILTIN_NOTEBOOK_FIELD_UIDS["author"]
         body = notebook_router.edit_notebook_field_modal(uid, _request(f"/settings/notebook/{uid}/edit"), conn=conn).body.decode()
-        assert 'name="default_value"' in body and "readonly" in body
-        # No Delete button for a builtin field's own modal footer.
+        assert 'type="hidden" name="default_value"' in body and 'type="hidden" name="type"' in body
+        # A builtin field has no Delete.
         assert "/settings/notebook/builtin-author/delete" not in body
 
     def test_note_type_edit_modal_has_locked_values_and_live_look_pickers(self, conn):

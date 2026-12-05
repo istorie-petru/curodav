@@ -29,6 +29,8 @@ COPY assets /app/assets
 
 WORKDIR /app/webapp
 ENV CC_DB_PATH=/data/cache.sqlite
+# Without compose the app runs in local mode, which would otherwise listen inside the container only until a login is set.
+ENV CC_HOST=0.0.0.0
 VOLUME ["/data"]
 EXPOSE 8000
 
