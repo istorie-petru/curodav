@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from . import clock, db
+from . import clock, db, modules
 from . import university_attendance as ua
 from . import university_evaluation as ue
 from . import university_plan as up
@@ -42,9 +42,16 @@ def build(conn, semester: dict, discipline: dict, today) -> dict:
     for w in standing["ways"]:
         w["tone"] = ue.EVALUATION_TONES.get(w["form"], "orange")
         w["linked_notes"] = [{"uid": n["uid"], "title": n["title"]} for n in (db.get_notebook_document(conn, u) for u in w["note_uids"]) if n]
-    return {"sheet": sheet, "short": up.short_name(conn, uid, name), "kinds": [{"key": k, "label": up.TOPIC_KINDS[k]} for k in kinds],
+    return {"book_notes": semester_book_notes(conn, name), "texign_on": modules.is_enabled("texign"), "sheet": sheet, "short": up.short_name(conn, uid, name), "kinds": [{"key": k, "label": up.TOPIC_KINDS[k]} for k in kinds],
             "slots": slots, "attendance": attendance, "standing": standing, "readings": up.list_readings(conn, uid, name),
             "notes_text": sheet["values"].get("summary", ""), "passing": ue.passing_grade(conn, uid, name)}
+
+
+def semester_book_notes(conn, name: str) -> int:
+    """How many notes carry the discipline's tag: what a semester book of it is made of."""
+    from .db import notebook as db_notebook
+
+    return sum(1 for r in db_notebook.notebook_rows(conn) if name.casefold() in {t.casefold() for t in r["tags"]})
 
 
 legacy_router = APIRouter(tags=["academic"])
@@ -73,3 +80,25 @@ def discipline_page(name: str, request: Request, conn=Depends(get_db)):
     ctx.update(request=request, active_tab="university", semester=semester, d=found, group=semester["shelf_name"], enc=quote(found["name"], safe=""),
                crumbs=[{"url": up.APP_URL, "name": "University"}], WEEKDAYS=up.WEEKDAYS)
     return templates.TemplateResponse("university_discipline_page.html", ctx)
+
+
+@router.post("/{name}/book")
+def build_semester_book(name: str, conn=Depends(get_db)):
+    """Binds the discipline's notes (every note with its tag, by title) into one typeset PDF through Texign, kept in Files under Documents/Exports."""
+    from .api_write import EditError
+    from .texign import service as texign
+
+    semester = up.current_semester(conn)
+    found = next((d for d in up.disciplines(conn, semester) if d["name"].lower() == name.lower()), None) if semester else None
+    if not found:
+        raise HTTPException(404, "No such discipline")
+    back = f"{up.discipline_url(found['name'])}"
+    if not modules.is_enabled("texign"):
+        return RedirectResponse(f"{back}?error={quote('Turn on the Texign module in Settings, Modules to build a semester book')}", status_code=303)
+    if not semester_book_notes(conn, found["name"]):
+        return RedirectResponse(f"{back}?error={quote('No note carries this discipline yet')}", status_code=303)
+    try:
+        texign.build(conn, {"sources": [{"tag": found["name"]}], "doc_class": "book", "title": f"{found['name']}, {semester['shelf_name']}"}, source="semester book")
+    except EditError as exc:
+        return RedirectResponse(f"{back}?error={quote(str(exc))}", status_code=303)
+    return RedirectResponse(f"{back}?note={quote('The semester book is being built; it appears in Files, Documents, Exports')}", status_code=303)

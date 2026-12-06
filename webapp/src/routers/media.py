@@ -15,9 +15,12 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from ..drops import _guess  # noqa: F401  (kept importable from here)
-from .. import drops, book_annotations, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
+from .. import drops, book_annotations, book_highlight_notes, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
+from ..log import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/library", tags=["media"])
 settings_router = APIRouter(prefix="/settings/library", tags=["media"])
@@ -270,7 +273,26 @@ def add_annotation(uid: str, section: int = Form(0), quote: str = Form(""), note
     if db.get_citation_raw(conn, uid) is None:
         raise HTTPException(404)
     made = book_annotations.add(conn, uid, section, quote, note, cfi, color)
+    if made:
+        try:
+            book_highlight_notes.add_highlight(conn, uid, made, quote, note)
+        except Exception:  # the highlight is saved; its note is a convenience that must never lose it
+            logger.exception("Could not add the highlight to the book's note")
     return respond(x_requested_with, f"/library/{uid}/read?section={section}", uid=made)
+
+
+@router.get("/{uid}/highlight-note")
+def highlight_note(uid: str, conn=Depends(get_db)):
+    """The book's note made from its highlights: its uid ("" before the first highlight) and whether highlights go into it."""
+    return JSONResponse(book_highlight_notes.info(conn, uid))
+
+
+@router.post("/{uid}/highlight-note")
+def set_highlight_note(uid: str, enabled: str = Form("1"), conn=Depends(get_db)):
+    if db.get_citation_raw(conn, uid) is None:
+        raise HTTPException(404)
+    book_highlight_notes.set_enabled(conn, uid, enabled not in ("", "0", "false"))
+    return JSONResponse(book_highlight_notes.info(conn, uid))
 
 
 @router.post("/{uid}/reading-position")
@@ -301,7 +323,11 @@ def search_in_book(uid: str, q: str = "", edition: str = "", format: str = "", c
 
 
 @router.post("/{uid}/annotations/{aid}/delete")
-def delete_annotation(uid: str, aid: str, section: int = Form(0), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+def delete_annotation(uid: str, aid: str, section: int = Form(0), with_quote: str = Form(""), x_requested_with: str | None = Header(default=None),
+                      conn=Depends(get_db)):
+    """Removes the highlight; the quote kept in the book's note stays unless `with_quote` is set."""
+    if with_quote:
+        book_highlight_notes.remove_quote(conn, aid)
     book_annotations.remove(conn, uid, aid)
     return respond(x_requested_with, f"/library/{uid}/read?section={section}")
 

@@ -12,7 +12,7 @@ import colorsys
 import re
 from pathlib import Path
 
-STYLE_CSS = Path(__file__).resolve().parent / "static" / "style.css"
+STYLE_CSS = Path(__file__).resolve().parent / "static" / "tokens.css"
 STAND_OUT = 3.0
 STAND_OUT_BY_THEME = {"light": 1.5, "dark": 3.0}
 TEXT = 4.5

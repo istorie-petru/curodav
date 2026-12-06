@@ -63,7 +63,7 @@ export function openGraphRuleModal(
   hint.textContent =
     "Hides the direct edge between the first two categories whenever a tag also connects through the third.";
 
-  const save = el("button", { class: "btn btn-filled" }) as HTMLButtonElement;
+  const save = el("button", { class: "btn primary" }) as HTMLButtonElement;
   save.textContent = "Save";
 
   let remove: HTMLElement | undefined;

@@ -7,7 +7,6 @@
  */
 
 import { api } from "./api";
-import { PINEART_ACCENT, themeFor } from "./themes";
 import type { Settings, Tag, TagGraphRule } from "./types";
 
 type Listener = () => void;
@@ -33,14 +32,12 @@ class Store {
 
   async loadSettings(): Promise<Settings> {
     this.settings = await api.getSettings();
-    this.applyTheme();
     this.emit();
     return this.settings;
   }
 
   async saveSettings(values: Partial<Record<keyof Settings, unknown>>): Promise<Settings> {
     this.settings = await api.putSettings(values);
-    this.applyTheme();
     this.emit();
     return this.settings;
   }
@@ -73,35 +70,6 @@ class Store {
 
   isConnected(tagIdA: number, tagIdB: number): boolean {
     return this.graphEdges.has(`${tagIdA}-${tagIdB}`);
-  }
-
-  /**
-   * Applies theme and accent to the document, and mirrors both into
-   * localStorage so the inline script in index.html can set them before first
-   * paint on the next load. Without that mirror every reload flashes the light
-   * theme before settings arrive.
-   */
-  applyTheme(): void {
-    const mode = this.settings?.["appearance.theme"] ?? "system";
-    const picked = this.settings?.["appearance.palette"] ?? "";
-    const theme = themeFor(picked);
-    const chosen = this.settings?.["appearance.accent_color"] ?? "";
-    const own = !chosen || chosen === PINEART_ACCENT;
-    const accent = own ? theme.accent : chosen;
-    const dark = theme.key !== "white" && (theme.key === "black" ||
-      mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
-    const root = document.documentElement;
-    root.dataset.theme = dark ? "dark" : "light";
-    root.dataset.palette = theme.key;
-    root.style.setProperty("--color-accent", accent);
-    root.style.setProperty("--color-on-accent", own ? theme.ink : "#fff");
-    try {
-      localStorage.setItem("artboard.theme", mode);
-      localStorage.setItem("artboard.palette", picked);
-      localStorage.setItem("artboard.accent", own ? "" : accent);
-    } catch {
-      /* private mode: the flash-prevention cache is a nicety, not a requirement */
-    }
   }
 
   // ---------------------------------------------------------------------
@@ -161,8 +129,3 @@ class Store {
 }
 
 export const store = new Store();
-
-// `system` theme has to track the OS setting live, not only at load.
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  if (store.settings?.["appearance.theme"] === "system") store.applyTheme();
-});

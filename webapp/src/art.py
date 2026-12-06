@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import modules, user_profile
+from . import art_links, feeds, modules, user_profile
 
 MODULE_KEY = "library"
 MAX_BYTES = 60 * 1024 * 1024
@@ -67,6 +67,28 @@ def _schema_pineart(conn) -> None:
 modules.migration("art", "002_pineart", _schema_pineart)
 
 
+def _fix_orientation(conn) -> None:
+    """Width and height of pictures kept before 5.4: those of rotated phone photos were stored swapped."""
+    from PIL import Image, ImageOps
+
+    rows = conn.execute("SELECT uid, file, width, height FROM art_items").fetchall()
+    root = folder().resolve() if rows else None
+    for r in rows:
+        path = (root / r["file"]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            continue
+        try:
+            with Image.open(path) as img:
+                width, height = ImageOps.exif_transpose(img).size
+        except Exception:
+            continue
+        if (width, height) != (r["width"], r["height"]):
+            conn.execute("UPDATE art_items SET width = ?, height = ? WHERE uid = ?", (width, height, r["uid"]))
+
+
+modules.migration("art", "003_orientation", _fix_orientation)
+
+
 def folder() -> Path:
     """`libraries/Art` next to the database, made on first use."""
     from . import music
@@ -82,12 +104,12 @@ def _now() -> str:
 
 def inspect(data: bytes) -> tuple[str, str, int, int, str]:
     """(extension, media type, width, height, dominant colour) of a picture; ValueError when it is not one."""
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     try:
         with Image.open(io.BytesIO(data)) as img:
             ext, mime = FORMATS[img.format or ""]
-            width, height = img.size
+            width, height = ImageOps.exif_transpose(img).size  # a phone photo lying on its side is stored as standing
             small = img.convert("RGB")
             small.thumbnail((64, 64))
             colour = max(small.quantize(5).convert("RGB").getcolors(4096), key=lambda c: c[0])[1]
@@ -185,6 +207,14 @@ def thumbnail(conn: sqlite3.Connection, uid: str, size: int) -> Path:
     return target
 
 
+def link_cover_path(conn: sqlite3.Connection, link_uid: str, size: int = 0) -> Path:
+    """The file of a saved link's cover (a picture of the collection); KeyError when the link has none."""
+    row = conn.execute("SELECT cover FROM feed_links WHERE uid = ? AND deleted_at = ''", (link_uid,)).fetchone()
+    if row is None or not row["cover"]:
+        raise KeyError(link_uid)
+    return thumbnail(conn, row["cover"], size) if size else file_of(conn, row["cover"])[0]
+
+
 def items(conn: sqlite3.Connection, sensitive: bool = False) -> list[dict[str, Any]]:
     """Every picture that is shown on its own (versions of another are not), newest first, with its tags."""
     tags: dict[str, list[str]] = {}
@@ -261,7 +291,7 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
         "keywords": [r | {"sensitive": bool(r["sensitive"])} for r in rows("SELECT name, color, category, sensitive, link_url, icon FROM art_tags ORDER BY name COLLATE NOCASE")],
         "categories": [r | {"links_enabled": bool(r["links_enabled"])} for r in rows("SELECT name, color, icon, links_enabled FROM art_categories ORDER BY position, name COLLATE NOCASE")],
         "rules": rows("SELECT uid, name, from_category, to_category, via_category FROM art_rules ORDER BY name, uid"),
-        "links": rows("SELECT uid, title, url, description, group_name, icon, cover FROM art_links ORDER BY position, title COLLATE NOCASE"),
+        "links": [art_links.payload(link) for link in feeds.list_links(conn, keyword=art_links.MARK, by_position=True)],
         **user_profile.for_art(conn),
         "trash": rows("SELECT uid, title, deleted_at, substr(hash, 1, 12) AS version, width, height, color FROM art_items "
                       "WHERE deleted_at != '' AND version_of = '' AND crop_target = '' ORDER BY deleted_at DESC, uid"),

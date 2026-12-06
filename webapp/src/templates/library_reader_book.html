@@ -69,11 +69,13 @@
                 <div class="reader-pop-colors" role="group" aria-label="Highlight colour">{% for col in colors %}<button type="button" class="reader-swatch reader-swatch-{{ col }}" data-color="{{ col }}" title="Highlight in {{ col }}" aria-label="Highlight in {{ col }}"></button>{% endfor %}</div>
                 <div class="reader-pop-actions">
                     <button type="button" data-act="cite">{{ icon('quote', 'icon-sm') }} Copy with citation</button>
+                    <button type="button" data-act="speak">{{ icon('volume-2', 'icon-sm') }} Read aloud</button>
                     <button type="button" data-act="define">{{ icon('book-a', 'icon-sm') }} Define</button>
                     <button type="button" data-act="find">{{ icon('search', 'icon-sm') }} Find in book</button>
                     <button type="button" data-act="online" aria-haspopup="true">{{ icon('globe', 'icon-sm') }} Search online</button>
                     <button type="button" data-act="note" hidden>{{ icon('pencil', 'icon-sm') }} Edit note</button>
                     <button type="button" data-act="delete" hidden>{{ icon('trash', 'icon-sm') }} Remove highlight</button>
+                    <button type="button" data-act="delete-both" hidden>{{ icon('trash', 'icon-sm') }} Remove highlight and its quote in the note</button>
                 </div>
                 <div class="reader-pop-define" data-reader-define hidden></div>
                 <div class="reader-pop-sources" data-reader-sources hidden>
@@ -113,6 +115,10 @@
             <p class="vi-empty" data-reader-bookmarks-empty>Use the bookmark button to keep a place</p>
         </div>
         <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="annotations" role="tabpanel">
+            <div class="reader-highlight-note" data-reader-highlight-note hidden>
+                <a class="reader-highlight-note-link" data-reader-highlight-note-link href="#" hidden>{{ icon('file-text', 'icon-sm') }} Open the note made from the highlights</a>
+                <button type="button" class="btn btn-ghost" data-reader-highlight-note-toggle aria-pressed="true">Add highlights to a note</button>
+            </div>
             <ul class="reader-annotations" data-reader-annotations></ul>
             <p class="vi-empty" data-reader-annotations-empty>Select text to highlight it or add a note</p>
         </div>

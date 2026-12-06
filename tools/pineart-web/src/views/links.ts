@@ -19,7 +19,7 @@ import { store } from "../store";
 import type { Link } from "../types";
 import { el, emptyStateMessage, guard, toast } from "../ui";
 
-const UNGROUPED = "Ungrouped";
+const UNGROUPED = "No keyword";
 
 // Same NSFW mode as the image grid (Settings → Collection → "Switch to NSFW
 // mode", see services/queries.build_query on the backend) applied to a link
@@ -38,7 +38,7 @@ function groupLinks(links: Link[]): Map<string, Link[]> {
     if (bucket) bucket.push(link);
     else groups.set(key, [link]);
   }
-  // Named groups first (alphabetical), Ungrouped always last — a catch-all
+  // Named groups first (alphabetical), No keyword always last — a catch-all
   // reads better trailing the sections someone deliberately named.
   return new Map(
     [...groups.entries()].sort(([a], [b]) => {
@@ -74,7 +74,7 @@ function linkCard(link: Link, onChanged: () => void): HTMLElement {
       coverInput.value = "";
       if (!file) return;
       await api.setLinkCover(link.id, file);
-      toast("Preview image updated");
+      toast("Cover updated");
       onChanged();
     }),
   );
@@ -88,8 +88,8 @@ function linkCard(link: Link, onChanged: () => void): HTMLElement {
       sections: [
         {
           items: [
-            { action: "cover", label: "Upload custom image", icon: "upload" },
-            { action: "edit", label: "Edit details", icon: "edit" },
+            { action: "cover", label: "Choose a cover", icon: "upload" },
+            { action: "edit", label: "Edit", icon: "edit" },
           ],
         },
       ],
@@ -121,9 +121,9 @@ export function renderLinksView(root: HTMLElement): () => void {
   const heading = el("h2", { class: "view-title" });
   heading.textContent = "Links";
   const description = el("p", { class: "view-desc" });
-  description.textContent = "Outbound links to your shops, profiles and portfolios, grouped however you like.";
+  description.textContent = "Saved links to your shops, profiles and portfolios, grouped by keyword.";
 
-  const addBtn = el("button", { class: "btn btn-tonal" }, `${icon("plus", true)} Add link`);
+  const addBtn = el("button", { class: "btn tonal" }, `${icon("plus", true)} Save a link`);
   const headerRow = el("div", { style: "display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;" });
   headerRow.append(description, addBtn);
 
@@ -143,7 +143,7 @@ export function renderLinksView(root: HTMLElement): () => void {
     if (!visible.length) {
       body.append(
         emptyStateMessage(
-          nsfwMode ? "No NSFW-grouped links yet." : "No links yet — add one to get started.",
+          nsfwMode ? "No NSFW links yet." : "No links yet. Save one to get started.",
         ),
       );
       return;

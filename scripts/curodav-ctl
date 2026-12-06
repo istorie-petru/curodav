@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# curodav-ctl -- install / update / remove curodav on a Debian 12 host,
+# curodav-ctl -- install / update / remove curodav on a Debian 13 host,
 # systemd-managed, release/symlink deploys.
 #
 #   sudo /path/to/repo/scripts/curodav-ctl install   # first install (bootstrap from a clone)
+#   sudo /path/to/repo/scripts/curodav-ctl install --guided
+#                                                     # the same, asking three questions first (who you are, reach from outside,
+#                                                     # extras) and nothing after them; for someone who has never used the flags
 #   sudo curodav-ctl update [--force]                # deploy latest main: pending migrations tried on a copy of the database,
 #                                                     # a snapshot of the data, atomic swap, auto-rollback (code and data).
 #                                                     # Nothing is redeployed when the latest is already running (--force does)
@@ -96,7 +99,7 @@ TEXIGN_PACKAGES=(texlive-latex-base texlive-latex-recommended texlive-latex-extr
 TEXIGN_COMMANDS=(lualatex biber bib2gls upmendex java git)
 TEXIGN_FILES=(biblatex-chicago.sty footnotehyper.sty tracklang.sty hyph-ro.tex IBMPlexSerif-Regular.otf IBMPlexSans-Regular.otf
   IBMPlexSansCondensed-Regular.otf IBMPlexMono-Regular.otf IBMPlexMath-Regular.otf)
-# Debian 12's TeX Live predates IBM Plex Math, so that one font comes from IBM's own release (SIL Open Font License), pinned.
+# An older TeX Live (Debian 12's) predates IBM Plex Math; where the packages lack it, that one font comes from IBM's own release (SIL Open Font License), pinned.
 PLEX_MATH_URL="https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-math%401.1.0/ibm-plex-math.zip"
 PLEX_MATH_SHA256="d85ed404394ced3a79a519af24611acdee9cc0483363c07cd5ac0656c06db42a"
 PLEX_MATH_DIR="/usr/local/share/texmf/fonts/opentype/ibm/plex"
@@ -110,7 +113,27 @@ log()  { echo -e "${GREEN}==>${NC} $*"; }
 warn() { echo -e "${YELLOW}==>${NC} $*"; }
 err()  { echo -e "${RED}==>${NC} $*" >&2; }
 
+# Debian 13 (trixie) is the oldest release supported. An older Debian stops here unless CURODAV_ALLOW_OLD_OS=1; other systems get a warning.
+check_os() {
+  local id="" version="" name=""
+  if [ -r /etc/os-release ]; then
+    # shellcheck disable=SC1091
+    id="$(. /etc/os-release; echo "${ID:-}")"; version="$(. /etc/os-release; echo "${VERSION_ID:-}")"; name="$(. /etc/os-release; echo "${PRETTY_NAME:-}")"
+  fi
+  if [ "$id" = "debian" ] && [ "${version%%.*}" -lt 13 ] 2>/dev/null; then
+    if [ "${CURODAV_ALLOW_OLD_OS:-}" = "1" ]; then
+      warn "${name} is older than Debian 13, the minimum supported; going on because CURODAV_ALLOW_OLD_OS=1."
+    else
+      err "${name} is too old: Curodav needs Debian 13 (trixie) or newer. Upgrade the host, or set CURODAV_ALLOW_OLD_OS=1 to try anyway, unsupported."
+      exit 1
+    fi
+  elif [ "$id" != "debian" ]; then
+    warn "${name:-This system} is not Debian; Curodav is tested on Debian 13 only, so some steps may need doing by hand."
+  fi
+}
+
 require_root() {
+  check_os
   if [ "$(id -u)" -ne 0 ]; then
     err "curodav-ctl must run as root (sudo)."
     exit 1
@@ -797,6 +820,13 @@ cmd_install() {
     return
   fi
 
+  # --guided: the three questions come first and the long install runs without asking more.
+  local g_user="" g_pass="" g_public="N" g_extras="N" g_pdf="N"
+  if [ "${GUIDED:-0}" -eq 1 ]; then
+    guided_questions
+    g_user="$GUIDED_USER"; g_pass="$GUIDED_PASS"; g_public="$GUIDED_PUBLIC"; g_extras="$GUIDED_EXTRAS"; g_pdf="$GUIDED_PDF"
+  fi
+
   ensure_base_tools
   ensure_user
   ensure_dirs
@@ -820,9 +850,16 @@ cmd_install() {
   log "Edit ${ENV_FILE} then 'systemctl restart ${APP_NAME}' if you need to change config."
 
   local admin_user
-  admin_user="$(prompt_default "Set an admin username now? Leave blank to use the web /setup flow instead" "")"
+  if [ "${GUIDED:-0}" -eq 1 ]; then
+    admin_user="$g_user"
+  else
+    admin_user="$(prompt_default "Set an admin username now? Leave blank to use the web /setup flow instead" "")"
+  fi
   if [ -n "$admin_user" ]; then
     local admin_pass admin_pass_confirm
+    if [ "${GUIDED:-0}" -eq 1 ]; then
+      admin_pass="$g_pass"; admin_pass_confirm="$g_pass"
+    else
     while true; do
       read -r -s -p "    Password for '${admin_user}': " admin_pass; echo
       read -r -s -p "    Confirm: " admin_pass_confirm; echo
@@ -834,6 +871,7 @@ cmd_install() {
         break
       fi
     done
+    fi
     set_env_var CC_AUTH_USERNAME "$admin_user"
     set_env_var CC_AUTH_PASSWORD "$admin_pass"
     unset admin_pass admin_pass_confirm
@@ -844,12 +882,44 @@ cmd_install() {
   fi
 
   local setup_dav
-  setup_dav="$(prompt_default "Set up public CalDAV/CardDAV access now (Radicale + Cloudflare Tunnel)? [y/N]" "N")"
+  if [ "${GUIDED:-0}" -eq 1 ]; then setup_dav="$g_public"; else
+    setup_dav="$(prompt_default "Set up public CalDAV/CardDAV access now (Radicale + Cloudflare Tunnel)? [y/N]" "N")"
+  fi
   if [[ "$setup_dav" =~ ^[Yy]([Ee][Ss])?$ ]]; then
     run_dav_setup
   else
     log "Skipped. Run 'curodav-ctl install --dav' any time later to add it."
   fi
+  if [ "${GUIDED:-0}" -eq 1 ]; then
+    [[ "$g_extras" =~ ^[Yy]([Ee][Ss])?$ ]] && { cmd_library; cmd_voice; }
+    [[ "$g_pdf" =~ ^[Yy]([Ee][Ss])?$ ]] && cmd_texign
+    local ip
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    log "Done. Open http://${ip:-this-machine}:${TARGET_PORT}/ and sign in; a short guide opens on your first visit."
+  fi
+}
+
+# The three questions of 'install --guided'; the answers land in the GUIDED_* variables.
+guided_questions() {
+  echo
+  echo "  Three questions, then Curodav installs itself."
+  echo
+  echo "  1. Who are you? This is the name and password you sign in with."
+  GUIDED_USER="$(prompt_default "Username" "")"
+  while [ -z "$GUIDED_USER" ]; do warn "A username is needed."; GUIDED_USER="$(prompt_default "Username" "")"; done
+  local confirm
+  while true; do
+    read -r -s -p "    Password: " GUIDED_PASS; echo
+    read -r -s -p "    Confirm: " confirm; echo
+    if [ -z "$GUIDED_PASS" ]; then warn "Password can't be empty -- try again."
+    elif [ "$GUIDED_PASS" != "$confirm" ]; then warn "Didn't match -- try again."
+    else break; fi
+  done
+  echo "  2. Should it be reachable away from home, over the internet? (needs a domain; can be added later)"
+  GUIDED_PUBLIC="$(prompt_default "Reach it from outside [y/N]" "N")"
+  echo "  3. What else should it bring? Both are big downloads and can be added later."
+  GUIDED_EXTRAS="$(prompt_default "Book tools and read-aloud voice (Calibre, OCR, Piper) [y/N]" "N")"
+  GUIDED_PDF="$(prompt_default "PDF export for notes (TeX Live, several GB) [y/N]" "N")"
 }
 
 release_hash() {
@@ -1499,7 +1569,7 @@ cmd_texign() {
     if [ -n "$missing" ]; then
       echo "Missing: $(echo $missing)"
       echo "Would run: apt-get install -y --no-install-recommends ${TEXIGN_PACKAGES[*]}"
-      echo "Would fetch IBM Plex Math from ${PLEX_MATH_URL} if the packages do not have it (Debian 12)."
+      echo "Would fetch IBM Plex Math from ${PLEX_MATH_URL} if the packages do not have it (older Debian)."
     else
       echo "All tools and fonts are already here."
     fi
@@ -1586,7 +1656,12 @@ cmd_token() {
 case "${1:-}" in
   install)
     DAV_ONLY=0
+    GUIDED=0
     RECONFIGURE=0
+    if [ "${2:-}" = "--guided" ]; then
+      GUIDED=1
+      set -- "$1"
+    fi
     PROXY_MODE="cloudflare"
     if [ "${2:-}" = "--library" ]; then
       cmd_library "${@:3}"
@@ -1618,7 +1693,7 @@ case "${1:-}" in
         esac
       done
     elif [ -n "${2:-}" ]; then
-      echo "Usage: curodav-ctl install [--dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]" >&2
+      echo "Usage: curodav-ctl install [--guided | --dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]" >&2
       exit 2
     fi
     cmd_install
@@ -1631,7 +1706,7 @@ case "${1:-}" in
   password-reset)  cmd_password_reset ;;
   token)  cmd_token "${2:-}" ;;
   *)
-    echo "Usage: curodav-ctl {install [--dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]|update [--force|--dry-run]|self-update|status|revert [--yes] [--keep-data]|remove|password-reset|token [--new]}" >&2
+    echo "Usage: curodav-ctl {install [--guided | --dav [--proxy=cloudflare|manual] [--reconfigure] | --library [--path=DIR] | --ocr [--langs=eng+ron] | --voice [--voices=NAME,NAME] | --texign [--dry-run] [--source=URL|BUNDLE] [--ref=REF]]|update [--force|--dry-run]|self-update|status|revert [--yes] [--keep-data]|remove|password-reset|token [--new]}" >&2
     exit 2
     ;;
 esac

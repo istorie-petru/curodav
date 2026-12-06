@@ -60,7 +60,7 @@ export function openCategoryModal(category: TagCategory | null, onSaved: () => v
   linksText.textContent = "Tags can link out (e.g. creator profiles)";
   linksRow.append(links.element, linksText);
 
-  const save = el("button", { class: "btn btn-filled" }) as HTMLButtonElement;
+  const save = el("button", { class: "btn primary" }) as HTMLButtonElement;
   save.textContent = "Save";
 
   let remove: HTMLElement | undefined;

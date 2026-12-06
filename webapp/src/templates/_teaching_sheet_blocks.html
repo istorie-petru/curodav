@@ -1,0 +1,124 @@
+{# The blocks of a worksheet (teaching_sheet.py) as cards. A card shows how its block reads (`reading`); the active card shows its inputs, which
+   static/teaching/teaching_sheet.js saves as they change. Every input is labelled; choices are buttons, never a native select. #}
+{% from "_inputs.html" import text_input, textarea_input, checkbox_input %}
+{% from "_teaching_rows.html" import md_doc %}
+{% set LEVELS = [(1, 'Title'), (2, 'Section'), (3, 'Subsection')] %}
+
+{% macro fmt_bar() -%}
+<div class="sheet-fmt" role="toolbar" aria-label="Text style">
+    <button type="button" class="icon-btn" data-wrap="**" title="Bold" aria-label="Bold">{{ icon('bold', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-wrap="*" title="Italic" aria-label="Italic">{{ icon('italic', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-wrap="++" title="Underline" aria-label="Underline">{{ icon('underline', 'icon-sm') }}</button>
+</div>
+{%- endmacro %}
+
+{% macro seg(field, options, current, label) -%}
+<div class="sheet-seg" role="group" aria-label="{{ label }}">{% for value, name in options %}<button type="button" class="sheet-seg-btn{% if value|string == current|string %} is-on{% endif %}" data-set="{{ field }}" data-value="{{ value }}" aria-pressed="{{ 'true' if value|string == current|string else 'false' }}">{{ name }}</button>{% endfor %}</div>
+{%- endmacro %}
+
+{% macro add_bar(after='') -%}
+<div class="sheet-add" role="group" aria-label="Add a block"{% if after %} data-after="{{ after }}"{% endif %}>
+    <button type="button" class="sheet-add-btn" data-add="item" data-type="short">{{ icon('circle-question-mark', 'icon-sm') }}<span>Question</span></button>
+    <button type="button" class="sheet-add-btn" data-add="item" data-type="text">{{ icon('book-open', 'icon-sm') }}<span>Text</span></button>
+    <button type="button" class="sheet-add-btn" data-add="heading">{{ icon('heading', 'icon-sm') }}<span>Heading</span></button>
+    <button type="button" class="sheet-add-btn" data-add="instruction">{{ icon('pilcrow', 'icon-sm') }}<span>Instruction</span></button>
+    <button type="button" class="sheet-add-btn" data-add="callout">{{ icon('info', 'icon-sm') }}<span>Callout</span></button>
+    <button type="button" class="sheet-add-btn" data-add="pagebreak">{{ icon('separator-horizontal', 'icon-sm') }}<span>Page break</span></button>
+</div>
+{%- endmacro %}
+
+{# How a block reads, as the student will see it (the right answers marked for the teacher). #}
+{% macro reading(b) -%}
+{% if b.kind == 'heading' %}<div class="sheet-h sheet-h{{ b.level }}">{% if b.text %}{{ b.text }}{% else %}<span class="vi-empty">Empty heading</span>{% endif %}</div>
+{% elif b.kind == 'instruction' %}{% if b.text %}<div class="teach-doc sheet-md">{{ md_doc(b.text|teach_md) }}</div>{% else %}<p class="vi-empty">Empty instruction</p>{% endif %}
+{% elif b.kind == 'callout' %}<div class="sheet-callout cal-{{ b.color }}"><span class="sheet-callout-icon">{{ icon(b.icon, 'icon-sm') }}</span><div class="teach-doc sheet-md">{% if b.text %}{{ md_doc(b.text|teach_md) }}{% else %}<p class="vi-empty">Empty callout</p>{% endif %}</div></div>
+{% elif b.kind == 'pagebreak' %}<div class="sheet-break"><span>Page break</span></div>
+{% elif b.q.type == 'text' %}<div class="sheet-text">{% if b.q.text %}<div class="teach-doc sheet-md">{{ md_doc(b.q.text|teach_md) }}</div>{% else %}<p class="vi-empty">Empty text</p>{% endif %}</div>
+{% else %}{% set q = b.q %}
+<div class="sheet-q">
+    <div class="sheet-q-head"><span class="sheet-q-num">{{ b.number }}.</span><span class="sheet-q-text">{% if q.text %}{{ q.text }}{% else %}<span class="vi-empty">Write the question</span>{% endif %}</span>{% if not b.complete %}<span class="cell-tag cal-yellow">Incomplete</span>{% endif %}</div>
+    {% if q.type == 'choice' %}{% set many = (q.options|selectattr('correct')|list|length) > 1 %}
+    <ul class="sheet-opts">{% for o in q.options %}<li class="{% if o.correct %}is-right{% endif %}"><span class="sheet-mark {{ 'is-box' if many else 'is-dot' }}" aria-hidden="true">{% if o.correct %}{{ icon('check', 'icon-sm') }}{% endif %}</span>{% if o.text %}{{ o.text }}{% else %}<span class="vi-empty">Option {{ loop.index }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% elif q.type == 'truefalse' %}
+    <ul class="sheet-opts sheet-tf">{% for v, n in [('true', 'True'), ('false', 'False')] %}<li class="{% if q.answer == v %}is-right{% endif %}"><span class="sheet-mark is-box" aria-hidden="true">{% if q.answer == v %}{{ icon('check', 'icon-sm') }}{% endif %}</span>{{ n }}</li>{% endfor %}</ul>
+    {% else %}
+    <div class="sheet-lines" aria-hidden="true">{% for _ in range(q.lines or 1) %}<span></span>{% endfor %}</div>
+    {% if q.answer %}<p class="sheet-model">{{ icon('key-round', 'icon-sm') }} {{ q.answer }}</p>{% endif %}
+    {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{# The inputs of a block. #}
+{% macro editing(b) -%}
+{% set id = b.id %}
+{% if b.kind == 'heading' %}
+    {{ seg('level', LEVELS, b.level, 'Heading level') }}
+    <label class="sr-only" for="sh-{{ id }}-text">Heading</label>{{ text_input({'id': 'sh-' ~ id ~ '-text', 'class': 'sheet-input sheet-h sheet-h' ~ b.level, 'value': b.text, 'data-field': 'text', 'autocomplete': 'off'}) }}
+{% elif b.kind in ('instruction', 'callout') %}
+    {% if b.kind == 'callout' %}
+    <div class="sheet-row"><span class="sheet-k">Colour</span><div class="sheet-swatches" role="group" aria-label="Colour">{% for c in colors %}<button type="button" class="sheet-swatch cal-{{ c }}{% if c == b.color %} is-on{% endif %}" data-set="color" data-value="{{ c }}" aria-label="{{ c|capitalize }}" aria-pressed="{{ 'true' if c == b.color else 'false' }}"></button>{% endfor %}</div></div>
+    <div class="sheet-row"><span class="sheet-k">Icon</span><div class="sheet-seg" role="group" aria-label="Icon">{% for k, n in icons.items() %}<button type="button" class="sheet-seg-btn sheet-icon-btn{% if k == b.icon %} is-on{% endif %}" data-set="icon" data-value="{{ k }}" title="{{ n }}" aria-label="{{ n }}" aria-pressed="{{ 'true' if k == b.icon else 'false' }}">{{ icon(k, 'icon-sm') }}</button>{% endfor %}</div></div>
+    {% endif %}
+    {{ fmt_bar() }}
+    <label class="sr-only" for="sh-{{ id }}-text">{{ 'Callout' if b.kind == 'callout' else 'Instruction' }}</label>{{ textarea_input({'id': 'sh-' ~ id ~ '-text', 'class': 'sheet-input sheet-area', 'rows': 3, 'data-field': 'text'}, b.text) }}
+{% elif b.kind == 'pagebreak' %}
+    <p class="sheet-hint">The next block starts a new page when printed.</p>
+{% elif b.q.type == 'text' %}
+    {{ fmt_bar() }}
+    <label class="sr-only" for="sh-{{ id }}-text">Text</label>{{ textarea_input({'id': 'sh-' ~ id ~ '-text', 'class': 'sheet-input sheet-area sheet-area-long', 'rows': 8, 'data-field': 'text'}, b.q.text) }}
+    <p class="sheet-hint"># ## ### headings, - lists, &gt; quotes, a blank line between paragraphs.</p>
+    <div class="sheet-row"><label class="sheet-k" for="sh-{{ id }}-own">Keywords</label>{{ text_input({'id': 'sh-' ~ id ~ '-own', 'class': 'sheet-input', 'value': (b.q.own or [])|join(', '), 'data-field': 'own', 'autocomplete': 'off'}) }}</div>
+{% else %}{% set q = b.q %}
+    {{ seg('type', qkinds, q.type, 'Question type') }}
+    <label class="sr-only" for="sh-{{ id }}-text">Question</label>{{ textarea_input({'id': 'sh-' ~ id ~ '-text', 'class': 'sheet-input sheet-area sheet-q-input', 'rows': 1, 'data-field': 'text'}, q.text) }}
+    {% if q.type == 'choice' %}
+    <div class="sheet-opts-edit" data-options>
+        {% for o in q.options %}
+        <div class="sheet-opt" data-option>
+            <label class="sheet-opt-check" title="Right answer">{{ checkbox_input({'data-opt-correct': '', 'checked': o.correct, 'aria-label': 'Option ' ~ loop.index ~ ' is a right answer'}) }}</label>
+            <label class="sr-only" for="sh-{{ id }}-o{{ loop.index }}">Option {{ loop.index }}</label>{{ text_input({'id': 'sh-' ~ id ~ '-o' ~ loop.index, 'class': 'sheet-input', 'value': o.text, 'data-opt-text': '', 'autocomplete': 'off'}) }}
+            <button type="button" class="icon-btn" data-opt-remove title="Remove option" aria-label="Remove option {{ loop.index }}">{{ icon('x', 'icon-sm') }}</button>
+        </div>
+        {% endfor %}
+        {% if q.options|length < 10 %}<button type="button" class="vf-add" data-opt-add>{{ icon('plus', 'icon-sm') }} Add option</button>{% endif %}
+        <p class="sheet-hint">Tick the right answers. With more than one ticked, the question has several right answers.</p>
+    </div>
+    {% elif q.type == 'truefalse' %}
+    <div class="sheet-row"><span class="sheet-k">Right answer</span>{{ seg('answer', [('true', 'True'), ('false', 'False')], q.answer, 'Right answer') }}</div>
+    {% else %}
+    <div class="sheet-row"><span class="sheet-k">Answer space</span><div class="sheet-stepper">
+        <button type="button" class="icon-btn" data-set="lines" data-value="{{ (q.lines or 1) - 1 }}" aria-label="Fewer lines"{% if (q.lines or 1) <= 1 %} disabled{% endif %}>{{ icon('minus', 'icon-sm') }}</button>
+        <span>{{ q.lines or 1 }} line{{ '' if (q.lines or 1) == 1 else 's' }}</span>
+        <button type="button" class="icon-btn" data-set="lines" data-value="{{ (q.lines or 1) + 1 }}" aria-label="More lines">{{ icon('plus', 'icon-sm') }}</button>
+    </div></div>
+    <div class="sheet-row"><label class="sheet-k" for="sh-{{ id }}-answer">Model answer</label>{{ textarea_input({'id': 'sh-' ~ id ~ '-answer', 'class': 'sheet-input sheet-area', 'rows': 1, 'data-field': 'answer'}, q.answer) }}</div>
+    {% endif %}
+    <div class="sheet-row"><label class="sheet-k" for="sh-{{ id }}-own">Keywords</label>{{ text_input({'id': 'sh-' ~ id ~ '-own', 'class': 'sheet-input', 'value': (q.own or [])|join(', '), 'data-field': 'own', 'autocomplete': 'off'}) }}</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro kind_label(b) -%}{% if b.kind == 'item' %}{{ 'Text' if b.q.type == 'text' else 'Question' }}{% elif b.kind == 'pagebreak' %}Page break{% else %}{{ b.kind|capitalize }}{% endif %}{%- endmacro %}
+
+{% macro card(b, active=false) -%}
+<section class="sheet-card sheet-kind-{{ b.kind }}{% if active %} is-active{% endif %}" data-block="{{ b.id }}" aria-label="{{ kind_label(b) }}">
+    <div class="sheet-reading" data-reading>{{ reading(b) }}</div>
+    <div class="sheet-editing">
+        <div class="sheet-card-kind">{{ kind_label(b) }}</div>
+        {{ editing(b) }}
+        <div class="sheet-tools">
+            <button type="button" class="icon-btn" data-act="move" data-step="-1" title="Move up" aria-label="Move up">{{ icon('arrow-up', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-act="move" data-step="1" title="Move down" aria-label="Move down">{{ icon('arrow-down', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-act="duplicate" title="Duplicate" aria-label="Duplicate">{{ icon('copy', 'icon-sm') }}</button>
+            <span class="sheet-delete"><button type="button" class="icon-btn" data-ask-delete title="Delete" aria-label="Delete">{{ icon('trash', 'icon-sm') }}</button><span class="sheet-delete-ask" hidden>Delete this block? <button type="button" class="btn danger btn-sm" data-act="delete">Delete</button> <button type="button" class="btn btn-sm" data-ask-cancel>Keep</button></span></span>
+            <span class="sheet-tools-gap"></span>
+        </div>
+        {{ add_bar(b.id) }}
+    </div>
+</section>
+{%- endmacro %}
+
+<div class="sheet-blocks" id="sheet-blocks">
+{% for b in blocks %}{{ card(b, b.id == active) }}{% endfor %}
+<div class="sheet-end">{{ add_bar() }}</div>
+</div>

@@ -234,8 +234,8 @@ if (root) {
     renderAnnotations();
     redraw(a);
   }
-  async function removeAnnotation(a) {
-    await post(`annotations/${a.uid}/delete`, { section: 0 });
+  async function removeAnnotation(a, withQuote) {
+    await post(`annotations/${a.uid}/delete`, withQuote ? { section: 0, with_quote: "1" } : { section: 0 });
     annotations.splice(annotations.indexOf(a), 1);
     undraw(a);
     renderAnnotations();
@@ -327,6 +327,7 @@ if (root) {
     pop.classList.toggle("is-existing", mode === "existing");
     pop.querySelector('[data-act="note"]').hidden = mode !== "existing";
     pop.querySelector('[data-act="delete"]').hidden = mode !== "existing";
+    pop.querySelector('[data-act="delete-both"]').hidden = mode !== "existing";
     pop.querySelector("[data-reader-sources]").hidden = true;
     pop.querySelector("[data-reader-define]").hidden = true;
     const top = off.y + r.top - pop.offsetHeight - 8;
@@ -427,6 +428,14 @@ if (root) {
       case "delete":
         if (current) removeAnnotation(current);
         break;
+      case "delete-both":
+        if (current) removeAnnotation(current, true);
+        break;
+      case "speak": {
+        hidePop();
+        readSelection(text);
+        break;
+      }
     }
   });
   // EPUB: foliate draws the highlights and tells us when one is clicked.
@@ -901,6 +910,20 @@ if (root) {
       if (now === before) break;
     }
   }
+  // Only the selected text is read, in the book's language, and the reading stops at its end.
+  async function readSelection(text) {
+    if (speaking) stopSpeaking();
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx.resume();
+    } catch (e) { /* the browser's own voices are then the only way */ }
+    speaking = true;
+    if (speakBtn) { speakBtn.setAttribute("aria-pressed", "true"); speakBtn.classList.add("is-on"); }
+    try {
+      for (const part of chunks(text)) { if (!speaking) break; await say(part, bookLanguage() || ""); }
+    } catch (e) { console.error(e); }
+    stopSpeaking();
+  }
   if (speakBtn) speakBtn.addEventListener("click", async () => {
     if (speaking) { stopSpeaking(); return; }
     try {
@@ -1007,3 +1030,33 @@ if (root) {
     }
   })();
 }
+
+
+// ---- The note made from the book's highlights ----
+(() => {
+  const box = document.querySelector("[data-reader-highlight-note]");
+  const reader = document.querySelector("[data-book-reader]");
+  if (!box || !reader) return;
+  const uidOf = reader.dataset.uid || (location.pathname.match(/\/library\/([^/]+)\/read/) || [])[1];
+  if (!uidOf) return;
+  const link = box.querySelector("[data-reader-highlight-note-link]");
+  const toggle = box.querySelector("[data-reader-highlight-note-toggle]");
+  function show(info) {
+    box.hidden = false;
+    link.hidden = !info.note_uid;
+    if (info.note_uid) link.href = `/notebook/${info.note_uid}`;
+    toggle.setAttribute("aria-pressed", info.enabled ? "true" : "false");
+    toggle.classList.toggle("is-on", info.enabled);
+  }
+  fetch(`/library/${uidOf}/highlight-note`).then((r) => r.json()).then(show).catch(() => {});
+  toggle.addEventListener("click", async () => {
+    const body = new FormData();
+    body.set("enabled", toggle.getAttribute("aria-pressed") === "true" ? "0" : "1");
+    const resp = await fetch(`/library/${uidOf}/highlight-note`, { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
+    if (resp.ok) show(await resp.json());
+  });
+  // The note exists after the first highlight; look again then.
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest("[data-color]")) setTimeout(() => fetch(`/library/${uidOf}/highlight-note`).then((r) => r.json()).then(show).catch(() => {}), 1200);
+  });
+})();

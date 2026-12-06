@@ -275,3 +275,5 @@ html[data-reader-fullscreen] main{margin-left:0 !important; padding-bottom:0 !im
 /* The Library pager: under the list or the cards, never in the header. */
 .library-pager{display:flex; align-items:center; justify-content:center; gap:var(--space-3); padding:var(--space-2) 0;}
 .library-pager-text{color:var(--fg-secondary); font-size:var(--text-sm); font-variant-numeric:tabular-nums;}
+.reader-highlight-note{display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-2) 0;}
+.reader-highlight-note-link{display:inline-flex; align-items:center; gap:var(--space-2);}

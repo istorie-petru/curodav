@@ -134,7 +134,7 @@
         {% elif view == 'grid' %}
         <div class="explorer-grid" id="explorer-items" role="listbox" aria-label="{{ folder_title }}">
             {% for f in subfolders %}
-            <div class="explorer-item explorer-tile explorer-folder" tabindex="0" role="option" aria-selected="false" data-type="folder" data-open="{{ f.href }}" data-title="{{ f.name }}"{% if f.upload %} data-upload="{{ f.upload }}"{% endif %}{% if f.path %} data-path="{{ f.path }}"{% endif %}{% if f.drop_space %} data-drop-space="{{ f.drop_space }}"{% if f.drop_tag %} data-drop-tag="{{ f.drop_tag }}"{% endif %}{% endif %}>
+            <div class="explorer-item explorer-tile explorer-folder" tabindex="0" role="option" aria-selected="false" data-type="folder" data-open="{{ f.href }}" data-title="{{ f.name }}"{% if f.new %} data-new='{{ f.new|tojson }}'{% endif %}{% if f.upload %} data-upload="{{ f.upload }}"{% endif %}{% if f.path %} data-path="{{ f.path }}"{% endif %}{% if f.drop_space %} data-drop-space="{{ f.drop_space }}"{% if f.drop_tag %} data-drop-tag="{{ f.drop_tag }}"{% endif %}{% endif %}>
                 {% if f.path %}<span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>{% endif %}
                 <span class="explorer-tile-art">{% if f.cover %}<img src="{{ f.cover }}" alt="" loading="lazy">{% else %}{{ icon(f.icon or 'folder', 'icon-lg cal-' ~ (f.color or 'gray')) }}{% endif %}</span>
                 <span class="explorer-item-title">{{ f.name }}</span>
@@ -154,7 +154,7 @@
         <div class="explorer-table{% if folder.startswith('finance') %} is-money{% endif %}" id="explorer-items" role="listbox" aria-label="{{ folder_title }}">
             {% set _music = folder.startswith('music') %}<div class="explorer-thead"><span class="explorer-name"><button type="button" class="explorer-check" data-explorer-cmd="select-all" title="Select all" aria-label="Select all">{{ icon('check', 'icon-sm') }}</button>Name</span><span>{{ 'Details' if _music else 'Details' if folder.startswith('contacts') or folder.startswith('finance') else 'Type' }}</span><span>{{ 'Length' if _music else 'Amount' if folder.startswith('finance') else 'Tags' }}</span><span>{{ 'Added' if _music else 'Date' if folder.startswith('finance') else 'Modified' }}</span></div>
             {% for f in subfolders %}
-            <div class="explorer-item explorer-tr explorer-folder" tabindex="0" role="option" aria-selected="false" data-type="folder" data-open="{{ f.href }}" data-title="{{ f.name }}"{% if f.upload %} data-upload="{{ f.upload }}"{% endif %}{% if f.path %} data-path="{{ f.path }}"{% endif %}{% if f.drop_space %} data-drop-space="{{ f.drop_space }}"{% if f.drop_tag %} data-drop-tag="{{ f.drop_tag }}"{% endif %}{% endif %}>
+            <div class="explorer-item explorer-tr explorer-folder" tabindex="0" role="option" aria-selected="false" data-type="folder" data-open="{{ f.href }}" data-title="{{ f.name }}"{% if f.new %} data-new='{{ f.new|tojson }}'{% endif %}{% if f.upload %} data-upload="{{ f.upload }}"{% endif %}{% if f.path %} data-path="{{ f.path }}"{% endif %}{% if f.drop_space %} data-drop-space="{{ f.drop_space }}"{% if f.drop_tag %} data-drop-tag="{{ f.drop_tag }}"{% endif %}{% endif %}>
                 <span class="explorer-name">{% if f.path %}<span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>{% else %}<span class="explorer-check-gap"></span>{% endif %}{% if f.cover %}<img class="explorer-thumb" src="{{ f.cover }}" alt="" loading="lazy">{% else %}{{ icon(f.icon or 'folder', 'icon-sm cal-' ~ (f.color or 'gray')) }}{% endif %}<span class="explorer-item-title">{{ f.name }}</span></span>
                 <span class="explorer-cell">{{ f.sub or 'Folder' }}</span>
                 <span class="explorer-cell"></span>
@@ -219,6 +219,7 @@
             {{ _item('open-tab', 'external-link', 'Open in new tab') }}
             {{ _item('download', 'download', 'Download') }}
         </div>
+        <div class="action-menu-section" data-explorer-new hidden>{% call _sub('plus', 'New') %}<div data-explorer-new-items></div>{% endcall %}</div>
         <div class="action-menu-section">
             {{ _item('cut', 'scissors', 'Cut', 'Ctrl+X') }}
             {{ _item('copy', 'copy', 'Copy', 'Ctrl+C') }}

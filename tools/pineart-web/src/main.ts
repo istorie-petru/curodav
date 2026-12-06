@@ -1,7 +1,8 @@
 /** Application entry point: nav, routing, uploads. */
 
 import { api, setConnectivityHandler } from "./api";
-import { initAddImages, toggleAddImagesMenu } from "./components/addImagesMenu";
+import { initAddImages } from "./components/addImagesMenu";
+import { closeImportModal, openImportModal } from "./components/importModal";
 import { openUploadDialog, reportUpload } from "./components/uploadDialog";
 import { icon } from "./icons";
 import * as router from "./router";
@@ -95,7 +96,6 @@ const NAV_ITEMS: [view: string, label: string, iconName: string, sub: string | u
   ["boards", "Feed", "home", "unorganized"],
   ["boards", "Boards", "boards", "organized"],
   ["links", "Links", "link", undefined],
-  ["settings", "Settings", "settings", undefined],
 ];
 
 function buildNav(): void {
@@ -104,20 +104,10 @@ function buildNav(): void {
   // default size and then get sized up further still by `.sidebar .micon
   // svg` in styles.css (2026-09-19 feedback: 16px read as too small once
   // there was nothing else in the button to compare it against).
-  qs("#settingsBtn").innerHTML = icon("settings");
-
-  const addImagesBtn = qs("#addImagesBtn");
-  addImagesBtn.innerHTML = icon("upload");
-  addImagesBtn.addEventListener("click", (event) => {
-    event.stopPropagation();
-    toggleAddImagesMenu(addImagesBtn);
-  });
-
   // Desktop sidebar buttons are hand-authored in index.html (title/aria-label
   // included there) and just need their icon filled in here, matched by the
   // same data-view/data-sub pair the click handler below keys off of.
   for (const [view, , iconName, sub] of NAV_ITEMS) {
-    if (view === "settings") continue; // settingsBtn's icon is already set above
     const selector = sub ? `#topNav [data-view="${view}"][data-sub="${sub}"]` : `#topNav [data-view="${view}"]`;
     const button = document.querySelector<HTMLButtonElement>(selector);
     if (button) button.innerHTML = icon(iconName);
@@ -147,6 +137,7 @@ function setupUploads(): void {
   // and filing behave identically however the images arrived.
   const handleFiles = (files: File[]) => {
     if (!files.length) return;
+    closeImportModal();
     openUploadDialog(files, (outcome) => {
       reportUpload(outcome);
       void store.loadTags();
@@ -155,6 +146,10 @@ function setupUploads(): void {
   };
 
   initAddImages(handleFiles);
+  // Import is an entry of the avatar menu (the markup is the server's, copied into the menu each time it opens).
+  document.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("[data-pineart-import]")) openImportModal(handleFiles);
+  });
   setupDropTarget(handleFiles);
 }
 

@@ -12,7 +12,6 @@
 
 import { api } from "../api";
 import { openCategoryModal } from "../components/categoryModal";
-import { createColorPicker } from "../components/colorPicker";
 import { Grid } from "../components/grid";
 import { openGraphRuleModal } from "../components/graphRuleModal";
 import { createIconPicker } from "../components/iconPicker";
@@ -25,14 +24,13 @@ import {
   type TagGraphOptions,
 } from "../components/tagGraph";
 import { createSelect } from "../components/select";
+import { createColorPicker } from "../components/colorPicker";
 import { TagInput } from "../components/tagInput";
 import { DECORATIVE_ICON_KEYS, icon } from "../icons";
-import { ACCENT_PRESETS } from "../palette";
 import * as router from "../router";
 import { store } from "../store";
-import { THEMES, themeFor, themeKey } from "../themes";
 import type { GraphNode, Item, NearDuplicatePair, SortKey, TagCategory } from "../types";
-import { appendModalCloseButton, confirmDialog, el, guard, openModal, toast, toggleSwitch } from "../ui";
+import { appendModalCloseButton, confirmDialog, el, emptyStateMessage, guard, openModal, toast, toggleSwitch } from "../ui";
 
 /** Reads the saved physics preference, falling back to the built-in defaults
  * before settings have loaded or if a key is somehow missing. */
@@ -64,7 +62,7 @@ export interface SettingsViewHandle {
 
 const PANELS: { id: router.SettingsTab; label: string; desc: string }[] = [
   { id: "profile", label: "Profile", desc: "Your Curodav profile: the same in Curodav and every app." },
-  { id: "appearance", label: "Appearance", desc: "Choose a theme and an accent color." },
+  { id: "appearance", label: "Appearance", desc: "Theme, mode and accent, shared with every Curodav app." },
   { id: "collection", label: "Collection", desc: "How the collection browses and sorts." },
   { id: "tags", label: "Tags", desc: "The tag graph, categories, graph rules and cleanup tools." },
   { id: "trash", label: "Trash", desc: "Restore or permanently delete soft-deleted items." },
@@ -138,7 +136,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const descInput = el("textarea", { rows: "2" }) as HTMLTextAreaElement;
     descInput.value = settings["profile.description"];
     col.append(nameLabel, nameInput, descLabel, descInput);
-    const saveProfile = el("button", { class: "btn btn-filled btn-fixed" });
+    const saveProfile = el("button", { class: "btn primary btn-fixed" });
     saveProfile.textContent = "Save profile";
     saveProfile.addEventListener(
       "click",
@@ -160,71 +158,13 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const info = PANELS.find((p) => p.id === "appearance")!;
     const form = panelHeader(info);
 
-    const themeRow = el("div", { class: "field-row" });
-    const themeLabel = el("span");
-    themeLabel.textContent = "Mode";
-    const radioRow = el("div", { class: "radio-row" });
-    for (const mode of ["light", "dark", "system"] as const) {
-      const label = el("label");
-      const radio = el("input", { type: "radio", name: "theme", value: mode }) as HTMLInputElement;
-      radio.checked = settings["appearance.theme"] === mode;
-      radio.addEventListener(
-        "change",
-        guard(async () => {
-          await store.saveSettings({ "appearance.theme": mode });
-        }),
-      );
-      label.append(radio, document.createTextNode(` ${mode[0].toUpperCase()}${mode.slice(1)}`));
-      radioRow.append(label);
-    }
-    themeRow.append(themeLabel, radioRow);
-
-    // Accent color (design-system unification pass, originally 2026-09-17,
-    // converted from an always-visible inline swatch row to a click-to-open
-    // dropdown 2026-09-19 per direct request: "I want drop down menus
-    // almost everywhere... the color choser" + "I mostly want the settings
-    // to feel a bit more clean, minimalist and not crowded" -- still the
-    // same fixed 8 presets (see a shared design note:
-    // sibling app Curodav offers the same 8, so picking "Teal" gets the same
-    // color family in both apps), just no longer taking up a permanently
-    // visible row of 8 circles in a page that already has a lot on it.
-    const accentRow = el("div", { class: "field-row" });
-    const accentLabel = el("span");
-    accentLabel.textContent = "Accent color";
-    const accentPicker = () => createColorPicker(
-      store.settings?.["appearance.accent_color"] || themeFor(store.settings?.["appearance.palette"] ?? "").accent,
-      guard(async (hex) => {
-        await store.saveSettings({ "appearance.accent_color": hex });
-      }),
-      "Accent color",
-      { palette: ACCENT_PRESETS.map((preset) => ({ hex: preset.hex, name: preset.name })) },
-    ).element;
-    let accentControl = accentPicker();
-    accentRow.append(accentLabel, accentControl);
-
-    const paletteRow = el("div", { class: "field-row theme-row" });
-    const paletteLabel = el("span");
-    paletteLabel.textContent = "Theme";
-    const swatches = el("div", { class: "theme-grid" });
-    for (const theme of [{ key: "", name: "As Curodav is set", accent: "" }, ...THEMES]) {
-      const button = el("button", { type: "button", class: "theme-choice" }) as HTMLButtonElement;
-      const dot = el("span", { class: "theme-dot" });
-      if (theme.accent) dot.style.background = theme.accent;
-      button.append(dot, document.createTextNode(theme.name));
-      button.setAttribute("aria-pressed", String(themeKey(store.settings?.["appearance.palette"] ?? "") === theme.key));
-      button.addEventListener("click", guard(async () => {
-        // A new theme brings its own accent; one picked afterwards is kept.
-        await store.saveSettings({ "appearance.palette": theme.key, "appearance.accent_color": "" });
-        for (const other of Array.from(swatches.children)) other.setAttribute("aria-pressed", String(other === button));
-        const next = accentPicker();
-        accentControl.replaceWith(next);
-        accentControl = next;
-      }));
-      swatches.append(button);
-    }
-    paletteRow.append(paletteLabel, swatches);
-
-    form.append(paletteRow, themeRow, accentRow);
+    // Theme, mode and accent are the account's, set once in Curodav and followed by every app.
+    const note = el("p", { class: "hint" });
+    note.textContent = "Theme, mode and accent follow your Curodav settings, so they are the same in every app. ";
+    const change = el("a", { href: "/settings/appearance" });
+    change.textContent = "Change them in Curodav";
+    note.append(change, document.createTextNode("."));
+    form.append(note);
     panel.append(form);
   }
 
@@ -290,7 +230,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     privacy.append(nsfwRow, nsfwHint);
 
     const cleanup = el("div", { class: "settings-group" }, "<h4>Cleanup</h4>");
-    const duplicates = el("button", { type: "button", class: "btn btn-outlined btn-fixed" });
+    const duplicates = el("button", { type: "button", class: "btn outlined btn-fixed" });
     duplicates.textContent = "Check duplicates";
     duplicates.addEventListener("click", openDuplicatesModal);
     cleanup.append(duplicates);
@@ -390,7 +330,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     // meaningfully resist. Values above that just make everything fight charge
     // and collision harder without adding a distinguishable effect.
     const gravity = sliderRow("Center gravity", { min: 0, max: 1, step: 0.05 });
-    const resetPhysicsBtn = el("button", { class: "btn btn-outlined btn-block", style: "margin-top:6px;" });
+    const resetPhysicsBtn = el("button", { class: "btn outlined btn-block", style: "margin-top:6px;" });
     resetPhysicsBtn.textContent = "Reset to defaults";
 
     function paintPhysicsSliders(forces: TagGraphForces): void {
@@ -464,7 +404,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     categoriesHint.textContent =
       "Group tags into supercategories — Character, Show, Media type, or anything else. A tag's color follows its category unless it has one of its own; board search lists tags under these headings.";
     const categoryListEl = el("div", { class: "sidebar-list" });
-    const addCategoryBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("plus", true)} Add category`);
+    const addCategoryBtn = el("button", { class: "btn outlined btn-block" }, `${icon("plus", true)} Add category`);
 
     // ---- Graph rules: prune a redundant edge the co-occurrence graph would
     // otherwise draw, e.g. Category=Anime/Show=Haikyu/Character=Hinata on one
@@ -475,7 +415,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     rulesHint.textContent =
       'Hide a direct edge between two categories when a tag on one side already connects through a third. Example: don’t connect "Category" to "Character" when that character already connects via "Show".';
     const rulesList = el("div", { class: "sidebar-list" });
-    const addRuleBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("plus", true)} Add rule`);
+    const addRuleBtn = el("button", { class: "btn outlined btn-block" }, `${icon("plus", true)} Add rule`);
 
     // Name/Category/Link/Merge-into all use the same `.field-col` pattern
     // already established for the profile Name/Description fields above
@@ -572,7 +512,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const mergeSelect = createSelect([], "", undefined, { ariaLabel: "Merge into" });
     mergeRow.append(mergeRowLabel, mergeSelect.element);
     const mergeBtn = el("button", {
-      class: "btn btn-outlined btn-block",
+      class: "btn outlined btn-block",
       style: "margin-top:6px;",
     }, `${icon("merge", true)} Merge tag`);
 
@@ -615,11 +555,11 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     appearanceRow.append(colorCol, iconCol);
 
     const viewImages = el("button", {
-      class: "btn btn-tonal btn-block",
+      class: "btn tonal btn-block",
       style: "margin-top:14px;",
     }, `${icon("search", true)} View images`);
     const deleteTagBtn = el("button", {
-      class: "btn btn-error-tonal btn-block",
+      class: "btn danger subtle btn-block",
       style: "margin-top:10px;",
     }, `${icon("trash", true)} Delete tag`);
     editor.append(
@@ -671,7 +611,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const unusedHint = el("p", { class: "view-desc", style: "margin-top:0;" });
     unusedHint.textContent = "Tags with no items attached. Safe to delete — nothing references them.";
     const unusedList = el("div", { class: "sidebar-list" });
-    const refreshUnusedBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("refresh", true)} Refresh`);
+    const refreshUnusedBtn = el("button", { class: "btn outlined btn-block" }, `${icon("refresh", true)} Refresh`);
 
     async function renderUnusedTags(): Promise<void> {
       unusedList.replaceChildren();
@@ -712,7 +652,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     const dupeList = el("div", { class: "sidebar-list" });
     const scanDupesBtn = el(
       "button",
-      { class: "btn btn-outlined btn-block" },
+      { class: "btn outlined btn-block" },
       `${icon("scan", true)} Scan for near-duplicates`,
     );
     scanDupesBtn.addEventListener("click", guard(() => renderNearDuplicatesInto(dupeList)));
@@ -725,7 +665,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
       "Removes every color assigned directly to a tag. Category colors are untouched — affected tags fall back to their category's color, or the default palette.";
     const clearColorsBtn = el(
       "button",
-      { class: "btn btn-outlined btn-block" },
+      { class: "btn outlined btn-block" },
       `${icon("palette", true)} Clear all tag colors`,
     );
     clearColorsBtn.addEventListener(
@@ -916,7 +856,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     await loadCategories();
     if (!data.nodes.length) {
       canvas.replaceChildren(
-        el("p", { class: "empty-msg" }, "No tags yet — tag a few items and the graph will fill in."),
+        emptyStateMessage("No tags yet — tag a few items and the graph will fill in."),
       );
       return;
     }
@@ -1087,9 +1027,9 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
     trashIntro.textContent = `Soft-deleted items. Retained ${retention} days before permanent purge.`;
 
     const purgeRow = el("div", { style: "display:flex; gap:10px; margin-bottom:16px;" });
-    const purgeExpired = el("button", { class: "btn btn-outlined btn-fixed" });
+    const purgeExpired = el("button", { class: "btn outlined btn-fixed" });
     purgeExpired.textContent = "Purge expired now";
-    const purgeAll = el("button", { class: "btn btn-error-tonal btn-fixed" });
+    const purgeAll = el("button", { class: "btn danger subtle btn-fixed" });
     purgeAll.textContent = "Empty trash";
     purgeRow.append(purgeExpired, purgeAll);
 
@@ -1101,7 +1041,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
         // Restore *and* Purge per card, as in the mockup: the two things you can
         // actually decide about one trashed image, without leaving the grid.
         const actions = el("div", { class: "trash-actions" });
-        const restore = el("button", { class: "btn btn-tonal" }, `${icon("restore", true)} Restore`);
+        const restore = el("button", { class: "btn tonal" }, `${icon("restore", true)} Restore`);
         restore.addEventListener(
           "click",
           guard(async () => {
@@ -1110,7 +1050,7 @@ export function renderSettings(root: HTMLElement, activeTab: string): SettingsVi
             toast("Restored");
           }),
         );
-        const purge = el("button", { class: "btn btn-error-tonal" }, `${icon("trash", true)} Purge`);
+        const purge = el("button", { class: "btn danger subtle" }, `${icon("trash", true)} Purge`);
         purge.addEventListener(
           "click",
           guard(async () => {
@@ -1301,7 +1241,7 @@ async function renderNearDuplicatesInto(container: HTMLElement, toolbarSlot?: HT
   const extraCount = groups.reduce((sum, group) => sum + group.length - 1, 0);
   const resolveAllBtn = el(
     "button",
-    { class: "btn btn-tonal btn-fixed" },
+    { class: "btn tonal btn-fixed" },
     `${icon("trash", true)} Trash all extras (${extraCount})`,
   );
   resolveAllBtn.addEventListener(
@@ -1401,7 +1341,7 @@ async function renderNearDuplicatesInto(container: HTMLElement, toolbarSlot?: HT
     resolvers.push(resolveGroup);
 
     const actions = el("div", { class: "row-actions", style: "margin-top:10px;" });
-    const resolve = el("button", { class: "btn btn-tonal btn-fixed" }, "Keep selected, trash the rest");
+    const resolve = el("button", { class: "btn tonal btn-fixed" }, "Keep selected, trash the rest");
     resolve.addEventListener(
       "click",
       guard(async () => {

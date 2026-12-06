@@ -62,8 +62,8 @@
         {% endif %}
     </div>
     <div class="modal-body">
-        {% from "_upload_zone.html" import upload_zone %}
-        {{ upload_zone('banner_file', 'banner-upload-input', 'banner-upload-form', 'Choose or drop a banner image') }}
+        {% from "_picture_picker.html" import picture_picker %}
+        {{ picture_picker('banner_file', 'banner-upload-input', 'banner-upload-form', 'Choose or drop a banner image') }}
     </div>
     {% set footer_back_url = page_url %}
     {% if from_modal %}

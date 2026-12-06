@@ -19,7 +19,7 @@
     return found;
   }
   const failed = (e) => toast(e.message, { variant: "error" });
-  const confirm = (message, label, work) => window.ccConfirmSheet({ message, confirmLabel: label, onConfirm: () => work().catch(failed) });
+  const confirm = (message, label, work) => window.CCUI.confirm(message, { confirmLabel: label }).then((yes) => yes && work().catch(failed));
   // One request that may change many files: its count is read from the server while it runs.
   async function changing(heading, request) {
     const p = S.progress(heading);
@@ -61,7 +61,7 @@
     const close = (sure) => {
       if (closed) return;
       // Typed changes are not thrown away without asking.
-      if (sure !== true && dirty && dirty()) { window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: "Discard", onConfirm: () => close(true) }); return; }
+      if (sure !== true && dirty && dirty()) { window.CCUI.confirm("Discard your changes?", { confirmLabel: "Discard" }).then((yes) => yes && close(true)); return; }
       closed = true;
       overlay.remove();
       document.removeEventListener("keydown", keys, true);
@@ -69,7 +69,7 @@
     };
     const keys = (e) => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && go) { e.preventDefault(); go.click(); }
-      else if (e.key === "Escape" && !document.querySelector(".snd-menu") && !(window.ccConfirmOpen && window.ccConfirmOpen())) { e.stopPropagation(); close(); }
+      else if (e.key === "Escape" && !document.querySelector(".snd-menu") && !window.CCUI.confirmOpen()) { e.stopPropagation(); close(); }
     };
     const go = primary ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
       const b = e.currentTarget;

@@ -96,6 +96,6 @@ def listed(db_path, scheme: str) -> list[dict[str, Any]]:
     """The apps whose module is on, with their address and link. A deactivated app has no profile menu link."""
     kept = config(db_path)["apps"]
     return [{"key": key, "title": title, "icon": icon, "description": what, "url": url(db_path, key, scheme),
-             "address": (kept.get(key) or {}).get("address", ""), "menu": bool((kept.get(key) or {}).get("menu")) and is_on(db_path, key),
-             "linked": bool((kept.get(key) or {}).get("menu")), "on": is_on(db_path, key)}
+             "address": (kept.get(key) or {}).get("address", ""), "menu": bool((kept.get(key) or {}).get("menu", True)) and is_on(db_path, key),
+             "linked": bool((kept.get(key) or {}).get("menu", True)), "on": is_on(db_path, key)}
             for key, title, icon, what, module in APPS if modules.is_enabled(module)]

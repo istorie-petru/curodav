@@ -1,44 +1,8 @@
 /**
- * The "Add images" popover — Choose files… / Import a whole folder… — and the
- * hidden file inputs behind it.
- *
- * Uses the shared action-menu component (components/actionMenu.ts, ported
- * from sibling app Curodav's `.action-menu` -- design-system unification
- * pass, 2026-09-18) instead of a bespoke popover: portal-to-body
- * positioning, outside-click/Tab/scroll-closes and keyboard nav all come
- * from there now, so this file is just the two menu items plus the file
- * inputs behind them.
+ * The hidden file inputs behind the Import window (importModal.ts): picked files and folders go to `onFiles`.
  */
 
 import { qs } from "../ui";
-import { toggleActionMenu } from "./actionMenu";
-
-/** Toggles the menu against a given trigger button. Call
- * `event.stopPropagation()` first, or the shared action-menu's own
- * outside-click listener sees the same click and shuts it immediately. */
-export function toggleAddImagesMenu(trigger: HTMLElement): void {
-  const fileInput = qs<HTMLInputElement>("#uploadInput");
-  const folderInput = qs<HTMLInputElement>("#folderInput");
-  toggleActionMenu({
-    trigger,
-    ariaLabel: "Add images",
-    sections: [
-      {
-        items: [
-          { label: "Choose files…", action: "files" },
-          { label: "Import a whole folder…", action: "folder" },
-        ],
-      },
-    ],
-    // Called synchronously from the item's own click handler (which closes the
-    // menu, then calls this): browsers only open a file picker during a user
-    // gesture, so deferring this (a timeout, an await) would silently do nothing.
-    onAction: (action) => {
-      if (action === "files") fileInput.click();
-      else if (action === "folder") folderInput.click();
-    },
-  });
-}
 
 let wired = false;
 

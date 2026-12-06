@@ -73,7 +73,7 @@ export class Grid {
     this.emptyEl = emptyStateMessage(options.emptyMessage ?? "Nothing here yet.");
     this.emptyEl.hidden = true;
 
-    this.loadMoreBtn = el("button", { class: "btn btn-outlined" }) as HTMLButtonElement;
+    this.loadMoreBtn = el("button", { class: "btn outlined" }) as HTMLButtonElement;
     this.loadMoreBtn.textContent = "Load more";
     this.loadMoreBtn.addEventListener("click", guard(() => this.loadMore()));
 

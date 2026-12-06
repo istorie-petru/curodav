@@ -131,3 +131,80 @@ def test_the_sidebar_tree_is_the_folders_as_they_are(client):
     assert '<span class="xt-name">Bin</span>' in system
     assert '<span class="xt-name">Deep</span>' in client.get("/explorer/tree", params={"path": "Home/Documents/Work"}).text
     assert "<li" not in client.get("/explorer/tree", params={"path": "../.."}).text
+
+
+def _new_menu(page: str) -> str:
+    start = page.index('id="explorer-new-menu"')
+    return page[start:page.index('id="explorer-context"', start)]
+
+
+def test_a_folder_row_says_what_can_be_made_in_it_for_its_own_menu(client):
+    import html
+    import json
+    import re
+
+    page = client.get("/explorer", params={"folder": "files:Collections"}).text
+    found = {m.group(1): json.loads(html.unescape(m.group(2))) for m in re.finditer(r'data-title="([^"]+)" data-new=\'([^\']*)\'', page)}
+    assert {o["href"] for o in found["Contacts"]} >= {"/contacts/new"}
+    assert any(o["href"] == "/explorer/pictures/upload" for o in found["Pictures"])
+    apps = client.get("/explorer", params={"folder": "files:Applications"}).text
+    assert 'data-explorer-new' in apps and "explorer-new-items" in apps
+
+
+TABLE = [  # folder key, its path, what a right click may offer to make there (labels), in order
+    ("files", "", []),
+    ("files:Collections", "Collections", ["Note", "Add books", "Contact", "Upload pictures", "Upload songs", "Upload videos"]),
+    ("files:Collections/Notes", "Collections/Notes", ["Note", "Upload a note file"]),
+    ("files:Collections/Books", "Collections/Books", ["Add books", "Upload book files"]),
+    ("files:Collections/Contacts", "Collections/Contacts", ["Contact", "Upload a vCard"]),
+    ("files:Collections/Pictures", "Collections/Pictures", ["Upload pictures"]),
+    ("files:Collections/Music", "Collections/Music", ["Upload songs"]),
+    ("files:Collections/Music/Artist", "Collections/Music/Artist", ["Upload songs"]),
+    ("files:Collections/Videos", "Collections/Videos", ["Upload videos"]),
+    ("files:Collections/Videos/Film", "Collections/Videos/Film", ["Upload videos"]),
+    ("files:Applications", "Applications", ["Note", "Library entry", "Add books", "Upload songs", "Upload pictures", "Feed", "Link", "Contact", "Transaction", "Finance account", "Vault entry"]),
+    ("files:Home", "Home", ["Folder", "Upload files", "New Markdown file"]),
+    ("files:Home/Docs", "Home/Docs", ["Folder", "Upload files", "New Markdown file"]),
+    ("files:System", "System", []),
+    ("music", "", ["Upload songs"]),
+    ("music:albums", "", ["Upload songs"]),
+    ("journal", "", ["This week's journal"]),
+    ("terms", "", ["Glossary entry"]),
+    ("notebook", "", ["Note", "This week's journal"]),
+    ("pictures", "", ["Upload pictures"]),
+    ("feeds", "", ["Feed", "Link"]),
+    ("library", "", ["Library entry", "Add books"]),
+    ("contacts", "", ["Contact"]),
+    ("finance", "", ["Transaction", "Finance account"]),
+    ("finance:acct:abc", "", ["Transaction", "Finance account"]),
+    ("vault", "", ["Vault entry"]),
+]
+
+
+@pytest.mark.parametrize("folder, rel, expected", TABLE)
+def test_each_folder_offers_only_what_it_holds(monkeypatch, folder, rel, expected):
+    from src import explorer_files, explorer_new, modules
+
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    plain = rel.split("/")[0] in ("Home", "Templates", "Volumes")
+    got = explorer_new.offers(folder, "", "", "", rel, plain or rel.startswith(("Collections/Music", "Collections/Videos")), True, plain,
+                              ({"path": "Templates/Markdown file.md", "name": "Markdown file", "icon": "file-text"},))
+    assert [o["label"] for o in got] == expected
+    assert explorer_files.OWN_COLLECTIONS  # Music and Videos are the collections that take real files
+
+
+@pytest.mark.parametrize("rel", ["Collections", "Collections/Music", "Collections/Music/Artist", "Collections/Videos", "Collections/Pictures", "Collections/Books",
+                                 "Collections/Contacts", "Collections/Notes", "Applications"])
+def test_no_markdown_or_plain_file_entries_outside_the_folders_for_plain_files(monkeypatch, rel):
+    from src import explorer_new, modules
+
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    got = explorer_new.offers("files:" + rel, "", "", "", rel, True, True, True, ({"path": "Templates/Markdown file.md", "name": "Markdown file", "icon": "file-text"},))
+    assert not [o for o in got if "/explorer/files/new" in o.get("href", "") or o["label"] in ("Upload files", "Folder")], rel
+
+
+@pytest.mark.parametrize("folder, wanted, unwanted", [("files:Collections/Music", "Upload songs", "/explorer/files/new?"), ("files:Collections/Videos", "Upload videos", "/explorer/files/new?"),
+                                                      ("files:Collections", "Upload songs", "/tasks/new")])
+def test_the_page_menu_of_a_collection_matches_what_it_holds(client, folder, wanted, unwanted):
+    menu = _new_menu(client.get("/explorer", params={"folder": folder}).text)
+    assert wanted in menu and unwanted not in menu

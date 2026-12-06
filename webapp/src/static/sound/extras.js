@@ -247,13 +247,8 @@
     return group("Equaliser", onRow, presetRow, sliders);
   }
   views.settings = () => {
-    const themes = window.ccSoundTheme, choose = (key, value) => () => { themes.set(key, value); S.render(); };
-    const all = [{ key: "", name: "As Curodav is set", accent: "" }, ...themes.themes], modes = [["", "Automatic"], ["light", "Light"], ["dark", "Dark"]];
     const appearance = group("Appearance",
-      row("palette", "Theme", "Kept in this browser", select((all.find((t) => t.key === themes.picked()) || all[0]).name,
-        () => all.map((t) => [t.name, choose("cc-sound-theme", t.key), { checked: themes.picked() === t.key, dot: t.accent }]))),
-      row("sun-moon", "Mode", "Follows your system by default", select((modes.find((m) => m[0] === themes.mode()) || modes[0])[1],
-        () => modes.map(([key, name]) => [name, choose("cc-sound-mode", key), { checked: themes.mode() === key, icon: key === "light" ? "sun" : key === "dark" ? "moon" : "monitor" }]))));
+      row("palette", "Theme and mode", "Set once in Curodav, the same in every app", h("a", { class: "btn", href: "/settings/appearance" }, "Change in Curodav")));
     const lyricsRow = toggleSwitch("Look for lyrics online", !!online, (on, input) => attempt(async () => {
       online = (await send("/sound/data/lyrics-online", { on })).online;
       input.checked = online;

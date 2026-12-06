@@ -9,8 +9,8 @@
   audio.preload = "metadata";
   const KEY = "cc-sound";
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
-  let queue = [], index = 0, shuffle = false, repeat = "off", menu = null, shelfTab = "playlists", fullLyrics = true;
-  let listened = 0, lastTick = 0, counted = false, lyrics = null;
+  let queue = [], index = 0, shuffle = false, repeat = "off", shelfTab = "playlists", fullLyrics = true;
+  let listened = 0, lastTick = 0, counted = false, lyrics = null, jumps = 0;
   let table = null, order = "title", onlyLiked = false, drawn = "", keptRows = 0;
   const seed = Date.now() % 1000000;
   const chosen = new Set(); // places in the song table on the page
@@ -38,7 +38,7 @@
   const iconButton = (label, name, onclick) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick }, icon(name));
   const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
-  const toast = (message, extra) => window.ccToast({ message, ...extra });
+  const toast = (message, extra) => window.CCUI.toast(message, extra);
   const empty = (text) => window.ccEmptyState(text);
   const many = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 
@@ -52,7 +52,7 @@
   function progress(heading) {
     let shown = null, closed = false, now = { message: "Working…", progress: null };
     const options = () => ({ title: heading, icon: "refresh-cw", ...now });
-    const show = () => { if (!closed && !shown) shown = window.ccToast({ ...options(), persistent: true, className: "toast-job" }); };
+    const show = () => { if (!closed && !shown) shown = window.CCUI.toast("", { ...options(), persistent: true, className: "toast-job" }); };
     const wait = setTimeout(show, 500);
     return {
       set(done, total, note) {
@@ -82,6 +82,8 @@
     byPath = new Map(lib.tracks.map((t) => [t.path, t]));
     // The queue takes the songs' new details.
     queue = queue.map((t) => byPath.get(t.path) || t);
+    // Lyrics written or deleted in Library care show at once: a changed file drops the lyrics kept for it.
+    if (lyrics && queue[index] && lyrics.path === queue[index].path && lyrics.version !== queue[index].version) lyrics = null;
     if (queue.length) { paint(); paintSide(); }
   }
 
@@ -191,7 +193,7 @@
   const heartArt = () => h("span", { class: "snd-art snd-heart-art" }, icon("heart"));
 
   // ---------------------------------------------------------------- menus
-  function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+  const closeMenu = () => window.CCUI.menu.close();
   // Menus look and read like the explorer's: an icon per row, groups with lines between, key hints on the right.
   const MENU_ICONS = [[/^Play next/, "list-start"], [/^Play$/, "play"], [/^Shuffle/, "shuffle"], [/^Add to queue/, "list-end"], [/^Add to playlist/, "list-plus"],
     [/^(Remove from favourites|Unlike)/, "heart-off"], [/^(Add to favourites|Like)/, "heart"], [/^Select/, "check-square"], [/^Clear/, "x"], [/^Go to album/, "disc-3"],
@@ -199,55 +201,16 @@
     [/^Back/, "arrow-left"], [/^Refresh/, "rotate-cw"], [/^Statistics/, "bar-chart"], [/^Settings/, "settings"], [/^Library care/, "sparkles"], [/^Turn off/, "x"],
     [/(minutes|hour|this song)/, "timer"], [/^Mark/, "check"], [/^Find/, "search"], [/^Undo/, "rotate-ccw"]];
   const iconFor = (label) => (MENU_ICONS.find(([pattern]) => pattern.test(label)) || [])[1];
-  function menuItem([label, work, opts = {}]) {
-    const name = opts.icon || iconFor(label);
-    let lead = name ? icon(name) : h("span", { class: "icon icon-sm" });
-    if (opts.dot !== undefined) { lead = h("span", { class: "snd-swatch" }); if (opts.dot) lead.style.background = opts.dot; }
-    return h("button", { type: "button", class: "action-menu-item" + (label.startsWith("Delete") ? " danger" : ""), role: opts.checked === undefined ? "menuitem" : "menuitemradio",
-      "aria-checked": opts.checked === undefined ? false : String(opts.checked), onclick: (e) => { e.stopPropagation(); closeMenu(); work(); } },
-      lead, h("span", {}, label), opts.key ? h("kbd", { class: "ctx-key" }, opts.key) : null);
-  }
+  // Sound's [label, work, opts] rows become the shared menu's entries; the menu itself is static/ui/menu.js.
+  const menuEntry = (row) => {
+    if (!row) return null;
+    const [label, work, opts = {}] = row;
+    return { label, onSelect: work, icon: opts.icon || iconFor(label), checked: opts.checked, dot: opts.dot, key: opts.key, danger: label.startsWith("Delete") };
+  };
   // `find` names a search box for a long list: typing narrows the rows, Enter takes the first left.
   function openMenu(anchor, entries, host, point, find) {
-    const again = menu && menu.anchor === anchor;
-    closeMenu();
-    if (again) return;
-    const groups = [[]];
-    for (const entry of entries) { if (entry) groups[groups.length - 1].push(entry); else groups.push([]); }
-    menu = h("div", { class: "action-menu-panel explorer-context snd-menu is-open", role: "menu" },
-      groups.filter((g) => g.length).map((g) => h("div", { class: "action-menu-section" }, g.map(menuItem))));
-    menu.anchor = anchor;
-    document.dispatchEvent(new CustomEvent("snd:menu"));
-    if (find) {
-      const field = h("input", { type: "text", "aria-label": find, autocomplete: "off", spellcheck: "false" });
-      const rows = () => [...menu.querySelectorAll(".action-menu-item")];
-      field.addEventListener("input", () => { const words = fold(field.value); rows().forEach((b) => { b.hidden = !fold(b.textContent).includes(words); }); });
-      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = rows().find((b) => !b.hidden); if (first) first.click(); } });
-      menu.classList.add("snd-menu-find");
-      menu.prepend(h("span", { class: "search-field" }, icon("search"), field));
-    }
-    menu.addEventListener("keydown", (e) => {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (!step) return;
-      e.preventDefault();
-      const all = [...menu.querySelectorAll("button:not([hidden])")];
-      all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
-    });
-    (host || anchor.closest && anchor.closest("#full") || document.body).append(menu); // a menu over the film must be inside it to show in full screen
-    const at = point ? null : anchor.getBoundingClientRect(); // a right-click opens it where the pointer is
-    menu.style.left = Math.max(8, Math.min(point ? point.x : at.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(point ? point.y : at.bottom + 4, window.innerHeight - menu.offsetHeight - 8)) + "px";
-    if (point) menu.style.transformOrigin = "top left";
-    // With no room below, it opens above its button; a list that shrinks while searched then stays against it.
-    if (at && at.bottom + 4 + menu.offsetHeight > window.innerHeight - 8 && at.top > menu.offsetHeight) {
-      menu.style.top = "auto";
-      menu.style.bottom = window.innerHeight - at.top + 4 + "px";
-    }
-    menu.querySelector(find ? "input" : "button").focus({ preventScroll: true });
+    window.CCUI.menu.open({ anchor, point, host, find, entries: entries.map(menuEntry), className: "explorer-context snd-menu", maxHeight: find ? "min(320px, 50vh)" : "70vh" });
   }
-  document.addEventListener("pointerdown", (e) => { if (menu && !menu.contains(e.target) && !menu.anchor.contains(e.target)) closeMenu(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
-  view.addEventListener("scroll", closeMenu);
 
   function songMenu(anchor, t, playlist, point) {
     const row = anchor.closest("[data-i]");
@@ -404,16 +367,16 @@
       const p = lib.playlists.find((x) => x.uid === uid);
       if (!p) return [empty("That playlist is gone")];
       const list = tracksOf(p.tracks), heading = h("h1", {}, p.name);
-      const remove = (anchor) => window.ccConfirmSheet({ anchor, message: "Delete the playlist " + p.name + "?", onConfirm: () => attempt(async () => {
+      const remove = () => window.CCUI.confirm("Delete the playlist " + p.name + "?").then((yes) => yes && attempt(async () => {
         await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/delete");
         await load();
         location.hash = "#/";
         toast("Playlist deleted", { actionLabel: "Undo", onAction: () => attempt(async () => { await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/restore"); await load(); render(); }, "It could not be restored") });
-      }, "The playlist could not be deleted") });
+      }, "The playlist could not be deleted"));
       const missing = p.tracks.length - list.length;
       const more = iconButton("Playlist options", "more", (e) => {
         const anchor = e.currentTarget;
-        openMenu(anchor, [["Edit", () => window.ccSound.editPlaylist(p)], null, ["Delete", () => remove(anchor)]]);
+        openMenu(anchor, [["Edit", () => window.ccSound.editPlaylist(p)], null, ["Delete", () => remove()]]);
       });
       const similar = iconButton("Play similar songs together", "sparkles", () => play(window.ccPicks.similar(list), 0, false));
       return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · "),
@@ -548,19 +511,6 @@
     context.dataset.mark = mark;
     context.replaceChildren(...nodes.filter(Boolean));
   }
-  const profile = document.querySelector(".header-profile"), profileButton = profile.querySelector(".header-profile-trigger"), profilePanel = profile.querySelector(".profile-menu");
-  function showProfile(on) {
-    profilePanel.classList.toggle("is-open", on);
-    profileButton.setAttribute("aria-expanded", String(on));
-    if (on) closeMenu();
-  }
-  profileButton.addEventListener("click", () => showProfile(!profilePanel.classList.contains("is-open")));
-  document.addEventListener("pointerdown", (e) => { if (!profile.contains(e.target)) showProfile(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") showProfile(false); });
-  profilePanel.addEventListener("click", (e) => { if (e.target.closest("a")) showProfile(false); });
-  window.addEventListener("hashchange", () => showProfile(false));
-  document.addEventListener("snd:menu", () => showProfile(false));
-
   // ---------------------------------------------------------------- playing
   function play(list, start, shuffled) {
     if (!list.length) return;
@@ -580,10 +530,14 @@
   function jump(i, at, autoplay) {
     if (i < 0 || i >= queue.length) return;
     index = i;
-    listened = 0; counted = false; lastTick = 0; lyrics = null;
+    listened = 0; counted = false; lastTick = 0;
+    // The same song again (repeat, or twice in a row in the queue) keeps its lyrics: the page is not repainted, so nothing would load them again.
+    if (!lyrics || lyrics.path !== queue[i].path) lyrics = null;
+    else { following = true; followLyrics(true); }
+    const turn = ++jumps;
     audio.src = "/music/track/" + queue[i].id + "/stream";
     document.dispatchEvent(new CustomEvent("snd:track", { detail: queue[i] }));
-    if (at) audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; }, { once: true });
+    if (at) audio.addEventListener("loadedmetadata", () => { if (turn === jumps) audio.currentTime = at; }, { once: true });
     if (autoplay) audio.play().catch(() => paint());
     if (window.MediaSession && navigator.mediaSession) {
       const t = queue[i];
@@ -626,8 +580,8 @@
       bar.querySelector("[data-now-art]").replaceChildren(...art(t, 96).childNodes);
       full.querySelector("[data-full-art]").replaceChildren(...art(t, 800).childNodes);
       full.style.setProperty("--cover", t.has_cover ? 'url("' + cover(t, 64) + '")' : "none");
-      if (!full.hidden || route().name === "lyrics") paintLyrics();
     }
+    if (!lyrics && (!full.hidden || route().name === "lyrics")) paintLyrics();
     const now = bar.querySelector("[data-now-title]"), sub = bar.querySelector("[data-now-sub]");
     now.textContent = title(t);
     now.href = link("album", albumArtist(t), t.album || "No album");
@@ -666,13 +620,21 @@
     all("[data-fill]").forEach((el) => { el.style.width = pct + "%"; });
     all("[data-seek]").forEach((el) => el.setAttribute("aria-valuenow", String(Math.round(pct))));
     count();
+    if (!lyricLoop && !audio.paused) runLyrics();
     followLyrics();
     if (Date.now() - savedAt > 5000) { savedAt = Date.now(); save(); }
   });
   audio.addEventListener("play", () => { paint(); save(); });
   audio.addEventListener("pause", () => { paint(); save(); });
   audio.addEventListener("ended", () => next(true));
-  audio.addEventListener("error", () => { if (audio.getAttribute("src")) toast("This song could not be played", { variant: "error" }); });
+  // A song that cannot be played says so, and the next one starts instead of the queue falling silent; two broken in a row stop it.
+  let broken = 0;
+  audio.addEventListener("playing", () => { broken = 0; });
+  audio.addEventListener("error", () => {
+    if (!audio.getAttribute("src")) return;
+    toast("This song could not be played", { variant: "error" });
+    if (++broken < 2 && index + 1 < queue.length && !audio.paused) next(false);
+  });
   window.addEventListener("pagehide", save);
   if (navigator.mediaSession) {
     const handlers = { play: toggle, pause: toggle, previoustrack: previous, nexttrack: () => next(false), seekto: (d) => { audio.currentTime = d.seekTime; } };
@@ -690,8 +652,8 @@
     else if (what === "favourite" && queue[index]) favourite(byPath.get(queue[index].path) || queue[index]);
     else if (what === "shuffle") { shuffle = !shuffle; if (shuffle) mix(queue, index + 1); changed(); }
     else if (what === "repeat") { repeat = { off: "all", all: "one", one: "off" }[repeat]; changed(); }
-    else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); }
-    else if (what === "queue-clear") { audio.pause(); audio.removeAttribute("src"); queue = []; index = 0; shownPath = null; changed(); }
+    else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); const now = sideBody.querySelector(".playing"); if (now) now.scrollIntoView({ block: "center" }); }
+    else if (what === "queue-clear") { audio.pause(); audio.removeAttribute("src"); queue = []; index = 0; shownPath = null; lyrics = null; cancelAnimationFrame(lyricFrame); lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); changed(); }
     else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }
     else if (what === "song-menu" && queue[index]) songMenu(b, byPath.get(queue[index].path) || queue[index]);
@@ -736,8 +698,26 @@
 
   document.addEventListener("keydown", (e) => {
     if (!document.getElementById("cinema").hidden) return;
-    if (e.code === "Space" && queue.length && !e.target.closest("input, textarea, button, a, [role=slider]")) { e.preventDefault(); toggle(); }
-    else if (e.key === "Escape" && !full.hidden && !menu) closeFull();
+    // Space plays and pauses from almost anywhere: not while typing, not in a window or menu, and not on a button or link reached with the keyboard (there it presses it).
+    const typing = e.target.closest("input, textarea, select, [contenteditable]"), pressable = e.target.closest("button, a, [role=slider], [role=menuitem]");
+    const covered = window.CCUI.menu.isOpen() || document.querySelector('[role="dialog"]:not([hidden]):not(#full)');
+    if (e.code === "Space" && !e.repeat && queue.length && !typing && !covered && !(pressable && pressable.matches(":focus-visible"))) { e.preventDefault(); toggle(); }
+    else if (e.key === "Escape" && !full.hidden && !window.CCUI.menu.isOpen()) closeFull();
+  });
+  // A button focused by the mouse would also be pressed when Space is let go; the key only plays and pauses.
+  document.addEventListener("keyup", (e) => {
+    const b = e.target.closest && e.target.closest("button, a");
+    if (e.code === "Space" && b && queue.length && !b.matches(":focus-visible") && !window.CCUI.menu.isOpen()) e.preventDefault();
+  });
+  // Keys the way other players have them: arrows move 5 seconds, Shift with them skips a song, M mutes.
+  document.addEventListener("keydown", (e) => {
+    if (!queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !document.getElementById("cinema").hidden || window.CCUI.menu.isOpen()) return;
+    if (e.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=menu]") || document.querySelector('[role="dialog"]:not([hidden]):not(#full)')) return;
+    if (e.key.toLowerCase() === "m" && !e.shiftKey) { e.preventDefault(); audio.muted = !audio.muted; paintVolume(); return; }
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!way) return;
+    e.preventDefault();
+    if (e.shiftKey) { if (way > 0) next(false); else previous(); } else if (audio.duration) audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + way * 5));
   });
   all("[data-history]").forEach((b) => b.addEventListener("click", () => history[b.dataset.history]()));
 
@@ -894,7 +874,7 @@
     const t = queue[index];
     if (!t) { lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); return; }
     if (!lyrics || lyrics.path !== t.path) {
-      lyrics = { path: t.path, lines: [], plain: "", source: "", loading: true };
+      lyrics = { path: t.path, version: t.version, lines: [], plain: "", source: "", loading: true };
       const mine = lyrics;
       following = true;
       lyricBoxes().forEach((box) => box.replaceChildren(empty("Looking for lyrics…")));
@@ -947,13 +927,18 @@
     }
   }
   // Frame by frame while playing, so word timing is exact; timeupdate alone comes four times a second.
+  let lyricLoop = false;
   function runLyrics() {
     cancelAnimationFrame(lyricFrame);
+    lyricLoop = false;
     if (!lyrics || !lyrics.lines.length || audio.paused || !lyricBoxes().length) return;
-    const step = () => { followLyrics(); if (!audio.paused) lyricFrame = requestAnimationFrame(step); };
+    lyricLoop = true;
+    const step = () => { followLyrics(); if (!audio.paused) lyricFrame = requestAnimationFrame(step); else lyricLoop = false; };
     lyricFrame = requestAnimationFrame(step);
   }
+  // The loop starts again whenever the song is really playing, not only on "play": a song that repeats restarts without a new one.
   audio.addEventListener("play", runLyrics);
+  audio.addEventListener("playing", () => { if (!lyricLoop) runLyrics(); });
   audio.addEventListener("seeked", () => followLyrics(true));
   // Scrolling by hand stops the following until "Back to now", or a few seconds of quiet.
   function browsed() {

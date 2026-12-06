@@ -15,6 +15,7 @@
             <span class="settings-field-hint">{{ m.description }}{% if m.forced %}. Always on on this server{% endif %}</span>
         </span>
         <span class="spacer"></span>
+        {% if m.exportable %}<a class="btn ghost btn-sm" href="/settings/modules/{{ m.key }}/export" download aria-label="Export {{ m.title }}" title="Export {{ m.title }}">{{ icon('download', 'icon-sm') }}</a>{% endif %}
         {% set ms_name = 'enabled' %}
         {% set ms_mode = 'single' %}
         {% set ms_label = m.title %}

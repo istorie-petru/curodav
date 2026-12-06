@@ -60,7 +60,7 @@ def test_notes_and_books_group_by_space_and_tag(monkeypatch, tmp_path):
             conn.commit()
             files_tree.sync(conn)
             notes = tmp_path / "files" / "Collections" / "Notes"
-            assert (notes / "Work" / "Thesis plan.md").is_file() and (notes / "Work" / "Dissertation" / "Thesis plan.md").is_file()
+            assert (notes / "Work" / "Dissertation" / "Thesis plan.md").is_file() and not (notes / "Work" / "Thesis plan.md").exists()  # only in the folder it belongs to
             assert (notes / "Loose note.md").is_file() and not (notes / "Thesis plan.md").exists()
             tags.set_object_tags(conn, "notebook", "n1", [])
             conn.commit()

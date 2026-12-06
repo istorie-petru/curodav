@@ -21,6 +21,7 @@
             <button type="button" class="btn ghost" data-upload-edit="{{ preview_url }}" data-upload-input="{{ form_id }}">{{ icon('edit', 'icon-sm') }} Edit</button>
         </div>
         {% endif %}
-        {{ upload_zone(field_name, input_class, form_id, zone_label) }}
+        {% from "_picture_picker.html" import picture_picker %}
+        {{ picture_picker(field_name, input_class, form_id, zone_label) }}
 {% endcall %}
 {% endblock %}

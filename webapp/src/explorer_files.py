@@ -134,13 +134,13 @@ def _entries(path: Path) -> list[Path]:
         return []
 
 
-APPS = (("notebook", "Notebook", "notebook", "notebook"), ("library", "Library", "library", "library"), ("music", "Music", "music", "library"), ("pictures", "Pictures", "image", "library"), ("contacts", "Contacts", "address-book", ""),
+APPS = (("notebook", "Notebook", "notebook", "notebook"), ("library", "Library", "library", "library"), ("music", "Music", "music", "library"), ("pictures", "Pictures", "image", "library"), ("feeds", "Feeds", "rss", ""), ("contacts", "Contacts", "address-book", ""),
         ("finance", "Finance", "dollar-sign", "finance"), ("vault", "Accounts", "lock", "accounts"))
 
 
 # The folders of the applications (the keys of APPS, the Notebook's own folders, Music and Pictures): they open from /Applications, and the
 # Explorer shows them under it.
-APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures"})
+APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures", "feeds"})
 APPLICATIONS_HREF = "/explorer?folder=files%3AApplications"
 
 

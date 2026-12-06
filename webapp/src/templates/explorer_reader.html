@@ -1,17 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}">
+<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ name }}</title>
-    <script nonce="{{ csp_nonce() }}">
-      (function () {
-        var stored = null;
-        try { stored = localStorage.getItem("commandCenterWeb.theme"); } catch (e) {}
-        var theme = stored || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        if ((theme === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") document.documentElement.setAttribute("data-theme", "dark");
-      })();
-    </script>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
 </head>

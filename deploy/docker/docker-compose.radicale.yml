@@ -1,0 +1,27 @@
+# Adds Radicale (CalDAV/CardDAV) to the default setup, for phones that sync through DAVx5 rather than the Curodav apps.
+#   cp .env.example .env && edit .env            (set RADICALE_PASSWORD)
+#   docker compose -f docker-compose.yml -f docker-compose.radicale.yml up -d --build
+services:
+  app:
+    environment:
+      CC_RADICALE_URL: http://radicale:5232/${RADICALE_USER:-curodav}/
+      CC_RADICALE_USER: ${RADICALE_USER:-curodav}
+      CC_RADICALE_PASSWORD: "${RADICALE_PASSWORD:?set RADICALE_PASSWORD in .env}"
+    depends_on:
+      radicale:
+        condition: service_started
+
+  radicale:
+    build:
+      context: .
+      dockerfile: radicale.Dockerfile
+    restart: unless-stopped
+    environment:
+      RADICALE_USER: ${RADICALE_USER:-curodav}
+      RADICALE_PASSWORD: "${RADICALE_PASSWORD:?set RADICALE_PASSWORD in .env}"
+    volumes:
+      - radicale_data:/data
+      - ./radicale.config:/etc/radicale/config:ro
+
+volumes:
+  radicale_data:

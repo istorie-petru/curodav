@@ -528,6 +528,31 @@ function explorerBoot() {
     on(document, "mouseover", fitSub);
     on(document, "focusin", fitSub);
     function closeMenu() { if (menu) menu.classList.remove("is-open"); }
+    // A folder in the list offers to make what it holds, as a right click inside it does; the entries come with the row.
+    function fillNew(item, wanted) {
+        const section = menu.querySelector("[data-explorer-new]"), box = section && section.querySelector("[data-explorer-new-items]");
+        if (!section || !box) return;
+        let offers = [];
+        try { offers = wanted && item.dataset.new ? JSON.parse(item.dataset.new) : []; } catch (e) { offers = []; }
+        box.replaceChildren(...offers.map((offer) => {
+            const link = document.createElement("a");
+            link.className = "action-menu-item";
+            link.setAttribute("role", "menuitem");
+            link.href = offer.href;
+            link.dataset.modal = "";
+            link.addEventListener("click", closeMenu);
+            const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+            mark.setAttribute("class", "icon icon-sm");
+            mark.setAttribute("aria-hidden", "true");
+            use.setAttribute("href", "#icon-" + offer.icon);
+            mark.append(use);
+            const label = document.createElement("span");
+            label.textContent = offer.label;
+            link.append(mark, " ", label);
+            return link;
+        }));
+        section.hidden = !offers.length;
+    }
     list.addEventListener("contextmenu", (event) => {
         const item = event.target.closest(".explorer-item");
         if (!item || !menu) return;
@@ -546,7 +571,8 @@ function explorerBoot() {
             "bin-purge": binned, properties: single,
         };
         menu.querySelectorAll("[data-explorer-cmd]").forEach((b) => { b.hidden = !shows[b.dataset.explorerCmd]; });
-        menu.querySelectorAll(".action-menu-section").forEach((s) => { s.hidden = !Array.from(s.children).some((c) => !c.hidden); });
+        fillNew(item, single && type === "folder");
+        menu.querySelectorAll(".action-menu-section:not([data-explorer-new])").forEach((s) => { s.hidden = !Array.from(s.children).some((c) => !c.hidden); });
         const gone = menu.querySelector('[data-explorer-cmd="delete"] span');
         if (gone) gone.textContent = path ? "Move to bin" : "Delete";
         placeMenu(menu, event);

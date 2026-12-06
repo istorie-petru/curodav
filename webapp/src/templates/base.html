@@ -3,7 +3,7 @@
 {% set _add = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
 {% set active_tab = 'library' if (request is defined and request.url.path.startswith('/library')) else active_tab %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
+<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,6 +14,7 @@
     <link rel="manifest" href="{{ static_url('manifest.webmanifest') }}">
     <meta name="theme-color" content="#ffffff">
     <meta name="color-scheme" content="light dark">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
     <link rel="stylesheet" href="{{ static_url('media.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
@@ -34,12 +35,9 @@
          paint. Falls back to the OS-level preference via
          prefers-color-scheme when the user has never toggled the switch
          here (localStorage empty), instead of always defaulting to light. -->
+    <script src="{{ static_url('ui/theme.js') }}"></script>
     <script nonce="{{ csp_nonce() }}">
       (function () {
-        var KEY = "commandCenterWeb.theme";
-        var stored = localStorage.getItem(KEY);
-        var theme = stored || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        if ((theme === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") document.documentElement.setAttribute("data-theme", "dark");
         // System chrome (phone status bar, browser toolbar) follows the page background, in either theme.
         var chrome = document.querySelector('meta[name="theme-color"]');
         function syncChrome() {
@@ -116,6 +114,7 @@
         <a href="/explorer" data-tab="explorer" class="tab-btn {% if active_tab in ('explorer', 'notebook', 'library', 'contacts', 'finance', 'accounts') %}active{% endif %}" title="Explorer" aria-label="Explorer">{{ icon('folder') }}<span>Explorer</span></a>
         {% block sidebar_explorer %}{% endblock %}
         {% if module_on('academic') %}<a href="/university" data-tab="university" class="tab-btn {% if active_tab == 'university' %}active{% endif %}" title="{{ university_app_name(request) }}" aria-label="{{ university_app_name(request) }}">{{ icon('graduation-cap') }}<span>{{ university_app_name(request) }}</span></a>{% endif %}
+        {% if module_on('teaching') %}<a href="/teaching" data-tab="teaching" class="tab-btn {% if active_tab == 'teaching' %}active{% endif %}" title="Teaching" aria-label="Teaching">{{ icon('school') }}<span>Teaching</span></a>{% endif %}
         {% set _sb_groups = sidebar_groups(request) %}
         {% if _sb_groups %}
         <div class="tab-separator" role="separator" aria-label="Spaces"></div>

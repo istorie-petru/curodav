@@ -1,0 +1,23 @@
+{# An upload zone that can also take a picture from the user's own collection (static/picture_picker.js): two tabs, Upload and Pineart.
+   The Pineart tab has its own search and shows the pictures that suit the shape of the crop that follows. #}
+{% from "_upload_zone.html" import upload_zone %}
+{% from "_inputs.html" import search_input %}
+{% macro picture_picker(name, input_class, form_id, label) %}
+{% set ratio = 12 if 'banner' in input_class else (0.6667 if 'cover' in input_class else 1) %}
+<div data-picker-host data-picker-ratio="{{ ratio }}">
+    <div class="picker-tabs" role="tablist" aria-label="Where the picture comes from">
+        <button type="button" class="btn ghost btn-sm" role="tab" aria-selected="true" data-picker-tab="upload">{{ icon('upload', 'icon-sm') }} Upload</button>
+        <button type="button" class="btn ghost btn-sm" role="tab" aria-selected="false" data-picker-tab="pineart">{{ icon('image', 'icon-sm') }} Pineart</button>
+    </div>
+    <div data-picker-upload>{{ upload_zone(name, input_class, form_id, label) }}</div>
+    <div class="picker" data-picker hidden>
+        <div class="picker-bar">
+            {{ search_input({'aria-label': 'Search Pineart', 'autocomplete': 'off', 'data-picker-search': true}) }}
+            <button type="button" class="btn ghost btn-sm" aria-pressed="true" data-picker-fit title="Only pictures that suit this shape">{{ icon('crop', 'icon-sm') }} Fits this shape</button>
+        </div>
+        <div class="picker-grid" data-picker-grid role="listbox" aria-label="Pictures in Pineart"></div>
+        <div class="picker-empty" data-picker-empty hidden>No pictures here. Try another word, or turn off the shape filter.</div>
+        <button type="button" class="btn ghost" data-picker-more hidden>Show more</button>
+    </div>
+</div>
+{% endmacro %}

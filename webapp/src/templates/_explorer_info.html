@@ -29,6 +29,8 @@
     {% if item.subject %}{% call vi_row('bookmark', 'Subject') %}{{ item.subject }}{% endcall %}{% endif %}
     {% if item.definition %}{% call vi_row('align-left', 'Text') %}<span class="detail-text">{{ item.definition | striptags }}</span>{% endcall %}{% endif %}
     {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
+    {% elif item.type in ('feed', 'link') %}
+    {% include '_feed_rows_inner.html' %}
     {% elif item.type == 'picture' %}
     {% for name, label, ic, value in [('keywords', 'Keywords', 'tag', item.keywords), ('source', 'Source', 'link', item.source)] %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
     {% if item.source.startswith('http') %}{% call vi_row('external-link', 'Open source') %}<a href="{{ item.source }}" target="_blank" rel="noopener noreferrer">Visit</a>{% endcall %}{% endif %}

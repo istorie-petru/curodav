@@ -25,18 +25,137 @@
         const body = await resp.json().catch(() => ({}));
         throw new Error(body.error || "Could not save that change");
       }
+      return true;
     } catch (err) {
       window.ccToast({ message: err.message || "Could not save that change", variant: "error" });
       window.ccApi.refreshRegion(regionUrl(), "tasks-body").catch(() => {});
+      return false;
     }
   }
+
+  // ------------------------------------------------------------------ //
+  // Regrouping after a status change: the rows glide to their new group
+  // (FLIP) instead of the list being replaced under the reader's eyes.
+  // ------------------------------------------------------------------ //
+  let flipFrom = null;
+  function rowRects() {
+    const rects = new Map();
+    currentBody().querySelectorAll(".task-row").forEach((row) => rects.set(row.dataset.uid, row.getBoundingClientRect()));
+    return rects;
+  }
+  function regroupInPlace() {
+    flipFrom = rowRects();
+    window.ccApi.refreshRegion(regionUrl(), "tasks-body").catch(() => { flipFrom = null; window.location.reload(); });
+  }
+  function playFlip() {
+    const before = flipFrom;
+    flipFrom = null;
+    if (!before || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const moved = [];
+    currentBody().querySelectorAll(".task-row").forEach((row) => {
+      const was = before.get(row.dataset.uid);
+      if (!was) { row.classList.add("is-arriving"); moved.push(row); return; }
+      const now = row.getBoundingClientRect();
+      const dy = was.top - now.top;
+      if (Math.abs(dy) < 1) return;
+      row.style.transition = "none";
+      row.style.transform = "translateY(" + dy + "px)";
+      moved.push(row);
+    });
+    if (!moved.length) return;
+    currentBody().getBoundingClientRect(); // commit the start positions
+    moved.forEach((row) => {
+      row.style.transition = "";
+      row.style.transform = "";
+      row.classList.add("is-gliding");
+      row.addEventListener("transitionend", () => row.classList.remove("is-gliding", "is-arriving"), { once: true });
+      requestAnimationFrame(() => row.classList.remove("is-arriving"));
+    });
+  }
+
+  // ------------------------------------------------------------------ //
+  // Crowded rows: tag pills shrink to icon only (a dot when a tag has no
+  // icon), last one first, and grow back when there is room again.
+  // ------------------------------------------------------------------ //
+  function prepareTagPills(scope) {
+    scope.querySelectorAll(".task-row-tags .cell-tag:not([data-pill-ready]):not(.task-row-more)").forEach((pill) => {
+      pill.dataset.pillReady = "1";
+      const text = Array.from(pill.childNodes).filter((n) => n.nodeType === 3 && n.textContent.trim());
+      text.forEach((n) => {
+        const span = document.createElement("span");
+        span.className = "pill-text";
+        span.textContent = n.textContent.trim();
+        n.replaceWith(span);
+      });
+      if (!pill.querySelector(".icon")) pill.classList.add("no-icon");
+    });
+  }
+  function fitRowTags(row) {
+    const box = row.querySelector(".task-row-tags");
+    if (!box) return;
+    const pills = Array.from(box.querySelectorAll(".cell-tag:not(.task-row-more)"));
+    if (!pills.length) return;
+    let more = box.querySelector(".task-row-more");
+    if (!more) {
+      more = document.createElement("span");
+      more.className = "cell-tag task-row-more";
+      more.hidden = true;
+      box.appendChild(more);
+    }
+    const previous = pills.map((p) => p.classList.contains("is-compact"));
+    box.classList.add("is-measuring");
+    pills.forEach((p) => { p.hidden = false; });
+    more.hidden = true;
+    const gaps = (n) => Math.max(0, n - 1) * 4;
+    const widthWith = (compactFrom) => {
+      pills.forEach((p, i) => p.classList.toggle("is-compact", i >= compactFrom));
+      return pills.reduce((sum, p) => sum + p.getBoundingClientRect().width, 0) + gaps(pills.length);
+    };
+    const room = box.clientWidth;
+    let keep = pills.length; // how many stay full
+    while (keep > 0 && widthWith(keep) > room) keep -= 1;
+    // Even as icons they may not fit: the last ones hide behind a "+N" pill.
+    let shown = pills.length;
+    if (keep === 0 && widthWith(0) > room) {
+      const widths = pills.map((p) => p.getBoundingClientRect().width);
+      more.hidden = false;
+      const moreWidth = () => { more.textContent = "+" + (pills.length - shown); return more.getBoundingClientRect().width; };
+      while (shown > 0 && widths.slice(0, shown).reduce((a, w) => a + w, 0) + gaps(shown + 1) + moreWidth() > room) shown -= 1;
+      more.textContent = "+" + (pills.length - shown);
+      more.title = pills.slice(shown).map((p) => p.title || p.textContent.trim()).join(", ");
+    }
+    pills.forEach((p, i) => p.classList.toggle("is-compact", previous[i]));
+    box.getBoundingClientRect();
+    box.classList.remove("is-measuring");
+    pills.forEach((p, i) => { p.classList.toggle("is-compact", i >= keep); p.hidden = i >= shown; });
+    more.hidden = shown === pills.length;
+  }
+  let fitQueued = false;
+  function fitAllTags() {
+    if (fitQueued) return;
+    fitQueued = true;
+    requestAnimationFrame(() => {
+      fitQueued = false;
+      const body = document.getElementById("tasks-body");
+      if (!body) return;
+      prepareTagPills(body);
+      body.querySelectorAll(".task-row").forEach(fitRowTags);
+    });
+  }
+  const tagObserver = "ResizeObserver" in window ? new ResizeObserver(fitAllTags) : null;
+  function watchBody() {
+    const body = document.getElementById("tasks-body");
+    if (tagObserver && body) { tagObserver.disconnect(); tagObserver.observe(body); }
+    fitAllTags();
+  }
+  watchBody();
 
   document.addEventListener("change", (e) => {
     const target = e.target;
     if (!target || !target.matches || !target.matches("input.task-status-radio")) return;
     const trigger = currentBody().querySelector('.task-status-select[data-uid="' + target.dataset.uid + '"] .pill-select-trigger');
     if (trigger) trigger.className = "multiselect-trigger pill-select-trigger pill-" + (target.dataset.color || "gray");
-    saveStatus(target.dataset.uid, target.value);
+    saveStatus(target.dataset.uid, target.value).then((ok) => { if (ok) regroupInPlace(); });
   });
 
   const selected = new Set();
@@ -246,6 +365,6 @@
   });
 
   document.addEventListener("cc-region-swapped", (e) => {
-    if (e.detail && e.detail.id === "tasks-body") reconcileAfterSwap();
+    if (e.detail && e.detail.id === "tasks-body") { reconcileAfterSwap(); watchBody(); playFlip(); }
   });
 })();

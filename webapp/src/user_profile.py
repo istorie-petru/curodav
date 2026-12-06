@@ -7,14 +7,13 @@ Feature document: curodav-notes/documentation/features/profile.md
 from __future__ import annotations
 
 import base64
-import io
 import json
 import re
 import sqlite3
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import banner_files, db
+from . import banner_files, db, images
 from .image_sniff import sniff_image_type
 
 NAME_KEY = "dashboard_display_name"
@@ -79,16 +78,7 @@ def set_links(conn: sqlite3.Connection, entries: list[Any]) -> None:
 
 
 def _shrunk(data: bytes, most: int) -> tuple[bytes, str]:
-    from PIL import Image, ImageOps
-
-    with Image.open(io.BytesIO(data)) as img:
-        img = ImageOps.exif_transpose(img)
-        img.thumbnail((most, most))
-        if img.mode not in ("RGB", "RGBA"):
-            img = img.convert("RGBA")
-        out = io.BytesIO()
-        img.save(out, format="WEBP", quality=90)
-    return out.getvalue(), "webp"
+    return images.render(data, most, "webp", 90), "webp"
 
 
 def set_picture(conn: sqlite3.Connection, kind: str, data: bytes) -> None:

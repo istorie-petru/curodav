@@ -28,6 +28,9 @@ def tree(conn: sqlite3.Connection, token: str | None) -> list[dict[str, Any]]:
     if True:  # Contacts is a core application, always there
         everyone = db.list_contacts(conn, include_archived=True)
         out.append({"key": "contacts", "name": "Contacts", "icon": "address-book", "count": len(everyone), "children": []})  # one list, archived ones marked
+    from . import explorer_feeds
+
+    out.append(explorer_feeds.tree(conn))  # Feeds is always there: the sources of the Android reader and the saved links
     if modules.is_enabled("finance"):
         accounts = finance.list_accounts(conn)
         out.append({"key": "finance", "name": "Finance", "icon": "dollar-sign", "count": sum(a["transaction_count"] for a in accounts), "children": []})  # every account in one list
@@ -110,6 +113,10 @@ def items(conn: sqlite3.Connection, folder: str, token: str | None, month: str =
         if account and account in accounts:
             extra["totals"].append(("Balance", finance_stats.format_money(accounts[account]["balance"], currency)))
         return listed, extra
+    if folder == "feeds" or folder.startswith("feeds:"):
+        from . import explorer_feeds
+
+        return explorer_feeds.items(conn, folder), extra
     if folder.startswith("music"):
         from . import explorer_music
 
@@ -161,7 +168,12 @@ def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | 
             elif refused is not None:
                 refused.append(explorer_files.why_not(conn, uid))
             continue
-        if kind == "contact" and db.get_contact(conn, uid):
+        if kind in ("feed", "link"):
+            from . import explorer_feeds
+
+            if not explorer_feeds.delete(conn, kind, uid):
+                continue
+        elif kind == "contact" and db.get_contact(conn, uid):
             db.delete_contact(conn, uid)
         elif kind == "txn":
             finance.delete_transaction(conn, uid)
@@ -187,6 +199,10 @@ def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | 
 
 def info(conn: sqlite3.Connection, type_: str, uid: str, token: str | None) -> dict[str, Any] | None:
     """What the information pane shows for a contact, a transaction or payment, or a vault entry; editing happens in its window."""
+    if type_ in ("feed", "link"):
+        from . import explorer_feeds
+
+        return explorer_feeds.info(conn, type_, uid)
     if type_ == "contact":
         c = db.get_contact(conn, uid)
         if c is None:

@@ -235,7 +235,7 @@ try {
     return [variant, title, message].join("|");
   }
 
-  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue }) {
+  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue, onDismiss }) {
     const config = VARIANT_CONFIG[variant] || VARIANT_CONFIG.default;
     const phrase = window.ccPhrase || ((t) => t);
     message = phrase(message);
@@ -392,6 +392,7 @@ try {
       if (dismissed) return;
       dismissed = true;
       clear();
+      if (onDismiss) { try { onDismiss(); } catch (err) { console.error(err); } }
       el.classList.remove("is-in");
       el.addEventListener("transitionend", () => el.remove(), { once: true });
       setTimeout(() => el.remove(), 400); // fallback if transitionend never fires
@@ -503,7 +504,7 @@ try {
     closeConfirm();
   }, true);
 
-  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, typedConfirm }) {
+  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, onDismiss, typedConfirm }) {
     closeConfirm();
     openConfirm = ccToast({
       title: "Please confirm",
@@ -512,6 +513,7 @@ try {
       persistent: true,
       className: "toast-confirm" + (typedConfirm ? " toast-confirm-typed" : ""),
       typedConfirm,
+      onDismiss,
       actions: [
         { label: "Cancel", className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
         { label: confirmLabel, className: "toast-confirm-ok", onAction: onConfirm, gated: !!typedConfirm },
@@ -579,6 +581,402 @@ try {
 })();
 
 } catch (err) { console.error('toast.js', err); }
+/* ui/feedback.js */
+try {
+// Shared feedback for every web app: one promise-based confirm and one toast entry point over toast.js.
+// Feature document: curodav-notes/documentation/plan-shared-web-tools-2026-12-06.md
+(function () {
+  function toast(message, options) {
+    return window.ccToast({ message, ...(options || {}) });
+  }
+
+  // Resolves true on confirm; false on Cancel, Escape, the toast's X or when another confirm replaces it.
+  function confirm(message, options) {
+    const { confirmLabel = "Delete", typedConfirm } = options || {};
+    return new Promise((resolve) => {
+      window.ccConfirmSheet({
+        message,
+        confirmLabel,
+        typedConfirm,
+        onConfirm: () => resolve(true),
+        onDismiss: () => resolve(false),
+      });
+    });
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "icon icon-sm");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#icon-" + name);
+    svg.append(use);
+    return svg;
+  }
+
+  window.CCUI = Object.assign(window.CCUI || {}, { icon, emptyState: (text) => window.ccEmptyState(text), toast, confirm, confirmOpen: () => window.ccConfirmOpen() });
+})();
+
+} catch (err) { console.error('ui/feedback.js', err); }
+/* ui/menu.js */
+try {
+// Shared floating menu for every web app: opens at an anchor or a point, same look as the action menu.
+// Entries: {label, icon, checked, danger, key, dot, hidden, href, iconOnly, onSelect}, or null to start a new group.
+// Consecutive iconOnly entries share one row. `render(panel)` fills a panel that is not a list (a swatch grid, a checkbox list).
+// Only one floating menu is open at a time (the action menu and this one close each other).
+// Feature document: curodav-notes/documentation/plan-shared-web-tools-2026-12-06.md
+(function () {
+  let current = null; // {panel, anchor, close}
+  const closers = new Set();
+
+  // Anything floating registers its close function here; opening one closes the rest.
+  function openFloating(close) {
+    closers.forEach((fn) => { if (fn !== close) fn(); });
+    closers.add(close);
+    return () => closers.delete(close);
+  }
+  function closeAll() { [...closers].forEach((fn) => fn()); }
+
+  function svgIcon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    svg.setAttribute("class", "icon icon-sm");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#icon-" + name);
+    svg.append(use);
+    return svg;
+  }
+  const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+
+  function buildItem(entry, close) {
+    const checkable = entry.checked !== undefined;
+    const button = document.createElement(entry.href ? "a" : "button");
+    if (entry.href) button.href = entry.href;
+    else button.type = "button";
+    button.className = "action-menu-item" + (entry.danger ? " danger" : "");
+    button.setAttribute("role", checkable ? "menuitemradio" : "menuitem");
+    if (checkable) button.setAttribute("aria-checked", String(!!entry.checked));
+    if (entry.hidden) button.hidden = true;
+    let lead;
+    if (entry.dot !== undefined) {
+      lead = document.createElement("span");
+      lead.className = "snd-swatch";
+      if (entry.dot) lead.style.background = entry.dot;
+    } else if (entry.icon) lead = svgIcon(entry.icon);
+    else {
+      lead = document.createElement("span");
+      lead.className = "icon icon-sm";
+    }
+    if (entry.iconOnly) {
+      button.title = entry.label;
+      button.setAttribute("aria-label", entry.label);
+      button.append(lead);
+    } else {
+      const text = document.createElement("span");
+      text.textContent = entry.label;
+      button.append(lead, text);
+    }
+    if (entry.key) {
+      const hint = document.createElement("kbd");
+      hint.className = "ctx-key";
+      hint.textContent = entry.key;
+      button.append(hint);
+    }
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!entry.href) e.preventDefault();
+      close();
+      if (entry.onSelect) entry.onSelect();
+    });
+    return button;
+  }
+
+  // options: {anchor, point:{x,y}, entries, render, host, find, className, align, matchWidth, ariaLabel, maxHeight, onClose}. Returns {close, panel}.
+  function open(options) {
+    const { anchor, point, entries = [], host, find, className, onClose, render, align, matchWidth, ariaLabel, maxHeight = "min(420px, calc(100vh - 16px))" } = options;
+    const again = current && anchor && current.anchor === anchor;
+    close();
+    if (again) return { close() {}, panel: null }; // a second press on the same button closes it
+    if (window.CCActionMenu) window.CCActionMenu.close();
+
+    const panel = document.createElement("div");
+    panel.className = "action-menu-panel is-open" + (className ? " " + className : "");
+    panel.setAttribute("role", "menu");
+    // A long list scrolls inside the panel instead of being clipped.
+    Object.assign(panel.style, { maxHeight, overflowY: "auto", overscrollBehavior: "contain" });
+    if (ariaLabel) panel.setAttribute("aria-label", ariaLabel);
+    if (render) render(panel);
+    else {
+      const groups = [[]];
+      for (const entry of entries) {
+        if (entry) groups[groups.length - 1].push(entry);
+        else groups.push([]);
+      }
+      for (const group of groups.filter((g) => g.length)) {
+        const section = document.createElement("div");
+        section.className = "action-menu-section";
+        let row = null;
+        for (const entry of group) {
+          const item = buildItem(entry, closeThis);
+          if (entry.iconOnly) {
+            if (!row) {
+              row = document.createElement("div");
+              row.className = "action-menu-icon-row";
+              section.append(row);
+            }
+            row.append(item);
+          } else {
+            row = null;
+            section.append(item);
+          }
+        }
+        panel.append(section);
+      }
+    }
+    let field = null;
+    if (find) {
+      field = document.createElement("input");
+      field.type = "text";
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      field.setAttribute("aria-label", find);
+      const wrap = document.createElement("span");
+      wrap.className = "search-field";
+      wrap.append(svgIcon("search"), field);
+      panel.classList.add("snd-menu-find");
+      panel.prepend(wrap);
+      const rows = () => [...panel.querySelectorAll(".action-menu-item")];
+      field.addEventListener("input", () => {
+        const words = fold(field.value);
+        rows().forEach((row) => { row.hidden = !fold(row.textContent).includes(words); });
+      });
+      field.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const first = rows().find((row) => !row.hidden);
+        if (first) first.click();
+      });
+    }
+    panel.addEventListener("keydown", (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const all = [...panel.querySelectorAll("button:not([hidden]), a[href]")];
+      if (!all.length) return;
+      all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
+    });
+
+    // Inside the film's full-screen element when there is one, or the menu would not show.
+    const home = host || (anchor && anchor.closest && anchor.closest("#full")) || document.body;
+    home.append(panel);
+    const at = point ? null : anchor.getBoundingClientRect();
+    if (matchWidth && at) panel.style.minWidth = at.width + "px";
+    const startLeft = point ? point.x : align === "left" ? at.left : at.right - panel.offsetWidth;
+    panel.style.left = Math.max(8, Math.min(startLeft, window.innerWidth - panel.offsetWidth - 8)) + "px";
+    panel.style.top = Math.max(8, Math.min(point ? point.y : at.bottom + 4, window.innerHeight - panel.offsetHeight - 8)) + "px";
+    if (point) panel.style.transformOrigin = "top left";
+    // With no room below it opens above its button; a list that shrinks while searched then stays against it.
+    if (at && at.bottom + 4 + panel.offsetHeight > window.innerHeight - 8 && at.top > panel.offsetHeight) {
+      panel.style.top = "auto";
+      panel.style.bottom = window.innerHeight - at.top + 4 + "px";
+    }
+
+    const self = { panel, anchor, close: closeThis };
+    const release = openFloating(closeThis);
+    current = self;
+    if (anchor) anchor.setAttribute("aria-expanded", "true");
+    (field || panel.querySelector("button:not([hidden]), a[href]"))?.focus({ preventScroll: true });
+    function closeThis(refocus) {
+      if (current !== self) return;
+      current = null;
+      release();
+      panel.remove();
+      if (anchor) anchor.setAttribute("aria-expanded", "false");
+      if (refocus === true && anchor && anchor.isConnected) anchor.focus({ preventScroll: true });
+      if (onClose) onClose();
+    }
+    return { close: closeThis, panel };
+  }
+
+  function close() { if (current) current.close(); }
+
+  document.addEventListener("pointerdown", (e) => {
+    if (current && !current.panel.contains(e.target) && !(current.anchor && current.anchor.contains(e.target))) close();
+  });
+  // Escape closes the menu alone: a modal or viewer under it stays open.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !current) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    current.close(true);
+  }, true);
+  // Tab leaves the menu: focus goes back to its button first, so Tab moves on from there.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !current) return;
+    if (current.anchor && current.panel.contains(document.activeElement)) current.anchor.focus({ preventScroll: true });
+    close();
+  }, true);
+  // A page change (the apps route by the address after #) leaves the menu behind.
+  window.addEventListener("hashchange", close);
+  // A fixed panel does not follow the page, so any scroll outside it closes it.
+  document.addEventListener("scroll", (e) => {
+    if (current && !(e.target instanceof Node && current.panel.contains(e.target))) close();
+  }, true);
+
+  window.CCUI = Object.assign(window.CCUI || {}, {
+    menu: { open, close, isOpen: () => !!current, isOpenFor: (anchor) => !!current && current.anchor === anchor },
+    floating: { open: openFloating, closeAll },
+  });
+})();
+
+} catch (err) { console.error('ui/menu.js', err); }
+/* ui/modal.js */
+try {
+// Shared script-built modal for the web apps: the main app's window (overlay, header, body, footer, close, mobile sheet).
+// Windows can stack; Escape and the Tab key work on the top one only. Server-rendered windows stay CCModal's.
+// Feature document: curodav-notes/documentation/plan-shared-web-tools-2026-12-06.md
+(function () {
+  const stack = []; // {overlay, dialog, close, focus}
+  let serial = 0;
+
+  function make(tag, className, attrs) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    return node;
+  }
+
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  // options: {title, header (an empty custom header to fill), className (dialog), bodyClass, maxWidth, bare, onClose}
+  // `bare` leaves out header, body and footer so the caller lays the dialog out itself.
+  function open(options) {
+    const { title, header: wantsHeader, className, bodyClass, maxWidth, bare, onClose } = options || {};
+    const overlay = make("div", "modal-overlay");
+    const dialog = make("div", "modal" + (className ? " " + className : ""), { role: "dialog", "aria-modal": "true", tabindex: "-1" });
+    overlay.style.zIndex = String(100 + stack.length * 2);
+    if (maxWidth) dialog.style.maxWidth = maxWidth;
+
+    const handle = make("div", "modal-handle", { "aria-hidden": "true" });
+    const closeButton = make("button", "modal-close", { type: "button", "aria-label": "Close" });
+    closeButton.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>';
+    dialog.append(handle);
+
+    let header = null;
+    let body = null;
+    let footer = null;
+    const titleId = "cc-modal-title-" + ++serial;
+    if (!bare) {
+      if (title || wantsHeader) {
+        header = make("div", "modal-header");
+        if (title) {
+          const heading = make("h1", "", { id: titleId });
+          heading.textContent = title;
+          header.append(heading);
+          dialog.setAttribute("aria-labelledby", titleId);
+        }
+        dialog.append(header);
+      }
+      body = make("div", "modal-body" + (bodyClass ? " " + bodyClass : ""));
+      footer = make("div", "modal-footer");
+      footer.style.display = "none"; // shown once something is put in it
+      new MutationObserver(() => { footer.style.display = footer.childElementCount ? "" : "none"; }).observe(footer, { childList: true });
+      dialog.append(body, footer);
+      // A heading the caller builds into the body names the window when no title was given.
+      if (!header) {
+        const watch = new MutationObserver(() => {
+          const found = body.querySelector("h1, h2, h3");
+          if (!found) return;
+          found.id = found.id || titleId;
+          dialog.setAttribute("aria-labelledby", found.id);
+          watch.disconnect();
+        });
+        watch.observe(body, { childList: true });
+      }
+    }
+    dialog.append(closeButton);
+    overlay.append(dialog);
+    document.body.append(overlay);
+    document.body.classList.add("modal-open");
+    overlay.getBoundingClientRect(); // the first frame is drawn closed, so the fade runs
+    overlay.classList.add("is-open");
+
+    const returnTo = document.activeElement;
+    let closed = false;
+    const entry = { overlay, dialog };
+    function close() {
+      if (closed) return;
+      closed = true;
+      stack.splice(stack.indexOf(entry), 1);
+      if (!stack.length) document.body.classList.remove("modal-open");
+      overlay.classList.remove("is-open");
+      setTimeout(() => overlay.remove(), 200);
+      if (onClose) onClose();
+      if (returnTo && returnTo.focus && returnTo.isConnected) returnTo.focus({ preventScroll: true });
+    }
+    entry.close = close;
+    stack.push(entry);
+
+    // Only a press that also began on the dim area closes it, so a drag that ends there does not.
+    let downOnOverlay = false;
+    overlay.addEventListener("mousedown", (e) => { downOnOverlay = e.target === overlay; });
+    overlay.addEventListener("click", (e) => { if (e.target === overlay && downOnOverlay) close(); });
+    closeButton.addEventListener("click", close);
+
+    // Drag the handle down to dismiss, below the mobile breakpoint.
+    let pointer = null;
+    let startY = 0;
+    handle.addEventListener("pointerdown", (e) => {
+      if (!window.matchMedia("(max-width: 720px)").matches) return;
+      pointer = e.pointerId;
+      startY = e.clientY;
+      dialog.style.transition = "none";
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (pointer !== e.pointerId) return;
+      dialog.style.transform = "translateY(" + Math.max(0, e.clientY - startY) + "px)";
+    });
+    const endDrag = (e) => {
+      if (pointer !== e.pointerId) return;
+      const moved = Math.max(0, e.clientY - startY);
+      pointer = null;
+      dialog.style.transition = "";
+      if (e.type === "pointerup" && moved > dialog.getBoundingClientRect().height * 0.25) {
+        dialog.style.transform = "translateY(100%)";
+        setTimeout(close, 180);
+      } else dialog.style.transform = "";
+    };
+    handle.addEventListener("pointerup", endDrag);
+    handle.addEventListener("pointercancel", endDrag);
+
+    closeButton.focus({ preventScroll: true });
+    return { overlay, dialog, header, body, footer, close };
+  }
+
+  // Escape and Tab belong to the top window; text fields that handle Escape themselves stop it first.
+  document.addEventListener("keydown", (e) => {
+    const top = stack[stack.length - 1];
+    if (!top) return;
+    if (e.key === "Escape") {
+      top.close();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const items = [...top.dialog.querySelectorAll(FOCUSABLE)].filter((node) => node.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    else if (!top.dialog.contains(active)) { e.preventDefault(); first.focus(); }
+  });
+
+  window.CCUI = Object.assign(window.CCUI || {}, { modal: { open, closeAll: () => [...stack].reverse().forEach((m) => m.close()), isOpen: () => stack.length > 0 } });
+})();
+
+} catch (err) { console.error('ui/modal.js', err); }
 /* app.js */
 try {
 // Minimal progressive enhancement -- every CRUD action works as a plain
@@ -594,7 +992,6 @@ try {
 // render the active choice, and apply changes as the user picks them.
 
 (function () {
-  const THEME_KEY = "commandCenterWeb.theme";
   const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   const themeControl = document.querySelector(".theme-select");
 
@@ -603,10 +1000,9 @@ try {
   }
 
   function storedChoice() {
-    // "system" | "light" | "dark" -- whatever's actually in localStorage,
-    // defaulting to "system" (no key at all) rather than guessing.
-    const stored = localStorage.getItem(THEME_KEY);
-    return stored === "dark" || stored === "light" ? stored : "system";
+    // "system" | "light" | "dark": the account's choice, written on <html> by the server (static/ui/theme.js applies it).
+    const mode = document.documentElement.getAttribute("data-mode");
+    return mode === "dark" || mode === "light" ? mode : "system";
   }
 
   function effectiveTheme(choice) {
@@ -615,11 +1011,7 @@ try {
 
   function render() {
     const choice = storedChoice();
-    if ((effectiveTheme(choice) === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
+    if (window.CCThemeLoader) window.CCThemeLoader.apply();
     if (themeControl) {
       const radio = themeControl.querySelector('input[value="' + choice + '"]');
       if (radio && !radio.checked) {
@@ -635,11 +1027,7 @@ try {
   render();
 
   function setChoice(choice) {
-    if (choice === "system") {
-      localStorage.removeItem(THEME_KEY);
-    } else {
-      localStorage.setItem(THEME_KEY, choice);
-    }
+    if (window.CCThemeLoader) window.CCThemeLoader.setMode(choice);
     render();
   }
 
@@ -1184,6 +1572,11 @@ document.addEventListener("submit", (event) => {
     if (ms.classList.contains("ms-pill-summary")) { // the choices show as their own pills
       const picked = panel ? Array.from(panel.querySelectorAll("input:checked")).map((i) => i.closest(".multiselect-option")).filter(Boolean) : [];
       const pills = picked.map((row) => row.querySelector(".pill-static, .cell-tag")).filter(Boolean);
+      if (pills.length > 1) { // two or more: a count, so the trigger stays one line
+        const noun = (ms.dataset.msLabel || "selected").trim();
+        summary.textContent = pills.length + " " + (/s$/.test(noun) || noun === "selected" ? noun : noun + "s");
+        return;
+      }
       if (pills.length) {
         summary.replaceChildren(...pills.flatMap((p) => [p.cloneNode(true), document.createTextNode(" ")]));
         return;
@@ -1774,6 +2167,7 @@ document.addEventListener("submit", (event) => {
 
   function showMenu(menu) {
     closeMenu();
+    if (window.CCUI && window.CCUI.menu) window.CCUI.menu.close();
     const { trigger, panel } = menu;
     if (!panel.__ccHome) {
       panel.__ccHome = { parent: panel.parentNode, next: panel.nextSibling };

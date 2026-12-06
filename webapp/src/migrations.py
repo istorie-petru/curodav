@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .migrations_citations import citation_editions
 from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_library, migrations_university, migrations_spaces
+from . import migrations_feeds, migrations_library, migrations_university, migrations_spaces, migrations_study
 
 
 @dataclass(frozen=True)
@@ -664,6 +664,9 @@ MIGRATIONS: list[Migration] = [
     Migration(99, "One library entry is one edition: an entry's other editions become entries of their own", migrations_library.split_editions, destructive=True),
     Migration(100, "Push key, Radicale password and Syncthing key move to the secrets file", _secrets_leave_the_database, destructive=True),
     Migration(101, "Used refresh tokens are remembered", _spent_refresh_tokens),
+    Migration(140, "A note per book made from its highlights", migrations_study.highlight_notes),
+    Migration(170, "Feed sources, their items and saved links", migrations_feeds.feed_tables),
+    Migration(171, "Pineart's links become Feeds links", migrations_feeds.pineart_links),
 ]
 
 

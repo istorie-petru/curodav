@@ -1,4 +1,4 @@
-/** Small DOM helpers, toasts and the generic modal shell. */
+/** Small DOM helpers and the generic modal shell; toasts, confirms and menus come from the main app (static/ui). */
 
 import { ApiError } from "./api";
 import { icon } from "./icons";
@@ -35,9 +35,7 @@ export function qs<T extends Element = HTMLElement>(selector: string, root: Pare
  * pattern, not two independently-typed copies of the class name).
  */
 export function emptyStateMessage(text: string): HTMLElement {
-  const message = el("p", { class: "empty-msg" });
-  message.textContent = text;
-  return message;
+  return CCUI.emptyState(text);
 }
 
 /**
@@ -137,24 +135,12 @@ export function toast(
   kind: "info" | "error" = "info",
   action?: { label: string; onClick: () => void },
 ): void {
-  const stack = document.getElementById("toastStack");
-  if (!stack) return;
-  const node = el("div", { class: `toast${kind === "error" ? " error" : ""}` });
-  node.textContent = message;
-  if (action) {
-    const button = el("button", { class: "toast-action", type: "button" });
-    button.textContent = action.label;
-    button.addEventListener("click", () => {
-      node.remove();
-      action.onClick();
-    });
-    node.append(button);
-  }
-  stack.appendChild(node);
-  // An action toast (e.g. trash's "Undo") stays up noticeably longer than a
-  // plain confirmation — it's not just information, it's a small window of
-  // opportunity, and 3s is too short to reliably notice and react to it.
-  window.setTimeout(() => node.remove(), kind === "error" ? 6000 : action ? 6000 : 3000);
+  // The main app's toast; an action toast (Undo) stays up longer, as it is a short window to act in.
+  CCUI.toast(message, {
+    variant: kind === "error" ? "error" : "default",
+    duration: kind === "error" || action ? 6000 : 3000,
+    ...(action ? { actionLabel: action.label, onAction: action.onClick } : {}),
+  });
 }
 
 /**
@@ -193,7 +179,7 @@ export function renderErrorView(
   message.textContent = options.message;
   view.append(heading, message);
   if (options.action) {
-    const button = el("button", { class: "btn btn-filled" });
+    const button = el("button", { class: "btn primary" });
     button.textContent = options.action.label;
     button.addEventListener("click", options.action.onClick);
     view.append(button);
@@ -300,223 +286,49 @@ export function serialize(): <T>(fn: () => Promise<T>) => Promise<T> {
 }
 
 export interface ModalHandle {
+  /** The dimmed overlay around the dialog. */
   backdrop: HTMLElement;
-  /** Flex-column wrapper around `header`/`body`/`footer` -- `.modal`'s own
-   * actual flex child. Exists so `.modal`'s base `display:flex` (row
-   * direction, relied on by itemModal.ts's separate img-pane/info-pane
-   * layout) never has to change: this wrapper is additive, not a change to
-   * `.modal` itself. Callers that tear down the default body (itemModal.ts)
-   * need to remove this instead of `body` directly, or an empty wrapper is
-   * left behind squeezing the row layout. */
-  content: HTMLElement;
-  /** Only present when `openModal()` was called with `title` or
-   * `customHeader` -- a plain-title caller gets an auto-built `<h3>` inside;
-   * a `customHeader`-only caller gets an empty div to build its own richer
-   * header into (title + subtitle, etc). Neither flag set -- no header at
-   * all, preserving the old headerless look (confirmDialog, itemModal.ts's
-   * own inline-editable title). */
+  /** The dialog itself (`.modal`). */
+  dialog: HTMLElement;
+  /** Only present when `openModal()` was called with `title` or `customHeader`: a `title` gets an `<h1>`, a
+   * `customHeader`-only caller gets an empty header to build into. Neither: no header at all. */
   header?: HTMLElement;
   body: HTMLElement;
-  /** Dedicated footer region -- `appendModalActions`/`appendModalCloseButton`
-   * append into this, not `body`, so every modal gets exactly one visually
-   * distinct footer instead of a button row flowing as the last item of an
-   * undifferentiated body. */
+  /** The footer region; `appendModalActions`/`appendModalCloseButton` append here. Hidden while empty. */
   footer: HTMLElement;
   close: () => void;
 }
 
 /**
- * Creates a modal, appends it and returns a handle.
- *
- * Escape and backdrop clicks close it; an `onClose` hook lets callers release
- * resources (the crop modal destroys its Cropper instance there, which
- * otherwise leaks a canvas and its event listeners on every open).
+ * Opens the main app's shared window (static/ui/modal.js) and returns its parts. Escape and a click on the dim area
+ * close it; `onClose` lets a caller release resources (the crop modal destroys its Cropper there).
+ * `bare` leaves out header, body and footer for a caller that lays the dialog out itself (the item viewer).
  */
-let modalIdSeq = 0;
-
 export function openModal(options: {
+  /** Class of the body (default `simple-modal-body`). */
   className?: string;
   maxWidth?: string;
-  /** Builds a real `.modal-header` containing an `<h3>` with this text --
-   * the Curodav-style header/body/footer structure (design-system
-   * unification pass, 2026-09-19). Sets aria-labelledby directly instead of
-   * relying on the fallback MutationObserver below. */
   title?: string;
-  /** For a caller that needs a richer header than a single title string
-   * (openDuplicatesModal's title + subtitle hint) -- builds an empty
-   * `.modal-header` div on `modal.header` for the caller to fill in
-   * itself. Ignored if `title` is also given (title's own header covers it). */
   customHeader?: boolean;
+  bare?: boolean;
   onClose?: () => void;
 }): ModalHandle {
-  const backdrop = el("div", { class: "modal-backdrop active" });
-  const modal = el("div", { class: "modal", role: "dialog", "aria-modal": "true" });
-  if (options.maxWidth) modal.style.maxWidth = options.maxWidth;
-
-  const closeBtn = el("button", { class: "close-btn", "aria-label": "Close" }, icon("close"));
-  // On mobile the modal renders as a bottom sheet (see the `@media (max-width:
-  // 640px)` rules in styles.css) — this handle is what makes that draggable.
-  // It used to be a purely decorative `::before` pseudo-element, which looked
-  // like a grab handle but couldn't actually receive touch events, so nothing
-  // happened when someone tried to drag it closed. A real element, listened on
-  // directly, is what makes the drag work; it's also scoped to just the handle
-  // (not the whole sheet) so it doesn't fight scrolling or tapping things
-  // inside the body.
-  const sheetHandle = el("div", { class: "sheet-handle", "aria-hidden": "true" });
-  // `content` is the actual flex-column child of `.modal` -- see ModalHandle's
-  // own doc comment for why this indirection exists (keeps `.modal`'s base
-  // row-flex, which itemModal.ts's img/info panes rely on, untouched).
-  const content = el("div", { class: "modal-content" });
-  const body = el("div", { class: options.className ?? "simple-modal-body" });
-  const footer = el("div", { class: "modal-footer" });
-  let header: HTMLElement | undefined;
-  const titleId = `modal-title-${++modalIdSeq}`;
-  if (options.title || options.customHeader) {
-    header = el("div", { class: "modal-header" });
-    if (options.title) {
-      const h3 = el("h3");
-      h3.textContent = options.title;
-      h3.id = titleId;
-      header.append(h3);
-      modal.setAttribute("aria-labelledby", titleId);
-    }
-    content.append(header);
-  }
-  content.append(body, footer);
-  modal.append(closeBtn, sheetHandle, content);
-  backdrop.append(modal);
-  document.body.append(backdrop);
-  // Fallback for callers that didn't pass `title` (itemModal.ts's own
-  // inline-editable heading, confirmDialog's headerless message) -- watches
-  // for the first <h1>/<h2>/<h3> the caller appends into `body` itself and
-  // wires aria-labelledby to it, the same way every modal worked before the
-  // `title` option existed.
-  const titleObserver = new MutationObserver(() => {
-    const heading = body.querySelector("h1, h2, h3");
-    if (heading) {
-      heading.id = titleId;
-      modal.setAttribute("aria-labelledby", titleId);
-      titleObserver.disconnect();
-    }
+  const opened = CCUI.modal.open({
+    title: options.title,
+    header: options.customHeader,
+    bodyClass: options.className ?? "simple-modal-body",
+    maxWidth: options.maxWidth,
+    bare: options.bare,
+    onClose: options.onClose,
   });
-  if (!header) titleObserver.observe(body, { childList: true });
-  // Moves keyboard focus into the modal the instant it opens — otherwise
-  // focus stays wherever it was on the page underneath, and Tab from there
-  // ignores the modal entirely rather than starting inside it.
-  closeBtn.focus();
-
-  const previouslyFocused = document.activeElement as HTMLElement | null;
-
-  const close = () => {
-    document.removeEventListener("keydown", onKey);
-    titleObserver.disconnect();
-    backdrop.remove();
-    options.onClose?.();
-    // Focus returns to whatever opened the modal rather than resetting to
-    // `<body>` — otherwise closing a modal silently drops keyboard focus
-    // back to the top of the page for anyone navigating without a mouse.
-    previouslyFocused?.focus?.();
+  return {
+    backdrop: opened.overlay,
+    dialog: opened.dialog,
+    header: opened.header ?? undefined,
+    body: opened.body ?? el("div"),
+    footer: opened.footer ?? el("div"),
+    close: opened.close,
   };
-  const onKey = (event: KeyboardEvent) => {
-    // Escape still closes from a text field — that is the expected way out of a
-    // dialog — but only once whatever is being edited has had its chance to
-    // handle it first, which inline editors do by stopping propagation.
-    if (event.key === "Escape") {
-      close();
-      return;
-    }
-    // Focus trapping: while the modal is open, Tab/Shift+Tab cycles only
-    // through its own focusable elements instead of leaking out to the grid
-    // (or whatever else) behind it — a modal that lets keyboard focus escape
-    // to what it's covering is a modal that isn't really modal.
-    if (event.key === "Tab") {
-      const focusable = Array.from(
-        modal.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((node) => node.offsetParent !== null);
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!modal.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-  };
-
-  // A plain `click` listener is not enough: browsers fire `click` on the
-  // nearest common ancestor of the mousedown and mouseup targets, not just on
-  // wherever the pointer happened to lift. Dragging a Cropper.js handle (or
-  // any drag that starts inside the modal) and releasing over the backdrop
-  // therefore produced a `click` whose target *was* the backdrop, closing the
-  // modal out from under a resize the user never meant to end. Requiring the
-  // mousedown to have also started on the backdrop itself fixes that: only an
-  // actual click on empty backdrop, not a drag that merely ends there, closes it.
-  let downOnBackdrop = false;
-  backdrop.addEventListener("mousedown", (event) => {
-    downOnBackdrop = event.target === backdrop;
-  });
-  closeBtn.addEventListener("click", close);
-  backdrop.addEventListener("click", (event) => {
-    if (event.target === backdrop && downOnBackdrop) close();
-  });
-  document.addEventListener("keydown", onKey);
-
-  // Drag-to-close for the mobile bottom sheet. Follows the finger 1:1 while
-  // dragging (no CSS transition fighting the pointer), then on release either
-  // completes the dismiss (dragged past a quarter of the sheet's own height)
-  // or snaps back — the transition for that snap/dismiss animation is
-  // `.modal`'s own `transition: transform`, scoped to the same mobile
-  // breakpoint this only runs at, so desktop's centered dialogs are
-  // unaffected either way.
-  let dragPointerId: number | null = null;
-  let dragStartY = 0;
-  const isMobileSheet = () => window.matchMedia("(max-width: 640px)").matches;
-  const resetDragState = () => {
-    dragPointerId = null;
-    modal.style.transition = "";
-    modal.style.transform = "";
-  };
-  sheetHandle.addEventListener("pointerdown", (event) => {
-    if (!isMobileSheet()) return;
-    dragPointerId = event.pointerId;
-    dragStartY = event.clientY;
-    modal.style.transition = "none";
-    sheetHandle.setPointerCapture(event.pointerId);
-  });
-  sheetHandle.addEventListener("pointermove", (event) => {
-    if (dragPointerId !== event.pointerId) return;
-    const delta = Math.max(0, event.clientY - dragStartY);
-    modal.style.transform = `translateY(${delta}px)`;
-  });
-  const endDrag = (event: PointerEvent) => {
-    if (dragPointerId !== event.pointerId) return;
-    const delta = Math.max(0, event.clientY - dragStartY);
-    const dismissThreshold = modal.getBoundingClientRect().height * 0.25;
-    modal.style.transition = "";
-    if (delta > dismissThreshold) {
-      modal.style.transform = "translateY(100%)";
-      setTimeout(close, 180);
-    } else {
-      modal.style.transform = "";
-    }
-    dragPointerId = null;
-  };
-  sheetHandle.addEventListener("pointerup", endDrag);
-  sheetHandle.addEventListener("pointercancel", (event) => {
-    if (dragPointerId !== event.pointerId) return;
-    resetDragState();
-  });
-
-  return { backdrop, content, header, body, footer, close };
 }
 
 /**
@@ -537,7 +349,7 @@ export function appendModalActions(
   primary: HTMLButtonElement,
   secondary?: HTMLElement,
 ): HTMLButtonElement {
-  const cancel = el("button", { class: "btn btn-outlined", type: "button" }) as HTMLButtonElement;
+  const cancel = el("button", { class: "btn outlined", type: "button" }) as HTMLButtonElement;
   cancel.textContent = "Cancel";
   cancel.addEventListener("click", () => modal.close());
   modal.footer.append(cancel, el("div", { class: "spacer" }));
@@ -556,7 +368,7 @@ export function appendModalActions(
  * Right-aligns a single button via the same spacer technique.
  */
 export function appendModalCloseButton(modal: ModalHandle, label = "Close"): HTMLButtonElement {
-  const button = el("button", { class: "btn btn-outlined", type: "button" }) as HTMLButtonElement;
+  const button = el("button", { class: "btn outlined", type: "button" }) as HTMLButtonElement;
   button.textContent = label;
   button.addEventListener("click", () => modal.close());
   modal.footer.append(el("div", { class: "spacer" }), button);
@@ -564,30 +376,7 @@ export function appendModalCloseButton(modal: ModalHandle, label = "Close"): HTM
 }
 
 export function confirmDialog(message: string, confirmLabel = "Confirm"): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const modal = openModal({
-      maxWidth: "400px",
-      onClose: () => {
-        if (!settled) resolve(false);
-      },
-    });
-    const text = el("p", { class: "hint" });
-    text.textContent = message;
-    modal.body.append(text);
-    const cancel = el("button", { class: "btn btn-outlined", type: "button" }) as HTMLButtonElement;
-    cancel.textContent = "Cancel";
-    const confirm = el("button", { class: "btn btn-error-tonal", type: "button" }) as HTMLButtonElement;
-    confirm.textContent = confirmLabel;
-    modal.footer.append(cancel, el("div", { class: "spacer" }), confirm);
-
-    cancel.addEventListener("click", () => modal.close());
-    confirm.addEventListener("click", () => {
-      settled = true;
-      resolve(true);
-      modal.close();
-    });
-  });
+  return CCUI.confirm(message, { confirmLabel });
 }
 
 export function formatBytes(bytes: number): string {
@@ -676,7 +465,7 @@ export function tagColor(tag: { id: number; color: string | null; category?: { c
  * "own value wins, category is the default" precedence `tagColor` uses.
  * Unlike colour there is no synthetic fallback; a tag with no icon of its
  * own and no categorized default simply has none. Returns a key into
- * `ICONS` (see icons.ts), not markup — callers render it with `icon()`.
+ * a name from icons.ts, not markup — callers render it with `icon()`.
  */
 export function tagIconKey(
   tag: { icon?: string | null; category?: { icon?: string | null } | null } | null | undefined,

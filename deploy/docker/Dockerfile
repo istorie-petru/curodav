@@ -2,7 +2,7 @@
 # -- curodav.pyproject.toml declares webapp/ as a uv workspace member, and
 # uv.lock lives at the root, so both have to be present for `uv sync
 # --frozen` to resolve the workspace at all.
-FROM python:3.12-slim AS base
+FROM python:3.12-slim-trixie AS base
 
 # poppler-utils gives book search its pdftotext (MCP tools search_book and read_book), ocrmypdf with tesseract makes scanned PDFs
 # searchable, syncthing brings music and books from your computer (more languages: add tesseract-ocr-<code> and set CC_OCR_LANGS), and espeak-ng is the read-aloud voice. Calibre and

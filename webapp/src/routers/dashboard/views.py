@@ -83,8 +83,10 @@ def _page_banner_context(conn, scope: str) -> dict:
 @router.get("/")
 def dashboard_view(request: Request, conn=Depends(get_db)):
     """Home: always the Secretariat, with its Agenda and Board views."""
-    from .. import label_pages, secretariat_page
+    from .. import label_pages, secretariat_page, welcome
 
+    if "text/html" in request.headers.get("accept", "") and welcome.first_visit(conn):
+        return RedirectResponse("/welcome", status_code=303)
     banner_ctx = _page_banner_context(conn, "")
     mine = db.get_page_banner(conn, user_profile.BANNER_SCOPE)
     if mine:  # the profile's banner sits behind the user's picture in Home's top bar
@@ -196,3 +198,8 @@ def quick_add_form(
             "group_options": [g["name"] for g in db.list_groups(conn)],
         },
     )
+
+
+from .. import welcome as _welcome  # noqa: E402  (the first-run guide lives beside Home)
+
+router.include_router(_welcome.router)

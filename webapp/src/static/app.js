@@ -11,7 +11,6 @@
 // render the active choice, and apply changes as the user picks them.
 
 (function () {
-  const THEME_KEY = "commandCenterWeb.theme";
   const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   const themeControl = document.querySelector(".theme-select");
 
@@ -20,10 +19,9 @@
   }
 
   function storedChoice() {
-    // "system" | "light" | "dark" -- whatever's actually in localStorage,
-    // defaulting to "system" (no key at all) rather than guessing.
-    const stored = localStorage.getItem(THEME_KEY);
-    return stored === "dark" || stored === "light" ? stored : "system";
+    // "system" | "light" | "dark": the account's choice, written on <html> by the server (static/ui/theme.js applies it).
+    const mode = document.documentElement.getAttribute("data-mode");
+    return mode === "dark" || mode === "light" ? mode : "system";
   }
 
   function effectiveTheme(choice) {
@@ -32,11 +30,7 @@
 
   function render() {
     const choice = storedChoice();
-    if ((effectiveTheme(choice) === "dark" || document.documentElement.getAttribute("data-palette") === "black") && document.documentElement.getAttribute("data-palette") !== "white") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
+    if (window.CCThemeLoader) window.CCThemeLoader.apply();
     if (themeControl) {
       const radio = themeControl.querySelector('input[value="' + choice + '"]');
       if (radio && !radio.checked) {
@@ -52,11 +46,7 @@
   render();
 
   function setChoice(choice) {
-    if (choice === "system") {
-      localStorage.removeItem(THEME_KEY);
-    } else {
-      localStorage.setItem(THEME_KEY, choice);
-    }
+    if (window.CCThemeLoader) window.CCThemeLoader.setMode(choice);
     render();
   }
 
@@ -601,6 +591,11 @@ document.addEventListener("submit", (event) => {
     if (ms.classList.contains("ms-pill-summary")) { // the choices show as their own pills
       const picked = panel ? Array.from(panel.querySelectorAll("input:checked")).map((i) => i.closest(".multiselect-option")).filter(Boolean) : [];
       const pills = picked.map((row) => row.querySelector(".pill-static, .cell-tag")).filter(Boolean);
+      if (pills.length > 1) { // two or more: a count, so the trigger stays one line
+        const noun = (ms.dataset.msLabel || "selected").trim();
+        summary.textContent = pills.length + " " + (/s$/.test(noun) || noun === "selected" ? noun : noun + "s");
+        return;
+      }
       if (pills.length) {
         summary.replaceChildren(...pills.flatMap((p) => [p.cloneNode(true), document.createTextNode(" ")]));
         return;
@@ -1191,6 +1186,7 @@ document.addEventListener("submit", (event) => {
 
   function showMenu(menu) {
     closeMenu();
+    if (window.CCUI && window.CCUI.menu) window.CCUI.menu.close();
     const { trigger, panel } = menu;
     if (!panel.__ccHome) {
       panel.__ccHome = { parent: panel.parentNode, next: panel.nextSibling };

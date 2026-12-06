@@ -22,7 +22,9 @@ def test_an_app_opens_at_the_root_of_the_address_it_is_given(client):
     assert 'value="https://music.example.test"' in client.get("/settings/web-apps/sound/edit").text
 
 
-def test_the_profile_menu_links_only_when_asked(client):
+def test_the_profile_menu_links_an_app_until_it_is_turned_off(client):
+    assert 'href="/sound"' in client.get("/settings").text
+    _save(client)
     assert 'href="/sound"' not in client.get("/settings").text
     _save(client, menu="1")
     assert 'href="/sound"' in client.get("/settings").text

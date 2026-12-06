@@ -27,7 +27,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import note_templates, tags as tag_store
+from .. import modules, note_templates, tags as tag_store
 from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
@@ -635,6 +635,11 @@ def document_properties_modal(uid: str, request: Request, conn=Depends(get_db)):
     schema_keys = {f["key"].lower() for f in schema}
     typed_fields = _typed_fields(schema, document["properties"])
     free_properties = [p for p in document["properties"] if p["key"].lower() not in schema_keys]
+    # A lesson plan (Teaching module) keeps its keywords in a property of its own: shown as a Keywords row, not among the others.
+    plan_keywords = None
+    if document.get("note_type") == "Lesson plan" and modules.is_enabled("teaching") and "keywords" not in schema_keys:
+        plan_keywords = next((p["value"] for p in free_properties if p["key"].lower() == "keywords"), "")
+        free_properties = [p for p in free_properties if p["key"].lower() != "keywords"]
     project_ctx = db.project_picker_context(conn)
     return templates.TemplateResponse(
         "notebook_properties_modal.html",
@@ -643,6 +648,7 @@ def document_properties_modal(uid: str, request: Request, conn=Depends(get_db)):
             "document": document,
             "typed_fields": typed_fields,
             "free_properties": free_properties,
+            "plan_keywords": plan_keywords,
             "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
             "labels_selected": [t for t in document["tags"] if t not in project_ctx["project_names"]],
             "pf_tags": document["tags"], **project_ctx,

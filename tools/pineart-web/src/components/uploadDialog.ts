@@ -67,7 +67,7 @@ export function openUploadDialog(files: File[], onDone: (outcome: UploadOutcome)
   boardLabel.textContent = "Add to board";
   const boardSelect = createSelect([{ value: "", label: "None" }], "", undefined, { ariaLabel: "Add to board" });
 
-  const confirm = el("button", { class: "btn btn-filled" }) as HTMLButtonElement;
+  const confirm = el("button", { class: "btn primary" }) as HTMLButtonElement;
   confirm.textContent = "Upload";
 
   const progress = el("p", { class: "hint", style: "margin-top:10px;" });

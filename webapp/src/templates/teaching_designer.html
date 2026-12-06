@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal, split_start, split_side, split_end %}
+{% from "_teaching_rows.html" import tx, chips, pick %}
+{% from "_view_rows.html" import vi_rows, vi_row %}
+{% from "_action_menu.html" import action_menu %}
+{% block title %}{{ exam.title }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">
+{% set pal = ['green', 'blue', 'orange', 'red', 'purple'] %}
+{% call modal(kind="manage", title=exam.title, size="large", done_url='/teaching?view=exams', extra_html='<a class="btn primary" href="/teaching/exams/' ~ exam.uid ~ '/export" data-modal>Export…</a>', menu=[
+    {'form_action': '/teaching/records/' ~ exam.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove worksheet', 'danger': true, 'confirm': 'Remove ' ~ exam.title ~ '?'}]) %}
+{% set api = '/teaching/api/' ~ exam.uid %}
+{{ split_start('teaching-designer', 'Worksheet') }}
+<div class="teach-blocks" role="list" id="teach-blocks" data-teach-region>
+    <div class="teach-block{{ ' is-selected' if not selected }}" role="listitem">
+        <a class="teach-block-main" href="/teaching/exams/{{ exam.uid }}?panel=sheet" data-teach-nav>{{ icon('sliders-horizontal', 'icon-sm') }}
+            <span><span class="teach-block-title">Settings</span><small>{{ exam.total|int if exam.total else 100 }} points, {{ exam.variants|int }} exams{% if exam.minutes %}, {{ exam.minutes|int }} min{% endif %}</small></span></a>
+    </div>
+{% for b in blocks %}
+    {% set n = summaries[b.id].rows|sum(attribute='need') %}
+    <div class="teach-block{{ ' is-selected' if selected and b.id == selected.id }}" role="listitem">
+        <a class="teach-block-main" href="/teaching/exams/{{ exam.uid }}?block={{ b.id }}" data-teach-nav><b>{{ loop.index }}</b>
+            <span><span class="teach-block-title">{{ b.title or type_labels[b.type] }}</span><small>{{ n }} {{ ('text' if n == 1 else 'texts') if b.type == 'text' else ('question' if n == 1 else 'questions') }}{% if b.keywords %} · {{ b.keywords|join(', ') }}{% endif %}{% if summaries[b.id].rows|sum(attribute='short') %} · <span class="cell-tag cal-orange">{{ summaries[b.id].rows|sum(attribute='short') }} missing</span>{% endif %}</small></span></a>
+        <form method="post" action="/teaching/exams/{{ exam.uid }}/blocks/{{ b.id }}/move?step=-1" class="form-inline" data-teach-local><button type="submit" class="icon-btn" aria-label="Move block {{ loop.index }} up"{% if loop.first %} disabled{% endif %}>{{ icon('arrow-up', 'icon-sm') }}</button></form>
+        <form method="post" action="/teaching/exams/{{ exam.uid }}/blocks/{{ b.id }}/move?step=1" class="form-inline" data-teach-local><button type="submit" class="icon-btn" aria-label="Move block {{ loop.index }} down"{% if loop.last %} disabled{% endif %}>{{ icon('arrow-down', 'icon-sm') }}</button></form>
+        <form method="post" action="/teaching/exams/{{ exam.uid }}/blocks/{{ b.id }}/remove" class="form-inline" data-teach-local><button type="submit" class="icon-btn" aria-label="Remove block {{ loop.index }}">{{ icon('x', 'icon-sm') }}</button></form>
+    </div>
+{% endfor %}
+</div>
+<div class="teach-addblock">{% set add_items = [] %}{% for k, l in type_choices %}{% set _ = add_items.append({'form_action': '/teaching/exams/' ~ exam.uid ~ '/blocks', 'icon': 'plus', 'label': l, 'fields': {'btype': k}, 'form_attrs': {'data-teach-local': ''}}) %}{% endfor %}
+<span class="teach-add-label">Add a block</span>{{ action_menu(add_items, 'Add a block') }}</div>
+{{ split_side(('Block ' ~ selected_number ~ ', ' ~ type_labels[selected.type]|lower) if selected else 'Settings', title_id='teach-pane-title') }}
+<div id="teach-pane" data-teach-region>
+<span hidden data-teach-url="/teaching/exams/{{ exam.uid }}{{ ('?block=' ~ selected.id) if selected else '?panel=sheet' }}" data-teach-title="{{ ('Block ' ~ selected_number ~ ', ' ~ type_labels[selected.type]|lower) if selected else 'Settings' }}"></span>
+{% if selected %}
+{% set bapi = '/teaching/api/exams/' ~ exam.uid ~ '/blocks/' ~ selected.id %}
+{% call vi_rows() %}
+    {{ tx('hash', 'Texts' if selected.type == 'text' else 'Questions', 'count', bapi, selected.count) }}
+    {% if selected.type == 'choice' %}
+    {{ pick('list-checks', 'Answers', 'multi', bapi, '1' if selected.multi else '0', [('0', 'One correct'), ('1', 'Several correct')], uid=selected.id) }}
+    {% if selected.multi %}{{ pick('scale', 'Scoring', 'mode', bapi, selected.mode, mode_choices, uid=selected.id) }}{% endif %}
+    {% endif %}
+    {{ chips('tag', 'Keywords', 'keywords', bapi, selected.keywords, 'Add') }}
+    {{ tx('percent', 'Split', 'split', bapi, split_text, 'One per line, such as easy 25', area=true) }}
+    {% if selected.type != 'text' %}{{ tx('scale', 'Weight', 'weight', bapi, selected.weight if selected.weight is not none else '', '1') }}{% endif %}
+    {{ tx('align-left', 'Instruction', 'instruction', bapi, selected.instruction, 'Add', area=true) }}
+{% endcall %}
+{% if summaries[selected.id].rows|length > 1 or summaries[selected.id].rows[0].keyword %}
+<table class="teach-table">
+    <tr><th>Keyword</th><th>Share</th><th>Questions</th><th>In the bank</th></tr>
+    {% for r in summaries[selected.id].rows %}
+    <tr><td><span class="cell-tag cal-{{ pal[loop.index0 % 5] }}">{{ r.keyword }}</span></td><td>{{ r.percent|round(1) }}%</td><td>{{ r.need }}</td><td>{{ r.available }}{% if r.short %} <span class="cell-tag cal-orange">{{ r.short }} missing</span>{% endif %}</td></tr>
+    {% endfor %}
+</table>
+{% set tot = summaries[selected.id].rows|sum(attribute='percent') or 1 %}
+<svg class="teach-bar" viewBox="0 0 100 1" preserveAspectRatio="none" role="img" aria-label="Shares of the keywords">{% set ns = namespace(x=0) %}{% for r in summaries[selected.id].rows %}{% set w = r.percent / tot * 100 %}<rect class="p{{ loop.index0 % 5 }}" x="{{ ns.x|round(2) }}" y="0" width="{{ w|round(2) }}" height="1"></rect>{% set ns.x = ns.x + w %}{% endfor %}</svg>
+{% endif %}
+{% if fit %}<p class="teach-facts">Bank has {{ fit.matching }} matching, {{ fit.need }} needed for each of {{ fit.variants }} exam{{ '' if fit.variants == 1 else 's' }}{% if fit.missing %}: {{ fit.missing }} missing without overlap{% elif fit.overlap != 'none' %}, questions may repeat as the overlap allows{% endif %}.</p>{% endif %}
+{% else %}
+{% call vi_rows() %}
+    {{ tx('type', 'Name', 'title', api, exam.title) }}
+    {{ tx('copy', 'Exams', 'variants', api, exam.variants|int if exam.variants else '', '1') }}
+    {{ tx('award', 'Total points', 'total', api, exam.total|int if exam.total else '', '100') }}
+    {{ tx('clock', 'Time (minutes)', 'minutes', api, exam.minutes|int if exam.minutes else '', 'Not shown') }}
+    {{ tx('align-left', 'Instructions', 'instructions', api, exam.instructions, 'Add', area=true) }}
+    {% endcall %}
+{% endif %}
+</div>
+{{ split_end() }}
+{% endcall %}
+{% endblock %}

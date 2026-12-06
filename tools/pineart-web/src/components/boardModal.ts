@@ -59,7 +59,7 @@ export function openBoardCreateModal(onCreated: () => void): void {
     queryBlock.hidden = !dynamicToggle.checked;
   });
 
-  const create = el("button", { class: "btn btn-filled" }) as HTMLButtonElement;
+  const create = el("button", { class: "btn primary" }) as HTMLButtonElement;
   create.textContent = "Create board";
 
   modal.body.append(nameLabel, nameInput, descLabel, descInput, dynamicRow, dynamicHint, queryBlock);

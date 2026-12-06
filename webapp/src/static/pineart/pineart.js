@@ -748,104 +748,44 @@
   }
 
   // src/icons.ts
-  var ICONS = {
-    // Standard Feather `search` -- Curodav has no search/magnifying-glass icon
-    // in its 188-icon set at all (confirmed by a full grep of every id); the
-    // canonical Feather glyph fills the gap instead of a hand-authored one.
-    search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
-    // Standard Feather `home` -- no Curodav equivalent (its own nav concepts
-    // don't include a literal house glyph); added 2026-09-19 for the sidebar's
-    // Feed item.
-    home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
-    // Standard Feather `compass` -- an alternative "Discover" glyph offered
-    // alongside `search`/`globe` (2026-09-19: "other variants for this icon").
-    compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
-    // = Curodav icon-settings
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-    // Simplified from a 4-cell pinwheel to a 3-cell layout -- see module doc
-    // comment.
-    boards: '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"/><path d="M12 4v16"/><path d="M12 12h8"/>',
-    // = Curodav icon-calendar
-    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
-    // = Curodav icon-shuffle
-    shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
-    // = Curodav icon-download
-    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
-    // = Curodav icon-upload
-    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-    // Standard Feather `crop` -- no Curodav equivalent.
-    crop: '<path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"/><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"/>',
-    // Standard Feather `plus-square` -- no Curodav equivalent; matches this
-    // icon's own "plus sign centered in a rectangle" concept exactly.
-    addBoard: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',
-    // = Curodav icon-trash-2 (byte-identical geometry to icon-trash; picking
-    // Curodav's newer/preferred one).
-    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
-    // Standard Feather `rotate-ccw` -- no Curodav equivalent (icon-repeat is
-    // claimed by `refresh` below, and is a different concept anyway); this is
-    // the universal undo glyph rather than an exact copy of the old "circular
-    // arrow with a dot" shape.
-    restore: '<path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
-    // = Curodav icon-x
-    close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
-    // = Curodav icon-plus
-    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
-    // = Curodav icon-sliders
-    sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
-    // Kept from Tabler -- see module doc comment.
-    drag: '<path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>',
-    // = Curodav icon-globe
-    globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
-    // = Curodav icon-image
-    image: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
-    // Custom composition -- Feather has no official palette glyph. Outer blob
-    // stroked to match Feather's weight, three small filled accent dots (the
-    // same fill-a-dot technique Feather itself uses in icons like
-    // more-horizontal) standing in for the three colour spots.
-    palette: '<path d="M12 22a10 10 0 1 1 0-20 8 8 0 0 1 8 8c0 2-1 3-3 3h-2a2 2 0 0 0 0 4c0 2.5-1.5 5-3 5z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>',
-    // = Curodav icon-star
-    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
-    // = Curodav icon-bookmark
-    bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
-    // = Curodav icon-external-link
-    extlink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
-    // Standard Feather `link` -- no confirmed Curodav equivalent (unlike
-    // extlink's "opens in a new tab" arrow, this is the plain chain-link glyph
-    // used for the Links nav item, since the page is a list of links rather
-    // than a single outbound jump).
-    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-    // = Curodav icon-folder
-    folder: '<path d="M4 4h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>',
-    // = Curodav icon-heart
-    heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
-    // = Curodav icon-layers
-    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
-    // = Curodav icon-camera
-    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
-    // Kept hand-drawn, not Curodav's "more" -- see module doc comment
-    // (orientation + fill-technique mismatch, not a safe swap).
-    kebab: '<circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/>',
-    // = Curodav icon-edit-3 (closest structural match to this app's existing
-    // open-pencil silhouette; icon-edit/icon-pencil are a different shape
-    // family -- a document-box combo and a closed polygon, respectively).
-    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
-    // = Curodav icon-tag
-    tag: '<path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3H4a1 1 0 0 0-1 1v5.59a2 2 0 0 0 .59 1.41l9.58 9.59a2 2 0 0 0 2.83 0l4.59-4.59a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-    // = Curodav icon-crosshair (circle + 4 outside ticks, the same structural
-    // idea as this app's old focus icon minus a filled center dot;
-    // icon-target's concentric-ring bullseye is the wrong shape family).
-    focus: '<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>',
-    // = Curodav icon-merge (exact name match)
-    merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
-    // = Curodav icon-quote (exact name match)
-    quote: '<path d="M9 7H5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2l-2 4"/><path d="M19 7h-4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2l-2 4"/>',
-    // = Curodav icon-tool
-    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    // = Curodav icon-repeat
-    refresh: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
-    // Standard Feather `maximize` -- no Curodav equivalent; a 4-corner-bracket
-    // frame glyph, an exact conceptual match for "scan/frame indicator".
-    scan: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>'
+  var SPRITE_ID = {
+    search: "search",
+    home: "home",
+    compass: "compass",
+    settings: "settings",
+    boards: "layout-dashboard",
+    calendar: "calendar",
+    shuffle: "shuffle",
+    download: "download",
+    upload: "upload",
+    crop: "crop",
+    addBoard: "square-plus",
+    trash: "trash-2",
+    restore: "rotate-ccw",
+    close: "x",
+    plus: "plus",
+    sliders: "sliders",
+    drag: "grip-vertical",
+    globe: "globe",
+    image: "image",
+    palette: "palette",
+    star: "star",
+    bookmark: "bookmark",
+    extlink: "external-link",
+    link: "link",
+    folder: "folder",
+    heart: "heart",
+    layers: "layers",
+    camera: "camera",
+    kebab: "ellipsis-vertical",
+    edit: "pencil",
+    tag: "tag",
+    focus: "crosshair",
+    merge: "merge",
+    quote: "quote",
+    wrench: "wrench",
+    refresh: "refresh-cw",
+    scan: "scan"
   };
   var DECORATIVE_ICON_KEYS = [
     "globe",
@@ -861,21 +801,11 @@
     "tag"
   ];
   function icon(name, small = false) {
-    const body = ICONS[name] ?? ICONS.globe;
-    return `<span class="micon${small ? " small" : ""}"><svg viewBox="0 0 24 24">${body}</svg></span>`;
+    const id2 = SPRITE_ID[name] ?? SPRITE_ID.globe;
+    return `<span class="micon${small ? " small" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-${id2}"></use></svg></span>`;
   }
 
   // src/palette.ts
-  var ACCENT_PRESETS = [
-    { key: "blue", name: "Blue", hex: "#0070eb" },
-    { key: "red", name: "Red", hex: "#e42735" },
-    { key: "purple", name: "Purple", hex: "#7857ff" },
-    { key: "green", name: "Green", hex: "#1b8849" },
-    { key: "teal", name: "Teal", hex: "#0d8177" },
-    { key: "orange", name: "Orange", hex: "#b95d18" },
-    { key: "pink", name: "Pink", hex: "#d6336c" },
-    { key: "indigo", name: "Indigo", hex: "#4c51bf" }
-  ];
   var TAG_PALETTE = [
     "#6e6e73",
     // gray
@@ -928,9 +858,7 @@
     return found;
   }
   function emptyStateMessage(text) {
-    const message = el("p", { class: "empty-msg" });
-    message.textContent = text;
-    return message;
+    return CCUI.emptyState(text);
   }
   function toggleSwitch(checked, onChange2, ariaLabel) {
     const input = el("input", { type: "checkbox" });
@@ -972,21 +900,11 @@
     });
   }
   function toast(message, kind = "info", action) {
-    const stack = document.getElementById("toastStack");
-    if (!stack) return;
-    const node = el("div", { class: `toast${kind === "error" ? " error" : ""}` });
-    node.textContent = message;
-    if (action) {
-      const button = el("button", { class: "toast-action", type: "button" });
-      button.textContent = action.label;
-      button.addEventListener("click", () => {
-        node.remove();
-        action.onClick();
-      });
-      node.append(button);
-    }
-    stack.appendChild(node);
-    window.setTimeout(() => node.remove(), kind === "error" ? 6e3 : action ? 6e3 : 3e3);
+    CCUI.toast(message, {
+      variant: kind === "error" ? "error" : "default",
+      duration: kind === "error" || action ? 6e3 : 3e3,
+      ...action ? { actionLabel: action.label, onAction: action.onClick } : {}
+    });
   }
   var connectivityBanner = null;
   function setConnectivityBannerVisible(visible) {
@@ -1006,7 +924,7 @@
     message.textContent = options.message;
     view.append(heading, message);
     if (options.action) {
-      const button = el("button", { class: "btn btn-filled" });
+      const button = el("button", { class: "btn primary" });
       button.textContent = options.action.label;
       button.addEventListener("click", options.action.onClick);
       view.append(button);
@@ -1067,129 +985,26 @@
       return run;
     };
   }
-  var modalIdSeq = 0;
   function openModal(options) {
-    const backdrop = el("div", { class: "modal-backdrop active" });
-    const modal = el("div", { class: "modal", role: "dialog", "aria-modal": "true" });
-    if (options.maxWidth) modal.style.maxWidth = options.maxWidth;
-    const closeBtn = el("button", { class: "close-btn", "aria-label": "Close" }, icon("close"));
-    const sheetHandle = el("div", { class: "sheet-handle", "aria-hidden": "true" });
-    const content = el("div", { class: "modal-content" });
-    const body = el("div", { class: options.className ?? "simple-modal-body" });
-    const footer = el("div", { class: "modal-footer" });
-    let header;
-    const titleId = `modal-title-${++modalIdSeq}`;
-    if (options.title || options.customHeader) {
-      header = el("div", { class: "modal-header" });
-      if (options.title) {
-        const h3 = el("h3");
-        h3.textContent = options.title;
-        h3.id = titleId;
-        header.append(h3);
-        modal.setAttribute("aria-labelledby", titleId);
-      }
-      content.append(header);
-    }
-    content.append(body, footer);
-    modal.append(closeBtn, sheetHandle, content);
-    backdrop.append(modal);
-    document.body.append(backdrop);
-    const titleObserver = new MutationObserver(() => {
-      const heading = body.querySelector("h1, h2, h3");
-      if (heading) {
-        heading.id = titleId;
-        modal.setAttribute("aria-labelledby", titleId);
-        titleObserver.disconnect();
-      }
+    const opened = CCUI.modal.open({
+      title: options.title,
+      header: options.customHeader,
+      bodyClass: options.className ?? "simple-modal-body",
+      maxWidth: options.maxWidth,
+      bare: options.bare,
+      onClose: options.onClose
     });
-    if (!header) titleObserver.observe(body, { childList: true });
-    closeBtn.focus();
-    const previouslyFocused = document.activeElement;
-    const close = () => {
-      document.removeEventListener("keydown", onKey);
-      titleObserver.disconnect();
-      backdrop.remove();
-      options.onClose?.();
-      previouslyFocused?.focus?.();
+    return {
+      backdrop: opened.overlay,
+      dialog: opened.dialog,
+      header: opened.header ?? void 0,
+      body: opened.body ?? el("div"),
+      footer: opened.footer ?? el("div"),
+      close: opened.close
     };
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        close();
-        return;
-      }
-      if (event.key === "Tab") {
-        const focusable = Array.from(
-          modal.querySelectorAll(
-            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter((node) => node.offsetParent !== null);
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement;
-        if (event.shiftKey && active === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && active === last) {
-          event.preventDefault();
-          first.focus();
-        } else if (!modal.contains(active)) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    let downOnBackdrop = false;
-    backdrop.addEventListener("mousedown", (event) => {
-      downOnBackdrop = event.target === backdrop;
-    });
-    closeBtn.addEventListener("click", close);
-    backdrop.addEventListener("click", (event) => {
-      if (event.target === backdrop && downOnBackdrop) close();
-    });
-    document.addEventListener("keydown", onKey);
-    let dragPointerId = null;
-    let dragStartY = 0;
-    const isMobileSheet = () => window.matchMedia("(max-width: 640px)").matches;
-    const resetDragState = () => {
-      dragPointerId = null;
-      modal.style.transition = "";
-      modal.style.transform = "";
-    };
-    sheetHandle.addEventListener("pointerdown", (event) => {
-      if (!isMobileSheet()) return;
-      dragPointerId = event.pointerId;
-      dragStartY = event.clientY;
-      modal.style.transition = "none";
-      sheetHandle.setPointerCapture(event.pointerId);
-    });
-    sheetHandle.addEventListener("pointermove", (event) => {
-      if (dragPointerId !== event.pointerId) return;
-      const delta = Math.max(0, event.clientY - dragStartY);
-      modal.style.transform = `translateY(${delta}px)`;
-    });
-    const endDrag = (event) => {
-      if (dragPointerId !== event.pointerId) return;
-      const delta = Math.max(0, event.clientY - dragStartY);
-      const dismissThreshold = modal.getBoundingClientRect().height * 0.25;
-      modal.style.transition = "";
-      if (delta > dismissThreshold) {
-        modal.style.transform = "translateY(100%)";
-        setTimeout(close, 180);
-      } else {
-        modal.style.transform = "";
-      }
-      dragPointerId = null;
-    };
-    sheetHandle.addEventListener("pointerup", endDrag);
-    sheetHandle.addEventListener("pointercancel", (event) => {
-      if (dragPointerId !== event.pointerId) return;
-      resetDragState();
-    });
-    return { backdrop, content, header, body, footer, close };
   }
   function appendModalActions(modal, primary, secondary) {
-    const cancel = el("button", { class: "btn btn-outlined", type: "button" });
+    const cancel = el("button", { class: "btn outlined", type: "button" });
     cancel.textContent = "Cancel";
     cancel.addEventListener("click", () => modal.close());
     modal.footer.append(cancel, el("div", { class: "spacer" }));
@@ -1198,36 +1013,14 @@
     return cancel;
   }
   function appendModalCloseButton(modal, label = "Close") {
-    const button = el("button", { class: "btn btn-outlined", type: "button" });
+    const button = el("button", { class: "btn outlined", type: "button" });
     button.textContent = label;
     button.addEventListener("click", () => modal.close());
     modal.footer.append(el("div", { class: "spacer" }), button);
     return button;
   }
   function confirmDialog(message, confirmLabel = "Confirm") {
-    return new Promise((resolve) => {
-      let settled = false;
-      const modal = openModal({
-        maxWidth: "400px",
-        onClose: () => {
-          if (!settled) resolve(false);
-        }
-      });
-      const text = el("p", { class: "hint" });
-      text.textContent = message;
-      modal.body.append(text);
-      const cancel = el("button", { class: "btn btn-outlined", type: "button" });
-      cancel.textContent = "Cancel";
-      const confirm = el("button", { class: "btn btn-error-tonal", type: "button" });
-      confirm.textContent = confirmLabel;
-      modal.footer.append(cancel, el("div", { class: "spacer" }), confirm);
-      cancel.addEventListener("click", () => modal.close());
-      confirm.addEventListener("click", () => {
-        settled = true;
-        resolve(true);
-        modal.close();
-      });
-    });
+    return CCUI.confirm(message, { confirmLabel });
   }
   function formatBytes(bytes) {
     if (bytes < 1024) return `${bytes} B`;
@@ -1272,153 +1065,7 @@
     container.append(document.createTextNode(tag2.name));
   }
 
-  // src/components/actionMenu.ts
-  var activeMenu = null;
-  function closeActionMenu() {
-    if (!activeMenu) return;
-    const { panel, trigger, onClose } = activeMenu;
-    panel.remove();
-    trigger.setAttribute("aria-expanded", "false");
-    activeMenu = null;
-    onClose?.();
-  }
-  function buildPanel(options) {
-    const panel = el("div", { class: "action-menu-panel", role: "menu" });
-    if (options.ariaLabel) panel.setAttribute("aria-label", options.ariaLabel);
-    if (options.renderContent) {
-      options.renderContent(panel);
-      return panel;
-    }
-    for (const section of options.sections ?? []) {
-      const sectionEl = el("div", { class: "action-menu-section" });
-      let iconRow = null;
-      for (const item2 of section.items) {
-        if (item2.dividerBefore) {
-          sectionEl.append(el("div", { class: "action-menu-divider" }));
-          iconRow = null;
-        }
-        const attrs = { class: "action-menu-item", role: "menuitem" };
-        if (item2.danger) attrs.class += " danger";
-        if (item2.selected) attrs.class += " selected";
-        if (item2.href) attrs.href = item2.href;
-        else attrs.type = "button";
-        if (item2.icon && item2.iconRow) attrs.title = item2.label;
-        const entry = el(item2.href ? "a" : "button", attrs);
-        if (item2.icon) entry.insertAdjacentHTML("beforeend", icon(item2.icon, true));
-        if (!(item2.icon && item2.iconRow)) entry.append(document.createTextNode(item2.label));
-        entry.addEventListener("click", (event) => {
-          if (!item2.href) event.preventDefault();
-          closeActionMenu();
-          options.onAction?.(item2.action);
-        });
-        if (item2.icon && item2.iconRow) {
-          if (!iconRow) {
-            iconRow = el("div", { class: "action-menu-icon-row" });
-            sectionEl.append(iconRow);
-          }
-          iconRow.append(entry);
-        } else {
-          iconRow = null;
-          sectionEl.append(entry);
-        }
-      }
-      panel.append(sectionEl);
-    }
-    return panel;
-  }
-  function handleKeydown(event, panel, trigger) {
-    const items = Array.from(panel.querySelectorAll(".action-menu-item"));
-    const currentIndex = items.indexOf(document.activeElement);
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeActionMenu();
-      trigger.focus();
-    } else if (event.key === "ArrowDown") {
-      event.preventDefault();
-      (items[currentIndex + 1] || items[0])?.focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      (items[currentIndex - 1] || items[items.length - 1])?.focus();
-    } else if (event.key === "Home") {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === "End") {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    }
-  }
-  function openActionMenu(options) {
-    closeActionMenu();
-    const { trigger } = options;
-    const panel = buildPanel(options);
-    document.body.append(panel);
-    panel.style.visibility = "hidden";
-    const box = options.anchor ?? trigger.getBoundingClientRect();
-    if (options.matchTriggerWidth) panel.style.minWidth = `${box.right - box.left}px`;
-    const panelBox = panel.getBoundingClientRect();
-    let left = options.align === "left" ? box.left : box.right - panelBox.width;
-    let top = box.bottom + 4;
-    left = Math.max(8, Math.min(left, window.innerWidth - panelBox.width - 8));
-    if (top + panelBox.height > window.innerHeight - 8) {
-      top = Math.max(8, box.top - panelBox.height - 4);
-    }
-    panel.style.left = `${left}px`;
-    panel.style.top = `${top}px`;
-    panel.style.visibility = "";
-    trigger.setAttribute("aria-haspopup", "true");
-    trigger.setAttribute("aria-expanded", "true");
-    panel.addEventListener("keydown", (event) => handleKeydown(event, panel, trigger));
-    activeMenu = { trigger, panel, onClose: options.onClose };
-  }
-  function toggleActionMenu(options) {
-    if (activeMenu?.trigger === options.trigger) closeActionMenu();
-    else openActionMenu(options);
-  }
-  function isActionMenuOpenFor(trigger) {
-    return activeMenu?.trigger === trigger;
-  }
-  document.addEventListener("click", (event) => {
-    if (!activeMenu) return;
-    const target = event.target;
-    if (activeMenu.panel.contains(target) || activeMenu.trigger.contains(target)) return;
-    closeActionMenu();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Tab") closeActionMenu();
-  });
-  document.addEventListener(
-    "scroll",
-    (event) => {
-      if (event.target instanceof Node && activeMenu?.panel.contains(event.target)) return;
-      closeActionMenu();
-    },
-    true
-  );
-
   // src/components/addImagesMenu.ts
-  function toggleAddImagesMenu(trigger) {
-    const fileInput = qs("#uploadInput");
-    const folderInput = qs("#folderInput");
-    toggleActionMenu({
-      trigger,
-      ariaLabel: "Add images",
-      sections: [
-        {
-          items: [
-            { label: "Choose files\u2026", action: "files" },
-            { label: "Import a whole folder\u2026", action: "folder" }
-          ]
-        }
-      ],
-      // Called synchronously from the item's own click handler (which closes the
-      // menu, then calls this): browsers only open a file picker during a user
-      // gesture, so deferring this (a timeout, an await) would silently do nothing.
-      onAction: (action) => {
-        if (action === "files") fileInput.click();
-        else if (action === "folder") folderInput.click();
-      }
-    });
-  }
   var wired = false;
   function initAddImages(onFiles) {
     if (wired) return;
@@ -1435,6 +1082,144 @@
       folderInput.value = "";
       onFiles(files);
     });
+  }
+
+  // src/components/importModal.ts
+  var open = null;
+  async function picturesIn(transfer) {
+    const result = { pictures: [], skipped: 0 };
+    const take = (file) => {
+      if (file && file.type.startsWith("image/")) result.pictures.push(file);
+      else result.skipped += 1;
+    };
+    const entries = Array.from(transfer.items ?? []).map((item2) => item2.kind === "file" ? item2.webkitGetAsEntry?.() ?? null : null).filter((entry) => entry !== null);
+    if (!entries.length) {
+      Array.from(transfer.files ?? []).forEach(take);
+      return result;
+    }
+    const hasFolder = entries.some((entry) => entry.isDirectory);
+    const progress = hasFolder ? CCUI.toast("", { title: "Reading the folder", message: "Looking for pictures\u2026", persistent: true, icon: "folder", progress: null }) : null;
+    let seen = 0;
+    const walk = async (entry) => {
+      if (entry.isFile) {
+        take(await new Promise((resolve) => entry.file(resolve, () => resolve(null))));
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (; ; ) {
+          const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
+          if (!batch.length) break;
+          for (const child of batch) await walk(child);
+        }
+      }
+      seen += 1;
+      if (seen % 50 === 0) {
+        progress?.set({ title: "Reading the folder", message: `${result.pictures.length} pictures found so far`, progress: null });
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+    };
+    try {
+      for (const entry of entries) await walk(entry);
+    } finally {
+      progress?.dismiss();
+    }
+    return result;
+  }
+  function closeImportModal() {
+    open?.close();
+  }
+  function openImportModal(onFiles) {
+    closeImportModal();
+    const modal = openModal({ maxWidth: "460px", title: "Import images", onClose: () => {
+      open = null;
+    } });
+    open = modal;
+    const fileInput = qs("#uploadInput");
+    const folderInput = qs("#folderInput");
+    const zone = el("div", { class: "upload-zone", role: "button", tabindex: "0", "aria-label": "Choose pictures, or drop pictures and folders here" });
+    zone.insertAdjacentHTML("beforeend", icon("upload"));
+    const label = el("span", { class: "upload-zone-label" });
+    label.textContent = "Drop pictures or folders here, or click to choose";
+    const formats = el("span", { class: "upload-zone-formats" });
+    formats.textContent = "JPEG, PNG, WebP, GIF";
+    zone.append(label, formats);
+    zone.addEventListener("click", () => fileInput.click());
+    zone.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+    for (const type of ["dragenter", "dragover"]) {
+      zone.addEventListener(type, (event) => {
+        event.preventDefault();
+        zone.classList.add("is-dragover");
+      });
+    }
+    for (const type of ["dragleave", "drop"]) zone.addEventListener(type, () => zone.classList.remove("is-dragover"));
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const transfer = event.dataTransfer;
+      if (!transfer) return;
+      void picturesIn(transfer).then(({ pictures, skipped }) => {
+        if (skipped) toast(`${skipped} ${skipped === 1 ? "file was" : "files were"} skipped because ${skipped === 1 ? "it is" : "they are"} not ${skipped === 1 ? "a picture" : "pictures"}`);
+        if (!pictures.length) {
+          toast("No pictures found in what you dropped", "error");
+          return;
+        }
+        onFiles(pictures);
+      });
+    });
+    const folder = el("button", { class: "btn outlined btn-block", type: "button" });
+    folder.innerHTML = `${icon("folder", true)} Import a whole folder`;
+    folder.addEventListener("click", () => folderInput.click());
+    modal.body.append(zone, folder);
+    const close = el("button", { class: "btn outlined", type: "button" });
+    close.textContent = "Cancel";
+    close.addEventListener("click", () => modal.close());
+    modal.footer.append(el("div", { class: "spacer" }), close);
+  }
+
+  // src/components/actionMenu.ts
+  function closeActionMenu() {
+    CCUI.menu.close();
+  }
+  function openActionMenu(options) {
+    CCUI.menu.close();
+    const entries = [];
+    (options.sections ?? []).forEach((section, index) => {
+      if (index > 0) entries.push(null);
+      section.items.forEach((item2) => {
+        if (item2.dividerBefore) entries.push(null);
+        entries.push({
+          label: item2.label,
+          icon: item2.icon,
+          danger: item2.danger,
+          href: item2.href,
+          checked: item2.selected ? true : void 0,
+          iconOnly: Boolean(item2.icon && item2.iconRow),
+          onSelect: () => options.onAction?.(item2.action)
+        });
+      });
+    });
+    const box = options.anchor;
+    CCUI.menu.open({
+      anchor: options.trigger,
+      point: box ? { x: box.left, y: box.bottom + 4 } : void 0,
+      entries,
+      render: options.renderContent,
+      align: options.align,
+      matchWidth: options.matchTriggerWidth,
+      ariaLabel: options.ariaLabel,
+      onClose: options.onClose
+    });
+  }
+  function toggleActionMenu(options) {
+    if (CCUI.menu.isOpenFor(options.trigger)) CCUI.menu.close();
+    else openActionMenu(options);
+  }
+  function isActionMenuOpenFor(trigger) {
+    return CCUI.menu.isOpenFor(trigger);
   }
 
   // src/components/select.ts
@@ -1750,7 +1535,7 @@
     const boardLabel = el("label");
     boardLabel.textContent = "Add to board";
     const boardSelect = createSelect([{ value: "", label: "None" }], "", void 0, { ariaLabel: "Add to board" });
-    const confirm = el("button", { class: "btn btn-filled" });
+    const confirm = el("button", { class: "btn primary" });
     confirm.textContent = "Upload";
     const progress = el("p", { class: "hint", style: "margin-top:10px;" });
     progress.hidden = true;
@@ -1848,21 +1633,6 @@
     return parse2(window.location.hash);
   }
 
-  // src/themes.ts
-  var PINEART_ACCENT = "#e63946";
-  var REDPINE = { key: "redpine", name: "Redpine", accent: PINEART_ACCENT, ink: "#fff" };
-  function server() {
-    try {
-      return JSON.parse(document.getElementById("curodavThemes")?.textContent ?? "");
-    } catch {
-      return { own: "redpine", themes: [REDPINE] };
-    }
-  }
-  var { own, themes } = server();
-  var THEMES = themes;
-  var themeKey = (picked) => picked === "pineart" ? "redpine" : picked;
-  var themeFor = (picked) => THEMES.find((t) => t.key === (themeKey(picked) || own)) ?? REDPINE;
-
   // src/store.ts
   var Store = class {
     settings = null;
@@ -1882,13 +1652,11 @@
     }
     async loadSettings() {
       this.settings = await api.getSettings();
-      this.applyTheme();
       this.emit();
       return this.settings;
     }
     async saveSettings(values) {
       this.settings = await api.putSettings(values);
-      this.applyTheme();
       this.emit();
       return this.settings;
     }
@@ -1918,32 +1686,6 @@
     }
     isConnected(tagIdA, tagIdB) {
       return this.graphEdges.has(`${tagIdA}-${tagIdB}`);
-    }
-    /**
-     * Applies theme and accent to the document, and mirrors both into
-     * localStorage so the inline script in index.html can set them before first
-     * paint on the next load. Without that mirror every reload flashes the light
-     * theme before settings arrive.
-     */
-    applyTheme() {
-      const mode = this.settings?.["appearance.theme"] ?? "system";
-      const picked = this.settings?.["appearance.palette"] ?? "";
-      const theme = themeFor(picked);
-      const chosen = this.settings?.["appearance.accent_color"] ?? "";
-      const own2 = !chosen || chosen === PINEART_ACCENT;
-      const accent = own2 ? theme.accent : chosen;
-      const dark = theme.key !== "white" && (theme.key === "black" || mode === "dark" || mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      const root = document.documentElement;
-      root.dataset.theme = dark ? "dark" : "light";
-      root.dataset.palette = theme.key;
-      root.style.setProperty("--color-accent", accent);
-      root.style.setProperty("--color-on-accent", own2 ? theme.ink : "#fff");
-      try {
-        localStorage.setItem("artboard.theme", mode);
-        localStorage.setItem("artboard.palette", picked);
-        localStorage.setItem("artboard.accent", own2 ? "" : accent);
-      } catch {
-      }
     }
     // ---------------------------------------------------------------------
     // "Remember last-used context" (advance.md §13) — small persisted bits of
@@ -1992,9 +1734,6 @@
     }
   };
   var store = new Store();
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (store.settings?.["appearance.theme"] === "system") store.applyTheme();
-  });
 
   // src/components/cropModal.ts
   var PRESETS = {
@@ -2073,7 +1812,7 @@
       boxEl.addEventListener("pointermove", move);
       boxEl.addEventListener("lostpointercapture", () => boxEl.removeEventListener("pointermove", move), { once: true });
     });
-    const apply = el("button", { class: "btn btn-filled" });
+    const apply = el("button", { class: "btn primary" });
     apply.textContent = "Apply crop";
     const ratioRow = el("div", { class: "field-row", style: "margin-top:12px;" });
     const ratioLabel = el("label", { class: "hint" });
@@ -2385,7 +2124,7 @@
       this.container = el("div", { class: "masonry" });
       this.emptyEl = emptyStateMessage(options.emptyMessage ?? "Nothing here yet.");
       this.emptyEl.hidden = true;
-      this.loadMoreBtn = el("button", { class: "btn btn-outlined" });
+      this.loadMoreBtn = el("button", { class: "btn outlined" });
       this.loadMoreBtn.textContent = "Load more";
       this.loadMoreBtn.addEventListener("click", guard(() => this.loadMore()));
       this.footer = el("div", { style: "display:flex; gap:10px; justify-content:center; margin-top:22px;" });
@@ -2730,7 +2469,7 @@
         const lastId = store.lastBoardId;
         const ordered2 = lastId ? [...usable].sort((a, b) => a.id === lastId ? -1 : b.id === lastId ? 1 : 0) : usable;
         for (const board2 of ordered2) {
-          const button = el("button", { class: "btn btn-outlined", style: "justify-content:flex-start;" });
+          const button = el("button", { class: "btn outlined", style: "justify-content:flex-start;" });
           button.textContent = board2.id === lastId ? `${board2.name} \xB7 ${board2.item_count} (last used)` : `${board2.name} \xB7 ${board2.item_count}`;
           button.addEventListener("click", () => finish(board2));
           list.append(button);
@@ -2755,7 +2494,7 @@
       const label = el("label");
       label.textContent = "Tags";
       const tagInput = new TagInput({ placeholder: "Start typing \u2014 suggestions appear as you go" });
-      const submit = el("button", { class: "btn btn-filled" });
+      const submit = el("button", { class: "btn primary" });
       submit.textContent = "Apply";
       modal.body.append(label, tagInput.element);
       appendModalActions(modal, submit);
@@ -2954,7 +2693,7 @@
           });
         }
         if (!isRoot) {
-          const del = el("button", { class: "btn btn-error-tonal", style: "font-size:11px; padding:4px 8px;" });
+          const del = el("button", { class: "btn danger subtle", style: "font-size:11px; padding:4px 8px;" });
           del.textContent = "Delete";
           del.addEventListener(
             "click",
@@ -3004,8 +2743,8 @@
     let current2 = item2;
     let index = options.siblings.findIndex((i) => i.id === item2.id);
     const runTagEditSerially = serialize();
-    const modal = openModal({ className: "", onClose: () => document.removeEventListener("keydown", onKey) });
-    modal.backdrop.classList.add("item-modal-backdrop");
+    const modal = openModal({ bare: true, onClose: () => document.removeEventListener("keydown", onKey) });
+    modal.backdrop.classList.add("item-modal-overlay");
     const imgPane = el("div", { class: "img-pane" });
     const infoPane = el("div", { class: "info-pane" });
     const rightCol = el("div", { class: "item-modal-right" });
@@ -3013,9 +2752,8 @@
     const contentRow = el("div", { class: "item-modal-content" });
     contentRow.append(imgPane, rightCol);
     const footer = el("div", { class: "modal-footer" });
-    modal.content.remove();
-    modal.backdrop.querySelector(".modal")?.classList.add("item-modal");
-    modal.backdrop.querySelector(".modal")?.append(contentRow, footer);
+    modal.dialog.classList.add("item-modal");
+    modal.dialog.append(contentRow, footer);
     function onKey(event) {
       if (isTypingTarget(event)) return;
       if (!options.siblings.length) return;
@@ -3127,7 +2865,7 @@
           })
         });
       };
-      const addToBoard = el("button", { class: "btn btn-filled" }, `${icon("addBoard", true)} Add to board`);
+      const addToBoard = el("button", { class: "btn primary" }, `${icon("addBoard", true)} Add to board`);
       addToBoard.addEventListener(
         "click",
         guard(async () => {
@@ -3354,8 +3092,8 @@
         placeholder: "Search your collection\u2026 try tag:landscape"
       });
       if (options.initialValue) this.input.value = options.initialValue;
-      const inputWrap = el("div", { class: "search-input-wrap" }, icon("search", true));
-      inputWrap.append(this.input);
+      const inputWrap = el("span", { class: "search-field" });
+      inputWrap.append(CCUI.icon("search"), this.input);
       const sortSelect = createSelect(
         Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
         this.sort,
@@ -4113,7 +3851,7 @@
     dynamicToggle.addEventListener("change", () => {
       queryBlock.hidden = !dynamicToggle.checked;
     });
-    const create = el("button", { class: "btn btn-filled" });
+    const create = el("button", { class: "btn primary" });
     create.textContent = "Create board";
     modal.body.append(nameLabel, nameInput, descLabel, descInput, dynamicRow, dynamicHint, queryBlock);
     appendModalActions(modal, create);
@@ -4348,7 +4086,7 @@
         });
       })
     );
-    const surprise = el("button", { class: "btn btn-tonal" }, `${icon("shuffle", true)} Surprise me`);
+    const surprise = el("button", { class: "btn tonal" }, `${icon("shuffle", true)} Surprise me`);
     surprise.addEventListener(
       "click",
       guard(async () => {
@@ -4455,107 +4193,34 @@
     };
   }
 
-  // src/components/iconPicker.ts
-  function createIconPicker(keys, initial, onPick, opts = {}) {
-    const trigger = el("button", { type: "button", class: "icon-swatch-trigger" });
-    trigger.setAttribute("aria-haspopup", "true");
-    trigger.setAttribute("aria-expanded", "false");
-    if (opts.ariaLabel) trigger.setAttribute("aria-label", opts.ariaLabel);
-    let chosen = initial ?? null;
-    const paint = () => {
-      trigger.innerHTML = chosen ? icon(chosen, true) : "\u2014";
-    };
-    paint();
-    trigger.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (isActionMenuOpenFor(trigger)) {
-        closeActionMenu();
-        return;
-      }
-      openActionMenu({
-        trigger,
-        align: "left",
-        ariaLabel: opts.ariaLabel,
-        renderContent: (panel) => {
-          const grid = el("div", { class: "icon-swatch-grid" });
-          if (opts.allowNone) {
-            const noneSwatch = el("button", {
-              type: "button",
-              class: `action-menu-item icon-swatch-option${chosen === null ? " selected" : ""}`,
-              title: "No icon",
-              "aria-label": "No icon"
-            });
-            noneSwatch.textContent = "\u2014";
-            noneSwatch.addEventListener("click", () => {
-              chosen = null;
-              paint();
-              closeActionMenu();
-              onPick?.(chosen);
-            });
-            grid.append(noneSwatch);
-          }
-          for (const key of keys) {
-            const swatch = el("button", {
-              type: "button",
-              class: `action-menu-item icon-swatch-option${key === chosen ? " selected" : ""}`,
-              title: key,
-              "aria-label": key
-            });
-            swatch.insertAdjacentHTML("beforeend", icon(key, true));
-            swatch.addEventListener("click", () => {
-              chosen = key;
-              paint();
-              closeActionMenu();
-              onPick?.(chosen);
-            });
-            grid.append(swatch);
-          }
-          panel.append(grid);
-        }
-      });
-    });
-    return {
-      element: trigger,
-      get: () => chosen,
-      set: (key) => {
-        chosen = key;
-        paint();
-      }
-    };
-  }
-
   // src/components/linkModal.ts
   function openLinkModal(link2, onSaved) {
     const modal = openModal({
       className: "link-modal-body",
       maxWidth: "400px",
-      title: link2 ? "Edit link" : "Add link"
+      title: link2 ? "Edit link" : "Save a link"
     });
     const nameLabel = el("label");
-    nameLabel.textContent = "Name";
-    const nameInput = el("input", { type: "text", name: "title", placeholder: "e.g. ArtStation" });
+    nameLabel.textContent = "Title";
+    const nameInput = el("input", { type: "text", name: "title" });
     nameInput.value = link2?.title ?? "";
     const urlLabel = el("label");
-    urlLabel.textContent = "URL";
-    const urlInput = el("input", { type: "text", name: "url", placeholder: "https://\u2026" });
+    urlLabel.textContent = "Address";
+    const urlInput = el("input", { type: "text", name: "url" });
     urlInput.value = link2?.url ?? "";
     const groupLabel = el("label");
-    groupLabel.textContent = "Group";
+    groupLabel.textContent = "Keyword";
     const groupInput = el("input", {
       type: "text",
-      name: "group",
-      placeholder: "e.g. Shops (optional)"
+      name: "group"
     });
     groupInput.value = link2?.group_name ?? "";
-    const iconLabel = el("label");
-    iconLabel.textContent = "Icon";
-    const iconPicker = createIconPicker(DECORATIVE_ICON_KEYS, link2?.icon ?? "globe", void 0, { ariaLabel: "Icon" });
-    const save = el("button", { class: "btn btn-filled" });
+    const save = el("button", { class: "btn primary" });
     save.textContent = "Save";
     let remove;
     if (link2) {
       remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = "Delete link";
+      remove.textContent = "Delete";
       remove.addEventListener(
         "click",
         guard(async () => {
@@ -4566,7 +4231,7 @@
         })
       );
     }
-    modal.body.append(nameLabel, nameInput, urlLabel, urlInput, groupLabel, groupInput, iconLabel, iconPicker.element);
+    modal.body.append(nameLabel, nameInput, urlLabel, urlInput, groupLabel, groupInput);
     appendModalActions(modal, save, remove);
     save.addEventListener(
       "click",
@@ -4574,16 +4239,15 @@
         const title = nameInput.value.trim();
         let url = urlInput.value.trim();
         if (!title || !url) {
-          toast("Name and URL are both required", "error");
+          toast("A title and an address are needed", "error");
           return;
         }
         if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
         save.disabled = true;
-        const chosenIcon = iconPicker.get() ?? "globe";
         const group_name = groupInput.value.trim() || null;
         try {
-          if (link2) await api.patchLink(link2.id, { title, url, icon: chosenIcon, group_name });
-          else await api.createLink({ title, url, icon: chosenIcon, group_name });
+          if (link2) await api.patchLink(link2.id, { title, url, group_name });
+          else await api.createLink({ title, url, group_name });
           modal.close();
           onSaved();
         } finally {
@@ -4595,7 +4259,7 @@
   }
 
   // src/views/links.ts
-  var UNGROUPED = "Ungrouped";
+  var UNGROUPED = "No keyword";
   var NSFW_GROUP_PATTERN = /nsfw/i;
   function groupLinks(links) {
     const groups = /* @__PURE__ */ new Map();
@@ -4631,7 +4295,7 @@
         coverInput.value = "";
         if (!file) return;
         await api.setLinkCover(link2.id, file);
-        toast("Preview image updated");
+        toast("Cover updated");
         onChanged();
       })
     );
@@ -4644,8 +4308,8 @@
         sections: [
           {
             items: [
-              { action: "cover", label: "Upload custom image", icon: "upload" },
-              { action: "edit", label: "Edit details", icon: "edit" }
+              { action: "cover", label: "Choose a cover", icon: "upload" },
+              { action: "edit", label: "Edit", icon: "edit" }
             ]
           }
         ],
@@ -4671,8 +4335,8 @@
     const heading = el("h2", { class: "view-title" });
     heading.textContent = "Links";
     const description = el("p", { class: "view-desc" });
-    description.textContent = "Outbound links to your shops, profiles and portfolios, grouped however you like.";
-    const addBtn = el("button", { class: "btn btn-tonal" }, `${icon("plus", true)} Add link`);
+    description.textContent = "Saved links to your shops, profiles and portfolios, grouped by keyword.";
+    const addBtn = el("button", { class: "btn tonal" }, `${icon("plus", true)} Save a link`);
     const headerRow = el("div", { style: "display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;" });
     headerRow.append(description, addBtn);
     const body = el("div", { class: "links-body" });
@@ -4688,7 +4352,7 @@
       if (!visible.length) {
         body.append(
           emptyStateMessage(
-            nsfwMode ? "No NSFW-grouped links yet." : "No links yet \u2014 add one to get started."
+            nsfwMode ? "No NSFW links yet." : "No links yet. Save one to get started."
           )
         );
         return;
@@ -4762,6 +4426,75 @@
     };
   }
 
+  // src/components/iconPicker.ts
+  function createIconPicker(keys, initial, onPick, opts = {}) {
+    const trigger = el("button", { type: "button", class: "icon-swatch-trigger" });
+    trigger.setAttribute("aria-haspopup", "true");
+    trigger.setAttribute("aria-expanded", "false");
+    if (opts.ariaLabel) trigger.setAttribute("aria-label", opts.ariaLabel);
+    let chosen = initial ?? null;
+    const paint = () => {
+      trigger.innerHTML = chosen ? icon(chosen, true) : "\u2014";
+    };
+    paint();
+    trigger.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (isActionMenuOpenFor(trigger)) {
+        closeActionMenu();
+        return;
+      }
+      openActionMenu({
+        trigger,
+        align: "left",
+        ariaLabel: opts.ariaLabel,
+        renderContent: (panel) => {
+          const grid = el("div", { class: "icon-swatch-grid" });
+          if (opts.allowNone) {
+            const noneSwatch = el("button", {
+              type: "button",
+              class: `action-menu-item icon-swatch-option${chosen === null ? " selected" : ""}`,
+              title: "No icon",
+              "aria-label": "No icon"
+            });
+            noneSwatch.textContent = "\u2014";
+            noneSwatch.addEventListener("click", () => {
+              chosen = null;
+              paint();
+              closeActionMenu();
+              onPick?.(chosen);
+            });
+            grid.append(noneSwatch);
+          }
+          for (const key of keys) {
+            const swatch = el("button", {
+              type: "button",
+              class: `action-menu-item icon-swatch-option${key === chosen ? " selected" : ""}`,
+              title: key,
+              "aria-label": key
+            });
+            swatch.insertAdjacentHTML("beforeend", icon(key, true));
+            swatch.addEventListener("click", () => {
+              chosen = key;
+              paint();
+              closeActionMenu();
+              onPick?.(chosen);
+            });
+            grid.append(swatch);
+          }
+          panel.append(grid);
+        }
+      });
+    });
+    return {
+      element: trigger,
+      get: () => chosen,
+      set: (key) => {
+        chosen = key;
+        paint();
+      }
+    };
+  }
+
   // src/components/categoryModal.ts
   function openCategoryModal(category2, onSaved) {
     const modal = openModal({
@@ -4795,7 +4528,7 @@
     const linksText = el("span");
     linksText.textContent = "Tags can link out (e.g. creator profiles)";
     linksRow.append(links.element, linksText);
-    const save = el("button", { class: "btn btn-filled" });
+    const save = el("button", { class: "btn primary" });
     save.textContent = "Save";
     let remove;
     if (category2) {
@@ -4882,7 +4615,7 @@
     const via = categoryField("when connected via", categories, rule2?.via_category.id, "via_category_id");
     const hint = el("p", { class: "hint", style: "margin:10px 0;" });
     hint.textContent = "Hides the direct edge between the first two categories whenever a tag also connects through the third.";
-    const save = el("button", { class: "btn btn-filled" });
+    const save = el("button", { class: "btn primary" });
     save.textContent = "Save";
     let remove;
     if (rule2) {
@@ -5269,7 +5002,7 @@
   }
   var PANELS = [
     { id: "profile", label: "Profile", desc: "Your Curodav profile: the same in Curodav and every app." },
-    { id: "appearance", label: "Appearance", desc: "Choose a theme and an accent color." },
+    { id: "appearance", label: "Appearance", desc: "Theme, mode and accent, shared with every Curodav app." },
     { id: "collection", label: "Collection", desc: "How the collection browses and sorts." },
     { id: "tags", label: "Tags", desc: "The tag graph, categories, graph rules and cleanup tools." },
     { id: "trash", label: "Trash", desc: "Restore or permanently delete soft-deleted items." }
@@ -5325,7 +5058,7 @@
       const descInput = el("textarea", { rows: "2" });
       descInput.value = settings["profile.description"];
       col.append(nameLabel, nameInput, descLabel, descInput);
-      const saveProfile = el("button", { class: "btn btn-filled btn-fixed" });
+      const saveProfile = el("button", { class: "btn primary btn-fixed" });
       saveProfile.textContent = "Save profile";
       saveProfile.addEventListener(
         "click",
@@ -5343,58 +5076,12 @@
     function buildAppearancePanel(panel) {
       const info = PANELS.find((p) => p.id === "appearance");
       const form = panelHeader(info);
-      const themeRow = el("div", { class: "field-row" });
-      const themeLabel = el("span");
-      themeLabel.textContent = "Mode";
-      const radioRow = el("div", { class: "radio-row" });
-      for (const mode of ["light", "dark", "system"]) {
-        const label = el("label");
-        const radio = el("input", { type: "radio", name: "theme", value: mode });
-        radio.checked = settings["appearance.theme"] === mode;
-        radio.addEventListener(
-          "change",
-          guard(async () => {
-            await store.saveSettings({ "appearance.theme": mode });
-          })
-        );
-        label.append(radio, document.createTextNode(` ${mode[0].toUpperCase()}${mode.slice(1)}`));
-        radioRow.append(label);
-      }
-      themeRow.append(themeLabel, radioRow);
-      const accentRow = el("div", { class: "field-row" });
-      const accentLabel = el("span");
-      accentLabel.textContent = "Accent color";
-      const accentPicker = () => createColorPicker(
-        store.settings?.["appearance.accent_color"] || themeFor(store.settings?.["appearance.palette"] ?? "").accent,
-        guard(async (hex) => {
-          await store.saveSettings({ "appearance.accent_color": hex });
-        }),
-        "Accent color",
-        { palette: ACCENT_PRESETS.map((preset) => ({ hex: preset.hex, name: preset.name })) }
-      ).element;
-      let accentControl = accentPicker();
-      accentRow.append(accentLabel, accentControl);
-      const paletteRow = el("div", { class: "field-row theme-row" });
-      const paletteLabel = el("span");
-      paletteLabel.textContent = "Theme";
-      const swatches = el("div", { class: "theme-grid" });
-      for (const theme of [{ key: "", name: "As Curodav is set", accent: "" }, ...THEMES]) {
-        const button = el("button", { type: "button", class: "theme-choice" });
-        const dot = el("span", { class: "theme-dot" });
-        if (theme.accent) dot.style.background = theme.accent;
-        button.append(dot, document.createTextNode(theme.name));
-        button.setAttribute("aria-pressed", String(themeKey(store.settings?.["appearance.palette"] ?? "") === theme.key));
-        button.addEventListener("click", guard(async () => {
-          await store.saveSettings({ "appearance.palette": theme.key, "appearance.accent_color": "" });
-          for (const other of Array.from(swatches.children)) other.setAttribute("aria-pressed", String(other === button));
-          const next = accentPicker();
-          accentControl.replaceWith(next);
-          accentControl = next;
-        }));
-        swatches.append(button);
-      }
-      paletteRow.append(paletteLabel, swatches);
-      form.append(paletteRow, themeRow, accentRow);
+      const note = el("p", { class: "hint" });
+      note.textContent = "Theme, mode and accent follow your Curodav settings, so they are the same in every app. ";
+      const change = el("a", { href: "/settings/appearance" });
+      change.textContent = "Change them in Curodav";
+      note.append(change, document.createTextNode("."));
+      form.append(note);
       panel.append(form);
     }
     function buildCollectionPanel(panel) {
@@ -5449,7 +5136,7 @@
       nsfwHint.textContent = 'Off shows everything except tags marked NSFW (Settings \u2192 Tags) and link groups with "NSFW" in their name. On shows only that content.';
       privacy.append(nsfwRow, nsfwHint);
       const cleanup = el("div", { class: "settings-group" }, "<h4>Cleanup</h4>");
-      const duplicates = el("button", { type: "button", class: "btn btn-outlined btn-fixed" });
+      const duplicates = el("button", { type: "button", class: "btn outlined btn-fixed" });
       duplicates.textContent = "Check duplicates";
       duplicates.addEventListener("click", openDuplicatesModal);
       cleanup.append(duplicates);
@@ -5521,7 +5208,7 @@
       const distance = sliderRow("Edge length", { min: 10, max: 600, step: 5 });
       const bondStrength = sliderRow("Bond strength", { min: 0, max: 3, step: 0.05 });
       const gravity = sliderRow("Center gravity", { min: 0, max: 1, step: 0.05 });
-      const resetPhysicsBtn = el("button", { class: "btn btn-outlined btn-block", style: "margin-top:6px;" });
+      const resetPhysicsBtn = el("button", { class: "btn outlined btn-block", style: "margin-top:6px;" });
       resetPhysicsBtn.textContent = "Reset to defaults";
       function paintPhysicsSliders(forces) {
         spread.input.value = String(forces.chargeStrength);
@@ -5577,11 +5264,11 @@
       const categoriesHint = el("p", { class: "view-desc", style: "margin-top:0;" });
       categoriesHint.textContent = "Group tags into supercategories \u2014 Character, Show, Media type, or anything else. A tag's color follows its category unless it has one of its own; board search lists tags under these headings.";
       const categoryListEl = el("div", { class: "sidebar-list" });
-      const addCategoryBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("plus", true)} Add category`);
+      const addCategoryBtn = el("button", { class: "btn outlined btn-block" }, `${icon("plus", true)} Add category`);
       const rulesHint = el("p", { class: "view-desc", style: "margin-top:0;" });
       rulesHint.textContent = 'Hide a direct edge between two categories when a tag on one side already connects through a third. Example: don\u2019t connect "Category" to "Character" when that character already connects via "Show".';
       const rulesList = el("div", { class: "sidebar-list" });
-      const addRuleBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("plus", true)} Add rule`);
+      const addRuleBtn = el("button", { class: "btn outlined btn-block" }, `${icon("plus", true)} Add rule`);
       const editor = el("div");
       editor.hidden = true;
       const nameRow = el("div", { class: "field-col" });
@@ -5635,7 +5322,7 @@
       const mergeSelect = createSelect([], "", void 0, { ariaLabel: "Merge into" });
       mergeRow.append(mergeRowLabel, mergeSelect.element);
       const mergeBtn = el("button", {
-        class: "btn btn-outlined btn-block",
+        class: "btn outlined btn-block",
         style: "margin-top:6px;"
       }, `${icon("merge", true)} Merge tag`);
       const appearanceRow = el("div", { class: "field-grid", style: "margin-top:14px;" });
@@ -5664,11 +5351,11 @@
       iconCol.append(iconColLabel, tagIconPicker.element);
       appearanceRow.append(colorCol, iconCol);
       const viewImages = el("button", {
-        class: "btn btn-tonal btn-block",
+        class: "btn tonal btn-block",
         style: "margin-top:14px;"
       }, `${icon("search", true)} View images`);
       const deleteTagBtn = el("button", {
-        class: "btn btn-error-tonal btn-block",
+        class: "btn danger subtle btn-block",
         style: "margin-top:10px;"
       }, `${icon("trash", true)} Delete tag`);
       editor.append(
@@ -5713,7 +5400,7 @@
       const unusedHint = el("p", { class: "view-desc", style: "margin-top:0;" });
       unusedHint.textContent = "Tags with no items attached. Safe to delete \u2014 nothing references them.";
       const unusedList = el("div", { class: "sidebar-list" });
-      const refreshUnusedBtn = el("button", { class: "btn btn-outlined btn-block" }, `${icon("refresh", true)} Refresh`);
+      const refreshUnusedBtn = el("button", { class: "btn outlined btn-block" }, `${icon("refresh", true)} Refresh`);
       async function renderUnusedTags() {
         unusedList.replaceChildren();
         const unused = await api.unusedTags();
@@ -5751,7 +5438,7 @@
       const dupeList = el("div", { class: "sidebar-list" });
       const scanDupesBtn = el(
         "button",
-        { class: "btn btn-outlined btn-block" },
+        { class: "btn outlined btn-block" },
         `${icon("scan", true)} Scan for near-duplicates`
       );
       scanDupesBtn.addEventListener("click", guard(() => renderNearDuplicatesInto(dupeList)));
@@ -5759,7 +5446,7 @@
       clearColorsHint.textContent = "Removes every color assigned directly to a tag. Category colors are untouched \u2014 affected tags fall back to their category's color, or the default palette.";
       const clearColorsBtn = el(
         "button",
-        { class: "btn btn-outlined btn-block" },
+        { class: "btn outlined btn-block" },
         `${icon("palette", true)} Clear all tag colors`
       );
       clearColorsBtn.addEventListener(
@@ -5924,7 +5611,7 @@
       await loadCategories();
       if (!data2.nodes.length) {
         canvas.replaceChildren(
-          el("p", { class: "empty-msg" }, "No tags yet \u2014 tag a few items and the graph will fill in.")
+          emptyStateMessage("No tags yet \u2014 tag a few items and the graph will fill in.")
         );
         return;
       }
@@ -6071,9 +5758,9 @@
       trashIntro = el("p", { class: "view-desc" });
       trashIntro.textContent = `Soft-deleted items. Retained ${retention} days before permanent purge.`;
       const purgeRow = el("div", { style: "display:flex; gap:10px; margin-bottom:16px;" });
-      const purgeExpired = el("button", { class: "btn btn-outlined btn-fixed" });
+      const purgeExpired = el("button", { class: "btn outlined btn-fixed" });
       purgeExpired.textContent = "Purge expired now";
-      const purgeAll = el("button", { class: "btn btn-error-tonal btn-fixed" });
+      const purgeAll = el("button", { class: "btn danger subtle btn-fixed" });
       purgeAll.textContent = "Empty trash";
       purgeRow.append(purgeExpired, purgeAll);
       trashGrid = new Grid({
@@ -6082,7 +5769,7 @@
         fetchPage: (cursor) => api.trash(cursor),
         extra: (item2) => {
           const actions = el("div", { class: "trash-actions" });
-          const restore = el("button", { class: "btn btn-tonal" }, `${icon("restore", true)} Restore`);
+          const restore = el("button", { class: "btn tonal" }, `${icon("restore", true)} Restore`);
           restore.addEventListener(
             "click",
             guard(async () => {
@@ -6091,7 +5778,7 @@
               toast("Restored");
             })
           );
-          const purge = el("button", { class: "btn btn-error-tonal" }, `${icon("trash", true)} Purge`);
+          const purge = el("button", { class: "btn danger subtle" }, `${icon("trash", true)} Purge`);
           purge.addEventListener(
             "click",
             guard(async () => {
@@ -6233,7 +5920,7 @@
     const extraCount = groups.reduce((sum, group) => sum + group.length - 1, 0);
     const resolveAllBtn = el(
       "button",
-      { class: "btn btn-tonal btn-fixed" },
+      { class: "btn tonal btn-fixed" },
       `${icon("trash", true)} Trash all extras (${extraCount})`
     );
     resolveAllBtn.addEventListener(
@@ -6317,7 +6004,7 @@
       };
       resolvers.push(resolveGroup);
       const actions = el("div", { class: "row-actions", style: "margin-top:10px;" });
-      const resolve = el("button", { class: "btn btn-tonal btn-fixed" }, "Keep selected, trash the rest");
+      const resolve = el("button", { class: "btn tonal btn-fixed" }, "Keep selected, trash the rest");
       resolve.addEventListener(
         "click",
         guard(async () => {
@@ -6409,19 +6096,10 @@
   var NAV_ITEMS = [
     ["boards", "Feed", "home", "unorganized"],
     ["boards", "Boards", "boards", "organized"],
-    ["links", "Links", "link", void 0],
-    ["settings", "Settings", "settings", void 0]
+    ["links", "Links", "link", void 0]
   ];
   function buildNav() {
-    qs("#settingsBtn").innerHTML = icon("settings");
-    const addImagesBtn = qs("#addImagesBtn");
-    addImagesBtn.innerHTML = icon("upload");
-    addImagesBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      toggleAddImagesMenu(addImagesBtn);
-    });
     for (const [view, , iconName, sub] of NAV_ITEMS) {
-      if (view === "settings") continue;
       const selector = sub ? `#topNav [data-view="${view}"][data-sub="${sub}"]` : `#topNav [data-view="${view}"]`;
       const button = document.querySelector(selector);
       if (button) button.innerHTML = icon(iconName);
@@ -6443,6 +6121,7 @@
   function setupUploads() {
     const handleFiles = (files) => {
       if (!files.length) return;
+      closeImportModal();
       openUploadDialog(files, (outcome) => {
         reportUpload(outcome);
         void store.loadTags();
@@ -6450,6 +6129,9 @@
       });
     };
     initAddImages(handleFiles);
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("[data-pineart-import]")) openImportModal(handleFiles);
+    });
     setupDropTarget(handleFiles);
   }
   function setupSwipeNav() {

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_detail_cover.html" import detail_cover with context %}
+{% block title %}{{ item.title }}{% endblock %}
+{% block content %}
+{% set _cover %}{% if item.cover %}{{ detail_cover('var(--cal-accent-blue)', {'image_url': item.cover}, icon('bookmark')) }}{% endif %}{% endset %}
+{% call modal(kind="view", title=item.title, cover_html=(_cover if item.cover else none)) %}
+{% set item = item %}{% include "_feed_rows.html" %}
+{% endcall %}
+{% endblock %}

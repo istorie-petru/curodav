@@ -219,6 +219,9 @@ async def lifespan(app: FastAPI):
     from . import syncthing_service
 
     syncthing_stop = syncthing_service.start_scheduler(settings.db_path)
+    from . import feeds
+
+    feeds_stop = feeds.start_scheduler(settings.db_path)
     system_temp = tempfile.tempdir
     if not os.environ.get("TMPDIR"):
         tempfile.tempdir = str(uploads.temp_dir())  # an upload is spooled to disk beside the data: /tmp may be held in memory
@@ -241,6 +244,7 @@ async def lifespan(app: FastAPI):
     backup_stop.set()
     tree_stop.set()
     syncthing_stop.set()
+    feeds_stop.set()
     syncthing_service.stop()
     tempfile.tempdir = system_temp
 
@@ -322,12 +326,16 @@ def create_app() -> FastAPI:
 
     app.include_router(settings_api_access.router)
     app.include_router(settings_backups.router)
-    from .routers import api_art, api_music, api_notebook, api_v1, mcp as mcp_router, oauth
+    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_notebook, api_v1, picker, mcp as mcp_router, oauth
 
     app.include_router(oauth.router)
     app.include_router(api_v1.router)
+    app.include_router(api_contacts.router)
+    app.include_router(api_feeds.router)
     app.include_router(api_music.router)
     app.include_router(api_art.router)
+    app.include_router(api_images.router)
+    app.include_router(picker.router)
     app.include_router(api_notebook.router)
     app.include_router(mcp_router.router)
     app.include_router(public_lists.router)

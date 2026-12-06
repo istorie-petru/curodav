@@ -101,7 +101,7 @@ export function openCropModal(options: CropModalOptions): void {
     boxEl.addEventListener("lostpointercapture", () => boxEl.removeEventListener("pointermove", move), { once: true });
   });
 
-  const apply = el("button", { class: "btn btn-filled" }) as HTMLButtonElement;
+  const apply = el("button", { class: "btn primary" }) as HTMLButtonElement;
   apply.textContent = "Apply crop";
 
   const ratioRow = el("div", { class: "field-row", style: "margin-top:12px;" });

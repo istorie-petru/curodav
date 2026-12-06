@@ -70,6 +70,9 @@ DEFAULT_ACCENT_KEY = "green"
 # Colour themes (Settings > Appearance > Theme): a palette on top of the
 # light/dark mode. Stored per account; the accent is stored per theme.
 COLOR_THEME_KEY = "color_theme"
+# Light, dark or the system's (Settings > Appearance > Mode): one choice per account, read by every web app.
+COLOR_MODE_KEY = "color_mode"
+COLOR_MODES = ("system", "light", "dark")
 THEMES = [
     {"key": "fidelity", "name": "Fidelity"},
     {"key": "redpine", "name": "Redpine"},
@@ -372,7 +375,7 @@ templates.env.globals["university_app_name"] = _university_app_name
 
 
 
-_PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
+_PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, COLOR_MODE_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
                                      HABIT_STREAK_TERMINOLOGY_KEY, "academic_app_name")  # what every page reads
 
 
@@ -525,6 +528,15 @@ def _accent_text_color(request: Request) -> str:
 
 
 templates.env.globals["color_theme"] = _color_theme
+
+
+def _color_mode(request: Request) -> str:
+    """The account's light/dark choice: "system", "light" or "dark"."""
+    mode = _cached_app_meta(request, COLOR_MODE_KEY, "system")
+    return mode if mode in COLOR_MODES else "system"
+
+
+templates.env.globals["color_mode"] = _color_mode
 
 
 def _web_app_links(request: Request) -> list[dict]:

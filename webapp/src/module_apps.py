@@ -5,7 +5,7 @@ Declaration order is mount order. The citation routers come before the notebook 
 
 from __future__ import annotations
 
-from . import art, book_find, modules, music, music_care, music_listening, video  # noqa: F401  they register their module and schemas
+from . import art, book_find, module_kit, modules, music, teaching, music_care, music_listening, video  # noqa: F401  they register their module and schemas
 from .texign import jobs as texign_jobs  # noqa: F401  registers the Texign module, its table and its worker
 
 
@@ -41,6 +41,7 @@ modules.route("finance", _r(".routers.finance", "settings_router"))
 modules.route("finance", _r(".routers.finance", "old_settings_router"), guard=False)
 modules.route("library", _r(".routers.explorer_books", "router"))
 modules.route("notebook", _r(".routers.explorer_files", "router"), guard=False)
+modules.route("notebook", _r(".routers.explorer_feeds", "router"), guard=False)
 modules.route("notebook", _r(".routers.explorer", "router"), guard=False)  # lists notes and entries of whichever of Notebook and Library is on
 
 
@@ -55,6 +56,8 @@ for _name in ("app_router", "router", "legacy_router", "notes_router"):
     modules.route("academic", _r(".university", _name), guard=False)  # these routers check the module themselves
 for _name in ("router", "legacy_router"):
     modules.route("academic", _r(".university_discipline", _name), guard=False)
+modules.route("teaching", _r(".routers.teaching", "router"))
+modules.route("teaching", _r(".routers.teaching", "settings_router"))
 modules.route("library", _r(".routers.settings_libraries", "router"), guard=False)
 for _name in ("router", "settings_router"):
     modules.route("library", _r(".routers.music", _name))

@@ -69,10 +69,12 @@ from .. import auto_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_workers, modules, offline_sync, push, release, reminders, secret_store, user_profile, web_apps
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_kit, module_workers, modules, offline_sync, push, release, reminders, secret_store, user_profile, web_apps
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
+    COLOR_MODES,
+    COLOR_MODE_KEY,
     COLOR_THEME_KEY,
     DARK_ONLY_THEMES,
     THEME_ALIASES,
@@ -210,7 +212,7 @@ def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
-                         "forced": m.key in modules.forced_keys()} for m in modules.MODULES.values()],
+                         "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key))} for m in modules.MODULES.values()],
         "web_apps": web_apps.listed(request.app.state.settings.db_path, request.url.scheme),
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
@@ -256,6 +258,15 @@ def service_action(key: str, action: str, request: Request):
     if action in ("start", "restart"):
         module_workers.start_service(db_path, key)
     return RedirectResponse(url="/settings/modules", status_code=303)
+
+
+@router.get("/settings/modules/{key}/export")
+def export_module(key: str, conn=Depends(get_db)):
+    """A module's own records, activity and files as one zip."""
+    if key not in modules.MODULES or not module_kit.kinds_of(key):
+        raise HTTPException(404, "Nothing to export")
+    return Response(module_kit.export_zip(conn, key), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{module_kit.export_name(key)}"'})
 
 
 @router.post("/settings/modules/{key}")
@@ -881,6 +892,14 @@ def set_color_theme(theme: str = Form(...), conn=Depends(get_db)):
         raise HTTPException(status_code=422, detail=f"Unknown theme: {theme!r}")
     db.set_app_meta(conn, COLOR_THEME_KEY, theme)
     return RedirectResponse(url="/settings/appearance", status_code=303)
+
+
+@router.post("/settings/appearance/mode", status_code=204)
+def set_color_mode(mode: str = Form(...), conn=Depends(get_db)):
+    """Light, dark or the system's: kept on the account, so Curodav, Sound and Pineart all follow it."""
+    if mode not in COLOR_MODES:
+        raise HTTPException(status_code=422, detail=f"Unknown mode: {mode!r}")
+    db.set_app_meta(conn, COLOR_MODE_KEY, mode)
 
 
 @router.post("/settings/appearance/accent")

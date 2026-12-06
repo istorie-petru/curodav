@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_view_rows.html" import vf_group %}
+{% from "_teaching_rows.html" import tx %}
+{% block title %}Teaching settings{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
+{% block content %}
+{{ page_header_narrow('Teaching', 'school') }}
+{% include "_flash.html" %}
+<div class="settings-stack">
+{% call vf_group('School year') %}
+    {{ tx('type', 'Name', 'title', '/teaching/api/' ~ year.uid, year.title) }}
+    {{ tx('calendar', 'Starts', 'start', '/teaching/api/' ~ year.uid, year.start, '2026-09-01') }}
+    {{ tx('calendar', 'Ends', 'end', '/teaching/api/' ~ year.uid, year.end, '2027-06-15') }}
+{% endcall %}
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('teaching/teaching.js') }}"></script>{% endblock %}

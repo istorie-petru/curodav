@@ -81,6 +81,16 @@
     {{ add_line('/settings/academic/reading/new?discipline=' ~ enc, 'Add a book') }}
 </section>
 
+{% if texign_on %}
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Semester book</h2>
+    <div class="uni-line"><span class="uni-line-label">Notes of the course</span>
+        <div class="uni-line-value">{% if book_notes %}{{ book_notes }} note{{ '' if book_notes == 1 else 's' }} carry this course's tag, bound by title into one PDF with a bibliography{% else %}<span class="text-muted">Tag notes with {{ d.name }} to bind them into a book</span>{% endif %}</div>
+        <div class="uni-line-actions"><form method="post" action="/university/disciplines/{{ enc }}/book"><button type="submit" class="btn btn-secondary"{% if not book_notes %} disabled{% endif %}>{{ icon('file-text', 'icon-sm') }} Build the book</button></form></div>
+    </div>
+</section>
+{% endif %}
+
 <section class="uni-sec">
     <h2 class="uni-sec-title">Other notes</h2>
     {% call line('Summary', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if notes_text %}<span class="uni-line-text">{{ notes_text }}</span>{% else %}<span class="text-muted">Whatever did not make the cut but is good to know without searching for the file</span>{% endif %}{% endcall %}

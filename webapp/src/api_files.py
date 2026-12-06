@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import drops, explorer_files, files_tree
+from . import drops, explorer_files, files_tree, images
 from .api_write import EditError
 
 
@@ -243,24 +243,13 @@ def recent(conn: sqlite3.Connection, limit: int = 50) -> dict[str, Any]:
 
 def thumbnail(conn: sqlite3.Connection, rel: str, size: int = 256) -> bytes:
     """A JPEG (or PNG, when the picture has transparency) no larger than `size` on its longer side."""
-    import io
-
-    from PIL import Image, ImageOps
-
     path = file_path(conn, rel)
     if path.suffix.lower().lstrip(".") not in IMAGE_EXTS or path.stat().st_size > 40 * 1024 * 1024:
         raise EditError("invalid", "No thumbnail for this file")
     size = max(64, min(size, 1024))
     try:
-        with Image.open(path) as img:
-            img.draft("RGB", (size * 2, size * 2))
-            img = ImageOps.exif_transpose(img)
-            img.thumbnail((size, size))
-            out = io.BytesIO()
-            if img.mode in ("RGBA", "LA", "P") and "transparency" in img.info or img.mode in ("RGBA", "LA"):
-                img.convert("RGBA").save(out, format="PNG")
-            else:
-                img.convert("RGB").save(out, format="JPEG", quality=80)
-            return out.getvalue()
+        with images.open_oriented(path, size * 2) as img:
+            images.fit(img, size)
+            return images.encode(img, "png" if images._has_alpha(img) else "jpeg", 80)
     except Exception:
         raise EditError("invalid", "This picture cannot be read") from None

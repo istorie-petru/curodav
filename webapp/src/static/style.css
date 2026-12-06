@@ -1,259 +1,8 @@
 /* Lucide icons as text: the characters in the private-use range draw as icons wherever this font is in the stack. */
 @font-face{font-family:"Lucide Glyphs"; src:url("/static/icons/lucide-font-1.55.0.woff2") format("woff2"); unicode-range:U+E000-F8FF; font-display:swap;}
 
-/* --------------------------------------------------------------------- */
-/* 1. Tokens                                                              */
-/* --------------------------------------------------------------------- */
+/* The design tokens (colours, type, space, radii, elevation, motion) live in tokens.css, loaded before this file; themes.css holds the colour themes. */
 
-:root{
-  --banner-ratio-n:12;
-  color-scheme:light;
-
-  /* --accent's default here is the "Blue" accent preset (Settings >
-     Appearance) -- overridden per-request by a small inline <style> block
-     base.html injects from the signed-in user's app_meta choice (see
-     deps.py's ACCENT_PRESETS/ACCENT_COLOR_KEY), server-side, before first
-     paint (no FOUC risk the way the client-only theme choice has, since
-     this is plain SSR). Same single value in light and dark (not
-     redeclared in [data-theme="dark"] below) -- all 8 presets were chosen
-     to clear 4.5:1 contrast against white text (used for filled-button
-     labels in both themes), so one value works everywhere. Hover/active/
-     subtle variants are derived from it via color-mix() instead of 4
-     hardcoded literals, so any preset "just works" without its own
-     hand-tuned variant set. */
-  --accent:#0070eb;
-  --accent-hover:color-mix(in srgb, var(--accent) 85%, black);
-  --accent-active:color-mix(in srgb, var(--accent) 75%, black);
-  --accent-subtle:color-mix(in srgb, var(--accent) 12%, transparent);
-  --accent-subtle-strong:color-mix(in srgb, var(--accent) 20%, transparent);
-  --accent-neutral:#efefef;--accent-neutral-hover:#e2e2e2;--accent-neutral-active:#d4d4d4;--accent-neutral-subtle:rgba(130,130,135,.1);--accent-neutral-subtle-strong:rgba(130,130,135,.18);
-  --success:#34c759;--warning:#ff9500;--danger:#ff3b30;--info:#5ac8fa;
-
-  /* Accent preset swatches (Settings > Appearance) -- fixed reference
-     colors for the picker UI itself, same 8 values/order as Pineart's own
-     accent picker (DESIGN_SYSTEM.md), each pre-adjusted to clear 4.5:1
-     contrast against white text. Not theme-dependent (shown identically
-     in light/dark so the swatch always matches what --accent above will
-     become if picked). */
-  --accent-preset-blue:#0070eb;--accent-preset-red:#e42735;--accent-preset-purple:#7857ff;
-  --accent-preset-green:#1b8849;--accent-preset-teal:#0d8177;--accent-preset-orange:#b95d18;
-  --accent-preset-pink:#d6336c;--accent-preset-indigo:#4c51bf;
-  --bg-base:#f2f4f7;--bg-elevated:#ffffff;--bg-secondary:#eaecf0;--bg-tertiary:#e2e4e8;--bg-sidebar:#f7f8fa;
-  --fg-primary:#1d1d1f;--fg-secondary:#6e6e73;--fg-tertiary:#737378;--fg-on-accent:#ffffff;--fg-on-accent-neutral:#2c2c2e;
-  --border:rgba(0,0,0,.1);--border-strong:rgba(0,0,0,.18);--scrollbar-thumb:rgba(0,0,0,.22);--scrollbar-thumb-hover:rgba(0,0,0,.4);--separator:rgba(0,0,0,.08);--row-alt:rgba(0,0,0,.025);
-  --row-hover:rgba(0,0,0,.055);
-  --control-bg:#ffffff;--control-bg-hover:#f5f5f7;--control-border:rgba(0,0,0,.14);
-  --overlay-scrim:rgba(0,0,0,.35);
-
-  /* Status/priority/category/credit pill colors (.tag-*, .pill-*,
-     .credit-pill.*) -- light-mode values are pastel-on-white; see the
-     [data-theme="dark"] block below for the dark-mode pairs. Every
-     consumer of these only ever reads the variable, never the hex value
-     directly, so that's the only place theme-specific pill colors need to
-     be redefined. */
-  --tag-gray-fg:#6e6e73;   --tag-gray-bg:#f1f1ef;
-  --tag-brown-fg:#976d57;  --tag-brown-bg:#f4eeee;
-  --tag-orange-fg:#c2760f; --tag-orange-bg:#fdf1e2;
-  --tag-yellow-fg:#a98600; --tag-yellow-bg:#fbf3db;
-  --tag-green-fg:#2a8a52;  --tag-green-bg:#e7f6ec;
-  --tag-blue-fg:#0071e3;   --tag-blue-bg:#e8f2fd;
-  --tag-purple-fg:#8a5cb0; --tag-purple-bg:#f6f3f9;
-  --tag-pink-fg:#c14c8a;   --tag-pink-bg:#faf1f5;
-  --tag-red-fg:#d44c47;    --tag-red-bg:#fdebec;
-  --tag-lime-fg:#6b8f00;   --tag-lime-bg:#f3f9e0;
-  --tag-mint-fg:#059c8f;   --tag-mint-bg:#e0f7f5;
-  --tag-teal-fg:#1a94a8;   --tag-teal-bg:#e2f5f7;
-  --tag-cyan-fg:#0e93c4;   --tag-cyan-bg:#e3f4fb;
-  --tag-indigo-fg:#4b49c8; --tag-indigo-bg:#eeeefb;
-  --tag-magenta-fg:#c01f8f;--tag-magenta-bg:#fbe9f5;
-  --tag-slate-fg:#475569;  --tag-slate-bg:#eef1f4;
-  --tag-coral-fg:#b55334;--tag-coral-bg:#ffebe5;
-  --tag-amber-fg:#9a6a00;--tag-amber-bg:#fceeda;
-  --tag-sage-fg:#5f7964;--tag-sage-bg:#ebf2ec;
-  --tag-sky-fg:#1b7ba7;--tag-sky-bg:#e1f3ff;
-  --tag-violet-fg:#7564bd;--tag-violet-bg:#efeeff;
-  --tag-plum-fg:#9e5890;--tag-plum-bg:#fde9f8;
-  --tag-rose-fg:#b44d65;--tag-rose-bg:#ffeaed;
-  --tag-sand-fg:#7e735d;--tag-sand-bg:#f3f0ea;
-
-  --cal-bg-red:#fca397;   --cal-fg-red:#1d1d1f;
-  --cal-bg-orange:#e1b48b;--cal-fg-orange:#1d1d1f;
-  --cal-bg-yellow:#cebe80;--cal-fg-yellow:#1d1d1f;
-  --cal-bg-lime:#b8c686;  --cal-fg-lime:#1d1d1f;
-  --cal-bg-green:#99ccaa; --cal-fg-green:#1d1d1f;
-  --cal-bg-mint:#92cbbf;  --cal-fg-mint:#1d1d1f;
-  --cal-bg-teal:#91c8d6;  --cal-fg-teal:#1d1d1f;
-  --cal-bg-cyan:#91c6e1;  --cal-fg-cyan:#1d1d1f;
-  --cal-bg-blue:#93c2f7;  --cal-fg-blue:#1d1d1f;
-  --cal-bg-indigo:#adb8fe;--cal-fg-indigo:#1d1d1f;
-  --cal-bg-purple:#ceabfa;--cal-fg-purple:#1d1d1f;
-  --cal-bg-magenta:#eca3d5;--cal-fg-magenta:#1d1d1f;
-  --cal-bg-pink:#f7a0bb;  --cal-fg-pink:#1d1d1f;
-  --cal-bg-brown:#cfbb97; --cal-fg-brown:#1d1d1f;
-  --cal-bg-gray:#bbbec1;  --cal-fg-gray:#1d1d1f;
-  --cal-bg-slate:#b8bec6; --cal-fg-slate:#1d1d1f;
-  --cal-bg-coral:#fea387;--cal-fg-coral:#1d1d1f;
-  --cal-bg-amber:#e6b463;--cal-fg-amber:#1d1d1f;
-  --cal-bg-sage:#a8c7ad;--cal-fg-sage:#1d1d1f;
-  --cal-bg-sky:#6cc9fd;--cal-fg-sky:#1d1d1f;
-  --cal-bg-violet:#bcb2fe;--cal-fg-violet:#1d1d1f;
-  --cal-bg-plum:#eca1db;--cal-fg-plum:#1d1d1f;
-  --cal-bg-rose:#fd9eb0;--cal-fg-rose:#1d1d1f;
-  --cal-bg-sand:#cabca1;--cal-fg-sand:#1d1d1f;
-
-  --cal-accent-red:var(--cal-bg-red);--cal-accent-orange:var(--cal-bg-orange);--cal-accent-yellow:var(--cal-bg-yellow);--cal-accent-lime:var(--cal-bg-lime);
-  --cal-accent-green:var(--cal-bg-green);--cal-accent-mint:var(--cal-bg-mint);--cal-accent-teal:var(--cal-bg-teal);--cal-accent-cyan:var(--cal-bg-cyan);
-  --cal-accent-blue:var(--cal-bg-blue);--cal-accent-indigo:var(--cal-bg-indigo);--cal-accent-purple:var(--cal-bg-purple);--cal-accent-magenta:var(--cal-bg-magenta);
-  --cal-accent-pink:var(--cal-bg-pink);--cal-accent-brown:var(--cal-bg-brown);--cal-accent-gray:var(--cal-bg-gray);--cal-accent-slate:var(--cal-bg-slate);
-  --cal-accent-coral:var(--cal-bg-coral);--cal-accent-amber:var(--cal-bg-amber);--cal-accent-sage:var(--cal-bg-sage);--cal-accent-sky:var(--cal-bg-sky);--cal-accent-violet:var(--cal-bg-violet);--cal-accent-plum:var(--cal-bg-plum);--cal-accent-rose:var(--cal-bg-rose);--cal-accent-sand:var(--cal-bg-sand);
-  --cal-text-red:#c24e43;--cal-text-orange:#9f652a;--cal-text-yellow:#857226;--cal-text-lime:#6b782c;
-  --cal-text-green:#398156;--cal-text-mint:#278172;--cal-text-teal:#297e8f;--cal-text-cyan:#2c7d9f;
-  --cal-text-blue:#3675b9;--cal-text-indigo:#575dcf;--cal-text-purple:#8a56c1;--cal-text-magenta:#ac4e93;
-  --cal-text-pink:#bd4c75;--cal-text-brown:#8b713f;--cal-text-gray:#6e737a;--cal-text-slate:#5b6b7d;
-  --cal-text-coral:#b55334;--cal-text-amber:#9a6a00;--cal-text-sage:#5f7964;--cal-text-sky:#1b7ba7;--cal-text-violet:#7564bd;--cal-text-plum:#9e5890;--cal-text-rose:#b44d65;--cal-text-sand:#7e735d;
-
-  --font-system:"Lucide Glyphs","Noto Sans","Segoe UI",Cantarell,Ubuntu,Roboto,"Helvetica Neue",Arial,sans-serif;
-  --text-sm:13px;--text-base:15px;--text-lg:17px;--text-xl:18px;
-  --text-xs:12px;--text-2xs:11px;
-
-  --font-weight-regular:400;--font-weight-bold:600;
-
-  --radius-control:12px;--radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
-
-  --ease-standard:cubic-bezier(.25,.1,.25,1);
-  --dur-fast:100ms;
-  --dur-normal:160ms;
-
-  /* Spacing scale -- a real 4pt grid. Before this, margin/padding/gap
-     across the file were one-off pixel values chosen per-component (3,5,
-     7,9,11,13,15,18,22,30...) that happened to look fine individually but
-     never added up to a system. Applied below to the reusable primitives
-     (buttons, inputs, .card, .toolbar, .field, .modal, tables, list rows)
-     since those cascade everywhere and are what actually reads as
-     "rhythm." Deliberately NOT applied to geometry that's a real
-     measurement, not a spacing choice -- the time-grid's 52px gutter,
-     timeline row/day pixel constants mirroring desktop's own layout,
-     heatmap cell size, avatar diameters, month-table row height. Forcing
-     those onto a spacing token would be cosmetic conformity for its own
-     sake, not an actual improvement. */
-  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px;
-  --space-6:24px; --space-8:32px; --space-10:40px; --space-12:48px;
-
-  --page-inset:13px;
-
-  --icon-btn-size:32px;
-
-  /* Material Design elevation system (§6 of the plan) */
-  --elevation-0:none;
-  --elevation-1:0 1px 3px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.06);
-  --elevation-2:0 3px 6px rgba(0,0,0,.12),0 2px 4px rgba(0,0,0,.08);
-  --elevation-3:0 10px 20px rgba(0,0,0,.12),0 3px 6px rgba(0,0,0,.08);
-  --elevation-4:0 14px 28px rgba(0,0,0,.16),0 5px 10px rgba(0,0,0,.08);
-
-  /* Tonal surfaces -- slightly tinted backgrounds at each elevation */
-  --surface-1:var(--bg-elevated);
-  --surface-2:var(--bg-secondary);
-  --surface-3:var(--bg-tertiary);
-  --surface-container:var(--bg-secondary);
-  --surface-container-high:var(--bg-elevated);
-  --surface-container-highest:var(--bg-tertiary);
-
-  /* Card border-radius bumped to 12px (MD3 style) */
-  --radius-card:16px;
-
-  --z-rail:20;           /* desktop .tabbar, the fixed sidebar rail */
-  --z-modal:100;         /* .modal-overlay */
-  --z-nav-scrim:140;     /* .mobile-nav-scrim -- the mobile drawer's backdrop */
-  --z-overlay-panel:150; /* portaled dropdown/popover panels that escape modal/overflow clipping (.multiselect-panel, .action-menu-panel, .color-popover, .icon-popover, .dtp-panel), and .tabbar's own bottom-sheet drawer mode below the mobile breakpoint */
-  --z-mobile-tabbar:160; /* .mobile-tabbar -- the persistent 3-button mobile bar, above the drawer/scrim so it stays reachable while the drawer is open */
-  --z-modal-stacked:200; /* a second overlay meant to render above an already-open modal (.command-palette-overlay, .cropper-overlay) */
-  --z-toast:200;         /* .toast-stack -- same tier as --z-modal-stacked today, kept as its own token since the two are conceptually different */
-  --z-top:1000;          /* the app's highest layer (.skip-link, .drag-ghost) */
-}
-[data-theme="dark"]{
-  color-scheme:dark;
-  /* Accent fills on dark surfaces: nudged lighter by src/readability.py so each
-     stands out (3:1) and keeps readable text (4.5:1). */
-  --cal-bg-red:#cd6d64;--cal-fg-red:#1d1d1f;
-  --cal-bg-orange:#bc7932;--cal-fg-orange:#1d1d1f;
-  --cal-bg-green:#439865;--cal-fg-green:#1d1d1f;
-  --cal-bg-mint:#2e9887;--cal-fg-mint:#1d1d1f;
-  --cal-bg-teal:#3194a9;--cal-fg-teal:#1d1d1f;
-  --cal-bg-cyan:#3391b9;--cal-fg-cyan:#1d1d1f;
-  --cal-bg-blue:#4f8ccc;--cal-fg-blue:#1d1d1f;
-  --cal-bg-indigo:#7b80d9;--cal-fg-indigo:#1d1d1f;
-  --cal-bg-purple:#a075cc;--cal-fg-purple:#1d1d1f;
-  --cal-bg-magenta:#bd6ea8;--cal-fg-magenta:#1d1d1f;
-  --cal-bg-pink:#c86a8d;--cal-fg-pink:#1d1d1f;
-  --cal-bg-brown:#a3844a;--cal-fg-brown:#1d1d1f;
-  --cal-bg-gray:#838990;--cal-fg-gray:#1d1d1f;
-  --cal-bg-slate:#788a9d;--cal-fg-slate:#1d1d1f;
-  --cal-bg-coral:#c4735a;--cal-fg-coral:#1d1d1f;
-  --cal-bg-amber:#b08335;--cal-fg-amber:#1d1d1f;
-  --cal-bg-sage:#78957d;--cal-fg-sage:#1d1d1f;
-  --cal-bg-sky:#3d96c5;--cal-fg-sky:#1d1d1f;
-  --cal-bg-violet:#8b80ca;--cal-fg-violet:#1d1d1f;
-  --cal-bg-plum:#b572a6;--cal-fg-plum:#1d1d1f;
-  --cal-bg-rose:#c46f7f;--cal-fg-rose:#1d1d1f;
-  --cal-bg-sand:#978b72;--cal-fg-sand:#1d1d1f;
-  --cal-text-red:#dc9a94;--cal-text-orange:#d7a068;--cal-text-yellow:#c5a937;--cal-text-lime:#a0b442;
-  --cal-text-green:#68bd8b;--cal-text-mint:#3abfa9;--cal-text-teal:#52b8cd;--cal-text-cyan:#66b4d5;
-  --cal-text-blue:#84aedb;--cal-text-indigo:#a2a6e5;--cal-text-purple:#bea1dc;--cal-text-magenta:#d199c2;
-  --cal-text-pink:#da9ab1;--cal-text-brown:#c1a775;--cal-text-gray:#a8acb1;--cal-text-slate:#a2aebb;
-  --cal-text-coral:#f2a086;--cal-text-amber:#dab06d;--cal-text-sage:#a8beac;--cal-text-sky:#81c1e6;--cal-text-violet:#b6acf6;--cal-text-plum:#dca2cf;--cal-text-rose:#f19baa;--cal-text-sand:#c0b6a4;
-
-  --accent-neutral:#414141;--accent-neutral-hover:#4b4b4b;--accent-neutral-active:#3a3a3a;--accent-neutral-subtle:rgba(255,255,255,.08);--accent-neutral-subtle-strong:rgba(255,255,255,.14);
-  --success:#30d158;--warning:#ff9f0a;--danger:#ff453a;--info:#64d2ff;
-  --bg-base:#363636;--bg-elevated:#3e3e3e;--bg-secondary:#383838;--bg-tertiary:#303030;--bg-sidebar:#3b3b3b;
-  --fg-primary:#f5f5f7;--fg-secondary:#b0b0b6;--fg-tertiary:#aaaaaf;--fg-on-accent:#ffffff;--fg-on-accent-neutral:#d1d1d6;
-  --border:rgba(255,255,255,.13);--border-strong:rgba(255,255,255,.22);--scrollbar-thumb:rgba(255,255,255,.24);--scrollbar-thumb-hover:rgba(255,255,255,.42);--separator:rgba(255,255,255,.09);--row-alt:rgba(255,255,255,.03);
-  --row-hover:rgba(255,255,255,.07); /* UI audit F9, see :root */
-  --control-bg:#414141;--control-bg-hover:#494949;--control-border:rgba(255,255,255,.14);
-  --overlay-scrim:rgba(0,0,0,.55);
-
-  /* Previously *not* overridden at all -- every pill in the app (status,
-     priority, category, credit) kept its light-mode pastel-on-white
-     background even in dark mode, which read as a bright, out-of-place
-     rectangle against a dark page instead of a themed label. Same idea
-     --accent-subtle already used (translucent color over the dark
-     surface) rather than a literal dark-mode hex swap, so these stay
-     visually related to their light-mode counterparts, just recomputed
-     for a dark background instead of a white one. */
-  --tag-gray-fg:#c7c7cc;   --tag-gray-bg:rgba(255,255,255,.08);
-  --tag-brown-fg:#d9b699;  --tag-brown-bg:rgba(151,109,87,.28);
-  --tag-orange-fg:#ffb454; --tag-orange-bg:rgba(255,149,0,.2);
-  --tag-yellow-fg:#f5d76e; --tag-yellow-bg:rgba(255,204,0,.18);
-  --tag-green-fg:#6fdb8a;  --tag-green-bg:rgba(48,209,88,.2);
-  --tag-blue-fg:#6cb2ff;   --tag-blue-bg:rgba(10,132,255,.24);
-  --tag-purple-fg:#d19bf0; --tag-purple-bg:rgba(191,90,242,.22);
-  --tag-pink-fg:#ff9bb3;   --tag-pink-bg:rgba(255,55,95,.2);
-  --tag-red-fg:#ff8a80;    --tag-red-bg:rgba(255,69,58,.2);
-  --tag-lime-fg:#d4f57a;    --tag-lime-bg:rgba(164,209,0,.22);
-  --tag-mint-fg:#5eead4;    --tag-mint-bg:rgba(0,199,190,.2);
-  --tag-teal-fg:#5cd6e8;    --tag-teal-bg:rgba(48,176,199,.22);
-  --tag-cyan-fg:#7dd3fc;    --tag-cyan-bg:rgba(50,173,230,.22);
-  --tag-indigo-fg:#a5a3ff;  --tag-indigo-bg:rgba(94,92,230,.24);
-  --tag-magenta-fg:#ff8fdb; --tag-magenta-bg:rgba(214,36,159,.24);
-  --tag-slate-fg:#b6c2d1;   --tag-slate-bg:rgba(100,116,139,.28);
-  --tag-coral-fg:#fcae96;--tag-coral-bg:rgba(208,96,61,0.24);
-  --tag-amber-fg:#e5bd80;--tag-amber-bg:rgba(174,124,27,0.24);
-  --tag-sage-fg:#b6cab9;--tag-sage-bg:rgba(113,143,118,0.24);
-  --tag-sky-fg:#92cdf0;--tag-sky-bg:rgba(37,145,196,0.24);
-  --tag-violet-fg:#c3bbfb;--tag-violet-bg:rgba(134,115,217,0.24);
-  --tag-plum-fg:#e7b0da;--tag-plum-bg:rgba(181,102,165,0.24);
-  --tag-rose-fg:#fbaab8;--tag-rose-bg:rgba(207,89,117,0.24);
-  --tag-sand-fg:#ccc3b2;--tag-sand-bg:rgba(145,133,107,0.24);
-
-     --cal-accent-* variables serve both themes. Nothing is restated
-     here (see the :root block); this comment exists so nobody re-adds a
-     dark pack without realizing it defeats that convergence. */
-
-  /* Elevation shadows are lighter in dark mode (less contrast needed against a dark bg) */
-  --elevation-1:0 1px 3px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.22);
-  --elevation-2:0 3px 6px rgba(0,0,0,.3),0 2px 4px rgba(0,0,0,.22);
-  --elevation-3:0 10px 20px rgba(0,0,0,.3),0 3px 6px rgba(0,0,0,.22);
-  --elevation-4:0 14px 28px rgba(0,0,0,.36),0 5px 10px rgba(0,0,0,.22);
-}
 
 /* --------------------------------------------------------------------- */
 /* 2. Base reset                                                          */
@@ -1192,6 +941,7 @@ tbody td{padding:10px 8px; vertical-align:middle;}
    _widget_list_multiselect.html's own header comment. */
 .multiselect{position:relative;}
 .multiselect-trigger{display:inline-flex; align-items:center; gap:6px;}
+.ms-pill-summary .ms-summary{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .multiselect-count{
   background:var(--bg-secondary); color:var(--fg-secondary); border-radius:var(--radius-pill);
   padding:1px 7px; font-size:var(--text-sm); font-weight:var(--font-weight-bold);
@@ -4559,6 +4309,18 @@ input:disabled:not([type="checkbox"], [type="radio"]), select:disabled, textarea
 .upload-zone:focus-within{outline:2px solid var(--accent); outline-offset:2px;}
 .upload-preview{display:flex; align-items:center; justify-content:center; gap:var(--space-4); margin-bottom:var(--space-4);}
 .upload-preview-img{max-width:160px; max-height:160px; border-radius:var(--radius-control); object-fit:cover;}
+.picker-tabs{display:flex; gap:var(--space-1); margin-bottom:var(--space-3);}
+.picker-tabs [aria-selected="true"]{background:var(--accent-neutral-subtle); color:var(--accent);}
+.picker{display:flex; flex-direction:column; gap:var(--space-3);}
+.picker[hidden], .picker [hidden], [data-picker-upload][hidden]{display:none;}
+.picker-bar{display:flex; align-items:center; gap:var(--space-3);}
+.picker-bar .search-field{flex:1;}
+.picker-bar [aria-pressed="true"]{background:var(--accent-neutral-subtle); color:var(--accent);}
+.picker-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:var(--space-2); max-height:50vh; overflow-y:auto;}
+.picker-tile{position:relative; aspect-ratio:1; padding:0; border:none; border-radius:var(--radius-control); overflow:hidden; cursor:pointer; background:var(--bg-secondary, transparent);}
+.picker-tile img{width:100%; height:100%; object-fit:cover; display:block;}
+.picker-tile:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.picker-empty{text-align:center; color:var(--fg-tertiary);}
 .avatar-upload-static{display:inline-flex;}
 button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 
@@ -4769,7 +4531,19 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .task-row-date{flex:none; color:var(--fg-secondary); font-size:var(--text-sm);}
 .task-row-flag{flex:none; padding:3px 6px;}
 .task-row-tags{margin-left:auto;}
-.task-row-tags{flex:none; display:flex; justify-content:flex-end; gap:var(--space-1); max-width:30%; overflow:hidden;}
+.task-row-tags{flex:1 1 0; min-width:min(22%, 160px); display:flex; justify-content:flex-end; gap:var(--space-1); overflow:hidden;}
+.task-row-tags .cell-tag{flex:none; white-space:nowrap; align-items:center;}
+.task-row-tags .cell-tag[hidden]{display:none;}
+.task-row-tags .task-row-more{background:var(--bg-secondary); color:var(--fg-secondary);}
+.task-row-tags .pill-text{display:inline-block; max-width:30ch; overflow:hidden; vertical-align:bottom; transition:max-width .25s ease, opacity .2s ease, margin .25s ease;}
+.task-row-tags .cell-tag.is-compact .pill-text{max-width:0; opacity:0; margin-left:-.25em;}
+.task-row-tags .cell-tag.no-icon::before{content:""; display:inline-block; width:0; height:.7em; border-radius:50%; background:currentColor; transition:width .25s ease, margin .25s ease;}
+.task-row-tags .cell-tag.no-icon.is-compact::before{width:.7em; margin:0 .25em;}
+.task-row-tags.is-measuring .pill-text, .task-row-tags.is-measuring .cell-tag::before{transition:none;}
+.task-row.is-gliding{transition:transform .3s cubic-bezier(.2,.7,.2,1), opacity .3s ease; position:relative;}
+.task-row.is-arriving{opacity:0;}
+#tasks-body.is-refreshing{opacity:1;}
+@media (prefers-reduced-motion:reduce){ .task-row-tags .pill-text, .task-row.is-gliding{transition:none;} }
 @media (max-width:720px){ .task-row-date, .task-row-tags{display:none;} .task-row-title{flex:1 1 0; max-width:none;} .task-row .task-status-select{width:auto; max-width:118px;} }
 
 .task-list .contact-row.task-row-title{padding-block:0;}
@@ -5401,6 +5175,7 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .vi-editable.is-editing .vi-pen{display:none;}
 .vi-edit .field{margin:0; width:100%;}
 .vi-empty{color:var(--fg-tertiary);}
+.vi-prop-key{color:var(--fg-secondary); margin-right:6px;}
 .vi-desc{display:block; margin:0 calc(var(--space-2) * -1); padding:var(--space-2);}
 .vi-person{display:inline-flex; align-items:center; gap:var(--space-2);}
 .vi-person .avatar-circle{width:20px; height:20px; font-size:11px; flex:none;}

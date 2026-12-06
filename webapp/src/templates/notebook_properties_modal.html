@@ -38,8 +38,14 @@
     {% set typed_form_id = 'notebook-properties-form' %}
     {% include "_notebook_typed_field.html" %}{% endif %}{% endcall %}
 {% endfor %}
+{% if plan_keywords is not none %}
+{# A lesson plan's keywords (Teaching): one property shown as its own row; the hidden key pairs with the value like the rows below. #}
+{% set _kw = plan_keywords.split(',') | map('trim') | select | list %}
+{% call(part) vf_row('key-round', 'Keywords') %}{% if part == 'show' %}{% if _kw %}{% for w in _kw %}<span class="cell-tag cal-gray">{{ w }}</span> {% endfor %}{% else %}<span class="vi-empty">Add keywords, separated by commas</span>{% endif %}{% else %}
+    <div class="field field-wide"><label for="note-plan-keywords">Keywords</label><input type="hidden" name="property_key" value="keywords">{{ text_input({'id': 'note-plan-keywords', 'name': 'property_value', 'value': _kw | join(', ')}) }}</div>{% endif %}{% endcall %}
+{% endif %}
 {# Feature-scoped scope attribute, not contacts' `data-repeatable-rows-scope`: both scripts wire the same way and sharing it would let one claim the other's container. #}
-{% call(part) vf_row('plus', 'Other properties', cls='vf-row-wide') %}{% if part == 'show' %}{% for p in free_properties %}<div class="vi-text">{{ p.key }}: {{ p.value }}</div>{% else %}<span class="vi-empty">Add a property</span>{% endfor %}{% else %}
+{% call(part) vf_row('plus', 'Other properties', cls='vf-row-wide') %}{% if part == 'show' %}{% for p in free_properties %}<div class="vi-text"><span class="vi-prop-key">{{ p.key }}</span> {{ p.value if p.value else '' }}{% if not p.value %}<span class="vi-empty">None</span>{% endif %}</div>{% else %}<span class="vi-empty">Add a property</span>{% endfor %}{% else %}
         <div class="field field-wide" data-notebook-properties-scope>
             <div class="field-label-row">
                 <label>Other properties</label>

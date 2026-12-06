@@ -106,7 +106,7 @@ over.
    plain reverse-proxy setup, you do **not** need to create any A/AAAA
    records by hand -- `cloudflared tunnel route dns` creates the CNAME
    pointing at the tunnel for you, as part of setup below.
-2. **Root/sudo SSH access** to the same Debian 12 host `curodav-ctl`
+2. **Root/sudo SSH access** to the same Debian 13 host `curodav-ctl`
    deployed the app to.
 3. A way to open a URL in a browser during setup, on any device (phone,
    laptop) -- `cloudflared tunnel login` prints an authorization link you

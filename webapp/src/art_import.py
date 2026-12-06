@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import art, config, db
+from . import art, art_links, config, db
 
 
 def _rows(src: sqlite3.Connection, table: str) -> list[dict[str, Any]]:
@@ -246,17 +246,31 @@ def _run(conn: sqlite3.Connection, src: sqlite3.Connection, source: Path, dry_ru
                 conn.execute("INSERT INTO art_rules (uid, from_category, to_category, via_category) VALUES (?, '', '', '')", (uid,))
             _update(conn, "art_rules", "uid", uid, fields)
 
+    # Pineart's links are Feeds links with the keyword Pineart (art_links.py); one deleted here is not made again.
     for link in _rows(src, "link_directory"):
         uid = str(uuid.uuid5(uuid.NAMESPACE_URL, "pineart-link:" + str(link.get("url"))))
         incoming = {"title": link.get("title") or link.get("url") or "", "url": link.get("url") or "", "description": link.get("description") or "",
-                    "group_name": link.get("group_name") or link.get("category") or "", "icon": link.get("icon") or "",
-                    "position": link.get("position") or 0, "cover": uids.get(link.get("cover_item_id"), "")}
-        current = _row(conn, "SELECT title, url, description, group_name, icon, position, cover FROM art_links WHERE uid = ?", uid)
+                    "group_name": link.get("group_name") or link.get("category") or "", "position": link.get("position") or 0,
+                    "cover": uids.get(link.get("cover_item_id"), "")}
+        row = conn.execute("SELECT * FROM feed_links WHERE uid = ? OR origin_uid = ? ORDER BY deleted_at LIMIT 1", (uid, uid)).fetchone()
+        if row is not None and row["deleted_at"]:
+            conn.execute("INSERT OR REPLACE INTO art_seen (kind, key, data) VALUES ('link', ?, ?)", (uid, json.dumps(incoming)))
+            continue
+        words = [k for k in row["keywords"].split(",") if k] if row is not None else []
+        current = None if row is None else {"title": row["title"], "url": row["url"], "description": row["note"], "group_name": art_links.group_of(words),
+                                            "position": row["position"], "cover": row["cover"]}
         fields = merge.apply("link", uid, incoming, current)
-        if fields is not None:
-            if current is None:
-                conn.execute("INSERT INTO art_links (uid, title, url) VALUES (?, '', '')", (uid,))
-            _update(conn, "art_links", "uid", uid, fields)
+        if fields is None:
+            continue
+        if row is None:
+            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+            conn.execute("INSERT INTO feed_links (uid, url, title, keywords, note, summary, created_at, updated_at, cover, position, origin_uid) VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?)",
+                         (uid, fields["url"], fields["title"], ",".join(art_links.keywords_for([], fields)), fields["description"], stamp, stamp, fields["cover"], fields["position"], uid))
+            continue
+        changes = {{"description": "note"}.get(k, k): v for k, v in fields.items() if k != "group_name"}
+        if "group_name" in fields:
+            changes["keywords"] = ",".join(art_links.keywords_for(words, fields))
+        _update(conn, "feed_links", "uid", row["uid"], changes)
 
     for key, row in ((str(r.get("key")), r) for r in _rows(src, "settings")):
         if not key.startswith("auth."):  # Pineart's password stays behind

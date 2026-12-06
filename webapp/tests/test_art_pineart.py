@@ -162,3 +162,17 @@ def test_a_link_preview_only_fetches_public_addresses():
     html = '<meta content="/pic.jpg" property="og:image">'
     assert link_preview.image_url(html, "https://example.org/page") == "https://example.org/pic.jpg"
     assert link_preview.fetch("http://localhost:1/") is None
+
+
+def test_importing_pineart_twice_makes_each_link_once_as_a_feeds_link(client, tmp_path):
+    from src import feeds
+    root = tmp_path / "pineart"
+    _pineart(root)
+    _theirs(root, "CREATE TABLE link_directory (id INTEGER PRIMARY KEY, title TEXT, url TEXT, category TEXT)")
+    _theirs(root, "INSERT INTO link_directory VALUES (1, 'Shop', 'https://example.org', 'Shops')")
+    _theirs(root, "INSERT INTO link_directory VALUES (2, 'Gallery', 'https://gallery.example', 'NSFW art')")
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        art_import.run(conn, root)
+        art_import.run(conn, root)
+        links = feeds.list_links(conn)
+    assert sorted((l["title"], tuple(l["keywords"])) for l in links) == [("Gallery", ("NSFW art", "NSFW", "Pineart")), ("Shop", ("Shops", "Pineart"))]

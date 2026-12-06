@@ -237,7 +237,7 @@ function buildVersions(item: Item, onChanged: (updated: Item) => void, onCropNew
       // its own button (Move to trash) with its own confirmation copy. Every
       // other file is just one of several versions, and can go on its own.
       if (!isRoot) {
-        const del = el("button", { class: "btn btn-error-tonal", style: "font-size:11px; padding:4px 8px;" });
+        const del = el("button", { class: "btn danger subtle", style: "font-size:11px; padding:4px 8px;" });
         del.textContent = "Delete";
         del.addEventListener(
           "click",
@@ -300,11 +300,11 @@ export function openItemModal(item: Item, options: ItemModalOptions): void {
   // item's tags are ever editable on screen at a time.
   const runTagEditSerially = serialize();
 
-  const modal = openModal({ className: "", onClose: () => document.removeEventListener("keydown", onKey) });
+  const modal = openModal({ bare: true, onClose: () => document.removeEventListener("keydown", onKey) });
   // Distinguishes this modal from every other one sharing `.modal` (confirm
   // dialogs, the crop tool, board settings…) so the mobile bottom-sheet
   // treatment in styles.css lands only here, not on all of them.
-  modal.backdrop.classList.add("item-modal-backdrop");
+  modal.backdrop.classList.add("item-modal-overlay");
   const imgPane = el("div", { class: "img-pane" });
   const infoPane = el("div", { class: "info-pane" });
   // `imgPane` and `rightCol` are the two even halves of the top row; `footer`
@@ -317,13 +317,8 @@ export function openItemModal(item: Item, options: ItemModalOptions): void {
   const contentRow = el("div", { class: "item-modal-content" });
   contentRow.append(imgPane, rightCol);
   const footer = el("div", { class: "modal-footer" });
-  // Removes the whole header/body/footer wrapper, not just `body` -- an
-  // empty wrapper left attached would still take up a flex slot in
-  // `.modal`'s column layout, squeezing contentRow/footer unexpectedly (see
-  // ModalHandle's own doc comment in ui.ts).
-  modal.content.remove();
-  modal.backdrop.querySelector(".modal")?.classList.add("item-modal");
-  modal.backdrop.querySelector(".modal")?.append(contentRow, footer);
+  modal.dialog.classList.add("item-modal");
+  modal.dialog.append(contentRow, footer);
 
   function onKey(event: KeyboardEvent): void {
     // Arrow keys move between images only when the user is not typing —
@@ -431,7 +426,7 @@ export function openItemModal(item: Item, options: ItemModalOptions): void {
 
     // Same left/spacer/secondary/primary shape `appendModalActions` gives
     // every other modal's footer, but the far-left action stays borderless
-    // (`.icon-btn`, not `.btn-outlined`) — a demoted `.delete-link` next to
+    // (`.icon-btn`, not `.outlined`) — a demoted `.delete-link` next to
     // the one colored/filled action on the right is the only other weight
     // in this row.
     const download = el(
@@ -469,7 +464,7 @@ export function openItemModal(item: Item, options: ItemModalOptions): void {
       });
     };
 
-    const addToBoard = el("button", { class: "btn btn-filled" }, `${icon("addBoard", true)} Add to board`);
+    const addToBoard = el("button", { class: "btn primary" }, `${icon("addBoard", true)} Add to board`);
     addToBoard.addEventListener(
       "click",
       guard(async () => {

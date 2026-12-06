@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_inputs.html" import text_input %}
+{# A worksheet written as blocks (teaching_sheet.py): the sheet's name, keywords and tags, then its cards. Changes save as they are made. #}
+{% block title %}{{ sheet.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
+{% block content %}
+{% call page_header_narrow(sheet.title, 'file-pen-line') %}
+{{ action_menu([
+    {'href': '/teaching/sheets/' ~ sheet.uid ~ '/worksheet.pdf', 'icon': 'file-down', 'label': 'Download worksheet (PDF)', 'download': true},
+    {'href': '/teaching/sheets/' ~ sheet.uid ~ '/worksheet.pdf?answers=1', 'icon': 'key-round', 'label': 'Download answer sheet (PDF)', 'download': true},
+    {'href': '/teaching?view=exams', 'icon': 'list', 'label': 'All worksheets'},
+    {'form_action': '/teaching/records/' ~ sheet.uid ~ '/delete', 'icon': 'trash', 'label': 'Delete worksheet', 'danger': true, 'confirm': 'Delete the worksheet ' ~ sheet.title ~ ' and its ' ~ sv.questions ~ ' question' ~ ('' if sv.questions == 1 else 's') ~ '?'}], 'Worksheet actions') }}
+{% endcall %}
+{% include "_flash.html" %}
+<div class="sheet-page" data-sheet="{{ sheet.uid }}">
+    <section class="sheet-card sheet-head">
+        <label class="sr-only" for="sheet-title">Name</label>{{ text_input({'id': 'sheet-title', 'class': 'sheet-input sheet-title', 'value': sheet.title, 'data-sheet-field': 'title', 'autocomplete': 'off'}) }}
+        <div class="sheet-row"><label class="sheet-k" for="sheet-keywords">Keywords</label>{{ text_input({'id': 'sheet-keywords', 'class': 'sheet-input', 'value': sheet.terms.get('keywords', [])|join(', '), 'data-sheet-field': 'keywords', 'autocomplete': 'off'}) }}</div>
+        <div class="sheet-row"><label class="sheet-k" for="sheet-tags">Tags</label>{{ text_input({'id': 'sheet-tags', 'class': 'sheet-input', 'value': sheet.terms.get('tags', [])|join(', '), 'data-sheet-field': 'tags', 'autocomplete': 'off'}) }}</div>
+        <p class="sheet-hint">Keywords and tags go to every question of this worksheet, so the question bank finds them.</p>
+    </section>
+    {% include "_teaching_sheet_blocks.html" %}
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('teaching/teaching.js') }}"></script><script defer src="{{ static_url('teaching/teaching_sheet.js') }}"></script>{% endblock %}

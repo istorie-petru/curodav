@@ -63,7 +63,7 @@ export function pickBoard(options: { excludeDynamic?: boolean } = {}): Promise<B
           ? [...usable].sort((a, b) => (a.id === lastId ? -1 : b.id === lastId ? 1 : 0))
           : usable;
         for (const board of ordered) {
-          const button = el("button", { class: "btn btn-outlined", style: "justify-content:flex-start;" });
+          const button = el("button", { class: "btn outlined", style: "justify-content:flex-start;" });
           button.textContent =
             board.id === lastId ? `${board.name} · ${board.item_count} (last used)` : `${board.name} · ${board.item_count}`;
           button.addEventListener("click", () => finish(board));
@@ -92,7 +92,7 @@ export function promptTags(title: string): Promise<string[] | null> {
     const label = el("label");
     label.textContent = "Tags";
     const tagInput = new TagInput({ placeholder: "Start typing — suggestions appear as you go" });
-    const submit = el("button", { class: "btn btn-filled" });
+    const submit = el("button", { class: "btn primary" });
     submit.textContent = "Apply";
 
     modal.body.append(label, tagInput.element);

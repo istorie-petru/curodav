@@ -1,6 +1,6 @@
 {% from "_inputs.html" import file_input %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,24 +8,15 @@
     <title>Pineart</title>
     <link rel="icon" type="image/png" href="{{ static_url('pineart/favicon.png') }}">
     <link rel="manifest" href="{{ static_url('pineart/manifest.webmanifest') }}">
+    {# The main app's stylesheets sit in a lower layer, so Pineart's own rules win wherever they speak and the shared
+       toast, menu and window styles fill the rest. #}
+    <style nonce="{{ csp_nonce() }}">@import url("{{ static_url('tokens.css') }}") layer(main); @import url("{{ static_url('style.css') }}") layer(main); @import url("{{ static_url('themes.css') }}") layer(main);</style>
     <link rel="stylesheet" href="{{ static_url('pineart/pineart.css') }}">
-    <script type="application/json" id="curodavThemes" nonce="{{ csp_nonce() }}">{{ {"own": color_theme(request), "themes": themes}|tojson }}</script>
-    <script nonce="{{ csp_nonce() }}">
-      // The theme is set before the first paint; the choice is kept in this browser.
-      (function () {
-        var mode = "system", picked = "", accent = "", kept = JSON.parse(document.getElementById("curodavThemes").textContent);
-        try { mode = localStorage.getItem("artboard.theme") || mode; picked = localStorage.getItem("artboard.palette") || ""; accent = localStorage.getItem("artboard.accent") || ""; } catch (e) { /* storage blocked */ }
-        var palette = (picked === "pineart" ? "redpine" : picked) || kept.own, theme = kept.themes.filter(function (t) { return t.key === palette; })[0];
-        var dark = palette !== "white" && (palette === "black" || mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches));
-        var root = document.documentElement;
-        root.dataset.theme = dark ? "dark" : "light";
-        root.dataset.palette = palette;
-        if (accent && accent !== "#e63946") root.style.setProperty("--color-accent", accent);
-        else if (theme) { root.style.setProperty("--color-accent", theme.accent); root.style.setProperty("--color-on-accent", theme.ink); }
-      })();
-    </script>
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
 <body>
+{% include "_icons_sprite.html" %}
 <aside class="sidebar">
   <nav class="views" id="topNav">
     <button data-view="boards" data-sub="unorganized" title="Feed" aria-label="Feed"></button>
@@ -33,14 +24,22 @@
     <button data-view="links" title="Links" aria-label="Links"></button>
   </nav>
   <div class="sidebar-spacer"></div>
-  <button class="icon-btn" id="addImagesBtn" title="Add images" aria-label="Add images"></button>
-  <button class="icon-btn" id="settingsBtn" data-view="settings" title="Settings" aria-label="Settings"></button>
   {{ file_input({'id': 'uploadInput', 'accept': 'image/*', 'multiple': true, 'hidden': true}) }}
   {{ file_input({'id': 'folderInput', 'accept': 'image/*', 'multiple': true, 'hidden': true, 'webkitdirectory': true}) }}
 </aside>
+<div class="pa-profile">
+  {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
+  {% set profile_app = 'pineart' %}
+  {% include "_header_profile.html" %}
+</div>
 <main id="app"></main>
 <nav class="bottom-tabbar" id="bottomTabbar"></nav>
-<div class="toast-stack" id="toastStack"></div>
+<script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
+<script src="{{ static_url('toast.js') }}"></script>
+<script src="{{ static_url('ui/feedback.js') }}"></script>
+<script src="{{ static_url('ui/menu.js') }}"></script>
+<script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/profile_menu.js') }}"></script>
 <script src="{{ static_url('pineart/pineart.js') }}"></script>
 </body>
 </html>

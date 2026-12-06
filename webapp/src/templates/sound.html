@@ -1,6 +1,6 @@
 {% from "_inputs.html" import number_input, search_input, switch_input, text_input, textarea_input, upload_input %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) }}">
+<html lang="en" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,34 +9,12 @@
     <link rel="apple-touch-icon" href="{{ static_url('sound/icon-192.png') }}">
     <link rel="manifest" href="{{ static_url('sound/manifest.webmanifest') }}">
     <meta name="color-scheme" content="light dark">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
     <link rel="stylesheet" href="{{ static_url('sound/sound.css') }}">
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
-    <script nonce="{{ csp_nonce() }}">
-      // The theme is set before the first paint: Curodav's, unless one was picked here (kept in this browser).
-      (function () {
-        var root = document.documentElement, themes = {{ themes|tojson }}, own = root.getAttribute("data-palette");
-        var read = function (key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } };
-        window.ccSoundTheme = {
-          themes: themes,
-          picked: function () { return read("cc-sound-theme"); },
-          mode: function () { return read("cc-sound-mode"); },
-          set: function (key, value) { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch (e) { /* storage blocked */ } this.apply(); },
-          apply: function () {
-            var picked = themes.find(function (t) { return t.key === read("cc-sound-theme"); });
-            var palette = picked ? picked.key : own, mode = read("cc-sound-mode") || read("commandCenterWeb.theme");
-            var dark = mode ? mode === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-            root.setAttribute("data-palette", palette);
-            if ((dark || palette === "black") && palette !== "white") root.setAttribute("data-theme", "dark");
-            else root.removeAttribute("data-theme");
-            if (picked) { root.style.setProperty("--accent", picked.accent); root.style.setProperty("--fg-on-accent", picked.ink); }
-            else { root.style.removeProperty("--accent"); root.style.removeProperty("--fg-on-accent"); }
-          }
-        };
-        window.ccSoundTheme.apply();
-      })();
-    </script>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
 <body class="snd">
 {% include "_icons_sprite.html" %}
@@ -182,6 +160,9 @@
 <template id="switch">{{ switch_input({}) }}</template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 <script src="{{ static_url('toast.js') }}"></script>
+<script src="{{ static_url('ui/feedback.js') }}"></script>
+<script src="{{ static_url('ui/menu.js') }}"></script>
+<script src="{{ static_url('ui/profile_menu.js') }}"></script>
 <script src="{{ static_url('upload_zone.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
 <script src="{{ static_url('sound/video.js') }}"></script>

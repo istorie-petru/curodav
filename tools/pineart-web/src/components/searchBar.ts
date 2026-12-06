@@ -91,8 +91,9 @@ export class SearchBar {
     }) as HTMLInputElement;
     if (options.initialValue) this.input.value = options.initialValue;
 
-    const inputWrap = el("div", { class: "search-input-wrap" }, icon("search", true));
-    inputWrap.append(this.input);
+    // The main app's search box: a magnifier in front of the input (style.css .search-field).
+    const inputWrap = el("span", { class: "search-field" });
+    inputWrap.append(CCUI.icon("search"), this.input);
 
     const sortSelect = createSelect(
       Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),

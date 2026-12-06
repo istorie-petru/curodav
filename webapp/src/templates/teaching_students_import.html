@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import textarea_input %}
+{# Many students at once: one name per line. A name the class already has is skipped. #}
+{% block title %}Add several students{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Add several students to " ~ course.title, size="small", form='teaching-students-import', save_label='Add them', save_icon='user-plus') %}
+<form method="post" action="/teaching/courses/{{ course.uid }}/students/import" id="teaching-students-import" autocomplete="off" data-follow-redirect>
+    <div class="field-grid">
+        <div class="field field-wide"><label for="teaching-names">Names, one student per line</label>{{ textarea_input({'id': 'teaching-names', 'name': 'names', 'rows': 12, 'autofocus': true, 'required': true}) }}</div>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

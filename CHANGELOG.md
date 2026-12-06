@@ -4,6 +4,22 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.4.0]
+
+- Updating: Debian 13 is now the oldest server Curodav supports. On Debian 12, `curodav-ctl` and `curodav-update` stop with a message; upgrade the host first, or set `CURODAV_ALLOW_OLD_OS=1` to go on unsupported. The Docker image is built on trixie.
+- Teaching module (Settings, Modules, off by default): classes with a timetable, examinations, bibliography and students, standing apart from University with its own school year. Timetabled hours become weekly calendar events. Settings live under Settings, Modules, Teaching.
+- Teaching worksheets are written as blocks: headings, instructions with bold, italic and underline, coloured callouts with an icon, text passages, and questions (short or long answer with adjustable answer lines, multiple choice with the right answers ticked, true or false). Their questions and texts form the question bank, from which automatic worksheets are made in many variants. Worksheets and answer sheets export to PDF.
+- Lesson plans are notes from a template, with their keywords on their own row in the note window.
+- Feeds: news sources, articles and saved links, with a fetcher, OPML import and export, and `/api/v1` routes (`read:feeds`, `write:feeds`). Sources and links appear in the explorer as `.rss` and `.link` files. Pineart's links move into Feeds links, with their covers; Pineart's link window asks for a title, an address and a keyword.
+- Contacts API: `read:contacts` and `write:contacts` to list, read, change and delete, for the phone app.
+- Study: a note per book gathers its highlights and is never overwritten; read aloud can read only the selected text; the semester book binds a course's notes into one PDF from the course sheet.
+- One picture picker for profile pictures, banners and covers, with Pineart's tabs and filters. One images module makes thumbnails and covers everywhere.
+- Web apps share one set of tokens, buttons, windows, toasts, menus and Lucide icons, and one theme read from the account. Pineart's import and settings move into the avatar menu; dropped folders are read with their subfolders.
+- Sound: skips a broken song, scrolls the queue to the one playing, keyboard shortcuts with Space to play and pause, and lyrics that follow changed files.
+- Tasks: In Progress and Waiting get their own groups, crowded tag pills shrink to dots, and multiselect shows a count.
+- Explorer: New offers only what a folder can hold, also from a right click; a note shows only in its own tag folder.
+- Install: `sudo curodav-ctl install --guided` asks three plain questions; Docker pulls a published image and leaves Radicale optional. A first-run guide with demo data.
+
 ## [5.3.3]
 
 - Curodav Sound: each singer on a song has an artist page and a place in Artists, and names on songs are links. A credit is split at "feat.", "ft." and ";", and at "&", "," and "x" only when one of the names also appears on its own.

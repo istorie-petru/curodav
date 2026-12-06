@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{% from "_date_time_fields.html" import time_field with context %}
+{% from "_inputs.html" import number_input, switch_input %}
+{# One part of a class in its window, as University's course sheet opens them: the view is also its form, one field per row, and Done saves it.
+   `kind` is course, slot, unit, evaluation, reading or student; `r` is the record, none for a new one. #}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{% set fid = 'teaching-part-form' %}
+{% set _retire = [{'action': 'delete', 'url': '/teaching/records/' ~ r.uid ~ '/delete', 'mode': 'confirm', 'label': ('Remove ' ~ title ~ ' with its students, syllabus and timetable?' if kind == 'course' else 'Remove ' ~ title ~ '?'), 'redirect': none, 'change': none}] if r else none %}
+{% call modal(kind="view", title=title, size="medium", retire=_retire) %}
+<form method="post" id="{{ fid }}" class="vf-form" action="{{ save_url }}" data-view-form{% if not r %} data-vf-new="{{ save_url }}" data-vf-required="{{ required }}"{% endif %} autocomplete="off">
+    <input type="hidden" name="uid" value="{{ r.uid if r else '' }}">
+{% call vi_rows() %}
+{% if kind == 'course' %}
+    {{ fr.text_row('type', 'Name', 'title', r.title if r else '', 'Name it, as History91A', open=not r) }}
+    {{ fr.text_row('users', 'Class', 'class_name', r.class_name if r else '', 'Add the class, as 9th A') }}
+    {{ fr.text_row('route', 'Track', 'track', r.track if r else '', 'Add the track, as Maths and informatics') }}
+    {{ fr.text_row('tag', 'Tag', 'tag', r.tag if r else '', 'Add the tag its notes carry, as History') }}
+    {{ fr.long_row('align-left', 'Summary', 'summary', r.summary if r else '', 'Add a summary') }}
+{% elif kind == 'slot' %}
+    {{ fr.pick_row('calendar', 'Day', 'weekday', weekdays, r.weekday if r else 'Monday', fid) }}
+    {{ fr.time_range_row('clock', 'Time', 'start', r.start if r else '', 'end', r.end if r else '', 'Add the hours', open=not r) }}
+    {{ fr.pick_row('repeat', 'Weeks', 'weeks', weeks, r.weeks if r else 'every week', fid) }}
+    {{ fr.text_row('map-pin', 'Room', 'room', r.room if r else '', 'Add a room') }}
+{% elif kind == 'unit' %}
+    {{ fr.text_row('type', 'Unit', 'title', r.title if r else '', 'Name the unit', open=not r) }}
+    {{ fr.text_row('key-round', 'Keywords', 'keywords', (r.terms.get('keywords', [])|join(', ')) if r else '', 'Add keywords, separated by commas') }}
+    {{ fr.long_row('align-left', 'Description', 'description', r.description if r else '', 'Add a description') }}
+{% elif kind == 'evaluation' %}
+    {{ fr.text_row('type', 'Name', 'title', r.title if r else '', 'Name it, as Test after unit 1', open=not r) }}
+    {{ fr.pick_row('shapes', 'Type', 'form', forms, r.form if r else '', fid) }}
+    {% set _w = r.weight if r and r.weight is not none else '' %}
+    {% call(part) vf_row('percent', 'Weight') %}{% if part == 'show' %}{% if r and r.elimination %}<span class="vi-empty">Does not count: eliminatory</span>{% elif _w != '' %}<span class="vi-text">{{ '%g'|format(_w) }} % of the grade</span>{% else %}<span class="vi-empty">No weight</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="vf-weight">Weight in percent</label>{{ number_input({'id': 'vf-weight', 'name': 'weight', 'value': ('%g'|format(_w)) if _w != '' else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': 'Weight in percent'}) }}</div>{% endif %}{% endcall %}
+    <div class="vi-row"><span class="vi-k">{{ icon('x-circle', 'icon-sm') }}Eliminatory</span><div class="vi-v"><label class="switch-row">{{ switch_input({'name': 'elimination', 'value': '1', 'checked': (r and r.elimination), 'aria-label': 'Eliminatory: passed or failed, it does not count toward the grade'}) }}</label></div></div>
+    {{ fr.date_row('calendar', 'Date', 'date', r.date if r else '', 'Add the date') }}
+    {% call(part) vf_row('clock', 'Hour') %}{% if part == 'show' %}{% if r and r.start %}<span class="vi-text">{{ r.start }}</span>{% else %}<span class="vi-empty">Add the hour</span>{% endif %}{% else %}<div class="field"><label class="sr-only">Hour</label>{{ time_field('start', r.start if r else '', label='Hour') }}</div>{% endif %}{% endcall %}
+    {% if module_on('notebook') %}
+    {% call(part) vf_row('file-text', 'Lesson plans') %}{% if part == 'show' %}{% set _picked = plans | selectattr('uid', 'in', (r.plans or []) if r else []) | map(attribute='name') | list %}{% if _picked %}<span class="vi-text">{{ _picked | join(', ') }}</span>{% else %}<span class="vi-empty">Link lesson plans</span>{% endif %}{% else %}
+        {% set ms_mode = 'select' %}{% set ms_form_id = fid %}{% set ms_name = 'plans' %}{% set ms_label = 'Lesson plans' %}{% set ms_empty = 'Link lesson plans' %}
+        {% set ms_items = plans %}{% set ms_selected = (r.plans or []) if r else [] %}{% set ms_wide = false %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
+        {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+    {% endif %}
+    {{ fr.pick_row('file-check', 'Worksheet', 'exam', worksheets, r.exam if r else '', fid, empty='No worksheet') }}
+    {{ fr.long_row('align-left', 'Description', 'description', r.description if r else '', 'Add what it covers') }}
+{% elif kind == 'reading' %}
+    {{ fr.text_row('book', 'Title', 'title', r.title if r else '', 'Add the title', open=not r) }}
+    {{ fr.text_row('user', 'Author', 'author', r.author if r else '', 'Add the author') }}
+    {{ fr.text_row('bookmark', 'Pages', 'locator', r.locator if r else '', 'Add pages or a chapter') }}
+    {{ fr.pick_row('flag', 'Kind', 'category', categories, r.category if r else 'Compulsory', fid) }}
+{% elif kind == 'student' %}
+    {{ fr.text_row('user', 'Name', 'name', r.name if r else '', 'Add the name', open=not r) }}
+    {{ fr.text_row('users', 'Class', 'class_name', r.class_name if r else (course.class_name if course else ''), 'Add the class') }}
+    {{ fr.text_row('school', 'School', 'school', r.school if r else '', 'Add the school') }}
+    {{ fr.text_row('phone', 'Phone', 'phone', r.phone if r else '', 'Add a phone number') }}
+    {{ fr.text_row('mail', 'Email', 'email', r.email if r else '', 'Add an email') }}
+    {{ fr.long_row('align-left', 'Notes', 'notes', r.notes if r else '', 'Add notes') }}
+{% endif %}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

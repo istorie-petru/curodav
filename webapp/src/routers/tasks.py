@@ -183,10 +183,14 @@ def _due_at_key(t: dict) -> str:
 
 def _build_task_groups(conn, open_tasks: list[dict], completed_tasks: list[dict], mode: str = "", today: str = "") -> list[dict]:
     """The list's sections. By default open tasks are split by due date (Overdue, Today, This week, Later, No date); `tag` or `space`
-    gives one section per tag or space instead and `none` a single plain list. Completed tasks stay together in a trailing
+    gives one section per tag or space instead and `none` a single plain list. In Progress and Waiting tasks lead in their own sections. Completed tasks stay together in a trailing
     section, newest change first. In the date and plain modes a task appears once; in `tag` mode once per tag.
     `open_tasks` is pre-sorted by due date and each section keeps that order."""
     today = today or clock.today().isoformat()
+    # Work in progress and tasks waiting on someone get their own sections, ahead of the rest.
+    started = [t for t in open_tasks if t.get("status") == "in_progress"]
+    waiting = [t for t in open_tasks if t.get("status") == "waiting"]
+    open_tasks = [t for t in open_tasks if t.get("status") not in ("in_progress", "waiting")]
     week_end = (date.fromisoformat(today) + timedelta(days=6)).isoformat()
     groups: list[dict] = []
     if mode in ("tag", "space"):
@@ -211,6 +215,8 @@ def _build_task_groups(conn, open_tasks: list[dict], completed_tasks: list[dict]
             key = "No date" if not day else "Overdue" if day < today else "Today" if day == today else "This week" if day <= week_end else "Later"
             buckets[key].append(t)
         groups = [{"kind": "unassigned" if name == "No date" else "date", "name": name, "tasks": members} for name, members in buckets.items() if members]
+    status_groups = [{"kind": kind, "name": name, "tasks": members} for kind, name, members in (("in_progress", "In Progress", started), ("waiting", "Waiting", waiting)) if members]
+    groups = status_groups + groups
     completed_sorted = sorted(completed_tasks, key=lambda t: t.get("updated_at") or "", reverse=True)
     if completed_sorted:
         groups.append({"kind": "completed", "name": "Completed", "tasks": completed_sorted})

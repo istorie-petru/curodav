@@ -137,9 +137,9 @@ def _notes(conn, names: _Names) -> Iterator[Entry]:
         space = row.get("space") or ""
         if row["folder"][0] == "journal":
             folders = ["Collections/Notes/Journal/" + row["folder"][1]]
-        elif space:  # a note sits in its space's folder and again in a folder for each of its tags (folders are tags, as in the Notebook)
+        elif space:  # a note sits in a folder for each of its tags (folders are tags, as in the Notebook); only a note with no tag sits in the space's own folder
             home = "Collections/Notes/" + safe_name(space)
-            folders = [home] + [home + "/" + safe_name(t) for t in row.get("tags") or []]
+            folders = [home + "/" + safe_name(t) for t in row.get("tags") or []] or [home]
         else:
             folders = ["Collections/Notes"]
         doc = db.get_notebook_document(conn, row["uid"])

@@ -595,10 +595,12 @@
 // v148 (2026-10-17): one reference per entry section; entry_reference_pages.js and style.css changed.
 // v149 (2026-10-22): the worker no longer answers page navigations (that added a hop to every page load) and only
 // serves /static/ files cache-first by their exact versioned URL; the three script bundles replace ~46 script files.
-const CACHE_NAME = "cc-shell-v150";
+// v151 (2026-12-06): the design tokens moved from style.css to tokens.css, loaded before it.
+const CACHE_NAME = "cc-shell-v151";
 
 const SHELL_ASSETS = [
   "/static/manifest.webmanifest",
+  "/static/tokens.css",
   "/static/style.css",
   "/static/bundle_a.js",
   "/static/bundle_b.js",

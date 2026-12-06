@@ -51,13 +51,13 @@
     if (name === "playlist") { const p = lib.playlists.find((x) => x.uid === rest[0]); return p && { tracks: tracksOf(p.tracks), playlist: p }; }
     return null;
   }
-  const deletePlaylist = (p) => window.ccConfirmSheet({ message: "Delete the playlist " + p.name + "?", onConfirm: () => attempt(async () => {
+  const deletePlaylist = (p) => window.CCUI.confirm("Delete the playlist " + p.name + "?").then((yes) => yes && attempt(async () => {
     const at = "/sound/data/playlists/" + encodeURIComponent(p.uid);
     await send(at + "/delete");
     await S.load();
     if (location.hash === link("playlist", p.uid)) location.hash = "#/"; else S.render();
     toast("Playlist deleted", { actionLabel: "Undo", onAction: () => attempt(async () => { await send(at + "/restore"); await S.load(); S.render(); }, "It could not be restored") });
-  }, "The playlist could not be deleted") });
+  }, "The playlist could not be deleted"));
   const listEntries = (list) => (list.length ? [
     ["Play", () => S.play(list, 0, false)],
     ["Shuffle", () => S.play(list, Math.floor(Math.random() * list.length), true)],

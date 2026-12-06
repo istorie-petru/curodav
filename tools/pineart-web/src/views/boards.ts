@@ -281,7 +281,7 @@ export function renderBoardsView(root: HTMLElement, sub: "unorganized" | "organi
   // Useful even though Random is already the default: if the sort has been
   // switched to something else (Alphabetical, Date added…), this jumps back
   // to a fresh random sample without having to reopen the sort dropdown.
-  const surprise = el("button", { class: "btn btn-tonal" }, `${icon("shuffle", true)} Surprise me`);
+  const surprise = el("button", { class: "btn tonal" }, `${icon("shuffle", true)} Surprise me`);
   surprise.addEventListener(
     "click",
     guard(async () => {

@@ -13,7 +13,7 @@ import sqlite3
 import uuid
 from typing import Any
 
-from . import art, link_preview, user_profile
+from . import art, art_links, feeds, link_preview, user_profile
 
 CROP_TARGETS = ("new", "version", "avatar", "banner", "board_cover")
 
@@ -105,15 +105,15 @@ def purge(conn: sqlite3.Connection, uid: str) -> None:
         for table, column in (("art_item_tags", "item"), ("art_board_items", "item"), ("art_items", "uid")):
             conn.execute(f"DELETE FROM {table} WHERE {column} = ?", (row["uid"],))  # noqa: S608
         conn.execute("UPDATE art_boards SET cover = '' WHERE cover = ?", (row["uid"],))
-        conn.execute("UPDATE art_links SET cover = '' WHERE cover = ?", (row["uid"],))
+        conn.execute("UPDATE feed_links SET cover = '' WHERE cover = ?", (row["uid"],))
     conn.commit()
     root = art.folder().resolve()
     for row in doomed:
         path = (root / row["file"]).resolve()
         if path.is_relative_to(root):
             path.unlink(missing_ok=True)
-            for size in art.SIZES:
-                (root / ".thumbs" / f"{path.stem}_{size}.webp").unlink(missing_ok=True)
+            for small in (root / ".thumbs").glob(f"{path.stem}_*.webp"):
+                small.unlink(missing_ok=True)
 
 
 # --- versions and crops ---
@@ -380,45 +380,59 @@ def board_items(conn: sqlite3.Connection, uid: str, *, add: list[str] | None = N
 
 # --- links and profile ---
 
-def save_link(conn: sqlite3.Connection, uid: str, fields: dict[str, Any]) -> str:
-    new = not uid
-    old_url = ""
-    if new:
-        uid = str(uuid.uuid4())
-        conn.execute("INSERT INTO art_links (uid, title, url, position) VALUES (?, '', '', (SELECT COALESCE(MAX(position), 0) + 1 FROM art_links))", (uid,))
-    row = conn.execute("SELECT * FROM art_links WHERE uid = ?", (uid,)).fetchone()
-    if row is None:
+def _link_row(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    link = next((x for x in feeds.list_links(conn) if x["uid"] == uid), None)
+    if link is None:
         raise KeyError(uid)
-    old_url = row["url"]
-    values = {k: _text(fields.get(k, row[k]), 2000) for k in ("title", "url", "description", "group_name", "icon")}
-    if not values["url"].lower().startswith(("http://", "https://")):
-        conn.rollback()
+    return link
+
+
+def save_link(conn: sqlite3.Connection, uid: str, fields: dict[str, Any]) -> str:
+    """Saves a Pineart link, which is a Feeds link with the keyword Pineart (art_links.py)."""
+    old = _link_row(conn, uid) if uid else None
+    url = _text(fields.get("url", old["url"] if old else ""), 2000)
+    if not url.lower().startswith(("http://", "https://")):
         raise ValueError("A link starts with http:// or https://")
-    values["title"] = values["title"] or values["url"]
-    conn.execute("UPDATE art_links SET title = ?, url = ?, description = ?, group_name = ?, icon = ? WHERE uid = ?", (*values.values(), uid))
-    conn.commit()
+    values = {"url": url, "title": _text(fields.get("title", old["title"] if old else ""), 2000) or url,
+              "note": _text(fields.get("description", old["note"] if old else ""), 2000),
+              "keywords": art_links.keywords_for(old["keywords"] if old else [], fields)}
+    extra = {} if old else {"position": conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM feed_links").fetchone()[0]}
+    try:
+        saved = feeds.save_link(conn, uid=uid, fields=values | extra, trusted=True)
+    except feeds.FeedsError as exc:
+        raise ValueError(str(exc)) from None
     # A new or changed address gets its page's preview picture, unless one was chosen already.
-    if values["url"] != old_url and not row["cover"]:
-        data = link_preview.fetch(values["url"])
-        if data:
-            try:
-                set_link_cover(conn, uid, data)
-            except ValueError:
-                pass
-    return uid
+    if (old is None or url != old["url"]) and not saved["cover"]:
+        fetch_link_cover(conn, saved["uid"])
+    return saved["uid"]
+
+
+def fetch_link_cover(conn: sqlite3.Connection, uid: str) -> str:
+    """Gives a link the preview picture of its page and returns its uid; a page without one, or one that cannot be read, leaves
+    the link as it was and returns what it had."""
+    link = _link_row(conn, uid)
+    data = link_preview.fetch(link["url"])
+    if data:
+        try:
+            set_link_cover(conn, uid, data)
+        except ValueError:
+            return link["cover"]
+        return _link_row(conn, uid)["cover"]
+    return link["cover"]
 
 
 def set_link_cover(conn: sqlite3.Connection, uid: str, data: bytes) -> None:
-    if conn.execute("SELECT 1 FROM art_links WHERE uid = ?", (uid,)).fetchone() is None:
-        raise KeyError(uid)
+    _link_row(conn, uid)
     cover = _keep_file(conn, data, crop_target="link_cover")
-    conn.execute("UPDATE art_links SET cover = ? WHERE uid = ?", (cover, uid))
+    conn.execute("UPDATE feed_links SET cover = ? WHERE uid = ?", (cover, uid))
     conn.commit()
 
 
 def delete_link(conn: sqlite3.Connection, uid: str) -> None:
-    if not conn.execute("DELETE FROM art_links WHERE uid = ?", (uid,)).rowcount:
-        raise KeyError(uid)
+    try:
+        feeds.delete_link(conn, uid)
+    except feeds.FeedsError:
+        raise KeyError(uid) from None
     _forget(conn, "link", uid)
     conn.commit()
 

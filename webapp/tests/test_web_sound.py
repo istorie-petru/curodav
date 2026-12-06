@@ -88,16 +88,19 @@ def test_a_playlist_takes_a_picture_and_gives_it_up(client):
     assert client.get(f"/music/playlist/{uid}/picture").status_code == 404
 
 
-def test_the_page_offers_every_theme_with_curodav_by_name(client):
-    page = client.get("/sound").text
-    for key in ("fidelity", "redpine", "nord", "gruvbox", "black", "white"):
-        assert f'"key": "{key}"' in page
-    assert '"name": "Curodav"' in page and "sound/favicon.svg" in page
+def test_every_web_app_page_carries_the_accounts_theme_and_mode_for_the_one_loader(client):
+    for path in ("/sound", "/pineart", "/"):
+        page = client.get(path).text
+        assert 'data-palette="fidelity"' in page and 'data-mode="system"' in page, path
+        assert "ui/theme.js" in page, path
+    assert "sound/favicon.svg" in client.get("/sound").text
 
 
-def test_pineart_is_handed_curodavs_themes(client):
-    page = client.get("/pineart").text
-    assert 'id="curodavThemes"' in page and '"own": "fidelity"' in page and '"name": "Curodav"' in page
+def test_the_mode_is_kept_on_the_account_and_shows_on_every_page(client):
+    assert client.post("/settings/appearance/mode", data={"mode": "dark"}).status_code == 204
+    assert 'data-mode="dark"' in client.get("/pineart").text
+    assert client.post("/settings/appearance/mode", data={"mode": "blue"}).status_code == 422
+    client.post("/settings/appearance/mode", data={"mode": "system"})
 
 
 def test_a_genre_rule_from_the_list_means_that_genre_alone():

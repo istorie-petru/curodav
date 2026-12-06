@@ -76,6 +76,16 @@ def require(scope: str):
     return check
 
 
+def require_any(*scopes: str):
+    """Like `require`, for a call that either of several scopes opens (the narrow one an app asks for, the broad one older apps hold)."""
+    def check(request: Request, conn=Depends(get_db)) -> dict[str, Any]:
+        token = authenticate(request, conn, None)
+        if not any(access_tokens.has_scope(token, s) for s in scopes):
+            raise _deny(request, 403, "insufficient_scope", f"This token may not use {scopes[0]}; change its access in Settings, API access.")
+        return token
+    return check
+
+
 require_read = require("read")
 
 

@@ -1,0 +1,71 @@
+{# Rows of the Teaching pages: a label and a value that edits in place (static/view_inline.js saves it to `url`). #}
+{% from "_inputs.html" import text_input, textarea_input, radio_input %}
+{% from "_view_rows.html" import vi_row %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_date_time_fields.html" import date_field %}
+{% macro tx(icon_name, label, field, url, value, empty='Add', area=false) -%}
+{% set _ed %}{% if area %}{{ textarea_input({'class': 'vi-input', 'rows': 4, 'aria-label': label}, value or '') }}{% else %}{{ text_input({'class': 'vi-input', 'value': value or '', 'aria-label': label, 'autocomplete': 'off'}) }}{% endif %}{% endset %}
+{% call vi_row(icon_name, label, field=field, url=url, editor=_ed, empty=empty) %}{% if value %}<span class="{{ 'detail-text' if area else 'vi-text' }}">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% endcall %}
+{%- endmacro %}
+{% macro chips(icon_name, label, field, url, words, empty='Add') -%}
+{% set _ed %}{{ text_input({'class': 'vi-input', 'value': words|join(', '), 'aria-label': label, 'autocomplete': 'off'}) }}{% endset %}
+{% call vi_row(icon_name, label, field=field, url=url, editor=_ed, empty=empty) %}{% for w in words %}<span class="cell-tag cal-gray">{{ w }}</span> {% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
+{%- endmacro %}
+{% macro pick(icon_name, label, field, url, value, options, empty='Not set', uid='x') -%}
+{% set _ed %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% else %}{{ empty }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ field ~ '-' ~ uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+{% call vi_row(icon_name, label, field=field, url=url, editor=_ed, empty=empty) %}{% for k, l in options if k == value %}<span class="vi-text">{{ l }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
+{%- endmacro %}
+{# A row with a delete menu at its end: a removed thing is asked about first. #}
+{% macro remove_menu(uid, label) -%}
+{{ action_menu([{'form_action': '/teaching/records/' ~ uid ~ '/delete', 'icon': 'trash', 'label': 'Remove', 'danger': true, 'confirm': 'Remove ' ~ label ~ '?'}], 'Actions for ' ~ label) }}
+{%- endmacro %}
+{% macro add_line(url, label) -%}
+<form method="post" action="{{ url }}" class="form-inline teach-add"><button type="submit" class="vi-row teach-add-btn">{{ icon('plus', 'icon-sm') }}<span>{{ label }}</span></button></form>
+{%- endmacro %}
+{# Cards in the Teaching look: a label above rows of "what, value". A value is a host that edits in place. #}
+{% macro host(field, url, value, empty='Add', label='', area=false) -%}
+{% set _ed %}{% if area %}{{ textarea_input({'class': 'vi-input', 'rows': 4, 'aria-label': label or field}, value or '') }}{% else %}{{ text_input({'class': 'vi-input', 'value': value or '', 'aria-label': label or field, 'autocomplete': 'off'}) }}{% endif %}{% endset %}
+<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="Edit {{ label or field }}"><span class="vi-display">{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{%- endmacro %}
+{% macro pillhost(field, url, words, empty='Add', label='') -%}
+{% set _ed %}{{ text_input({'class': 'vi-input', 'value': words|join(', '), 'aria-label': label or field, 'autocomplete': 'off'}) }}{% endset %}
+<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="Edit {{ label or field }}"><span class="vi-display">{% for w in words %}<span class="cell-tag cal-gray">{{ w }}</span> {% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{%- endmacro %}
+{% macro pickhost(field, url, value, options, label='', uid='x', empty='Not set') -%}
+{% set _ed %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% else %}{{ empty }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ field ~ '-' ~ uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="Edit {{ label or field }}"><span class="vi-display">{% for k, l in options if k == value %}<span class="vi-text">{{ l }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{%- endmacro %}
+{% macro tline(label) -%}
+<div class="teach-line"><span class="teach-k">{{ label }}</span><div class="teach-v">{{ caller() }}</div></div>
+{%- endmacro %}
+{% macro tadd(url, label) -%}
+<form method="post" action="{{ url }}" class="form-inline teach-add"><button type="submit" class="teach-line teach-add-btn"><span class="teach-k"></span><span class="teach-v">{{ label }} {{ icon('plus', 'icon-sm') }}</span></button></form>
+{%- endmacro %}
+{# University's course-sheet line (university_discipline_page.html): what | its value | its actions. A line that opens a window is a link over
+   its label and value, with a chevron, or its menu when it has one. #}
+{% macro uline(label, open='', items=none) -%}
+<div class="uni-line{% if open %} uni-line-opens{% endif %}">
+    {% if open %}<a class="uni-line-open" href="{{ open }}" data-modal aria-label="Open {{ label }}"></a>{% endif %}
+    <span class="uni-line-label">{{ label }}</span>
+    <div class="uni-line-value">{{ caller() }}</div>
+    <div class="uni-line-actions">{% if items %}{{ action_menu(items | rejectattr('icon', 'equalto', 'edit') | list, 'Actions for ' ~ label) }}{% elif open %}<span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span>{% endif %}</div>
+</div>
+{%- endmacro %}
+{% macro uadd(url, label) -%}
+<a class="uni-line uni-line-add" href="{{ url }}" data-modal><span class="uni-line-label"></span><span class="uni-line-value">{{ label }}</span><span class="uni-line-actions"><span class="icon-btn" aria-hidden="true">{{ icon('plus', 'icon-sm') }}</span></span></a>
+{%- endmacro %}
+{# One row of a Teaching list, as a task row: icon, title (opens it), then the caller's date and pills, then the three-dots menu. #}
+{% macro trow(icon_name, title, href, modal, items) -%}
+<div class="contact-row-wrap task-row teach-row">
+    <span class="teach-row-icon" aria-hidden="true">{{ icon(icon_name, 'icon-sm') }}</span>
+    <a class="contact-row task-row-title" href="{{ href }}"{% if modal %} data-modal{% endif %}>{{ title|truncate(110) }}</a>
+    {{ caller() }}
+    {{ action_menu(items, 'More actions for ' ~ title|truncate(40)) }}
+</div>
+{%- endmacro %}
+
+{# A text with questions, drawn from teaching_text.blocks(): headings, paragraphs, quotes and lists with bold and italic. Escaped. #}
+{% macro md_runs(rs) -%}{% for r in rs %}{% if r.bold %}<strong>{{ r.text }}</strong>{% elif r.italic %}<em>{{ r.text }}</em>{% elif r.underline %}<u>{{ r.text }}</u>{% else %}{{ r.text }}{% endif %}{% endfor %}{%- endmacro %}
+{% macro md_doc(blocks) -%}
+{% for b in blocks %}{% if b.kind == 'heading' %}<h{{ b.level + 2 }} class="teach-doc-h">{{ md_runs(b.runs) }}</h{{ b.level + 2 }}>{% elif b.kind == 'quote' %}<blockquote>{{ md_runs(b.runs) }}</blockquote>{% elif b.kind == 'list' %}{% if b.ordered %}<ol start="{{ b.start }}">{% else %}<ul>{% endif %}{% for i in b['items'] %}<li>{{ md_runs(i.runs) }}</li>{% endfor %}{% if b.ordered %}</ol>{% else %}</ul>{% endif %}{% else %}<p>{{ md_runs(b.runs) }}</p>{% endif %}{% endfor %}
+{%- endmacro %}

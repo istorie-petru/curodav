@@ -7,7 +7,7 @@
 <div id="task-table" class="card contact-list task-list">
     {% for grp in groups %}
     {% if grp.kind != 'plain' %}{% call section_row(grp.tasks | length, muted=grp.kind in ('unassigned', 'completed')) %}{% if grp.kind == 'label' %}<a class="shelf-link" href="/labels/{{ grp.name | urlencode }}">{{ grp.name }}</a>{% else %}{{ grp.name }}{% endif %}{% endcall %}{% endif %}
-    {% for t in grp.tasks %}{{ task_list_row(t) }}{% endfor %}
+    {% set _group = loop.index %}{% for t in grp.tasks %}{{ task_list_row(t, group=_group) }}{% endfor %}
     {% endfor %}
 </div>
 {% endif %}

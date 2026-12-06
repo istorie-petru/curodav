@@ -266,4 +266,5 @@ def test_no_application_has_subfolders(client):
     with _conn(client) as conn:
         apps = explorer.tree(conn)["apps"] + explorer_apps.tree(conn, None)
     assert {a["key"] for a in apps} >= {"notebook", "library", "contacts"}
-    assert all(a["children"] == [] for a in apps)  # every application is one flat list of its files
+    assert all(a["children"] == [] for a in apps if a["key"] != "feeds")  # every application is one flat list of its files
+    assert [c["key"] for a in apps if a["key"] == "feeds" for c in a["children"]] == ["feeds:sources", "feeds:links"]  # except Feeds: sources and links apart (2026-12-06)

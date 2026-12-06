@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_teaching_rows.html" import host, uline, uadd %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_inputs.html" import text_input %}
+{% block title %}{{ tc.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
+{% block content %}
+{% set api = '/teaching/api/' %}
+{% set edit_url = '/teaching/courses/' ~ tc.uid ~ '/edit' %}
+{% call page_header_narrow(tc.title, 'graduation-cap', views=views) %}
+    <a href="{{ edit_url }}" data-modal class="icon-btn" title="The class: name, class, track, tag" aria-label="The class: name, class, track, tag">{{ icon('sliders-horizontal', 'icon-sm') }}</a>
+    {{ action_menu([{'href': '/teaching/courses/' ~ tc.uid ~ '/pack.pdf', 'icon': 'download', 'label': 'Course pack as PDF'}, {'form_action': '/teaching/records/' ~ tc.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove class', 'danger': true, 'confirm': 'Remove ' ~ tc.title ~ ' with its students, syllabus and timetable?'}], 'Class actions') }}
+{% endcall %}
+{% include "_flash.html" %}
+<div class="teach-page" id="teach-region" data-smart-region>
+{% if view == 'course' %}
+<div class="uni-course">
+<section class="uni-sec">
+    {% call uline('Name', edit_url) %}<b>{{ tc.title }}</b>{% endcall %}
+    {% call uline('Class', edit_url) %}{% if tc.class_name %}{{ tc.class_name }}{% else %}<span class="text-muted">Add the class, as 9th A</span>{% endif %}{% if tc.track %}<small class="uni-line-sub">{{ tc.track }}</small>{% endif %}{% endcall %}
+    {% call uline('Tag', edit_url) %}{% if tc.tag %}<span class="cell-tag cal-green">{{ tc.tag }}</span>{% else %}<span class="text-muted">Add the tag its notes and lesson plans carry</span>{% endif %}{% endcall %}
+    {% call uline('Students', '/teaching/courses/' ~ tc.uid ~ '?view=students') %}{{ tv.students|length }} student{{ '' if tv.students|length == 1 else 's' }}{% endcall %}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Timetable</h2>
+    {% for s in tv.slots %}
+    {% call uline(s.weekday, '/teaching/parts/' ~ s.uid, items=[{'href': '/teaching/parts/' ~ s.uid, 'icon': 'edit', 'label': 'Edit', 'modal': true}, {'form_action': '/teaching/records/' ~ s.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove', 'danger': true, 'confirm': 'Remove the ' ~ s.weekday ~ ' lesson from the timetable?', 'form_attrs': {'data-teach-local': ''}}]) %}
+        {% if s.start %}{{ s.start }} to {{ s.end }}{% else %}<span class="text-muted">Add the hours</span>{% endif %}{% if s.weeks and s.weeks != 'every week' %}, {{ s.weeks }}{% endif %}{% if s.room %}, room {{ s.room }}{% endif %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/parts/slot/new', 'Add a lesson to the timetable') }}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Syllabus</h2>
+    {% for u in tv.units %}
+    {% call uline('Unit ' ~ loop.index, '/teaching/parts/' ~ u.uid, items=[{'href': '/teaching/parts/' ~ u.uid, 'icon': 'edit', 'label': 'Edit', 'modal': true}, {'form_action': '/teaching/records/' ~ u.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove', 'danger': true, 'confirm': 'Remove ' ~ u.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
+        {{ u.title }}{% if u.terms.get('keywords') %}<small class="uni-line-sub">{{ u.terms.get('keywords')|join(', ') }}</small>{% endif %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/parts/unit/new', 'Add a unit') }}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Examination</h2>
+    {% for e in tv.evaluations %}
+    {% set ws = tv.worksheets|selectattr('uid', 'equalto', e.exam)|first if e.exam else none %}
+    {% set eplans = tv.plans|selectattr('uid', 'in', e.plans or [])|list %}
+    {% call uline(e.title, '/teaching/parts/' ~ e.uid, items=[{'href': '/teaching/parts/' ~ e.uid, 'icon': 'edit', 'label': 'Edit', 'modal': true}] + ([{'href': '/teaching/exams/' ~ ws.uid, 'icon': 'file-check', 'label': 'Open the worksheet', 'modal': true}] if ws else []) + [{'form_action': '/teaching/records/' ~ e.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove', 'danger': true, 'confirm': 'Remove ' ~ e.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
+        <span class="uni-line-row">{% if e.elimination %}Eliminatory{% elif e.weight is not none %}{{ '%g'|format(e.weight) }}% of the grade{% else %}No weight{% endif %}{% if e.form %}, {{ e.form|lower }}{% endif %}</span>
+        <small class="uni-line-sub">{% if e.date %}{{ e.date|short_day }}{% if e.start %}, {{ e.start }}{% endif %}{% else %}No date yet{% endif %}</small>
+        {% if ws %}<small class="uni-line-sub">{{ icon('file-check', 'icon-sm') }} <a href="/teaching/exams/{{ ws.uid }}" data-modal>{{ ws.title }}</a>, {{ ws.variants or 1 }} exam{{ '' if (ws.variants or 1) == 1 else 's' }}</small>{% endif %}
+        {% for p in eplans %}<small class="uni-line-sub">{{ icon('file-text', 'icon-sm') }} <a href="/notebook/{{ p.uid }}">{{ p.title }}</a></small>{% endfor %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/parts/evaluation/new', 'Add an examination') }}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Bibliography</h2>
+    {% for r in tv.readings %}
+    {% call uline(r.category, '/teaching/parts/' ~ r.uid, items=[{'href': '/teaching/parts/' ~ r.uid, 'icon': 'edit', 'label': 'Edit', 'modal': true}, {'form_action': '/teaching/records/' ~ r.uid ~ '/delete', 'icon': 'trash', 'label': 'Remove from the class', 'danger': true, 'confirm': 'Remove ' ~ r.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
+        {{ r.title }}{% if r.author or r.locator %}<small class="uni-line-sub">{{ [r.author, r.locator]|select|join(', ') }}</small>{% endif %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/parts/reading/new', 'Add a book') }}
+</section>
+
+{% if tc.summary %}
+<section class="uni-sec">
+    <h2 class="uni-sec-title">Other notes</h2>
+    {% call uline('Summary', edit_url) %}<span class="uni-line-text">{{ tc.summary }}</span>{% endcall %}
+</section>
+{% endif %}
+</div>
+{% elif view == 'calendar' %}
+<div class="uni-sec">
+    <h2 class="uni-sec-title teach-cal-title"><span>{{ tv.month_label }}</span>
+        <span class="teach-cal-nav"><a class="icon-btn" href="?view=calendar&month={{ tv.prev_month }}" aria-label="Previous month" data-smart-link>{{ icon('chevron-left', 'icon-sm') }}</a><a class="icon-btn" href="?view=calendar&month={{ tv.next_month }}" aria-label="Next month" data-smart-link>{{ icon('chevron-right', 'icon-sm') }}</a></span></h2>
+    <table class="teach-table">
+        <tr><th>Date</th><th>Plan</th><th>Note</th></tr>
+        {% for r in tv.rows %}
+        {% set rurl = api ~ 'rows/' ~ tc.uid ~ '/' ~ r.uid %}
+        {% set sel = r.session.exam if r.session else '' %}
+        <tr>
+            <td><b>{{ r.date|short_day }}</b> <small>{{ r.start }}</small><br>{% if r.kind == 'exam' %}<span class="cell-tag cal-red">{{ r.label }}</span>{% else %}<span class="text-muted">{{ r.label }}{% if r.room %} · room {{ r.room }}{% endif %}</span>{% endif %}</td>
+            <td>
+                {% for p in r.plan_items %}<form method="post" action="/teaching/courses/{{ tc.uid }}/rows/{{ r.uid }}/plans/{{ p.uid }}/remove" class="form-inline" data-teach-local><input type="hidden" name="month" value="{{ tv.month }}"><a class="cell-tag cal-green" href="/notebook/{{ p.uid }}">{{ p.title }}</a><button type="submit" class="icon-btn teach-unlink" aria-label="Unlink {{ p.title }}" title="Unlink">{{ icon('x', 'icon-sm') }}</button></form>{% endfor %}
+                {% for w in tv.worksheets if w.uid == sel %}<form method="post" action="/teaching/courses/{{ tc.uid }}/rows/{{ r.uid }}/worksheet" class="form-inline" data-teach-local><input type="hidden" name="month" value="{{ tv.month }}"><input type="hidden" name="worksheet" value=""><a class="cell-tag cal-blue" href="/teaching/exams/{{ w.uid }}" data-modal>{{ w.title }}</a><button type="submit" class="icon-btn teach-unlink" aria-label="Remove {{ w.title }}" title="Remove">{{ icon('x', 'icon-sm') }}</button></form>{% endfor %}
+                {% set items = [{'form_action': '/teaching/courses/' ~ tc.uid ~ '/rows/' ~ r.uid ~ '/plans/new', 'icon': 'file-plus', 'label': 'Write a new lesson plan', 'fields': {'label': r.label}}] if module_on('notebook') else [] %}
+                {% for p in tv.plans if p.uid not in (r.session.plans if r.session else []) %}{% set _ = items.append({'form_action': '/teaching/courses/' ~ tc.uid ~ '/rows/' ~ r.uid ~ '/plans', 'icon': 'file-text', 'label': 'Plan: ' ~ p.title, 'fields': {'plan': p.uid, 'month': tv.month}, 'form_attrs': {'data-teach-local': ''}}) %}{% endfor %}
+                {% if not sel %}{% for w in tv.worksheets %}{% set _ = items.append({'form_action': '/teaching/courses/' ~ tc.uid ~ '/rows/' ~ r.uid ~ '/worksheet', 'icon': 'file-check', 'label': 'Worksheet: ' ~ w.title, 'fields': {'worksheet': w.uid, 'month': tv.month}, 'form_attrs': {'data-teach-local': ''}}) %}{% endfor %}{% endif %}
+                {{ action_menu(items, 'Add a plan or worksheet') }}
+            </td>
+            <td>{{ host('note', rurl, r.session.note if r.session else '', 'Add', 'note') }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="teach-facts">{% if tv.slots %}No lessons this month.{% else %}No lessons yet: <a href="/teaching/courses/{{ tc.uid }}/parts/slot/new" data-modal>add a lesson to the timetable</a>.{% endif %}</td></tr>
+        {% endfor %}
+    </table>
+</div>
+{% else %}
+<div class="uni-sec">
+    <h2 class="uni-sec-title">Students ({{ tv.students|length }})</h2>
+    <table class="teach-table">
+        <tr><th>Name</th><th>Class</th><th>School</th><th>Notes</th></tr>
+        {% for s in tv.students %}
+        <tr class="is-link"><td><a href="/teaching/parts/{{ s.uid }}" data-modal>{{ s.name }}</a></td><td>{{ s.class_name }}</td><td>{{ s.school }}</td><td>{{ s.notes|truncate(90) }}</td></tr>
+        {% endfor %}
+    </table>
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/parts/student/new', 'Add a student') }}
+    {{ uadd('/teaching/courses/' ~ tc.uid ~ '/students/import', 'Add several students, one per line') }}
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('teaching/teaching.js') }}"></script>{% endblock %}

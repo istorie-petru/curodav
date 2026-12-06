@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import clock
+from . import clock, picture_backups
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -64,6 +64,7 @@ def make(db_path: Path, backup_dir: Path, kind: str) -> Path:
         partial.chmod(0o600)
         partial.replace(path)
     prune(backup_dir)
+    picture_backups.safely(db_path, backup_dir)
     return path
 
 

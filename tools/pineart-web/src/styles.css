@@ -1,151 +1,35 @@
-/* Design tokens — architecture §8.
-   Every colour, radius and gutter below is referenced through a variable, never
-   hard-coded, which is what makes the accent swap and a fork's restyle a
-   two-line change rather than a hunt through component CSS. */
+/* Pineart defines no tokens of its own. Colour, type, space, radius, elevation and motion come from the main app's
+   tokens.css and themes.css (loaded before this file, in a lower layer); the --color-* names below only let Pineart's
+   own rules read in its own words. */
 :root {
-  --color-bg: #fafaf8;
-  --color-surface: #f2f0ec;
-  --color-surface-2: #e9e6e0;
-  --color-text: #201d1a;
-  --color-text-muted: #7a746c;
-  --color-accent: #e63946;
-  --color-on-accent: #fff;
-  --color-border: #e6e2da;
-  /* Functional colors (design-system unification pass, 2026-09-17, shared
-     spec at a shared design note) -- same
-     vocabulary as sibling app Curodav's --danger/--success/--warning/
-     --info, values tokenized from what this app already used as literals
-     (color-danger from the existing #b3212e/#ff8a93 error red, color-
-     success from the existing status-dot green) or newly chosen to fit
-     this app's warm palette (warning/info). */
-  --color-danger: #b3212e;
-  --color-success: #2ecc71;
-  --color-warning: #d97706;
-  --color-info: #457b9d;
-  /* Type scale -- same 8 steps/values as Curodav's own (this app had no
-     scale at all before, just ad hoc pixel values scattered through the
-     file below; new component work should reach for these instead). */
-  --text-xs: 13px; --text-sm: 14px; --text-base: 15px; --text-md: 15.5px;
-  --text-lg: 17px; --text-xl: 18px; --text-2xl: 21px; --text-3xl: 26px;
-  /* Spacing scale -- same 4px grid/values as Curodav's own. */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
-  --space-9: 36px; --space-10: 40px; --space-11: 44px; --space-12: 48px;
-  --radius-card: 16px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-pill: 999px;
+  --color-bg: var(--bg-elevated);
+  --color-surface: var(--bg-secondary);
+  --color-surface-2: var(--bg-tertiary);
+  --color-text: var(--fg-primary);
+  --color-text-muted: var(--fg-secondary);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--fg-on-accent);
+  --color-border: var(--border);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --text-md: var(--text-base);
+  --text-2xl: var(--text-xl);
+  --text-3xl: var(--text-xl);
   --gutter: 14px;
-  /* Portaled dropdown/popover panels that escape modal/overflow clipping
-     (.action-menu-panel, .filter-dropdown) -- same value the old .kebab-menu
-     already used inline, kept as the one shared token (design-system
-     unification pass, 2026-09-18). */
-  --z-overlay-panel: 300;
-  --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  /* Elevation -- same 5-level vocabulary as Curodav's own --elevation-0..4
-     (replaces the old --shadow-rest/--shadow-hover pair), keeping this
-     app's own warm-brown shadow tint (rgba(50,35,20,...)) rather than
-     Curodav's neutral black -- same levels/progression shape, different
-     tint per app, per the shared spec. */
-  --elevation-0: none;
-  --elevation-1: 0 1px 3px rgba(50, 35, 20, 0.06);
-  --elevation-2: 0 4px 10px rgba(50, 35, 20, 0.1);
-  --elevation-3: 0 10px 26px rgba(50, 35, 20, 0.16);
-  --elevation-4: 0 20px 60px rgba(50, 35, 20, 0.4);
-  /* Tells the browser which palette to render its own native chrome in —
-     checkbox/radio ticks, number-input spinners, date/color pickers,
-     scrollbars — for whatever it doesn't hand off to custom CSS. Without
-     this a dark-themed page still gets light-themed native controls, because
-     the browser has no other way to know the page went dark. `accent-color`
-     is the other half: it recolours the same native controls' "on" state to
-     match the app instead of the browser's default blue. */
-  color-scheme: light;
-  accent-color: var(--color-accent);
+  --transition-fast: var(--dur-normal) var(--ease-standard);
+  accent-color: var(--accent);
 }
 
-[data-theme="dark"] {
-  --color-bg: #17140f;
-  --color-surface: #211d17;
-  --color-surface-2: #2a251d;
-  --color-text: #f0ede6;
-  --color-text-muted: #a49c8e;
-  --color-border: #322c22;
-  --color-danger: #ff8a93;
-  color-scheme: dark;
-}
-/* Curodav's themes (Settings > Appearance); Redpine is the look above. Values follow the web app's themes.css. */
-[data-palette="fidelity"] {
-  --color-bg: #ffffff;
-  --color-surface: #f2f4f7;
-  --color-surface-2: #eaecf0;
-  --color-text: #1d1d1f;
-  --color-text-muted: #6e6e73;
-  --color-border: #e2e4e8;
-  --color-danger: #b3212e;
-}
-[data-palette="fidelity"][data-theme="dark"] {
-  --color-bg: #363636;
-  --color-surface: #3e3e3e;
-  --color-surface-2: #4a4a4a;
-  --color-text: #f5f5f7;
-  --color-text-muted: #b0b0b6;
-  --color-border: #515154;
-  --color-danger: #ff8a93;
-}
-[data-palette="nord"] {
-  --color-bg: #eceff4;
-  --color-surface: #e5e9f0;
-  --color-surface-2: #dbe1ea;
-  --color-text: #2e3440;
-  --color-text-muted: #4c566a;
-  --color-border: #d2d9e4;
-  --color-danger: #a5434d;
-}
-[data-palette="nord"][data-theme="dark"] {
-  --color-bg: #2e3440;
-  --color-surface: #3b4252;
-  --color-surface-2: #434c5e;
-  --color-text: #eceff4;
-  --color-text-muted: #b4bdcd;
-  --color-border: #4c566a;
-  --color-danger: #d57780;
-}
-[data-palette="gruvbox"] {
-  --color-bg: #fbf1c7;
-  --color-surface: #f2e5bc;
-  --color-surface-2: #ebdbb2;
-  --color-text: #3c3836;
-  --color-text-muted: #665c54;
-  --color-border: #e0d0a3;
-  --color-danger: #9d0006;
-}
-[data-palette="gruvbox"][data-theme="dark"] {
-  --color-bg: #282828;
-  --color-surface: #32302f;
-  --color-surface-2: #3c3836;
-  --color-text: #ebdbb2;
-  --color-text-muted: #bdae93;
-  --color-border: #504945;
-  --color-danger: #fb4934;
-}
-[data-palette="black"][data-theme="dark"] {
-  --color-bg: #000000;
-  --color-surface: #0e0e0f;
-  --color-surface-2: #161617;
-  --color-text: #f5f5f7;
-  --color-text-muted: #a8a8ae;
-  --color-border: #262628;
-  --color-danger: #ff8a93;
-}
-[data-palette="white"] {
-  --color-bg: #ffffff;
-  --color-surface: #f4f4f6;
-  --color-surface-2: #eaeaee;
-  --color-text: #1d1d1f;
-  --color-text-muted: #6e6e73;
-  --color-border: #e2e2e6;
-  --color-danger: #b3212e;
-}
+/* The main stylesheet (a lower layer) also styles plain elements and a few shared class names; these keep Pineart's own. */
+body { font-size: 16px; -webkit-font-smoothing: auto; }
+.card { padding: 0; margin: 0; }
+main { margin: 0; flex: none; }
+.icon-btn { font-size: 13.3333px; width: auto; height: auto; }
+.settings-group { margin-bottom: 0; }
+.field-grid { grid-template-columns: none; }
+textarea { min-height: 0; line-height: normal; resize: both; }
 
 * { box-sizing: border-box; }
 
@@ -166,7 +50,7 @@ body {
      zeroed out below 640px where the sidebar is hidden in favour of the
      bottom tab bar. */
   padding-left: 72px;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-system);
   background: var(--color-bg);
   color: var(--color-text);
   transition: background var(--transition-fast), color var(--transition-fast);
@@ -453,9 +337,8 @@ section.view.active { display: block; animation: view-in 220ms ease-out; }
   to { opacity: 1; transform: none; }
 }
 
-h2.view-title { font-size: 18px; margin: 0 0 4px; }
+h2.view-title { font-size: var(--text-xl); font-weight: var(--font-weight-bold); margin: 0 0 4px; }
 p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px; max-width: 680px; }
-.empty-msg { text-align: center; color: var(--color-text-muted); font-size: 13px; padding: 40px 0; }
 
 /* ---------- profile header ---------- */
 .profile-header { text-align: center; margin-bottom: 20px; }
@@ -500,12 +383,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
    2026-09-19: shrink the sort control back to a fixed, Settings-like size and
    let the search input's own `flex: 1` claim the space that frees up. */
 .search-row .custom-select { flex: none; width: 150px; }
-.search-input-wrap {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: var(--color-surface);
-  border-radius: var(--radius-pill); padding: 8px 14px; color: var(--color-text-muted);
-}
-.search-input-wrap input { border: none; background: none; padding: 0; flex: 1; min-width: 0; font-size: 13px; color: var(--color-text); }
-.search-input-wrap input:focus { outline: none; }
 .filter-dropdown {
   display: none; position: absolute; top: calc(100% + 8px); left: 0; right: 0;
   background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px;
@@ -582,7 +459,7 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card, section.view.active, .modal-backdrop.active, .modal { animation: none; }
+  .card, section.view.active { animation: none; }
 }
 .card:hover { transform: scale(1.025); box-shadow: var(--elevation-3); z-index: 2; }
 .card .art { width: 100%; display: block; object-fit: cover; }
@@ -624,54 +501,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
    card.ts's old .kebab-menu/.kebab-divider/.kebab-icon-row are gone,
    migrated onto this -- .kebab-wrap/.kebab-btn above stay, they style the
    card's ⋮ trigger button itself, not its (now shared) menu panel. */
-/* Capped and scrollable rather than `overflow: hidden` -- a long enough
-   list (a merge-into picker against a few hundred tags, an "Add to board"
-   picker against a few dozen boards) used to just get silently clipped at
-   whatever height happened to fit between the trigger and the viewport
-   edge, with no way to reach the rest. `openActionMenu`'s own positioning
-   math (actionMenu.ts) measures the panel via `getBoundingClientRect()`
-   *after* this applies, so it still flips/clamps correctly against the
-   now-capped height. `overscroll-behavior: contain` stops the scroll from
-   chaining to the page underneath once this reaches its own top/bottom --
-   without it, wheeling past the end of the list scrolled the whole page
-   behind the menu instead of just stopping. */
-.action-menu-panel {
-  position: fixed; z-index: var(--z-overlay-panel); min-width: 190px; max-width: 260px;
-  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md);
-  box-shadow: var(--elevation-3); padding: var(--space-1);
-  max-height: min(420px, calc(100vh - 16px)); overflow-y: auto; overflow-x: hidden;
-  overscroll-behavior: contain;
-}
-.action-menu-section { padding: var(--space-1) 0; }
-.action-menu-section + .action-menu-section {
-  border-top: 1px solid var(--color-border); margin-top: var(--space-1); padding-top: var(--space-2);
-}
-.action-menu-item {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%;
-  padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
-  background: none; border: none; font-family: inherit; font-size: var(--text-sm);
-  font-weight: 400; color: var(--color-text); cursor: pointer; text-align: left;
-  white-space: nowrap; text-decoration: none;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-.action-menu-item:hover { background: var(--color-surface); }
-.action-menu-item:focus-visible { outline: none; background: var(--color-surface-2); }
-.action-menu-item .micon { flex-shrink: 0; }
-.action-menu-item.danger { color: var(--color-danger); }
-.action-menu-item.danger:hover { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
-.action-menu-item:disabled { opacity: 0.4; cursor: not-allowed; background: none !important; }
-.action-menu-divider { height: 1px; background: var(--color-border); margin: var(--space-1) 0; }
-/* The current value in a single-select list (components/select.ts) --
-   native <select> highlights its current option, this is the equivalent
-   for the portaled replacement so that affordance isn't lost. */
-.action-menu-item.selected {
-  color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-}
-.action-menu-item.selected:hover {
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-}
-
 /* Checkbox row inside a portaled dropdown panel (tagsCheckboxDropdown.ts,
    the saved-search board Tags picker) -- an `.action-menu-item` is a
    <button>/<a> everywhere else; here it's a <label> wrapping a real
@@ -707,30 +536,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
 .micon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .micon.small svg { width: 16px; height: 16px; }
 
-.btn {
-  display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); border: none;
-  font-size: 13px; font-weight: 500; padding: 8px 16px; cursor: pointer; transition: var(--transition-fast);
-  /* `.btn` decorates plain `<button>`s and the odd `<a>` (Download) alike —
-     without this, the anchor got the browser's default underline and no
-     other button did, which is exactly the "why is only one of these
-     underlined" inconsistency to avoid. */
-  text-decoration: none;
-}
-.btn:disabled { opacity: 0.5; cursor: default; }
-/* "Shy away from bold" (2026-09-19): Curodav's own button hierarchy only
-   goes to 600 for the primary/danger-primary equivalents, 500 for
-   everything else -- Pineart previously put every button variant at 600
-   uniformly. `.btn-filled`/`.btn-error-tonal` are the ones that actually
-   act as a modal's primary/destructive-primary action; `.btn-tonal`/
-   `.btn-outlined` (secondary/cancel-equivalents) inherit the 500 base. */
-.btn-filled, .btn-error-tonal { font-weight: 600; }
-.btn-filled { background: var(--color-accent); color: var(--color-on-accent); }
-.btn-filled:hover:not(:disabled) { filter: brightness(1.08); }
-.btn-tonal { background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)); color: var(--color-text); }
-.btn-tonal:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 26%, var(--color-surface)); }
-.btn-outlined { background: transparent; border: 1px solid var(--color-border); color: var(--color-text); }
-.btn-outlined:hover:not(:disabled) { background: var(--color-surface); }
-.btn-error-tonal { background: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface)); color: var(--color-danger); }
 /* Two width conventions, used for Settings' own inline action buttons (not
    modal footers -- those are appendModalActions' territory, deliberately
    natural-width per its own doc comment) in place of ad hoc inline
@@ -742,29 +547,13 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
 .btn-block { width: 100%; justify-content: center; }
 
 /* ---------- modals ---------- */
-.modal-backdrop {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: none;
-  align-items: center; justify-content: center; z-index: 100; padding: 20px;
-}
-.modal-backdrop.active { display: flex; animation: modal-backdrop-in 180ms ease-out; }
-@keyframes modal-backdrop-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
+/* The window itself is the main app's (.modal-overlay, .modal, .modal-header, .modal-body, .modal-footer in
+   style.css, built by static/ui/modal.js); only Pineart's size and look are set here. */
 .modal {
-  background: var(--color-bg); border-radius: var(--radius-card); max-width: 920px; width: 100%;
-  max-height: 88vh; display: flex; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
-  position: relative;
-  animation: modal-pop-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: var(--color-bg); border-radius: var(--radius-card); max-width: 920px; width: 100%; min-width: 0; min-height: 0;
+  max-height: 88vh; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
 }
-/* Curodav-style header / body / footer structure (design-system unification
-   pass, 2026-09-19) -- `.modal-content` is the flex-column wrapper around
-   all three regions, and is `.modal`'s actual flex child (see ui.ts's
-   ModalHandle doc comment for why: `.modal`'s own base `display:flex` stays
-   row-direction, untouched, for itemModal.ts's separate img/info panes,
-   which never use this wrapper at all). */
-.modal-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.modal-header { flex-shrink: 0; padding: 20px 22px 14px; border-bottom: 1px solid var(--color-border); }
+.modal-header { display: block; flex-shrink: 0; padding: 20px 48px 14px 22px; border-bottom: 1px solid var(--color-border); }
 .modal-header h3 { margin: 0 0 4px; font-size: 15px; }
 .modal-header p.hint { margin: 0; }
 /* Every modal's body scrolls independently of its header/footer -- closes a
@@ -800,10 +589,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
    existing label-above-control stacking. */
 .field-grid { display: flex; gap: 16px; }
 .field-grid > div { flex: 1; }
-@keyframes modal-pop-in {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
 .modal .img-pane {
   flex: 1.3; background: var(--color-surface-2); display: flex; align-items: center;
   justify-content: center; min-height: 400px; overflow: hidden;
@@ -873,15 +658,9 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
   height: 64px; width: auto; max-width: 120px; border-radius: 8px; flex-shrink: 0;
   object-fit: contain; background: var(--color-surface-2); cursor: pointer;
 }
-.modal .close-btn {
-  position: absolute; top: 14px; right: 14px; background: rgba(0, 0, 0, 0.5); color: #fff;
-  border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; z-index: 5;
-  display: flex; align-items: center; justify-content: center;
+.modal.item-modal .modal-close {
+  background: rgba(0, 0, 0, 0.5); color: #fff; border: none; border-radius: 50%; z-index: 5;
 }
-/* Hidden on desktop, where the modal is a centered dialog with nothing to
-   drag closed — shown (and made interactive) only in the mobile bottom-sheet
-   layout below. */
-.modal .sheet-handle { display: none; }
 /* Click-to-edit text in the item modal: it has to look like text, not like a
    form field, while still advertising that it is editable on hover. */
 .editable { cursor: text; border-radius: 6px; padding: 2px 4px; margin-left: -4px; transition: background var(--transition-fast); }
@@ -1355,16 +1134,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
 .drop-overlay .micon svg { width: 42px; height: 42px; stroke: var(--color-accent); }
 @keyframes drop-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---------- toasts ---------- */
-.toast-stack { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 200; align-items: center; }
-.toast {
-  background: var(--color-text); color: var(--color-bg); padding: 10px 16px; border-radius: var(--radius-pill);
-  font-size: 13px; box-shadow: var(--elevation-3); animation: toast-in 200ms ease-out;
-  max-width: 90vw;
-}
-.toast.error { background: var(--color-danger); color: #fff; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
 /* ---------- responsive: real behaviour, not a preview toggle ----------
    Masonry column count is never breakpoint-based — it falls out of
    (container width / min card width) in masonry.ts, so the grid is already
@@ -1377,6 +1146,10 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
 }
 .bottom-tabbar button span:last-child { font-size: 10px; }
 .bottom-tabbar button.active { color: var(--color-accent); }
+
+@media (max-width: 720px) {
+  .modal { border-radius: 20px 20px 0 0; }
+}
 
 @media (max-width: 640px) {
   /* The whole sidebar, not just its nav links — the bottom tab bar already
@@ -1399,61 +1172,16 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
   .modal .img-pane { min-height: 240px; flex: none; }
   .modal .info-pane { flex: none; }
 
-  /* Every modal becomes a bottom sheet on mobile, not just the pin viewer:
-     anchored to the bottom edge, full width, rounded on the top corners
-     only, sliding up rather than scaling in from the center. A centered
-     dialog that shrinks to fit a phone screen still reads as "desktop UI
-     squeezed down"; anchoring to the bottom edge is the pattern people
-     already know from every native share sheet / action sheet, and it
-     keeps the close button and footer buttons reachable near the thumb
-     instead of stranded mid-screen. */
-  .modal-backdrop { align-items: flex-end; padding: 0; }
-  .modal {
-    width: 100%; max-width: 100%; height: auto; max-height: 92vh;
-    border-radius: 20px 20px 0 0;
-    overflow-y: auto; overflow-x: hidden;
-    /* Replaces the generic scale/fade `modal-pop-in` with an actual sheet
-       gesture — sliding up from off-screen reads as "this came from the
-       bottom edge" in a way a centered scale-in never would, which is the
-       whole point of a bottom sheet as a pattern. */
-    animation: sheet-slide-up 340ms cubic-bezier(0.16, 1, 0.3, 1);
-    /* Drives the drag-to-close snap-back/dismiss in ui.ts — off during the
-       drag itself (set to `none` inline so the sheet follows the finger with
-       no lag) and back on for the release animation. */
-    transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  @keyframes sheet-slide-up {
-    from { transform: translateY(100%); }
-    to { transform: translateY(0); }
-  }
-  /* The grab handle: a real, touchable element (not a decorative `::before`
-     — those can't receive pointer events, which is why dragging the sheet
-     used to do nothing). Sized well past its 36×4 visible bar for a proper
-     touch target; the bar itself is drawn with `::after` so the hit area
-     can stay larger than what's actually visible. The pin viewer has an
-     image right underneath it, so there it gets the semi-opaque treatment
-     the close button already uses there for contrast against the photo. */
-  .modal .sheet-handle {
-    display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
-    width: 64px; height: 28px; z-index: 6; cursor: grab; touch-action: none;
-  }
-  .modal .sheet-handle::after {
-    content: ""; position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-    width: 36px; height: 4px; border-radius: 2px; background: var(--color-border);
-  }
-  .modal.item-modal .sheet-handle::after {
-    background: rgba(255, 255, 255, 0.85); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  }
-
-  /* The pin modal specifically (see the `.item-modal-backdrop`/`.item-modal`
+  /* The pin modal specifically (see the `.item-modal-overlay`/`.item-modal`
      classes added in itemModal.ts): rather than the bottom-sheet treatment
      every other modal gets here, it takes over the whole screen as its own
      full-bleed page — the Pinterest-style pin view, not a dialog squeezed
      onto a phone. That also means the image can keep its own aspect ratio
      (a tall portrait vs. a wide landscape) instead of being cropped into a
      fixed-height banner strip. */
-  .modal-backdrop.item-modal-backdrop { align-items: stretch; padding: 0; }
-  .modal-backdrop.item-modal-backdrop .modal.item-modal {
+  .modal-overlay.item-modal-overlay { align-items: stretch; padding: 0; }
+  .modal-overlay.item-modal-overlay .modal.item-modal {
+    transform: none; min-width: 0;
     width: 100%; height: 100%; max-width: 100%; max-height: 100%;
     border-radius: 0; animation: page-slide-in 220ms ease-out;
   }
@@ -1463,7 +1191,7 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
   }
   /* No drag handle on the full page — there's no sheet to drag closed, the
      close button (and the existing swipe-down-on-image gesture) cover it. */
-  .modal.item-modal .sheet-handle { display: none; }
+  .modal.item-modal .modal-handle { display: none; }
   /* The image/info split stacks instead of sitting side by side here — same
      `.item-modal-content` row as desktop, just switched to a column. */
   .item-modal-content { flex-direction: column; }
@@ -1484,12 +1212,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
      padding clears the home indicator on devices that have one. */
   .modal.item-modal .modal-footer { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
-  /* Every modal header needs extra top clearance here, not just the
-     duplicates modal's — the mobile bottom-sheet's own drag handle
-     (`.sheet-handle`) sits right above it, and without this the title text
-     collides with the handle instead of sitting clearly below it. */
-  .modal-header { padding-top: 24px; }
-
   .board-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
 
   /* Icon-only controls need a real fingertip target on touch even where the
@@ -1497,7 +1219,7 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
      cited minimum; sized comfortably for a mouse cursor is not the same as
      reliable for a fingertip. Padding grows the hit area without growing the
      icon itself. */
-  .icon-btn, .kebab-btn, .save-btn.icon-only, .close-btn { min-width: 44px; min-height: 44px; }
+  .icon-btn, .kebab-btn, .save-btn.icon-only, .modal-close { min-width: 44px; min-height: 44px; }
 }
 
 /* ---------- themed scrollbars ----------
@@ -1617,12 +1339,6 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
 .error-view h2 { margin: 0; }
 .error-view p { color: var(--color-text-muted); max-width: 420px; margin: 0; }
 
-/* ---------- toast with an action (Undo) ---------- */
-.toast-action {
-  margin-left: 10px; background: none; border: none; color: var(--color-accent);
-  font-weight: 600; cursor: pointer; padding: 0; font-size: inherit;
-}
-
 /* ---------- printable board index ----------
    A `@media print` stylesheet rather than a real PDF generator: cheap, and
    sufficient unless it turns out not to be. Everything chrome-like (nav,
@@ -1648,3 +1364,13 @@ p.view-desc { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px;
   .print-citation-block { display: block !important; font-size: 12px; }
 }
 .print-citation-block { display: none; }
+
+/* The avatar menu: at the foot of the rail on a desktop, at the top right on a phone, where the rail is hidden. */
+.pa-profile { position: fixed; z-index: 60; left: 17px; bottom: 14px; }
+.sidebar { padding-bottom: 66px; }
+@media (max-width: 640px) {
+  .pa-profile { left: auto; bottom: auto; top: 10px; right: 10px; }
+}
+
+/* Pineart's search input is the main app's search box, not its boxed form input. */
+.search-field > input { all: revert-layer; }

@@ -89,14 +89,14 @@ matches how you already manage servers.
 
 | | **`curodav-ctl` (systemd)** | **Docker Compose** |
 |---|---|---|
-| Runs on | Debian 12 (bare metal, VM or LXC) | Any host with Docker |
+| Runs on | Debian 13 (bare metal, VM or LXC) | Any host with Docker |
 | Updates | One command, with an automatic rollback if the new version fails its health check | `git pull` + rebuild, no automatic rollback |
 | Phone sync over the internet | Automated (`install --dav`, via Cloudflare Tunnel) | Not automated, you set up the proxy yourself |
 | Best if | You want the most hands-off, supported path | You already run everything in containers |
 
 ### Option A: `curodav-ctl` (recommended)
 
-SSH into a **Debian 12** machine where you have `sudo`, then run:
+SSH into a **Debian 13** machine where you have `sudo`, then run:
 
 ```bash
 git clone https://github.com/istorie-petru/curodav.git /tmp/bootstrap
@@ -108,20 +108,19 @@ The installer creates a dedicated system user, installs the app under
 `/srv/curodav`, and registers it as a systemd service, so it starts on boot
 and restarts itself if it crashes. Along the way it asks two optional
 questions (an admin username, and phone sync); pressing Enter to skip both
-is fine.
+is fine. New to this? `sudo curodav-ctl install --guided` asks three plain questions first and then needs nothing more.
 
 ### Option B: Docker Compose
 
 ```bash
 git clone https://github.com/istorie-petru/curodav.git
 cd curodav/deploy/docker
-cp .env.example .env
-nano .env                    # set RADICALE_PASSWORD and CURODAV_AUTH_SECRET
-./create-radicale-user.sh    # one-time
-docker compose up -d --build
+docker compose up -d
 ```
 
-Settings can be written as `CURODAV_...`; the older `CC_...` names still work. To generate a good value for `CURODAV_AUTH_SECRET`, run `openssl rand -hex 32`.
+That pulls the published image and needs no settings. Phone calendar and contacts through Radicale are optional: see `docker-compose.radicale.yml`. `docker compose up -d --build` builds from your checkout instead.
+
+Settings can be written as `CURODAV_...`; the older `CC_...` names still work. The login secret is made on first start; set `CURODAV_AUTH_SECRET` (for example from `openssl rand -hex 32`) only to choose your own.
 
 ### Then: create your login
 
@@ -220,7 +219,7 @@ prints the usage line and exits with status 2.
 | `install --library` | `--path=DIR` (default `/srv/curodav-library`) | Creates or adopts the book library folder (an existing Calibre library is kept as it is), gives the app write access, sets `CC_LIBRARY_PATH` and restarts. The path must be absolute and outside `/srv/curodav`, so `remove` never deletes books | yes |
 | `install --ocr` | `--langs=eng+ron` (default `eng`) | Installs `ocrmypdf`, tesseract and a language pack per code, sets `CC_OCR_LANGS`, restarts. Re-run with other languages to add them | yes |
 | `install --voice` | `--voices=NAME,NAME` (default `en_US-lessac-medium`) | Installs Piper in its own virtualenv, downloads the named voices (Piper names such as `ro_RO-mihai-medium`), creates the `curodav-piper` service on 127.0.0.1:5150, sets `CC_PIPER_URL`, restarts. The first voice is the default one. Re-run to add voices | yes |
-| `install --texign` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. The PDF format appears only once this works. On Debian 12, which lacks the IBM Plex Math font, that one font is downloaded from IBM's release | yes |
+| `install --texign` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. The PDF format appears only once this works. Where the packages lack the IBM Plex Math font, that one font is downloaded from IBM's release | yes |
 | `update` | `--force`, `--dry-run` | Deploys the latest `main`: adds missing tools, builds the release, tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. It installs the new `curodav-ctl` and `curodav-update` and carries on with them, so one run is enough. When the latest release is already running and healthy nothing is redeployed (`--force` does it anyway). `--dry-run` says what would change and tries the migrations on a copy, deploying nothing | yes |
 | `self-update` | none | Replaces the installed `curodav-ctl` and `curodav-update` with the repository's, without touching the app. If the installed script is too old to know it, download `scripts/curodav-ctl` from the repository and `sudo install -m 0755 curodav-ctl /usr/local/bin/curodav-ctl` | yes |
 | `status` | none | Shows the running release, the services and any missing tool, and checks Radicale. Changes nothing | no |

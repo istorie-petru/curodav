@@ -17,7 +17,7 @@
     return [variant, title, message].join("|");
   }
 
-  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue }) {
+  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue, onDismiss }) {
     const config = VARIANT_CONFIG[variant] || VARIANT_CONFIG.default;
     const phrase = window.ccPhrase || ((t) => t);
     message = phrase(message);
@@ -174,6 +174,7 @@
       if (dismissed) return;
       dismissed = true;
       clear();
+      if (onDismiss) { try { onDismiss(); } catch (err) { console.error(err); } }
       el.classList.remove("is-in");
       el.addEventListener("transitionend", () => el.remove(), { once: true });
       setTimeout(() => el.remove(), 400); // fallback if transitionend never fires
@@ -285,7 +286,7 @@
     closeConfirm();
   }, true);
 
-  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, typedConfirm }) {
+  function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, onDismiss, typedConfirm }) {
     closeConfirm();
     openConfirm = ccToast({
       title: "Please confirm",
@@ -294,6 +295,7 @@
       persistent: true,
       className: "toast-confirm" + (typedConfirm ? " toast-confirm-typed" : ""),
       typedConfirm,
+      onDismiss,
       actions: [
         { label: "Cancel", className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
         { label: confirmLabel, className: "toast-confirm-ok", onAction: onConfirm, gated: !!typedConfirm },

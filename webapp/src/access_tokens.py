@@ -30,6 +30,9 @@ SCOPES = {
     "read:files": "Read files",
     "read:media": "Read the library, books, music and art",
     "read:finance": "Read accounts and transactions",
+    "read:contacts": "Read contacts",
+    "read:feeds": "Read feeds, articles and saved links",
+    "read:images": "Browse the picture collection",
     "write:notes": "Edit notes and entries",
     "write:calendar": "Edit tasks and events",
     "write:files": "Edit files",
@@ -37,8 +40,11 @@ SCOPES = {
     "write:university": "Edit university",
     "write:media": "Save reading progress, ratings, playlists and pictures",
     "write:finance": "Add, edit and delete transactions",
+    "write:contacts": "Edit contacts",
+    "write:feeds": "Manage feeds and links, mark articles read",
+    "write:images": "Add pictures and use them as covers, banners and photos",
 }
-_IMPLIED_READ = {"write:files": "read:files", "write:calendar": "read:calendar", "write:notes": "read:notes", "write:library": "read:notes", "write:university": "read:university", "write:media": "read:media", "write:finance": "read:finance"}
+_IMPLIED_READ = {"write:files": "read:files", "write:calendar": "read:calendar", "write:notes": "read:notes", "write:library": "read:notes", "write:university": "read:university", "write:media": "read:media", "write:finance": "read:finance", "write:contacts": "read:contacts", "write:feeds": "read:feeds", "write:images": "read:images"}
 READ_SCOPES = ("read:notes", "read:calendar", "read:university")
 DEFAULT_SCOPES = " ".join(READ_SCOPES)
 _LEGACY = {"read": READ_SCOPES, "write": ("write:notes",)}
@@ -143,7 +149,7 @@ def scope_rows(scopes: str) -> list[dict[str, Any]]:
 
 _SHORT = {"read:notes": "notes", "read:calendar": "calendar", "read:university": "university", "read:files": "files", "write:files": "files",
           "write:calendar": "calendar", "write:notes": "notes", "write:library": "library", "write:university": "university", "read:media": "media", "write:media": "media",
-          "read:finance": "finance", "write:finance": "finance"}
+          "read:finance": "finance", "write:finance": "finance", "read:contacts": "contacts", "write:contacts": "contacts", "read:feeds": "feeds", "write:feeds": "feeds", "read:images": "pictures", "write:images": "pictures"}
 
 
 def describe(scopes: str) -> str:
@@ -162,10 +168,11 @@ def describe(scopes: str) -> str:
 # The Curodav phone apps: the token each one needs, made in one step from Settings > Connections. The token's name marks
 # which app it belongs to.
 APPS = {
-    "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files"},
+    "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files read:contacts write:contacts"},
     "plack": {"name": "Curodav Plack", "icon": "book-open", "scopes": "read:media write:media"},
     "sound": {"name": "Curodav Sound", "icon": "headphones", "scopes": "read:media write:media"},
     "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
+    "feeds": {"name": "Curodav Feeds", "icon": "rss", "scopes": "read:feeds write:feeds"},
     "purse": {"name": "Curodav Purse", "icon": "wallet", "scopes": "read:finance write:finance"},
     # Media became Plack, Sound and Pineart; its tokens stay listed until revoked, but it is no longer offered.
     "media": {"name": "Curodav Media", "icon": "music", "scopes": "read:media write:media", "retired": True},
