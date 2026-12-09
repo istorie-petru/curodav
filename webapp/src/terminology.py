@@ -50,6 +50,44 @@ GREETINGS = {
 }
 GREETING_TAILS = {"Good evening": ". Look at you, still going"}
 
+# The same playful wording in Romanian, keyed by the English standard phrase (István, 2026-12-09).
+PLAYFUL_RO = {
+    "No accounts yet": "Niciun cont. Portofelul tace suspect",
+    "No spaces yet.": "Niciun spațiu. Fiecare pe cont propriu",
+    "No tags yet.": "Nicio etichetă. Doar tufe de scaieți pe aici",
+    "No templates yet": "Niciun șablon. Energie de pagină albă",
+    "No holidays configured yet": "Nicio sărbătoare. Muncă pe vecie, se pare",
+    "No time blocks configured yet": "Niciun interval. Somnul e opțional deocamdată",
+    "No documents yet": "Niciun document. Pana așteaptă",
+    "No tasks yet": "Nicio sarcină. Suspect de liber",
+    "No tasks": "Nicio sarcină. Bucură-te cât ține",
+    "No habits yet": "Niciun obicei. Tu cel din viitor te privește",
+    "No contacts yet": "Niciun contact. O agendă foarte liniștită",
+    "No journal entries yet": "Nimic în jurnal. Pagina are răbdare",
+    "No citations yet": "Nicio citare. Nimeni n-a fost citat încă",
+    "No terms yet": "Niciun termen. Glosarul cugetă",
+    "No headings yet": "Niciun titlu. Structura e doar un zvon",
+    "Nothing planned": "Nimic planificat. Fă ceva neașteptat",
+    "Nothing here yet": "Încă nimic. Teritoriu de scaieți",
+    "Nothing yet": "Încă nimic. Mai dă-i un moment",
+    "Nothing found": "N-am găsit nimic. Se ascunde bine",
+    "The bin is empty": "Coșul e gol. Lună",
+    "No lists published yet": "Nicio listă publicată. Nimic de lăudat",
+    "No semester yet": "Niciun semestru. Libertate, deocamdată",
+    "No disciplines yet": "Nicio disciplină. Foarte indisciplinat",
+    "No entries yet": "Nicio intrare. O tablă curată",
+    "No changes in the last 7 days": "Nicio schimbare în ultimele 7 zile. O săptămână calmă",
+    "Copied": "Copiat. Lipește cu responsabilitate",
+    "Deleted": "Dus. Puf",
+    "Moved": "Mutat. Lin",
+    "Notification settings saved": "Am înțeles. Te înghiontesc la momentul potrivit",
+    "Could not save that move. Reverted.": "N-a ținut, așa că s-a întors de unde a plecat",
+    "Could not load the log": "Jurnalul se joacă de-a v-ați ascunselea",
+}
+GREETINGS_RO = {"Good morning": "Bună dimineața", "Good afternoon": "Bună ziua", "Good evening": "Bună seara"}
+GREETINGS_RO_PLAYFUL = {"Good morning": "Sus, că a răsărit soarele", "Good afternoon": "Salutare", "Good evening": "Seara bună"}
+GREETING_TAILS_RO = {"Good evening": ". Uite-te la tine, încă în priză"}
+
 current_request: ContextVar = ContextVar("terminology_request", default=None)
 
 
@@ -62,6 +100,23 @@ def playful_text(text: str) -> str:
         if text.startswith(standard + ", "):
             return f"{playful}, {text[len(standard) + 2:]}{GREETING_TAILS.get(standard, '')}"
     return text
+
+
+def localized(text: str, lang: str, playful: bool) -> str:
+    """The wording for `text` in a language: playful or standard, greetings with the name kept."""
+    from . import i18n
+
+    if lang != "ro":
+        return playful_text(text) if playful else text
+    if playful and text in PLAYFUL_RO:
+        return PLAYFUL_RO[text]
+    for standard in GREETINGS:
+        if text == standard or text.startswith(standard + ", "):
+            word = (GREETINGS_RO_PLAYFUL if playful else GREETINGS_RO)[standard]
+            if text == standard:
+                return word
+            return f"{word}, {text[len(standard) + 2:]}" + (GREETING_TAILS_RO.get(standard, "") if playful else "")
+    return i18n.translate(text, lang)
 
 
 KEY = "recurrence_terminology"

@@ -6,7 +6,7 @@ import sqlite3
 
 from .. import modules
 from ..api_write import EditError
-from . import jobs, library, settings, spec as specs, themes
+from . import checks as document_checks, jobs, library, settings, spec as specs, themes
 
 
 def _guard(run, *args):
@@ -19,7 +19,7 @@ def _guard(run, *args):
 
 
 def public(job: dict) -> dict:
-    return {k: job[k] for k in ("id", "state", "error", "file", "source", "created_at", "finished_at", "spec")}
+    return {k: job.get(k) for k in ("id", "state", "error", "file", "source", "created_at", "finished_at", "spec", "checks")}
 
 
 def build(conn: sqlite3.Connection, data: dict | None = None, recipe: str = "", source: str = "api") -> dict:
@@ -35,6 +35,23 @@ def build(conn: sqlite3.Connection, data: dict | None = None, recipe: str = "", 
     return _guard(run)
 
 
+def check(conn: sqlite3.Connection, data: dict | None = None, recipe: str = "") -> dict:
+    """What to fix before building, and the length, without building."""
+    def run():
+        base = library.recipe(conn, recipe)["spec"] if recipe else {}
+        return document_checks.run(conn, specs.normalize(conn, {**base, **dict(data or {})}))
+
+    return _guard(run)
+
+
+def front(conn: sqlite3.Connection) -> dict:
+    return {"front": _guard(settings.front, conn)}
+
+
+def change_front(conn: sqlite3.Connection, changes: dict) -> dict:
+    return {"front": _guard(settings.update_front, conn, dict(changes or {}))}
+
+
 def job(conn: sqlite3.Connection, job_id: str) -> dict:
     found = _guard(jobs.get, conn, job_id)
     if found is None:
@@ -48,6 +65,7 @@ def builds(conn: sqlite3.Connection) -> dict:
 
 def options(conn: sqlite3.Connection) -> dict:
     return _guard(lambda: {"options": settings.allowed(conn), "defaults": settings.get(conn), "themes": themes.listing(conn),
+                           "front": settings.front(conn),
                            "source_forms": ["note:<uid or title>", "tag:<name>", "space:<name>", "file:<path in Files>"],
                            "text_form": "--article a.md, Some note --tag university --cite chicago"})
 

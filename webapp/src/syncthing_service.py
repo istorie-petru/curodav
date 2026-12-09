@@ -8,6 +8,7 @@ on their computer, then accepts the computer on the page; a folder the computer 
 """
 
 from __future__ import annotations
+from . import i18n
 
 import json
 import os
@@ -24,9 +25,15 @@ from .log import get_logger
 
 logger = get_logger(__name__)
 
-TARGETS = {"music": ("Music", "Music"), "videos": ("Videos", "Videos"), "calibre": ("Calibre library", "Calibre"), "pineart": ("Pineart", "Pineart")}  # kind -> (label, folder name)
+TARGETS = {"music": ("Music", "Music"), "videos": ("Videos", "Videos"), "notes": ("Notes", "Notes"), "calibre": ("Books", "Calibre"),
+           "pineart": ("Pineart", "Pineart"), "photos": ("Photos", "Photos")}  # kind -> (label, folder name)
+IN_TREE = ("videos", "notes")  # folders that live in the file tree itself, under Collections
+IGNORES = ["(?d).DS_Store", "(?d)Thumbs.db", "(?d)desktop.ini", "(?d)*.tmp", "(?d)~$*", "(?d).~lock.*#", "(?d)*.lock", "(?d)*.swp",
+           "metadata.db", "metadata_db_prefs_backup.json", "*.opf"]  # what other programs leave beside notes and books
+NOTES_OPTIONS = {"fsWatcherDelayS": 30, "order": "newestFirst"}  # the Notes folder: wait for typing to pause, newest note first
 VOLUMES_META = "syncthing_volumes"  # {folder id: {"name": shown name}}; a volume's files live in libraries/Volumes/<folder id>
-RECEIVE_ONLY = {"pineart"}  # folders Curodav only reads: Pineart's own data
+RECEIVE_ONLY = {"pineart", "photos"}  # folders Curodav only reads from the computer: Pineart's own data, and the pictures a computer sends to Photos
+HOME_ID = "curodav-home"  # Home, the user's own volume on the server, offered by Curodav to the devices the user picks
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
 VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": "30"}}  # what a sync deletes or replaces on the server is kept 30 days
@@ -61,8 +68,11 @@ def libraries_dir(db_path: str | Path) -> Path:
 
 
 def target(db_path: str | Path, kind: str) -> Path:
-    if kind == "videos":  # videos live in the file tree itself, where the explorer and Sound read them
-        return Path(os.environ.get("CC_FILES_DIR", "").strip() or Path(db_path).parent / "files").expanduser() / "Collections" / "Videos"
+    tree = Path(os.environ.get("CC_FILES_DIR", "").strip() or Path(db_path).parent / "files").expanduser() / "Collections"
+    if kind in IN_TREE:  # videos and notes live in the file tree itself, where the explorer, Sound and the Notebook read them
+        return tree / TARGETS[kind][1]
+    if kind == "calibre" and (tree / "Books" / ".curodav-books").exists():  # the books left Calibre (book_store.py)
+        return tree / "Books"
     return libraries_dir(db_path) / TARGETS[kind][1]
 
 
@@ -216,12 +226,25 @@ def _settle(conn) -> None:
             _call(conn, "DELETE", "/rest/config/folders/default")
         elif not (f.get("versioning") or {}).get("type"):  # folders accepted before 5.1.4
             _call(conn, "PATCH", "/rest/config/folders/" + urllib.request.quote(f["id"], safe=""), {"versioning": VERSIONS})
+    _books_folder(conn)
+
+
+def _books_folder(conn) -> None:
+    """Once the books left Calibre, the folder that brought the Calibre library brings Collections/Books, labelled Books."""
+    db_path = conn.execute("PRAGMA database_list").fetchone()[2]
+    books, old = target(db_path, "calibre"), libraries_dir(db_path) / TARGETS["calibre"][1]
+    if not db_path or books == old:
+        return
+    for f in _call(conn, "GET", "/rest/config/folders") or []:
+        if Path(f["path"]).resolve() == old.resolve():
+            _call(conn, "PATCH", _folder_url(f["id"]), {"path": str(books), "label": "Books"})
+            _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(f["id"], safe=""), {"ignore": IGNORES})
 
 
 def status(conn, db_path: str | Path) -> dict:
     """What the Libraries page shows: whether Syncthing runs, the server's ID, the paired computers, offers waiting and folder progress."""
     out = {"installed": bool(binary()), "running": running(conn), "wanted": wanted(conn), "device_id": "", "devices": [], "pending_devices": [],
-           "pending_folders": [], "folders": [], "volumes": [], "error": ""}
+           "pending_folders": [], "folders": [], "volumes": [], "home_shared": False, "error": ""}
     if not out["running"]:
         return out
     try:
@@ -241,15 +264,16 @@ def status(conn, db_path: str | Path) -> dict:
         names = {d["id"]: d["name"] for d in out["devices"]}
         for f in _call(conn, "GET", "/rest/config/folders") or []:
             kind = next((k for k in TARGETS if Path(f["path"]).resolve() == target(db_path, k).resolve()), "")
-            kind = "volume" if not kind and f["id"] in shared else kind
+            kind = "volume" if not kind and (f["id"] in shared or f["id"] == HOME_ID) else kind
             state = _call(conn, "GET", "/rest/db/status?folder=" + f["id"]) or {}
             total, need = state.get("globalBytes", 0), state.get("needBytes", 0)
             out["folders"].append({"id": f["id"], "label": f.get("label") or f["id"], "kind": kind, "path": f["path"], "state": state.get("state", ""),
                                    "files": state.get("localFiles", 0), "done": 100 if not total else round(100 * (total - need) / total),
-                                   "error": state.get("error", ""), "name": shared.get(f["id"], {}).get("name", ""),
+                                   "error": state.get("error", ""), "name": i18n.N_("Home") if f["id"] == HOME_ID else shared.get(f["id"], {}).get("name", ""), "home": f["id"] == HOME_ID,
                                    "receive_only": f.get("type") == "receiveonly", "devices": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", []) if d["deviceID"] != me],
                                    "device_ids": [d["deviceID"] for d in f.get("devices", [])]})
         out["volumes"] = [f for f in out["folders"] if f["kind"] == "volume"]
+        out["home_shared"] = any(f["home"] for f in out["volumes"])
     except SyncthingError as exc:
         out["error"] = str(exc)
     return out
@@ -267,7 +291,7 @@ def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kin
     """Takes a folder the computer offers as the Music, Calibre or Pineart folder, at the place Curodav reads it from. Music
     and Calibre sync both ways; Pineart only comes in."""
     if kind not in TARGETS:
-        raise SyncthingError("Choose Music, Videos, Calibre library or Pineart")
+        raise SyncthingError("Choose Music, Videos, Notes, Calibre library, Pineart or Photos")
     path = target(db_path, kind)
     taken = [f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == path.resolve()]
     if taken:
@@ -275,7 +299,22 @@ def accept_folder(conn, db_path: str | Path, folder_id: str, device_id: str, kin
     path.mkdir(parents=True, exist_ok=True)
     _call(conn, "PUT", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""), {
         "id": folder_id, "label": TARGETS[kind][0], "path": str(path), "type": "receiveonly" if kind in RECEIVE_ONLY else "sendreceive",
-        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
+        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS,
+        **(NOTES_OPTIONS if kind == "notes" else {})})
+    if kind in ("notes", "calibre"):
+        _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(folder_id, safe=""), {"ignore": IGNORES})
+
+
+def scan_notes(conn, rels: list[str] = ()) -> None:
+    """After Curodav wrote notes: Syncthing looks at just those files at once, instead of waiting for its watcher."""
+    if not running(conn):
+        return
+    db_path = conn.execute("PRAGMA database_list").fetchone()[2]
+    notes = target(db_path, "notes").resolve()
+    for f in _call(conn, "GET", "/rest/config/folders") or []:
+        if Path(f["path"]).resolve() == notes:
+            for rel in list(rels)[:50] or [""]:
+                _call(conn, "POST", "/rest/db/scan?folder=" + urllib.request.quote(f["id"], safe="") + ("&sub=" + urllib.request.quote(rel) if rel else ""))
 
 
 def remove_folder(conn, folder_id: str, db_path: str | Path | None = None) -> str:
@@ -323,6 +362,32 @@ def accept_volume(conn, db_path: str | Path, folder_id: str, device_id: str, nam
     return clean
 
 
+def home_path(conn) -> Path | None:
+    from . import files_tree
+
+    root = files_tree.root_for(conn)
+    return root / "Home" if root is not None else None
+
+
+def share_home(conn, device_id: str) -> None:
+    """Curodav offers Home, the user's own volume, to a paired device by itself; the device accepts it where it likes. Shared
+    already, the device is added to it."""
+    if not any(d["deviceID"] == device_id for d in _call(conn, "GET", "/rest/config/devices") or []):
+        raise SyncthingError("That device is not paired")
+    path = home_path(conn)
+    if path is None:
+        raise SyncthingError("The file tree is off")
+    existing = next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == HOME_ID), None)
+    if existing is not None:
+        add_volume_device(conn, HOME_ID, device_id)
+        return
+    path.mkdir(parents=True, exist_ok=True)
+    _call(conn, "PUT", _folder_url(HOME_ID), {
+        "id": HOME_ID, "label": i18n.N_("Home"), "path": str(path), "type": "sendreceive", "devices": [{"deviceID": device_id}],
+        "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
+    _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(HOME_ID, safe=""), {"ignore": IGNORES[:8]})
+
+
 def rename_volume(conn, folder_id: str, name: str) -> str:
     """Renames the volume in Curodav; the device keeps its own folder name."""
     shared = volumes(conn)
@@ -334,7 +399,7 @@ def rename_volume(conn, folder_id: str, name: str) -> str:
 
 
 def set_volume_direction(conn, folder_id: str, receive_only: bool) -> None:
-    if folder_id not in volumes(conn):
+    if folder_id not in volumes(conn) and folder_id != HOME_ID:
         raise SyncthingError("That volume is gone")
     _call(conn, "PATCH", _folder_url(folder_id), {"type": "receiveonly" if receive_only else "sendreceive"})
 
@@ -382,6 +447,10 @@ def after_sync(conn, db_path: str | Path) -> list[str]:
             # Left unseen when it cannot be read yet, so it is read at the next look.
             if art_import.sync_folder(conn, target(db_path, "pineart")) is None:
                 continue
+        elif f["kind"] == "notes":
+            from . import notes_files
+
+            notes_files.sync(conn)
         elif f["kind"] and f["kind"] != "videos":  # Sound reads the videos folder when it is opened
             media_calibre_audit.start_job(conn, "music_scan" if f["kind"] == "music" else "sync_books", queue=True)
         seen[f["id"]] = sequence

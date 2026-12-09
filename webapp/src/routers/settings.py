@@ -7,10 +7,8 @@ thing a user thinks about, not because five is a tidy number --
 
   1. General     -- identity + format preferences: display name, week
                      start, time format; plus old/new/confirm
-                     password forms for the app's own login and the app's
-                     stored Radicale connection credential ("Login &
-                     security" -- see change_login_password/
-                     change_radicale_password below).
+                     password form for the app's own login ("Sign-in",
+                     see account_settings below).
   2. Appearance   -- how the app looks: theme.
   3. Labels       -- the app's one organizing concept (spaces/projects/tags
                      collapsed into "labels", see features/architecture
@@ -27,8 +25,8 @@ thing a user thinks about, not because five is a tidy number --
 
 Explicitly NOT created, and why (see the redesign brief's "only create
 categories that are actually useful"):
-  - Integrations -- Radicale is internal plumbing for Published Lists,
-    not a user-facing connection to configure; nothing else calls out.
+  - Integrations -- phone sync lives in Curodav Mini; Connections lists
+    the apps and tokens.
   - Privacy -- no accounts, no telemetry toggle, nothing to show here;
     a page with zero real content is worse than no page.
   - Calendar/Tasks as their own Settings categories -- Schedule's own
@@ -48,6 +46,7 @@ whatever page was open before Settings was entered (redesign brief item 3).
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import base64
 import hmac
@@ -61,15 +60,14 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from .. import auto_backups
+from .. import auto_backups, picture_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_kit, module_workers, modules, offline_sync, push, release, reminders, secret_store, user_profile, web_apps
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_kit, module_workers, modules, offline_sync, push, release, reminders, secret_store, sidebar_apps, user_profile, volumes, web_apps
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
@@ -102,6 +100,7 @@ from ..deps import (
     wants_json,
 )
 from . import defaults
+from .settings_language import language_rows as _language_rows
 from .dashboard import DISPLAY_NAME_KEY
 from .export import _redirect_with_error, _redirect_with_note, export_context
 from .tasks import TASK_AUTO_ARCHIVE_DAYS_KEY
@@ -111,8 +110,8 @@ logger = get_logger(__name__)
 
 HUB_DESCRIPTIONS = {
     "General": "Profile, notifications, time zone, wording and colours",
-    "Core": "Calendar, Tasks, tags and spaces",
-    "Modules": "Switch Notebook, Library, Finance, University and Accounts on or off, and their settings",
+    "Core": "Calendar, Tasks, tags, spaces and Feeds",
+    "Modules": "Switch the apps on or off: Notebook, Library, Documents, Atlas, Captures and the rest, and their settings",
     "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
     "Data": "Backups, export and import, maintenance, published lists, logs",
 }
@@ -193,6 +192,7 @@ def settings_general(request: Request, conn=Depends(get_db)):
             "current_four_week_position": _four_week_position_from_value(
                 db.get_app_meta(conn, FOUR_WEEK_POSITION_KEY) or "1"
             ),
+            "language_rows": _language_rows(conn),
             # 1.6 ("Configurable terminology") -- "standard" or "playful"
             # labels on the recurrence editor's holiday-calendar/weekend
             # controls. See deps.py's RECURRENCE_TERMINOLOGY_KEY comment.
@@ -282,7 +282,7 @@ def set_module(key: str, enabled: str = Form("0"), conn=Depends(get_db)):
 @router.get("/settings/tasks")
 def settings_tasks(request: Request, conn=Depends(get_db)):
     return templates.TemplateResponse("settings_tasks.html", {
-        "request": request, "active_tab": "settings_tasks", "crumbs": _ROOT_CRUMB, "title": "Tasks",
+        "request": request, "active_tab": "settings_tasks", "crumbs": _ROOT_CRUMB, "title": i18n.N_("Tasks"),
         "default_rows_list": defaults.rows_for(conn, "tasks"),
         "auto_archive_days": db.get_app_meta(conn, TASK_AUTO_ARCHIVE_DAYS_KEY) or "0",
         "days_items": [{"uid": k, "name": n} for k, n in DAYS_CHOICES]})
@@ -361,7 +361,6 @@ def settings_your_profile(request: Request, conn=Depends(get_db)):
             "auth_is_env": bool(
                 getattr(settings, "auth_username", None) and getattr(settings, "auth_password", None)
             ),
-            "radicale_env_configured": getattr(settings, "radicale_env_configured", False),
             "env_file_available": bool(getattr(settings, "env_file_path", None)),
             "has_account": auth.has_persisted_credentials(settings, conn)
             or bool(getattr(settings, "auth_username", None) and getattr(settings, "auth_password", None)),
@@ -370,7 +369,6 @@ def settings_your_profile(request: Request, conn=Depends(get_db)):
                 or (auth.get_persisted_credentials(conn) or (None,))[0]
                 or ""
             ),
-            "radicale_url": getattr(settings, "radicale_base_url", ""),
         },
     )
 
@@ -382,72 +380,41 @@ def account_settings(
     current_password: str = Form(""),
     new_password: str = Form(""),
     new_password_confirm: str = Form(""),
-    radicale_url: str = Form(""),
     conn=Depends(get_db),
 ):
-    """Replaces three
-        former routes (change_login_password, change_radicale_password, Data
-        & Maintenance's settings_radicale) that each managed a separate
-        credential -- the app's own login, and the app's stored copy of the
-        Radicale connection -- with one form: a single username and password
-        govern both, plus the Radicale server URL (not a credential, just
-        where to reach it).
+    """The sign-in form: username and password.
 
-        Storage backend is chosen by whether this account is currently
-        env-configured (`auth_is_env`: CC_AUTH_USERNAME/PASSWORD both set) OR
-        the Radicale side is (`settings.radicale_env_configured`,
-        CC_RADICALE_URL set) -- either one puts the WHOLE account on the
-        env-file path from here on, converting the other half over too the
-        first time this form is saved (e.g. an install that only ever had
-        CC_RADICALE_URL set now also gets CC_AUTH_USERNAME/PASSWORD written
-        alongside it): the point of merging is one identity, not one still
-        living in two different places depending on which half happened to
-        be configured first.
+        Storage depends on whether the login is env-configured (`auth_is_env`:
+        CC_AUTH_USERNAME/PASSWORD both set):
 
-        - Env-configured (either half) with `settings.env_file_path` known
-          (`CC_ENV_FILE`, set by curodav-ctl's generated unit): writes
-          CC_AUTH_USERNAME/CC_RADICALE_USER (always) and CC_AUTH_PASSWORD/
-          CC_RADICALE_PASSWORD (only when `new_password` is given) via
-          env_file.update_env_file. Takes effect on the next process start --
-          Settings > Your Profile's "Restart app" button (restart_app below) is
-          how an operator actually applies it without SSHing in.
-        - Env-configured but no CC_ENV_FILE known (a non-curodav-ctl deploy
-          that still sets these env vars by some other means): refuses to
-          edit at all, same "edit curodav.env and restart yourself" fallback
-          the three routes this replaces always used -- there's nowhere safe
-          to write.
-        - Neither env-configured: persisted in app_meta, same as before --
-          auth.set_persisted_credentials (hashed) for login, config.
-          RADICALE_USERNAME_KEY/RADICALE_PASSWORD_KEY (retrievable, config.
-          py's own docstring covers why) mirrored to match. Login takes
-          effect immediately (session re-minted below, same as the old
-          change_login_password); the Radicale connection still needs a
-          restart to reach CalDavBridge (main.py's lifespan builds it once).
+        - Env-configured with `settings.env_file_path` known (`CC_ENV_FILE`,
+          set by curodav-ctl's generated unit): writes CC_AUTH_USERNAME
+          (always) and CC_AUTH_PASSWORD (only when `new_password` is given)
+          via env_file.update_env_file. Takes effect on the next process
+          start -- Connections' "Restart app" applies it.
+        - Env-configured but no CC_ENV_FILE known: refuses to edit; there is
+          nowhere safe to write.
+        - Otherwise: persisted in app_meta (auth.set_persisted_credentials,
+          hashed). Takes effect immediately; the session is re-minted below.
 
-        Any existing account (env or persisted) requires `current_password`
-        to verify before ANY change here is accepted -- username, password,
-        or just the Radicale URL -- since this form now controls both the
-        login and the sync credential together; a first-time save (no
-        account yet) has nothing to verify against and requires a
-        `new_password` to create one. `new_password` left blank on an
-        existing account keeps the current password, changing only the
-        username and/or URL. The Radicale password key is only ever written
-        when `new_password` is actually supplied -- never silently persists
-        `settings.radicale_password`'s dev-default fallback ("devpass") as if
-        it were a real chosen credential.
+        An existing account requires `current_password` before any change;
+        a first-time save requires a `new_password`. `new_password` left
+        blank keeps the current password, changing only the username.
+
+        Until 5.4.1 this form also kept the Radicale connection; Radicale is
+        gone and an old curodav.env's CC_RADICALE_* lines are left alone.
     """
     settings = request.app.state.settings
     username = username.strip()
-    radicale_url = radicale_url.strip()
 
     auth_is_env = bool(getattr(settings, "auth_username", None) and getattr(settings, "auth_password", None))
-    env_managed = auth_is_env or getattr(settings, "radicale_env_configured", False)
+    env_managed = auth_is_env
     env_path = getattr(settings, "env_file_path", None)
 
     if env_managed and not env_path:
         return _redirect_with_error(
             "/settings/your-profile",
-            "Login/Radicale are set via environment variables, and this install has no CC_ENV_FILE to edit them through -- edit curodav.env by hand and restart.",
+            "The login is set via environment variables, and this install has no CC_ENV_FILE to edit them through -- edit curodav.env by hand and restart.",
         )
 
     if not username:
@@ -484,12 +451,9 @@ def account_settings(
         return _redirect_with_error("/settings/your-profile", error)
 
     if env_managed:
-        updates = {"CC_AUTH_USERNAME": username, "CC_RADICALE_USER": username}
+        updates = {"CC_AUTH_USERNAME": username}
         if new_password:
             updates["CC_AUTH_PASSWORD"] = new_password
-            updates["CC_RADICALE_PASSWORD"] = new_password
-        if radicale_url:
-            updates["CC_RADICALE_URL"] = radicale_url
         try:
             env_file.update_env_file(env_path, updates)
         except OSError:
@@ -499,17 +463,14 @@ def account_settings(
                 "Could not save -- the app couldn't write to its env file. Check file permissions.",
             )
         return _redirect_with_note(
-            '/settings/connections', 'Saved. Restart the app from Calendar and contacts to apply it.'
+            '/settings/connections', 'Saved. Restart the app from This server to apply it.'
         )
 
     # Not env-managed -- app_meta, same storage as before this merge.
     if new_password:
         auth.set_persisted_credentials(conn, username, new_password)
-        secret_store.put(conn, config.RADICALE_PASSWORD_KEY, new_password)
     else:
         secret_store.put(conn, auth.AUTH_USERNAME_KEY, username)
-    db.set_app_meta(conn, config.RADICALE_USERNAME_KEY, username)
-    db.set_app_meta(conn, config.RADICALE_URL_KEY, radicale_url or settings.radicale_base_url)
 
     state = getattr(request.app, "state", None)
     if state is not None:
@@ -518,13 +479,7 @@ def account_settings(
     if state is not None:
         state._cc_auth_secret = secret
     token = auth.make_session_token(secret, username, sid=auth.start_session(conn))
-    restart_relevant = bool(new_password or radicale_url)
-    response = _redirect_with_note(
-        "/settings/connections" if restart_relevant else "/settings/your-profile",
-        "Saved. Restart the app for the Radicale connection to pick up the change."
-        if restart_relevant
-        else "Saved.",
-    )
+    response = _redirect_with_note("/settings/your-profile", "Saved.")
     response.set_cookie(
         auth.SESSION_COOKIE,
         token,
@@ -540,7 +495,7 @@ def account_settings(
 @router.post("/settings/restart")
 def restart_app(request: Request):
     """Applies an account_settings env-file save (or any other change that
-        needs a fresh process, e.g. a Radicale connection saved to app_meta)
+        needs a fresh process)
         by having THIS process exit cleanly and letting systemd relaunch it
         with the new environment -- not by shelling out to `systemctl`
         itself, which would need granting the service user new privileges it
@@ -851,6 +806,9 @@ def settings_appearance(request: Request, conn=Depends(get_db)):
             "current_theme": theme,
             "theme_mode_note": "Black is always dark" if theme in DARK_ONLY_THEMES else "White is always light" if theme in LIGHT_ONLY_THEMES else "",
             "current_page_header_banner": db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE),
+            "sidebar_layout": sidebar_apps.layout(conn, modules.is_enabled),
+            "volume_items": [{"uid": k, "name": n} for k, n in volumes.STYLES],
+            "current_volume_names": volumes.style(conn),
         },
     )
 
@@ -1258,42 +1216,18 @@ def _backups_dir(request: Request) -> Path:
     return request.app.state.settings.backup_dir
 
 
-def _radicale_config_source(settings, conn) -> str:
-    """Which of the three places (see block comment above)
-    `settings.radicale_base_url`/`username`/`password` actually came from,
-    for right now -- not a guess, a direct readout of the same fields
-    config.py's own load_settings/apply_persisted_radicale_overrides
-    already computed. `radicale_env_configured` is authoritative for "env"
-    (config.py sets it True iff CC_RADICALE_URL was present in the process
-    environment at startup, whatever supplied it); app_meta's
-    RADICALE_URL_KEY is only ever populated by the Account form's
-    not-env-managed branch, so its presence alone means "database" without
-    needing to also check username/password."""
-    if getattr(settings, "radicale_env_configured", False):
-        return "environment file (CC_RADICALE_URL)" if getattr(settings, "env_file_path", None) else "an environment variable (CC_RADICALE_URL) with no known file to edit"
-    if db.get_app_meta(conn, config.RADICALE_URL_KEY):
-        return "the database (set via Settings › Your Profile)"
-    return "nothing -- using the built-in dev default (devuser/devpass)"
-
-
 def _env_file_drift(settings) -> str | None:
-    """None unless the on-disk env file's CC_RADICALE_* values disagree
-    with what THIS running process actually has loaded (which only ever
-    changes at startup -- main.py's lifespan builds the CalDavBridge once,
-    no live reload). A disagreement means someone edited curodav.env (by
-    hand, or via curodav-ctl install --dav) after this process last
-    started, and hasn't restarted since -- exactly the "did my env change
-    actually take effect" question with no other visible answer. Only
-    checked when env-configured; app_meta-backed installs have no file to
-    drift from."""
+    """None unless the on-disk env file's login values disagree with what
+    THIS running process has loaded (which only changes at startup). A
+    disagreement means curodav.env was edited (by the Sign-in form, by hand
+    or by curodav-ctl) and the app has not restarted since."""
     env_path = getattr(settings, "env_file_path", None)
-    if not env_path or not getattr(settings, "radicale_env_configured", False):
+    if not env_path or not (getattr(settings, "auth_username", None) and getattr(settings, "auth_password", None)):
         return None
     file_values = env_file.read_env_file(env_path)
     live = {
-        "CC_RADICALE_URL": getattr(settings, "radicale_base_url", None),
-        "CC_RADICALE_USER": getattr(settings, "radicale_username", None),
-        "CC_RADICALE_PASSWORD": getattr(settings, "radicale_password", None),
+        "CC_AUTH_USERNAME": getattr(settings, "auth_username", None),
+        "CC_AUTH_PASSWORD": getattr(settings, "auth_password", None),
     }
     drifted = sorted(key for key, value in live.items() if key in file_values and file_values[key] != value)
     if not drifted:
@@ -1302,79 +1236,6 @@ def _env_file_drift(settings) -> str | None:
         f"curodav.env has changed ({', '.join(drifted)}) since this process last started -- "
         "restart the app (below) to pick up the new value."
     )
-
-
-def _radicale_public_url_mismatch(settings) -> str | None:
-    """None unless `CC_RADICALE_PUBLIC_URL` (display-only, Published
-    Lists' subscribe_url) and `CC_RADICALE_URL` (what the app actually
-    syncs against) disagree about which Radicale *user* they point at --
-    e.g. CC_RADICALE_URL was hand-edited or RADICALE_USER rotated via
-    `curodav-ctl install --dav` without the public URL being updated to
-    match. Compares only the last non-empty path segment (the username --
-    both URLs' documented shape is `.../<user>/`), not the whole URL,
-    since scheme/host legitimately differ (loopback vs. the public
-    hostname) by design."""
-    base = (getattr(settings, "radicale_base_url", None) or "").rstrip("/")
-    public = (getattr(settings, "radicale_public_base_url", None) or "").rstrip("/")
-    if not base or not public:
-        return None
-    base_user = base.rsplit("/", 1)[-1]
-    public_user = public.rsplit("/", 1)[-1]
-    if base_user and public_user and base_user != public_user:
-        return (
-            f'The public URL\'s user ("{public_user}") doesn\'t match the sync URL\'s '
-            f'("{base_user}") -- CC_RADICALE_PUBLIC_URL and CC_RADICALE_URL look out of sync.'
-        )
-    return None
-
-
-def _check_radicale_connection(settings) -> tuple[bool, str]:
-    """A live, authenticated PROPFIND against whatever Radicale connection
-    THIS running process currently has loaded -- the only way to answer
-    "is this actually working right now" without watching journalctl
-    during a real phone sync. Deliberately bypasses app.state.bridge: that
-    CalDavBridge was built once at startup (main.py's lifespan) and is
-    `None` forever if Radicale was unreachable at that moment, so reading
-    it here would just repeat one stale verdict on every click instead of
-    a fresh check -- the whole point of a "Test connection" button. Depth
-    0 PROPFIND on the base collection URL is the cheapest real request
-    that exercises both the network path and the credentials (a bare GET
-    can 200 on an unauthenticated reverse proxy without ever reaching
-    Radicale's own auth check)."""
-    url = getattr(settings, "radicale_base_url", "") or ""
-    user = getattr(settings, "radicale_username", "") or ""
-    password = getattr(settings, "radicale_password", "") or ""
-    try:
-        resp = httpx.request(
-            "PROPFIND",
-            url,
-            auth=(user, password),
-            headers={"Depth": "0", "Content-Type": "application/xml"},
-            content='<?xml version="1.0" encoding="utf-8"?>'
-            '<D:propfind xmlns:D="DAV:"><D:prop><D:displayname/></D:prop></D:propfind>',
-            timeout=5.0,
-        )
-    except httpx.RequestError as exc:
-        return False, f"Could not reach Radicale at {url} -- {exc}"
-    if resp.status_code in (200, 207):
-        return True, f"Connected -- HTTP {resp.status_code} from {url}."
-    if resp.status_code in (401, 403):
-        return False, f"Radicale rejected the credentials (HTTP {resp.status_code}) -- check the username/password."
-    return False, f"Unexpected response from Radicale: HTTP {resp.status_code}."
-
-
-@router.post("/settings/radicale/test-connection")
-def test_radicale_connection(request: Request):
-    """"Test connection" button (Data & Maintenance's CalDAV/Radicale
-    card) -- see _check_radicale_connection's own docstring for why this
-    always does a fresh live request rather than reusing app.state.bridge.
-    Reuses the page's existing toast mechanism (data_maintenance.js reads
-    ?note=/?error=), same as every other action on this page, so the
-    result shows up as a floating toast right next to the button that
-    triggered it instead of a full page reload changing anything else."""
-    ok, message = _check_radicale_connection(request.app.state.settings)
-    target = "/settings/connections"
-    return _redirect_with_note(target, message) if ok else _redirect_with_error(target, message)
 
 
 def _choices_with_stored_value(
@@ -1418,15 +1279,12 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
         "completed_task_count": completed_task_count,
         "task_auto_archive_days": auto_archive_days,
         "days_choices": _choices_with_stored_value(DAYS_CHOICES, auto_archive_days),
-        "radicale_url": request.app.state.settings.radicale_base_url,
-        "radicale_env_configured": getattr(request.app.state.settings, "radicale_env_configured", False),
-        "radicale_source": _radicale_config_source(request.app.state.settings, conn),
-        "radicale_public_url": getattr(request.app.state.settings, "radicale_public_base_url", None),
-        "radicale_public_url_warning": _radicale_public_url_mismatch(request.app.state.settings),
-        "radicale_env_drift": _env_file_drift(request.app.state.settings),
+        "env_drift": _env_file_drift(request.app.state.settings),
         "restart_available": getattr(request.app.state.settings, "deploy_mode", "local") == "production",
         "kept_backups": auto_backups.list_backups(request.app.state.settings.backup_dir),
         "daily": auto_backups.DAILY,
+        "picture_backup_items": [{"uid": key, "name": name} for key, name in picture_backups.LEVELS],
+        "picture_backup_level": picture_backups.level(request.app.state.settings.db_path),
     }
     ctx.update(summary)
     ctx.update(export_context(conn))
@@ -1544,6 +1402,13 @@ def settings_advanced(request: Request, conn=Depends(get_db)):
         somewhere real.
     """
     return RedirectResponse(url="/settings/data-maintenance", status_code=303)
+
+
+@router.post("/settings/picture-backups")
+def set_picture_backups(level: str = Form(picture_backups.DEFAULT), conn=Depends(get_db)):
+    """What the backups copy besides the database: nothing, the pictures (Art, banners, covers), or also Captures' photos."""
+    db.set_app_meta(conn, picture_backups.SETTING, level if level in dict(picture_backups.LEVELS) else picture_backups.DEFAULT)
+    return RedirectResponse(url="/settings/data-maintenance#backups", status_code=303)
 
 
 @router.post("/settings/task-auto-archive")

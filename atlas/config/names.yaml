@@ -1,0 +1,369 @@
+# Names printed on the map, in English (en) and Romanian (ro), by kind of feature.
+#
+# The key is the name in the data: Natural Earth for rivers, seas, lakes, mountains and deserts,
+# Cliopatria for states, Pleiades (the name the place had in the map's year) for cities.
+# A value is a name used in both languages, {en: …, ro: …}, or a list of such names with the
+# years they were used (`to:` is the last year of a name), for names that changed:
+#   Amu Darya: [{to: 1500, en: Oxus, ro: Oxus}, {en: Amu Darya, ro: Amu Daria}]
+# Anything missing here keeps the name from the data.
+
+rivers:
+  Firat: {en: Euphrates, ro: Eufrat}
+  Al Furat: {en: Euphrates, ro: Eufrat}
+  Euphrates: {en: Euphrates, ro: Eufrat}
+  Dicle: {en: Tigris, ro: Tigru}
+  Tigris: {en: Tigris, ro: Tigru}
+  Shatt al Arab: {en: Shatt al-Arab, ro: Shatt al-Arab}
+  Nile: {en: Nile, ro: Nil}
+  Rosetta Branch: {en: Nile, ro: Nil}
+  Damietta Branch: {en: Nile, ro: Nil}
+  Amu Darya: [{to: 1500, en: Oxus, ro: Oxus}, {en: Amu Darya, ro: Amu Daria}]
+  Syr Darya: [{to: 1500, en: Jaxartes, ro: Iaxartes}, {en: Syr Darya, ro: Sîr Daria}]
+  Kizilirmak: [{to: 1100, en: Halys, ro: Halys}, {en: Kızılırmak, ro: Kızılırmak}]
+  Sakarya: [{to: 1100, en: Sangarius, ro: Sangarios}, {en: Sakarya, ro: Sakarya}]
+  Jhelum: [{to: 500, en: Hydaspes, ro: Hidaspe}, {en: Jhelum, ro: Jhelum}]
+  Chenab: [{to: 500, en: Acesines, ro: Acesines}, {en: Chenab, ro: Chenab}]
+  Beas: [{to: 500, en: Hyphasis, ro: Hyphasis}, {en: Beas, ro: Beas}]
+  Kura: [{to: 500, en: Cyrus, ro: Cyrus}, {en: Kura, ro: Kura}]
+  Aras: [{to: 500, en: Araxes, ro: Araxes}, {en: Aras, ro: Aras}]
+  Karun: [{to: 500, en: Pasitigris, ro: Pasitigris}, {en: Karun, ro: Karun}]
+  Orontes: {en: Orontes, ro: Oronte}
+  Asi: {en: Orontes, ro: Oronte}
+  Jordan: {en: Jordan, ro: Iordan}
+  Huang: {en: Yellow River, ro: Fluviul Galben}
+  Chang Jiang: {en: Yangtze, ro: Yangtze}
+  Yangtze: {en: Yangtze, ro: Yangtze}
+  Volga: [{to: 1000, en: Rha, ro: Rha}, {en: Volga, ro: Volga}]
+  Don: [{to: 1000, en: Tanais, ro: Tanais}, {en: Don, ro: Don}]
+  Dnepr: [{to: 1000, en: Borysthenes, ro: Borysthenes}, {en: Dnieper, ro: Nipru}]
+  Dnipro: [{to: 1000, en: Borysthenes, ro: Borysthenes}, {en: Dnieper, ro: Nipru}]
+  Dniester: [{to: 1000, en: Tyras, ro: Tyras}, {en: Dniester, ro: Nistru}]
+  Danube: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Donau: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Dunav: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Dunărea: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Bratul Chilia: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Bratul Chillia: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Bratul Sulina: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Bratul Sfintu Gheorghe: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Borcea: [{to: 600, en: Danube, ro: Istru}, {en: Danube, ro: Dunăre}]
+  Rhine: {en: Rhine, ro: Rin}
+  Rhein: {en: Rhine, ro: Rin}
+  Rhône: {en: Rhône, ro: Ron}
+  Po: [{to: 500, en: Padus, ro: Padus}, {en: Po, ro: Pad}]
+  Tevere: {en: Tiber, ro: Tibru}
+  Ebro: [{to: 500, en: Iberus, ro: Iberus}, {en: Ebro, ro: Ebru}]
+  Indus: {en: Indus, ro: Indus}
+  Ganges: {en: Ganges, ro: Gange}
+
+seas:
+  Mediterranean Sea: {en: Mediterranean Sea, ro: Marea Mediterană}
+  Black Sea: [{to: 400, en: Pontus Euxinus, ro: Pontul Euxin}, {en: Black Sea, ro: Marea Neagră}]
+  Caspian Sea: {en: Caspian Sea, ro: Marea Caspică}
+  Red Sea: {en: Red Sea, ro: Marea Roșie}
+  Persian Gulf: {en: Persian Gulf, ro: Golful Persic}
+  Arabian Sea: {en: Arabian Sea, ro: Marea Arabiei}
+  Gulf of Oman: {en: Gulf of Oman, ro: Golful Oman}
+  Gulf of Aden: {en: Gulf of Aden, ro: Golful Aden}
+  Aegean Sea: {en: Aegean Sea, ro: Marea Egee}
+  Ionian Sea: {en: Ionian Sea, ro: Marea Ionică}
+  Adriatic Sea: {en: Adriatic Sea, ro: Marea Adriatică}
+  Tyrrhenian Sea: {en: Tyrrhenian Sea, ro: Marea Tireniană}
+  Ligurian Sea: {en: Ligurian Sea, ro: Marea Ligurică}
+  Balearic Sea: {en: Balearic Sea, ro: Marea Baleare}
+  Alboran Sea: {en: Alboran Sea, ro: Marea Alboran}
+  Sea of Crete: {en: Sea of Crete, ro: Marea Cretei}
+  Sea of Marmara: [{to: 400, en: Propontis, ro: Propontida}, {en: Sea of Marmara, ro: Marea Marmara}]
+  Sea of Azov: [{to: 400, en: Lake Maeotis, ro: Lacul Meotic}, {en: Sea of Azov, ro: Marea Azov}]
+  Bosporus: {en: Bosporus, ro: Bosfor}
+  Dardanelles: [{to: 1300, en: Hellespont, ro: Helespont}, {en: Dardanelles, ro: Dardanele}]
+  Strait of Gibraltar: {en: Strait of Gibraltar, ro: Strâmtoarea Gibraltar}
+  Gulf of Suez: {en: Gulf of Suez, ro: Golful Suez}
+  Gulf of Aqaba: {en: Gulf of Aqaba, ro: Golful Aqaba}
+  Gulf of Sidra: [{to: 600, en: Gulf of Sirte, ro: Golful Sirte}, {en: Gulf of Sidra, ro: Golful Sidra}]
+  Baltic Sea: {en: Baltic Sea, ro: Marea Baltică}
+  North Sea: {en: North Sea, ro: Marea Nordului}
+  English Channel: {en: English Channel, ro: Canalul Mânecii}
+  Bay of Biscay: {en: Bay of Biscay, ro: Golful Biscaya}
+  Bay of Bengal: {en: Bay of Bengal, ro: Golful Bengal}
+  INDIAN OCEAN: {en: Indian Ocean, ro: Oceanul Indian}
+  North Atlantic Ocean: {en: Atlantic Ocean, ro: Oceanul Atlantic}
+  Aral Sea: {en: Aral Sea, ro: Marea Aral}
+  Lake Van: {en: Lake Van, ro: Lacul Van}
+  Lake Urmia: {en: Lake Urmia, ro: Lacul Urmia}
+  Dead Sea: {en: Dead Sea, ro: Marea Moartă}
+  Sea of Galilee: {en: Sea of Galilee, ro: Marea Galileii}
+  Lake Tana: {en: Lake Tana, ro: Lacul Tana}
+  Lake Balkhash: {en: Lake Balkhash, ro: Lacul Balhaș}
+  Lake Ohrid: {en: Lake Ohrid, ro: Lacul Ohrid}
+
+mountains:
+  Zagros Mountains: {en: Zagros Mountains, ro: Munții Zagros}
+  Taurus Mountains: {en: Taurus Mountains, ro: Munții Taurus}
+  Pontic Mountains: {en: Pontic Mountains, ro: Munții Pontici}
+  Caucasus Mountains: {en: Caucasus, ro: Munții Caucaz}
+  Lesser Caucasus: {en: Lesser Caucasus, ro: Caucazul Mic}
+  Elburz Mountains: {en: Elburz, ro: Munții Elburz}
+  Hindu Kush: [{to: 1000, en: Paropamisus, ro: Paropamisos}, {en: Hindu Kush, ro: Hindukuș}]
+  Himalayas: {en: Himalayas, ro: Munții Himalaya}
+  Pamirs: {en: Pamirs, ro: Pamir}
+  Tian Shan: {en: Tian Shan, ro: Tian Shan}
+  Karakoram Range: {en: Karakoram, ro: Karakorum}
+  Lebanon Mountains: {en: Mount Lebanon, ro: Munții Liban}
+  Pindus Mountains: {en: Pindus, ro: Munții Pind}
+  Balkan Mountains: [{to: 600, en: Haemus, ro: Haemus}, {en: Balkan Mountains, ro: Munții Balcani}]
+  Dinaric Alps: {en: Dinaric Alps, ro: Alpii Dinarici}
+  Alps: {en: Alps, ro: Alpi}
+  Apennines: {en: Apennines, ro: Apenini}
+  Pyrenees: {en: Pyrenees, ro: Pirinei}
+  Carpathian Mountains: {en: Carpathians, ro: Carpați}
+  Atlas Mountains: {en: Atlas, ro: Munții Atlas}
+  Hejaz Mountains: {en: Hejaz Mountains, ro: Munții Hejaz}
+  Asir Mountains: {en: Asir Mountains, ro: Munții Asir}
+  Kopet Dag Mountains: {en: Kopet Dag, ro: Kopet Dag}
+  Sulaiman Range: {en: Sulaiman Range, ro: Munții Sulaiman}
+  Kuh Rud Mountains: {en: Kuh Rud Mountains, ro: Munții Kuh Rud}
+  Al Hajar Mountains: {en: Hajar Mountains, ro: Munții Hajar}
+  Ural Mountains: {en: Urals, ro: Munții Ural}
+  Mount Ararat: {en: Mount Ararat, ro: Muntele Ararat}
+  Mount Olympus: {en: Mount Olympus, ro: Muntele Olimp}
+  Mount Sinai: {en: Mount Sinai, ro: Muntele Sinai}
+  Mount Elbrus: {en: Mount Elbrus, ro: Muntele Elbrus}
+  Mount Damavand: {en: Mount Damavand, ro: Muntele Damavand}
+
+deserts:
+  Sahara: {en: Sahara, ro: Sahara}
+  Libyan Desert: {en: Libyan Desert, ro: Deșertul Libian}
+  Western Desert: {en: Western Desert, ro: Deșertul de Vest}
+  Eastern Desert: {en: Eastern Desert, ro: Deșertul de Est}
+  Nubian Desert: {en: Nubian Desert, ro: Deșertul Nubian}
+  Syrian Desert: {en: Syrian Desert, ro: Deșertul Siriei}
+  Arabian Peninsula: {en: Arabia, ro: Arabia}
+  Rub' al Khali: {en: Rub' al Khali, ro: Rub al-Khali}
+  An Nafud Desert: {en: Nafud, ro: Deșertul Nafud}
+  Negev Desert: {en: Negev, ro: Deșertul Negev}
+  Kavir Desert: {en: Dasht-e Kavir, ro: Dasht-e Kavir}
+  Lut Desert: {en: Dasht-e Lut, ro: Dasht-e Lut}
+  Garagum Desert: {en: Karakum, ro: Karakum}
+  Qizilqum Desert: {en: Kyzylkum, ro: Kîzîlkum}
+  Thar Desert: {en: Thar Desert, ro: Deșertul Thar}
+  Margo Desert: {en: Dasht-i Margo, ro: Dasht-i Margo}
+  Pontic Steppe: {en: Pontic Steppe, ro: Stepa Pontică}
+  Turan Lowland: {en: Turan Lowland, ro: Depresiunea Turanului}
+  Caspian Depression: {en: Caspian Depression, ro: Depresiunea Caspică}
+  Ganges Plain: {en: Ganges Plain, ro: Câmpia Gangelui}
+  Plateau of Tibet: {en: Tibetan Plateau, ro: Podișul Tibet}
+  Ustyurt Plateau: {en: Ustyurt Plateau, ro: Podișul Ustiurt}
+  Libyan Plateau: {en: Libyan Plateau, ro: Podișul Libian}
+  Anatolia: {en: Anatolia, ro: Anatolia}
+  Mesopotamia: {en: Mesopotamia, ro: Mesopotamia}
+  Nile Delta: {en: Nile Delta, ro: Delta Nilului}
+  Indus Delta: {en: Indus Delta, ro: Delta Indusului}
+  Tarim Basin: {en: Tarim Basin, ro: Bazinul Tarim}
+  Balkan Peninsula: {en: Balkan Peninsula, ro: Peninsula Balcanică}
+
+states:
+  Achaemenid Empire: {en: Achaemenid Empire, ro: Imperiul Ahemenid}
+  Macedonian Empire: {en: Macedonia, ro: Regatul Macedoniei}
+  Greek City-States: {en: Greek city-states, ro: Cetățile grecești}
+  Carthage: {en: Carthage, ro: Cartagina}
+  Scythia: {en: Scythia, ro: Sciția}
+  Kingdom of Kush: {en: Kush, ro: Regatul Kuș}
+  Cimmerian Bosporus: {en: Bosporan Kingdom, ro: Bosporul Cimerian}
+  Etruscans: {en: Etruscans, ro: Etruscii}
+  Roman Republic: {en: Roman Republic, ro: Republica Romană}
+  Roman Empire: {en: Roman Empire, ro: Imperiul Roman}
+  Parthian Empire: {en: Parthia, ro: Imperiul Part}
+  Seleucid Empire: {en: Seleucid Empire, ro: Imperiul Seleucid}
+  Ptolemaic Kingdom: {en: Ptolemaic Egypt, ro: Egiptul ptolemaic}
+  Kushan Empire: {en: Kushan Empire, ro: Imperiul Kușan}
+  Kingdom of Armenia: {en: Armenia, ro: Regatul Armeniei}
+  Nabataeans: {en: Nabataeans, ro: Nabateenii}
+  Sasanian Empire: {en: Sasanian Empire, ro: Imperiul Sasanid}
+  Byzantine Empire: {en: Byzantine Empire, ro: Imperiul Bizantin}
+  Abbasid Caliphate: {en: Abbasid Caliphate, ro: Califatul Abbasid}
+  Umayyad Caliphate: {en: Umayyad Caliphate, ro: Califatul Omeiad}
+  Kingdom of the Franks: {en: Frankish Kingdom, ro: Regatul franc}
+  Khazaria: {en: Khazaria, ro: Hanatul Khazar}
+  First Bulgarian Empire: {en: First Bulgarian Empire, ro: Primul Țarat Bulgar}
+  Second Bulgarian Empire: {en: Second Bulgarian Empire, ro: Al Doilea Țarat Bulgar}
+  Avar Khaganate: {en: Avar Khaganate, ro: Hanatul Avar}
+  Holy Roman Empire: {en: Holy Roman Empire, ro: Sfântul Imperiu Roman}
+  Kievan Rus': {en: Kievan Rus', ro: Rusia Kieveană}
+  Kingdom of Hungary: {en: Hungary, ro: Regatul Ungariei}
+  Sultanate of Rum: {en: Sultanate of Rum, ro: Sultanatul de Rum}
+  Great Seljuk Empire: {en: Seljuk Empire, ro: Imperiul Selgiucid}
+  Ayyubid Sultanate: {en: Ayyubid Sultanate, ro: Sultanatul Ayyubid}
+  Mamluk Sultanate: {en: Mamluk Sultanate, ro: Sultanatul Mameluc}
+  Ottoman Empire: {en: Ottoman Empire, ro: Imperiul Otoman}
+  Golden Horde: {en: Golden Horde, ro: Hoarda de Aur}
+  Timurid Empire: {en: Timurid Empire, ro: Imperiul Timurid}
+  Kingdom of Georgia: {en: Georgia, ro: Regatul Georgiei}
+  Kingdom of France: {en: France, ro: Regatul Franței}
+  Kingdom of England: {en: England, ro: Regatul Angliei}
+  Crimean Khanate: {en: Crimean Khanate, ro: Hanatul Crimeii}
+
+cities:   # the name the place had in the map's year (from Pleiades) -> the usual name today
+  Babylon: {en: Babylon, ro: Babilon}
+  Athenae: {en: Athens, ro: Atena}
+  Athēnai: {en: Athens, ro: Atena}
+  Byzantion: [{to: 329, en: Byzantium, ro: Bizanț}, {to: 1452, en: Constantinople, ro: Constantinopol}, {en: Istanbul, ro: Istanbul}]
+  Byzantium: [{to: 329, en: Byzantium, ro: Bizanț}, {to: 1452, en: Constantinople, ro: Constantinopol}, {en: Istanbul, ro: Istanbul}]
+  Constantinopolis: {en: Constantinople, ro: Constantinopol}
+  Alexandria: {en: Alexandria, ro: Alexandria}
+  Alexandreia: {en: Alexandria, ro: Alexandria}
+  Memphis: {en: Memphis, ro: Memfis}
+  Thebae: {en: Thebes, ro: Teba}
+  Thebai: {en: Thebes, ro: Teba}
+  Diospolis Magna: {en: Thebes, ro: Teba}
+  Korinthos: {en: Corinth, ro: Corint}
+  Corinthus: {en: Corinth, ro: Corint}
+  Sparta: {en: Sparta, ro: Sparta}
+  Lakedaimon: {en: Sparta, ro: Sparta}
+  Ephesos: {en: Ephesus, ro: Efes}
+  Ephesus: {en: Ephesus, ro: Efes}
+  Miletos: {en: Miletus, ro: Milet}
+  Miletus: {en: Miletus, ro: Milet}
+  Halikarnassos: {en: Halicarnassus, ro: Halicarnas}
+  Sardeis: {en: Sardis, ro: Sardes}
+  Sardis: {en: Sardis, ro: Sardes}
+  Tarsos: {en: Tarsus, ro: Tars}
+  Tarsus: {en: Tarsus, ro: Tars}
+  Tyros: {en: Tyre, ro: Tir}
+  Tyrus: {en: Tyre, ro: Tir}
+  Sidon: {en: Sidon, ro: Sidon}
+  Damaskos: {en: Damascus, ro: Damasc}
+  Damascus: {en: Damascus, ro: Damasc}
+  Hierosolyma: {en: Jerusalem, ro: Ierusalim}
+  Ierusalem: {en: Jerusalem, ro: Ierusalim}
+  Gaza: {en: Gaza, ro: Gaza}
+  Susa: {en: Susa, ro: Susa}
+  Persepolis: {en: Persepolis, ro: Persepolis}
+  Ekbatana: {en: Ecbatana, ro: Ecbatana}
+  Ecbatana: {en: Ecbatana, ro: Ecbatana}
+  Ninos: {en: Nineveh, ro: Ninive}
+  Nineveh: {en: Nineveh, ro: Ninive}
+  Ninua: {en: Nineveh, ro: Ninive}
+  Assur: {en: Assur, ro: Assur}
+  Ur: {en: Ur, ro: Ur}
+  Uruk: {en: Uruk, ro: Uruk}
+  Babilu: {en: Babylon, ro: Babilon}
+  Bābili: {en: Babylon, ro: Babilon}
+  Antiochia: {en: Antioch, ro: Antiohia}
+  Antiocheia: {en: Antioch, ro: Antiohia}
+  Seleukeia: {en: Seleucia, ro: Seleucia}
+  Ktesiphon: {en: Ctesiphon, ro: Ctesifon}
+  Roma: {en: Rome, ro: Roma}
+  Carthago: {en: Carthage, ro: Cartagina}
+  Karchedon: {en: Carthage, ro: Cartagina}
+  Syracusae: {en: Syracuse, ro: Siracuza}
+  Syrakousai: {en: Syracuse, ro: Siracuza}
+  Neapolis: {en: Neapolis, ro: Neapolis}
+  Massalia: {en: Massalia, ro: Massalia}
+  Pella: {en: Pella, ro: Pella}
+  Delphoi: {en: Delphi, ro: Delfi}
+  Olympia: {en: Olympia, ro: Olimpia}
+  Rhodos: {en: Rhodes, ro: Rodos}
+  Marakanda: {en: Maracanda, ro: Maracanda}
+  Maracanda: {en: Maracanda, ro: Maracanda}
+  Baktra: {en: Bactra, ro: Bactra}
+  Bactra: {en: Bactra, ro: Bactra}
+  Taxila: {en: Taxila, ro: Taxila}
+  Gordion: {en: Gordion, ro: Gordion}
+  Trapezous: {en: Trebizond, ro: Trapezunt}
+  Sinope: {en: Sinope, ro: Sinope}
+  Tomis: {en: Tomis, ro: Tomis}
+  Histria: {en: Histria, ro: Histria}
+  Kallatis: {en: Callatis, ro: Callatis}
+  Olbia: {en: Olbia, ro: Olbia}
+  Pantikapaion: {en: Panticapaeum, ro: Panticapeum}
+  Herakleia: {en: Heraclea, ro: Heracleea}
+  Nikaia: {en: Nicaea, ro: Niceea}
+  Nikomedeia: {en: Nicomedia, ro: Nicomedia}
+  Kyrene: {en: Cyrene, ro: Cirene}
+  Petra: {en: Petra, ro: Petra}
+  Palmyra: {en: Palmyra, ro: Palmira}
+  Edessa: {en: Edessa, ro: Edessa}
+  Nisibis: {en: Nisibis, ro: Nisibis}
+  Arbela: {en: Arbela, ro: Arbela}
+  Hekatompylos: {en: Hecatompylos, ro: Hecatompylos}
+  Pasargadai: {en: Pasargadae, ro: Pasargade}
+
+regions:  # config/regions.yaml areas, as a map title names them ("Orientul Apropiat în 334 î.Hr.")
+  sumer: {en: Sumer, ro: Sumerul}
+  mesopotamia: {en: Mesopotamia, ro: Mesopotamia}
+  fertile-crescent: {en: The Fertile Crescent, ro: Semiluna Fertilă}
+  levant: {en: The Levant, ro: Levantul}
+  judea: {en: Judea and Palestine, ro: Iudeea și Palestina}
+  phoenicia: {en: The Phoenician coast, ro: Coasta feniciană}
+  syria: {en: Syria, ro: Siria}
+  anatolia: {en: Anatolia, ro: Anatolia}
+  armenia-caucasus: {en: Armenia and the Caucasus, ro: Armenia și Caucazul}
+  iran: {en: Iran, ro: Iranul}
+  persian-gulf: {en: The Persian Gulf, ro: Golful Persic}
+  arabia: {en: Arabia, ro: Peninsula Arabică}
+  middle-east: {en: The Middle East, ro: Orientul Apropiat}
+  achaemenid-empire: {en: The Achaemenid world, ro: Lumea ahemenidă}
+  aegean: {en: The Aegean and Greece, ro: Grecia și Marea Egee}
+  greece: {en: Greece, ro: Grecia}
+  attica: {en: Attica and Boeotia, ro: Attica și Beoția}
+  crete: {en: Crete, ro: Creta}
+  macedonia-thrace: {en: Macedonia and Thrace, ro: Macedonia și Tracia}
+  italy: {en: Italy, ro: Italia}
+  latium: {en: Central Italy, ro: Italia centrală}
+  magna-graecia: {en: Southern Italy and Sicily, ro: Italia de sud și Sicilia}
+  sicily: {en: Sicily, ro: Sicilia}
+  iberia: {en: The Iberian Peninsula, ro: Peninsula Iberică}
+  gaul: {en: Gaul, ro: Galia}
+  britain: {en: Britain and Ireland, ro: Britannia și Irlanda}
+  germania: {en: Germania, ro: Germania}
+  balkans: {en: The Balkans, ro: Balcanii}
+  danube: {en: The Danube lands, ro: Ținuturile Dunării}
+  black-sea: {en: The Black Sea, ro: Marea Neagră}
+  eastern-med: {en: The Eastern Mediterranean, ro: Mediterana de răsărit}
+  western-med: {en: The Western Mediterranean, ro: Mediterana de apus}
+  mediterranean: {en: The Mediterranean, ro: Lumea mediteraneană}
+  roman-empire: {en: The Roman world, ro: Lumea romană}
+  europe: {en: Europe, ro: Europa}
+  scandinavia: {en: Scandinavia and the Baltic, ro: Scandinavia și Marea Baltică}
+  eastern-europe: {en: Eastern Europe and the steppe, ro: Europa de Est și stepa}
+  carpathians: {en: The Carpathian Basin and Dacia, ro: Bazinul Carpatic și Dacia}
+  egypt: {en: Egypt, ro: Egiptul}
+  nile-delta: {en: The Nile Delta, ro: Delta Nilului}
+  nile-valley: {en: The Nile valley, ro: Valea Nilului}
+  nubia: {en: Nubia and Kush, ro: Nubia și Kuș}
+  north-africa: {en: North Africa, ro: Africa de Nord}
+  carthage: {en: Carthage and Numidia, ro: Cartagina și Numidia}
+  horn-of-africa: {en: The Horn of Africa and Aksum, ro: Cornul Africii și Aksum}
+  west-africa: {en: West Africa, ro: Africa de Vest}
+  east-africa: {en: The Swahili coast, ro: Coasta swahili}
+  africa: {en: Africa, ro: Africa}
+  indus-valley: {en: The Indus valley, ro: Valea Indusului}
+  ganges: {en: The Ganges plain, ro: Câmpia Gangelui}
+  india: {en: India, ro: India}
+  afghanistan: {en: Afghanistan and Bactria, ro: Afganistanul și Bactriana}
+  central-asia: {en: Central Asia, ro: Asia Centrală}
+  transoxiana: {en: Transoxiana, ro: Transoxiana}
+  tarim-basin: {en: The Tarim Basin, ro: Bazinul Tarim}
+  steppe: {en: The Eurasian steppe, ro: Stepa eurasiatică}
+  silk-road: {en: The Silk Road, ro: Drumul Mătăsii}
+  tibet: {en: Tibet, ro: Tibetul}
+  china: {en: China, ro: China}
+  north-china: {en: The North China plain, ro: Câmpia Chinei de Nord}
+  yellow-river: {en: The Yellow River valley, ro: Valea Fluviului Galben}
+  yangtze: {en: The Yangtze valley, ro: Valea fluviului Yangtze}
+  mongolia: {en: Mongolia, ro: Mongolia}
+  korea-japan: {en: Korea and Japan, ro: Coreea și Japonia}
+  japan: {en: Japan, ro: Japonia}
+  southeast-asia: {en: Southeast Asia, ro: Asia de Sud-Est}
+  indochina: {en: Mainland Southeast Asia, ro: Indochina}
+  east-asia: {en: East Asia, ro: Asia de Est}
+  mesoamerica: {en: Mesoamerica, ro: Mezoamerica}
+  maya: {en: The Maya lands, ro: Ținutul mayașilor}
+  valley-of-mexico: {en: The Valley of Mexico, ro: Valea Mexicului}
+  andes: {en: The Andes, ro: Anzii}
+  caribbean: {en: The Caribbean, ro: Caraibe}
+  north-america-east: {en: Eastern North America, ro: America de Nord de Est}
+  hellenistic-world: {en: The Hellenistic world, ro: Lumea elenistică}
+  indian-ocean: {en: The Indian Ocean, ro: Oceanul Indian}
+  old-world: {en: Afro-Eurasia, ro: Afro-Eurasia}

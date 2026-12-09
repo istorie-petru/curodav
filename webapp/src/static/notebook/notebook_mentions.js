@@ -25,14 +25,14 @@
     this.button = null;
   }
   NotebookMention.isInline = true;
-  NotebookMention.title = "Mention";
+  NotebookMention.title = t("Mention");
   NotebookMention.sanitize = { data: { class: true, value: true, "data-kind": true } };
   NotebookMention.prototype.render = function () {
     this.button = document.createElement("button");
     this.button.type = "button";
     this.button.classList.add(this.api.styles.inlineToolButton);
-    this.button.title = "Mention a contact, task or event";
-    this.button.setAttribute("aria-label", "Mention");
+    this.button.title = t("Mention a contact, task or event");
+    this.button.setAttribute("aria-label", t("Mention"));
     this.button.textContent = "@";
     return this.button;
   };

@@ -4,6 +4,7 @@ Feature document: curodav-notes/documentation/features/media.md
 """
 
 from __future__ import annotations
+from . import i18n
 
 import sqlite3
 from datetime import datetime, timezone
@@ -18,7 +19,7 @@ SETTINGS = {
     "font_size": ("Text size", "100", [("85", "85%"), ("100", "100%"), ("115", "115%"), ("130", "130%"), ("150", "150%"), ("175", "175%")]),
     "line_height": ("Spacing", "1.6", [("1.3", "1.3"), ("1.45", "1.45"), ("1.6", "1.6"), ("1.75", "1.75"), ("1.9", "1.9")]),
     "font": ("Font", "book", [("book", "The book's own"), ("serif", "Serif"), ("sans", "Sans"), ("mono", "Mono")]),
-    "margin": ("Margins", "6", [("0", "None"), ("3", "Small"), ("6", "Normal"), ("10", "Wide"), ("15", "Wider")]),
+    "margin": ("Margins", "6", [("0", i18n.N_("None")), ("3", "Small"), ("6", "Normal"), ("10", "Wide"), ("15", "Wider")]),
     "brightness": ("Brightness", "100", [("50", "50%"), ("60", "60%"), ("70", "70%"), ("80", "80%"), ("90", "90%"), ("100", "100%")]),
     "theme": ("Theme", "app", [("app", "App"), ("light", "Light"), ("sepia", "Sepia"), ("dark", "Dark")]),
     "pdf_zoom": ("PDF zoom", "fit-page", [("fit-page", "Fit page"), ("fit-width", "Fit width")]),

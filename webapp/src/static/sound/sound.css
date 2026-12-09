@@ -163,11 +163,15 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-ly-gap.now i:nth-child(2){opacity:calc(.35 + .65 * clamp(0, var(--p) * 3 - 1, 1)); animation-delay:.15s;}
 .snd-ly-gap.now i:nth-child(3){opacity:calc(.35 + .65 * clamp(0, var(--p) * 3 - 2, 1)); animation-delay:.3s;}
 @keyframes snd-breathe{50%{transform:scale(1.35);}}
-/* The lyrics' own bar: back to the sung line, timing, text size and where the words come from. */
-.snd-ly-tools{position:sticky; bottom:12px; align-self:flex-end; display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:24px; padding:6px 10px;
-  font-size:var(--text-sm); font-weight:var(--font-weight-regular); border-radius:14px; background:color-mix(in srgb, var(--bg-elevated) 85%, transparent);
-  box-shadow:0 6px 20px rgb(0 0 0 / .25); backdrop-filter:blur(8px); z-index:2;}
-.snd-ly-group{display:inline-flex; align-items:center; gap:2px; padding-left:8px; border-left:1px solid var(--separator);}
+/* Back to the sung line, at the foot of the words while they are scrolled by hand. */
+.snd-ly-back{position:sticky; bottom:16px; align-self:center; margin-top:24px; z-index:2; font-size:var(--text-sm); font-weight:var(--font-weight-regular); box-shadow:0 6px 20px rgb(0 0 0 / .25);}
+/* The lyrics settings open from the player bar: one row per setting, the label on the left. */
+.snd .snd-ly-panel{position:fixed; min-width:240px; padding:var(--space-2) var(--space-3); display:flex; flex-direction:column; gap:var(--space-1); transform-origin:top right;}
+.snd .snd-ly-panel.is-above{transform-origin:bottom right;}
+.snd-ly-row{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); min-height:36px;}
+.snd-ly-head{flex-direction:column; align-items:flex-start; justify-content:center; gap:0; padding-bottom:var(--space-1); border-bottom:1px solid var(--separator);}
+.snd-ly-label{color:var(--fg-secondary);}
+.snd-ly-group{display:inline-flex; align-items:center; gap:2px;}
 .snd-ly-shift, .snd-ly-size{background:none; border:0; padding:4px 6px; border-radius:6px; color:var(--fg-secondary); font:inherit; cursor:pointer;}
 .snd-ly-shift{min-width:4.2em; font-variant-numeric:tabular-nums;}
 .snd-ly-size[data-size="s"]{font-size:.8em;} .snd-ly-size[data-size="l"]{font-size:1.2em;}
@@ -189,6 +193,8 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-full-name [data-full-title]{font-size:1.5rem; font-weight:var(--font-weight-bold);}
 .snd-full-body > .snd-lyrics{height:100%; overflow-y:auto; padding:35vh 0 20vh; box-sizing:border-box; scrollbar-width:none; font-size:calc(2.2rem * var(--ly-scale));}
 .snd-full-body > .snd-lyrics:not(.synced){padding:24px 0;}
+/* The scrolling box clips sideways too: room on both sides lets the breathing dots and the grown sung line show whole, the words stay in place. */
+.snd-full-body > .snd-lyrics{padding-inline:12px; margin-inline:-12px;}
 .snd-full-foot{display:flex; flex-direction:column; align-items:center; gap:8px; width:min(100%, 760px); margin:12px auto 0;}
 
 /* Films and series. */
@@ -245,6 +251,10 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 /* Library care: Curodav's tables, bulk bar and windows. */
 .snd-care{max-width:1000px;}
 .snd-care-hint{margin:var(--space-2) 0 0; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.snd-care-search{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); margin-bottom:var(--space-3);}
+.snd-care-search .field{flex:1 1 160px; margin:0; min-width:0;}
+.snd-care-search .field input{width:100%; box-sizing:border-box;}
+.snd-care-finder{margin-top:var(--space-4);}
 .snd-care-list .explorer-tr.is-current:not(.selected){background:var(--row-hover);}
 .snd-care-list .explorer-tr.is-off{opacity:.5;}
 .snd-care-list .explorer-tr input[type="radio"]{accent-color:var(--accent); width:16px; height:16px;}
@@ -259,8 +269,10 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-care-close{position:absolute; top:14px; right:14px;}
 .snd-care-text{width:100%; min-height:300px; box-sizing:border-box; resize:vertical; font-family:ui-monospace, monospace; font-size:var(--text-sm);}
 .snd-care-proposals .btn{flex:none;}
-.snd-care-done{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4) var(--space-3); color:var(--fg-secondary);}
-.snd-care-done .icon{color:var(--success); width:22px; height:22px;}
+.snd-care-done{display:flex; flex-direction:column; align-items:center; gap:var(--space-1); padding:var(--space-6) var(--space-4); text-align:center; color:var(--fg-secondary); border:1px dashed var(--border-strong); border-radius:var(--radius-lg);}
+.snd-care-done strong{color:var(--fg-primary); font-size:var(--text-lg); font-weight:600;}
+.snd-care-done-mark{display:grid; place-items:center; width:44px; height:44px; margin-bottom:var(--space-2); border-radius:50%; color:var(--success); background:color-mix(in srgb, var(--success) 14%, transparent);}
+.snd-care-done-mark .icon{width:22px; height:22px;}
 a.snd-figure, button.snd-figure{border:0; font:inherit; color:inherit; text-align:left; cursor:pointer; text-decoration:none; transition:background-color var(--dur-fast) var(--ease-standard);}
 a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-figure.is-on{box-shadow:inset 0 0 0 2px var(--accent);}
@@ -345,7 +357,7 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
   .snd .snd-nav{flex-direction:row; flex:none; justify-content:space-around; border-radius:0; padding:4px 4px calc(4px + env(safe-area-inset-bottom));}
   .snd-nav a, .snd-nav a.snd-only-narrow{display:flex; flex-direction:column; gap:2px; padding:6px 8px; font-size:var(--text-sm);}
   .snd-left{flex:1;}
-  .snd-middle .snd-progress, .snd-middle .snd-controls > :not(.snd-play), .snd-right{display:none;}
+  .snd-middle .snd-progress, .snd-middle .snd-controls > :not(.snd-play), .snd-right > :not([data-do="lyric-tools"]){display:none;}
   .snd-top{gap:6px; padding:8px 10px;}
   .snd-top [data-history="forward"]{display:none;}
   .snd-view{padding:8px 12px 20px;}
@@ -374,7 +386,7 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
   .snd-full-song > .snd-art{width:min(70vw, 30vh);}
   .snd-full.no-lyrics .snd-full-body{grid-template-rows:minmax(0,1fr);}
   .snd-full.no-lyrics .snd-full-song > .snd-art{width:min(86vw, 52vh);}
-  .snd-full-body > .snd-lyrics{padding:18vh 0 12vh; font-size:calc(1.5rem * var(--ly-scale));}
+  .snd-full-body > .snd-lyrics{padding:18vh 12px 12vh; font-size:calc(1.5rem * var(--ly-scale));}
 }
 
 /* A song's details window: two fields to a row, long ones on their own. */
@@ -416,6 +428,8 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 }
 .snd-song-fields .snd-switch-row{padding:0;}
 .snd-song-fields textarea{width:100%; box-sizing:border-box; resize:vertical;}
+.snd-song-fields .md-raw .cm-scroller{min-height:8lh;}
+.snd-song-fields .md-raw .cm-gutters{display:none;}
 .snd-field-slot{display:block;}
 .snd-care-window .upload-input-box{margin:0; text-transform:none; letter-spacing:0; font-weight:var(--font-weight-regular); color:var(--fg-primary);}
 

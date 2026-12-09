@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .migrations_citations import citation_editions
 from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_feeds, migrations_library, migrations_university, migrations_spaces, migrations_study
+from . import migrations_feeds, migrations_files, migrations_library, migrations_university, migrations_spaces, migrations_study
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,7 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
 
 
+DRY_RUN = False  # set while `dry_run` migrates a copy: a migration that moves files leaves the real ones alone
 _existing_install = False  # set by `run`: the database had migrations applied before this run, so it is not new
 
 
@@ -667,6 +668,9 @@ MIGRATIONS: list[Migration] = [
     Migration(140, "A note per book made from its highlights", migrations_study.highlight_notes),
     Migration(170, "Feed sources, their items and saved links", migrations_feeds.feed_tables),
     Migration(171, "Pineart's links become Feeds links", migrations_feeds.pineart_links),
+    Migration(172, "Notes become Markdown files in Collections/Notes", migrations_files.notes_become_files, destructive=True),
+    Migration(173, "Books leave the Calibre library for plain Author/Title folders in Collections/Books", migrations_files.books_leave_calibre, destructive=True),
+    Migration(174, "Custom library kinds become the built-in kind their name says; unclear ones stay", migrations_library.custom_kinds_to_builtin, destructive=True),
 ]
 
 
@@ -797,6 +801,8 @@ def dry_run(db_path: Path) -> list[int]:
             before.close()
         if ahead:
             raise MigrationError(f"The database is ahead of this version (migrations {', '.join(map(str, ahead))}).")
+        global DRY_RUN
+        DRY_RUN = True
         try:
             with db.connect(copy):
                 pass
@@ -804,6 +810,8 @@ def dry_run(db_path: Path) -> list[int]:
             raise
         except Exception as exc:
             raise MigrationError(f"Start-up on a copy of the database failed: {exc}") from exc
+        finally:
+            DRY_RUN = False
         after = sqlite3.connect(copy)
         try:
             return sorted(applied_numbers(after) - have)

@@ -1,9 +1,9 @@
 {% from "_inputs.html" import number_input, search_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal, split_start, split_side, split_end %}
-{% block title %}Search the library{% endblock %}
+{% block title %}{{ _("Search the library") }}{% endblock %}
 {% block content %}
-{% set _actions %}<a href="/library" class="btn ghost">Clear</a> <a href="{{ apply_href }}" id="citations-filters-apply" class="btn primary">{{ icon('search', 'icon-sm') }} <span id="citations-filters-count">Show</span></a>{% endset %}
+{% set _actions %}<a href="/library" class="btn ghost">{{ _("Clear") }}</a> <a href="{{ apply_href }}" id="citations-filters-apply" class="btn primary">{{ icon('search', 'icon-sm') }} <span id="citations-filters-count">{{ _("Show") }}</span></a>{% endset %}
 {% call modal(kind="form", title="Search the library", size="large", cancel_url='/library', extra_html=_actions) %}
 {{ split_start('library-search', 'Matches') }}
 <form method="get" action="/library" id="citations-filters-form" class="form-contents">
@@ -13,14 +13,14 @@
 {{ split_side('Filters') }}
 <div class="field-grid" id="citations-filters-grid">
         <div class="field field-wide">
-            <label class="sr-only">Search</label>
-            {{ search_input({'name': 'q', 'value': q, 'aria-label': 'Search the library', 'autocomplete': 'off', 'form': 'citations-filters-form', 'autofocus': true}) }}
+            <label class="sr-only">{{ _("Search") }}</label>
+            {{ search_input({'name': 'q', 'value': q, 'aria-label': _('Search the library'), 'autocomplete': 'off', 'form': 'citations-filters-form', 'autofocus': true}) }}
         </div>
         <div class="field">
             {% set ms_mode = 'select' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_name = 'type' %}
-            {% set ms_label = 'Type' %}
+            {% set ms_label = _('Type') %}
             {% set ms_items = type_items %}
             {% set ms_selected = selected_types %}
             {% include "_widget_list_multiselect.html" %}
@@ -29,7 +29,7 @@
             {% set ms_mode = 'select' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_name = 'status' %}
-            {% set ms_label = 'Status' %}
+            {% set ms_label = _('Status') %}
             {% set ms_items = status_items %}
             {% set ms_selected = selected_statuses %}{% set ms_remote = '' %}
             {% include "_widget_list_multiselect.html" %}
@@ -38,8 +38,8 @@
             {% set ms_mode = 'select' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_name = 'source' %}
-            {% set ms_label = 'Source' %}
-            {% set ms_items = [{'uid': 'file', 'name': 'Has a PDF'}, {'uid': 'url', 'name': 'Has a link'}, {'uid': 'none', 'name': 'Metadata only'}] %}
+            {% set ms_label = _('Source') %}
+            {% set ms_items = [{'uid': 'file', 'name': _('Has a PDF')}, {'uid': 'url', 'name': _('Has a link')}, {'uid': 'none', 'name': _('Metadata only')}] %}
             {% set ms_selected = selected_sources %}{% set ms_remote = '' %}
             {% include "_widget_list_multiselect.html" %}
         </div>
@@ -47,24 +47,24 @@
             {% set ms_mode = 'select' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_name = 'author' %}
-            {% set ms_label = 'Author' %}
+            {% set ms_label = _('Author') %}
             {% set ms_items = author_items %}{% set ms_remote = '/library/author-options' %}
             {% set ms_selected = selected_authors %}
             {% include "_widget_list_multiselect.html" %}
         </div>
         <div class="field">
-            <label for="citations-filter-year-from">From year</label>
+            <label for="citations-filter-year-from">{{ _("From year") }}</label>
             {{ number_input({'inputmode': 'numeric', 'class': 'citation-year-input', 'id': 'citations-filter-year-from', 'name': 'year_from', 'value': (selected_year_from)}) }}
         </div>
         <div class="field">
-            <label for="citations-filter-year-to">To year</label>
+            <label for="citations-filter-year-to">{{ _("To year") }}</label>
             {{ number_input({'inputmode': 'numeric', 'class': 'citation-year-input', 'id': 'citations-filter-year-to', 'name': 'year_to', 'value': (selected_year_to)}) }}
         </div>
         <div class="field">
             {% set ms_mode = 'single' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_remote = '' %}{% set ms_name = 'sort' %}
-            {% set ms_label = 'Sort by' %}
+            {% set ms_label = _('Sort by') %}
             {% set ms_items = sort_items %}
             {% set ms_selected = selected_sort %}
             {% set ms_wide = false %}
@@ -74,7 +74,7 @@
             {% set ms_mode = 'single' %}
             {% set ms_form_id = 'citations-filters-form' %}
             {% set ms_remote = '' %}{% set ms_name = 'sort2' %}
-            {% set ms_label = 'Then by' %}
+            {% set ms_label = _('Then by') %}
             {% set ms_items = sort_items %}
             {% set ms_selected = selected_sort2 %}
             {% set ms_wide = false %}

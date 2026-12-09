@@ -123,9 +123,6 @@ def upsert_task(
             _row_columns(conn, "tasks", data["uid"], _TASK_SYNC_COLUMNS),
         )
     conn.commit()
-    if now_done and not was_done:
-        from .. import clock, finance
-        finance.post_for_task(conn, data["uid"], clock.today().isoformat())
 
 
 def delete_task(

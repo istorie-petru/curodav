@@ -67,7 +67,7 @@
         .catch(function () { window.ccToast({ message: "Could not start that", variant: "error" }); });
     };
     var sheet = form.getAttribute("data-confirm-sheet");
-    if (sheet && window.ccConfirmSheet) window.ccConfirmSheet({ message: sheet, confirmLabel: "Run", onConfirm: start });
+    if (sheet && window.ccConfirmSheet) window.ccConfirmSheet({ message: sheet, confirmLabel: window.t("Run"), onConfirm: start });
     else start();
   }, true);
 

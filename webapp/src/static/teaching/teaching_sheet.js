@@ -141,17 +141,6 @@
     if (!el) return;
     const card = cardOf(el);
 
-    if (el.matches("[data-wrap]")) {
-      const area = card && card.querySelector("textarea[data-field]");
-      if (!area) return;
-      const mark = el.getAttribute("data-wrap");
-      const [a, b] = [area.selectionStart, area.selectionEnd];
-      const picked = area.value.slice(a, b) || "text";
-      area.setRangeText(mark + picked + mark, a, b, "select");
-      area.focus();
-      area.dispatchEvent(new Event("input", { bubbles: true }));
-      return;
-    }
     if (el.matches("[data-set]")) {
       await flush();
       const value = el.getAttribute("data-value");

@@ -3,7 +3,7 @@
 // Built on its own (codemirror.bundle.js) and loaded the first time the raw view is opened.
 import { EditorState, EditorSelection } from "@codemirror/state";
 import { EditorView, keymap, ViewPlugin, Decoration, MatchDecorator, hoverTooltip, lineNumbers,
-  highlightActiveLineGutter } from "@codemirror/view";
+  highlightActiveLineGutter, tooltips } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { Language, defineLanguageFacet, syntaxHighlighting, HighlightStyle, foldGutter, foldKeymap, foldService, bracketMatching } from "@codemirror/language";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
@@ -11,6 +11,7 @@ import { autocompletion, completionKeymap, closeBrackets, startCompletion } from
 import { parser as mdParser, GFM, Subscript, Superscript } from "@lezer/markdown";
 import { tags } from "@lezer/highlight";
 import { spansFor } from "./codelang.js";
+import { createCode } from "./code.js";
 
 const markdown = new Language(defineLanguageFacet({ commentTokens: { block: { open: "%%", close: "%%" } } }), mdParser.configure([GFM, Subscript, Superscript, { remove: ["SetextHeading"] }]), [], "curodav-markdown");
 
@@ -238,7 +239,8 @@ function linkMark(view) {
 }
 
 const TRIGGERS = [
-  { re: /^\/([\w-]*)$/, kind: "slash", close: "", whole: true },
+  // The slash menu opens on an empty line, also after a list, checklist or quote marker, which the block chosen keeps.
+  { re: /^((?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?)\/([\w-]*)$/, kind: "slash", close: "", whole: true },
   { re: /\[\[([^\]\n[]*)$/, kind: "link", close: "]]" },
   { re: /(?:^|[^\w])\[(?:(?:full|cf\.|idem|passim|apud)\s+)?@([\w:.-]*)$/, kind: "cite", close: "]" },
   { re: /@\[([^\]\n[]*)$/, kind: "contact", close: "]" },
@@ -252,8 +254,8 @@ function completionSource(complete) {
     for (const trigger of TRIGGERS) {
       const m = trigger.re.exec(before);
       if (!m) continue;
-      const query = m[1];
-      const from = trigger.whole ? line.from + m.index : context.pos - query.length;
+      const query = trigger.whole ? m[2] : m[1];
+      const from = trigger.whole ? line.from + m[1].length : context.pos - query.length;
       const options = await complete(trigger.kind, query);
       if (context.aborted || !options) return null;
       const after = line.text.slice(context.pos - line.from);
@@ -304,7 +306,7 @@ function citeHover(describe) {
 // `hooks.figure(view, lineFrom)`, `hooks.picker(prefix)` let the page add pictures and open its pickers.
 function put(text, select) {
   return (view, completion, from, to) => {
-    const start = view.state.doc.lineAt(from).from;
+    const start = from;
     const at = select ? start + text.indexOf(select) : start + text.length;
     view.dispatch({ changes: { from: start, to, insert: text }, selection: select ? { anchor: at, head: at + select.length } : { anchor: at }, scrollIntoView: true, userEvent: "input" });
   };
@@ -318,8 +320,9 @@ function addEndnote(view, completion, from, to) {
   const n = used.length ? Math.max(...used) + 1 : 1;
   const line = doc.lineAt(from);
   const end = text.replace(/\s+$/, "").length;
-  const changes = [{ from: line.from, to, insert: "" }];
-  if (line.number > 1) changes.push({ from: line.from - 1, insert: `[^${n}]` });
+  const changes = [{ from, to, insert: "" }];
+  if (from > line.from) changes.push({ from, insert: `[^${n}]` });
+  else if (line.number > 1) changes.push({ from: line.from - 1, insert: `[^${n}]` });
   changes.push({ from: Math.max(end, to), to: doc.length, insert: `\n\n[^${n}]: ` });
   view.dispatch({ changes, userEvent: "input" });
   view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
@@ -327,52 +330,51 @@ function addEndnote(view, completion, from, to) {
 
 export function slashItems(hooks = {}) {
   const clearLine = (view, from, to) => {
-    const line = view.state.doc.lineAt(from);
-    view.dispatch({ changes: { from: line.from, to, insert: "" } });
-    return line.from;
+    view.dispatch({ changes: { from, to, insert: "" } });
+    return from;
   };
   const picker = (prefix) => (view, completion, from, to) => {
-    const line = view.state.doc.lineAt(from);
-    view.dispatch({ changes: { from: line.from, to, insert: prefix }, selection: { anchor: line.from + prefix.length } });
+    view.dispatch({ changes: { from, to, insert: prefix }, selection: { anchor: from + prefix.length } });
     setTimeout(() => startCompletion(view), 0);
   };
   const items = [
-    { label: "Heading 1", words: "title h1", apply: put("# ") },
-    { label: "Heading 2", words: "h2", apply: put("## ") },
-    { label: "Heading 3", words: "h3", apply: put("### ") },
-    { label: "Heading 4", words: "h4", apply: put("#### ") },
-    { label: "Heading 5", words: "h5", apply: put("##### ") },
-    { label: "Bulleted list", words: "bullets unordered", apply: put("- ") },
-    { label: "Numbered list", words: "ordered", apply: put("1. ") },
-    { label: "Checklist", words: "tasks todo", apply: put("- [ ] ") },
-    { label: "Quote", words: "blockquote", apply: put("> ") },
-    { label: "Callout", words: "note tip warning danger important", apply: put("> [!note] Title\n> ", "Title") },
-    { label: "Timeline", words: "events dates", apply: put("::: timeline dates\n- Date: Title\n  Description\n:::", "Date") },
-    { label: "Table", words: "grid rows columns", apply: put("| Column | Column | Column |\n|---|---|---|\n|  |  |  |\n|  |  |  |", "Column") },
-    { label: "Code block", words: "source", apply: put("```\n\n```", "\n\n") },
-    { label: "Divider", words: "line rule separator", apply: put("***\n\n") },
-    { label: "Endnote", words: "footnote note reference", apply: addEndnote },
-    { label: "Link to a note", words: "wikilink entry mention", apply: picker("[[") },
-    { label: "Cite a source", words: "citation reference library endnote", apply: picker("[@") },
+    { label: "Heading 1", hint: "#", words: "title h1", apply: put("# ") },
+    { label: "Heading 2", hint: "##", words: "h2", apply: put("## ") },
+    { label: "Heading 3", hint: "###", words: "h3", apply: put("### ") },
+    { label: "Heading 4", hint: "####", words: "h4", apply: put("#### ") },
+    { label: "Heading 5", hint: "#####", words: "h5", apply: put("##### ") },
+    { label: "Bulleted list", hint: "-", words: "bullets unordered", apply: put("- ") },
+    { label: "Numbered list", hint: "1.", words: "ordered", apply: put("1. ") },
+    { label: "Checklist", hint: "[ ]", words: "tasks todo", apply: put("- [ ] ") },
+    { label: "Quote", hint: ">", words: "blockquote", apply: put("> ") },
+    { label: "Callout", hint: "> [!note]", words: "note tip warning danger important", apply: put("> [!note] Title\n> ", "Title") },
+    { label: "Timeline", hint: ":::", words: "events dates", apply: put("::: timeline dates\n- Date: Title\n  Description\n:::", "Date") },
+    { label: "Table", hint: "|", words: "grid rows columns", apply: put("| Column | Column | Column |\n|---|---|---|\n|  |  |  |\n|  |  |  |", "Column") },
+    { label: "Code block", hint: "```", words: "source", apply: put("```\n\n```", "\n\n") },
+    { label: "Divider", hint: "***", words: "line rule separator", apply: put("***\n\n") },
+    { label: "Endnote", hint: "[^1]", words: "footnote note reference", apply: addEndnote },
+    { label: "Link to a note", hint: "[[", words: "wikilink entry mention", apply: picker("[[") },
+    { label: "Cite a source", hint: "[@", words: "citation reference library endnote", apply: picker("[@") },
   ];
-  if (hooks.figure) items.splice(14, 0, { label: "Figure", words: "image picture photo", apply: (view, c, from, to) => hooks.figure(view, clearLine(view, from, to)) });
+  if (hooks.figure) items.splice(14, 0, { label: "Figure", hint: "![]", words: "image picture photo", apply: (view, c, from, to) => hooks.figure(view, clearLine(view, from, to)) });
   return items;
 }
 
 export function matchSlash(items, query) {
   const q = (query || "").toLowerCase();
-  return items.filter((item) => !q || q.split(/\s+/).every((w) => `${item.label} ${item.words}`.toLowerCase().split(/\s+/).some((t) => t.startsWith(w)))).map((item) => ({ label: item.label, apply: item.apply }));
+  return items.filter((item) => !q || q.split(/\s+/).every((w) => `${item.label} ${item.words}`.toLowerCase().split(/\s+/).some((t) => t.startsWith(w)))).map((item) => ({ label: item.label, detail: item.hint || "", apply: item.apply }));
 }
 
-// options: { mobile (a touch screen: native selection handles and the keyboard's own corrections), text, nonce (the page's CSP nonce, for the editor's own styles), onChange(text), complete(kind, query) -> Promise<[{label, detail, apply}]>, describe(handle) -> Promise<string>,
+// options: { mobile (a touch screen: native selection handles and the keyboard's own corrections), minimal (no gutters), lineNumbers, text, nonce (the page's CSP nonce, for the editor's own styles), onChange(text), complete(kind, query) -> Promise<[{label, detail, apply}]>, describe(handle) -> Promise<string>,
 //            keys: { "Mod-e": fn } }
 export function createRaw(parent, options) {
   const extraKeys = Object.entries(options.keys || {}).map(([key, run]) => ({ key, run: () => (run(), true) }));
   const extensions = [
       EditorView.cspNonce.of(options.nonce || ""),
       history(),
-      // A phone has no room for the gutters.
-      ...(options.mobile ? [] : [lineNumbers(), highlightActiveLineGutter(), foldGutter({ openText: "\u25be", closedText: "\u25b8" })]),
+      // A phone has no room for the gutters; line numbers show only when they are switched on.
+      // A text field or a file in a window (`minimal`) keeps only the text: no fold arrows beside it.
+      ...(options.mobile || options.minimal ? [] : [...(options.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []), foldGutter({ openText: "\u25be", closedText: "\u25b8" })]),
       folding,
       EditorState.allowMultipleSelections.of(true),
       EditorView.clickAddsSelectionRange.of((e) => e.altKey),
@@ -386,6 +388,8 @@ export function createRaw(parent, options) {
       codePlugin(),
       closeBrackets(),
       autocompletion({ override: [completionSource(options.complete || (async () => []))], activateOnTyping: true, icons: false }),
+      // Menus hang from the page, so a window's frame or a scrolling box never cuts them off.
+      tooltips({ parent: document.body }),
       citeHover(options.describe || (async () => "")),
       ...(options.extensions || []),
       keymap.of([
@@ -467,4 +471,4 @@ export function createRaw(parent, options) {
   };
 }
 
-window.CurodavRawEditor = { create: createRaw, slashItems, matchSlash };
+window.CurodavRawEditor = { create: createRaw, createCode, slashItems, matchSlash };

@@ -24,8 +24,8 @@
       more = document.createElement("button");
       more.type = "button";
       more.className = "icon-btn page-header-more";
-      more.title = "More";
-      more.setAttribute("aria-label", "More");
+      more.title = t("More");
+      more.setAttribute("aria-label", t("More"));
       more.setAttribute("aria-haspopup", "true");
       more.textContent = "\u22ef";
       panel = document.createElement("div");
@@ -93,7 +93,19 @@
     fit();
   }
 
+  // A page's back arrow to a folder (a note's) goes to the last folder opened in the explorer, when there is one.
+  function backToLastFolder() {
+    var link = document.querySelector("a[data-back-folder]");
+    var last = "";
+    try { last = sessionStorage.getItem("cc-explorer-last") || ""; } catch (e) { last = ""; }
+    if (!link || !last || last.indexOf("/explorer") !== 0) return;
+    link.href = last;
+    link.title = t("Back to the folder");
+    link.setAttribute("aria-label", t("Back to the folder"));
+  }
+
   function init() {
+    backToLastFolder();
     var region = document.querySelector(".page-header-region");
     if (region && !region.dataset.headerBar) { region.dataset.headerBar = "1"; setup(region); }
   }

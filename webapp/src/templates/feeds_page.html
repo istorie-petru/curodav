@@ -1,0 +1,63 @@
+{# The Feeds app's own page (feeds_page.py): the views and sources on the left, the articles of the chosen one on the right. An article
+   opens in a window over the page (feeds_article.html); a source's window (its pencil) changes or removes it. #}
+{% set page_add = {'href': '/explorer/feeds/new?kind=' ~ ('link' if show == 'links' else 'feed'), 'label': _('Save a link') if show == 'links' else 'Add a feed'} %}
+{% extends "base.html" %}
+{% from "_inputs.html" import search_input %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ _("Feeds") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
+{% block main_class %}main-full-width nbp-main{% endblock %}
+{% block content %}
+<h1 class="sr-only">{{ _("Feeds") }}</h1>
+{% call page_header_narrow("Feeds", "rss") %}
+    {{ header_bar('/feeds', 'Search articles', q, keep={'show': show if show != 'unread' else '', 'source': source.uid if source else ''}) }}
+    {% if show != 'links' %}
+    <form method="post" action="/feeds/refresh" class="form-inline">{% if source %}<input type="hidden" name="source" value="{{ source.uid }}">{% endif %}
+        <button type="submit" class="icon-btn" title="{{ _("Fetch now") }}" aria-label="{{ _("Fetch now") }}">{{ icon('rotate-cw', 'icon-sm') }}</button></form>
+    <form method="post" action="/feeds/read-all" class="form-inline">{% if source %}<input type="hidden" name="source" value="{{ source.uid }}">{% endif %}
+        <button type="submit" class="icon-btn" title="{{ _("Mark all read") }}" aria-label="{{ _("Mark all read") }}">{{ icon('check-check', 'icon-sm') }}</button></form>
+    {% endif %}
+{% endcall %}
+<div class="nbp">
+    <nav class="nbp-side" aria-label="{{ _("Feeds views") }}">
+        {% for s in shows %}
+        <a class="nbp-link{% if s.on %} is-on{% endif %}" href="{{ s.href }}"{% if s.on %} aria-current="page"{% endif %}>{{ icon(s.icon, 'icon-sm') }}<span>{{ s.name }}</span>{% if s.count is not none %}<span class="nbp-count">{{ s.count }}</span>{% endif %}</a>
+        {% endfor %}
+        <div class="nbp-heading">{{ _("Sources") }}</div>
+        {% for s in sources %}
+        <div class="nbp-source">
+            <a class="nbp-link{% if s.on %} is-on{% endif %}" href="{{ s.href }}"{% if s.on %} aria-current="page"{% endif %} title="{{ s.title }}">{{ icon('rss', 'icon-sm') }}<span>{{ s.title }}</span>{% if s.unread %}<span class="nbp-count">{{ s.unread }}</span>{% endif %}</a>
+            <a class="icon-btn nbp-source-edit" href="{{ s.edit }}" data-modal title="{{ _("About %(a)s", a=(s.title)) }}" aria-label="{{ _("About %(a)s", a=(s.title)) }}">{{ icon('more-horizontal', 'icon-sm') }}</a>
+        </div>
+        {% else %}
+        <a class="nbp-link" href="/explorer/feeds/new?kind=feed" data-modal>{{ icon('plus', 'icon-sm') }}<span>{{ _("Add a feed") }}</span></a>
+        {% endfor %}
+    </nav>
+    <section class="nbp-body" aria-label="{{ title }}">
+        <div class="nbp-bar"><h2 class="nbp-title">{{ title }}{% if source and source.unread %}<span class="nbp-count">{{ _("%(a)s unread", a=(source.unread)) }}</span>{% endif %}</h2></div>
+        {% if rows %}
+        <ul class="nbp-list">
+            {% for r in rows %}
+            <li><a class="nbp-row{% if r.read %} is-read{% endif %}" href="{{ r.open }}" data-modal data-feed-row>
+                {% if r.kind == 'article' %}<span class="nbp-dot" aria-hidden="true"></span>{% else %}<span class="nbp-row-icon">{{ icon('bookmark', 'icon-sm') }}</span>{% endif %}
+                <span class="nbp-row-text"><span class="nbp-row-title">{{ r.title }}</span><span class="nbp-row-sub">{{ r.sub }}</span></span>
+                {% if r.starred %}<span class="nbp-pin" title="{{ _("Saved") }}">{{ icon('star', 'icon-sm') }}</span>{% endif %}
+                <span class="nbp-row-when">{{ r.when | relative_date if r.when else '' }}</span>
+            </a></li>
+            {% endfor %}
+        </ul>
+        {% if more %}<a class="btn ghost nbp-more" href="{{ more }}">{{ _("Older articles") }}</a>{% endif %}
+        {% elif q %}
+        {{ empty_state('Nothing matches', 'search', 'Try fewer or other words.') }}
+        {% elif show == 'unread' and not source %}
+        {{ empty_state('All read', 'check', 'New articles show here as your sources publish them.' if sources else 'Add a feed with the + button to start reading.') }}
+        {% elif show == 'links' %}
+        {{ empty_state('No saved links', 'bookmark', 'Save a link with the + button.') }}
+        {% else %}
+        {{ empty_state('No articles here', 'rss') }}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

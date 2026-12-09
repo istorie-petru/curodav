@@ -9,12 +9,12 @@
 {% from "_task_work_allocations.html" import work_sessions_edit with context %}
 {% from "_label_pill.html" import label_pill, tag_pill with context %}
 {% from "_detail_cover.html" import detail_cover with context %}
-{% block title %}{{ task.title if task else ("New habit" if creating else "Habit") }}{% endblock %}
+{% block title %}{{ task.title if task else ("New habit" if creating else _("Habit")) }}{% endblock %}
 {% macro habit_form(open) %}
 {% set _rep0 = habit_repeat_choice(task, week_start(request)) %}
 <form method="post" id="habit-task-form" data-repeat="{{ _rep0.mode }}" data-goal="{{ 'amount' if task and (task.target_per_day or 1) > 1 else 'once' }}" class="habit-task-form vf-form{% if task and task.habit_kind == 'avoid' %} is-avoid{% endif %}" action="{{ ('/tasks/' ~ task.uid) if task else '/tasks' }}" data-view-form{% if not task %} data-vf-new="/tasks/"{% endif %} data-cc-change="task" autocomplete="off">
 <div class="vi-rows">{% call(part) vf_row('repeat', 'Habit', open=open, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ habit_cadence_label(task) }}</div>{% if task.description %}<div class="detail-text">{{ task.description }}</div>{% endif %}{% else %}{% include "_habit_task_fields.html" %}{% endif %}{% endcall %}</div>
-{% if task %}<div class="vf-block" data-vf-block><button type="button" class="btn ghost btn-sm" data-vf-open-block>{{ icon('edit', 'icon-sm') }} Plan work sessions</button>
+{% if task %}<div class="vf-block" data-vf-block><button type="button" class="btn ghost btn-sm" data-vf-open-block>{{ icon('edit', 'icon-sm') }} {{ _("Plan work sessions") }}</button>
 <div class="vf-editor" hidden>{{ work_sessions_edit(work_allocations, 'habit-task-form') }}</div></div>{% endif %}
 </form>
 {% endmacro %}
@@ -23,7 +23,7 @@
 {% call modal(kind="view", title="New habit", size="medium") %}{{ habit_form(true) }}{% endcall %}
 {% elif task %}
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ (habit_look.color or status_colors[task.status]) ~ ')', none if habit_look.color else banner, icon(habit_look.icon or 'repeat')) }}{% endset %}
-{% call modal(kind="view", title=((task.title)), size="medium", retire=[{'action': 'archive', 'url': '/tasks/' ~ task.uid ~ '/archive', 'restore_url': '/tasks/' ~ task.uid ~ '/unarchive', 'archived': task.status == 'archived', 'confirm': none, 'change': 'task'}, {'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/habits', 'change': 'task'}], done_menu=[{'label': 'Mark today done', 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/completion/today', 'change': 'task'}], cover_html=_cover) %}
+{% call modal(kind="view", title=((task.title)), size="medium", retire=[{'action': 'archive', 'url': '/tasks/' ~ task.uid ~ '/archive', 'restore_url': '/tasks/' ~ task.uid ~ '/unarchive', 'archived': task.status == 'archived', 'confirm': none, 'change': 'task'}, {'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/habits', 'change': 'task'}], done_menu=[{'label': _('Mark today done'), 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/completion/today', 'change': 'task'}], cover_html=_cover) %}
 {% set _unit = habit_stats.unit if habit_stats else 'day' %}
 {% call vi_rows() %}
 {% call vi_row('repeat', 'How often') %}{{ habit_cadence_label(task) }}{% endcall %}
@@ -63,7 +63,7 @@
 {% else %}
 {% call modal(kind="view", title="Task not found", size="small") %}
 {{ empty_state('Task not found', size='compact') }}
-<p><a href="/tasks" data-modal-cancel>{{ icon('chevron-left', 'icon-sm') }} Back to tasks</a></p>
+<p><a href="/tasks" data-modal-cancel>{{ icon('chevron-left', 'icon-sm') }} {{ _("Back to tasks") }}</a></p>
 {% endcall %}
 {% endif %}
 {% endblock %}

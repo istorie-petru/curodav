@@ -5,6 +5,7 @@ keeps everything that window does. The vault shows its entries only while it is 
 """
 
 from __future__ import annotations
+from . import i18n
 
 import sqlite3
 from typing import Any
@@ -33,13 +34,13 @@ def tree(conn: sqlite3.Connection, token: str | None) -> list[dict[str, Any]]:
     out.append(explorer_feeds.tree(conn))  # Feeds is always there: the sources of the Android reader and the saved links
     if modules.is_enabled("finance"):
         accounts = finance.list_accounts(conn)
-        out.append({"key": "finance", "name": "Finance", "icon": "dollar-sign", "count": sum(a["transaction_count"] for a in accounts), "children": []})  # every account in one list
+        out.append({"key": "finance", "name": i18n.N_("Finance"), "icon": "dollar-sign", "count": sum(a["transaction_count"] for a in accounts), "children": []})  # every account in one list
     if modules.is_enabled("accounts"):
         from . import vault_service as vs
         from . import vault_session
 
         state = _vault(conn, token)
-        node = {"key": "vault", "name": "Accounts", "icon": "lock" if state is None else "lock-open", "count": "", "children": [], "locked": state is None,
+        node = {"key": "vault", "name": i18n.N_("Accounts"), "icon": "lock" if state is None else "lock-open", "count": "", "children": [], "locked": state is None,
                 "exists": vault_session.exists(conn)}
         if state is not None:
             everything = vs.list_entries(state.db)
@@ -58,17 +59,17 @@ def _contact(c: dict[str, Any]) -> dict[str, Any]:
                        "photo_url": f"/contacts/{c['uid']}/photo?v={c.get('photo_version') or ''}" if c.get("photo_b64") else ""}}
 
 
-def _money_item(t: dict[str, Any], accounts: dict[str, dict], scheduled: bool) -> dict[str, Any]:
+def _money_item(t: dict[str, Any], accounts: dict[str, dict]) -> dict[str, Any]:
     acct = accounts.get(t.get("account_uid"), {})
     kind = t.get("type") or ""
     amount = finance_stats.format_money(t.get("amount") or 0, acct.get("currency", ""))
     when = t.get("date") or ""
-    return {"type": "scheduled" if scheduled else "txn", "uid": t["uid"], "title": t.get("description") or dict(finance_stats.TRANSACTION_TYPES).get(kind, "Transaction"),
+    return {"type": "txn", "uid": t["uid"], "title": t.get("description") or dict(finance_stats.TRANSACTION_TYPES).get(kind, "Transaction"),
             "sub": acct.get("short", "") + (" → " + accounts.get(t.get("to_account_uid"), {}).get("short", "") if t.get("to_account_uid") else ""),
             "icon": {"income": "arrow-down-left", "expense": "arrow-up-right", "transfer": "arrow-left-right"}.get(kind, "receipt"),
             "color": {"income": "green", "expense": "red"}.get(kind, "gray"), "tags": list(t.get("tags") or []), "space": "", "updated": when,
-            "open_url": f"/finance/{'scheduled' if scheduled else 'transactions'}/{t['uid']}/edit", "cover": "",
-            "progress": ("+" if kind == "income" else "−" if kind == "expense" else "") + amount, "type_name": "Scheduled" if scheduled else "Transaction",
+            "open_url": f"/finance/transactions/{t['uid']}/edit", "cover": "",
+            "progress": ("+" if kind == "income" else "−" if kind == "expense" else "") + amount, "type_name": "Transaction",
             "amount": t.get("amount") or 0, "kind": kind}
 
 
@@ -98,12 +99,10 @@ def items(conn: sqlite3.Connection, folder: str, token: str | None, month: str =
         return sorted((_contact(c) for c in rows), key=lambda i: i["title"].lower()), extra
     if folder == "finance" or folder.startswith("finance:"):
         accounts = {a["uid"]: a for a in finance.list_accounts(conn)}
-        if folder == "finance:scheduled":
-            return [_money_item(s, accounts, True) for s in finance.list_scheduled(conn)], extra
         month = month_of(month)
         account = folder[len("finance:acct:"):] if folder.startswith("finance:acct:") else ""
         rows = finance.list_transactions(conn, {"account_uid": account, "date_from": month + "-01", "date_to": finance_stats.month_end(month), "sort": "date", "dir": "desc"})
-        listed = [_money_item(t, accounts, False) for t in rows]
+        listed = [_money_item(t, accounts) for t in rows]
         currency = (accounts.get(account) or next(iter(accounts.values()), {})).get("currency", "")
         income = sum(i["amount"] for i in listed if i["kind"] == "income")
         spent = sum(i["amount"] for i in listed if i["kind"] == "expense")
@@ -155,7 +154,7 @@ def in_space(conn: sqlite3.Connection, space: str) -> list[dict[str, Any]]:
 
 
 def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | None, refused: list[str] | None = None) -> int:
-    """Deletes contacts, transactions, scheduled payments and vault entries (into the vault's bin) among the picked items."""
+    """Deletes contacts, transactions and vault entries (into the vault's bin) among the picked items."""
     done = 0
     vault_ids = []
     for p in picked:
@@ -177,8 +176,6 @@ def delete(conn: sqlite3.Connection, picked: list[dict[str, str]], token: str | 
             db.delete_contact(conn, uid)
         elif kind == "txn":
             finance.delete_transaction(conn, uid)
-        elif kind == "scheduled":
-            finance.delete_scheduled(conn, uid)
         elif kind == "vault":
             vault_ids.append(uid)
             continue
@@ -211,13 +208,13 @@ def info(conn: sqlite3.Connection, type_: str, uid: str, token: str | None) -> d
         facts = [("Role", c.get("title") or ""), ("Organisation", c.get("org") or ""), ("Email", ", ".join(e.get("value", "") if isinstance(e, dict) else str(e) for e in (c.get("emails") or [])) or (c.get("email") or "")),
                  ("Phone", ", ".join(p.get("value", "") if isinstance(p, dict) else str(p) for p in (c.get("phones") or [])) or (c.get("phone") or "")),
                  ("Space", tags.item_space(conn, "contact", uid) or ""), ("Tags", ", ".join(item["tags"]))]
-    elif type_ in ("txn", "scheduled"):
-        rows = finance.list_scheduled(conn) if type_ == "scheduled" else finance.list_transactions(conn, {})
+    elif type_ == "txn":
+        rows = finance.list_transactions(conn, {})
         t = next((r for r in rows if r["uid"] == uid), None)
         if t is None:
             return None
         accounts = {a["uid"]: a for a in finance.list_accounts(conn)}
-        item = _money_item(t, accounts, type_ == "scheduled")
+        item = _money_item(t, accounts)
         facts = [("Amount", item["progress"]), ("Date", t.get("date") or ""), ("Account", accounts.get(t.get("account_uid"), {}).get("name", "")),
                  ("To account", accounts.get(t.get("to_account_uid"), {}).get("name", "") if t.get("to_account_uid") else ""), ("Type", dict(finance_stats.TRANSACTION_TYPES).get(t.get("type"), "")),
                  ("Tags", ", ".join(item["tags"]))]
@@ -249,7 +246,7 @@ def info(conn: sqlite3.Connection, type_: str, uid: str, token: str | None) -> d
 
 
 GROUPINGS = {
-    "contacts": (("letter", "A to Z"), ("org", "Organisation"), ("role", "Role"), ("tag", "Tag")),
+    "contacts": (("letter", "A to Z"), ("org", "Organisation"), ("role", "Role"), ("tag", i18n.N_("Tag"))),
     "finance": (("type", "Income and expenses"), ("account", "Account"), ("day", "Day"), ("none", "No grouping")),
 }
 
@@ -275,7 +272,7 @@ def group(items: list[dict[str, Any]], app: str, mode: str, currency_of=None) ->
         named = sorted((k for k in buckets if k), key=str.lower)
         out = [{"name": k, "rows": buckets[k], "total": ""} for k in named]
         if "" in buckets:
-            out.append({"name": "None", "rows": buckets[""], "total": ""})
+            out.append({"name": i18n.N_("None"), "rows": buckets[""], "total": ""})
         return out
     order = {"type": ["income", "expense", "transfer"]}.get(mode)
     names = {"income": "Income", "expense": "Expenses", "transfer": "Transfers"}

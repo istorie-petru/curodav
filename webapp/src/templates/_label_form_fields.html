@@ -3,7 +3,7 @@
 <div class="field-grid label-form-grid">
     {% if quick_add_kind | default('') %}{% from "_form_rows.html" import quick_add_type_field %}{{ quick_add_type_field(quick_add_kind) }}{% endif %}
     <div class="field{% if not (quick_add_kind | default('')) %} field-wide{% endif %}">
-        <label>Name</label>
+        <label>{{ _("Name") }}</label>
         {{ text_input({'name': 'new_name', 'value': (l.name if l else (prefill.name ~ ' copy' if prefill else '')), 'required': true, 'autofocus': (true if (not l) else false)}) }}
     </div>
     {% from "_look_picker.html" import look_picker %}
@@ -12,16 +12,16 @@
     {% endcall %}
     {% set ms_name = 'label_group' %}
     {% set ms_mode = 'single' %}
-    {% set ms_label = 'Space' %}
+    {% set ms_label = _('Space') %}
     {% set ms_items = [] %}
-    {% for g in group_options | default([]) %}{% set _ = ms_items.append({'uid': g, 'name': g}) %}{% endfor %}
+    {% for g in group_options | default([]) %}{% set _void = ms_items.append({'uid': g, 'name': g}) %}{% endfor %}
     {% set ms_selected = (p.label_group or '') if p else (default_space | default('')) %}
     {% set ms_wide = true %}
     {% set ms_form_id = 'label-form' %}
     {% set ms_extra_class = 'label-group-field' %}
     {% include "_widget_list_multiselect.html" %}
     <div class="field field-wide">
-        <label for="label-description-input">Description</label>
-        {{ textarea_input({'id': 'label-description-input', 'name': 'description', 'rows': '2', 'maxlength': '500'}, p.description or '' if p else '') }}
+        <label for="label-description-input">{{ _("Description") }}</label>
+        {{ textarea_input({'data-md': '', 'id': 'label-description-input', 'name': 'description', 'rows': '2', 'maxlength': '500'}, p.description or '' if p else '') }}
     </div>
 </div>

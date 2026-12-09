@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartobench map maker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">Cartobench <span>map maker</span></div>
+  <div class="open">
+    <label>Open a map <select id="openMap"><option value="">— new map —</option></select></label>
+    <button id="newMap" class="ghost">Start over</button>
+  </div>
+</header>
+
+<main>
+<form id="f" autocomplete="off" onsubmit="return false">
+
+  <section class="card" id="s-basics">
+    <h2><b>1</b> What map?</h2>
+    <div class="kinds" id="kinds"></div>
+    <div class="grid2">
+      <label>Title <input id="title" placeholder="The Hellenistic Middle East"></label>
+      <label>Subtitle <input id="subtitle" placeholder="c. 300 BC"></label>
+      <label>Folder name <input id="name" placeholder="filled in from the title"></label>
+      <label>Page <select id="page"></select></label>
+      <label>Language of the map text <select id="language"><option value="en">English</option><option value="ro">Română</option></select></label>
+    </div>
+    <details class="more"><summary>Style and layout</summary>
+      <div class="grid2">
+        <label>Style <select id="style"></select></label>
+        <label>Layout <select id="layout">
+          <option value="auto">automatic</option><option value="side">panel at the side</option>
+          <option value="band">panel under the map</option></select></label>
+      </div>
+    </details>
+  </section>
+
+  <section class="card" id="s-layers">
+    <h2><b>≡</b> Layers</h2>
+    <p class="hint">Every map is a stack of layers. Switch a layer off here, or open it below to change what it
+      shows and how it looks.</p>
+    <div id="layerList" class="layerlist"></div>
+  </section>
+
+  <section class="card" id="s-area">
+    <h2><b>2</b> Where?</h2>
+    <div class="grid2">
+      <label>Area <select id="region"><option value="">custom (drag the box)</option></select></label>
+      <label>Year <span class="hint">negative = BC</span><input id="year" type="number" value="-300" step="1"></label>
+    </div>
+    <div class="grid2 background">
+      <label class="check"><input type="checkbox" id="relief"> Relief: soft shaded mountains, tuned to the scale</label>
+      <label>Rivers and lakes <select id="waterMode">
+        <option value="auto">the main ones for this scale, picked for you</option>
+        <option value="listed">only the ones I tick below</option></select></label>
+    </div>
+    <p class="hint">The year and the area set the whole background: borders, coast, rivers, lakes and relief.
+      Everything else on the map is a layer you add below.</p>
+    <div id="leaflet"><div class="offline">The map needs an internet connection; you can still type the box below.</div></div>
+    <div class="sketchbar">
+      <span class="hint" style="margin:0">On the map:</span>
+      <label class="check small"><input type="checkbox" id="skStates" checked> states</label>
+      <label class="check small"><input type="checkbox" id="skPlaces" checked> places</label>
+      <label class="check small"><input type="checkbox" id="skRoutes" checked> routes</label>
+      <label class="check small"><input type="checkbox" id="skWater" checked> water</label>
+    </div>
+    <div class="bbox">
+      <label>West <input id="w" type="number" step="0.1"></label>
+      <label>South <input id="s" type="number" step="0.1"></label>
+      <label>East <input id="e" type="number" step="0.1"></label>
+      <label>North <input id="n" type="number" step="0.1"></label>
+    </div>
+    <details class="look" data-layer="relief"><summary>Look of the relief</summary><div class="attrs"></div></details>
+    <p class="hint" id="snapHint"></p>
+  </section>
+
+  <section class="card" id="s-states">
+    <h2><b>3</b> States <span class="opt">political and route maps</span></h2>
+    <div class="search">
+      <input id="stateQ" placeholder="Find a state: Hittites, Seleucid, Achaemenid, Han…">
+      <span class="hint" style="margin:0;align-self:center">across all border snapshots</span>
+      <button id="stateGo" class="ghost">Find</button>
+    </div>
+    <div id="stateResults" class="results"></div>
+    <label>Borders from <select id="polSource">
+      <option value="cliopatria">Cliopatria: a border for every year (the map's year exactly)</option>
+      <option value="historical_basemaps">historical-basemaps: the snapshot nearest your year</option></select></label>
+    <label>Name of this layer in the legend <input id="polName" placeholder="States in 334 BC"></label>
+    <p class="hint">Tick the states to colour; the others stay neutral. Rename any of them.</p>
+    <button id="loadStates" class="ghost">Show the states in this area</button>
+    <div id="states" class="list"></div>
+    <details class="look" data-layer="states"><summary>Look of this layer</summary><div class="attrs"></div></details>
+  </section>
+
+  <section class="card" id="s-places">
+    <h2><b>4</b> Places</h2>
+    <p class="hint">Group places into layers (cities of Greece, battles, …): each layer has its own look and its own
+      line in the legend. Places not in a layer of yours go in <b>Places</b>, drawn as capitals and towns.</p>
+    <div id="pointLayers"></div>
+    <button id="addPointLayer" class="ghost small">Add a layer of places</button>
+    <div class="search">
+      <input id="q" placeholder="Search a place: Babylon, Antioch, Samarkand…">
+      <select id="gaz"></select>
+      <label class="inline">into <select id="addTo"></select></label>
+      <button id="go">Search</button>
+    </div>
+    <label class="check small"><input type="checkbox" id="onlyThen" checked> Only places that existed at the map's date
+      <span class="hint" id="periodHint" style="margin:0 0 0 6px"></span></label>
+    <div id="results" class="results"></div>
+    <table id="places"><thead><tr><th>Name on the map</th><th>Layer</th><th>Kind</th><th>Symbol</th><th>Where and when</th><th>Second line</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="hint" id="noPlaces">No places yet. Search above and press <b>Add</b>.</p>
+    <label class="check"><input type="checkbox" id="alt_names"> Show the ancient (Pleiades) name as a second line when it differs</label>
+    <details class="look" data-layer="places"><summary>Look of this layer</summary><div class="attrs"></div></details>
+  </section>
+
+  <section class="card" id="s-water">
+    <h2><b>5</b> Rivers, lakes and seas</h2>
+    <p class="hint">Everything with water in your area, from the same source. <b>Show</b> draws it, <b>Name</b> writes
+      its name on the map. Point at a row to see it on the map above.</p>
+    <button id="loadRivers" class="ghost">List the water in this area</button>
+    <div id="water"></div>
+    <div class="row"><button id="addSea" class="ghost">Add another name</button>
+      <span class="hint">then click the water on the map above</span></div>
+    <div id="seas" class="chips"></div>
+    <details class="look" data-layer="rivers"><summary>Look of rivers</summary><div class="attrs"></div></details><details class="look" data-layer="lakes"><summary>Look of lakes</summary><div class="attrs"></div></details><details class="look" data-layer="water_names"><summary>Look of water names</summary><div class="attrs"></div></details><details class="look" data-layer="sea"><summary>Look of the sea and coast</summary><div class="attrs"></div></details>
+  </section>
+
+  <section class="card" id="s-routes">
+    <h2><b>6</b> Routes <span class="opt">optional</span></h2>
+    <p class="hint">A route is drawn through your places in order, and is a layer of its own: its own look, its
+      own line in the legend. Add the places first.</p>
+    <div id="routes"></div>
+    <button id="addRoute" class="ghost">Add a route</button>
+  </section>
+
+  <section class="card" id="s-regions">
+    <h2><b>7</b> Region names <span class="opt">city-state maps</span></h2>
+    <p class="hint">A name like SUMER, set in the middle of the places you pick.</p>
+    <div id="regions"></div>
+    <button id="addRegion" class="ghost">Add a region name</button>
+    <details class="look" data-layer="regions"><summary>Look of this layer</summary><div class="attrs"></div></details>
+  </section>
+
+  <section class="card" id="s-extras">
+    <h2><b>8</b> Finishing touches</h2>
+    <label class="check"><input type="checkbox" id="uniform_labels"> Same label size for every town</label>
+    <div class="grid2">
+      <label>Legend: capitals <input id="leg1" placeholder="Capital"></label>
+      <label>Legend: other places <input id="leg2" placeholder="Other town"></label>
+    </div>
+    <label>Notes for "About this map" <span class="hint">one per line</span><textarea id="notes" rows="3"></textarea></label>
+    <h3 class="sub">Export</h3>
+    <label class="check"><input type="checkbox" id="mapOnly"> Also export the map alone: no title, legend or notes
+      (PNG, JPEG, SVG and PDF in <code>build/map-only/</code>)</label>
+    <div class="grid2">
+      <label>Coordinates on the map alone <select id="mapOnlyCoords">
+        <option value="none">none</option><option value="inside">inside the map edge</option></select></label>
+    </div>
+  </section>
+</form>
+
+<aside>
+  <div class="sticky">
+    <div class="actions">
+      <label class="check small"><input type="checkbox" id="overwrite"> replace if it exists</label>
+      <button id="save" class="primary">Save map.yaml</button>
+      <button id="preview">Save and preview</button>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="previewBox" class="preview hidden"><img id="previewImg" alt="Map preview">
+      <img id="previewMapOnly" class="hidden" alt="The map alone"><ul id="notesOut"></ul></div>
+    <details open><summary>map.yaml</summary><pre id="yaml"></pre>
+      <button id="copy" class="ghost small">Copy</button> <button id="download" class="ghost small">Download</button></details>
+  </div>
+</aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

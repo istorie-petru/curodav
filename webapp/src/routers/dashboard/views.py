@@ -4,6 +4,7 @@ Part of the package whose __init__ re-exports every name.
 """
 
 from __future__ import annotations
+from ... import i18n
 
 import calendar as py_calendar
 import uuid
@@ -94,10 +95,10 @@ def dashboard_view(request: Request, conn=Depends(get_db)):
     view = label_pages.requested_view(request)
     if view and view != "agenda":
         tasks = [t for t in _filtered_tasks(conn, {"label_name": None}, open_only=False) if t["status"] != "archived"]
-        label = {"name": "Home", "icon": "home", "color": "blue", "tasks_widget": 1}
+        label = {"name": i18n.N_("Home"), "icon": "home", "color": "blue", "tasks_widget": 1}
         return label_pages.scope_board_page(conn, request, _scope_child_names(conn, None), None, label, tasks, "/", banner_ctx, None)
     return secretariat_page.render(
-        conn, request, scope_key=None, title="Home", icon_name="home", icon_color=None,
+        conn, request, scope_key=None, title=i18n.N_("Home"), icon_name="home", icon_color=None,
         banner_ctx=banner_ctx, page_url="/", header_edit_url=None, view="agenda" if view else "overview",
     )
 
@@ -117,7 +118,9 @@ def _quick_next_rows(conn, q: str) -> list[dict]:
 
     q = q.strip()
     if q:
-        return quick_next.from_search(db.search_entities(conn, q=q, types=["task", "event", "contact"], limit=20))
+        from ... import modules
+
+        return quick_next.from_search(db.search_entities(conn, q=q, types=["task", "event", "contact"], limit=20)) + quick_next.module_rows(modules.search(conn, q))
     today = clock.today()
     config = {"label_name": None}
     tasks = widgets._filtered_tasks(conn, config)

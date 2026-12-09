@@ -51,13 +51,13 @@ class TestHome:
         _doc(conn, "b", tags=["Reading"])
         _doc(conn, "c")
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        for text in ("Thesis", "Reading", "Unfiled", "Entries", "Templates"):
+        for text in ("Thesis", "Reading", "Unfiled", "Entries", "Templates", "Journal"):
             assert text in body
-        assert "/notebook/folder?kind=space&amp;name=Thesis" in body or "/notebook/folder?kind=space&name=Thesis" in body
+        assert "/notebook?space=Thesis" in body  # each space is a view of the Notebook page
 
     def test_an_empty_notebook_shows_the_empty_state(self, conn):
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        assert "No documents yet" in body
+        assert "No notes here yet" in body
 
 
 
@@ -155,10 +155,10 @@ class TestPinned:
         _doc(conn, "b", title="Elsewhere", tags=["Uni"])
         notebook_router.pin_document("a", pinned="1", x_requested_with=None, conn=conn)
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        pinned = body.split('id="notebook-pinned"', 1)[1].split("</div>\n    </div>", 1)[0]
+        pinned = body.split('id="notebook-pinned"', 1)[1].split('class="nbp-bar"', 1)[0]
         assert "Keep close" in pinned and "Elsewhere" not in pinned
         notebook_router.pin_document("a", pinned="0", x_requested_with=None, conn=conn)
-        assert "Pinned" not in notebook_router.list_documents(_request(), conn=conn).body.decode()
+        assert 'id="notebook-pinned"' not in notebook_router.list_documents(_request(), conn=conn).body.decode()
 
     def test_saving_a_note_does_not_unpin_it(self, conn):
         _doc(conn, "a", tags=["Uni"])
@@ -185,12 +185,10 @@ class TestBackToTheFolder:
         assert "back_to=/notebook/folder%3Fkind%3Dspace%26name%3DUni" in body
 
 
-    def test_the_pin_button_is_in_the_properties_modal_footer_not_the_note_header(self, conn):
+    def test_pin_is_in_the_note_menu(self, conn):
         _doc(conn, "a", tags=["Uni"])
-        modal = notebook_router.document_properties_modal("a", _request("/notebook/a/properties"), conn=conn).body.decode()
-        assert 'action="/notebook/a/pin"' in modal and "Pin" in modal
         page = notebook_router.document_page("a", _request("/notebook/a"), conn=conn).body.decode()
-        assert 'action="/notebook/a/pin"' not in page
+        assert 'action="/notebook/a/pin"' in page and 'action="/notebook/a/delete"' in page
 
 
 class TestFolderReadmeAndAgenda:

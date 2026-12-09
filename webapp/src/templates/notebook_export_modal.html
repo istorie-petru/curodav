@@ -2,7 +2,7 @@
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input, switch_input %}
 {# Export a selection of notes, tags and Markdown files (curodav-notes features/texign.md). #}
-{% block title %}Export{% endblock %}
+{% block title %}{{ _("Export") }}{% endblock %}
 {% block content %}
 {% call modal(kind="form", title="Export", size="medium", form='notebook-export-form', save_label='Export', save_icon='download', back=back or none, back_name='the note') %}
 <form method="post" action="/notebook/export" id="notebook-export-form" autocomplete="off">
@@ -16,14 +16,21 @@
         {% endwith %}
         {% endfor %}
         <div class="field">
-            <label>Title</label>
+            <label>{{ _("Title") }}</label>
             {{ text_input({'name': 'title', 'value': ''}) }}
         </div>
         <div class="field">
-            <label>Bibliography</label>
+            <label>{{ _("Bibliography") }}</label>
             <input type="hidden" name="bibliography" value="0">
-            {{ switch_input({'name': 'bibliography', 'value': '1', 'checked': chosen.bibliography != '0', 'aria-label': 'Bibliography'}) }}
+            {{ switch_input({'name': 'bibliography', 'value': '1', 'checked': chosen.bibliography != '0', 'aria-label': _('Bibliography')}) }}
         </div>
+        {% if export.texign_ready %}
+        <div class="field">
+            <label>{{ _("Colophon page") }}</label>
+            <input type="hidden" name="colophon" value="0">
+            {{ switch_input({'name': 'colophon', 'value': '1', 'checked': chosen.colophon == '1', 'aria-label': _('Colophon page')}) }}
+        </div>
+        {% endif %}
     </div>
 </form>
 {% endcall %}

@@ -3,7 +3,7 @@
 // is sent as it was. Esc puts an open row back as it was. A new object is created by its first save that has a title, and the
 // window then lives at the new object's address. Closing a row redraws the window with the saved values.
 (function () {
-  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet";
+  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet, #modal-full, .nbslash, .cdx-mention-popup";
   let saving = null;
   let confirming = null; // the change a confirm sheet is asking about
   const baseline = new WeakMap(); // form -> its values as last saved
@@ -78,7 +78,8 @@
       remember(row);
       const boxes = editor ? Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).filter((b) => !b.closest(".multiselect")) : [];
       const first = boxes[0] || (editor && editor.querySelector(".multiselect-trigger"));
-      if (first) first.focus();
+      if (first && first.mdField) first.mdField.focus(); // a long text written in the compact editor (md_field.js)
+      else if (first) first.focus();
     }
   }
 
@@ -225,21 +226,38 @@
     if (!form || row.classList.contains("is-open")) return;
     settle(form, row);
     show(row, true);
+    // A row that is one dropdown (Repeats, Kind, Status) opens its list with the same click, so picking takes one click, not two.
+    const editor2 = row.querySelector(":scope > .vf-editor");
+    const boxes = editor2 ? Array.from(editor2.querySelectorAll(BOXES + ", .dtf-input, textarea")).filter((b) => !b.closest(".multiselect") && !b.closest("[hidden]")) : [];
+    const trigger = editor2 && editor2.querySelector(".multiselect-trigger");
+    if (trigger && !boxes.length && trigger.getAttribute("aria-expanded") !== "true") setTimeout(() => trigger.click(), 0);
   });
+
+  // A view opened as a page (an entry from the Explorer) has no window to close: Done goes back to where it came from.
+  function leave() {
+    const from = document.referrer && new URL(document.referrer, location.href);
+    if (from && from.origin === location.origin && from.href !== location.href && history.length > 1) history.back();
+    else location.href = "/";
+  }
 
   // Done waits for a save under way, or saves a text still being typed, then closes. Runs before the modal's own close.
   document.addEventListener("click", async (e) => {
-    const done = e.target.closest && e.target.closest("#modal-overlay .modal-footer [data-modal-cancel]");
+    const done = e.target.closest && e.target.closest(".modal-footer [data-modal-cancel]");
     if (!done) return;
-    const form = Array.from(viewForms()).find((f) => edited(f));
-    if (!form && !saving && !confirming) return;
+    const page = !done.closest("#modal-overlay");
+    const form = Array.from(viewForms()).find((f) => edited(f) && !f.closest("#modal-overlay") === page);
+    if (!form && !saving && !confirming) {
+      if (page && formOf(done.closest(".modal-footer").parentElement.querySelector("form[data-view-form]"))) { e.preventDefault(); leave(); }
+      return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     if (saving) await saving;
     let ok = true;
     if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) ok = await confirming;
     else if (form && edited(form)) ok = await save(form, false);
-    if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
+    if (ok && page) leave();
+    else if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
   }, true);
 
   document.addEventListener("keydown", (e) => {
@@ -253,6 +271,7 @@
       e.preventDefault(); // Enter saves the box and closes its row
       settle(form, null);
     } else if (e.key === "Escape" && row && row.classList.contains("is-open")) {
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       e.stopPropagation();
       revert(row);
       settle(form, null);

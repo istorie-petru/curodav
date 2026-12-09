@@ -52,23 +52,3 @@ def test_a_library_entry_never_carries_a_file(conn):
     out = api_service.get_citation(conn, uid)
     flat = repr(out)
     assert "file_name" not in flat and "calibre" not in flat
-
-
-def test_a_radicale_timeout_is_logged_as_one(conn, caplog, monkeypatch):
-    import logging
-    import requests
-
-    from src import published_lists
-
-    class Bridge:
-        request_timeout = 15
-
-    def boom(c, b, row):
-        raise requests.exceptions.ReadTimeout("read timed out")
-
-    monkeypatch.setattr(published_lists.db, "list_published_lists", lambda c: [{"id": "1", "name": "Tasks", "visibility": "public"}])
-    monkeypatch.setattr(published_lists, "materialize", boom)
-    with caplog.at_level(logging.WARNING):
-        published_lists.materialize_all(conn, Bridge())
-    assert any("timed out" in r.getMessage() and "at most 15 s" in r.getMessage() for r in caplog.records)
-    assert published_lists.is_timeout(RuntimeError("x")) is False

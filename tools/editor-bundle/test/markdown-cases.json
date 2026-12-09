@@ -491,6 +491,40 @@
    "markdown": "![Map](attachments/map.jpg \"The 1859 map\"){50%}\n\n::: figure 80% numbered\n![Iași](attachments/iasi.jpg) ![Bucharest](attachments/bucuresti.jpg)\n![Spaced](<attachments/a b.jpg>)\n\nThe two *capitals*.\n-- Photos: Ana Pop\n:::\n"
   },
   {
+   "name": "figure with empty places",
+   "blocks": [
+    {
+     "type": "image",
+     "data": {
+      "images": [
+       {
+        "src": "",
+        "alt": ""
+       },
+       {
+        "src": "attachments/iasi.jpg",
+        "alt": "Iași"
+       },
+       {
+        "src": "",
+        "alt": ""
+       },
+       {
+        "src": "",
+        "alt": ""
+       }
+      ],
+      "columns": 2,
+      "width": 100,
+      "caption": "",
+      "credit": "",
+      "numbered": false
+     }
+    }
+   ],
+   "markdown": "::: figure\n![]() ![Iași](attachments/iasi.jpg)\n![]() ![]()\n:::\n"
+  },
+  {
    "name": "the dialect's example note",
    "markdown": "# The Union of the Principalities\n\n> [!important] Exam topic\n> This lecture is part of the [exam]{.red} material. Read chapter 3 before $[Seminar 3, 2026-12-04].\n\n## Background\n\nThe ==Paris Convention== of 1858 allowed two princes, one for each principality.[^1] The unionists found a way around it.[^2]\\\nThe idea was older than the convention itself.[^3]\n\n%% compare with the Hitchins chapter on the 1848 programmes %%\n\n::: timeline dates teal\n- 5 Jan 1859: **Cuza elected in Moldavia**\n- 24 Jan 1859: **Cuza elected in Wallachia**\n  The same prince for both, which the convention had not forbidden.\n- 1862: Unified government in Bucharest\n- 1866: Abdication and the arrival of Carol I\n:::\n\n## The reforms\n\n| Reform | Year | Effect |\n|---|:---:|---|\n| Secularisation of monastic estates | 1863 | about a quarter of the land to the state |\n| Rural law | 1864 | land for peasant families |\n| Education law | 1864 | free, compulsory primary school |\n{widths=3,1,4}\n\nCuza's reforms were sweeping[^4] and not all of them lasted.[^5] Cuza abdicated in February 1866.\n\n> Unirea e cea mai mare faptă a generației noastre.\n> -- Mihail Kogălniceanu\n\n## Places\n\n::: figure 80%\n![Iași, the Palace of Culture](attachments/iasi.jpg) ![Bucharest, the old Princely Court](attachments/curtea-veche.jpg)\n\nThe two capitals of the union.\n-- Photos: Ana Pop, 2025\n:::\n\n## To do\n\n- [x] Read chapter 3 :book-open:\n- [ ] Ask @[Ana Pop] for the 1859 map\n- [ ] Draft $[Write the union essay]\n  - Use the timeline above\n  - Compare with [[The 1848 Revolution|1848]]\n\n***\n\nSee also [[Union notes#Cuza's abdication]] and [the national archives](https://arhivelenationale.ro).\n\n[^1]: [@giurescu1966, 45]\n[^2]: [@giurescu1966, 47]. He calls it a \"legal trick\".\n[^3]: [cf. @hitchins1996, 12-14]\n[^4]: [apud @kogalniceanu1891 in @giurescu1966, 80]\n[^5]: Not the rural law, which was amended in 1866.\n"
   },

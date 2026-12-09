@@ -1,12 +1,13 @@
-{% set page_add = {'href': '/finance/transactions/new', 'label': 'New transaction'} %}
+{% set page_add = {'href': '/finance/transactions/new', 'label': _('New transaction')} %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_row_action_buttons.html" import row_action_buttons %}
 {% macro type_icon(kind) %}<span class="finance-type-icon is-{{ kind }}" title="{{ kind | capitalize }}">{{ icon({'income': 'trending-up', 'expense': 'trending-down', 'transfer': 'repeat'}[kind], 'icon-sm') }}</span> {% endmacro %}
 {% from "_empty_state_row.html" import empty_state_row %}
 {% extends "base.html" %}
-{% block title %}Transactions{% endblock %}
+{% block title %}{{ _("Transactions") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {# One month at a time, laid out like a ledger: income, its total, expenses, its total, profit, savings. #}
 {% macro account_cell(t) %}<span class="cell-tag cal-gray" title="{{ t.account_name }}">{{ t.account_abbr }}</span>{% if t.type == 'transfer' %} &rarr; <span class="cell-tag cal-gray" title="{{ t.to_account_name }}">{{ t.to_account_abbr }}</span>{% endif %}{% endmacro %}
 {% macro tags_cell(t) %}{% for tag in t.tags %}{% set ts = tag_styles.get(tag, {}) %}<span class="cell-tag cal-{{ ts.get('color', 'gray') }}">{% if ts.get('icon') %}{{ icon(ts.icon, 'icon-sm') }} {% endif %}{{ tag }}</span> {% endfor %}{% endmacro %}
@@ -20,43 +21,20 @@
     <td>{{ row_action_buttons("/finance/transactions/" ~ t.uid ~ "/edit", "/finance/transactions/" ~ t.uid ~ "/delete", "transaction", 'Delete this transaction?', duplicate_url="/finance/transactions/new?copy=" ~ t.uid) }}</td>
 </tr>
 {% endmacro %}
-{% macro sum_row(title, amount, currency, kind='') %}<tr class="finance-ledger-total"><td colspan="4">{{ title }}</td><td class="finance-num">{{ money(amount, currency, kind == 'sum') }}</td><td></td></tr>{% endmacro %}
+{% macro sum_row(title, amount, currency, kind='') %}{% set title = title|tr %}<tr class="finance-ledger-total"><td colspan="4">{{ title }}</td><td class="finance-num">{{ money(amount, currency, kind == 'sum') }}</td><td></td></tr>{% endmacro %}
 {% call page_header_narrow("Transactions", "list") %}
-    <a class="icon-btn" href="?month={{ prev_month }}{% if account %}&account={{ account | urlencode }}{% endif %}" title="Previous month" aria-label="Previous month">{{ icon('chevron-left', 'icon-sm') }}</a>
+    {% set _acc = ('&account=' ~ (account | urlencode)) if account else '' %}{% set _fq = ('&q=' ~ (q | urlencode)) if q else '' %}
+    {{ header_bar('/finance/transactions', 'Search transactions', q, keep={'month': month, 'account': account}, nav=[{'href': '?month=' ~ prev_month ~ _acc ~ _fq, 'label': _('Previous month')}, {'href': '?month=' ~ next_month ~ _acc ~ _fq, 'label': _('Next month')}]) }}
     <span class="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ month_label }}</span><span class="cal-nav-short">{{ month_label_short }}</span></span>
-    <a class="icon-btn" href="?month={{ next_month }}{% if account %}&account={{ account | urlencode }}{% endif %}" title="Next month" aria-label="Next month">{{ icon('chevron-right', 'icon-sm') }}</a>
     <form method="get" action="/finance/transactions" id="finance-filter-form" class="finance-header-form" data-smart-form>
         <input type="hidden" name="month" value="{{ month }}">
+        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
         {% set filter_form_id = 'finance-filter-form' %}
-        {% set filter_specs = [{'name': 'account', 'label': 'Account', 'items': account_items, 'selected': account}] %}
+        {% set filter_specs = [{'name': 'account', 'label': _('Account'), 'items': account_items, 'selected': account}] %}
         {% include "_finance_filters.html" %}
     </form>
 {% endcall %}
 <div class="settings-group" id="finance-ledger" data-smart-region>
-{% if pending %}
-<div class="card table-scroll table-responsive">
-    <table class="finance-ledger">
-        <tbody>
-                        {% for p in pending %}
-            <tr class="entity-row finance-pending" data-uid="{{ p.uid }}">
-                <td>{{ short_date(p.date) if p.date else '—' }}</td>
-                <td>{{ type_icon(p.type) }}{{ icon('clock', 'icon-sm') }} {{ p.description or '—' }}{% if p.recurrence %} {{ icon('repeat', 'icon-sm') }}{% endif %}{% if p.task_uid %} <a href="/tasks/{{ p.task_uid }}" data-modal>{{ icon('check-square', 'icon-sm') }} {{ p.task_title }}</a>{% endif %}</td>
-                <td>{{ account_cell(p) }}</td>
-                <td class="col-opt-2">{{ tags_cell(p) }}</td>
-                <td class="finance-num{% if p.type != 'transfer' %} is-{{ p.type }}{% endif %}">{{ money(p.amount if p.type == 'income' else -p.amount, p.currency) if p.type != 'transfer' else money(p.amount, p.currency) }}</td>
-                <td>
-                    {% call row_action_buttons("/finance/scheduled/" ~ p.uid ~ "/edit", "/finance/scheduled/" ~ p.uid ~ "/delete", "scheduled transaction", 'Delete this scheduled transaction?') %}
-                    <form method="post" action="/finance/scheduled/{{ p.uid }}/post" class="form-inline">
-                        <button type="submit" class="icon-btn" title="Post as a real transaction" aria-label="Post as a real transaction">{{ icon('check-circle', 'icon-sm') }}</button>
-                    </form>
-                    {% endcall %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% endif %}
 {% if not has_accounts %}
 {{ empty_state('No accounts yet', icon_name='wallet') }}
 {% endif %}
@@ -64,7 +42,7 @@
 <div class="card table-scroll table-responsive finance-ledger-card">
     <table class="finance-ledger" id="finance-transactions-table">
         <thead>
-            <tr><th>Date</th><th>Description</th><th>Account</th><th class="col-opt-2">Tags</th><th class="finance-num">{{ s.currency }}</th><th class="col-actions-narrow"><span class="sr-only">Actions</span></th></tr>
+            <tr><th>{{ _("Date") }}</th><th>{{ _("Description") }}</th><th>{{ _("Account") }}</th><th class="col-opt-2">{{ _("Tags") }}</th><th class="finance-num">{{ s.currency }}</th><th class="col-actions-narrow"><span class="sr-only">{{ _("Actions") }}</span></th></tr>
         </thead>
         <tbody>
             {% for t in s.income %}{{ txn_row(t, 1) }}{% endfor %}

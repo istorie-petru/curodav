@@ -1,0 +1,11 @@
+id: battle
+names: {en: {one: Battle, many: Battles}, ro: {one: Bătălie, many: Bătălii}}
+geometry: point          # point | line | area | any
+time: event              # a date; shown when it falls in the window around the map's year
+window: {before: 10, after: 0}   # battles of the ten years up to the map's year
+label_date: true         # the year under the name, on the map
+fields:
+  sides: list
+  victor: text
+  commanders: list
+style: {symbol: battle, symbol_size: 3.4, color: "#9E2B1E", label_color: "#7A2116", label_weight: semibold, label_size: 7.5}

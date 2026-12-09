@@ -1,6 +1,6 @@
 # Installed to /etc/systemd/system/cloudflared.service by install-cloudflared.sh.
 [Unit]
-Description=Cloudflare Tunnel -- exposes curodav + radicale without opening any inbound port
+Description=Cloudflare Tunnel -- exposes curodav without opening any inbound port
 Documentation=https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
 After=network-online.target
 Wants=network-online.target

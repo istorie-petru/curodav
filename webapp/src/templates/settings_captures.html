@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Captures - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, menu_row, link_row %}
+{{ page_header_narrow("Captures", "camera") }}
+<div class="settings-stack">
+{% call section_row('') %}{{ _("Files") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Pictures and videos', s.shown ~ ' shown · ' ~ s.archived ~ ' archived · ' ~ s.binned ~ ' in the bin · ' ~ (s.bytes | filesizeformat),
+                [{'label': _('Open Captures'), 'icon': 'camera', 'href': '/captures'}, {'label': _('Open in the explorer'), 'icon': 'folder', 'href': '/explorer?folder=files:Collections/Photos'}],
+                'Pictures actions', icon_name='images') }}
+    {{ link_row('/settings/data-maintenance', 'Backups', 'Whether backups copy the photos is set in Data, Files in backups', icon_name='archive') }}
+</div>
+{% call section_row('') %}{{ _("Kinds of file") }}{% endcall %}
+<div class="card">
+    {% call item_row('HEIC pictures', 'From iPhones and some Android phones' if s.heic else 'Needs pillow-heif on the server', 'image') %}
+    <span class="pill-static {{ 'pill-green' if s.heic else 'pill-orange' }}">{{ ('Ready' if s.heic else 'Not shown')|tr }}</span>
+    {% endcall %}
+    {% call item_row('RAW pictures', 'Developed with rawpy' if s.rawpy else 'Shown from the preview inside the file', 'aperture') %}
+    <span class="pill-static pill-green">{{ _("Ready") }}</span>
+    {% endcall %}
+    {% call item_row('Videos', 'Length and a poster frame from ffmpeg' if s.ffmpeg and s.ffprobe else 'Played as stored; ffmpeg on the server adds length and a poster frame', 'film') %}
+    <span class="pill-static {{ 'pill-green' if s.ffmpeg and s.ffprobe else 'pill-orange' }}">{{ ('Ready' if s.ffmpeg and s.ffprobe else 'No posters')|tr }}</span>
+    {% endcall %}
+    {% call item_row('Place names', 'From the GPS position and a list of towns kept on the server; nothing leaves it', 'map-pin') %}
+    <span class="pill-static pill-green">{{ _("Ready") }}</span>
+    {% endcall %}
+</div>
+{% call section_row('') %}{{ _("Where pictures come from") }}{% endcall %}
+<div class="card">
+    {{ link_row('/settings/connections', 'Phone app', 'Curodav Captures backs up the phone\'s camera folder', icon_name='smartphone') }}
+    {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', 'A Syncthing folder fills Collections > Photos', icon_name='folder-sync') }}
+</div>
+</div>
+{% endblock %}

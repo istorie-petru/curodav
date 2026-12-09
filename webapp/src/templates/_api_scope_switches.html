@@ -1,7 +1,7 @@
 {# One switch per thing a token may do, as settings rows grouped into reading and editing. Expects `scope_rows` (key, label, on). #}
 {% from "_settings_rows.html" import window_group, form_switch_row %}
 <input type="hidden" name="scopes_sent" value="1">
-{% set _icons = {'notes': 'book-open', 'calendar': 'calendar', 'university': 'graduation-cap', 'files': 'folder', 'media': 'music', 'library': 'library'} %}
+{% set _icons = {'notes': 'book-open', 'calendar': 'calendar', 'university': 'graduation-cap', 'files': 'folder', 'media': 'music', 'library': 'library', 'teaching': 'school'} %}
 {% for title, prefix in [('Read', 'read:'), ('Edit', 'write:')] %}
 {% call window_group(title) %}
 {% for row in scope_rows if row.key.startswith(prefix) %}

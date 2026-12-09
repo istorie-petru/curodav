@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_widget_items.html" import icon_pill %}
 {% block title %}{{ name }}{% endblock %}
 {% block main_class %}main-calendar uni-fit{% endblock %}
 {% block content %}
-{% call page_header_narrow(name, label.icon or 'graduation-cap', icon_color=label.color, views=views) %}{% endcall %}
+{% call page_header_narrow(name, label.icon or 'graduation-cap', icon_color=label.color, views=views) %}
+{{ header_bar() }}{% endcall %}
 {% include "_flash.html" %}
 {% if not semester %}
 <div class="card">{{ empty_state('No semester set up', 'graduation-cap') }}</div>
@@ -20,7 +22,7 @@
 {% endif %}
 {% if unscheduled %}
 <div class="card uni-unscheduled">
-    <div class="card-title widget-header"><h2>No timetable yet</h2></div>
+    <div class="card-title widget-header"><h2>{{ _("No timetable yet") }}</h2></div>
     <div class="uni-unscheduled-list">{% for u in unscheduled %}<a class="cell-tag cal-{{ u.color }}" href="{{ u.url }}">{{ icon(u.icon, 'icon-sm') }} {{ u.short }}</a>{% endfor %}</div>
 </div>
 {% endif %}

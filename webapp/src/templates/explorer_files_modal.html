@@ -2,9 +2,9 @@
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input, upload_input %}
 {% set _titles = {'folder': 'New folder', 'upload': 'Upload files', 'rename': 'Rename', 'new': 'New file'} %}
-{% block title %}{{ _titles[mode] }}{% endblock %}
+{% block title %}{{ _titles[mode]|tr }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=_titles[mode], size="small", form='explorer-files-form', creating=mode != 'rename', save_label={'folder': 'Create', 'upload': 'Upload', 'rename': 'Rename', 'new': 'Create'}[mode], save_icon={'folder': 'folder-plus', 'upload': 'upload', 'rename': 'check-square', 'new': 'plus'}[mode]) %}
+{% call modal(kind="form", title=_titles[mode]|tr, size="small", form='explorer-files-form', creating=mode != 'rename', save_label={'folder': 'Create', 'upload': 'Upload', 'rename': 'Rename', 'new': 'Create'}[mode], save_icon={'folder': 'folder-plus', 'upload': 'upload', 'rename': 'check-square', 'new': 'plus'}[mode]) %}
 <form method="post" id="explorer-files-form" action="/explorer/files/{{ 'new-folder' if mode == 'folder' else mode }}"{% if mode == 'upload' %} enctype="multipart/form-data"{% endif %}>
     <input type="hidden" name="path" value="{{ path }}">
     {% if mode == 'new' %}<input type="hidden" name="template" value="{{ template }}">{% endif %}
@@ -13,7 +13,7 @@
         {% if mode == 'upload' %}
             {{ upload_input('files', label='Choose files', multiple=true, large=true, formats='Any file, up to ' ~ upload_limit() ~ ' each') }}
         {% else %}
-            <label for="explorer-files-name">Name</label>
+            <label for="explorer-files-name">{{ _("Name") }}</label>
             {{ text_input({'name': 'name', 'id': 'explorer-files-name', 'value': name or '', 'required': true, 'autofocus': true}) }}
         {% endif %}
         </div>

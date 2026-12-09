@@ -41,6 +41,23 @@ def build(request: Request, body: Payload, conn=Depends(get_db), token=Depends(_
     return _run(conn, token, request, service.build, data, str(data.pop("recipe", "") or ""))
 
 
+@router.post("/check")
+def check(request: Request, body: Payload, conn=Depends(get_db), token=Depends(require("read:notes"))):
+    """What to fix before building (unknown sources, missing notes, figures without captions, skipped headings) and the length."""
+    data = dict(body)
+    return _run(conn, token, request, service.check, data, str(data.pop("recipe", "") or ""))
+
+
+@router.get("/front")
+def front(request: Request, conn=Depends(get_db), token=Depends(require("read:notes"))):
+    return _run(conn, token, request, service.front)
+
+
+@router.patch("/front")
+def change_front(request: Request, body: Payload, conn=Depends(get_db), token=Depends(_writer)):
+    return _run(conn, token, request, service.change_front, body)
+
+
 @router.get("/jobs")
 def builds(request: Request, conn=Depends(get_db), token=Depends(require("read:notes"))):
     return _run(conn, token, request, service.builds)

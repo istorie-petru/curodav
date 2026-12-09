@@ -3,8 +3,8 @@
 <div class="entry-ref-row entry-ref-single">
     {% set ms_form_id = 'glossary-term-form' %}
     {% set ms_name = sref_prefix ~ '_key' %}
-    {% set ms_label = 'Reference' %}
-    {% set ms_items = [{'uid': '', 'name': 'None'}] + reference_items %}
+    {% set ms_label = _('Reference') %}
+    {% set ms_items = [{'uid': '', 'name': _('None')}] + reference_items %}
     {% set ms_selected = ('citation:' ~ sref.ref_uid) if sref else '' %}
     {% set ms_mode = 'single' %}
     {% set ms_allow_new = false %}
@@ -14,7 +14,7 @@
     {% set ms_extra_class = 'entry-ref-pick' %}
     {% include "_widget_list_multiselect.html" %}
     {% set _web = sref and sref.is_web %}
-    <div class="field entry-ref-url"{% if not _web %} hidden{% endif %}><label>Page URL</label>{{ text_input({'name': sref_prefix ~ '_url', 'value': (sref.page_start if _web else ''), 'form': 'glossary-term-form', 'disabled': (not _web) or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>From page</label>{{ text_input({'name': sref_prefix ~ '_start', 'value': (sref.page_start if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>To page</label>{{ text_input({'name': sref_prefix ~ '_end', 'value': (sref.page_end if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
+    <div class="field entry-ref-url"{% if not _web %} hidden{% endif %}><label>{{ _("Page URL") }}</label>{{ text_input({'name': sref_prefix ~ '_url', 'value': (sref.page_start if _web else ''), 'form': 'glossary-term-form', 'disabled': (not _web) or none}) }}</div>
+    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("From page") }}</label>{{ text_input({'name': sref_prefix ~ '_start', 'value': (sref.page_start if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
+    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("To page") }}</label>{{ text_input({'name': sref_prefix ~ '_end', 'value': (sref.page_end if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
 </div>

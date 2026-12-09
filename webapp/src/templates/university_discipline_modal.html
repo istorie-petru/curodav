@@ -5,32 +5,32 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vf_row %}
 {# A discipline's view is also its form, one field per row (rules/modals-and-inputs.md); the form saves itself.
    The name saves when it is left, since a rename retitles every class of the discipline. #}
-{% block title %}{{ d.name if d else 'New discipline' }}{% endblock %}
+{% block title %}{{ d.name if d else _("New discipline") }}{% endblock %}
 {% block content %}
-{% call modal(kind="view", title=(d.name if d else 'New discipline'), size="medium", retire=([{'action': 'delete', 'url': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/remove', 'mode': 'confirm', 'label': 'Remove ' ~ d.name ~ '? It must have no timetable, exams or readings.', 'redirect': none, 'change': none}] if d else none)) %}
+{% call modal(kind="view", title=(d.name if d else 'New discipline'), size="medium", retire=([{'action': 'delete', 'url': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/remove', 'mode': 'confirm', 'label': _('Remove ') ~ d.name ~ '? It must have no timetable, exams or readings.', 'redirect': none, 'change': none}] if d else none)) %}
 <form method="post" id="university-discipline-form" class="vf-form" action="/settings/academic/discipline" data-view-form{% if not d %} data-vf-new="/settings/academic/discipline/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="old" value="{{ d.name if d else '' }}">
-{% macro text_row(icon_name, label, name, value, empty, extra={}) -%}
-{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-{{ name }}">{{ label }}</label>{{ text_input(dict({'id': 'discipline-' ~ name, 'name': name, 'value': value or '', 'aria-label': label}, **extra)) }}</div>{% endif %}{% endcall %}
+{% macro text_row(icon_name, label, name, value, empty, extra={}) -%}{% set label = label|tr %}{% set empty = empty|tr %}
+{% call(part) vf_row(icon_name, label) %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-{{ name }}">{{ label|tr }}</label>{{ text_input(dict({'id': 'discipline-' ~ name, 'name': name, 'value': value or '', 'aria-label': label}, **extra)) }}</div>{% endif %}{% endcall %}
 {%- endmacro %}
 {% call vi_rows() %}
-{% call(part) vf_row('type', 'Name', open=not d) %}{% if part == 'show' %}<span class="vi-text">{{ d.name if d else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-name">Name</label>{{ text_input({'id': 'discipline-name', 'name': 'name', 'value': (d.name if d else ''), 'required': true, 'autofocus': true, 'data-vf-on-change': true, 'aria-label': 'Name'}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('type', 'Name', open=not d) %}{% if part == 'show' %}<span class="vi-text">{{ d.name if d else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-name">{{ _("Name") }}</label>{{ text_input({'id': 'discipline-name', 'name': 'name', 'value': (d.name if d else ''), 'required': true, 'autofocus': true, 'data-vf-on-change': true, 'aria-label': _('Name')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('palette', 'Look') %}{% if part == 'show' %}<span class="cell-tag cal-{{ d.color if d else 'blue' }}">{{ icon((d.icon if d and d.icon else 'book-open'), 'icon-sm') }} {{ d.name if d else '' }}</span>{% else %}
     {% call look_picker('look-discipline', 'university-discipline-form', d.color if d else 'blue', d.icon if d else none, colors, icon_groups, default_icon='book-open', no_icon_label='Book', label='Look') %}
     {% endcall %}{% endif %}{% endcall %}
-{% if d %}{% call vi_row('image', 'Banner') %}<a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ ('/settings/academic/discipline/' ~ d.name ~ '/edit')|urlencode }}&amp;from_modal=1" data-modal class="vi-text">{{ 'Change banner' if banner else 'Add a banner' }}</a>{% endcall %}{% endif %}
+{% if d %}{% call vi_row('image', 'Banner') %}<a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ ('/settings/academic/discipline/' ~ d.name ~ '/edit')|urlencode }}&amp;from_modal=1" data-modal class="vi-text">{{ ('Change banner' if banner else 'Add a banner')|tr }}</a>{% endcall %}{% endif %}
 {{ text_row('text', 'Short name', 'abbreviation', short or (values.abbreviation | default('')), 'Add a short name') }}
 {% set _taught = {'lecture': 'Lectures', 'seminar': 'Seminars', 'lab': 'Labs'} %}
-{% call vi_row('school', 'Taught as') %}{% if kinds %}{% for k in kinds %}<span class="cell-tag cal-{{ d.color if d else 'blue' }}">{{ _taught[k] }}</span> {% endfor %}{% else %}<span class="vi-empty">Add classes to the timetable</span>{% endif %}{% endcall %}
+{% call vi_row('school', 'Taught as') %}{% if kinds %}{% for k in kinds %}<span class="cell-tag cal-{{ d.color if d else 'blue' }}">{{ _taught[k] }}</span> {% endfor %}{% else %}<span class="vi-empty">{{ _("Add classes to the timetable") }}</span>{% endif %}{% endcall %}
 {{ text_row('hash', 'Code', 'code', values.code | default(''), 'Add the code') }}
 {{ text_row('award', 'Credits', 'credits', values.credits | default(''), 'Add the credits', {'inputmode': 'decimal'}) }}
-{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if values.type %}<span class="vi-text">{{ values.type }}</span>{% else %}<span class="vi-empty">Not set</span>{% endif %}{% else %}
-    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'type' %}{% set ms_label = 'Type' %}
-    {% set ms_items = [{'uid': '', 'name': 'Not set'}, {'uid': 'Compulsory', 'name': 'Compulsory'}, {'uid': 'Optional', 'name': 'Optional'}, {'uid': 'Facultative', 'name': 'Facultative'}] %}
+{% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if values.type %}<span class="vi-text">{{ values.type }}</span>{% else %}<span class="vi-empty">{{ _("Not set") }}</span>{% endif %}{% else %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'type' %}{% set ms_label = _('Type') %}
+    {% set ms_items = [{'uid': '', 'name': _('Not set')}, {'uid': 'Compulsory', 'name': _('Compulsory')}, {'uid': 'Optional', 'name': _('Optional')}, {'uid': 'Facultative', 'name': _('Facultative')}] %}
     {% set ms_selected = values.type | default('') %}{% set ms_wide = false %}
     {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {% if d %}
-{% call(part) vf_row('align-left', 'Other notes', cls='vf-row-text') %}{% if part == 'show' %}{% if values.summary %}<span class="detail-text">{{ values.summary }}</span>{% else %}<span class="vi-empty">Whatever did not make the cut but is good to know</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-summary">Other notes</label>{{ textarea_input({'id': 'discipline-summary', 'name': 'summary', 'rows': 3, 'aria-label': 'Other notes'}, values.summary | default('')) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('align-left', 'Other notes', cls='vf-row-text') %}{% if part == 'show' %}{% if values.summary %}{{ values.summary | md }}{% else %}<span class="vi-empty">{{ _("Whatever did not make the cut but is good to know") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="discipline-summary">{{ _("Other notes") }}</label>{{ textarea_input({'data-md': '', 'id': 'discipline-summary', 'name': 'summary', 'rows': 3, 'aria-label': _('Other notes')}, values.summary | default('')) }}</div>{% endif %}{% endcall %}
 {% endif %}
 {% endcall %}
 </form>

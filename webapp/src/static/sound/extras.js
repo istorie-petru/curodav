@@ -30,7 +30,8 @@
   // ---------------------------------------------------------------- playlists
   views.playlists = () => {
     const lib = S.library();
-    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", "data-new-playlist": true, title: "New playlist", "aria-label": "New playlist" }, icon("plus")));
+    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", title: window.t("Import a playlist (M3U)"), "aria-label": "Import a playlist (M3U)", onclick: () => S.importPlaylist() }, icon("upload")),
+      h("button", { type: "button", class: "icon-btn snd-round", "data-new-playlist": true, title: window.t("New playlist"), "aria-label": "New playlist" }, icon("plus")));
     return [h("h1", {}, "Playlists"),
       h("div", { class: "snd-grid snd-playlists" },
         tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(lib.tracks.filter((t) => t.favourite).length, "song")),
@@ -64,7 +65,7 @@
     let order = rules.order || "recently_added";
     const named = () => (ORDERS.find(([key]) => key === order) || ORDERS[0])[1];
     const orderButton = select(named(), () => ORDERS.map(([key, text]) => [text, () => { order = key; orderButton.querySelector("span").textContent = text; }, { checked: order === key }]));
-    orderButton.setAttribute("aria-label", "Order");
+    orderButton.setAttribute("aria-label", window.t("Order"));
     box.querySelector("[data-order]").append(orderButton);
     const others = Object.entries(OTHER).filter(([key]) => rules[key]).map(([key, say]) => say(rules[key]));
     box.querySelector("[data-other]").hidden = !others.length;
@@ -74,7 +75,7 @@
     const upload = box.querySelector("[data-upload-input]");
     if (p && p.picture) {
       upload.setAttribute("data-upload-stored", "");
-      upload.querySelector("[data-upload-value]").textContent = "Current picture";
+      upload.querySelector("[data-upload-value]").textContent = window.t("Current picture");
       upload.querySelector("[data-upload-clear]").hidden = false;
     }
     if (songs) box.querySelectorAll("[data-more]").forEach((el) => { el.hidden = true; });
@@ -110,6 +111,37 @@
     field("name").focus();
   };
   S.editPlaylist = (p) => S.playlistWindow(p);
+  // Playlists in and out as M3U (music_m3u.py): an export works in any player from the music folder's top; an import
+  // takes a playlist file of any player and keeps the songs it finds in this music.
+  S.exportPlaylist = (p) => {
+    const a = h("a", { href: playlistUrl(p.uid) + "/m3u", download: "" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    toast("Saved. Put the file in your music folder's top so players find its songs.");
+  };
+  S.importPlaylist = () => {
+    S.closeMenu();
+    const input = h("input", { type: "file", accept: ".m3u,.m3u8,audio/x-mpegurl", hidden: true });
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      input.remove();
+      if (!file) return;
+      const body = new FormData();
+      body.append("file", file);
+      try {
+        const resp = await fetch("/sound/data/playlists/import", { method: "POST", body });
+        const got = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(got.detail || "The playlist could not be read");
+        await S.load();
+        location.hash = link("playlist", got.uid);
+        const more = got.missing_count ? ", " + got.missing_count + " not in your music: " + got.missing.slice(0, 3).join("; ") + (got.missing_count > 3 ? "…" : "") : "";
+        toast(got.name + ": " + many(got.found, "song") + " found" + more, got.missing_count ? { variant: "warning" } : undefined);
+      } catch (e) { toast(e.message, { variant: "error" }); }
+    });
+    document.body.append(input);
+    input.click();
+  };
   // An address or link to "new" opens the window over the playlists.
   views.new = () => {
     setTimeout(() => { history.replaceState(null, "", "#/playlists"); S.render(); S.playlistWindow(); }, 0);
@@ -162,7 +194,7 @@
   const sleeping = () => stopAt > Date.now() || afterSong;
   const paintSleep = () => document.querySelectorAll('[data-do="sleep"]').forEach((b) => {
     b.setAttribute("aria-pressed", String(sleeping()));
-    b.title = afterSong ? "Stops after this song" : stopAt ? "Stops in " + Math.ceil((stopAt - Date.now()) / 60000) + " min" : "Sleep timer";
+    b.title = afterSong ? window.t("Stops after this song") : stopAt ? "Stops in " + Math.ceil((stopAt - Date.now()) / 60000) + " min" : "Sleep timer";
   });
   function sleep(minutes) {
     clearInterval(clockId);
@@ -177,7 +209,7 @@
       paintSleep();
     }, 1000);
     paintSleep();
-    toast(minutes === -1 ? "Stops after this song" : minutes ? "Stops in " + minutes + " minutes" : "Sleep timer off");
+    toast(minutes === -1 ? window.t("Stops after this song") : minutes ? window.tn("Stops in %(num)s minute", "Stops in %(num)s minutes", minutes) : window.t("Sleep timer off"));
   }
   S.stopAfter = () => { if (!afterSong) return false; afterSong = false; paintSleep(); return true; };
   document.addEventListener("click", (e) => {
@@ -236,7 +268,7 @@
       const input = h("input", { type: "range", min: -12, max: 12, step: 1, "aria-label": name + " hertz" });
       input.value = sound.bands[i];
       const paint = () => { value.textContent = (sound.bands[i] > 0 ? "+" : "") + sound.bands[i]; };
-      input.addEventListener("input", () => { sound.bands[i] = Number(input.value); sound.eq = true; paint(); store(); onRow.querySelector("input").checked = true; presetRow.querySelector(".snd-select span").textContent = "Your own"; });
+      input.addEventListener("input", () => { sound.bands[i] = Number(input.value); sound.eq = true; paint(); store(); onRow.querySelector("input").checked = true; presetRow.querySelector(".snd-select span").textContent = window.t("Your own"); });
       paint();
       return h("label", { class: "snd-band" }, value, input, h("span", { class: "snd-sub" }, name));
     }));
@@ -261,7 +293,7 @@
         linkRow("sparkles", "Library care", "Duplicates, genres, artists, lyrics, file names", "#/care"),
         linkRow("bar-chart", "Statistics", "What you listened to", "#/stats"),
         linkRow("rotate-cw", "Refresh the music list", many(S.library().tracks.length, "song") + " in your music", null,
-          () => attempt(async () => { await S.load(); S.render(); toast(many(S.library().tracks.length, "song") + " in your music"); }, "The music could not be read"))))];
+          () => attempt(async () => { await S.load(); S.render(); toast(window.t("%(what)s in your music", { what: many(S.library().tracks.length, "song") })); }, "The music could not be read"))))];
   };
   if (/^#\/(settings|stats|playlists)/.test(location.hash) && S.library().tracks.length) S.render();
 })();

@@ -4,11 +4,11 @@
 {% from "_date_time_fields.html" import date_field, time_field with context %}
 {% from "_view_rows.html" import vi_rows, vf_row %}
 {% import "_view_field_rows.html" as fr with context %}
-{% block title %}{{ m.title if m else 'New event or task' }}{% endblock %}
+{% block title %}{{ m.title if m else _("New event or task") }}{% endblock %}
 {% block content %}
 {# One event or task of a way of evaluating, on its own: a title, the day and hours of the event and/or the deadline of the task, and a description.
    Its view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
-{% set _retire = [{'action': 'delete', 'url': '/settings/academic/milestone/' ~ m.uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete this item with its event and task?', 'redirect': none, 'change': none}] if m else none %}
+{% set _retire = [{'action': 'delete', 'url': '/settings/academic/milestone/' ~ m.uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': _('Delete this item with its event and task?'), 'redirect': none, 'change': none}] if m else none %}
 {% call modal(kind="view", title=(m.title if m else 'New event or task'), size="medium", retire=_retire) %}
 <form method="post" id="university-milestone-form" class="vf-form" action="/settings/academic/milestone" data-view-form{% if not m %} data-vf-new="/settings/academic/milestone/"{% endif %} autocomplete="off">
     <input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="way_id" value="{{ way_id }}"><input type="hidden" name="uid" value="{{ m.uid if m else '' }}">

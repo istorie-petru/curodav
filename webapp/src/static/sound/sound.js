@@ -5,12 +5,18 @@
   const view = document.getElementById("view"), side = document.getElementById("side"), sideBody = document.getElementById("side-body");
   const full = document.getElementById("full"), shelf = document.querySelector("[data-shelf-list]");
   const bar = document.getElementById("player"), search = document.querySelector("[data-search]");
-  const audio = new Audio();
-  audio.preload = "metadata";
   const KEY = "cc-sound";
+  // The playing itself (queue, shuffle, repeat, media keys, the saved place) is the shared player in ui/player.js.
+  const P = window.CCUI.player({
+    key: KEY,
+    keep: (p) => ({ queue: p.queue.map((t) => t.path), index: p.index, time: p.audio.currentTime || 0, shuffle: p.shuffle, repeat: p.repeat }),
+    stopAfter: () => !!(window.ccSound.stopAfter && window.ccSound.stopAfter()),
+    metadata: (t) => ({ title: title(t), artist: t.artist || "", album: t.album || "", artwork: t.has_cover ? [{ src: cover(t, 512) }] : [] }),
+  });
+  const audio = P.audio;
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
-  let queue = [], index = 0, shuffle = false, repeat = "off", shelfTab = "playlists", fullLyrics = true;
-  let listened = 0, lastTick = 0, counted = false, lyrics = null, jumps = 0;
+  let shelfTab = "playlists", fullLyrics = true;
+  let listened = 0, lastTick = 0, counted = false, lyrics = null, toolsPanel = null;
   let table = null, order = "title", onlyLiked = false, drawn = "", keptRows = 0;
   const seed = Date.now() % 1000000;
   const chosen = new Set(); // places in the song table on the page
@@ -40,7 +46,7 @@
   const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
   const toast = (message, extra) => window.CCUI.toast(message, extra);
   const empty = (text) => window.ccEmptyState(text);
-  const many = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+  const many = (n, word) => window.tn("%(num)s " + word, "%(num)s " + word + "s", n);  // keys: "%(num)s song" and so on (i18n/ro/scripts.json)
 
   async function send(url, body) {
     const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -81,10 +87,10 @@
     lib = await resp.json();
     byPath = new Map(lib.tracks.map((t) => [t.path, t]));
     // The queue takes the songs' new details.
-    queue = queue.map((t) => byPath.get(t.path) || t);
+    P.queue = P.queue.map((t) => byPath.get(t.path) || t);
     // Lyrics written or deleted in Library care show at once: a changed file drops the lyrics kept for it.
-    if (lyrics && queue[index] && lyrics.path === queue[index].path && lyrics.version !== queue[index].version) lyrics = null;
-    if (queue.length) { paint(); paintSide(); }
+    if (lyrics && P.queue[P.index] && lyrics.path === P.queue[P.index].path && lyrics.version !== P.queue[P.index].version) lyrics = null;
+    if (P.queue.length) { paint(); paintSide(); }
   }
 
   const albumArtist = (t) => t.albumartist || t.artist || "Unknown artist";
@@ -155,10 +161,10 @@
           h("span", {}, h("button", { type: "button", class: "snd-name" }, title(t))), h("span", { class: "snd-sub" }, artistLinks(songArtists(t))))),
       h("a", { class: "snd-album", href: link("album", albumArtist(t), t.album || "No album") }, t.album),
       h("span", { class: "snd-sub snd-added" }, added(t)),
-      h("button", { type: "button", class: "icon-btn snd-like", title: "Like", "aria-label": "Like", "aria-pressed": String(!!t.favourite), "data-like": t.path, onclick: () => favourite(t) }, icon("heart")),
+      h("button", { type: "button", class: "icon-btn snd-like", title: window.t("Like"), "aria-label": "Like", "aria-pressed": String(!!t.favourite), "data-like": t.path, onclick: () => favourite(t) }, icon("heart")),
       h("span", { class: "snd-sub snd-len" }, clock(t.duration)),
       iconButton("More", "more", (e) => songMenu(e.currentTarget, t, extra)));
-    if (queue[index] && queue[index].path === t.path) line.classList.add("playing");
+    if (P.queue[P.index] && P.queue[P.index].path === t.path) line.classList.add("playing");
     // A hand-made playlist, shown whole, is put in order by dragging.
     if (extra && list.length === extra.tracks.length) draggable(line, i, (from, to) => {
       const kept = extra.tracks.slice();
@@ -186,7 +192,7 @@
         h("span", { class: "snd-added" }, "Date added"), h("span", {}), h("span", { class: "snd-len" }, "Time"), h("span", {}))), list, (t, i) => songLine(t, i, list, extra));
   };
   const playActions = (list, ...more) => h("div", { class: "snd-actions" },
-    h("button", { type: "button", class: "snd-big-play", title: "Play", "aria-label": "Play", onclick: () => play(list, 0, false) }, icon("play")),
+    h("button", { type: "button", class: "snd-big-play", title: window.t("Play"), "aria-label": "Play", onclick: () => play(list, 0, false) }, icon("play")),
     iconButton("Shuffle play", "shuffle", () => play(list, Math.floor(Math.random() * list.length), true)), ...more);
   const hero = (pictureEl, kind, name, ...facts) => h("div", { class: "snd-head" }, pictureEl,
     h("div", {}, h("div", { class: "snd-kind" }, kind), name, h("div", { class: "snd-sub" }, ...facts)));
@@ -199,7 +205,7 @@
     [/^(Remove from favourites|Unlike)/, "heart-off"], [/^(Add to favourites|Like)/, "heart"], [/^Select/, "check-square"], [/^Clear/, "x"], [/^Go to album/, "disc-3"],
     [/^Go to artist/, "user"], [/^Open/, "external-link"], [/^(Edit|Change|Rename)/, "pencil"], [/^Delete/, "trash"], [/^Remove/, "x"], [/^New playlist/, "plus"],
     [/^Back/, "arrow-left"], [/^Refresh/, "rotate-cw"], [/^Statistics/, "bar-chart"], [/^Settings/, "settings"], [/^Library care/, "sparkles"], [/^Turn off/, "x"],
-    [/(minutes|hour|this song)/, "timer"], [/^Mark/, "check"], [/^Find/, "search"], [/^Undo/, "rotate-ccw"]];
+    [/(minutes|hour|this song)/, "timer"], [/^Mark/, "check"], [/^Find/, "search"], [/^Undo/, "rotate-ccw"], [/^Export/, "download"], [/^Import/, "upload"]];
   const iconFor = (label) => (MENU_ICONS.find(([pattern]) => pattern.test(label)) || [])[1];
   // Sound's [label, work, opts] rows become the shared menu's entries; the menu itself is static/ui/menu.js.
   const menuEntry = (row) => {
@@ -215,8 +221,8 @@
   function songMenu(anchor, t, playlist, point) {
     const row = anchor.closest("[data-i]");
     const entries = [
-      ["Play next", () => { if (!queue.length) play([t], 0); else { queue.splice(index + 1, 0, t); changed(); } }],
-      ["Add to queue", () => { if (!queue.length) play([t], 0); else { queue.push(t); changed(); } }],
+      ["Play next", () => enqueue([t], true)],
+      ["Add to queue", () => enqueue([t], false)],
       null,
       [t.favourite ? "Remove from favourites" : "Add to favourites", () => favourite(t)],
       ["Add to playlist…", () => window.ccSound.pickPlaylist([t])],
@@ -251,7 +257,7 @@
       t.favourite = !t.favourite;
       const kept = byPath.get(t.path);
       if (kept) kept.favourite = t.favourite;
-      for (const q of queue) if (q.path === t.path) q.favourite = t.favourite;
+      for (const q of P.queue) if (q.path === t.path) q.favourite = t.favourite;
       document.querySelectorAll("[data-like]").forEach((b) => { if (b.dataset.like === t.path) b.setAttribute("aria-pressed", String(t.favourite)); });
       paint();
       paintShelf();
@@ -291,7 +297,7 @@
       oncontextmenu: (e) => { e.preventDefault(); songMenu(e.currentTarget, track, null, { x: e.clientX, y: e.clientY }); } },
       h("button", { type: "button", class: "snd-song-play", title: "Play " + title(track), onclick: start }, art(track, 96),
         h("span", { class: "snd-entry-text" }, h("span", {}, title(track)),
-          h("span", { class: "snd-sub" }, rested ? h("span", { title: "Not heard for a while" }, icon("clock")) : null, track.artist || "Unknown artist"))),
+          h("span", { class: "snd-sub" }, rested ? h("span", { title: window.t("Not heard for a while") }, icon("clock")) : null, track.artist || "Unknown artist"))),
       iconButton("More", "more", (e) => songMenu(e.currentTarget, track)));
   };
   const heading = (name, href) => h("div", { class: "snd-section" }, h("h2", {}, name), href ? h("a", { href, "aria-label": "All: " + name }, "All") : null);
@@ -376,7 +382,7 @@
       const missing = p.tracks.length - list.length;
       const more = iconButton("Playlist options", "more", (e) => {
         const anchor = e.currentTarget;
-        openMenu(anchor, [["Edit", () => window.ccSound.editPlaylist(p)], null, ["Delete", () => remove()]]);
+        openMenu(anchor, [["Edit", () => window.ccSound.editPlaylist(p)], ["Export as M3U", () => window.ccSound.exportPlaylist(p)], null, ["Delete", () => remove()]]);
       });
       const similar = iconButton("Play similar songs together", "sparkles", () => play(window.ccPicks.similar(list), 0, false));
       return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · "),
@@ -384,12 +390,14 @@
         playActions(list, similar, more), list.length ? songs(list, p.rules ? null : p) : empty(p.rules ? "No song fits the rules" : "No songs yet. Add them from a song's menu.")];
     },
     search(words) {
-      const wanted = fold(words || "").split(" ").filter(Boolean);
-      if (!wanted.length) return [h("h2", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(lib.tracks), albumTile)];
-      const has = (text) => wanted.every((w) => fold(text).includes(w));
-      const found = lib.tracks.filter((t) => has([title(t), t.artist, t.albumartist, t.album].join(" ")));
-      const inAlbums = albums(found).filter((a) => has(a.name + " " + a.artist)).slice(0, 14);
-      if (!found.length) return [empty("Nothing matches")];
+      // The search language is sound/query.js: artist:queen year:>1990 is:liked -live, and so on.
+      const query = window.ccSoundQuery.compile(words || "");
+      if (query.empty) return [h("h2", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(lib.tracks), albumTile)];
+      const has = (text) => query.words.every((w) => fold(text).includes(w));
+      const found = lib.tracks.filter((t) => query.test({ ...t, title: title(t) }));
+      const inAlbums = (query.plain ? albums(found).filter((a) => has(a.name + " " + a.artist)) : albums(found)).slice(0, 14);
+      if (!found.length) return [empty("Nothing matches"), h("p", { class: "snd-sub snd-search-tips" },
+        "Search by field too: artist:queen, genre:\"synth pop\", year:>1990, year:1980-1989, plays:0, is:liked, has:cover, -live, a or b")];
       return [h("h2", {}, "Songs"), songs(found), inAlbums.length ? h("h2", {}, "Albums") : null, inAlbums.length ? h("div", { class: "snd-grid" }, inAlbums.map(albumTile)) : null];
     },
     lyrics: () => [h("div", { class: "snd-lyrics snd-lyrics-page", "data-page-lyrics": true })],
@@ -454,7 +462,7 @@
     table = null;
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
     if (name !== "search") search.value = "";
-    search.setAttribute("aria-label", "Search music");
+    search.setAttribute("aria-label", window.t("Search music"));
     if (!["care", "stats", "playlists"].includes(name) || (name === "playlists" && !lib.tracks.length)) header("");
     view.replaceChildren();
     paintShelf();
@@ -512,65 +520,31 @@
     context.replaceChildren(...nodes.filter(Boolean));
   }
   // ---------------------------------------------------------------- playing
-  function play(list, start, shuffled) {
-    if (!list.length) return;
-    queue = list.slice();
-    if (shuffled !== undefined) shuffle = shuffled;
-    if (shuffle) {
-      const first = queue.splice(start, 1)[0];
-      mix(queue, 0);
-      queue.unshift(first);
-      start = 0;
-    }
-    jump(start, 0, true);
-  }
-  function mix(list, from) {
-    for (let i = list.length - 1; i > from; i--) { const j = from + Math.floor(Math.random() * (i - from + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  }
-  function jump(i, at, autoplay) {
-    if (i < 0 || i >= queue.length) return;
-    index = i;
+  const play = P.play, jump = P.jump, next = P.next, previous = P.previous, toggle = P.toggle;
+  P.on("track", (t) => {
     listened = 0; counted = false; lastTick = 0;
     // The same song again (repeat, or twice in a row in the queue) keeps its lyrics: the page is not repainted, so nothing would load them again.
-    if (!lyrics || lyrics.path !== queue[i].path) lyrics = null;
+    if (!lyrics || lyrics.path !== t.path) lyrics = null;
     else { following = true; followLyrics(true); }
-    const turn = ++jumps;
-    audio.src = "/music/track/" + queue[i].id + "/stream";
-    document.dispatchEvent(new CustomEvent("snd:track", { detail: queue[i] }));
-    if (at) audio.addEventListener("loadedmetadata", () => { if (turn === jumps) audio.currentTime = at; }, { once: true });
-    if (autoplay) audio.play().catch(() => paint());
-    if (window.MediaSession && navigator.mediaSession) {
-      const t = queue[i];
-      navigator.mediaSession.metadata = new MediaMetadata({ title: title(t), artist: t.artist, album: t.album, artwork: t.has_cover ? [{ src: cover(t, 512) }] : [] });
-    }
-    changed();
-  }
-  const next = (ended) => {
-    if (ended && window.ccSound.stopAfter && window.ccSound.stopAfter()) return paint();
-    if (ended && repeat === "one") { jump(index, 0, true); return; }
-    if (index + 1 < queue.length) jump(index + 1, 0, true);
-    else if (repeat === "all" && queue.length) jump(0, 0, true);
-    else paint();
-  };
-  const previous = () => { if (audio.currentTime > 3 || index === 0) audio.currentTime = 0; else jump(index - 1, 0, true); };
-  const toggle = () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); };
-
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ queue: queue.map((t) => t.path), index, time: audio.currentTime || 0, shuffle, repeat })); } catch (e) { /* storage blocked */ }
-  }
-  function changed() { paint(); paintSide(); save(); }
+    document.dispatchEvent(new CustomEvent("snd:track", { detail: t }));
+  });
+  P.on("change", () => { paint(); paintSide(); });
+  P.on("state", paint);
+  P.on("broken", () => toast("This song could not be played", { variant: "error" }));
+  const changed = () => P.changed();
 
   const all = (selector) => document.querySelectorAll(selector);
   const pressed = (what, on) => all('[data-do="' + what + '"]').forEach((b) => { if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(on)); });
   function paintPressed() {
     pressed("lyrics", route().name === "lyrics");
     pressed("queue", !side.hidden);
+    paintToolsButton();
   }
   const label = (what, text) => all('[data-do="' + what + '"]').forEach((b) => { b.title = text; b.setAttribute("aria-label", text); });
 
   let shownPath = null;
   function paint() {
-    const t = queue[index];
+    const t = P.queue[P.index];
     bar.hidden = !t;
     all("[data-path]").forEach((el) => el.classList.toggle("playing", !!t && el.dataset.path === t.path));
     paintPressed();
@@ -592,16 +566,16 @@
     all('[data-when="playing"]').forEach((el) => { el.hidden = audio.paused; });
     label("toggle", audio.paused ? "Play" : "Pause");
     pressed("favourite", !!t.favourite);
-    pressed("shuffle", shuffle);
-    pressed("repeat", repeat !== "off");
-    label("repeat", repeat === "one" ? "Repeating this song" : repeat === "all" ? "Repeating the queue" : "Repeat");
-    all('[data-do="repeat"] use').forEach((u) => u.setAttribute("href", repeat === "one" ? "#icon-repeat-1" : "#icon-repeat"));
-    document.title = audio.paused ? "Curodav Sound" : title(t) + " · Sound";
+    pressed("shuffle", P.shuffle);
+    pressed("repeat", P.repeat !== "off");
+    label("repeat", P.repeat === "one" ? "Repeating this song" : P.repeat === "all" ? "Repeating the queue" : "Repeat");
+    all('[data-do="repeat"] use').forEach((u) => u.setAttribute("href", P.repeat === "one" ? "#icon-repeat-1" : "#icon-repeat"));
+    document.title = audio.paused ? window.t("Curodav Sound") : title(t) + " · Sound";
   }
 
   // A play counts once half the song, or four minutes, has really been heard.
   function count() {
-    const t = queue[index], now = audio.currentTime;
+    const t = P.queue[P.index], now = audio.currentTime;
     if (lastTick && now > lastTick && now - lastTick < 2) listened += now - lastTick;
     lastTick = now;
     if (!t || counted || listened < Math.min(240, (audio.duration || t.duration || 60) / 2)) return;
@@ -612,7 +586,6 @@
     send("/sound/data/plays", { plays: [{ uid, path: t.path, at: when.toISOString(), day, seconds: Math.round(listened) }] }).catch(() => { counted = false; });
   }
 
-  let savedAt = 0;
   audio.addEventListener("timeupdate", () => {
     const length = audio.duration || 0, pct = length ? (audio.currentTime / length) * 100 : 0;
     all("[data-time]").forEach((el) => { el.textContent = clock(audio.currentTime); });
@@ -622,24 +595,7 @@
     count();
     if (!lyricLoop && !audio.paused) runLyrics();
     followLyrics();
-    if (Date.now() - savedAt > 5000) { savedAt = Date.now(); save(); }
   });
-  audio.addEventListener("play", () => { paint(); save(); });
-  audio.addEventListener("pause", () => { paint(); save(); });
-  audio.addEventListener("ended", () => next(true));
-  // A song that cannot be played says so, and the next one starts instead of the queue falling silent; two broken in a row stop it.
-  let broken = 0;
-  audio.addEventListener("playing", () => { broken = 0; });
-  audio.addEventListener("error", () => {
-    if (!audio.getAttribute("src")) return;
-    toast("This song could not be played", { variant: "error" });
-    if (++broken < 2 && index + 1 < queue.length && !audio.paused) next(false);
-  });
-  window.addEventListener("pagehide", save);
-  if (navigator.mediaSession) {
-    const handlers = { play: toggle, pause: toggle, previoustrack: previous, nexttrack: () => next(false), seekto: (d) => { audio.currentTime = d.seekTime; } };
-    for (const [name, work] of Object.entries(handlers)) navigator.mediaSession.setActionHandler(name, work);
-  }
 
   // ---------------------------------------------------------------- controls
   document.addEventListener("click", (e) => {
@@ -649,37 +605,24 @@
     if (what === "toggle") toggle();
     else if (what === "next") next(false);
     else if (what === "prev") previous();
-    else if (what === "favourite" && queue[index]) favourite(byPath.get(queue[index].path) || queue[index]);
-    else if (what === "shuffle") { shuffle = !shuffle; if (shuffle) mix(queue, index + 1); changed(); }
-    else if (what === "repeat") { repeat = { off: "all", all: "one", one: "off" }[repeat]; changed(); }
+    else if (what === "favourite" && P.queue[P.index]) favourite(byPath.get(P.queue[P.index].path) || P.queue[P.index]);
+    else if (what === "shuffle") P.setShuffle(!P.shuffle);
+    else if (what === "repeat") P.cycleRepeat();
     else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); const now = sideBody.querySelector(".playing"); if (now) now.scrollIntoView({ block: "center" }); }
-    else if (what === "queue-clear") { audio.pause(); audio.removeAttribute("src"); queue = []; index = 0; shownPath = null; lyrics = null; cancelAnimationFrame(lyricFrame); lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); changed(); }
-    else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
+    else if (what === "queue-clear") { shownPath = null; lyrics = null; cancelAnimationFrame(lyricFrame); lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); P.clear(); }
+    else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: P.queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }
-    else if (what === "song-menu" && queue[index]) songMenu(b, byPath.get(queue[index].path) || queue[index]);
+    else if (what === "song-menu" && P.queue[P.index]) songMenu(b, byPath.get(P.queue[P.index].path) || P.queue[P.index]);
     else if (what === "mute") { audio.muted = !audio.muted; paintVolume(); }
     else if (what === "open") openFull(false);
     else if (what === "full") openFull(true);
     else if (what === "close-full") closeFull();
     else if (what === "screen") { if (document.fullscreenElement) document.exitFullscreen(); else fillScreen(); }
     else if (what === "full-lyrics") { fullLyrics = !fullLyrics; showFullLyrics(); }
+    else if (what === "lyric-tools") openTools(b);
   });
 
-  // A bar that is dragged or moved with the arrow keys; `read` and `write` work from 0 to 1.
-  function slider(el, read, write, step) {
-    const to = (x) => { const box = el.getBoundingClientRect(); write(Math.min(1, Math.max(0, (x - box.left) / box.width))); };
-    el.addEventListener("pointerdown", (e) => {
-      to(e.clientX);
-      el.setPointerCapture(e.pointerId);
-      const move = (ev) => to(ev.clientX);
-      el.addEventListener("pointermove", move);
-      el.addEventListener("lostpointercapture", () => el.removeEventListener("pointermove", move), { once: true });
-    });
-    el.addEventListener("keydown", (e) => {
-      const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
-      if (way) { e.preventDefault(); write(Math.min(1, Math.max(0, read() + way * step()))); }
-    });
-  }
+  const slider = window.CCUI.slider;
   all("[data-seek]").forEach((el) => slider(el, () => audio.currentTime / (audio.duration || 1),
     (v) => { if (audio.duration) audio.currentTime = v * audio.duration; }, () => 5 / (audio.duration || 100)));
   const volume = bar.querySelector("[data-volume]");
@@ -701,17 +644,17 @@
     // Space plays and pauses from almost anywhere: not while typing, not in a window or menu, and not on a button or link reached with the keyboard (there it presses it).
     const typing = e.target.closest("input, textarea, select, [contenteditable]"), pressable = e.target.closest("button, a, [role=slider], [role=menuitem]");
     const covered = window.CCUI.menu.isOpen() || document.querySelector('[role="dialog"]:not([hidden]):not(#full)');
-    if (e.code === "Space" && !e.repeat && queue.length && !typing && !covered && !(pressable && pressable.matches(":focus-visible"))) { e.preventDefault(); toggle(); }
+    if (e.code === "Space" && !e.repeat && P.queue.length && !typing && !covered && !(pressable && pressable.matches(":focus-visible"))) { e.preventDefault(); toggle(); }
     else if (e.key === "Escape" && !full.hidden && !window.CCUI.menu.isOpen()) closeFull();
   });
   // A button focused by the mouse would also be pressed when Space is let go; the key only plays and pauses.
   document.addEventListener("keyup", (e) => {
     const b = e.target.closest && e.target.closest("button, a");
-    if (e.code === "Space" && b && queue.length && !b.matches(":focus-visible") && !window.CCUI.menu.isOpen()) e.preventDefault();
+    if (e.code === "Space" && b && P.queue.length && !b.matches(":focus-visible") && !window.CCUI.menu.isOpen()) e.preventDefault();
   });
   // Keys the way other players have them: arrows move 5 seconds, Shift with them skips a song, M mutes.
   document.addEventListener("keydown", (e) => {
-    if (!queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !document.getElementById("cinema").hidden || window.CCUI.menu.isOpen()) return;
+    if (!P.queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !document.getElementById("cinema").hidden || window.CCUI.menu.isOpen()) return;
     if (e.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=menu]") || document.querySelector('[role="dialog"]:not([hidden]):not(#full)')) return;
     if (e.key.toLowerCase() === "m" && !e.shiftKey) { e.preventDefault(); audio.muted = !audio.muted; paintVolume(); return; }
     const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -724,7 +667,7 @@
   // ---------------------------------------------------------------- full screen
   function fillScreen() { if (full.requestFullscreen) full.requestFullscreen().catch(() => {}); }
   function openFull(screen) {
-    if (!queue.length) return;
+    if (!P.queue.length) return;
     full.hidden = false;
     showFullLyrics();
     if (screen) fillScreen();
@@ -733,13 +676,15 @@
   function closeFull() {
     if (full.hidden) return;
     full.hidden = true;
+    paintToolsButton();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   // Leaving the browser's full screen (Esc) also leaves the player's.
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !full.hidden) full.hidden = true; });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && !full.hidden) { full.hidden = true; paintToolsButton(); } });
   function showFullLyrics() {
     full.classList.toggle("no-lyrics", !fullLyrics);
     pressed("full-lyrics", fullLyrics);
+    paintToolsButton();
     if (fullLyrics) paintLyrics();
   }
 
@@ -747,28 +692,18 @@
   function paintSide() {
     if (side.hidden) return;
     sideBody.replaceChildren();
-    document.getElementById("side-tools").hidden = !queue.length;
-    if (!queue.length) { sideBody.append(empty("Nothing is playing")); return; }
-    queue.forEach((t, i) => {
-      const row = h("div", { class: "snd-queued" + (i === index ? " playing" : "") }, art(t, 96),
+    document.getElementById("side-tools").hidden = !P.queue.length;
+    if (!P.queue.length) { sideBody.append(empty("Nothing is playing")); return; }
+    P.queue.forEach((t, i) => {
+      const row = h("div", { class: "snd-queued" + (i === P.index ? " playing" : "") }, art(t, 96),
         h("button", { type: "button", class: "snd-title", onclick: () => jump(i, 0, true) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist)),
         h("span", { class: "snd-queued-do" }, iconButton("More", "more", (e) => songMenu(e.currentTarget, byPath.get(t.path) || t)),
-          i === index ? null : iconButton("Remove from queue", "x", () => { queue.splice(i, 1); if (i < index) index--; changed(); })));
-      draggable(row, i, (from, to) => {
-        const playing = queue[index];
-        queue.splice(to, 0, ...queue.splice(from, 1));
-        index = queue.indexOf(playing);
-        changed();
-      });
+          i === P.index ? null : iconButton("Remove from queue", "x", () => P.remove(i))));
+      draggable(row, i, (from, to) => P.move(from, to));
       sideBody.append(row);
     });
   }
-  const enqueue = (list, next) => {
-    if (!list.length) return;
-    if (!queue.length) { play(list, 0); return; }
-    queue.splice(next ? index + 1 : queue.length, 0, ...list);
-    changed();
-  };
+  const enqueue = P.enqueue;
 
   // ---------------------------------------------------------------- synced lyrics
   // Files may be plain LRC, LRC with word times (<mm:ss.xx>) and [offset:], or Apple's TTML with words, duets and
@@ -842,42 +777,93 @@
   function seekLyric(l) { audio.currentTime = Math.max(0, l.at - adjust()); if (audio.paused) audio.play().catch(() => {}); following = true; followLyrics(true); }
   function lyricRow(l, i) {
     if (l.gap) return h("div", { class: "snd-ly-gap", "data-i": i, "aria-hidden": "true" }, h("i"), h("i"), h("i"));
-    return h("button", { type: "button", class: "snd-ly-line" + (l.other ? " is-other" : "") + (l.words.length ? " has-words" : ""), "data-i": i, title: "Play from here", onclick: () => seekLyric(l) },
+    return h("button", { type: "button", class: "snd-ly-line" + (l.other ? " is-other" : "") + (l.words.length ? " has-words" : ""), "data-i": i, title: window.t("Play from here"), onclick: () => seekLyric(l) },
       ...(l.words.length ? l.words.map((w) => h("span", { class: "w" }, w.text)) : [l.text]), l.bg ? h("span", { class: "bg" }, l.bg) : null);
   }
   const SOURCES = { file: "From a lyrics file", tags: "From the song file", LRCLIB: "From LRCLIB" };
+  // The lyrics settings (timing, text size, where the words come from) open from a button beside Lyrics in the player,
+  // so they never cover the words. The panel stays open while the lyrics scroll under it; a press outside or Esc closes it.
   function lyricTools() {
-    const size = store(LY_SIZE, "m"), shift = adjust();
-    const tool = (label, name, work, extra) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick: work, ...extra }, icon(name));
+    const size = store(LY_SIZE, "m"), shift = adjust(), synced = !!(lyrics && lyrics.lines.length);
+    const tool = (label, name, work) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick: work }, icon(name));
     const nudge = (by) => () => { const all2 = store(LY_ADJUST, {}); all2[lyrics.path] = Math.round(((all2[lyrics.path] || 0) + by) * 100) / 100; if (!all2[lyrics.path]) delete all2[lyrics.path]; keep(LY_ADJUST, all2); paintTools(); followLyrics(true); };
-    const synced = lyrics.lines.length > 0;
-    return h("div", { class: "snd-ly-tools", role: "toolbar", "aria-label": "Lyrics" },
-      synced && !following ? h("button", { type: "button", class: "btn primary btn-sm", onclick: () => { following = true; paintTools(); followLyrics(true); } }, icon("locate"), " Back to now") : null,
-      h("span", { class: "snd-sub" }, SOURCES[lyrics.source] || ""),
-      synced ? h("span", { class: "snd-ly-group" }, tool("Lyrics later", "minus", nudge(-0.25)),
-        h("button", { type: "button", class: "snd-ly-shift", title: "Timing: reset", onclick: () => { const a2 = store(LY_ADJUST, {}); delete a2[lyrics.path]; keep(LY_ADJUST, a2); paintTools(); followLyrics(true); } },
-          (shift > 0 ? "+" : "") + shift.toFixed(2) + " s"),
-        tool("Lyrics earlier", "plus", nudge(0.25))) : null,
-      h("span", { class: "snd-ly-group" }, ...[["s", "Small text"], ["m", "Medium text"], ["l", "Large text"]].map(([k, label]) =>
-        h("button", { type: "button", class: "snd-ly-size" + (size === k ? " active" : ""), "data-size": k, title: label, "aria-label": label, "aria-pressed": String(size === k),
-          onclick: () => { keep(LY_SIZE, k); lyricBoxes().forEach((b) => { b.dataset.size = k; }); paintTools(); followLyrics(true); } }, "A"))));
+    const source = !lyrics || lyrics.loading ? "Looking for lyrics…" : SOURCES[lyrics.source] || (lyrics.lines.length || lyrics.plain ? "" : "No lyrics for this song");
+    return [
+      h("div", { class: "snd-ly-row snd-ly-head" }, h("strong", {}, "Lyrics"), source ? h("span", { class: "snd-sub" }, source) : null),
+      synced ? h("div", { class: "snd-ly-row" }, h("span", { class: "snd-ly-label" }, "Timing"),
+        h("span", { class: "snd-ly-group", role: "group", "aria-label": "Timing" }, tool("Lyrics later", "minus", nudge(-0.25)),
+          h("button", { type: "button", class: "snd-ly-shift", title: window.t("Timing: reset"), "aria-label": "Timing " + shift.toFixed(2) + " seconds, reset",
+            onclick: () => { const a2 = store(LY_ADJUST, {}); delete a2[lyrics.path]; keep(LY_ADJUST, a2); paintTools(); followLyrics(true); } },
+            (shift > 0 ? "+" : "") + shift.toFixed(2) + " s"),
+          tool("Lyrics earlier", "plus", nudge(0.25)))) : null,
+      h("div", { class: "snd-ly-row" }, h("span", { class: "snd-ly-label" }, "Text size"),
+        h("span", { class: "snd-ly-group", role: "group", "aria-label": "Text size" }, ...[["s", "Small text"], ["m", "Medium text"], ["l", "Large text"]].map(([k, label]) =>
+          h("button", { type: "button", class: "snd-ly-size" + (size === k ? " active" : ""), "data-size": k, title: label, "aria-label": label, "aria-pressed": String(size === k),
+            onclick: () => { keep(LY_SIZE, k); lyricBoxes().forEach((b) => { b.dataset.size = k; }); paintTools(); followLyrics(true); } }, "A")))),
+    ];
   }
+  function closeTools(refocus) {
+    if (!toolsPanel) return;
+    const { panel, anchor, release } = toolsPanel;
+    toolsPanel = null;
+    release();
+    panel.remove();
+    anchor.setAttribute("aria-expanded", "false");
+    if (refocus === true && anchor.isConnected) anchor.focus({ preventScroll: true });
+  }
+  function openTools(anchor) {
+    const again = toolsPanel && toolsPanel.anchor === anchor;
+    closeTools();
+    if (again) return; // a second press on the button closes it
+    window.CCUI.menu.close();
+    const panel = h("div", { class: "action-menu-panel is-open snd-menu snd-ly-panel", role: "dialog", "aria-label": "Lyrics settings" }, ...lyricTools());
+    (anchor.closest("#full") || document.body).append(panel);
+    const at = anchor.getBoundingClientRect(), below = at.bottom + 4 + panel.offsetHeight <= window.innerHeight - 8;
+    panel.style.left = Math.max(8, Math.min(at.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8)) + "px";
+    if (below) panel.style.top = at.bottom + 4 + "px"; else { panel.style.bottom = window.innerHeight - at.top + 4 + "px"; panel.classList.add("is-above"); }
+    toolsPanel = { panel, anchor, release: window.CCUI.floating.open(closeTools) };
+    anchor.setAttribute("aria-expanded", "true");
+    const first = panel.querySelector("button");
+    if (first) first.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (toolsPanel && !toolsPanel.panel.contains(e.target) && !toolsPanel.anchor.contains(e.target)) closeTools();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !toolsPanel) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeTools(true);
+  }, true);
+  window.addEventListener("hashchange", () => closeTools());
+  // The button shows only where lyrics are on screen: the lyrics page for the player, the lyrics column in full screen.
+  function paintToolsButton() {
+    const onPage = route().name === "lyrics";
+    bar.querySelector('[data-do="lyric-tools"]').hidden = !onPage;
+    full.querySelector('[data-do="lyric-tools"]').hidden = !fullLyrics;
+    if (toolsPanel && (toolsPanel.anchor.hidden || (toolsPanel.anchor.closest("#full") ? full.hidden : !full.hidden))) closeTools();
+  }
+  // "Back to now" stays with the words: it shows at the foot of the lyrics only while they are scrolled by hand.
   function paintTools() {
+    if (toolsPanel) toolsPanel.panel.replaceChildren(...lyricTools());
     if (!lyrics || lyrics.loading) return;
     for (const box of lyricBoxes()) {
       box.classList.toggle("browsing", !following);
-      const old = box.querySelector(":scope > .snd-ly-tools");
-      if (old) old.replaceWith(lyricTools()); else box.append(lyricTools());
+      const old = box.querySelector(":scope > .snd-ly-back");
+      const back = lyrics.lines.length && !following
+        ? h("button", { type: "button", class: "btn primary btn-sm snd-ly-back", onclick: () => { following = true; paintTools(); followLyrics(true); } }, icon("locate"), " Back to now") : null;
+      if (old && back) old.replaceWith(back); else if (old) old.remove(); else if (back) box.append(back);
     }
   }
   async function paintLyrics() {
-    const t = queue[index];
+    const t = P.queue[P.index];
     if (!t) { lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); return; }
     if (!lyrics || lyrics.path !== t.path) {
       lyrics = { path: t.path, version: t.version, lines: [], plain: "", source: "", loading: true };
       const mine = lyrics;
       following = true;
       lyricBoxes().forEach((box) => box.replaceChildren(empty("Looking for lyrics…")));
+      paintTools();
       try {
         const found = await (await fetch("/sound/data/lyrics/" + t.id)).json();
         mine.plain = found.plain || "";
@@ -949,13 +935,13 @@
   }
   for (const scroller of [view, full.querySelector("[data-full-lyrics]")]) {
     for (const type of ["wheel", "touchmove"]) scroller.addEventListener(type, (e) => {
-      if (e.target.closest && e.target.closest(".snd-lyrics.synced") && !e.target.closest(".snd-ly-tools")) browsed();
+      if (e.target.closest && e.target.closest(".snd-lyrics.synced") && !e.target.closest(".snd-ly-back")) browsed();
     }, { passive: true });
   }
   document.addEventListener("keydown", (e) => {
     if (e.key.toLowerCase() !== "l" || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
     const button = full.hidden ? bar.querySelector('[data-do="lyrics"]') : full.querySelector('[data-do="full-lyrics"]');
-    if (button && queue.length) { e.preventDefault(); button.click(); }
+    if (button && P.queue.length) { e.preventDefault(); button.click(); }
   });
 
   views.genre = (name) => {
@@ -972,8 +958,8 @@
 
   // The other scripts (films, extras, selection) add their views and actions to these.
   window.ccSound = { h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
-    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
-    library: () => lib, table: () => table, chosen, current: () => queue[index] };
+    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
+    library: () => lib, table: () => table, chosen, current: () => P.current(), player: P };
 
   // ---------------------------------------------------------------- start
   search.addEventListener("input", () => {
@@ -991,13 +977,13 @@
   load().then(() => {
     render();
     try {
-      const kept = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (!kept) return;
-      shuffle = !!kept.shuffle;
-      repeat = kept.repeat || "off";
+      const kept = P.kept();
+      if (!kept || !Array.isArray(kept.queue)) return;
+      P.shuffle = !!kept.shuffle;
+      P.repeat = kept.repeat || "off";
       const current = kept.queue[kept.index];
-      queue = tracksOf(kept.queue);
-      if (queue.length) jump(Math.max(0, queue.findIndex((t) => t.path === current)), kept.time || 0, false);
+      const songs = tracksOf(kept.queue);
+      P.resume(songs, songs.findIndex((t) => t.path === current), kept.time || 0, false);
     } catch (e) { /* nothing kept */ }
   }).catch(() => { view.replaceChildren(empty("Your music could not be loaded")); });
 })();

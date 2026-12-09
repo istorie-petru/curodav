@@ -1,0 +1,22 @@
+% Texign article. Options: lang=ro|en|fr, notes=foot|margin|end,
+% citations=academia|chicago|chicago-authordate|authordate|numeric
+% Build with: texign build THIS-FILE.tex
+\documentclass{texign-article}
+
+\subject{}          % small label above the title (course, series), optional
+\title{Titlul lucrării}
+\subtitle{}
+\author{István}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Rezumatul lucrării.
+\end{abstract}
+
+\section{Introducere}
+Textul începe aici.\note{O notă.}
+
+\end{document}

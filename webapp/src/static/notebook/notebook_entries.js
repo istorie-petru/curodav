@@ -122,7 +122,7 @@
       var off = document.createElement("button");
       off.type = "button";
       off.className = "btn ghost btn-sm";
-      off.textContent = "Stop linking here";
+      off.textContent = t("Stop linking here");
       off.addEventListener("click", function () {
         fetch("/notebook/" + uid + "/glossary/" + entryUid + "/detach", { method: "POST" }).then(function () {
           hideCard();

@@ -33,6 +33,7 @@ SCOPES = {
     "read:contacts": "Read contacts",
     "read:feeds": "Read feeds, articles and saved links",
     "read:images": "Browse the picture collection",
+    "read:teaching": "Read teaching: classes, lesson plans, the question bank and students",
     "write:notes": "Edit notes and entries",
     "write:calendar": "Edit tasks and events",
     "write:files": "Edit files",
@@ -149,7 +150,7 @@ def scope_rows(scopes: str) -> list[dict[str, Any]]:
 
 _SHORT = {"read:notes": "notes", "read:calendar": "calendar", "read:university": "university", "read:files": "files", "write:files": "files",
           "write:calendar": "calendar", "write:notes": "notes", "write:library": "library", "write:university": "university", "read:media": "media", "write:media": "media",
-          "read:finance": "finance", "write:finance": "finance", "read:contacts": "contacts", "write:contacts": "contacts", "read:feeds": "feeds", "write:feeds": "feeds", "read:images": "pictures", "write:images": "pictures"}
+          "read:finance": "finance", "write:finance": "finance", "read:contacts": "contacts", "write:contacts": "contacts", "read:feeds": "feeds", "write:feeds": "feeds", "read:images": "pictures", "write:images": "pictures", "read:teaching": "teaching"}
 
 
 def describe(scopes: str) -> str:
@@ -174,6 +175,7 @@ APPS = {
     "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
     "feeds": {"name": "Curodav Feeds", "icon": "rss", "scopes": "read:feeds write:feeds"},
     "purse": {"name": "Curodav Purse", "icon": "wallet", "scopes": "read:finance write:finance"},
+    "captures": {"name": "Curodav Captures", "icon": "camera", "scopes": "read:images write:images"},
     # Media became Plack, Sound and Pineart; its tokens stay listed until revoked, but it is no longer offered.
     "media": {"name": "Curodav Media", "icon": "music", "scopes": "read:media write:media", "retired": True},
     # Files, Notes and Productivity became Mini.

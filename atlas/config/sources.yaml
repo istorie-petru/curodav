@@ -1,0 +1,99 @@
+# Approved data sources. `carto fetch` downloads each file into data/packs/<id>/
+# and records its checksum in sources.lock. Builds read only these local files.
+
+natural_earth:
+  title: Natural Earth
+  credit: Natural Earth (public domain)
+  author: Natural Earth contributors (NACIS)
+  url: https://www.naturalearthdata.com/
+  version: "5.1.2"
+  license: Public domain
+  year: 2022
+  files:
+    ne_10m_land.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson
+    ne_10m_ocean.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_ocean.geojson
+    ne_10m_coastline.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_coastline.geojson
+    ne_10m_geography_marine_polys.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_marine_polys.geojson
+    ne_10m_lakes_historic.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_lakes_historic.geojson
+    ne_10m_lakes.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_lakes.geojson
+    ne_10m_populated_places.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places.geojson
+    ne_10m_rivers_lake_centerlines.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_rivers_lake_centerlines.geojson
+    ne_10m_geography_regions_polys.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_regions_polys.geojson
+    ne_10m_geography_regions_elevation_points.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_regions_elevation_points.geojson
+
+pleiades:
+  title: "Pleiades: A Gazetteer of Past Places"
+  credit: Pleiades (CC BY 3.0)
+  author: Pleiades contributors
+  url: https://pleiades.stoa.org/
+  version: places dump (checksum-pinned)
+  license: CC BY 3.0
+  year: 2026
+  files:
+    pleiades-places-latest.csv.gz: https://atlantides.org/downloads/pleiades/dumps/pleiades-places-latest.csv.gz
+    pleiades-names-latest.csv.gz: https://atlantides.org/downloads/pleiades/dumps/pleiades-names-latest.csv.gz
+
+awmc:
+  title: AWMC Geodata
+  author: Ancient World Mapping Center
+  url: https://github.com/AWMC/geodata
+  version: 7ecf8bccea2efe1e1e9df2daf6001942de73fb87
+  license: ODbL 1.0
+  year: 2024
+  files:
+    OW_Persian_Sea.geojson: https://raw.githubusercontent.com/AWMC/geodata/7ecf8bccea2efe1e1e9df2daf6001942de73fb87/Physical%20Data/open_water_osm_edits/OW_Persian_Sea.geojson
+
+terrain_tiles:
+  title: Terrain Tiles (Terrarium encoding)
+  credit: Terrain Tiles by Mapzen, from SRTM, GMTED2010 and ETOPO1
+  author: Mapzen / Tilezen, from SRTM, GMTED2010 and ETOPO1
+  url: https://registry.opendata.aws/terrain-tiles/
+  version: terrarium z8 (checksum-pinned)
+  license: "Attribution required: see https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+  year: 2018
+  tiles: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+
+historical_basemaps:
+  title: "historical-basemaps: world borders through history"
+  credit: historical-basemaps by A. Ourednik (GPL-3.0)
+  author: André Ourednik and contributors
+  url: https://github.com/aourednik/historical-basemaps
+  version: 4b5039e50d8d2464b065bd76ad6086cd4597108d
+  license: GPL-3.0
+  year: 2026
+  file_pattern: https://raw.githubusercontent.com/aourednik/historical-basemaps/4b5039e50d8d2464b065bd76ad6086cd4597108d/geojson/{file}
+  files:
+    world_bc300.geojson: https://raw.githubusercontent.com/aourednik/historical-basemaps/4b5039e50d8d2464b065bd76ad6086cd4597108d/geojson/world_bc300.geojson
+    world_bc200.geojson: https://raw.githubusercontent.com/aourednik/historical-basemaps/4b5039e50d8d2464b065bd76ad6086cd4597108d/geojson/world_bc200.geojson
+    world_bc323.geojson: https://raw.githubusercontent.com/aourednik/historical-basemaps/4b5039e50d8d2464b065bd76ad6086cd4597108d/geojson/world_bc323.geojson
+    world_1279.geojson: https://raw.githubusercontent.com/aourednik/historical-basemaps/4b5039e50d8d2464b065bd76ad6086cd4597108d/geojson/world_1279.geojson
+
+whg:
+  title: World Historical Gazetteer
+  credit: World Historical Gazetteer (whgazetteer.org)
+  author: World Historical Gazetteer contributors
+  url: https://whgazetteer.org/
+  version: online lookup, answers saved in resolved.yaml
+  license: per source dataset (see whgazetteer.org)
+  year: 2026
+
+geonames:
+  title: GeoNames
+  credit: GeoNames (CC BY 4.0)
+  author: GeoNames
+  url: https://www.geonames.org/
+  version: online lookup, answers saved in resolved.yaml
+  license: CC BY 4.0
+  year: 2026
+
+cliopatria:
+  title: "Cliopatria: a geospatial database of world-wide political entities from 3400BCE to 2024CE"
+  credit: Cliopatria, Seshat Global History Databank (CC BY 4.0)
+  author: Ed Chalstrey, James Bennett and the Seshat Global History Databank
+  url: https://github.com/Seshat-Global-History-Databank/cliopatria
+  doi: 10.5281/zenodo.23128623
+  version: v0.2.1
+  license: CC BY 4.0
+  year: 2026
+  files:
+    cliopatria.geojson.zip: https://raw.githubusercontent.com/Seshat-Global-History-Databank/cliopatria/v0.2.1/cliopatria.geojson.zip

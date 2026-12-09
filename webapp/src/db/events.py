@@ -4,6 +4,7 @@ Part of the db package; src/db/__init__.py re-exports every name.
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import json
 import re
@@ -403,7 +404,7 @@ def format_holiday_date(value: str | None) -> str:
     v = (value or "").strip()
     if is_year_agnostic_holiday_date(v):
         month, day = int(v[2:4]), int(v[5:7])
-        return f"{day} {date(2000, month, 1).strftime('%b')}"
+        return f"{day} {i18n.strftime(date(2000, month, 1), '%b')}"
     return v
 
 

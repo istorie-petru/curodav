@@ -4,7 +4,7 @@
 {% if item.kind == 'habit' %}
 {{ widget_link_row(item.detail_url, item.title, leading=icon('activity', 'icon-sm'), leading_class='widget-row-icon', right=widget_pill(item.recurrence_label, 'gray')) }}
 {% elif item.kind == 'task' %}
-{{ widget_link_row('/tasks/' ~ item.uid, item.title, leading=task_pill(request, item.tag_items), leading_class='widget-row-icon', right=widget_pill((item.start_at | relative_date), 'gray')) }}
+{{ widget_link_row('/tasks/' ~ item.uid, item.title, leading=task_pill(request, item.tag_items, item), leading_class='widget-row-icon', right=widget_pill((item.start_at | relative_date), 'gray')) }}
 {% elif item.is_deadline %}
 {{ widget_link_row(none, item.title, leading=icon('flag', 'icon-sm'), leading_class='widget-row-icon', right=widget_pill(label_deadline.text if label_deadline else ('Deadline · ' ~ (item.start_at | relative_date)), label_deadline.color if label_deadline else 'gray')) }}
 {% else %}

@@ -1,0 +1,7 @@
+{# The folder tree in the app's sidebar, under the Explorer link: the volumes and their folders. static/explorer_tree.js draws it from
+   these first levels (and the way to the current folder) and fetches the rest when a branch opens. #}
+<nav class="explorer-tree sidebar-explorer-tree" aria-label="{{ _("Folders") }}" data-tree data-current="{{ tree_current or '' }}">
+    <script type="application/json" data-tree-nodes>{{ tree.disk | tojson }}</script>
+    <ul class="xt" role="tree" aria-label="{{ _("Folders") }}"></ul>
+</nav>
+<script src="{{ static_url('explorer_tree.js') }}"></script>

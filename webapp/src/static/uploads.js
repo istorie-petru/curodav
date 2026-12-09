@@ -51,7 +51,7 @@
         const response = await sendPart("/uploads/parts/" + id + "?offset=" + at, body.slice(at, at + PART), init.signal);
         if (!response.ok) return response;
         const sent = Math.min(1, (at + PART) / body.size);
-        if (toast) toast.set({ title: "Uploading", message: Math.round(sent * 100) + "%", icon: "upload", progress: sent });
+        if (toast) toast.set({ title: t("Uploading"), message: Math.round(sent * 100) + "%", icon: "upload", progress: sent });
       }
       const headers = new Headers(init.headers);
       headers.set("X-Upload-Id", id);

@@ -2,7 +2,7 @@
   const enhanced = new WeakSet();
 
   const PRESETS = [
-    { minutes: 0, label: "At start time" },
+    { minutes: 0, label: t("At start time") },
     { minutes: 5, label: "5 minutes before" },
     { minutes: 10, label: "10 minutes before" },
     { minutes: 30, label: "30 minutes before" },
@@ -37,7 +37,7 @@
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", "Reminders");
+    trigger.setAttribute("aria-label", t("Reminders"));
     trigger.setAttribute("aria-haspopup", "true");
     trigger.setAttribute("aria-expanded", "false");
     trigger.innerHTML =
@@ -75,7 +75,7 @@
     const customInput = document.createElement("input");
     customInput.type = "text";
     customInput.className = "multiselect-new-input reminders-custom-input";
-    customInput.setAttribute("aria-label", "Other minutes before, comma-separated");
+    customInput.setAttribute("aria-label", t("Other minutes before, comma-separated"));
     customInput.value = customValues.join(", ");
     customRow.appendChild(customInput);
     panel.appendChild(customRow);
@@ -86,7 +86,7 @@
 
     function updateSummary() {
       const checked = checkboxes.filter((cb) => cb.checked).length;
-      summary.textContent = checked === 0 ? "No reminders" : checked + " selected";
+      summary.textContent = checked === 0 ? t("No reminders") : checked + " selected";
     }
 
     function sync() {

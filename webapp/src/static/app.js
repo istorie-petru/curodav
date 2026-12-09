@@ -131,7 +131,7 @@ document.addEventListener("submit", (event) => {
         if (!r.ok) throw new Error("archive failed");
         if (row) row.style.display = "none";
         window.ccToast({
-          title: "Archived",
+          title: window.t("Archived"),
           message: `"${label}"`,
           actionLabel: unarchiveUrl ? "Undo" : undefined,
           onAction: unarchiveUrl
@@ -215,9 +215,9 @@ document.addEventListener("submit", (event) => {
         });
     }, 4500);
     window.ccToast({
-      title: "Deleted",
+      title: window.t("Deleted"),
       message: `"${label}"`,
-      actionLabel: "Undo",
+      actionLabel: window.t("Undo"),
       onAction: () => {
         cancelled = true;
         clearTimeout(timer);
@@ -282,7 +282,9 @@ document.addEventListener("submit", (event) => {
       left = Math.max(8, window.innerWidth - panelRect.width - 8);
     }
     if (top + panelRect.height > window.innerHeight - 8) {
-      top = rect.top - panelRect.height - 6; // flip above the trigger instead
+      // Flip above the trigger instead; when there is no room there either, keep the whole panel on the screen.
+      const above = rect.top - panelRect.height - 6;
+      top = above >= 8 ? above : Math.max(8, window.innerHeight - panelRect.height - 8);
     }
     panel.style.left = left + "px";
     panel.style.top = top + "px";
@@ -600,7 +602,7 @@ document.addEventListener("submit", (event) => {
         summary.replaceChildren(...pills.flatMap((p) => [p.cloneNode(true), document.createTextNode(" ")]));
         return;
       }
-      summary.textContent = mode === "single" ? "Select" : ms.dataset.msEmpty || "No " + (ms.dataset.msLabel || "selection");
+      summary.textContent = mode === "single" ? window.t("Select") : ms.dataset.msEmpty || "No " + (ms.dataset.msLabel || "selection");
       return;
     }
     if (mode === "single") {
@@ -634,7 +636,7 @@ document.addEventListener("submit", (event) => {
     if (mode === "select") {
       summary.textContent = checked === 0 ? ms.dataset.msEmpty || "No " + (ms.dataset.msLabel || "selection") : checked === 1 ? oneName() || "1 selected" : checked + " selected";
     } else {
-      summary.textContent = checked === 0 || checked === boxes.length ? "All" : checked === 1 ? oneName() || "1 selected" : checked + " selected";
+      summary.textContent = checked === 0 || checked === boxes.length ? window.t("All") : checked === 1 ? oneName() || "1 selected" : checked + " selected";
     }
   }
   // Resolves the `.widget-list-multiselect` wrapper an input belongs to --

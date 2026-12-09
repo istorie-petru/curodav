@@ -3,7 +3,6 @@
 
 /* The design tokens (colours, type, space, radii, elevation, motion) live in tokens.css, loaded before this file; themes.css holds the colour themes. */
 
-
 /* --------------------------------------------------------------------- */
 /* 2. Base reset                                                          */
 /* --------------------------------------------------------------------- */
@@ -401,7 +400,6 @@ button.btn .icon, a.btn .icon{margin-right:2px;}
 
 .app-window{min-height:100vh; display:flex; flex-direction:row;}
 
-
 .tabbar{
   position:fixed; top:0; left:0; bottom:0; z-index:var(--z-rail);
   width:52px;
@@ -782,7 +780,6 @@ tbody td{padding:10px 8px; vertical-align:middle;}
    tiers is just the default 8px side padding on every cell. */
 @container rtable (max-width:340px){ thead th, tbody td{padding-left:4px; padding-right:4px;} }
 
-
 .label-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
 .color-dot {
     width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
@@ -833,7 +830,6 @@ tbody td{padding:10px 8px; vertical-align:middle;}
 
 #empty-state-row:hover { background: none !important; }
 
-
 /* --------------------------------------------------------------------- */
 /* 7. Tags / pills (status, priority, category, credit labels)           */
 /* --------------------------------------------------------------------- */
@@ -841,7 +837,6 @@ tbody td{padding:10px 8px; vertical-align:middle;}
 /* One pill look: .cell-tag, .pill-static and the pill dropdown trigger all
    read these tokens. */
 :root{--pill-padding:3px 8px; --pill-radius:var(--radius-sm); --pill-font-size:var(--text-sm); --pill-font-weight:var(--font-weight-bold); --pill-gap:5px;}/* Icons inside any pill are 1.2em (they were 0.85em, which read too small next to the pill text). */
-
 
 .cell-tag .icon, .pill-static .icon, .pill-select-trigger .icon, .unscheduled-project-pill .icon, .command-palette-pill .icon{width:1.2em; height:1.2em;}
 .cell-tag{
@@ -1481,9 +1476,7 @@ img.avatar-circle{object-fit:cover;}
 .field.holiday-field[hidden]{display:none;}
 .series-only{display:contents;}
 .series-only[inert] > .field{opacity:.5;}
-.field.widget-show-field[hidden]{display:none;}
-.field.widget-limit-field[hidden]{display:none;}
-.field.widget-style-field[hidden]{display:none;}
+
 .field.field-format-location,
 .field.field-format-meeting{display:none;}
 #event-form:has(#event_format_in_person:checked) .field-format-location{display:flex;}
@@ -1493,7 +1486,7 @@ img.avatar-circle{object-fit:cover;}
 .field-grid.label-project-fields[hidden]{display:none;}
 
 .tile-select{display:flex; flex-wrap:nowrap; gap:var(--space-2);}
-.widget-source-select{display:grid; grid-template-columns:repeat(3, 1fr);}
+
 .tile-option{
   position:relative; display:flex; flex-direction:column; align-items:center; gap:4px;
   flex:1 1 0; min-width:0; padding:var(--space-2) 2px; border-radius:var(--radius-md);
@@ -1527,8 +1520,6 @@ img.avatar-circle{object-fit:cover;}
 .settings-hint-accent{color:var(--md-primary,var(--accent));}
 .settings-hint-error{color:var(--md-error,#b3261e);}
 
-.setup-radicale-divider{border:none; border-top:1px solid var(--border-color, #333); margin:var(--space-4, 16px) 0;}
-.setup-radicale-hint{margin:0;}
 
 .empty-state{padding:var(--space-8) var(--space-5); text-align:center; color:var(--fg-tertiary);}
 /* Richer empty-state variant (icon + title + helper text + optional CTA)
@@ -1653,6 +1644,7 @@ main.main-calendar .month-week-grid{flex:1 1 0;}
 .allday-task > .allday-title{min-width:0; flex:0 1 auto; white-space:nowrap;}
 .allday-task > .icon, .allday-task > .color-dot{flex:none;}
 .allday-task .color-dot{margin:0;}
+.vi-display > .color-dot{display:inline-block; margin-right:var(--space-2); vertical-align:middle;}
 .allday-task:hover{text-decoration:none;}
 .allday-task[data-uid]{cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;}
 .allday-task.dragging{
@@ -1957,7 +1949,6 @@ main.main-calendar .project-calendar-layout > .project-calendar-grid{padding-top
    size comes from its padding/content, not a fixed circle -- this is an
    actual fixed-size circle instead, no content needed. */
 .color-dot{width:9px; height:9px; border-radius:50%; flex:none; display:inline-block;}
-
 
 :root{--month-daynum-h:22px;}
 :root{--month-cell-pad-top:3px; --month-daynum-gap:4px;}
@@ -2415,7 +2406,6 @@ main.main-shell > h1.sr-only, main.main-shell > .page-header-region, main.main-s
   .toast-stack{bottom:calc(72px + env(safe-area-inset-bottom, 0px));}
 }
 
-
 /* Modal (static/modal.js) -- the create-event/create-class dialog. Content
     is injected server-rendered HTML (the same event_form.html/
     schedule_class_form.html fragment a full-page nav would show), so this
@@ -2448,6 +2438,8 @@ main.main-shell > h1.sr-only, main.main-shell > .page-header-region, main.main-s
     already full-width regardless of variant. */
 .modal.is-wide{min-width:700px; width:1040px;}
 .modal.is-stable-height{height:min(78vh, 720px);}
+/* A repeating event or task adds its Recurrence rules table: the window grows to fit it instead of scrolling it out of sight. */
+.modal.is-stable-height:has([data-recurrence-rules]:not([hidden])){height:auto; min-height:min(78vh, 720px);}
 /* The in-place content swap animation for that same merge --
     static/modal.js toggles .is-swapped on the dialog when it navigates
     between the two states (or refreshes content in place) and the body
@@ -2551,6 +2543,15 @@ main.main-shell > h1.sr-only, main.main-shell > .page-header-region, main.main-s
    cursor:pointer; color:var(--fg-secondary); font-size:16px; z-index:2;
 }
  .modal-close:hover{background:var(--bg-secondary); color:var(--fg-primary);}
+ /* Full screen, beside Close: shown for a window that holds a text editor or a note. */
+ .modal-full{position:absolute; top:12px; right:48px; width:32px; height:32px; display:none; align-items:center; justify-content:center; border-radius:var(--radius-control); background:transparent; border:1px solid transparent; cursor:pointer; color:var(--fg-secondary); z-index:2;}
+ .modal-full:hover{background:var(--bg-secondary); color:var(--fg-primary);}
+ #modal-dialog:has(.modal-body [data-modal-full]) .modal-full{display:flex;} /* only windows for reading or writing a text: a note, a text file, an article */
+ #modal-dialog:has(.modal-body [data-modal-full]) .modal-header:not(:has(.detail-cover-wrap)){padding-right:84px;}
+ #modal-dialog:has(#modal-header .detail-cover-wrap) .modal-full{background:rgba(0,0,0,.35); color:#fff; border-radius:50%;}
+ .modal-overlay:has(.modal.is-full){padding:0;}
+ .modal.modal.is-full{width:100vw; min-width:0; max-width:none; height:100vh; max-height:none; border-radius:0; transform:none;}
+ .modal.is-full .md-field{--nb-min-height:50vh;}
  #modal-dialog:has(#modal-header .detail-cover-wrap) .modal-close{
    background:rgba(0,0,0,.4); color:#fff; border-color:rgba(255,255,255,.35);
    backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
@@ -2924,9 +2925,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .dashboard-grid{position:relative; min-height:200px;}
 .widget-card{margin-bottom:0; position:absolute; box-sizing:border-box;
   transition:left var(--dur-normal) var(--ease-standard), top var(--dur-normal) var(--ease-standard), width var(--dur-normal) var(--ease-standard);}
-.widget-card--bare{padding:0;}
-.widget-card--bare .widget-header{border-bottom:none; padding-bottom:0;}
-.widget-card--bare .filled-cards-grid{margin-left:0; margin-right:0;}
+
 /* Widget drag-to-reorder (static/app.js), edit-mode only */
 .widget-drag-handle{cursor:grab; touch-action:none; margin-right:var(--space-1);}
 .widget-drag-handle:active{cursor:grabbing;}
@@ -2937,20 +2936,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .widget-stack-item.is-dragging{opacity:.5;}
 .card-footer{display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-3); padding-top:var(--space-2); border-top:1px solid var(--separator);}
 .card-body{position:relative;}
-.widget-content{position:relative; overflow-y:auto; overflow-x:hidden; max-height:640px;}
-.widget-content td{word-wrap:break-word; overflow-wrap:break-word;}
-.widget-content table{font-size:var(--text-base);}
-.widget-content tbody tr{border-bottom:none;}
-.widget-content tbody td{padding:7px 4px;}
-.widget-content tbody tr:first-child td{padding-top:2px;}
-.widget-content tbody tr:last-child td{padding-bottom:2px;}
-.widget-content tbody tr:hover{background:none;}
-.widget-content tbody tr:hover > td:first-child,
-.widget-content tbody tr:hover > td:last-child,
-.widget-content tbody tr:hover > td:only-child{box-shadow:none;}
-.widget-content td a:hover{text-decoration:none;}
-.widget-card-static .widget-content table{font-size:var(--text-base);}
-.widget-card-static .widget-content tbody td{padding:10px 8px;}
+
 .widget-card.is-stack-target{box-shadow:0 0 0 2px var(--accent-neutral); background:var(--accent-neutral-subtle);}
 .widget-card.is-stack-target::before{
   content:"Drop to stack"; position:absolute; inset:0; z-index:5; pointer-events:none;
@@ -2959,8 +2945,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
   background:var(--accent-neutral-subtle); border-radius:var(--radius-md);
 }
 .widget-stack{display:flex; flex-direction:column;}
-.widget-stack-header{margin-bottom:var(--space-2);}
-.widget-stack-label{font-size:var(--text-sm); font-weight:var(--font-weight-bold); color:var(--fg-tertiary); text-transform:uppercase; letter-spacing:.04em;}
+
 .widget-stack-item + .widget-stack-item{margin-top:var(--space-3); padding-top:var(--space-3); border-top:1px solid var(--separator);}
 
 /* Mini Calendar widget (_widget_mini_month_calendar.html) -- a compact
@@ -3148,7 +3133,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 }
 .widget-section-label:first-child{margin-top:0;}
 .widget-row-icon{box-sizing:border-box; width:30px; min-width:30px; max-width:30px; text-align:center;}
-.widget-row-time{white-space:nowrap; width:1%;}
+
 .widget-row-right{text-align:right; white-space:nowrap;}
 .widget-row-actions{width:1%; white-space:nowrap; text-align:right;}
 .widget-row-icon .habit-check-btn{margin-block:-3px;}
@@ -3181,34 +3166,16 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .icon.cal-plum{color:var(--tag-plum-fg);}
 .icon.cal-rose{color:var(--tag-rose-fg);}
 .icon.cal-sand{color:var(--tag-sand-fg);}
-.widget-config{margin-top:12px; border-top:1px solid var(--separator); padding-top:8px;}
-.widget-config summary{cursor:pointer; font-size:var(--text-sm); color:var(--fg-tertiary); display:flex; align-items:center; gap:4px;}
-.widget-checkbox-row{display:flex; flex-wrap:wrap; gap:4px 14px;}
-.widget-checkbox-row .field-toggle{flex-direction:row-reverse; justify-content:flex-end; gap:5px; margin-bottom:0;}
 
 /* caret rotation for the "Add widget" collapsible on the workspace
    (widget-add-config, still a real <details> -- unlike widget-filter-
    group above, that one collapses the *entire* form, a much bigger
    chunk of UI than Project/Labels, so keeping it collapsed by default
    still earns its keep). */
-.widget-add-config summary .filter-caret{
-   margin-left:auto; display:inline-flex; transition:transform var(--dur-fast) var(--ease-standard);
-}
-.widget-add-config[open] summary .filter-caret{transform:rotate(180deg);}
 
 /* "Add widget" details on the workspace (edit mode) -- header-like trigger */
-.widget-add-config summary.widget-add-summary{
-   cursor:pointer; font-size:16px; font-weight:var(--font-weight-bold); color:var(--fg-primary);
-   display:flex; align-items:center; gap:6px; user-select:none;
-   list-style:none; padding:8px 0;
-}
-.widget-add-config summary.widget-add-summary:hover{color:var(--fg-primary);}
 
 /* "Add a widget" header in the Customize modal's builder pane */
-.widget-add-header{
-   display:flex; align-items:center; gap:6px; font-size:16px; font-weight:var(--font-weight-bold);
-   margin:0 0 8px; color:var(--fg-primary);
-}
 
 .widget-list-multiselect .multiselect-trigger{
    width:100%; justify-content:flex-start; background:var(--control-bg);
@@ -3238,7 +3205,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
    background:var(--bg-secondary); border-color:var(--control-border);
 }
 .widget-list-multiselect .ms-panel{left:0; right:auto; width:100%; max-height:220px; overflow:auto;}
-.field-grid .field:has(> .widget-view-select){grid-column:1 / -1;}
 
 /* Customize modal (dashboard_customize.html) -- the existing-widgets list
     is a collapsible <details> so a full page of widgets doesn't push the
@@ -3247,32 +3213,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
     MD3 surface hierarchy: the modal body uses surface-container-low
     for the existing-widgets section, and the builder uses a card-like
     surface with its own elevation. */
-.widget-customize-existing{margin:4px 0 14px; border:1px solid var(--separator); border-radius:var(--radius-md); background:var(--surface-container);}
-.widget-customize-existing > summary{
-   cursor:pointer; font-size:var(--text-sm); font-weight:var(--font-weight-bold); color:var(--fg-secondary);
-   padding:8px 10px; display:flex; align-items:center; gap:6px; user-select:none;
-}
-.widget-customize-existing > summary:hover{color:var(--fg-primary);}
-.widget-customize-existing[open] > summary{border-bottom:1px solid var(--separator);}
-.widget-customize-row{flex-wrap:wrap; gap:4px 6px; padding:var(--space-1) 0;}
-.widget-customize-stack{background:var(--surface-container); border-radius:var(--radius-sm); padding:var(--space-1) var(--space-2); margin:2px 0;}
-.widget-customize-name{font-weight:var(--font-weight-bold); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.widget-customize-child{padding-left:20px;}
-.widget-customize-edit{flex:1; min-width:0;}
-.widget-customize-footer{margin-top:var(--space-4); text-align:right;}
-.widget-builder{display:grid; grid-template-columns:1fr 1fr; gap:var(--space-4); align-items:start;}
-.widget-builder{gap:var(--space-5);}
-.widget-builder-config{padding:0;}
-.widget-builder-preview{
-   position:sticky; top:var(--space-3);
-   padding:0 0 0 var(--space-5); border-left:1px solid var(--separator);
-}
-@media (max-width:720px){
-   .widget-builder{grid-template-columns:1fr;}
-   .widget-builder-preview{position:static; border-left:none; padding:var(--space-4) 0 0; border-top:1px solid var(--separator);}
-}
 
-.widget-preview-pane{margin-top:var(--space-4); padding-top:var(--space-3); border-top:1px solid var(--separator);}
 .widget-preview-content{
    border:1.5px dashed var(--border-strong); border-radius:var(--radius-md); padding:var(--space-3);
    overflow:hidden;
@@ -3296,35 +3237,14 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
     View doesn't use a range, decluttering the form -- progressive
     enhancement on top of an already-working base, not a requirement for
     the field to be reachable at all. */
-.widget-range-field.is-hidden{display:none;}
-
 
 /* Section divider inside the customize modal -- a subtle
     horizontal rule with a label, MD3's "section divider" pattern. */
-.widget-customize-divider{
-   display:flex; align-items:center; gap:var(--space-3);
-   margin:var(--space-4) 0;
-}
-.widget-customize-divider::before, .widget-customize-divider::after{
-   content:""; flex:1; height:1px; background:var(--separator);
-}
-.widget-customize-divider-label{
-   font-size:var(--text-sm); font-weight:var(--font-weight-bold); color:var(--fg-tertiary);
-   text-transform:uppercase; letter-spacing:.04em; white-space:nowrap;
-}
 
 /* Section label -- used as a heading for widget groups.
     MD3 uses a smaller, muted type style for section headers. */
 
-.widget-limit-field.is-hidden{display:none;}
-.widget-show-field.is-hidden, .widget-style-field.is-hidden, .widget-scope-field.is-hidden{display:none;}
-.widget-filters-save-row{display:flex; align-items:center; gap:var(--space-2); margin-top:10px;}
-.widget-save-filters-btn.is-hidden{display:none;}
-.widget-save-status{font-size:.85em; color:var(--fg-secondary); opacity:0; transition:opacity .2s ease;}
-.widget-save-status.is-visible{opacity:1;}
-
 .habit-target-field.is-hidden{display:none;}
-.widget-save-status.is-error{color:var(--danger);}
 
 .week-overview-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:8px;}
 .week-overview-day{
@@ -3411,7 +3331,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .settings-hub-row .settings-row-chevron{color:var(--fg-tertiary); flex:none;}
 .settings-hub-row:hover .settings-row-chevron{color:var(--fg-primary);}
 
-
 /* Settings field row -- "Setting name [ control ]" on one line, the fast-
    editing shape every child page (General/Appearance/Widgets/Advanced)
    uses for its actual controls, direct descendant of .card like
@@ -3433,7 +3352,7 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .settings-field-row input[type="text"]{flex:0 1 220px; min-width:120px; width:auto;}
 .settings-field-row > :is(.multiselect, .btn, form){flex-shrink:0;}
 .profile-banner-preview{display:block; width:100%; max-height:160px; object-fit:cover; border-radius:var(--radius-md); margin-bottom:var(--space-3);}
-.settings-field-row .profile-bio{flex:1 1 280px; max-width:420px; min-width:0;}
+.settings-field-row :is(.profile-bio, .md-field){flex:1 1 280px; max-width:420px; min-width:0;}
 /* Every control of a settings row is the same width, so the controls line up down the page. */
 .settings-field-row{--settings-control-w:16rem;}
 .settings-field-row > .multiselect, .settings-field-row > .multiselect .ms-trigger, .settings-field-row input[type="text"], .settings-field-row input[type="email"], .settings-field-row input[type="number"], .settings-field-row input[type="time"]{width:var(--settings-control-w); max-width:100%; box-sizing:border-box;}
@@ -3654,10 +3573,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 }
 .banner-upload-input{display:none;}
 
-  width:96px; aspect-ratio:3 / 1; object-fit:cover; flex:none;
-  border-radius:var(--radius-sm); border:1px solid var(--border);
-}
-
 .field-hint{display:block; font-size:var(--text-sm); color:var(--fg-tertiary); margin-top:2px;}
 
 .field-readonly-swatch{display:flex; align-items:center; gap:var(--space-2); height:40px; padding:0 var(--space-1);}
@@ -3688,7 +3603,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
   background:var(--tag-red-bg); color:var(--danger); font-size:var(--text-sm);
 }
 .auth-submit{width:100%; margin-top:var(--space-2);}
-
 
 /* --------------------------------------------------------------------- */
 /*                                                                        */
@@ -3724,7 +3638,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .dm-dropzone-formats{font-size:var(--text-sm); color:var(--fg-tertiary);}
 .dm-status{margin:8px 0 0; font-size:var(--text-sm); color:var(--success);}
 .dm-status-error{color:var(--danger);}
-
 
 /* ============ Published Lists (minimalist sharing page) ============ */
 
@@ -3830,7 +3743,6 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .modal-body .empty-state-rich {
     padding: var(--space-6) var(--space-4);
 }
-
 
 .habits-body{width:100%; padding-inline:var(--page-inset);}
 .habits-section{margin-top:var(--space-4);}
@@ -4149,6 +4061,23 @@ html[data-notebook-sidebar-collapsed] main.notebook-main:has(.notebook-sidebar){
 
 .notebook-sidebar-toggle-icon{transform:scaleX(-1);}
 html[data-notebook-sidebar-collapsed] .notebook-sidebar{display:none;}
+/* A book beside a note (notebook_reader_pane.js) takes the right panel's place; "Open full reader" spreads it over the window. */
+:root{--nb-reader-pane-w:clamp(380px, 44vw, 780px);}
+main.notebook-main.has-reader-pane{margin-right:var(--nb-reader-pane-w);}
+.nb-reader-pane{position:fixed; top:var(--hdr-h, 0px); right:0; bottom:0; z-index:calc(var(--z-rail) + 1); width:var(--nb-reader-pane-w);
+  display:flex; flex-direction:column; background:var(--bg-base); border-left:1px solid var(--separator);}
+.nb-reader-pane.is-full{top:0; left:0; width:auto; z-index:calc(var(--z-modal) - 1); border-left:0;}
+.nb-reader-pane-head{flex:none; display:flex; align-items:center; gap:var(--space-1); padding:var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-bottom:1px solid var(--separator);}
+.nb-reader-pane-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--font-weight-medium, 500);}
+.nb-reader-pane-frame{flex:1 1 auto; min-height:0; width:100%; border:0;}
+@media (max-width:860px){
+  main.notebook-main.has-reader-pane{margin-right:0;}
+  .nb-reader-pane{left:0; width:auto; z-index:calc(var(--z-modal) - 1);}
+}
+/* The reader inside that pane: no app chrome of its own. */
+main.notebook-main.reader-pane-main:not(.main-shell){margin:0; padding:var(--space-2); height:100vh; height:100dvh; box-sizing:border-box;}
+main.reader-pane-main .reader-book:not(.is-fullscreen) .reader-stage{height:calc(100dvh - 72px); min-height:0;}
+main.notebook-main.has-reader-pane .notebook-sidebar{display:none;}
 
 .notebook-sidebar-head{display:flex; align-items:center; gap:var(--space-2); align-self:stretch;}
 /* .icon-btn's display:inline-flex outranks the UA [hidden] rule, so every add button showed at once. */
@@ -4342,6 +4271,13 @@ button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 .sec-pills{flex:none; display:flex; align-items:center; gap:var(--space-1);}
 .sec-row.is-done .sec-title{text-decoration:line-through; color:var(--fg-tertiary);}
 .icon-pill{display:inline-flex; align-items:center; justify-content:center; padding:4px; line-height:0;}
+/* A task's pill in agenda rows is also its check (_widget_items.html task_pill): a check shows on hover, and stays once done. */
+.task-done-form{display:inline-flex; margin:0;}
+.task-done-pill{border:0; cursor:pointer; font:inherit;}
+.task-done-pill .task-done-check{display:none;}
+.task-done-pill:hover .task-done-icon, .task-done-pill:focus-visible .task-done-icon, .task-done-pill.is-done .task-done-icon{display:none;}
+.task-done-pill:hover .task-done-check, .task-done-pill:focus-visible .task-done-check, .task-done-pill.is-done .task-done-check{display:inline-flex;}
+.sec-row:has(.task-done-pill.is-done) .sec-title, tr:has(.task-done-pill.is-done) td a{text-decoration:line-through; color:var(--fg-tertiary);}
 .sec-agenda{display:flex; flex-direction:column; gap:var(--space-4); max-width:720px;}
 .ov-line{display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-4); margin:var(--space-3) 0; color:var(--fg-secondary); font-size:var(--text-sm);}
 .ov-line .is-overdue{color:var(--danger); font-weight:var(--font-weight-bold);}
@@ -4401,8 +4337,6 @@ button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 .work-session-hours-field{flex:none; width:6rem;}
 .work-session-difficulty-field{flex:none; width:10rem;}/* Modal rows never wrap: boxes that share a row stay on it and shrink instead. */
 
-
-
 .modal-body :is(.contact-multi-row, .work-session-edit-fields, .habit-pause-form, .dtr-row, .field-label-row){flex-wrap:nowrap;}
 .modal-body :is(.contact-multi-row, .work-session-edit-fields, .habit-pause-form) > *{min-width:0;}
 .finance-num{text-align:right;white-space:nowrap;}
@@ -4421,23 +4355,16 @@ button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 input[type="number"]{-moz-appearance:textfield; appearance:textfield;}
 input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
 .modal-header, .modal-body, .modal-footer{--modal-fs-heading:16px; --modal-fs-body:var(--text-base); --modal-fs-label:var(--text-sm); font-size:var(--modal-fs-body);}
-.modal-header *, .modal-body *, .modal-footer *{font-size:inherit !important;}
+.modal-header *, .modal-body *:not(.md-field .tiptap, .md-field .tiptap *), .modal-footer *{font-size:inherit !important;}
+/* Written text in the note editor (a text field, a note or a Markdown file in a window) is a document, not the window's own
+   text: it keeps the editor's sizes, so its headings stay headings. */
 .modal-header h1{font-size:var(--text-xl) !important;}
 /* Inside a modal: three sizes. Heading (smaller than the modal title), body, and label or hint. */
 .modal-body :is(h2, h3, .detail-section-head, .modal-section-title){font-size:var(--modal-fs-heading) !important;}
 .modal-body :is(label, legend, .field-hint, .field-error, .detail-meta-label, .form-details-toggle, small, .hint){font-size:var(--modal-fs-label) !important;}
 .switch-row{display:flex; align-items:center; min-height:42px;}
+.recurrence-skip{gap:var(--space-2); min-height:0;}
 .field.switch-row{flex-direction:row; justify-content:space-between; gap:var(--space-3);}
-.finance-txn-grid:not([data-status="scheduled"]) .finance-scheduled-only{display:none;}
-.finance-pending td{color:var(--fg-tertiary);}
-.finance-pending .label-name, .finance-pending a{color:inherit;}
-.pending-tx-edit{counter-increment:pending-tx;}
-.pending-tx-edit-name::before{content:"Transaction " counter(pending-tx); font-size:var(--text-sm); font-weight:var(--font-weight-bold); color:var(--fg-secondary);}
-.pending-tx-edit .work-session-difficulty-field{width:14rem;}
-.pending-tx-edit:not([data-type="transfer"]) .pending-tx-to{display:none;}
-.pending-tx-edit .pending-tx-expense, .pending-tx-edit .pending-tx-income, .pending-tx-edit .pending-tx-transfer{display:none;}
-.pending-tx-edit[data-type="expense"] .pending-tx-expense, .pending-tx-edit[data-type="income"] .pending-tx-income, .pending-tx-edit[data-type="transfer"] .pending-tx-transfer{display:inline;}
-.pending-tx-edit[data-type="expense"] .pending-tx-plain, .pending-tx-edit[data-type="income"] .pending-tx-plain, .pending-tx-edit[data-type="transfer"] .pending-tx-plain{display:none;}
 /* Transactions ledger: one month as plain rows; totals are bold rows with a hairline above, no fills. */
 .finance-ledger{width:100%;}
 .finance-ledger th, .finance-ledger td{padding-top:4px; padding-bottom:4px;}
@@ -4730,8 +4657,8 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .page-header-narrow:has(.page-header-narrow-actions .btn.primary) .header-add{display:none;}
   .page-header-region .page-header-narrow-actions{display:contents;}
   .page-header-region .page-header-narrow-actions > *{position:relative; z-index:1;}
-  .page-header-region .header-views{order:5; padding:2px; gap:2px; border-radius:var(--radius-md, 8px); background:var(--hdr-glass); align-self:center;}
-  .page-header-region .header-view{height:30px; border-radius:6px; opacity:1; color:var(--hdr-fg);}
+  .page-header-region .header-views{order:5; padding:0; gap:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass); align-self:center; overflow:hidden;}
+  .page-header-region .header-view{height:34px; border-radius:0; opacity:1; color:var(--hdr-fg);}
   .page-header-region .header-view:not(.active){opacity:.85;}
   .page-header-region .header-view.active{background:var(--hdr-glass-active);}
   .page-header-region .header-view.active::after{display:none;}
@@ -4766,6 +4693,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   html main.main-shell > .page-header-region > .page-header-narrow,
   html main.main-calendar > .page-header-region > .page-header-narrow{margin-bottom:var(--space-2);}
   main:has(> .page-header-region){padding-top:0;}
+  html main.explorer-page:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow{margin-left:0; margin-right:0;}  /* the explorer has no side padding to bleed over */
   .page-header-narrow .page-header-narrow-actions, .page-header-narrow.has-banner .page-header-narrow-actions{flex:1 1 0; min-width:0; justify-content:flex-end; height:48px; align-items:center; gap:var(--space-1); flex-wrap:nowrap;}
   .page-header-narrow .page-header-narrow-actions{overflow:hidden;}
   .page-header-narrow .header-views{order:3; flex:1 1 100%; align-self:auto; height:40px; margin:0 calc(var(--space-2) * -1); padding:0 var(--space-2); gap:0; border-radius:0; background:none; border-top:1px solid var(--separator);}
@@ -5053,6 +4981,7 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .upload-input-large > .icon-btn{align-self:flex-end;}
 .upload-input-box{position:relative; flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-2); height:var(--control-height, 40px); padding:0 var(--space-3); border:1px dashed var(--control-border); border-radius:var(--radius-control); background:var(--control-bg); color:var(--fg-secondary); cursor:pointer;}
 .upload-input-box:hover, .upload-input-box.is-dragover{border-color:var(--accent); background:var(--accent-neutral-subtle);}
+.field label.upload-input-box{text-transform:none; letter-spacing:0; font-size:inherit; font-weight:var(--font-weight-regular); color:var(--fg-secondary);}
 .upload-input-box:has(input:focus-visible), .upload-zone:has(input:focus-visible){outline:2px solid var(--accent); outline-offset:2px;}
 .upload-input [hidden]{display:none;}
 .upload-input-box input[type="file"], .upload-zone input[type="file"]{position:absolute; inset:0; width:1px; height:1px; opacity:0; pointer-events:none;}
@@ -5063,7 +4992,7 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .upload-zone:focus-within:not(:has(input:focus-visible)){outline:none;}
 /* One font size in a modal (rules/modals-and-inputs.md, Field layout): title, shelves, values and buttons all at the body size. */
 #modal-dialog{font-size:var(--text-base);}
-#modal-dialog *:not(svg, use){font-size:inherit !important;}
+#modal-dialog *:not(svg, use, .md-field .tiptap, .md-field .tiptap *){font-size:inherit !important;}
 .uni-sheet-row{grid-template-columns:minmax(90px,150px) 1fr; padding:var(--space-1) 0;}
 .card-grid + .card-grid.exam-cards{margin-top:var(--space-3);}
 .uni-classes td{padding-top:var(--space-1); padding-bottom:var(--space-1);}
@@ -5336,6 +5265,7 @@ html[data-explorer-info-hidden] .explorer-info{display:none;}
 .explorer-page .page-header-narrow > .spacer{display:none;}
 .explorer-page .page-header-narrow-actions{flex:1 1 0; min-width:0;}
 .explorer-bar{flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-1);}
+.page-header-narrow > .explorer-bar{position:relative; z-index:1;}
 .explorer-bar .icon-btn.is-disabled{opacity:.35; pointer-events:none;}
 .explorer-address{flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-1); height:34px; padding:0 var(--space-3);
   background:var(--bg-elevated); border:1px solid var(--separator); border-radius:var(--radius-md); overflow:hidden; white-space:nowrap;}
@@ -5588,23 +5518,22 @@ body.has-music-player main.explorer-page{height:calc(100dvh - var(--music-player
 .explorer-dropzone[hidden]{display:none;}
 
 /* Explorer file viewers (templates/viewer_*_modal.html, static/explorer_viewers.js). */
-#modal-dialog:has(#modal-body [data-code-editor], #modal-body [data-image-viewer], #modal-body [data-video-viewer]){width:min(1100px, calc(100vw - 2 * var(--space-4))); max-width:none;}
+#modal-dialog:has(#modal-body [data-code-editor], #modal-body [data-md-file], #modal-body [data-image-viewer], #modal-body [data-video-viewer]){width:min(1100px, calc(100vw - 2 * var(--space-4))); max-width:none;}
 #modal-body:has([data-code-editor], [data-image-viewer], [data-video-viewer]){display:flex; flex-direction:column; min-height:0;}
 .viewer-status{font-size:var(--text-sm); color:var(--fg-muted); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;}
-.code-editor{--ce-size:14px; --ce-tabs:4; flex:1 1 auto; display:flex; min-height:min(62vh, 640px); border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden;
-  background:var(--bg-secondary); font-family:ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace; line-height:1.55;}
-#modal-dialog .code-editor{font-size:var(--ce-size) !important;}
-.ce-gutter{flex:none; padding:var(--space-3) var(--space-2) var(--space-3) var(--space-3); text-align:right; color:var(--fg-muted); opacity:.7; white-space:pre; overflow:hidden;
-  user-select:none; border-right:1px solid var(--border); min-width:3.2em; font-variant-numeric:tabular-nums;}
-.code-editor.ce-no-numbers .ce-gutter{display:none;}
-.ce-scroll{position:relative; flex:1 1 auto; min-width:0;}
-.ce-highlight, .ce-input{position:absolute; inset:0; margin:0; padding:var(--space-3); border:0; font:inherit; line-height:inherit; letter-spacing:0; tab-size:var(--ce-tabs);
-  white-space:pre; overflow:auto; box-sizing:border-box;}
-.ce-highlight{color:var(--fg-primary); pointer-events:none; overflow:hidden;}
-.ce-input{color:transparent; caret-color:var(--fg-primary); background:transparent; resize:none; outline:none; box-shadow:none !important;}
-.ce-input::selection{background:color-mix(in srgb, var(--accent) 30%, transparent); color:transparent;}
-.code-editor.ce-wrap .ce-highlight, .code-editor.ce-wrap .ce-input{white-space:pre-wrap; overflow-wrap:anywhere;}
-.code-editor.ce-wrap .ce-gutter{visibility:hidden;}
+.code-editor{--ce-size:14px; flex:1 1 auto; display:flex; flex-direction:column; min-height:min(62vh, 640px); border:1px solid var(--border); border-radius:var(--radius-md); overflow:hidden; background:var(--bg-secondary);}
+.code-editor .cm-editor{flex:1 1 auto; min-height:0; height:0; font-size:var(--ce-size);}
+.code-editor .cm-editor.cm-focused{outline:none;}
+.code-editor .cm-scroller{font-family:ui-monospace, "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace; line-height:1.55;}
+.code-editor .cm-content{padding:var(--space-3) 0; caret-color:var(--fg-primary);}
+.code-editor .cm-line{padding:0 var(--space-3);}
+.code-editor .cm-gutters{background:transparent; border-right:1px solid var(--border); color:var(--fg-muted);}
+.code-editor .cm-activeLine, .code-editor .cm-activeLineGutter{background:color-mix(in srgb, var(--accent) 6%, transparent);}
+.code-editor .cm-selectionBackground, .code-editor .cm-focused .cm-selectionBackground{background:color-mix(in srgb, var(--accent) 24%, transparent) !important;}
+.modal.is-full .code-editor{min-height:0;}
+.tok-col-0{color:var(--fg-primary);} .tok-col-1{color:#2563eb;} .tok-col-2{color:#15803d;} .tok-col-3{color:#b45309;} .tok-col-4{color:#9333ea;} .tok-col-5{color:#c2410c;}
+:root[data-theme="dark"] .tok-col-1{color:#93c5fd;} :root[data-theme="dark"] .tok-col-2{color:#86efac;} :root[data-theme="dark"] .tok-col-3{color:#fcd34d;} :root[data-theme="dark"] .tok-col-4{color:#d8b4fe;} :root[data-theme="dark"] .tok-col-5{color:#fdba74;}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .tok-col-1{color:#93c5fd;} :root:not([data-theme="light"]) .tok-col-2{color:#86efac;} :root:not([data-theme="light"]) .tok-col-3{color:#fcd34d;} :root:not([data-theme="light"]) .tok-col-4{color:#d8b4fe;} :root:not([data-theme="light"]) .tok-col-5{color:#fdba74;} }
 .tok-head{color:var(--accent); font-weight:600;} .tok-strong{font-weight:700;} .tok-em{font-style:italic;}
 .tok-code, .tok-math{color:#c2410c;} .tok-link, .tok-keyword{color:#2563eb;} .tok-quote, .tok-comment{color:var(--fg-muted); font-style:italic;}
 .tok-list, .tok-brace, .tok-rule{color:#9333ea;} .tok-string{color:#15803d;} .tok-number{color:#b45309;}
@@ -5634,19 +5563,6 @@ body.has-music-player main.explorer-page{height:calc(100dvh - var(--music-player
   .video-controls .music-player-time{display:none;}
 }
 #modal-footer:has(.video-controls) > .spacer{display:none;}
-/* Book and PDF files: the reader page framed in a viewer window (templates/explorer_reader.html). */
-#modal-dialog:has(#modal-body [data-book-viewer]){width:min(1100px, calc(100vw - 2 * var(--space-4))); max-width:none;}
-.book-viewer{display:flex;}
-.book-viewer-frame{flex:1 1 auto; width:100%; height:min(66vh, 720px); border:0; border-radius:var(--radius-md); background:var(--bg-secondary);}
-body.file-reader-body{margin:0; height:100vh; background:var(--bg-primary); overflow:hidden;}
-.file-reader{display:flex; flex-direction:column; height:100vh;}
-.file-reader-stage{flex:1 1 auto; min-height:0;}
-.file-reader-stage foliate-view{display:block; width:100%; height:100%;}
-.file-reader-error{margin:var(--space-4); color:var(--fg-muted); text-align:center;}
-.file-reader-error[hidden]{display:none;}
-.file-reader-foot{flex:none; display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2) var(--space-3); border-top:1px solid var(--border);}
-.file-reader-foot .music-player-seek{flex:1 1 auto;}
-.file-reader-foot .icon-btn[aria-pressed="true"]{background:var(--accent-subtle); color:var(--accent);}
 
 /* Picture window: one inline tool bar above the picture, a crop bar while cropping, and a crop box with handles. */
 .iv-bar{display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; padding:var(--space-1) var(--space-2); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg-elevated);}
@@ -5761,7 +5677,6 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .settings-field-row.settings-add-row :is(input[type="text"], input[type="url"]){flex:1 1 0; width:auto; min-width:0;}
 .accounts-example{flex:0 1 22rem; min-width:0; display:flex; flex-direction:column; gap:4px;}
 .accounts-rule-mode[hidden]{display:none;}
-.accounts-rule-save{display:flex; justify-content:flex-end; margin-top:var(--space-3);}
 /* A view that is also its form (_view_rows.html vf_row, static/view_form.js): the open row shows the app's own inputs below its label. */
 .vf-row.is-open{padding-bottom:var(--space-3);}
 .vf-row .vf-editor{grid-column:1 / -1; padding:var(--space-1) 0 0; margin:0;}
@@ -5852,16 +5767,15 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .explorer-view-chip:hover{background:var(--row-hover); text-decoration:none;}
 .explorer-view-chip.active{background:var(--accent-subtle); border-color:var(--accent);}
 
-/* The book table (templates/_explorer_book_table.html): cells edit in place. */
-.explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.4fr) minmax(0, 1.4fr) 64px minmax(0, 1.2fr) 108px; gap:var(--space-2);}
-.has-type .explorer-thead.explorer-book-row, .has-type .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.3fr) 64px minmax(0, 1.1fr) 108px;}
+/* The Library in the explorer table: its extra columns (templates/_explorer_book_cells.html) follow Modified when chosen; cells edit in place. */
 .explorer-books{padding-bottom:0;}
-.explorer-book-row.is-current:not(.selected){background:var(--row-hover);}
+.explorer-books .explorer-thead, .explorer-books .explorer-tr{grid-auto-flow:column; grid-auto-columns:minmax(0, 1.1fr);}
+.explorer-books .explorer-col{display:none;}
+.explorer-books[data-cols~="author"] .explorer-col-author, .explorer-books[data-cols~="year"] .explorer-col-year,
+.explorer-books[data-cols~="detail"] .explorer-col-detail, .explorer-books[data-cols~="status"] .explorer-col-status{display:block;}
 .explorer-check{display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:1.5px solid var(--border); border-radius:5px; background:none; color:transparent; cursor:pointer;}
 .explorer-check .icon{width:12px; height:12px;}
 .explorer-item.selected .explorer-check, .explorer-check.is-on{background:var(--accent); border-color:var(--accent); color:var(--accent-contrast, #fff);}
-.explorer-book-cover{display:flex; align-items:center; justify-content:center; height:34px; cursor:pointer;}
-.explorer-book-cover img{max-height:34px; max-width:28px; border-radius:3px;}
 .explorer-edit{cursor:text; min-height:28px; line-height:28px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:var(--radius-sm); padding:0 var(--space-1);}
 .explorer-edit:hover{box-shadow:inset 0 0 0 1px var(--border);}
 .explorer-edit.is-empty{color:var(--fg-tertiary);}
@@ -5870,7 +5784,7 @@ input.explorer-cell-input{width:100%; min-height:0; height:26px; padding:0 4px; 
   box-shadow:inset 0 0 0 2px var(--accent);}
 .explorer-page:has(.book-bar) .explorer-list, .explorer-page:has(.book-bar) .explorer-info{padding-bottom:calc(var(--music-player-h) + var(--space-5));}
 
-/* The bulk bar: the music player's floating card, always at the foot of the book folder. */
+/* The bulk bar: the music player's floating card at the foot of the folder, while something is selected. */
 .book-bar{position:fixed; z-index:39; bottom:var(--space-3); left:calc(50% + 26px); transform:translateX(-50%); height:var(--music-player-h); display:flex; align-items:center; gap:var(--space-1);
   padding:0 var(--space-3); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--elevation-2, var(--elevation-1)); white-space:nowrap;}
 .book-bar-count{font-size:var(--text-sm); color:var(--fg-secondary); min-width:7.5em;}
@@ -5904,9 +5818,7 @@ html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
 .explorer-info-picture img{max-height:260px;}
 .picture-view{display:block; max-width:100%; max-height:calc(100dvh - 220px); margin:0 auto; border-radius:var(--radius-sm);}
 @media (max-width:760px){
-  .explorer-thead.explorer-book-row, .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 1fr) minmax(0, .8fr);}
-  .explorer-book-row .explorer-book-extra{display:none !important;}
-  .has-type .explorer-thead.explorer-book-row, .has-type .explorer-tr.explorer-book-row{grid-template-columns:24px 28px minmax(0, 1fr) minmax(0, .8fr);}
+  .explorer-books .explorer-col{display:none !important;}
   .book-bar{left:50%; gap:0; padding:0 var(--space-2);}
   .book-bar-count{min-width:0;}
 }
@@ -5950,7 +5862,7 @@ html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
 .explorer-item.is-cut{opacity:.45;}
 /* The explorer's list meets the sidebar and the header bar: no margins and no card around it. */
 main.explorer-page{padding-left:0; padding-right:0;}
-main.explorer-page:has(> .page-header-region){padding-top:var(--hdr-total, var(--hdr-h, 56px));}
+@media (min-width:721px){main.explorer-page:has(> .page-header-region){padding-top:var(--hdr-total, var(--hdr-h, 56px));}}  /* phones: the header is sticky, not fixed, so no room is kept for it */
 main.explorer-page > .explorer{padding:0; column-gap:0;}
 .explorer-page .explorer-list{padding-right:0;}
 .explorer-page .explorer-table{border:0; border-radius:0; background:transparent;}
@@ -6012,3 +5924,35 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 .vf-list-row .icon-btn{flex:none; margin-left:auto;}
 .vf-list-add{display:flex; align-items:center; justify-content:space-between;}
 .vf-list > .vf-add{width:100%;}
+
+/* Markdown kept in a long text field, shown read-only (the `md` filter; static/md_field.js edits it). */
+.md-view{color:var(--fg-primary); font-size:var(--text-base); line-height:1.55; overflow-wrap:anywhere;}
+.md-view > :first-child{margin-top:0;} .md-view > :last-child{margin-bottom:0;}
+.md-view :is(p, ul, ol, blockquote, pre, table){margin:0 0 .5em;}
+.md-view :is(ul, ol){padding-left:1.3em;}
+.md-view :is(h1, h2, h3, h4, h5){font-size:1em; font-weight:600; margin:.6em 0 .25em;}
+.md-view blockquote{padding-left:.8em; border-left:3px solid var(--border-strong, var(--border)); color:var(--fg-secondary);}
+.md-view code{font-family:var(--font-mono, monospace); font-size:.92em; background:var(--bg-secondary); border-radius:4px; padding:0 .25em;}
+.md-view pre{white-space:pre-wrap; background:var(--bg-secondary); border-radius:var(--radius-sm, 4px); padding:.5em .7em;}
+.md-view a, .md-view .nb-wikilink{color:var(--accent); text-decoration:underline; text-underline-offset:2px;}
+.md-view .nb-wikilink{cursor:pointer;}
+.note-window-mark{font-size:var(--text-sm); color:var(--fg-tertiary);} .note-window-mark.is-bad{color:var(--danger);}
+/* The header bar of the app pages (_header_bar.html): the search fills the glass box like the explorer's address. */
+.header-bar{flex:1 1 auto; min-width:0;}
+.header-bar .icon-btn:disabled{opacity:.35; cursor:default;}
+.header-bar-search{margin:0; padding:0 var(--space-2);}
+.header-bar-search .search-field{flex:1; min-width:0; height:100%; display:flex; align-items:center; gap:var(--space-2); background:none; border:0; box-shadow:none; padding:0;}
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-bar-search input:not([type=checkbox]){background:none; height:100%;}
+.header-bar-search .search-field input{flex:1; min-width:0; width:auto; height:100%; border:0; background:none; box-shadow:none; padding:0; color:var(--hdr-fg); outline:none;}
+.header-bar-search .search-field > .icon{position:static; flex:none; color:var(--hdr-fg); opacity:.8;}
+.header-bar-search:focus-within{background:var(--hdr-glass-hover);}
+.page-header-narrow:has(.header-bar) > .spacer{display:none;}
+.page-header-narrow-actions:has(> .header-bar){flex:1 1 0; min-width:0; flex-wrap:nowrap;}
+@media (max-width:600px){.header-bar [data-history-forward]{display:none;}}
+/* With a header bar the page's buttons sit 4px apart like the explorer's, 12px before the avatar; forms that hold only
+   hidden fields take no slot (and so no extra gap). */
+.page-header-narrow:has(.header-bar){gap:var(--space-1);}
+.page-header-narrow:has(.header-bar) > .header-profile{margin-left:var(--space-2);}
+.page-header-narrow:has(.header-bar) .page-header-narrow-actions > form:not(.header-bar-search):not(:has(:not(input[type=hidden]))){display:none;}
+/* István 2026-12-09: no text in a header with a header bar (the calendar's dates, the ledger's month, the journal's week). */
+.page-header-narrow:has(.header-bar) .cal-nav-label{display:none;}

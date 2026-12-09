@@ -272,15 +272,25 @@ def _md(flow, text: str, size: float = 10.5, indent: float = 0.0) -> None:
 
 
 def pdf(conn: sqlite3.Connection, uid: str, answers: bool = False) -> tuple[bytes, str]:
-    """The worksheet as it is written, in the look of the generated ones (name, class and date fields); or its answer sheet."""
+    """The worksheet as it is written, in the look of the generated ones (name, class and date fields); or its answer sheet.
+    Printed words follow Settings > General > Language > Exports."""
+    from . import i18n
+
+    with i18n.using(i18n.output_language(conn, "exports")):
+        return _pdf(conn, uid, answers)
+
+
+def _pdf(conn: sqlite3.Connection, uid: str, answers: bool) -> tuple[bytes, str]:
     from . import teaching_pdf as tp
+
+    _g = tp._g
 
     data = view(conn, uid)
     title = data["sheet"]["title"]
     name = tp._name(title)
     if answers:
-        flow = tp.Flow(f"{title} answer sheet", f"{title}  ·  answer sheet")
-        flow.page.text(tp.MARGIN, flow.y + 5, f"{title}, answer sheet", "bold", 15)
+        flow = tp.Flow(_g("%(title)s answer sheet", title=title), f"{title}  ·  {_g('answer sheet')}")
+        flow.page.text(tp.MARGIN, flow.y + 5, _g("%(title)s, answer sheet", title=title), "bold", 15)
         flow.y += 12
         for b in data["blocks"]:
             if b["kind"] != "item" or b["q"]["type"] == "text":
@@ -289,11 +299,11 @@ def pdf(conn: sqlite3.Connection, uid: str, answers: bool = False) -> tuple[byte
             if q["type"] == "choice":
                 letters = "abcdefghij"
                 right = ", ".join(letters[i] for i, o in enumerate([o for o in q["options"] if str(o.get("text", "")).strip()]) if o.get("correct"))
-                line = right or "(no right answer ticked)"
+                line = right or _g("(no right answer ticked)")
             elif q["type"] == "truefalse":
-                line = {"true": "True", "false": "False"}.get(str(q["answer"]).lower(), "(not set)")
+                line = {"true": _g("True"), "false": _g("False")}.get(str(q["answer"]).lower(), _g("(not set)"))
             else:
-                line = tp._plain(q["answer"]) or "(no model answer)"
+                line = tp._plain(q["answer"]) or _g("(no model answer)")
             flow.lines(f"{b['number']}.  {line}", hang=8, after=1.6)
         return flow.finish().save(), f"{name} - answer sheet.pdf"
     flow = tp.Flow(title, title)

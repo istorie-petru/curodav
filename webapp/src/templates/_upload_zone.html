@@ -2,6 +2,6 @@
    callers that pass a class for the crop editor (static/avatar_cropper.js); `form_id` is the upload form the input
    belongs to (it may live in the modal footer). #}
 {% from "_inputs.html" import upload_input %}
-{% macro upload_zone(name, input_class, form_id, label='Choose or drop an image', accept='image/jpeg,image/png,image/gif,image/webp') %}
+{% macro upload_zone(name, input_class, form_id, label='Choose or drop an image', accept='image/jpeg,image/png,image/gif,image/webp') %}{% set label = label|tr %}
 {{ upload_input(name, accept=accept, form=form_id, label=label, large=true, attrs={'class': input_class}) }}
 {% endmacro %}

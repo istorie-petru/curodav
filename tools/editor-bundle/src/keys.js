@@ -162,8 +162,9 @@ export const BlockKeys = Extension.create({
         editor.view.dom.dispatchEvent(new CustomEvent("nb-open-link"));
         return true;
       },
-      "Alt-ArrowUp": ({ editor }) => moveBlock(editor, -1),
-      "Alt-ArrowDown": ({ editor }) => moveBlock(editor, 1),
+      // Alt+Up / Alt+Down move the block, or the entry when the caret is in a timeline.
+      "Alt-ArrowUp": ({ editor }) => (editor.isActive("timelineItem") ? (editor.commands.timelineMoveItem(-1), true) : moveBlock(editor, -1)),
+      "Alt-ArrowDown": ({ editor }) => (editor.isActive("timelineItem") ? (editor.commands.timelineMoveItem(1), true) : moveBlock(editor, 1)),
       "Mod-d": ({ editor }) => {
         const { $from } = editor.state.selection;
         if ($from.depth < 1) return false;

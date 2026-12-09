@@ -1,0 +1,14 @@
+{
+ "%(a)s unread": "%(a)s necitite",
+ "About %(a)s": "Despre %(a)s",
+ "Add a feed": "Adaugă un flux",
+ "Feeds views": "Vizualizări fluxuri",
+ "Fetch now": "Adu acum",
+ "Keep unread": "Păstrează necitit",
+ "Mark all read": "Marchează tot ca citit",
+ "Older articles": "Articole mai vechi",
+ "Read on the site": "Citește pe site",
+ "Save a link": "Salvează un link",
+ "The feed carries only the title of this article.": "Fluxul conține doar titlul acestui articol.",
+ "unread": "necitite"
+}

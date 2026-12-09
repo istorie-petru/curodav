@@ -38,6 +38,7 @@ interface CCUIModalHandle {
   close: () => void;
 }
 declare const CCUI: {
+  dropped(transfer: DataTransfer, wanted: (file: File) => boolean): Promise<{ files: File[]; skipped: number }>;
   icon(name: string): SVGElement;
   emptyState(text: string): HTMLElement;
   modal: { open(options: CCUIModalOptions): CCUIModalHandle };

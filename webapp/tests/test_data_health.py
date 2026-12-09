@@ -50,7 +50,6 @@ def _request(path="/settings/data-health", db_path=None, backup_dir=None):
     app = Starlette()
     app.state.settings = SimpleNamespace(
         db_path=db_path, backup_dir=backup_dir,
-        radicale_base_url="http://127.0.0.1:5232/devuser/",
     )
     scope = {
         "type": "http", "method": "GET", "path": path, "query_string": b"",
@@ -475,7 +474,7 @@ class TestDataMaintenanceRedesign2026_08_26:
         # autosubmitting dropdown General/Appearance use, not <select>.
         body = self._page(conn, tmp_path)
         assert not re.search(r"<select\s", body)
-        assert body.count('data-ms-mode="single"') == 3  # sync retention, and Export's data and format
+        assert body.count('data-ms-mode="single"') == 4  # files in backups, sync retention, and Export's data and format
         assert 'id="sync-retention-form"' in body and 'form="sync-retention-form"' in body
 
 

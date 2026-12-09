@@ -7,7 +7,12 @@
 #   docker compose logs -f app
 #
 # Build from this checkout instead of pulling the image:  docker compose up -d --build
-# Phone calendar and contacts through Radicale (optional):  see docker-compose.radicale.yml
+# Phones get the calendar and contacts through Curodav Mini; there is no Radicale any more (5.4.1).
+#
+# Coming from the Radicale setup (docker-compose.radicale.yml, before 5.4.1)? Once, with the old volume still there:
+#   docker compose run --rm -v docker_radicale_data:/radicale:ro app uv run python -m src.radicale_import /radicale/collections --out /data/backups
+# It adds what was changed on a phone and is missing here; older missing items go to /data/backups/radicale-leftovers.*,
+# which Settings > Data > Import reads. Then 'docker volume rm docker_radicale_data' if you no longer want it.
 services:
   app:
     image: ghcr.io/istorie-petru/curodav:${CURODAV_TAG:-latest}

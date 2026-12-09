@@ -77,8 +77,7 @@ def connections_page(request: Request, conn=Depends(get_db)):
     return templates.TemplateResponse(request, "settings_connections.html", {
         "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "Connections",
         "apps": apps, "tools": [t for t in tokens if not t["app"]], "base": base_url(request),
-        "radicale_url": cfg.radicale_base_url, "radicale_source": settings_page._radicale_config_source(cfg, conn),
-        "radicale_public_url_warning": settings_page._radicale_public_url_mismatch(cfg), "radicale_env_drift": settings_page._env_file_drift(cfg),
+        "env_drift": settings_page._env_file_drift(cfg),
         "restart_available": getattr(cfg, "deploy_mode", "local") == "production",
         **library_context(request, conn),
     })

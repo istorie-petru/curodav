@@ -1,10 +1,10 @@
 {% from "_inputs.html" import password_input, text_input %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Log in — Curodav</title>
+    <title>{{ _("Log in — Curodav") }}</title>
     <!-- Deliberately NOT extending base.html: the login page is the one
          surface a signed-out browser sees, and the app chrome (tabbar,
          spaces rail, the command palette, the offline-sync scripts) has no
@@ -19,21 +19,21 @@
 <body>
     <div class="auth-wrap">
         <div class="auth-card">
-            <h1 class="auth-brand login-brand">{{ icon('command') }} Log in</h1>
+            <h1 class="auth-brand login-brand">{{ icon('command') }} {{ _("Log in") }}</h1>
             {% if error %}
             <p class="auth-error" role="alert">{{ error }}</p>
             {% endif %}
             <form method="post" action="/login">
                 <input type="hidden" name="next" value="{{ next_url }}">
                 <div class="field">
-                    <label for="username">Username</label>
+                    <label for="username">{{ _("Username") }}</label>
                     {{ text_input({'id': 'username', 'name': 'username', 'autocomplete': 'username', 'required': true, 'autofocus': true}) }}
                 </div>
                 <div class="field">
-                    <label for="password">Password</label>
+                    <label for="password">{{ _("Password") }}</label>
                     {{ password_input({'id': 'password', 'name': 'password', 'autocomplete': 'current-password', 'required': true}) }}
                 </div>
-                <button type="submit" class="btn primary auth-submit">Log in</button>
+                <button type="submit" class="btn primary auth-submit">{{ _("Log in") }}</button>
             </form>
         </div>
     </div>

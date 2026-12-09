@@ -1,0 +1,2 @@
+{# The script catalog for the page's language (English needs none); before any script that calls t(). #}
+{% if language() != 'en' %}<script defer src="{{ static_url('i18n/' ~ language() ~ '.js') }}"></script>{% endif %}

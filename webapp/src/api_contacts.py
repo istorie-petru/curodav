@@ -4,7 +4,7 @@ Feature document: curodav-notes/documentation/features/contacts.md
 
 Plain fields only: name, pseudonym, honorary title, organization, role, phones, emails, websites, addresses, birthday and notes.
 Tags, social profiles and the photo stay on the web. Lists replace whole when sent (like the web form); fields left out keep
-their value. Changes use the same save as the web form, so Radicale and the birthday event follow.
+their value. Changes use the same save as the web form, so the birthday event follows.
 """
 
 from __future__ import annotations

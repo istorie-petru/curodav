@@ -2,7 +2,7 @@
 {% from "_modal.html" import modal %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_settings_rows.html" import window_group, item_row %}
-{% block title %}Backup{% endblock %}
+{% block title %}{{ _("Backup") }}{% endblock %}
 {% block content %}
 {% set label = (backup.label ~ ', ' ~ (backup.at.strftime('%Y-%m-%d') | short_day) ~ ' ' ~ backup.time) if backup else 'Backup' %}
 {% call modal(kind="view", title=label, size="medium") %}
@@ -16,10 +16,10 @@
 {% call window_group('Notes that differ') %}
 {% for n in diff.notes %}
 {% call item_row(n.title, n.state, 'file-text') %}
-<form class="form-inline" method="post" action="/settings/backups/{{ backup.name }}/note"
-      data-confirm-sheet="Bring back {{ n.title }} as it was in this backup? Undo it under API access, Changes." data-confirm-label="Restore">
+<form class="form-inline" method="post" action="/settings/backups/{{ backup.name|tr }}/note"
+      data-confirm-sheet="{{ _("Bring back %(a)s as it was in this backup? Undo it under API access, Changes.", a=(n.title)) }}" data-confirm-label="{{ _("Restore") }}">
     <input type="hidden" name="uid" value="{{ n.uid }}">
-    <button type="submit" class="btn ghost btn-sm">Restore only this</button></form>
+    <button type="submit" class="btn ghost btn-sm">{{ _("Restore only this") }}</button></form>
 {% endcall %}
 {% else %}
 {{ empty_state('No note differs', size='compact') }}
@@ -29,21 +29,21 @@
 {% call window_group('Disciplines that differ') %}
 {% for d in diff.disciplines %}
 {% call item_row(d.name, d.semester, 'graduation-cap') %}
-<form class="form-inline" method="post" action="/settings/backups/{{ backup.name }}/discipline"
-      data-confirm-sheet="Bring back {{ d.name }} as it was in this backup, with its timetable, evaluation, topics, readings and attendance?" data-confirm-label="Restore">
-    <input type="hidden" name="semester_uid" value="{{ d.semester_uid }}"><input type="hidden" name="discipline" value="{{ d.name }}">
-    <button type="submit" class="btn ghost btn-sm">Restore only this</button></form>
+<form class="form-inline" method="post" action="/settings/backups/{{ backup.name|tr }}/discipline"
+      data-confirm-sheet="{{ _("Bring back %(a)s as it was in this backup, with its timetable, evaluation, topics, readings and attendance?", a=(d.name)) }}" data-confirm-label="{{ _("Restore") }}">
+    <input type="hidden" name="semester_uid" value="{{ d.semester_uid }}"><input type="hidden" name="discipline" value="{{ d.name|tr }}">
+    <button type="submit" class="btn ghost btn-sm">{{ _("Restore only this") }}</button></form>
 {% endcall %}
 {% endfor %}
 {% endcall %}
 {% endif %}
 {% call window_group('Restore') %}
-<form class="settings-field-row" method="post" action="/settings/backups/{{ backup.name }}/restore"
-      data-confirm-sheet="Replace everything with this backup? What is there now is kept as a backup first." data-confirm-typed="RESTORE" data-confirm-label="Restore">
+<form class="settings-field-row" method="post" action="/settings/backups/{{ backup.name|tr }}/restore"
+      data-confirm-sheet="{{ _("Replace everything with this backup? What is there now is kept as a backup first.") }}" data-confirm-typed="RESTORE" data-confirm-label="{{ _("Restore") }}">
     <span class="settings-row-badge" aria-hidden="true">{{ icon('rotate-ccw', 'icon-sm') }}</span>
-    <span class="settings-field-label">Everything</span>
+    <span class="settings-field-label">{{ _("Everything") }}</span>
     <span class="spacer"></span>
-    <button type="submit" class="btn danger btn-sm">Restore everything</button>
+    <button type="submit" class="btn danger btn-sm">{{ _("Restore everything") }}</button>
 </form>
 {% endcall %}
 {% endcall %}

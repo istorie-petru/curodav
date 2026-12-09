@@ -12,7 +12,7 @@ STATIC = Path(__file__).resolve().parent.parent / "src" / "static"
 
 # icon_library.js and look_picker.js stay separate tags: they read data attributes off their own <script>.
 BUNDLES = {
-    "bundle_a.js": ["uploads", "fast_feel", "phrases", "toast", "ui/feedback", "ui/menu", "ui/modal", "app", "pwa"],
+    "bundle_a.js": ["i18n", "uploads", "fast_feel", "phrases", "toast", "ui/feedback", "ui/menu", "ui/modal", "app", "pwa"],
     "bundle_b.js": [
         "touch_select", "select_all", "sidebar_tree", "mobile_nav_drawer", "a11y_icon_labels", "icon_buttons", "dynamic_styles",
         "search_field", "modal", "habit_day", "page_header_bar",
@@ -20,10 +20,10 @@ BUNDLES = {
     "bundle_c.js": [
         "async_crud", "inline_edit", "view_inline", "view_form", "notebook_export", "tag_input", "recurrence_picker", "series_scope", "reminders_picker",
         "date_time_fields", "stepper", "avatar_cropper", "upload_zone", "picture_picker", "contact_draft",
-        "contact_phone_email_rows", "entry_reference_pages", "citation_fields", "library_find", "library_editions", "entry_fields",
+        "contact_phone_email_rows", "entry_reference_pages", "citation_fields", "library_add", "library_entry", "entry_fields",
         "label_role_picker", "label_form_picker", "event_format_toggle", "repeatable_rows", "university_way",
         "holiday_date_sync", "notebook_properties_rows", "notebook_field_options_rows", "notebook_new_note",
-        "smart_region", "finance_task_rows", "finance_transaction_form", "calendar_past", "command_palette", "quick_add", "quick_next",
+        "smart_region", "finance_transaction_form", "calendar_past", "command_palette", "quick_add", "quick_next",
     ],
 }
 
@@ -38,8 +38,19 @@ def build() -> dict[str, str]:
     return out
 
 
+def build_catalogs() -> dict[str, str]:
+    """static/i18n/<lang>.js for every language but English, from src/i18n/<lang>/*.json."""
+    import sys
+
+    sys.path.insert(0, str(STATIC.parent.parent))
+    from src import i18n
+
+    return {f"i18n/{lang}.js": i18n.script_catalog(lang) for lang in i18n.LANGS if lang != i18n.DEFAULT}
+
+
 def main() -> None:
-    for name, text in build().items():
+    for name, text in {**build(), **build_catalogs()}.items():
+        (STATIC / name).parent.mkdir(parents=True, exist_ok=True)
         (STATIC / name).write_text(text)
 
 

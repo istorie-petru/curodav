@@ -91,6 +91,7 @@
     const body = document.getElementById("modal-body");
     const footer = document.getElementById("modal-footer");
     const closeBtn = document.getElementById("modal-close");
+    const fullBtn = document.getElementById("modal-full");
     if (!overlay || !body) return;
 
   let currentUrl = null;
@@ -137,7 +138,7 @@
   function guardLeave(leave) {
     if (!isDirty()) return leave();
     const back = document.activeElement;
-    window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: "Discard", onConfirm: leave });
+    window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: t("Discard"), onConfirm: leave });
     // Enter discards, Esc keeps editing and returns focus to where it was.
     const ok = document.querySelector(".toast-confirm .toast-confirm-ok");
     if (ok) {
@@ -200,6 +201,18 @@
     if (split && split.querySelector(".modal-split-side").contains(e.target)) setSplitCollapsed(split, false, false);
   }, true);
 
+  // A window with a text editor can fill the screen (the button beside Close); Esc leaves full screen before it closes.
+  function setFull(on) {
+    if (!dialog) return;
+    dialog.classList.toggle("is-full", on);
+    if (!fullBtn) return;
+    const label = on ? "Leave full screen" : "Full screen";
+    fullBtn.setAttribute("aria-label", label);
+    fullBtn.title = label;
+    fullBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    fullBtn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (on ? "minimize-2" : "maximize-2") + '"></use></svg>';
+  }
+
   function goBackOrClose() {
     if (modalStack.length) openModal(modalStack[modalStack.length - 1], null);
     else closeModal();
@@ -227,8 +240,10 @@
      cleanState = null;
      modalStack.length = 0;
      dialog && dialog.classList.remove("is-wide");
+     setFull(false);
      if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
      opener = null;
+     document.dispatchEvent(new CustomEvent("cc-modal-closed"));
      if (pendingReload) {
        pendingReload = false;
        const change = pendingForceReload ? null : pendingChange;
@@ -490,9 +505,9 @@
             const text = await resp.text().catch(() => "");
             const unmatched = applyFieldErrors(form, text);
             if (unmatched === null) {
-              window.ccToast({ message: "Could not save: " + friendlyErrorMessage(text), variant: "error" });
+              window.ccToast({ message: t("Could not save: %(why)s", { why: friendlyErrorMessage(text) }), variant: "error" });
             } else if (unmatched.length) {
-              window.ccToast({ message: "Could not save: " + unmatched.join("; ").slice(0, 150), variant: "error" });
+              window.ccToast({ message: t("Could not save: %(why)s", { why: unmatched.join("; ").slice(0, 150) }), variant: "error" });
             }
             submitting = false;
             if (submitBtn) {
@@ -706,6 +721,18 @@
   });
 
   if (closeBtn) closeBtn.addEventListener("click", () => guardLeave(closeModal));
+  if (fullBtn) {
+    fullBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the text being written keeps the focus
+    fullBtn.addEventListener("click", () => setFull(!dialog.classList.contains("is-full")));
+  }
+  // Esc in full screen only leaves full screen, before any row or field takes it (an editor's own menu still comes first).
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dialog || !dialog.classList.contains("is-full") || !overlay.classList.contains("is-open")) return;
+    if ((window.ccConfirmOpen && window.ccConfirmOpen()) || (window.ccMdField && window.ccMdField.popupOpen(e))) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setFull(false);
+  }, true);
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) guardLeave(closeModal);
   });
@@ -757,6 +784,7 @@
     if (e.key === "Escape" && overlay.classList.contains("is-open")) {
       // An open confirm toast takes Esc for itself.
       if (window.ccConfirmOpen && window.ccConfirmOpen()) return;
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       guardLeave(goBackOrClose);
     }
     // Ctrl+Enter (Cmd+Enter) presses the primary from anywhere in the form, a long text box included.

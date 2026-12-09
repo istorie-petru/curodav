@@ -1,0 +1,195 @@
+% texign-layout.sty — page layout, headings and page furniture (H4) for the
+% KOMA-Script based classes (texign-article, texign-book).
+%
+% notes=margin : text 118 mm + 8 mm gap + 42 mm margin column (A4); in
+%                two-sided documents the column is always on the outer side
+% notes=foot|end : one wider text block, no column (30 mm side margins;
+%                two-sided: 26 mm inner, 34 mm outer)
+% \texignfullwidth is the width of text + margin column (or just the text).
+\NeedsTeXFormat{LaTeX2e}[2022-11-01]
+\ProvidesExplPackage{texign-layout}{2026/11/05}{0.1.0}{Texign layout and headings}
+\RequirePackage{texign-core}
+\RequirePackage{geometry}
+\RequirePackage{scrlayer-scrpage}
+
+\dim_new:N \texignfullwidth
+\texign_if_margin:TF
+  {
+    \geometry
+      {
+        a4paper , top = 24mm , bottom = 28mm , inner = 22mm , textwidth = 118mm ,
+        marginparwidth = 42mm , marginparsep = 8mm , headsep = 10mm ,
+      }
+    \KOMAoptions { headwidth = textwithmarginpar , footwidth = textwithmarginpar }
+  }
+  {
+    \geometry
+      {
+        a4paper , top = 24mm , bottom = 28mm , hmargin = 30mm ,
+        marginparwidth = 0pt , marginparsep = 0pt , headsep = 10mm ,
+      }
+    \legacy_if:nT { @twoside } { \geometry { inner = 26mm , outer = 34mm } }
+    \KOMAoptions { headwidth = text , footwidth = text }
+  }
+\dim_gset:Nn \texignfullwidth { \textwidth + \marginparsep + \marginparwidth }
+
+% \texignwide{...}: content across text + margin column, extending to the
+% outer side (left on even pages of two-sided documents; needs two runs)
+\NewDocumentCommand \texignwide { +m }
+  {
+    \noindent
+    \makebox [ \linewidth ] [ l ]
+      {
+        \bool_lazy_and:nnT { \texign_if_margin_p: } { \legacy_if_p:n { @twoside } }
+          { \Ifthispageodd { } { \hspace* { \dim_eval:n { - \marginparsep - \marginparwidth } } } }
+        \begin{minipage} [ t ] { \texignfullwidth } #1 \end{minipage}
+      }
+  }
+
+% airy text (István, 2026-11-06): block paragraphs separated by half a line
+\setlength \parindent { 0pt }
+\setlength \parskip { 0.5\baselineskip plus 2pt minus 1pt }
+% space around figures, tables and other floats
+\setlength \textfloatsep { 20pt plus 4pt minus 4pt }
+\setlength \floatsep { 16pt plus 4pt minus 4pt }
+\setlength \intextsep { 18pt plus 4pt minus 4pt }
+% page breaks: no single first or last line of a paragraph on a page (the
+% first two and last two lines stay together); a heading keeps at least
+% five lines of text with it, so a section never starts at a page foot
+\clubpenalties 3 ~ 10000 ~ 10000 ~ 150 \scan_stop:
+\widowpenalties 3 ~ 10000 ~ 10000 ~ 150 \scan_stop:
+\RequirePackage{needspace}
+% (a heading directly under another heading never asks for a new page: the
+% space was already reserved by the first one)
+\cs_new_protected:Npn \__texign_need:n #1
+  { \legacy_if:nF { @nobreak } { \needspace { #1 \baselineskip } } }
+\AddToHook { cmd/section/before } { \__texign_need:n { 9 } }
+\AddToHook { cmd/subsection/before } { \__texign_need:n { 6 } }
+\AddToHook { cmd/subsubsection/before } { \__texign_need:n { 5 } }
+% long Romanian words must not run into the margin: accept looser lines
+% and hyphenate readily rather than overflow
+\tolerance = 2000 \scan_stop:
+\hyphenpenalty = 30 \scan_stop:
+\setlength \emergencystretch { 4em }
+\AtBeginDocument { \color{ink} }
+
+% ---- headings (H4): sans semibold, numbers inline before the title ---------
+\setkomafont { disposition } { \sffamily \bfseries \color{ink} }
+\setkomafont { descriptionlabel } { \sffamily \bfseries }
+\renewcommand* \sectionformat { \textcolor{accent}{\thesection} \hspace{0.8em} }
+\renewcommand* \subsectionformat { \textcolor{muted}{\thesubsection} \hspace{0.7em} }
+\renewcommand* \subsubsectionformat { \textcolor{muted}{\thesubsubsection} \hspace{0.6em} }
+% negative beforeskip: no first-line indent after any heading
+\RedeclareSectionCommand
+  [ beforeskip = -34pt plus -6pt minus -4pt , afterskip = 12pt , font = \large ] { section }
+\RedeclareSectionCommand
+  [ beforeskip = -24pt plus -4pt minus -3pt , afterskip = 8pt , font = \normalsize ] { subsection }
+\RedeclareSectionCommand
+  [ beforeskip = -18pt plus -3pt minus -2pt , afterskip = 6pt , font = \normalsize \mdseries ] { subsubsection }
+\cs_if_exist:NT \chapter
+  {
+    \renewcommand* \chapterformat
+      {
+        \textsf { \small \mdseries \color{accent} \addfontfeatures { LetterSpace = 10 }
+          \text_uppercase:n { \texign_string:n { chapter } } \nobreakspace \thechapter }
+        \par \vspace{4pt}
+      }
+    \renewcommand* \chapterlineswithprefixformat [3]
+      { #2 #3 \par \vspace{8pt} \texignwide { \color{accent} \rule { \texignfullwidth } { 0.6pt } } \par \texignmarginbarrier }
+    \renewcommand* \chapterlinesformat [3]
+      { #3 \par \vspace{8pt} \texignwide { \color{accent} \rule { \texignfullwidth } { 0.6pt } } \par \texignmarginbarrier }
+    \RedeclareSectionCommand
+      [ beforeskip = -1sp , afterskip = 26pt , font = \fontsize{21}{26} \selectfont ] { chapter }
+    \KOMAoptions { chapterprefix = true }
+  }
+
+% ---- lists: description labels in sans semibold on their own line ------------
+\RequirePackage{enumitem}
+\setlist { itemsep = 2pt , topsep = 4pt plus 2pt }
+\setlist [ description ]
+  { style = nextline , leftmargin = 1.5em , font = \sffamily \bfseries \color{ink} }
+
+% ---- page furniture: header across text + margin, number in accent -----------
+\setkomafont { pageheadfoot } { \sffamily \footnotesize \color{muted} }
+\setkomafont { pagenumber } { \sffamily \footnotesize \color{accent} }
+\clearpairofpagestyles
+% plain pages (title/first page via \thispagestyle{plain.scrheadings}) drop
+% the running head but keep the page number: \ihead's optional argument is
+% the plain-variant content, empty here; \ohead* uses the same page number
+% on both variants
+\ihead [ ] { \headmark }
+\ohead* { \pagemark }
+\cs_if_exist:NTF \chapter
+  { \automark [ section ] { chapter } \renewcommand* \chapterpagestyle { empty } }
+  { \automark [ subsection ] { section } }
+\renewcommand* \sectionmarkformat { }
+\cs_if_exist:NT \chapter { \renewcommand* \chaptermarkformat { } }
+\pagestyle { scrheadings }
+
+% ---- contents, list of figures, list of tables --------------------------------
+% \tableofcontents, \listoffigures, \listoftables. One look for all three:
+% sans numbers in accent, titles in the text face, page numbers in muted
+% sans flush right, no leader dots; section entries in sans semibold.
+\cs_new_protected:Npn \__texign_toc_number:n #1 { \textcolor{accent}{ \sffamily #1 } }
+\cs_new_protected:Npn \__texign_toc_page:n #1 { \textcolor{muted}{ \sffamily \small #1 } }
+\DeclareTOCStyleEntries
+  [
+    dynnumwidth , linefill = \hfill , pagenumberformat = \__texign_toc_page:n ,
+    entrynumberformat = \__texign_toc_number:n , beforeskip = 1pt plus 1pt ,
+    entryformat = \color{ink} ,
+  ]
+  { tocline } { subsection , subsubsection , figure , table }
+\cs_if_exist:NT \chapter
+  {
+    \DeclareTOCStyleEntry
+      [ dynnumwidth , linefill = \hfill , pagenumberformat = \__texign_toc_page:n ,
+        entrynumberformat = \__texign_toc_number:n , beforeskip = 8pt plus 1pt ,
+        entryformat = \sffamily \bfseries \color{ink} ]
+      { tocline } { chapter }
+  }
+\DeclareTOCStyleEntry
+  [ dynnumwidth , linefill = \hfill , pagenumberformat = \__texign_toc_page:n ,
+    entrynumberformat = \__texign_toc_number:n , beforeskip = 5pt plus 1pt ,
+    entryformat = \sffamily \bfseries \color{ink} , level = 1 , indent = 0pt ]
+  { tocline } { section }
+\KOMAoptions { listof = flat }
+\setcounter { tocdepth } { 2 }
+
+% ---- footnotes (notes=foot) ------------------------------------------------------
+\setkomafont { footnote } { \sffamily \footnotesize \color{muted} }
+\deffootnote { 1.2em } { 0pt } { \textsf { \color{accent} \thefootnotemark } \enspace }
+\deffootnotemark { \textsuperscript { \sffamily \color{accent} \thefootnotemark } }
+
+% ---- title block --------------------------------------------------------------
+% \subject{...} (label), \title, \subtitle, \author, \date; \begin{abstract}
+\cs_new_protected:Npn \__texign_titleblock:
+  {
+    \group_begin:
+    \noindent
+    \tl_if_empty:NF \@subject
+      {
+        { \sffamily \small \color{accent} \addfontfeatures { LetterSpace = 10 }
+          \text_uppercase:n { \@subject } } \par \vspace{4pt}
+      }
+    \noindent { \sffamily \bfseries \fontsize{21}{26} \selectfont \raggedright \@title \par }
+    \tl_if_empty:NF \@subtitle
+      { \vspace{4pt} \noindent { \sffamily \large \color{muted} \raggedright \@subtitle \par } }
+    \bool_lazy_and:nnTF { \tl_if_blank_p:V \@author } { \tl_if_blank_p:V \@date }
+      { \vspace{6pt} }
+      {
+        \vspace{10pt}
+        \noindent { \sffamily \small \color{ink} \@author \tl_if_empty:NF \@date { \quad \color{muted} \@date } \par }
+        \vspace{8pt}
+      }
+    \texignwide { \color{accent} \rule { \texignfullwidth } { 0.6pt } } \par
+    \texignmarginbarrier
+    \vspace{18pt}
+    \group_end:
+    \cs_gset_eq:NN \@subject \c_empty_tl
+    \@afterindentfalse \@afterheading
+  }
+% article's first page: no running head, no page number at all
+\RenewDocumentCommand \maketitle { } { \__texign_titleblock: \thispagestyle { empty } }
+\DeclareDocumentEnvironment { abstract } { }
+  { \noindent \begin{minipage}{\textwidth} \sffamily \small \color{muted} \ignorespaces }
+  { \end{minipage} \par \vspace{16pt} \@afterindentfalse \@afterheading }

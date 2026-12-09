@@ -5,7 +5,7 @@
 {% if not sync.installed %}
 {{ empty_state('Syncthing is not installed on the server', 'refresh-cw') }}
 {% else %}
-<div class="settings-window-card">{{ switch_row('/settings/libraries/syncthing', 'syncthing-form', 'on', 'Syncthing', 'Brings music, videos, the Calibre library, Pineart and your volumes from your devices', sync.running, icon_name='folder-sync') }}</div>
+<div class="settings-window-card">{{ switch_row('/settings/libraries/syncthing', 'syncthing-form', 'on', 'Syncthing', 'Brings music, videos, notes, books, Pineart and your volumes from your devices', sync.running, icon_name='folder-sync') }}</div>
 {% if sync.error %}<p class="settings-hint settings-hint-error">{{ sync.error }}</p>{% endif %}
 {% if sync.running and sync.device_id %}
 {% set _paired = sync.devices | length > 0 %}
@@ -13,84 +13,95 @@
     <li class="sync-step{% if _paired %} is-done{% endif %}">
         <span class="sync-step-n">1</span>
         <div class="sync-step-body">
-            <div class="sync-step-title">Add this server on your computer</div>
+            <div class="sync-step-title">{{ _("Add this server on your computer") }}</div>
             <div class="sync-step-row"><code class="sync-device-id">{{ sync.device_id }}</code>
-                <button type="button" class="icon-btn" data-copy="{{ sync.device_id }}" title="Copy the device ID" aria-label="Copy the device ID">{{ icon('copy', 'icon-sm') }}</button></div>
+                <button type="button" class="icon-btn" data-copy="{{ sync.device_id }}" title="{{ _("Copy the device ID") }}" aria-label="{{ _("Copy the device ID") }}">{{ icon('copy', 'icon-sm') }}</button></div>
         </div>
     </li>
     <li class="sync-step{% if _paired %} is-done{% endif %}">
         <span class="sync-step-n">2</span>
         <div class="sync-step-body">
-            <div class="sync-step-title">Accept your computer</div>
+            <div class="sync-step-title">{{ _("Accept your computer") }}</div>
             {% for d in sync.pending_devices %}
             <form class="sync-step-row" method="post" action="/settings/libraries/device">
                 <input type="hidden" name="device" value="{{ d.id }}"><input type="hidden" name="name" value="{{ d.name }}">
                 <span class="sync-step-name">{{ d.name }}</span><span class="spacer"></span>
-                <button type="submit" class="btn primary btn-sm">{{ icon('check', 'icon-sm') }} Accept</button>
+                <button type="submit" class="btn primary btn-sm">{{ icon('check', 'icon-sm') }} {{ _("Accept") }}</button>
             </form>
             {% endfor %}
             {% for d in sync.devices %}
-            <form class="sync-step-row" method="post" action="/settings/libraries/device" data-confirm-sheet="Stop syncing with {{ d.name }}? The files already on the server stay." data-confirm-label="Remove">
+            <form class="sync-step-row" method="post" action="/settings/libraries/device" data-confirm-sheet="{{ _("Stop syncing with %(a)s? The files already on the server stay.", a=(d.name)) }}" data-confirm-label="{{ _("Remove") }}">
                 <input type="hidden" name="device" value="{{ d.id }}"><input type="hidden" name="action" value="remove">
-                <span class="sync-dot{% if d.connected %} is-on{% endif %}" title="{{ 'Connected' if d.connected else 'Not connected' }}"></span>
+                <span class="sync-dot{% if d.connected %} is-on{% endif %}" title="{{ ('Connected' if d.connected else 'Not connected')|tr }}"></span>
                 <span class="sync-step-name">{{ d.name }}</span><span class="spacer"></span>
-                <button type="submit" class="icon-btn" title="Remove {{ d.name }}" aria-label="Remove {{ d.name }}">{{ icon('x', 'icon-sm') }}</button>
+                <button type="submit" class="icon-btn" title="{{ _("Remove %(a)s", a=(d.name)) }}" aria-label="{{ _("Remove %(a)s", a=(d.name)) }}">{{ icon('x', 'icon-sm') }}</button>
             </form>
             {% endfor %}
-            {% if not sync.pending_devices and not sync.devices %}<div class="sync-step-wait">Waiting for your computer</div>{% endif %}
+            {% if not sync.pending_devices and not sync.devices %}<div class="sync-step-wait">{{ _("Waiting for your computer") }}</div>{% endif %}
         </div>
     </li>
     <li class="sync-step{% if sync.folders %} is-done{% endif %}">
         <span class="sync-step-n">3</span>
         <div class="sync-step-body">
-            <div class="sync-step-title">Share folders: as a volume, or as Music, Videos, the Calibre library or Pineart</div>
+            <div class="sync-step-title">{{ _("Share folders: as a volume, or as Music, Videos, Notes, Books or Pineart") }}</div>
             {% for f in sync.pending_folders %}
             <div class="sync-step-row">
-                <span class="sync-step-name">{{ f.label }}</span><span class="sync-step-meta">from {{ f.device_name }}</span><span class="spacer"></span>
+                <span class="sync-step-name">{{ f.label|tr }}</span><span class="sync-step-meta">{{ _("from %(a)s", a=(f.device_name)) }}</span><span class="spacer"></span>
                 {% if f.joins %}
                 <form class="form-contents" method="post" action="/settings/libraries/volume">
                     <input type="hidden" name="folder" value="{{ f.id }}"><input type="hidden" name="device" value="{{ f.device }}">
-                    <button type="submit" class="btn primary btn-sm">{{ icon('hard-drive', 'icon-sm') }} Add to its volume</button>
+                    <button type="submit" class="btn primary btn-sm">{{ icon('hard-drive', 'icon-sm') }} {{ _("Add to its volume") }}</button>
                 </form>
                 {% else %}
-                <a class="btn primary btn-sm" href="/settings/libraries/volume?{{ {'folder': f.id, 'device': f.device} | urlencode }}" data-modal>{{ icon('hard-drive', 'icon-sm') }} New volume</a>
+                <a class="btn primary btn-sm" href="/settings/libraries/volume?{{ {'folder': f.id, 'device': f.device} | urlencode }}" data-modal>{{ icon('hard-drive', 'icon-sm') }} {{ _("New volume") }}</a>
                 {% endif %}
                 {% set _uses = [] %}
-                {% for k in kinds %}{% set _ = _uses.append({'label': 'Use as ' ~ k.name, 'icon': 'library', 'form_action': '/settings/libraries/folder', 'fields': {'folder': f.id, 'device': f.device, 'kind': k.uid}}) %}{% endfor %}
-                {% set _ = _uses.append({'label': 'Never offer this folder', 'icon': 'eye-off', 'form_action': '/settings/libraries/volume', 'fields': {'folder': f.id, 'device': f.device, 'name': f.label, 'action': 'ignore'}}) %}
+                {% for k in kinds %}{% set _void = _uses.append({'label': _('Use as ') ~ k.name, 'icon': 'library', 'form_action': '/settings/libraries/folder', 'fields': {'folder': f.id, 'device': f.device, 'kind': k.uid}}) %}{% endfor %}
+                {% set _void = _uses.append({'label': _('Never offer this folder'), 'icon': 'eye-off', 'form_action': '/settings/libraries/volume', 'fields': {'folder': f.id, 'device': f.device, 'name': f.label, 'action': 'ignore'}}) %}
                 {{ action_menu(_uses, 'More for ' ~ f.label) }}
             </div>
             {% endfor %}
             {% for f in sync.folders if f.kind != 'volume' %}
-            <form class="sync-step-row" method="post" action="/settings/libraries/folder" data-confirm-sheet="Stop syncing {{ f.label }}? The files already on the server stay." data-confirm-label="Stop">
+            <form class="sync-step-row" method="post" action="/settings/libraries/folder" data-confirm-sheet="{{ _("Stop syncing %(a)s? The files already on the server stay.", a=(f.label|tr)) }}" data-confirm-label="{{ _("Stop") }}">
                 <input type="hidden" name="folder" value="{{ f.id }}"><input type="hidden" name="action" value="remove">
                 <span class="sync-dot{% if f.state == 'idle' %} is-on{% endif %}"></span>
-                <span class="sync-step-name">{{ f.label }}</span>
-                <span class="sync-step-meta">{{ f.done }}% · {{ {'idle': 'Up to date', 'syncing': 'Syncing', 'scanning': 'Checking', 'sync-preparing': 'Preparing'}.get(f.state, f.state or 'Waiting') }}{% if f.error %} · {{ f.error }}{% endif %}</span>
+                <span class="sync-step-name">{{ f.label|tr }}</span>
+                <span class="sync-step-meta">{{ f.done }}% · {{ ({'idle': 'Up to date', 'syncing': 'Syncing', 'scanning': 'Checking', 'sync-preparing': 'Preparing'}.get(f.state, f.state or 'Waiting'))|tr }}{% if f.error %} · {{ f.error }}{% endif %}</span>
                 <span class="spacer"></span>
-                <button type="submit" class="icon-btn" title="Stop syncing {{ f.label }}" aria-label="Stop syncing {{ f.label }}">{{ icon('x', 'icon-sm') }}</button>
+                <button type="submit" class="icon-btn" title="{{ _("Stop syncing %(a)s", a=(f.label|tr)) }}" aria-label="{{ _("Stop syncing %(a)s", a=(f.label|tr)) }}">{{ icon('x', 'icon-sm') }}</button>
             </form>
             {% endfor %}
-            {% if not sync.pending_folders and not sync.folders %}<div class="sync-step-wait">Waiting for a shared folder</div>{% endif %}
+            {% if not sync.pending_folders and not sync.folders %}<div class="sync-step-wait">{{ _("Waiting for a shared folder") }}</div>{% endif %}
         </div>
     </li>
-    {% if sync.volumes %}
-    <li class="sync-step is-done">
+    {% if sync.volumes or sync.devices %}
+    <li class="sync-step{% if sync.volumes %} is-done{% endif %}">
         <span class="sync-step-n">{{ icon('hard-drive', 'icon-sm') }}</span>
         <div class="sync-step-body">
-            <div class="sync-step-title">Volumes</div>
+            <div class="sync-step-title">{{ _("Volumes") }}</div>
+            {% if not sync.home_shared %}
+            <div class="sync-step-row">
+                <span class="sync-dot"></span>
+                <a class="sync-step-name" href="/explorer?{{ {'folder': 'files:Home'} | urlencode }}">{{ _("Home") }}</a>
+                <span class="sync-step-meta">{{ _("Your own volume on the server · Not shared") }}</span>
+                <span class="spacer"></span>
+                {% set _home = [] %}
+                {% for d in sync.devices %}{% set _void = _home.append({'label': _('Share with ') ~ d.name, 'icon': 'plus', 'form_action': '/settings/libraries/volume', 'fields': {'folder': 'curodav-home', 'device': d.id, 'action': 'share-home'}}) %}{% endfor %}
+                {{ action_menu(_home, 'Share Home') }}
+            </div>
+            {% endif %}
             {% for v in sync.volumes %}
             <div class="sync-step-row">
                 <span class="sync-dot{% if v.state == 'idle' %} is-on{% endif %}"></span>
-                <a class="sync-step-name" href="/explorer?{{ {'folder': 'files:Volumes/' ~ v.name} | urlencode }}">{{ v.name }}</a>
-                <span class="sync-step-meta">{{ v.devices | join(', ') or 'No device' }} · {{ 'Receives only' if v.receive_only else 'Both ways' }} · {{ v.done }}% · {{ {'idle': 'Up to date', 'syncing': 'Syncing', 'scanning': 'Checking', 'sync-preparing': 'Preparing'}.get(v.state, v.state or 'Waiting') }}{% if v.error %} · {{ v.error }}{% endif %}</span>
+                <a class="sync-step-name" href="/explorer?{{ {'folder': 'files:Home' if v.home else 'files:Volumes/' ~ v.name} | urlencode }}">{{ v.name }}</a>
+                <span class="sync-step-meta">{{ v.devices | join(', ') or 'No device' }} · {{ ('Receives only' if v.receive_only else 'Both ways')|tr }} · {{ v.done }}% · {{ ({'idle': 'Up to date', 'syncing': 'Syncing', 'scanning': 'Checking', 'sync-preparing': 'Preparing'}.get(v.state, v.state or 'Waiting'))|tr }}{% if v.error %} · {{ v.error }}{% endif %}</span>
                 <span class="spacer"></span>
-                {% set _acts = [{'label': 'Rename', 'icon': 'edit', 'href': '/settings/libraries/volume?' ~ ({'folder': v.id, 'action': 'rename'} | urlencode), 'modal': true}] %}
-                {% if v.receive_only %}{% set _ = _acts.append({'label': 'Sync both ways', 'icon': 'refresh-cw', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'both'}}) %}
-                {% else %}{% set _ = _acts.append({'label': 'Only receive from the devices', 'icon': 'download', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'receive'}}) %}{% endif %}
-                {% for d in sync.devices if d.id not in v.device_ids %}{% set _ = _acts.append({'label': 'Share with ' ~ d.name, 'icon': 'plus', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'device': d.id, 'action': 'share'}}) %}{% endfor %}
-                {% set _ = _acts.append({'label': 'Stop syncing', 'icon': 'x', 'danger': true, 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'stop'}, 'confirm': 'Stop syncing ' ~ v.name ~ '? Its files stay on the server and move into Home.'}) %}
-                {{ action_menu(_acts, 'Actions for ' ~ v.name) }}
+                {% set _acts = [] if v.home else [{'label': _('Rename'), 'icon': 'edit', 'href': '/settings/libraries/volume?' ~ ({'folder': v.id, 'action': 'rename'} | urlencode), 'modal': true}] %}
+                {% if v.receive_only %}{% set _void = _acts.append({'label': _('Sync both ways'), 'icon': 'refresh-cw', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'both'}}) %}
+                {% else %}{% set _void = _acts.append({'label': _('Only receive from the devices'), 'icon': 'download', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'receive'}}) %}{% endif %}
+                {% for d in sync.devices if d.id not in v.device_ids %}{% set _void = _acts.append({'label': _('Share with ') ~ d.name, 'icon': 'plus', 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'device': d.id, 'action': 'share'}}) %}{% endfor %}
+                {% set _void = _acts.append({'label': _('Stop syncing'), 'icon': 'x', 'danger': true, 'form_action': '/settings/libraries/volume', 'fields': {'folder': v.id, 'action': 'stop'}, 'confirm': ('Stop sharing Home? Its files stay on the server.' if v.home else 'Stop syncing ' ~ v.name ~ '? Its files stay on the server and move into Home.')}) %}
+                {{ action_menu(_acts, _('Actions for %(what)s', what=v.name)) }}
             </div>
             {% endfor %}
         </div>

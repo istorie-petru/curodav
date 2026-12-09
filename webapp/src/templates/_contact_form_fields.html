@@ -9,22 +9,22 @@
         <div class="photo-field-row">
             {% if draft_uid %}
             {# New contact: the photo is managed in the upload modal. data-draft-photo saves the form so far to the buffer contact, then opens it. #}
-            <button type="button" class="avatar-upload" title="Change photo" aria-label="Change photo" data-draft-photo="{{ draft_uid }}">
+            <button type="button" class="avatar-upload" title="{{ _("Change photo") }}" aria-label="{{ _("Change photo") }}" data-draft-photo="{{ draft_uid }}">
                 {{ avatar(contact, 'avatar-large') }}
                 <span class="avatar-upload-overlay" aria-hidden="true">{{ icon('camera', 'icon-sm') }}</span>
             </button>
             {% elif contact %}
             <div class="avatar-upload-static">{{ avatar(contact, 'avatar-large') }}</div>
             {% else %}
-            <div class="avatar-upload" title="Change photo">
+            <div class="avatar-upload" title="{{ _("Change photo") }}">
                 {{ avatar(contact, 'avatar-large') }}
                 <span class="avatar-upload-overlay" aria-hidden="true">{{ icon('camera', 'icon-sm') }}</span>
-                {{ file_input({'name': 'photo', 'accept': 'image/jpeg,image/png,image/gif,image/webp', 'class': 'avatar-upload-input', 'aria-label': 'Change photo'}) }}
+                {{ file_input({'name': 'photo', 'accept': 'image/jpeg,image/png,image/gif,image/webp', 'class': 'avatar-upload-input', 'aria-label': _('Change photo')}) }}
             </div>
             {% endif %}
             {% if quick_add_kind | default('') %}{% from "_form_rows.html" import quick_add_type_field %}{{ quick_add_type_field(quick_add_kind) }}{% endif %}
             <div class="field">
-                <label>Full name</label>
+                <label>{{ _("Full name") }}</label>
                 {{ text_input({'name': 'full_name', 'required': true, 'value': (contact.full_name if contact else '')}) }}
             </div>
         </div>

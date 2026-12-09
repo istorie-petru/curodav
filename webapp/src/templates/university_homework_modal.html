@@ -5,9 +5,9 @@
 {% from "_view_rows.html" import vi_rows, vf_row %}
 {% import "_view_field_rows.html" as fr with context %}
 {# A homework's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
-{% block title %}{{ item.title if item else 'New homework' }}{% endblock %}
+{% block title %}{{ item.title if item else _("New homework") }}{% endblock %}
 {% block content %}
-{% set _retire = [{'action': 'delete', 'url': '/settings/academic/homework/' ~ item.task_uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': 'Delete this homework?', 'redirect': none, 'change': none}] if item else none %}
+{% set _retire = [{'action': 'delete', 'url': '/settings/academic/homework/' ~ item.task_uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': _('Delete this homework?'), 'redirect': none, 'change': none}] if item else none %}
 {% call modal(kind="view", title=(item.title if item else 'New homework'), size="medium", retire=_retire) %}
 <form method="post" id="university-homework-form" class="vf-form" action="/settings/academic/homework" data-view-form{% if not item %} data-vf-new="/settings/academic/homework/"{% endif %} autocomplete="off">
     <input type="hidden" name="discipline" value="{{ d.name }}">
@@ -15,7 +15,7 @@
 {% call vi_rows() %}
 {{ fr.text_row('check-square', 'Title', 'title', item.title if item else '', 'Add a title', open=not item, attrs={'required': true, 'autofocus': true}) }}
 {{ fr.date_row('calendar', 'Due', 'due', item.due if item else due, 'Add a due date') }}
-{% if item %}{{ fr.pick_row('flag', 'Status', 'status', [{'uid': 'active', 'name': 'Active'}, {'uid': 'in_progress', 'name': 'In progress'}, {'uid': 'waiting', 'name': 'Waiting'}, {'uid': 'done', 'name': 'Done'}], item.status, 'university-homework-form') }}
+{% if item %}{{ fr.pick_row('flag', 'Status', 'status', [{'uid': 'active', 'name': _('Active')}, {'uid': 'in_progress', 'name': _('In progress')}, {'uid': 'waiting', 'name': _('Waiting')}, {'uid': 'done', 'name': _('Done')}], item.status, 'university-homework-form') }}
 {% else %}<input type="hidden" name="status" value="active"><input type="hidden" name="back" value="overview">{% endif %}
 {% endcall %}
 </form>

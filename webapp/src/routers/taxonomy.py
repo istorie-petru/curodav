@@ -4,6 +4,7 @@ the same rows inside Notebook and Finance settings. `/settings/taxonomy/rows`
 reloads the rows after a change."""
 
 from __future__ import annotations
+from .. import i18n
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -14,12 +15,12 @@ from ..deps import get_db, templates
 router = APIRouter(prefix="/settings/taxonomy", tags=["taxonomy"])
 
 VIEWS = {
-    "labels": {"name": "Tags", "noun": "tag", "url": "/settings/labels", "new_url": "/settings/labels/new", "cols": ["Tag", "Space", "Usage"]},
-    "groups": {"name": "Spaces", "noun": "space", "url": "/settings/groups", "new_url": "/groups/new", "cols": ["Space", "Tags", "Usage"]},
-    "frontmatter": {"name": "Frontmatter", "noun": "field", "url": "/settings/notebook", "new_url": "/settings/notebook/new", "cols": ["Field", "Type", "Default"]},
-    "time_blocks": {"name": "Sleep & Leisure", "noun": "time block", "url": "/settings/calendar?view=time-blocks", "new_url": "/settings/time-blocks/new",
-                    "cols": ["Block", "Hours", "Days"]},
-    "holidays": {"name": "Holidays", "noun": "holiday", "url": "/settings/calendar?view=holidays", "new_url": "/settings/holidays/new", "cols": ["Holiday", "Calendar", "Date range"]},
+    "labels": {"name": i18n.N_("Tags"), "noun": "tag", "url": "/settings/labels", "new_url": "/settings/labels/new", "cols": [i18n.N_("Tag"), i18n.N_("Space"), i18n.N_("Usage")]},
+    "groups": {"name": i18n.N_("Spaces"), "noun": "space", "url": "/settings/groups", "new_url": "/groups/new", "cols": [i18n.N_("Space"), i18n.N_("Tags"), i18n.N_("Usage")]},
+    "frontmatter": {"name": i18n.N_("Frontmatter"), "noun": "field", "url": "/settings/notebook", "new_url": "/settings/notebook/new", "cols": [i18n.N_("Field"), i18n.N_("Type"), i18n.N_("Default")]},
+    "time_blocks": {"name": i18n.N_("Sleep & Leisure"), "noun": "time block", "url": "/settings/calendar?view=time-blocks", "new_url": "/settings/time-blocks/new",
+                    "cols": [i18n.N_("Block"), i18n.N_("Hours"), i18n.N_("Days")]},
+    "holidays": {"name": i18n.N_("Holidays"), "noun": "holiday", "url": "/settings/calendar?view=holidays", "new_url": "/settings/holidays/new", "cols": [i18n.N_("Holiday"), i18n.N_("Calendar"), i18n.N_("Date range")]},
 }
 
 
@@ -60,7 +61,7 @@ def page_response(conn, request: Request, view: str):
     ctx = rows_context(conn, request, view)
     ctx.update({
         "active_tab": "labels",
-        "crumbs": [{"url": "/settings/calendar", "name": "Calendar"}] if view in ("holidays", "time_blocks") else [{"url": "/settings", "name": "Settings"}],
+        "crumbs": [{"url": "/settings/calendar", "name": i18n.N_("Calendar")}] if view in ("holidays", "time_blocks") else [{"url": "/settings", "name": "Settings"}],
         "title": VIEWS[view]["name"],
         "page_icon": _PAGE_ICONS[view],
     })
@@ -116,7 +117,7 @@ def manage_calendar(request: Request, view: str = "", conn=Depends(get_db)):
 
     position = _four_week_position_from_value(db.get_app_meta(conn, deps.FOUR_WEEK_POSITION_KEY) or "1")
     return templates.TemplateResponse("settings_calendar.html", {
-        "request": request, "active_tab": "settings_calendar", "crumbs": [{"url": "/settings", "name": "Settings"}], "title": "Calendar",
+        "request": request, "active_tab": "settings_calendar", "crumbs": [{"url": "/settings", "name": "Settings"}], "title": i18n.N_("Calendar"),
         "default_rows_list": defaults.rows_for(conn, "calendar"),
         "four_week_items": [{"uid": str(i), "name": n} for i, n in enumerate(("First", "Second", "Third", "Fourth"), 1)],
         "four_week_position": str(position),

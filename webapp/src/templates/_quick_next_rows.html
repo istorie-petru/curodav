@@ -5,8 +5,9 @@
 {% set _icons = {'task': 'check-square', 'event': 'calendar', 'contact': 'user'} %}
 {% for r in next_rows %}
 <div class="qa-row{% if r.done %} is-done{% endif %}">
-    <span class="qa-lead">{{ icon_pill((r.tag_items[0].color if r.tag_items else 'gray'), _icons[r.kind]) }}</span>
-    <a class="qa-title" href="{{ r.url }}" data-modal>{{ r.title }}</a>
+    <span class="qa-lead">{{ icon_pill((r.tag_items[0].color if r.tag_items else 'gray'), r.icon or _icons[r.kind]) }}</span>
+    <a class="qa-title" href="{{ r.url }}"{% if r.kind != 'module' %} data-modal{% endif %}>{{ r.title|tr }}</a>
+    {% if r.subtitle %}{{ widget_pill(r.subtitle, 'gray') }}{% endif %}
     {% if r.date %}{{ widget_pill((r.date[:10] | relative_date) ~ ((' ' ~ (r.date | fmt_time)) if not r.all_day else ''), 'red' if r.overdue else 'gray') }}{% endif %}
 </div>
 {% else %}

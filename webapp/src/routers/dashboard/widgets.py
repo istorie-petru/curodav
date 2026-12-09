@@ -4,6 +4,7 @@ Part of the package whose __init__ re-exports every name.
 """
 
 from __future__ import annotations
+from ... import i18n
 
 import calendar as py_calendar
 import uuid
@@ -362,7 +363,7 @@ def _render_mini_month_calendar(conn, config: dict, nav: dict | None = None) -> 
     return {
         "weeks": weeks,
         "weekday_initials": weekday_initials,
-        "month_label": date(year, month, 1).strftime("%B %Y"),
+        "month_label": i18n.strftime(date(year, month, 1), "%B %Y"),
         "prev_year": prev_year,
         "prev_month": prev_month,
         "next_year": next_year,

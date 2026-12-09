@@ -63,7 +63,7 @@ def test_templates_of_your_own_are_offered_too(client):
 
 
 def test_a_new_file_stays_in_the_users_folders_and_comes_only_from_templates(client):
-    assert "error=" in _new(client, path="Collections/Notes", template="Text file.txt", name="x").headers["location"]
+    assert "error=" in _new(client, path="Collections/Library", template="Text file.txt", name="x").headers["location"]
     assert "error=" in _new(client, path="Home", template="../Home/x", name="x").headers["location"]
     _new(client, path="Home", template="Text file.txt", name="../../out")
     assert not (client.root.parent / "out.txt").exists()
@@ -103,7 +103,7 @@ def test_files_and_folders_are_copied_under_a_free_name(client):
         assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents/a.txt"], "to": "Home/Documents/Sub"}, headers=ORIGIN).status_code == 200
     assert (docs / "Sub" / "a.txt").read_text() == "x" and (docs / "Sub" / "a (2).txt").is_file() and (docs / "a.txt").is_file()
     assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents"], "to": "Home/Documents/Sub"}, headers=ORIGIN).status_code == 400
-    assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents/a.txt"], "to": "Collections/Notes"}, headers=ORIGIN).status_code == 400
+    assert client.post("/explorer/files/copy", json={"paths": ["Home/Documents/a.txt"], "to": "Collections/Library"}, headers=ORIGIN).status_code == 400
 
 
 def test_the_bin_is_a_folder_under_system(client):
@@ -121,16 +121,20 @@ def test_the_bin_is_a_folder_under_system(client):
 
 def test_the_sidebar_tree_is_the_folders_as_they_are(client):
     (client.root / "Home" / "Documents" / "Work" / "Deep").mkdir(parents=True)
+    import json
+
     page = client.get("/explorer?folder=files%3AHome%2FDocuments").text
     tree = page.split("sidebar-explorer-tree", 1)[1].split("</nav>")[0]
-    for top in ("Collections", "Home", "Templates", "Applications", "System"):
-        assert f'<span class="xt-name">{top}</span>' in tree
-    assert '<span class="xt-name">Work</span>' in tree and 'data-xt-load="Home/Documents/Work"' in tree
-    assert '<span class="xt-name">Bin</span>' in tree and '<span class="xt-name">Documents</span>' in tree
-    system = client.get("/explorer/tree", params={"path": "System"}).text
-    assert '<span class="xt-name">Bin</span>' in system
-    assert '<span class="xt-name">Deep</span>' in client.get("/explorer/tree", params={"path": "Home/Documents/Work"}).text
-    assert "<li" not in client.get("/explorer/tree", params={"path": "../.."}).text
+    assert 'data-current="Home/Documents"' in tree
+    nodes = json.loads(tree.split("data-tree-nodes>", 1)[1].split("</script>")[0])
+    assert [n["name"] for n in nodes] == ["C:", "D: Home", "Bin"]  # the volumes, then the Bin; no Templates, System or Applications
+    home = next(n for n in nodes if n["rel"] == "Home")
+    documents = next(n for n in home["children"] if n["name"] == "Documents")
+    assert home["volume"] and [c["name"] for c in documents["children"]] == ["Work"]  # the way to the current folder is filled in
+    work = documents["children"][0]
+    assert work["has"] and work["children"] == []  # fetched when opened
+    assert [n["name"] for n in client.get("/explorer/tree.json", params={"path": "Home/Documents/Work"}).json()["nodes"]] == ["Deep"]
+    assert client.get("/explorer/tree.json", params={"path": "../.."}).json()["nodes"] == []
 
 
 def _new_menu(page: str) -> str:
@@ -145,24 +149,27 @@ def test_a_folder_row_says_what_can_be_made_in_it_for_its_own_menu(client):
 
     page = client.get("/explorer", params={"folder": "files:Collections"}).text
     found = {m.group(1): json.loads(html.unescape(m.group(2))) for m in re.finditer(r'data-title="([^"]+)" data-new=\'([^\']*)\'', page)}
-    assert {o["href"] for o in found["Contacts"]} >= {"/contacts/new"}
+    assert "Contacts" not in found and "Finance" not in found
     assert any(o["href"] == "/explorer/pictures/upload" for o in found["Pictures"])
-    apps = client.get("/explorer", params={"folder": "files:Applications"}).text
-    assert 'data-explorer-new' in apps and "explorer-new-items" in apps
+    assert [o["label"] for o in found["Books"]][:1] == ["Folder"]
 
 
 TABLE = [  # folder key, its path, what a right click may offer to make there (labels), in order
     ("files", "", []),
-    ("files:Collections", "Collections", ["Note", "Add books", "Contact", "Upload pictures", "Upload songs", "Upload videos"]),
-    ("files:Collections/Notes", "Collections/Notes", ["Note", "Upload a note file"]),
-    ("files:Collections/Books", "Collections/Books", ["Add books", "Upload book files"]),
-    ("files:Collections/Contacts", "Collections/Contacts", ["Contact", "Upload a vCard"]),
-    ("files:Collections/Pictures", "Collections/Pictures", ["Upload pictures"]),
-    ("files:Collections/Music", "Collections/Music", ["Upload songs"]),
-    ("files:Collections/Music/Artist", "Collections/Music/Artist", ["Upload songs"]),
-    ("files:Collections/Videos", "Collections/Videos", ["Upload videos"]),
-    ("files:Collections/Videos/Film", "Collections/Videos/Film", ["Upload videos"]),
-    ("files:Applications", "Applications", ["Note", "Library entry", "Add books", "Upload songs", "Upload pictures", "Feed", "Link", "Contact", "Transaction", "Finance account", "Vault entry"]),
+    ("files:Collections", "Collections", ["Note", "Add to the library", "Upload pictures", "Upload songs", "Upload videos", "Upload photos"]),
+    ("files:Collections/Notes", "Collections/Notes", ["Folder", "Note", "Upload a note file"]),
+    ("files:Collections/Notes/Work", "Collections/Notes/Work", ["Folder", "Note in Work", "Upload a note file"]),
+    ("files:Collections/Library", "Collections/Library", []),
+    ("files:Collections/Books", "Collections/Books", ["Folder", "Add to the library", "Upload book files"]),
+    ("files:Collections/Books/Fantasy", "Collections/Books/Fantasy", ["Folder", "Add to the library", "Upload book files"]),
+    ("files:Collections/Pictures", "Collections/Pictures", ["Folder", "Upload pictures"]),
+    ("files:Collections/Pictures/Trips", "Collections/Pictures/Trips", ["Folder", "Upload pictures"]),
+    ("files:Collections/Music", "Collections/Music", ["Folder", "Upload songs"]),
+    ("files:Collections/Music/Artist", "Collections/Music/Artist", ["Folder", "Upload songs"]),
+    ("files:Collections/Photos", "Collections/Photos", ["Folder", "Upload photos"]),
+    ("files:Collections/Photos/2026", "Collections/Photos/2026", ["Folder", "Upload photos"]),
+    ("files:Collections/Videos", "Collections/Videos", ["Folder", "Upload videos"]),
+    ("files:Collections/Videos/Film", "Collections/Videos/Film", ["Folder", "Upload videos"]),
     ("files:Home", "Home", ["Folder", "Upload files", "New Markdown file"]),
     ("files:Home/Docs", "Home/Docs", ["Folder", "Upload files", "New Markdown file"]),
     ("files:System", "System", []),
@@ -173,7 +180,7 @@ TABLE = [  # folder key, its path, what a right click may offer to make there (l
     ("notebook", "", ["Note", "This week's journal"]),
     ("pictures", "", ["Upload pictures"]),
     ("feeds", "", ["Feed", "Link"]),
-    ("library", "", ["Library entry", "Add books"]),
+    ("library", "", ["Add to the library"]),
     ("contacts", "", ["Contact"]),
     ("finance", "", ["Transaction", "Finance account"]),
     ("finance:acct:abc", "", ["Transaction", "Finance account"]),
@@ -186,21 +193,19 @@ def test_each_folder_offers_only_what_it_holds(monkeypatch, folder, rel, expecte
     from src import explorer_files, explorer_new, modules
 
     monkeypatch.setattr(modules, "is_enabled", lambda key: True)
-    plain = rel.split("/")[0] in ("Home", "Templates", "Volumes")
-    got = explorer_new.offers(folder, "", "", "", rel, plain or rel.startswith(("Collections/Music", "Collections/Videos")), True, plain,
+    got = explorer_new.offers(folder, "", "", "", rel, bool(rel) and explorer_files.writable(rel), True, bool(rel) and explorer_files.custom_area(rel),
                               ({"path": "Templates/Markdown file.md", "name": "Markdown file", "icon": "file-text"},))
     assert [o["label"] for o in got] == expected
-    assert explorer_files.OWN_COLLECTIONS  # Music and Videos are the collections that take real files
 
 
-@pytest.mark.parametrize("rel", ["Collections", "Collections/Music", "Collections/Music/Artist", "Collections/Videos", "Collections/Pictures", "Collections/Books",
-                                 "Collections/Contacts", "Collections/Notes", "Applications"])
+@pytest.mark.parametrize("rel", ["Collections", "Collections/Music", "Collections/Music/Artist", "Collections/Videos", "Collections/Photos", "Collections/Pictures", "Collections/Books",
+                                 "Collections/Notes"])
 def test_no_markdown_or_plain_file_entries_outside_the_folders_for_plain_files(monkeypatch, rel):
     from src import explorer_new, modules
 
     monkeypatch.setattr(modules, "is_enabled", lambda key: True)
     got = explorer_new.offers("files:" + rel, "", "", "", rel, True, True, True, ({"path": "Templates/Markdown file.md", "name": "Markdown file", "icon": "file-text"},))
-    assert not [o for o in got if "/explorer/files/new" in o.get("href", "") or o["label"] in ("Upload files", "Folder")], rel
+    assert not [o for o in got if "/explorer/files/new?" in o.get("href", "") or o["label"] == "Upload files"], rel
 
 
 @pytest.mark.parametrize("folder, wanted, unwanted", [("files:Collections/Music", "Upload songs", "/explorer/files/new?"), ("files:Collections/Videos", "Upload videos", "/explorer/files/new?"),

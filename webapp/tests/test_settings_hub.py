@@ -69,11 +69,9 @@ def _request(path="/settings"):
     )
 
 
-def _request_with_radicale(path, db_path=None, backup_dir=None):
-    """routers/published_lists.py/export.py both read
-    `request.app.state.settings.radicale_base_url` -- a bare `_request()`
-    has no ASGI `app` in scope at all, so those two specifically need
-    this fuller fake instead. `db_path`/`backup_dir` default to None and
+def _request_with_settings(path, db_path=None, backup_dir=None):
+    """A request whose app carries settings -- a bare `_request()` has no
+    ASGI `app` in scope at all. `db_path`/`backup_dir` default to None and
     can be supplied by the tests that render the merged Data &
     Maintenance page, whose route reads all three."""
     from types import SimpleNamespace
@@ -81,8 +79,6 @@ def _request_with_radicale(path, db_path=None, backup_dir=None):
     fake_app = SimpleNamespace(
         state=SimpleNamespace(
             settings=SimpleNamespace(
-                radicale_base_url="http://localhost:5232",
-                radicale_public_base_url=None,
                 db_path=db_path,
                 backup_dir=backup_dir,
             )
@@ -138,6 +134,7 @@ class TestSettingsHub:
             "/settings/appearance",
             "/settings/labels",
             "/settings/groups",
+            "/settings/feeds",  # 2026-12-09
             "/settings/notebook",  # 2026-10-02
             "/settings/library",
             "/settings/finance",
@@ -203,7 +200,7 @@ class TestSettingsYourProfile:
     account coverage -- same assertions, now against the new page."""
 
     def test_renders_nickname_field(self, conn):
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         assert resp.context["active_tab"] == "settings_your_profile"
         body = resp.body.decode()
         assert 'name="display_name"' in body
@@ -215,7 +212,7 @@ class TestSettingsYourProfile:
         # auto save") -- this was the one remaining manual-Save text
         # field in Settings; every other control on this page already
         # autosubmitted on change.
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         body = resp.body.decode()
         assert 'name="display_name"' in body
         # 2026-09-07 (audit-fixes-2.0.md item 11, CSP `'unsafe-inline'`
@@ -224,23 +221,23 @@ class TestSettingsYourProfile:
         assert 'data-change-submit' in body
 
     def test_passes_display_name(self, conn):
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         assert resp.context["display_name"] == ""
         db.set_app_meta(conn, dashboard_router.DISPLAY_NAME_KEY, "Petru")
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         assert resp.context["display_name"] == "Petru"
 
     def test_renders_account_card(self, conn):
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         body = resp.body.decode()
         assert 'action="/settings/account"' in body
-        assert 'name="radicale_url"' in body
+        assert 'name="radicale_url"' not in body
 
     def test_no_longer_has_restart_app(self, conn):
         # 2026-09-11 direct request: "Restart app" moved to Settings >
         # Data & Maintenance -- see test_data_health.py's
         # test_restart_app_shown_in_production.
-        resp = settings_router.settings_your_profile(_request_with_radicale("/settings/your-profile"), conn=conn)
+        resp = settings_router.settings_your_profile(_request_with_settings("/settings/your-profile"), conn=conn)
         body = resp.body.decode()
         assert 'action="/settings/restart"' not in body
 
@@ -296,7 +293,7 @@ class TestDataAndBackupCategoryRemoved:
         assert resp.headers["location"] == "/habits"
 
     def test_published_lists_page_breadcrumbs_straight_to_settings(self, conn):
-        resp = published_lists_router.list_index(_request_with_radicale("/published-lists"), conn=conn)
+        resp = published_lists_router.list_index(_request_with_settings("/published-lists"), conn=conn)
         assert resp.context["crumbs"] == [{"url": "/settings", "name": "Settings"}]
 
     def test_export_page_redirects_to_data_maintenance(self, conn):
@@ -307,20 +304,20 @@ class TestDataAndBackupCategoryRemoved:
         # into settings_data_maintenance.html's "Export & import" section
         # now (Advanced's old home, folded into that page 2026-08-17);
         # /export is just a redirect for old links/bookmarks.
-        resp = export_router.export_index(_request_with_radicale("/export"), conn=conn)
+        resp = export_router.export_index(_request_with_settings("/export"), conn=conn)
         assert resp.status_code == 303
         assert resp.headers["location"] == "/settings"
 
     def test_export_sits_on_the_page_and_import_opens_its_window(self, conn, tmp_path):
-        resp = settings_router.settings_data_maintenance(_request_with_radicale("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
+        resp = settings_router.settings_data_maintenance(_request_with_settings("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
         body = resp.body.decode()
         assert 'action="/export/download"' in body and "data-dm-preview=" in body and "Includes:" in body
         assert all(f'value="{kind}"' in body for kind in ("events", "tasks", "contacts", "notes", "finance", "citations", "glossary"))
         assert 'href="/export/import-modal" data-modal' in body
-        assert export_router.export_modal(_request_with_radicale("/export/modal"), conn=conn).headers["location"] == "/settings/data-maintenance#export"
+        assert export_router.export_modal(_request_with_settings("/export/modal"), conn=conn).headers["location"] == "/settings/data-maintenance#export"
 
     def test_import_modal_renders_the_drop_zone(self, conn):
-        resp = export_router.import_modal(_request_with_radicale("/export/import-modal"))
+        resp = export_router.import_modal(_request_with_settings("/export/import-modal"))
         assert resp.status_code == 200
         body = resp.body.decode()
         assert 'action="/export/import/auto"' in body
@@ -347,7 +344,7 @@ class TestSettingsAdvanced:
     "Reset layout" button already does the exact same thing."""
 
     def test_purge_completed_in_database_menu_and_purge_all_behind_the_confirm_toast(self, conn, tmp_path):
-        resp = settings_router.settings_data_maintenance(_request_with_radicale("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
+        resp = settings_router.settings_data_maintenance(_request_with_settings("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
         body = resp.body.decode()
         # Housekeeping purge is a plain form, now inside the Database
         # card's context menu...
@@ -362,7 +359,7 @@ class TestSettingsAdvanced:
         # 2026-09-11 direct request: edit mode's own "Reset layout" button
         # (dashboard.html) already posts to the same /dashboard/reset route
         # -- this page's duplicate row is gone.
-        resp = settings_router.settings_data_maintenance(_request_with_radicale("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
+        resp = settings_router.settings_data_maintenance(_request_with_settings("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
         body = resp.body.decode()
         assert 'action="/dashboard/reset"' not in body
         assert '<span class="settings-field-label">Reset Home to default layout' not in body
@@ -371,7 +368,7 @@ class TestSettingsAdvanced:
         _make_task(conn, "t1", status="done")
         _make_task(conn, "t2", status="archived")
         _make_task(conn, "t3", status="active")
-        resp = settings_router.settings_data_maintenance(_request_with_radicale("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
+        resp = settings_router.settings_data_maintenance(_request_with_settings("/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn)
         assert resp.context["completed_task_count"] == 2
 
     def test_purge_completed_deletes_only_done_and_archived_tasks(self, conn):

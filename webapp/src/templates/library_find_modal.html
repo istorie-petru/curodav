@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Found online{% endblock %}
-{% set _apply %}<button type="button" class="btn primary" data-book-find-apply disabled>{{ icon('check', 'icon-sm') }} <span data-book-find-label>Apply</span></button>{% endset %}
+{% block title %}{{ _("Found online") }}{% endblock %}
+{% set _apply %}<button type="button" class="btn primary" data-book-find-apply disabled>{{ icon('check', 'icon-sm') }} <span data-book-find-label>{{ _("Apply") }}</span></button>{% endset %}
 {% block content %}
 {% call modal(kind="pick", title="Found online", size="large", extra_html=_apply) %}
 {# The books are looked up one after another (static/explorer_books.js); each answer is added below as it arrives. #}
 {% if stored is defined %}
 <div class="book-find" data-book-find data-stored data-started>
-    <p class="muted book-find-state" role="status">{% if total > stored|length %}The first {{ stored|length }} of {{ total }} books. {% elif not stored %}Nothing is waiting for review. {% endif %}{% if stored %}Sure matches are ticked; a value you already have changes only if you tick it.{% endif %}</p>
+    <p class="muted book-find-state" role="status">{% if total > stored|length %}{{ _("The first") }} {{ stored|length }} {{ _("of") }} {{ total }} {{ _("books.") }} {% elif not stored %}{{ _("Nothing is waiting for review.") }} {% endif %}{% if stored %}Sure matches are ticked; a value you already have changes only if you tick it.{% endif %}</p>
     <div class="book-find-list" data-book-find-list>
         {% for entry in stored %}{% with found = entry.found, results = entry.results, dismiss = true %}{% include "_library_found.html" %}{% endwith %}{% endfor %}
     </div>
@@ -15,7 +15,7 @@
 {% else %}
 {# The books are looked up one after another (static/explorer_books.js); each answer is added below as it arrives. #}
 <div class="book-find" data-book-find data-uids="{{ uids | join(',') }}">
-    <p class="muted book-find-state" data-book-find-state role="status">Looking up {{ uids|length }} book{{ 's' if uids|length != 1 else '' }}</p>
+    <p class="muted book-find-state" data-book-find-state role="status">{{ _("Looking up %(a)s book%(b)s", a=(uids|length), b=('s' if uids|length != 1 else '')) }}</p>
     <div class="book-find-list" data-book-find-list></div>
 </div>
 {% endif %}

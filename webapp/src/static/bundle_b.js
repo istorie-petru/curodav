@@ -144,7 +144,7 @@ try {
     }
     document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
       toggle.setAttribute("aria-pressed", expanded ? "true" : "false");
-      toggle.title = expanded ? "Collapse sidebar" : "Expand sidebar";
+      toggle.title = expanded ? t("Collapse sidebar") : t("Expand sidebar");
       toggle.setAttribute("aria-label", toggle.title);
     });
     window.dispatchEvent(new Event("resize"));
@@ -564,6 +564,7 @@ try {
     const body = document.getElementById("modal-body");
     const footer = document.getElementById("modal-footer");
     const closeBtn = document.getElementById("modal-close");
+    const fullBtn = document.getElementById("modal-full");
     if (!overlay || !body) return;
 
   let currentUrl = null;
@@ -610,7 +611,7 @@ try {
   function guardLeave(leave) {
     if (!isDirty()) return leave();
     const back = document.activeElement;
-    window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: "Discard", onConfirm: leave });
+    window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: t("Discard"), onConfirm: leave });
     // Enter discards, Esc keeps editing and returns focus to where it was.
     const ok = document.querySelector(".toast-confirm .toast-confirm-ok");
     if (ok) {
@@ -673,6 +674,18 @@ try {
     if (split && split.querySelector(".modal-split-side").contains(e.target)) setSplitCollapsed(split, false, false);
   }, true);
 
+  // A window with a text editor can fill the screen (the button beside Close); Esc leaves full screen before it closes.
+  function setFull(on) {
+    if (!dialog) return;
+    dialog.classList.toggle("is-full", on);
+    if (!fullBtn) return;
+    const label = on ? "Leave full screen" : "Full screen";
+    fullBtn.setAttribute("aria-label", label);
+    fullBtn.title = label;
+    fullBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    fullBtn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (on ? "minimize-2" : "maximize-2") + '"></use></svg>';
+  }
+
   function goBackOrClose() {
     if (modalStack.length) openModal(modalStack[modalStack.length - 1], null);
     else closeModal();
@@ -700,8 +713,10 @@ try {
      cleanState = null;
      modalStack.length = 0;
      dialog && dialog.classList.remove("is-wide");
+     setFull(false);
      if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
      opener = null;
+     document.dispatchEvent(new CustomEvent("cc-modal-closed"));
      if (pendingReload) {
        pendingReload = false;
        const change = pendingForceReload ? null : pendingChange;
@@ -963,9 +978,9 @@ try {
             const text = await resp.text().catch(() => "");
             const unmatched = applyFieldErrors(form, text);
             if (unmatched === null) {
-              window.ccToast({ message: "Could not save: " + friendlyErrorMessage(text), variant: "error" });
+              window.ccToast({ message: t("Could not save: %(why)s", { why: friendlyErrorMessage(text) }), variant: "error" });
             } else if (unmatched.length) {
-              window.ccToast({ message: "Could not save: " + unmatched.join("; ").slice(0, 150), variant: "error" });
+              window.ccToast({ message: t("Could not save: %(why)s", { why: unmatched.join("; ").slice(0, 150) }), variant: "error" });
             }
             submitting = false;
             if (submitBtn) {
@@ -1179,6 +1194,18 @@ try {
   });
 
   if (closeBtn) closeBtn.addEventListener("click", () => guardLeave(closeModal));
+  if (fullBtn) {
+    fullBtn.addEventListener("mousedown", (e) => e.preventDefault()); // the text being written keeps the focus
+    fullBtn.addEventListener("click", () => setFull(!dialog.classList.contains("is-full")));
+  }
+  // Esc in full screen only leaves full screen, before any row or field takes it (an editor's own menu still comes first).
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dialog || !dialog.classList.contains("is-full") || !overlay.classList.contains("is-open")) return;
+    if ((window.ccConfirmOpen && window.ccConfirmOpen()) || (window.ccMdField && window.ccMdField.popupOpen(e))) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setFull(false);
+  }, true);
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) guardLeave(closeModal);
   });
@@ -1230,6 +1257,7 @@ try {
     if (e.key === "Escape" && overlay.classList.contains("is-open")) {
       // An open confirm toast takes Esc for itself.
       if (window.ccConfirmOpen && window.ccConfirmOpen()) return;
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       guardLeave(goBackOrClose);
     }
     // Ctrl+Enter (Cmd+Enter) presses the primary from anywhere in the form, a long text box included.
@@ -1540,8 +1568,8 @@ try {
       more = document.createElement("button");
       more.type = "button";
       more.className = "icon-btn page-header-more";
-      more.title = "More";
-      more.setAttribute("aria-label", "More");
+      more.title = t("More");
+      more.setAttribute("aria-label", t("More"));
       more.setAttribute("aria-haspopup", "true");
       more.textContent = "\u22ef";
       panel = document.createElement("div");
@@ -1609,7 +1637,19 @@ try {
     fit();
   }
 
+  // A page's back arrow to a folder (a note's) goes to the last folder opened in the explorer, when there is one.
+  function backToLastFolder() {
+    var link = document.querySelector("a[data-back-folder]");
+    var last = "";
+    try { last = sessionStorage.getItem("cc-explorer-last") || ""; } catch (e) { last = ""; }
+    if (!link || !last || last.indexOf("/explorer") !== 0) return;
+    link.href = last;
+    link.title = t("Back to the folder");
+    link.setAttribute("aria-label", t("Back to the folder"));
+  }
+
   function init() {
+    backToLastFolder();
     var region = document.querySelector(".page-header-region");
     if (region && !region.dataset.headerBar) { region.dataset.headerBar = "1"; setup(region); }
   }

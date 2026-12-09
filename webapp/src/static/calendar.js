@@ -233,7 +233,7 @@
         const fromStart = el.dataset.start;
         window.ccToast({
           message: "Moved this event only.",
-          actionLabel: "Move all future ones",
+          actionLabel: t("Move all future ones"),
           duration: 10000,
           onAction: () => {
             fetch(`/events/${uid}/move-following`, {

@@ -139,7 +139,7 @@ def test_a_synced_folder_is_read_from_a_copy_and_later_when_not_whole(client, tm
         _pineart(folder / "data")
         assert art_import.sync_folder(conn, folder)["added"] == 4
         assert art.library(conn)["synced"]
-    assert st.RECEIVE_ONLY == {"pineart"}
+    assert st.RECEIVE_ONLY == {"pineart", "photos"}
 
 
 def test_look_alikes_are_paired(client):

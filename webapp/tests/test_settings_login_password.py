@@ -1,12 +1,8 @@
 """Settings > Your Profile's "Account" card (2026-09-08, routers/settings.py::
-account_settings) -- one username/password form governing both the app's
-own login and the app's stored Radicale connection credential (direct
-request: "merge the concept of radicale username to the app username, and
-merge the app password with the radicale password"). Replaces the old
-separate change_login_password/change_radicale_password routes this file
-used to test (see git history for that coverage) -- see account_settings'
-own docstring for the full storage-backend split (env file vs app_meta)
-this class exercises.
+account_settings) -- the username/password form for the app's own login.
+Until 5.4.1 it also kept the Radicale connection; that went with Radicale.
+See account_settings' own docstring for the storage split (env file vs
+app_meta) this class exercises.
 
 Also covers the new `POST /settings/restart` route (routers/settings.py::
 restart_app) -- the "have a button actually restarting the app" half of
@@ -21,10 +17,9 @@ calls, a bare SimpleNamespace settings stand-in, a tmp_path-backed conn):
   - account_settings: refuses to edit when env-configured with no
     CC_ENV_FILE known; writes the env file (uncommenting/replacing/
     appending, via env_file.update_env_file) when one is; otherwise
-    persists to app_meta (hashed login, retrievable Radicale copy) same
-    as the routes it replaces. Requires the current password to verify
-    for any change on an existing account (username, password, or just
-    the Radicale URL); creates a first account when none exists yet
+    persists to app_meta (hashed login). Requires the current password to
+    verify for any change on an existing account (username or password);
+    creates a first account when none exists yet
     (password required, current_password not checked). Validation
     (empty/too short/mismatch), session re-mint + secret rotation on the
     app_meta path.
@@ -42,7 +37,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 
 from src import secret_store
-from src import auth, config, db, env_file
+from src import auth, db, env_file
 from src.routers import settings as settings_router
 
 
@@ -58,9 +53,6 @@ def _request(
     auth_username=None,
     auth_password=None,
     auth_session_secret="test-signing-secret",
-    radicale_env_configured=False,
-    radicale_base_url="http://127.0.0.1:5232/devuser/",
-    radicale_password="devpass",
     env_file_path=None,
     deploy_mode="local",
 ):
@@ -69,10 +61,6 @@ def _request(
         auth_username=auth_username,
         auth_password=auth_password,
         auth_session_secret=auth_session_secret,
-        radicale_env_configured=radicale_env_configured,
-        radicale_base_url=radicale_base_url,
-        radicale_username="devuser",
-        radicale_password=radicale_password,
         env_file_path=env_file_path,
         deploy_mode=deploy_mode,
     )
@@ -85,14 +73,12 @@ def _request(
 
 
 class TestAccountSettingsAppMetaPath:
-    """Neither auth nor Radicale env-configured -- the app_meta storage
-    path, same shape the old change_login_password/change_radicale_password
-    tests exercised."""
+    """The login is not env-configured -- the app_meta storage path."""
 
     def test_rejects_blank_username(self, conn):
         resp = settings_router.account_settings(
             _request(), username="  ", current_password="", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert auth.get_persisted_credentials(conn) is None
@@ -100,22 +86,20 @@ class TestAccountSettingsAppMetaPath:
     def test_creates_first_account_with_no_current_password(self, conn):
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert resp.status_code == 303
         assert "note=" in resp.headers["location"]
         username, password_hash = auth.get_persisted_credentials(conn)
         assert username == "alice"
         assert auth._verify_password_hash("newpassword1", password_hash)
-        # Merged: the same username/password also become the stored
-        # Radicale credential.
-        assert db.get_app_meta(conn, config.RADICALE_USERNAME_KEY) == "alice"
-        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
+        # No Radicale copy of the password is kept any more.
+        assert secret_store.get(conn, "radicale_password") is None
 
     def test_first_account_requires_a_password(self, conn):
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
+            new_password_confirm="", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert auth.get_persisted_credentials(conn) is None
@@ -124,7 +108,7 @@ class TestAccountSettingsAppMetaPath:
         req = _request()
         resp = settings_router.account_settings(
             req, username="alice", current_password="", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert req.app.state._cc_auth_configured is True
         set_cookie = resp.headers["set-cookie"]
@@ -135,7 +119,7 @@ class TestAccountSettingsAppMetaPath:
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="wrong", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         username, password_hash = auth.get_persisted_credentials(conn)
@@ -143,12 +127,11 @@ class TestAccountSettingsAppMetaPath:
 
     def test_changing_username_only_requires_current_password_too(self, conn):
         """Any change through this form -- not just a password change --
-        needs the current password on an existing account, since it now
-        also controls the Radicale connection."""
+        needs the current password on an existing account."""
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alice2", current_password="wrong", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
+            new_password_confirm="", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert secret_store.get(conn, auth.AUTH_USERNAME_KEY) == "alice"
@@ -157,49 +140,28 @@ class TestAccountSettingsAppMetaPath:
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="oldpassword1", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "note=" in resp.headers["location"]
         username, password_hash = auth.get_persisted_credentials(conn)
         assert username == "alice"
         assert auth._verify_password_hash("newpassword1", password_hash)
-        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) == "newpassword1"
 
     def test_username_only_change_keeps_existing_password(self, conn):
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alicia", current_password="oldpassword1", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
+            new_password_confirm="", conn=conn,
         )
         assert "note=" in resp.headers["location"]
         username, password_hash = auth.get_persisted_credentials(conn)
         assert username == "alicia"
         assert auth._verify_password_hash("oldpassword1", password_hash)
-        assert db.get_app_meta(conn, config.RADICALE_USERNAME_KEY) == "alicia"
-        # Radicale password key is untouched -- never silently persists
-        # settings.radicale_password's dev-default fallback.
-        assert secret_store.get(conn, config.RADICALE_PASSWORD_KEY) is None
-
-    def test_radicale_url_saved_and_defaults_to_current_when_blank(self, conn):
-        auth.set_persisted_credentials(conn, "alice", "oldpassword1")
-        settings_router.account_settings(
-            _request(radicale_base_url="http://127.0.0.1:5232/fallback/"),
-            username="alice", current_password="oldpassword1", new_password="",
-            new_password_confirm="", radicale_url="http://127.0.0.1:5232/me/", conn=conn,
-        )
-        assert db.get_app_meta(conn, config.RADICALE_URL_KEY) == "http://127.0.0.1:5232/me/"
-
-        settings_router.account_settings(
-            _request(radicale_base_url="http://127.0.0.1:5232/fallback/"),
-            username="alice", current_password="oldpassword1", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
-        )
-        assert db.get_app_meta(conn, config.RADICALE_URL_KEY) == "http://127.0.0.1:5232/fallback/"
 
     def test_rejects_short_new_password(self, conn):
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="", new_password="short",
-            new_password_confirm="short", radicale_url="", conn=conn,
+            new_password_confirm="short", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert auth.get_persisted_credentials(conn) is None
@@ -207,7 +169,7 @@ class TestAccountSettingsAppMetaPath:
     def test_rejects_mismatched_confirmation(self, conn):
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="", new_password="newpassword1",
-            new_password_confirm="different1", radicale_url="", conn=conn,
+            new_password_confirm="different1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert auth.get_persisted_credentials(conn) is None
@@ -222,31 +184,19 @@ class TestAccountSettingsAppMetaPath:
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alicia", current_password="oldpassword1", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
+            new_password_confirm="", conn=conn,
         )
         assert resp.headers["location"].startswith("/settings/your-profile?")
 
-    def test_new_password_redirects_to_data_maintenance_for_the_restart_toast(self, conn):
-        # A new password (or a Radicale URL, see next test) DOES need a
-        # restart to reach the Radicale connection, so this redirects to
-        # Data & Maintenance -- where the "Restart app" button now lives
-        # and the "Saved..." note becomes a floating toast right next to
-        # it (data_maintenance.js), instead of a static banner on a page
-        # that no longer has that button.
+    def test_new_password_stays_on_your_profile(self, conn):
+        # The app_meta path takes effect at once (the session is re-minted
+        # right there); only the env-file path needs a restart.
         auth.set_persisted_credentials(conn, "alice", "oldpassword1")
         resp = settings_router.account_settings(
             _request(), username="alice", current_password="oldpassword1", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
-        assert resp.headers["location"].startswith("/settings/connections?")
-
-    def test_radicale_url_only_change_redirects_to_data_maintenance(self, conn):
-        auth.set_persisted_credentials(conn, "alice", "oldpassword1")
-        resp = settings_router.account_settings(
-            _request(), username="alice", current_password="oldpassword1", new_password="",
-            new_password_confirm="", radicale_url="http://127.0.0.1:5232/me/", conn=conn,
-        )
-        assert resp.headers["location"].startswith("/settings/connections?")
+        assert resp.headers["location"].startswith("/settings/your-profile?")
 
     def test_rotates_session_secret_so_old_sessions_are_revoked(self, conn):
         """2026-09-07 audit fix, carried over from change_login_password
@@ -258,7 +208,7 @@ class TestAccountSettingsAppMetaPath:
         req = _request(auth_session_secret=None)
         resp = settings_router.account_settings(
             req, username="alice", current_password="oldpassword1", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert resp.status_code == 303
 
@@ -272,7 +222,7 @@ class TestAccountSettingsAppMetaPath:
 
 
 class TestAccountSettingsEnvPath:
-    """Either half env-configured, with a CC_ENV_FILE known -- writes the
+    """The login env-configured, with a CC_ENV_FILE known -- writes the
     real env file instead of app_meta."""
 
     def test_writes_env_file_for_auth_env_configured(self, conn, tmp_path):
@@ -290,7 +240,7 @@ class TestAccountSettingsEnvPath:
                 auth_username="you", auth_password="change-me", env_file_path=str(env_path),
             ),
             username="petru", current_password="change-me", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="http://127.0.0.1:5232/petru/", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "note=" in resp.headers["location"]
         # 2026-09-11 direct request: env-file saves always need a restart
@@ -300,30 +250,24 @@ class TestAccountSettingsEnvPath:
         written = env_file.read_env_file(env_path)
         assert written["CC_AUTH_USERNAME"] == "petru"
         assert written["CC_AUTH_PASSWORD"] == "newpassword1"
-        assert written["CC_RADICALE_USER"] == "petru"
-        assert written["CC_RADICALE_PASSWORD"] == "newpassword1"
-        assert written["CC_RADICALE_URL"] == "http://127.0.0.1:5232/petru/"
+        # An old install's Radicale lines are left as they were.
+        assert "CC_RADICALE_USER" not in written and "CC_RADICALE_URL" not in written
         # Nothing persisted to app_meta on this path.
         assert auth.get_persisted_credentials(conn) is None
 
-    def test_writes_env_file_for_radicale_only_env_configured(self, conn, tmp_path):
-        """Only CC_RADICALE_URL was ever env-configured -- saving through
-        this form still writes the WHOLE account (including
-        CC_AUTH_USERNAME/PASSWORD) to the env file, converting login from
-        app_meta-managed to env-managed too. See account_settings'
-        docstring for why this is deliberate, not a bug."""
+    def test_an_old_radicale_only_env_file_no_longer_makes_the_login_env_managed(self, conn, tmp_path):
+        """Before 5.4.1 a CC_RADICALE_URL line put the whole account on the
+        env-file path; now only the login's own variables do."""
         env_path = tmp_path / ".env"
         env_path.write_text("CC_RADICALE_URL=http://127.0.0.1:5232/curodav/\n")
         resp = settings_router.account_settings(
-            _request(radicale_env_configured=True, env_file_path=str(env_path)),
+            _request(env_file_path=str(env_path)),
             username="petru", current_password="", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "note=" in resp.headers["location"]
-        written = env_file.read_env_file(env_path)
-        assert written["CC_AUTH_USERNAME"] == "petru"
-        assert written["CC_AUTH_PASSWORD"] == "newpassword1"
-        assert written["CC_RADICALE_USER"] == "petru"
+        assert env_file.read_env_file(env_path) == {"CC_RADICALE_URL": "http://127.0.0.1:5232/curodav/"}
+        assert auth.get_persisted_credentials(conn)[0] == "petru"
 
     def test_current_password_verified_against_env_value(self, conn, tmp_path):
         env_path = tmp_path / ".env"
@@ -331,7 +275,7 @@ class TestAccountSettingsEnvPath:
         resp = settings_router.account_settings(
             _request(auth_username="you", auth_password="change-me", env_file_path=str(env_path)),
             username="petru", current_password="wrong", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert env_file.read_env_file(env_path) == {"CC_AUTH_SECRET": "abc"}
@@ -342,7 +286,7 @@ class TestAccountSettingsEnvPath:
         resp = settings_router.account_settings(
             _request(auth_username="you", auth_password="change-me", env_file_path=str(env_path)),
             username="petru", current_password="change-me", new_password="",
-            new_password_confirm="", radicale_url="", conn=conn,
+            new_password_confirm="", conn=conn,
         )
         assert "note=" in resp.headers["location"]
         written = env_file.read_env_file(env_path)
@@ -353,7 +297,7 @@ class TestAccountSettingsEnvPath:
         resp = settings_router.account_settings(
             _request(auth_username="you", auth_password="change-me", env_file_path=None),
             username="petru", current_password="change-me", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
         assert "curodav.env" in resp.headers["location"]
@@ -366,7 +310,7 @@ class TestAccountSettingsEnvPath:
         resp = settings_router.account_settings(
             _request(auth_username="you", auth_password="change-me", env_file_path=str(bad_path)),
             username="petru", current_password="change-me", new_password="newpassword1",
-            new_password_confirm="newpassword1", radicale_url="", conn=conn,
+            new_password_confirm="newpassword1", conn=conn,
         )
         assert "error=" in resp.headers["location"]
 

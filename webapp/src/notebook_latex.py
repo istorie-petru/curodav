@@ -18,6 +18,7 @@ CLASSES = {"article": "Article", "book": "Book"}
 LANGS = {"ro": "Romanian", "en": "English", "fr": "French"}
 NOTES = {"foot": "Footnotes", "margin": "Margin notes", "end": "Endnotes"}
 CITATIONS = {"academia": "Academia Română", "chicago": "Chicago notes", "chicago-authordate": "Chicago author-date", "authordate": "Author-date", "numeric": "Numeric"}
+COVERS = {"none": "No cover", "plain": "Plain cover", "modern": "Modern cover"}
 CALLOUT_BOX = {"note": "remark", "tip": "example", "important": "concept", "warning": "warning", "danger": "warning"}
 _SPECIAL = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}",
             "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"}
@@ -36,17 +37,43 @@ class Options:
     one_sided: bool = False
     bibliography: bool = True
     theme: str = "texign"
+    cover: str = "none"  # none, plain or modern (texign-cover.sty)
+    colophon: bool = False
 
     @classmethod
     def from_form(cls, values: dict) -> "Options":
         pick = lambda key, allowed, default: values.get(key) if values.get(key) in allowed else default  # noqa: E731
         return cls(pick("doc_class", CLASSES, "article"), pick("lang", LANGS, "ro"), pick("notes", NOTES, "foot"),
-                   pick("citations", CITATIONS, "chicago"), values.get("sides") == "one", values.get("bibliography") != "0", values.get("theme") or "texign")
+                   pick("citations", CITATIONS, "chicago"), values.get("sides") == "one", values.get("bibliography") != "0", values.get("theme") or "texign",
+                   pick("cover", COVERS, "none"), values.get("colophon") == "1")
 
 
 @dataclass
 class Collected:
     images: dict[str, bytes] = field(default_factory=dict)  # file name -> bytes
+    maps: Callable[[str], tuple[bytes, str, str] | None] | None = None  # Atlas map name -> (file, extension, sources.bib)
+    map_sources: dict[str, str] = field(default_factory=dict)  # bib key -> entry, of the maps placed
+
+
+_ATLAS_SRC = re.compile(r"^/atlas/maps/([a-z0-9][a-z0-9-]{0,59}(?:/[a-z0-9][a-z0-9-]{0,59})?)/?$")
+_BIB_KEY = re.compile(r"@(\w+)\{([^,\s]+),")
+
+
+def _map_image(src: str, collected: Collected, prefix: str) -> str:
+    """A map from Atlas: its PDF (or picture) beside the source, its sources kept for the bibliography (keys made `atlas-...`)."""
+    m = _ATLAS_SRC.match(src or "")
+    got = collected.maps(m.group(1)) if m and collected.maps else None
+    if not got:
+        return ""
+    data, ext, bib = got
+    name = f"{prefix}-map{len(collected.images) + 1}.{ext}"
+    collected.images[name] = data
+    for entry in re.split(r"\n(?=@)", bib or ""):
+        key = _BIB_KEY.search(entry)
+        if key:
+            new = "atlas-" + key.group(2)
+            collected.map_sources.setdefault(new, entry[:key.start()] + f"@{key.group(1)}{{{new}," + entry[key.end():])
+    return name
 
 
 _CITER: ContextVar[Callable[[dict], str | None] | None] = ContextVar("citer", default=None)
@@ -160,6 +187,9 @@ def _figure(data: dict, collected: Collected, prefix: str) -> str:
     for img in images:
         m = re.match(r"^data:image/(png|jpe?g);base64,(.*)$", img.get("src") or "", re.S)
         if not m:
+            name = _map_image(img.get("src") or "", collected, prefix)
+            if name:
+                out.append(rf"\image[body]{{{name}}}{{{caption}}}")
             continue
         name = f"{prefix}-img{len(collected.images) + 1}.{'jpg' if m.group(1).startswith('j') else 'png'}"
         collected.images[name] = base64.b64decode(m.group(2))
@@ -213,17 +243,48 @@ def _keep_notes(latex: str) -> str:
     return "\\begin{savenotes}\n" + latex + "\n\\end{savenotes}" if "\\note{" in latex or "\\cite" in latex else latex
 
 
-def document(notes: list[dict], options: Options, title: str = "", author: str = "", citer=None, palette: dict | None = None) -> tuple[str, Collected]:
+def _front(details: dict) -> str:
+    """The cover and colophon details as one \\texigncoverset; a logo is not taken from here."""
+    pairs = [f"{key}={{{escape(value)}}}" for key, value in details.items() if value and key not in ("author", "logo")]
+    return r"\texigncoverset{" + ", ".join(pairs) + "}" if pairs else ""
+
+
+def _doc_date(iso: str, lang: str) -> str:
+    """The date under the title, written out in the document's language ("9 decembrie 2026", "December 9, 2026")."""
+    from . import i18n
+
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", iso)
+    if not m or lang not in i18n.LANGS:
+        return iso
+    year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    name = i18n.MONTHS[lang][month - 1]
+    return f"{day} {name} {year}" if lang == "ro" else f"{name} {day}, {year}"
+
+
+def document(notes: list[dict], options: Options, title: str = "", author: str = "", citer=None, palette: dict | None = None,
+             front: dict | None = None, maps: Callable[[str], tuple[bytes, str, str] | None] | None = None) -> tuple[str, Collected]:
     """A whole Texign document. `notes` are {title, blocks, date}: one note is an article (or a one-chapter book); several are
     sections of an article or chapters of a book. With a `citer` (texign/citations.py), library citations become `\\cite` and the
-    cited sources are collected as `sources.bib` and printed at the end."""
-    collected = Collected()
+    cited sources are collected as `sources.bib` and printed at the end. A cover (`options.cover`) takes the place of the title block;
+    `front` holds what it and the colophon print (texign/settings.FRONT). `maps` gives the file and sources of an Atlas map a figure
+    points at (atlas/maps.py); the map is printed as a figure and its sources join the bibliography."""
+    collected = Collected(maps=maps)
     sides = ",sides=one" if options.one_sided and options.doc_class == "book" else ""
     head = [rf"\documentclass[lang={options.lang},notes={options.notes},citations={options.citations}{sides}]{{texign-{options.doc_class}}}"]
     single = len(notes) == 1
     doc_title = title or (notes[0]["title"] if single else "")
-    head += [rf"\title{{{escape(doc_title or 'Untitled')}}}", rf"\author{{{escape(author)}}}", r"\date{" + escape(notes[0].get("date") or "" if single else "") + "}",
-             r"\begin{document}", r"\maketitle"]
+    front = front or {}
+    author = author or front.get("author") or ""
+    head += [rf"\title{{{escape(doc_title or 'Untitled')}}}", rf"\author{{{escape(author)}}}", r"\date{" + escape(_doc_date(notes[0].get("date") or "", options.lang) if single else "") + "}"]
+    if options.cover in ("plain", "modern") or options.colophon:
+        head += [line for line in (_front(front),) if line]
+    head.append(r"\begin{document}")
+    if options.cover in ("plain", "modern"):
+        head.append(rf"\texigncover[{options.cover}]")
+    if options.colophon:
+        head.append(r"\texigncolophon")
+    if options.cover not in ("plain", "modern"):
+        head.append(r"\maketitle")
     head[1:1] = [rf"\definecolor{{{name}}}{{HTML}}{{{value.lstrip('#').upper()}}}" for name, value in (palette or {}).items()]
     body = []
     token = _CITER.set(citer)
@@ -241,6 +302,9 @@ def document(notes: list[dict], options: Options, title: str = "", author: str =
     if any("\\begin{savenotes}" in part for part in body):
         head.insert(1, r"\usepackage{footnotehyper}")
     bib = citer.bib() if citer else ""
+    if collected.map_sources:
+        bib = (bib.rstrip() + "\n\n" if bib else "") + "\n".join(e.strip() + "\n" for e in collected.map_sources.values())
+        tail.append(r"\nocite{" + ",".join(collected.map_sources) + "}")
     if bib:
         collected.images["sources.bib"] = bib.encode("utf-8")
         head.insert(1, r"\addbibresource{sources.bib}")

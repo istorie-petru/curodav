@@ -1,12 +1,8 @@
 """Published Lists' standalone public feed -- the "share with
-a friend/colleague" surface, deliberately independent of Radicale. A List's
+a friend/colleague" surface. A List's
 `public_token` (routers/published_lists.py) resolves here to a live,
-read-only calendar/contacts feed built directly from the current label
-filter -- the same evaluate_label_filter + row-getter pattern
-published_lists.materialize uses to push into Radicale, just rendered to
-bytes on request instead of PUT to a CalDAV/CardDAV collection. No Radicale
-bridge involved at all, so this works whether or not Radicale is even
-configured (see routers/published_lists.py's module docstring).
+read-only calendar/contacts feed built on request from the current label
+filter (published_lists.evaluate_label_filter).
 
 Exempt from login (src/auth.py's AuthMiddleware -- `/public/` is a public
 path prefix, checked before both the normal auth gate and the forced

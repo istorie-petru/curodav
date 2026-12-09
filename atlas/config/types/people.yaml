@@ -1,0 +1,8 @@
+id: people
+names: {en: {one: People, many: Peoples and tribes}, ro: {one: Popor, many: Popoare și triburi}}
+geometry: any            # an area (outline / around) or a point (at)
+time: exists
+fields:
+  language: text
+  family: text
+style: {color: "#8C6D3F", outline: dashed, fill: hatch, label_weight: italic}

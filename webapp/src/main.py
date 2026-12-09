@@ -1,5 +1,5 @@
-"""FastAPI entrypoint. Wires together config, the SQLite cache, the
-Radicale bridge, background sync, and the three routers (calendar, tasks,
+"""FastAPI entrypoint. Wires together config, the SQLite database, the
+background schedulers, and the routers (calendar, tasks,
 contacts). Styling deliberately deferred -- see webapp/README.md -- this
 is about full CRUD functionality first."""
 
@@ -24,10 +24,9 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Scope
 
 from .log import get_logger
-from . import banner_files, db, modules, perf, reminders, sync, tags, uploads
+from . import banner_files, db, modules, perf, reminders, tags, uploads
 from .auth import AuthMiddleware, CSRFMiddleware
-from .caldav_bridge import CalDavBridge
-from .config import apply_persisted_radicale_overrides, apply_persisted_timezone, load_settings, uses_default_radicale_credentials
+from .config import apply_persisted_timezone, load_settings
 from .security_headers import SecurityHeadersMiddleware
 
 logging.basicConfig(level=logging.INFO)
@@ -139,7 +138,6 @@ async def lifespan(app: FastAPI):
     settings = load_settings()
 
     with db.connect(settings.db_path) as _conn:
-        settings = apply_persisted_radicale_overrides(settings, _conn)
         apply_persisted_timezone(_conn)
         try:
             _seed_default_media(_conn)
@@ -159,55 +157,6 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     steps["database"] = time.perf_counter() - boot
 
-    # The bridge's constructor connects to Radicale (DAVClient -> principal,
-    # plus eager default collection lookups). Radicale is OPTIONAL -- the app
-    # is fully usable standalone (writes are plain SQL to the local SQLite
-    # store; see routers/tasks.py's "no bridge in this path anymore" notes) --
-    # so an unreachable server must not refuse to boot. On failure the app
-    # keeps running without sync/published lists; the background thread and
-    # the Settings > Published lists surface both degrade gracefully on the
-    # None bridge, and a restart re-attempts the connection.
-    bridge_started = time.perf_counter()
-    try:
-        bridge = CalDavBridge(settings)
-    except Exception as exc:
-        bridge = None
-        if type(exc).__name__ == "AuthorizationError":
-            logger.error(
-                "Radicale rejected the credentials (401) at %s for user %r; running without the "
-                "sync bridge. Check CC_RADICALE_USER/CC_RADICALE_PASSWORD against Radicale's users file.",
-                settings.radicale_base_url,
-                settings.radicale_username,
-            )
-        else:
-            logger.exception("Radicale unreachable at startup; running without the sync bridge")
-    else:
-        if settings.deploy_mode == "production" and uses_default_radicale_credentials(settings):
-            raise RuntimeError(
-                "CC_DEPLOY_MODE=production connected to a live Radicale "
-                "server using the dev-only fallback credentials "
-                "(devuser/devpass) -- set CC_RADICALE_USER/"
-                "CC_RADICALE_PASSWORD (or configure real credentials via "
-                "Settings > Data & Maintenance) before running this in "
-                "production."
-            )
-    app.state.bridge = bridge
-    steps["radicale connection"] = time.perf_counter() - bridge_started
-
-    # The sync only materializes published Lists into Radicale (nothing the
-    # pages read), and the thread's first tick runs right away. It must not
-    # run before the port opens: a large first sync once outlasted the
-    # deploy health check and got a healthy release rolled back.
-    stop_event = None
-    if bridge is not None:
-        _thread, stop_event = sync.start_background_sync(
-            bridge, settings.db_path, settings.sync_interval_seconds
-        )
-        logger.info(
-            "Started background Radicale sync every %ss", settings.sync_interval_seconds
-        )
-    else:
-        logger.warning("Background Radicale sync not started (no bridge); restart to retry")
     _reminder_thread, reminder_stop = reminders.start_scheduler(settings.db_path)
     perf_stop = perf.start_flusher(settings.db_path)
     from . import auto_backups
@@ -237,8 +186,6 @@ async def lifespan(app: FastAPI):
 
     module_workers.stop_all()
     module_workers.stop_all_services()
-    if stop_event is not None:
-        stop_event.set()
     reminder_stop.set()
     perf_stop.set()
     backup_stop.set()
@@ -314,7 +261,14 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def unexpected_error(request: Request, exc: Exception):
+        api = request.url.path.startswith("/api/")
+        if api and (isinstance(exc, FileNotFoundError) or (isinstance(exc, RuntimeError) and "does not exist" in str(exc))):
+            # a file removed or moved by a sync between finding it and sending it: the phone apps get a plain "not found"
+            logger.warning("File gone while answering %s %s", request.method, request.url.path)
+            return JSONResponse({"detail": {"error": "not_found", "message": "The file is missing on the server."}}, status_code=404)
         logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        if api:
+            return JSONResponse({"detail": {"error": "server_error", "message": "Something went wrong. It was logged."}}, status_code=500)
         return JSONResponse({"detail": "Something went wrong. It was logged."}, status_code=500)
 
     @app.get("/health")
@@ -322,17 +276,21 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(auth.router)
-    from .routers import settings_api_access, settings_backups
+    from .routers import settings_api_access, settings_backups, settings_language
 
     app.include_router(settings_api_access.router)
     app.include_router(settings_backups.router)
-    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_notebook, api_v1, picker, mcp as mcp_router, oauth
+    app.include_router(settings_language.router)
+    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_habits, api_notebook, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
 
     app.include_router(oauth.router)
     app.include_router(api_v1.router)
     app.include_router(api_contacts.router)
     app.include_router(api_feeds.router)
     app.include_router(api_music.router)
+    app.include_router(api_video.router)
+    app.include_router(api_habits.router)
+    app.include_router(api_teaching.router)
     app.include_router(api_art.router)
     app.include_router(api_images.router)
     app.include_router(picker.router)

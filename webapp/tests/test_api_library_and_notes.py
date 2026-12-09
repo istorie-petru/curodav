@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from src import api_service, db, mcp_server, note_versions, tags
+from src import access_tokens, api_service, db, mcp_server, note_versions, tags
 
 WRITER = {"uid": "t1", "scopes": "read:notes write:notes write:library"}
 
@@ -97,14 +97,17 @@ def test_rename_tag_and_properties_need_the_current_revision_and_keep_a_version(
     assert [v["summary"] for v in note_versions.list_versions(conn, "n1")][-1] == "Renamed from Kant"
 
 
-def test_contacts_are_not_searchable_through_the_api(conn):
+def test_contacts_are_searchable_only_with_the_contacts_scope(conn):
     db.upsert_contact(conn, {"uid": "c1", "full_name": "Kant Immanuel"})
-    assert all(h["kind"] != "contact" for h in api_service.search(conn, "kant"))
-    assert "contact" not in api_service.SEARCH_KINDS
+    assert "contact" not in api_service.kinds_for({"scopes": "read:notes read:calendar"})
+    allowed = api_service.kinds_for({"scopes": "read:contacts"})
+    assert allowed == ["contact"] and [h["uid"] for h in api_service.search(conn, "kant", allowed)] == ["c1"]
 
 
-def test_there_is_no_tool_for_finance_habits_contacts_or_task_and_event_changes(conn):
-    everything = {"uid": "t", "scopes": "read write:notes write:library write:university"}
-    names = " ".join(t.name for t in mcp_server.visible_tools(everything))
-    for word in ("finance", "habit", "contact", "save_task", "save_event", "delete"):
+def test_an_older_token_gets_no_money_contacts_or_calendar_edits_and_nothing_deletes(conn):
+    older = {"uid": "t", "scopes": "read write:notes write:library write:university"}
+    names = " ".join(t.name for t in mcp_server.visible_tools(older))
+    for word in ("finance", "transaction", "contact", "save_task", "save_event", "log_habit", "delete"):
         assert word not in names
+    every = " ".join(access_tokens.SCOPES)
+    assert "delete" not in " ".join(t.name for t in mcp_server.visible_tools({"uid": "t", "scopes": every}))

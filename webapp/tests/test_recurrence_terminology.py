@@ -89,10 +89,8 @@ class TestEventFormLabelsSwap:
         with db.connect(db_path) as conn:
             resp = calendar_router.new_event_form(_request_with_app("/events/new", db_path), conn=conn)
         body = resp.body.decode()
-        assert "Holiday calendar" in body
-        assert "Exclude Saturday" in body
-        assert "Exclude Sunday" in body
-        assert "Respects Labor Laws" not in body
+        assert "Holidays" in body
+        assert "Weekends" in body and "Skip weekends" in body
         assert "Marx Weekend" not in body
 
     def test_playful_terminology_shows_irreverent_labels(self, tmp_path):
@@ -101,13 +99,10 @@ class TestEventFormLabelsSwap:
             db.set_app_meta(conn, deps.RECURRENCE_TERMINOLOGY_KEY, "playful")
             resp = calendar_router.new_event_form(_request_with_app("/events/new", db_path), conn=conn)
         body = resp.body.decode()
-        assert "Respects Labor Laws" in body
-        assert "Marx Weekend: Saturday" in body
-        assert "Marx Weekend: Sunday" in body
+        assert "Marx Weekend" in body
         # Only the label changed -- the real field names underneath never do.
         assert 'name="holiday_calendar"' in body
-        assert 'name="exclude_saturday"' in body
-        assert 'name="exclude_sunday"' in body
+        assert 'name="weekends"' in body
 
     def test_playful_terminology_does_not_change_the_submitted_field_names(self, tmp_path):
         # Round-trip proof: submitting the playful-labeled form still
@@ -130,3 +125,13 @@ class TestEventFormLabelsSwap:
 
 # 2026-08-15: TestScheduleSettingsLabelsSwap is deleted -- the whole
 # Schedule module is removed, see plans/STATE.md's removal entry.
+
+
+def test_weekends_dropdown_turns_into_the_two_stored_flags():
+    from src import recurrence_expand as rx
+
+    assert rx.weekend_flags("both", "", "") == ("1", "1")
+    assert rx.weekend_flags("saturday", "", "1") == ("1", "")
+    assert rx.weekend_flags("", "1", "1") == ("", "")
+    assert rx.weekend_flags("__absent__", "1", "") == ("1", "")  # an older form without the dropdown
+    assert [rx.weekend_choice(a, b) for a, b in ((1, 1), (1, 0), (0, 1), (0, 0))] == ["both", "saturday", "sunday", ""]

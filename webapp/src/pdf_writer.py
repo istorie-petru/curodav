@@ -115,6 +115,7 @@ class Page:
         self.doc = doc
         self.ops: list[str] = []
         self.fonts: set[str] = set()
+        self.images: set[str] = set()
 
     def text(self, x: float, y: float, s: str, font: str = "regular", size: float = 10.5, gray: float = 0.0) -> None:
         """Draws one line with its baseline at y (mm from the top)."""
@@ -146,11 +147,26 @@ class Page:
         self.ops.append(f"q {fill_op}{_num(width * PT)} w {path} h {'B' if fill is not None else 'S'} Q")
 
 
+    def image(self, x: float, y: float, w: float, h: float, key: str) -> None:
+        """Places a picture added with `Document.add_image`, its top left corner at (x, y) mm, w by h mm."""
+        self.images.add(key)
+        self.ops.append(f"q {_num(w * PT)} 0 0 {_num(h * PT)} {_num(x * PT)} {_num((A4[1] - y - h) * PT)} cm /Im{key} Do Q")
+
+
 class Document:
     def __init__(self, title: str = ""):
         self.title = title
         self.pages: list[Page] = []
         self.used: dict[str, set[int]] = {}
+        self.pictures: dict[str, tuple[bytes, int, int]] = {}  # key -> (JPEG bytes, width px, height px)
+
+    def add_image(self, jpeg: bytes, width: int, height: int) -> str:
+        """A JPEG picture for `Page.image`; the same picture on many pages is stored once."""
+        import hashlib
+
+        key = hashlib.sha1(jpeg).hexdigest()[:12]
+        self.pictures.setdefault(key, (jpeg, width, height))
+        return key
 
     def new_page(self) -> Page:
         page = Page(self)
@@ -161,6 +177,8 @@ class Document:
         self.pages.extend(other.pages)
         for k, v in other.used.items():
             self.used.setdefault(k, set()).update(v)
+        for k, v in other.pictures.items():
+            self.pictures.setdefault(k, v)
 
     def _font_objects(self, add, key: str) -> int:
         f = Font.get(key)
@@ -194,11 +212,18 @@ class Document:
         used_fonts = sorted({k for p in self.pages for k in p.fonts}, key=list(FILES).index)
         font_ids = {k: self._font_objects(add, k) for k in used_fonts}
         fonts_res = " ".join(f"/F{list(FILES).index(k)} {i} 0 R" for k, i in font_ids.items())
+        image_ids = {}
+        for key in sorted({k for p in self.pages for k in p.images}):
+            data, w, h = self.pictures[key]
+            image_ids[key] = add(f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                                 f"/Filter /DCTDecode /Length {len(data)} >>\nstream\n".encode() + data + b"\nendstream")
         page_ids = []
         for page in self.pages:
             content = zlib.compress("\n".join(page.ops).encode("latin-1"))
             cid = add(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(content) + content + b"\nendstream")
-            page_ids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_num(A4[0] * PT)} {_num(A4[1] * PT)}] /Resources << /Font << {fonts_res} >> >> /Contents {cid} 0 R >>".encode()))
+            xobjects = " ".join(f"/Im{k} {image_ids[k]} 0 R" for k in sorted(page.images))
+            resources = f"/Font << {fonts_res} >>" + (f" /XObject << {xobjects} >>" if xobjects else "")
+            page_ids.append(add(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_num(A4[0] * PT)} {_num(A4[1] * PT)}] /Resources << {resources} >> /Contents {cid} 0 R >>".encode()))
         info = add(("<< /Title <FEFF" + self.title.encode("utf-16-be").hex().upper() + "> /Producer (Curodav) >>").encode())
         objects[0] = b"<< /Type /Catalog /Pages 2 0 R >>"
         objects[1] = f"<< /Type /Pages /Kids [{' '.join(f'{i} 0 R' for i in page_ids)}] /Count {len(page_ids)} >>".encode()

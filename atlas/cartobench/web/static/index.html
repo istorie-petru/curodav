@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas · Map maker</title>
+<link rel="stylesheet" href="/maker.css">
+</head>
+<body class="maker-app">
+<header class="appbar">
+  <div class="appbar-row">
+    <div class="brand"><i class="ico">&#xe110;</i> Atlas</div>
+    <button type="button" id="mapsBtn" class="act ghost" title="Your maps: open, duplicate, rename, delete (Ctrl+O)"><i class="ico">&#xe247;</i> Maps</button>
+    <button type="button" id="newMap" class="act ghost" title="A new map (Alt+N)"><i class="ico">&#xe63f;</i> New</button>
+    <button type="button" id="duplicate" class="act ghost" title="A copy of this map in a new folder, which you then edit (Alt+D)"><i class="ico">&#xe09e;</i> Duplicate</button>
+    <span class="sep"></span>
+    <button type="button" id="undo" class="icon-btn" title="Undo (Ctrl+Z)" disabled><i class="ico">&#xe2a1;</i></button>
+    <button type="button" id="redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled><i class="ico">&#xe2a0;</i></button>
+    <span class="sep"></span>
+    <button type="button" id="wordsBtn" class="act ghost" title="Title, subtitle and notes"><i class="ico">&#xe198;</i> Words</button>
+    <button type="button" id="lookBtn" class="act ghost" title="Type of map, style, page and export"><i class="ico">&#xe1dd;</i> Look</button>
+    <span class="sep"></span>
+    <button type="button" id="buildBtn" class="act primary" title="Build the finished map: SVG, PDF, PNG and sources (Ctrl+B)"><i class="ico">&#xe0ec;</i> Build</button>
+    <button type="button" id="libBtn" class="act ghost" title="Your data library: types, datasets, import (Alt+B)"><i class="ico">&#xe100;</i> Library</button>
+    <button type="button" id="dbBtn" class="act ghost" title="The database editor: places, states, names, dates, capitals, with their sources (Alt+E)"><i class="ico">&#xe0ad;</i> Database</button>
+    <span class="spacer"></span>
+    <button type="button" id="helpBtn" class="icon-btn" title="Help and keyboard shortcuts (F1)"><i class="ico">&#xe082;</i></button>
+  </div>
+  <div class="appbar-row fields">
+    <label>Region <select id="region"></select></label>
+    <label>Year <span class="opt">negative = BC</span><input id="year" type="number" step="1" value="-334"></label>
+    <span id="yearText" class="yeartext"></span>
+    <label>Map language <select id="lang"><option value="ro">Română</option><option value="en">English</option></select></label>
+    <form id="ownArea" class="fields" hidden>
+      <label>West <input id="own_w" type="number" step="0.1" style="width:6em"></label>
+      <label>South <input id="own_s" type="number" step="0.1" style="width:6em"></label>
+      <label>East <input id="own_e" type="number" step="0.1" style="width:6em"></label>
+      <label>North <input id="own_n" type="number" step="0.1" style="width:6em"></label>
+      <button class="primary small" type="submit">Use this area</button>
+    </form>
+    <select id="open" hidden><option value="">— new map —</option></select>
+    <span class="spacer"></span>
+    <span id="untrChip" class="status-chip warn" hidden title="Names with no translation in the map's language: open the rows to see them"></span>
+    <span id="saved" class="status-chip">New map: saved once you change something</span>
+  </div>
+</header>
+
+<main class="maker" id="main">
+  <aside class="card data" aria-label="What the map shows">
+    <h2>What the map shows</h2>
+    <p class="hint">Everything here existed in this region in this year. Switch a kind on or off; open it to
+      choose, rename or hide a name.</p>
+    <div id="rows"></div>
+  </aside>
+
+  <section class="card maps" id="mapsPanel" hidden>
+    <div class="panelhead"><h2><i class="ico">&#xe247;</i> Your maps</h2> <span class="hint" id="mapsWhere">maps/</span>
+      <span class="spacer"></span>
+      <input type="search" id="mapsFilter" placeholder="filter by title, region, year" style="width:240px;margin:0">
+      <button type="button" id="mapsNew" class="primary"><i class="ico">&#xe63f;</i> New map</button>
+      <button type="button" id="mapsClose" class="ghost"><i class="ico">&#xe1b2;</i> Back to the map</button></div>
+    <div id="mapsGrid" class="maps-grid"></div>
+  </section>
+
+  <section class="card library" id="library" hidden>
+    <div class="panelhead"><h2><i class="ico">&#xe0ad;</i> Your data library</h2> <span class="hint" id="libWhere"></span>
+      <span class="spacer"></span>
+      <button type="button" id="libClose" class="ghost"><i class="ico">&#xe1b2;</i> Back to the map</button></div>
+    <div class="libgrid">
+      <div>
+        <h3>Types</h3>
+        <ul id="libTypes" class="plain"></ul>
+        <details><summary>New type</summary>
+          <form id="typeForm" class="stack" data-no-submit>
+            <label>Id <input name="id" placeholder="treaty" required></label>
+            <label>Name (one) <input name="one" placeholder="Treaty" required></label>
+            <label>Name (many) <input name="many" placeholder="Treaties" required></label>
+            <label>Romanian (one / many) <input name="ro_one" placeholder="Tratat"> <input name="ro_many" placeholder="Tratate"></label>
+            <label>Shape <select name="geometry"><option>point</option><option>line</option><option>area</option><option>any</option></select></label>
+            <label>Time <select name="time"><option value="exists">exists from / to</option><option value="event">an event on a date</option></select></label>
+            <label>Event window (years before / after) <input name="before" type="number" value="10"> <input name="after" type="number" value="0"></label>
+            <label>Fields <input name="fields" placeholder="parties, place: text; signed: year"></label>
+            <label>Symbol <select name="symbol"><option value="">—</option></select></label>
+            <label>Colour <input name="color" type="color" value="#5b4a3a"></label>
+            <button type="submit" class="primary">Create the type</button>
+          </form>
+        </details>
+      </div>
+      <div>
+        <h3>Datasets</h3>
+        <ul id="libSets" class="plain"></ul>
+        <details><summary>Import CSV or GeoJSON</summary>
+          <form id="importForm" class="stack" data-no-submit>
+            <label>Type <select name="type"></select></label>
+            <label>Dataset <input name="dataset" placeholder="my-battles" required></label>
+            <label>Title <input name="title"></label>
+            <label>Source (cite) <input name="cite"></label>
+            <label>File <input name="file" type="file" accept=".csv,.tsv,.txt,.json,.geojson"></label>
+            <div id="importMap" class="stack"></div>
+            <button type="submit" class="primary" disabled>Import</button>
+          </form>
+        </details>
+      </div>
+      <div>
+        <h3 id="setTitle">Items</h3>
+        <p class="muted" id="setHint">Choose a dataset.</p>
+        <table id="setItems" class="items-table"></table>
+      </div>
+    </div>
+  </section>
+
+  <section class="card preview" id="previewPane">
+    <h2>The map <span class="opt">a quick preview; Build makes the finished files</span></h2>
+    <div class="status" id="status">Choose a region and a year.</div>
+    <div class="frame"><img id="png" alt="The map as Atlas draws it"></div>
+    <details class="notes" id="notesBox"><summary id="notesSum">Notes</summary><ul id="notes"></ul></details>
+    <details class="yaml"><summary>map.yaml</summary><pre id="yaml"></pre></details>
+  </section>
+
+</main>
+
+<div class="modal-overlay" id="wordsDialog" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="wordsDialogTitle">
+    <div class="modal-header"><h2 id="wordsDialogTitle"><i class="ico">&#xe198;</i> Words</h2>
+      <button type="button" class="icon-btn" data-close title="Close (Esc)"><i class="ico">&#xe1b2;</i></button></div>
+    <div class="modal-body look">
+    <p class="hint">Made from the region, the year and what the map shows, until you change them.</p>
+    <label>Title <button type="button" class="ghost small autoback" data-auto="title" hidden>automatic again</button>
+      <input id="title"></label>
+    <label>Subtitle <button type="button" class="ghost small autoback" data-auto="subtitle" hidden>automatic again</button>
+      <input id="subtitle"></label>
+    <label>Description <span class="opt">first line of "About this map"</span>
+      <button type="button" class="ghost small autoback" data-auto="description" hidden>automatic again</button>
+      <textarea id="description" rows="3"></textarea></label>
+    <label>More notes <span class="opt">one per line</span><textarea id="notesText" rows="2"></textarea></label>
+
+    </div>
+    <div class="modal-footer"><button type="button" class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="lookDialog" hidden>
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="lookDialogTitle">
+    <div class="modal-header"><h2 id="lookDialogTitle"><i class="ico">&#xe1dd;</i> Look</h2>
+      <button type="button" class="icon-btn" data-close title="Close (Esc)"><i class="ico">&#xe1b2;</i></button></div>
+    <div class="modal-body look">
+    <h3 class="sub">Type of map</h3>
+    <div id="mapTypes" class="maptypes"></div>
+    <h3 class="sub">Style <span class="opt">colours, typefaces and layout; changes nothing else</span></h3>
+    <div id="styles" class="styles"></div>
+    <details class="overrides"><summary>Small changes</summary>
+      <label class="check"><input type="checkbox" id="accentOn"> Accent colour (lines, title rule)
+        <input type="color" id="accent" value="#b4471f"></label>
+      <label>Legend <select id="legendPos"><option value="">where the style puts it</option>
+        <option value="side">beside the map</option><option value="below">under the map</option></select></label>
+      <label class="check"><input type="checkbox" id="uniform"> All place names the same size</label>
+      <label class="check"><input type="checkbox" id="reliefOn" checked> Relief (shaded mountains)
+        <input type="range" id="reliefStrength" min="0.05" max="0.8" step="0.05" value="0.28" style="width:110px;margin:0 0 0 auto"></label>
+    </details>
+
+    <h3 class="sub">Page and export</h3>
+    <div class="pagegrid">
+      <label>Page <select id="page"><option value="A4_landscape">A4 landscape</option><option value="A4_portrait">A4 portrait</option>
+        <option value="A3_landscape">A3 landscape</option><option value="A3_portrait">A3 portrait</option></select></label>
+      <label>Coordinates on a map-only export <select id="coords"><option value="none">none</option><option value="inside">inside the map</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="mapOnly"> Also export the map alone (no title, legend or notes)</label>
+    <div class="pagegrid">
+      <label>Detail map (inset) <select id="insetRegion"><option value="">none</option></select></label>
+      <label>Its title <input id="insetTitle" placeholder="from the area"></label>
+    </div>
+    <details><summary>Legend wording</summary>
+      <div class="pagegrid">
+        <label>Rivers <input data-legend="river" placeholder="River (modern course)"></label>
+        <label>Lakes <input data-legend="lake" placeholder="Lake"></label>
+        <label>Borders <input data-legend="border" placeholder="Border (approximate)"></label>
+        <label>Relief <input data-legend="relief" placeholder="Relief (shaded)"></label>
+      </div>
+    </details>
+    </div>
+    <div class="modal-footer"><button type="button" class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="buildDialog" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
+    <div class="modal-header"><h2 id="buildTitle"><i class="ico">&#xe0ec;</i> Build</h2>
+      <button type="button" class="icon-btn" data-close title="Close (Esc)"><i class="ico">&#xe1b2;</i></button></div>
+    <div class="modal-body" id="buildBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="helpDialog" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-header"><h2 id="helpTitle"><i class="ico">&#xe082;</i> Help</h2>
+      <button type="button" class="icon-btn" data-close title="Close (Esc)"><i class="ico">&#xe1b2;</i></button></div>
+    <div class="modal-body">
+      <p>Choose a region and a year: everything listed existed there then. Switch rows on or off, tick items,
+        rename them with <i class="ico">&#xe1f9;</i>. The map saves itself; <b>Build</b> makes the finished files.</p>
+      <table class="items-table">
+        <tr><td><b>Ctrl+Z</b> / <b>Ctrl+Shift+Z</b></td><td>undo / redo</td></tr>
+        <tr><td><b>Ctrl+B</b></td><td>build the finished map</td></tr>
+        <tr><td><b>Ctrl+O</b></td><td>your maps</td></tr>
+        <tr><td><b>Alt+N</b> / <b>Alt+D</b></td><td>new map / duplicate</td></tr>
+        <tr><td><b>Alt+B</b></td><td>the data library (your types and datasets)</td></tr>
+        <tr><td><b>Alt+E</b></td><td>the database editor (places, states, names, sources)</td></tr>
+        <tr><td><b>Esc</b></td><td>close a dialog or panel</td></tr>
+      </table>
+      <p>The guide is Atlas in Curodav's wiki; every map.yaml setting and style is described in Curodav's documentation,
+        <code>features/atlas.md</code>.</p>
+    </div>
+  </div>
+</div>
+
+<template id="rowTpl">
+  <section class="krow">
+    <header>
+      <label class="switch"><input type="checkbox" class="on"><span></span></label>
+      <button class="open" type="button"><span class="label"></span> <span class="count muted"></span></button>
+    </header>
+    <div class="body" hidden>
+      <div class="tools">
+        <button type="button" class="tonal small" data-set="all">all</button>
+        <button type="button" class="tonal small" data-set="main">main</button>
+        <button type="button" class="tonal small" data-set="none">none</button>
+        <input type="search" class="filter" placeholder="filter the list">
+      </div>
+      <ul class="items"></ul>
+      <p class="more muted"></p>
+      <details class="lookrow"><summary>Look of this row</summary><div class="rowlook"></div></details>
+      <details class="add"><summary>add one that isn't in the data</summary>
+        <div class="addform"></div>
+        <ul class="added"></ul>
+      </details>
+    </div>
+  </section>
+</template>
+
+<script src="/maker.js"></script>
+</body>
+</html>

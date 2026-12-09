@@ -3,16 +3,18 @@
 {% from "_widget_items.html" import widget_empty, widget_link_row, widget_pill, task_pill, widget_event_icon, icon_pill %}
 {% from "_label_pill.html" import label_pill, tag_pill with context %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% block title %}{{ label.name }}{% endblock %}
 {% block main_class %}main-full-width{% endblock %}
 
 {% block content %}
 {% call page_header_narrow(label.name, label.icon or 'tag', banner=banner, banner_image_scope=banner_image_scope, icon_color=label.color, views=header_views("scope", scope_view|default("overview"), page_url)) %}
+{{ header_bar() }}
     {% if label.pooled %}
     {% else %}
     {% if tag_items %}
     <form method="get" action="{{ page_url }}" id="label-tag-filter-form" data-smart-form>
-        {% set fd_name = 'tag' %}{% set fd_label = 'Tag' %}{% set fd_items = tag_items %}{% set fd_selected = active_tag %}{% set fd_mode = 'single' %}{% set fd_form_id = 'label-tag-filter-form' %}
+        {% set fd_name = 'tag' %}{% set fd_label = _('Tag') %}{% set fd_items = tag_items %}{% set fd_selected = active_tag %}{% set fd_mode = 'single' %}{% set fd_form_id = 'label-tag-filter-form' %}
         {% include '_filter_dropdown.html' %}
     </form>
     {% endif %}
@@ -31,7 +33,7 @@
 {% set show_members = group_members and group_members.rows %}
 {% macro ov_task_row(t, overdue=false) %}
 <div class="sec-row">
-    <span class="sec-lead">{{ task_pill(request, t.tag_items) }}</span>
+    <span class="sec-lead">{{ task_pill(request, t.tag_items, t) }}</span>
     <a class="sec-title" href="/tasks/{{ t.uid }}" data-modal>{{ t.title }}</a>
     {% if t.due_at %}<span class="sec-pills">{{ widget_pill((('Overdue · ' if overdue else '') ~ (t.due_at[:10] | relative_date)), 'red' if overdue else 'gray') }}</span>{% endif %}
 </div>
@@ -39,12 +41,12 @@
 
 {% set show_tasks = label.agenda_widget or label.tasks_widget %}
 {% if show_tasks and (ov_total or ov_open_count) %}
-{% if ov_kind == 'project' and ov_total %}<div class="ov-progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ov_percent }}"><span class="ov-progress-fill" data-style="width:{{ ov_percent }}%"></span></div>{% endif %}
+{% if ov_kind == 'project' and ov_total %}<div class="ov-progress" role="progressbar" aria-label="{{ _("Progress") }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ov_percent }}"><span class="ov-progress-fill" data-style="width:{{ ov_percent }}%"></span></div>{% endif %}
 {% endif %}
 
 {% if label.agenda_widget and (ov_next_event or ov_next_tasks) %}
 <section class="ov-next">
-    <h2 class="ov-heading">Next</h2>
+    <h2 class="ov-heading">{{ _("Next") }}</h2>
     <div class="ov-next-row">
         {% if ov_next_event %}
         {% set e = ov_next_event %}
@@ -72,7 +74,7 @@
     <div class="sec-col">
         {% if ov_attention %}
         <section class="ov-section">
-            <h2 class="ov-heading">Needs attention</h2>
+            <h2 class="ov-heading">{{ _("Needs attention") }}</h2>
             {% for a in ov_attention %}
             <div class="sec-row"><span class="sec-lead">{{ icon('flag', 'icon-sm') }}</span><a class="sec-title" href="/labels/{{ a.name|urlencode }}">{{ a.name }}</a><span class="sec-pills">{{ widget_pill(a.text, a.color) }}</span></div>
             {% endfor %}
@@ -80,7 +82,7 @@
         {% endif %}
         {% if ov_overdue %}
         <section class="ov-section">
-            <h2 class="ov-heading">Overdue</h2>
+            <h2 class="ov-heading">{{ _("Overdue") }}</h2>
             {% for t in ov_overdue %}{{ ov_task_row(t, true) }}{% endfor %}
         </section>
         {% endif %}
@@ -103,7 +105,7 @@
     <div class="sec-col">
         {% if show_members %}
         <section class="ov-section">
-            <h2 class="ov-heading">Tags</h2>
+            <h2 class="ov-heading">{{ _("Tags") }}</h2>
             {% for row in group_members.rows %}
             <div class="sec-row">
                 <span class="sec-lead">{{ icon_pill(row.label.color, row.label.icon or 'tag') }}</span>
@@ -118,14 +120,14 @@
         {% endif %}
         {% if show_contacts %}
         <section class="ov-section">
-            <h2 class="ov-heading">Contacts</h2>
+            <h2 class="ov-heading">{{ _("Contacts") }}</h2>
             {% set data = {'contacts': contacts} %}
             {% include "_widget_contact_list.html" %}
         </section>
         {% endif %}
         {% if show_notebook %}
         <section class="ov-section">
-            <h2 class="ov-heading">Notebook</h2>
+            <h2 class="ov-heading">{{ _("Notebook") }}</h2>
             {% set data = notebook_documents %}
             {% set notebook_hide_create = true %}
             {% include "_widget_notebook_list.html" %}

@@ -20,7 +20,7 @@
   function copyText(value, what) {
     if (!navigator.clipboard) { toast("This browser cannot copy here", "error"); return; }
     navigator.clipboard.writeText(value).then(function () {
-      toast(what + " copied; the clipboard clears in 30 seconds");
+      toast(t("%(what)s copied; the clipboard clears in 30 seconds", { what: t(what) }));
       setTimeout(function () { navigator.clipboard.writeText("").catch(function () {}); }, CLEAR_AFTER);
     }, function () { toast("Could not copy", "error"); });
   }
@@ -92,13 +92,33 @@
       if (text) text.textContent = d.rating + " · " + d.bits + " bits";
     });
   }
+  // The rule saves itself, like every other settings row: no Save button.
+  function saveRule(form) {
+    var data = new FormData(form);
+    data.delete("sample");
+    fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } }).then(function (r) {
+      if (!r.ok && window.ccToast) window.ccToast({ message: "Could not save the rule for new passwords", variant: "error" });
+    }).catch(function () {
+      if (window.ccToast) window.ccToast({ message: "Could not save -- network error. Please try again.", variant: "error" });
+    });
+  }
   var typing = null;
-  document.addEventListener("change", function (e) { regenerate(ruleForm(e.target)); });
+  document.addEventListener("change", function (e) {
+    var form = ruleForm(e.target);
+    if (!form || e.target.name === "sample") return;
+    clearTimeout(typing);
+    regenerate(form);
+    saveRule(form);
+  });
   document.addEventListener("input", function (e) {
     var form = ruleForm(e.target);
     if (!form || e.target.name === "sample") return;
     clearTimeout(typing);
-    typing = setTimeout(function () { regenerate(form); }, 300);
+    typing = setTimeout(function () { regenerate(form); saveRule(form); }, 400);
+  });
+  document.addEventListener("submit", function (e) {
+    var form = ruleForm(e.target);
+    if (form) { e.preventDefault(); saveRule(form); }  // Enter in a field
   });
   document.addEventListener("click", function (e) {
     var again = e.target.closest("[data-acc-regenerate]");
@@ -119,7 +139,7 @@
     if (eye) {
       setIcon(eye, hidden ? "eye-off" : "eye");
       var label = eye.querySelector("span");
-      if (label) label.textContent = hidden ? "Show" : "Hide";
+      if (label) label.textContent = hidden ? t("Show") : t("Hide");
     }
   }
   function addField(name, value, hidden, kind) {
@@ -185,7 +205,7 @@
       var input = document.querySelector("[data-acc-new-field]");
       var name = (input && input.value || "").trim();
       if (!name) return;
-      if (currentFields().some(function (f) { return f.name.toLowerCase() === name.toLowerCase(); })) { toast("There is already a field called " + name, "error"); return; }
+      if (currentFields().some(function (f) { return f.name.toLowerCase() === name.toLowerCase(); })) { toast(t("There is already a field called %(name)s", { name }), "error"); return; }
       var row = addField(name, "", false, "text");
       input.value = "";
       if (row) row.querySelector('[name^="field_value_"]').focus();
@@ -209,7 +229,7 @@
     var host = document.getElementById("accounts-kind-rows");
     var tpl = document.getElementById("accounts-standard-template");
     if (!host || !tpl) return;
-    if (host.querySelector('[data-standard="' + CSS.escape(name) + '"]')) { toast(name + " is already in this type", "error"); return; }
+    if (host.querySelector('[data-standard="' + CSS.escape(name) + '"]')) { toast(t("%(name)s is already in this type", { name }), "error"); return; }
     var holder = document.createElement("template");
     holder.innerHTML = tpl.innerHTML.replace(/__IDX__/g, "s" + Date.now().toString(36)).replace(/__NAME__/g, name);
     var row = holder.content.firstElementChild;
@@ -227,7 +247,7 @@
     var show = function () {
       if (!window.ccToast) return setTimeout(show, 100);
       window.ccToast({
-        message: "Password changed", duration: 12000, actionLabel: "Undo",
+        message: "Password changed", duration: 12000, actionLabel: t("Undo"),
         onAction: function () {
           fetch("/accounts/entry/" + encodeURIComponent(uuid) + "/undo-field", {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field: "Password" }),

@@ -1,13 +1,9 @@
 """Export / portfolio (command-center-rework Phase 10).
 
-The app's tasks/events/contacts are synced data -- their real home is the
-Radicale server (CalDAV/CardDAV), which is the source of truth, and the
-SQLite cache this app reads/writes is exactly that: a cache. That fact is
-the whole reason this page exists. A CalDAV client (the phone's calendar
-app, a desktop client) can already read all of it without this app's help;
-the exports here make sure the *local-only* data -- Spaces, Projects, Tag
-metadata -- is portable too, and provide a full JSON backup/restore
-round-trip so nobody is ever trapped in this app's cache. Each standard-
+The exports here make every piece of data portable -- tasks, events and
+contacts in standard formats, Spaces, Projects and Tag metadata too -- and
+provide a full JSON backup/restore round-trip so nobody is ever trapped in
+this app's database. Each standard-
 format export also double-checks that the synced objects survive an
 app-independent round-trip (ICS/VCF re-parse cleanly).
 """
@@ -88,9 +84,7 @@ def export_context(conn) -> dict:
     needs -- factored out of the old export_index page route (above) so
     routers/settings.py's settings_data_maintenance can call it directly
     instead of importing a page-rendering function. Deliberately takes
-    `conn` only, not `request` -- radicale_url is fetched separately by
-    the caller (it needs `request.app.state`, which this function has no
-    use for otherwise), keeping this a plain data function."""
+    `conn` only, not `request`, keeping this a plain data function."""
     from .. import modules, university_plan
 
     university_items = []

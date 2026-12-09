@@ -9,14 +9,14 @@
 <div class="field tag-field">
     {% set ms_name = 'item_tags' %}
     {% set ms_icon = 'tag' %}
-    {% set ms_label = 'Tag' if _single else 'Tags' %}
-    {% set ms_items = ([{'uid': '', 'name': 'No tag'}] + _pick['items']) if _single else _pick['items'] %}
+    {% set ms_label = _('Tag') if _single else 'Tags' %}
+    {% set ms_items = ([{'uid': '', 'name': _('No tag')}] + _pick['items']) if _single else _pick['items'] %}
     {% set ms_selected = (_sel | first | default('')) if _single else _sel %}
     {% set ms_mode = 'single' if _single else 'select' %}
     {% set ms_allow_new = false %}
     {% set ms_pill = true %}
     {% set ms_search_always = true %}
-    {% set ms_empty = 'Add tags' %}
+    {% set ms_empty = _('Add tags') %}
     {% include "_widget_list_multiselect.html" %}
     {% set ms_empty = '' %}
 </div>

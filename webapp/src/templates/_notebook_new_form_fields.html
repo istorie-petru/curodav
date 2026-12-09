@@ -2,11 +2,11 @@
 {% from "_inputs.html" import text_input %}
 {# New-note form fields, the same labelled rows as the view modals, every row open. Expects `nn` (routers/notebook.py's new_note_context). #}
 <input type="hidden" name="open_note" value="1">
-{% if nn.label %}<input type="hidden" name="label" value="{{ nn.label }}">{% endif %}
+{% if nn.label %}<input type="hidden" name="label" value="{{ nn.label|tr }}">{% endif %}
 {% call vi_rows() %}
-{% call(part) vf_row('type', 'Title', open=true) %}{% if part == 'edit' %}<div class="field field-wide"><label class="sr-only" for="new-note-title">Title</label>{{ text_input({'id': 'new-note-title', 'name': 'title', 'required': true, 'autofocus': true, 'aria-label': 'Title', 'value': ''}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('type', 'Title', open=true) %}{% if part == 'edit' %}<div class="field field-wide"><label class="sr-only" for="new-note-title">{{ _("Title") }}</label>{{ text_input({'id': 'new-note-title', 'name': 'title', 'required': true, 'autofocus': true, 'aria-label': _('Title'), 'value': ''}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('file-text', 'Template', open=true) %}{% if part == 'edit' %}
-    {% set st_name = 'template_uid' %}{% set st_label = 'Template' %}{% set st_items = nn.template_items %}{% set st_selected = nn.template_uid %}{% set st_form_id = 'notebook-new-form' %}
+    {% set st_name = 'template_uid' %}{% set st_label = _('Template') %}{% set st_items = nn.template_items %}{% set st_selected = nn.template_uid %}{% set st_form_id = 'notebook-new-form' %}
     {% include "_status_type_row.html" %}{% endif %}{% endcall %}
 <div id="notebook-new-fields" class="vi-rows-slot">
     {% include "_notebook_new_fields.html" %}

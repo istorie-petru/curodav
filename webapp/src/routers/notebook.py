@@ -17,6 +17,7 @@ present below) for that widget to work.
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import json
 import re
@@ -27,7 +28,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import modules, note_templates, tags as tag_store
+from .. import modules, note_templates, notebook_page, notebook_panel, notebook_props, notes_files, tags as tag_store
 from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
@@ -92,7 +93,7 @@ def _folder_context(conn, request: Request, kind: str, name: str, note_type: str
         "next_offset": offset + limit,
         "more_href": "/notebook/folder?" + urlencode({**params, "limit": limit + BROWSE_PAGE_SIZE}),
         "rows_query": urlencode(params),
-        "crumbs": [{"url": "/notebook", "name": "Notebook"}] + ([{"url": "/notebook/folder?" + urlencode({"kind": "space", "name": name}), "name": name}] if tag else []),
+        "crumbs": [{"url": "/notebook", "name": i18n.N_("Notebook")}] + ([{"url": "/notebook/folder?" + urlencode({"kind": "space", "name": name}), "name": name}] if tag else []),
         "back_to": "/notebook/folder?" + urlencode({k: v for k, v in (("kind", kind), ("name", name), ("tag", tag)) if v}),
         "back_label": tag or name or "Unfiled",
         "pinned_here": [d for d in db.list_notebook_folder_documents(conn, kind, name, "", "updated", "", 1000, 0, tag)[0] if d.get("pinned")] if kind == "space" else [],
@@ -101,23 +102,10 @@ def _folder_context(conn, request: Request, kind: str, name: str, note_type: str
 
 
 @router.get("")
-def list_documents(request: Request, conn=Depends(get_db)):
-    """The Notebook home: one folder per space (Unfiled last) and the library folders."""
-    folders = db.list_notebook_folders(conn)
-    recent = db.recent_notebook_documents(conn)
-    return templates.TemplateResponse(
-        "notebook_home.html",
-        {
-            "request": request,
-            "active_tab": "notebook",
-            "folders": folders,
-            "recent_notes": recent,
-            "glossary_count": len(db.list_glossary_terms(conn)),
-            "template_count": len(db.list_notebook_documents(conn, scope="templates")),
-            "journal_count": sum(m["count"] for m in db.list_journal_years(conn)),
-            "pinned": db.list_pinned_notebook_documents(conn),
-        },
-    )
+def list_documents(request: Request, view: str = "all", space: str = "", tag: str = "", q: str = "", sort: str = "updated", conn=Depends(get_db)):
+    """The Notebook's own page (notebook_page.py): views and spaces on the left, the notes of the chosen one; notes open over the page."""
+    return templates.TemplateResponse("notebook_page.html", {"request": request, "active_tab": "notebook",
+                                                             **notebook_page.context(conn, view, space.strip(), tag.strip(), q.strip(), sort)})
 
 
 @router.get("/folder")
@@ -150,7 +138,7 @@ def journal_home(request: Request, conn=Depends(get_db)):
     return templates.TemplateResponse(
         "notebook_journal.html",
         {"request": request, "active_tab": "notebook", "years": db.list_journal_years(conn), "current_week": db.week_key(clock.today()),
-         "crumbs": [{"url": "/notebook", "name": "Notebook"}]},
+         "crumbs": [{"url": "/notebook", "name": i18n.N_("Notebook")}]},
     )
 
 
@@ -174,7 +162,7 @@ def bulk_edit_modal(uids: str, request: Request, conn=Depends(get_db)):
     tag_options = [(_NONE, "No tag")] + [(i["name"], i["name"]) for i in tag_store.picker(conn, "notebook", "", [])["items"]]
     types = [(t, t.capitalize()) for t in db.list_notebook_note_types_in_use(conn)]
     fields = [
-        {"name": "tag", "label": "Tag", "kind": "select", "options": tag_options},
+        {"name": "tag", "label": i18n.N_("Tag"), "kind": "select", "options": tag_options},
         {"name": "note_type", "label": "Type", "kind": "select", "options": types},
     ]
     return templates.TemplateResponse(
@@ -492,7 +480,7 @@ def mention_candidates(kind: str = "", q: str = "", conn=Depends(get_db)):
     return JSONResponse(rows)
 
 
-_NOTEBOOK_HOME_CRUMB = [{"url": "/notebook", "name": "Notebook"}]
+_NOTEBOOK_HOME_CRUMB = [{"url": "/notebook", "name": i18n.N_("Notebook")}]
 
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -524,22 +512,31 @@ def serve_image(image_id: str, conn=Depends(get_db)):
     )
 
 
+@router.get("/window")
+def note_window_by_title(request: Request, title: str = "", conn=Depends(get_db)):
+    """A wikilink in a long text (shown by the `md` filter) names its note by title; this opens that note over the page."""
+    return note_window(notebook_panel.note_uid_by_title(conn, title), request, conn)
+
+
+@router.get("/{uid}/window")
+def note_window(uid: str, request: Request, conn=Depends(get_db)):
+    """A note over the current page, in the compact editor (static/md_field.js), with full screen and a link to its page."""
+    document = db.get_notebook_document(conn, uid) if uid else None
+    if document is not None:
+        db.note_opened(conn, uid)
+    return templates.TemplateResponse("notebook_window.html", {"request": request, "document": document})
+
+
 @router.get("/{uid}")
 def document_page(uid: str, request: Request, back_to: str = "", back_label: str = "", editor: str = "", conn=Depends(get_db)):
-    """`back_to`/`back_label` --
-        the Document editor is reachable from several different contexts
-        (Browse list, a label page's Notebook widget, a group dashboard's
-        Notebook widget, another document's wikilink/backlink), unlike the
-        Citations/Glossary library pages' own `crumbs`, which are always
-        opened from exactly one place and so can stay hardcoded to Notebook
-        home. Every link that navigates here carries its own origin as these
-        two query params (see _widget_notebook_list.html, notebook_document.
-        html's backlinks loop, and notebook_wikilinks.js's renderRelationships)
-        so the header's back arrow returns to wherever the user actually came
-        from, falling back to Notebook home (same target the two library
-        pages already use) for a bookmarked/typed-in-directly URL that never
-        carried either param.
+    """The note page. A link from elsewhere passes `back_to` and `back_label`, so the header's back arrow returns where the
+    person came from (Notebook home when the address was typed in).
     """
+    return document_response(request, conn, uid, back_to, back_label, editor)
+
+
+def document_response(request: Request, conn, uid: str, back_to: str = "", back_label: str = "", editor: str = "", frame: dict | None = None):
+    """The note page; `frame` (explorer_frame.context) sets it inside the explorer's frame, at the note's folder."""
     document = db.get_notebook_document(conn, uid)
     if document is None:
         return RedirectResponse(url="/notebook", status_code=303)
@@ -553,11 +550,19 @@ def document_page(uid: str, request: Request, back_to: str = "", back_label: str
     back_to = _safe_return_to(back_to)
     crumbs = [{"url": back_to, "name": back_label or "Notebook"}] if back_to else _NOTEBOOK_HOME_CRUMB
     if not back_to and not document["is_template"]:
-        kind, name = db.notebook_folder_of(conn, uid)
-        if kind == "space":
-            crumbs = _NOTEBOOK_HOME_CRUMB + [{"url": "/notebook/folder?" + urlencode({"kind": kind, "name": name}), "name": name}]
+        # The back arrow goes to the folder: the note's own in the explorer (the page swaps in the last folder opened, if any).
+        from .. import explorer_frame
+
+        path = explorer_frame.note_path(conn, uid)
+        if path:
+            folder = explorer_frame.folder_of(path)
+            crumbs = [{"url": "/explorer?" + urlencode({"folder": folder}), "name": folder.rsplit("/", 1)[-1].replace("files:", "") or "Files", "folder": True}]
+        else:
+            kind, name = db.notebook_folder_of(conn, uid)
+            if kind == "space":
+                crumbs = _NOTEBOOK_HOME_CRUMB + [{"url": "/notebook/folder?" + urlencode({"kind": kind, "name": name}), "name": name}]
     if document["is_template"] and not back_to:
-        crumbs = [{"url": "/notebook/templates", "name": "Templates"}]
+        crumbs = [{"url": "/notebook/templates", "name": i18n.N_("Templates")}]
     citations = db.list_notebook_citations(conn, uid)
     style = db.get_citation_format(conn)
     for c in citations:
@@ -574,8 +579,57 @@ def document_page(uid: str, request: Request, back_to: str = "", back_label: str
             "self_url": f"/notebook/{uid}", "self_title": document["title"],
             "toolbar_icons": icon_font.toolbar_icons(),
             "editor_choice": editor,
+            "props": notebook_props.context(conn, uid),
+            "backlinks": db.list_notebook_backlinks(conn, uid),
+            "sources": notebook_panel.sources(conn, uid),
+            "highlights": notebook_panel.highlights(conn, uid),
+            "note_view": db.get_app_meta(conn, notebook_props.VIEW_KEY) or "live",
+            "line_numbers": bool(db.get_app_meta(conn, notebook_props.LINE_NUMBERS_KEY)),
+            "note_menu": _note_menu(document),
+            **({**frame, "active_tab": "explorer"} if frame else {}),
         },
     )
+
+
+@router.post("/view")
+def save_view(view: str = Form("live"), conn=Depends(get_db)):
+    """The view a note opens in (live or Markdown), the last one chosen with Ctrl+E, kept for the account."""
+    db.set_app_meta(conn, notebook_props.VIEW_KEY, "markdown" if view == "markdown" else "live")
+    return JSONResponse({"ok": True})
+
+
+@router.get("/{uid}/props")
+def document_props(uid: str, request: Request, conn=Depends(get_db)):
+    """The line of properties under the title, drawn again after a change that alters it."""
+    ctx = notebook_props.context(conn, uid)
+    if ctx is None:
+        raise HTTPException(404)
+    return templates.TemplateResponse("_notebook_props.html", {"request": request, "p": ctx})
+
+
+@router.post("/{uid}/field")
+async def document_field(uid: str, request: Request, conn=Depends(get_db)):
+    """One in-place edit on the note page (title or a property), in the shape static/view_inline.js sends: {field, value}."""
+    payload = await request.json()
+    try:
+        notebook_props.set_field(conn, uid, str(payload.get("field") or ""), payload.get("value"))
+    except KeyError:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    except (tag_store.SpaceConflict, ValueError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True})
+
+
+def _note_menu(document: dict) -> list[dict]:
+    uid = document["uid"]
+    pin = [] if document["is_template"] else [{"label": "Unpin" if document.get("pinned") else "Pin", "icon": "pin", "form_action": f"/notebook/{uid}/pin",
+                                                "fields": {"pinned": "0" if document.get("pinned") else "1"}}]
+    return pin + [
+        {"label": "Export", "icon": "download", "button": True, "attrs": {"data-export-uids": uid}},
+        {"label": "Sources (BibLaTeX)", "icon": "file-down", "href": f"/notebook/{uid}/sources.bib"},
+        {"label": "Delete", "icon": "trash", "danger": True, "form_action": f"/notebook/{uid}/delete",
+         "confirm": f'Delete "{document["title"]}"? This cannot be undone.'},
+    ]
 
 
 def _typed_fields(schema: list[dict], properties: list[dict]) -> list[dict]:
@@ -609,65 +663,6 @@ def export_document_markdown(uid: str, conn=Depends(get_db)):
     return Response(
         notebook_markdown.note_to_markdown(doc, blocks), media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_quote(name)}.md"},
-    )
-
-
-@router.get("/{uid}/properties")
-def document_properties_modal(uid: str, request: Request, conn=Depends(get_db)):
-    """The document-properties modal --
-        title/label(s)/note_type/custom properties in one place, reachable
-        from the Editor page's header icon button and, as of the same date,
-        each Browser-mode document row (_notebook_browse_list.html/
-        _widget_notebook_list.html). Same dual-mode contract every other form
-        template in this app follows (a real page, and an in-place modal via
-        data-modal) -- works with no JS either way. `document["properties"]`
-        (this document's custom key/value rows) comes attached for free --
-        db.get_notebook_document already does it, same as `document["tags"]`.
-    """
-    document = db.get_notebook_document(conn, uid)
-    if document is None:
-        return RedirectResponse(url="/notebook", status_code=303)
-    tag_names = db.list_tag_names_in_use(conn)
-    note_types = db.list_notebook_note_types_in_use(conn)
-    property_keys = db.list_notebook_property_keys_in_use(conn)
-    type_looks = db.notebook_note_type_looks(conn)
-    schema = notebook_fields.schema_fields(db.list_notebook_field_config(conn))
-    schema_keys = {f["key"].lower() for f in schema}
-    typed_fields = _typed_fields(schema, document["properties"])
-    free_properties = [p for p in document["properties"] if p["key"].lower() not in schema_keys]
-    # A lesson plan (Teaching module) keeps its keywords in a property of its own: shown as a Keywords row, not among the others.
-    plan_keywords = None
-    if document.get("note_type") == "Lesson plan" and modules.is_enabled("teaching") and "keywords" not in schema_keys:
-        plan_keywords = next((p["value"] for p in free_properties if p["key"].lower() == "keywords"), "")
-        free_properties = [p for p in free_properties if p["key"].lower() != "keywords"]
-    project_ctx = db.project_picker_context(conn)
-    return templates.TemplateResponse(
-        "notebook_properties_modal.html",
-        {
-            "request": request,
-            "document": document,
-            "typed_fields": typed_fields,
-            "free_properties": free_properties,
-            "plan_keywords": plan_keywords,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            "labels_selected": [t for t in document["tags"] if t not in project_ctx["project_names"]],
-            "pf_tags": document["tags"], **project_ctx,
-            "kind_items": [{"uid": "note", "name": "Note"}, {"uid": "template", "name": "Template"}],
-            "property_key_items": property_keys,
-            # A real leading "No type" item, not just an empty `ms_selected`
-            # -- _widget_list_multiselect.html's single mode defaults an
-            # empty selection to its *first* item (sensible for Settings >
-            # Holidays' Calendar picker, wrong here: it would display
-            # whatever's first in `note_types` as if chosen on a brand-new
-            # document that has no type picked at all yet). Same fix
-            # contact_form.html's own single-label picker already uses for
-            # "no label selected" -- an explicit sentinel item, not relying
-            # on the widget's own fallback.
-            "note_type_items": (
-                [{"uid": "", "name": "No type"}]
-                + [{"uid": n, "name": n, **type_looks.get(n, db.NOTEBOOK_TYPE_LOOK_FALLBACK)} for n in note_types]
-            ),
-        },
     )
 
 
@@ -750,10 +745,11 @@ def update_document_properties(
             detail = [{"loc": ["body", name], "msg": msg} for name, msg in errors.items()]
             return JSONResponse({"detail": detail}, status_code=422)
         return RedirectResponse(
-            url=f"/notebook/{uid}/properties?error={quote(next(iter(errors.values())))}", status_code=303)
+            url=f"/notebook/{uid}?error={quote(next(iter(errors.values())))}", status_code=303)
     row["properties"] = items
     row["updated_at"] = clock.now().isoformat()
     db.upsert_notebook_document(conn, row)
+    notes_files.kick(conn)
     if item_tags_field == "1" and not row["is_template"]:
         tag_store.record(conn, "notebook", uid, item_tags)
     return respond(x_requested_with, f"/notebook/{uid}")
@@ -766,6 +762,7 @@ def delete_document(
     conn=Depends(get_db),
 ):
     db.delete_notebook_document(conn, uid)
+    notes_files.kick(conn)
     return respond(x_requested_with, "/notebook")
 
 
@@ -870,6 +867,7 @@ def update_document_glossary(
 # replaces is kept in the note's history first (note_versions), including a change made through the API or MCP.
 @router.get("/{uid}/content")
 def get_document_content(uid: str, conn=Depends(get_db)):
+    notes_files.read_through(conn)  # the note's Markdown file is what it is: a change made to the file shows at once
     db.migrate_document_images(conn, uid)
     content = db.get_notebook_document_content(conn, uid)
     if content is None:
@@ -888,6 +886,7 @@ async def put_document_content(uid: str, request: Request, conn=Depends(get_db))
     if not db.set_notebook_document_content(conn, uid, content):
         logger.warning("Note save failed, note %s vanished during the save", uid)
         return JSONResponse({"error": "document not found"}, status_code=404)
+    notes_files.kick(conn)  # the note's file follows once typing pauses
     saved = db.get_notebook_document(conn, uid) or {}
     logger.info("Note %s saved (%d blocks)", uid, len(content.get("blocks") or []))
     return JSONResponse({"ok": True, "revision": saved.get("updated_at") or ""})
@@ -907,7 +906,7 @@ async def report_editor_problem(uid: str, request: Request):
 
 field_settings_router = APIRouter(prefix="/settings/notebook", tags=["notebook-field-settings"])
 
-_FIELD_SETTINGS_CRUMB = [{"url": "/settings/notebook", "name": "Notebook"}]
+_FIELD_SETTINGS_CRUMB = [{"url": "/settings/notebook", "name": i18n.N_("Notebook")}]
 
 
 def _field_option_rows_from_form(values: list[str], colors: list[str], icons: list[str]) -> list[dict]:
@@ -950,7 +949,7 @@ def settings_notebook(request: Request, view: str = "", conn=Depends(get_db)):
     if view in _NOTEBOOK_LISTS:
         title, column, add_url, add_label = _NOTEBOOK_LISTS[view]
         return templates.TemplateResponse("settings_notebook_list.html", {
-            "request": request, "active_tab": "settings_notebook", "crumbs": [{"url": "/settings/notebook", "name": "Notebook"}], "view": view,
+            "request": request, "active_tab": "settings_notebook", "crumbs": [{"url": "/settings/notebook", "name": i18n.N_("Notebook")}], "view": view,
             "list_title": title, "column_name": column, "add_url": add_url, "add_label": add_label,
             "entry_kinds": db.list_entry_kinds(conn), "entry_subjects": db.list_entry_subjects(conn),
             "fields": [{**f, "templates": []} for f in db.list_notebook_field_config(conn) if not (f["key"] == "author" and f.get("builtin"))]})
@@ -960,15 +959,16 @@ def settings_notebook(request: Request, view: str = "", conn=Depends(get_db)):
             "request": request,
             "active_tab": "settings_notebook",
             "crumbs": [{"url": "/settings", "name": "Settings"}],
-            "title": "Notebook",
+            "title": i18n.N_("Notebook"),
             "default_rows_list": defaults.rows_for(conn, "notebook") + defaults.folder_rows(conn),
             "citation_format": db.get_citation_format(conn),
+            "line_numbers": bool(db.get_app_meta(conn, notebook_props.LINE_NUMBERS_KEY)),
             "journal_template": db.get_journal_template(conn),
             "entry_kinds": db.list_entry_kinds(conn),
             "entry_subjects": db.list_entry_subjects(conn),
             "fields": [{**f, "templates": db.list_templates_using_field(conn, f["key"])} for f in db.list_notebook_field_config(conn)
                        if not (f["key"] == "author" and f.get("builtin"))],
-            "journal_templates": [{"uid": "", "name": "None"}] + [
+            "journal_templates": [{"uid": "", "name": i18n.N_("None")}] + [
                 {"uid": t["uid"], "name": t["title"] or "Untitled"} for t in db.list_notebook_documents(conn, scope="templates")],
             "citation_styles": [{"uid": k, "name": v} for k, v in citation_formats.STYLES.items()],
             "export": _export_options(conn),
@@ -985,6 +985,12 @@ def _export_options(conn):
 @field_settings_router.post("/journal-template")
 def save_journal_template(journal_template: str = Form(""), conn=Depends(get_db)):
     db.set_journal_template(conn, journal_template.strip())
+    return RedirectResponse(url="/settings/notebook", status_code=303)
+
+
+@field_settings_router.post("/line-numbers")
+def save_line_numbers(line_numbers: str = Form(""), conn=Depends(get_db)):
+    db.set_app_meta(conn, notebook_props.LINE_NUMBERS_KEY, "1" if line_numbers else "")
     return RedirectResponse(url="/settings/notebook", status_code=303)
 
 
@@ -1228,7 +1234,7 @@ def legacy_citations(rest: str, request: Request):
     query = request.url.query
     return RedirectResponse(url=f"/library/{rest}" + (f"?{query}" if query else ""), status_code=307)
 
-_CITATIONS_CRUMB = [{"url": "/", "name": "Home"}]
+_CITATIONS_CRUMB = [{"url": "/", "name": i18n.N_("Home")}]
 
 
 def _citation_authors_from_form(families: list[str], givens: list[str]) -> list[dict[str, str]]:
@@ -1560,29 +1566,26 @@ async def citation_footnote(request: Request, conn=Depends(get_db)):
     return JSONResponse({"text": text})
 
 
-@citations_router.get("/new")
-def new_citation_modal(request: Request, return_to: str = "", kind: str = "", conn=Depends(get_db)):
-    """A new entry opens as its view with the work row open; its first save with a title creates it."""
-    ctx = _citation_edit_context(request, None, "/library", return_to, conn=conn, kind=kind)
-    return templates.TemplateResponse("citation_view_modal.html", {**ctx, "m": None, "editions": [], "entries": [], "rows": []})
-
-
 @citations_router.get("/{uid}")
-def citation_view_modal(uid: str, request: Request, return_to: str = "", conn=Depends(get_db)):
+def citation_view_modal(uid: str, request: Request, return_to: str = "", edition: str = "", conn=Depends(get_db)):
     c = db.get_citation(conn, uid)
     if c is None:
         return RedirectResponse(url="/library", status_code=303)
     type_label = dict(db.CITATION_TYPES).get(c["type"], c["type"])
     rows = [(label, c.get(key)) for key, label in _CITATION_VIEW_FIELDS if c.get(key)]
     view = media_router.view_context(conn, c)
-    edit = _citation_edit_context(request, c, f"/library/{uid}/update", return_to, conn=conn)
+    edit = _citation_edit_context(request, c, f"/library/{uid}/update", return_to, conn=conn, selected_edition=edition)
+    from .. import book_annotations, citation_handles
+
     return templates.TemplateResponse(
         "citation_view_modal.html",
         {
             **edit, "active_tab": "notebook", "type_label": type_label, "rows": rows,
             "authors": db.format_citation_authors(c["authors"]), "entries": db.list_entries_citing(conn, uid),
             "m": view["m"], "ratings": view["ratings"], "status_color": view["status_color"], "has_book": view["has_book"],
-            "handles": _handles_with_labels(conn, uid),
+            "handles": _handles_with_labels(conn, uid), "handle": citation_handles.handle_for(conn, uid),
+            "action": media_router.main_action(conn, edit["c"], view["m"]), "progress": media_router.progress_label(conn, edit["c"], view["m"]),
+            "reference": citation_formats.bibliography(c), "notes": db.list_notes_citing(conn, uid), "highlights": book_annotations.listing(conn, uid),
         },
     )
 
@@ -1597,7 +1600,7 @@ def _handles_with_labels(conn, uid: str) -> list[dict]:
 
 _CITATION_VIEW_FIELDS = [
     ("container_title", "Container"), ("editors", "Editors"), ("edition", "Edition"), ("volume", "Volume"), ("issue", "Issue"),
-    ("pages", "Pages"), ("publisher", "Publisher"), ("place", "Place of publication"), ("institution", "Institution"),
+    ("pages", i18n.N_("Pages")), ("publisher", "Publisher"), ("place", "Place of publication"), ("institution", "Institution"),
     ("degree", "Degree"), ("isbn", "ISBN"), ("issn", "ISSN"), ("accessed", "Accessed"), ("doi", "DOI"), ("url", "URL"), ("note", "Note"),
 ]
 
@@ -1892,7 +1895,7 @@ def delete_citation(uid: str, x_requested_with: str | None = Header(default=None
 
 glossary_router = APIRouter(prefix="/notebook/glossary", tags=["notebook-glossary"])
 
-_GLOSSARY_CRUMB = [{"url": "/notebook", "name": "Notebook"}]
+_GLOSSARY_CRUMB = [{"url": "/notebook", "name": i18n.N_("Notebook")}]
 
 
 def _glossary_reference_items(conn) -> list[dict]:
@@ -2035,7 +2038,7 @@ def _glossary_edit_context(request: Request, t: dict | None, form_action: str, c
         "current_kind": t["kind"] if t else "Term",
         "subject_items": [{"uid": "", "name": "No subject"}] + [{"uid": x["name"], "name": x["name"]} for x in db.list_entry_subjects(conn)],
         "kind_items": [{"uid": k["name"], "name": k["name"]} for k in db.list_entry_kinds(conn)],
-        "wiki_items": [{"uid": "", "name": "None"}] + [
+        "wiki_items": [{"uid": "", "name": i18n.N_("None")}] + [
             {"uid": d["uid"], "name": d["title"] or "Untitled"} for d in db.list_notebook_documents(conn)
         ],
     }
@@ -2059,8 +2062,8 @@ def glossary_library(request: Request, q: str = "", kind: str = "", subject: str
             "q": q,
             "kind": kind,
             "subject": subject,
-            "subject_items": [{"value": "", "name": "All subjects"}] + [{"value": x["name"], "name": x["name"]} for x in db.list_entry_subjects(conn)],
-            "kind_items": [{"value": "", "name": "All kinds"}] + [{"value": k["name"], "name": k["name"]} for k in db.list_entry_kinds(conn)],
+            "subject_items": [{"value": "", "name": i18n.N_("All subjects")}] + [{"value": x["name"], "name": x["name"]} for x in db.list_entry_subjects(conn)],
+            "kind_items": [{"value": "", "name": i18n.N_("All kinds")}] + [{"value": k["name"], "name": k["name"]} for k in db.list_entry_kinds(conn)],
         },
     )
 

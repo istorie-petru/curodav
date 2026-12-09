@@ -1,0 +1,25 @@
+% texign-compat.sty — what an older TeX Live (Debian 12 has 2022) lacks.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesExplPackage{texign-compat}{2026/12/05}{0.1.0}{Texign on older TeX Live}
+
+% e-type variants added to expl3 in 2023; generating one that exists does nothing
+\cs_generate_variant:Nn \tl_set:Nn { Ne }
+\cs_generate_variant:Nn \tl_gset:Nn { Ne , ce }
+\cs_generate_variant:Nn \tl_gput_right:Nn { Ne }
+\cs_generate_variant:Nn \seq_put_right:Nn { Ne }
+\cs_generate_variant:Nn \seq_gput_right:Nn { Ne }
+\cs_generate_variant:Nn \msg_warning:nnn { nne }
+\cs_generate_variant:Nn \msg_info:nnn { nne }
+\cs_generate_variant:Nn \iow_now:Nn { Ne }
+\cs_generate_variant:Nn \iow_log:n { e }
+\cs_if_exist:NF \lua_now:e { \cs_generate_variant:Nn \lua_now:n { e } }
+
+% page-number properties (LaTeX 2023-11), through zref; Texign only records and reads abspage
+\cs_if_exist:NF \property_record:nn
+  {
+    \RequirePackage { zref-abspage }
+    \zref@newlist { texign }
+    \zref@addprop { texign } { abspage }
+    \cs_new_protected:Npn \property_record:nn #1#2 { \zref@labelbylist {#1} { texign } }
+    \cs_new:Npn \property_ref:nnn #1#2#3 { \zref@extractdefault {#1} {#2} {#3} }
+  }

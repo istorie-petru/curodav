@@ -2,6 +2,7 @@
 simple PDF (features/notebook-export.md). Mounted before the notebook router, whose /{uid} would catch these addresses."""
 
 from __future__ import annotations
+from .. import i18n
 
 from urllib.parse import quote, urlencode
 
@@ -30,12 +31,15 @@ def export_options(conn) -> dict:
     formats = [(k, v) for k, v in notebook_export.FORMATS.items() if k != "texign" or ready]
     if chosen["format"] not in dict(formats):
         chosen["format"] = formats[0][0]
-    rows = [("format", "Format", formats, "file-down", ""), ("together", "Several notes", [("1", "One document"), ("0", "One file per note")], "files", ""),
-            ("doc_class", "Document", list(notebook_latex.CLASSES.items()), "file-text", "texign"), ("lang", "Language", list(notebook_latex.LANGS.items()), "languages", "texign"),
-            ("notes", "Notes placed as", list(notebook_latex.NOTES.items()), "list", "texign"), ("citations", "Citations", list(notebook_latex.CITATIONS.items()), "quote", "texign"),
-            ("sides", "Pages", [("two", "Two-sided"), ("one", "One-sided")], "book-open", "book"),
-            ("theme", "Theme", list(themes.names(conn).items()), "palette", "texign")]
-    return {"texign_ready": ready, "format": chosen["format"], "doc_class": chosen["doc_class"],
+    rows = [("format", "Format", formats, "file-down", ""), ("together", i18n.N_("Several notes"), [("1", "One document"), ("0", "One file per note")], "files", ""),
+            ("doc_class", "Document", list(notebook_latex.CLASSES.items()), "file-text", "texign"), ("lang", i18n.N_("Language"), list(notebook_latex.LANGS.items()), "languages", "texign"),
+            ("notes", i18n.N_("Notes placed as"), list(notebook_latex.NOTES.items()), "list", "texign"), ("citations", i18n.N_("Citations"), list(notebook_latex.CITATIONS.items()), "quote", "texign"),
+            ("sides", i18n.N_("Pages"), [("two", "Two-sided"), ("one", "One-sided")], "book-open", "book"),
+            ("theme", "Theme", list(themes.names(conn).items()), "palette", "texign"),
+            ("cover", i18n.N_("Cover"), list(texign_settings.COVERS.items()), "book-image", "texign")]
+    from .. import modules
+
+    return {"texign_ready": ready, "documents_on": modules.is_enabled("texign"), "format": chosen["format"], "doc_class": chosen["doc_class"],
             "rows": [{"key": k, "label": label, "items": [{"uid": v, "name": n} for v, n in items], "value": chosen.get(k, ""), "icon": icon, "only": only}
                      for k, label, items, icon, only in rows if k != "theme" or len(items) > 1]}
 

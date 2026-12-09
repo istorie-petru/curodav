@@ -17,10 +17,10 @@
 <div class="field {{ 'field-wide' if _wide else '' }} {{ ms_extra_class | default('') }}" {% if ms_hidden | default(false) %}hidden{% endif %}>
     <label class="{{ ms_label_class | default('') }}">{{ ms_label }}</label>
 {% endif %}
-    <div class="multiselect widget-list-multiselect {{ ms_root_class | default('') }}{% if _pill_summary %} ms-pill-summary{% endif %}" data-ms data-ms-mode="{{ _mode }}" data-ms-label="{{ ms_label|lower }}"{% if ms_remote | default('') %} data-ms-remote="{{ ms_remote }}" data-ms-name="{{ ms_name }}" data-ms-form="{{ ms_form_id }}"{% endif %}{% if _mode == 'names' %} data-ms-empty="{{ ms_placeholder | default('None') }}"{% elif _mode == 'select' and ms_empty | default('') %} data-ms-empty="{{ ms_empty }}"{% endif %}>
+    <div class="multiselect widget-list-multiselect {{ ms_root_class | default('') }}{% if _pill_summary %} ms-pill-summary{% endif %}" data-ms data-ms-mode="{{ _mode }}" data-ms-label="{{ ms_label|lower }}"{% if ms_remote | default('') %} data-ms-remote="{{ ms_remote }}" data-ms-name="{{ ms_name }}" data-ms-form="{{ ms_form_id }}"{% endif %}{% if _mode == 'names' %} data-ms-empty="{{ ms_placeholder | default(_('None')) }}"{% elif _mode == 'select' and ms_empty | default('') %} data-ms-empty="{{ ms_empty }}"{% endif %}>
         <button type="button" class="multiselect-trigger ms-trigger" aria-haspopup="true" aria-expanded="false" aria-label="{{ ms_label }}">
-            {% if _pill_summary %}<span class="ms-summary">{% if _single %}{% if _sel_item %}<span class="pill-static pill-{{ _colors.get(_sel_item.uid, 'gray') }}">{{ _sel_item.name }}</span>{% else %}{{ ms_placeholder | default('Select') }}{% endif %}{% elif _n == 0 %}{{ ms_empty | default('No ' ~ ms_label|lower) }}{% elif _n > 1 %}{% set _noun = ms_label|lower %}{{ _n }} {{ _noun if _noun.endswith('s') else _noun ~ 's' }}{% else %}{% for it in ms_items if it.uid in _sel %}{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %} {% endfor %}{% endif %}</span>
-            {% else %}<span class="ms-summary">{% if _mode == 'names' %}{% set _on = ms_items | selectattr('checked') | map(attribute='name') | list %}{{ _on | join(', ') if _on else (ms_placeholder | default('None')) }}{% elif _single %}{{ _sel_item.name if _sel_item else (ms_placeholder | default('Select')) }}{% elif _mode == 'select' %}{% if _n == 0 %}{{ ms_empty | default('No ' ~ ms_label|lower) }}{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name }}{% else %}{{ _n }} selected{% endif %}{% else %}{% if _n == 0 or _n >= _total %}All{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name }}{% else %}{{ _n }} selected{% endif %}{% endif %}</span>{% endif %}
+            {% if _pill_summary %}<span class="ms-summary">{% if _single %}{% if _sel_item %}<span class="pill-static pill-{{ _colors.get(_sel_item.uid, 'gray') }}">{{ _sel_item.name|tr }}</span>{% else %}{{ ms_placeholder | default(_('Select')) }}{% endif %}{% elif _n == 0 %}{{ ms_empty | default(_('None')) }}{% elif _n > 1 %}{{ _n }} {{ _("selected") }}{% else %}{% for it in ms_items if it.uid in _sel %}{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %} {% endfor %}{% endif %}</span>
+            {% else %}<span class="ms-summary">{% if _mode == 'names' %}{% set _on = ms_items | selectattr('checked') | map(attribute='name') | list %}{{ _on | join(', ') if _on else (ms_placeholder | default(_('None'))) }}{% elif _single %}{{ _sel_item.name|tr if _sel_item else (ms_placeholder | default(_('Select'))) }}{% elif _mode == 'select' %}{% if _n == 0 %}{{ ms_empty | default(_('None')) }}{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name|tr }}{% else %}{{ _n }} {{ _("selected") }}{% endif %}{% else %}{% if _n == 0 or _n >= _total %}{{ _("All") }}{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name|tr }}{% else %}{{ _n }} {{ _("selected") }}{% endif %}{% endif %}</span>{% endif %}
             <span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
         </button>
         <div class="multiselect-panel ms-panel">
@@ -31,7 +31,7 @@
                    see this partial's own ms_allow_new docstring for why
                    sharing one name with a single-select's radios silently
                    lost whichever radio the user actually picked. #}
-                {{ search_input({'name': (ms_name ~ '_new') if _single else ms_name, 'class': 'multiselect-new-input', 'aria-label': ('Search or add' if _merged else 'New') ~ ' ' ~ ms_label|lower|replace('shelves', 'shelf')|replace('labels', 'label'), 'form': ms_form_id or none}, 'search' if _merged else 'plus') }}
+                {{ search_input({'name': (ms_name ~ '_new') if _single else ms_name, 'class': 'multiselect-new-input', 'aria-label': (_('Search or add to %(what)s', what=ms_label|tr|lower) if _merged else _('Add to %(what)s', what=ms_label|tr|lower)), 'form': ms_form_id or none}, 'search' if _merged else 'plus') }}
             </label>
             {% endset %}
             {% if _merged %}{{ _new_row }}<div class="multiselect-divider"></div>{% elif ms_items | length > 7 or ms_search_always or ms_remote | default('') %}{% set _ms_search_label = ms_label|lower %}{% include "_ms_search_row.html" %}{% endif %}
@@ -42,10 +42,10 @@
                        {% if it.data %}{% for _k, _v in it.data.items() %}data-{{ _k }}="{{ _v }}" {% endfor %}{% endif %}
                        {% if (it.checked if it.checked is defined else (it.uid in _sel or (_single and not _sel and loop.first))) %}checked{% endif %}
                        {% if _autosubmit %}data-change-submit{% endif %}>
-                {% if _colors and _single %}<span class="pill-static pill-{{ _colors.get(it.uid, 'gray') }}">{{ it.name }}</span>
+                {% if _colors and _single %}<span class="pill-static pill-{{ _colors.get(it.uid, 'gray') }}">{{ it.name|tr }}</span>
                 {% elif _pill and it.uid != '__no_label__' %}{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %}
-                {% elif it.color is defined and it.color %}<span class="cell-tag cal-{{ it.color }}">{% if it.icon %}{{ icon(it.icon, 'icon-sm') }} {% endif %}{{ it.name }}</span>
-                {% else %}<span>{{ it.name }}</span>{% endif %}
+                {% elif it.color is defined and it.color %}<span class="cell-tag cal-{{ it.color }}">{% if it.icon %}{{ icon(it.icon, 'icon-sm') }} {% endif %}{{ it.name|tr }}</span>
+                {% else %}<span>{{ it.name|tr }}</span>{% endif %}
             </label>
             {% endfor %}
             {% if _allow_new and not _merged %}{{ _new_row }}{% endif %}
@@ -56,7 +56,7 @@
                 <input type="checkbox" name="{{ cb.name }}" id="{{ cb.id | default(cb.name) }}" value="{{ cb.value | default('1') }}"
                        {% if cb.form | default(ms_form_id) %}form="{{ cb.form | default(ms_form_id) }}"{% endif %}
                        {% if cb.checked %}checked{% endif %}>
-                <span>{{ cb.label }}</span>
+                <span>{{ cb.label|tr }}</span>
             </label>
             {% endfor %}
             {% endif %}

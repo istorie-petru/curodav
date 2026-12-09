@@ -1,16 +1,18 @@
-{% set page_add = {'href': '/notebook/new', 'label': 'New document'} %}
+{% set page_add = {'href': '/notebook/new', 'label': _('New document')} %}
 {% extends "base.html" %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_folder_icon.html" import folder_icon %}
 {% from "_section_row.html" import section_row %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
-{% block title %}Notebook{% endblock %}
+{% from "_header_bar.html" import header_bar %}
+{% block title %}{{ _("Notebook") }}{% endblock %}
 {% block main_class %}main-full-width notebook-main notebook-home-page{% endblock %}
 {% block content %}
 {% call page_header_narrow("Notebook", "notebook") %}
-    <a href="/notebook/find" data-modal class="icon-btn" title="Search contents" aria-label="Search contents">{{ icon('search', 'icon-sm') }}</a>
+{{ header_bar('/notebook', 'Search notes') }}
+    <a href="/notebook/find" data-modal class="icon-btn" title="{{ _("Search contents") }}" aria-label="{{ _("Search contents") }}">{{ icon('search', 'icon-sm') }}</a>
 {% endcall %}
-{% macro tile(href, name, count_text, icon_name, color) %}
+{% macro tile(href, name, count_text, icon_name, color) %}{% set count_text = count_text|tr %}
 <a class="folder-tile" href="{{ href }}">
     {{ folder_icon(icon_name, color, 'lg') }}
     <span class="folder-tile-name">{{ name }}</span>
@@ -19,21 +21,21 @@
 {% endmacro %}
 <div class="notebook-home">
     {% if recent_notes %}
-    {% call section_row('') %}Recent{% endcall %}
+    {% call section_row('') %}{{ _("Recent") }}{% endcall %}
     <div class="card contact-list notebook-folder-list">
         {% with documents = recent_notes, select = false, sort = 'updated', back_to = '/notebook', back_label = 'Notebook' %}{% include "_notebook_folder_rows.html" %}{% endwith %}
     </div>
     {% endif %}
     {% if pinned %}
     <div id="notebook-pinned" data-smart-region>
-    {% call section_row(pinned | length ~ ' pinned') %}Pinned{% endcall %}
+    {% call section_row(pinned | length ~ ' pinned') %}{{ _("Pinned") }}{% endcall %}
     <div class="card contact-list notebook-folder-list">
         {% with documents = pinned, select = false, sort = 'updated', back_to = '/notebook', back_label = 'Notebook' %}{% include "_notebook_folder_rows.html" %}{% endwith %}
     </div>
     </div>
     {% endif %}
     {% if folders.spaces %}
-    {% call section_row(folders.spaces | length ~ ' folder' ~ ('s' if folders.spaces | length != 1 else '')) %}Spaces{% endcall %}
+    {% call section_row(folders.spaces | length ~ ' folder' ~ ('s' if folders.spaces | length != 1 else '')) %}{{ _("Spaces") }}{% endcall %}
     <div class="folder-grid">
         {% for f in folders.spaces %}{% if f.kind == 'unfiled' %}{{ tile('/notebook/folder?kind=unfiled', 'Unfiled', f.count ~ ' note' ~ ('s' if f.count != 1 else ''), 'inbox', 'gray') }}{% else %}{{ tile('/notebook/folder?kind=space&name=' ~ (f.name | urlencode), f.name, f.count ~ ' note' ~ ('s' if f.count != 1 else ''), f.icon, f.color) }}{% endif %}{% endfor %}
     </div>
@@ -41,7 +43,7 @@
     {% if not folders.spaces %}
     {{ empty_state('No documents yet', icon_name='notebook') }}
     {% endif %}
-    {% call section_row('') %}Library{% endcall %}
+    {% call section_row('') %}{{ _("Library") }}{% endcall %}
     <div class="folder-grid">
         {{ tile('/notebook/glossary', 'Entries', glossary_count ~ ' entr' ~ ('ies' if glossary_count != 1 else 'y'), 'tag', 'teal') }}
         {{ tile('/notebook/journal', 'Journal', journal_count ~ ' week' ~ ('s' if journal_count != 1 else ''), 'calendar', 'amber') }}

@@ -1,4 +1,4 @@
-{% macro calendar_filters(active_label, base_url, event_label_names, event_label_items=none) %}
+{% macro calendar_filters(active_label, base_url, event_label_names, event_label_items=none) %}{% set active_label = active_label|tr %}
 {% if event_label_names %}
 {% set _fd_action = base_url.split('?')[0] %}
 {% set _fd_qs = base_url.split('?')[1] if '?' in base_url else '' %}
@@ -10,16 +10,16 @@
     {% endif %}
     {% endfor %}{% endif %}
 </form>
-{% set _fd_items = [{'value': '', 'name': 'All tags'}] %}
+{% set _fd_items = [{'value': '', 'name': _('All tags')}] %}
 {% if event_label_items %}
-{% for _it in event_label_items %}{% set _ = _fd_items.append({'value': _it.value, 'name': _it.name, 'section': _it.section}) %}{% endfor %}
+{% for _it in event_label_items %}{% set _void = _fd_items.append({'value': _it.value, 'name': _it.name, 'section': _it.section}) %}{% endfor %}
 {% else %}
 {% for _name in event_label_names %}
-{% set _ = _fd_items.append({'value': _name, 'name': _name}) %}
+{% set _void = _fd_items.append({'value': _name, 'name': _name}) %}
 {% endfor %}
 {% endif %}
 {% set fd_name = 'label' %}
-{% set fd_label = 'Tag' %}
+{% set fd_label = _('Tag') %}
 {% set fd_items = _fd_items %}
 {% set fd_selected = active_label %}
 {% set fd_mode = 'single' %}

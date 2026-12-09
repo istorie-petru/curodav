@@ -3,7 +3,7 @@
 {% macro name() %}
 <div class="field-grid">
         <div class="field field-wide">
-            <label>Name</label>
+            <label>{{ _("Name") }}</label>
             {{ text_input({'name': 'term', 'value': (t.term if t else ''), 'required': true, 'autofocus': true}) }}
         </div>
 </div>
@@ -12,7 +12,7 @@
 <div class="field-grid">
         {% set ms_form_id = 'glossary-term-form' %}
         {% set ms_name = 'kind' %}
-        {% set ms_label = 'Kind' %}
+        {% set ms_label = _('Kind') %}
         {% set ms_items = kind_items %}
         {% set ms_selected = t.kind if t else 'Term' %}
         {% set ms_mode = 'single' %}
@@ -22,7 +22,7 @@
         {% include "_widget_list_multiselect.html" %}
         {% set ms_form_id = 'glossary-term-form' %}
         {% set ms_name = 'subject' %}
-        {% set ms_label = 'Subject' %}
+        {% set ms_label = _('Subject') %}
         {% set ms_items = subject_items %}
         {% set ms_selected = t.subject if t else '' %}
         {% set ms_mode = 'single' %}
@@ -31,7 +31,7 @@
         {% set ms_pill = false %}
         {% include "_widget_list_multiselect.html" %}
         <div class="field">
-            <label>Alternate names</label>
+            <label>{{ _("Alternate names") }}</label>
             {{ text_input({'name': 'aliases', 'value': (t.aliases | join(', ') if t else '')}) }}
         </div>
 </div>
@@ -39,8 +39,8 @@
 {% macro short() %}
 <div class="field-grid">
         <div class="field field-wide">
-            <label>Short text</label>
-            {{ textarea_input({'name': 'definition', 'rows': '4'}, t.definition if t else '') }}
+            <label>{{ _("Short text") }}</label>
+            {{ textarea_input({'data-md': '', 'name': 'definition', 'rows': '4'}, t.definition if t else '') }}
             {% set sref_prefix = 'mref' %}{% set sref = section_refs.get('main') %}
             {% include "_section_reference_row.html" %}
         </div>
@@ -50,8 +50,8 @@
 <div class="field-grid">
         <div class="field field-wide" data-repeatable-rows-scope>
             <div class="field-label-row">
-                <label>Sections</label>
-                <button type="button" class="icon-btn" data-entry-section-add title="Add section" aria-label="Add section">{{ icon('plus', 'icon-sm') }}</button>
+                <label>{{ _("Sections") }}</label>
+                <button type="button" class="icon-btn" data-entry-section-add title="{{ _("Add section") }}" aria-label="{{ _("Add section") }}">{{ icon('plus', 'icon-sm') }}</button>
             </div>
             <div id="glossary-section-rows">{% for sec in sections %}{% set sec_id = 's' ~ loop.index %}{% set sec_n = loop.index %}{% include "_entry_section_row.html" %}{% endfor %}</div>
             <template id="glossary-section-template">{% set sec = none %}{% set sec_id = '__S__' %}{% set sec_n = 0 %}{% include "_entry_section_row.html" %}</template>
@@ -66,7 +66,7 @@
             {% for f in kg.fields %}
             <div class="field field-wide">
                 <label>{{ f }}</label>
-                {{ textarea_input({'name': 'kfield:' ~ kg.name ~ ':' ~ f, 'rows': '3'}, field_values[f] if kg.name == current_kind and field_values else '') }}
+                {{ textarea_input({'data-md': '', 'name': 'kfield:' ~ kg.name ~ ':' ~ f, 'rows': '3'}, field_values[f] if kg.name == current_kind and field_values else '') }}
                 {% set sref_prefix = 'fref_' ~ gi ~ '_' ~ loop.index0 %}{% set sref = section_refs.get('field:' ~ f) if kg.name == current_kind else none %}
                 {% include "_section_reference_row.html" %}
             </div>
@@ -79,7 +79,7 @@
 <div class="field-grid">
         {% set ms_form_id = 'glossary-term-form' %}
         {% set ms_name = 'wiki_uid' %}
-        {% set ms_label = 'Wiki note' %}
+        {% set ms_label = _('Wiki note') %}
         {% set ms_items = wiki_items %}
         {% set ms_selected = t.wiki_uid if t else '' %}
         {% set ms_mode = 'single' %}
@@ -100,7 +100,7 @@
                 {% endfor %}
             </div>
             <template id="entry-reference-template">{% set ref_i = '__I__' %}{% set ref = none %}{% include "_entry_reference_row.html" %}</template>
-            <button type="button" class="icon-btn" data-entry-ref-add title="Add reference" aria-label="Add reference">{{ icon('plus', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-entry-ref-add title="{{ _("Add reference") }}" aria-label="{{ _("Add reference") }}">{{ icon('plus', 'icon-sm') }}</button>
         </div>
         {% endif %}
 </div>

@@ -13,15 +13,15 @@ from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 
-from . import clock, db, media, search_index, tags
+from . import clock, db, media, search_index, search_more, tags
 from .db import media as media_db
 from .db.citation_library import decode_cursor, encode_cursor, list_editions, page_citations
 from .notebook_markdown import blocks_to_markdown
 
 MAX_LIMIT = 100
-SEARCH_KINDS = ("note", "entry", "citation", "task", "event")
+SEARCH_KINDS = ("note", "entry", "citation", "task", "event", "contact", *search_more.FINDERS)
 KIND_SCOPES = {"note": "read:notes", "entry": "read:notes", "citation": "read:notes", "task": "read:calendar",
-               "event": "read:calendar"}
+               "event": "read:calendar", "contact": "read:contacts", **search_more.SCOPES}
 
 
 def kinds_for(token: dict[str, Any] | None, kinds: list[str] | None = None) -> list[str]:
@@ -64,13 +64,15 @@ def search(conn: sqlite3.Connection, query: str, kinds: list[str] | None = None,
             rows = [{"kind": "citation", "uid": c["uid"], "title": c["title"], "status": c.get("type"), "date": c.get("year"),
                      "snippet": db.format_citation_display(c), "score": 0.0, "updated_at": c.get("updated_at")}
                     for c in page_citations(conn, q=query, limit=limit)["items"]]
+        elif kind in search_more.FINDERS:
+            rows = search_more.search(conn, kind, query, limit)
         else:
             rows = search_index.search_kind(conn, kind, query, limit)
         hits += rows
     hits.sort(key=lambda h: h.get("score") or 0.0)
     return [{"kind": h["kind"], "uid": h["uid"], "title": h.get("title") or "", "snippet": h.get("snippet") or "",
              "status": h.get("status") or h.get("note_type") or None, "date": h.get("date"), "updated_at": h.get("updated_at"),
-             "url": _url(h["kind"], h["uid"])} for h in hits[:limit]]
+             "url": h.get("url") or _url(h["kind"], h["uid"])} for h in hits[:limit]]
 
 
 # ---- Notes ----
@@ -118,6 +120,9 @@ def list_notes(conn: sqlite3.Connection, *, space: str = "", tag: str = "", note
 def get_note(conn: sqlite3.Connection, uid: str, *, include_blocks: bool = False) -> dict[str, Any]:
     """One note: its fields, its text as Markdown, what it links to and from, its citations and entries.
     `include_blocks` adds the Editor.js blocks with their ids, so a later edit can name one block."""
+    from . import notes_files
+
+    notes_files.read_through(conn)  # the Markdown file is the note: a change made to it is read first
     doc = db.get_notebook_document(conn, uid)
     if doc is None or doc.get("is_template"):
         raise NotFound(uid)
@@ -402,3 +407,16 @@ def get_discipline(conn: sqlite3.Connection, name: str, *, semester_uid: str = "
                      "content": c["content"]} for c in attendance["classes"]],
         "url": _discipline_url(conn, semester, found["name"]),
     }
+
+
+# What this server's API can do beyond the first phone apps, so an app can tell "update your server" from "broken".
+FEATURES = ("files.follow_moves", "music.follow_moves", "music.moves_list", "videos.follow_moves", "books.follow_moves", "feeds.write", "finance")
+
+
+def server() -> dict[str, Any]:
+    """The running version, the modules switched on and the API features, for the phone apps."""
+    from . import modules, release
+
+    return {"name": "Curodav", "version": release.VERSION, "title": release.TITLE, "api": 1,
+            "modules": sorted(modules.enabled_keys()), "features": list(FEATURES)}
+

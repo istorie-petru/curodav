@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Locks the host down to SSH only via ufw. Everything else (8000 curodav,
-# 5232 radicale, 8080 nginx) is reached only through the Cloudflare Tunnel,
+# 8080 nginx) is reached only through the Cloudflare Tunnel,
 # which is outbound-only -- no inbound port needs to be open for it.
 #
 # SAFETY: if sshd is actually listening on a non-standard port and this
@@ -49,9 +49,8 @@ ufw default allow outgoing
 echo "==> Allowing ssh (${SSH_PORT}) only..."
 ufw allow "${SSH_PORT}/tcp" comment 'ssh'
 
-echo "==> Explicitly denying direct access to the app + radicale ports..."
+echo "==> Explicitly denying direct access to the app ports..."
 ufw deny 8000/tcp comment 'curodav -- reachable only via nginx + cloudflared tunnel'
-ufw deny 5232/tcp comment 'radicale -- reachable only via nginx + cloudflared tunnel'
 ufw deny 8080/tcp comment 'nginx path-router -- reachable only via cloudflared tunnel'
 
 echo "==> Enabling ufw..."

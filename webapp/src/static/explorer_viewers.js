@@ -1,8 +1,7 @@
-/* The explorer's file viewers, wired when their window opens (templates/viewer_*_modal.html): a text editor with
-   highlighting and line numbers, a picture editor (rotate, flip, crop, resize) and a video player with its controls in
+/* The explorer's file viewers, wired when their window opens (templates/viewer_*_modal.html): a code editor with
+   highlighting and line numbers, Markdown files in the note editor, a picture editor (rotate, flip, crop, resize) and a video player with its controls in
    the footer. Editor settings are kept per browser. */
 (function () {
-    const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
     const toast = (message, variant) => { if (window.ccToast) window.ccToast({ message, variant }); };
     const footerOf = () => document.getElementById("modal-footer") || document;
     const dialogOf = () => document.getElementById("modal-dialog") || document;
@@ -12,103 +11,78 @@
     const defaults = { numbers: true, wrap: false, highlight: true, size: 14, tabs: 4 };
     function loadSettings() { try { return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch (e) { return { ...defaults }; } }
     function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* kept for this window only */ } }
-    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const span = (cls, t) => '<span class="tok-' + cls + '">' + t + "</span>";
-
-    // Each language is a list of [pattern, class] tried left to right over an escaped line; the first match at a place wins.
-    const RULES = {
-        markdown: [[/^#{1,6}\s.*$/, "head"], [/^\s*&gt;.*$/, "quote"], [/^\s*([-*+]|\d+[.)])\s/, "list"], [/`[^`]+`/, "code"], [/\*\*[^*]+\*\*|__[^_]+__/, "strong"],
-                   [/\*[^*\s][^*]*\*|_[^_\s][^_]*_/, "em"], [/!?\[[^\]]*\]\([^)]*\)/, "link"], [/^```.*$/, "code"], [/^(-{3,}|\*{3,})\s*$/, "rule"]],
-        latex: [[/%.*$/, "comment"], [/\\(begin|end)\{[^}]*\}/, "head"], [/\\[a-zA-Z@]+\*?/, "keyword"], [/\$\$?[^$]*\$\$?/, "math"], [/[{}[\]]/, "brace"]],
-        json: [[/"(?:[^"\\]|\\.)*"(?=\s*:)/, "keyword"], [/"(?:[^"\\]|\\.)*"/, "string"], [/\b(true|false|null)\b/, "math"], [/-?\b\d+(\.\d+)?\b/, "number"]],
-        yaml: [[/#.*$/, "comment"], [/^\s*[\w.-]+(?=\s*[:=])/, "keyword"], [/^\s*\[.*\]\s*$/, "head"], [/"[^"]*"|'[^']*'/, "string"], [/\b\d+(\.\d+)?\b/, "number"]],
-        code: [[/(#|\/\/).*$/, "comment"], [/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/, "string"],
-               [/\b(def|class|return|if|else|elif|for|while|import|from|function|const|let|var|true|false|null|None|True|False|in|of|new|async|await)\b/, "keyword"], [/\b\d+(\.\d+)?\b/, "number"]],
-        markup: [[/&lt;!--.*?--&gt;/, "comment"], [/&lt;\/?[\w:-]+/, "keyword"], [/"[^"]*"/, "string"], [/\/?&gt;/, "keyword"]],
-        plain: [],
-    };
-    function highlightLine(line, rules) {
-        let text = esc(line), out = "";
-        while (text) {
-            let best = null;
-            for (const [re, cls] of rules) {
-                const m = re.exec(text);
-                if (m && m[0] && (best === null || m.index < best.index)) best = { index: m.index, text: m[0], cls };
-                if (best && best.index === 0) break;
-            }
-            if (!best) { out += text; break; }
-            out += text.slice(0, best.index) + span(best.cls, best.text);
-            text = text.slice(best.index + best.text.length);
-            if (rules === RULES.markdown && best.cls === "head") { out += text; break; }
-        }
-        return out;
+    const loaded = {};
+    function addScript(src) {
+        return loaded[src] || (loaded[src] = new Promise((resolve, reject) => {
+            const tag = document.createElement("script");
+            tag.src = src;
+            tag.onload = resolve;
+            tag.onerror = () => { delete loaded[src]; reject(new Error(src)); };
+            document.head.appendChild(tag);
+        }));
+    }
+    function addCss(href) {
+        if (!href || document.querySelector('link[href="' + href + '"]')) return;
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
     }
 
-    function wireEditor(box) {
+    async function saveText(path, text) {
+        const response = await fetch("/explorer/files/save-text", { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+            body: JSON.stringify({ path, text }) });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Not saved");
+    }
+
+    // Text and code files: CodeMirror (static/notebook/vendor/codemirror.bundle.js, createCode) with Prism's colours.
+    async function wireEditor(box) {
         if (box.dataset.wired) return;
         box.dataset.wired = "1";
-        const input = box.querySelector(".ce-input"), shade = box.querySelector(".ce-highlight"), gutter = box.querySelector(".ce-gutter");
-        const footer = footerOf(box), status = footer.querySelector("[data-ce-status]"), saveBtn = footer.querySelector("[data-ce-save]");
-        const rules = RULES[box.dataset.lang] || [];
+        const source = box.querySelector(".ce-source");
+        const footer = footerOf(), status = footer.querySelector("[data-ce-status]"), saveBtn = footer.querySelector("[data-ce-save]");
         const lang = status ? status.dataset.ceLabel : "";
-        let settings = loadSettings(), saved = input.value, frame = 0;
+        const readOnly = box.hasAttribute("data-readonly");
+        let settings = loadSettings(), saved = source.value, editor = null;
+        addCss(box.dataset.prismCss);
+        try {
+            if (!window.Prism) await addScript(box.dataset.prism);
+            if (!(window.CurodavRawEditor && window.CurodavRawEditor.createCode)) await addScript(box.dataset.cm);
+        } catch (e) { toast("Could not open the editor", "error"); return; }
+        if (!box.isConnected) return;
 
+        function where() {
+            if (!status || !editor) return;
+            const at = editor.caret();
+            status.textContent = lang + " · Ln " + at.line + ", Col " + at.col + (editor.getText() !== saved ? " · not saved" : "");
+        }
+        async function save() {
+            if (!saveBtn || readOnly || saveBtn.disabled) return;
+            saveBtn.disabled = true;
+            const text = editor.getText();
+            try {
+                await saveText(box.dataset.path, text);
+                saved = text;
+                toast("Saved");
+                where();
+            } catch (err) { toast(err.message, "error"); }
+            saveBtn.disabled = false;
+        }
         function apply() {
-            box.classList.toggle("ce-no-numbers", !settings.numbers);
-            box.classList.toggle("ce-wrap", settings.wrap);
-            input.wrap = settings.wrap ? "soft" : "off";
             box.style.setProperty("--ce-size", settings.size + "px");
-            box.style.setProperty("--ce-tabs", settings.tabs);
             footer.querySelectorAll("[data-ce-setting]").forEach((b) => {
                 const k = b.dataset.ceSetting;
                 if (k in settings && typeof settings[k] === "boolean") b.setAttribute("aria-checked", String(settings[k]));
             });
             const tabs = footer.querySelector("[data-ce-tabs]");
             if (tabs) tabs.textContent = settings.tabs;
-            render();
         }
-        function render() {
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => {
-                const lines = input.value.split("\n");
-                shade.innerHTML = (settings.highlight && rules.length ? lines.map((l) => highlightLine(l, rules)) : lines.map(esc)).join("\n") + "\n";
-                gutter.textContent = lines.map((_, i) => i + 1).join("\n");
-                sync();
-                where();
-            });
-        }
-        function sync() { shade.scrollTop = input.scrollTop; shade.scrollLeft = input.scrollLeft; gutter.scrollTop = input.scrollTop; }
-        function where() {
-            if (!status) return;
-            const before = input.value.slice(0, input.selectionStart).split("\n");
-            status.textContent = lang + " · Ln " + before.length + ", Col " + (before[before.length - 1].length + 1) + (input.value !== saved ? " · not saved" : "");
-        }
-        async function save() {
-            if (!saveBtn || box.hasAttribute("data-readonly")) return;
-            saveBtn.disabled = true;
-            try {
-                const response = await fetch("/explorer/files/save-text", { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
-                    body: JSON.stringify({ path: box.dataset.path, text: input.value }) });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.error || "Not saved");
-                saved = input.value;
-                toast("Saved");
-                where();
-            } catch (err) { toast(err.message, "error"); }
-            saveBtn.disabled = false;
-        }
-        input.addEventListener("input", render);
-        input.addEventListener("scroll", sync);
-        input.addEventListener("click", where);
-        input.addEventListener("keyup", where);
-        input.addEventListener("keydown", (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
-            if (e.key === "Tab" && !input.readOnly) {
-                e.preventDefault();
-                const at = input.selectionStart;
-                input.setRangeText(" ".repeat(settings.tabs), at, input.selectionEnd, "end");
-                render();
-            }
+        const styled = document.querySelector("style[nonce], script[nonce]");
+        editor = window.CurodavRawEditor.createCode(box, {
+            text: source.value, lang: box.dataset.lang, readOnly, nonce: styled ? styled.nonce : "", label: box.dataset.label,
+            numbers: settings.numbers, wrap: settings.wrap, tabs: settings.tabs, highlight: settings.highlight,
+            onCaret: where, keys: { "Mod-s": save },
         });
         if (saveBtn) saveBtn.addEventListener("click", save);
         footer.querySelectorAll("[data-ce-setting]").forEach((b) => b.addEventListener("click", () => {
@@ -117,11 +91,44 @@
             else if (k === "larger") settings.size = Math.min(24, settings.size + 1);
             else if (k === "tabs") settings.tabs = settings.tabs === 4 ? 2 : settings.tabs === 2 ? 8 : 4;
             else settings[k] = !settings[k];
+            if (k in { numbers: 1, wrap: 1, tabs: 1, highlight: 1 }) editor.set(k, settings[k]);
             saveSettings(settings);
             apply();
         }));
         apply();
-        input.focus({ preventScroll: true });
+        where();
+        editor.focus();
+    }
+
+    // Markdown files: the note editor's compact core (static/md_field.js), saved back as Markdown with Save or Ctrl+S.
+    function wireMarkdown(box) {
+        if (box.dataset.wired) return;
+        box.dataset.wired = "1";
+        const area = box.querySelector("textarea[data-md]");
+        const footer = footerOf(), status = footer.querySelector("[data-ce-status]"), saveBtn = footer.querySelector("[data-ce-save]");
+        const lang = status ? status.dataset.ceLabel : "";
+        let saved = area.value;
+        const ending = /\n$/.test(saved) ? "\n" : "";
+        const current = () => (area.value.endsWith(ending) ? area.value : area.value + ending);
+        const mark = () => { if (status) status.textContent = lang + (current() !== saved ? " · not saved" : ""); };
+        async function save() {
+            if (!saveBtn || saveBtn.disabled) return;
+            saveBtn.disabled = true;
+            const text = current();
+            try {
+                await saveText(box.dataset.path, text);
+                saved = text;
+                toast("Saved");
+                mark();
+            } catch (err) { toast(err.message, "error"); }
+            saveBtn.disabled = false;
+        }
+        area.addEventListener("input", mark);
+        box.addEventListener("keydown", (e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); e.stopPropagation(); save(); }
+        }, true);
+        if (saveBtn) saveBtn.addEventListener("click", save);
+        if (window.ccMdField) window.ccMdField.attach(area);
     }
 
     /* Picture editor -------------------------------------------------------------------------------------------- */
@@ -289,7 +296,7 @@
             const response = await fetch("/explorer/files/save-image", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: form });
             const data = await response.json().catch(() => ({}));
             if (!response.ok) { toast(data.error || "Not saved", "error"); return; }
-            toast(replace ? "Picture saved" : "Saved as " + data.path.split("/").pop());
+            toast(replace ? t("Picture saved") : t("Saved as %(name)s", { name: data.path.split("/").pop() }));
             window.location.reload();
         }
         const act = (what, b) => {
@@ -308,98 +315,33 @@
         box.querySelectorAll("[data-iv]").forEach((b) => b.addEventListener("click", () => act(b.dataset.iv, b)));
         footer.querySelectorAll("[data-iv]").forEach((b) => b.addEventListener("click", () => act(b.dataset.iv, b)));
         original.addEventListener("load", () => { state = fresh(); draw(); });
-        original.addEventListener("error", () => { hint.textContent = "This picture could not be opened"; });
+        original.addEventListener("error", () => { hint.textContent = t("This picture could not be opened"); });
         original.src = box.dataset.src;
     }
 
     /* Video player ---------------------------------------------------------------------------------------------- */
     function wireVideo(box) {
-        if (box.dataset.wired) return;
+        if (box.dataset.wired || !window.CCUI.video) return;
         box.dataset.wired = "1";
-        const video = box.querySelector("video"), footer = footerOf(box);
-        const $ = (s) => footer.querySelector(s);
-        const speeds = [1, 1.25, 1.5, 2, 0.75];
+        const video = box.querySelector("video");
         if (window.ccMusic && window.ccMusic.pause) window.ccMusic.pause();
-        function paint() {
-            $('[data-vp-show="paused"]').hidden = !video.paused;
-            $('[data-vp-show="playing"]').hidden = video.paused;
-            $('[data-vp-show="sound"]').hidden = video.muted;
-            $('[data-vp-show="muted"]').hidden = !video.muted;
-            $("[data-vp-time]").textContent = clock(video.currentTime);
-            $("[data-vp-length]").textContent = clock(video.duration);
-            const pct = video.duration ? (video.currentTime / video.duration) * 100 : 0;
-            $("[data-vp-fill]").style.width = pct + "%";
-            $("[data-vp-seek]").setAttribute("aria-valuenow", String(Math.round(pct)));
-        }
-        const toggle = () => (video.paused ? video.play().catch(() => {}) : video.pause());
-        ["play", "pause", "timeupdate", "loadedmetadata", "volumechange"].forEach((ev) => video.addEventListener(ev, paint));
-        video.addEventListener("click", toggle);
-        footer.querySelectorAll("[data-vp]").forEach((b) => b.addEventListener("click", () => {
-            const what = b.dataset.vp;
-            if (what === "toggle") toggle();
-            else if (what === "back") video.currentTime = Math.max(0, video.currentTime - 10);
-            else if (what === "forward") video.currentTime = Math.min(video.duration || 0, video.currentTime + 10);
-            else if (what === "mute") video.muted = !video.muted;
-            else if (what === "speed") { const next = speeds[(speeds.indexOf(video.playbackRate) + 1) % speeds.length]; video.playbackRate = next; b.textContent = next + "×"; }
-            else if (what === "full") {
-                const dialog = dialogOf();
-                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-                else if (dialog.requestFullscreen) dialog.requestFullscreen().catch(() => {});
-            }
-        }));
-        const seek = $("[data-vp-seek]");
-        const seekTo = (x) => { const r = seek.getBoundingClientRect(); if (video.duration) video.currentTime = Math.min(1, Math.max(0, (x - r.left) / r.width)) * video.duration; };
-        seek.addEventListener("pointerdown", (e) => {
-            seekTo(e.clientX);
-            seek.setPointerCapture(e.pointerId);
-            const move = (ev) => seekTo(ev.clientX);
-            seek.addEventListener("pointermove", move);
-            seek.addEventListener("pointerup", () => seek.removeEventListener("pointermove", move), { once: true });
-        });
-        dialogOf().addEventListener("keydown", (e) => {
-            if (!box.isConnected || e.target.closest("input, textarea")) return;
-            if (e.key === " " || e.key === "k") { e.preventDefault(); toggle(); }
-            else if (e.key === "ArrowLeft") video.currentTime = Math.max(0, video.currentTime - 5);
-            else if (e.key === "ArrowRight") video.currentTime += 5;
-            else if (e.key === "f") $('[data-vp="full"]').click();
-            else if (e.key === "m") video.muted = !video.muted;
+        // The controls are the shared ones (ui/video.js) that Curodav Sound's cinema uses too.
+        const controls = window.CCUI.video(video, {
+            controls: footerOf(box), stage: document.getElementById("modal-dialog") || box, keys: dialogOf(), active: () => box.isConnected,
+            idleClass: "is-idle", fullClass: "is-video-full", idleOnlyFull: true,
         });
         const observer = new MutationObserver(() => {
             if (document.body.contains(video)) return;
-            video.pause();
             observer.disconnect();
-            const dialog = dialogOf();
-            dialog.classList.remove("is-video-full", "is-idle");
-            if (document.fullscreenElement === dialog) document.exitFullscreen().catch(() => {});
+            controls.close();
         });
         observer.observe(document.body, { childList: true, subtree: true });
-        // Full screen shows the whole window: the video fills it and the controls float over it, fading out while idle.
-        let idle = 0;
-        const wake = () => {
-            const dialog = dialogOf();
-            dialog.classList.remove("is-idle");
-            clearTimeout(idle);
-            if (document.fullscreenElement === dialog && !video.paused) idle = setTimeout(() => dialog.classList.add("is-idle"), 2500);
-        };
-        const onFull = () => {
-            if (!box.isConnected) { document.removeEventListener("fullscreenchange", onFull); return; }
-            const on = document.fullscreenElement === dialogOf();
-            dialogOf().classList.toggle("is-video-full", on);
-            const full = $('[data-vp="full"]');
-            full.title = full.ariaLabel = on ? "Leave full screen" : "Full screen";
-            wake();
-        };
-        document.addEventListener("fullscreenchange", onFull);
-        ["mousemove", "pointerdown", "keydown"].forEach((ev) => dialogOf().addEventListener(ev, () => { if (box.isConnected) wake(); }));
-        video.addEventListener("pause", wake);
-        video.addEventListener("play", wake);
-        video.addEventListener("dblclick", () => $('[data-vp="full"]').click());
-        paint();
-        video.play().catch(() => paint());
+        video.play().catch(controls.paint);
     }
 
     function wireAll() {
         document.querySelectorAll("[data-code-editor]").forEach(wireEditor);
+        document.querySelectorAll("[data-md-file]").forEach(wireMarkdown);
         document.querySelectorAll("[data-image-viewer]").forEach(wireImage);
         document.querySelectorAll("[data-video-viewer]").forEach(wireVideo);
     }

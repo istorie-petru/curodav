@@ -37,6 +37,18 @@ def database_file(conn: sqlite3.Connection) -> str:
     return row[2] if row and row[2] else ""
 
 
+def carry_cache(conn: sqlite3.Connection, source: Path, target: Path, move) -> None:
+    """Moves a book file with `move()` and keeps its conversions and OCR, which are kept by the file's path."""
+    move()
+    stat = target.stat()
+    folder = cache_dir(conn)
+    for prefix, kind in (("", "2"), ("ocr-", "ocr")):
+        before = hashlib.sha1(f"{kind}|{source}|{stat.st_size}|{stat.st_mtime_ns}".encode()).hexdigest()
+        after = hashlib.sha1(f"{kind}|{target}|{stat.st_size}|{stat.st_mtime_ns}".encode()).hexdigest()
+        for cached in folder.glob(f"{prefix}{before}.*") if folder.is_dir() else []:
+            cached.rename(cached.with_name(f"{prefix}{after}{cached.suffix}"))
+
+
 def tools_available() -> bool:
     return shutil.which("ebook-convert") is not None
 

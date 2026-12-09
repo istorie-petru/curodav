@@ -1,3 +1,4 @@
+from . import i18n
 """Plain-language phrasing for an RRULE string ("Every 2 weeks on Monday, until 12 Dec 2026").
 
 Pure and clock-free. Feature notes: curodav-notes/documentation/features/recurrence-display.md.
@@ -28,7 +29,7 @@ def _end_phrase(parts: dict[str, str]) -> str:
         digits = until.replace("-", "")[:8]
         try:
             d = date(int(digits[:4]), int(digits[4:6]), int(digits[6:8]))
-            return f", until {d.day} {d.strftime('%b %Y')}"
+            return f", until {d.day} {i18n.strftime(d, '%b %Y')}"
         except ValueError:
             return ""
     count = parts.get("COUNT", "")

@@ -3,7 +3,8 @@ worked out from them. The phone Media app is the first to use them.
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
-A track is remembered by its path inside the music folder, because a rescan gives a renamed file a new number. A track
+A track is remembered by its path inside the music folder. A file renamed or moved outside Curodav keeps its number and
+what listening knows, and a path a phone kept from before the move still reaches the song (music.repoint). A track
 that is not in the index keeps its place in a playlist and is reported as missing. A play carries an id made on the
 device, so sending it twice counts once.
 """
@@ -91,7 +92,7 @@ def add_plays(conn: sqlite3.Connection, plays: Any) -> int:
         moment = _when(p.get("at"))
         day = str(p.get("day") or moment.date().isoformat())
         date.fromisoformat(day)
-        path = str(p["path"])[:1000]
+        path = music.current(conn, str(p["path"])[:1000])
         t = known.get(path, {})
         added += conn.execute("INSERT OR IGNORE INTO music_plays (uid, path, at, day, seconds, title, artist, album) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                               (str(p["uid"])[:64], path, moment.isoformat(timespec="seconds"), day, max(0, min(int(p.get("seconds") or 0), 86400)),
@@ -100,12 +101,15 @@ def add_plays(conn: sqlite3.Connection, plays: Any) -> int:
     return added
 
 
-def set_favourite(conn: sqlite3.Connection, path: str, on: bool) -> None:
+def set_favourite(conn: sqlite3.Connection, path: str, on: bool) -> str:
+    """Marks or unmarks a song; returns its present path."""
+    path = music.current(conn, path)
     if on:
         conn.execute("INSERT OR IGNORE INTO music_favourites (path, at) VALUES (?, ?)", (path[:1000], _now()))
     else:
         conn.execute("DELETE FROM music_favourites WHERE path = ?", (path,))
     conn.commit()
+    return path
 
 
 # Playlists
@@ -213,6 +217,7 @@ def save_playlist(conn: sqlite3.Connection, body: dict[str, Any], uid: str = "")
         paths = body["tracks"]
         if not isinstance(paths, list) or len(paths) > MAX_TRACKS or not all(isinstance(p, str) for p in paths):
             raise ValueError(f"tracks must be a list of at most {MAX_TRACKS} paths")
+        paths = [music.current(conn, p) for p in paths]
         known = {t["path"]: t for t in tracks(conn)}
         old = {r["path"]: (r["title"], r["artist"]) for r in conn.execute("SELECT path, title, artist FROM music_playlist_tracks WHERE playlist_uid = ?", (uid,))}
         conn.execute("DELETE FROM music_playlist_tracks WHERE playlist_uid = ?", (uid,))

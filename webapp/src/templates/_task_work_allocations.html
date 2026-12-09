@@ -7,8 +7,8 @@
 
 {% macro work_sessions_summary(work_allocations, work_hours) -%}
 {% if work_hours and work_hours.scheduled %}<span class="checklist-progress">{{ "%.1f"|format(work_hours.completed) }}h / {{ "%.1f"|format(work_hours.scheduled) }}h</span>{% endif %}
-{% if work_estimate_hours %}<span class="checklist-progress">{{ "%g"|format(work_estimate_hours) }}h estimated</span>{% endif %}
-{% if work_difficulty %}{% set _d = work_difficulties[work_difficulty] %}<span class="cell-tag cal-{{ _d.color }}" title="Average difficulty">{{ icon(_d.icon, 'icon-sm') }} {{ _d.name }}</span>{% endif %}
+{% if work_estimate_hours %}<span class="checklist-progress">{{ _("%(a)sh estimated", a=("%g"|format(work_estimate_hours))) }}</span>{% endif %}
+{% if work_difficulty %}{% set _d = work_difficulties[work_difficulty] %}<span class="cell-tag cal-{{ _d.color }}" title="{{ _("Average difficulty") }}">{{ icon(_d.icon, 'icon-sm') }} {{ _d.name }}</span>{% endif %}
 {%- endmacro %}
 
 {% macro work_sessions_view(work_allocations, work_hours) %}
@@ -20,7 +20,7 @@
         <span class="work-session-meta">
             {% if wa.hours_estimate is not none %}<span>{{ "%g"|format(wa.hours_estimate) }}h</span>{% endif %}
             {% set _d = work_difficulties[wa.difficulty or 'moderate'] %}<span class="cell-tag cal-{{ _d.color }}">{{ icon(_d.icon, 'icon-sm') }} {{ _d.name }}</span>
-            <span class="work-session-when">{% if wa.start_at %}{{ wa.start_at | relative_date }}, {{ wa.start_at | fmt_time }} to {{ wa.end_at | fmt_time }}{% else %}Unscheduled{% endif %}</span>
+            <span class="work-session-when">{% if wa.start_at %}{{ wa.start_at | relative_date }}, {{ wa.start_at | fmt_time }} {{ _("to") }} {{ wa.end_at | fmt_time }}{% else %}{{ _("Unscheduled") }}{% endif %}</span>
         </span>
     </li>
     {% endfor %}
@@ -34,15 +34,15 @@
 <div class="work-session-edit" data-repeatable-row>
     <div class="work-session-edit-head">
         <span class="work-session-edit-name"></span>
-        <button type="button" class="checklist-delete" data-repeatable-remove title="Remove work session" aria-label="Remove work session">{{ icon('x') }}</button>
+        <button type="button" class="checklist-delete" data-repeatable-remove title="{{ _("Remove work session") }}" aria-label="{{ _("Remove work session") }}">{{ icon('x') }}</button>
     </div>
     <input type="hidden" name="ws_uid" value="{{ wa.uid if wa else '' }}">
     <div class="work-session-edit-fields">
-        <div class="field work-session-title-field"><label>Title</label>{{ text_input({'name': 'ws_title', 'value': (wa.title if wa else '')}) }}</div>
-        <div class="field work-session-hours-field"><label>Hours</label>{{ number_input({'name': 'ws_hours', 'value': (wa.hours_estimate if wa and wa.hours_estimate is not none else ''), 'min': '0', 'step': '0.25'}) }}</div>
+        <div class="field work-session-title-field"><label>{{ _("Title") }}</label>{{ text_input({'name': 'ws_title', 'value': (wa.title if wa else '')}) }}</div>
+        <div class="field work-session-hours-field"><label>{{ _("Hours") }}</label>{{ number_input({'name': 'ws_hours', 'value': (wa.hours_estimate if wa and wa.hours_estimate is not none else ''), 'min': '0', 'step': '0.25'}) }}</div>
         {% set _names = work_difficulties.values() | map(attribute='name') | list %}
         {% set _cur = work_difficulties[(wa.difficulty if wa else None) or 'moderate'].name %}
-        <div class="field work-session-difficulty-field"><label>Difficulty</label>{{ contact_type_picker('ws_difficulty', _names, _cur, key, '', form_id) }}</div>
+        <div class="field work-session-difficulty-field"><label>{{ _("Difficulty") }}</label>{{ contact_type_picker('ws_difficulty', _names, _cur, key, '', form_id) }}</div>
     </div>
     {{ datetime_range('ws_start', 'ws_end', (wa.start_at or '') if wa else '', (wa.end_at or '') if wa else '', title='') }}
 </div>
@@ -52,8 +52,8 @@
 <div class="field field-wide" data-repeatable-rows-scope>
     <input type="hidden" name="work_sessions_present" value="1">
     <div class="field-label-row">
-        <label>Work sessions</label>
-        <button type="button" class="icon-btn" data-repeatable-add="work-session-rows" data-repeatable-template="work-session-template" title="Add work session" aria-label="Add work session">{{ icon('plus', 'icon-sm') }}</button>
+        <label>{{ _("Work sessions") }}</label>
+        <button type="button" class="icon-btn" data-repeatable-add="work-session-rows" data-repeatable-template="work-session-template" title="{{ _("Add work session") }}" aria-label="{{ _("Add work session") }}">{{ icon('plus', 'icon-sm') }}</button>
     </div>
     <div id="work-session-rows" class="work-session-rows">
         {% for wa in work_allocations %}{{ _session_row(wa, form_id, loop.index) }}{% endfor %}

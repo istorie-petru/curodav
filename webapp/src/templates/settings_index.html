@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Settings{% endblock %}
+{% block title %}{{ _("Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Settings", "settings") }}
@@ -9,13 +9,13 @@
     <img class="settings-banner-logo" src="{{ static_url('icons/icon-512.png') }}" alt="" width="128" height="128">
     <div class="settings-banner-main">
         <div class="settings-banner-head">
-            <span class="settings-banner-title">Curodav</span>
+            <span class="settings-banner-title">{{ _("Curodav") }}</span>
         </div>
-        <p class="settings-banner-desc">A self-hosted personal organizer for one person. Calendar, tasks, habits, contacts, notes, files, library and more live in one place, tied together by spaces and tags. Your data stays in one file on a machine you control, with no cloud account and no telemetry.</p>
+        <p class="settings-banner-desc">{{ _("A self-hosted personal organizer for one person. Calendar, tasks, habits, contacts, notes, files, library and more live in one place, tied together by spaces and tags. Your data stays in one file on a machine you control, with no cloud account and no telemetry.") }}</p>
         <dl class="settings-banner-facts">
-            <dt>Version</dt><dd>v{{ release_version }}</dd>
-            <dt>Release</dt><dd>{{ release_title }}</dd>
-            <dt>Edition</dt><dd>Self-hosted, single user</dd>
+            <dt>{{ _("Version") }}</dt><dd>v{{ release_version }}</dd>
+            <dt>{{ _("Release") }}</dt><dd>{{ release_title }}</dd>
+            <dt>{{ _("Edition") }}</dt><dd>{{ _("Self-hosted, single user") }}</dd>
         </dl>
     </div>
 </div>
@@ -25,12 +25,12 @@
     <a class="calendar-row settings-row settings-hub-row" href="{{ c.url }}">
         <span class="settings-row-icon">{{ icon(c.icon) }}</span>
         <span class="settings-row-text">
-            <span class="settings-row-name">{{ c.name }}</span>
-            <span class="settings-row-desc">{{ c.desc }}</span>
+            <span class="settings-row-name">{{ c.name|tr }}</span>
+            <span class="settings-row-desc">{{ c.desc|tr }}</span>
         </span>
         <span class="spacer"></span>
         {% if c.name == 'Data' and conflict_count %}
-        <span class="pill-static pill-red" title="{{ conflict_count }} unresolved sync conflict{{ 's' if conflict_count != 1 else '' }}">{{ conflict_count }}</span>
+        <span class="pill-static pill-red" title="{{ _("%(a)s unresolved sync conflict%(b)s", a=(conflict_count), b=('s' if conflict_count != 1 else '')) }}">{{ conflict_count }}</span>
         {% endif %}
         <span class="settings-row-chevron">{{ icon('chevron-right', 'icon-sm') }}</span>
 </a>

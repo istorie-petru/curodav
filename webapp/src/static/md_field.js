@@ -1,0 +1,343 @@
+// A long text field in a window, written with the note editor's core in a smaller size: the same shortcuts, slash menu,
+// links and mentions, Ctrl+E for the Markdown text, no toolbar. A <textarea data-md> keeps the Markdown and is what the
+// form sends; the editor replaces it once the editor files have loaded (they load the first time a field is shown).
+// `data-md="block"` is the larger size used by the worksheet blocks. Plan: curodav-notes/documentation/features/note-editor-3.md.
+(function () {
+  const script = document.currentScript;
+  const JS = (script && script.dataset.js || "").split(" ").filter(Boolean);
+  const CSS = (script && script.dataset.css || "").split(" ").filter(Boolean);
+  const CM = script && script.dataset.codemirror;
+  const POPUPS = ".nbslash, .cdx-mention-popup";
+  let loading = null;
+  let names = null;
+
+  function addScript(src) {
+    if (document.querySelector('script[src="' + src + '"]')) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("editor did not load"));
+      document.head.appendChild(s);
+    });
+  }
+
+  function addCss(href) {
+    if (document.querySelector('link[href="' + href + '"]')) return;
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = href;
+    document.head.appendChild(l);
+  }
+
+  function load() {
+    if (loading) return loading;
+    CSS.forEach(addCss);
+    const scripts = window.CurodavEditor ? Promise.resolve() : JS.reduce((p, src) => p.then(() => addScript(src)), Promise.resolve());
+    loading = scripts
+      .then(() => fetch("/notebook/markdown/names", { headers: { Accept: "application/json" } }))
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}))
+      .then((data) => { names = new window.CurodavEditor.Names(data); })
+      .catch((err) => { loading = null; throw err; });
+    return loading;
+  }
+
+  // A menu of the editor (slash, mentions, a CodeMirror search or completion) takes Esc first; it may already be gone when
+  // the window's own Esc handlers run.
+  const CM_MENU = ".cm-editor:is(:has(.cm-search), :has(.cm-tooltip-autocomplete))";
+  function menuOpen(e) {
+    return !!document.querySelector(POPUPS) || !!(e && e.target && e.target.closest && e.target.closest(CM_MENU));
+  }
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen(e)) e.ccMenuEscape = true; }, true);
+  function popupOpen(e) {
+    return !!(e && e.ccMenuEscape) || menuOpen(e);
+  }
+
+  // The Markdown view's completion: the slash menu, [[ links, @[ contacts and $[ tasks or events, from the same searches as
+  // the live view. A text field has no figures, endnotes or citations (those belong to a note page), the same as its live view.
+  const NOTE_ONLY = ["Figure", "Endnote", "Cite a source"];
+  const getJson = (url) => fetch(url, { headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const escapeName = (text) => String(text).replace(/([\\\[\]|#])/g, "\\$1");
+  function complete(kind, query) {
+    const R = window.CurodavRawEditor;
+    if (kind === "slash") return Promise.resolve(R.matchSlash(R.slashItems({}).filter((i) => !NOTE_ONLY.includes(i.label)), query));
+    const q = encodeURIComponent(query);
+    if (kind === "link") return getJson("/notebook/link-search?q=" + q).then((rows) => (rows || []).slice(0, 12).map((r) => ({ label: r.title, detail: r.note_type || "", apply: escapeName(r.title) })));
+    if (kind === "contact") return getJson("/notebook/mentions?kind=contact&q=" + q).then((rows) => (rows || []).map((r) => ({ label: r.title, detail: r.subtitle || "", apply: escapeName(r.title) })));
+    if (kind === "item") {
+      return getJson("/notebook/mentions?kind=item&q=" + q).then((rows) => (rows || []).map((r) => ({
+        label: r.title, detail: r.subtitle || r.kind, apply: escapeName(r.title) + (r.kind === "event" && r.subtitle ? ", " + r.subtitle : "") })));
+    }
+    return Promise.resolve([]);
+  }
+  function rawOptions(more) {
+    const styled = document.querySelector("style[nonce], script[nonce]");
+    return Object.assign({ nonce: styled ? styled.nonce : "", complete, minimal: true }, more);
+  }
+
+  function attach(area) {
+    if (area.dataset.mdReady) return;
+    area.dataset.mdReady = "1";
+    load().then(() => build(area)).catch(() => { delete area.dataset.mdReady; });
+  }
+
+  // Markdown as the editor writes it, with a line break kept as a bare new line (read back the same way), so text written
+  // elsewhere (phones, calendars) stays as it was typed.
+  function markdown(editor) {
+    return window.CurodavEditor.docToMarkdown(editor.state.doc, names).replace(/\\\n/g, "\n").replace(/\s+$/, "");
+  }
+
+  function build(area) {
+    if (!area.isConnected) return;
+    const plain = area.dataset.md === "plain";
+    const wrap = document.createElement("div");
+    wrap.className = "md-field md-" + (area.dataset.md || "compact");
+    wrap.setAttribute("data-md-field", "");
+    const live = document.createElement("div");
+    live.className = "md-live";
+    const rawBox = document.createElement("div");
+    rawBox.className = "md-raw";
+    wrap.append(live, rawBox);
+    const label = area.getAttribute("aria-label") || (area.id && document.querySelector('label[for="' + area.id + '"]') || {}).textContent || "";
+    const hadFocus = document.activeElement === area;
+    area.classList.add("md-source");
+    area.after(wrap);
+    area.hidden = true;
+
+    let editor = null;
+    let raw = null;
+    let rawOn = plain;
+    let touched = false; // only a change the user makes is written back, so opening a field never rewrites its text
+
+    function text() {
+      return rawOn && raw ? raw.getText() : markdown(editor);
+    }
+
+    function sync() {
+      if (!touched) return;
+      const value = text();
+      if (value === area.value) return;
+      area.value = value;
+      area.textContent = value;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function edited() {
+      touched = true;
+      sync();
+    }
+
+    function makeRaw(value) {
+      raw = window.CurodavRawEditor.create(rawBox, rawOptions({ text: value, onChange: edited, keys: plain ? {} : { "Mod-e": toggle } }));
+    }
+
+    function toRaw() {
+      return addScript(CM).then(() => {
+        const md = window.CurodavEditor.toMarkdown(editor, names);
+        const value = touched ? md.text.replace(/\\\n/g, "\n") : area.value;
+        if (!raw) makeRaw(value);
+        else raw.setText(value, Math.min(md.cursor, value.length));
+        rawOn = true;
+        live.hidden = true;
+        rawBox.hidden = false;
+        wrap.classList.add("is-raw");
+        raw.setCursor(Math.min(md.cursor, value.length));
+        raw.focus();
+      });
+    }
+
+    function toLive() {
+      if (touched) window.CurodavEditor.loadDoc(editor, window.CurodavEditor.markdownToDoc(raw.getText(), names));
+      rawOn = false;
+      rawBox.hidden = true;
+      live.hidden = false;
+      wrap.classList.remove("is-raw");
+      editor.commands.focus("end", { scrollIntoView: false });
+    }
+
+    function toggle() {
+      if (plain) return true;
+      if (rawOn) toLive();
+      else toRaw().catch(() => window.ccToast && window.ccToast({ message: "Could not open the Markdown view", variant: "error" }));
+      return true;
+    }
+
+    if (plain) {
+      live.hidden = true;
+      wrap.classList.add("is-raw");
+      addScript(CM).then(() => {
+        makeRaw(area.value);
+        if (hadFocus || area.closest(".vi-edit, .vf-inline:not([hidden])")) raw.focus();
+      });
+    } else {
+      rawBox.hidden = true;
+      let quiet = true;
+      editor = window.CurodavEditor.create(live, [], () => { if (!quiet) edited(); }).editor;
+      window.CurodavEditor.loadDoc(editor, window.CurodavEditor.markdownToDoc(area.value, names));
+      quiet = false;
+      editor.view.dom.setAttribute("aria-label", label.trim());
+      if (area.readOnly || area.disabled) editor.setEditable(false);
+      if (window.notebookWireMentions) window.notebookWireMentions(live);
+    }
+
+    wrap.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "e") return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggle();
+    }, true);
+
+    // Leaving the field (not for its own menus) is its change: forms that save on change and the in-place rows listen for it.
+    wrap.addEventListener("focusout", () => {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!wrap.isConnected || wrap.contains(active) || popupOpen()) return;
+        sync();
+        if (touched) area.dispatchEvent(new Event("change", { bubbles: true }));
+        area.dispatchEvent(new CustomEvent("md-field-leave", { bubbles: true }));
+      }, 120);
+    });
+
+    const focus = () => (rawOn ? raw && raw.focus() : editor.commands.focus("end"));
+    area.addEventListener("focus", focus);
+    area.mdField = { html: () => (editor && !rawOn ? editor.getHTML() : null), focus };
+    if (!plain && (hadFocus || area.hasAttribute("autofocus") || area.closest(".vi-edit, .vf-inline:not([hidden])"))) editor.commands.focus("end", { scrollIntoView: false });
+  }
+
+  // A note over the page (templates/notebook_window.html): the same core, loaded from the note's blocks and saved back as
+  // blocks the way the note page saves, so nothing is converted on the way. The footer's mark says when it is saved.
+  function attachNote(host) {
+    if (host.dataset.mdReady) return;
+    host.dataset.mdReady = "1";
+    const content = fetch(host.dataset.contentUrl, { headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("note"))));
+    Promise.all([load(), content])
+      .then(([, data]) => buildNote(host, data))
+      .catch(() => { delete host.dataset.mdReady; if (window.ccToast) window.ccToast({ message: "Could not open the note", variant: "error" }); });
+  }
+
+  const pending = new Set(); // saves of note windows still to send, flushed before leaving
+  function buildNote(host, data) {
+    if (!host.isConnected) return;
+    const url = host.dataset.contentUrl;
+    const wrap = document.createElement("div");
+    wrap.className = "md-field md-block md-note";
+    wrap.setAttribute("data-md-field", "");
+    const live = document.createElement("div");
+    live.className = "md-live";
+    const rawBox = document.createElement("div");
+    rawBox.className = "md-raw";
+    rawBox.hidden = true;
+    wrap.append(live, rawBox);
+    host.appendChild(wrap);
+    const markEl = document.querySelector("[data-note-mark]");
+    const setMark = (text, bad) => { if (markEl) { markEl.textContent = text; markEl.classList.toggle("is-bad", !!bad); } };
+    const handle = window.CurodavEditor.create(live, data.blocks || [], () => changed());
+    const editor = handle.editor;
+    editor.view.dom.setAttribute("aria-label", host.getAttribute("aria-label") || "Note");
+    if (handle.readOnly) setMark("Read only here: open the page to change it");
+    else if (window.notebookWireMentions) window.notebookWireMentions(live);
+    let timer = null;
+    let inFlight = null;
+    let again = false;
+    let raw = null;
+    let rawOn = false;
+    let rawTimer = null;
+
+    function changed() {
+      setMark("Not saved yet");
+      clearTimeout(timer);
+      timer = setTimeout(save, 600);
+      pending.add(save);
+    }
+
+    function save() {
+      clearTimeout(timer);
+      timer = null;
+      if (inFlight) { again = true; return inFlight; }
+      pending.delete(save);
+      setMark("Saving…");
+      const body = JSON.stringify({ time: Date.now(), blocks: handle.blocks(), version: "tiptap" });
+      inFlight = fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60000 })
+        .then((r) => { if (!r.ok) throw new Error("save"); setMark("Saved"); })
+        .catch(() => setMark("Not saved: the server did not answer", true))
+        .finally(() => { inFlight = null; if (again) { again = false; save(); } });
+      return inFlight;
+    }
+
+    function applyRaw() {
+      clearTimeout(rawTimer);
+      rawTimer = null;
+      window.CurodavEditor.loadDoc(editor, window.CurodavEditor.markdownToDoc(raw.getText(), names));
+    }
+
+    function toggle() {
+      if (handle.readOnly) return;
+      if (rawOn) {
+        if (rawTimer) applyRaw();
+        rawOn = false;
+        rawBox.hidden = true;
+        live.hidden = false;
+        wrap.classList.remove("is-raw");
+        editor.commands.focus(null, { scrollIntoView: false });
+        return;
+      }
+      addScript(CM).then(() => {
+        const md = window.CurodavEditor.toMarkdown(editor, names);
+        if (!raw) {
+          raw = window.CurodavRawEditor.create(rawBox, rawOptions({ text: md.text, keys: { "Mod-e": toggle },
+            onChange: () => { clearTimeout(rawTimer); rawTimer = setTimeout(applyRaw, 500); } }));
+        } else raw.setText(md.text, md.cursor);
+        rawOn = true;
+        live.hidden = true;
+        rawBox.hidden = false;
+        wrap.classList.add("is-raw");
+        raw.setCursor(md.cursor);
+        raw.focus();
+      });
+    }
+
+    wrap.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "e") return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggle();
+    }, true);
+    if (!handle.readOnly) editor.commands.focus("start", { scrollIntoView: false });
+  }
+
+  // A link to a note in a long text, shown read-only, opens that note over the page.
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest && e.target.closest(".md-view .nb-wikilink");
+    if (!link || !window.CCModal) return;
+    e.preventDefault();
+    window.CCModal.open("/notebook/window?title=" + encodeURIComponent(link.dataset.title || link.textContent.trim()));
+  });
+
+  function flush() {
+    return Promise.all(Array.from(pending).map((save) => save()));
+  }
+  window.addEventListener("pagehide", flush);
+  // Open page waits for the last change to be saved, so the page shows it.
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest && e.target.closest('#modal-footer a[href^="/notebook/"]');
+    if (!link || !pending.size || e.button !== 0) return;
+    e.preventDefault();
+    flush().then(() => { window.location.href = link.href; });
+  }, true);
+
+  function scan(root) {
+    if (root.matches && root.matches("textarea[data-md]")) attach(root);
+    if (root.querySelectorAll) root.querySelectorAll("textarea[data-md]").forEach((a) => { if (!a.closest("template")) attach(a); });
+    if (root.matches && root.matches("[data-md-note]")) attachNote(root);
+    if (root.querySelectorAll) root.querySelectorAll("[data-md-note]").forEach(attachNote);
+  }
+
+  new MutationObserver((records) => {
+    records.forEach((r) => r.addedNodes.forEach((n) => { if (n.nodeType === 1) scan(n); }));
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => scan(document));
+  else scan(document);
+
+  window.ccMdField = { popupOpen, attach, load };
+})();

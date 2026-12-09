@@ -13,6 +13,7 @@ it safely.
 """
 
 from __future__ import annotations
+from . import i18n
 
 from datetime import date, timedelta
 from typing import Any
@@ -71,7 +72,7 @@ def heatmap_weeks(
                     "level": level,
                     "is_future": is_future,
                     "weekday": day.weekday(),
-                    "month_label": day.strftime("%b") if day.day <= 7 and day == days[week_start] else None,
+                    "month_label": i18n.strftime(day, "%b") if day.day <= 7 and day == days[week_start] else None,
                 }
             )
         result.append(col)
@@ -125,7 +126,7 @@ def heatmap_range(
                     "level": level,
                     "is_future": is_future,
                     "weekday": day.weekday(),
-                    "month_label": day.strftime("%b") if day.day <= 7 and day.weekday() == 0 else None,
+                    "month_label": i18n.strftime(day, "%b") if day.day <= 7 and day.weekday() == 0 else None,
                 }
             )
         result.append(col)

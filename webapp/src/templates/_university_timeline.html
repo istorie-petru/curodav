@@ -4,19 +4,19 @@
 {% set tl = timeline %}
 <section class="wcard uni-hub">
     <div class="uni-hub-now">
-        <div class="wcard-label">Soon</div>
+        <div class="wcard-label">{{ _("Soon") }}</div>
         <div class="wcard-rows">
             {% for it in tl.soon %}{{ wcard_row({'color': it.color}, it.title, it.sub.split(' · ')[0], it.when, it.url, icon_name=('file-check' if it.kind == 'Examination' else 'check-square'), past=it.past) }}
-            {% else %}<div class="wcard-small">Nothing soon</div>{% endfor %}
+            {% else %}<div class="wcard-small">{{ _("Nothing soon") }}</div>{% endfor %}
         </div>
     </div>
     <div class="uni-hub-ahead">
-        <div class="wcard-label">Ahead</div>
+        <div class="wcard-label">{{ _("Ahead") }}</div>
         {% if tl.rows %}
         <div class="wcard-rows">
             {% for it in tl.rows %}{{ wcard_row({'color': it.color, 'icon': it.icon}, it.title, '', it.away, it.url) }}{% endfor %}
         </div>
-        {% else %}<div class="wcard-small">Nothing ahead</div>{% endif %}
-        {% if tl.undated %}<div class="wcard-small">{{ tl.undated|length }} undated</div>{% endif %}
+        {% else %}<div class="wcard-small">{{ _("Nothing ahead") }}</div>{% endif %}
+        {% if tl.undated %}<div class="wcard-small">{{ _("%(a)s undated", a=(tl.undated|length)) }}</div>{% endif %}
     </div>
 </section>

@@ -1,40 +1,37 @@
-{# Settings > Accounts, New passwords: the one rule every Generate button follows, with a live example (static/accounts.js). #}
+{# Settings > Accounts, New passwords: the one rule every Generate button follows, with a live example; it saves as it changes (static/accounts.js). #}
 {% from "_inputs.html" import text_input, number_input %}
 {% from "_settings_rows.html" import form_select_row, form_switch_row, item_row, row_badge %}
 <form method="post" action="/settings/accounts/generator" id="accounts-rule-form" class="accounts-generator" data-acc-generator autocomplete="off">
     <div class="card">
     <div class="settings-field-row accounts-example-row">
-        {{ row_badge('sparkles') }}<span class="settings-field-label">Example</span><span class="spacer"></span>
+        {{ row_badge('sparkles') }}<span class="settings-field-label">{{ _("Example") }}</span><span class="spacer"></span>
         <div class="accounts-example">
-            <div class="input-with-action accounts-generated">{{ text_input({'name': 'sample', 'value': sample.value, 'readonly': true, 'data-acc-generated': true, 'aria-label': 'Example password', 'form': 'none'}) }}
-                <button type="button" class="icon-btn" data-acc-regenerate title="Another example" aria-label="Another example">{{ icon('rotate-ccw', 'icon-sm') }}</button></div>
+            <div class="input-with-action accounts-generated">{{ text_input({'name': 'sample', 'value': sample.value, 'readonly': true, 'data-acc-generated': true, 'aria-label': _('Example password'), 'form': 'none'}) }}
+                <button type="button" class="icon-btn" data-acc-regenerate title="{{ _("Another example") }}" aria-label="{{ _("Another example") }}">{{ icon('rotate-ccw', 'icon-sm') }}</button></div>
             <div class="accounts-meter">
                 <span class="accounts-meter-bar"><span class="accounts-meter-fill" data-acc-meter-fill data-style="width: {{ [sample.bits, 128] | min / 1.28 }}%"></span></span>
-                <span class="accounts-meter-text" data-acc-meter-text>{{ sample.rating }} · {{ sample.bits }} bits</span>
+                <span class="accounts-meter-text" data-acc-meter-text>{{ _("%(a)s · %(b)s bits", a=(sample.rating), b=(sample.bits)) }}</span>
             </div>
         </div>
     </div>
-    {{ form_select_row('accounts-rule-form', 'mode', 'Kind', '', [{'uid': 'random', 'name': 'Random characters'}, {'uid': 'memorable', 'name': 'Memorable words'}], rule.mode, 'key-round') }}
+    {{ form_select_row('accounts-rule-form', 'mode', 'Kind', '', [{'uid': 'random', 'name': _('Random characters')}, {'uid': 'memorable', 'name': _('Memorable words')}], rule.mode, 'key-round') }}
     </div>
     <div class="accounts-rule-mode" data-acc-mode="random"{% if rule.mode != 'random' %} hidden{% endif %}>
-        <div class="settings-window-title" role="heading" aria-level="3">Characters</div>
+        <div class="settings-window-title" role="heading" aria-level="3">{{ _("Characters") }}</div>
         <div class="card">
             {% set set_icons = {'lower': 'type', 'upper': 'case-sensitive', 'digits': 'hash', 'symbols': 'sparkles'} %}
             {% for s in set_items %}{{ form_switch_row('sets', s.name, '', s.checked, set_icons[s.uid], value=s.uid, id='sw-sets-' ~ s.uid) }}{% endfor %}
-            {% call item_row('Leave out', 'Characters never used', 'minus') %}{{ text_input({'name': 'exclude', 'value': rule.exclude, 'aria-label': 'Leave out'}) }}{% endcall %}
-            {% call item_row('Length', '', 'ruler') %}{{ number_input({'name': 'length', 'value': rule.length, 'min': 8, 'max': 128, 'aria-label': 'Length'}) }}{% endcall %}
+            {% call item_row('Leave out', 'Characters never used', 'minus') %}{{ text_input({'name': 'exclude', 'value': rule.exclude, 'aria-label': _('Leave out')}) }}{% endcall %}
+            {% call item_row('Length', '', 'ruler') %}{{ number_input({'name': 'length', 'value': rule.length, 'min': 8, 'max': 128, 'aria-label': _('Length')}) }}{% endcall %}
         </div>
     </div>
     <div class="accounts-rule-mode" data-acc-mode="memorable"{% if rule.mode != 'memorable' %} hidden{% endif %}>
-        <div class="settings-window-title" role="heading" aria-level="3">Words</div>
+        <div class="settings-window-title" role="heading" aria-level="3">{{ _("Words") }}</div>
         <div class="card">
-            {% call item_row('Words', '', 'list') %}{{ number_input({'name': 'words', 'value': rule.words, 'min': 3, 'max': 10, 'aria-label': 'Words'}) }}{% endcall %}
-            {% call item_row('Between words', '', 'minus') %}{{ text_input({'name': 'separator', 'value': rule.separator, 'maxlength': 3, 'aria-label': 'Between words'}) }}{% endcall %}
+            {% call item_row('Words', '', 'list') %}{{ number_input({'name': 'words', 'value': rule.words, 'min': 3, 'max': 10, 'aria-label': _('Words')}) }}{% endcall %}
+            {% call item_row('Between words', '', 'minus') %}{{ text_input({'name': 'separator', 'value': rule.separator, 'maxlength': 3, 'aria-label': _('Between words')}) }}{% endcall %}
             {{ form_switch_row('capitalize', 'Capital first letters', '', rule.capitalize, 'case-sensitive') }}
             {{ form_switch_row('number', 'Add a number', '', rule.number, 'hash') }}
         </div>
-    </div>
-    <div class="accounts-rule-save">
-        <button type="submit" class="btn primary btn-sm">{{ icon('check-square', 'icon-sm') }} Save</button>
     </div>
 </form>

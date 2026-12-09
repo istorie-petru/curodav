@@ -1,0 +1,8 @@
+id: campaign
+names: {en: {one: Campaign, many: Campaigns}, ro: {one: Campanie, many: Campanii}}
+geometry: line           # stages: [{name, color, through: […]}], each stage its own line and legend line
+time: exists             # from / to: the years of the whole campaign
+fields:
+  commander: text
+style: {width: 0.6, pattern: solid, arrows: along, arrow_spacing: 26, casing: true}
+certainty: reconstructed

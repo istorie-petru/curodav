@@ -1,19 +1,23 @@
-{# The book folder's filters and order, every choice in view; each row is a link that keeps the others. #}
-<div class="explorer-view-group" role="group" aria-label="Missing">
-    <span class="explorer-view-label">Missing</span>
+{# The book folder's columns, filters and order, every choice in view; each filter is a link that keeps the others. #}
+{% if view == 'list' %}<div class="explorer-view-group" role="group" aria-label="{{ _("Columns") }}">
+    <span class="explorer-view-label">{{ _("Columns") }}</span>
+    <div class="explorer-view-chips">{% for key, label in [('author', book_columns.author or 'Author'), ('year', 'Year'), ('detail', book_columns.detail or 'Details'), ('status', 'Status')] %}<button type="button" class="explorer-view-chip" data-explorer-col="{{ key }}" aria-pressed="false">{{ label|tr }}</button>{% endfor %}</div>
+</div>{% endif %}
+<div class="explorer-view-group" role="group" aria-label="{{ _("Missing") }}">
+    <span class="explorer-view-label">{{ _("Missing") }}</span>
     {% for key, label, count in book_missing %}{% set _on = key in missing %}
-    <a class="explorer-view-row explorer-view-switch{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'missing': ''}) }}{% for m in (missing | reject('equalto', key) | list if _on else missing + [key]) %}&amp;missing={{ m }}{% endfor %}">{{ icon('check', 'icon-sm explorer-view-tick') }}<span>{{ label }}</span><span class="spacer"></span><span class="explorer-view-state">{{ count }}</span></a>
+    <a class="explorer-view-row explorer-view-switch{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'missing': ''}) }}{% for m in (missing | reject('equalto', key) | list if _on else missing + [key]) %}&amp;missing={{ m }}{% endfor %}">{{ icon('check', 'icon-sm explorer-view-tick') }}<span>{{ label|tr }}</span><span class="spacer"></span><span class="explorer-view-state">{{ count }}</span></a>
     {% endfor %}
 </div>
-{% if book_types %}<div class="explorer-view-group" role="group" aria-label="Type">
-    <span class="explorer-view-label">Type</span>
-    <div class="explorer-view-chips">{% for key, label in book_types %}{% set _on = key in book_type_filter %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'type': ''}) }}{% for t in (book_type_filter | reject('equalto', key) | list if _on else book_type_filter + [key]) %}&amp;type={{ t }}{% endfor %}">{{ label }}</a>{% endfor %}</div>
+{% if book_types %}<div class="explorer-view-group" role="group" aria-label="{{ _("Type") }}">
+    <span class="explorer-view-label">{{ _("Type") }}</span>
+    <div class="explorer-view-chips">{% for key, label in book_types %}{% set _on = key in book_type_filter %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'type': ''}) }}{% for t in (book_type_filter | reject('equalto', key) | list if _on else book_type_filter + [key]) %}&amp;type={{ t }}{% endfor %}">{{ label|tr }}</a>{% endfor %}</div>
 </div>{% endif %}
-<div class="explorer-view-group" role="group" aria-label="Status">
-    <span class="explorer-view-label">Status</span>
-    <div class="explorer-view-chips">{% for key, label in book_statuses %}{% set _on = key in statuses %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'status': ''}) }}{% for s in (statuses | reject('equalto', key) | list if _on else statuses + [key]) %}&amp;status={{ s }}{% endfor %}">{{ label }}</a>{% endfor %}</div>
+<div class="explorer-view-group" role="group" aria-label="{{ _("Status") }}">
+    <span class="explorer-view-label">{{ _("Status") }}</span>
+    <div class="explorer-view-chips">{% for key, label in book_statuses %}{% set _on = key in statuses %}<a class="explorer-view-chip{% if _on %} active{% endif %}" aria-pressed="{{ 'true' if _on else 'false' }}" href="{{ qs({'status': ''}) }}{% for s in (statuses | reject('equalto', key) | list if _on else statuses + [key]) %}&amp;status={{ s }}{% endfor %}">{{ label|tr }}</a>{% endfor %}</div>
 </div>
-<div class="explorer-view-group" role="group" aria-label="Sort">
-    <span class="explorer-view-label">Sort</span>
-    <div class="explorer-view-chips">{% for key, label in book_sorts %}<a class="explorer-view-chip{% if sort == key %} active{% endif %}" href="{{ qs({'sort': key}) }}">{{ label }}</a>{% endfor %}</div>
+<div class="explorer-view-group" role="group" aria-label="{{ _("Sort") }}">
+    <span class="explorer-view-label">{{ _("Sort") }}</span>
+    <div class="explorer-view-chips">{% for key, label in book_sorts %}<a class="explorer-view-chip{% if sort == key %} active{% endif %}" href="{{ qs({'sort': key}) }}">{{ label|tr }}</a>{% endfor %}</div>
 </div>

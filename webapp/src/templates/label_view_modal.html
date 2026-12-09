@@ -5,18 +5,18 @@
 {% from "_label_pill.html" import label_pill with context %}
 {# A tag's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done; the header menu holds its actions.
    The name is the tag's address, so a rename answers with the new save and view addresses. #}
-{% block title %}{{ l.name if l else 'New tag' }}{% endblock %}
+{% block title %}{{ l.name if l else _("New tag") }}{% endblock %}
 {% block content %}
 {% set p = l or prefill|default(none) %}
 {% set _menu = [] %}
 {% if l %}
 {% set _n = l.name|urlencode %}
-{% if l.label_group %}{% set _ = _menu.append({'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ (l.label_group|urlencode) ~ '?tag=' ~ _n}) %}{% endif %}
-{% set _ = _menu.append({'label': 'Duplicate', 'icon': 'copy', 'href': '/settings/labels/new?copy=' ~ _n, 'modal': true}) %}
-{% set _ = _menu.append({'label': 'Merge', 'icon': 'git-pull-request', 'href': '/settings/labels/' ~ _n ~ '/merge-modal', 'modal': true}) %}
-{% if l.archived_at %}{% set _ = _menu.append({'label': 'Restore', 'icon': 'rotate-ccw', 'form_action': '/labels/' ~ _n ~ '/unarchive', 'change': 'label'}) %}
-{% else %}{% set _ = _menu.append({'label': 'Archive', 'icon': 'archive', 'form_action': '/labels/' ~ _n ~ '/archive', 'change': 'label', 'confirm': 'Archive ' ~ l.name ~ '? Everything tagged with it keeps the label.'}) %}{% endif %}
-{% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/labels/' ~ _n ~ '/delete', 'change': 'label', 'confirm': 'Remove "' ~ l.name ~ '" from every object that carries it? This doesn\'t delete anything else.'}) %}
+{% if l.label_group %}{% set _void = _menu.append({'label': _('Open page'), 'icon': 'external-link', 'href': '/groups/' ~ (l.label_group|urlencode) ~ '?tag=' ~ _n}) %}{% endif %}
+{% set _void = _menu.append({'label': _('Duplicate'), 'icon': 'copy', 'href': '/settings/labels/new?copy=' ~ _n, 'modal': true}) %}
+{% set _void = _menu.append({'label': _('Merge'), 'icon': 'git-pull-request', 'href': '/settings/labels/' ~ _n ~ '/merge-modal', 'modal': true}) %}
+{% if l.archived_at %}{% set _void = _menu.append({'label': _('Restore'), 'icon': 'rotate-ccw', 'form_action': '/labels/' ~ _n ~ '/unarchive', 'change': 'label'}) %}
+{% else %}{% set _void = _menu.append({'label': _('Archive'), 'icon': 'archive', 'form_action': '/labels/' ~ _n ~ '/archive', 'change': 'label', 'confirm': 'Archive ' ~ l.name ~ '? Everything tagged with it keeps the label.'}) %}{% endif %}
+{% set _void = _menu.append({'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/labels/' ~ _n ~ '/delete', 'change': 'label', 'confirm': 'Remove "' ~ l.name ~ '" from every object that carries it? This doesn\'t delete anything else.'}) %}
 {% endif %}
 {% call modal(kind="view", title=(l.name if l else 'New tag'), size="medium",
               back=(return_to if return_to else none), back_name='the previous window', menu=_menu) %}
@@ -24,12 +24,12 @@
 {% call vf_group('Tag') %}
 {{ fr.text_row('tag', 'Name', 'new_name', l.name if l else (prefill.name ~ ' copy' if prefill else ''), 'None', open=not l, attrs={'required': true, 'autofocus': not l}) }}
 {{ fr.look_row('look-label-form', 'label-form', p.color if p else 'blue', p.icon if p else none, colors, icon_groups, open=not l) }}
-{% set _spaces = [] %}{% for g in group_options | default([]) %}{% set _ = _spaces.append({'uid': g, 'name': g}) %}{% endfor %}
+{% set _spaces = [] %}{% for g in group_options | default([]) %}{% set _void = _spaces.append({'uid': g, 'name': g}) %}{% endfor %}
 {{ fr.pick_row('layers', 'Space', 'label_group', _spaces, (p.label_group or '') if p else (default_space | default('')), 'label-form', empty='None', open=not l) }}
 {% endcall %}
 {% call vf_group('Details') %}
 {{ fr.long_row('file-text', 'Description', 'description', (p.description or '') if p else '', 'None', open=not l) }}
-{% if l %}{% call vi_row('bar-chart', 'Used in') %}{{ usage|default(0) }} item{{ 's' if usage|default(0) != 1 }}{% endcall %}{% endif %}
+{% if l %}{% call vi_row('bar-chart', 'Used in') %}{{ usage|default(0) }} {{ _("item") }}{{ 's' if usage|default(0) != 1 }}{% endcall %}{% endif %}
 {% endcall %}
 </form>
 {% endcall %}

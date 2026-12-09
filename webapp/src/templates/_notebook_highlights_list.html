@@ -11,5 +11,5 @@
     </button></li>
 {% endfor %}
 </ul>
-{% if total > items|length %}<p class="muted highlight-more">{{ total - items|length }} more, narrow the search to see them</p>{% endif %}
-{% else %}<p class="muted highlight-more">No highlights match</p>{% endif %}
+{% if total > items|length %}<p class="muted highlight-more">{{ _("%(a)s more, narrow the search to see them", a=(total - items|length)) }}</p>{% endif %}
+{% else %}<p class="muted highlight-more">{{ _("No highlights match") }}</p>{% endif %}

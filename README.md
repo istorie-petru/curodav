@@ -59,7 +59,7 @@ Probably not a fit if:
 - Sound, a web app of its own at `/sound`, plays your music, films and series.
 - Pineart, at `/pineart`, keeps your pictures with boards, links and a tag graph.
 - Notes and Markdown files become PDF articles or books with real citations through [Texign](https://github.com/istorie-petru/texign)
-  (optional, `sudo curodav-ctl install --texign`).
+  (optional, `sudo curodav-ctl texign install`).
 
 ## Try it in 2 minutes
 
@@ -91,7 +91,7 @@ matches how you already manage servers.
 |---|---|---|
 | Runs on | Debian 13 (bare metal, VM or LXC) | Any host with Docker |
 | Updates | One command, with an automatic rollback if the new version fails its health check | `git pull` + rebuild, no automatic rollback |
-| Phone sync over the internet | Automated (`install --dav`, via Cloudflare Tunnel) | Not automated, you set up the proxy yourself |
+| Reaching it over the internet | Automated (`network setup`, via Cloudflare Tunnel) | Not automated, you set up the proxy yourself |
 | Best if | You want the most hands-off, supported path | You already run everything in containers |
 
 ### Option A: `curodav-ctl` (recommended)
@@ -118,7 +118,7 @@ cd curodav/deploy/docker
 docker compose up -d
 ```
 
-That pulls the published image and needs no settings. Phone calendar and contacts through Radicale are optional: see `docker-compose.radicale.yml`. `docker compose up -d --build` builds from your checkout instead.
+That pulls the published image and needs no settings. `docker compose up -d --build` builds from your checkout instead.
 
 Settings can be written as `CURODAV_...`; the older `CC_...` names still work. The login secret is made on first start; set `CURODAV_AUTH_SECRET` (for example from `openssl rand -hex 32`) only to choose your own.
 
@@ -150,36 +150,32 @@ traffic itself**. It speaks plain HTTP. Choose one of these:
   Tailscale address. Nothing is exposed to the public internet, and you
   don't need a domain or a certificate.
 - **A public domain with HTTPS.** You need this only if you want the app or
-  phone sync reachable from anywhere without a VPN. `curodav-ctl install
-  --dav` sets this up through Cloudflare Tunnel, with no port-forwarding and
+  phone sync reachable from anywhere without a VPN. `curodav-ctl network
+  setup` does this through Cloudflare Tunnel, with no port-forwarding and
   no certificates to renew. It also turns on a firewall that leaves only
   SSH open, so from then on you reach the app at `https://your-domain`
   instead of port 8000.
 
 **Don't** forward port 8000 on your router straight to the internet.
 
-## Phone sync: what it does and doesn't do
+## Phone sync
 
-You edit your data in the app, either in a browser or in the installed PWA,
-which also works offline. To get events, tasks or contacts into your
-**phone's own calendar or contacts app**, you create a **Published List** in
-Settings. A Published List is a shelf or tag filter, such as "everything tagged
-Work", that turns into a calendar or address-book feed your phone can
-subscribe to with [DAVx5](https://www.davx5.com/) on Android or the built-in
-account settings on iOS.
+**Curodav Mini** puts your calendar and contacts into the phone's own Calendar
+and Contacts apps (and so on a watch). Turn it on in Mini under Contacts.
 
-- The sync is **one-way**: changes made on the phone don't come back into
-  the app.
-- It needs **Radicale**, a small CalDAV/CardDAV server. The Docker setup
-  includes it. On the `curodav-ctl` path, the installer asks whether to set
-  it up, and you can add it later with `sudo curodav-ctl install --dav`. You
-  can skip Radicale if you only use the browser.
-- A Published List can also be made **public**, which gives it an
-  unguessable link that the app serves directly, with no Radicale needed.
-  This is handy for sharing a feed with someone else.
-- To reach it from outside your home network, see
-  [`deploy/README.md`](deploy/README.md). It has the Cloudflare Tunnel setup
-  and the exact DAVx5 fields to fill in.
+- Events sync both ways: one you add, change or delete in the phone's calendar
+  (in the Curodav calendar) goes to the server. Classes and exam dates stay as
+  the web app has them.
+- Contacts go one way: the phone shows them, edits are made in Curodav.
+- It syncs in the background every few hours, and whenever you open Mini.
+- A **Published List** in Settings can be made public: an unguessable,
+  read-only `.ics` or `.vcf` link that any calendar app can subscribe to,
+  handy for sharing a feed with someone else.
+- To reach the server from outside your home network, see
+  [`deploy/README.md`](deploy/README.md).
+
+Radicale and DAVx5 were retired in 5.4.1; the update moves anything only they
+held into Curodav (see "Leaving Radicale" in `deploy/README.md`).
 
 ## Everyday commands
 
@@ -190,9 +186,9 @@ For the `curodav-ctl` install:
 | Update to the latest version | `sudo curodav-update` (or `sudo curodav-ctl update`) |
 | Undo the last update, data included | `sudo curodav-update --revert` (or `sudo curodav-ctl revert`) |
 | Check that everything is healthy | `curodav-ctl status` |
-| See the logs | `sudo journalctl -u curodav -f` |
+| See the logs | `sudo curodav-ctl logs core -f` |
 
-`sudo curodav-update` also replaces the installed `curodav-ctl` script and the
+`sudo curodav-update` also replaces the installed `curodav-ctl` (with its parts) and the
 `curodav-update` shortcut with the copies from the new release and carries on with
 them, so one run is enough. `sudo curodav-update --dry-run` shows what an update
 would do without deploying it.
@@ -200,33 +196,58 @@ would do without deploying it.
 For Docker: `git pull && docker compose up -d --build` updates it, and
 `docker compose logs -f app` shows the logs.
 
-Forgot your password? Run `sudo curodav-ctl token` now and keep the
+Forgot your password? Run `sudo curodav-ctl login token` now and keep the
 recovery token somewhere safe. If you are ever locked out,
-`sudo curodav-ctl password-reset` asks for that token and sets a new login.
+`sudo curodav-ctl login reset` asks for that token and sets a new login.
 Anything else broken? See
 [Maintenance & Troubleshooting](../../wiki/Maintenance-and-Troubleshooting).
 
 ## `curodav-ctl` reference
 
-Every command, option and what it touches. Commands marked *root* need `sudo`.
-Only `status` runs as a normal user. `curodav-ctl` with no or an unknown command
-prints the usage line and exits with status 2.
+Every command is `curodav-ctl PART ACTION`, so each part of the server is looked
+after on its own: the app (core), the network side, the firewall, the web apps'
+host names and the extras. `curodav-ctl help` prints the whole list,
+`curodav-ctl list` names the parts. Only `status`, `list` and `help` run without
+`sudo`; an unknown command prints the usage and exits with status 2.
 
-| Command | Options | What it does | Root |
-|---|---|---|---|
-| `install` | none | First install, run from a clone: creates the `curodav` user and the folders under `/srv/curodav`, installs uv and the book tools, writes the environment file and the systemd unit, deploys, starts the service, then offers an admin login and the DAV setup | yes |
-| `install --dav` | `--proxy=cloudflare` (default) or `--proxy=manual`; `--reconfigure` | Adds or changes public CalDAV/CardDAV (Radicale). `manual` skips Cloudflare Tunnel, for your own reverse proxy. `--reconfigure` asks again for the domain, tunnel name and Radicale user, and rotates the Radicale password. A plain re-run reuses the last answers | yes |
-| `install --library` | `--path=DIR` (default `/srv/curodav-library`) | Creates or adopts the book library folder (an existing Calibre library is kept as it is), gives the app write access, sets `CC_LIBRARY_PATH` and restarts. The path must be absolute and outside `/srv/curodav`, so `remove` never deletes books | yes |
-| `install --ocr` | `--langs=eng+ron` (default `eng`) | Installs `ocrmypdf`, tesseract and a language pack per code, sets `CC_OCR_LANGS`, restarts. Re-run with other languages to add them | yes |
-| `install --voice` | `--voices=NAME,NAME` (default `en_US-lessac-medium`) | Installs Piper in its own virtualenv, downloads the named voices (Piper names such as `ro_RO-mihai-medium`), creates the `curodav-piper` service on 127.0.0.1:5150, sets `CC_PIPER_URL`, restarts. The first voice is the default one. Re-run to add voices | yes |
-| `install --texign` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. The PDF format appears only once this works. Where the packages lack the IBM Plex Math font, that one font is downloaded from IBM's release | yes |
-| `update` | `--force`, `--dry-run` | Deploys the latest `main`: adds missing tools, builds the release, tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. It installs the new `curodav-ctl` and `curodav-update` and carries on with them, so one run is enough. When the latest release is already running and healthy nothing is redeployed (`--force` does it anyway). `--dry-run` says what would change and tries the migrations on a copy, deploying nothing | yes |
-| `self-update` | none | Replaces the installed `curodav-ctl` and `curodav-update` with the repository's, without touching the app. If the installed script is too old to know it, download `scripts/curodav-ctl` from the repository and `sudo install -m 0755 curodav-ctl /usr/local/bin/curodav-ctl` | yes |
-| `status` | none | Shows the running release, the services and any missing tool, and checks Radicale. Changes nothing | no |
-| `revert` | `--yes` skips the question; `--keep-data` swaps the code only | Points `current` back at `previous` and restores the data snapshot taken by the update that made this release current, then restarts and health-checks. Data saved since that update is lost, so it asks first. There is no redo | yes |
-| `password-reset` | none | Asks for the recovery token, a new username and a new password, then restarts | yes |
-| `token` | `--new` | Prints the recovery token; `--new` replaces it and the old one stops working | yes |
-| `remove` | none | Stops and removes the services and the `curodav` user and deletes `/srv/curodav` (releases and data). Asks you to type `yes`. The book library and the installed script stay | yes |
+All at once:
+
+| Command | What it does |
+|---|---|
+| `status [PART...]` | One line per part: installed, running, problems. Changes nothing |
+| `install all` / `install PART...` | Every extra (library, ocr, voice, texign), or the parts named |
+| `restart all` / `restart PART...` | Restarts the services of core, voice and network |
+| `remove PART...` / `remove all` | Takes parts away; `all` also removes Curodav and its data, after you type `yes` |
+
+Core, the app itself:
+
+| Command | Options | What it does |
+|---|---|---|
+| `install` | `--guided`, `--with=PART,PART` | First install, run from a clone: creates the `curodav` user and the folders under `/srv/curodav`, installs uv and the book tools, writes the environment file and the systemd unit, deploys, starts the service, offers an admin login, then installs the parts named with `--with` |
+| `update` | `--force`, `--dry-run` | Deploys the latest `main`: adds missing tools, builds the release, tries pending migrations on a copy of the database, snapshots the data, swaps `current` atomically, health-checks, and rolls code and data back on failure. It installs the new `curodav-ctl` with its parts and `curodav-update` and carries on with them, so one run is enough. When the latest release is already running and healthy nothing is redeployed (`--force` does it anyway). `--dry-run` says what would change and tries the migrations on a copy, deploying nothing |
+| `revert` | `--yes` skips the question; `--keep-data` swaps the code only | Points `current` back at `previous` and restores the data snapshot taken by the update that made this release current, then restarts and health-checks. Data saved since that update is lost, so it asks first. There is no redo |
+| `self-update` | none | Replaces the installed `curodav-ctl`, its parts and `curodav-update` with the repository's, without touching the app |
+| `logs PART` | `-f` | The service log of core, voice or network |
+| `login reset` | none | Asks for the recovery token, a new username and a new password, then restarts |
+| `login token` | `--new` | Prints the recovery token; `--new` replaces it and the old one stops working |
+| `adopt` | none | Reads how the server is set up, also what was done by hand (domain, the running tunnel, routed hosts, web app addresses), into `deploy.env`; changes nothing else. The first `update` from 5.4.0 or older runs it once by itself |
+| `remove core` | none | Stops and removes the services and the `curodav` user and deletes `/srv/curodav` (releases and data). Asks you to type `yes`. The book library, the network side and the installed script stay |
+
+The other parts:
+
+| Command | Options | What it does |
+|---|---|---|
+| `network setup` | `--domain=HOST`, `--proxy=cloudflare` (default) or `manual`, `--reconfigure` | Reaching Curodav from outside: the firewall, nginx on 127.0.0.1:8080 and a Cloudflare Tunnel (`manual` skips the tunnel, for your own reverse proxy). A re-run reuses the last answers unless `--reconfigure` |
+| `network status` / `remove` | none | Checks nginx, the tunnel and the public address; or takes the network side away |
+| `firewall setup` / `status` | none | ufw with only SSH open |
+| `apps` / `apps add APP HOST` / `apps remove APP` | APP is `sound`, `pineart` or `captures` | Gives a web app a host name of its own: routes it through the tunnel and sets its address in Curodav |
+| `library install` | `--path=DIR` (default `/srv/curodav-library`) | Creates or adopts the book library folder (an existing Calibre library is kept as it is), gives the app write access, sets `CC_LIBRARY_PATH` and restarts. The path must be absolute and outside `/srv/curodav`, so `remove` never deletes books |
+| `ocr install` | `--langs=eng+ron` (default `eng`) | Installs `ocrmypdf`, tesseract and a language pack per code, sets `CC_OCR_LANGS`, restarts. Re-run with other languages to add them |
+| `voice install` | `--voices=NAME,NAME` (default `en_US-lessac-medium`) | Installs Piper in its own virtualenv, downloads the named voices (Piper names such as `ro_RO-mihai-medium`), creates the `curodav-piper` service on 127.0.0.1:5150, sets `CC_PIPER_URL`, restarts. The first voice is the default one. Re-run to add voices |
+| `texign install` | `--dry-run`, `--source=URL\|BUNDLE`, `--ref=REF` | PDF export through Texign: installs TeX Live, Biber, bib2gls, upmendex, Java and the fonts (several GB), fetches Texign into `/srv/curodav/texign`, test-builds it and sets `CC_TEXIGN_DIR`. `update` then keeps it current. Where the packages lack the IBM Plex Math font, that one font is downloaded from IBM's release |
+
+`library`, `ocr`, `voice` and `texign` also have `status` and `remove`; `remove`
+never deletes books, and leaves TeX Live and the OCR language packs installed.
 
 `curodav-update` is the short form for the two commands you use most:
 
@@ -238,15 +259,15 @@ prints the usage line and exits with status 2.
 | `sudo curodav-update --revert [--yes] [--keep-data]` | `sudo curodav-ctl revert [--yes] [--keep-data]` |
 
 Settings these commands write to `/srv/curodav/shared/.env` (restart with
-`sudo systemctl restart curodav` after editing it by hand):
+`sudo curodav-ctl restart core` after editing it by hand):
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `CC_LIBRARY_PATH` | `install --library` | The Calibre-compatible book folder |
-| `CC_OCR_LANGS` | `install --ocr` | Tesseract languages, joined with `+` |
+| `CC_LIBRARY_PATH` | `library install` | The Calibre-compatible book folder |
+| `CC_OCR_LANGS` | `ocr install` | Tesseract languages, joined with `+` |
 | `CC_MAX_UPLOAD_MB` | by hand | The largest single upload. Unset, it follows the free disk space: a quarter of it, between 512 MB and 4 GB. The browser sends big files in 32 MB parts, so a proxy limit such as Cloudflare's 100 MB does not apply to it; other clients are still held to the proxy's limit |
-| `CC_PIPER_URL` | `install --voice` | Where the Piper read-aloud service listens |
-| `CC_TEXIGN_DIR` | `install --texign` | Where Texign is, for PDF export |
+| `CC_PIPER_URL` | `voice install` | Where the Piper read-aloud service listens |
+| `CC_TEXIGN_DIR` | `texign install` | Where Texign is, for PDF export |
 | `CC_AUTH_USERNAME`, `CC_AUTH_PASSWORD` | `install` (admin prompt) | Login set at install time |
 
 Releases and the installer's own files (`repo_url`, `deploy.env`) belong to root;

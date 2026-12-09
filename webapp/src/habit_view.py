@@ -1,6 +1,7 @@
 """The one frontend habit shape."""
 
 from __future__ import annotations
+from . import i18n
 
 from datetime import date, datetime, timedelta
 
@@ -166,9 +167,9 @@ def days_label(codes: list[str], week_start: str = "monday") -> str:
     order / "Pick days"."""
     picked = set(codes)
     if not picked:
-        return "Pick days"
+        return i18n.N_("Pick days")
     if len(picked) == 7:
-        return "Every day"
+        return i18n.N_("Every day")
     if picked == {"MO", "TU", "WE", "TH", "FR"}:
         return "Weekdays"
     if picked == {"SA", "SU"}:
@@ -405,8 +406,8 @@ def period_grid(
             start = this_week - timedelta(weeks=i)
             n = sum(1 for k in range(7) if (start + timedelta(days=k)).isoformat() in done_days)
             cells.append({
-                "label": start.strftime("%b") if start.day <= 7 else "",
-                "title": f"Week of {start.day} {start.strftime('%b')}: {n}/{per}",
+                "label": i18n.strftime(start, "%b") if start.day <= 7 else "",
+                "title": f"Week of {start.day} {i18n.strftime(start, '%b')}: {n}/{per}",
                 "count": n, "target": per, "done": n >= per, "partial": 0 < n < per, "is_current": i == 0,
             })
         return {"unit": "week", "cells": cells}
@@ -416,7 +417,7 @@ def period_grid(
         key = m.strftime("%Y-%m")
         n = sum(1 for iso in done_days if iso.startswith(key))
         cells.append({
-            "label": m.strftime("%b"), "title": f"{m.strftime('%B %Y')}: {n}/{per}",
+            "label": i18n.strftime(m, "%b"), "title": f"{i18n.strftime(m, '%B %Y')}: {n}/{per}",
             "count": n, "target": per, "done": n >= per, "partial": 0 < n < per, "is_current": i == 0,
         })
     return {"unit": "month", "cells": cells}
@@ -477,7 +478,7 @@ def insights(completions: list[dict], today: date | None = None, months: int = 1
         m = _shift_month(first, i)
         n = counts.get(m.strftime("%Y-%m"), 0)
         peak = max(peak, n)
-        month_rows.append({"label": m.strftime("%b"), "key": m.strftime("%Y-%m"), "count": n})
+        month_rows.append({"label": i18n.strftime(m, "%b"), "key": m.strftime("%Y-%m"), "count": n})
     for row in month_rows:
         row["height"] = (row["count"] / peak) if peak else 0
     hour_rows = None

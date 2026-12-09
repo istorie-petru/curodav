@@ -3,7 +3,7 @@
 <div class="card calendar-viewport uni-timetable">
 <div class="time-grid-wrap">
     <div class="time-grid-head week" data-style="grid-template-columns:repeat({{ schedule.days|length }},1fr)">
-        {% for d in schedule.days %}<div class="thd"><span class="thd-dow">{{ d.label }}</span></div>{% endfor %}
+        {% for d in schedule.days %}<div class="thd"><span class="thd-dow">{{ d.label|tr }}</span></div>{% endfor %}
     </div>
     <div class="time-grid-body" data-style="--rows:{{ schedule.hours|length }}">
         <div class="time-gutter">{% for h in schedule.hours %}<div class="hr-label" data-style="top:{{ (h.top / schedule.height * 100)|round(3) }}%">{{ h.hour | fmt_hour }}</div>{% endfor %}</div>
@@ -11,7 +11,7 @@
             <div class="uni-rules" aria-hidden="true">{% for h in schedule.hours %}<i data-style="top:{{ (loop.index0 * 100 / schedule.hours|length)|round(3) }}%"></i>{% endfor %}</div>
             {% for d in schedule.days %}
             <div class="time-col">
-                {% for c in d.cells %}<a class="uni-hour" href="{{ c.url }}" data-modal aria-label="{{ c.label }}" title="{{ c.label }}" data-style="top:{{ (c.top / schedule.height * 100)|round(3) }}%; height:{{ (schedule.cell_height / schedule.height * 100)|round(3) }}%"></a>{% endfor %}
+                {% for c in d.cells %}<a class="uni-hour" href="{{ c.url }}" data-modal aria-label="{{ c.label|tr }}" title="{{ c.label|tr }}" data-style="top:{{ (c.top / schedule.height * 100)|round(3) }}%; height:{{ (schedule.cell_height / schedule.height * 100)|round(3) }}%"></a>{% endfor %}
                 {% for b in d.blocks %}
                 <a class="week-event uni-class cal-{{ b.color }}{% if b.diagonal %} uni-diag uni-diag-{{ b.diagonal }}{% endif %}" href="{{ b.url }}"{% if b.modal %} data-modal{% endif %}
                    title="{{ b.discipline }}, {{ b.kind_label|lower }} {{ b.start }} to {{ b.end }}{% if b.room %}, {{ b.room }}{% endif %}{% if b.weeks != 'all' %}, {{ b.weeks }} weeks{% endif %}"
@@ -24,5 +24,5 @@
         </div>
     </div>
 </div>
-{% if schedule.has_parity %}<div class="card-footer uni-timetable-note">Odd weeks top left, even weeks bottom right</div>{% endif %}
+{% if schedule.has_parity %}<div class="card-footer uni-timetable-note">{{ _("Odd weeks top left, even weeks bottom right") }}</div>{% endif %}
 </div>

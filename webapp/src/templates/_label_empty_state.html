@@ -3,9 +3,9 @@
 {% set _qa = '/quick/add?label=' ~ (label.name|urlencode) ~ ('&scope=' ~ (page_label_scope|urlencode) if page_label_scope else '') %}
 {% call empty_state('Nothing tagged ' ~ label.name ~ ' yet', label.icon or ('folder' if label.is_project else 'tag'), 'Anything you add here gets the ' ~ label.name ~ ' label.') %}
 <div class="label-empty-actions">
-    <a href="{{ _qa }}&amp;default_tab=task" data-modal class="btn outlined">{{ icon('check-square', 'icon-sm') }} New task</a>
-    <a href="{{ _qa }}&amp;default_tab=event" data-modal class="btn outlined">{{ icon('calendar', 'icon-sm') }} New event</a>
-    <a href="{{ _qa }}&amp;default_tab=contact" data-modal class="btn outlined">{{ icon('address-book', 'icon-sm') }} New contact</a>
+    <a href="{{ _qa }}&amp;default_tab=task" data-modal class="btn outlined">{{ icon('check-square', 'icon-sm') }} {{ _("New task") }}</a>
+    <a href="{{ _qa }}&amp;default_tab=event" data-modal class="btn outlined">{{ icon('calendar', 'icon-sm') }} {{ _("New event") }}</a>
+    <a href="{{ _qa }}&amp;default_tab=contact" data-modal class="btn outlined">{{ icon('address-book', 'icon-sm') }} {{ _("New contact") }}</a>
 </div>
 {% endcall %}
 {% endif %}

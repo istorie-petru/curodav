@@ -9,19 +9,19 @@
 {% if has_habits %}
     {% if todo %}
     <section class="habits-section" aria-labelledby="habits-todo-h">
-        {% call section_row(todo|length, id='habits-todo-h') %}To do{% endcall %}
+        {% call section_row(todo|length, id='habits-todo-h') %}{{ _("To do") }}{% endcall %}
         <ul class="habit-list">{% for h in todo %}{{ habit_page_row(h) }}{% endfor %}</ul>
     </section>
     {% endif %}
     {% if on_track %}
     <section class="habits-section" aria-labelledby="habits-done-h">
-        {% call section_row(on_track|length, id='habits-done-h') %}{% if todo %}On track{% else %}All done for now{% endif %}{% endcall %}
+        {% call section_row(on_track|length, id='habits-done-h') %}{% if todo %}{{ _("On track") }}{% else %}{{ _("All done for now") }}{% endif %}{% endcall %}
         <ul class="habit-list">{% for h in on_track %}{{ habit_page_row(h) }}{% endfor %}</ul>
     </section>
     {% endif %}
     {% if paused %}
     <section class="habits-section" aria-labelledby="habits-paused-h">
-        {% call section_row(paused|length, id='habits-paused-h') %}Paused{% endcall %}
+        {% call section_row(paused|length, id='habits-paused-h') %}{{ _("Paused") }}{% endcall %}
         <ul class="habit-list">{% for h in paused %}{{ habit_page_row(h) }}{% endfor %}</ul>
     </section>
     {% endif %}

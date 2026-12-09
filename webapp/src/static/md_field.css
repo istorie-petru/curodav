@@ -1,0 +1,25 @@
+/* The compact note editor in a window's long text field (static/md_field.js); the editor's own styles come from the notebook files. */
+.md-field{--nb-font:var(--text-base); --nb-line:1.55; --nb-align:left; --nb-min-height:3lh; position:relative; width:100%; min-width:0;}
+.md-field.md-block{--nb-font:15px; --nb-line:1.6; --nb-min-height:5lh;}
+.md-field .tiptap.tiptap{--nb-step:.6em; padding:8px 12px; border:1.5px solid var(--control-border); border-radius:var(--radius-control); background:var(--control-bg); max-height:min(55vh, 480px); overflow-y:auto;}
+.md-field .tiptap.tiptap:focus{outline:none; border-color:var(--accent-neutral); box-shadow:0 0 0 3px var(--accent-neutral-subtle);}
+.md-field .tiptap.tiptap > :is(h1, h2, h3, h4, h5):not(:first-child){margin-top:calc(var(--nb-step) * 1.6);}
+/* A short field keeps smaller headings than a note (the :is() matches the note design's selector weight). */
+:is(#notebook-editor, .md-field):not(.md-note, .md-file) .tiptap.tiptap h1{font-size:1.3em;}
+:is(#notebook-editor, .md-field):not(.md-note, .md-file) .tiptap.tiptap h2{font-size:1.18em;}
+:is(#notebook-editor, .md-field):not(.md-note, .md-file) .tiptap.tiptap :is(h3, h4, h5){font-size:1.08em;}
+.md-field .md-raw .cm-editor{border:1.5px solid var(--control-border); border-radius:var(--radius-control); background:var(--control-bg); max-height:min(55vh, 480px); font-size:13px;}
+.md-field .md-raw .cm-editor.cm-focused{outline:none; border-color:var(--accent-neutral);}
+.md-field.is-raw:not(.md-plain)::after{content:"Markdown · Ctrl+E"; position:absolute; right:10px; bottom:6px; font-size:var(--text-xs); color:var(--fg-tertiary); pointer-events:none;}
+/* In a row edited in place the field has no frame, like the other in-place editors. */
+:is(.vi-edit, .vf-inline) .md-field .tiptap.tiptap, :is(.vi-edit, .vf-inline) .md-field .md-raw .cm-editor{border:0; box-shadow:none; background:transparent; padding:0;}
+.vf-inline > .field:has(.md-field){flex:1 1 100%;}
+/* Beside other controls in one field (a glossary text and its source), the editor takes a line of its own. */
+.field:has(> .md-field):has(> .entry-ref-row){flex-wrap:wrap;}
+.field:has(> .entry-ref-row) > .md-field{flex:1 1 100%;}
+.modal.is-full .md-field .tiptap.tiptap, .modal.is-full .md-field .md-raw .cm-editor{max-height:none;}
+.md-field [data-toc-num]::before{content:none !important;}
+/* A note over the page: the note's own reading size, no frame; in full screen the text keeps a reading width. */
+.md-field:is(.md-note, .md-file){--nb-font:16px; --nb-line:1.7; --nb-align:justify; --nb-min-height:40vh;}  /* the note page's reading type */
+.md-field:is(.md-note, .md-file) .tiptap.tiptap, .md-field:is(.md-note, .md-file) .md-raw .cm-editor{border:0; box-shadow:none; background:transparent; padding:0; max-height:none;}
+.md-field:is(.md-note, .md-file){max-width:70ch; margin-inline:auto;}  /* a reading width, as on the note page */

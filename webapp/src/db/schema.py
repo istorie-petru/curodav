@@ -724,22 +724,14 @@ CREATE TABLE IF NOT EXISTS app_meta (
 
 -- Published Lists (Phase 6, label-space rework, 2026-08-07) -- a
 -- Settings-created, named boolean filter over labels for exactly one
--- entity type (task/event/contact), materialized into a real Radicale
--- collection and published as a subscribable CalDAV/CardDAV URL. See
--- features/architecture.md §2/§3 Phase 6 and src/published_lists.py
--- for the materializer. `label_filter_json` holds a small structured
--- expression, not a query language -- {"all": [...], "any": [...],
--- "none": [...]} (AND of `all`, at least one of `any` if non-empty, NOT
--- any of `none`), evaluated by published_lists.evaluate_label_filter.
--- `radicale_collection_path` is the derived collection's own name --
--- globally unique so two Lists never collide on the same collection.
--- `sync_direction` only has `read_only` implemented in this version (the
--- column exists now so a future two-way mode doesn't need a migration).
--- Unlike a label (§0.1 -- no delete endpoint, "removing" just clears
--- membership), a published List is a real thing with a lifecycle: it has
--- a derived Radicale collection that must be created materializing and
--- torn down on delete, so THIS is the one real "delete" action left in
--- the whole plan (routers/published_lists.py's delete route).
+-- entity type (task/event/contact); a public List is served as a read-only
+-- .ics/.vcf feed (routers/public_lists.py). `label_filter_json` holds a
+-- small structured expression, not a query language -- {"all": [...],
+-- "any": [...], "none": [...]} (AND of `all`, at least one of `any` if
+-- non-empty, NOT any of `none`), evaluated by
+-- published_lists.evaluate_label_filter. `radicale_collection_path` named
+-- the List's Radicale collection until 5.4.1 retired Radicale; it is kept
+-- as the List's unique slug. `sync_direction` is always `read_only`.
 CREATE TABLE IF NOT EXISTS published_lists (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

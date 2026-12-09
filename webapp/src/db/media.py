@@ -20,6 +20,7 @@ from .core import get_app_meta, set_app_meta
 SCALE_KEY = "media_rating_scale"
 AUTO_COVERS_KEY = "media_auto_covers"
 TMDB_KEY = "media_tmdb_key"
+ACOUSTID_KEY = "music_acoustid_key"
 GOOGLE_BOOKS_KEY = "media_google_books_key"
 SOURCE_OFF_PREFIX = "media_source_off_"
 ADVANCED_RATING_KEY = "media_advanced_rating"
@@ -76,6 +77,21 @@ def set_google_books_key(conn: sqlite3.Connection, key: str) -> None:
         secret_store.put(conn, GOOGLE_BOOKS_KEY, key.strip())
     else:
         secret_store.remove(conn, GOOGLE_BOOKS_KEY)
+
+
+def acoustid_key(conn: sqlite3.Connection) -> str:
+    from .. import secret_store
+
+    return secret_store.get(conn, ACOUSTID_KEY) or ""
+
+
+def set_acoustid_key(conn: sqlite3.Connection, key: str) -> None:
+    from .. import secret_store
+
+    if key.strip():
+        secret_store.put(conn, ACOUSTID_KEY, key.strip())
+    else:
+        secret_store.remove(conn, ACOUSTID_KEY)
 
 
 def sources_off(conn: sqlite3.Connection) -> frozenset[str]:

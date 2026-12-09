@@ -2,13 +2,13 @@
 {% from "_modal.html" import modal %}
 {% from "_teaching_rows.html" import tx, pick %}
 {% from "_view_rows.html" import vi_rows %}
-{% block title %}Export {{ exam.title }}{% endblock %}
+{% block title %}{{ _("Export") }} {{ exam.title }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">
 {% set api = '/teaching/api/' ~ exam.uid %}
 {% set yes_no = [('1', 'Yes'), ('0', 'No')] %}
 {% set link = '/teaching/exams/' ~ exam.uid ~ '/export.zip' %}
-{% set build %}<a class="btn primary" href="{{ link }}" download>{{ icon('download', 'icon-sm') }} Build PDFs</a>{% endset %}
+{% set build %}<a class="btn primary" href="{{ link }}" download>{{ icon('download', 'icon-sm') }} {{ _("Build PDFs") }}</a>{% endset %}
 {% call modal(kind="view", title="Export " ~ exam.title, size="medium", back='/teaching/exams/' ~ exam.uid, back_name=exam.title, done_url='/teaching/exams/' ~ exam.uid, extra_html=build) %}
 <div id="teach-export" data-teach-region>
 <span hidden data-teach-url="/teaching/exams/{{ exam.uid }}/export"></span>
@@ -20,8 +20,8 @@
     {{ pick('file-check', 'Answers', 'answers', api, '1' if exam.answers else '0', yes_no, uid=exam.uid) }}
     {{ pick('grid-3x3', 'Scoresheets', 'scores', api, '1' if exam.scores else '0', yes_no, uid=exam.uid) }}
 {% endcall %}
-<p class="teach-facts">Named Alpaca 1, Brazil 2, Cobra 3…</p>
-{% for s in shortages %}<p><span class="cell-tag cal-orange">Block {{ s.block }}{% if s.keyword %}, {{ s.keyword }}{% endif %}: {{ s.missing }} missing, the bank has {{ s.available }} of {{ s.needed }}. The export still goes ahead with repeats.</span></p>{% else %}<p><span class="cell-tag cal-green">The bank has enough questions</span></p>{% endfor %}
+<p class="teach-facts">{{ _("Named Alpaca 1, Brazil 2, Cobra 3…") }}</p>
+{% for s in shortages %}<p><span class="cell-tag cal-orange">{{ _("Block") }} {{ s.block }}{% if s.keyword %}, {{ s.keyword }}{% endif %}: {{ s.missing }} {{ _("missing, the bank has") }} {{ s.available }} {{ _("of") }} {{ s.needed }}{{ _(". The export still goes ahead with repeats.") }}</span></p>{% else %}<p><span class="cell-tag cal-green">{{ _("The bank has enough questions") }}</span></p>{% endfor %}
 </div>
 {% endcall %}
 {% endblock %}

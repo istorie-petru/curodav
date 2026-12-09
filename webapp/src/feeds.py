@@ -9,6 +9,7 @@ included, must be public (link_preview.public).
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import uuid
@@ -133,11 +134,37 @@ def _options(fields: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+NEW_KEY = "feeds_new_defaults"  # app_meta: what a newly followed feed starts with (Settings > Core > Feeds)
+NEW_DEFAULTS = {"importance": "medium", "keep_limit": 200}
+KEEP_CHOICES = (50, 100, 200, 500, 1000)
+
+
+def new_defaults(conn: sqlite3.Connection) -> dict[str, Any]:
+    """The importance and the number of articles kept that a newly followed feed starts with."""
+    try:
+        row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (NEW_KEY,)).fetchone()
+        stored = json.loads(row[0]) if row and row[0] else {}
+    except (sqlite3.OperationalError, ValueError):  # a database with only the feed tables, or a broken value
+        stored = {}
+    try:
+        return _options({k: v for k, v in stored.items() if k in NEW_DEFAULTS}, dict(NEW_DEFAULTS))
+    except FeedsError:
+        return dict(NEW_DEFAULTS)
+
+
+def set_new_defaults(conn: sqlite3.Connection, fields: dict[str, Any]) -> dict[str, Any]:
+    """Stores what new feeds start with; FeedsError when a value is not allowed. Feeds already followed keep their own."""
+    chosen = {k: v for k, v in _options({k: v for k, v in fields.items() if k in NEW_DEFAULTS}, new_defaults(conn)).items() if k in NEW_DEFAULTS}
+    conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (NEW_KEY, json.dumps(chosen)))
+    conn.commit()
+    return chosen
+
+
 def add_source(conn: sqlite3.Connection, url: str, fields: dict[str, Any], get: Getter | None = None) -> dict[str, Any]:
     address, feed = find_feed(url, get)
     if conn.execute("SELECT 1 FROM feed_sources WHERE url = ? AND deleted_at = ''", (address,)).fetchone():
         raise FeedsError("conflict", "That feed is already followed")
-    options = _options(fields, {"title": feed.title or urlparse(address).hostname or address, "keyword": "", "importance": "medium", "keep_limit": 200})
+    options = _options(fields, {"title": feed.title or urlparse(address).hostname or address, "keyword": "", **new_defaults(conn)})
     uid = str(uuid.uuid4())
     conn.execute("INSERT INTO feed_sources (uid, url, site_url, title, keyword, importance, keep_limit, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                  (uid, address, feed.site_url, options["title"], options["keyword"], options["importance"], options["keep_limit"], _stamp(_now())))

@@ -111,6 +111,9 @@ F_STRING_SQL_FILES = {
     "music.py", "explorer_music.py", "files_tree.py", "explorer_files.py",  # reviewed 2026-11-28: fixed table/column lists and code-side WHERE fragments only
     "feeds.py",  # reviewed 2026-12-06: column names come from a fixed tuple and WHERE fragments are literals joined in code, every value is bound
     "art_edit.py", "art_import.py", "art_images.py",  # reviewed 2026-12-01: table and column names are the modules' own tuples and dict keys, never request keys
+    "captures.py", "captures_timeline.py", "captures_albums.py",  # reviewed 2026-12-07: only "?" placeholder lists and code-side WHERE fragments built from literals; every value is bound
+    "captures_search.py", "captures_folders.py",  # reviewed 2026-12-08: code-side WHERE fragments and the shown filter only; every value is bound
+    "captures_similar.py",  # reviewed 2026-12-09: the shown filter and the timeline's fixed field list only; every value is bound
     "module_kit.py",  # reviewed 2026-12-06: only "?" placeholder lists and code-side WHERE and ORDER fragments; every value is bound
 }
 

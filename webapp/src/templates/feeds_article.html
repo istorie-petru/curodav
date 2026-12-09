@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{# One article over the Feeds page (routers/feeds_page.py): what the feed carries of it, in the reading font of notes, with Save and the
+   original page. Opening it marked it read. #}
+{% from "_modal.html" import modal %}
+{% block title %}{{ item.title or _("Article") }}{% endblock %}
+{% set _sub %}<div class="feed-article-meta">{{ item.source_title }}{% if item.author %} · {{ item.author }}{% endif %}{% if item.published %} · {{ item.published | relative_date }}{% endif %}</div>{% endset %}
+{% set _footer %}
+<form method="post" action="/feeds/article/{{ item.uid }}" class="form-inline"><input type="hidden" name="starred" value="{{ '0' if item.starred else '1' }}">
+    <button type="submit" class="btn ghost">{{ icon('star', 'icon-sm') }} {{ ('Saved' if item.starred else 'Save')|tr }}</button></form>
+<form method="post" action="/feeds/article/{{ item.uid }}" class="form-inline"><input type="hidden" name="read" value="0">
+    <button type="submit" class="btn ghost">{{ icon('circle-dot', 'icon-sm') }} {{ _("Keep unread") }}</button></form>
+{% if item.link %}<a class="btn" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ icon('external-link', 'icon-sm') }} {{ _("Read on the site") }}</a>{% endif %}
+{% endset %}
+{% block content %}
+{% call modal(kind="view", title=item.title or 'Untitled', size="large", id="feed-article", extra_html=_footer) %}
+{{ _sub }}
+<article class="feed-article" data-modal-full>{% if item.summary %}{{ item.summary | md }}{% else %}<p class="feed-article-none">{{ _("The feed carries only the title of this article.") }}</p>{% endif %}</article>
+{% endcall %}
+{% endblock %}

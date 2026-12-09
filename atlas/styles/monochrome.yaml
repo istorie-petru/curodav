@@ -1,0 +1,36 @@
+# Monochrome for black-and-white print: no colour anywhere, states told apart by
+# grey level, borders by line style, water by a light tint and the coastline.
+name: {en: "Monochrome", ro: "Monocrom"}
+description: "No colour: states by grey level, borders by line style."
+hidden: true   # still works by name; not offered in the map maker
+greyscale: true          # every colour a layer brings is printed as its grey
+extends: political
+
+page: {background: "#FFFFFF", frame: "#9A9A9A", frame_width: 0.25}
+# water is white with a grey band along every shore; land carries the greys
+land: {fill: "#F2F2F2"}
+sea: {fill: "#FFFFFF", ancient_fill: "#FFFFFF"}
+lakes: {fill: "#FFFFFF"}
+coast: {line: "#4D4D4D", line_width: 0.2, shade_color: "#8C8C8C", shading: [[2.8, 0.22], [1.2, 0.35]], min_island_mm2: 6}
+ancient_shoreline: {stroke: "#4D4D4D", width: 0.3, dash: [2.2, 1.0]}
+rivers: {stroke: "#8A8A8A", width_major: 0.45, width_minor: 0.25}
+graticule: {stroke: "#000000", opacity: 0.1, width: 0.15, label_color: "#7A7A7A", label_size: 5.5}
+polities:
+  fill_opacity: 1.0
+  other_fill: "#F2F2F2"
+  palette: ["#D0D0D0", "#B8B8B8", "#DDDDDD", "#ABABAB", "#C4C4C4", "#A1A1A1", "#D7D7D7", "#BEBEBE", "#B1B1B1", "#CACACA"]
+  border: {stroke: "#3A3A3A", width: 0.35}
+  river_border: {stroke: "#3A3A3A", dot: 0.5, spacing: 1.15}
+routes: {stroke: "#1A1A1A", width: 0.8, opacity: 1.0, casing: "#FFFFFF", casing_width: 0.4, casing_opacity: 0.9}
+places:
+  rank1: {shape: ring, radius: 1.05, fill: "#1A1A1A", ring_fill: "#FFFFFF", ring_width: 0.35}
+  rank2: {radius: 0.55, fill: "#3A3A3A", stroke: "#FFFFFF", stroke_width: 0.2}
+labels:
+  halo: "#FFFFFF"
+  rank1: {size: 7.5, weight: semibold, color: "#111111"}
+  rank2: {size: 6.5, weight: regular, color: "#333333"}
+  polity: {sizes: [13, 11, 9.5, 8, 7, 6], context_sizes: [7, 6], context_color: "#8A8A8A",
+           weight: semibold, letter_spacing: 0.9, uppercase: true, darken: 0.65}
+  water: {size: 9, weight: italic, color: "#555555", letter_spacing: 0.35}
+  river: {size: 7.5, weight: italic, color: "#555555", letter_spacing: 0.25}
+  region: {size: 13, weight: semibold, color: "#8A8A8A", letter_spacing: 1.6, uppercase: true}

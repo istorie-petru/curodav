@@ -1,0 +1,25 @@
+{# The header bar of Curodav's own app pages, shaped like the explorer's (István 2026-12-09): Back and Forward (or Undo and Redo
+   where the page edits one thing, `undo` naming the attribute static/... reads), a wide search field in the header's glass, and
+   then the page's few buttons (the `{% call %}` block of page_header_narrow, after this). `keep` holds the query values a search
+   keeps (the view, the space ...): a dict or a list of (name, value) pairs. `nav` swaps Back and Forward for the page's own
+   previous and next links (a calendar's weeks, a ledger's months): two dicts with href, label and an optional class. With no
+   `action` the field searches everything (/search). static/header_bar.js does Back, Forward and the / key. #}
+{% from "_inputs.html" import search_input %}
+{% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none) %}{% set label = label|tr %}
+<div class="explorer-bar header-bar" role="toolbar" aria-label="{{ _("Navigation") }}">
+    {% if undo %}
+    <button type="button" class="icon-btn" {{ undo }}="undo" title="{{ _("Undo (Ctrl+Z)") }}" aria-label="{{ _("Undo") }}" disabled>{{ icon('undo-2', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" {{ undo }}="redo" title="{{ _("Redo (Ctrl+Shift+Z)") }}" aria-label="{{ _("Redo") }}" disabled>{{ icon('redo-2', 'icon-sm') }}</button>
+    {% elif nav %}
+    {% for n in nav %}<a class="icon-btn {{ n.get('class', '') }}" href="{{ n.href }}" title="{{ n.label|tr }}" aria-label="{{ n.label|tr }}">{{ icon('chevron-left' if loop.first else 'chevron-right', 'icon-sm') }}</a>{% endfor %}
+    {% else %}
+    <button type="button" class="icon-btn" data-history-back title="{{ _("Back") }}" aria-label="{{ _("Back") }}">{{ icon('chevron-left', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-history-forward title="{{ _("Forward") }}" aria-label="{{ _("Forward") }}">{{ icon('chevron-right', 'icon-sm') }}</button>
+    {% endif %}
+    <form class="explorer-address header-bar-search" method="get" action="{{ action }}" role="search">
+        {% for k, v in ((keep.items() if keep is mapping else keep) if keep else []) if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        {{ search_input({'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true}) }}
+    </form>
+</div>
+<script defer src="{{ static_url('header_bar.js') }}"></script>
+{% endmacro %}

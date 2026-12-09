@@ -4,6 +4,7 @@ Feature document: curodav-notes/documentation/features/media.md
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import json
 import re
@@ -15,7 +16,8 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Reque
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from ..drops import _guess  # noqa: F401  (kept importable from here)
-from .. import drops, book_annotations, book_highlight_notes, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
+from .. import music_acoustid
+from .. import drops, book_annotations, library_add, book_highlight_notes, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
 from ..log import get_logger
@@ -53,14 +55,42 @@ def decorate(conn, items: list[dict]) -> list[dict]:
     return items
 
 
-@router.get("/add-books")
-def add_books_modal(request: Request, conn=Depends(get_db)):
-    return templates.TemplateResponse("library_add_books_modal.html", {
-        "request": request, "accept": media_books.ACCEPT if media_books.library(conn) else "application/pdf", "ready": media_books.library(conn) is not None})
+@router.get("/new")
+def add_window(request: Request, space: str = "", type: str = "", kind: str = "", q: str = "", return_to: str = "", conn=Depends(get_db)):
+    """The "Add to the library" window; `type` (or `kind`) picks its kind pill, `space` the space the new entry goes to."""
+    from .notebook import _safe_return_to
+
+    wanted = type or kind
+    pill = next((k for k, types in library_add.KIND_TYPES.items() if wanted == k or wanted in types), "")
+    spaces = [{"uid": "", "name": "No space"}] + [{"uid": g["name"], "name": g["name"]} for g in db.list_groups(conn)]
+    return templates.TemplateResponse("library_add_modal.html", {
+        "request": request, "kinds": library_add.KINDS, "kind": pill, "q": q, "return_to": _safe_return_to(return_to),
+        "space": space if any(s["uid"] == space for s in spaces) else "", "space_items": spaces,
+        "accept": ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + (media_books.ACCEPT.split(",") if media_books.library(conn) else [])))})
+
+
+@router.get("/new/search")
+def add_search(q: str = "", kind: str = "", conn=Depends(get_db)):
+    return JSONResponse(library_add.search(conn, q, kind if kind in library_add.KIND_TYPES else ""))
+
+
+@router.post("/new")
+def add_entry(chosen: str = Form("{}"), kind: str = Form(""), space: str = Form(""), file: UploadFile | None = File(None),
+              x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    try:
+        picked = json.loads(chosen)
+    except ValueError:
+        picked = {}
+    has_file = file is not None and bool(file.filename)
+    uid, error = library_add.create(conn, picked if isinstance(picked, dict) else {}, kind if kind in library_add.KIND_TYPES else "", space.strip(),
+                                    file.file if has_file else None, file.filename if has_file else "")
+    if error:
+        return validation_response({"field": "q", "message": error}, x_requested_with, "/library/new")
+    return respond(x_requested_with, f"/library/{uid}", uid=uid, view_url=f"/library/{uid}")
 
 
 @router.post("/add-books")
-async def add_books(files: list[UploadFile] = File([]), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+async def add_books(files: list[UploadFile] = File([]), space: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     added, problems = [], []
     for f in files:
         if not f.filename:
@@ -68,7 +98,7 @@ async def add_books(files: list[UploadFile] = File([]), x_requested_with: str | 
         if uploads.size_of(f.file) > uploads.max_bytes():
             problems.append(f'"{f.filename}": {uploads.too_large()}')
             continue
-        uid, error = drops.add_book(conn, f.file, f.filename)
+        uid, error = drops.add_book(conn, f.file, f.filename, space.strip(), own_store=True)
         if error:
             problems.append(f'"{f.filename}": {error}')
         else:
@@ -86,7 +116,7 @@ def lookup_cover(u: str = ""):
     return Response(data, media_type="image/webp", headers={"Cache-Control": "private, max-age=3600"})
 
 
-def _paged_source(conn, uid: str, edition: str) -> dict | None:
+def paged_source(conn, uid: str, edition: str) -> dict | None:
     """What the page reader opens for this entry: {"edition", "format", "converted", "kind", "ocr"} or None. kind is pdf, comic or book.
     Files the reader draws as they are come first (a PDF with a searchable copy made by OCR uses that); a Word, OpenDocument, RTF, text,
     CBR or CB7 file counts when Calibre can convert it, and is used only when nothing else opens."""
@@ -239,11 +269,42 @@ def delete_bookmark(uid: str, bid: str, conn=Depends(get_db)):
 
 
 @router.get("/{uid}/read")
-def read_in_app(uid: str, request: Request, edition: str = "", conn=Depends(get_db)):
+def read_in_app(uid: str, request: Request, edition: str = "", page: int = 0, pane: int = 0, conn=Depends(get_db)):
+    return reader_response(request, conn, uid, edition, page, pane=bool(pane))
+
+
+@router.get("/{uid}/readable")
+def readable(uid: str, conn=Depends(get_db)):
+    """Whether the reader can open this entry's book: a note opens it beside itself only then."""
+    return JSONResponse({"readable": db.get_citation_raw(conn, uid) is not None and paged_source(conn, uid, "") is not None})
+
+
+def _reader_settings(conn) -> dict:
+    return {"reader": book_reader.settings(conn), "lookups": [x for x in book_reader.lookups(conn) if x["on"]], "colors": book_annotations.COLORS,
+            "reader_choices": {k: v[2] for k, v in book_reader.SETTINGS.items()}, "reader_labels": {k: v[0] for k, v in book_reader.SETTINGS.items()}}
+
+
+FILE_KINDS = {"pdf": "pdf", "cbz": "comic", "cbr": "comic"}
+
+
+def file_reader_response(request: Request, conn, rel: str, name: str, frame: dict | None = None):
+    """The same reader for a book, comic or PDF file with no library entry: pages, search and lookups, no highlights."""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    kind = FILE_KINDS.get(ext, "book")
+    return templates.TemplateResponse("library_reader_book.html", {
+        "request": request, "c": {"uid": "", "title": name}, "authors": "", "file_only": True, "file_path": rel,
+        "file_url": "/explorer/files/open?" + urlencode({"path": rel, "download": 1}), "file_name": name, "book_language": "", "kind": kind,
+        "is_pdf": kind == "pdf", "is_comic": kind == "comic", "converted": False, "edition_uid": "", "file_format": ext.upper(), "manga": False,
+        "ocr_available": False, **_reader_settings(conn), "position": {}, "annotations": [], "bookmarks": [], "start_page": 0,
+        "cited_by": [], "notes_citing": [], "reference": "", "footnote": "", **({**frame, "active_tab": "explorer"} if frame else {})})
+
+
+def reader_response(request: Request, conn, uid: str, edition: str = "", page: int = 0, frame: dict | None = None, pane: bool = False):
+    """The reader for a library entry's book; `frame` (explorer_frame.context) sets it inside the explorer's frame, `pane` beside a note."""
     c = db.get_citation_raw(conn, uid)
     if c is None:
         raise HTTPException(404)
-    paged = _paged_source(conn, uid, edition)
+    paged = paged_source(conn, uid, edition)
     if paged:
         authors = ", ".join(" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in c.get("authors") or [])
         euid, fmt, converted, kind = paged["edition"], paged["format"], paged["converted"], paged["kind"]
@@ -253,17 +314,18 @@ def read_in_app(uid: str, request: Request, edition: str = "", conn=Depends(get_
             "file_url": f"/library/editions/{euid}/converted?format={fmt}" if converted else f"/library/editions/{euid}/file?format={fmt}",
             "file_name": f"book.{ext}", "book_language": (db.get_edition(conn, euid) or {}).get("language") or "", "kind": kind, "is_pdf": kind == "pdf", "is_comic": kind == "comic", "converted": converted, "edition_uid": euid,
             "file_format": fmt, "manga": c.get("type") == "manga", "ocr_available": book_convert.ocr_available(),
-            "crumbs": [{"url": "/library", "name": "Library"}],
-            "reader": book_reader.settings(conn), "lookups": [x for x in book_reader.lookups(conn) if x["on"]], "colors": book_annotations.COLORS,
-            "reader_choices": {k: v[2] for k, v in book_reader.SETTINGS.items()},
-            "reader_labels": {k: v[0] for k, v in book_reader.SETTINGS.items()}, "position": book_reader.position(conn, uid), "annotations": book_annotations.listing(conn, uid),
-            "bookmarks": book_bookmarks.listing(conn, uid),
-            "cited_by": db.list_entries_citing(conn, uid), "reference": citation_formats.bibliography(c), "footnote": citation_formats.footnote(c),
+            "crumbs": [{"url": "/library", "name": i18n.N_("Library")}],
+            **_reader_settings(conn), "position": book_reader.position(conn, uid), "annotations": book_annotations.listing(conn, uid),
+            "bookmarks": book_bookmarks.listing(conn, uid), "start_page": max(0, page),
+            "cited_by": db.list_entries_citing(conn, uid), "notes_citing": db.list_notes_citing(conn, uid), "reference": citation_formats.bibliography(c), "footnote": citation_formats.footnote(c),
+            "pane": pane, "hide_tabbar": pane, "citation": {"uid": uid, "title": c["title"], "type": c["type"], "year": c.get("year") or "",
+                                                            "authors": c.get("authors") or [], "display": db.format_citation_display(c)} if pane else None,
+            **({**frame, "active_tab": "explorer"} if frame else {}),
         })
     has_file = any(e.get("calibre_formats") or e.get("file_name") for e in db.list_editions(conn, uid))
     message = ("Its file can't be opened here; the reader opens EPUB, MOBI, FB2, PDF and comics, and Word, OpenDocument, RTF and text"
                " files when Calibre is installed on the server.") if has_file else "It has no book file yet."
-    return templates.TemplateResponse("library_reader_missing.html", {"request": request, "c": c, "crumbs": [{"url": "/library", "name": "Library"}],
+    return templates.TemplateResponse("library_reader_missing.html", {"request": request, "c": c, "crumbs": [{"url": "/library", "name": i18n.N_("Library")}],
                                                                        "message": message, "has_file": has_file})
 
 
@@ -347,7 +409,7 @@ def cover_modal(uid: str, request: Request, conn=Depends(get_db)):
     if c is None:
         raise HTTPException(404)
     return templates.TemplateResponse("upload_modal.html", {
-        "request": request, "title": "Cover", "form_id": "cover-upload-form", "upload_action": f"/library/{uid}/cover",
+        "request": request, "title": i18n.N_("Cover"), "form_id": "cover-upload-form", "upload_action": f"/library/{uid}/cover",
         "field_name": "cover", "input_class": "cover-upload-input", "zone_label": "Choose or drop a cover",
         "preview_url": db.cover_url(c), "delete_url": f"/library/{uid}/cover/remove" if c.get("cover_custom") else "",
         "delete_label": "Remove your cover and show the fetched one again?" if c.get("cover_fetched") else "Remove this cover?",
@@ -436,7 +498,7 @@ def save_find_details(auto_covers: str = Form(""), x_requested_with: str | None 
 
 @settings_router.get("/maintenance")
 def maintenance_page(request: Request, conn=Depends(get_db)):
-    return _modal_page("settings_library_maintenance.html", request, crumbs=[{"url": SETTINGS, "name": "Library"}], calibre_ready=media_books.library(conn) is not None,
+    return _modal_page("settings_library_maintenance.html", request, crumbs=[{"url": SETTINGS, "name": i18n.N_("Library")}], calibre_ready=media_books.library(conn) is not None,
                        jobs=[{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], job=media_calibre_audit.job_state(conn))
 
 
@@ -449,9 +511,9 @@ def library_settings(request: Request, view: str = "", conn=Depends(get_db)):
     for c in criteria:
         c["kind_names"] = ", ".join(names.get(k, k) for k in c["kinds"]) or "All kinds"
     return templates.TemplateResponse("settings_library.html", {
-        "request": request, "view": view if view in ("reader", "lookups", "find") else "", "crumbs": [{"url": SETTINGS, "name": "Library"}] if view in ("reader", "lookups", "find") else [{"url": "/settings", "name": "Settings"}], "criteria": criteria, "scale": db.rating_scale(conn),
+        "request": request, "view": view if view in ("reader", "lookups", "find") else "", "crumbs": [{"url": SETTINGS, "name": i18n.N_("Library")}] if view in ("reader", "lookups", "find") else [{"url": "/settings", "name": "Settings"}], "criteria": criteria, "scale": db.rating_scale(conn),
         "scales": [{"uid": k, "name": v[0]} for k, v in media.SCALES.items()], "auto_covers": db.auto_covers(conn), "advanced_rating": db.advanced_rating(conn),
-        **_book_library_state(conn), "sources": _sources(conn), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
+        **_book_library_state(conn), "sources": _sources(conn), "fpcalc": music_acoustid.available(), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
         "jobs": [{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], "job": media_calibre_audit.job_state(conn),
         "scale_name": media.SCALES.get(db.rating_scale(conn), ("",))[0], "reader_set": book_reader.settings(conn), "criteria_count": len(criteria),
         "find_todo": len(book_details.missing(conn)), "find_waiting": book_find.waiting_count(conn), "find_fill": book_details.fill_sure(conn),
@@ -460,23 +522,27 @@ def library_settings(request: Request, view: str = "", conn=Depends(get_db)):
     })
 
 
+# The sources that take a key: where it is kept, and where to get one.
+_KEYS = {"tmdb": (db.tmdb_key, db.set_tmdb_key, "A free key from themoviedb.org, under Settings, API"),
+         "googlebooks": (db.google_books_key, db.set_google_books_key, "Optional, a free key from the Google Cloud console raises the daily limit"),
+         "acoustid": (db.acoustid_key, db.set_acoustid_key, "A free application key from acoustid.org (New application)")}
+
+
 def _sources(conn) -> list[dict]:
     """One row per lookup source: what it is used for and whether it works right now."""
-    key, off = db.tmdb_key(conn), db.sources_off(conn)
-    google = db.google_books_key(conn)
+    off = db.sources_off(conn)
     rows = []
     for source, info in media_metadata.SOURCES.items():
+        keyed = source in _KEYS
+        has_key = bool(_KEYS[source][0](conn)) if keyed else False
         if source in off:
             status = "Off"
-        elif info["keyed"] and not key:
+        elif info["keyed"] and not has_key:
             status = "Needs a key"
         else:
             status = "On"
-        optional = info.get("optional_key", False)
         rows.append({"key": source, "name": media_metadata.PROVIDERS[source], "used_for": info["used_for"], "status": status,
-                     "keyed": info["keyed"] or optional, "has_key": bool(google if optional else key),
-                     "key_help": "Optional, a free key from the Google Cloud console raises the daily limit" if optional
-                     else "A free key from themoviedb.org, under Settings, API"})
+                     "keyed": keyed, "has_key": has_key, "key_help": _KEYS[source][2] if keyed else ""})
     return rows
 
 
@@ -486,21 +552,22 @@ def save_source(source: str, on: str = Form(""), api_key: str = Form(""), clear_
     if source not in media_metadata.SOURCES:
         raise HTTPException(404)
     db.set_source_off(conn, source, not on)
-    info = media_metadata.SOURCES[source]
-    if info["keyed"] or info.get("optional_key"):
-        store = db.set_google_books_key if source == "googlebooks" else db.set_tmdb_key
+    if source in _KEYS:
+        store = _KEYS[source][1]
         if clear_key:
             store(conn, "")
         elif api_key.strip():
             store(conn, api_key)
-    return respond(x_requested_with, SETTINGS)
+    return respond(x_requested_with, SETTINGS + "?view=find")
 
 
 def _book_library_state(conn) -> dict:
     lib = media_books.library(conn)
     media_books.pull_soon(conn)
     new, linked = media_books.counts(conn)
-    return {"calibre_path": str(media_books.library_path(conn) or ""), "calibre_ready": lib is not None,
+    from .. import book_store
+
+    return {"calibre_path": str(media_books.library_path(conn) or ""), "calibre_ready": lib is not None, "own_books": book_store.in_use(conn),
             "calibre_new": new, "calibre_linked": linked, "legacy_files": len(media_books.legacy_files(conn)) if lib else 0}
 
 
@@ -548,7 +615,7 @@ def calibre_page(request: Request, conn=Depends(get_db)):
     issues = media_calibre_audit.audit(conn) if lib else []
     counts = {k: sum(1 for i in issues if i["kind"] == k) for k in media_calibre_audit.KINDS}
     return templates.TemplateResponse("settings_calibre.html", {
-        "request": request, "crumbs": [{"url": SETTINGS, "name": "Library"}], "ready": lib is not None, "path": str(media_books.library_path(conn) or ""), "issues": issues,
+        "request": request, "crumbs": [{"url": SETTINGS, "name": i18n.N_("Library")}], "ready": lib is not None, "path": str(media_books.library_path(conn) or ""), "issues": issues,
         "counts": {k: v for k, v in counts.items() if v}, "kinds": media_calibre_audit.KINDS, "auto": media_calibre_audit.auto_on(conn),
         "books": len(lib.books()) if lib else 0, "linked": len(db.calibre_uuids(conn)),
         "fixable": sum(1 for i in issues if i["fix"]), "chosen": request.query_params.get("kind", ""),
@@ -752,6 +819,65 @@ async def update_field(uid: str, request: Request, conn=Depends(get_db)):
     return JSONResponse({"ok": True})
 
 
+_ARTICLE_TYPES = frozenset(library_add.KIND_TYPES["article-journal"])
+
+
+def main_action(conn, c: dict, m: dict) -> dict:
+    """The entry page's one main button: Read (or Continue reading) a file, Watch or Open a link, else Track or Play by status."""
+    kind = m["kind"]
+    status = c.get("status") or ""
+    if paged_source(conn, c["uid"], "") is not None:
+        going = status == "current" or book_reader.position(conn, c["uid"])["fraction"] > 0
+        return {"label": "Continue reading" if going else "Read", "icon": "book-open", "href": f"/library/{c['uid']}/read"}
+    link = (c.get("url") or "") or (f"https://doi.org/{c['doi']}" if c.get("doi") else "")
+    if link and (kind.screen or c.get("type") in _ARTICLE_TYPES or not kind.uploads):
+        return {"label": "Watch" if kind.screen else "Open link", "icon": "play" if kind.screen else "external-link", "href": link, "external": True}
+    if kind.verb in ("watch", "play") and status != "finished":
+        if status == "current":
+            return {"label": "Mark " + media.VERBS[kind.verb][2].lower(), "icon": "check", "status": "finished"}
+        return {"label": "Play" if kind.verb == "play" else "Track", "icon": "play" if kind.verb == "play" else "eye", "status": "current"}
+    return {}
+
+
+def progress_label(conn, c: dict, m: dict) -> str:
+    """How far along the entry is, for the page header: the tracked progress, else how far the reader got."""
+    shown = media.progress_text(c, m["kind"]) if c.get("progress") or c.get("status") == "finished" else ""
+    if shown or not m["kind"].uploads:
+        return shown
+    fraction = book_reader.position(conn, c["uid"])["fraction"]
+    return f"{round(fraction * 100)}% read" if fraction else ""
+
+
+@router.post("/{uid}/track")
+def track(uid: str, status: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """The main button of a film, series or game: starts it, or marks it finished, with the dates a status picked by hand gets."""
+    c = db.get_citation_raw(conn, uid)
+    if c is None:
+        raise HTTPException(404)
+    status = media.normal_status(status)
+    db.set_tracking(conn, uid, {"status": status, **media.on_status_change(dict(c), status, _today())})
+    media_books.push(conn, uid)
+    return respond(x_requested_with, f"/library/{uid}")
+
+
+@router.post("/{uid}/new-note")
+def new_note_about(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """A new note about the entry: titled after it, in its space when that is a tag, with the entry in its bibliography."""
+    from .. import api_write, notes_files, tags
+
+    c = db.get_citation_raw(conn, uid)
+    if c is None:
+        raise HTTPException(404)
+    space = c.get("space") or ""
+    made = api_write.create_note(conn, title=f"Notes on {c['title']}", tag=space if space and tags.get_tag(conn, space) else "", source="web")
+    db.attach_notebook_citation(conn, made["uid"], uid)
+    conn.commit()
+    if notes_files.ACTIVE:  # the note opens in its own file, so the file is written now rather than after the usual pause
+        notes_files.sync_if_changed(conn)
+    url = f"/explorer/note/{made['uid']}"
+    return respond(x_requested_with, url, url=url)
+
+
 @router.post("/{uid}/sync")
 def sync_to_calibre(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     media_books.push(conn, uid)
@@ -769,7 +895,7 @@ def view_context(conn, c: dict) -> dict:
     return {"m": item, "ratings": ratings, "edit_url": f"/library/{c['uid']}/edit",
             "status_choices": [(k, l, STATUS_COLORS[k]) for k, l in media.status_options(verb)],
             "status_color": STATUS_COLORS.get(c.get("status") or "", "gray"),
-            "score_choices": [{"uid": "", "name": "None"}] + [{"uid": k, "name": media.stars(media.from_scale(k, scale), scale) or v} for k, v in media.scale_choices(scale)],
+            "score_choices": [{"uid": "", "name": i18n.N_("None")}] + [{"uid": k, "name": media.stars(media.from_scale(k, scale), scale) or v} for k, v in media.scale_choices(scale)],
             "score_value": media.format_value(media.to_scale(c.get("score"), scale)), "advanced_rating": db.advanced_rating(conn), "edition_first": (db.list_editions(conn, c["uid"]) or [{}])[0], "has_book": db.kind_of(conn, c.get("type") or "book").uploads}
 
 

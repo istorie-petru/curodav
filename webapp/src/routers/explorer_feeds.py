@@ -13,27 +13,28 @@ _KINDS = {"feed": "Add a feed", "link": "Save a link"}
 
 
 @router.get("/new")
-def new_modal(request: Request, kind: str = "feed"):
+def new_modal(request: Request, kind: str = "feed", conn=Depends(get_db)):
     if kind not in _KINDS:
         raise HTTPException(404, "Not found")
-    return templates.TemplateResponse("explorer_feeds_modal.html", {"request": request, "kind": kind, "title": _KINDS[kind], "importances": feeds.IMPORTANCE})
+    return templates.TemplateResponse("explorer_feeds_modal.html", {"request": request, "kind": kind, "title": _KINDS[kind], "importances": feeds.IMPORTANCE,
+                                                                    "importance": feeds.new_defaults(conn)["importance"]})
 
 
 @router.post("/new")
-def create(kind: str = Form("feed"), url: str = Form(""), keyword: str = Form(""), importance: str = Form("medium"), x_requested_with: str | None = Header(default=None),
+def create(kind: str = Form("feed"), url: str = Form(""), keyword: str = Form(""), importance: str = Form(""), x_requested_with: str | None = Header(default=None),
            conn=Depends(get_db)):
-    folder = "feeds:sources" if kind == "feed" else "feeds:links"
+    back = "/feeds" if kind == "feed" else "/feeds?show=links"
     if kind not in _KINDS or not url.strip():
-        return validation_response({"field": "url", "message": "An address is needed"}, x_requested_with, "/explorer?folder=" + folder)
+        return validation_response({"field": "url", "message": "An address is needed"}, x_requested_with, back)
     try:
         if kind == "feed":
-            made = feeds.add_source(conn, url, {"keyword": keyword, "importance": importance})
+            made = feeds.add_source(conn, url, {"keyword": keyword, **({"importance": importance} if importance else {})})  # else Settings > Feeds
         else:
             made = feeds.save_link(conn, fields={"url": url.strip(), "keywords": keyword})
             explorer_feeds.add_cover(conn, made["uid"])
     except feeds.FeedsError as exc:
-        return validation_response({"field": "url", "message": str(exc)}, x_requested_with, "/explorer?folder=" + folder)
-    return respond(x_requested_with, "/explorer?folder=" + folder, status_code=201, uid=made["uid"])
+        return validation_response({"field": "url", "message": str(exc)}, x_requested_with, back)
+    return respond(x_requested_with, back, status_code=201, uid=made["uid"])
 
 
 @router.get("/view/{kind}/{uid}")

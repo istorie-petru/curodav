@@ -8,6 +8,7 @@ removed or replaced something says so in a short toast (`?note=`). The domain ru
 """
 
 from __future__ import annotations
+from . import i18n
 
 from contextvars import ContextVar
 from urllib.parse import quote
@@ -22,7 +23,7 @@ from . import university_attendance as ua
 from . import university_plan as up
 from .deps import get_db, templates, wants_json
 
-MODULE = modules.register(modules.Module("academic", "University", "/settings/academic", icon="graduation-cap",
+MODULE = modules.register(modules.Module("academic", i18n.N_("University"), "/settings/academic", icon="graduation-cap",
                                          description="Semesters, classes, exams and readings, with a study page"))
 
 

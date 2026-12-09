@@ -35,7 +35,7 @@
     this.button = null;
   }
   NotebookWikiLink.isInline = true;
-  NotebookWikiLink.title = "Wikilink";
+  NotebookWikiLink.title = t("Wikilink");
   NotebookWikiLink.sanitize = {
     span: {
       class: "cdx-wikilink",
@@ -50,8 +50,8 @@
     this.button = document.createElement("button");
     this.button.type = "button";
     this.button.classList.add(this.api.styles.inlineToolButton);
-    this.button.title = "Link to a note or entry";
-    this.button.setAttribute("aria-label", "Link to a note or entry");
+    this.button.title = t("Link to a note or entry");
+    this.button.setAttribute("aria-label", t("Link to a note or entry"));
     this.button.innerHTML = linkIcon();
     return this.button;
   };
@@ -101,7 +101,7 @@
     this.api = params.api;
     this.wrap = null;
   }
-  NotebookWikilinkBlock.toolbox = { title: "Wikilink", icon: linkIcon() };
+  NotebookWikilinkBlock.toolbox = { title: t("Wikilink"), icon: linkIcon() };
   NotebookWikilinkBlock.prototype.render = function () {
     var self = this;
     this.wrap = document.createElement("div");

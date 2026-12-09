@@ -3,7 +3,7 @@
 {% from "_section_row.html" import section_row %}
 {% from "_action_menu.html" import action_menu %}
 {% from "_settings_rows.html" import switch_row %}
-{% block title %}Calibre - Settings{% endblock %}
+{% block title %}{{ _("Calibre - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Calibre", "book-open") }}
@@ -11,37 +11,37 @@
 <div class="settings-stack">
 {% if not ready %}
 <div class="card">{% call empty_state('No book library found', 'book-open', 'Choose the library folder in the Library settings first.') %}
-    <a href="/settings/library" class="btn primary">Library settings</a>{% endcall %}</div>
+    <a href="/settings/library" class="btn primary">{{ _("Library settings") }}</a>{% endcall %}</div>
 {% else %}
-{% call section_row('') %}Sync{% endcall %}
+{% call section_row('') %}{{ _("Sync") }}{% endcall %}
 <div class="card">
     {{ switch_row('/settings/calibre/auto', 'calibre-auto-form', 'auto', 'Keep in sync automatically', 'Changes made in Calibre are read into Curodav as they happen. When off, only the audit below changes anything.', auto) }}
     <div class="settings-field-row">
         <span class="settings-field-label settings-ellipsis" title="{{ path }}">{{ path }}
-            <span class="settings-field-hint">{{ books }} books in Calibre, {{ linked }} linked to Curodav</span>
+            <span class="settings-field-hint">{{ _("%(a)s books in Calibre, %(b)s linked to Curodav", a=(books), b=(linked)) }}</span>
         </span>
         <span class="spacer"></span>
-        <form class="form-contents" method="post" action="/settings/calibre/refresh"><button type="submit" class="btn ghost">{{ icon('refresh-cw', 'icon-sm') }} Audit again</button></form>
-        {% if fixable %}<form class="form-contents" method="post" action="/settings/calibre/apply" data-confirm-sheet="Apply the suggested fix to all {{ fixable }} findings below? Details that differ are taken from Calibre.">
-            <input type="hidden" name="all" value="1"><button type="submit" class="btn primary">{{ icon('check', 'icon-sm') }} Fix all {{ fixable }}</button></form>{% endif %}
+        <form class="form-contents" method="post" action="/settings/calibre/refresh"><button type="submit" class="btn ghost">{{ icon('refresh-cw', 'icon-sm') }} {{ _("Audit again") }}</button></form>
+        {% if fixable %}<form class="form-contents" method="post" action="/settings/calibre/apply" data-confirm-sheet="{{ _("Apply the suggested fix to all %(a)s findings below? Details that differ are taken from Calibre.", a=(fixable)) }}">
+            <input type="hidden" name="all" value="1"><button type="submit" class="btn primary">{{ icon('check', 'icon-sm') }} {{ _("Fix all %(a)s", a=(fixable)) }}</button></form>{% endif %}
     </div>
 </div>
-{% call section_row('') %}Audit{% endcall %}
+{% call section_row('') %}{{ _("Audit") }}{% endcall %}
 <div class="card">
     {% if issues %}
-    <p class="calibre-counts">{% for k, n in counts.items() %}<a href="/settings/calibre?kind={{ k }}" class="calibre-count{% if chosen == k %} is-active{% endif %}">{{ kinds[k] }} {{ n }}</a>{% endfor %}{% if chosen %}<a href="/settings/calibre" class="calibre-count">All</a>{% endif %}</p>
+    <p class="calibre-counts">{% for k, n in counts.items() %}<a href="/settings/calibre?kind={{ k }}" class="calibre-count{% if chosen == k %} is-active{% endif %}">{{ kinds[k] }} {{ n }}</a>{% endfor %}{% if chosen %}<a href="/settings/calibre" class="calibre-count">{{ _("All") }}</a>{% endif %}</p>
     <table class="entity-table settings-table">
-        <thead><tr><th class="col-name">Book</th><th class="col-meta col-opt-1">Finding</th><th class="col-meta col-opt-2">Calibre</th><th class="col-meta col-opt-2">Curodav</th><th class="col-actions-narrow"></th></tr></thead>
+        <thead><tr><th class="col-name">{{ _("Book") }}</th><th class="col-meta col-opt-1">{{ _("Finding") }}</th><th class="col-meta col-opt-2">{{ _("Calibre") }}</th><th class="col-meta col-opt-2">{{ _("Curodav") }}</th><th class="col-actions-narrow"></th></tr></thead>
         <tbody>
         {% for i in issues if not chosen or i.kind == chosen %}
         <tr>
-            <td class="col-name"><span class="label-name" title="{{ i.title }}{% if i.by %} · {{ i.by }}{% endif %}">{{ i.title }}{% if i.by %} <span class="text-muted">{{ i.by }}</span>{% endif %}</span></td>
-            <td class="col-meta col-opt-1" title="{{ i.label }}: {{ i.detail }}">{{ i.label }}</td>
+            <td class="col-name"><span class="label-name" title="{{ i.title|tr }}{% if i.by %} · {{ i.by }}{% endif %}">{{ i.title|tr }}{% if i.by %} <span class="text-muted">{{ i.by }}</span>{% endif %}</span></td>
+            <td class="col-meta col-opt-1" title="{{ i.label|tr }}: {{ i.detail }}">{{ i.label|tr }}</td>
             <td class="col-meta col-opt-2" title="{{ i.calibre }}">{{ i.calibre or '—' }}</td>
             <td class="col-meta col-opt-2" title="{{ i.curodav }}">{{ i.curodav or '—' }}</td>
             <td class="col-actions-narrow">
                 {% if i.fix %}
-                {% set _items = [{'label': 'Use Calibre', 'icon': 'book-open', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id, 'side': 'calibre'}}, {'label': 'Use Curodav', 'icon': 'check', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id, 'side': 'curodav'}}] if i.kind == 'diff' else [{'label': i.fix, 'icon': 'check', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id}}] %}
+                {% set _items = [{'label': _('Use Calibre'), 'icon': 'book-open', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id, 'side': 'calibre'}}, {'label': _('Use Curodav'), 'icon': 'check', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id, 'side': 'curodav'}}] if i.kind == 'diff' else [{'label': i.fix, 'icon': 'check', 'form_action': '/settings/calibre/apply', 'fields': {'issue': i.id}}] %}
                 {{ action_menu(_items, 'Fix ' ~ i.title) }}
                 {% endif %}
             </td>

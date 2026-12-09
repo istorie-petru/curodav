@@ -1,0 +1,38 @@
+"""Keeps the Captures timeline in step with the Photos folder: a few seconds after the last change in it (an upload in the Explorer,
+a file Syncthing delivered) the folder is scanned, the way the music folder is."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from .log import get_logger
+
+DELAY = 6.0
+logger = get_logger(__name__)
+_lock = threading.Lock()
+_timer: threading.Timer | None = None
+
+
+def _run(db_path: str) -> None:
+    from . import captures_index, db
+
+    try:
+        with db.connect(Path(db_path)) as conn:
+            captures_index.scan(conn, Path(db_path))
+    except Exception:
+        logger.exception("Photos scan after a change failed")
+
+
+def notify(conn) -> None:
+    """Something in the Photos folder changed: scan once things have been quiet for DELAY seconds."""
+    global _timer
+    row = conn.execute("PRAGMA database_list").fetchone()
+    if not (row and row[2]):
+        return
+    with _lock:
+        if _timer is not None:
+            _timer.cancel()
+        _timer = threading.Timer(DELAY, _run, args=(row[2],))
+        _timer.daemon = True
+        _timer.start()

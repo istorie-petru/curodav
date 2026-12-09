@@ -1,5 +1,5 @@
 {% macro modal_header_back(url, name) %}
 {% if url %}
-<a class="icon-btn modal-header-back" href="{{ url }}" title="Back to {{ name }}" aria-label="Back to {{ name }}">{{ icon('chevron-left', 'icon-sm') }}</a>
+<a class="icon-btn modal-header-back" href="{{ url }}" title="{{ _("Back to %(a)s", a=(name)) }}" aria-label="{{ _("Back to %(a)s", a=(name)) }}">{{ icon('chevron-left', 'icon-sm') }}</a>
 {% endif %}
 {% endmacro %}

@@ -1,6 +1,6 @@
 {% from "_inputs.html" import password_input, text_input, textarea_input %}
 {% extends "base.html" %}
-{% block title %}Your Profile - Settings{% endblock %}
+{% block title %}{{ _("Your Profile - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
@@ -13,7 +13,7 @@
 {% if request.query_params.get('error') %}
 <div class="settings-hint settings-hint-error" data-dm-flash="error">{{ request.query_params.get('error') }}</div>
 {% endif %}
-{% call section_row('') %}Profile{% endcall %}
+{% call section_row('') %}{{ _("Profile") }}{% endcall %}
 
 <div class="card">
     <!-- The row is a plain .settings-field-row div, not a form: two
@@ -21,104 +21,97 @@
          nesting a form inside a form, which would silently break the
          remove button. -->
     <div class="settings-field-row">
-        <span class="settings-field-label">Profile picture
-            <span class="settings-field-hint">Supports JPEG, PNG, GIF or WEBP, max 5MB</span>
+        <span class="settings-field-label">{{ _("Profile picture") }}
+            <span class="settings-field-hint">{{ _("Supports JPEG, PNG, GIF or WEBP, max 5MB") }}</span>
         </span>
         <span class="spacer"></span>
         <div class="profile-photo-controls">
-            <a href="/settings/profile-photo/upload" data-modal class="avatar-upload" title="Change photo">
+            <a href="/settings/profile-photo/upload" data-modal class="avatar-upload" title="{{ _("Change photo") }}">
                 {{ avatar({'photo_url': '/settings/profile-photo/image?v=' ~ profile_photo.version if profile_photo else None, 'photo_b64': profile_photo.photo_b64 if profile_photo else None, 'photo_type': profile_photo.photo_type if profile_photo else None, 'full_name': (display_name or 'U')}, 'avatar-large') }}
                 <span class="avatar-upload-overlay" aria-hidden="true">{{ icon('camera', 'icon-sm') }}</span>
             </a>
         </div>
     </div>
     <form class="settings-field-row" method="post" action="/settings/display-name">
-        <span class="settings-field-label">Name
-            <span class="settings-field-hint">Shown with your picture here, in the web apps and in the phone apps</span>
+        <span class="settings-field-label">{{ _("Name") }}
+            <span class="settings-field-hint">{{ _("Shown with your picture here, in the web apps and in the phone apps") }}</span>
         </span>
         <span class="spacer"></span>
         {{ text_input({'name': 'display_name', 'value': (display_name), 'placeholder': '(not set)', 'data-change-submit': true}) }}
     </form>
     <div class="settings-field-row">
-        <span class="settings-field-label">Banner
-            <span class="settings-field-hint">Behind Home's top bar and on your Pineart profile</span>
+        <span class="settings-field-label">{{ _("Banner") }}
+            <span class="settings-field-hint">{{ _("Behind Home's top bar and on your Pineart profile") }}</span>
         </span>
         <span class="spacer"></span>
-        <a class="btn tonal" href="/banners/editor?scope={{ banner_scope }}&amp;page_url=/settings/your-profile" data-modal>{{ icon('image', 'icon-sm') }} {{ 'Change' if profile.banner else 'Add' }}</a>
+        <a class="btn tonal" href="/banners/editor?scope={{ banner_scope }}&amp;page_url=/settings/your-profile" data-modal>{{ icon('image', 'icon-sm') }} {{ ('Change' if profile.banner else 'Add')|tr }}</a>
     </div>
     {% if profile.banner %}
-    <img class="profile-banner-preview" src="/banners/image?scope={{ banner_scope }}&amp;v={{ profile.banner }}" alt="Your banner">
+    <img class="profile-banner-preview" src="/banners/image?scope={{ banner_scope }}&amp;v={{ profile.banner }}" alt="{{ _("Your banner") }}">
     {% endif %}
     <form class="settings-field-row" method="post" action="/settings/profile-bio">
-        <span class="settings-field-label">Bio</span>
+        <span class="settings-field-label">{{ _("Bio") }}</span>
         <span class="spacer"></span>
-        {{ textarea_input({'name': 'bio', 'rows': 3, 'maxlength': max_bio, 'class': 'profile-bio', 'aria-label': 'Bio', 'data-change-submit': true}, profile.bio) }}
+        {{ textarea_input({'data-md': '', 'name': 'bio', 'rows': 3, 'maxlength': max_bio, 'class': 'profile-bio', 'aria-label': _('Bio'), 'data-change-submit': true}, profile.bio) }}
     </form>
 </div>
 
-{% call section_row('') %}Sign-in{% endcall %}
-{% set env_managed = auth_is_env or radicale_env_configured %}
+{% call section_row('') %}{{ _("Sign-in") }}{% endcall %}
+{% set env_managed = auth_is_env %}
 <div class="settings-group">
     <div class="card">
         {% if env_managed and not env_file_available %}
-        <p class="settings-hint">Login/Radicale are set via environment variables (<code>CC_AUTH_USERNAME</code>/<code>CC_RADICALE_URL</code>) -- edit <code>curodav.env</code> and restart to change them.</p>
+        <p class="settings-hint">{{ _("The login is set via environment variables (") }}<code>CC_AUTH_USERNAME</code>{{ _(") -- edit") }} <code>curodav.env</code> {{ _("and restart to change them.") }}</p>
         {% else %}
         <p class="settings-hint">
-            {% if has_account %}Signed in as <strong>{{ account_username }}</strong> -- this is also your calendar server username. Enter your current password to make changes.
-            {% else %}No account set up yet. Choose a username and password -- used for both signing in and the calendar and contacts server.{% endif %}
-            {% if env_managed %}Saved to <code>curodav.env</code> -- saving here takes you to Connections to restart and apply it.{% endif %}
+            {% if has_account %}{{ _("Signed in as") }} <strong>{{ account_username }}</strong>{{ _(". Enter your current password to make changes.") }}
+            {% else %}{{ _("No account set up yet. Choose a username and password.") }}{% endif %}
+            {% if env_managed %}{{ _("Saved to") }} <code>curodav.env</code> {{ _("-- saving here takes you to Connections to restart and apply it.") }}{% endif %}
         </p>
         <form method="post" action="/settings/account">
             <div class="settings-field-row">
-                <span class="settings-field-label">Username</span>
+                <span class="settings-field-label">{{ _("Username") }}</span>
                 <span class="spacer"></span>
                 {{ text_input({'name': 'username', 'value': (account_username), 'autocomplete': 'off', 'class': 'field-narrow'}) }}
             </div>
             {% if has_account %}
             <div class="settings-field-row">
-                <span class="settings-field-label">Current password</span>
+                <span class="settings-field-label">{{ _("Current password") }}</span>
                 <span class="spacer"></span>
                 {{ password_input({'name': 'current_password', 'autocomplete': 'off', 'class': 'field-narrow'}) }}
             </div>
             {% endif %}
             <div class="settings-field-row">
-                <span class="settings-field-label">New password
-                    <span class="settings-field-hint">{% if has_account %}Leave blank to keep your current password{% else %}At least 8 characters{% endif %}</span>
+                <span class="settings-field-label">{{ _("New password") }}
+                    <span class="settings-field-hint">{% if has_account %}{{ _("Leave blank to keep your current password") }}{% else %}{{ _("At least 8 characters") }}{% endif %}</span>
                 </span>
                 <span class="spacer"></span>
                 {{ password_input({'name': 'new_password', 'autocomplete': 'off', 'class': 'field-narrow'}) }}
             </div>
             <div class="settings-field-row">
-                <span class="settings-field-label">Repeat new password</span>
+                <span class="settings-field-label">{{ _("Repeat new password") }}</span>
                 <span class="spacer"></span>
                 {{ password_input({'name': 'new_password_confirm', 'autocomplete': 'off', 'class': 'field-narrow'}) }}
             </div>
             <div class="settings-field-row">
-                <span class="settings-field-label">Calendar server address
-                    <span class="settings-field-hint">Shown under Connections</span>
-                </span>
                 <span class="spacer"></span>
-                {{ text_input({'name': 'radicale_url', 'value': (radicale_url), 'placeholder': 'http://127.0.0.1:5232/you/', 'autocomplete': 'off', 'class': 'field-narrow'}) }}
-            </div>
-            <div class="settings-field-row">
-                <span class="spacer"></span>
-                <button type="submit" class="btn tonal">{{ icon('check-circle', 'icon-sm') }} {{ 'Save' if has_account else 'Create account' }}</button>
+                <button type="submit" class="btn tonal">{{ icon('check-circle', 'icon-sm') }} {{ ('Save' if has_account else 'Create account')|tr }}</button>
             </div>
         </form>
         {% endif %}
     </div>
 </div>
-{% call section_row('') %}Sign out{% endcall %}
+{% call section_row('') %}{{ _("Sign out") }}{% endcall %}
 {% if has_account %}
 <div class="settings-group">
     <div class="card">
         <form method="post" action="/logout-everywhere">
             <div class="settings-field-row">
-                <span class="settings-field-label">Sign out everywhere
-                    <span class="settings-field-hint">Ends this login and every other one, on every device.</span>
+                <span class="settings-field-label">{{ _("Sign out everywhere") }}
+                    <span class="settings-field-hint">{{ _("Ends this login and every other one, on every device.") }}</span>
                 </span>
                 <span class="spacer"></span>
-                <button type="submit" class="btn tonal">{{ icon('log-out', 'icon-sm') }} Sign out everywhere</button>
+                <button type="submit" class="btn tonal">{{ icon('log-out', 'icon-sm') }} {{ _("Sign out everywhere") }}</button>
             </div>
         </form>
     </div>

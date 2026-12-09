@@ -1,9 +1,7 @@
 """Expands recurring events/tasks (RRULE + EXDATE) into concrete
 occurrences for a given date window.
 
-Uses `recurring_ical_events` -- already a transitive dependency of
-`caldav` (it's what powers `Calendar.date_search(expand=True)`), so this
-is battle-tested RFC 5545 expansion rather than a hand-rolled subset like
+Uses `recurring_ical_events`, so this is battle-tested RFC 5545 expansion rather than a hand-rolled subset like
 desktop's `core/recurrence.py` (which deliberately only covers
 daily/weekly + basic UNTIL/COUNT/EXDATE -- fine for that app's own
 recurrence UI, but this module needs to correctly expand whatever a
@@ -226,3 +224,20 @@ def expand_tasks(
             merged["uid"] = row["uid"]
             result.append(merged)
     return result
+
+
+WEEKEND_CHOICES = (("", "Keep weekends"), ("saturday", "Skip Saturdays"), ("sunday", "Skip Sundays"), ("both", "Skip weekends"))
+
+
+def weekend_choice(exclude_saturday, exclude_sunday) -> str:
+    """The Weekends dropdown's value for a rule's two weekend flags."""
+    if exclude_saturday and exclude_sunday:
+        return "both"
+    return "saturday" if exclude_saturday else ("sunday" if exclude_sunday else "")
+
+
+def weekend_flags(weekends: str, exclude_saturday: str, exclude_sunday: str) -> tuple[str, str]:
+    """The two weekend flags a form sends: the Weekends dropdown when it is there, else the old pair of checkboxes."""
+    if weekends is None or not isinstance(weekends, str) or weekends == "__absent__":
+        return exclude_saturday, exclude_sunday
+    return ("1" if weekends in ("saturday", "both") else ""), ("1" if weekends in ("sunday", "both") else "")

@@ -5,7 +5,9 @@ stored for the explorer itself: every list is read from notes and entries, and a
 """
 
 from __future__ import annotations
+from . import i18n
 
+import re
 import sqlite3
 from typing import Any
 
@@ -68,28 +70,28 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any]:
     years = db.list_journal_years(conn) if _notes_on() else []
     terms = db.list_glossary_terms(conn) if _notes_on() else []
     special = [
-        {"key": "recent", "name": "Recent", "icon": "clock", "count": min(RECENT, len(notes))},
-        {"key": "pinned", "name": "Pinned", "icon": "pin", "count": sum(1 for n in notes if n.get("pinned"))},
+        {"key": "recent", "name": i18n.N_("Recent"), "icon": "clock", "count": min(RECENT, len(notes))},
+        {"key": "pinned", "name": i18n.N_("Pinned"), "icon": "pin", "count": sum(1 for n in notes if n.get("pinned"))},
     ] if _notes_on() else []
     notebook = [
-        {"key": "journal", "name": "Journal", "icon": "calendar", "color": "amber", "count": sum(y["count"] for y in years),
+        {"key": "journal", "name": i18n.N_("Journal"), "icon": "calendar", "color": "amber", "count": sum(y["count"] for y in years),
          "children": [{"key": "journal:" + y["name"], "name": y["name"], "icon": "calendar", "count": y["count"]} for y in years]},
-        {"key": "terms", "name": "Entries", "icon": "tag", "color": "teal", "count": len(terms), "children": _term_groups(terms)},
-        {"key": "templates", "name": "Templates", "icon": "copy", "color": "sand", "count": len(db.list_notebook_documents(conn, scope="templates")), "children": []},
+        {"key": "terms", "name": i18n.N_("Entries"), "icon": "tag", "color": "teal", "count": len(terms), "children": _term_groups(terms)},
+        {"key": "templates", "name": i18n.N_("Templates"), "icon": "copy", "color": "sand", "count": len(db.list_notebook_documents(conn, scope="templates")), "children": []},
     ] if _notes_on() else []
     library: list[dict[str, Any]] = []
     shown = [s for s in ordered if s["key"] != UNFILED or s["notes"] or s["entries"]]
     apps = []
     if _notes_on():
         # The Notebook application: the journal, entries and templates, and every note in the folder itself (no subfolders, spaces are not folders).
-        apps.append({"key": "notebook", "name": "Notebook", "icon": "notebook", "count": len(notes),
+        apps.append({"key": "notebook", "name": i18n.N_("Notebook"), "icon": "notebook", "count": len(notes),
                      "children": []})  # no subfolders: the folder lists the notes
     if _entries_on():
         # The Library application: the entries themselves in one list (the folder is that list), then Music and Pictures.
         from . import explorer_music, explorer_pictures
 
         music = explorer_music.tree(conn)  # music is part of the Library: its folder sits beside the kinds
-        apps.append({"key": "library", "name": "Library", "icon": "library", "count": len(entries), "children": []})  # the entries in one list
+        apps.append({"key": "library", "name": i18n.N_("Library"), "icon": "library", "count": len(entries), "children": []})  # the entries in one list
         # Music and Pictures are applications of their own, not subfolders of the Library.
         if music:  # always there: it is where songs are added, even before the first one
             apps.append({"key": "music", "name": "Music", "icon": "music", "count": music["count"], "children": []})
@@ -236,8 +238,12 @@ def items(conn: sqlite3.Connection, space: str = "", tag: str = "", kind: str = 
     return _page(out, query, sort, offset, limit)
 
 
-SORTS = (("updated", "Modified"), ("title", "Name"), ("tag", "Tag"), ("type", "Type"), ("year", "Year"), ("author", "Author"), ("status", "Status"))
+SORTS = (("updated", i18n.N_("Modified")), ("title", i18n.N_("Name")), ("tag", i18n.N_("Tag")), ("type", "Type"), ("year", "Year"), ("author", "Author"), ("status", "Status"))
 _STATUS_ORDER = {"current": 0, "paused": 1, "planned": 2, "finished": 3, "dropped": 4, "": 5}
+
+
+def _natural(name: str) -> list:
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", (name or "").lower())]
 
 
 def _page(out: list[dict[str, Any]], query: str, sort: str, offset: int, limit: int) -> tuple[list[dict[str, Any]], int]:
@@ -256,7 +262,7 @@ def _page(out: list[dict[str, Any]], query: str, sort: str, offset: int, limit: 
             "status": lambda i: _STATUS_ORDER.get(i.get("status_key") or "", 6),
             "tag": lambda i: ((i.get("tags") or ["~"])[0] or "~").lower(),
         }[sort]
-        out.sort(key=lambda i: (first(i), i["title"].lower()))
+        out.sort(key=lambda i: (first(i), _natural(i["title"])))
     return out[offset: offset + limit], len(out)
 
 
@@ -340,6 +346,8 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
     from . import citation_handles
 
     item["row"] = library_edit.row_of(conn, uid)
+    editions = db.list_editions(conn, uid)
+    item["edition"] = editions[0] if editions else {}
     item["title"] = item["row"]["title"] or "Untitled"
     item["types"] = db.type_options(conn, db.CITATION_TYPES)
     item["spaces"] = library_edit.space_names(conn)
@@ -348,7 +356,12 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
     item["author_label"] = media.author_label(citation["type"])
     item["container_label"] = media.CONTAINER_LABELS.get(citation["type"], "Source")
 
-    item["handles"] = [h["handle"] for h in citation_handles.handles_of(conn, uid)]
+    from . import book_speech
+    from .routers import media as media_router
+
+    item["handle"] = citation_handles.handle_for(conn, uid)
+    item["progress"] = media_router.progress_label(conn, citation, {"kind": k})
+    item["language"] = dict((code, name) for code, name, _ in book_speech.LANGUAGES).get(item["edition"].get("language") or "", item["edition"].get("language") or "")
     return item
 
 

@@ -2,35 +2,35 @@
 {% from "_settings_rows.html" import item_row, link_row, menu_row %}
 {% from "_action_menu.html" import action_menu %}
 {% extends "base.html" %}
-{% block title %}Connections - Settings{% endblock %}
+{% block title %}{{ _("Connections - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Connections", "link") }}
 {% include "_flash.html" %}
-{% macro connect_form(app, label, cls) %}
+{% macro connect_form(app, label, cls) %}{% set label = label|tr %}
 <form class="form-inline" method="post" action="/settings/api-access/apps/{{ app.key }}" data-modal-follow>
-    <button type="submit" class="{{ cls }}">{{ icon('qr-code', 'icon-sm') }} {{ label }}</button>
+    <button type="submit" class="{{ cls }}">{{ icon('qr-code', 'icon-sm') }} {{ label|tr }}</button>
 </form>
 {% endmacro %}
 {% macro used(t) %}{{ ('Used ' ~ (t.last_used_at|short_day)) if t.last_used_at else 'Not used yet' }}{% endmacro %}
-{% macro token_menu(t, label, extra=[]) %}
+{% macro token_menu(t, label, extra=[]) %}{% set label = label|tr %}
 {{ action_menu(extra + [
-    {'label': 'Change access', 'icon': 'edit', 'href': '/settings/api-access/tokens/' ~ t.uid ~ '/edit', 'modal': true},
-    {'label': 'Remove', 'icon': 'trash', 'danger': true, 'form_action': '/settings/api-access/tokens/' ~ t.uid ~ '/revoke', 'confirm': 'Remove access for ' ~ label ~ '? It stops working at once.'}], 'Actions for ' ~ label) }}
+    {'label': _('Change access'), 'icon': 'edit', 'href': '/settings/api-access/tokens/' ~ t.uid ~ '/edit', 'modal': true},
+    {'label': _('Remove'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/api-access/tokens/' ~ t.uid ~ '/revoke', 'confirm': 'Remove access for ' ~ label ~ '? It stops working at once.'}], _('Actions for %(what)s', what=label)) }}
 {% endmacro %}
 
-{% call section_row('') %}Phone apps{% endcall %}
+{% call section_row('') %}{{ _("Phone apps") }}{% endcall %}
 <div class="card settings-card" id="connections-apps">
     {% call item_row('All phone apps', 'One code connects every Curodav app on the phone, each with its own token', 'smartphone') %}
     <form class="form-inline" method="post" action="/settings/api-access/apps-all" data-modal-follow>
-        <button type="submit" class="btn btn-sm">{{ icon('qr-code', 'icon-sm') }} Connect all</button>
+        <button type="submit" class="btn btn-sm">{{ icon('qr-code', 'icon-sm') }} {{ _("Connect all") }}</button>
     </form>
     {% endcall %}
     {% for app in apps %}
     {% if app.tokens %}
     {% for t in app.tokens %}
     {% call item_row(app.name, 'Connected · ' ~ used(t) ~ (' · since ' ~ (t.created_at|short_day) if app.tokens | length > 1 else ''), app.icon) %}
-    {{ token_menu(t, app.name, [{'label': 'Connect another phone', 'icon': 'qr-code', 'form_action': '/settings/api-access/apps/' ~ app.key, 'modal_follow': true}]) }}
+    {{ token_menu(t, app.name, [{'label': _('Connect another phone'), 'icon': 'qr-code', 'form_action': '/settings/api-access/apps/' ~ app.key, 'modal_follow': true}]) }}
     {% endcall %}
     {% endfor %}
     {% else %}
@@ -39,28 +39,28 @@
     {% endfor %}
 </div>
 
-{% call section_row('') %}Computers{% endcall %}
+{% call section_row('') %}{{ _("Computers") }}{% endcall %}
 <div id="connections-sync">
 {% include "_sync_steps.html" %}
 </div>
 
-{% call section_row('') %}Calendar and contacts{% endcall %}
-<div class="card settings-card" id="connections-radicale">
-    {{ menu_row('Calendar and contacts server', radicale_url ~ ' · ' ~ radicale_source,
-                [{'label': 'Test connection', 'icon': 'repeat', 'form_action': '/settings/radicale/test-connection'}]
-                + ([{'label': 'Restart app', 'icon': 'rotate-ccw', 'form_action': '/settings/restart', 'confirm': 'Restart the app now? It will be unreachable for a few seconds while it comes back up.'}] if restart_available else [])
-                + [{'label': 'Change address or password', 'icon': 'user', 'href': '/settings/your-profile'}]) }}
-    {% if radicale_public_url_warning %}<p class="settings-hint settings-hint-error">{{ radicale_public_url_warning }}</p>{% endif %}
-    {% if radicale_env_drift %}<p class="settings-hint settings-hint-error">{{ radicale_env_drift }}</p>{% endif %}
+{% call section_row('') %}{{ _("Calendar and contacts") }}{% endcall %}
+<div class="card settings-card" id="connections-phone-calendar">
+    {% call item_row('On Android', 'Curodav Mini keeps your calendar and contacts in the phone\'s own Calendar and Contacts apps. Turn it on in Mini under Contacts.', 'smartphone') %}{% endcall %}
+    {% if restart_available %}
+    {{ menu_row('This server', 'Restart to apply a changed curodav.env',
+                [{'label': _('Restart app'), 'icon': 'rotate-ccw', 'form_action': '/settings/restart', 'confirm': 'Restart the app now? It will be unreachable for a few seconds while it comes back up.'}]) }}
+    {% endif %}
+    {% if env_drift %}<p class="settings-hint settings-hint-error">{{ env_drift }}</p>{% endif %}
 </div>
 
-{% call section_row('') %}AI and other tools{% endcall %}
+{% call section_row('') %}{{ _("AI and other tools") }}{% endcall %}
 <div class="card settings-card" id="connections-tools">
     {% call item_row('MCP address', base ~ '/mcp', 'bot') %}
-    <button type="button" class="icon-btn" data-copy="{{ base }}/mcp" title="Copy" aria-label="Copy the MCP address">{{ icon('clipboard', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-copy="{{ base }}/mcp" title="{{ _("Copy") }}" aria-label="{{ _("Copy the MCP address") }}">{{ icon('clipboard', 'icon-sm') }}</button>
     {% endcall %}
     {% call item_row('REST API', base ~ '/api/v1', 'cable') %}
-    <button type="button" class="icon-btn" data-copy="{{ base }}/api/v1" title="Copy" aria-label="Copy the REST API address">{{ icon('clipboard', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-copy="{{ base }}/api/v1" title="{{ _("Copy") }}" aria-label="{{ _("Copy the REST API address") }}">{{ icon('clipboard', 'icon-sm') }}</button>
     {% endcall %}
     {% for t in tools %}
     {% set _name = t.client_name or t.name %}

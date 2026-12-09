@@ -99,7 +99,7 @@ def test_pineart_defines_no_colours_of_its_own():
 
 def test_one_theme_loader_reads_the_accounts_mode_and_no_page_keeps_its_own():
     assert (UI_DIR / "theme.js").exists()
-    for page in ("base.html", "sound.html", "pineart.html", "login.html", "setup.html", "oauth_consent.html", "explorer_reader.html"):
+    for page in ("base.html", "sound.html", "pineart.html", "login.html", "setup.html", "oauth_consent.html"):
         text = _read(TEMPLATES / page)
         assert "ui/theme.js" in text, f"{page} must load the one theme loader"
         assert "data-mode=" in text, f"{page} must carry the account's mode on <html>"
@@ -118,8 +118,15 @@ def test_pineart_import_and_settings_live_in_the_avatar_menu_not_the_ribbon():
     assert "Import images" in _read(STATIC_DIR / "pineart" / "pineart.js"), "static/pineart/pineart.js is stale: run tools/pineart-web/build.mjs"
 
 
-def test_pineart_import_window_reads_dropped_folders_without_freezing_the_page():
-    source = _read(PINEART_SRC / "components" / "importModal.ts")
-    for needle in ("webkitGetAsEntry", "createReader", "readEntries", "setTimeout", "skipped", "No pictures found"):
-        assert needle in source, f"importModal.ts lacks {needle}"
-    assert "readEntries" in _read(STATIC_DIR / "pineart" / "pineart.js"), "static/pineart/pineart.js is stale: run tools/pineart-web/build.mjs"
+def test_dropped_folders_are_read_once_for_every_app_without_freezing_the_page():
+    drop = _read(UI_DIR / "drop.js")
+    for needle in ("webkitGetAsEntry", "createReader", "readEntries", "setTimeout", "skipped"):
+        assert needle in drop, f"ui/drop.js lacks {needle}"
+    for page in ("pineart.html", "captures.html"):
+        assert "ui/drop.js" in _read(TEMPLATES / page), f"{page} must load ui/drop.js"
+    for source in (PINEART_SRC / "components" / "importModal.ts", STATIC_DIR / "captures" / "captures.js"):
+        text = _read(source)
+        assert "CCUI.dropped" in text and "createReader" not in text, f"{source.name} must use the shared folder walk"
+    assert "No pictures found" in _read(PINEART_SRC / "components" / "importModal.ts")
+    assert "CCUI.dropped" in _read(STATIC_DIR / "pineart" / "pineart.js"), "static/pineart/pineart.js is stale: run tools/pineart-web/build.mjs"
+

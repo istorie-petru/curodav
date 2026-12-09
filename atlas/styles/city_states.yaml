@@ -1,0 +1,6 @@
+# City-state maps: the cities are the subject. Big, bold labels for major cities,
+# region names as quiet spaced capitals, no political fills.
+name: {en: "City states", ro: "Cetăți-stat"}
+description: "Cities are the subject: big city names, regions as spaced capitals, no state colours."
+hidden: true   # still works by name; not offered in the map maker
+extends: modern_minimal

@@ -1005,7 +1005,7 @@
   }
   function appendModalActions(modal, primary, secondary) {
     const cancel = el("button", { class: "btn outlined", type: "button" });
-    cancel.textContent = "Cancel";
+    cancel.textContent = window.t("Cancel");
     cancel.addEventListener("click", () => modal.close());
     modal.footer.append(cancel, el("div", { class: "spacer" }));
     if (secondary) modal.footer.append(secondary);
@@ -1086,50 +1086,12 @@
 
   // src/components/importModal.ts
   var open = null;
-  async function picturesIn(transfer) {
-    const result = { pictures: [], skipped: 0 };
-    const take = (file) => {
-      if (file && file.type.startsWith("image/")) result.pictures.push(file);
-      else result.skipped += 1;
-    };
-    const entries = Array.from(transfer.items ?? []).map((item2) => item2.kind === "file" ? item2.webkitGetAsEntry?.() ?? null : null).filter((entry) => entry !== null);
-    if (!entries.length) {
-      Array.from(transfer.files ?? []).forEach(take);
-      return result;
-    }
-    const hasFolder = entries.some((entry) => entry.isDirectory);
-    const progress = hasFolder ? CCUI.toast("", { title: "Reading the folder", message: "Looking for pictures\u2026", persistent: true, icon: "folder", progress: null }) : null;
-    let seen = 0;
-    const walk = async (entry) => {
-      if (entry.isFile) {
-        take(await new Promise((resolve) => entry.file(resolve, () => resolve(null))));
-      } else if (entry.isDirectory) {
-        const reader = entry.createReader();
-        for (; ; ) {
-          const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
-          if (!batch.length) break;
-          for (const child of batch) await walk(child);
-        }
-      }
-      seen += 1;
-      if (seen % 50 === 0) {
-        progress?.set({ title: "Reading the folder", message: `${result.pictures.length} pictures found so far`, progress: null });
-        await new Promise((resolve) => setTimeout(resolve));
-      }
-    };
-    try {
-      for (const entry of entries) await walk(entry);
-    } finally {
-      progress?.dismiss();
-    }
-    return result;
-  }
   function closeImportModal() {
     open?.close();
   }
   function openImportModal(onFiles) {
     closeImportModal();
-    const modal = openModal({ maxWidth: "460px", title: "Import images", onClose: () => {
+    const modal = openModal({ maxWidth: "460px", title: window.t("Import images"), onClose: () => {
       open = null;
     } });
     open = modal;
@@ -1138,9 +1100,9 @@
     const zone = el("div", { class: "upload-zone", role: "button", tabindex: "0", "aria-label": "Choose pictures, or drop pictures and folders here" });
     zone.insertAdjacentHTML("beforeend", icon("upload"));
     const label = el("span", { class: "upload-zone-label" });
-    label.textContent = "Drop pictures or folders here, or click to choose";
+    label.textContent = window.t("Drop pictures or folders here, or click to choose");
     const formats = el("span", { class: "upload-zone-formats" });
-    formats.textContent = "JPEG, PNG, WebP, GIF";
+    formats.textContent = window.t("JPEG, PNG, WebP, GIF");
     zone.append(label, formats);
     zone.addEventListener("click", () => fileInput.click());
     zone.addEventListener("keydown", (event) => {
@@ -1161,7 +1123,7 @@
       event.stopPropagation();
       const transfer = event.dataTransfer;
       if (!transfer) return;
-      void picturesIn(transfer).then(({ pictures, skipped }) => {
+      void CCUI.dropped(transfer, (file) => file.type.startsWith("image/")).then(({ files: pictures, skipped }) => {
         if (skipped) toast(`${skipped} ${skipped === 1 ? "file was" : "files were"} skipped because ${skipped === 1 ? "it is" : "they are"} not ${skipped === 1 ? "a picture" : "pictures"}`);
         if (!pictures.length) {
           toast("No pictures found in what you dropped", "error");
@@ -1175,7 +1137,7 @@
     folder.addEventListener("click", () => folderInput.click());
     modal.body.append(zone, folder);
     const close = el("button", { class: "btn outlined", type: "button" });
-    close.textContent = "Cancel";
+    close.textContent = window.t("Cancel");
     close.addEventListener("click", () => modal.close());
     modal.footer.append(el("div", { class: "spacer" }), close);
   }
@@ -1530,13 +1492,13 @@
       strip.append(more);
     }
     const tagLabel = el("label");
-    tagLabel.textContent = "Tags";
+    tagLabel.textContent = window.t("Tags");
     const tagInput = new TagInput({ placeholder: "Start typing \u2014 suggestions appear as you go" });
     const boardLabel = el("label");
-    boardLabel.textContent = "Add to board";
-    const boardSelect = createSelect([{ value: "", label: "None" }], "", void 0, { ariaLabel: "Add to board" });
+    boardLabel.textContent = window.t("Add to board");
+    const boardSelect = createSelect([{ value: "", label: window.t("None") }], "", void 0, { ariaLabel: window.t("Add to board") });
     const confirm = el("button", { class: "btn primary" });
-    confirm.textContent = "Upload";
+    confirm.textContent = window.t("Upload");
     const progress = el("p", { class: "hint", style: "margin-top:10px;" });
     progress.hidden = true;
     modal.body.append(summary, strip, tagLabel, tagInput.element, boardLabel, boardSelect.element, progress);
@@ -1737,12 +1699,12 @@
 
   // src/components/cropModal.ts
   var PRESETS = {
-    avatar: { title: "Crop for avatar", aspect: 1, round: true },
-    banner: { title: "Crop for banner", aspect: 3.2, round: false },
-    board_cover: { title: "Crop for board cover", aspect: 1.5, round: false }
+    avatar: { title: window.t("Crop for avatar"), aspect: 1, round: true },
+    banner: { title: window.t("Crop for banner"), aspect: 3.2, round: false },
+    board_cover: { title: window.t("Crop for board cover"), aspect: 1.5, round: false }
   };
   var RATIO_CHOICES = [
-    { label: "Free", value: "" },
+    { label: window.t("Free"), value: "" },
     { label: "1:1", value: "1" },
     { label: "4:3", value: String(4 / 3) },
     { label: "3:2", value: String(3 / 2) },
@@ -1752,7 +1714,7 @@
   ];
   function openCropModal(options) {
     const preset = options.target ? PRESETS[options.target] : null;
-    const modal = openModal({ className: "crop-modal-body", maxWidth: "560px", title: preset ? preset.title : "Crop / resize" });
+    const modal = openModal({ className: "crop-modal-body", maxWidth: "560px", title: preset ? preset.title : window.t("Crop / resize") });
     const stage = el("div", { class: `crop-stage-wrap${preset?.round ? " crop-round" : ""}` });
     const frame = el("div", { class: "crop-frame" });
     const image = el("img", { src: options.item.urls.display, alt: "", draggable: "false" });
@@ -1813,15 +1775,15 @@
       boxEl.addEventListener("lostpointercapture", () => boxEl.removeEventListener("pointermove", move), { once: true });
     });
     const apply = el("button", { class: "btn primary" });
-    apply.textContent = "Apply crop";
+    apply.textContent = window.t("Apply crop");
     const ratioRow = el("div", { class: "field-row", style: "margin-top:12px;" });
     const ratioLabel = el("label", { class: "hint" });
-    ratioLabel.textContent = "Ratio";
+    ratioLabel.textContent = window.t("Ratio");
     const ratioSelect = createSelect(RATIO_CHOICES, preset ? "" : store.lastCropAspect ?? "", (value) => {
       aspect = Number(value) || 0;
       store.lastCropAspect = value;
       fit();
-    }, { ariaLabel: "Ratio" });
+    }, { ariaLabel: window.t("Ratio") });
     ratioRow.append(ratioLabel, ratioSelect.element);
     ratioRow.hidden = !!preset;
     const canonicalRow = el("div", { class: "hint", style: "display:flex; gap:8px; align-items:center; margin-top:12px;" });
@@ -1978,7 +1940,7 @@
     }
     card.append(overlay);
     const menuActions = [];
-    if (options.withSelect) menuActions.push({ action: "__bulk_select", label: "Bulk select" });
+    if (options.withSelect) menuActions.push({ action: "__bulk_select", label: window.t("Bulk select") });
     (options.menuActions ?? []).forEach((action, index) => {
       menuActions.push(index === 0 && options.withSelect ? { ...action, dividerBefore: true } : action);
     });
@@ -1998,7 +1960,7 @@
         openActionMenu({
           trigger: button,
           anchor,
-          ariaLabel: "More actions",
+          ariaLabel: window.t("More actions"),
           sections: [{ items: menuItems }],
           onAction: (action) => {
             if (action === "__bulk_select") toggleSelection();
@@ -2125,7 +2087,7 @@
       this.emptyEl = emptyStateMessage(options.emptyMessage ?? "Nothing here yet.");
       this.emptyEl.hidden = true;
       this.loadMoreBtn = el("button", { class: "btn outlined" });
-      this.loadMoreBtn.textContent = "Load more";
+      this.loadMoreBtn.textContent = window.t("Load more");
       this.loadMoreBtn.addEventListener("click", guard(() => this.loadMore()));
       this.footer = el("div", { style: "display:flex; gap:10px; justify-content:center; margin-top:22px;" });
       this.footer.append(this.loadMoreBtn);
@@ -2444,7 +2406,7 @@
       let settled = false;
       const modal = openModal({
         maxWidth: "400px",
-        title: "Add to board",
+        title: window.t("Add to board"),
         onClose: () => {
           if (!settled) resolve(null);
         }
@@ -2462,7 +2424,7 @@
         const usable = options.excludeDynamic ? boards.filter((b) => !b.is_dynamic) : boards;
         if (!usable.length) {
           const empty = el("p", { class: "hint" });
-          empty.textContent = options.excludeDynamic ? "No manual boards yet. Dynamic boards fill themselves from their tags, so items cannot be added to them by hand." : "No boards yet.";
+          empty.textContent = options.excludeDynamic ? window.t("No manual boards yet. Dynamic boards fill themselves from their tags, so items cannot be added to them by hand.") : "No boards yet.";
           list.append(empty);
           return;
         }
@@ -2476,7 +2438,7 @@
         }
       }).catch(() => {
         const failed = el("p", { class: "hint" });
-        failed.textContent = "Could not load boards.";
+        failed.textContent = window.t("Could not load boards.");
         list.append(failed);
       });
     });
@@ -2492,10 +2454,10 @@
         }
       });
       const label = el("label");
-      label.textContent = "Tags";
+      label.textContent = window.t("Tags");
       const tagInput = new TagInput({ placeholder: "Start typing \u2014 suggestions appear as you go" });
       const submit = el("button", { class: "btn primary" });
-      submit.textContent = "Apply";
+      submit.textContent = window.t("Apply");
       modal.body.append(label, tagInput.element);
       appendModalActions(modal, submit);
       tagInput.focus();
@@ -2510,14 +2472,14 @@
     });
   }
   function openTagsEditorModal(item2, onChanged) {
-    const modal = openModal({ maxWidth: "420px", title: "Tags" });
+    const modal = openModal({ maxWidth: "420px", title: window.t("Tags") });
     const chipRow = el("div", { style: "margin: 12px 0;" });
     const runTagEditSerially = serialize();
     function renderChips(target) {
       chipRow.replaceChildren();
       if (!target.tags.length) {
         const empty = el("span", { class: "hint" });
-        empty.textContent = "No tags yet.";
+        empty.textContent = window.t("No tags yet.");
         chipRow.append(empty);
       }
       for (const tag2 of target.tags) {
@@ -2545,7 +2507,7 @@
       }
     }
     const label = el("label");
-    label.textContent = "Add a tag";
+    label.textContent = window.t("Add a tag");
     const tagInput = new TagInput({
       chips: false,
       placeholder: "tag name",
@@ -2568,7 +2530,7 @@
 
   // src/components/itemModal.ts
   function editableText(config) {
-    const node = el(config.tag, { class: "editable", title: "Click to edit" });
+    const node = el(config.tag, { class: "editable", title: window.t("Click to edit") });
     let current2 = config.value ?? "";
     const paint = () => {
       node.textContent = current2 || config.placeholder;
@@ -2620,19 +2582,19 @@
     const block = el("div", { class: "version-block" });
     const header = el("div", { class: "version-header" });
     const label = el("span", { class: "hint" });
-    label.textContent = "Variants";
+    label.textContent = window.t("Variants");
     const addInput = el("input", { type: "file", accept: "image/*" });
     addInput.hidden = true;
     const headerActions = el("div", { class: "version-header-actions" });
     const plusBtn = el(
       "button",
-      { class: "icon-btn", title: "Crop or resize a copy of the main image", "aria-label": "Crop or resize a copy of the main image" },
+      { class: "icon-btn", title: window.t("Crop or resize a copy of the main image"), "aria-label": "Crop or resize a copy of the main image" },
       icon("crop", true)
     );
     plusBtn.addEventListener("click", () => onCropNew());
     const uploadBtn = el(
       "button",
-      { class: "icon-btn", title: "Upload a file as a new variant", "aria-label": "Upload a file as a new variant" },
+      { class: "icon-btn", title: window.t("Upload a file as a new variant"), "aria-label": "Upload a file as a new variant" },
       icon("upload", true)
     );
     uploadBtn.addEventListener("click", () => addInput.click());
@@ -2686,7 +2648,7 @@
           cell.append(badge);
         } else {
           cell.classList.add("selectable");
-          cell.title = "Click to show this variant";
+          cell.title = window.t("Click to show this variant");
           cell.addEventListener("click", (event) => {
             if (event.target.closest(".editable, button")) return;
             selectVersion(version.id);
@@ -2694,7 +2656,7 @@
         }
         if (!isRoot) {
           const del = el("button", { class: "btn danger subtle", style: "font-size:11px; padding:4px 8px;" });
-          del.textContent = "Delete";
+          del.textContent = window.t("Delete");
           del.addEventListener(
             "click",
             guard(async () => {
@@ -2719,7 +2681,7 @@
     const load = guard(async () => {
       const data2 = await api.listVersions(item2.id);
       if (data2.versions.length <= 1) {
-        label.textContent = "Variants";
+        label.textContent = window.t("Variants");
         strip.replaceChildren();
         strip.hidden = true;
         return;
@@ -2843,7 +2805,7 @@
           class: "icon-btn",
           href: next.urls.download,
           download: "",
-          title: "Download",
+          title: window.t("Download"),
           // `.icon-btn` is only ever icon-only elsewhere, so it never had to set
           // font-size or strip the anchor's default underline — both of which
           // `.btn` (see its own doc comment) already accounts for, but this
@@ -2876,7 +2838,7 @@
         })
       );
       const remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = "Delete";
+      remove.textContent = window.t("Delete");
       remove.addEventListener(
         "click",
         guard(async () => {
@@ -2884,7 +2846,7 @@
           await api.deleteItem(next.id);
           options.onDeleted?.(next);
           toast("Moved to trash", "info", {
-            label: "Undo",
+            label: window.t("Undo"),
             onClick: guard(async () => {
               await api.restoreItem(next.id);
               toast("Restored");
@@ -2904,7 +2866,7 @@
         openCropOnCopy
       );
       const recLabel = el("p", { style: "font-size:12.5px; color:var(--color-text-muted); margin-bottom:6px;" });
-      recLabel.textContent = "More like this";
+      recLabel.textContent = window.t("More like this");
       const recStrip = el("div", { class: "rec-strip" });
       infoPane.replaceChildren(heading, meta, description, tagRow, versionBlock, recLabel, recStrip);
       api.recommendations(next.id).then((recommended) => {
@@ -2919,7 +2881,7 @@
           recStrip.append(thumb);
         }
       }).catch(() => {
-        recLabel.textContent = "Could not load recommendations.";
+        recLabel.textContent = window.t("Could not load recommendations.");
       });
     }
     function renderTags(container, target) {
@@ -3101,7 +3063,7 @@
           this.sort = value;
           this.emit();
         },
-        { ariaLabel: "Sort" }
+        { ariaLabel: window.t("Sort") }
       );
       this.sortSelect = sortSelect;
       const row = el("div", { class: "search-row" });
@@ -3310,7 +3272,7 @@
       this.tagList.replaceChildren();
       if (!matching.length) {
         const empty = el("span", { class: "hint" });
-        empty.textContent = !store.tags.length ? "No tags yet." : rawMatching.length ? "Some tags are hidden until a related tag is selected (e.g. pick a Show to see its Characters)." : "No tags match.";
+        empty.textContent = !store.tags.length ? window.t("No tags yet.") : rawMatching.length ? "Some tags are hidden until a related tag is selected (e.g. pick a Show to see its Characters)." : "No tags match.";
         this.tagList.append(empty);
         return;
       }
@@ -3421,12 +3383,12 @@
     titleBlock.append(title, subtitle);
     const printBtn = el(
       "button",
-      { class: "icon-btn print-keep", title: "Print board index", "aria-label": "Print board index" },
+      { class: "icon-btn print-keep", title: window.t("Print board index"), "aria-label": "Print board index" },
       icon("quote", true)
     );
     const settingsBtn = el(
       "button",
-      { class: "icon-btn", title: "Board settings", "aria-label": "Board settings" },
+      { class: "icon-btn", title: window.t("Board settings"), "aria-label": "Board settings" },
       icon("sliders", true)
     );
     const headerActions = el("div", { class: "row-actions" });
@@ -3473,12 +3435,12 @@
       infiniteScroll: store.settings?.["collection.infinite_scroll"] !== false,
       emptyMessage: "This board is empty.",
       menuActions: [
-        { action: "avatar", label: "Set as avatar" },
-        { action: "banner", label: "Set as banner" },
-        { action: "board_cover", label: "Set as this board's cover" },
-        { action: "tags", label: "Edit tags", icon: "tag", dividerBefore: true },
-        { action: "add_to_board", label: "Add to board", icon: "addBoard" },
-        { action: "delete", label: "Delete photo", icon: "trash", danger: true }
+        { action: "avatar", label: window.t("Set as avatar") },
+        { action: "banner", label: window.t("Set as banner") },
+        { action: "board_cover", label: window.t("Set as this board's cover") },
+        { action: "tags", label: window.t("Edit tags"), icon: "tag", dividerBefore: true },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       fetchPage: (cursor) => api.listItems({
         board: boardId,
@@ -3532,7 +3494,7 @@
             await api.deleteItem(item2.id);
             grid.removeItem(item2.id);
             toast("Moved to trash", "info", {
-              label: "Undo",
+              label: window.t("Undo"),
               onClick: guard(async () => {
                 await api.restoreItem(item2.id);
                 void grid.reload();
@@ -3576,7 +3538,7 @@
         ids.forEach((id2) => grid.removeItem(id2));
         clearSelection();
         toast(`Moved ${ids.length} item(s) to trash`, "info", {
-          label: "Undo",
+          label: window.t("Undo"),
           onClick: guard(async () => {
             await api.bulk({ item_ids: ids, action: "restore" });
             void grid.reload();
@@ -3595,7 +3557,7 @@
     function renderSubboardTabs() {
       subboardTabs.replaceChildren();
       const all = el("span", { class: `chip${activeSubboard === null ? " active" : ""}` });
-      all.textContent = "All";
+      all.textContent = window.t("All");
       all.addEventListener("click", () => {
         activeSubboard = null;
         renderSubboardTabs();
@@ -3615,7 +3577,7 @@
       const add = el("span", {
         class: "chip",
         style: "opacity:.6;",
-        title: "Activate a tag as a subboard",
+        title: window.t("Activate a tag as a subboard"),
         "aria-label": "Activate a tag as a subboard"
       });
       add.textContent = "+";
@@ -3681,9 +3643,9 @@
     void refreshHeader().then(() => grid.reload()).catch((error) => {
       if (error instanceof ApiError && error.status === 404) {
         renderErrorView(section, {
-          title: "Board not found",
+          title: window.t("Board not found"),
           message: "This board doesn't exist \u2014 it may have been deleted.",
-          action: { label: "Back to boards", onClick: () => navigate({ view: "boards", sub: "organized" }) }
+          action: { label: window.t("Back to boards"), onClick: () => navigate({ view: "boards", sub: "organized" }) }
         });
         return;
       }
@@ -3695,9 +3657,9 @@
     };
   }
   function openTagToggleModal(tags, active, onToggle) {
-    const modal = openModal({ maxWidth: "380px", title: "Subboard tags" });
+    const modal = openModal({ maxWidth: "380px", title: window.t("Subboard tags") });
     const hint = el("p", { class: "hint" });
-    hint.textContent = "Activating a tag adds a tab that filters this board down to items carrying it.";
+    hint.textContent = window.t("Activating a tag adds a tab that filters this board down to items carrying it.");
     const list = el("div", { class: "checkbox-list", style: "margin-top:12px;" });
     for (const tag2 of tags) {
       const row = el("div", { style: "display:flex; align-items:center; gap:8px;" });
@@ -3710,21 +3672,21 @@
     }
     if (!tags.length) {
       const empty = el("p", { class: "hint" });
-      empty.textContent = "No tags on this board's items yet.";
+      empty.textContent = window.t("No tags on this board's items yet.");
       list.append(empty);
     }
     modal.body.append(hint, list);
     appendModalCloseButton(modal, "Close");
   }
   function openBoardSettingsModal(board2, onSaved, onDeleted) {
-    const modal = openModal({ className: "simple-modal-body", maxWidth: "440px", title: "Board settings" });
+    const modal = openModal({ className: "simple-modal-body", maxWidth: "440px", title: window.t("Board settings") });
     let current2 = board2;
     const nameLabel = el("label");
-    nameLabel.textContent = "Name";
+    nameLabel.textContent = window.t("Name");
     const nameInput = el("input", { type: "text" });
     nameInput.value = current2.name;
     const descLabel = el("label");
-    descLabel.textContent = "Description";
+    descLabel.textContent = window.t("Description");
     const descInput = el("textarea");
     descInput.value = current2.description ?? "";
     const saveDetails = guard(async () => {
@@ -3744,11 +3706,11 @@
     if (board2.is_dynamic) {
       queryBlock = el("div", { style: "margin-top:14px;" });
       const queryLabel = el("label");
-      queryLabel.textContent = "Saved-search filters";
+      queryLabel.textContent = window.t("Saved-search filters");
       const modeLabel = el("label", { style: "margin-top:10px;" });
-      modeLabel.textContent = "Match";
+      modeLabel.textContent = window.t("Match");
       const tagsLabel = el("label", { style: "margin-top:10px;" });
-      tagsLabel.textContent = "Tags";
+      tagsLabel.textContent = window.t("Tags");
       const checkedIds = new Set(board2.query_tags.map((t) => t.id));
       const tagsDropdown = createTagsCheckboxDropdown(
         store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })),
@@ -3771,12 +3733,12 @@
       });
       const modeSelect = createSelect(
         [
-          { value: "any", label: "Any of these tags (OR)" },
-          { value: "all", label: "All of these tags (AND)" }
+          { value: "any", label: window.t("Any of these tags (OR)") },
+          { value: "all", label: window.t("All of these tags (AND)") }
         ],
         board2.match_mode,
         () => void saveQuery(),
-        { ariaLabel: "Match" }
+        { ariaLabel: window.t("Match") }
       );
       queryBlock.append(queryLabel, modeLabel, modeSelect.element, tagsLabel, tagsDropdown.element);
       void store.loadTags().then(() => {
@@ -3786,7 +3748,7 @@
     modal.body.append(nameLabel, nameInput, descLabel, descInput);
     if (queryBlock) modal.body.append(queryBlock);
     const deleteBtn = el("button", { class: "delete-link", type: "button" });
-    deleteBtn.textContent = "Delete board";
+    deleteBtn.textContent = window.t("Delete board");
     deleteBtn.addEventListener(
       "click",
       guard(async () => {
@@ -3807,40 +3769,40 @@
 
   // src/components/boardModal.ts
   function openBoardCreateModal(onCreated) {
-    const modal = openModal({ maxWidth: "420px", title: "New board" });
+    const modal = openModal({ maxWidth: "420px", title: window.t("New board") });
     const nameLabel = el("label");
-    nameLabel.textContent = "Name";
+    nameLabel.textContent = window.t("Name");
     const nameInput = el("input", {
       type: "text",
       name: "name",
       placeholder: "e.g. Studies & Palettes"
     });
     const descLabel = el("label");
-    descLabel.textContent = "Description";
+    descLabel.textContent = window.t("Description");
     const descInput = el("textarea", { name: "description", rows: "2" });
     const dynamicRow = el("div", { class: "field-row", style: "margin-top:14px;" });
     const dynamicLabel = el("span");
-    dynamicLabel.textContent = "Saved-search board";
+    dynamicLabel.textContent = window.t("Saved-search board");
     const dynamicSwitch = toggleSwitch(false, void 0, "Saved-search board");
     const dynamicToggle = dynamicSwitch.input;
     dynamicRow.append(dynamicLabel, dynamicSwitch.element);
     const dynamicHint = el("p", { class: "hint" });
-    dynamicHint.textContent = "A saved-search board has no fixed contents: it always shows every item carrying the tags you pick, and updates itself as you tag things.";
+    dynamicHint.textContent = window.t("A saved-search board has no fixed contents: it always shows every item carrying the tags you pick, and updates itself as you tag things.");
     const queryBlock = el("div");
     queryBlock.hidden = true;
     const modeLabel = el("label");
-    modeLabel.textContent = "Match";
+    modeLabel.textContent = window.t("Match");
     const modeSelect = createSelect(
       [
-        { value: "any", label: "Any of these tags (OR)" },
-        { value: "all", label: "All of these tags (AND)" }
+        { value: "any", label: window.t("Any of these tags (OR)") },
+        { value: "all", label: window.t("All of these tags (AND)") }
       ],
       "any",
       void 0,
-      { ariaLabel: "Match" }
+      { ariaLabel: window.t("Match") }
     );
     const tagsLabel = el("label");
-    tagsLabel.textContent = "Tags";
+    tagsLabel.textContent = window.t("Tags");
     const tagsDropdown = createTagsCheckboxDropdown(
       store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })),
       [],
@@ -3852,7 +3814,7 @@
       queryBlock.hidden = !dynamicToggle.checked;
     });
     const create = el("button", { class: "btn primary" });
-    create.textContent = "Create board";
+    create.textContent = window.t("Create board");
     modal.body.append(nameLabel, nameInput, descLabel, descInput, dynamicRow, dynamicHint, queryBlock);
     appendModalActions(modal, create);
     nameInput.focus();
@@ -3977,11 +3939,11 @@
       // once and found everywhere, rather than the Feed's cards offering fewer
       // per-item actions than a board's do.
       menuActions: [
-        { action: "avatar", label: "Set as avatar" },
-        { action: "banner", label: "Set as banner" },
-        { action: "tags", label: "Edit tags", icon: "tag", dividerBefore: true },
-        { action: "add_to_board", label: "Add to board", icon: "addBoard" },
-        { action: "delete", label: "Delete photo", icon: "trash", danger: true }
+        { action: "avatar", label: window.t("Set as avatar") },
+        { action: "banner", label: window.t("Set as banner") },
+        { action: "tags", label: window.t("Edit tags"), icon: "tag", dividerBefore: true },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       // Random isn't a real backend sort key — it's the separate `random` flag.
       // The backend hands back a seeded shuffle whose `next_cursor` carries that
@@ -4023,7 +3985,7 @@
             await api.deleteItem(item2.id);
             grid.removeItem(item2.id);
             toast("Moved to trash", "info", {
-              label: "Undo",
+              label: window.t("Undo"),
               onClick: guard(async () => {
                 await api.restoreItem(item2.id);
                 void grid.reload();
@@ -4077,7 +4039,7 @@
         ids.forEach((id2) => grid.removeItem(id2));
         clearSelection();
         toast(`Moved ${ids.length} item(s) to trash`, "info", {
-          label: "Undo",
+          label: window.t("Undo"),
           onClick: guard(async () => {
             await api.bulk({ item_ids: ids, action: "restore" });
             void grid.reload();
@@ -4106,9 +4068,9 @@
       infiniteScroll: store.settings?.["collection.infinite_scroll"] !== false,
       emptyMessage: "No untagged items.",
       menuActions: [
-        { action: "tags", label: "Edit tags", icon: "tag" },
-        { action: "add_to_board", label: "Add to board", icon: "addBoard" },
-        { action: "delete", label: "Delete photo", icon: "trash", danger: true }
+        { action: "tags", label: window.t("Edit tags"), icon: "tag" },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       fetchPage: (cursor) => api.untagged(cursor),
       onOpen: (item2) => openItemModal(item2, { siblings: untaggedGrid.items, onDeleted: (i) => untaggedGrid.removeItem(i.id) }),
@@ -4138,7 +4100,7 @@
             await api.deleteItem(item2.id);
             untaggedGrid.removeItem(item2.id);
             toast("Moved to trash", "info", {
-              label: "Undo",
+              label: window.t("Undo"),
               onClick: guard(async () => {
                 await api.restoreItem(item2.id);
                 void untaggedGrid.reload();
@@ -4201,26 +4163,26 @@
       title: link2 ? "Edit link" : "Save a link"
     });
     const nameLabel = el("label");
-    nameLabel.textContent = "Title";
+    nameLabel.textContent = window.t("Title");
     const nameInput = el("input", { type: "text", name: "title" });
     nameInput.value = link2?.title ?? "";
     const urlLabel = el("label");
-    urlLabel.textContent = "Address";
+    urlLabel.textContent = window.t("Address");
     const urlInput = el("input", { type: "text", name: "url" });
     urlInput.value = link2?.url ?? "";
     const groupLabel = el("label");
-    groupLabel.textContent = "Keyword";
+    groupLabel.textContent = window.t("Keyword");
     const groupInput = el("input", {
       type: "text",
       name: "group"
     });
     groupInput.value = link2?.group_name ?? "";
     const save = el("button", { class: "btn primary" });
-    save.textContent = "Save";
+    save.textContent = window.t("Save");
     let remove;
     if (link2) {
       remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = "Delete";
+      remove.textContent = window.t("Delete");
       remove.addEventListener(
         "click",
         guard(async () => {
@@ -4308,8 +4270,8 @@
         sections: [
           {
             items: [
-              { action: "cover", label: "Choose a cover", icon: "upload" },
-              { action: "edit", label: "Edit", icon: "edit" }
+              { action: "cover", label: window.t("Choose a cover"), icon: "upload" },
+              { action: "edit", label: window.t("Edit"), icon: "edit" }
             ]
           }
         ],
@@ -4333,9 +4295,9 @@
   function renderLinksView(root) {
     const section = el("section", { class: "view active" });
     const heading = el("h2", { class: "view-title" });
-    heading.textContent = "Links";
+    heading.textContent = window.t("Links");
     const description = el("p", { class: "view-desc" });
-    description.textContent = "Saved links to your shops, profiles and portfolios, grouped by keyword.";
+    description.textContent = window.t("Saved links to your shops, profiles and portfolios, grouped by keyword.");
     const addBtn = el("button", { class: "btn tonal" }, `${icon("plus", true)} Save a link`);
     const headerRow = el("div", { style: "display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;" });
     headerRow.append(description, addBtn);
@@ -4453,7 +4415,7 @@
             const noneSwatch = el("button", {
               type: "button",
               class: `action-menu-item icon-swatch-option${chosen === null ? " selected" : ""}`,
-              title: "No icon",
+              title: window.t("No icon"),
               "aria-label": "No icon"
             });
             noneSwatch.textContent = "\u2014";
@@ -4503,18 +4465,18 @@
       title: category2 ? "Edit category" : "Add category"
     });
     const nameLabel = el("label");
-    nameLabel.textContent = "Name";
+    nameLabel.textContent = window.t("Name");
     const nameInput = el("input", { type: "text", name: "name", placeholder: "e.g. Character" });
     nameInput.value = category2?.name ?? "";
     const appearanceRow = el("div", { class: "field-grid", style: "margin-top:14px;" });
     const colorCol = el("div");
     const colorLabel = el("label");
-    colorLabel.textContent = "Color";
+    colorLabel.textContent = window.t("Color");
     const colorPicker = createColorPicker(category2?.color ?? "#457b9d", void 0, "Color");
     colorCol.append(colorLabel, colorPicker.element);
     const iconCol = el("div");
     const iconLabel = el("label");
-    iconLabel.textContent = "Icon";
+    iconLabel.textContent = window.t("Icon");
     const iconPicker = createIconPicker(DECORATIVE_ICON_KEYS, category2?.icon, void 0, {
       allowNone: true,
       ariaLabel: "Icon"
@@ -4526,14 +4488,14 @@
     });
     const links = toggleSwitch(category2?.links_enabled ?? false, void 0, "Tags can link out");
     const linksText = el("span");
-    linksText.textContent = "Tags can link out (e.g. creator profiles)";
+    linksText.textContent = window.t("Tags can link out (e.g. creator profiles)");
     linksRow.append(links.element, linksText);
     const save = el("button", { class: "btn primary" });
-    save.textContent = "Save";
+    save.textContent = window.t("Save");
     let remove;
     if (category2) {
       remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = "Delete category";
+      remove.textContent = window.t("Delete category");
       remove.addEventListener(
         "click",
         guard(async () => {
@@ -4603,7 +4565,7 @@
       title: rule2 ? "Edit rule" : "Add rule"
     });
     const nameLabel = el("label");
-    nameLabel.textContent = "Name (optional)";
+    nameLabel.textContent = window.t("Name (optional)");
     const nameInput = el("input", {
       type: "text",
       name: "name",
@@ -4614,13 +4576,13 @@
     const to = categoryField("to", categories, rule2?.to_category.id, "to_category_id");
     const via = categoryField("when connected via", categories, rule2?.via_category.id, "via_category_id");
     const hint = el("p", { class: "hint", style: "margin:10px 0;" });
-    hint.textContent = "Hides the direct edge between the first two categories whenever a tag also connects through the third.";
+    hint.textContent = window.t("Hides the direct edge between the first two categories whenever a tag also connects through the third.");
     const save = el("button", { class: "btn primary" });
-    save.textContent = "Save";
+    save.textContent = window.t("Save");
     let remove;
     if (rule2) {
       remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = "Delete rule";
+      remove.textContent = window.t("Delete rule");
       remove.addEventListener(
         "click",
         guard(async () => {
@@ -4869,7 +4831,7 @@
     });
     const recenterBtn = el(
       "button",
-      { type: "button", class: "icon-btn graph-recenter-btn", title: "Recenter", "aria-label": "Recenter graph" },
+      { type: "button", class: "icon-btn graph-recenter-btn", title: window.t("Recenter"), "aria-label": "Recenter graph" },
       icon("focus", true)
     );
     recenterBtn.addEventListener("click", () => {
@@ -5001,11 +4963,11 @@
     return store.settings?.["tagGraph.show_categories"] ?? false;
   }
   var PANELS = [
-    { id: "profile", label: "Profile", desc: "Your Curodav profile: the same in Curodav and every app." },
-    { id: "appearance", label: "Appearance", desc: "Theme, mode and accent, shared with every Curodav app." },
-    { id: "collection", label: "Collection", desc: "How the collection browses and sorts." },
-    { id: "tags", label: "Tags", desc: "The tag graph, categories, graph rules and cleanup tools." },
-    { id: "trash", label: "Trash", desc: "Restore or permanently delete soft-deleted items." }
+    { id: "profile", label: window.t("Profile"), desc: "Your Curodav profile: the same in Curodav and every app." },
+    { id: "appearance", label: window.t("Appearance"), desc: "Theme, mode and accent, shared with every Curodav app." },
+    { id: "collection", label: window.t("Collection"), desc: "How the collection browses and sorts." },
+    { id: "tags", label: window.t("Tags"), desc: "The tag graph, categories, graph rules and cleanup tools." },
+    { id: "trash", label: window.t("Trash"), desc: "Restore or permanently delete soft-deleted items." }
   ];
   function renderSettings(root, activeTab) {
     const section = el("section", { class: "view active settings-view" });
@@ -5050,16 +5012,16 @@
       const form = panelHeader(info);
       const col = el("div", { class: "field-col" });
       const nameLabel = el("label");
-      nameLabel.textContent = "Name";
+      nameLabel.textContent = window.t("Name");
       const nameInput = el("input", { type: "text" });
       nameInput.value = settings["profile.display_name"];
       const descLabel = el("label");
-      descLabel.textContent = "Description";
+      descLabel.textContent = window.t("Description");
       const descInput = el("textarea", { rows: "2" });
       descInput.value = settings["profile.description"];
       col.append(nameLabel, nameInput, descLabel, descInput);
       const saveProfile = el("button", { class: "btn primary btn-fixed" });
-      saveProfile.textContent = "Save profile";
+      saveProfile.textContent = window.t("Save profile");
       saveProfile.addEventListener(
         "click",
         guard(async () => {
@@ -5077,9 +5039,9 @@
       const info = PANELS.find((p) => p.id === "appearance");
       const form = panelHeader(info);
       const note = el("p", { class: "hint" });
-      note.textContent = "Theme, mode and accent follow your Curodav settings, so they are the same in every app. ";
+      note.textContent = window.t("Theme, mode and accent follow your Curodav settings, so they are the same in every app. ");
       const change = el("a", { href: "/settings/appearance" });
-      change.textContent = "Change them in Curodav";
+      change.textContent = window.t("Change them in Curodav");
       note.append(change, document.createTextNode("."));
       form.append(note);
       panel.append(form);
@@ -5090,7 +5052,7 @@
       const browsing = el("div", { class: "settings-group" }, "<h4>Browsing</h4>");
       const pageRow = el("div", { class: "field-row" });
       const pageLabel = el("span");
-      pageLabel.textContent = "Items per page";
+      pageLabel.textContent = window.t("Items per page");
       const pageInput = el("input", { type: "number", min: "1", max: "200" });
       pageInput.value = String(settings["collection.page_size"]);
       pageInput.addEventListener(
@@ -5108,21 +5070,21 @@
       );
       const sortRow = el("div", { class: "field-row" });
       const sortLabel = el("span");
-      sortLabel.textContent = "Default sort";
+      sortLabel.textContent = window.t("Default sort");
       const commitSort = guard(async (value) => {
         await store.saveSettings({ "collection.default_sort": value });
         toast("Saved");
       });
       const sortSelect = createSelect(
         [
-          { value: "added_at", label: "Date added" },
-          { value: "dimensions", label: "Dimensions" },
-          { value: "filesize", label: "File size" },
-          { value: "title", label: "Alphabetical" }
+          { value: "added_at", label: window.t("Date added") },
+          { value: "dimensions", label: window.t("Dimensions") },
+          { value: "filesize", label: window.t("File size") },
+          { value: "title", label: window.t("Alphabetical") }
         ],
         settings["collection.default_sort"],
         commitSort,
-        { ariaLabel: "Default sort" }
+        { ariaLabel: window.t("Default sort") }
       );
       sortRow.append(sortLabel, sortSelect.element);
       browsing.append(pageRow, sortRow, scrollRow);
@@ -5137,7 +5099,7 @@
       privacy.append(nsfwRow, nsfwHint);
       const cleanup = el("div", { class: "settings-group" }, "<h4>Cleanup</h4>");
       const duplicates = el("button", { type: "button", class: "btn outlined btn-fixed" });
-      duplicates.textContent = "Check duplicates";
+      duplicates.textContent = window.t("Check duplicates");
       duplicates.addEventListener("click", openDuplicatesModal);
       cleanup.append(duplicates);
       form.append(browsing, privacy, cleanup);
@@ -5155,10 +5117,10 @@
       const sidebarTabs = el("div", { class: "tags-sidebar-tabs" });
       const sidebarPanels = /* @__PURE__ */ new Map();
       const SIDEBAR_TABS = [
-        { id: "edit", label: "Edit tag" },
-        { id: "categories", label: "Categories" },
-        { id: "rules", label: "Rules & physics" },
-        { id: "cleanup", label: "Cleanup" }
+        { id: "edit", label: window.t("Edit tag") },
+        { id: "categories", label: window.t("Categories") },
+        { id: "rules", label: window.t("Rules & physics") },
+        { id: "cleanup", label: window.t("Cleanup") }
       ];
       for (const tab of SIDEBAR_TABS) {
         const button = el("button", { type: "button", "data-tab": tab.id });
@@ -5174,7 +5136,7 @@
       }
       const showCategoriesRow = el("div", { class: "field-row" });
       const showCategoriesLabel = el("span");
-      showCategoriesLabel.textContent = "Show categories in graph";
+      showCategoriesLabel.textContent = window.t("Show categories in graph");
       const showCategoriesSwitch = toggleSwitch(showCategoriesFromSettings(), void 0, "Show categories in graph");
       showCategoriesRow.append(showCategoriesLabel, showCategoriesSwitch.element);
       showCategoriesSwitch.input.addEventListener(
@@ -5187,7 +5149,7 @@
         })
       );
       const physicsHint = el("p", { class: "view-desc", style: "margin-top:0;" });
-      physicsHint.textContent = "Drag to preview against the graph above; the value saves when you let go.";
+      physicsHint.textContent = window.t("Drag to preview against the graph above; the value saves when you let go.");
       function sliderRow(label, opts) {
         const row = el("div", { class: "field-row" });
         const labelEl = el("span");
@@ -5209,7 +5171,7 @@
       const bondStrength = sliderRow("Bond strength", { min: 0, max: 3, step: 0.05 });
       const gravity = sliderRow("Center gravity", { min: 0, max: 1, step: 0.05 });
       const resetPhysicsBtn = el("button", { class: "btn outlined btn-block", style: "margin-top:6px;" });
-      resetPhysicsBtn.textContent = "Reset to defaults";
+      resetPhysicsBtn.textContent = window.t("Reset to defaults");
       function paintPhysicsSliders(forces) {
         spread.input.value = String(forces.chargeStrength);
         spread.readout.textContent = String(forces.chargeStrength);
@@ -5273,30 +5235,30 @@
       editor.hidden = true;
       const nameRow = el("div", { class: "field-col" });
       const nameLabel = el("label");
-      nameLabel.textContent = "Name";
+      nameLabel.textContent = window.t("Name");
       const nameInput = el("input", { type: "text" });
       nameRow.append(nameLabel, nameInput);
       const categoryRow = el("div", { class: "field-col" });
       const categoryRowLabel = el("label");
-      categoryRowLabel.textContent = "Category";
+      categoryRowLabel.textContent = window.t("Category");
       let handleCategoryChange = () => {
       };
       const categorySelect = createSelect(
         [{ value: "", label: "\u2014 none \u2014" }],
         "",
         (value) => handleCategoryChange(value),
-        { ariaLabel: "Category" }
+        { ariaLabel: window.t("Category") }
       );
       categoryRow.append(categoryRowLabel, categorySelect.element);
       const linkRow = el("div", { class: "field-col" });
       const linkRowLabel = el("label");
-      linkRowLabel.textContent = "Link";
+      linkRowLabel.textContent = window.t("Link");
       const linkInput = el("input", { type: "url", placeholder: "https://\u2026" });
       linkRow.append(linkRowLabel, linkInput);
       linkRow.hidden = true;
       const hideRow = el("div", { class: "field-row" });
       const hideRowLabel = el("span");
-      hideRowLabel.textContent = "NSFW tag";
+      hideRowLabel.textContent = window.t("NSFW tag");
       const hideSwitch = toggleSwitch(false, void 0, "NSFW tag");
       const hideInput = hideSwitch.input;
       hideRow.append(hideRowLabel, hideSwitch.element);
@@ -5304,7 +5266,7 @@
       hideHint.textContent = "Hidden from the Feed and boards by default \u2014 switch on NSFW mode in Collection settings to see it, or search for it by name.";
       const linkRowWrap = el("div", { class: "field-col", style: "margin-top:10px;" });
       const linkRowLabel2 = el("label");
-      linkRowLabel2.textContent = "Link to (existing or new tag)";
+      linkRowLabel2.textContent = window.t("Link to (existing or new tag)");
       const linkToInput = new TagInput({
         chips: false,
         placeholder: "tag name",
@@ -5318,8 +5280,8 @@
       linkRowWrap.append(linkRowLabel2, linkToInput.element);
       const mergeRow = el("div", { class: "field-col", style: "margin-top:10px;" });
       const mergeRowLabel = el("label");
-      mergeRowLabel.textContent = "Merge into";
-      const mergeSelect = createSelect([], "", void 0, { ariaLabel: "Merge into" });
+      mergeRowLabel.textContent = window.t("Merge into");
+      const mergeSelect = createSelect([], "", void 0, { ariaLabel: window.t("Merge into") });
       mergeRow.append(mergeRowLabel, mergeSelect.element);
       const mergeBtn = el("button", {
         class: "btn outlined btn-block",
@@ -5328,14 +5290,14 @@
       const appearanceRow = el("div", { class: "field-grid", style: "margin-top:14px;" });
       const colorCol = el("div");
       const colorLabel = el("span", { class: "hint", style: "display:block; margin-bottom:6px;" });
-      colorLabel.textContent = "Color";
+      colorLabel.textContent = window.t("Color");
       let handleColorChange = () => {
       };
       const colorPicker = createColorPicker("#457b9d", (hex) => handleColorChange(hex), "Color");
       colorCol.append(colorLabel, colorPicker.element);
       const iconCol = el("div");
       const iconColLabel = el("span", { class: "hint", style: "display:block; margin-bottom:6px;" });
-      iconColLabel.textContent = "Icon";
+      iconColLabel.textContent = window.t("Icon");
       const tagIconPicker = createIconPicker(
         DECORATIVE_ICON_KEYS,
         null,
@@ -5346,7 +5308,7 @@
           await store.loadTags();
           toast(key ? "Tag icon updated" : "Tag icon cleared");
         }),
-        { allowNone: true, ariaLabel: "Icon" }
+        { allowNone: true, ariaLabel: window.t("Icon") }
       );
       iconCol.append(iconColLabel, tagIconPicker.element);
       appearanceRow.append(colorCol, iconCol);
@@ -5380,7 +5342,7 @@
         deleteTagBtn
       );
       const emptyHint = el("p", { class: "view-desc", style: "margin-top:0;" });
-      emptyHint.textContent = "Click a tag in the graph to edit its name or color, or jump to its filtered collection.";
+      emptyHint.textContent = window.t("Click a tag in the graph to edit its name or color, or jump to its filtered collection.");
       sidebarPanels.get("edit").append(emptyHint, editor);
       sidebarPanels.get("categories").append(categoriesHint, categoryListEl, addCategoryBtn);
       sidebarPanels.get("rules").append(
@@ -5434,7 +5396,7 @@
       }
       refreshUnusedBtn.addEventListener("click", guard(renderUnusedTags));
       const dupeHint = el("p", { class: "view-desc" });
-      dupeHint.textContent = "Items that entered the collection before perceptual-hash dedup existed, or separate uploads of the same picture, don't get caught automatically. This scans everything currently in the collection for close matches.";
+      dupeHint.textContent = window.t("Items that entered the collection before perceptual-hash dedup existed, or separate uploads of the same picture, don't get caught automatically. This scans everything currently in the collection for close matches.");
       const dupeList = el("div", { class: "sidebar-list" });
       const scanDupesBtn = el(
         "button",
@@ -5492,7 +5454,7 @@
         categoryListEl.replaceChildren();
         if (!categories.length) {
           const hint = el("span", { class: "hint" });
-          hint.textContent = "No categories yet.";
+          hint.textContent = window.t("No categories yet.");
           categoryListEl.append(hint);
           return;
         }
@@ -5547,7 +5509,7 @@
         addRuleBtn.disabled = categories.length < 3;
         if (categories.length < 3) {
           const hint = el("span", { class: "hint" });
-          hint.textContent = "Add at least three categories to write a rule.";
+          hint.textContent = window.t("Add at least three categories to write a rule.");
           rulesList.append(hint);
           return;
         }
@@ -5759,9 +5721,9 @@
       trashIntro.textContent = `Soft-deleted items. Retained ${retention} days before permanent purge.`;
       const purgeRow = el("div", { style: "display:flex; gap:10px; margin-bottom:16px;" });
       const purgeExpired = el("button", { class: "btn outlined btn-fixed" });
-      purgeExpired.textContent = "Purge expired now";
+      purgeExpired.textContent = window.t("Purge expired now");
       const purgeAll = el("button", { class: "btn danger subtle btn-fixed" });
-      purgeAll.textContent = "Empty trash";
+      purgeAll.textContent = window.t("Empty trash");
       purgeRow.append(purgeExpired, purgeAll);
       trashGrid = new Grid({
         minColumnWidth: 190,
@@ -5969,7 +5931,7 @@
         meta.textContent = `${item2.width}\xD7${item2.height}`;
         const preview = el(
           "button",
-          { type: "button", class: "dupe-group-preview", title: "Open full size", "aria-label": "Open full size" },
+          { type: "button", class: "dupe-group-preview", title: window.t("Open full size"), "aria-label": "Open full size" },
           icon("search", true)
         );
         preview.addEventListener("click", (event) => {
@@ -6020,7 +5982,7 @@
   function openDuplicatesModal() {
     const modal = openModal({ maxWidth: "640px", className: "duplicates-modal-body", customHeader: true });
     const heading = el("h3");
-    heading.textContent = "Check & merge duplicates";
+    heading.textContent = window.t("Check & merge duplicates");
     const subhead = el("p", { class: "hint" });
     subhead.textContent = "Pick which copy to keep for each match below \u2014 the rest move to trash.";
     modal.header?.append(heading, subhead);
@@ -6269,9 +6231,9 @@
       await Promise.all([store.loadSettings(), store.loadTags(), store.loadGraph().catch(() => void 0)]);
     } catch {
       renderErrorView(app, {
-        title: "Can't reach the server",
+        title: window.t("Can't reach the server"),
         message: "The collection could not be loaded. Check that Curodav is running, then try again.",
-        action: { label: "Retry", onClick: () => void boot() }
+        action: { label: window.t("Retry"), onClick: () => void boot() }
       });
       return;
     }
@@ -6280,9 +6242,9 @@
   window.addEventListener("error", (event) => {
     if (!app.children.length) {
       renderErrorView(app, {
-        title: "Something went wrong",
+        title: window.t("Something went wrong"),
         message: "The app hit an unexpected error. Reloading usually fixes this.",
-        action: { label: "Reload", onClick: () => window.location.reload() }
+        action: { label: window.t("Reload"), onClick: () => window.location.reload() }
       });
     }
     console.error(event.error ?? event.message);

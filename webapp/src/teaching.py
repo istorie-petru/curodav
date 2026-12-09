@@ -8,6 +8,7 @@ Feature document: curodav-notes/documentation/features/teaching.md
 """
 
 from __future__ import annotations
+from . import i18n
 
 import re
 
@@ -27,11 +28,11 @@ QUESTION_TYPES = {k: v for k, v in tw.BLOCK_TYPES.items()}
 DEFAULT_VARIANTS = 30
 
 modules.register(modules.Module(MODULE, "Teaching", "/settings/teaching", icon="school",
-                                description="Classes with timetable, syllabus and calendar, lesson plans, a question bank and exam sheets "))
+                                description="Classes with timetable, syllabus and calendar, lesson plans, a question bank and exam sheets"))
 
 F = kit.Field
-COURSE = kit.declare(kit.Kind(MODULE, "course", "Course", (F("title", "Name", required=True), F("class_name", "Class"), F("track", "Track"), F("summary", "Summary", "longtext"),
-                                                           F("tag", "Tag"), F("space", "Space", default=SPACE))))
+COURSE = kit.declare(kit.Kind(MODULE, "course", "Course", (F("title", i18n.N_("Name"), required=True), F("class_name", "Class"), F("track", "Track"), F("summary", "Summary", "longtext"),
+                                                           F("tag", i18n.N_("Tag")), F("space", i18n.N_("Space"), default=SPACE))))
 UNIT = kit.declare(kit.Kind(MODULE, "unit", "Syllabus unit", (F("title", "Unit", required=True), F("description", "Description", "longtext")), term_groups=("keywords",), ordered=True))
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 WEEKS = ("every week", "odd weeks", "even weeks")
@@ -40,15 +41,15 @@ SLOT = kit.declare(kit.Kind(MODULE, "slot", "Lesson hour", (F("weekday", "Day", 
 EVALUATION_FORMS = ("Written test", "Thesis", "Oral", "Project", "Homework", "Continuous assessment", "Practical", "Other")
 # A way of evaluating, as University has them (type, weight, eliminatory), with the lesson plans that prepare it and one worksheet design:
 # the design is one link however many exams it prints.
-EVALUATION = kit.declare(kit.Kind(MODULE, "evaluation", "Examination", (F("title", "Name", required=True), F("form", "Type"), F("weight", "Weight", "number"),
+EVALUATION = kit.declare(kit.Kind(MODULE, "evaluation", "Examination", (F("title", i18n.N_("Name"), required=True), F("form", "Type"), F("weight", "Weight", "number"),
                                                                         F("elimination", "Eliminatory", "bool", default=False), F("date", "Date", "date"), F("start", "Starts"),
                                                                         F("description", "Description", "longtext"), F("exam", "Worksheet", "link"), F("plans", "Lesson plans", "links"))))
-READING = kit.declare(kit.Kind(MODULE, "reading", "Reading", (F("title", "Title", required=True), F("author", "Author"), F("locator", "Pages"),
+READING = kit.declare(kit.Kind(MODULE, "reading", "Reading", (F("title", "Title", required=True), F("author", "Author"), F("locator", i18n.N_("Pages")),
                                                               F("category", "Kind", "choice", ("Compulsory", "Recommended"), default="Compulsory")), ordered=True))
-YEAR = kit.declare(kit.Kind(MODULE, "year", "School year", (F("title", "Name", required=True), F("start", "Starts", "date"), F("end", "Ends", "date"))))
+YEAR = kit.declare(kit.Kind(MODULE, "year", "School year", (F("title", i18n.N_("Name"), required=True), F("start", "Starts", "date"), F("end", "Ends", "date"))))
 SESSION = kit.declare(kit.Kind(MODULE, "session", "Calendar row", (F("event_uid", "Class", required=True), F("date", "Date", "date"), F("plans", "Lesson plans", "links"),
                                                                     F("exam", "Worksheet", "link"), F("note", "Note", "longtext")), title_field="event_uid"))
-STUDENT = kit.declare(kit.Kind(MODULE, "student", "Student", (F("name", "Name", required=True), F("class_name", "Class"), F("school", "School"), F("phone", "Phone"),
+STUDENT = kit.declare(kit.Kind(MODULE, "student", "Student", (F("name", i18n.N_("Name"), required=True), F("class_name", "Class"), F("school", "School"), F("phone", "Phone"),
                                                               F("email", "Email"), F("notes", "Notes", "longtext")), title_field="name"))
 # A question or a text is written in a worksheet (`sheet`, teaching_sheet.py) and is the bank's at the same time. `own` are the keywords
 # written on the question itself; its `keywords` term is those plus the worksheet's. `lines` is the answer space of a written answer.
@@ -56,15 +57,15 @@ QUESTION = kit.declare(kit.Kind(MODULE, "question", "Question", (F("type", "Type
                                                                  F("options", "Options", "json"), F("answer", "Answer", "longtext"), F("sheet", "Worksheet", "link"),
                                                                  F("lines", "Answer lines", "number"), F("own", "Own keywords", "list")),
                                term_groups=("tags", "keywords"), title_field="text", ordered=True))
-EXAM = kit.declare(kit.Kind(MODULE, "exam", "Worksheet", (F("title", "Name", required=True), F("subtitle", "Subtitle"), F("blocks", "Blocks", "json"),
+EXAM = kit.declare(kit.Kind(MODULE, "exam", "Worksheet", (F("title", i18n.N_("Name"), required=True), F("subtitle", "Subtitle"), F("blocks", "Blocks", "json"),
                                                           F("variants", "Exams", "number", default=DEFAULT_VARIANTS), F("overlap", "Overlap", "choice", tuple(tw.OVERLAPS), default="questions"),
                                                           F("shuffle", "Shuffle options", "bool", default=True), F("instructions", "Instructions", "longtext"), F("minutes", "Working time", "number"),
                                                           F("total", "Total points", "number", default=100), F("single", "All in one PDF", "bool", default=False), F("duplex", "Blank pages", "bool", default=True), F("answers", "Answer sheets", "bool", default=True), F("scores", "Scoresheets", "bool", default=True), F("fields", "Name, class and date fields", "bool", default=True), F("show_points", "Show points", "bool", default=True)),
                             stages=(kit.Stage("draft", "Draft", "gray"), kit.Stage("ready", "Ready", "blue"), kit.Stage("printed", "Printed", "green"))))
 # A worksheet as it is written: a column of blocks (teaching_sheet.py). Headings, instructions, callouts and page breaks live in `blocks`;
 # a question or text block points at its bank record.
-SHEET = kit.declare(kit.Kind(MODULE, "sheet", "Worksheet", (F("title", "Name", required=True), F("blocks", "Blocks", "json")), term_groups=("tags", "keywords")))
-BLOCK_FIELDS = ("type", "count", "multi", "mode", "weight", "keywords", "split", "per_text", "title", "instruction", "lines")
+SHEET = kit.declare(kit.Kind(MODULE, "sheet", "Worksheet", (F("title", i18n.N_("Name"), required=True), F("blocks", "Blocks", "json")), term_groups=("tags", "keywords")))
+BLOCK_FIELDS = ("type", "count", "multi", "mode", "weight", "keywords", "split", "per_text", "title", "instruction", "lines", "map")
 
 
 class TeachingError(ValueError):
@@ -313,7 +314,7 @@ def course_view(conn: sqlite3.Connection, uid: str, month: str = "") -> dict | N
     y, m = int(month[:4]), int(month[5:7])
     prev_m, next_m = (f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"), (f"{y + 1}-01" if m == 12 else f"{y}-{m + 1:02d}")
     return {"course": course, "year": year, "slots": _records(conn, "slot", parent=uid), "units": _records(conn, "unit", parent=uid), "evaluations": _records(conn, "evaluation", parent=uid),
-            "readings": _records(conn, "reading", parent=uid), "rows": month_rows(conn, course, month), "month": month, "month_label": date(y, m, 1).strftime("%B %Y"),
+            "readings": _records(conn, "reading", parent=uid), "rows": month_rows(conn, course, month), "month": month, "month_label": i18n.strftime(date(y, m, 1), "%B %Y"),
             "worksheet_options": [("", "No worksheet"), *[(w["uid"], w["title"]) for w in _records(conn, "exam")]], "prev_month": prev_m, "next_month": next_m,
             "students": _records(conn, "student", parent=uid), "worksheets": _records(conn, "exam"), "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
 
@@ -506,12 +507,16 @@ def bank_overview(conn: sqlite3.Connection, *, q: str = "", qtype: str = "", key
 # ---------------------------------------------------------------- worksheet designs
 
 def new_block(btype: str = "choice") -> dict:
-    return {"id": uuid.uuid4().hex[:8], "type": btype, "count": 1 if btype == "text" else 10, "multi": False, "mode": "partial", "weight": None, "keywords": [], "split": [], "per_text": 0, "title": "", "instruction": "", "lines": None}
+    count = 1 if btype == "text" else 5 if btype == tw.MAP else 10
+    return {"id": uuid.uuid4().hex[:8], "type": btype, "count": count, "multi": False, "mode": "partial", "weight": None, "keywords": [], "split": [], "per_text": 0, "title": "", "instruction": "", "lines": None, "map": ""}
 
 
 def clean_block(block: dict) -> dict:
-    if block.get("type") not in QUESTION_TYPES:
+    if block.get("type") not in tw.SHEET_TYPES:
         raise TeachingError("type", "Unknown question type")
+    chosen_map = str(block.get("map") or "").strip()
+    if block["type"] == tw.MAP and chosen_map and not re.match(r"^[a-z0-9][a-z0-9-]{0,59}(/[a-z0-9][a-z0-9-]{0,59})?$", chosen_map):
+        raise TeachingError("map", "Unknown map")
     split = [{"keyword": str(s.get("keyword", "")).strip(), "percent": float(s.get("percent") or 0)} for s in block.get("split") or [] if str(s.get("keyword", "")).strip()]
     if any(s["percent"] < 0 for s in split):
         raise TeachingError("split", "A share cannot be below zero")
@@ -529,7 +534,8 @@ def clean_block(block: dict) -> dict:
         raise TeachingError("count", "A number cannot be below zero")
     return {"id": block.get("id") or uuid.uuid4().hex[:8], "type": block["type"], "count": count, "multi": bool(block.get("multi")), "mode": mode, "weight": weight,
             "keywords": kit.clean_terms(block.get("keywords")), "split": split, "per_text": per_text,
-            "title": str(block.get("title") or "").strip(), "instruction": str(block.get("instruction") or "").strip(), "lines": lines}
+            "title": str(block.get("title") or "").strip(), "instruction": str(block.get("instruction") or "").strip(), "lines": lines,
+            "map": chosen_map if block["type"] == tw.MAP else ""}
 
 
 def save_blocks(conn: sqlite3.Connection, exam_uid: str, blocks: list[dict]) -> dict:
@@ -571,8 +577,12 @@ def remove_block(conn: sqlite3.Connection, exam_uid: str, block_id: str) -> dict
     return save_blocks(conn, exam_uid, [b for b in exam["blocks"] or [] if b["id"] != block_id])
 
 
-def block_summary(block: dict, bank: list[dict]) -> dict:
-    """What a block says about itself: its title, its rows with whole counts and how many questions the bank has for each."""
+def block_summary(block: dict, bank: list[dict], maps: dict[str, dict] | None = None) -> dict:
+    """What a block says about itself: its title, its rows with whole counts and how many questions the bank has for each (for a blank map,
+    how many places its map has)."""
+    if block.get("type") == tw.MAP:
+        need, have = max(0, int(block.get("count") or 0)), len(tw.map_places(block, maps))
+        return {"rows": [{"keyword": "", "need": need, "percent": 100.0, "available": have, "short": max(0, need - have)}], "eligible": have}
     base = tw.eligible(block, bank)
     rows = []
     for row in tw.rows_of(block):
@@ -588,13 +598,49 @@ def generate(conn: sqlite3.Connection, exam_uid: str, variants: int | None = Non
         raise TeachingError("exam", "No such worksheet")
     if not exam["blocks"]:
         raise TeachingError("blocks", "Add a block to the worksheet first")
-    return tw.generate(exam["blocks"], question_bank(conn), int(variants or exam["variants"] or 1), overlap or exam["overlap"], seed or exam_uid, bool(exam["shuffle"]), float(exam["total"] or 100))
+    return tw.generate(exam["blocks"], question_bank(conn), int(variants or exam["variants"] or 1), overlap or exam["overlap"], seed or exam_uid, bool(exam["shuffle"]), float(exam["total"] or 100),
+                       maps=sheet_maps(conn, exam["blocks"]))
+
+
+def sheet_maps(conn: sqlite3.Connection, blocks: list[dict]) -> dict[str, dict]:
+    """The places of the Atlas maps the design's blank maps use (their blank map made in Atlas), by map name."""
+    from .atlas import maps
+
+    out = {}
+    for b in blocks or []:
+        if b.get("type") == tw.MAP and b.get("map") and b["map"] not in out:
+            info = maps.quiz_places(conn, b["map"])
+            if info:
+                out[b["map"]] = info
+    return out
+
+
+def sheet_pictures(conn: sqlite3.Connection, blocks: list[dict]) -> dict[str, tuple[bytes, int, int]]:
+    """The blank maps as JPEG pictures for the printed sheets, by map name."""
+    import io
+
+    from PIL import Image
+
+    from .atlas import maps
+
+    out = {}
+    for b in blocks or []:
+        name = b.get("map") or ""
+        path = maps.file_for(conn, name, "quiz") if b.get("type") == tw.MAP and name and name not in out else None
+        if path is None:
+            continue
+        with Image.open(path) as image:
+            image.thumbnail((2000, 2000))
+            buf = io.BytesIO()
+            image.convert("RGB").save(buf, "JPEG", quality=85)
+            out[name] = (buf.getvalue(), image.width, image.height)
+    return out
 
 
 def preview_shortages(conn: sqlite3.Connection, exam_uid: str, variants: int, overlap: str) -> list[dict]:
     exam = kit.get(conn, exam_uid)
     out = []
-    for s in tw.shortages(exam["blocks"] or [], question_bank(conn), variants, overlap):
+    for s in tw.shortages(exam["blocks"] or [], question_bank(conn), variants, overlap, sheet_maps(conn, exam["blocks"] or [])):
         out.append({"block": s.block + 1, "keyword": s.keyword, "needed": s.needed, "available": s.available, "missing": s.missing})
     return out
 
@@ -606,8 +652,10 @@ def export_exam(conn: sqlite3.Connection, exam_uid: str, *, variants: int, overl
 
     exam = kit.get(conn, exam_uid)
     result = generate(conn, exam_uid, variants, overlap)
-    files = tpdf.build_files(result, exam["title"], exam["subtitle"], single=single, duplex=duplex, answers=answers, scores=scores, identical=overlap == "identical",
-                             options={"instructions": exam["instructions"], "minutes": exam["minutes"], "fields": bool(exam["fields"]), "show_points": bool(exam["show_points"])})
+    with i18n.using(i18n.output_language(conn, "exports")):  # printed words follow Settings > General > Language > Exports
+        files = tpdf.build_files(result, exam["title"], exam["subtitle"], single=single, duplex=duplex, answers=answers, scores=scores, identical=overlap == "identical",
+                                 options={"instructions": exam["instructions"], "minutes": exam["minutes"], "fields": bool(exam["fields"]),
+                                          "show_points": bool(exam["show_points"]), "maps": sheet_pictures(conn, exam["blocks"])})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():
@@ -733,7 +781,9 @@ def course_pack(conn: sqlite3.Connection, uid: str) -> tuple[bytes, str]:
                      "milestones": [{"title": e["description"] or e["title"], "date": e["date"]}] if e["date"] else []} for e in view["evaluations"]]
     months = sorted({r["date"][:7] for r in lessons(conn, course)} | {e["date"][:7] for e in view["evaluations"] if e["date"]})
     view["classes"] = [r for m in months for r in month_rows(conn, course, m)]
-    return tpdf.course_pack(view).save(), tpdf._name(course["title"]) + " - course pack.pdf"
+    with i18n.using(i18n.output_language(conn, "exports")):
+        data = tpdf.course_pack(view).save()
+    return data, tpdf._name(course["title"]) + " - course pack.pdf"
 
 
 def _export_extra(conn, put) -> None:

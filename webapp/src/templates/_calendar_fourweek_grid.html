@@ -34,13 +34,13 @@
                 {% endif %}
             {% endfor %}
             {% if day.overflow_count %}
-                <button type="button" class="month-more-link" aria-haspopup="dialog" aria-label="{{ day.overflow_count }} more on {{ day.date.strftime('%A, %B') }} {{ day.date.day }}">+{{ day.overflow_count }}<span class="month-more-word"> more</span></button>
-                <template class="month-overflow-data" data-title="{{ day.date.strftime('%A, %B') }} {{ day.date.day }}" data-day-url="/calendar/day/{{ day.iso }}{% if active_label %}?label={{ active_label | urlencode }}{% endif %}">
+                <button type="button" class="month-more-link" aria-haspopup="dialog" aria-label="{{ _("%(a)s more on %(b)s %(c)s", a=(day.overflow_count), b=(day.date|ldate('%A, %B')), c=(day.date.day)) }}">+{{ day.overflow_count }}<span class="month-more-word"> {{ _("more") }}</span></button>
+                <template class="month-overflow-data" data-title="{{ day.date|ldate('%A, %B') }} {{ day.date.day }}" data-day-url="/calendar/day/{{ day.iso }}{% if active_label %}?label={{ active_label | urlencode }}{% endif %}">
                     {% for item in day.rows + day.overflow %}
                         {% if item.kind == "event" %}
                             <a class="cal-pop-row" href="/events/{{ item.event.uid }}{% if item.event.recurrence %}?occurrence_date={{ item.event.occurrence_date | urlencode }}{% endif %}" data-modal><span class="color-dot cal-{{ item.event.calendar_color }}"></span><span class="cal-pop-time">{% if item.event.start_at %}{{ item.event.start_at | fmt_time }}{% endif %}</span><span class="cal-pop-title">{{ item.event.title }}</span></a>
                         {% else %}
-                            <a class="cal-pop-row cal-pop-task{% if day.is_past and item.task.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ item.task.uid }}" data-modal>{{ icon(((item.task.tag_items | first).icon if item.task.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="cal-pop-time">Task</span><span class="cal-pop-title">{{ item.task.title }}</span></a>
+                            <a class="cal-pop-row cal-pop-task{% if day.is_past and item.task.status not in ('done', 'archived') %} is-overdue{% endif %}" href="/tasks/{{ item.task.uid }}" data-modal>{{ icon(((item.task.tag_items | first).icon if item.task.tag_items else '') | default('alert-triangle', true), 'icon-sm') }}<span class="cal-pop-time">{{ _("Task") }}</span><span class="cal-pop-title">{{ item.task.title }}</span></a>
                         {% endif %}
                     {% endfor %}
                 </template>

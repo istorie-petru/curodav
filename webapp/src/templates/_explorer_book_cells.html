@@ -1,0 +1,7 @@
+{# The Library's extra columns in the explorer table, each shown when chosen in the view menu (explorer.js). A cell of the row
+   being shown edits in place on a second click (explorer_books.js); a row only has the details its type has (media.FIELDS). #}
+{% macro _cell(key, label, value, col='') %}{% set label = label|tr %}<span class="explorer-cell explorer-col explorer-col-{{ col or key }} explorer-edit{% if not value %} is-empty{% endif %}" data-cell="{{ key }}" data-label="{{ label|tr }}" title="{{ value }}">{{ value or 'Add' }}</span>{% endmacro %}
+{% if 'author' in i.fields %}{{ _cell('author', i.author_label, i.row.author) }}{% else %}<span class="explorer-cell explorer-col explorer-col-author"></span>{% endif %}
+{% if 'year' in i.fields %}{{ _cell('year', 'Year', i.row.year) }}{% else %}<span class="explorer-cell explorer-col explorer-col-year"></span>{% endif %}
+{% if i.detail == 'publisher' %}{{ _cell('publisher', 'Publisher', i.row.publisher, 'detail') }}{% else %}<span class="explorer-cell explorer-col explorer-col-detail" title="{{ i.detail_value }}">{{ i.detail_value }}</span>{% endif %}
+<span class="explorer-cell explorer-col explorer-col-status">{% if i.status_label %}<span class="cell-tag tag-{{ i.status_color }}">{{ i.status_label }}</span>{% endif %}</span>

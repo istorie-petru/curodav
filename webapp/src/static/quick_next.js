@@ -14,7 +14,7 @@
       const resp = await fetch("/quick/next?q=" + encodeURIComponent(box.value.trim()), { signal: controller.signal });
       if (resp.ok) list.innerHTML = await resp.text();
       const title = document.getElementById("qa-side-title");
-      if (title) title.textContent = box.value.trim() ? "Matches" : "Coming up";
+      if (title) title.textContent = box.value.trim() ? t("Matches") : t("Coming up");
       const side = list.closest(".qa-next");
       if (side) side.classList.toggle("is-searching", box.value.trim() !== "");
     } catch (err) {

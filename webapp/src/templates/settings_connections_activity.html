@@ -1,29 +1,29 @@
 {% from "_empty_state.html" import empty_state %}
 {% from "_section_row.html" import section_row %}
 {% extends "base.html" %}
-{% block title %}Activity - Settings{% endblock %}
+{% block title %}{{ _("Activity - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Activity", "activity") }}
 {% include "_flash.html" %}
 <div class="settings-stack">
-{% call section_row('') %}Changes{% endcall %}
+{% call section_row('') %}{{ _("Changes") }}{% endcall %}
 <div class="card table-scroll table-responsive" id="api-changes">
     {% if changes %}
     <table class="entity-table">
-        <thead><tr><th class="col-opt-1">When</th><th class="col-name">What</th><th class="col-opt-2">Who</th><th class="col-actions">Actions</th></tr></thead>
+        <thead><tr><th class="col-opt-1">{{ _("When") }}</th><th class="col-name">{{ _("What") }}</th><th class="col-opt-2">{{ _("Who") }}</th><th class="col-actions">{{ _("Actions") }}</th></tr></thead>
         <tbody>
         {% for c in changes %}
         <tr>
             <td class="col-opt-1">{{ c.when|short_day }} {{ c.when|fmt_time }}</td>
-            <td class="col-name">{{ c.summary }}{% if c.undone_at %} <span class="text-muted">undone</span>{% endif %}</td>
+            <td class="col-name">{{ c.summary }}{% if c.undone_at %} <span class="text-muted">{{ _("undone") }}</span>{% endif %}</td>
             <td class="col-opt-2">{{ c.token_name or 'You' }}</td>
             <td class="col-actions">{% if not c.undone_at %}
                 <form class="form-inline" method="post" action="/settings/api-access/changes/{{ c.uid }}/undo"
                       data-confirm-sheet="{{ 'Undo it anyway? The later changes to the same thing are replaced too.' if conflict == c.uid else 'Undo: ' ~ c.summary ~ '?' }}">
                     {% if conflict == c.uid %}<input type="hidden" name="force" value="1">{% endif %}
-                    <button type="submit" class="icon-btn{% if conflict == c.uid %} danger{% endif %}" title="{{ 'Undo anyway' if conflict == c.uid else 'Undo' }}"
-                            aria-label="{{ 'Undo anyway' if conflict == c.uid else 'Undo' }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+                    <button type="submit" class="icon-btn{% if conflict == c.uid %} danger{% endif %}" title="{{ ('Undo anyway' if conflict == c.uid else 'Undo')|tr }}"
+                            aria-label="{{ ('Undo anyway' if conflict == c.uid else 'Undo')|tr }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
                 </form>{% endif %}
             </td>
         </tr>
@@ -34,7 +34,7 @@
     {{ empty_state('No changes in the last 7 days', icon_name='rotate-ccw', size='compact') }}
     {% endif %}
 </div>
-{% call section_row('') %}Recent activity{% endcall %}
+{% call section_row('') %}{{ _("Recent activity") }}{% endcall %}
 <div class="card log-view" id="api-activity">
     {% if visits %}
     <div class="log-lines">

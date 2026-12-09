@@ -98,7 +98,7 @@ def update_env_file(path: str | Path, updates: dict[str, str]) -> None:
     Written atomically: a temp file in the same directory (so the final
     `os.replace` is a same-filesystem rename, not a cross-device copy),
     with the original file's permission bits copied over before the swap
-    -- `scripts/curodav-ctl`'s `write_env_template` sets `root:curodav`
+    -- `scripts/ctl/core.sh`'s `write_env_template` sets `root:curodav`
     0660 specifically so the app process (running as `curodav`) can write
     here; a naive open-and-write would silently lose that mode on some
     filesystems/umasks, and a plain rename onto a nonexistent temp+chmod

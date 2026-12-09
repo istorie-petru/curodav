@@ -134,7 +134,6 @@ a.teach-card{text-decoration:none;color:inherit}a.teach-card:hover{border-color:
 .sheet-swatches{display:flex;gap:6px;flex-wrap:wrap}
 .sheet-swatch{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
 .sheet-swatch.is-on{border-color:var(--text-primary,currentColor)}
-.sheet-fmt{display:flex;gap:2px}
 .sheet-tools{display:flex;align-items:center;gap:4px;border-top:1px solid var(--separator,var(--border));padding-top:8px;flex-wrap:wrap}
 .sheet-tools-gap{flex:1}
 .sheet-delete{display:inline-flex;align-items:center;gap:6px}

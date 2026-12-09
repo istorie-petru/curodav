@@ -1,0 +1,76 @@
+{# The Notebook's own page (notebook_page.py): the views and spaces on the left, the notes of the chosen one on the right.
+   A note opens over the page in the note window (notebook_window.html), which links to its full page. #}
+{% set page_add = {'href': '/notebook/new', 'label': _('New note')} %}
+{% extends "base.html" %}
+{% from "_inputs.html" import search_input %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_label_pill.html" import label_pill with context %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ _("Notebook") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
+{% block main_class %}main-full-width nbp-main{% endblock %}
+{% block content %}
+<h1 class="sr-only">{{ _("Notebook") }}</h1>
+{% call page_header_narrow("Notebook", "notebook") %}
+    {{ header_bar('/notebook', 'Search notes', q, keep={'view': view if view != 'all' else '', 'space': space, 'tag': tag, 'sort': sort if sort != 'updated' else ''}) }}
+    <a href="/notebook/find" data-modal class="icon-btn" title="{{ _("Search inside notes") }}" aria-label="{{ _("Search inside notes") }}">{{ icon('text-search', 'icon-sm') }}</a>
+{% endcall %}
+<div class="nbp">
+    <nav class="nbp-side" aria-label="{{ _("Notebook views") }}">
+        {% for v in views %}
+        <a class="nbp-link{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name }}</span><span class="nbp-count">{{ v.count }}</span></a>
+        {% endfor %}
+        {% if spaces %}<div class="nbp-heading">{{ _("Spaces") }}</div>{% endif %}
+        {% for s in spaces %}
+        <a class="nbp-link{% if s.on %} is-on{% endif %}" href="{{ s.href }}"{% if s.on %} aria-current="page"{% endif %}><span class="nbp-glyph" data-style="color: var(--cal-text-{{ s.color or 'gray' }})">{{ icon(s.icon or 'layers', 'icon-sm') }}</span><span>{{ s.name }}</span><span class="nbp-count">{{ s.count }}</span></a>
+        {% if s.open %}{% for t in s.tags %}
+        <a class="nbp-link nbp-sub{% if t.on %} is-on{% endif %}" href="{{ t.href }}"{% if t.on %} aria-current="page"{% endif %}>{{ icon('tag', 'icon-sm') }}<span>{{ t.name }}</span><span class="nbp-count">{{ t.count }}</span></a>
+        {% endfor %}{% endif %}
+        {% endfor %}
+    </nav>
+    <section class="nbp-body" aria-label="{{ title }}">
+        {% if pinned %}
+        <div id="notebook-pinned">
+        <div class="nbp-heading">{{ _("Pinned") }}</div>
+        <div class="nbp-cards">
+            {% for n in pinned %}
+            <a class="nbp-card" href="{{ n.open }}" data-modal>
+                <span class="nbp-card-title">{{ icon(n.icon, 'icon-sm') }}{{ n.title }}</span>
+                <span class="nbp-card-sub">{{ n.space or n.sub }}{% if n.updated %} · {{ n.updated | relative_date }}{% endif %}</span>
+            </a>
+            {% endfor %}
+        </div>
+        </div>
+        {% endif %}
+        <div class="nbp-bar">
+            <h2 class="nbp-title">{{ title }}<span class="nbp-count">{{ rows | length }}</span></h2>
+            <span class="spacer"></span>
+            {% if view == 'journal' and not space %}
+            <form method="post" action="/notebook/journal/week" class="form-inline"><input type="hidden" name="week" value="{{ current_week }}">
+                <button type="submit" class="btn ghost">{{ icon('calendar-plus', 'icon-sm') }} {{ _("This week") }}</button></form>
+            {% endif %}
+            <div class="seg" role="group" aria-label="{{ _("Sort") }}">
+                {% for s in sorts %}<a class="seg-btn{% if sort == s.value %} active{% endif %}" href="/notebook?{{ {'view': view if view != 'all' else '', 'space': space, 'tag': tag, 'q': q, 'sort': s.value if s.value != 'updated' else ''} | items_query }}">{{ s.name }}</a>{% endfor %}
+            </div>
+        </div>
+        {% if rows %}
+        <ul class="nbp-list">
+            {% for n in rows %}
+            <li><a class="nbp-row" href="{{ n.open }}" data-modal>
+                <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ n.color or 'gray' }})">{{ icon(n.icon or 'file-text', 'icon-sm') }}</span>
+                <span class="nbp-row-title">{{ n.title }}</span>
+                {% if n.pinned %}<span class="nbp-pin" title="{{ _("Pinned") }}">{{ icon('pin', 'icon-sm') }}</span>{% endif %}
+                <span class="nbp-row-tags">{% if n.space and not space %}<span class="cell-tag cal-gray">{{ n.space }}</span>{% endif %}{% for t in n.tags[:3] %}{{ label_pill(t) }}{% endfor %}</span>
+                <span class="nbp-row-when">{{ n.updated | relative_date if n.updated else n.sub }}</span>
+            </a></li>
+            {% endfor %}
+        </ul>
+        {% elif q %}
+        {{ empty_state('No notes match', 'search', 'Try fewer or other words.') }}
+        {% else %}
+        {{ empty_state('No notes here yet', 'notebook', 'New notes start with the + button.') }}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

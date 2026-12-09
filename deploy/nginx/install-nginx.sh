@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Installs nginx as the loopback-only path router in front of curodav +
-# radicale. Idempotent: re-running just re-copies the config and reloads.
-# Run AFTER radicale/install-radicale.sh, BEFORE cloudflared/install-cloudflared.sh.
+# Installs nginx as the loopback-only router in front of curodav. Idempotent: re-running just re-copies the
+# config and reloads. Run by 'curodav-ctl network setup', before the tunnel.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -21,24 +20,17 @@ else
 fi
 
 echo "==> Installing curodav's path-router site..."
+# a site changed by hand is kept beside it (not enabled), so nothing edited there is lost without a copy
+if [ -f "$SITE_FILE" ] && ! cmp -s "${SCRIPT_DIR}/curodav.nginx.conf.template" "$SITE_FILE"; then
+  backup="/etc/nginx/curodav-site.bak-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$SITE_FILE" "$backup"
+  echo "==> The installed site differed from Curodav's; the old one is kept as ${backup}."
+fi
 cp "${SCRIPT_DIR}/curodav.nginx.conf.template" "$SITE_FILE"
 ln -sf "$SITE_FILE" /etc/nginx/sites-enabled/curodav
 
-# 2026-09-13 -- Radicale-specific rate limiting (see that file's own
-# comment for why). Must land in conf.d/, not sites-available/: the
-# limit_req_zone directive it defines is only legal in nginx's http {}
-# context, and Debian's stock nginx.conf already includes conf.d/*.conf
-# from there (same mechanism it uses for sites-enabled/*).
-#
-# RATE_LIMIT_IP_SOURCE (2026-09-18, set by curodav-ctl based on --proxy=):
-# the nginx variable to key rate limiting on. Defaults to the Cloudflare
-# Tunnel header (curodav-ratelimit.conf.template's own comment explains
-# why); a manual/non-Cloudflare reverse proxy setup should pass
-# $remote_addr instead, since there's no CF-Connecting-IP header to trust
-# in that case.
-echo "==> Installing Radicale rate-limit zone..."
-IP_SOURCE="${RATE_LIMIT_IP_SOURCE:-\$http_cf_connecting_ip}"
-sed "s|{{IP_SOURCE}}|${IP_SOURCE}|g" "${SCRIPT_DIR}/curodav-ratelimit.conf.template" > /etc/nginx/conf.d/curodav-ratelimit.conf
+# The rate-limit zone only served Radicale (retired in 5.4.1); an old copy goes.
+rm -f /etc/nginx/conf.d/curodav-ratelimit.conf
 
 if [ -e /etc/nginx/sites-enabled/default ]; then
   echo "==> Removing the stock default site..."
@@ -60,4 +52,4 @@ else
   exit 1
 fi
 
-echo "==> Done. /radicale/* -> :5232, everything else -> :8000, both loopback-only."
+echo "==> Done. Everything -> :8000, loopback-only."

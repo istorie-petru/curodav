@@ -7,18 +7,18 @@
 {% import "_view_field_rows.html" as fr with context %}
 {# A semester's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself.
    The name saves when it is left, since a new semester's code is made from it; moving the class end date over classes asks first. #}
-{% block title %}{{ semester.name if semester else 'New semester' }}{% endblock %}
+{% block title %}{{ semester.name if semester else _("New semester") }}{% endblock %}
 {% block content %}
 {% call modal(kind="view", title=(semester.name if semester else 'New semester'), size="medium") %}
 <form method="post" id="university-semester-form" class="vf-form" action="/settings/academic/semester" data-view-form{% if not semester %} data-vf-new="/settings/academic/semester/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="uid" value="{{ semester.uid if semester else '' }}">
 {% call vi_rows() %}
-{% set _codes = [] %}{% if not semester %}{% set _ = _codes.append({'uid': '', 'name': 'Create one from the name'}) %}{% endif %}{% for n in shelves %}{% set _ = _codes.append({'uid': n, 'name': n}) %}{% endfor %}
-{% set _spaces = [{'uid': '', 'name': 'No space'}] %}{% for n in spaces %}{% set _ = _spaces.append({'uid': n, 'name': n}) %}{% endfor %}
-{% set _cals = [{'uid': '', 'name': 'None'}] %}{% for c in calendars %}{% set _ = _cals.append({'uid': c, 'name': c}) %}{% endfor %}
+{% set _codes = [] %}{% if not semester %}{% set _void = _codes.append({'uid': '', 'name': _('Create one from the name')}) %}{% endif %}{% for n in shelves %}{% set _void = _codes.append({'uid': n, 'name': n}) %}{% endfor %}
+{% set _spaces = [{'uid': '', 'name': _('No space')}] %}{% for n in spaces %}{% set _void = _spaces.append({'uid': n, 'name': n}) %}{% endfor %}
+{% set _cals = [{'uid': '', 'name': _('None')}] %}{% for c in calendars %}{% set _void = _cals.append({'uid': c, 'name': c}) %}{% endfor %}
 {{ fr.text_row('type', 'Name', 'name', semester.name if semester else '', 'Add a name', open=not semester, attrs={'required': true, 'autofocus': true, 'data-vf-on-change': true}) }}
 {% call(part) vf_row('hash', 'Code') %}{% if part == 'show' %}<span class="vi-text">{{ semester.shelf_name if semester else 'Made from the name' }}</span>{% else %}
-    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'shelf' %}{% set ms_label = 'Code' %}{% set ms_items = _codes %}{% set ms_selected = semester.shelf_name if semester else '' %}{% set ms_wide = false %}{% set ms_remote = '' %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-semester-form' %}{% set ms_name = 'shelf' %}{% set ms_label = _('Code') %}{% set ms_items = _codes %}{% set ms_selected = semester.shelf_name if semester else '' %}{% set ms_wide = false %}{% set ms_remote = '' %}
     {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {{ fr.pick_row('layers', 'Space', 'space', _spaces, space, 'university-semester-form', empty='No space') }}
 {{ fr.date_row('calendar', 'Start', 'start_date', semester.start_date if semester else '', 'Add the start date') }}

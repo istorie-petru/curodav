@@ -1,0 +1,42 @@
+# Alexander's march, stage by stage: an example dataset (see battle/alexander.yaml).
+# Stops are Pleiades ids or coordinates, so the march draws on any map, whatever cities it shows.
+title: Campaigns of Alexander the Great
+cite: "Arrian, Anabasis (traseul general); etapele sunt alese de autorul hărții"
+licence: CC0
+author: Cartobench examples
+items:
+  - id: alexander-march
+    names: {en: Alexander's march, ro: Marșul lui Alexandru}
+    from: -334
+    to: -323
+    certainty: reconstructed
+    fields: {commander: Alexander}
+    stages:
+      - names: {en: 334–333 BC Asia Minor, ro: 334–333 î.Hr. Asia Mică}
+        label: {en: Asia Minor, ro: Asia Mică}
+        color: "#B4471F"
+        arrow_spacing: 26
+        through: [{pleiades: 491687}, {pleiades: 800531031}, {pleiades: 550867}, {pleiades: 599612}, {pleiades: 599799}, {pleiades: 599636}, {pleiades: 609393}, {pleiades: 648789}, {pleiades: 658490}]
+      - names: {en: 332–331 BC The Levant and Egypt, ro: 332–331 î.Hr. Levantul și Egiptul}
+        label: {en: The Levant and Egypt, ro: Levantul și Egiptul}
+        color: "#C98A12"
+        arrow_spacing: 22
+        through: [{pleiades: 658490}, {pleiades: 678437}, {pleiades: 687902}, {pleiades: 736963}, {pleiades: 727070}, {pleiades: 716520}, {pleiades: 736963}, {pleiades: 678437}]
+      - names: {en: 331–330 BC The heart of Persia, ro: 331–330 î.Hr. Inima Persiei}
+        label: {en: The heart of Persia, ro: Inima Persiei}
+        color: "#7A3E8E"
+        through: [{pleiades: 678437}, {pleiades: 874478}, {pleiades: 893951}, {pleiades: 912936}, {pleiades: 922697}, {pleiades: 922695}, {pleiades: 903021}]
+      - names: {en: 330–327 BC The eastern satrapies, ro: 330–327 î.Hr. Satrapiile răsăritene}
+        label: {en: The eastern satrapies, ro: Satrapiile răsăritene}
+        color: "#2F7D6B"
+        through: [{pleiades: 903021}, {pleiades: 903104}, {pleiades: 942276}, {pleiades: 29457}, {pleiades: 29718},
+                  {pleiades: 59669}, {pleiades: 59668}, {pleiades: 961886}, {pleiades: 59915}, {pleiades: 59672}, {pleiades: 59915}, {pleiades: 961886}]
+      - names: {en: 327–325 BC India, ro: 327–325 î.Hr. India}
+        label: {en: India, ro: India}
+        color: "#2D5DA8"
+        arrow_spacing: 22
+        through: [{pleiades: 961886}, {pleiades: 60083}, {at: [73.6, 32.9]}, {at: [75.0, 31.9]}, {at: [72.2, 30.6]}, {pleiades: 59987}]
+      - names: {en: 325–323 BC The return, ro: 325–323 î.Hr. Întoarcerea}
+        label: {en: The return, ro: Întoarcerea}
+        color: "#8C2A3C"
+        through: [{pleiades: 59987}, {at: [64.5, 25.6]}, {pleiades: 30205}, {pleiades: 922693}, {pleiades: 922695}, {pleiades: 912936}, {pleiades: 893951}]

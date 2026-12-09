@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}New note{% endblock %}
+{% block title %}{{ _("New note") }}{% endblock %}
 {% block content %}
 {# Features: notebook-templates.md. Picking a template swaps #notebook-new-fields (notebook_new_note.js). #}
-{% call modal(kind="form", title='New note', size="medium", form='notebook-new-form', save_label='Create', save_icon='check-square', save_options=[{'label': 'Create without opening', 'icon': 'file-plus', 'form': 'notebook-new-form', 'name': 'open_note', 'value': '0'}]) %}
+{% call modal(kind="form", title='New note', size="medium", form='notebook-new-form', save_label='Create', save_icon='check-square', save_options=[{'label': _('Create without opening'), 'icon': 'file-plus', 'form': 'notebook-new-form', 'name': 'open_note', 'value': '0'}]) %}
 <form method="post" id="notebook-new-form" action="/notebook" data-follow-redirect data-fields-url="/notebook/new/fields">
     {% include "_notebook_new_form_fields.html" %}
 </form>

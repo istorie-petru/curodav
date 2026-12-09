@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import search_input, upload_input %}
+{# The one way into the library (static/library_add.js), in two columns. Left, the few inputs: Kind, Space and the one File
+   (one entry = one file, never more). Right, Search and its results: own entries open, the others are picked. Add (the only
+   button, in the footer) makes the picked one, with the file attached. #}
+{% block title %}{{ _("Add to the library") }}{% endblock %}
+{% block content %}
+{% set _footer %}<button type="button" class="btn primary" data-library-add-go disabled>{{ icon('plus', 'icon-sm') }} {{ _("Add") }}</button>{% endset %}
+{% call modal(kind="pick", title="Add to the library", extra_html=_footer, size="large", back=(return_to or none), back_name='Back') %}
+<form id="library-add-form" class="library-add" data-library-add data-return-to="{{ return_to }}" autocomplete="off">
+<div class="library-add-cols" data-modal-wide>
+    <div class="library-add-inputs">
+        {% set ms_form_id = 'library-add-form' %}{% set ms_remote = '' %}{% set ms_wide = true %}{% set ms_allow_new = false %}{% set ms_hidden = false %}
+        {% set ms_mode = 'single' %}{% set ms_name = 'kind' %}{% set ms_label = _('Kind') %}
+        {% set ms_items = [] %}{% for key, label in kinds %}{% set _void = ms_items.append({'uid': key, 'name': label}) %}{% endfor %}
+        {% set ms_selected = kind %}
+        {% include "_widget_list_multiselect.html" %}
+        {% set ms_mode = 'single' %}{% set ms_name = 'space' %}{% set ms_label = _('Space') %}
+        {% set ms_items = space_items %}{% set ms_selected = space %}
+        {% include "_widget_list_multiselect.html" %}
+        <div class="field field-wide">
+            <label>{{ _("File") }}</label>
+            {{ upload_input('file', accept=accept, label='Choose a file', attrs={'data-library-add-files': true}) }}
+        </div>
+    </div>
+    <div class="library-add-find">
+        <div class="field field-wide">
+            <label for="library-add-q">{{ _("Search") }}</label>
+            {{ search_input({'id': 'library-add-q', 'name': 'q', 'value': q, 'autofocus': true, 'aria-label': _('Title, ISBN or link'), 'data-library-add-q': true}) }}
+        </div>
+        <div class="library-add-results" data-library-add-results role="radiogroup" aria-label="{{ _("Results") }}" aria-live="polite"></div>
+    </div>
+</div>
+</form>
+{% endcall %}
+{% endblock %}

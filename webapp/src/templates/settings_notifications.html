@@ -1,7 +1,7 @@
 {% from "_inputs.html" import text_input %}
 {% from "_settings_rows.html" import default_rows %}
 {% extends "base.html" %}
-{% block title %}Notifications - Settings{% endblock %}
+{% block title %}{{ _("Notifications - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Notifications", "bell") }}
@@ -15,17 +15,17 @@
 {% endif %}
 
 {% from "_section_row.html" import section_row %}
-{% call section_row('') %}Reminders{% endcall %}
+{% call section_row('') %}{{ _("Reminders") }}{% endcall %}
 <div class="card push-settings" id="push-settings">
     <form class="push-prefs-form" id="push-prefs-form" method="post" action="/settings/notifications">
         <div class="settings-field-row">
-            <span class="settings-field-label">Remind me about</span>
+            <span class="settings-field-label">{{ _("Remind me about") }}</span>
             <span class="spacer"></span>
             {% set ms_name = 'types' %}
             {% set ms_mode = 'select' %}
-            {% set ms_label = 'Reminder types' %}
+            {% set ms_label = _('Reminder types') %}
             {% set ms_items = [] %}
-            {% for key, label in push_types %}{% set _ = ms_items.append({'uid': key, 'name': label}) %}{% endfor %}
+            {% for key, label in push_types %}{% set _void = ms_items.append({'uid': key, 'name': label}) %}{% endfor %}
             {% set ms_selected = push_types_on %}
             {% set ms_autosubmit = true %}
             {% set ms_bare = true %}
@@ -33,16 +33,16 @@
             {% include "_widget_list_multiselect.html" %}
         </div>
         <div class="settings-field-row">
-            <span class="settings-field-label">Morning reminder at<span class="settings-field-hint">When tasks and habits due today are announced</span></span>
+            <span class="settings-field-label">{{ _("Morning reminder at") }}<span class="settings-field-hint">{{ _("When tasks and habits due today are announced") }}</span></span>
             <span class="spacer"></span>
             {% set _slots = [] %}
-            {% for h in range(24) %}{% for m in (0, 30) %}{% set _ = _slots.append('%02d:%02d'|format(h, m)) %}{% endfor %}{% endfor %}
-            {% if push_digest_time not in _slots %}{% set _ = _slots.append(push_digest_time) %}{% endif %}
+            {% for h in range(24) %}{% for m in (0, 30) %}{% set _void = _slots.append('%02d:%02d'|format(h, m)) %}{% endfor %}{% endfor %}
+            {% if push_digest_time not in _slots %}{% set _void = _slots.append(push_digest_time) %}{% endif %}
             {% set ms_name = 'digest_time' %}
             {% set ms_mode = 'single' %}
-            {% set ms_label = 'Morning reminder at' %}
+            {% set ms_label = _('Morning reminder at') %}
             {% set ms_items = [] %}
-            {% for t in _slots|sort %}{% set _ = ms_items.append({'uid': t, 'name': t|fmt_time}) %}{% endfor %}
+            {% for t in _slots|sort %}{% set _void = ms_items.append({'uid': t, 'name': t|fmt_time}) %}{% endfor %}
             {% set ms_selected = push_digest_time %}
             {% set ms_autosubmit = true %}
             {% set ms_bare = true %}
@@ -52,23 +52,23 @@
     </form>
     {{ default_rows(quiet_rows) }}
 </div>
-{% call section_row('') %}Where they arrive{% endcall %}
+{% call section_row('') %}{{ _("Where they arrive") }}{% endcall %}
 <div class="card">
     <div class="settings-field-row">
-        <span class="settings-field-label">This device
-            <span class="settings-field-hint" id="push-status">Checking&hellip;</span>
+        <span class="settings-field-label">{{ _("This device") }}
+            <span class="settings-field-hint" id="push-status">{{ _("Checking") }}&hellip;</span>
         </span>
         <span class="spacer"></span>
-        <button type="button" class="btn primary btn-sm" id="push-enable" hidden>{{ icon('bell', 'icon-sm') }} Turn on</button>
-        <button type="button" class="btn ghost btn-sm" id="push-test" hidden>Send test</button>
-        <button type="button" class="btn ghost btn-sm" id="push-disable" hidden>Turn off</button>
+        <button type="button" class="btn primary btn-sm" id="push-enable" hidden>{{ icon('bell', 'icon-sm') }} {{ _("Turn on") }}</button>
+        <button type="button" class="btn ghost btn-sm" id="push-test" hidden>{{ _("Send test") }}</button>
+        <button type="button" class="btn ghost btn-sm" id="push-disable" hidden>{{ _("Turn off") }}</button>
     </div>
     {% from "_settings_rows.html" import switch_row %}
     {{ switch_row('/settings/notifications/phone-handover', 'phone-handover-form', 'on', 'Phones',
                   ('Reminders come from the Curodav apps · last check-in ' ~ (phone_last_checkin[:10] | short_day) ~ ' ' ~ phone_last_checkin[11:16]) if phone_last_checkin else 'Reminders come from the Curodav apps · no app has checked in yet', phone_handover, icon_name='smartphone') }}
     <form class="settings-field-row" method="post" action="/settings/push-contact">
-        <label class="settings-field-label" for="push-contact-email">Contact email for push services
-            <span class="settings-field-hint">Google, Mozilla and Apple use it to reach you about delivery problems. Blank uses the default.</span>
+        <label class="settings-field-label" for="push-contact-email">{{ _("Contact email for push services") }}
+            <span class="settings-field-hint">{{ _("Google, Mozilla and Apple use it to reach you about delivery problems. Blank uses the default.") }}</span>
         </label>
         <span class="spacer"></span>
         {{ text_input({'id': 'push-contact-email', 'name': 'email', 'value': (push_contact_email), 'maxlength': '254', 'autocomplete': 'email', 'placeholder': 'you@example.com', 'data-change-submit': true}, 'email') }}

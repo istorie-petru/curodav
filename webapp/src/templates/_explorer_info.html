@@ -5,22 +5,22 @@
 {% macro _text_editor(name, value) %}{{ text_input({'name': name, 'value': value or '', 'class': 'vi-input', 'aria-label': name|capitalize}) }}{% endmacro %}
 <div class="explorer-info-body" data-type="{{ item.type }}" data-uid="{{ item.uid }}">
     <div class="explorer-info-art{% if item.type == 'picture' %} explorer-info-picture{% endif %}">{% if item.person %}{{ avatar(item.person, 'explorer-avatar-xl') }}{% elif item.cover %}<img src="{{ item.cover }}" alt="">{% else %}{{ icon(item.icon, 'icon-lg cal-' ~ item.color) }}{% endif %}</div>
-    {% if item.type in ('term', 'binned') or item.app %}<div class="explorer-info-title">{{ item.title }}</div>{% else %}<div class="vi-v vi-editable explorer-info-title" data-vi-field="title" data-vi-url="{{ _upd }}" data-vi-empty="Untitled" tabindex="0" role="button" aria-label="Edit title"><span class="vi-display"><span class="vi-text">{{ item.title }}</span></span><template class="vi-editor">{{ _text_editor('title', item.title) }}</template></div>{% endif %}
+    {% if item.type in ('term', 'binned') or item.app %}<div class="explorer-info-title">{{ item.title }}</div>{% else %}<div class="vi-v vi-editable explorer-info-title" data-vi-field="title" data-vi-url="{{ _upd }}" data-vi-empty="{{ _("Untitled") }}" tabindex="0" role="button" aria-label="{{ _("Edit title") }}"><span class="vi-display"><span class="vi-text">{{ item.title }}</span></span><template class="vi-editor">{{ _text_editor('title', item.title) }}</template></div>{% endif %}
     {% call vi_rows() %}
     {% if item.type == 'note' %}
-    {% call vi_row(item.icon, 'Type') %}{{ item.sub }}{% endcall %}
-    {% call vi_row('layers', 'Space') %}{% if item.space %}{{ item.space }}{% else %}<span class="vi-empty">No space</span>{% endif %}{% endcall %}
+    {% call vi_row(item.icon, 'Kind') %}{{ item.sub }}{% endcall %}
+    {% call vi_row('layers', 'Space') %}{% if item.space %}{{ item.space }}{% else %}<span class="vi-empty">{{ _("No space") }}</span>{% endif %}{% endcall %}
     {% if item.tag_options %}
-    {% set _tags_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="names" data-ms-label="tags" data-ms-empty="No tags"><button type="button" class="multiselect-trigger" aria-label="Tags" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.tags | join(', ') or 'No tags' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for t in item.tag_options %}<label class="multiselect-option">{{ checkbox_input({'name': 'vi-tags-' ~ item.uid, 'value': t.name, 'class': 'vi-multi-check', 'data-color': t.color, 'checked': t.name in item.tags, 'autocomplete': 'off'}) }}<span>{{ t.name }}</span></label>{% endfor %}</div></div>{% endset %}
-    {% call vi_row('tag', 'Tags', field='tags', url=_upd, editor=_tags_editor, empty='No tags') %}{% for t in item.tag_items %}{{ tag_pill(t, link=false) }} {% else %}<span class="vi-empty">No tags</span>{% endfor %}{% endcall %}
+    {% set _tags_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="names" data-ms-label="tags" data-ms-empty="{{ _("No tags") }}"><button type="button" class="multiselect-trigger" aria-label="{{ _("Tags") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.tags | join(', ') or 'No tags' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for t in item.tag_options %}<label class="multiselect-option">{{ checkbox_input({'name': 'vi-tags-' ~ item.uid, 'value': t.name, 'class': 'vi-multi-check', 'data-color': t.color, 'checked': t.name in item.tags, 'autocomplete': 'off'}) }}<span>{{ t.name }}</span></label>{% endfor %}</div></div>{% endset %}
+    {% call vi_row('tag', 'Tags', field='tags', url=_upd, editor=_tags_editor, empty='No tags') %}{% for t in item.tag_items %}{{ tag_pill(t, link=false) }} {% else %}<span class="vi-empty">{{ _("No tags") }}</span>{% endfor %}{% endcall %}
     {% else %}
-    {% call vi_row('tag', 'Tags') %}<span class="vi-empty">Give the note a space to tag it</span>{% endcall %}
+    {% call vi_row('tag', 'Tags') %}<span class="vi-empty">{{ _("Give the note a space to tag it") }}</span>{% endcall %}
     {% endif %}
     {% call vi_row('calendar-plus', 'Created') %}{{ item.created }}{% endcall %}
     {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
     {% elif item.type == 'track' %}
-    {% macro _genre(value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="genre"><button type="button" class="multiselect-trigger" aria-label="Genre" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ value or 'No genre' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% set _ms_search_label = 'genre' %}{% include "_ms_search_row.html" %}{% for k, l in item.genres %}<label class="multiselect-option">{{ radio_input({'name': 'vi-genre-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
-    {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_genre(value) if name == 'genre' else _text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
+    {% macro _genre(value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="genre"><button type="button" class="multiselect-trigger" aria-label="{{ _("Genre") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ value or 'No genre' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% set _ms_search_label = 'genre' %}{% include "_ms_search_row.html" %}{% for k, l in item.genres %}<label class="multiselect-option">{{ radio_input({'name': 'vi-genre-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
+    {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_genre(value) if name == 'genre' else _text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label|tr|lower)) }}</span>{% endif %}{% endcall %}{% endfor %}
     {% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ value }}</span>{% endcall %}{% endfor %}
     {% elif item.app %}
     {% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ value }}</span>{% endcall %}{% endfor %}
@@ -32,42 +32,45 @@
     {% elif item.type in ('feed', 'link') %}
     {% include '_feed_rows_inner.html' %}
     {% elif item.type == 'picture' %}
-    {% for name, label, ic, value in [('keywords', 'Keywords', 'tag', item.keywords), ('source', 'Source', 'link', item.source)] %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">Add {{ label|lower }}</span>{% endif %}{% endcall %}{% endfor %}
-    {% if item.source.startswith('http') %}{% call vi_row('external-link', 'Open source') %}<a href="{{ item.source }}" target="_blank" rel="noopener noreferrer">Visit</a>{% endcall %}{% endif %}
+    {% for name, label, ic, value in [('keywords', 'Keywords', 'tag', item.keywords), ('source', 'Source', 'link', item.source)] %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label|tr|lower)) }}</span>{% endif %}{% endcall %}{% endfor %}
+    {% if item.source.startswith('http') %}{% call vi_row('external-link', 'Open source') %}<a href="{{ item.source }}" target="_blank" rel="noopener noreferrer">{{ _("Visit") }}</a>{% endcall %}{% endif %}
     {% call vi_row('image', 'Size') %}{{ item.size }}{% endcall %}
     {% call vi_row('calendar-plus', 'Added') %}{{ item.added }}{% endcall %}
     {% else %}
-    {% set _status_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="status"><button type="button" class="multiselect-trigger pill-select-trigger pill-gray" aria-label="Status" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.status_label or 'No status' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in item.statuses %}<label class="multiselect-option">{{ radio_input({'name': 'vi-status-' ~ item.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': ((item.status or '') == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
-    {% macro _choice(name, label, options, value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ name ~ '-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
+    {% set _status_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="status"><button type="button" class="multiselect-trigger pill-select-trigger pill-gray" aria-label="{{ _("Status") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.status_label or 'No status' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in item.statuses %}<label class="multiselect-option">{{ radio_input({'name': 'vi-status-' ~ item.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': ((item.status or '') == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+    {% macro _choice(name, label, options, value) %}{% set label = label|tr %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label|tr }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ name ~ '-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
     {% set r = item.row %}
-    {% macro _field(name, label, ic) %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, r[name]), empty='Add ' ~ (label if label == 'ISBN' or label == 'DOI' else label|lower)) %}{% if r[name] %}<span class="vi-text">{{ r[name] }}</span>{% else %}<span class="vi-empty">Add {{ label if label == 'ISBN' or label == 'DOI' else label|lower }}</span>{% endif %}{% endcall %}{% endmacro %}
+    {% macro _field(name, label, ic) %}{% set label = label|tr %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, r[name]), empty='Add ' ~ (label if label == 'ISBN' or label == 'DOI' else label|lower)) %}{% if r[name] %}<span class="vi-text">{{ r[name] }}</span>{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label if label == 'ISBN' or label == 'DOI' else label|lower)) }}</span>{% endif %}{% endcall %}{% endmacro %}
     {% set F = item.fields %}
-    {% macro _fact(label, value, ic) %}{% if value %}{% call vi_row(ic, label) %}<span class="vi-text">{{ value }}</span>{% endcall %}{% endif %}{% endmacro %}
+    {% macro _fact(label, value, ic) %}{% set label = label|tr %}{% if value %}{% call vi_row(ic, label) %}<span class="vi-text">{{ value }}</span>{% endcall %}{% endif %}{% endmacro %}
+    {# The rows of the entry's own page (citation_view_modal.html), in its order: the header's facts, then the filled ones. #}
+    {% set E = item.edition or {} %}
     {% if 'author' in F %}{{ _field('author', item.author_label, 'user') }}{% endif %}
-    {% if 'subtitle' in F %}{{ _field('subtitle', 'Subtitle', 'type') }}{% endif %}
-    {% if 'year' in F %}{{ _field('year', 'Year', 'calendar') }}{% endif %}
-    {% if 'publisher' in F %}{{ _field('publisher', 'Publisher', 'briefcase') }}{% endif %}
-    {% if 'series' in F %}{{ _field('series', 'Series', 'layers') }}{% endif %}
-    {% if 'volume' in F %}{{ _field('volume', 'Volume', 'list') }}{% endif %}
-    {% if 'language' in F %}{{ _field('language', 'Language', 'globe') }}{% endif %}
-    {% if 'isbn' in F %}{{ _field('isbn', 'ISBN', 'hash') }}{% endif %}
-    {% if 'doi' in F %}{{ _field('doi', 'DOI', 'link') }}{% endif %}
+    {% if 'year' in F %}{{ _field('year', 'Original year', 'calendar') }}{% endif %}
+    {% call vi_row('shapes', 'Kind', field='type', url=_upd, editor=_choice('type', 'Kind', item.types, r.type)) %}<span class="vi-text">{{ item.kind_name }}</span>{% endcall %}
+    {% call vi_row('flag', 'Status', field='status', url=_upd, editor=_status_editor, empty='No status') %}{% if item.status_label %}<span class="cell-tag tag-{{ item.status_color }}">{{ item.status_label }}</span>{% else %}<span class="vi-empty">{{ _("No status") }}</span>{% endif %}{% endcall %}
+    {% set _space_options = [('', 'No space')] %}{% for s in item.spaces %}{% set _void = _space_options.append((s, s)) %}{% endfor %}
+    {% call vi_row('layers', 'Space', field='space', url=_upd, editor=_choice('space', 'Space', _space_options, r.space), empty='No space') %}{% if r.space %}<span class="vi-text">{{ r.space }}</span>{% else %}<span class="vi-empty">{{ _("No space") }}</span>{% endif %}{% endcall %}
+    {{ _fact('Handle', ('@' ~ item.handle) if item.handle else '', 'at-sign') }}
+    {{ _fact('Progress', item.progress, 'gauge') }}
+    {{ _fact('Subtitle', r.subtitle, 'text') }}
+    {% if 'publisher' in F and r.publisher %}{{ _field('publisher', 'Publisher', 'building') }}{% endif %}
+    {% if 'publisher' in F %}{{ _fact('Year of this edition', E.year, 'calendar') }}{% endif %}
+    {% if 'file' in F and (E.file_name or E.calibre_formats) %}{% call vi_row('file', 'File') %}{% if item.read %}<a href="{{ item.read }}">{{ E.file_label or E.file_name or E.calibre_formats }}</a>{% else %}<span class="vi-text">{{ E.file_label or E.file_name or E.calibre_formats }}</span>{% endif %}{% endcall %}{% endif %}
+    {% if 'isbn' in F and r.isbn %}{{ _field('isbn', 'ISBN', 'barcode') }}{% endif %}
+    {% if 'isbn' in F %}{{ _fact('Language', item.language, 'languages') }}{% endif %}
+    {% if 'series' in F and r.series %}{{ _field('series', 'Series', 'layers') }}{% endif %}
+    {% if 'volume' in F and r.volume %}{{ _field('volume', 'Volume', 'hash') }}{% endif %}
     {% if 'container_title' in F %}{{ _fact(item.container_label, r.container_title, 'book-open') }}{% endif %}
-    {% if 'institution' in F %}{{ _fact('Institution', r.institution, 'building') }}{% endif %}
-    {% if 'degree' in F %}{{ _fact('Degree', r.degree, 'graduation-cap') }}{% endif %}
     {% if 'editors' in F %}{{ _fact('Editors', r.editors, 'users') }}{% endif %}
     {% if 'issue' in F %}{{ _fact('Issue', r.issue, 'hash') }}{% endif %}
     {% if 'pages' in F %}{{ _fact('Pages', r.pages, 'file-text') }}{% endif %}
+    {% if 'institution' in F %}{{ _fact('Institution', r.institution, 'building') }}{% endif %}
+    {% if 'degree' in F %}{{ _fact('Degree', r.degree, 'graduation-cap') }}{% endif %}
     {% if 'accessed' in F %}{{ _fact('Accessed', r.accessed, 'calendar') }}{% endif %}
+    {% if 'doi' in F and r.doi %}{{ _field('doi', 'DOI', 'link') }}{% endif %}
     {% if 'url' in F and r.url %}{% call vi_row('link', 'Link') %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.url }}</a>{% endcall %}{% endif %}
-    {{ _field('keywords', 'Keywords', 'tag') }}
-    {% call vi_row(item.icon, 'Type', field='type', url=_upd, editor=_choice('type', 'Type', item.types, r.type)) %}<span class="vi-text">{{ item.kind_name }}</span>{% endcall %}
-    {% call vi_row('flag', 'Status', field='status', url=_upd, editor=_status_editor, empty='No status') %}{% if item.status_label %}<span class="cell-tag tag-{{ item.status_color }}">{{ item.status_label }}</span>{% else %}<span class="vi-empty">No status</span>{% endif %}{% endcall %}
-    {% set _space_options = [('', 'No space')] %}{% for s in item.spaces %}{% set _ = _space_options.append((s, s)) %}{% endfor %}
-    {% call vi_row('layers', 'Space', field='space', url=_upd, editor=_choice('space', 'Space', _space_options, r.space), empty='No space') %}{% if r.space %}<span class="vi-text">{{ r.space }}</span>{% else %}<span class="vi-empty">No space</span>{% endif %}{% endcall %}
-    {% if item.handles %}{% call vi_row('at-sign', 'Handle') %}{{ item.handles | join(', ') }}{% endcall %}{% endif %}
-    {% if item.progress_text %}{% call vi_row('activity', 'Progress') %}{{ item.progress_text }}{% endcall %}{% endif %}
-    {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
+    {% if r.keywords %}{{ _field('keywords', 'Keywords', 'tag') }}{% endif %}
     {% endif %}
     {% if file_path %}{% call vi_row('folder', 'File') %}<span class="explorer-clip" title="{{ file_path }}">{{ file_path }}</span>{% endcall %}{% endif %}
     {% endcall %}

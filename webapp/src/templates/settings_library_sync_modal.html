@@ -2,7 +2,7 @@
 {% from "_modal.html" import modal %}
 {% from "_settings_rows.html" import switch_row %}
 {% from "_empty_state.html" import empty_state %}
-{% block title %}Sync from your computer{% endblock %}
+{% block title %}{{ _("Sync from your computer") }}{% endblock %}
 {% block content %}
 {% call modal(kind="view", title="Sync from your computer", size="small") %}
 {% include "_sync_steps.html" %}

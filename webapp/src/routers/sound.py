@@ -5,11 +5,12 @@ Its host name, set under Settings > Modules or starting with "sound.", opens it 
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
-from .. import book_stats, clock, db, modules, music, music_listening, music_lyrics, video, web_apps, web_themes
+from .. import book_stats, clock, db, modules, music, music_listening, music_lyrics, music_m3u, video, web_apps, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/sound", tags=["sound"])
@@ -114,9 +115,23 @@ def new_playlist(body: Body_, conn=Depends(get_db)):
     return {"uid": _run(music_listening.save_playlist, conn, body)}
 
 
+@router.post("/data/playlists/import", status_code=201)
+async def import_playlist(file: UploadFile = File(...), conn=Depends(get_db)):
+    """A new playlist from an M3U or M3U8 file of any player."""
+    return _run(music_m3u.import_, conn, file.filename or "", await file.read(music_m3u.MAX_BYTES + 1))
+
+
 @router.post("/data/playlists/{uid}")
 def change_playlist(uid: str, body: Body_, conn=Depends(get_db)):
     return {"uid": _run(music_listening.save_playlist, conn, body, uid)}
+
+
+@router.get("/data/playlists/{uid}/m3u")
+def playlist_m3u(uid: str, conn=Depends(get_db)):
+    """The playlist as an M3U file, its paths relative to the music folder."""
+    name, text = _run(music_m3u.export, conn, uid)
+    return Response(text, media_type="audio/x-mpegurl; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
 @router.post("/data/playlists/{uid}/picture")

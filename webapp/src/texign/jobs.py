@@ -21,8 +21,8 @@ MODULE = "texign"
 FOLDER = ("Home/Documents", "Exports")
 KEPT = 100
 
-modules.register(modules.Module(MODULE, "Texign", "/settings/notebook#export", icon="file-text",
-                                description="PDFs from notes and Markdown files, built in the background and kept in Files"))
+modules.register(modules.Module(MODULE, "Documents", "/settings/documents", icon="file-text",
+                                description="Print-ready PDFs from notes and Markdown files: articles, books, covers, themes and checks, built in the background"))
 
 
 def _schema(conn) -> None:
@@ -30,7 +30,13 @@ def _schema(conn) -> None:
                  "file TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'app', created_at TEXT NOT NULL, finished_at TEXT NOT NULL DEFAULT '')")
 
 
+def _checks_column(conn) -> None:
+    if "checks" not in {r[1] for r in conn.execute("PRAGMA table_info(texign_jobs)")}:
+        conn.execute("ALTER TABLE texign_jobs ADD COLUMN checks TEXT NOT NULL DEFAULT ''")
+
+
 modules.migration(MODULE, "001_jobs", _schema)
+modules.migration(MODULE, "002_checks", _checks_column)
 modules.register_worker(modules.Worker(MODULE, (sys.executable, "-m", f"{__package__}.worker"), cwd=str(Path(__file__).resolve().parents[2])))
 
 
@@ -41,6 +47,10 @@ def _now() -> str:
 def _job(row) -> dict:
     out = dict(row)
     out["spec"] = json.loads(out["spec"])
+    try:
+        out["checks"] = json.loads(out.get("checks") or "null")
+    except ValueError:
+        out["checks"] = None
     return out
 
 
@@ -56,9 +66,12 @@ def recent(conn: sqlite3.Connection, limit: int = 20) -> list[dict]:
 def add(conn: sqlite3.Connection, spec: dict, source: str = "app") -> dict:
     """Queues a build of a normalized spec and makes sure the worker is there to take it."""
     from .. import module_workers
+    from . import checks
 
     job_id = uuid.uuid4().hex[:12]
-    conn.execute("INSERT INTO texign_jobs (id, spec, state, source, created_at) VALUES (?, ?, 'queued', ?, ?)", (job_id, json.dumps(spec), source, _now()))
+    found = checks.run(conn, spec)
+    conn.execute("INSERT INTO texign_jobs (id, spec, state, source, created_at, checks) VALUES (?, ?, 'queued', ?, ?, ?)",
+                 (job_id, json.dumps(spec), source, _now(), json.dumps(found)))
     conn.execute("DELETE FROM texign_jobs WHERE state IN ('done', 'failed') AND id NOT IN (SELECT id FROM texign_jobs ORDER BY created_at DESC LIMIT ?)", (KEPT,))
     conn.commit()
     module_workers.start(MODULE)

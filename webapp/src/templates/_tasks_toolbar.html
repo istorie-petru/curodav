@@ -5,10 +5,10 @@
     {% if _q %}<input type="hidden" name="q" value="{{ _q }}">{% endif %}
 </form>
 {% set _df_items = [] %}
-{% for _v in date_filters %}{% set _ = _df_items.append({'value': _v, 'name': date_filter_labels[_v]}) %}{% endfor %}
+{% for _v in date_filters %}{% set _void = _df_items.append({'value': _v, 'name': date_filter_labels[_v]}) %}{% endfor %}
 
 {% set fd_name = 'date_filter' %}
-{% set fd_label = 'Date' %}
+{% set fd_label = _('Date') %}
 {% set fd_items = _df_items %}
 {% set fd_selected = _df %}
 {% set fd_mode = 'single' %}
@@ -17,8 +17,8 @@
 
 
 {% set fd_name = 'group' %}
-{% set fd_label = 'Group by' %}
-{% set fd_items = [{'value': '', 'name': 'Date'}, {'value': 'space', 'name': 'Space'}, {'value': 'tag', 'name': 'Tag'}, {'value': 'none', 'name': 'None'}] %}
+{% set fd_label = _('Group by') %}
+{% set fd_items = [{'value': '', 'name': _('Date')}, {'value': 'space', 'name': _('Space')}, {'value': 'tag', 'name': _('Tag')}, {'value': 'none', 'name': _('None')}] %}
 {% set fd_selected = group | default('') %}
 {% set fd_mode = 'single' %}
 {% set fd_form_id = 'tasks-filters-form' %}

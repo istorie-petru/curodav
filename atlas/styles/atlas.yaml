@@ -1,0 +1,67 @@
+# School-atlas look for thematic maps (peoples, languages, cultures): white page, very light
+# land and relief so the coloured zones carry the map; thin black labels.
+name: {en: "Thematic atlas", ro: "Atlas tematic"}
+description: "White page and very light land, so coloured zones (peoples, languages) carry the map."
+hidden: true   # still works by name; not offered in the map maker
+extends: modern_minimal
+
+page:
+  background: "#FFFFFF"
+  frame: "#9C9C9C"
+  frame_width: 0.2
+
+land:
+  fill: "#F7F5F0"
+sea:
+  fill: "#D5E6EF"
+  ancient_fill: "#EBF4F8"
+lakes:
+  fill: "#D5E6EF"
+
+coast:
+  line: "#8FB3C6"
+  line_width: 0.14
+  shade_color: "#A9C7D6"
+  shading: [[2.0, 0.12], [0.9, 0.18]]
+  min_island_mm2: 4
+
+rivers:
+  stroke: "#7FA9C0"
+  width_major: 0.4
+  width_minor: 0.22
+
+graticule:
+  stroke: "#000000"
+  opacity: 0.09
+  width: 0.12
+  label_color: "#8A8A8A"
+  label_size: 5.2
+
+routes:
+  stroke: "#3A3A3A"
+  width: 0.35
+  opacity: 0.95
+  casing: "#FFFFFF"
+  casing_width: 0.25
+  casing_opacity: 0.8
+
+places:
+  rank1: {radius: 0.85, fill: "#1A1A1A", stroke: "#FFFFFF", stroke_width: 0.25}
+  rank2: {radius: 0.6, fill: "#1A1A1A", stroke: "#FFFFFF", stroke_width: 0.22}
+
+labels:
+  halo: "#FFFFFF"
+  halo_width: 0.5
+  rank1: {size: 6.6, weight: semibold, color: "#141414"}
+  rank2: {size: 6.0, weight: regular, color: "#2B2B2B"}
+  region: {size: 7, weight: italic, color: "#555555", letter_spacing: 0.1, uppercase: false}
+  water: {size: 7.5, weight: italic, color: "#4A7890", letter_spacing: 0.3}
+  river: {size: 6.0, weight: italic, color: "#4A7890", letter_spacing: 0.15}
+
+panel:
+  title: {size: 17, weight: semibold, color: "#141414"}
+  subtitle: {size: 8, weight: regular, color: "#4A4A4A"}
+  heading: {size: 6.2, weight: semibold, color: "#7A7A7A", letter_spacing: 0.35}
+  body: {size: 6.6, weight: regular, color: "#2B2B2B"}
+  note: {size: 5.4, weight: regular, color: "#6E6E6E"}
+  rule: "#DDDDDD"

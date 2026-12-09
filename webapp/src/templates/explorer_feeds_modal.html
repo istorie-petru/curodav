@@ -1,25 +1,25 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input, radio_input %}
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
 {% call modal(kind="form", title=title, size="small", form='explorer-feeds-form', creating=true, save_label='Add' if kind == 'feed' else 'Save', save_icon='plus') %}
 <form method="post" id="explorer-feeds-form" action="/explorer/feeds/new" data-cc-async>
     <input type="hidden" name="kind" value="{{ kind }}">
     <div class="field-grid">
         <div class="field field-wide">
-            <label for="feeds-url">{{ 'Site or feed address' if kind == 'feed' else 'Address' }}</label>
+            <label for="feeds-url">{{ ('Site or feed address' if kind == 'feed' else 'Address')|tr }}</label>
             {{ text_input({'name': 'url', 'id': 'feeds-url', 'required': true, 'autofocus': true, 'inputmode': 'url', 'autocomplete': 'off'}) }}
         </div>
         <div class="field field-wide">
-            <label for="feeds-keyword">{{ 'Keyword' if kind == 'feed' else 'Keywords' }}</label>
+            <label for="feeds-keyword">{{ ('Keyword' if kind == 'feed' else 'Keywords')|tr }}</label>
             {{ text_input({'name': 'keyword', 'id': 'feeds-keyword', 'autocomplete': 'off'}) }}
         </div>
         {% if kind == 'feed' %}
         <div class="field field-wide">
-            <span class="field-label" id="feeds-importance-label">Importance</span>
+            <span class="field-label" id="feeds-importance-label">{{ _("Importance") }}</span>
             <div class="radio-row" role="radiogroup" aria-labelledby="feeds-importance-label">
-                {% for i in importances %}<label class="radio-option">{{ radio_input({'name': 'importance', 'value': i, 'checked': i == 'medium'}) }}<span>{{ i|capitalize }}</span></label>{% endfor %}
+                {% for i in importances %}<label class="radio-option">{{ radio_input({'name': 'importance', 'value': i, 'checked': i == (importance or 'medium')}) }}<span>{{ (i|capitalize)|tr }}</span></label>{% endfor %}
             </div>
         </div>
         {% endif %}

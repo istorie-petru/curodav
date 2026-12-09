@@ -1,0 +1,29 @@
+# Political maps: states are the subject. State names lead; capitals are marked with a
+# ring and a semibold label; other towns are small grey dots with light labels.
+name: {en: "Political atlas", ro: "Atlas politic"}
+description: "States are the subject: every state its own colour, the same on every map, neighbours always different; framed legend and a serif title."
+extends: modern_minimal
+
+places:
+  rank1: {shape: ring, radius: 1.05, fill: "#2B3135", ring_fill: "#FFFFFF", ring_width: 0.35}
+  rank2: {radius: 0.55, fill: "#6A7176", stroke: "#FFFFFF", stroke_width: 0.2}
+
+labels:
+  rank1: {size: 7.5, weight: semibold, color: "#24292D"}
+  rank2: {size: 6.5, weight: regular, color: "#5E666C"}
+  polity: {sizes: [13, 11, 9.5, 8, 7, 6], context_sizes: [7, 6], context_color: "#9C968A",
+           weight: semibold, letter_spacing: 0.9, uppercase: true, darken: 0.58}
+
+# --- the political atlas (0.8): colours, typefaces and layout together -----------------------
+typefaces: {title: "Noto Serif Display", text: "Noto Sans", labels: "Noto Sans", water: "Noto Serif", relief: "Noto Serif"}
+page: {neatline: double, neatline_gap: 1.1, frame: "#8C8577", frame_width: 0.35}
+polities:
+  colouring: stable        # every state keeps its colour from map to map; neighbours always differ
+  others_mute: 0.62        # states outside the focus: their colour, washed out towards the land
+  fill_opacity: 0.58
+  palette: ["#D8B98E", "#A8C29B", "#C9A3AA", "#C2B48F", "#D9CC94", "#B9A9CC", "#9FC6BC", "#D7A98D",
+            "#B5BE8E", "#CBAFC0", "#C7C08A", "#A9B7C9"]
+  border: {stroke: "#5E564A", width: 0.4}
+panel:
+  title: {size: 21, weight: semibold, color: "#2A2620"}
+  box: {fill: "#FFFFFF", stroke: "#CFC8BA", width: 0.3, radius: 1.2}

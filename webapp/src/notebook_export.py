@@ -1,7 +1,7 @@
 """Exporting notes: one or many, as a Texign PDF, the LaTeX source, Markdown, or the plain print view (features/notebook-export.md).
 
-The Texign build runs the clone's or the installed `tools/texign-build`, found from the CC_TEXIGN_DIR setting, the Notebook setting
-`texign_dir`, or a `texign` command on the PATH. A build takes about ten seconds a document, so separate PDFs are capped.
+The Texign build runs Curodav's own Texign (`texign/` beside `webapp/`, the maintained copy; the standalone repository is archived).
+A test may point elsewhere with CC_TEXIGN_DIR. A build takes about ten seconds a document, so separate PDFs are capped.
 """
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import db, module_workers, notebook_latex, notebook_markdown
-from .texign import citations, sources, themes
+from . import module_workers, notebook_latex, notebook_markdown
+from .atlas import maps as atlas_maps
+from .texign import citations, settings as texign_settings, sources, themes
 
-TEXIGN_KEY = "notebook_texign_dir"
 TEXIGN_TOOLS = ("lualatex", "biber")
 FORMATS = {"texign": "PDF with Texign", "print": "Simple PDF (print view)", "tex": "LaTeX source", "markdown": "Markdown"}
 MAX_SEPARATE = 25
@@ -27,14 +27,12 @@ class ExportError(RuntimeError):
     pass
 
 
+BUNDLED = Path(__file__).resolve().parents[2] / "texign"
+
+
 def texign_root(conn) -> Path | None:
-    """The Texign folder holding tools/texign-build, or None when Texign is not installed."""
-    candidates = [os.environ.get("CC_TEXIGN_DIR", ""), db.get_app_meta(conn, TEXIGN_KEY) or ""]
-    found = shutil.which("texign")
-    if found:
-        candidates.append(str(Path(found).resolve().parent.parent))
-    candidates.append(str(Path.home() / ".local/share/texign/current"))
-    for c in candidates:
+    """The Texign folder holding tools/texign-build: Curodav's own, unless CC_TEXIGN_DIR names another for a test."""
+    for c in (os.environ.get("CC_TEXIGN_DIR", ""), str(BUNDLED)):
         if c and (Path(c).expanduser() / "tools" / "texign-build").is_file():
             return Path(c).expanduser()
     return None
@@ -50,7 +48,9 @@ def _name(title: str) -> str:
 
 
 def _texign_pdf(conn, root: Path, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
-    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn), palette=themes.palette(conn, options.theme))
+    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn),
+                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn),
+                                                maps=atlas_maps.for_print(conn))
     with tempfile.TemporaryDirectory(prefix="curodav-texign-") as tmp:
         folder = Path(tmp)
         (folder / "note.tex").write_text(source, encoding="utf-8")
@@ -65,7 +65,9 @@ def _texign_pdf(conn, root: Path, notes: list[dict], options: notebook_latex.Opt
 
 
 def _tex_zip(conn, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
-    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn), palette=themes.palette(conn, options.theme))
+    source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn),
+                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn),
+                                                maps=atlas_maps.for_print(conn))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(_name(title or notes[0]["title"]) + ".tex", source)
@@ -100,7 +102,7 @@ def export(conn, uids: list[str], fmt: str, together: bool, options: notebook_la
             return _tex_zip(conn, notes, options, title), base + ".zip", "application/zip"
         return _zip({_name(n["title"]) + ".zip": _tex_zip(conn, [n], options, "") for n in notes}), base + ".zip", "application/zip"
     if not texign_ready(conn):
-        raise ExportError("Texign or TeX Live (LuaLaTeX, Biber) is not installed on the server. On a server run: sudo curodav-ctl install --texign")
+        raise ExportError("Texign or TeX Live (LuaLaTeX, Biber) is not installed on the server. On a server run: sudo curodav-ctl texign install")
     root = texign_root(conn)
     if single or together:
         return _texign_pdf(conn, root, notes, options, title), base + ".pdf", "application/pdf"

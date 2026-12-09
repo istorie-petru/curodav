@@ -241,11 +241,11 @@ def test_a_songs_details_come_from_the_release_that_fits_best(client, monkeypatc
     recording = {"score": 100, "title": "Bay", "artist-credit": [{"name": "Mira"}],
                  "releases": [release("Hits", "1990", ["Compilation"]), release("Trains", "2001-05-01")]}
     monkeypatch.setattr(music_brainz, "_get", lambda path, params: {"recordings": [recording]})
-    got = client.get("/sound/care/match-song", params={"title": "Bay", "artist": "Mira"}).json()["song"]
-    assert (got["album"], got["albumartist"], got["tracknumber"], got["date"]) == ("Trains", "Mira", "3", "2001-05-01")
-    assert client.get("/sound/care/match-song", params={"title": "Bay", "album": "Hits"}).json()["song"]["album"] == "Hits"
+    got = client.get("/sound/care/match-songs", params={"title": "Bay", "artist": "Mira"}).json()["songs"]
+    assert [(s["album"], s["albumartist"], s["tracknumber"], s["date"]) for s in got] == [("Trains", "Mira", "3", "2001-05-01"), ("Hits", "Mira", "3", "1990")]
+    assert client.get("/sound/care/match-songs", params={"title": "Bay", "album": "Hits"}).json()["songs"][0]["album"] == "Hits"
     monkeypatch.setattr(music_brainz, "_get", lambda path, params: {})
-    assert client.get("/sound/care/match-song", params={"title": "Bay"}).json()["song"] is None
+    assert client.get("/sound/care/match-songs", params={"title": "Bay"}).json()["songs"] == []
 
 
 def test_each_artist_is_told_apart_and_several_are_kept_one_by_one(client):
@@ -281,3 +281,41 @@ def test_several_songs_take_the_same_details_and_are_put_back_together(client):
     _undo_last(client)
     assert {t["album"] for t in _tracks(client).values()} == {"Trains"}
     assert client.post("/sound/care/bulk", json={"ids": ids, "changes": {}}, headers=ORIGIN).status_code == 422
+
+
+def test_a_release_with_more_tracks_pairs_by_title_and_leaves_the_rest(client, monkeypatch):
+    release = {"id": "r2", "title": "Trains", "artist": "Mira", "artist_id": "a1", "date": "2001", "group": "g1", "discs": 1,
+               "tracks": [{"disc": 1, "number": n, "title": t, "artist": "", "recording": f"rec{n}", "id": f"t{n}"}
+                          for n, t in enumerate(["Intro", "Bay (Remastered)", "Outro", "Aria"], 1)]}
+    monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    album = client.get("/sound/care/albums").json()["albums"][0]
+    pairs = _post(client, "/match/pairs", ids=album["ids"], release="r2")
+    assert (pairs["tracks"], pairs["files"], pairs["by_title"], pairs["kept"]) == (4, 3, 2, 1)  # one "Aria" track for two copies
+    assert _post(client, "/match", ids=album["ids"], release="r2") == {"changed": 2}
+    assert sorted((t["title"], t["track"]) for t in _tracks(client).values()) == [("Aria", 1), ("Aria", 4), ("Bay (Remastered)", 2)]
+
+
+def test_matching_albums_in_bulk_writes_only_a_sure_release(client, monkeypatch):
+    release = {"id": "r1", "title": "Trains", "artist": "Mira", "artist_id": "a1", "date": "2001", "group": "g1", "discs": 1,
+               "tracks": [{"disc": 1, "number": n, "title": t, "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n, t in enumerate(["Aria", "Aria", "Bay"], 1)]}
+    monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    candidates = [{"id": "r1", "title": "Trains", "artist": "Mira", "date": "2001", "country": "", "tracks": 3, "score": 100, "group": "g1"}]
+    monkeypatch.setattr(music_care.music_brainz, "search", lambda artist, album, tracks: list(candidates))
+
+    def run(**body):
+        _post(client, "/match-albums", **body)
+        for _ in range(100):
+            job = client.get("/sound/care/job").json()
+            if not job["running"]:
+                return job["message"]
+            time.sleep(0.05)
+
+    candidates.append({**candidates[0], "id": "r9", "group": "g9", "score": 97})  # another album, as likely
+    assert run() == "0 matched, 1 need a choice, 0 not found"
+    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == "choice"
+    candidates.pop()
+    assert run(albums=[["Mira", "Trains"]]) == "1 matched, 0 need a choice, 0 not found"
+    assert client.get("/sound/care/albums").json()["albums"][0]["matched"]
+    assert _undo_last(client) == {"undone": 3, "failed": 0}

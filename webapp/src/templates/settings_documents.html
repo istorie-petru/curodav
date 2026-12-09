@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Documents - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, select_row, link_row %}
+{{ page_header_narrow("Documents", "file-text") }}
+<div class="settings-stack">
+{% call section_row('') %}{{ _("Engine") }}{% endcall %}
+<div class="card">
+    {% call item_row('TeX Live', 'LuaLaTeX and Biber build the PDFs' if s.ready else 'Not installed. On the server run: ' ~ s.install, 'cpu') %}
+    {% if s.ready %}<span class="pill-static pill-green">{{ _("Ready") }}</span>
+    {% else %}<button type="button" class="icon-btn" data-copy="{{ s.install }}" title="{{ _("Copy") }}" aria-label="{{ _("Copy the install command") }}">{{ icon('clipboard', 'icon-sm') }}</button>{% endif %}
+    {% endcall %}
+</div>
+{% call section_row('', id='new') %}{{ _("New documents") }}{% endcall %}
+<div class="card">
+    {% for r in s.rows %}
+    {{ select_row('/settings/documents', 'documents-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, r.hint, r['items'], r.value, icon_name=r.icon) }}
+    {% endfor %}
+</div>
+{% call section_row('') %}{{ _("More") }}{% endcall %}
+<div class="card">
+    {{ link_row('/documents/cover', 'Cover details', s.front_filled ~ ' of ' ~ s.front_total ~ ' filled in', icon_name='book-image') }}
+    {{ link_row('/documents/themes', 'Themes', s.themes ~ (' theme' if s.themes == 1 else ' themes'), icon_name='palette') }}
+    {{ link_row('/documents/recipes', 'Recipes', s.recipes ~ (' saved recipe' if s.recipes == 1 else ' saved recipes'), icon_name='file-cog') }}
+</div>
+</div>
+{% endblock %}

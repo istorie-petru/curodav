@@ -1,25 +1,18 @@
 """Published Lists' visibility states + standalone public feed (2026-08-29).
 
 See src/routers/published_lists.py's module docstring for the model:
-private (Radicale only) / public (also a standalone unauthenticated link,
-routers/public_lists.py) / archived (paused, Radicale collection torn
-down, row kept). Radicale is optional throughout -- every mutating route
-is best-effort about the bridge (see published_lists.py's module
-docstring), so a None bridge must never turn into an unhandled exception.
+private (no link) / public (a standalone unauthenticated link,
+routers/public_lists.py) / archived (paused, row kept).
 
 Coverage, following test_published_lists.py's conventions (direct
-router-function calls, a FakeBridge modeling Radicale as in-memory dicts):
+router-function calls):
 
   - db.py: the visibility/public_token migration defaults, get/set
     helpers, get_published_list_by_token.
-  - published_lists.py: materialize_all skips archived rows; new_public_
-    token/teardown_collection.
+  - published_lists.py: new_public_token.
   - routers/published_lists.py: create_list's visibility field (default
-    private, public generates a token); set_visibility's three
-    transitions (tears down on archive, re-materializes on un-archive,
-    generates a token the first time something goes public, is a no-op
-    on Radicale when bridge is None); delete_list/create_list no longer
-    hard-require a bridge.
+    private, public generates a token); set_visibility's transitions
+    (generates a token the first time something goes public).
   - routers/public_lists.py: a public token's live-generated .ics/.vcf
     feed, 404 for unknown/private/archived tokens and a mismatched
     extension, and the bare-token redirect.
@@ -33,8 +26,8 @@ import pytest
 from starlette.requests import Request
 
 from src import db
-from src.published_lists import materialize_all, new_public_token
-from test_published_lists import FakeBridge, _make_task
+from src.published_lists import new_public_token
+from test_published_lists import _make_task, _members
 
 
 def _now() -> str:
@@ -114,29 +107,6 @@ class TestDbVisibility:
 
 
 # --------------------------------------------------------------------- #
-# published_lists.py -- materialize_all skips archived
-# --------------------------------------------------------------------- #
-
-
-class TestMaterializeAllSkipsArchived:
-    def _row(self, list_id, visibility):
-        return {
-            "id": list_id, "name": "A", "entity_type": "task",
-            "label_filter": {"all": ["University"]},
-            "radicale_collection_path": f"published-{list_id}",
-            "created_at": _now(), "visibility": visibility,
-        }
-
-    def test_archived_row_is_never_materialized(self, conn):
-        _make_task(conn, "t1", "A", ["University"])
-        db.upsert_published_list(conn, self._row("archived-list", "archived"))
-        db.upsert_published_list(conn, self._row("live-list", "private"))
-        results = materialize_all(conn, FakeBridge())
-        assert "archived-list" not in results
-        assert "live-list" in results
-
-
-# --------------------------------------------------------------------- #
 # routers/published_lists.py
 # --------------------------------------------------------------------- #
 
@@ -144,158 +114,93 @@ class TestMaterializeAllSkipsArchived:
 class TestCreateListVisibility:
     def test_defaults_to_private_no_token(self, conn):
         from src.routers import published_lists as router
-
-        bridge = FakeBridge()
-        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], conn=conn, bridge=bridge)
+        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], conn=conn)
         row = db.list_published_lists(conn)[0]
         assert row["visibility"] == "private"
         assert row["public_token"] is None
 
-    def test_public_at_creation_generates_token_and_still_materializes(self, conn):
+    def test_public_at_creation_generates_token_and_serves_its_members(self, conn):
         from src.routers import published_lists as router
 
         _make_task(conn, "t1", "A", ["University"])
-        bridge = FakeBridge()
         router.create_list(
             name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility="public",
-            conn=conn, bridge=bridge,
+            conn=conn,
         )
         row = db.list_published_lists(conn)[0]
         assert row["visibility"] == "public"
         assert row["public_token"]
-        assert set(bridge.task_collections["published-uni"]) == {"t1"}
-
-    def test_create_succeeds_with_no_bridge(self, conn):
-        """Radicale is optional -- module docstring. A None bridge (never
-        configured/unreachable) must not block creating or sharing a
-        List."""
-        from src.routers import published_lists as router
-
-        router.create_list(
-            name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility="public",
-            conn=conn, bridge=None,
-        )
-        row = db.list_published_lists(conn)[0]
-        assert row["visibility"] == "public"
-        assert row["public_token"]
+        assert _members(conn, "published-uni") == {"t1"}
 
     def test_invalid_visibility_falls_back_to_private(self, conn):
         from src.routers import published_lists as router
 
         router.create_list(
             name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility="nonsense",
-            conn=conn, bridge=FakeBridge(),
+            conn=conn,
         )
         assert db.list_published_lists(conn)[0]["visibility"] == "private"
 
 
 class TestSetVisibility:
-    def _create(self, conn, bridge, visibility="private"):
+    def _create(self, conn, visibility="private"):
         from src.routers import published_lists as router
 
-        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility=visibility, conn=conn, bridge=bridge)
+        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility=visibility, conn=conn)
         return db.list_published_lists(conn)[0]["id"]
 
     def test_private_to_public_generates_token(self, conn):
         from src.routers import published_lists as router
-
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge)
+        list_id = self._create(conn)
         assert db.get_published_list(conn, list_id)["public_token"] is None
-        router.set_visibility(list_id, visibility="public", conn=conn, bridge=bridge)
+        router.set_visibility(list_id, visibility="public", conn=conn)
         row = db.get_published_list(conn, list_id)
         assert row["visibility"] == "public"
         assert row["public_token"]
 
     def test_public_to_private_keeps_token_but_stops_serving(self, conn):
         from src.routers import published_lists as router
-
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge, "public")
+        list_id = self._create(conn, "public")
         token = db.get_published_list(conn, list_id)["public_token"]
-        router.set_visibility(list_id, visibility="private", conn=conn, bridge=bridge)
+        router.set_visibility(list_id, visibility="private", conn=conn)
         row = db.get_published_list(conn, list_id)
         assert row["visibility"] == "private"
         assert row["public_token"] == token  # stable, just inert while private
 
-    def test_archiving_tears_down_the_radicale_collection(self, conn):
+    def test_archiving_keeps_the_row(self, conn):
         from src.routers import published_lists as router
 
-        _make_task(conn, "t1", "A", ["University"])
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge)
-        assert "t1" in bridge.task_collections["published-uni"]
-        router.set_visibility(list_id, visibility="archived", conn=conn, bridge=bridge)
-        assert "published-uni" in bridge.deleted_task_list_collections
-        # The row itself survives -- "archived" is paused, not deleted.
-        assert db.get_published_list(conn, list_id) is not None
-
-    def test_archiving_with_no_bridge_does_not_raise(self, conn):
-        from src.routers import published_lists as router
-
-        list_id = self._create(conn, None)
-        router.set_visibility(list_id, visibility="archived", conn=conn, bridge=None)
+        list_id = self._create(conn, "public")
+        router.set_visibility(list_id, visibility="archived", conn=conn)
         assert db.get_published_list(conn, list_id)["visibility"] == "archived"
-
-    def test_unarchiving_rematerializes(self, conn):
-        from src.routers import published_lists as router
-
-        _make_task(conn, "t1", "A", ["University"])
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge)
-        router.set_visibility(list_id, visibility="archived", conn=conn, bridge=bridge)
-        assert "published-uni" not in bridge.task_collections
-        router.set_visibility(list_id, visibility="private", conn=conn, bridge=bridge)
-        assert set(bridge.task_collections["published-uni"]) == {"t1"}
-
-    def test_materialize_all_resumes_after_unarchiving(self, conn):
-        from src.routers import published_lists as router
-
-        _make_task(conn, "t1", "A", ["University"])
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge)
-        router.set_visibility(list_id, visibility="archived", conn=conn, bridge=bridge)
-        results = materialize_all(conn, bridge)
-        assert list_id not in results
-        router.set_visibility(list_id, visibility="private", conn=conn, bridge=bridge)
-        # A fresh member added after un-archiving is picked up by the
-        # normal periodic materialize_all, no special "re-create" step.
-        _make_task(conn, "t2", "B", ["University"])
-        results = materialize_all(conn, bridge)
-        assert list_id in results
-        assert set(bridge.task_collections["published-uni"]) == {"t1", "t2"}
 
     def test_unknown_list_id_is_a_no_op_redirect(self, conn):
         from src.routers import published_lists as router
 
-        resp = router.set_visibility("no-such-id", visibility="public", conn=conn, bridge=FakeBridge())
+        resp = router.set_visibility("no-such-id", visibility="public", conn=conn)
         assert resp.status_code == 303
 
     def test_invalid_visibility_value_is_a_no_op(self, conn):
         from src.routers import published_lists as router
-
-        bridge = FakeBridge()
-        list_id = self._create(conn, bridge)
-        router.set_visibility(list_id, visibility="nonsense", conn=conn, bridge=bridge)
+        list_id = self._create(conn)
+        router.set_visibility(list_id, visibility="nonsense", conn=conn)
         assert db.get_published_list(conn, list_id)["visibility"] == "private"
 
 
-class TestDeleteListNoBridge:
-    def test_delete_succeeds_with_no_bridge(self, conn):
+class TestDeleteList:
+    def test_delete_removes_the_row(self, conn):
         from src.routers import published_lists as router
 
-        list_id = TestSetVisibility()._create(conn, None)
-        router.delete_list(list_id, conn=conn, bridge=None)
+        list_id = TestSetVisibility()._create(conn)
+        router.delete_list(list_id, conn=conn)
         assert db.get_published_list(conn, list_id) is None
 
 
 class TestListIndexPublicUrl:
     def test_public_row_gets_a_public_url_private_does_not(self, conn):
         from src.routers import published_lists as router
-
-        bridge = FakeBridge()
-        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility="public", conn=conn, bridge=bridge)
-        router.create_list(name="Priv", entity_type="task", labels=["University"], exclude_labels=[], conn=conn, bridge=bridge)
+        router.create_list(name="Uni", entity_type="task", labels=["University"], exclude_labels=[], visibility="public", conn=conn)
+        router.create_list(name="Priv", entity_type="task", labels=["University"], exclude_labels=[], conn=conn)
 
         request = _fake_request("/published-lists")
         request.scope["app"] = _FakeApp()
@@ -307,8 +212,7 @@ class TestListIndexPublicUrl:
 
 
 class _FakeSettings:
-    radicale_base_url = "http://127.0.0.1:5232/devuser/"
-    radicale_public_base_url = None
+    pass
 
 
 class _FakeApp:
@@ -322,11 +226,11 @@ class _FakeApp:
 
 
 class TestPublicListsFeed:
-    def _public_task_list(self, conn, bridge=None):
+    def _public_task_list(self, conn):
         from src.routers import published_lists as router
 
         _make_task(conn, "t1", "Buy milk", ["Shared"])
-        router.create_list(name="Shared", entity_type="task", labels=["Shared"], exclude_labels=[], visibility="public", conn=conn, bridge=bridge)
+        router.create_list(name="Shared", entity_type="task", labels=["Shared"], exclude_labels=[], visibility="public", conn=conn)
         return db.list_published_lists(conn)[0]
 
     def test_valid_public_task_token_serves_ics(self, conn):
@@ -345,7 +249,7 @@ class TestPublicListsFeed:
         from src.routers import published_lists as router
 
         db.upsert_contact(conn, {"uid": "c1", "full_name": "Prof X", "tags": ["University"], "created_at": _now()})
-        router.create_list(name="Contacts", entity_type="contact", labels=["University"], exclude_labels=[], visibility="public", conn=conn, bridge=None)
+        router.create_list(name="Contacts", entity_type="contact", labels=["University"], exclude_labels=[], visibility="public", conn=conn)
         row = db.list_published_lists(conn)[0]
         resp = pub.public_list_vcf(row["public_token"], conn=conn)
         assert resp.status_code == 200
@@ -378,7 +282,7 @@ class TestPublicListsFeed:
         from src.routers import published_lists as router
 
         row = self._public_task_list(conn)
-        router.set_visibility(row["id"], visibility="private", conn=conn, bridge=None)
+        router.set_visibility(row["id"], visibility="private", conn=conn)
         with pytest.raises(HTTPException) as exc:
             pub.public_list_ics(row["public_token"], conn=conn)
         assert exc.value.status_code == 404
@@ -390,7 +294,7 @@ class TestPublicListsFeed:
         from src.routers import published_lists as router
 
         row = self._public_task_list(conn)
-        router.set_visibility(row["id"], visibility="archived", conn=conn, bridge=None)
+        router.set_visibility(row["id"], visibility="archived", conn=conn)
         with pytest.raises(HTTPException) as exc:
             pub.public_list_ics(row["public_token"], conn=conn)
         assert exc.value.status_code == 404
@@ -404,7 +308,7 @@ class TestPublicListsFeed:
         assert resp.headers["location"] == f"/public/lists/{row['public_token']}.ics"
 
     def test_feed_reflects_current_membership_live(self, conn):
-        """No Radicale round-trip involved -- the feed is generated
+        """The feed is generated
         straight from the label filter on every request, so a membership
         change is visible immediately, not just after the next sync
         tick."""

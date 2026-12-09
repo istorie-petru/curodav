@@ -477,7 +477,7 @@
   function buildActions(r) {
     const defs = [];
     if (r.type === "task" && r.status !== "done") {
-      defs.push({ icon: "check-square", label: "Mark done", danger: false, run: function () { completeTask(r); } });
+      defs.push({ icon: "check-square", label: t("Mark done"), danger: false, run: function () { completeTask(r); } });
     }
     if (!defs.length) return null;
     const wrap = document.createElement("div");
@@ -566,6 +566,11 @@
       return;
     }
     close();
+    // A note opens over the page (notebook_window.html); its window links to the note's own page.
+    if (r.type === "page" && /^\/notebook\/[\w-]+$/.test(r.url) && window.CCModal) {
+      window.CCModal.open(r.url + "/window");
+      return;
+    }
     if (r.type === "page") {
       // A page replaces the whole view, unlike an entity's detail modal
       // layered over whatever page you were already on -- plain

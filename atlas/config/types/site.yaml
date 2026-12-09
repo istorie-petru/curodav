@@ -1,0 +1,7 @@
+id: site
+names: {en: {one: Site, many: Sites}, ro: {one: Loc, many: Locuri}}
+geometry: point
+time: exists
+fields:
+  kind: {choice: [temple, mine, fortress, palace, port, necropolis, ruins, monument, tower, spring]}   # also the symbol
+style: {color: "#5B4A3A", size: 1.2, label_size: 6.5}

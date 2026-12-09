@@ -68,3 +68,41 @@ def test_completing_a_recurring_task_keeps_the_day(app_client):
     app_client.patch("/api/v1/tasks/r1", json={"status": "active"}, headers=h)
     with _conn(app_client) as conn:
         assert db.list_task_completions(conn, "r1") == []
+
+
+def test_a_habit_is_made_changed_and_archived_from_the_phone(app_client):
+    h = _headers(app_client)
+    made = app_client.post("/api/v1/habits", json={"title": "Read", "repeat": {"every": "days", "days": ["MO", "TH"]}, "target": 20, "unit": "pages",
+                                                   "reminder_time": "21:30", "color": "green"}, headers=h)
+    assert made.status_code == 201
+    habit = made.json()
+    assert (habit["title"], habit["target"], habit["unit"], habit["reminder_time"], habit["color"]) == ("Read", 20, "pages", "21:30", "green")
+    with _conn(app_client) as conn:
+        assert db.get_task(conn, habit["uid"])["recurrence"] == "FREQ=WEEKLY;BYDAY=MO,TH"
+    changed = app_client.patch(f"/api/v1/habits/{habit['uid']}", json={"title": "Read a book", "repeat": {"every": "week", "times": 3}}, headers=h).json()
+    assert changed["title"] == "Read a book" and changed["target"] == 20
+    assert app_client.patch(f"/api/v1/habits/{habit['uid']}", json={"archived": True}, headers=h).json()["archived"]
+    assert app_client.get("/api/v1/habits", headers=h).json()["items"] == []
+    app_client.patch(f"/api/v1/habits/{habit['uid']}", json={"archived": False}, headers=h)
+    assert [i["uid"] for i in app_client.get("/api/v1/habits", headers=h).json()["items"]] == [habit["uid"]]
+
+
+def test_a_habit_form_refuses_what_the_web_would(app_client):
+    h = _headers(app_client)
+    for body in ({}, {"title": "  "}, {"title": "x", "repeat": {"every": "hour"}}, {"title": "x", "reminder_time": "25:00"},
+                 {"title": "x", "color": "plaid"}, {"title": "x", "target": 0}, {"title": "x", "colour": "green"}):
+        assert app_client.post("/api/v1/habits", json=body, headers=h).status_code == 422, body
+    with _conn(app_client) as conn:
+        assert db.list_habit_tasks(conn) == []
+    assert app_client.patch("/api/v1/habits/nope", json={"title": "x"}, headers=h).status_code == 404
+    assert app_client.post("/api/v1/habits", json={"title": "x"}, headers=_headers(app_client, "read:calendar")).status_code == 403
+
+
+def test_a_habit_is_paused_and_resumed(app_client):
+    _habit(app_client)
+    h = _headers(app_client)
+    end = (clock.today() + timedelta(days=6)).isoformat()
+    paused = app_client.post("/api/v1/habits/h1/pause", json={"end": end}, headers=h).json()
+    assert paused["paused_today"] and paused["paused_until"] == end
+    assert app_client.post("/api/v1/habits/h1/pause", json={"start": end, "end": clock.today().isoformat()}, headers=h).status_code == 422
+    assert not app_client.post("/api/v1/habits/h1/resume", headers=h).json()["paused_today"]

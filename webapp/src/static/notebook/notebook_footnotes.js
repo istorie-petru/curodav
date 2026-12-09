@@ -13,7 +13,7 @@
     this.button = null;
   }
   NotebookFootnote.isInline = true;
-  NotebookFootnote.title = "Endnote";
+  NotebookFootnote.title = t("Endnote");
   NotebookFootnote.sanitize = {
     sup: {
       class: "cdx-footnote-ref",
@@ -27,8 +27,8 @@
     this.button = document.createElement("button");
     this.button.type = "button";
     this.button.classList.add(this.api.styles.inlineToolButton);
-    this.button.title = "Endnote";
-    this.button.setAttribute("aria-label", "Endnote");
+    this.button.title = t("Endnote");
+    this.button.setAttribute("aria-label", t("Endnote"));
     this.button.innerHTML = footnoteIcon();
     return this.button;
   };
@@ -156,7 +156,7 @@
     if (!heading) {
       heading = document.createElement("div");
       heading.className = "cdx-footnote-footer__heading";
-      heading.textContent = "Endnotes";
+      heading.textContent = t("Endnotes");
       footer.appendChild(heading);
     }
     var list = footer.querySelector(".cdx-footnote-list");
@@ -357,13 +357,13 @@
 
   // ---- Per-entry menu and the generate-citation modal -------------------
   var CITATION_KINDS = [
-    { key: "page_citation", label: "Page citation" },
-    { key: "ibidem", label: "Ibidem" },
-    { key: "opere_citato", label: "Opere citato" },
-    { key: "confer", label: "Confer" },
-    { key: "apud", label: "Apud" },
-    { key: "passim", label: "Passim" },
-    { key: "idem", label: "Idem" },
+    { key: "page_citation", label: t("Page citation") },
+    { key: "ibidem", label: t("Ibidem") },
+    { key: "opere_citato", label: t("Opere citato") },
+    { key: "confer", label: t("Confer") },
+    { key: "apud", label: t("Apud") },
+    { key: "passim", label: t("Passim") },
+    { key: "idem", label: t("Idem") },
   ];
 
   function markFor(li) {
@@ -405,8 +405,8 @@
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cdx-footnote-menu-btn";
-    btn.title = "Endnote actions";
-    btn.setAttribute("aria-label", "Endnote actions");
+    btn.title = t("Endnote actions");
+    btn.setAttribute("aria-label", t("Endnote actions"));
     btn.setAttribute("aria-haspopup", "menu");
     btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-more"></use></svg>';
     btn.addEventListener("click", function () {
@@ -463,7 +463,7 @@
     field.className = "cdx-footnote-edit-field";
     var input = document.createElement("input");
     input.type = "text";
-    input.setAttribute("aria-label", "Search citations");
+    input.setAttribute("aria-label", t("Search citations"));
     input.className = "cdx-footnote-picker-input";
     input.value = initialDisplay || "";
     var results = document.createElement("ul");

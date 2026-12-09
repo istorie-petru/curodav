@@ -1,32 +1,32 @@
 /* Inline text tools (notebook_inline.js): colors, strikethrough, sub and
    superscript, alignment, and the toolbar polish that goes with them. */
 
-#notebook-editor mark{background:transparent; color:inherit; border-radius:var(--radius-xs, 4px); padding:0 2px;}
-#notebook-editor s{text-decoration:line-through;}
-#notebook-editor sup:not(.cdx-footnote-ref){font-size:.75em; vertical-align:super;}
-#notebook-editor sub{font-size:.75em; vertical-align:sub;}
-#notebook-editor .nb-align[data-align="center"]{text-align:center;}
-#notebook-editor .nb-align[data-align="right"]{text-align:right;}
+:is(#notebook-editor, .md-field) mark{background:transparent; color:inherit; border-radius:var(--radius-xs, 4px); padding:0 2px;}
+:is(#notebook-editor, .md-field) s{text-decoration:line-through;}
+:is(#notebook-editor, .md-field) sup:not(.cdx-footnote-ref){font-size:.75em; vertical-align:super;}
+:is(#notebook-editor, .md-field) sub{font-size:.75em; vertical-align:sub;}
+:is(#notebook-editor, .md-field) .nb-align[data-align="center"]{text-align:center;}
+:is(#notebook-editor, .md-field) .nb-align[data-align="right"]{text-align:right;}
 
 /* Text and highlight colors reuse the app's tag color pairs. */
-#notebook-editor mark.nb-tc-red{color:var(--tag-red-fg);}
-#notebook-editor mark.nb-hl-red{background:var(--tag-red-bg);}
-#notebook-editor mark.nb-tc-orange{color:var(--tag-orange-fg);}
-#notebook-editor mark.nb-hl-orange{background:var(--tag-orange-bg);}
-#notebook-editor mark.nb-tc-yellow{color:var(--tag-yellow-fg);}
-#notebook-editor mark.nb-hl-yellow{background:var(--tag-yellow-bg);}
-#notebook-editor mark.nb-tc-green{color:var(--tag-green-fg);}
-#notebook-editor mark.nb-hl-green{background:var(--tag-green-bg);}
-#notebook-editor mark.nb-tc-teal{color:var(--tag-teal-fg);}
-#notebook-editor mark.nb-hl-teal{background:var(--tag-teal-bg);}
-#notebook-editor mark.nb-tc-blue{color:var(--tag-blue-fg);}
-#notebook-editor mark.nb-hl-blue{background:var(--tag-blue-bg);}
-#notebook-editor mark.nb-tc-purple{color:var(--tag-purple-fg);}
-#notebook-editor mark.nb-hl-purple{background:var(--tag-purple-bg);}
-#notebook-editor mark.nb-tc-pink{color:var(--tag-pink-fg);}
-#notebook-editor mark.nb-hl-pink{background:var(--tag-pink-bg);}
-#notebook-editor mark.nb-tc-gray{color:var(--tag-gray-fg);}
-#notebook-editor mark.nb-hl-gray{background:var(--tag-gray-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-red{color:var(--tag-red-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-red{background:var(--tag-red-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-orange{color:var(--tag-orange-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-orange{background:var(--tag-orange-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-yellow{color:var(--tag-yellow-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-yellow{background:var(--tag-yellow-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-green{color:var(--tag-green-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-green{background:var(--tag-green-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-teal{color:var(--tag-teal-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-teal{background:var(--tag-teal-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-blue{color:var(--tag-blue-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-blue{background:var(--tag-blue-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-purple{color:var(--tag-purple-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-purple{background:var(--tag-purple-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-pink{color:var(--tag-pink-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-pink{background:var(--tag-pink-bg);}
+:is(#notebook-editor, .md-field) mark.nb-tc-gray{color:var(--tag-gray-fg);}
+:is(#notebook-editor, .md-field) mark.nb-hl-gray{background:var(--tag-gray-bg);}
 
 /* Swatch panel under the inline toolbar. */
 .nb-color-panel, .nb-more-panel{display:flex; flex-direction:column; gap:6px; padding:8px;}
@@ -57,7 +57,7 @@
 
 
 /* Inline code in the accent blue (the text-safe tone), in both themes. */
-#notebook-editor code.inline-code, [data-theme="dark"] #notebook-editor code.inline-code{
+:is(#notebook-editor, .md-field) code.inline-code, [data-theme="dark"] :is(#notebook-editor, .md-field) code.inline-code{
   background:var(--accent-neutral-subtle); color:var(--cal-text-blue); border-radius:var(--radius-xs, 4px);
   padding:1px 4px; font-family:var(--font-mono, monospace); font-size:.92em;
 }

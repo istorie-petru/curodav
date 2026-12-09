@@ -5,7 +5,7 @@
     <span class="cell-tag tag-{{ label_deadline.color }} label-deadline is-{{ label_deadline.state }}">{{ icon('flag', 'icon-sm') }} {{ label_deadline.text }}</span>
     {% endif %}
     {% if label_archived_on %}
-    <span class="label-archived-line">{{ icon('archive', 'icon-sm') }} Archived on {{ label_archived_on }}</span>
+    <span class="label-archived-line">{{ icon('archive', 'icon-sm') }} {{ _("Archived on %(a)s", a=(label_archived_on)) }}</span>
     {% endif %}
 </div>
 {% endif %}

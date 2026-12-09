@@ -1,5 +1,6 @@
 """The long text of a text with questions, written in a small part of Markdown: `#` to `###` headings, paragraphs (a blank line
-between them), `-` or `*` and `1.` lists, `>` quotes, `**bold**`, `*italic*` (or `_italic_`) and `++underline++`. Anything else is plain text.
+between them), `-` or `*` and `1.` lists, `>` quotes, `**bold**`, `*italic*` (or `_italic_`) and `++underline++` or `[underline]{.underline}` (the note editor's way). A backslash
+before a mark shows the mark itself. Anything else is plain text.
 
 `blocks()` turns it into a list the question window draws as HTML (escaped by Jinja) and the worksheet PDF prints. No HTML is
 ever produced here, so a text can hold nothing that runs or styles the page."""
@@ -11,17 +12,27 @@ _HEADING = re.compile(r"^(#{1,3})\s+(.*)$")
 _BULLET = re.compile(r"^[-*+]\s+(.*)$")
 _NUMBER = re.compile(r"^(\d{1,3})[.)]\s+(.*)$")
 _QUOTE = re.compile(r"^>\s?(.*)$")
-_INLINE = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*|__(?!\s)(.+?)(?<!\s)__|(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])|(?<![\w_])_(?![\s_])(.+?)(?<![\s_])_(?![\w_])|\+\+(?!\s)(.+?)(?<!\s)\+\+")
+_INLINE = re.compile(r"\*\*(?!\s)(.+?)(?<!\s)\*\*|__(?!\s)(.+?)(?<!\s)__|(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])|(?<![\w_])_(?![\s_])(.+?)(?<![\s_])_(?![\w_])|\+\+(?!\s)(.+?)(?<!\s)\+\+|\[([^\]]+)\]\{\.underline\}")
+_ESCAPED = re.compile(r"\\([\\`*_{}\[\]()#+\-.!<>|~])")
+_HELD = re.compile("[\ue000-\ue07f]")
 
 
 def runs(text: str) -> list[dict]:
     """A line as pieces of plain, bold, italic and underlined text: [{"text", "bold", "italic", "underline"}]."""
     out: list[dict] = []
+    for r in _runs(_ESCAPED.sub(lambda m: chr(0xE000 + ord(m.group(1))), text)):
+        r["text"] = _HELD.sub(lambda m: chr(ord(m.group()) - 0xE000), r["text"])
+        out.append(r)
+    return out
+
+
+def _runs(text: str) -> list[dict]:
+    out: list[dict] = []
     at = 0
     for m in _INLINE.finditer(text):
         if m.start() > at:
             out.append({"text": text[at:m.start()], "bold": False, "italic": False, "underline": False})
-        bold, under = m.group(1) or m.group(2), m.group(5)
+        bold, under = m.group(1) or m.group(2), m.group(5) or m.group(6)
         italic = m.group(3) or m.group(4)
         out.append({"text": bold or italic or under or "", "bold": bold is not None, "italic": italic is not None, "underline": under is not None})
         at = m.end()

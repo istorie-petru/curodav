@@ -5,9 +5,8 @@
 {% if data.documents %}
 <table>
 {% for d in data.documents %}
-{% set edit_link %}<a href="/notebook/{{ d.uid }}/properties" data-modal class="icon-btn" title="Edit properties" aria-label="Edit properties">{{ icon('edit', 'icon-sm') }}</a>{% endset %}
 {% set right_content %}{% if d.note_type %}<span class="cell-tag cal-{{ d.type_color }}">{{ icon(d.type_icon, 'icon-sm') }} {{ d.note_type }}</span> {% endif %}{{ d.updated_at | relative_date }}{% endset %}
-{{ widget_link_row('/notebook/' ~ d.uid ~ _back_qs, d.title, leading=icon(d.type_icon, 'icon-sm cal-' ~ d.type_color), leading_class='widget-row-icon', right=right_content, actions=edit_link) }}
+{{ widget_link_row('/notebook/' ~ d.uid ~ _back_qs, d.title, leading=icon(d.type_icon, 'icon-sm cal-' ~ d.type_color), leading_class='widget-row-icon', right=right_content) }}
 {% endfor %}
 </table>
 {% else %}
@@ -18,5 +17,5 @@
    document's Editor page" mechanism as notebook_list.html's own "New"
    button (routers/notebook.py's create_document docstring); there's no
    sensible region on this page to refresh in place instead. #}
-<a href="/notebook/new?label={{ data.create_label | urlencode }}" data-modal class="btn ghost">{{ icon('plus', 'icon-sm') }} New document</a>
+<a href="/notebook/new?label={{ data.create_label | urlencode }}" data-modal class="btn ghost">{{ icon('plus', 'icon-sm') }} {{ _("New document") }}</a>
 {% endif %}

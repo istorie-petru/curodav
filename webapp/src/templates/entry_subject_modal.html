@@ -3,16 +3,16 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
 {% import "_view_field_rows.html" as fr with context %}
 {# A subject's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
-{% block title %}{{ subject.name or 'New subject' }}{% endblock %}
+{% block title %}{{ subject.name or _("New subject") }}{% endblock %}
 {% block content %}
-{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'confirm': 'Delete the "' ~ subject.name ~ '" subject?'}] if not is_new else [] %}
+{% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'confirm': 'Delete the "' ~ subject.name ~ '" subject?'}] if not is_new else [] %}
 {% call modal(kind="view", title=(subject.name or 'New subject'), size="medium", menu=_menu) %}
 <form method="post" id="entry-subject-form" class="vf-form" action="/settings/notebook/entry-subjects" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-subjects/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ subject.name }}">
 {% call vf_group('Subject') %}
 {{ fr.text_row('bookmark', 'Name', 'name', subject.name, 'None', open=is_new, attrs={'required': true, 'autofocus': is_new}) }}
 {{ fr.look_row('look-entry-subject', 'entry-subject-form', subject.color or 'teal', '', colors, {}, open=is_new, show_icon=false, label='Colour') }}
-{% if subject.used is defined and not is_new %}{% call vi_row('bar-chart', 'Used in') %}{{ subject.used }} entr{{ 'y' if subject.used == 1 else 'ies' }}{% endcall %}{% endif %}
+{% if subject.used is defined and not is_new %}{% call vi_row('bar-chart', 'Used in') %}{{ ngettext("%(num)s entry", "%(num)s entries", subject.used) }}{% endcall %}{% endif %}
 {% endcall %}
 </form>
 {% endcall %}

@@ -3,17 +3,17 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
 {% import "_view_field_rows.html" as fr with context %}
 {# A rating criterion's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
-{% block title %}{{ criterion.name if criterion else 'New criterion' }}{% endblock %}
+{% block title %}{{ criterion.name if criterion else _("New criterion") }}{% endblock %}
 {% block content %}
-{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/library/criteria/' ~ criterion.uid ~ '/delete', 'confirm': 'Delete "' ~ criterion.name ~ '" and every rating given for it?'}] if criterion else [] %}
+{% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/library/criteria/' ~ criterion.uid ~ '/delete', 'confirm': 'Delete "' ~ criterion.name ~ '" and every rating given for it?'}] if criterion else [] %}
 {% call modal(kind="view", title=(criterion.name if criterion else 'New criterion'), size="medium", menu=_menu) %}
 <form method="post" action="/settings/library/criteria" id="criterion-form" class="vf-form" data-view-form{% if not criterion %} data-vf-new="/settings/library/criteria/" data-vf-required="name"{% endif %} autocomplete="off">
     <input type="hidden" name="uid" value="{{ criterion.uid if criterion else '' }}">
 {% call vf_group('Criterion') %}
 {{ fr.text_row('star', 'Name', 'name', criterion.name if criterion else '', 'None', open=not criterion, attrs={'required': true, 'maxlength': 60, 'autofocus': not criterion}) }}
 {{ fr.pick_row('bar-chart', 'Weight', 'weight', weights, (criterion.weight|round(1)|string|replace('.0', '')) if criterion else '1', 'criterion-form', open=not criterion) }}
-{% call(part) vf_row('list', 'Kinds', open=not criterion) %}{% if part == 'show' %}{% if criterion and criterion.kinds %}<span class="vi-text">{{ kind_items | selectattr('uid', 'in', criterion.kinds) | map(attribute='name') | join(', ') }}</span>{% else %}<span class="vi-empty">All kinds</span>{% endif %}{% else %}
-{% set ms_mode = 'select' %}{% set ms_form_id = 'criterion-form' %}{% set ms_name = 'kinds' %}{% set ms_label = 'Kinds' %}{% set ms_placeholder = 'All kinds' %}{% set ms_remote = '' %}
+{% call(part) vf_row('list', 'Kinds', open=not criterion) %}{% if part == 'show' %}{% if criterion and criterion.kinds %}<span class="vi-text">{{ kind_items | selectattr('uid', 'in', criterion.kinds) | map(attribute='name') | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("All kinds") }}</span>{% endif %}{% else %}
+{% set ms_mode = 'select' %}{% set ms_form_id = 'criterion-form' %}{% set ms_name = 'kinds' %}{% set ms_label = _('Kinds') %}{% set ms_placeholder = _('All kinds') %}{% set ms_remote = '' %}
 {% set ms_items = kind_items %}{% set ms_selected = (criterion.kinds if criterion else []) %}{% set ms_wide = false %}
 {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
 {% endcall %}

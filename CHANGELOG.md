@@ -4,6 +4,61 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.5.0]
+
+Updating from 5.4.0:
+
+- Radicale is retired. The first `sudo curodav-ctl update` imports what Radicale holds that Curodav lacks (matched by UID; something deleted stays deleted), sets older or unclear items aside in `radicale-leftovers` files with a report, packs `/srv/radicale` into a backup, and removes the service and its nginx route. This happens once. The phone's calendar and contacts now sync through Curodav Mini instead of DAVx5.
+- Books leave Calibre. Migration 173 moves them into `Collections/Books/<Author>/<Title>`, only where a Calibre library is set, and takes a backup first.
+- Notes become Markdown files (migration 172), and custom library kinds become the built-in kind their name says (migration 174; unclear ones stay and are logged).
+- Atlas needs its map engine on the server: `sudo curodav-ctl atlas install`. Documents (Texign) is bundled now; `sudo curodav-ctl texign install` installs TeX Live and test-builds it.
+- Backups now copy the photos too by default (Settings, Data, Files in backups: With pictures and photos), so the first backup after the update is much bigger and slower.
+- `curodav-ctl` has new commands: one per part, such as `curodav-ctl network setup` or `curodav-ctl apps add`. The old flag forms are gone. A 5.4.0 host is adopted once after the update, and hand-edited configs are kept as backups.
+- Sound's "Recognise by its sound" needs an AcoustID key (Settings, Library, Find details); `fpcalc` is installed with the book tools.
+
+Files and the explorer:
+
+- Files are the truth, shown as volumes. The explorer root lists the volumes and the Bin. C: is Curodav's own managed volume (Books, Articles, Notes, Music, Videos, Pictures, Photos, Maps and Templates), and each of its folders takes only its own file types; a PDF dropped in Articles becomes an article in the Library.
+- Your own files go in volumes of your own: Home, which Curodav's Syncthing can offer to a paired device (Settings, Connections), or a folder a device shares. Volume names can be letters from C:, from A:, or Greek letters (Settings, Appearance).
+- A rewritten folder tree: folders load as they open, open branches are remembered, and it works with the keyboard. Every item opens inside the explorer frame, with one reader for all books, and folders get an info pane.
+- Text and code files open in CodeMirror.
+- Notebook, Feeds, Contacts, Finance, Accounts and the Library have their own pages again. Notes and articles open in a window over the page.
+- The sidebar can be ordered and its apps switched on or off in Settings, Appearance.
+
+Notes:
+
+- Notes are Markdown files in `Collections/Notes/<space>/<tag>/<title>.md`. A note is read from its file when it opens, so a change made by hand or by Syncthing shows at once, in the editor and over the API. Moving a file changes its space and tag; renaming it changes its title and the links to it. Syncthing conflict copies become versions.
+- The note page: the title and one line of properties sit on the page and are edited in place, the live view is the default, and a right panel has Outline, Links, Sources and Highlights. A cited book can be read beside the note and quoted into it. Back returns to the explorer folder the note came from.
+- Editor fixes: a block handle beside every block, whose grip drags the block and opens a menu for it; headings without numbers in the text; quieter tables; picture grids with empty places; timelines with Tab between fields; code blocks with a language picker and Copy.
+- One editor for long text in windows: the note editor's core in a compact size. Full screen is offered only on notes, text files and articles.
+
+New and integrated apps:
+
+- Curodav Captures, a photos app: a timeline, months, places, videos, albums (manual and automatic), folders, a bin and an archive. Resumable uploads, HEIC and RAW pictures (shown from their embedded preview), Change date for one picture or a selection with Undo, Similar pictures to review, and an edited picture that can take its original's place. It uses Collections, Photos as its Syncthing folder, and a picture moved or renamed on disk keeps its item. Photos sits in the sidebar, and search, the API and MCP reach it.
+- Documents: Texign lives inside Curodav, with mdpdf's covers, a colophon and cover details, checks before a build with a word count, and a Documents page with builds, recipes and a theme editor.
+- Atlas: Curodav's own map engine, from Cartobench, with a map maker inside Curodav. Finished maps live in C:, Maps, can be figures in notes (printed with their sources), and blank maps can be Teaching worksheets with numbered places.
+- Sound takes three Forgesmith features: songs recognised by their sound, a search language (`artist:`, `year:>1990`, `is:liked`, `-live`, `or`), and playlists exported and imported as M3U.
+
+Pages and settings:
+
+- Every app page has a header bar like the explorer's: Back and Forward (or Undo and Redo), a wide search, and a few icon buttons, with the rest in a ⋯ menu. The bar carries no text.
+- Documents, Atlas and Captures get their own settings tabs under Modules, and Feeds one under Core, with OPML import and export.
+- English and Romanian: a Language card in Settings, General, and a separate Region format for dates and numbers. The interface follows the Interface row: the pages and the toasts, menus and buttons of every web app, Pineart, Sound and Captures included. Each other row sets its own output: Documents (Texign PDFs), Atlas map legends, the wording of Chicago citations, and the worksheet and course-pack exports. Background notifications, some server error messages and the phone apps are still in English.
+
+Calendar, tasks and the library:
+
+- Events and tasks get a Recurrence rules section: Ends, Holiday calendar and one Weekends dropdown (Keep, Skip Saturdays, Skip Sundays, Skip weekends). A repeating event lists its cancelled occurrences with Restore. Agenda task pills mark a task done.
+- Add to the library: Kind, Space and one File on the left, search and results on the right. One library entry holds one file; several files are refused.
+- Window buttons sit only in the footer, and a row holds only one input.
+- Finance: scheduled payments are gone everywhere.
+- Films and episodes play from the Library.
+
+Phone apps and the server:
+
+- The phone apps keep working when files move: renamed songs and films keep their number and history, old paths follow renames, books moved on disk are found again, and a missing file answers 404. New `/api/v1/server`, `/api/v1/media/videos`, `/api/v1/habits`, `/api/v1/teaching` and Captures routes. Captures gets its own token in Connect all.
+- Search and the AI connector reach every app: files, songs, articles, links, transactions and pictures, with new MCP tools for finance, feeds, habits, music, files, pictures, tasks, events and contacts. None of them deletes, and Teaching is read-only.
+- Sound and the main app's music bar share one player, and the explorer viewer and Sound share one set of video controls. Sound matches albums in bulk or by a manual search, and its lyrics settings sit in a small panel beside Lyrics.
+
 ## [5.4.0]
 
 - Updating: Debian 13 is now the oldest server Curodav supports. On Debian 12, `curodav-ctl` and `curodav-update` stop with a message; upgrade the host first, or set `CURODAV_ALLOW_OLD_OS=1` to go on unsupported. The Docker image is built on trixie.

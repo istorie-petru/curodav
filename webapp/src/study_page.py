@@ -7,6 +7,7 @@ comes from the slots, so it is the same for any week; the timeline and the lists
 """
 
 from __future__ import annotations
+from . import i18n
 
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
@@ -42,7 +43,7 @@ def when(day: str | None, today: date) -> str:
         return "tomorrow"
     if n <= 14:
         return f"in {n} days"
-    return f"{d.day} {d.strftime('%b')}" + ("" if d.year == today.year else f" {d.year}")
+    return f"{d.day} {i18n.strftime(d, '%b')}" + ("" if d.year == today.year else f" {d.year}")
 
 
 def layout_day(blocks: list[dict], start_min: int, total_min: int) -> None:
@@ -172,7 +173,7 @@ def exams(conn, semester: dict, today: date) -> dict:
     groups: list[dict] = []
     for r in [r for r in rows if r["date"] and r["days_left"] >= 0]:
         offset = (up._monday(date.fromisoformat(r["date"])) - monday).days // 7
-        label = "This week" if offset == 0 else ("Next week" if offset == 1 else f"Week of {(monday + timedelta(weeks=offset)).day} {(monday + timedelta(weeks=offset)).strftime('%b')}")
+        label = "This week" if offset == 0 else ("Next week" if offset == 1 else f"Week of {(monday + timedelta(weeks=offset)).day} {i18n.strftime((monday + timedelta(weeks=offset)), '%b')}")
         if not groups or groups[-1]["label"] != label:
             groups.append({"label": label, "rows": []})
         groups[-1]["rows"].append(r)

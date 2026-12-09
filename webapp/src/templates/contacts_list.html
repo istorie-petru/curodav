@@ -1,14 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Contacts{% endblock %}
+{% block title %}{{ _("Contacts") }}{% endblock %}
 {% block main_class %}main-shell{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% from "_bulk_actions_bar.html" import bulk_actions_bar, bulk_count %}
 <!-- Real page heading, kept sr-only -- same reasoning as tasks_list.html's
      own comment: the narrow header's title is a <h2>, and this page's old
      toolbar row was its only h1, so it's restored standalone here. -->
-<h1 class="sr-only">Contacts</h1>
+<h1 class="sr-only">{{ _("Contacts") }}</h1>
 {% call page_header_narrow("Contacts", "address-book", title_extra=bulk_count("contacts")) %}
+{{ header_bar('/contacts', 'Search contacts', q or '', keep=request.query_params.multi_items() | rejectattr(0, 'equalto', 'q') | list) }}
 {{ bulk_actions_bar("contacts", edit=true) }}
 <form method="get" action="/contacts" class="filter-bar" id="contacts-filters-form">
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
@@ -23,24 +25,24 @@
 </form>
 {% if contact_tags %}
 {% set fd_name = 'tag' %}
-{% set fd_label = 'Tag' %}
+{% set fd_label = _('Tag') %}
 {% set fd_items = [] %}
-{% for _it in contact_filter_items %}{% set _ = fd_items.append(_it) %}{% endfor %}
+{% for _it in contact_filter_items %}{% set _void = fd_items.append(_it) %}{% endfor %}
 {% set fd_selected = active_tags %}
 {% set fd_mode = 'multi' %}
 {% set fd_form_id = 'contacts-filters-form' %}
 {% include '_filter_dropdown.html' %}
 {% endif %}
 {% set fd_name = 'group' %}
-{% set fd_label = 'Group by' %}
-{% set fd_items = [{'value': '', 'name': 'A to Z'}, {'value': 'space', 'name': 'Space'}, {'value': 'tag', 'name': 'Tag'}, {'value': 'org', 'name': 'Organization'}] %}
+{% set fd_label = _('Group by') %}
+{% set fd_items = [{'value': '', 'name': _('A to Z')}, {'value': 'space', 'name': _('Space')}, {'value': 'tag', 'name': _('Tag')}, {'value': 'org', 'name': _('Organization')}] %}
 {% set fd_selected = group %}
 {% set fd_mode = 'single' %}
 {% set fd_form_id = 'contacts-filters-form' %}
 {% include '_filter_dropdown.html' %}
 {% set fd_name = 'show' %}
-{% set fd_label = 'Show' %}
-{% set fd_items = [{'value': '', 'name': 'Active'}, {'value': 'archived', 'name': 'Archived'}, {'value': 'all', 'name': 'All'}] %}
+{% set fd_label = _('Show') %}
+{% set fd_items = [{'value': '', 'name': _('Active')}, {'value': 'archived', 'name': _('Archived')}, {'value': 'all', 'name': _('All')}] %}
 {% set fd_selected = show %}
 {% set fd_mode = 'single' %}
 {% set fd_form_id = 'contacts-filters-form' %}

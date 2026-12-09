@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Feeds - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import select_row, link_row, menu_row %}
+{{ page_header_narrow("Feeds", "rss") }}
+<div class="settings-stack">
+{% call section_row('') %}{{ _("Sources") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Feeds followed', s.sources ~ (' feed' if s.sources == 1 else ' feeds'),
+                [{'label': _('Open Feeds'), 'icon': 'rss', 'href': '/feeds'}, {'label': _('Import OPML'), 'icon': 'upload', 'href': '/settings/feeds/import', 'modal': true},
+                 {'label': _('Export OPML'), 'icon': 'download', 'href': '/settings/feeds/export.opml'}], 'Feeds actions', icon_name='rss') }}
+</div>
+{% call section_row('') %}{{ _("New feeds") }}{% endcall %}
+<div class="card">
+    {{ select_row('/settings/feeds/new', 'feeds-keep-form', 'keep_limit', 'Articles kept', 'Older ones go, saved ones stay; each feed can change it', s.keep_items, s.keep, icon_name='archive') }}
+    {{ select_row('/settings/feeds/new', 'feeds-importance-form', 'importance', 'Importance', '', s.importance_items, s.importance, icon_name='flag') }}
+</div>
+</div>
+{% endblock %}

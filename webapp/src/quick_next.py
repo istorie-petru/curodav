@@ -56,3 +56,13 @@ def from_search(hits: list[dict]) -> list[dict]:
         elif hit["type"] == "contact":
             rows.append(contact_row({**entity, "name": hit["title"]}))
     return rows
+
+
+MODULE_ICONS = {"captures": "camera", "library": "library", "finance": "dollar-sign"}
+
+
+def module_rows(hits: list[dict]) -> list[dict]:
+    """What the modules' own searches found (modules.search: Captures' places and albums, the Library, Finance), as rows that open
+    their page rather than a window."""
+    return [{"kind": "module", "uid": h["url"], "title": h["title"], "url": h["url"], "subtitle": h.get("subtitle", ""), "icon": MODULE_ICONS.get(h.get("module", ""), "search"),
+             "date": None, "all_day": True, "tags": [], "tag_items": [], "done": False, "overdue": False} for h in hits]

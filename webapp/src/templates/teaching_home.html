@@ -1,47 +1,49 @@
 {% extends "base.html" %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_teaching_rows.html" import trow %}
 {% from "_action_menu.html" import action_menu %}
-{% block title %}Teaching{% endblock %}
+{% block title %}{{ _("Teaching") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
 {% block content %}
 {% call page_header_narrow('Teaching', 'school', views=views) %}
+{{ header_bar('/teaching', 'Search teaching', q, keep={'view': view}) }}
 {% if filters %}
 <form method="get" action="/teaching" class="filter-bar" id="teach-filters" data-smart-form><input type="hidden" name="view" value="{{ view }}"></form>
 {% for f in filters %}{% set fd_name = f.name %}{% set fd_label = f.label %}{% set fd_items = f['items'] %}{% set fd_selected = f.selected %}{% set fd_mode = 'single' %}{% set fd_form_id = 'teach-filters' %}{% include '_filter_dropdown.html' %}{% endfor %}
 {% endif %}
-{{ action_menu([{'href': '/settings/teaching', 'icon': 'settings', 'label': 'Teaching settings'}], 'Teaching actions') }}
+{{ action_menu([{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
 {% endcall %}
 {% include "_flash.html" %}
 <div class="teach-page" id="teach-region" data-smart-region>
 {% if view == 'courses' %}
     {% if not courses %}
-    {% call empty_state('No class yet', 'graduation-cap', 'A class holds its timetable, syllabus, examinations, books and students.') %}<a class="btn primary" href="/teaching/courses/new" data-modal>{{ icon('plus', 'icon-sm') }} Add a class</a>{% endcall %}
+    {% call empty_state('No class yet', 'graduation-cap', 'A class holds its timetable, syllabus, examinations, books and students.') %}<a class="btn primary" href="/teaching/courses/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a class") }}</a>{% endcall %}
     {% endif %}
     <div class="teach-grid3">
     {% for c in courses %}
         <a class="teach-card" href="{{ c.url }}">
             <div class="teach-card-title"><span>{{ c.title }}</span>{% if c.tag %}<span class="cell-tag cal-green">{{ c.tag }}</span>{% endif %}</div>
-            <div class="teach-line"><span class="teach-k">Class</span><span class="teach-v">{{ c.class_name or 'Not named yet' }}</span></div>
-            <div class="teach-line"><span class="teach-k">Students</span><span class="teach-v">{{ c.students }}</span></div>
-            <div class="teach-line"><span class="teach-k">Next lesson</span><span class="teach-v">{% if c.next_lesson %}{{ c.next_lesson.date|short_day }}, {{ c.next_lesson.start }}<small>{{ c.planned }} of {{ c.lessons }} lessons planned</small>{% else %}None{% endif %}</span></div>
-            <div class="teach-line"><span class="teach-k">Next exam</span><span class="teach-v">{% if c.next_exam %}{{ c.next_exam.date|short_day }}, {{ c.next_exam.title }}{% else %}None{% endif %}</span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Class") }}</span><span class="teach-v">{{ c.class_name or 'Not named yet' }}</span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Students") }}</span><span class="teach-v">{{ c.students }}</span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Next lesson") }}</span><span class="teach-v">{% if c.next_lesson %}{{ c.next_lesson.date|short_day }}, {{ c.next_lesson.start }}<small>{{ _("%(a)s of %(b)s lessons planned", a=(c.planned), b=(c.lessons)) }}</small>{% else %}{{ _("None") }}{% endif %}</span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Next exam") }}</span><span class="teach-v">{% if c.next_exam %}{{ c.next_exam.date|short_day }}, {{ c.next_exam.title }}{% else %}{{ _("None") }}{% endif %}</span></div>
         </a>
     {% endfor %}
     </div>
 {% elif view == 'plans' and not module_on('notebook') %}
-    {% call empty_state('Lesson plans are notes', 'file-text', 'Switch the Notebook on to write them.') %}<a class="btn primary" href="/settings/modules">{{ icon('settings', 'icon-sm') }} Settings, Modules</a>{% endcall %}
+    {% call empty_state('Lesson plans are notes', 'file-text', 'Switch the Notebook on to write them.') %}<a class="btn primary" href="/settings/modules">{{ icon('settings', 'icon-sm') }} {{ _("Settings, Modules") }}</a>{% endcall %}
 {% elif view == 'plans' %}
     {% if plans %}
     <div class="card contact-list task-list teach-list">
     {% for p in plans %}
         {% set used = usage.get(p.uid, 0) %}
-        {% call trow('file-text', p.title, '/notebook/' ~ p.uid, false, [
-            {'href': '/notebook/' ~ p.uid, 'icon': 'external-link', 'label': 'Open'},
-            {'form_action': '/teaching/plans/' ~ p.uid ~ '/duplicate', 'icon': 'copy', 'label': 'Duplicate', 'form_attrs': {'data-teach-local': ''}},
-            {'form_action': '/teaching/plans/' ~ p.uid ~ '/delete', 'icon': 'trash', 'label': 'Delete', 'danger': true, 'confirm': 'Delete the lesson plan ' ~ p.title ~ '?' ~ (' It is linked to ' ~ used ~ ' lesson' ~ ('' if used == 1 else 's') ~ ' or examination' ~ ('' if used == 1 else 's') ~ '.' if used else ''), 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{% if used %}Used {{ used }} time{{ '' if used == 1 else 's' }}{% else %}Not used yet{% endif %}</span>
+        {% call trow('file-text', p.title, '/notebook/' ~ p.uid, '/notebook/' ~ p.uid ~ '/window', [
+            {'href': '/notebook/' ~ p.uid, 'icon': 'external-link', 'label': _('Open')},
+            {'form_action': '/teaching/plans/' ~ p.uid ~ '/duplicate', 'icon': 'copy', 'label': _('Duplicate'), 'form_attrs': {'data-teach-local': ''}},
+            {'form_action': '/teaching/plans/' ~ p.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the lesson plan ' ~ p.title ~ '?' ~ (' It is linked to ' ~ used ~ ' lesson' ~ ('' if used == 1 else 's') ~ ' or examination' ~ ('' if used == 1 else 's') ~ '.' if used else ''), 'form_attrs': {'data-teach-local': ''}}]) %}
+            <span class="task-row-date">{% if used %}{{ _("Used") }} {{ used }} {{ _("time") }}{{ '' if used == 1 else 's' }}{% else %}{{ _("Not used yet") }}{% endif %}</span>
             <span class="task-row-tags">{% for x in p.tags %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in p.keywords %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
         {% endcall %}
     {% endfor %}
@@ -53,39 +55,39 @@
     {% for r in questions %}
         {% set where = sheet_titles.get(r.sheet, '') %}
         {% call trow('book-open' if r.type == 'text' else 'circle-question-mark', ((r.text|teach_first_line) if r.type == 'text' else r.text) or 'Empty question', '/teaching/questions/' ~ r.uid, false, [
-            {'href': '/teaching/questions/' ~ r.uid, 'icon': 'file-pen-line', 'label': 'Open in ' ~ (where or 'its worksheet')}]) %}
+            {'href': '/teaching/questions/' ~ r.uid, 'icon': 'file-pen-line', 'label': _('Open in ') ~ (where or 'its worksheet')}]) %}
             <span class="task-row-date">{{ type_choices|selectattr(0, 'equalto', r.type)|map(attribute=1)|first }}{% if where %} · {{ where }}{% endif %}</span>
-            <span class="task-row-tags">{% if r.uid in incomplete %}<span class="cell-tag cal-yellow">Incomplete</span>{% endif %}{% for x in r.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in r.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
+            <span class="task-row-tags">{% if r.uid in incomplete %}<span class="cell-tag cal-yellow">{{ _("Incomplete") }}</span>{% endif %}{% for x in r.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in r.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
         {% endcall %}
     {% endfor %}
     </div>
     {% else %}{{ empty_state('No questions found' if (tag or keyword or qtype or q) else 'No questions yet', 'circle-question-mark', none if (tag or keyword or qtype or q) else 'Questions are written in worksheets; each one joins the bank.') }}{% endif %}
 {% else %}
-    <div class="teach-section-title">Worksheets</div>
+    <div class="teach-section-title">{{ _("Worksheets") }}</div>
     {% if sheets %}
     <div class="card contact-list task-list teach-list">
     {% for s in sheets %}
         {% call trow('file-pen-line', s.title, '/teaching/sheets/' ~ s.uid, false, [
-            {'href': '/teaching/sheets/' ~ s.uid, 'icon': 'edit', 'label': 'Open'},
-            {'href': '/teaching/sheets/' ~ s.uid ~ '/worksheet.pdf', 'icon': 'file-down', 'label': 'Download PDF'},
-            {'form_action': '/teaching/records/' ~ s.uid ~ '/delete', 'icon': 'trash', 'label': 'Delete', 'danger': true, 'confirm': 'Delete the worksheet ' ~ s.title ~ ' and its ' ~ s.questions ~ ' question' ~ ('' if s.questions == 1 else 's') ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{{ s.questions }} question{{ '' if s.questions == 1 else 's' }} or text{{ '' if s.questions == 1 else 's' }}</span>
+            {'href': '/teaching/sheets/' ~ s.uid, 'icon': 'edit', 'label': _('Open')},
+            {'href': '/teaching/sheets/' ~ s.uid ~ '/worksheet.pdf', 'icon': 'file-down', 'label': _('Download PDF')},
+            {'form_action': '/teaching/records/' ~ s.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the worksheet ' ~ s.title ~ ' and its ' ~ s.questions ~ ' question' ~ ('' if s.questions == 1 else 's') ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
+            <span class="task-row-date">{{ _("%(a)s question%(b)s or text%(c)s", a=(s.questions), b=('' if s.questions == 1 else 's'), c=('' if s.questions == 1 else 's')) }}</span>
             <span class="task-row-tags">{% for x in s.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in s.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
         {% endcall %}
     {% endfor %}
     </div>
     {% else %}{{ empty_state('No worksheet yet', 'file-pen-line', 'Write one from +: headings, instructions, texts and questions.') }}{% endif %}
-    <div class="teach-section-title">Automatic worksheets</div>
+    <div class="teach-section-title">{{ _("Automatic worksheets") }}</div>
     {% if exams %}
     <div class="card contact-list task-list teach-list">
     {% for e in exams %}
         {% set nb = (e.blocks or [])|length %}
         {% call trow('file-check', e.title, '/teaching/exams/' ~ e.uid, true, [
-            {'href': '/teaching/exams/' ~ e.uid, 'icon': 'edit', 'label': 'Design', 'modal': true},
-            {'href': '/teaching/exams/' ~ e.uid ~ '/export', 'icon': 'download', 'label': 'Export', 'modal': true},
-            {'form_action': '/teaching/duplicate/' ~ e.uid, 'icon': 'copy', 'label': 'Duplicate', 'form_attrs': {'data-teach-local': ''}},
-            {'form_action': '/teaching/records/' ~ e.uid ~ '/delete', 'icon': 'trash', 'label': 'Delete', 'danger': true, 'confirm': 'Delete the worksheet ' ~ e.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{{ nb }} block{{ '' if nb == 1 else 's' }}, {{ e.variants or 1 }} exam{{ '' if (e.variants or 1) == 1 else 's' }}</span>
+            {'href': '/teaching/exams/' ~ e.uid, 'icon': 'edit', 'label': _('Design'), 'modal': true},
+            {'href': '/teaching/exams/' ~ e.uid ~ '/export', 'icon': 'download', 'label': _('Export'), 'modal': true},
+            {'form_action': '/teaching/duplicate/' ~ e.uid, 'icon': 'copy', 'label': _('Duplicate'), 'form_attrs': {'data-teach-local': ''}},
+            {'form_action': '/teaching/records/' ~ e.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the worksheet ' ~ e.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
+            <span class="task-row-date">{{ _("%(a)s block%(b)s, %(c)s exam%(d)s", a=(nb), b=('' if nb == 1 else 's'), c=(e.variants or 1), d=('' if (e.variants or 1) == 1 else 's')) }}</span>
             <span class="task-row-tags"><span class="cell-tag cal-{{ stages[e.stage].color }}">{{ stages[e.stage].label }}</span></span>
         {% endcall %}
     {% endfor %}

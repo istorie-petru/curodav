@@ -7,7 +7,7 @@
         <input type="hidden" name="series_scope" value="this">
         {% elif series_member | default(false) %}
         <div class="field field-wide">
-            {% set st_name = 'series_scope' %}{% set st_label = 'Apply changes to' %}{% set st_items = series_scope_items %}{% set st_selected = 'all' if series_split | default(false) else 'this' %}{% set st_form_id = 'event-form' %}
+            {% set st_name = 'series_scope' %}{% set st_label = _('Apply changes to') %}{% set st_items = series_scope_items %}{% set st_selected = 'all' if series_split | default(false) else 'this' %}{% set st_form_id = 'event-form' %}
             {% include "_status_type_row.html" %}
         </div>
         {% endif %}
@@ -37,7 +37,7 @@
         {{ details_start(false if series_split | default(false) else (event and (event.description or event.location or event.meeting_url or event.reminders or event.recurrence not in (None, 'None', 'Nothing', '')))) }}
         {% set contacts_object_type = 'event' %}{% set contacts_object_id = event.uid if event else '' %}
         {% include "_contacts_row.html" %}
-        {% if event %}{% set link_label = 'Linked tasks' %}{% set link_name = 'linked_task_uids' %}{% set link_form_id = 'event-form' %}{% include "_link_field.html" %}{% endif %}
+        {% if event %}{% set link_label = _('Linked tasks') %}{% set link_name = 'linked_task_uids' %}{% set link_form_id = 'event-form' %}{% include "_link_field.html" %}{% endif %}
         {# reminders_picker.js and recurrence_picker.js upgrade these two inputs in place; routers/calendar.py still takes the raw values. #}
         {{ reminder_row(event.reminders|join(', ') if event else (default_reminders | default([]) | join(', ')), wide=true) }}
         {% if not series_split | default(false) %}{% include "_event_series_fields.html" %}{% endif %}
@@ -47,11 +47,11 @@
         {% set ms_hidden = false %}
         {% set ms_name = 'event_format' %}
         {% set ms_mode = 'single' %}
-        {% set ms_label = 'Format' %}
+        {% set ms_label = _('Format') %}
         {% set ms_items = [
-            {'uid': 'in_person', 'id': 'event_format_in_person', 'name': 'In person'},
-            {'uid': 'online', 'id': 'event_format_online', 'name': 'Online'},
-            {'uid': 'none', 'id': 'event_format_none', 'name': 'None'},
+            {'uid': 'in_person', 'id': 'event_format_in_person', 'name': _('In person')},
+            {'uid': 'online', 'id': 'event_format_online', 'name': _('Online')},
+            {'uid': 'none', 'id': 'event_format_none', 'name': _('None')},
         ] %}
         {% set ms_selected = 'in_person' if _has_location else ('online' if _has_meeting else 'none') %}
         {% set ms_wide = true %}
@@ -59,16 +59,16 @@
         {% include "_widget_list_multiselect.html" %}
         {% set ms_extra_class = '' %}
         <div class="field field-format-location">
-            <label>Location</label>
+            <label>{{ _("Location") }}</label>
             {{ text_input({'name': 'location', 'value': (event.location if event and event.location not in (None, 'None', 'Nothing') else '')}) }}
         </div>
         <div class="field field-format-meeting">
-            <label>Meeting URL</label>
+            <label>{{ _("Meeting URL") }}</label>
             {{ text_input({'name': 'meeting_url', 'value': (event.meeting_url if event and event.meeting_url not in (None, 'None', 'Nothing') else '')}, 'url') }}
         </div>
         <div class="field field-wide">
-            <label>Description</label>
-            {{ textarea_input({'name': 'description', 'rows': '3'}, event.description if event else '') }}
+            <label>{{ _("Description") }}</label>
+            {{ textarea_input({'data-md': '', 'name': 'description', 'rows': '3'}, event.description if event else '') }}
         </div>
         {{ details_end() }}
     </div>

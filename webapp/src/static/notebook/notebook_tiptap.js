@@ -361,7 +361,7 @@
         var convert = document.createElement("button");
         convert.type = "button";
         convert.className = "btn ghost btn-sm";
-        convert.textContent = "Convert to the new editor";
+        convert.textContent = t("Convert to the new editor");
         convert.addEventListener("click", function () {
           var result = window.CurodavEditor.forceConvert(blocks);
           var parts = [];
@@ -370,7 +370,7 @@
           if (!parts.length) parts.push("Nothing is removed.");
           window.ccConfirmSheet({
             message: "Convert this note to the new editor? " + parts.join(" ") + " The earlier version stays in the note's history.",
-            confirmLabel: "Convert",
+            confirmLabel: t("Convert"),
             onConfirm: function () {
               var body = JSON.stringify({ time: Date.now(), blocks: result.blocks, version: "tiptap" });
               window.NotebookSave.put(contentUrl, body, false)

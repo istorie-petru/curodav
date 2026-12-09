@@ -146,7 +146,7 @@ def test_the_delete_question_has_three_choices_for_a_series(conn):
 def test_a_series_event_view_names_the_scope_of_its_changes(conn):
     rows = _create(conn)
     body = calendar_router.edit_event_form(rows[1]["uid"], _request(), conn=conn).body.decode()
-    assert body.count('id="event-form"') == 1 and "data-view-form" in body and "Changes apply to" in body
+    assert body.count('id="event-form"') == 1 and "data-view-form" in body and "Applies to" in body
     assert body.count('name="start_at"') == 1 and body.count('name="recurrence"') == 1
     assert 'data-series-only inert' in body  # the rule changes only when the scope is the series
     assert 'value="following"' in body and 'value="all"' in body

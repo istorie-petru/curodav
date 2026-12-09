@@ -8,15 +8,15 @@
 <div class="card contact-list" id="contacts-list">
     {% for group in contact_groups %}
     {% if group.name or contact_groups|length > 1 %}
-    {% call section_row(group.contacts|length ~ ' contact' ~ ('s' if group.contacts|length != 1 else ''), muted=not group.name) %}{% if not group.name %}{{ 'No organization' if group_mode == 'org' else 'No space' if group_mode == 'space' else 'No tag' }}{% elif group_mode in ('space', 'tag') %}{{ label_pill(group.name) }}{% else %}{{ group.name }}{% endif %}{% endcall %}
+    {% call section_row(group.contacts|length ~ ' contact' ~ ('s' if group.contacts|length != 1 else ''), muted=not group.name) %}{% if not group.name %}{{ ('No organization' if group_mode == 'org' else 'No space' if group_mode == 'space' else 'No tag')|tr }}{% elif group_mode in ('space', 'tag') %}{{ label_pill(group.name) }}{% else %}{{ group.name }}{% endif %}{% endcall %}
     {% endif %}
     {% for c in group.contacts %}
     <div class="contact-row-wrap" data-uid="{{ c.uid }}" data-undo-row>
-        {{ checkbox_input({'class': 'row-select', 'data-uid': (c.uid), 'aria-label': 'Select ' ~ (c.full_name), 'autocomplete': 'off'}) }}
+        {{ checkbox_input({'class': 'row-select', 'data-uid': (c.uid), 'aria-label': _('Select ') ~ (c.full_name), 'autocomplete': 'off'}) }}
         <a class="contact-row" href="/contacts/{{ c.uid }}" data-modal>
             {{ avatar(c, lazy=True) }}
             <span class="contact-row-main">
-                <span class="contact-row-name">{{ c.full_name }}{% if c.archived_at %} <span class="tag-usage-count">Archived</span>{% endif %}</span>
+                <span class="contact-row-name">{{ c.full_name }}{% if c.archived_at %} <span class="tag-usage-count">{{ _("Archived") }}</span>{% endif %}</span>
                 <span class="contact-row-sub">
                     {% set _work = [c.role, c.org] | select | join(' at ') %}
                     {{ [c.title, _work] | select | join(' · ') }}
@@ -29,10 +29,10 @@
         {% set _tags = c.tag_items or [] %}
         {% if _tags %}<span class="contact-row-tags">{% for tag in _tags[:3] %}{{ tag_pill(tag, '/contacts?contacts_filtered=1&tag=' ~ (tag.name | lower | urlencode)) }}{% endfor %}{% if _tags|length > 3 %}<span class="cell-tag cal-gray" title="{{ _tags[3:] | map(attribute='name') | join(', ') }}">+{{ _tags|length - 3 }}</span>{% endif %}</span>{% endif %}
         {{ action_menu([
-            {'label': 'Edit contact', 'icon': 'edit', 'href': '/contacts/' ~ c.uid ~ '/edit', 'modal': true},
-            {'label': 'Unarchive contact', 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/unarchive', 'change': 'contact'} if c.archived_at else
-            {'label': 'Archive contact', 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/archive', 'archive_undo': c.full_name, 'unarchive_url': '/contacts/' ~ c.uid ~ '/unarchive'},
-            {'label': 'Delete contact', 'icon': 'trash', 'danger': true, 'form_action': '/contacts/' ~ c.uid ~ '/delete', 'undo': c.full_name, 'change': 'contact'},
+            {'label': _('Edit contact'), 'icon': 'edit', 'href': '/contacts/' ~ c.uid ~ '/edit', 'modal': true},
+            {'label': _('Unarchive contact'), 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/unarchive', 'change': 'contact'} if c.archived_at else
+            {'label': _('Archive contact'), 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/archive', 'archive_undo': c.full_name, 'unarchive_url': '/contacts/' ~ c.uid ~ '/unarchive'},
+            {'label': _('Delete contact'), 'icon': 'trash', 'danger': true, 'form_action': '/contacts/' ~ c.uid ~ '/delete', 'undo': c.full_name, 'change': 'contact'},
         ], aria_label='More actions for ' ~ c.full_name) }}
     </div>
     {% endfor %}

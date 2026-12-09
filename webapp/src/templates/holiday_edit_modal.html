@@ -3,15 +3,15 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vf_row, vf_group %}
 {% import "_view_field_rows.html" as fr with context %}
 {# A holiday's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
-{% block title %}{{ (h.label or 'Holiday') if h else 'New holiday' }}{% endblock %}
+{% block title %}{{ (h.label or _("Holiday")) if h else _("New holiday") }}{% endblock %}
 {% block content %}
-{% set _menu = [{'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/settings/holidays/' ~ h.uid ~ '/delete', 'confirm': 'Delete "' ~ (h.label or '(untitled)') ~ '"? This removes the holiday dates from the calendar it references.'}] if h else [] %}
+{% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/holidays/' ~ h.uid ~ '/delete', 'confirm': 'Delete "' ~ (h.label or '(untitled)') ~ '"? This removes the holiday dates from the calendar it references.'}] if h else [] %}
 {% call modal(kind="view", title=((h.label or 'Holiday') if h else 'New holiday'), size="medium", menu=_menu) %}
 <form method="post" id="holiday-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not h %} data-vf-new="/settings/holidays/" data-vf-required="date_from date_to"{% endif %} autocomplete="off">
 {% call vf_group('Holiday') %}
 {{ fr.text_row('calendar', 'Title', 'label', h.label if h else '', 'Untitled', open=not h, attrs={'autofocus': not h}) }}
-{% set _cals = [] %}{% for _n in holiday_calendar_names %}{% set _ = _cals.append({'uid': _n, 'name': _n}) %}{% endfor %}
-{% if 'Default' not in holiday_calendar_names %}{% set _ = _cals.append({'uid': 'Default', 'name': 'Default'}) %}{% endif %}
+{% set _cals = [] %}{% for _n in holiday_calendar_names %}{% set _void = _cals.append({'uid': _n, 'name': _n}) %}{% endfor %}
+{% if 'Default' not in holiday_calendar_names %}{% set _void = _cals.append({'uid': 'Default', 'name': _('Default')}) %}{% endif %}
 {{ fr.pick_row('calendar', 'Calendar', 'calendar_name', _cals, h.calendar_name if h else 'Default', 'holiday-form', empty='Default', allow_new=true, open=not h) }}
 {% endcall %}
 {% call vf_group('Dates') %}

@@ -3,12 +3,12 @@
 <div class="glossary-section-edit" data-repeatable-row>
     <input type="hidden" name="section_id" value="{{ sec_id }}" form="glossary-term-form">
     <div class="field-label-row">
-        <label>Title</label>
-        <button type="button" class="icon-btn" data-repeatable-remove title="Remove section" aria-label="Remove section">{{ icon('x', 'icon-sm') }}</button>
+        <label>{{ _("Title") }}</label>
+        <button type="button" class="icon-btn" data-repeatable-remove title="{{ _("Remove section") }}" aria-label="{{ _("Remove section") }}">{{ icon('x', 'icon-sm') }}</button>
     </div>
     {{ text_input({'name': 'section_title', 'value': (sec.title if sec else '')}) }}
-    <label>Text</label>
-    {{ textarea_input({'name': 'section_body', 'rows': '4'}, sec.body if sec else '') }}
+    <label>{{ _("Text") }}</label>
+    {{ textarea_input({'data-md': '', 'name': 'section_body', 'rows': '4'}, sec.body if sec else '') }}
     {% set sref_prefix = 'sref_' ~ sec_id %}
     {% set sref = section_refs.get('extra:' ~ sec_n) if sec else none %}
     {% include "_section_reference_row.html" %}

@@ -4,6 +4,7 @@ Feature notes: curodav-notes/documentation/features/notebook.md.
 """
 
 from __future__ import annotations
+from . import i18n
 
 import sqlite3
 from datetime import datetime, timedelta
@@ -14,7 +15,7 @@ KEYS = {"note_tag": "default_note_tag", "class_reminder": "default_class_reminde
         "event_length": "default_event_length", "exam_reminder": "default_exam_reminder", "class_length": "default_class_length",
         "passing_grade": "default_passing_grade", "quiet_start": "quiet_hours_start", "quiet_end": "quiet_hours_end",
         "calendar_view": "default_calendar_view", "habit_reminder": "default_habit_reminder", "tasks_view": "default_tasks_view"}
-REMINDER_CHOICES = [("", "None"), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
+REMINDER_CHOICES = [("", i18n.N_("None")), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
                     ("30", "30 minutes before"), ("60", "1 hour before")]
 
 
@@ -26,7 +27,7 @@ def put(conn: sqlite3.Connection, name: str, value: str) -> None:
     db.set_app_meta(conn, KEYS[name], value.strip())
 
 
-LENGTH_CHOICES = [("", "None"), ("30", "30 minutes"), ("60", "1 hour"), ("90", "90 minutes"), ("120", "2 hours")]
+LENGTH_CHOICES = [("", i18n.N_("None")), ("30", "30 minutes"), ("60", "1 hour"), ("90", "90 minutes"), ("120", "2 hours")]
 
 
 def event_reminders(conn: sqlite3.Connection) -> list[int]:

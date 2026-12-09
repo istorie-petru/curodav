@@ -1,9 +1,11 @@
-{# The Library's header bar, one search box that takes words and key:value terms, then the filters. #}
+{# The Library's header bar, the header bar's search takes words and key:value terms, then the layout and the filters. #}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% macro library_header() %}
 {% call page_header_narrow("Library", "library") %}
     {% set _lq = request.query_params.multi_items() | rejectattr(0, 'equalto', 'layout') | list %}
-    <a href="/library?{{ ((_lq + [('layout', 'list' if layout == 'grid' else 'grid')]) | urlencode) }}" class="btn ghost" title="{{ 'Show as a list' if layout == 'grid' else 'Show as covers' }}" aria-label="{{ 'Show as a list' if layout == 'grid' else 'Show as covers' }}">{{ icon('list' if layout == 'grid' else 'grid', 'icon-sm') }}</a>
-    <a href="/library/filters{% if current_query %}?{{ current_query }}{% endif %}" data-modal class="btn ghost" title="Search and filter the library" aria-label="Search and filter the library">{{ icon('search', 'icon-sm') }}{% if active_filter_count or q %} {{ active_filter_count + (1 if q else 0) }}{% endif %}</a>
+    {{ header_bar('/library', 'Search the library (words or key:value)', q, keep=request.query_params.multi_items() | rejectattr(0, 'equalto', 'q') | rejectattr(0, 'equalto', 'page') | list) }}
+    <a href="/library?{{ ((_lq + [('layout', 'list' if layout == 'grid' else 'grid')]) | urlencode) }}" class="btn ghost" title="{{ ('Show as a list' if layout == 'grid' else 'Show as covers')|tr }}" aria-label="{{ ('Show as a list' if layout == 'grid' else 'Show as covers')|tr }}">{{ icon('list' if layout == 'grid' else 'grid', 'icon-sm') }}</a>
+    <a href="/library/filters{% if current_query %}?{{ current_query }}{% endif %}" data-modal class="btn ghost" title="{{ _("Filter the library") }}" aria-label="{{ _("Filter the library") }}">{{ icon('sliders-horizontal', 'icon-sm') }}{% if active_filter_count %} {{ active_filter_count }}{% endif %}</a>
 {% endcall %}
 {% endmacro %}

@@ -136,10 +136,8 @@ def prune_push_sent(conn: sqlite3.Connection, before: str) -> None:
 
 # --------------------------------------------------------------------- #
 # Published Lists (Phase 6, label-space rework) -- CRUD only. The boolean
-# filter evaluator and the materializer that actually pushes rows to
-# Radicale live in src/published_lists.py (pure logic + bridge I/O, kept
-# out of this module the same way ical_rows.py/vcard_rows.py stayed
-# separate from db.py's own CRUD).
+# filter evaluator lives in src/published_lists.py; the public feed in
+# routers/public_lists.py.
 # --------------------------------------------------------------------- #
 
 
@@ -233,11 +231,8 @@ def set_published_list_visibility(
 
 
 def delete_published_list(conn: sqlite3.Connection, list_id: str) -> None:
-    """A real delete -- see the CREATE TABLE comment above. Only removes
-    this row; the caller (routers/published_lists.py) is responsible for
-    also tearing down the actual Radicale collection via the bridge,
-    same division of responsibility as delete_calendar_collection/
-    delete_addressbook_collection used to have."""
+    """A real delete -- see the CREATE TABLE comment above; the List's
+    public link stops serving with it."""
     conn.execute("DELETE FROM published_lists WHERE id = ?", (list_id,))
     conn.commit()
 

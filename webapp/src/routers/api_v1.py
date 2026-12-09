@@ -35,6 +35,12 @@ def _found(read, *args, **kwargs):
         raise HTTPException(status_code=404, detail={"error": "not_found", "message": "Nothing has that uid."}) from None
 
 
+@router.get("/server")
+def server(token=Depends(require_token)):
+    """Version, modules on and API features: an app that needs something newer says "update your server"."""
+    return api_service.server()
+
+
 @router.get("/profile")
 def profile(conn=Depends(get_db), token=Depends(require_token)):
     return user_profile.get(conn)
@@ -521,12 +527,6 @@ def finance_change(request: Request, uid: str, body: Annotated[dict[str, Any], B
 @router.delete("/finance/transactions/{uid}")
 def finance_delete(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("write:finance"))):
     return _money_write(request, conn, token, api_finance.delete_transaction, uid)
-
-
-@router.post("/finance/scheduled/{uid}/post")
-def finance_post(request: Request, uid: str, body: Annotated[dict[str, Any], Body()], conn=Depends(get_db),
-                 token=Depends(require("write:finance"))):
-    return _money_write(request, conn, token, api_finance.post_scheduled, uid, body)
 
 
 @router.get("/media/define")

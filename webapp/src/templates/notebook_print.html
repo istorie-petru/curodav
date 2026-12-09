@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ language() }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ notes[0].doc.title or 'Untitled' }}{% if notes|length > 1 %} and {{ notes|length - 1 }} more{% endif %}</title>
+<title>{{ notes[0].doc.title or 'Untitled' }}{% if notes|length > 1 %} {{ _("and") }} {{ notes|length - 1 }} {{ _("more") }}{% endif %}</title>
 <link rel="stylesheet" href="{{ static_url('notebook/note_print.css') }}">
 </head>
 <body>
@@ -18,8 +18,8 @@
     </div>
 </article>
 {% endfor %}
-<nav class="nb-screen-only" aria-label="Print">
-    <button type="button" id="nb-print">Save as PDF or print</button>
+<nav class="nb-screen-only" aria-label="{{ _("Print") }}">
+    <button type="button" id="nb-print">{{ _("Save as PDF or print") }}</button>
 </nav>
 <script nonce="{{ csp_nonce() }}">
 document.getElementById("nb-print").addEventListener("click", function () { window.print(); });

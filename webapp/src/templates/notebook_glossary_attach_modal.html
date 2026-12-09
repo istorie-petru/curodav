@@ -1,7 +1,7 @@
 {% from "_empty_state.html" import empty_state %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Glossary -- {{ document.title }}{% endblock %}
+{% block title %}{{ _("Glossary --") }} {{ document.title }}{% endblock %}
 {% block content %}
 {% call modal(kind="pick", title='Glossary', size="medium", back='/notebook/' ~ document.uid, back_name=document.title, form='glossary-attach-form', save_icon='check-square') %}
 <div class="card">
@@ -11,7 +11,7 @@
             {% set ms_mode = 'select' %}
             {% set ms_form_id = 'glossary-attach-form' %}
             {% set ms_name = 'term_uids' %}
-            {% set ms_label = 'Terms' %}
+            {% set ms_label = _('Terms') %}
             {% set ms_items = term_items %}
             {% set ms_selected = attached_uids %}
             {# item I: same "verify, don't assume, per picker" search
@@ -21,9 +21,9 @@
                the "new term" modal's Cancel returns here instead of
                closing the whole overlay. #}
             {% if not term_items %}
-            {% call empty_state('No terms yet', size='compact') %}<a href="/notebook/glossary/new?return_to=/notebook/{{ document.uid }}/glossary" data-modal>Add term</a>{% endcall %}
+            {% call empty_state('No terms yet', size='compact') %}<a href="/notebook/glossary/new?return_to=/notebook/{{ document.uid }}/glossary" data-modal>{{ _("Add term") }}</a>{% endcall %}
             {% else %}
-            <span><a href="/notebook/glossary/new?return_to=/notebook/{{ document.uid }}/glossary" data-modal>+ New term</a></span>
+            <span><a href="/notebook/glossary/new?return_to=/notebook/{{ document.uid }}/glossary" data-modal>{{ _("+ New term") }}</a></span>
             {% endif %}
         </div>
     </div>

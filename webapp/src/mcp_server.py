@@ -14,8 +14,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from . import access_tokens, api_history, book_search, api_library, api_service, api_university, api_write, note_versions
-from . import modules
+from . import access_tokens, api_calendar, api_contacts, api_teaching, api_history, book_search, api_library, api_service, api_university, api_write, note_versions
+from . import mcp_more, modules
 from .texign import jobs as texign_jobs
 from .texign import mcp as texign_mcp
 from .university_plan import SHEET_FIELDS
@@ -61,7 +61,7 @@ _CURSOR = _s("The `next` value of the previous page.")
 
 TOOLS = [
     Tool("search", "Search everything",
-         "Full-text search over notes, entries, the library, tasks and events. Words match by prefix; best match first.",
+         "Search over notes, entries, the library, tasks and events (full text, words match by prefix), and, with their scopes, contacts, files, songs, articles, saved links, transactions and pictures (by name), and Captures photos (places, albums, folders, dates, cameras, file names). Best match first.",
          {"query": _s("Words to look for."),
           "kinds": {"type": "array", "items": {"type": "string", "enum": list(api_service.SEARCH_KINDS)},
                     "description": "Limit to these kinds."},
@@ -277,6 +277,57 @@ TOOLS = [
          lambda c, a, _t: api_university.save_homework(c, **a), scope="write:university"),
     Tool("list_organisation", "List spaces and tags", "Every space with its tags, and every tag with its space.",
          {}, (), lambda c, a, _t: api_service.list_organisation(c)),
+    Tool("save_task", "Save a task",
+         "Adds a task, or changes the one with uid; fields left out keep their value. status: active, in_progress, waiting, done or "
+         "archived (done ticks it off). Dates are ISO (2026-12-31 or 2026-12-31T14:00). tags are existing tag names. Tasks cannot be deleted here.",
+         {"uid": _s("The task to change; left out, a new one is added."), "title": _s("The title; needed for a new task."),
+          "description": _s("Notes on the task."), "status": _s("active, in_progress, waiting, done or archived."),
+          "start_at": _s("When it starts."), "due_at": _s("When it is due; an empty text clears it."),
+          "tags": {"type": "array", "items": {"type": "string"}, "description": "Existing tag names; replaces the task's tags."}}, (),
+         lambda c, a, _t: api_calendar.save_task(c, uid=a.get("uid", ""), fields={k: v for k, v in a.items() if k != "uid"}), scope="write:calendar"),
+    Tool("save_event", "Save an event",
+         "Adds an event, or changes the one with uid; fields left out keep their value. Times are ISO (2026-12-31T14:00); an all-day event "
+         "uses dates. Classes and exams follow the course sheet: their dates change there. Events cannot be deleted here.",
+         {"uid": _s("The event to change; left out, a new one is added."), "title": _s("The title; needed for a new event."),
+          "description": _s("Notes."), "start_at": _s("When it starts."), "end_at": _s("When it ends."),
+          "all_day": {"type": "boolean", "description": "A whole-day event."}, "location": _s("Where."), "meeting_url": _s("An online meeting link."),
+          "tags": {"type": "array", "items": {"type": "string"}, "description": "Existing tag names; replaces the event's tags."}}, (),
+         lambda c, a, _t: api_calendar.save_event(c, uid=a.get("uid", ""), fields={k: v for k, v in a.items() if k != "uid"}), scope="write:calendar"),
+    Tool("list_contacts", "List contacts", "Contacts, alphabetical, with phones, emails, organisation and role; q filters by words.",
+         {"q": _s("Words to look for."), "include_archived": {"type": "boolean", "description": "Also archived contacts."}}, (),
+         lambda c, a, _t: {"items": api_contacts.list_contacts(c, q=a.get("q", ""), include_archived=bool(a.get("include_archived")))},
+         scope="read:contacts"),
+    Tool("get_contact", "Read a contact", "One contact with every field.", {"uid": _s("The contact's uid.")}, ("uid",),
+         lambda c, a, _t: api_contacts.get_contact(c, a["uid"]), scope="read:contacts"),
+    Tool("save_contact", "Save a contact",
+         "Adds a contact, or changes the one with uid; fields left out keep their value and lists replace whole. Plain fields: full_name, "
+         "pseudonym, title, org, role, notes, birthday (YYYY-MM-DD), phones and emails ({type, value}), websites ({type, url}), addresses. "
+         "Contacts cannot be deleted here.",
+         {"uid": _s("The contact to change; left out, a new one is added."), "full_name": _s("The name; needed for a new contact."),
+          "pseudonym": _s("Another name."), "title": _s("Honorary title, such as Dr."), "org": _s("Organisation."), "role": _s("Role there."),
+          "notes": _s("Notes."), "birthday": _s("YYYY-MM-DD."),
+          "phones": {"type": "array", "items": {"type": "object"}, "description": "Each {type, value}."},
+          "emails": {"type": "array", "items": {"type": "object"}, "description": "Each {type, value}."},
+          "websites": {"type": "array", "items": {"type": "object"}, "description": "Each {type, url}."},
+          "addresses": {"type": "array", "items": {"type": "object"}, "description": "Each {type, street, city, region, postal_code, country}."}}, (),
+         lambda c, a, _t: api_contacts.save_contact(c, uid=a.get("uid", ""), fields={k: v for k, v in a.items() if k != "uid"}), scope="write:contacts"),
+    Tool("teaching_overview", "Teaching overview",
+         "The school year, every class with its next lesson and next examination, and how many lesson plans and bank questions there are.",
+         {}, (), lambda c, a, _t: api_teaching.overview(c), scope="read:teaching"),
+    Tool("get_course", "Read a class",
+         "One class: its sheet, timetable, syllabus units, examinations, readings, students, and the lessons of one month with their lesson plans.",
+         {"uid": _s("The class uid, from teaching_overview."), "month": _s("YYYY-MM; this month when left out.")}, ("uid",),
+         lambda c, a, _t: api_teaching.course(c, a["uid"], a.get("month", "")), scope="read:teaching"),
+    Tool("list_lesson_plans", "List lesson plans",
+         "Lesson plans (notes; read one with get_note) with tags, keywords and how many lessons link them.",
+         {"q": _s("Words in the title or keywords."), "tag": _s("A tag name."), "keyword": _s("One keyword.")}, (),
+         lambda c, a, _t: {"items": api_teaching.plans(c, q=a.get("q", ""), tag=a.get("tag", ""), keyword=a.get("keyword", ""))}, scope="read:teaching"),
+    Tool("list_questions", "List bank questions",
+         "The question bank: questions and texts with type, options, answer and keywords.",
+         {"q": _s("Words to look for."), "type": _s("A question type, such as choice or short."),
+          "keywords": {"type": "array", "items": {"type": "string"}, "description": "Keywords every question must have."}}, (),
+         lambda c, a, _t: {"items": api_teaching.questions(c, q=a.get("q", ""), qtype=a.get("type", ""), keywords=a.get("keywords") or [])},
+         scope="read:teaching"),
 ]
 _AREA = {"search": "read", "list_organisation": "read", "list_tasks": "read:calendar", "get_task": "read:calendar",
          "list_events": "read:calendar", "get_event": "read:calendar", "academic_overview": "read:university",
@@ -284,7 +335,11 @@ _AREA = {"search": "read", "list_organisation": "read", "list_tasks": "read:cale
 TOOLS = [replace(t, scope=_AREA[t.name]) if t.name in _AREA else t for t in TOOLS]
 _TEXIGN = texign_mcp.tools(Tool)
 TOOLS += _TEXIGN
-_MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN}
+_MORE = mcp_more.tools(Tool, _s)
+TOOLS += _MORE
+_MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN} | {n: "teaching" for n in ("teaching_overview", "get_course", "list_lesson_plans", "list_questions")}
+_MODULE_OF |= {n: "finance" for n in ("finance_overview", "list_transactions", "save_transaction")}
+_MODULE_OF |= {n: "library" for n in ("list_playlists", "listening_stats", "add_to_playlist", "list_pictures", "list_picture_albums")}
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 # The University tools were renamed Academic; the old names still work for one release and are not listed.
 LEGACY_NAMES = {name.replace("academic_", "university_", 1): name for name in TOOLS_BY_NAME if name.startswith("academic_")}
@@ -305,7 +360,7 @@ def _check_args(tool: Tool, args: Any) -> str | None:
         ok = {"string": isinstance(value, str), "integer": isinstance(value, int) and not isinstance(value, bool),
               "boolean": isinstance(value, bool), "object": isinstance(value, dict),
               "number": isinstance(value, (int, float)) and not isinstance(value, bool),
-              "array": isinstance(value, list) and all(isinstance(v, dict if item == "object" else str) for v in value)}[kind]
+              "array": isinstance(value, list) and all(isinstance(v, {"object": dict, "integer": int}.get(item, str)) and not isinstance(v, bool) for v in value)}[kind]
         if not ok:
             return f"{name} must be a {kind}"
     return None

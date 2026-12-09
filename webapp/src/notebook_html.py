@@ -37,7 +37,8 @@ class _Inline(HTMLParser):
             self.skip = 1
             return
         if tag == "span" and "cdx-wikilink" in (a.get("class") or ""):
-            self.out.append('<span class="nb-wikilink">')
+            title = a.get("data-target-title") or ""
+            self.out.append(f'<span class="nb-wikilink" data-title="{html.escape(title, quote=True)}">' if title else '<span class="nb-wikilink">')
             self.open.append("span")
             return
         if tag not in INLINE:

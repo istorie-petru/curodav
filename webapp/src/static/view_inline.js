@@ -19,10 +19,10 @@
     if (body.undo && window.ccToast) {
       const undo = body.undo;
       window.ccToast({
-        message: undo.message, duration: 12000, actionLabel: "Undo",
+        message: undo.message, duration: 12000, actionLabel: t("Undo"),
         onAction: async () => {
           const back = await fetch(undo.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field: undo.field }) });
-          if (back.ok) { window.ccToast({ message: undo.field + " put back" }); document.dispatchEvent(new CustomEvent("cc-view-refresh")); }
+          if (back.ok) { window.ccToast({ message: t("%(field)s put back", { field: undo.field }) }); document.dispatchEvent(new CustomEvent("cc-view-refresh")); }
           else fail("Could not put it back");
         },
       });
@@ -112,6 +112,7 @@
     const host = e.target.closest && e.target.closest(".vi-editable");
     if (!host) return;
     if (e.key === "Escape" && host.classList.contains("is-editing")) {
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       e.stopPropagation();
       close(host);
     } else if (e.key === "Enter" && e.target.matches && e.target.matches(".vi-edit input.vi-input")) {
@@ -183,9 +184,14 @@
     }, 150);
   });
 
-  document.addEventListener("focusout", async (e) => {
+  // A long text written in the compact editor (static/md_field.js) is left when the focus leaves the editor, not the hidden box.
+  document.addEventListener("focusout", (e) => {
     const area = e.target.matches && e.target.matches(".vi-edit textarea, .vi-edit input.vi-input") ? e.target : null;
-    if (!area) return;
+    if (area && !area.classList.contains("md-source")) leave(area);
+  });
+  document.addEventListener("md-field-leave", (e) => { if (e.target.closest(".vi-edit")) leave(e.target); });
+
+  async function leave(area) {
     const host = area.closest(".vi-editable");
     if (!host || !host.classList.contains("is-editing")) return;
     const field = host.dataset.viField;
@@ -197,7 +203,13 @@
       close(host);
       return;
     }
-    try { await save(host, value); paint(host, field, value, ""); syncTemplate(host, field, value, value); } catch (err) { fail(err.message); }
+    const html = area.mdField ? area.mdField.html() : null;
+    try {
+      await save(host, value);
+      paint(host, field, value, "");
+      if (html !== null && value) { const shown = host.querySelector(".vi-display"); shown.innerHTML = ""; const view = document.createElement("div"); view.className = "md-view"; view.innerHTML = html; shown.appendChild(view); }
+      syncTemplate(host, field, value, value);
+    } catch (err) { fail(err.message); }
     close(host);
-  });
+  }
 })();

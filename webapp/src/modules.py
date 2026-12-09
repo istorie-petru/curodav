@@ -10,6 +10,7 @@ environment variable (comma separated keys), which forces it on.
 """
 
 from __future__ import annotations
+from . import i18n
 
 import os
 from collections.abc import Callable
@@ -73,6 +74,10 @@ PAGE_TYPES: dict[str, PageType] = {}
 
 
 def register(module: Module) -> Module:
+    """Title and description show in the reader's language (i18n.Text); they still compare and store as the English."""
+    from dataclasses import replace
+
+    module = replace(module, title=i18n.N_(str(module.title)), description=i18n.N_(str(module.description)) if module.description else "")
     MODULES[module.key] = module
     return module
 
@@ -219,9 +224,9 @@ def page_types() -> dict[str, str]:
     return {k: p.label for k, p in PAGE_TYPES.items() if p.module in enabled_keys()}
 
 
-CORE_APPS = (("notebook", "Notebook", "/settings/notebook", "notebook", "Notes, journal, entries and citations"),
-             ("library", "Library", "/settings/library", "library", "Books, films and other works, with reading and watching progress"),
-             ("finance", "Finance", "/settings/finance", "dollar-sign", "Accounts, transactions and scheduled payments"))
+CORE_APPS = (("notebook", i18n.N_("Notebook"), "/settings/notebook", "notebook", "Notes, journal, entries and citations"),
+             ("library", i18n.N_("Library"), "/settings/library", "library", "Books, films and other works, with reading and watching progress"),
+             ("finance", i18n.N_("Finance"), "/settings/finance", "dollar-sign", "Accounts and transactions"))
 for _key, _title, _url, _icon, _description in CORE_APPS:
     register(Module(_key, _title, _url, icon=_icon, description=_description))
 

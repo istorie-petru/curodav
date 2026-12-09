@@ -164,7 +164,7 @@ def test_library_has_type_folders_only_and_each_is_the_editable_table(client):
     tree = client.get("/explorer?sub=1").text
     assert "folder=lib%3A" not in tree and "lib:" not in tree
     page = client.get("/explorer", params={"folder": "library:type:film"}).text
-    assert "Ikiru" in page and "Phaedo" not in page and 'id="book-bar"' in page and "explorer-books" in page
+    assert "Ikiru" in page and "Phaedo" not in page and 'data-explorer-cmd="book-find"' in page and "explorer-books" in page
     study = client.get("/explorer", params={"space": "Study"}).text
     assert 'id="explorer-folder-summary"' in study and "Items" in study
 
@@ -183,23 +183,20 @@ def test_author_source_filters_sorts_and_glossary_groups(client):
     concepts = client.get("/explorer", params={"folder": "terms:kind:Concept"}).text
     assert "Logos" in concepts and "Athens" not in concepts
     assert "Logos" in client.get("/explorer", params={"folder": "terms:subject:Philosophy"}).text
-    page = client.get("/explorer", params={"folder": "terms"}).text
-    assert "terms%3Akind%3AConcept" in page or "terms:kind:Concept" in page
+    page = client.get("/explorer", params={"folder": "terms"}).text  # the Notebook's own page, Entries view
+    assert "Logos" in page and "Athens" in page and 'aria-current="page"' in page
 
 
-def test_old_browse_pages_open_in_the_explorer(client):
+def test_old_notebook_pages_open_the_notebook_and_the_library_has_its_page(client):
     html = {"accept": "text/html"}
     def where(url, **params):
         r = client.get(url, params=params, headers=html, follow_redirects=False)
         return r.status_code, r.headers.get("location", "")
-    assert where("/notebook") == (307, "/explorer")
-    assert where("/notebook/folder", kind="space", name="Study", tag="Greek") == (307, "/explorer?space=Study&tag=Greek")
-    assert where("/notebook/folder", kind="journal", name="2026") == (307, "/explorer?folder=journal%3A2026")
-    assert where("/notebook/glossary", kind="Concept") == (307, "/explorer?folder=terms%3Akind%3AConcept")
-    assert where("/library", layout="grid", type="film")[1] == "/explorer?view=grid&type=film"
-    assert where("/library", classic="1")[0] == 200
-    assert client.get("/library", follow_redirects=False).status_code == 200  # a fetch or a test client is never redirected
-    assert where("/library", fragment="1")[0] == 200
+    assert where("/notebook")[0] == 200  # the Notebook's own page again
+    assert where("/notebook/folder", kind="space", name="Study", tag="Greek") == (307, "/notebook?space=Study&tag=Greek")
+    assert where("/notebook/folder", kind="journal", name="2026") == (307, "/notebook?view=journal")
+    assert where("/notebook/glossary", kind="Concept") == (307, "/notebook?view=terms")
+    assert where("/library", layout="grid", type="film")[0] == 200  # the Library's own page again
 
 
 def test_folders_come_first_in_the_list(client):
@@ -212,14 +209,14 @@ def test_folders_come_first_in_the_list(client):
     assert 'data-type="folder"' not in client.get("/explorer", params={"space": "Study", "tag": "Greek"}).text
 
 
-def test_notebook_and_library_application_folders(client):
+def test_the_notebook_page_lists_notes_by_view_and_space(client):
     _seed(client)
-    page = client.get("/explorer?sub=1").text
-    assert 'data-title="Notebook"' in page and 'data-title="Library"' in page
-    notebook = client.get("/explorer", params={"folder": "notebook"}).text
-    assert 'data-type="folder"' not in notebook and "Plato notes" in notebook and "Loose thought" in notebook  # only notes, no subfolders
-    library = client.get("/explorer", params={"folder": "library"}).text
-    assert "Ikiru" in library and 'data-title="Film"' not in library and 'id="book-bar"' in library  # the entries themselves, not folders of types
+    notebook = client.get("/notebook").text
+    assert "Plato notes" in notebook and "Loose thought" in notebook and "/window" in notebook  # notes open in the note window
+    study = client.get("/notebook", params={"space": "Study"}).text
+    assert "Plato notes" in study and "Loose thought" not in study
+    greek = client.get("/notebook", params={"space": "Study", "tag": "Greek"}).text
+    assert "Plato notes" in greek
     films = client.get("/explorer", params={"folder": "library:type:film"}).text
     assert "Ikiru" in films and "Plato notes" not in films
 
@@ -229,13 +226,13 @@ def test_library_rows_show_only_what_their_type_has(client):
     with _conn(client) as conn:
         conn.execute("INSERT INTO citations (uid, type, title, space, year, created_at, updated_at) VALUES ('c2', 'book', 'Phaedo', 'Study', '1990', '2026-11-01', '2026-11-01')")
         conn.commit()
-    both = client.get("/explorer", params={"folder": "library"}).text
-    assert "has-type" in both and ">Type<" in both and "Ikiru" in both and "Phaedo" in both
+    both = client.get("/explorer", params={"folder": "library:type:*"}).text
+    assert ">Kind<" in both and ">By<" in both and "Ikiru" in both and "Phaedo" in both  # the standard table, its extra author column named for both kinds
     film_row = both[both.index('data-uid="c1"'):both.index('data-uid="c2"')] if both.index('data-uid="c1"') < both.index('data-uid="c2"') else both[both.index('data-uid="c1"'):]
     book_row = both[both.index('data-uid="c2"'):both.index('data-uid="c1"')] if both.index('data-uid="c2"') < both.index('data-uid="c1"') else both[both.index('data-uid="c2"'):]
     assert 'data-cell="publisher"' not in film_row and 'data-cell="publisher"' in book_row  # a film has no publisher
-    films = client.get("/explorer", params={"folder": "library", "type": "film"}).text
-    assert "Ikiru" in films and "Phaedo" not in films and ">Director<" in films and "has-type" not in films
+    films = client.get("/explorer", params={"folder": "library:type:*", "type": "film"}).text
+    assert "Ikiru" in films and "Phaedo" not in films and ">Director<" in films and ">By<" not in films
 
 
 def test_a_folders_count_is_the_number_of_items_it_lists(client):
@@ -250,13 +247,18 @@ def test_a_folders_count_is_the_number_of_items_it_lists(client):
         assert all(n["count"] for n in apps["library"]["children"])  # empty generated folders (Music, Pictures) are left out
 
 
-def test_the_roots_applications_folder_counts_its_applications(client):
-    from src import explorer_files, files_tree
+def test_the_root_lists_the_volumes_and_the_bin(client):
+    from src import explorer_files, files_tree, volumes
 
     with _conn(client) as conn:
         files_tree.sync(conn)
-        counts = {f["name"]: f["count"] for f in explorer_files.subfolders(conn, "files")}
-    assert counts["Applications"] == len(explorer_files.applications()) > 0
+        names = [f["name"] for f in explorer_files.subfolders(conn, "files")]
+        assert names == ["C:", "D: Home", "Bin"]  # Curodav's own volume shows only its letter
+        volumes.set_style(conn, "greek")
+        assert [f["name"] for f in explorer_files.subfolders(conn, "files")][:2] == ["α", "β Home"]
+        volumes.set_style(conn, "a")
+        assert explorer_files.path_crumbs("files:Collections/Music", conn)[1:] == [{"name": "A:", "href": "/explorer?folder=files%3ACollections"},
+                                                                                    {"name": "Music", "href": ""}]
 
 
 def test_no_application_has_subfolders(client):
@@ -268,3 +270,18 @@ def test_no_application_has_subfolders(client):
     assert {a["key"] for a in apps} >= {"notebook", "library", "contacts"}
     assert all(a["children"] == [] for a in apps if a["key"] != "feeds")  # every application is one flat list of its files
     assert [c["key"] for a in apps if a["key"] == "feeds" for c in a["children"]] == ["feeds:sources", "feeds:links"]  # except Feeds: sources and links apart (2026-12-06)
+
+
+def test_the_library_is_the_standard_table_and_an_entry_without_a_file_opens_its_page(client):
+    _seed(client)
+    with _conn(client) as conn:
+        conn.execute("INSERT INTO citations (uid, type, title, keywords_json, created_at, updated_at) VALUES ('c2', 'book', 'Phaedo', '[\"Greek\"]', '2026-11-01', '2026-11-01')")
+        conn.commit()
+    page = client.get("/explorer", params={"folder": "library:type:*", "view": "list"}).text
+    assert ">Kind<" in page and ">Tags<" in page and ">Modified<" in page and "explorer-col-author" in page  # extra columns wait in the view menu
+    assert 'data-explorer-col="year"' in page and 'id="explorer-selection" role="toolbar"' in page and 'id="book-bar"' not in page
+    assert 'id="explorer-selection" role="toolbar" aria-label="Selected items" data-vault-trash="0" hidden' in page  # the bar shows only with a selection
+    assert '<span class="cell-tag cal-gray">Greek</span>' in page  # an entry's keywords are its tags
+    assert client.get("/explorer/book/c2", follow_redirects=False).headers["location"] == "/library/c2"  # nothing to read: its own page
+    pane = client.get("/explorer/info", params={"type": "entry", "uid": "c2"}).text
+    assert "Original year" in pane and "Subtitle" not in pane and "Modified" not in pane  # the rows of the entry's own page

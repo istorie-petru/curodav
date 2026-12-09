@@ -1,0 +1,24 @@
+# Black and white for print (the orient-1 book): no colour anywhere, serif lettering to sit with the
+# book's text, states by grey level, a plain frame, legend under the map.
+name: {en: "Print, black and white", ro: "Tipar alb-negru"}
+description: "No colour: grey states, black lines, serif lettering to match a printed book; legend under the map."
+greyscale: true          # every colour a layer brings is printed as its grey
+extends: monochrome
+hidden: false
+
+typefaces: {title: "Noto Serif", text: "Noto Serif", labels: "Noto Serif", water: "Noto Serif",
+            relief: "Noto Serif", states: "Noto Serif"}
+page: {background: "#FFFFFF", frame: "#000000", frame_width: 0.3, neatline: single}
+hillshade: {color: "#000000"}
+polities:
+  colouring: focus
+  border: {stroke: "#000000", width: 0.35}
+relief_features:
+  range: {band: "#000000", band_opacity: 0.06, label: {color: "#2A2A2A"}}
+  desert: {label: {color: "#4A4A4A"}}
+  peak: {mark: "#000000", label: {color: "#000000"}}
+layout: {panel: band}
+panel:
+  title: {size: 17, weight: semibold, color: "#000000"}
+  subtitle: {size: 9, weight: italic, color: "#333333"}
+  box: null

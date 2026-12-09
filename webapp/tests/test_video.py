@@ -72,3 +72,23 @@ def test_an_mkv_is_listed_repackaged_streamed_and_resumed(client, tmp_path, monk
     assert after["watched"] and after["position"] == 0
     assert client.get("/sound/video/999/file").status_code == 404
     assert client.get(url + "/subtitles/file-9").status_code == 404
+
+
+def test_a_video_renamed_outside_curodav_keeps_its_number_and_place(tmp_path, monkeypatch):
+    from src import db
+    monkeypatch.setenv("CC_FILES_DIR", str(tmp_path / "files"))
+    with db.connect(tmp_path / "c.sqlite") as conn:
+        folder = video.folder(conn)
+        folder.mkdir(parents=True)
+        (folder / "Orchard.2019.mkv").write_bytes(b"v" * 500)
+        (folder / "Other.mkv").write_bytes(b"w" * 400)
+        video.scan(conn)
+        number = conn.execute("SELECT id FROM video_files WHERE path = 'Orchard.2019.mkv'").fetchone()[0]
+        video.save_place(conn, number, 120, 600)
+        (folder / "Films").mkdir()
+        (folder / "Orchard.2019.mkv").rename(folder / "Films" / "Orchard (2019).mkv")
+        video.scan(conn)
+        row = conn.execute("SELECT id, title FROM video_files WHERE path = 'Films/Orchard (2019).mkv'").fetchone()
+        assert tuple(row) == (number, "Orchard")
+        assert conn.execute("SELECT position FROM video_places WHERE path = 'Films/Orchard (2019).mkv'").fetchone()[0] == 120
+        assert conn.execute("SELECT COUNT(*) FROM video_files").fetchone()[0] == 2

@@ -1,0 +1,8 @@
+id: route
+names: {en: {one: Route, many: Routes}, ro: {one: Drum, many: Drumuri}}
+geometry: line           # through: [place names, {pleiades: id}, {at: [lon, lat]}]
+time: exists             # from / to: shown when the map's year is inside
+fields:
+  kind: {choice: [land, sea, river]}
+style: {color: "#8A5A2B", width: 0.6, pattern: dashed, casing: true}
+certainty: reconstructed

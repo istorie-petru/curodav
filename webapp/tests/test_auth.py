@@ -52,14 +52,7 @@ def _settings(*, enabled=True, **overrides) -> Settings:
     # this a plain function (no fixture plumbing needed at ~60 call sites)
     # while still giving each Settings instance its own isolated file.
     base = Settings(
-        radicale_base_url="http://127.0.0.1:5232/devuser/",
-        radicale_username="devuser",
-        radicale_password="devpass",
-        calendar_collection="calendar",
-        tasks_collection="tasks",
-        contacts_collection="contacts",
         db_path=Path(tempfile.gettempdir()) / f"cc-auth-test-{uuid.uuid4().hex}.sqlite",
-        sync_interval_seconds=60,
         backup_dir=Path(tempfile.gettempdir()) / f"cc-auth-test-backups-{uuid.uuid4().hex}",
         photo_cache_dir=Path(tempfile.gettempdir()) / f"cc-auth-test-photo-cache-{uuid.uuid4().hex}",
     )
@@ -149,106 +142,6 @@ class TestConfig:
         from src.config import load_settings
 
         assert load_settings().deploy_mode == "production"
-
-    def test_radicale_env_configured_false_by_default(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
-        monkeypatch.delenv("CC_RADICALE_URL", raising=False)
-        from src.config import load_settings
-
-        assert load_settings().radicale_env_configured is False
-
-    def test_radicale_env_configured_true_when_url_set(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
-        monkeypatch.setenv("CC_RADICALE_URL", "http://127.0.0.1:5232/me/")
-        from src.config import load_settings
-
-        assert load_settings().radicale_env_configured is True
-
-
-class TestUsesDefaultRadicaleCredentials:
-    """2026-09-07 audit fix -- documentation/reports/
-    full-app-audit-2026-09-07.md's "dev Radicale password ships as a
-    fallback" finding. main.py's lifespan only calls this after a
-    production deploy's CalDavBridge actually connects (see its own
-    comment); this class only covers the pure predicate."""
-
-    def test_true_for_the_load_settings_default(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
-        for var in ("CC_RADICALE_URL", "CC_RADICALE_USER", "CC_RADICALE_PASSWORD"):
-            monkeypatch.delenv(var, raising=False)
-        from src.config import load_settings, uses_default_radicale_credentials
-
-        assert uses_default_radicale_credentials(load_settings()) is True
-
-    def test_false_when_password_overridden(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
-        monkeypatch.setenv("CC_RADICALE_PASSWORD", "a-real-password")
-        from src.config import load_settings, uses_default_radicale_credentials
-
-        assert uses_default_radicale_credentials(load_settings()) is False
-
-    def test_false_when_username_overridden(self, monkeypatch, tmp_path):
-        monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
-        monkeypatch.setenv("CC_RADICALE_USER", "someone-else")
-        from src.config import load_settings, uses_default_radicale_credentials
-
-        assert uses_default_radicale_credentials(load_settings()) is False
-
-    def test_true_when_a_persisted_override_happens_to_match_the_default(self, conn):
-        # apply_persisted_radicale_overrides runs first in main.py's
-        # lifespan -- if an operator's /setup-entered Radicale password
-        # literally is "devpass" (re-using the dev default on purpose or by
-        # accident), the check still catches it; it compares the effective
-        # settings, not just the env-var path.
-        from src.config import uses_default_radicale_credentials
-
-        settings = _settings(radicale_username="devuser", radicale_password="devpass")
-        assert uses_default_radicale_credentials(settings) is True
-
-
-class TestApplyPersistedRadicaleOverrides:
-    def test_no_op_when_env_configured(self, conn):
-        from src.config import apply_persisted_radicale_overrides
-        from src import db
-
-        db.set_app_meta(conn, "radicale_base_url", "http://persisted/")
-        db.set_app_meta(conn, "radicale_username", "persisted-user")
-        db.set_app_meta(conn, "radicale_password", "persisted-pass")
-        settings = _settings(radicale_env_configured=True)
-        result = apply_persisted_radicale_overrides(settings, conn)
-        assert result is settings
-
-    def test_no_op_when_nothing_persisted(self, conn):
-        from src.config import apply_persisted_radicale_overrides
-
-        settings = _settings(radicale_env_configured=False)
-        result = apply_persisted_radicale_overrides(settings, conn)
-        assert result.radicale_base_url == settings.radicale_base_url
-        assert result.radicale_username == settings.radicale_username
-
-    def test_overrides_when_persisted_and_not_env_configured(self, conn):
-        from src.config import apply_persisted_radicale_overrides
-        from src import db
-
-        db.set_app_meta(conn, "radicale_base_url", "http://persisted/me/")
-        db.set_app_meta(conn, "radicale_username", "persisted-user")
-        secret_store.put(conn, "radicale_password", "persisted-pass")
-        settings = _settings(radicale_env_configured=False)
-        result = apply_persisted_radicale_overrides(settings, conn)
-        assert result.radicale_base_url == "http://persisted/me/"
-        assert result.radicale_username == "persisted-user"
-        assert result.radicale_password == "persisted-pass"
-
-    def test_partial_persisted_data_is_ignored(self, conn):
-        from src.config import apply_persisted_radicale_overrides
-        from src import db
-
-        db.set_app_meta(conn, "radicale_base_url", "http://persisted/me/")
-        # username/password never saved -- a partial/corrupt app_meta
-        # state must not half-apply.
-        settings = _settings(radicale_env_configured=False)
-        result = apply_persisted_radicale_overrides(settings, conn)
-        assert result.radicale_base_url == settings.radicale_base_url
 
 
 # --------------------------------------------------------------------- #
@@ -1010,7 +903,6 @@ class TestSetupSubmit:
             username="alice",
             password="s3cret123",
             password_confirm="s3cret123",
-            radicale_url="",
             conn=conn,
         )
         assert resp.status_code == 303
@@ -1031,7 +923,6 @@ class TestSetupSubmit:
             username="alice",
             password="s3cret123",
             password_confirm="s3cret123",
-            radicale_url="",
             conn=conn,
         )
         assert req.app.state._cc_auth_configured is True
@@ -1049,7 +940,6 @@ class TestSetupSubmit:
             username="alice",
             password="s3cret123",
             password_confirm="s3cret123",
-            radicale_url="",
             conn=conn,
         )
         persisted = secret_store.get(conn, auth.AUTH_SECRET_KEY)
@@ -1066,54 +956,9 @@ class TestSetupSubmit:
             username="alice",
             password="s3cret123",
             password_confirm="s3cret123",
-            radicale_url="",
             conn=conn,
         )
         assert "Secure" in resp.headers["set-cookie"]
-
-    def test_optional_radicale_url_persisted_reusing_account_credentials(self, conn):
-        """2026-09-08 (direct request, "merge the concept of radicale
-        username to the app username, and merge the app password with
-        the radicale password"): /setup no longer asks for separate
-        Radicale username/password fields (see setup.html) -- a filled-in
-        URL persists the Radicale connection under the same
-        username/password just chosen for the account itself."""
-        settings = _prod_no_account_settings()
-        auth_router.setup_submit(
-            _request(settings),
-            username="alice",
-            password="s3cret123",
-            password_confirm="s3cret123",
-            radicale_url="http://127.0.0.1:5232/alice/",
-            conn=conn,
-        )
-        assert db.get_app_meta(conn, "radicale_base_url") == "http://127.0.0.1:5232/alice/"
-        assert db.get_app_meta(conn, "radicale_username") == "alice"
-        assert secret_store.get(conn, "radicale_password") == "s3cret123"
-
-    def test_radicale_fields_skipped_when_url_blank(self, conn):
-        settings = _prod_no_account_settings()
-        auth_router.setup_submit(
-            _request(settings),
-            username="alice",
-            password="s3cret123",
-            password_confirm="s3cret123",
-            radicale_url="",
-            conn=conn,
-        )
-        assert db.get_app_meta(conn, "radicale_base_url") is None
-
-    def test_radicale_fields_skipped_when_env_already_configured(self, conn):
-        settings = _prod_no_account_settings(radicale_env_configured=True)
-        auth_router.setup_submit(
-            _request(settings),
-            username="alice",
-            password="s3cret123",
-            password_confirm="s3cret123",
-            radicale_url="http://127.0.0.1:5232/alice/",
-            conn=conn,
-        )
-        assert db.get_app_meta(conn, "radicale_base_url") is None
 
     def test_rejects_blank_username(self, conn):
         resp = auth_router.setup_submit(

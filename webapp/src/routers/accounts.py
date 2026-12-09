@@ -6,6 +6,7 @@ in the edit form of an entry. Nothing here is reachable through the API or MCP.
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import ipaddress
 import json
@@ -25,7 +26,7 @@ from ..log import get_logger
 
 logger = get_logger(__name__)
 
-MODULE = modules.register(modules.Module("accounts", "Accounts", "/settings/accounts", icon="lock",
+MODULE = modules.register(modules.Module("accounts", i18n.N_("Accounts"), "/settings/accounts", icon="lock",
                                          description="Logins, identities, cards and other secrets in an encrypted KeePass vault"))
 TYPES_KEY = "accounts_types"
 MIN_PASSWORD = 10
@@ -649,7 +650,7 @@ def save_idle(minutes: str = Form("10"), conn=Depends(get_db)):
     _enabled()
     value = minutes if minutes.isdigit() and int(minutes) <= 24 * 60 else str(session.DEFAULT_IDLE_MINUTES)
     db.set_app_meta(conn, session.IDLE_KEY, value)
-    return RedirectResponse("/settings/accounts?" + urlencode({"note": "Saved"}), status_code=303)
+    return RedirectResponse("/settings/accounts?" + urlencode({"note": i18n.N_("Saved")}), status_code=303)
 
 
 @settings_router.get("/generator")
@@ -658,10 +659,12 @@ def rule_modal():
 
 
 @settings_router.post("/generator")
-async def save_rule(request: Request, conn=Depends(get_db)):
+async def save_rule(request: Request, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     _enabled()
     db.set_app_meta(conn, RULE_KEY, json.dumps(_rule_from(await request.form())))
-    return RedirectResponse("/settings/accounts?" + urlencode({"note": "Saved"}) + "#new-passwords", status_code=303)
+    if wants_json(x_requested_with):
+        return JSONResponse({"ok": True})
+    return RedirectResponse("/settings/accounts?" + urlencode({"note": i18n.N_("Saved")}) + "#new-passwords", status_code=303)
 
 
 @settings_router.get("/snapshot/{name}")

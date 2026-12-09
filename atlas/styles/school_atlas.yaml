@@ -1,0 +1,52 @@
+# A school atlas: heights in greens, yellows and browns, bright water, clear sans-serif names,
+# states as outlines with a light tint. For maps where the land itself is the subject.
+name: {en: "School atlas", ro: "Atlas școlar"}
+description: "Heights in colour (green lowlands to brown mountains), bright blue water, clear names; states as light tints with red borders."
+extends: modern_minimal
+
+typefaces: {title: "Noto Sans", text: "Noto Sans", labels: "Noto Sans", water: "Noto Serif", relief: "Noto Sans"}
+page: {background: "#FFFFFF", frame: "#5A5A5A", frame_width: 0.3}
+land: {fill: "#B9D79E"}
+sea: {fill: "#A9D0EA", ancient_fill: "#C6E0F1"}
+lakes: {fill: "#A9D0EA"}
+coast: {line: "#3F86B8", line_width: 0.18, shade_color: "#6FA9D2", shading: [[2.2, 0.14], [1.0, 0.2]], min_island_mm2: 4}
+rivers: {stroke: "#2F7FB8", width_major: 0.6, width_minor: 0.32}
+graticule: {stroke: "#1F4F7A", opacity: 0.12, width: 0.15, label_color: "#4D6A82", label_size: 5.5}
+hillshade:
+  color: "#2E2A24"
+  strength: 0.32
+  hypsometric:             # metres -> colour; nothing at or below sea level
+    - [0, "#B9D79E"]
+    - [200, "#D3E3A5"]
+    - [500, "#EFE7A9"]
+    - [1000, "#E9CC8D"]
+    - [1800, "#D6A877"]
+    - [2800, "#BE8D6B"]
+    - [4000, "#A98A78"]
+    - [5500, "#ECE6E1"]
+  hypsometric_opacity: 0.9
+polities:
+  colouring: stable
+  others_mute: 0.5
+  fill_opacity: 0.16
+  border: {stroke: "#C0392B", width: 0.45}
+  river_border: {stroke: "#C0392B", dot: 0.6, spacing: 1.15}
+routes: {stroke: "#C0392B", width: 0.8, opacity: 1.0, casing: "#FFFFFF", casing_width: 0.35, casing_opacity: 0.85}
+places:
+  rank1: {radius: 1.2, fill: "#1A1A1A", stroke: "#FFFFFF", stroke_width: 0.4}
+  rank2: {radius: 0.7, fill: "#1A1A1A", stroke: "#FFFFFF", stroke_width: 0.3}
+labels:
+  halo: "#FFFFFF"
+  halo_width: 0.6
+  rank1: {size: 8.5, weight: semibold, color: "#111111"}
+  rank2: {size: 7, weight: regular, color: "#222222"}
+  polity: {sizes: [11, 9.5, 8, 7, 6], context_sizes: [7, 6], context_color: "#8E3B30",
+           weight: semibold, letter_spacing: 1.0, uppercase: true, darken: 0.6}
+  water: {size: 9, weight: italic, color: "#1F5F8B", letter_spacing: 0.4}
+  river: {size: 7.5, weight: italic, color: "#1F5F8B", letter_spacing: 0.25}
+relief_features:
+  range: {band: "#5B3A1E", band_opacity: 0.0, label: {color: "#4A2F18", size: 7.2}}
+  desert: {label: {color: "#7A5A2E"}}
+layout: {panel: band}
+panel:
+  title: {size: 19, weight: semibold, color: "#111111"}

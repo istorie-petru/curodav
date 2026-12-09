@@ -8,6 +8,7 @@
 """
 
 from __future__ import annotations
+from .. import i18n
 
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, quote
@@ -40,7 +41,7 @@ def label_url(name: str) -> str:
 
 def _short_date(d: date, today: date) -> str:
     """"10 Sep", with the year only when it isn't this year's."""
-    text = f"{d.day} {d.strftime('%b')}"
+    text = f"{d.day} {i18n.strftime(d, '%b')}"
     return text if d.year == today.year else f"{text} {d.year}"
 
 
@@ -94,7 +95,7 @@ def _archived_on(label: dict) -> str | None:
         d = datetime.fromisoformat(str(raw)).date()
     except ValueError:
         return None
-    return f"{d.day} {d.strftime('%b')} {d.year}"
+    return f"{d.day} {i18n.strftime(d, '%b')} {d.year}"
 
 
 def _status_context(conn, label: dict) -> dict:
@@ -265,7 +266,7 @@ def _overview_context(conn, scope: set[str] | None, scope_key: str | None, label
     ]
     by_status = [
         (title, [t for t in open_tasks if t["status"] == status])
-        for status, title in (("in_progress", "In progress"), ("active", "To do"), ("waiting", "Waiting"))
+        for status, title in (("in_progress", "In progress"), ("active", "To do"), ("waiting", i18n.N_("Waiting")))
     ]
     done = len([t for t in tasks if t["status"] == "done"])
     total = len([t for t in tasks if t["status"] != "archived"])

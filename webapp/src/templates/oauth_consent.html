@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Connect an app — Curodav</title>
+    <title>{{ _("Connect an app — Curodav") }}</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{ static_url('favicon-32.png') }}">
     <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
@@ -12,18 +12,18 @@
 <body>
     <div class="auth-wrap">
         <div class="auth-card">
-            <h1 class="auth-brand">{{ icon('command') }} Connect an app</h1>
+            <h1 class="auth-brand">{{ icon('command') }} {{ _("Connect an app") }}</h1>
             {% if error %}
             <p class="auth-error" role="alert">{{ error }}</p>
             {% else %}
-            <p><strong>{{ client_name }}</strong> asks for access to Curodav. It returns to {{ redirect_host }}.</p>
+            <p><strong>{{ client_name }}</strong> {{ _("asks for access to Curodav. It returns to %(a)s.", a=(redirect_host)) }}</p>
             <form method="post" action="/oauth/authorize">
                 {% for key, value in fields.items() %}
                 <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
                 {% include "_api_scope_switches.html" %}
-                <button type="submit" name="decision" value="allow" class="btn primary auth-submit" autofocus>Allow</button>
-                <button type="submit" name="decision" value="deny" class="btn auth-submit">Cancel</button>
+                <button type="submit" name="decision" value="allow" class="btn primary auth-submit" autofocus>{{ _("Allow") }}</button>
+                <button type="submit" name="decision" value="deny" class="btn auth-submit">{{ _("Cancel") }}</button>
             </form>
             {% endif %}
         </div>

@@ -4,7 +4,6 @@
    background:var(--bg-secondary); display:flex; align-items:center; justify-content:center; color:var(--fg-tertiary);}
 .media-row-cover img{width:100%; height:100%; object-fit:cover; display:block;}
 
-.media-cover-wrap{display:flex; justify-content:flex-start; padding:var(--space-4) var(--space-5) 0;}
 .media-cover-button{display:block; width:96px; height:144px; border-radius:var(--radius-md); overflow:hidden;
    background:var(--bg-secondary); box-shadow:var(--elevation-1); color:var(--fg-tertiary);}
 .media-cover-button:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
@@ -37,21 +36,8 @@
 .media-card-actions{display:flex; align-items:center; gap:var(--space-1);}
 .media-card-stars{margin-left:auto; color:var(--fg-secondary); font-size:var(--text-sm);}
 
-.media-lookup-search{margin-bottom:var(--space-3);}
-.media-lookup-results{display:flex; flex-direction:column; gap:var(--space-1);}
-.media-lookup-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2); border-radius:var(--radius-sm); cursor:pointer;}
-.media-lookup-row:hover{background:var(--row-hover);}
-.media-lookup-row:has(input:checked){background:var(--accent-neutral-subtle);}
-.media-lookup-cover{width:40px; height:60px; flex:none; border-radius:var(--radius-sm); overflow:hidden; background:var(--bg-secondary);
-   display:flex; align-items:center; justify-content:center; color:var(--fg-tertiary);}
-.media-lookup-cover img{width:100%; height:100%; object-fit:cover; display:block;}
-.media-lookup-text{display:flex; flex-direction:column; min-width:0;}
-.media-lookup-title{color:var(--fg-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.media-lookup-sub{color:var(--fg-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-
 @media (max-width:720px){
    .media-grid{grid-template-columns:repeat(auto-fill, minmax(104px, 1fr));}
-   .media-cover-wrap{padding:var(--space-3) var(--space-4) 0;}
 }
 
 
@@ -71,31 +57,65 @@
 .library-sort{color:inherit;}
 .library-sort.is-active{color:var(--fg-primary);}
 
-/* The view window: the cover beside the facts that matter most. */
-.media-view-head{display:flex; gap:var(--space-4); align-items:flex-start; margin-bottom:var(--space-4);}
-.media-view-head .media-cover-button{flex:none;}
-.media-view-facts{display:flex; flex-direction:column; gap:var(--space-2); min-width:0; flex:1; padding-top:var(--space-1);}
-.media-view-by{color:var(--fg-primary); font-weight:var(--font-weight-bold);}
-.media-view-kind, .media-view-progress, .media-view-stars{color:var(--fg-secondary);}
-.media-view-kind .icon{vertical-align:-2px;}
-.media-view-facts .media-progress{max-width:220px; flex:none;}
-.library-tags, .media-view-tags{display:flex; flex-wrap:wrap; gap:var(--space-1); margin-top:var(--space-1);}
 
-/* Find details and the cover, in the side pane of the entry window. */
-button.media-lookup-row{width:100%; border:0; background:none; text-align:left; font:inherit; color:inherit;}
-.media-lookup-row.is-picked{background:var(--accent-neutral-subtle);}
-.media-cover-edit{display:flex; gap:var(--space-3); align-items:flex-start;}
-.media-cover-preview{flex:none; width:104px; height:156px; border-radius:var(--radius-sm); overflow:hidden; background:var(--bg-secondary);
+/* The "Add to the library" window: Search, Kind and Space, Files, then one row per answer, own entries first. */
+.library-add{display:flex; flex-direction:column; gap:0; min-height:100%; border-radius:var(--radius-md);}
+.library-add.is-dropping{outline:2px dashed var(--accent); outline-offset:4px;}
+.library-add .search-field{width:100%;}
+.library-add-results{display:flex; flex-direction:column;}
+.library-add-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2); border-radius:var(--radius-sm); color:inherit; text-decoration:none;}
+.library-add-row:hover{background:var(--row-hover);}
+.library-add-pick{cursor:pointer;}
+.library-add-pick:has(input:checked){background:var(--accent-subtle, var(--row-hover));}
+.library-add-pick:has(input:focus-visible){outline:2px solid var(--accent); outline-offset:-2px;}
+.library-add-check{flex:none; color:var(--accent); visibility:hidden;}
+.library-add-pick:has(input:checked) .library-add-check{visibility:visible;}
+.library-add-cover{width:40px; height:60px; flex:none; border-radius:var(--radius-sm); overflow:hidden; background:var(--bg-secondary);
    display:flex; align-items:center; justify-content:center; color:var(--fg-tertiary);}
-.media-cover-preview img{width:100%; height:100%; object-fit:cover; display:block;}
-.media-cover-fields{flex:1; min-width:0; align-content:center;}
-.media-cover-edit{margin-bottom:var(--space-4);}
-.media-status-fields{padding-top:var(--space-3); border-top:1px solid var(--separator);}
+.library-add-cover img{width:100%; height:100%; object-fit:cover; display:block;}
+.library-add-text{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;}
+.library-add-title{color:var(--fg-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.library-add-sub{color:var(--fg-secondary); font-size:var(--text-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.library-add-badge{align-self:flex-start; padding:0 var(--space-2); border-radius:999px; background:var(--accent-neutral-subtle); color:var(--fg-secondary); font-size:var(--text-sm);}
+.library-add-typed{border-top:1px solid var(--separator); border-radius:0; margin-top:var(--space-1);}
+.library-add-note{margin:var(--space-2);}
 
-/* Library item window: the rows on the left, the cover on the right; on a phone the cover goes first. */
-.media-view-top{display:grid; grid-template-columns:minmax(0, 1fr) 96px; gap:var(--space-4); align-items:start; margin-bottom:var(--space-4);}
-.media-view-top .media-cover-button{grid-column:2; grid-row:1;}
-@media (max-width:720px){.media-view-top{grid-template-columns:1fr;} .media-view-top .media-cover-button{grid-column:1; grid-row:1; width:72px; height:108px;} .media-view-top .vi-rows{grid-row:2;}}
+/* A library entry's page: the header with cover and main action, the edition's rows below, its notes and highlights beside. */
+.entry-page{display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 340px); gap:var(--space-5); align-items:start;}
+.entry-head{display:flex; gap:var(--space-4); align-items:flex-start; margin-bottom:var(--space-5);}
+.entry-cover{flex:none; width:120px; height:180px;}
+.entry-head-text{display:flex; flex-direction:column; gap:var(--space-2); min-width:0; flex:1;}
+.entry-head .vi-rows{gap:var(--space-1);}
+.entry-head .vi-row{display:flex; min-height:0; border-bottom:0;}
+.entry-head .vi-k{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
+.entry-head .vf-row .vf-inline{flex:1;}
+.entry-title{font-size:var(--text-xl, 1.4rem); font-weight:var(--font-weight-bold); color:var(--fg-primary); line-height:1.25;}
+.entry-byline, .entry-facts{display:flex; flex-wrap:wrap; align-items:center; column-gap:var(--space-3); row-gap:var(--space-1);}
+.entry-byline .vi-text{color:var(--fg-primary);}
+.entry-facts .vi-text{color:var(--fg-secondary);}
+.entry-progress{color:var(--fg-secondary); font-variant-numeric:tabular-nums;}
+.entry-actions{display:flex; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-2);}
+.entry-section-head{display:flex; align-items:baseline; gap:var(--space-2); margin-bottom:var(--space-1);}
+.entry-section-title{margin:0; font-size:var(--text-base); font-weight:var(--font-weight-bold);}
+.entry-section .vf-unfilled{display:none;}
+.entry-section .vi-row{grid-template-columns:170px 1fr;}
+#modal-target:has(> .modal-body > .entry-page) > .modal-header > h1{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
+#modal-target:has(> .modal-body > .entry-page) > .modal-header:not(:has(a, button)){padding:0; min-height:0; border:0;}
+.modal-footer .entry-add-field .action-menu-panel{bottom:calc(100% + 4px); top:auto;}
+.entry-add-field > .action-menu-trigger{width:auto; gap:var(--space-1); padding:0 var(--space-3); color:var(--fg-secondary);}
+.entry-add-none{margin:var(--space-2) var(--space-3);}
+.entry-side{display:flex; flex-direction:column; gap:var(--space-3); min-width:0; position:sticky; top:0;}
+.entry-tabs{align-self:flex-start;}
+.entry-count{color:var(--fg-tertiary); font-variant-numeric:tabular-nums;}
+.entry-panel{display:flex; flex-direction:column; gap:var(--space-1);}
+.entry-panel[hidden]{display:none;}
+.entry-link{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-2); border-radius:var(--radius-sm); color:var(--fg-primary); text-decoration:none;}
+.entry-link:hover{background:var(--row-hover);}
+.entry-link-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.entry-link-when{flex:none; color:var(--fg-tertiary); font-size:var(--text-sm);}
+.entry-highlight{cursor:default;}
+@media (max-width:900px){.entry-page{grid-template-columns:1fr;} .entry-side{position:static;}}
+@media (max-width:720px){.entry-head{flex-direction:column;} .entry-cover{width:84px; height:126px;}}
 
 /* The Calibre audit: text only. */
 .calibre-counts{display:flex; flex-wrap:wrap; gap:var(--space-3); margin:0 0 var(--space-3); padding:0 var(--space-4);}
@@ -148,7 +168,6 @@ button.media-lookup-row{width:100%; border:0; background:none; text-align:left; 
 .modal-split-tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
 .modal-split.is-collapsed .modal-split-tabs{writing-mode:vertical-rl; flex:none;}
 @media (max-width:720px){.modal-split.is-collapsed .modal-split-tabs{writing-mode:horizontal-tb; flex:1;}}
-[data-side-panel][hidden]{display:none;}
 
 /* Cards: the title on one line with dots, then the status pill or rating and the actions menu. */
 .media-card-title-line{display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; -webkit-line-clamp:unset; -webkit-box-orient:unset;}
@@ -277,3 +296,12 @@ html[data-reader-fullscreen] main{margin-left:0 !important; padding-bottom:0 !im
 .library-pager-text{color:var(--fg-secondary); font-size:var(--text-sm); font-variant-numeric:tabular-nums;}
 .reader-highlight-note{display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-2) 0;}
 .reader-highlight-note-link{display:inline-flex; align-items:center; gap:var(--space-2);}
+/* On a phone the kind pills and the entry's side tabs stay one scrolling row, not the stacked list other segmented controls become. */
+@media (max-width:560px){
+  .entry-tabs{flex-direction:row; flex-wrap:nowrap; overflow-x:auto; width:auto; max-width:100%; background:var(--bg-secondary); padding:3px; gap:1px; border-radius:20px;}
+  .entry-tabs .seg-btn{display:inline-flex; flex:none; border:none; background:transparent; border-radius:18px; padding:6px 12px; white-space:nowrap;}
+  .entry-tabs .seg-btn.active{background:var(--bg-elevated); box-shadow:var(--elevation-1);}
+}
+.library-add-cols{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.6fr); gap:var(--space-5); align-items:start;}
+.library-add-find{display:flex; flex-direction:column; min-width:0;}
+@media (max-width:720px){.library-add-cols{grid-template-columns:1fr;}}

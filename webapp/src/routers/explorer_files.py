@@ -1,13 +1,14 @@
 """The Files folder's actions: open a file, upload, new folder, rename, move and delete into the bin (explorer_files.py)."""
 
 from __future__ import annotations
+from .. import i18n
 
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from .. import explorer_files
+from .. import explorer_files, explorer_frame
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/explorer/files", tags=["explorer"])
@@ -51,19 +52,17 @@ def view(request: Request, path: str = "", conn=Depends(get_db)):
     if viewer == "video":
         return templates.TemplateResponse("viewer_video_modal.html", ctx)
     if viewer == "book":
-        return templates.TemplateResponse("viewer_book_modal.html", ctx)
+        return RedirectResponse(explorer_frame.url(path), status_code=303)  # books open in the one reader, in the explorer's frame
     raise HTTPException(404, "No viewer for this file")
 
 
 @router.get("/read")
-def read(request: Request, path: str = "", conn=Depends(get_db)):
-    """The book and PDF reader page, shown inside the viewer window (security_headers lets this one path be framed)."""
+def read(path: str = "", conn=Depends(get_db)):
+    """The old address of the file reader: the one reader in the explorer's frame now."""
     target = explorer_files.resolve(conn, path)
-    ext = target.suffix.lower().lstrip(".") if target else ""
-    if target is None or not target.is_file() or explorer_files.VIEWERS.get(ext) != "book":
+    if target is None or not target.is_file() or explorer_files.VIEWERS.get(target.suffix.lower().lstrip(".")) != "book":
         raise HTTPException(404, "Not found")
-    return templates.TemplateResponse("explorer_reader.html", {"request": request, "name": target.name, "kind": "book" if ext in ("epub", "mobi", "azw3", "fb2") else "fixed",
-                                                               "src": "/explorer/files/open?" + urlencode({"path": path, "download": 1})})
+    return RedirectResponse(explorer_frame.url(path), status_code=303)
 
 
 @router.post("/save-text")
@@ -104,7 +103,7 @@ def new_file_modal(request: Request, path: str = "", template: str = "", conn=De
     chosen = next((t for t in explorer_files.templates(conn) if t["path"] == template), None)
     if chosen is None:
         raise HTTPException(404, "Not found")
-    return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": "new", "path": path, "template": template,
+    return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": i18n.N_("new"), "path": path, "template": template,
                                                                     "name": chosen["name"].rsplit("/", 1)[-1] + chosen["suffix"]})
 
 
@@ -219,3 +218,18 @@ def thumbnail(path: str = "", size: int = 256, conn=Depends(get_db)):
     except (EditError, OSError):
         raise HTTPException(404) from None
     return Response(data, media_type="image/png" if data.startswith(b"\x89PNG") else "image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/search")
+def search_file(path: str = "", q: str = "", conn=Depends(get_db)):
+    """Where the words are in a PDF opened in the explorer's reader, as the Library reader's search gives them."""
+    from .. import book_search
+
+    target = explorer_files.resolve(conn, path)
+    if target is None or not target.is_file() or not q.strip():
+        return JSONResponse({"hits": []})
+    try:
+        found = book_search.search_file(conn, target, q, limit=book_search.MAX_HITS)
+    except book_search.BookError as exc:
+        return JSONResponse({"hits": [], "error": str(exc)})
+    return JSONResponse({"hits": [{"snippet": h.get("snippet", ""), "section": h["section"], "title": h.get("title") or "", "page": h.get("page")} for h in found["hits"]]})

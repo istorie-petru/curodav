@@ -6,6 +6,8 @@ import { Overlayer } from "./foliate/overlayer.js";
 const root = document.querySelector("[data-book-reader]");
 if (root) {
   const uid = root.dataset.uid;
+  const fileOnly = root.hasAttribute("data-file-only"); // a file with no library entry: nothing is saved for it
+  const inPane = root.hasAttribute("data-pane"); // beside a note: a selection can go into that note
   // The language named for the attached file wins over the one the book file declares; both feed reading aloud and the lookups.
   const bookLanguage = () => root.dataset.language || (view.language && view.language.canonical) || "";
   const settings = JSON.parse(root.dataset.reader || "{}");
@@ -30,6 +32,7 @@ if (root) {
   let lastPlace = null;
   let unsaved = false;
   let selTimer = 0;
+  let pageLabel = ""; // the printed page the reader is on, for a book that lists them
 
   // ---- Appearance ----
   const FONTS = { serif: "Georgia, 'Times New Roman', serif", sans: "system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif", mono: "ui-monospace, 'DejaVu Sans Mono', Menlo, monospace" };
@@ -115,6 +118,7 @@ if (root) {
     box.hidden = false;
   }
   function post(path, data) {
+    if (fileOnly) return Promise.resolve(new Response("{}"));
     const body = new FormData();
     Object.entries(data).forEach(([k, v]) => body.set(k, v));
     return fetch(`/library/${uid}/${path}`, { method: "POST", headers: { "X-Requested-With": "fetch" }, body });
@@ -190,8 +194,8 @@ if (root) {
       const del = document.createElement("button");
       del.type = "button";
       del.className = "icon-btn";
-      del.title = "Remove";
-      del.setAttribute("aria-label", "Remove highlight");
+      del.title = window.t("Remove");
+      del.setAttribute("aria-label", window.t("Remove highlight"));
       del.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash"></use></svg>';
       del.addEventListener("click", () => removeAnnotation(a));
       row.appendChild(del);
@@ -205,7 +209,7 @@ if (root) {
     area.className = "reader-note-edit";
     area.rows = 3;
     area.value = a.note || "";
-    area.setAttribute("aria-label", "Note");
+    area.setAttribute("aria-label", window.t("Note"));
     el.replaceWith(area);
     area.focus();
     const done = async () => {
@@ -410,6 +414,16 @@ if (root) {
         navigator.clipboard.writeText("“" + text + "” " + root.dataset.cite);
         hidePop();
         break;
+      case "send-note":
+      case "cite-note":
+        if (inPane && window.parent !== window) {
+          const page = isFixed ? String((picked ? picked.index : current ? current.section : 0) + 1) : pageLabel;
+          window.parent.postMessage({ type: "cc-reader", act: act.dataset.act === "send-note" ? "send" : "cite", quote: text, page,
+                                      citation: JSON.parse(root.dataset.citation || "{}") }, location.origin);
+        }
+        if (picked) { const sel = picked.doc.getSelection(); if (sel) sel.removeAllRanges(); }
+        hidePop();
+        break;
       case "define":
         define(text);
         break;
@@ -499,10 +513,11 @@ if (root) {
     pdfSearch.term = "";
     if (!isPdf) view.clearSearch();
     if (!query) { status.textContent = ""; return; }
-    status.textContent = "Searching…";
+    status.textContent = window.t("Searching…");
     let count = 0;
     if (isPdf) {
-      const resp = await fetch(`/library/${uid}/search?q=${encodeURIComponent(query)}&edition=${encodeURIComponent(root.dataset.edition)}&format=PDF`);
+      const resp = await fetch(fileOnly ? `/explorer/files/search?path=${encodeURIComponent(root.dataset.path)}&q=${encodeURIComponent(query)}`
+        : `/library/${uid}/search?q=${encodeURIComponent(query)}&edition=${encodeURIComponent(root.dataset.edition)}&format=PDF`);
       const data = await resp.json();
       if (mine !== searchRun) return;
       data.hits.forEach((h) => {
@@ -573,7 +588,7 @@ if (root) {
     root.classList.toggle("is-fullscreen", on);
     document.documentElement.toggleAttribute("data-reader-fullscreen", on);
     fsBtn.setAttribute("aria-pressed", String(on));
-    fsBtn.title = fsBtn.ariaLabel = on ? "Leave full screen" : "Full screen";
+    fsBtn.title = fsBtn.ariaLabel = on ? window.t("Leave full screen") : "Full screen";
     fsBtn.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + (on ? "minimize-2" : "maximize-2") + '"></use></svg>';
     sideBtn.hidden = !on;
     if (on) {
@@ -630,13 +645,14 @@ if (root) {
     if (!dragging) paint(d.fraction || 0);
     if (isFixed && d.section) root.querySelector("[data-reader-page]").textContent = "Page " + (d.section.current + 1) + " of " + d.section.total;
     lastPlace = { cfi: d.cfi || "", fraction: d.fraction || 0 };
+    pageLabel = d.pageItem && d.pageItem.label ? String(d.pageItem.label).trim() : "";
     unsaved = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(savePlace, 700);
   });
   // Where the reader stopped is saved at once when the page is left, so coming back opens on the same page.
   function savePlace() {
-    if (!unsaved || !lastPlace) return;
+    if (fileOnly || !unsaved || !lastPlace) return;
     unsaved = false;
     const body = new FormData();
     body.set("cfi", lastPlace.cfi);
@@ -675,8 +691,8 @@ if (root) {
       const del = document.createElement("button");
       del.type = "button";
       del.className = "icon-btn";
-      del.title = "Remove";
-      del.setAttribute("aria-label", "Remove bookmark");
+      del.title = window.t("Remove");
+      del.setAttribute("aria-label", window.t("Remove bookmark"));
       del.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash"></use></svg>';
       del.addEventListener("click", async () => {
         await post(`bookmarks/${b.uid}/delete`, {});
@@ -688,7 +704,7 @@ if (root) {
     });
     bmEmpty.hidden = bookmarks.length > 0;
   }
-  root.querySelector("[data-reader-bookmark]").addEventListener("click", async () => {
+  root.querySelector("[data-reader-bookmark]")?.addEventListener("click", async () => {
     const loc = view.lastLocation || {};
     const label = (loc.tocItem && loc.tocItem.label ? loc.tocItem.label.trim() : "") || (isFixed && loc.section ? "Page " + (loc.section.current + 1) : "Bookmark");
     const data = { section: loc.section ? loc.section.current : 0, cfi: loc.cfi || "", label, fraction: loc.fraction || 0 };
@@ -697,14 +713,14 @@ if (root) {
     bookmarks.push(Object.assign({ uid: made.uid }, data));
     bookmarks.sort((a, b) => a.fraction - b.fraction);
     renderBookmarks();
-    if (window.ccToast) window.ccToast({ message: "Bookmarked: " + label, title: "Bookmark", icon: "bookmark" });
+    if (window.ccToast) window.ccToast({ message: window.t("Bookmarked: %(label)s", { label }), title: window.t("Bookmark"), icon: "bookmark" });
   });
 
   // ---- Define ----
   const defineBox = pop.querySelector("[data-reader-define]");
   async function define(text) {
     defineBox.hidden = false;
-    defineBox.textContent = "Looking it up…";
+    defineBox.textContent = window.t("Looking it up…");
     const lang = bookLanguage() || "en";
     try {
       const resp = await fetch(`/library/define?q=${encodeURIComponent(text.slice(0, 80))}&lang=${encodeURIComponent(lang)}`);
@@ -733,7 +749,7 @@ if (root) {
       src.textContent = d.source;
       defineBox.appendChild(src);
     } catch (e) {
-      defineBox.textContent = "The lookup could not be made";
+      defineBox.textContent = window.t("The lookup could not be made");
     }
   }
 
@@ -822,7 +838,7 @@ if (root) {
     if (done === true || !speaking) return;
     stopSpeaking();
     if (window.ccToast) window.ccToast({ variant: "error", message: done === "server"
-      ? "The server cannot read aloud: install espeak-ng, or Piper with 'curodav-ctl install --voice'"
+      ? "The server cannot read aloud: install espeak-ng, or Piper with 'curodav-ctl voice install'"
       : "This browser would not play the reading; check that the page is allowed to play sound" });
   }
   function chunks(text) {
@@ -973,7 +989,7 @@ if (root) {
   view.addEventListener("relocate", touch);
   view.addEventListener("load", (e) => { ["pointerdown", "keydown", "touchstart", "wheel"].forEach((n) => e.detail.doc.addEventListener(n, touch, { passive: true })); });
   function sendTime() {
-    if (pending < 1) return;
+    if (fileOnly || pending < 1) return;
     const body = new FormData();
     body.set("seconds", String(Math.round(pending)));
     pending = 0;
@@ -1018,10 +1034,17 @@ if (root) {
       applySettings();
       const toc = document.querySelector("[data-reader-toc]");
       if (view.book && view.book.toc && view.book.toc.length) renderToc(view.book.toc, toc);
-      else toc.textContent = "No chapters in this book";
+      else toc.textContent = window.t("No chapters in this book");
       await view.init({ lastLocation: position.cfi && !position.cfi.startsWith("section:") ? position.cfi : null });
     // The phone app cannot name a place in a Kindle or FB2 book the way this reader does, so it sends only how far through it is.
     if (!position.cfi && position.fraction > 0) await view.goToFraction(position.fraction);
+    // A note's Sources link opens the book at the page it cites: a page of a PDF or comic, or the book's own page list.
+    const page = parseInt(root.dataset.page || "0", 10);
+    if (page > 0) {
+      const listed = (view.book && view.book.pageList || []).find((p) => String(p.label).trim() === String(page));
+      if (isFixed) await view.goTo(page - 1);
+      else if (listed) await view.goTo(listed.href);
+    }
       ticks();
       paint(position.fraction || 0);
     } catch (err) {
@@ -1044,7 +1067,10 @@ if (root) {
   function show(info) {
     box.hidden = false;
     link.hidden = !info.note_uid;
-    if (info.note_uid) link.href = `/notebook/${info.note_uid}`;
+    if (info.note_uid) {
+      link.href = `/notebook/${info.note_uid}`;
+      link.setAttribute("data-modal", `/notebook/${info.note_uid}/window`);
+    }
     toggle.setAttribute("aria-pressed", info.enabled ? "true" : "false");
     toggle.classList.toggle("is-on", info.enabled);
   }

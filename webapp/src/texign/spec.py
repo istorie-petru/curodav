@@ -7,7 +7,7 @@ import re
 from .. import notebook_latex
 from . import settings
 
-OPTIONS = ("doc_class", "lang", "notes", "citations", "sides", "together", "bibliography", "theme")
+OPTIONS = ("doc_class", "lang", "notes", "citations", "sides", "together", "bibliography", "theme", "cover", "colophon")
 _KINDS = ("note", "tag", "file", "space")
 
 
@@ -43,6 +43,10 @@ def parse_text(text: str) -> dict:
             out[names[flag]] = value
         elif flag == "separate":
             out["together"] = "0"
+        elif flag == "cover":
+            out["cover"] = value or "plain"
+        elif flag == "colophon":
+            out["colophon"] = "1"
         elif flag == "nobibliography":
             out["bibliography"] = "0"
         else:
@@ -88,4 +92,4 @@ def normalize(conn, data: dict) -> dict:
 
 def latex_options(spec: dict) -> notebook_latex.Options:
     return notebook_latex.Options(spec["doc_class"], spec["lang"], spec["notes"], spec["citations"], spec["sides"] == "one",
-                                  spec["bibliography"] != "0", spec["theme"])
+                                  spec["bibliography"] != "0", spec["theme"], spec.get("cover", "none"), spec.get("colophon") == "1")

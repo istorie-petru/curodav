@@ -380,7 +380,7 @@ class TestGlossaryTermReferences:
     def test_citation_view_modal_renders(self, conn):
         _citation(conn, uid="c1")
         body = notebook_router.citation_view_modal("c1", _bare_request(), conn=conn).body.decode()
-        assert "Cited by entries" in body
+        assert 'data-entry-panel="notes"' in body and "No note cites it yet" in body
 
 
 class TestBackupRoundTrip:

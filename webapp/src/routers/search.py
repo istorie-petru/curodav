@@ -22,6 +22,7 @@ Two invocation shapes share one endpoint (`GET /api/search`):
 """
 
 from __future__ import annotations
+from .. import i18n
 
 from typing import Annotated, Optional
 
@@ -36,9 +37,9 @@ from ..deps import get_db, templates
 router = APIRouter(tags=["search"])
 
 _STATIC_PAGES = [
-    {"title": "Dashboard", "url": "/", "subtitle": "Home"},
+    {"title": "Dashboard", "url": "/", "subtitle": i18n.N_("Home")},
     {"title": "Calendar", "url": "/calendar", "subtitle": ""},
-    {"title": "Tasks", "url": "/tasks", "subtitle": ""},
+    {"title": i18n.N_("Tasks"), "url": "/tasks", "subtitle": ""},
     {"title": "Contacts", "url": "/contacts", "subtitle": ""},
     {"title": "Settings", "url": "/settings", "subtitle": ""},
 ]

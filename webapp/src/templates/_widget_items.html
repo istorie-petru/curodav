@@ -3,11 +3,11 @@
 {% from "_empty_state.html" import empty_state %}{{ empty_state(message, size='inset' if inset else 'compact') }}
 {%- endmacro %}
 
-{% macro widget_section_label(text) -%}
+{% macro widget_section_label(text) -%}{% set text = text|tr %}
 <div class="widget-section-label">{{ text }}</div>
 {%- endmacro %}
 
-{% macro widget_pill(text, color='gray', icon_name=None) -%}
+{% macro widget_pill(text, color='gray', icon_name=None) -%}{% set text = text|tr %}
 <span class="pill-static pill-{{ color }}">{% if icon_name %}{{ icon(icon_name, 'icon-sm') }} {% endif %}{{ text }}</span>
 {%- endmacro %}
 
@@ -16,17 +16,17 @@
    the event happens in the list's window. #}
 {% macro widget_recurring_badge(e, window='in the next year') -%}
 {% if e.recurring_more is defined and e.recurring_more is not none -%}
-<span class="agenda-recurring" title="Recurring &middot; {% if e.recurring_more %}{{ e.recurring_more }} more time{{ 's' if e.recurring_more != 1 }} {{ window }}{% else %}no more {{ window }}{% endif %}" aria-label="Recurring">{{ icon('repeat', 'icon-sm') }}</span>
+<span class="agenda-recurring" title="Recurring &middot; {% if e.recurring_more %}{{ e.recurring_more }} more time{{ 's' if e.recurring_more != 1 }} {{ window }}{% else %}no more {{ window }}{% endif %}" aria-label="{{ _("Recurring") }}">{{ icon('repeat', 'icon-sm') }}</span>
 {%- endif %}
 {%- endmacro %}
 
 {# At-a-glance stat block: a big number with its small caption, optionally
    itself a link (the At-a-glance widget's counts all link out to the
    matching filtered Tasks view). number_class adds e.g. is-overdue. #}
-{% macro stat_block(number, label, href=None, number_class=None) -%}
+{% macro stat_block(number, label, href=None, number_class=None) -%}{% set label = label|tr %}
 {% if href %}<a class="at-a-glance-stat" href="{{ href }}">{% else %}<div class="at-a-glance-stat">{% endif %}
     <div class="at-a-glance-number{% if number_class %} {{ number_class }}{% endif %}">{{ number }}</div>
-    <div class="widget-section-label">{{ label }}</div>
+    <div class="widget-section-label">{{ label|tr }}</div>
 {% if href %}</a>{% else %}</div>{% endif %}
 {%- endmacro %}
 
@@ -54,7 +54,7 @@
    per-row "edit properties" link -- a separate cell from `right` since
    that one's semantics are muted meta text everywhere else it's used,
    not a place for an interactive control). #}
-{% macro widget_link_row(url, title, leading=None, leading_class=None, right=None, row_class=None, actions=None, row_attrs=None) -%}
+{% macro widget_link_row(url, title, leading=None, leading_class=None, right=None, row_class=None, actions=None, row_attrs=None) -%}{% set title = title|tr %}
 <tr{% if row_class %} class="{{ row_class }}"{% endif %}{% if row_attrs %} {{ row_attrs | safe }}{% endif %}>
     {% if leading is not none %}<td{% if leading_class %} class="{{ leading_class }}"{% endif %}>{{ leading }}</td>{% endif %}
     <td>{% if url %}<a href="{{ url }}" data-modal>{{ title }}</a>{% else %}{{ title }}{% endif %}</td>
@@ -67,18 +67,26 @@
 {# "Overdue / Today / Tomorrow / In N days" phrasing (shared by the Next
    deadline widget's two rows). #}
 {% macro relative_due(days) -%}
-{%- if days < 0 %}Overdue{% elif days == 0 %}Today{% elif days == 1 %}Tomorrow{% else %}In {{ days }} days{% endif -%}
+{%- if days < 0 %}{{ _("Overdue") }}{% elif days == 0 %}{{ _("Today") }}{% elif days == 1 %}{{ _("Tomorrow") }}{% else %}{{ _("In") }} {{ days }} {{ _("days") }}{% endif -%}
 {%- endmacro %}
 
 {# An icon in its colour as an icon-only pill, so the colour sits on a pill and never on a loose glyph. #}
-{% macro icon_pill(color='blue', icon_name='calendar', title=None) -%}
+{% macro icon_pill(color='blue', icon_name='calendar', title=None) -%}{% set title = title|tr %}
 <span class="cell-tag cal-{{ color }} icon-pill"{% if title %} title="{{ title }}"{% endif %}>{{ icon(icon_name, 'icon-sm') }}</span>
 {%- endmacro %}
 
-{# A task's leading icon in agenda rows: its first tag's icon and colour as an icon-only pill, gray when it has no tag. #}
-{% macro task_pill(request, tag_items) -%}
+{# A task's leading icon in agenda rows: its first tag's icon and colour as an icon-only pill, gray when it has no tag. Given the task,
+   the pill is also its check: a click marks it done (async_crud.js, data-cc-complete) and the pill shows a check on hover. #}
+{% macro task_pill(request, tag_items, task=None) -%}
 {% set _tag = tag_items | first %}
-{{ icon_pill(_tag.color if _tag else 'gray', (_tag.icon if _tag else '') or 'check-square') }}
+{% set _color = _tag.color if _tag else 'gray' %}
+{% set _icon = (_tag.icon if _tag else '') or 'check-square' %}
+{% if task and task.uid %}
+{% if task.status == 'done' %}<span class="cell-tag cal-{{ _color }} icon-pill task-done-pill is-done" title="{{ _("Done") }}">{{ icon('check', 'icon-sm') }}</span>
+{% else %}<form method="post" action="/tasks/{{ task.uid }}/complete" class="form-inline task-done-form" data-cc-complete>
+<button type="submit" class="cell-tag cal-{{ _color }} icon-pill task-done-pill" title="{{ _("Mark done") }}" aria-label="{{ _("Mark done: %(a)s", a=(task.title)) }}"><span class="task-done-icon">{{ icon(_icon, 'icon-sm') }}</span><span class="task-done-check">{{ icon('check', 'icon-sm') }}</span></button>
+</form>{% endif %}
+{% else %}{{ icon_pill(_color, _icon) }}{% endif %}
 {%- endmacro %}
 
 {% macro widget_event_icon(color='blue', size='', icon_name='calendar') -%}

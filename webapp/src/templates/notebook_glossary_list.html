@@ -1,26 +1,28 @@
-{% set page_add = {'href': '/notebook/glossary/new', 'label': 'New entry'} %}
+{% set page_add = {'href': '/notebook/glossary/new', 'label': _('New entry')} %}
 {% extends "base.html" %}
 {% from "_inputs.html" import search_input %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_section_row.html" import section_row %}
 {% from "_action_menu.html" import action_menu with context %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
-{% block title %}Entries - Notebook{% endblock %}
+{% from "_header_bar.html" import header_bar %}
+{% block title %}{{ _("Entries - Notebook") }}{% endblock %}
 {% block main_class %}main-full-width notebook-main notebook-folder-page{% endblock %}
 {% block content %}
 {% call page_header_narrow("Entries", "tag", title_extra='<span class="notebook-browse-doc-count">' ~ total ~ ' entr' ~ ('ies' if total != 1 else 'y') ~ '</span>') %}
+    {{ header_bar('/notebook/glossary', 'Search entries', q, keep=request.query_params.multi_items() | rejectattr(0, 'equalto', 'q') | list) }}
     <form method="get" action="/notebook/glossary" id="entries-form" class="form-inline notebook-glossary-search-form">
         <div class="notebook-folder-filters">
-        {{ search_input({'name': 'q', 'value': (q), 'aria-label': 'Search entries', 'autocomplete': 'off'}) }}
+        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
         {% set fd_name = 'kind' %}
-        {% set fd_label = 'Kind' %}
+        {% set fd_label = _('Kind') %}
         {% set fd_items = kind_items %}
         {% set fd_selected = kind %}
         {% set fd_mode = 'single' %}
         {% set fd_form_id = 'entries-form' %}
         {% include '_filter_dropdown.html' %}
         {% set fd_name = 'subject' %}
-        {% set fd_label = 'Subject' %}
+        {% set fd_label = _('Subject') %}
         {% set fd_items = subject_items %}
         {% set fd_selected = subject %}
         {% include '_filter_dropdown.html' %}
@@ -31,7 +33,7 @@
 {% if groups %}
 <div class="card contact-list notebook-folder-list">
     {% for g in groups %}
-    {% call section_row(g.entries | length ~ ' entr' ~ ('ies' if g.entries | length != 1 else 'y')) %}<span class="cell-tag cal-{{ g.color }}">{{ icon(g.icon, 'icon-sm') }} {{ g.kind }}</span><a href="/settings/notebook/entry-kinds/edit?name={{ g.kind | urlencode }}" data-modal class="icon-btn" title="Edit the {{ g.kind }} type" aria-label="Edit the {{ g.kind }} type">{{ icon('edit', 'icon-sm') }}</a>{% if g.subject %} <span class="cell-tag cal-{{ g.subject_color }}">{{ g.subject }}</span><a href="/settings/notebook/entry-subjects/edit?name={{ g.subject | urlencode }}" data-modal class="icon-btn" title="Edit the {{ g.subject }} subject" aria-label="Edit the {{ g.subject }} subject">{{ icon('edit', 'icon-sm') }}</a>{% endif %}{% endcall %}
+    {% call section_row(g.entries | length ~ ' entr' ~ ('ies' if g.entries | length != 1 else 'y')) %}<span class="cell-tag cal-{{ g.color }}">{{ icon(g.icon, 'icon-sm') }} {{ g.kind }}</span><a href="/settings/notebook/entry-kinds/edit?name={{ g.kind | urlencode }}" data-modal class="icon-btn" title="{{ _("Edit the %(a)s type", a=(g.kind)) }}" aria-label="{{ _("Edit the %(a)s type", a=(g.kind)) }}">{{ icon('edit', 'icon-sm') }}</a>{% if g.subject %} <span class="cell-tag cal-{{ g.subject_color }}">{{ g.subject }}</span><a href="/settings/notebook/entry-subjects/edit?name={{ g.subject | urlencode }}" data-modal class="icon-btn" title="{{ _("Edit the %(a)s subject", a=(g.subject)) }}" aria-label="{{ _("Edit the %(a)s subject", a=(g.subject)) }}">{{ icon('edit', 'icon-sm') }}</a>{% endif %}{% endcall %}
     {% for e in g.entries %}
     <div class="contact-row-wrap" data-uid="{{ e.uid }}">
         <a class="contact-row" href="/notebook/glossary/{{ e.uid }}" data-modal>
@@ -42,15 +44,15 @@
             </span>
         </a>
         {{ action_menu([
-            {'label': 'Edit entry', 'icon': 'edit', 'href': '/notebook/glossary/' ~ e.uid ~ '/edit', 'modal': true},
-            {'label': 'Delete entry', 'icon': 'trash', 'danger': true, 'form_action': '/notebook/glossary/' ~ e.uid ~ '/delete', 'undo': e.term},
+            {'label': _('Edit entry'), 'icon': 'edit', 'href': '/notebook/glossary/' ~ e.uid ~ '/edit', 'modal': true},
+            {'label': _('Delete entry'), 'icon': 'trash', 'danger': true, 'form_action': '/notebook/glossary/' ~ e.uid ~ '/delete', 'undo': e.term},
         ], aria_label='More actions for ' ~ e.term) }}
     </div>
     {% endfor %}
     {% endfor %}
 </div>
 {% elif q or kind or subject %}
-{% call empty_state('No entries match', icon_name='search', size='compact') %}<a href="/notebook/glossary">Clear search</a>{% endcall %}
+{% call empty_state('No entries match', icon_name='search', size='compact') %}<a href="/notebook/glossary">{{ _("Clear search") }}</a>{% endcall %}
 {% else %}
 {{ empty_state('No entries yet', icon_name='tag') }}
 {% endif %}

@@ -1,6 +1,5 @@
-"""FastAPI dependencies shared by all routers: a per-request SQLite
-connection (reads/most-writes go through the cache) and the app-wide
-CalDavBridge singleton (writes go through this to reach Radicale)."""
+"""FastAPI dependencies shared by all routers, chiefly a per-request SQLite
+connection."""
 
 from __future__ import annotations
 
@@ -21,9 +20,8 @@ from jinja2 import pass_context
 from jinja2.ext import Extension
 from markupsafe import Markup, escape
 
-from . import db, habit_heatmap, habit_view, recurrence_text, tags, terminology, uploads
+from . import db, habit_heatmap, i18n, habit_view, recurrence_expand, recurrence_text, tags, terminology, uploads
 from .header_views import header_views, settings_group
-from .caldav_bridge import CalDavBridge
 
 WEEK_START_KEY = "calendar_week_start"
 TIME_FORMAT_KEY = "display_time_format"
@@ -55,13 +53,13 @@ ACCENT_COLOR_KEY = "accent_color"
 # means neither app's existing users see their color disappear. Green is
 # the default when nothing has been chosen.
 ACCENT_PRESETS = [
-    {"key": "blue", "name": "Blue", "hex": "#0070eb"},
-    {"key": "red", "name": "Red", "hex": "#e42735"},
-    {"key": "purple", "name": "Purple", "hex": "#7857ff"},
-    {"key": "green", "name": "Green", "hex": "#1b8849"},
-    {"key": "teal", "name": "Teal", "hex": "#0d8177"},
-    {"key": "orange", "name": "Orange", "hex": "#b95d18"},
-    {"key": "pink", "name": "Pink", "hex": "#d6336c"},
+    {"key": "blue", "name": i18n.N_("Blue"), "hex": "#0070eb"},
+    {"key": "red", "name": i18n.N_("Red"), "hex": "#e42735"},
+    {"key": "purple", "name": i18n.N_("Purple"), "hex": "#7857ff"},
+    {"key": "green", "name": i18n.N_("Green"), "hex": "#1b8849"},
+    {"key": "teal", "name": i18n.N_("Teal"), "hex": "#0d8177"},
+    {"key": "orange", "name": i18n.N_("Orange"), "hex": "#b95d18"},
+    {"key": "pink", "name": i18n.N_("Pink"), "hex": "#d6336c"},
     {"key": "indigo", "name": "Indigo", "hex": "#4c51bf"},
 ]
 ACCENT_PRESET_BY_KEY = {p["key"]: p for p in ACCENT_PRESETS}
@@ -97,21 +95,21 @@ THEME_ACCENT_PRESETS = {
         {"key": "cyan", "name": "Frost cyan", "hex": "#88c0d0"},
         {"key": "blue", "name": "Frost blue", "hex": "#81a1c1"},
         {"key": "deep-blue", "name": "Deep blue", "hex": "#708fb5"},
-        {"key": "teal", "name": "Teal", "hex": "#8fbcbb"},
-        {"key": "green", "name": "Green", "hex": "#a3be8c"},
-        {"key": "yellow", "name": "Yellow", "hex": "#e4b963"},
-        {"key": "orange", "name": "Orange", "hex": "#d08770"},
-        {"key": "red", "name": "Red", "hex": "#c7757d"},
-        {"key": "purple", "name": "Purple", "hex": "#b48ead"},
+        {"key": "teal", "name": i18n.N_("Teal"), "hex": "#8fbcbb"},
+        {"key": "green", "name": i18n.N_("Green"), "hex": "#a3be8c"},
+        {"key": "yellow", "name": i18n.N_("Yellow"), "hex": "#e4b963"},
+        {"key": "orange", "name": i18n.N_("Orange"), "hex": "#d08770"},
+        {"key": "red", "name": i18n.N_("Red"), "hex": "#c7757d"},
+        {"key": "purple", "name": i18n.N_("Purple"), "hex": "#b48ead"},
     ],
     "gruvbox": [
-        {"key": "orange", "name": "Orange", "hex": "#da5f0f"},
-        {"key": "yellow", "name": "Yellow", "hex": "#d79921"},
-        {"key": "red", "name": "Red", "hex": "#e6534d"},
-        {"key": "green", "name": "Green", "hex": "#98971a"},
+        {"key": "orange", "name": i18n.N_("Orange"), "hex": "#da5f0f"},
+        {"key": "yellow", "name": i18n.N_("Yellow"), "hex": "#d79921"},
+        {"key": "red", "name": i18n.N_("Red"), "hex": "#e6534d"},
+        {"key": "green", "name": i18n.N_("Green"), "hex": "#98971a"},
         {"key": "aqua", "name": "Aqua", "hex": "#689d6a"},
-        {"key": "blue", "name": "Blue", "hex": "#4a8f92"},
-        {"key": "purple", "name": "Purple", "hex": "#b76e90"},
+        {"key": "blue", "name": i18n.N_("Blue"), "hex": "#4a8f92"},
+        {"key": "purple", "name": i18n.N_("Purple"), "hex": "#b76e90"},
     ],
 }
 THEME_DEFAULT_ACCENT = {"redpine": "pine", "fidelity": "green", "black": "green", "white": "green", "nord": "cyan", "gruvbox": "orange"}
@@ -139,7 +137,23 @@ class _DropHtmlComments(Extension):
         return re.sub(r"<!--.*?-->", "", source, flags=re.S)
 
 
-templates = Jinja2Templates(directory=str(_BASE_DIR / "templates"), extensions=[_DropHtmlComments])
+templates = Jinja2Templates(directory=str(_BASE_DIR / "templates"), extensions=[_DropHtmlComments, "jinja2.ext.i18n"])
+templates.env.install_gettext_callables(i18n.translate, i18n.ngettext, newstyle=True)
+
+
+def _literal(text: str, **variables) -> Markup:
+    """`{{ _("Save") }}`: for literal text written in a template only, never for data (that is the `tr` filter). The
+    literal was HTML where it stood, so it stays HTML; variables are escaped."""
+    out = Markup(i18n.translate(text))
+    return out % variables if variables else out
+
+
+def _literal_plural(singular: str, plural: str, n: int, **variables) -> Markup:
+    return Markup(i18n.ngettext(singular, plural, n)) % {k: escape(v) for k, v in {"num": n, **variables}.items()} if "%(" in singular + plural else Markup(i18n.ngettext(singular, plural, n))
+
+
+templates.env.globals["_"] = templates.env.globals["gettext"] = _literal
+templates.env.globals["ngettext"] = _literal_plural
 
 
 def _static_url(filename: str) -> str:
@@ -376,7 +390,7 @@ templates.env.globals["university_app_name"] = _university_app_name
 
 
 _PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, COLOR_MODE_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
-                                     HABIT_STREAK_TERMINOLOGY_KEY, "academic_app_name")  # what every page reads
+                                     HABIT_STREAK_TERMINOLOGY_KEY, "academic_app_name", i18n.INTERFACE_KEY, i18n.REGION_KEY)  # what every page reads
 
 
 def _cached_app_meta(request: Request, key: str, default: str) -> str:
@@ -618,16 +632,91 @@ _habit_streak_terminology = _terminology
 templates.env.globals["terminology"] = _terminology
 
 
+def _language(request: Request | None = None) -> str:
+    """The interface language ("en" or "ro"), one choice per account (Settings > General > Language)."""
+    if request is None:
+        request = terminology.current_request.get()
+    if request is None:
+        return i18n.DEFAULT
+    return i18n.normalise(_cached_app_meta(request, i18n.INTERFACE_KEY, i18n.DEFAULT))
+
+
+def _region(request: Request | None = None) -> str:
+    """Region format: the language dates and numbers are written in ("en" or "ro")."""
+    if request is None:
+        request = terminology.current_request.get()
+    if request is None:
+        return i18n.region()
+    own = _cached_app_meta(request, i18n.REGION_KEY, "")
+    return own if own in i18n.LANGS else _language(request)
+
+
+i18n.resolver = _language
+
+
+def _region_own() -> str | None:
+    request = terminology.current_request.get()
+    return _cached_app_meta(request, i18n.REGION_KEY, "") if request is not None else None
+
+
+i18n.region_resolver = _region_own
+
+
+def _output_own(feature: str) -> str | None:
+    request = terminology.current_request.get()
+    return _cached_app_meta(request, f"language_{feature}", "") if request is not None else None
+
+
+i18n.output_resolver = _output_own
+templates.env.globals["region"] = _region
+templates.env.globals["language"] = _language
+templates.env.globals["N_"] = i18n.N_
+
+
+def _tr(value):
+    """Translates a text that came from code (a macro's label argument, a Python constant). Unlike `_()`, which is for
+    literals only, it never marks its input safe: Markup passes through untouched, a plain string stays a plain string
+    and is escaped as usual."""
+    if isinstance(value, Markup) or not isinstance(value, str):
+        return value
+    return i18n.translate(value)
+
+
+templates.env.filters["tr"] = _tr
+templates.env.filters["ldate"] = lambda value, fmt: i18n.strftime(value, fmt) if value else ""
+templates.env.filters["num"] = lambda value, decimals=None: i18n.number(value, decimals)
+
+
 def _phrase(text):
     """Playful wording for `text` when the Terminology setting is playful; otherwise `text` unchanged."""
     request = terminology.current_request.get()
     if request is None or not isinstance(text, str):
         return text
-    return terminology.playful_text(text) if _terminology(request) == "playful" else text
+    return terminology.localized(text, i18n.current(), _terminology(request) == "playful")
 
 
 templates.env.filters["phrase"] = _phrase
+
+
+def _md(text) -> Markup:
+    """A long text field's Markdown (static/md_field.js writes it) as safe HTML in a `.md-view`; plain text keeps its lines."""
+    if not text:
+        return Markup("")
+    from .log import get_logger
+    from .notebook_html import blocks_to_html
+    from .notebook_markdown import markdown_to_blocks
+
+    try:
+        inner = blocks_to_html(markdown_to_blocks(str(text)))
+    except Exception:
+        get_logger(__name__).exception("md filter could not read a text")
+        inner = str(escape(text)).replace("\n", "<br>")
+    return Markup(f'<div class="md-view">{inner}</div>')
+
+
+templates.env.filters["md"] = _md
 templates.env.globals["recurrence_terminology"] = _terminology
+templates.env.globals["weekend_choice"] = recurrence_expand.weekend_choice
 templates.env.globals["habit_streak_terminology"] = _habit_streak_terminology
 
 
@@ -887,11 +976,13 @@ _DTF_MON = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"
 
 
 def _dtf_date(value) -> str:
-    """English on purpose, matching the JS."""
+    """"Wed, Dec 9, 2026" / "mie., 9 dec. 2026", matching the date picker in scripts."""
     try:
         d = date.fromisoformat(str(value or "")[:10])
     except ValueError:
         return ""
+    if i18n.region() == "ro":
+        return f"{i18n.day(d.weekday(), True)}, {d.day} {i18n.month(d.month, True)} {d.year}"
     return f"{_DTF_DOW[d.weekday()]}, {_DTF_MON[d.month - 1]} {d.day}, {d.year}"
 
 
@@ -907,7 +998,7 @@ def _short_date(value) -> str:
     from . import clock
 
     year = "" if d.year == clock.today().year else f" {d.year}"
-    return f"{_DTF_DOW[d.weekday()]} {d.day} {_DTF_MON[d.month - 1]}{year}"
+    return f"{i18n.day(d.weekday(), True)} {d.day} {i18n.month(d.month, True)}{year}"
 
 
 templates.env.filters["short_date"] = _short_date
@@ -932,7 +1023,7 @@ def _short_day(value) -> str:
         d = date.fromisoformat(str(value or "")[:10])
     except ValueError:
         return ""
-    return f"{d.day} {_DTF_MON[d.month - 1]}" + ("" if d.year == clock.today().year else f" {d.year}")
+    return f"{d.day} {i18n.month(d.month, True)}" + ("" if d.year == clock.today().year else f" {d.year}")
 
 
 templates.env.filters["short_day"] = _short_day
@@ -986,12 +1077,12 @@ def _relative_date(value: str | None) -> str:
     today = date.today()
     delta = (d - today).days
     if delta == 0:
-        return "Today"
+        return i18n.gettext("Today")
     if delta == 1:
-        return "Tmw"
+        return i18n.gettext("Tmw")
     if delta == -1:
-        return "Yest"
-    day_month = f"{d.day} {d.strftime('%b')}"
+        return i18n.gettext("Yest")
+    day_month = f"{d.day} {i18n.month(d.month, True)}"
     return day_month if d.year == today.year else f"{day_month} {d.year}"
 
 
@@ -1032,7 +1123,7 @@ def _format_datetime_value(value: str, fmt: str) -> str:
         return value
     if dt.tzinfo is not None:
         dt = dt.astimezone()
-    date_part = f"{dt.strftime('%b')} {dt.day}, {dt.year}"
+    date_part = f"{dt.day} {i18n.month(dt.month, True)} {dt.year}" if i18n.region() == "ro" else f"{dt.strftime('%b')} {dt.day}, {dt.year}"
     hh = dt.hour % 12 or 12
     minute = f"{dt.minute:02d}"
     if fmt != "12h":
@@ -1075,10 +1166,6 @@ def get_db(request: Request) -> Iterator[sqlite3.Connection]:
             yield conn
         finally:
             request.state._cc_db = None
-
-
-def get_bridge(request: Request) -> CalDavBridge:
-    return request.app.state.bridge
 
 
 # Async-CRUD dual-mode responses (features/async-crud.md): every mutation
@@ -1173,3 +1260,25 @@ def _module_on(key: str) -> bool:
 
 
 templates.env.globals["module_on"] = _module_on
+
+
+def _sidebar_apps(request: Request) -> list[dict]:
+    """The sidebar's app links, in the order and with the ones shown that Settings, Appearance, Sidebar chose (sidebar_apps.py)."""
+    if hasattr(request.state, "_cc_sidebar_apps"):
+        return request.state._cc_sidebar_apps
+    from . import modules, sidebar_apps
+
+    try:
+        with _request_conn(request) as conn:
+            rows = sidebar_apps.layout(conn, modules.is_enabled)
+    except Exception:
+        rows = [{"key": a.key, "name": a.name, "icon": a.icon, "href": a.href, "tabs": a.tabs, "shown": True, "fixed": False} for a in sidebar_apps.APPS
+                if not a.module or modules.is_enabled(a.module)]
+    for row in rows:
+        if row["key"] == "university":
+            row["name"] = _university_app_name(request)
+    request.state._cc_sidebar_apps = rows
+    return rows
+
+
+templates.env.globals["sidebar_apps"] = _sidebar_apps

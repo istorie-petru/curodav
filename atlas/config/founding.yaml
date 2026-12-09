@@ -1,0 +1,18 @@
+# When a city was founded, where the gazetteer's dates run earlier than the city (Pleiades gives the
+# dates of the site, so Alexandria "exists" in 2000 BC). Only foundations with a source; a place not
+# listed keeps its gazetteer dates. Keys: a Pleiades id, or ne:<Natural Earth name> for modern towns.
+# `ended:` is the year a city was destroyed or abandoned.
+
+727070:    {founded: -331, name: Alexandria, source: "Arrian, Anabasis 3.1; Wikipedia, 'Alexandria' (founded 331 BC by Alexander)"}
+658381:    {founded: -300, name: Antioch, source: "Wikipedia, 'Antioch' (founded 300 BC by Seleucus I Nicator)"}
+491741:    {founded: -315, name: Thessalonica, source: "Strabo 7 fr. 21; Wikipedia, 'Thessaloniki' (founded 315 BC by Cassander)"}
+570467:    {founded: -371, name: Megalopolis, source: "Pausanias 8.27; Wikipedia, 'Megalopolis, Greece' (founded 371 BC)"}
+59672:     {founded: -329, name: Alexandria Eschate, source: "Arrian, Anabasis 4.1; Wikipedia, 'Alexandria Eschate' (329 BC)"}
+540730:    {founded: -294, name: Demetrias, source: "Wikipedia, 'Demetrias' (founded 294 BC by Demetrius Poliorcetes)"}
+433032:    {ended: 79, name: Pompeii, source: "Pliny the Younger, Letters 6.16, 6.20; Wikipedia, 'Pompeii' (buried by Vesuvius, AD 79)"}
+520985:    {founded: -667, name: Byzantium, source: "Wikipedia, 'Byzantium' (traditional foundation by Byzas of Megara, 667 BC)"}
+
+"ne:Brasília":  {founded: 1960, source: "Wikipedia, 'Brasília' (inaugurated 21 April 1960)"}
+"ne:Canberra":  {founded: 1913, source: "Wikipedia, 'Canberra' (founded and named 12 March 1913)"}
+"ne:Tel Aviv-Yafo": {founded: 1909, source: "Wikipedia, 'Tel Aviv' (founded 1909)"}
+"ne:Naypyidaw": {founded: 2005, source: "Wikipedia, 'Naypyidaw' (built from 2002, government moved 2005)"}

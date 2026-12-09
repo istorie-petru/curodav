@@ -1,0 +1,416 @@
+% texign-notes.sty — notes, images and the margin column.
+%
+% Author interface
+%   \note{text}                       one note command for every mode
+%   \image[auto|body|wide]{file}{caption}
+%   \begin{imagegrid}[cols]{caption} \gridimage{file}{caption} ... \end{imagegrid}
+%   \printnotes                       endnotes (notes=end)
+%
+% notes=margin: notes and auto images are stacked from the top of the margin
+% column of the page they belong to. Some margin items are anchored to a
+% vertical position (quotation attributions); the stack flows around them.
+% A barrier (end of a title block or chapter opening) makes the stack start
+% below it. Positions come from the previous run, so two runs are needed.
+\NeedsTeXFormat{LaTeX2e}[2022-11-01]
+\ProvidesExplPackage{texign-notes}{2026/11/05}{0.1.0}{Texign notes and margin}
+\RequirePackage{texign-core}
+\RequirePackage{scrlayer-scrpage}
+\RequirePackage{graphicx}
+% vertical positions: zref-savepos (the kernel's ypos property records 0
+% under LuaLaTeX in TeX Live 2026)
+\RequirePackage{zref-savepos}
+
+\int_new:N \g__texign_note_int
+\int_new:N \g__texign_anchor_int
+\tl_new:N \g__texign_endnotes_tl
+\dim_new:N \l__texign_stackskip_dim
+\dim_set:Nn \l__texign_stackskip_dim { 7pt }
+
+% ---- how notes look -------------------------------------------------------
+\cs_new_protected:Npn \__texign_note_mark:n #1
+  { \textsuperscript { \sffamily \color{accent} #1 } }
+\cs_new_protected:Npn \__texign_note_font:
+  { \sffamily \footnotesize \color{muted} \raggedright }
+\cs_new_protected:Npn \__texign_note_label:n #1
+  { \makebox[0pt][r] { \sffamily \color{accent} #1 \hspace{3pt} } }
+\cs_new_protected:Npn \__texign_caption_label:n #1
+  { { \color{accent} \bfseries \texign_string:n { figure } \nobreakspace #1 } \enspace }
+
+% ---- recording where things land -------------------------------------------
+\cs_new:Npn \__texign_page:n #1
+  { \property_ref:nnn {#1} { abspage } { \int_eval:n { \g_shipout_readonly_int + 1 } } }
+% distance from the top of the text area to a recorded ypos
+\cs_new:Npn \__texign_ytop:n #1
+  {
+    \dim_eval:n
+      {
+        \paperheight - 1in - \voffset - \topmargin - \headheight - \headsep
+        - \zref@extractdefault {#1} { posy } { 0 } sp
+      }
+  }
+\cs_new_protected:Npn \__texign_stack_add:nn #1#2
+  {
+    \tl_if_exist:cF { g__texign_stack_#1_tl } { \tl_new:c { g__texign_stack_#1_tl } }
+    \tl_gput_right:cn { g__texign_stack_#1_tl } {#2}
+  }
+\cs_generate_variant:Nn \__texign_stack_add:nn { e , ee }
+
+% Margin items are typeset into boxes immediately (so citations, counters
+% and fonts behave as in the text) and only placed at shipout.
+\tl_new:N \l__texign_key_tl
+\cs_generate_variant:Nn \property_record:nn { V }
+\cs_new_protected:Npn \__texign_item_build:nn #1#2
+  {
+    \box_if_exist:cF { g__texign_item_#1_box } { \box_new:c { g__texign_item_#1_box } }
+    \vbox_gset_top:cn { g__texign_item_#1_box }
+      { \hsize = \marginparwidth \linewidth = \hsize \tex_hrule:D height 0pt \scan_stop: \noindent #2 \par }
+  }
+\cs_generate_variant:Nn \__texign_item_build:nn { V }
+% a flowing item: #1 record key, #2 content
+\cs_new_protected:Npn \__texign_flow:nn #1#2
+  {
+    \tl_set:Ne \l__texign_key_tl {#1}
+    \__texign_item_build:Vn \l__texign_key_tl {#2}
+    \property_record:Vn \l__texign_key_tl { abspage }
+    \__texign_stack_add:ee { \__texign_page:n { \l__texign_key_tl } }
+      { \exp_not:N \__texign_ms_flow:n { \l__texign_key_tl } }
+  }
+\cs_generate_variant:Nn \__texign_flow:nn { e }
+% an anchored item: placed level with the point where it is called
+\cs_new_protected:Npn \__texign_anchor:n #1
+  {
+    \int_gincr:N \g__texign_anchor_int
+    \tl_set:Ne \l__texign_key_tl { texign-a-\int_use:N \g__texign_anchor_int }
+    \__texign_item_build:Vn \l__texign_key_tl {#1}
+    \property_record:Vn \l__texign_key_tl { abspage }
+    \zsaveposy { \l__texign_key_tl }
+    \__texign_stack_add:ee { \__texign_page:n { \l__texign_key_tl } }
+      { \exp_not:N \__texign_ms_anchor:nn { \__texign_ytop:n { \l__texign_key_tl } } { \l__texign_key_tl } }
+  }
+% a barrier: the flowing stack of this page starts below this point
+\NewDocumentCommand \texignmarginbarrier { }
+  {
+    \int_gincr:N \g__texign_anchor_int
+    \tl_set:Ne \l__texign_key_tl { texign-a-\int_use:N \g__texign_anchor_int }
+    \property_record:Vn \l__texign_key_tl { abspage }
+    \zsaveposy { \l__texign_key_tl }
+    \__texign_stack_add:ee { \__texign_page:n { \l__texign_key_tl } }
+      { \exp_not:N \__texign_ms_barrier:n { \__texign_ytop:n { \l__texign_key_tl } } }
+  }
+
+% ---- setting the stack at shipout ---------------------------------------
+% Pass 1 sets anchors and barriers and remembers their vertical extent;
+% pass 2 flows the other items from the top, skipping occupied intervals.
+\box_new:N \l__texign_item_box
+\box_new:N \l__texign_out_box
+\seq_new:N \l__texign_busy_seq
+\dim_new:N \l__texign_y_dim
+\dim_new:N \l__texign_start_dim
+\bool_new:N \l__texign_pass_bool   % false: anchors pass, true: flow pass
+\bool_new:N \l__texign_full_bool
+\tl_new:N \g__texign_carry_tl
+\msg_new:nnn { texign } { margin-full }
+  { A~single~margin~item~on~page~#1~is~taller~than~the~text~area. }
+\msg_new:nnn { texign } { margin-carry }
+  { Margin~items~from~page~#1~continue~on~the~next~page. }
+
+\cs_new_protected:Npn \__texign_ms_box:n #1
+  { \box_set_eq:Nc \l__texign_item_box { g__texign_item_#1_box } }
+\cs_new_protected:Npn \__texign_ms_put:n #1
+  {
+    \hbox_set:Nn \l__texign_out_box
+      {
+        \box_use:N \l__texign_out_box
+        \hbox_overlap_right:n { \box_move_down:nn {#1} { \box_use:N \l__texign_item_box } }
+      }
+  }
+\cs_new_protected:Npn \__texign_ms_anchor:nn #1#2
+  {
+    \bool_if:NF \l__texign_pass_bool
+      {
+        \__texign_ms_box:n {#2}
+        % align the first baseline of the item with the anchoring line
+        \dim_set:Nn \l_tmpa_dim { \dim_max:nn { 0pt } { #1 - 6.5pt } }
+        \__texign_ms_put:n { \l_tmpa_dim }
+        \seq_put_right:Ne \l__texign_busy_seq
+          { { \dim_use:N \l_tmpa_dim } { \dim_eval:n { \l_tmpa_dim + \box_dp:N \l__texign_item_box } } }
+      }
+  }
+\cs_new_protected:Npn \__texign_ms_barrier:n #1
+  {
+    \bool_if:NF \l__texign_pass_bool
+      { \dim_set:Nn \l__texign_start_dim { \dim_max:nn { \l__texign_start_dim } { #1 + 12pt } } }
+  }
+\cs_new_protected:Npn \__texign_ms_flow:n #1
+  {
+    \bool_if:NT \l__texign_pass_bool
+      {
+        \__texign_ms_box:n {#1}
+        \dim_set:Nn \l_tmpb_dim { \box_dp:N \l__texign_item_box }
+        % move below every occupied interval this item would overlap
+        \seq_map_inline:Nn \l__texign_busy_seq { \__texign_ms_avoid:nn ##1 }
+        % what no longer fits moves to the top of the next page, in order
+        \bool_lazy_or:nnTF
+          { \l__texign_full_bool }
+          {
+            \bool_lazy_and_p:nn
+              { \dim_compare_p:nNn { \l__texign_y_dim + \l_tmpb_dim } > { \textheight } }
+              { \dim_compare_p:nNn { \l__texign_y_dim } > { \l__texign_start_dim } }
+          }
+          {
+            \bool_set_true:N \l__texign_full_bool
+            \tl_gput_right:Nn \g__texign_carry_tl { \__texign_ms_flow:n {#1} }
+          }
+          {
+            \__texign_ms_put:n { \l__texign_y_dim }
+            \dim_add:Nn \l__texign_y_dim { \l_tmpb_dim + \l__texign_stackskip_dim }
+          }
+      }
+  }
+\cs_new_protected:Npn \__texign_ms_avoid:nn #1#2
+  {
+    \bool_lazy_and:nnT
+      { \dim_compare_p:nNn { \l__texign_y_dim } < { #2 + \l__texign_stackskip_dim } }
+      { \dim_compare_p:nNn { \l__texign_y_dim + \l_tmpb_dim + \l__texign_stackskip_dim } > {#1} }
+      { \dim_set:Nn \l__texign_y_dim { #2 + \l__texign_stackskip_dim } }
+  }
+\cs_new_protected:Npn \__texign_ms_page:
+  {
+    \tl_set:Ne \l_tmpa_tl { \int_eval:n { \g_shipout_readonly_int + 1 } }
+    \tl_if_exist:cT { g__texign_stack_ \l_tmpa_tl _tl }
+      {
+        \seq_clear:N \l__texign_busy_seq
+        \bool_set_false:N \l__texign_full_bool
+        \dim_zero:N \l__texign_start_dim
+        \hbox_set:Nn \l__texign_out_box { }
+        \bool_set_false:N \l__texign_pass_bool
+        \tl_use:c { g__texign_stack_ \l_tmpa_tl _tl }
+        \dim_set_eq:NN \l__texign_y_dim \l__texign_start_dim
+        \bool_set_true:N \l__texign_pass_bool
+        \tl_use:c { g__texign_stack_ \l_tmpa_tl _tl }
+        \dim_compare:nNnT { \l__texign_y_dim } > { \textheight + \l__texign_stackskip_dim }
+          { \msg_warning:nne { texign } { margin-full } { \l_tmpa_tl } }
+        \tl_if_empty:NF \g__texign_carry_tl
+          {
+            \msg_info:nne { texign } { margin-carry } { \l_tmpa_tl }
+            \tl_set:Ne \l_tmpb_tl { \int_eval:n { \l_tmpa_tl + 1 } }
+            \tl_if_exist:cF { g__texign_stack_ \l_tmpb_tl _tl } { \tl_new:c { g__texign_stack_ \l_tmpb_tl _tl } }
+            \tl_gset:ce { g__texign_stack_ \l_tmpb_tl _tl }
+              { \exp_not:V \g__texign_carry_tl \exp_not:v { g__texign_stack_ \l_tmpb_tl _tl } }
+            \tl_gclear:N \g__texign_carry_tl
+          }
+        \box_set_ht:Nn \l__texign_out_box { 0pt }
+        \box_set_dp:Nn \l__texign_out_box { 0pt }
+        \box_use:N \l__texign_out_box
+      }
+  }
+% the column sits right of the text, or left of it on even pages of
+% two-sided documents (in one-sided documents every page is odd)
+\DeclareNewLayer[
+    foreground, textarea, oddpage,
+    addhoffset = \textwidth + \marginparsep,
+    width = \marginparwidth,
+    contents = { \texign_if_margin:T { \parbox[t]{\layerwidth}{ \vspace*{0pt} \noindent \__texign_ms_page: } } }
+  ]{texign.margin.odd}
+\DeclareNewLayer[
+    foreground, textarea, evenpage,
+    addhoffset = - \marginparsep - \marginparwidth,
+    width = \marginparwidth,
+    contents = { \texign_if_margin:T { \parbox[t]{\layerwidth}{ \vspace*{0pt} \noindent \__texign_ms_page: } } }
+  ]{texign.margin.even}
+% every page style, so title, chapter and other `empty' pages keep their notes
+\AddLayersToPageStyle{@everystyle@}{texign.margin.odd,texign.margin.even}
+
+% ---- \note -------------------------------------------------------------------
+% \g__texign_note_int is the printed number (restarts with every chapter,
+% as the citation norms require); \g__texign_note_id_int only names boxes
+% and position records, so it never repeats
+\int_new:N \g__texign_note_id_int
+\NewDocumentCommand \note { m }
+  {
+    \str_case:VnF \g_texign_notes_tl
+      {
+        { foot } { \footnote {#1} }
+        { end }
+          {
+            \int_gincr:N \g__texign_note_int
+            \int_gincr:N \g__texign_note_id_int
+            \__texign_note_mark:n { \int_use:N \g__texign_note_int }
+            % typeset now (citations and counters as in the text), print later
+            \box_new:c { g__texign_end_ \int_use:N \g__texign_note_id_int _box }
+            \vbox_gset:cn { g__texign_end_ \int_use:N \g__texign_note_id_int _box }
+              { \small \hsize = \textwidth \linewidth = \hsize \__texign_endnote:nn { \int_use:N \g__texign_note_int } {#1} }
+            \tl_gput_right:Ne \g__texign_endnotes_tl
+              { \exp_not:N \__texign_endnote_use:n { \int_use:N \g__texign_note_id_int } }
+          }
+      }
+      {
+        \int_gincr:N \g__texign_note_int
+        \int_gincr:N \g__texign_note_id_int
+        \__texign_note_mark:n { \int_use:N \g__texign_note_int }
+        \__texign_flow:en { texign-n-\int_use:N \g__texign_note_id_int }
+          { \__texign_note_font: \__texign_note_label:n { \int_use:N \g__texign_note_int } #1 }
+      }
+  }
+% books: numbering restarts with each chapter; endnotes are printed at the
+% end of the chapter they belong to
+\cs_if_exist:NT \chapter
+  {
+    \AddToHook { cmd/chapter/before }
+      {
+        \str_if_eq:VnT \g_texign_notes_tl { end } { \printnotes }
+        \int_gzero:N \g__texign_note_int
+      }
+  }
+\cs_new_protected:Npn \__texign_endnote_use:n #1
+  { \par \noindent \box_use_drop:c { g__texign_end_#1_box } \par }
+\cs_new_protected:Npn \__texign_endnote:nn #1#2
+  {
+    \par \noindent \hangindent = 1.4em
+    \makebox[1.4em][l] { \sffamily \small \color{accent} #1 } #2 \par \vspace{3pt}
+  }
+\NewDocumentCommand \printnotes { }
+  {
+    \tl_if_empty:NF \g__texign_endnotes_tl
+      {
+        \section* { \texign_string:n { notes } }
+        { \small \g__texign_endnotes_tl }
+        \tl_gclear:N \g__texign_endnotes_tl
+      }
+  }
+\AtEndDocument { \str_if_eq:VnT \g_texign_notes_tl { end } { \printnotes } }
+
+% ---- images ------------------------------------------------------------------
+% a missing file becomes a labelled placeholder, so drafts always compile
+% images never exceed a maximum height (tall pictures would otherwise fill
+% the page); explicit body/wide images may be taller
+\dim_new:N \l__texign_img_maxh_dim
+\dim_set:Nn \l__texign_img_maxh_dim { 0.28\textheight }
+\cs_new_protected:Npn \__texign_graphic:n #1
+  {
+    \IfFileExists {#1}
+      { \includegraphics [ width = \linewidth , height = \l__texign_img_maxh_dim , keepaspectratio ] {#1} }
+      {
+        \fcolorbox{rule}{rule!35}
+          {
+            \parbox[c][ \dim_min:nn { 0.62\linewidth } { 55mm } ][c]
+              { \dim_eval:n { \linewidth - 2\fboxsep - 2\fboxrule } }
+              { \centering \sffamily \footnotesize \color{muted} \detokenize{#1} }
+          }
+      }
+  }
+\seq_new:N \g__texign_imgq_seq
+\NewDocumentCommand \image { O{auto} m m }
+  {
+    \str_case:nnF {#1}
+      {
+        { body } { \__texign_imgq_flush: \__texign_img_body:nn {#2} {#3} }
+        { wide } { \__texign_imgq_flush: \__texign_img_wide:nn {#2} {#3} }
+      }
+      {
+        \texign_if_margin:TF
+          {
+            \refstepcounter{figure}
+            \addcontentsline { lof } { figure } { \protect \numberline { \thefigure } #3 }
+            \tl_set:Ne \l_tmpa_tl { \thefigure }
+            \__texign_flow:en { texign-f-\l_tmpa_tl }
+              {
+                \__texign_graphic:n {#2} \par \vspace{3pt}
+                \__texign_note_font: \__texign_caption_label:n { \thefigure } #3
+              }
+          }
+          {
+            \seq_gput_right:Nn \g__texign_imgq_seq { {#2} {#3} }
+            \__texign_imgq_peek:
+          }
+      }
+  }
+\cs_new_protected:Npn \__texign_img_body:nn #1#2
+  {
+    \begin{figure}[htbp]
+      \dim_set:Nn \l__texign_img_maxh_dim { 0.45\textheight }
+      \centering \__texign_graphic:n {#1} \caption{#2}
+    \end{figure}
+  }
+\cs_new_protected:Npn \__texign_img_wide:nn #1#2
+  {
+    \begin{figure}[htbp]
+      \dim_set:Nn \l__texign_img_maxh_dim { 0.45\textheight }
+      \texignwide { \centering \__texign_graphic:n {#1} \caption{#2} }
+    \end{figure}
+  }
+% consecutive \image calls (spaces and blank lines between them allowed)
+% are collected and set as one row; anything else closes the row
+\cs_new_protected:Npn \__texign_imgq_peek:
+  {
+    \peek_remove_spaces:n
+      {
+        \peek_meaning_remove:NTF \par
+          { \__texign_imgq_peek: }
+          { \peek_meaning:NF \image { \__texign_imgq_flush: \par } }
+      }
+  }
+\cs_new_protected:Npn \__texign_imgq_flush:
+  {
+    \seq_if_empty:NF \g__texign_imgq_seq
+      {
+        \seq_set_eq:NN \l_tmpa_seq \g__texign_imgq_seq
+        \seq_gclear:N \g__texign_imgq_seq
+        \int_set:Nn \l_tmpa_int { \int_min:nn { \seq_count:N \l_tmpa_seq } { 3 } }
+        \dim_set:Nn \l_tmpa_dim { ( \linewidth - 1em * ( \l_tmpa_int - 1 ) ) / \l_tmpa_int }
+        \begin{figure}[htbp]
+          \int_compare:nNnTF { \seq_count:N \l_tmpa_seq } = { 1 }
+            { \exp_last_unbraced:Ne \__texign_img_single:nn { \seq_item:Nn \l_tmpa_seq { 1 } } }
+            {
+              \seq_map_indexed_inline:Nn \l_tmpa_seq
+                {
+                  \int_compare:nNnT {##1} > { 1 }
+                    {
+                      \int_compare:nNnTF { \int_mod:nn { ##1 - 1 } { \l_tmpa_int } } = { 0 }
+                        { \par \medskip } { \hspace{1em} }
+                    }
+                  \__texign_img_cell:nnn { \l_tmpa_dim } ##2
+                }
+            }
+        \end{figure}
+      }
+  }
+% a lone image keeps a modest size (at most half the text width, height
+% capped), centred, with its caption underneath
+\cs_new_protected:Npn \__texign_img_single:nn #1#2
+  {
+    \centering
+    \begin{minipage}{0.6\linewidth}
+      \centering \__texign_graphic:n {#1} \caption{#2}
+    \end{minipage}
+  }
+\cs_new_protected:Npn \__texign_img_cell:nnn #1#2#3
+  { \begin{minipage}[t]{#1} \__texign_graphic:n {#2} \caption{#3} \end{minipage} }
+
+% image grid: always in the body; sub-images (a), (b), ... and one caption
+\RequirePackage{subcaption}
+\int_new:N \l__texign_grid_cols_int
+\int_new:N \l__texign_grid_i_int
+\tl_new:N \l__texign_grid_caption_tl
+\NewDocumentEnvironment { imagegrid } { O{2} m }
+  {
+    \begin{figure}[htbp]
+    \int_set:Nn \l__texign_grid_cols_int {#1}
+    \int_zero:N \l__texign_grid_i_int
+    \tl_set:Nn \l__texign_grid_caption_tl {#2}
+    \dim_set:Nn \l_tmpb_dim
+      { ( \linewidth - 1em * ( \l__texign_grid_cols_int - 1 ) ) / \l__texign_grid_cols_int }
+    \noindent
+  }
+  { \par \caption { \l__texign_grid_caption_tl } \end{figure} }
+\NewDocumentCommand \gridimage { m m }
+  {
+    \int_incr:N \l__texign_grid_i_int
+    \int_compare:nNnT { \l__texign_grid_i_int } > { 1 }
+      {
+        \int_compare:nNnTF
+          { \int_mod:nn { \l__texign_grid_i_int - 1 } { \l__texign_grid_cols_int } } = { 0 }
+          { \par \medskip \noindent } { \hspace{1em} }
+      }
+    \begin{subfigure}[t]{\l_tmpb_dim} \__texign_graphic:n {#1} \caption{#2} \end{subfigure}
+  }

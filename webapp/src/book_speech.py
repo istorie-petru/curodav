@@ -1,6 +1,6 @@
 """Reading aloud on the server: a sentence becomes a WAV file.
 
-The voice is Piper when its service is installed (`curodav-ctl install --voice`, CC_PIPER_URL), natural and offline, with the voice
+The voice is Piper when its service is installed (`curodav-ctl voice install`, CC_PIPER_URL), natural and offline, with the voice
 of the book's language when there is one; else espeak-ng, mechanical but always there. The reader uses this unless the reader
 settings ask for the browser's own voices.
 

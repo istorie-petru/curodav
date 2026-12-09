@@ -2,7 +2,7 @@
 {% from "_date_time_fields.html" import date_field with context %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Edit {{ uids|length }} {{ noun }}{{ '' if uids|length == 1 else 's' }}{% endblock %}
+{% block title %}{{ _("Edit") }} {{ uids|length }} {{ noun }}{{ '' if uids|length == 1 else 's' }}{% endblock %}
 {% block content %}
 {# Bulk edit modal for a bulk-select selection. `fields` is a list of
    {name, label, kind: 'select'|'text'|'date', options: [(value, label)]};
@@ -19,12 +19,12 @@
     {% set ms_selected = '' %}
     {% set ms_wide = false %}
     {% set ms_form_id = 'bulk-edit-form' %}
-    {% set ms_items = [{'uid': '', 'name': 'No change'}] %}
-    {% for value, text in f.options %}{% set _ = ms_items.append({'uid': value, 'name': text}) %}{% endfor %}
+    {% set ms_items = [{'uid': '', 'name': _('No change')}] %}
+    {% for value, text in f.options %}{% set _void = ms_items.append({'uid': value, 'name': text}) %}{% endfor %}
     {% include "_widget_list_multiselect.html" %}
     {% else %}
     <div class="field">
-        <label>{{ f.label }}</label>
+        <label>{{ f.label|tr }}</label>
         {% if f.kind == 'date' %}{{ date_field(f.name, '', label=f.label) }}
         {% else %}{{ text_input({'name': f.name, 'autocomplete': 'off'}) }}{% endif %}
     </div>

@@ -39,30 +39,30 @@
     <div class="habit-card-main">
         <a href="{{ h.detail_url }}" data-modal class="habit-card-title">{{ h.title }}</a>
         {% if not compact %}
-        {% set _tip %}{{ h.recurrence_label }}{% if h.is_quantity %}, {{ h.target|int }}{% if h.unit %} {{ h.unit }}{% endif %} a day{% if h.remaining_today and h.today_value %} ({{ h.remaining_today|int }} left today){% endif %}{% endif %}{% if h.reminder_time and not h.is_avoid %}, reminder at {{ h.reminder_time|fmt_time }}{% endif %}. Best: {{ h.longest_streak }} {{ h.streak_unit }}{{ 's' if h.longest_streak != 1 }}{% if h.completion_rate is not none %}, {{ (h.completion_rate * 100)|round|int }}% {{ 'clean' if h.is_avoid else 'kept' }}{% endif %}{% if h.strength is not none %}, strength {{ h.strength }}%{% endif %}{% endset %}
+        {% set _tip %}{{ h.recurrence_label }}{% if h.is_quantity %}, {{ h.target|int }}{% if h.unit %} {{ h.unit }}{% endif %} {{ _("a day") }}{% if h.remaining_today and h.today_value %} ({{ h.remaining_today|int }} {{ _("left today)") }}{% endif %}{% endif %}{% if h.reminder_time and not h.is_avoid %}{{ _(", reminder at") }} {{ h.reminder_time|fmt_time }}{% endif %}{{ _(". Best:") }} {{ h.longest_streak }} {{ h.streak_unit }}{{ 's' if h.longest_streak != 1 }}{% if h.completion_rate is not none %}, {{ (h.completion_rate * 100)|round|int }}% {{ 'clean' if h.is_avoid else 'kept' }}{% endif %}{% if h.strength is not none %}{{ _(", strength") }} {{ h.strength }}%{% endif %}{% endset %}
         <span class="habit-card-meta" title="{{ _tip|trim }}">
-            {% if h.paused_today %}<span class="habit-paused-badge">{{ icon('pause', 'icon-sm') }} Paused until {{ h.paused_until|relative_date }}</span>
-            {% elif h.is_quantity %}<span class="habit-card-progress">{{ h.today_value|int }}/{{ h.target|int }}{% if h.unit %} {{ h.unit }}{% endif %} today</span>
-            {% elif h.is_period and h.period_target > 1 %}<span>{{ h.period_done }}/{{ h.period_target }} this {{ h.streak_unit }}</span>
+            {% if h.paused_today %}<span class="habit-paused-badge">{{ icon('pause', 'icon-sm') }} {{ _("Paused until %(a)s", a=(h.paused_until|relative_date)) }}</span>
+            {% elif h.is_quantity %}<span class="habit-card-progress">{{ h.today_value|int }}/{{ h.target|int }}{% if h.unit %} {{ h.unit }}{% endif %} {{ _("today") }}</span>
+            {% elif h.is_period and h.period_target > 1 %}<span>{{ _("%(a)s/%(b)s this %(c)s", a=(h.period_done), b=(h.period_target), c=(h.streak_unit|tr)) }}</span>
             {% else %}<span>{{ h.recurrence_label }}</span>{% endif %}
-            <span class="habit-card-streak">{% if h.is_avoid %}{% if h.relapsed_today %}Relapsed today{% else %}{{ h.current_streak }} day{{ 's' if h.current_streak != 1 }} clean{% endif %}{% else %}{{ habit_streak_text(request, h.current_streak, h.streak_unit) }}{% endif %}</span>
-            {% if h.reminder_time and not h.is_avoid %}<span class="habit-reminder" aria-label="Reminder at {{ h.reminder_time|fmt_time }}">{{ icon('bell', 'icon-sm') }}</span>{% endif %}
+            <span class="habit-card-streak">{% if h.is_avoid %}{% if h.relapsed_today %}{{ _("Relapsed today") }}{% else %}{{ h.current_streak }} {{ _("day") }}{{ 's' if h.current_streak != 1 }} {{ _("clean") }}{% endif %}{% else %}{{ habit_streak_text(request, h.current_streak, h.streak_unit) }}{% endif %}</span>
+            {% if h.reminder_time and not h.is_avoid %}<span class="habit-reminder" aria-label="{{ _("Reminder at %(a)s", a=(h.reminder_time|fmt_time)) }}">{{ icon('bell', 'icon-sm') }}</span>{% endif %}
         </span>
         {% endif %}
     </div>
-    <ol class="habit-week" aria-label="This week">
+    <ol class="habit-week" aria-label="{{ _("This week") }}">
         {% for d in h.week %}
         {% set _cls = (' is-done' if d.done else '') ~ (' is-partial' if d.partial else '') ~ (' is-today' if d.is_today else '') ~ (' is-excluded' if d.excluded else '') ~ (' is-off' if d.off_day and not d.done and not d.partial else '') %}
         <li>
             {% if d.is_future %}
-            <span class="habit-day is-future" title="{{ d.day_name }} {{ d.iso }}"><span class="habit-day-initial" aria-hidden="true">{{ d.initial }}</span><span class="sr-only">{{ d.day_name }} {{ d.iso }}, later this week</span></span>
+            <span class="habit-day is-future" title="{{ d.day_name }} {{ d.iso }}"><span class="habit-day-initial" aria-hidden="true">{{ d.initial }}</span><span class="sr-only">{{ _("%(a)s %(b)s, later this week", a=(d.day_name), b=(d.iso)) }}</span></span>
             {% elif h.is_quantity %}
             <button type="button" class="habit-day habit-amount-trigger{{ _cls }}"
                     data-url="{{ h.plus_url }}" data-date="{{ d.iso }}" data-value="{{ d.value|int if d.value else '' }}"
                     data-target="{{ h.target|int }}" data-unit="{{ h.unit }}"
                     title="{{ d.day_name }} {{ d.iso }}{% if d.value %}: {{ d.value|int }} of {{ h.target|int }}{% elif d.off_day %}: not scheduled{% endif %}. Click to set the amount">
                 <span class="habit-day-initial" aria-hidden="true">{{ d.initial }}</span>
-                <span class="sr-only">{{ d.day_name }} {{ d.iso }}{% if d.value %}, {{ d.value|int }} of {{ h.target|int }}{% endif %}</span>
+                <span class="sr-only">{{ d.day_name }} {{ d.iso }}{% if d.value %}, {{ d.value|int }} {{ _("of") }} {{ h.target|int }}{% endif %}</span>
             </button>
             {% else %}
             <form method="post" action="{{ d.toggle_url }}" class="form-inline habit-action habit-day-form">
@@ -70,7 +70,7 @@
                         aria-pressed="{{ 'true' if d.done else 'false' }}"
                         title="{{ d.day_name }} {{ d.iso }}{% if h.is_avoid %}{% if d.done %}: relapse. Click to clear{% else %}: clean. Click to log a relapse{% endif %}{% elif d.done %}: done. Click to clear{% elif d.off_day %}: not scheduled. Click to mark done anyway{% else %}. Click to mark done{% endif %}">
                     <span class="habit-day-initial" aria-hidden="true">{{ d.initial }}</span>
-                    <span class="sr-only">{{ d.day_name }} {{ d.iso }}{% if d.done %}, done{% elif d.off_day %}, not scheduled{% endif %}</span>
+                    <span class="sr-only">{{ d.day_name }} {{ d.iso }}{% if d.done %}{{ _(", done") }}{% elif d.off_day %}{{ _(", not scheduled") }}{% endif %}</span>
                 </button>
             </form>
             {% endif %}
@@ -79,7 +79,7 @@
     </ol>
     {% if not compact %}
     <button type="button" class="icon-btn habit-expand" aria-expanded="false" aria-controls="habit-panel-{{ h.uid }}"
-            title="History" aria-label="Show history: {{ h.title }}">{{ icon('chevron-down', 'icon-sm') }}</button>
+            title="{{ _("History") }}" aria-label="{{ _("Show history: %(a)s", a=(h.title)) }}">{{ icon('chevron-down', 'icon-sm') }}</button>
     {% if h.history %}
     <div class="habit-panel" id="habit-panel-{{ h.uid }}" hidden>
         {% if h.history.periods %}{{ period_grid(h.history.periods) }}

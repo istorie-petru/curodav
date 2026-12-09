@@ -16,7 +16,7 @@
     }
     document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
       toggle.setAttribute("aria-pressed", expanded ? "true" : "false");
-      toggle.title = expanded ? "Collapse sidebar" : "Expand sidebar";
+      toggle.title = expanded ? t("Collapse sidebar") : t("Expand sidebar");
       toggle.setAttribute("aria-label", toggle.title);
     });
     window.dispatchEvent(new Event("resize"));

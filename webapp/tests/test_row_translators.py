@@ -1,6 +1,4 @@
-"""Pure round-trip tests for ical_rows.py / vcard_rows.py -- no network,
-no Radicale needed. See tests/test_caldav_bridge_live.py for the
-integration test that exercises these against a real server."""
+"""Pure round-trip tests for ical_rows.py / vcard_rows.py -- no network."""
 
 from __future__ import annotations
 
@@ -182,13 +180,6 @@ class TestContactRow:
         result = vcard_to_contact_row(card)
 
         assert result["uid"]
-
-
-def test_resource_name_is_path_safe_and_keeps_plain_uids():
-    from src.caldav_bridge import resource_name
-
-    assert resource_name("birthday::a65d4526-848f") == "birthday__a65d4526-848f"
-    assert resource_name("a65d4526-848f-4774") == "a65d4526-848f-4774"
 
 
 def test_task_without_dates_has_no_rrule():

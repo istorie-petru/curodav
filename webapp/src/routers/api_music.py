@@ -56,7 +56,7 @@ def tracks(conn=Depends(_ready), token=Read):
     if not found and root is not None and read is not None:  # a phone may ask before anything scanned the folder
         music.scan(conn, root, read)
         found = music_listening.tracks(conn)
-    return {"items": found, "scannable": read is not None}
+    return {"items": found, "scannable": read is not None, "moved": music.moves(conn)}
 
 
 @router.post("/scan")
@@ -114,8 +114,7 @@ def favourite(body: Body_, conn=Depends(_ready), token=Write):
     path = str(body.get("path") or "")
     if not path:
         raise _fail(422, "invalid", "path is needed")
-    music_listening.set_favourite(conn, path, bool(body.get("on", True)))
-    return {"path": path}
+    return {"path": music_listening.set_favourite(conn, path, bool(body.get("on", True)))}
 
 
 @router.get("/playlists")

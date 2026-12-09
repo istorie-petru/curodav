@@ -64,10 +64,12 @@ def sync(key: str) -> None:
 
 
 def run_limited(command: list[str], cwd: str | Path | None = None, timeout: float = 300, max_output: int = 1_000_000,
-                log_path: str | Path | None = None) -> tuple[int, str]:
-    """Runs a command to the end. Returns (exit code, output); the output is cut at `max_output` bytes and a command past `timeout` seconds is killed (code -1)."""
+                log_path: str | Path | None = None, env: dict[str, str] | None = None) -> tuple[int, str]:
+    """Runs a command to the end. Returns (exit code, output); the output is cut at `max_output` bytes and a command past `timeout` seconds is killed (code -1).
+    `env` is added to the app's own environment."""
     try:
-        done = subprocess.run(command, cwd=cwd, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        done = subprocess.run(command, cwd=cwd, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                              env={**os.environ, **env} if env else None)
         code, raw = done.returncode, done.stdout + done.stderr
     except subprocess.TimeoutExpired as exc:
         code, raw = -1, (exc.stdout or b"") + (exc.stderr or b"") + b"\ntimed out"

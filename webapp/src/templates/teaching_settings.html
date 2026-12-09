@@ -2,7 +2,7 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_view_rows.html" import vf_group %}
 {% from "_teaching_rows.html" import tx %}
-{% block title %}Teaching settings{% endblock %}
+{% block title %}{{ _("Teaching settings") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
 {% block content %}
 {{ page_header_narrow('Teaching', 'school') }}

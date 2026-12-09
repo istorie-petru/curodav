@@ -1,0 +1,179 @@
+% texign-cover.sty — a cover page and a colophon page (taken over from mdpdf).
+%
+% Author interface
+%   \texigncoverset{organization=..., department=..., role=..., contact=...,
+%     logo=file.png, logo width=3cm, version=..., status=..., location=...,
+%     copyright=2026, docid=...}
+%   \texigncover            plain: the title block on an otherwise quiet page
+%   \texigncover[modern]    a diagonal accent band with the title in white
+%   \texigncolophon         one page: title, copyright, document id, version,
+%                           institution
+% Title, subtitle, author and date are the document's own (\title, \subtitle,
+% \author, \date). Every field is optional; an empty one leaves no trace.
+\NeedsTeXFormat{LaTeX2e}[2022-11-01]
+\ProvidesExplPackage{texign-cover}{2026/12/09}{0.2.0}{Texign cover and colophon}
+\RequirePackage{texign-core}
+\RequirePackage{graphicx}
+\RequirePackage{tikz}
+\ExplSyntaxOff
+\usetikzlibrary{calc}
+\ExplSyntaxOn
+
+\prg_generate_conditional_variant:Nnn \tl_if_blank:n { v } { p , T , F , TF }
+\clist_map_inline:nn { organization , department , role , contact , logo , version , status , location , copyright , docid }
+  { \tl_new:c { l__texign_cover_#1_tl } }
+\tl_new:N \l__texign_cover_logowidth_tl
+\keys_define:nn { texign / cover }
+  {
+    organization .tl_set:N = \l__texign_cover_organization_tl ,
+    department   .tl_set:N = \l__texign_cover_department_tl ,
+    role         .tl_set:N = \l__texign_cover_role_tl ,
+    contact      .tl_set:N = \l__texign_cover_contact_tl ,
+    logo         .tl_set:N = \l__texign_cover_logo_tl ,
+    logo~width   .tl_set:N = \l__texign_cover_logowidth_tl ,
+    version      .tl_set:N = \l__texign_cover_version_tl ,
+    status       .tl_set:N = \l__texign_cover_status_tl ,
+    location     .tl_set:N = \l__texign_cover_location_tl ,
+    copyright    .tl_set:N = \l__texign_cover_copyright_tl ,
+    docid        .tl_set:N = \l__texign_cover_docid_tl ,
+  }
+\NewDocumentCommand \texigncoverset { m } { \keys_set:nn { texign / cover } {#1} }
+
+\cs_new:Npn \__texign_cover_get:n #1 { \tl_use:c { l__texign_cover_#1_tl } }
+\prg_new_conditional:Npnn \__texign_cover_if:n #1 { p , T , F , TF }
+  { \tl_if_blank:vTF { l__texign_cover_#1_tl } { \prg_return_false: } { \prg_return_true: } }
+
+% the document's own fields; KOMA keeps them in \@title and friends
+\cs_new:Npn \__texign_cover_title: { \use:c { @title } }
+\cs_new:Npn \__texign_cover_author: { \use:c { @author } }
+\cs_new:Npn \__texign_cover_date: { \use:c { @date } }
+\cs_new:Npn \__texign_cover_subtitle: { \cs_if_exist_use:c { @subtitle } }
+\prg_new_conditional:Npnn \__texign_cover_if_subtitle: { T , F , TF }
+  {
+    \cs_if_exist:cTF { @subtitle }
+      { \tl_if_blank:vTF { @subtitle } { \prg_return_false: } { \prg_return_true: } }
+      { \prg_return_false: }
+  }
+\prg_new_conditional:Npnn \__texign_cover_if_author: { p , T , F , TF }
+  { \tl_if_blank:vTF { @author } { \prg_return_false: } { \prg_return_true: } }
+
+% "version · status · location · date", only the ones that are there
+\seq_new:N \l__texign_cover_line_seq
+\cs_new_protected:Npn \__texign_cover_line:
+  {
+    \seq_clear:N \l__texign_cover_line_seq
+    \clist_map_inline:nn { version , status , location }
+      { \__texign_cover_if:nT {##1} { \seq_put_right:Nv \l__texign_cover_line_seq { l__texign_cover_##1_tl } } }
+    \tl_if_blank:vF { @date } { \seq_put_right:Nn \l__texign_cover_line_seq { \__texign_cover_date: } }
+    \seq_use:Nn \l__texign_cover_line_seq { \enspace\textbullet\enspace }
+  }
+\cs_new_protected:Npn \__texign_cover_logo:n #1
+  { \__texign_cover_if:nT { logo } { \includegraphics [ width = \tl_if_blank:VTF \l__texign_cover_logowidth_tl {#1} { \l__texign_cover_logowidth_tl } ] { \__texign_cover_get:n { logo } } } }
+\cs_new_protected:Npn \__texign_cover_label:n #1
+  { { \sffamily \scriptsize \bfseries \color{muted} \texign_string:n {#1} } \\ }
+
+\cs_new_protected:Npn \__texign_cover_plain:
+  {
+    \thispagestyle { empty }
+    \noindent
+    \begin { minipage } [ c ] [ \textheight ] [ s ] { \textwidth }
+      \__texign_cover_if:nT { logo } { \begin{center} \__texign_cover_logo:n { 3cm } \end{center} \vspace { 1.4em } }
+      \bool_lazy_or:nnT { \__texign_cover_if_p:n { organization } } { \__texign_cover_if_p:n { department } }
+        {
+          \begin { flushright } \sffamily \small \color{muted}
+            \__texign_cover_get:n { organization }
+            \bool_lazy_and:nnT { \__texign_cover_if_p:n { organization } } { \__texign_cover_if_p:n { department } } { \\ }
+            \__texign_cover_get:n { department }
+          \end { flushright }
+        }
+      \vspace { 2.8cm }
+      { \sffamily \Huge \bfseries \color{accent} \__texign_cover_title: \par }
+      \__texign_cover_if_subtitle:T { \vspace { 0.5em } { \sffamily \large \color{muted} \__texign_cover_subtitle: \par } }
+      \vfill
+      \bool_lazy_any:nT { { \__texign_cover_if_author_p: } { \__texign_cover_if_p:n { role } } { \__texign_cover_if_p:n { contact } } }
+        {
+          \begin { tabular } [ b ] { @{} l @{} }
+            \__texign_cover_if_author:T { \__texign_cover_label:n { author } { \sffamily \bfseries \__texign_cover_author: } \\ [ 6pt ] }
+            \__texign_cover_if:nT { role } { \__texign_cover_label:n { role } \__texign_cover_get:n { role } \\ [ 6pt ] }
+            \__texign_cover_if:nT { contact } { \__texign_cover_label:n { contact } { \small \ttfamily \__texign_cover_get:n { contact } } \\ [ 6pt ] }
+          \end { tabular } \par
+        }
+      { \sffamily \small \color{muted} \__texign_cover_line: }
+    \end { minipage }
+    \clearpage
+  }
+
+\cs_new_protected:Npn \__texign_cover_modern:
+  {
+    \thispagestyle { empty }
+    \null
+    \begin { tikzpicture } [ remember~picture , overlay ]
+      \fill [ accent!9 ] ( [ xshift = -0.08\paperwidth , yshift = 0.30\paperheight ] current~page.south~east ) circle ( 0.24\paperwidth ) ;
+      \fill [ accent ] ( current~page.north~west ) -- ( current~page.north~east )
+        -- ( [ yshift = -0.52\paperheight ] current~page.north~east ) -- ( [ yshift = -0.63\paperheight ] current~page.north~west ) -- cycle ;
+      \fill [ accent!55 , opacity = 0.55 ] ( [ xshift = 0.04\paperwidth , yshift = -0.04\paperheight ] current~page.north~east ) circle ( 0.18\paperwidth ) ;
+      \fill [ accent ] ( current~page.south~west ) -- ( current~page.south~east )
+        -- ( [ yshift = 0.048\paperheight ] current~page.south~east ) -- ( [ yshift = 0.048\paperheight ] current~page.south~west ) -- cycle ;
+      \__texign_cover_if:nT { logo }
+        { \node [ anchor = north~west ] at ( [ xshift = 3cm , yshift = -2.2cm ] current~page.north~west ) { \__texign_cover_logo:n { 2.2cm } } ; }
+      \bool_lazy_or:nnT { \__texign_cover_if_p:n { organization } } { \__texign_cover_if_p:n { department } }
+        {
+          \node [ anchor = north~east , text = white , text~opacity = 0.88 , align = right , font = \sffamily\small , text~width = 0.36\paperwidth ]
+            at ( [ xshift = -2.4cm , yshift = -2.2cm ] current~page.north~east )
+            { \__texign_cover_get:n { organization } \__texign_cover_if:nT { department } { \\ [ 2pt ] { \footnotesize \__texign_cover_get:n { department } } } } ;
+        }
+      \node [ anchor = north~west , text = white , align = left , name = texigncovertitle ,
+              font = \sffamily\bfseries\fontsize{30}{36}\selectfont , text~width = 0.72\paperwidth ]
+        at ( [ xshift = 3cm , yshift = -4.6cm ] current~page.north~west ) { \__texign_cover_title: } ;
+      \__texign_cover_if_subtitle:T
+        {
+          \node [ anchor = north~west , text = white , text~opacity = 0.85 , align = left , font = \sffamily\large\itshape , text~width = 0.67\paperwidth ]
+            at ( [ yshift = -1.2cm ] texigncovertitle.south~west ) { \__texign_cover_subtitle: } ;
+        }
+      \node [ anchor = north~west , text = ink , align = left , text~width = 0.54\paperwidth ]
+        at ( [ xshift = 3cm , yshift = -0.69\paperheight ] current~page.north~west )
+        {
+          \__texign_cover_if_author:T { { \sffamily \bfseries \__texign_cover_author: } }
+          \__texign_cover_if:nT { role } { \\ [ 4pt ] { \small \color{muted} \__texign_cover_get:n { role } } }
+          \__texign_cover_if:nT { contact } { \\ [ 3pt ] { \small \ttfamily \color{muted} \__texign_cover_get:n { contact } } }
+        } ;
+      \node [ anchor = south~west , text = white , text~opacity = 0.9 , font = \sffamily\footnotesize ]
+        at ( [ xshift = 3cm , yshift = 0.012\paperheight ] current~page.south~west ) { \__texign_cover_line: } ;
+    \end { tikzpicture }
+    \clearpage
+  }
+
+\NewDocumentCommand \texigncover { O{plain} }
+  {
+    \str_case:nnF {#1}
+      { { plain } { \__texign_cover_plain: } { modern } { \__texign_cover_modern: } }
+      { \msg_error:nnn { texign } { unknown-cover } {#1} }
+  }
+\msg_new:nnn { texign } { unknown-cover } { Unknown~cover~style~'#1';~use~plain~or~modern. }
+
+\NewDocumentCommand \texigncolophon { }
+  {
+    \thispagestyle { empty }
+    \null \vfill
+    \noindent
+    \begin { minipage } [ b ] { 0.82\textwidth }
+      \raggedright \sffamily \footnotesize
+      { \small \bfseries \__texign_cover_title: } \par
+      \__texign_cover_if_subtitle:T { { \small \itshape \__texign_cover_subtitle: } \par }
+      \vspace { 0.4cm }
+      \bool_lazy_and:nnT { \__texign_cover_if_p:n { copyright } } { \__texign_cover_if_author_p: }
+        { \textcopyright \ \__texign_cover_get:n { copyright } \ \__texign_cover_author: . ~ \texign_string:n { rights } . \par \vspace { 0.4cm } }
+      \__texign_cover_if:nT { docid } { \texign_string:n { docid } : ~ \texttt { \__texign_cover_get:n { docid } } \par }
+      \__texign_cover_if:nT { version }
+        { \texign_string:n { version } : ~ \__texign_cover_get:n { version } \__texign_cover_if:nT { status } { ~ ( \__texign_cover_get:n { status } ) } \par }
+      \tl_if_blank:vF { @date } { \texign_string:n { date } : ~ \__texign_cover_date: \par }
+      \__texign_cover_if:nT { organization }
+        {
+          \vspace { 0.4cm } { \bfseries \texign_string:n { institution } } \par
+          \__texign_cover_get:n { organization } \par
+          \__texign_cover_if:nT { department } { \__texign_cover_get:n { department } \par }
+        }
+    \end { minipage }
+    \vspace* { 1.5cm }
+    \clearpage
+  }

@@ -106,6 +106,9 @@ def volume(request: Request, folder: str = Form(""), device: str = Form(""), nam
         elif action in ("both", "receive"):
             st.set_volume_direction(conn, folder, action == "receive")
             note = "Syncs both ways" if action == "both" else "Only receives from the devices"
+        elif action == "share-home":
+            st.share_home(conn, device)
+            note = "Home is offered to that device. Accept it there, in Syncthing"
         elif action == "share":
             st.add_volume_device(conn, folder, device)
             note = "The volume is shared with that device too"

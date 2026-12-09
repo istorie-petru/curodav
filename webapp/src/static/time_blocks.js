@@ -53,7 +53,7 @@
     if (!hit || !window.ccToast) return;
     const kindLabel = hit.kind === "sleep" ? "Sleep Time" : "Leisure Time";
     window.ccToast({
-      title: "Heads up",
+      title: t("Heads up"),
       message: `This overlaps ${kindLabel}${hit.label ? ` (${hit.label})` : ""}.`,
       variant: "warning",
       duration: 3500,

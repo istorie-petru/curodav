@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Atlas - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, menu_row, link_row %}
+{{ page_header_narrow("Atlas", "map") }}
+<div class="settings-stack">
+{% call section_row('') %}{{ _("Engine") }}{% endcall %}
+<div class="card">
+    {% call item_row('Map engine', 'Its data lives in ' ~ s.data if s.ready else 'Not installed. On the server run: ' ~ s.install ~ ' (about 270 MB)', 'cpu') %}
+    {% if s.ready %}<span class="pill-static pill-green">{{ _("Ready") }}</span>
+    {% else %}<button type="button" class="icon-btn" data-copy="{{ s.install }}" title="{{ _("Copy") }}" aria-label="{{ _("Copy the install command") }}">{{ icon('clipboard', 'icon-sm') }}</button>{% endif %}
+    {% endcall %}
+</div>
+{% call section_row('') %}{{ _("Maps") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Maps', (s.maps ~ (' map' if s.maps == 1 else ' maps') ~ ' in C: > Maps' ~ ((', ' ~ s.made ~ ' from the map maker') if s.made else '')),
+                [{'label': _('Open Atlas'), 'icon': 'map', 'href': '/atlas'}, {'label': _('Open in the explorer'), 'icon': 'folder', 'href': '/explorer?folder=files:Collections/Maps'}],
+                'Maps actions', icon_name='map') }}
+    {{ link_row('/atlas/builds', 'Builds', (s.builds ~ (' build' if s.builds == 1 else ' builds')) ~ ((' · ' ~ s.waiting ~ ' waiting') if s.waiting else '') ~ ((' · ' ~ s.failed ~ ' failed') if s.failed else ''), icon_name='hammer') }}
+    {{ link_row('/atlas/maker', 'Map maker', 'Region, year and language are picked for each map', icon_name='pencil-ruler') }}
+</div>
+</div>
+{% endblock %}

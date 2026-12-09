@@ -1,30 +1,33 @@
-{% set page_add = {'href': '/settings/finance/new', 'label': 'New account'} %}
+{% set page_add = {'href': '/settings/finance/new', 'label': _('New account')} %}
 {% from "_inputs.html" import checkbox_input %}
 {% from "_row_action_buttons.html" import row_action_buttons %}
 {% from "_empty_state_row.html" import empty_state_row %}
 {% extends "base.html" %}
-{% block title %}Finance - Settings{% endblock %}
+{% block title %}{{ _("Finance - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
-{{ page_header_narrow("Finance", "dollar-sign") }}
+{% from "_header_bar.html" import header_bar %}
+{% call page_header_narrow("Finance", "dollar-sign") %}
+{{ header_bar() }}
+{% endcall %}
 {% from "_settings_rows.html" import select_row %}
 {% from "_section_row.html" import section_row %}
 <div class="settings-group">
-{% call section_row('') %}Defaults{% endcall %}
+{% call section_row('') %}{{ _("Defaults") }}{% endcall %}
 <div class="card">
     {{ select_row('/settings/default-currency', 'default-currency-form', 'currency', 'Default currency', 'New finance accounts start with it', currency_options, current_default_currency) }}
 </div>
-{% call section_row('') %}Accounts{% endcall %}
+{% call section_row('') %}{{ _("Accounts") }}{% endcall %}
 <div class="card table-scroll table-responsive" id="finance-accounts-wrapper">
     <table id="finance-accounts-table">
         <thead>
             <tr>
-                <th>Account</th>
-                <th class="col-opt-1">Abbr.</th>
-                <th class="col-opt-2">Type</th>
-                <th class="col-opt-1">Currency</th>
-                <th class="col-opt-2 finance-num">Balance</th>
-                <th class="col-actions-narrow">Actions</th>
+                <th>{{ _("Account") }}</th>
+                <th class="col-opt-1">{{ _("Abbr.") }}</th>
+                <th class="col-opt-2">{{ _("Type") }}</th>
+                <th class="col-opt-1">{{ _("Currency") }}</th>
+                <th class="col-opt-2 finance-num">{{ _("Balance") }}</th>
+                <th class="col-actions-narrow">{{ _("Actions") }}</th>
             </tr>
         </thead>
         <tbody>

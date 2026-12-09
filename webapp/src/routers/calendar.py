@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .. import i18n
 
 import calendar as py_calendar
 import json
@@ -59,7 +60,7 @@ def _weekday_names(week_start: str) -> list[str]:
     deps.py's week_start()) names as day 0 so the header always matches the
     actual column order _month_grid/_four_week_grid built above. Shared by
     both views so the two can't drift on the rotation."""
-    names = list(_WEEKDAY_NAMES)
+    names = [i18n.day(i, short=True) for i in range(7)]
     if week_start == "sunday":
         names = names[6:] + names[:6]
     return names
@@ -565,7 +566,7 @@ def _month_view_context(conn, request: Request, year: int | None, month: int | N
         "weekday_names": weekday_names,
         "year": year,
         "month": month,
-        "month_name": py_calendar.month_name[month],
+        "month_name": i18n.month(month).capitalize(),
         "prev_year": prev_year,
         "prev_month": prev_month,
         "next_year": next_year,
@@ -704,8 +705,8 @@ def _four_week_view_context(conn, request, date_, label):
 
     weeks = _four_week_grid(view_start, events, tasks, week_start)
 
-    label_text = f"{view_start.strftime('%b %d')} – {view_end.strftime('%b %d, %Y')}"
-    label_short = view_start.strftime("%b") if view_start.month == view_end.month else f"{view_start.strftime('%b')}–{view_end.strftime('%b')}"
+    label_text = i18n.date_range(view_start, view_end)
+    label_short = i18n.strftime(view_start, "%b") if view_start.month == view_end.month else f"{i18n.strftime(view_start, '%b')}–{i18n.strftime(view_end, '%b')}"
 
     return {
         "request": request,
@@ -865,7 +866,7 @@ def _week_view_context(conn, request, date_, label):
         )
     unscheduled_tasks.sort(key=lambda item: item["task"].get("due_at") or "9999-99-99")
 
-    label_text = f"{week_start_date.strftime('%b %d')} – {week_end_date.strftime('%b %d, %Y')}"
+    label_text = i18n.date_range(week_start_date, week_end_date)
     label_short = f"W{week_start_date.isocalendar()[1]}"
 
     week_bars, week_lane_count = _week_bars(
@@ -1105,8 +1106,8 @@ def _day_view_context(conn, request, day, label):
         "calendar_view": "day",
         "today_iso": clock.today().isoformat(),
         "day": day,
-        "day_label": f"{d.strftime('%a, %b')} {d.day}, {d.year}",
-        "day_label_short": f"{d.strftime('%b')} {d.day}",
+        "day_label": i18n.long_date(d),
+        "day_label_short": i18n.short_date(d),
         "day_date": d,
         "prev_day": (d - timedelta(days=1)).isoformat(),
         "next_day": (d + timedelta(days=1)).isoformat(),
@@ -1202,6 +1203,7 @@ def create_event(
     holiday_calendar: str = Form(""),
     exclude_saturday: str = Form(""),
     exclude_sunday: str = Form(""),
+    weekends: str = Form("__absent__"),
     contacts: list[str] = Form([]),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
@@ -1232,8 +1234,8 @@ def create_event(
         # 1.6 ("Generalized recurrence and the non-working-day policy") --
         # see _event_form_fields.html's own comment on these three fields.
         "holiday_calendar": _clean_field(holiday_calendar),
-        "exclude_saturday": bool(exclude_saturday),
-        "exclude_sunday": bool(exclude_sunday),
+        "exclude_saturday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[0]),
+        "exclude_sunday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[1]),
         "created_at": now,
         "updated_at": now,
     }
@@ -1292,6 +1294,8 @@ def event_detail(uid: str, request: Request, occurrence_date: str | None = None,
             "event": event,
             "occurrence_date": occurrence_date,
             "occurrence_override": occurrence_override,
+            "cancelled_occurrences": [o for o in db.list_event_occurrence_overrides(conn, uid) if o.get("cancelled")]
+            if event and event.get("recurrence") and not event.get("series_uid") else [],
             "banner": db.banner_for_object(conn, "event", event) if event else None,
             "linked_tasks": db.links_for_event(conn, uid) if event else [],
             "university": _university_context(conn, event),
@@ -1450,6 +1454,7 @@ def update_event(
     holiday_calendar: str = Form(""),
     exclude_saturday: str = Form(""),
     exclude_sunday: str = Form(""),
+    weekends: str = Form("__absent__"),
     contacts: list[str] = Form([]),
     contacts_present: str = Form(""),
     links_present: str = Form(""),
@@ -1504,8 +1509,8 @@ def update_event(
             "recurrence": None if existing.get("series_uid") else _clean_field(recurrence),
             "reminders": [int(m) for m in reminders.split(",") if m.strip().isdigit()],
             "holiday_calendar": _clean_field(holiday_calendar),
-            "exclude_saturday": bool(exclude_saturday),
-            "exclude_sunday": bool(exclude_sunday),
+            "exclude_saturday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[0]),
+            "exclude_sunday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[1]),
             "updated_at": clock.now().isoformat(),
         }
     )

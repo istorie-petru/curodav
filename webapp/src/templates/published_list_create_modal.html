@@ -6,7 +6,7 @@
    The name saves when it is left, since a rename moves the list's shared collection. #}
 {% set _editing = editing | default(none) %}
 {% set _form_id = 'edit-list-form' if _editing else 'create-list-form' %}
-{% set _menu = [{'label': 'Unpublish', 'icon': 'trash', 'danger': true, 'form_action': '/published-lists/' ~ _editing.id ~ '/delete', 'confirm': 'Unpublish "' ~ _editing.name ~ '"? This removes the shared list, so anyone with the link loses access.'}] if _editing else [] %}
+{% set _menu = [{'label': _('Unpublish'), 'icon': 'trash', 'danger': true, 'form_action': '/published-lists/' ~ _editing.id ~ '/delete', 'confirm': 'Unpublish "' ~ _editing.name ~ '"? This removes the shared list, so anyone with the link loses access.'}] if _editing else [] %}
 {% call modal(kind="view", title=(_editing.name if _editing else 'New published list'), size="medium", menu=_menu) %}
 <form method="post" action="{{ ('/published-lists/' ~ _editing.id ~ '/update') if _editing else '/published-lists/create' }}" id="{{ _form_id }}" class="vf-form" data-view-form{% if not _editing %} data-vf-new="/published-lists/" data-vf-required="name"{% endif %} autocomplete="off">
 {% set _open = not _editing %}
@@ -15,31 +15,31 @@
 {% if _editing %}
 {% call vi_row('list', 'Type') %}<span class="cell-tag tag-{{ _editing.entity_type }}">{{ entity_labels[_editing.entity_type] }}</span>{% endcall %}
 {% else %}
-{% set _types = [] %}{% for et in entity_types %}{% set _ = _types.append({'uid': et, 'name': entity_labels[et]}) %}{% endfor %}
+{% set _types = [] %}{% for et in entity_types %}{% set _void = _types.append({'uid': et, 'name': entity_labels[et]}) %}{% endfor %}
 {{ fr.pick_row('list', 'Type', 'entity_type', _types, entity_types[0], _form_id, open=_open) }}
 {% endif %}
-{% set _sharing = [{'uid': 'private', 'name': 'Private'}, {'uid': 'public', 'name': 'Public'}] %}
-{% if _editing %}{% set _ = _sharing.append({'uid': 'archived', 'name': 'Paused'}) %}{% endif %}
+{% set _sharing = [{'uid': 'private', 'name': _('Private')}, {'uid': 'public', 'name': _('Public')}] %}
+{% if _editing %}{% set _void = _sharing.append({'uid': 'archived', 'name': _('Paused')}) %}{% endif %}
 {{ fr.pick_row('share-2', 'Sharing', 'visibility', _sharing, _editing.visibility if _editing else 'private', _form_id, open=_open) }}
 {% if not _editing or _editing.entity_type == 'contact' %}
-{{ fr.pick_row('users', 'Contact name', 'contact_name_field', [{'uid': 'full_name', 'name': 'Full name'}, {'uid': 'pseudonym', 'name': 'Pseudonym'}], _editing.contact_name_field if _editing else 'full_name', _form_id, open=_open) }}
+{{ fr.pick_row('users', 'Contact name', 'contact_name_field', [{'uid': 'full_name', 'name': _('Full name')}, {'uid': 'pseudonym', 'name': _('Pseudonym')}], _editing.contact_name_field if _editing else 'full_name', _form_id, open=_open) }}
 {% endif %}
 {% endcall %}
 {% call vf_group('Filter') %}
 {% if all_labels %}
-{% call(part) vf_row('tag', 'Tags', open=_open) %}{% if part == 'show' %}{% if selected_labels %}<span class="vi-text">{{ selected_labels | join(', ') }}</span>{% else %}<span class="vi-empty">All items</span>{% endif %}{% else %}
-{% set ms_name = 'labels' %}{% set ms_mode = 'filter' %}{% set ms_label = 'Tags' %}
-{% set ms_items = [] %}{% for name in all_labels %}{% set _ = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
+{% call(part) vf_row('tag', 'Tags', open=_open) %}{% if part == 'show' %}{% if selected_labels %}<span class="vi-text">{{ selected_labels | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("All items") }}</span>{% endif %}{% else %}
+{% set ms_name = 'labels' %}{% set ms_mode = 'filter' %}{% set ms_label = _('Tags') %}
+{% set ms_items = [] %}{% for name in all_labels %}{% set _void = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
 {% set ms_selected = selected_labels | default([]) %}{% set ms_wide = false %}{% set ms_pill = true %}{% set ms_form_id = _form_id %}
 {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('x', 'Exclude tags', open=_open) %}{% if part == 'show' %}{% if selected_exclude_labels %}<span class="vi-text">{{ selected_exclude_labels | join(', ') }}</span>{% else %}<span class="vi-empty">None</span>{% endif %}{% else %}
-{% set ms_name = 'exclude_labels' %}{% set ms_mode = 'select' %}{% set ms_label = 'Exclude tags' %}
-{% set ms_items = [] %}{% for name in all_labels %}{% set _ = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
+{% call(part) vf_row('x', 'Exclude tags', open=_open) %}{% if part == 'show' %}{% if selected_exclude_labels %}<span class="vi-text">{{ selected_exclude_labels | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("None") }}</span>{% endif %}{% else %}
+{% set ms_name = 'exclude_labels' %}{% set ms_mode = 'select' %}{% set ms_label = _('Exclude tags') %}
+{% set ms_items = [] %}{% for name in all_labels %}{% set _void = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
 {% set ms_selected = selected_exclude_labels | default([]) %}{% set ms_wide = false %}{% set ms_pill = true %}{% set ms_allow_new = false %}{% set ms_form_id = _form_id %}
 {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
 {% else %}
 {# return_to brings Cancel of the new tag window back to this one. #}
-{% call empty_state('No tags yet', size='compact') %}<a href="/settings/labels/new?return_to={{ (('/published-lists/' ~ _editing.id ~ '/edit') if _editing else '/published-lists/new') | urlencode }}" data-modal data-modal-size="wide">Create tag</a>{% endcall %}
+{% call empty_state('No tags yet', size='compact') %}<a href="/settings/labels/new?return_to={{ (('/published-lists/' ~ _editing.id ~ '/edit') if _editing else '/published-lists/new') | urlencode }}" data-modal data-modal-size="wide">{{ _("Create tag") }}</a>{% endcall %}
 {% endif %}
 {% endcall %}
 </form>

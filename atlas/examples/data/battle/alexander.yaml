@@ -1,0 +1,33 @@
+# Battles of Alexander the Great: an example dataset, copied into your library the first time
+# Cartobench runs with an empty library (~/.local/share/cartobench/data/battle/alexander.yaml).
+title: Battles of Alexander the Great
+cite: "Arrian, Anabasis"
+licence: CC0
+author: Cartobench examples
+items:
+  - id: granicus
+    names: {en: Granicus, ro: Granic}
+    pleiades: 800531031
+    date: -334
+    fields: {sides: [Macedon, Achaemenid Empire], victor: Macedon, commanders: [Alexander, Memnon of Rhodes]}
+  - id: issus
+    names: {en: Issus, ro: Issos}
+    pleiades: 658490
+    date: -333
+    fields: {sides: [Macedon, Achaemenid Empire], victor: Macedon, commanders: [Alexander, Darius III]}
+  - id: gaugamela
+    names: {en: Gaugamela, ro: Gaugamela}
+    pleiades: 874478
+    date: -331
+    fields: {sides: [Macedon, Achaemenid Empire], victor: Macedon, commanders: [Alexander, Darius III]}
+  - id: persian-gate
+    names: {en: Persian Gate, ro: Porțile Persane}
+    pleiades: 922697
+    date: -330
+    fields: {sides: [Macedon, Achaemenid Empire], victor: Macedon, commanders: [Alexander, Ariobarzanes]}
+  - id: hydaspes
+    names: {en: Hydaspes, ro: Hidaspe}
+    at: [73.6, 32.9]
+    cite: "Approximate place of the battle on the Hydaspes"
+    date: -326
+    fields: {sides: [Macedon, Paurava], victor: Macedon, commanders: [Alexander, Porus]}

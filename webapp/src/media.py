@@ -4,6 +4,7 @@ Feature document: curodav-notes/documentation/features/media.md
 """
 
 from __future__ import annotations
+from . import i18n
 
 import math
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ VERBS = {
     "play": ("To play", "Playing", "Played"),
     "listen": ("To listen", "Listening", "Listened"),
 }
-UNITS = {"pages": "Pages", "chapters": "Chapters", "volumes": "Volumes", "episodes": "Episodes", "hours": "Hours", "none": "None"}
+UNITS = {"pages": "Pages", "chapters": "Chapters", "volumes": "Volumes", "episodes": "Episodes", "hours": i18n.N_("Hours"), "none": i18n.N_("None")}
 ICONS = ("book-open", "book", "film", "tv", "monitor", "gamepad-2", "music", "headphones", "mic", "newspaper", "star", "folder")
 
 BUILTIN = {
@@ -199,7 +200,7 @@ def scale_choices(scale: str) -> list[tuple[str, str]]:
     while v >= step - 1e-9:
         values.append(v)
         v -= step
-    return [("", "None"), *((format_value(x), format_value(x)) for x in values)]
+    return [("", i18n.N_("None")), *((format_value(x), format_value(x)) for x in values)]
 
 
 def format_value(value: float | None) -> str:

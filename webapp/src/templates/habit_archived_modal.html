@@ -1,7 +1,7 @@
 {% from "_empty_state.html" import empty_state %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Archived habits{% endblock %}
+{% block title %}{{ _("Archived habits") }}{% endblock %}
 {% block content %}
 {% call modal(kind="manage", title='Archived habits', size="medium") %}
 {% if archived %}
@@ -10,7 +10,7 @@
     <li class="habit-pause-row">
         <span><strong>{{ h.title }}</strong></span>
         <form method="post" action="/tasks/{{ h.uid }}/unarchive" class="form-inline" data-cc-change="task">
-            <button type="submit" class="icon-btn" title="Restore" aria-label="Restore habit: {{ h.title }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
+            <button type="submit" class="icon-btn" title="{{ _("Restore") }}" aria-label="{{ _("Restore habit: %(a)s", a=(h.title)) }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
         </form>
     </li>
     {% endfor %}

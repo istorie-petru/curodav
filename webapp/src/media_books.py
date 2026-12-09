@@ -32,7 +32,7 @@ ENV_PATH = "CC_LIBRARY_PATH"
 
 
 def library_path(conn: sqlite3.Connection) -> Path | None:
-    """The folder chosen in Settings, else the one `curodav-ctl install --library` wrote into the environment."""
+    """The folder chosen in Settings, else the one `curodav-ctl library install` wrote into the environment."""
     value = db.get_app_meta(conn, PATH_KEY) or os.environ.get(ENV_PATH, "")
     return Path(value) if value else None
 
@@ -70,6 +70,11 @@ def db_file(conn: sqlite3.Connection) -> Path:
 
 
 def library(conn: sqlite3.Connection) -> cl.Library | None:
+    from . import book_store
+
+    if book_store.in_use(conn):  # the books left Calibre: Curodav's own store in Collections/Books
+        folder = book_store.folder_for(conn)
+        return book_store.Store(conn, folder) if folder is not None else None
     path = library_path(conn)
     synced = syncthing_service.libraries_dir(db_file(conn))
     if path is not None and not cl.is_library(path) and path.is_dir() and not any(path.iterdir()) and not path.is_relative_to(synced):
@@ -173,8 +178,18 @@ def push(conn: sqlite3.Connection, citation_uid: str) -> None:
 
 
 def _push(conn: sqlite3.Connection, lib: cl.Library | None, citation_uid: str) -> None:
+    from . import book_store
+
     c = db.get_citation_raw(conn, citation_uid)
     if lib is None or c is None or not db.kind_of(conn, c["type"]).uploads:
+        return
+    if isinstance(lib, book_store.Store):  # an edition gets its folder with its first file (store_file), never an empty one
+        cover = _jpeg(db.cover_path(conn, citation_uid))
+        for e in db.list_editions(conn, citation_uid):
+            if e.get("calibre_uuid") and lib.book(e["calibre_uuid"]):
+                lib.update_book(e["calibre_uuid"], meta_for(conn, c, e))
+                if cover:
+                    lib.set_cover(e["calibre_uuid"], cover)
         return
     editions = db.list_editions(conn, citation_uid)
     if not editions:
@@ -205,6 +220,15 @@ def store_file(conn: sqlite3.Connection, edition_uid: str, data: bytes | BinaryI
         return f"Books and manga are kept as {', '.join(sorted(cl.FORMATS))}"
     if uploads.size_of(data) > uploads.max_bytes():
         return uploads.too_large()
+    from . import book_store
+
+    if isinstance(lib, book_store.Store) and not (e.get("calibre_uuid") and lib.book(e["calibre_uuid"])):
+        c = db.get_citation_raw(conn, e["citation_uid"])
+        db.set_edition_calibre(conn, edition_uid, lib.add_book(meta_for(conn, c, e)), "")
+        cover = _jpeg(db.cover_path(conn, e["citation_uid"]))
+        e = db.get_edition(conn, edition_uid)
+        if cover:
+            lib.set_cover(e["calibre_uuid"], cover)
     if not e.get("calibre_uuid"):
         push(conn, e["citation_uid"])
         e = db.get_edition(conn, edition_uid)

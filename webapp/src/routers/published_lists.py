@@ -1,50 +1,40 @@
 """Settings: Published Lists -- share a filtered subset of your data via a
 unique link.
 
-This is a clean, minimalist sharing tool -- not a server administration
-panel. A List has one of three visibility states:
+A List has one of three visibility states:
 
-  - `private` (default) -- the original behavior: materialized into a
-    Radicale collection, reachable only by whoever has the shared
-    Radicale/CalDAV account (CC_RADICALE_USER/PASSWORD). Not reachable via
-    the standalone public link below.
-  - `public` -- everything `private` gets, PLUS a standalone, unguessable
-    link (`GET /public/lists/{token}.ics`/`.vcf`, routers/public_lists.py)
-    that serves a live read-only feed with no login and no Radicale
-    account needed -- works even when Radicale isn't configured at all,
-    since the public feed is generated on demand from the same label
-    filter, not read back out of the Radicale collection. This is the
-    "share with a friend/colleague" case.
-  - `archived` -- paused. Its Radicale collection is torn down and the
-    public link (if any) stops serving, but the List's own definition
-    (name, filter, and its `public_token` if it had one) stays in the
-    database so re-activating it later doesn't need reconfiguring.
+  - `private` (default) -- a saved filter with no link; nothing outside the
+    app can read it.
+  - `public` -- a standalone, unguessable link (`GET /public/lists/{token}.ics`
+    or `.vcf`, routers/public_lists.py) that serves a live read-only feed with
+    no login, built on request from the label filter. Calendar apps subscribe
+    to it.
+  - `archived` -- paused. The link stops serving, but the List's definition
+    (name, filter, and its `public_token` if it had one) stays so
+    re-activating it later needs no reconfiguring.
 
-Radicale is optional for this whole feature now -- every mutating route
-below is best-effort about the bridge (materialize/teardown are skipped,
-not hard failures, when bridge is None), so creating/sharing a List works
-on an install that never configured Radicale at all.
+Until 5.4.1 a List was also pushed into a Radicale collection; Radicale is
+gone (Curodav Mini syncs the calendar and contacts to Android). The
+`radicale_collection_path` column stays only as the List's unique slug.
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import re
 import uuid
-from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Header, Request
+from fastapi import APIRouter, Depends, Form, Header, Request
 from fastapi.responses import RedirectResponse
 
-from ..log import get_logger
 from .. import clock, db
-from ..deps import get_bridge, get_db, respond, templates, validation_response
-from ..published_lists import collection_url, materialize, new_public_token, teardown_collection
+from ..deps import get_db, respond, templates, validation_response
+from ..published_lists import new_public_token
 
 router = APIRouter(prefix="/published-lists", tags=["published-lists"])
-logger = get_logger(__name__)
 
 ENTITY_TYPES = ["task", "event", "contact"]
-ENTITY_LABELS = {"task": "Tasks", "event": "Events", "contact": "Contacts"}
+ENTITY_LABELS = {"task": i18n.N_("Tasks"), "event": "Events", "contact": "Contacts"}
 VISIBILITIES = ["private", "public", "archived"]
 CONTACT_NAME_FIELDS = ("full_name", "pseudonym")
 _PUBLIC_FEED_EXT = {"task": "ics", "event": "ics", "contact": "vcf"}
@@ -62,12 +52,10 @@ def _slugify(name: str) -> str:
 
 
 def _unique_collection_path(conn, name: str, existing_id: str | None = None) -> str:
-    """`published-{slug}` -- namespaced so a List's derived collection can
-    never collide with the base pool's own default collection names
-    (`calendar`/`tasks`/`contacts`, see config.py) or with another List's.
+    """`published-{slug}`, unique among Lists (the column is UNIQUE).
     Appends -2/-3/... on a slug collision with a *different* List (editing
-    a List's own name keeps its existing collection path, handled by the
-    caller passing `existing_id`)."""
+    a List's own name keeps its own slug, handled by the caller passing
+    `existing_id`)."""
     base = f"published-{_slugify(name)}"
     candidate = base
     n = 2
@@ -98,75 +86,18 @@ def _filter_from_form(labels: list[str], exclude_labels: list[str] | None = None
 
 def _public_feed_url(request: Request, row: dict) -> str | None:
     """The standalone public link for a `visibility == "public"` row, or
-    None otherwise. Built off the request's own base URL, not the
-    Radicale base URL (`collection_url` below) -- this feed is served by
-    this app directly, independent of Radicale."""
+    None otherwise. Built off the request's own base URL; the feed is
+    served by this app directly."""
     if row.get("visibility") != "public" or not row.get("public_token"):
         return None
     ext = _PUBLIC_FEED_EXT[row["entity_type"]]
     return str(request.base_url).rstrip("/") + f"/public/lists/{row['public_token']}.{ext}"
 
 
-def _try_materialize(conn, bridge, list_id: str) -> None:
-    """Best-effort re-materialize (un-archiving, or a fresh public/private
-    List) -- Radicale being unreachable here must not block the visibility
-    change itself, which has already been committed to the DB by the time
-    this runs; the next successful background sync tick
-    (published_lists.materialize_all) will catch it up regardless."""
-    if bridge is None:
-        return
-    try:
-        saved = db.get_published_list(conn, list_id)
-        if saved is not None:
-            materialize(conn, bridge, saved)
-    except Exception:
-        logger.exception("Best-effort materialize failed for published list %s", list_id)
-
-
-def _try_teardown(bridge, entity_type: str, collection_path: str) -> None:
-    """Best-effort Radicale collection teardown -- see _try_materialize's
-    reasoning. A failed teardown here leaves a stale (but no-longer-
-    updated) Radicale collection behind until the operator retries;
-    that's a lesser problem than refusing to archive/delete the List at
-    all over a transient Radicale hiccup."""
-    try:
-        teardown_collection(bridge, entity_type, collection_path)
-    except Exception:
-        logger.exception(
-            "Best-effort Radicale collection teardown failed (%s, %s)", entity_type, collection_path
-        )
-
-
-def _dispatch_materialize(background_tasks: BackgroundTasks | None, conn, bridge, list_id: str) -> None:
-    if background_tasks is not None:
-        background_tasks.add_task(_try_materialize, conn, bridge, list_id)
-    else:
-        _try_materialize(conn, bridge, list_id)
-
-
-def _dispatch_teardown(
-    background_tasks: BackgroundTasks | None, bridge, entity_type: str, collection_path: str
-) -> None:
-    if background_tasks is not None:
-        background_tasks.add_task(_try_teardown, bridge, entity_type, collection_path)
-    else:
-        _try_teardown(bridge, entity_type, collection_path)
-
-
 @router.get("")
 def list_index(request: Request, conn=Depends(get_db)):
     lists = db.list_published_lists(conn)
-    settings = request.app.state.settings
-    # Prefer the public-facing URL (config.py's radicale_public_base_url,
-    # CC_RADICALE_PUBLIC_URL -- set by 'curodav-ctl install --dav') for
-    # what's actually shown here, since this is the one link a person
-    # might copy into a calendar app off this box. Falls back to the
-    # loopback radicale_base_url when Radicale was never made publicly
-    # reachable -- same as this page's behavior before this field existed,
-    # so a standalone/local-only install sees no change.
-    base_url = settings.radicale_public_base_url or settings.radicale_base_url
     for row in lists:
-        row["subscribe_url"] = collection_url(base_url, row["entity_type"], row["radicale_collection_path"])
         row["public_url"] = _public_feed_url(request, row)
         # Convert label_filter to simple label lists for display
         if "label_filter" in row and isinstance(row["label_filter"], dict):
@@ -216,8 +147,6 @@ def create_list(
     contact_name_field: str = Form("full_name"),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
-    bridge=Depends(get_bridge),
-    background_tasks: BackgroundTasks = None,
 ):
     name = (name or "").strip()
     if not name or entity_type not in ENTITY_TYPES:
@@ -239,12 +168,6 @@ def create_list(
         "contact_name_field": contact_name_field if contact_name_field in CONTACT_NAME_FIELDS else "full_name",
     }
     db.upsert_published_list(conn, row)
-    # Radicale is optional (module docstring) -- a List is saved and
-    # shareable (if public) regardless of whether the bridge is up;
-    # materializing into Radicale is best-effort on top of that, and
-    # deferred to a background task so the response doesn't wait on it
-    # (see _dispatch_materialize's own comment).
-    _dispatch_materialize(background_tasks, conn, bridge, list_id)
     return respond(_fetch(x_requested_with), "/published-lists", status_code=201, **_list_addresses(list_id))
 
 
@@ -295,30 +218,11 @@ def update_list(
     contact_name_field: str = Form("full_name"),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
-    bridge=Depends(get_bridge),
-    background_tasks: BackgroundTasks = None,
 ):
     """Save edits to an existing List -- Name, label filter, and
-    Visibility (Type is immutable post-creation, see edit_list_modal's
-    comment: changing entity_type would orphan the already-materialized
-    Radicale collection, so the edit form never submits one and this
-    route never reads one).
-
-    Name changes can change the derived Radicale collection slug (same
-    `published-{slug}` derivation create_list uses, `existing_id=list_id`
-    so the List doesn't collide with its own current slug) -- the old
-    collection is torn down and the new one (re)materialized, best-effort,
-    same as every other Radicale-touching route in this module. Both
-    steps are skipped for an already-archived List: its collection was
-    already torn down when it was archived (module docstring), nothing
-    live to rename; the path change alone is persisted, and the next
-    un-archive materializes fresh at the new path, same as a brand-new
-    List.
-
-    Visibility changes are delegated to `set_visibility` (unchanged
-    below) so a rename-and-repause in the same submit gets the exact
-    same tested token/teardown/rematerialize transition logic as the
-    dedicated route, not a second copy of it."""
+    Visibility (Type is fixed once created; the edit form never submits
+    one). A rename re-derives the List's slug. Visibility changes go
+    through `set_visibility` so the token logic lives in one place."""
     existing = db.get_published_list(conn, list_id)
     if existing is None:
         return RedirectResponse(url="/published-lists", status_code=303)
@@ -329,10 +233,7 @@ def update_list(
     if visibility not in VISIBILITIES:
         visibility = "private"
 
-    entity_type = existing["entity_type"]
-    old_collection_path = existing["radicale_collection_path"]
     new_collection_path = _unique_collection_path(conn, name, existing_id=list_id)
-    was_archived = (existing.get("visibility") or "private") == "archived"
 
     row = dict(existing)
     row["name"] = name
@@ -342,13 +243,8 @@ def update_list(
         row["contact_name_field"] = contact_name_field
     db.upsert_published_list(conn, row)
 
-    if not was_archived:
-        if new_collection_path != old_collection_path:
-            _dispatch_teardown(background_tasks, bridge, entity_type, old_collection_path)
-        _dispatch_materialize(background_tasks, conn, bridge, list_id)
-
     if visibility != (existing.get("visibility") or "private"):
-        set_visibility(list_id, visibility=visibility, conn=conn, bridge=bridge, background_tasks=background_tasks)
+        set_visibility(list_id, visibility=visibility, conn=conn)
 
     return respond(_fetch(x_requested_with), "/published-lists", **_list_addresses(list_id))
 
@@ -358,46 +254,24 @@ def set_visibility(
     list_id: str,
     visibility: str = Form(...),
     conn=Depends(get_db),
-    bridge=Depends(get_bridge),
-    background_tasks: BackgroundTasks = None,
 ):
     """Change a List's visibility (private/public/archived, see the
-    module docstring). The DB write always succeeds regardless of
-    Radicale's reachability; the Radicale-side effect (tearing down the
-    collection on archive, re-materializing on un-archive) is best-effort
-    on top of it, same reasoning as create_list, and deferred the same
-    way (_dispatch_teardown/_dispatch_materialize's own comment) -- this
-    is specifically the route that used to time out archiving/
-    un-archiving a List with many members."""
+    module docstring). Going public mints the link's token once."""
     existing = db.get_published_list(conn, list_id)
     if existing is None or visibility not in VISIBILITIES:
         return RedirectResponse(url="/published-lists", status_code=303)
 
-    old_visibility = existing.get("visibility") or "private"
     public_token = None
     if visibility == "public" and not existing.get("public_token"):
         public_token = new_public_token()
     db.set_published_list_visibility(conn, list_id, visibility, public_token)
 
-    if old_visibility != "archived" and visibility == "archived":
-        _dispatch_teardown(background_tasks, bridge, existing["entity_type"], existing["radicale_collection_path"])
-    elif old_visibility == "archived" and visibility != "archived":
-        _dispatch_materialize(background_tasks, conn, bridge, list_id)
-
     return RedirectResponse(url="/published-lists", status_code=303)
 
 
 @router.post("/{list_id}/delete")
-def delete_list(
-    list_id: str, conn=Depends(get_db), bridge=Depends(get_bridge), background_tasks: BackgroundTasks = None
-):
-    """Permanently delete a published list and its Radicale collection
-    (best-effort -- see the module docstring; the DB row is removed
-    either way). Teardown is deferred the same way as every other route
-    here (_dispatch_teardown's own comment) -- the DB row is gone by the
-    time this responds regardless of how long the Radicale side takes."""
-    existing = db.get_published_list(conn, list_id)
-    if existing is not None:
-        _dispatch_teardown(background_tasks, bridge, existing["entity_type"], existing["radicale_collection_path"])
+def delete_list(list_id: str, conn=Depends(get_db)):
+    """Permanently delete a published list; its link stops at once."""
+    if db.get_published_list(conn, list_id) is not None:
         db.delete_published_list(conn, list_id)
     return RedirectResponse(url="/published-lists", status_code=303)

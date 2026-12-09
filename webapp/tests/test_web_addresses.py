@@ -22,12 +22,19 @@ def test_an_app_opens_at_the_root_of_the_address_it_is_given(client):
     assert 'value="https://music.example.test"' in client.get("/settings/web-apps/sound/edit").text
 
 
+def _profile_menu(client) -> str:
+    """The profile menu only: the sidebar links Music to Sound's page whatever the menu shows."""
+    page = client.get("/settings").text
+    start = page.index('class="action-menu-panel profile-menu"')
+    return page[start:page.index('class="action-menu-panel', start + 1) if 'class="action-menu-panel' in page[start + 1:] else len(page)]
+
+
 def test_the_profile_menu_links_an_app_until_it_is_turned_off(client):
-    assert 'href="/sound"' in client.get("/settings").text
+    assert 'href="/sound"' in _profile_menu(client)
     _save(client)
-    assert 'href="/sound"' not in client.get("/settings").text
+    assert 'href="/sound"' not in _profile_menu(client)
     _save(client, menu="1")
-    assert 'href="/sound"' in client.get("/settings").text
+    assert 'href="/sound"' in _profile_menu(client)
 
 
 def test_saving_one_app_leaves_the_other_alone(client):

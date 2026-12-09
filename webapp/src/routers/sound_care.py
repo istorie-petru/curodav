@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from .. import db, music_brainz, music_care, music_lyrics
+from .. import db, music_acoustid, music_care, music_lyrics
 from ..deps import get_db
 from ..media_metadata import LookupError_
 
@@ -73,10 +73,18 @@ def change_genres(body: Body_, conn=Depends(get_db)):
     return {"changed": _run(music_care.set_genre, conn, _names(body), str(body.get("to") or ""))}
 
 
-@router.get("/match-song")
-def match_song(title: str = "", artist: str = "", album: str = "", conn=Depends(get_db)):
+@router.get("/match-songs")
+def match_songs(title: str = "", artist: str = "", album: str = "", conn=Depends(get_db)):
     _brainz_on(conn)
-    return {"song": _run(music_brainz.song, title, artist, album)}
+    if not title.strip():
+        raise HTTPException(422, "Type a title first")
+    return _run(music_care.find_songs, title.strip(), artist.strip(), album.strip())
+
+
+@router.get("/identify/{track_id}")
+def identify(track_id: int, conn=Depends(get_db)):
+    """MusicBrainz's candidates for a song recognised by its sound (AcoustID)."""
+    return _run(music_acoustid.identify, conn, track_id)
 
 
 @router.get("/songs/{track_id}")
@@ -130,7 +138,7 @@ def lyrics_of(track_id: int, conn=Depends(get_db)):
 
 @router.get("/lyrics/{track_id}/search")
 def lyrics_search(track_id: int, conn=Depends(get_db)):
-    return {"results": _run(music_care.lyrics_search, conn, track_id)}
+    return _run(music_care.lyrics_search, conn, track_id)
 
 
 @router.post("/lyrics/{track_id}")
@@ -161,7 +169,26 @@ def albums(conn=Depends(get_db)):
 @router.get("/match")
 def match(artist: str = "", album: str = "", tracks: int = 0, conn=Depends(get_db)):
     _brainz_on(conn)
-    return {"releases": _run(music_brainz.search, "" if artist == "Unknown artist" else artist, album, tracks)}
+    if not (artist.strip() or album.strip()):
+        raise HTTPException(422, "Type an artist or an album first")
+    return _run(music_care.find_releases, artist.strip(), album.strip(), tracks)
+
+
+@router.post("/match-albums")
+def match_albums(body: Body_, request: Request, conn=Depends(get_db)):
+    _brainz_on(conn)
+    wanted = body.get("albums")
+    if wanted is not None and not (isinstance(wanted, list) and wanted and all(
+            isinstance(a, list) and len(a) == 2 and all(isinstance(x, str) for x in a) for a in wanted)):
+        raise HTTPException(422, "albums is a list of [artist, album]")
+    pairs = None if wanted is None else [tuple(a) for a in wanted]
+    return _run(music_care.start, request.app.state.settings.db_path, "Matching albums", lambda c, progress: music_care.match_albums(c, pairs, progress))
+
+
+@router.post("/match/pairs")
+def match_pairs(body: Body_, conn=Depends(get_db)):
+    _brainz_on(conn)
+    return _run(music_care.release_pairs, conn, _ids(body), str(body.get("release") or ""))
 
 
 @router.post("/match")

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Page banner{% endblock %}
+{% block title %}{{ _("Page banner") }}{% endblock %}
 {% block content %}
 <!-- Banner editor modal (2026-08-09, routers/banners.py) -- the single
      dialog for a dashboard page's header banner, opened from edit mode
@@ -54,11 +54,11 @@
                 </div>
             </div>
             <div class="detail-heading-row">
-                <h1>Page banner</h1>
+                <h1>{{ _("Page banner") }}</h1>
             </div>
         </div>
         {% else %}
-        <h1>Page banner</h1>
+        <h1>{{ _("Page banner") }}</h1>
         {% endif %}
     </div>
     <div class="modal-body">
@@ -68,16 +68,16 @@
     {% set footer_back_url = page_url %}
     {% if from_modal %}
     {% set footer_back_mode = 'modal' %}
-    {% set footer_back_label = 'Cancel' %}
+    {% set footer_back_label = _('Cancel') %}
     {% else %}
-    {% set footer_back_label = 'Done' %}
+    {% set footer_back_label = _('Done') %}
     {% endif %}
     {% set footer_extra_html %}
     {% if banner %}
     <form method="post" action="/banners/remove" class="form-inline" data-cc-change="banner" data-cc-action="remove">
         <input type="hidden" name="scope" value="{{ scope }}">
         <input type="hidden" name="page_url" value="{{ page_url }}">
-        <button type="submit" class="btn ghost">{{ icon('trash', 'icon-sm') }} Clear</button>
+        <button type="submit" class="btn ghost">{{ icon('trash', 'icon-sm') }} {{ _("Clear") }}</button>
     </form>
     {% endif %}
     <form id="banner-upload-form" method="post" action="/banners/upload" enctype="multipart/form-data" class="form-inline" data-cc-change="banner" data-cc-action="upload">

@@ -309,9 +309,19 @@ def test_the_header_has_only_the_month_mover_and_an_accounts_filter(conn):
     assert "Previous month" in header and "Next month" in header
     filters = body[body.index('id="finance-filter-form"'):body.index("</form>", body.index('id="finance-filter-form"'))]
     assert 'name="account"' in filters
-    for gone in ('name="range"', 'name="label"', 'name="group"', 'name="type"', 'name="q"'):
+    for gone in ('name="range"', 'name="label"', 'name="group"', 'name="type"'):
         assert gone not in body
+    # István 2026-12-09: the header bar's search is the one text field (it searches the month's transactions).
+    assert body.count('name="q"') == 1 and 'data-header-search' in body
 
+
+
+def test_the_header_search_keeps_only_matching_transactions_of_the_month(conn):
+    cash = account(conn)
+    txn(conn, cash, "2026-10-02", "expense", "10", description="Bread")
+    txn(conn, cash, "2026-10-03", "expense", "20", description="Train ticket")
+    [section] = router.transactions(_request(), month="2026-10", q="bread", conn=conn).context["sections"]
+    assert [t["description"] for t in section["expenses"]] == ["Bread"]
 
 def test_transfers_move_money_but_are_not_listed_in_the_table(conn):
     a, b = account(conn, "Bank", kind="bank", opening="0"), account(conn, "Pot", kind="savings", opening="0")

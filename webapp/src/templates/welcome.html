@@ -1,26 +1,28 @@
 {% extends "base.html" %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
-{% block title %}Welcome{% endblock %}
+{% from "_header_bar.html" import header_bar %}
+{% block title %}{{ _("Welcome") }}{% endblock %}
 {% block content %}
-{% call page_header_narrow("Welcome", "home") %}{% endcall %}
+{% call page_header_narrow("Welcome", "home") %}
+{{ header_bar() }}{% endcall %}
 {% include "_flash.html" %}
 <div class="uni-course">
 <section class="uni-sec">
-    <h2 class="uni-sec-title">Start here</h2>
-    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/library" aria-label="Open the Library"></a><span class="uni-line-label">Add a book</span><div class="uni-line-value">Upload an EPUB or PDF in the Library, open it and select text to highlight it. Highlights are collected in a note of their own.</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
-    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/notebook" aria-label="Open the Notebook"></a><span class="uni-line-label">Write a note</span><div class="uni-line-value">Notes are Markdown. Cite a book from the Library, link other notes by title.</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
-    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/university" aria-label="Open University"></a><span class="uni-line-label">Set up a semester</span><div class="uni-line-value">Courses, timetable, readings and grades, if you study. Turn the module on in Settings, Modules.</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
-    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/settings" aria-label="Open Settings"></a><span class="uni-line-label">Connect your phone</span><div class="uni-line-value">Settings, Connections shows one code that pairs every Curodav app.</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
+    <h2 class="uni-sec-title">{{ _("Start here") }}</h2>
+    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/library" aria-label="{{ _("Open the Library") }}"></a><span class="uni-line-label">{{ _("Add a book") }}</span><div class="uni-line-value">{{ _("Upload an EPUB or PDF in the Library, open it and select text to highlight it. Highlights are collected in a note of their own.") }}</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
+    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/notebook" aria-label="{{ _("Open the Notebook") }}"></a><span class="uni-line-label">{{ _("Write a note") }}</span><div class="uni-line-value">{{ _("Notes are Markdown. Cite a book from the Library, link other notes by title.") }}</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
+    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/university" aria-label="{{ _("Open University") }}"></a><span class="uni-line-label">{{ _("Set up a semester") }}</span><div class="uni-line-value">{{ _("Courses, timetable, readings and grades, if you study. Turn the module on in Settings, Modules.") }}</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
+    <div class="uni-line uni-line-opens"><a class="uni-line-open" href="/settings" aria-label="{{ _("Open Settings") }}"></a><span class="uni-line-label">{{ _("Connect your phone") }}</span><div class="uni-line-value">{{ _("Settings, Connections shows one code that pairs every Curodav app.") }}</div><div class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></div></div>
 </section>
 <section class="uni-sec">
-    <h2 class="uni-sec-title">Demo data</h2>
-    <div class="uni-line"><span class="uni-line-label">A small example</span>
-        <div class="uni-line-value">{% if demo %}A demo book, three notes and three tasks tagged Demo are in. Removing them touches nothing else.{% else %}Load a made-up book, three notes that cite it and three tasks, to see how the pieces fit. Remove them in one click.{% endif %}</div>
-        <div class="uni-line-actions"><form method="post" action="/welcome/demo{{ '/remove' if demo else '' }}"><button type="submit" class="btn btn-secondary">{{ 'Remove the demo' if demo else 'Load the demo' }}</button></form></div>
+    <h2 class="uni-sec-title">{{ _("Demo data") }}</h2>
+    <div class="uni-line"><span class="uni-line-label">{{ _("A small example") }}</span>
+        <div class="uni-line-value">{% if demo %}{{ _("A demo book, three notes and three tasks tagged Demo are in. Removing them touches nothing else.") }}{% else %}{{ _("Load a made-up book, three notes that cite it and three tasks, to see how the pieces fit. Remove them in one click.") }}{% endif %}</div>
+        <div class="uni-line-actions"><form method="post" action="/welcome/demo{{ '/remove' if demo else '' }}"><button type="submit" class="btn btn-secondary">{{ ('Remove the demo' if demo else 'Load the demo')|tr }}</button></form></div>
     </div>
 </section>
 <section class="uni-sec">
-    <div class="uni-line"><span class="uni-line-label"></span><div class="uni-line-value"></div><div class="uni-line-actions"><a class="btn btn-primary" href="/">Go to Home</a></div></div>
+    <div class="uni-line"><span class="uni-line-label"></span><div class="uni-line-value"></div><div class="uni-line-actions"><a class="btn btn-primary" href="/">{{ _("Go to Home") }}</a></div></div>
 </section>
 </div>
 {% endblock %}

@@ -9,6 +9,8 @@ from __future__ import annotations
 import html
 import re
 
+from . import i18n
+
 STYLES = {"chicago": "Chicago", "romanian": "Academia Română"}
 DEFAULT_STYLE = "chicago"
 
@@ -117,9 +119,19 @@ def _accessed_ro(value: str) -> str:
 
 
 def _accessed_en(value: str) -> str:
-    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    """Chicago's access date, in the citations' output language (Settings > General > Language)."""
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", (value or "").strip())
-    return f"{months[int(m.group(2)) - 1]} {int(m.group(3))}, {m.group(1)}" if m else _e(value)
+    if not m:
+        return _e(value)
+    lang = i18n.output("citations")
+    month = i18n.MONTHS[lang][int(m.group(2)) - 1]
+    return f"{int(m.group(3))} {month} {m.group(1)}" if lang == "ro" else f"{month} {int(m.group(3))}, {m.group(1)}"
+
+
+def _w(text: str, **values) -> str:
+    """A word Chicago prints (no., ed., edited by...) in the citations' output language."""
+    out = i18n.translate(text, i18n.output("citations"))
+    return out % values if values else out
 
 
 # ---- Chicago (notes and bibliography) ------------------------------------------------------------------
@@ -138,17 +150,17 @@ def _chicago_note(c: dict, page: str, with_author: bool) -> str:
     pages = _e(_pages(c, page))
     link = _e(_link(c))
     if kind == "article-journal":
-        vol = _join([_e(c.get("volume")), f"no. {_e(c.get('issue'))}" if c.get("issue") else ""])
+        vol = _join([_e(c.get("volume")), _w("no. %(n)s", n=_e(c.get('issue'))) if c.get("issue") else ""])
         body = _join([who, f"“{title},” {_i(c.get('container_title'))}".strip() + (f" {vol}" if vol else "")], ", ")
         year = f" ({_e(c.get('year'))})" if c.get("year") else ""
         text = body.replace(",” ", ",” ") + year + (f": {pages}" if pages else "") + (f", {link}" if link else "")
         return _end(text)
     if kind == "chapter":
-        editors = f", ed. {_e(c.get('editors'))}" if c.get("editors") else ""
-        head = _join([who, f"“{title},” in {_i(c.get('container_title'))}{editors}".strip()], ", ")
+        editors = ", " + _w("ed. %(who)s", who=_e(c.get('editors'))) if c.get("editors") else ""
+        head = _join([who, f"“{title},” {_w('in')} {_i(c.get('container_title'))}{editors}".strip()], ", ")
         return _end(_join([head + _chicago_pub(c), pages], ", "))
     if kind == "conference-paper":
-        head = _join([who, f"“{title},” in {_i(c.get('container_title'))}".strip()], ", ")
+        head = _join([who, f"“{title},” {_w('in')} {_i(c.get('container_title'))}".strip()], ", ")
         return _end(_join([head + _chicago_pub(c), pages], ", "))
     if kind == "webpage":
         when = _accessed_en(c.get("accessed")) or _e(c.get("year"))
@@ -157,8 +169,8 @@ def _chicago_note(c: dict, page: str, with_author: bool) -> str:
         degree = _join([_e(c.get("degree")), _e(c.get("institution")), _e(c.get("year"))])
         return _end(_join([who, f"“{title}” ({degree})" if degree else f"“{title}”", pages], ", "))
     title_part = _ie(title)
-    edition = f"{_e(c.get('edition'))} ed." if c.get("edition") else ""
-    volume = f"vol. {_e(c.get('volume'))}" if c.get("volume") else ""
+    edition = _w("%(n)s ed.", n=_e(c.get('edition'))) if c.get("edition") else ""
+    volume = _w("vol. %(n)s", n=_e(c.get('volume'))) if c.get("volume") else ""
     head = _join([who, title_part, edition, volume], ", ")
     return _end(_join([head + _chicago_pub(c), pages], ", "))
 
@@ -172,13 +184,13 @@ def _chicago_bibliography(c: dict) -> str:
     pub = f"{place}: {publisher}" if place and publisher else place or publisher
     pages = _e(c.get("pages"))
     if kind == "article-journal":
-        vol = _join([_e(c.get("volume")), f"no. {_e(c.get('issue'))}" if c.get("issue") else ""])
+        vol = _join([_e(c.get("volume")), _w("no. %(n)s", n=_e(c.get('issue'))) if c.get("issue") else ""])
         journal = _i(c.get("container_title")) + (f" {vol}" if vol else "")
         yr = f" ({year})" if year else ""
         return _join([_end(who), _end(f"“{title}.”".replace(".”", ".”") + " " + (journal + yr + (f": {pages}" if pages else "")).strip() + (f". {link}" if link else ""))], " ")
     if kind in ("chapter", "conference-paper"):
-        editors = f", edited by {_e(c.get('editors'))}" if c.get("editors") else ""
-        container = f"In {_i(c.get('container_title'))}{editors}" + (f", {pages}" if pages else "")
+        editors = ", " + _w("edited by %(who)s", who=_e(c.get('editors'))) if c.get("editors") else ""
+        container = f"{_w('In')} {_i(c.get('container_title'))}{editors}" + (f", {pages}" if pages else "")
         return _join([_end(who), f"“{title}.”", _end(container), _end(_join([pub, year]))], " ")
     if kind == "webpage":
         when = _accessed_en(c.get("accessed")) or year
@@ -186,8 +198,8 @@ def _chicago_bibliography(c: dict) -> str:
     if kind == "thesis":
         degree = _join([_e(c.get("degree")), _e(c.get("institution")), year])
         return _join([_end(who), f"“{title}.”", _end(degree)], " ")
-    edition = f"{_e(c.get('edition'))} ed." if c.get("edition") else ""
-    volume = f"Vol. {_e(c.get('volume'))}." if c.get("volume") else ""
+    edition = _w("%(n)s ed.", n=_e(c.get('edition'))) if c.get("edition") else ""
+    volume = _w("Vol. %(n)s.", n=_e(c.get('volume'))) if c.get("volume") else ""
     return _join([_end(who), _end(_ie(title)), edition, volume, _end(_join([pub, year]))], " ")
 
 

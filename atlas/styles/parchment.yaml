@@ -1,0 +1,50 @@
+# An old map: warm parchment, sepia ink, serif lettering, a double neatline. For maps that should look
+# at home next to old prints, while staying as readable as the modern styles.
+name: {en: "Old map", ro: "Hartă veche"}
+description: "Parchment and sepia ink, serif lettering throughout, a double neatline; states in faded inks."
+extends: political
+
+typefaces: {title: "Noto Serif Display", text: "Noto Serif", labels: "Noto Serif", water: "Noto Serif",
+            relief: "Noto Serif", states: "Noto Serif"}
+page: {background: "#F2E8CF", frame: "#5C4328", frame_width: 0.5, neatline: double, neatline_gap: 1.4}
+land: {fill: "#EEE1BF"}
+sea: {fill: "#D6D8C2", ancient_fill: "#E0E0CC"}
+lakes: {fill: "#D6D8C2"}
+coast: {line: "#6E5C40", line_width: 0.25, shade_color: "#7D6C4E", shading: [[3.4, 0.08], [1.8, 0.13], [0.8, 0.2]],
+        min_island_mm2: 6}
+ancient_shoreline: {stroke: "#6E5C40", width: 0.3, dash: [2.0, 1.0]}
+rivers: {stroke: "#6D8A88", width_major: 0.5, width_minor: 0.26}
+graticule: {stroke: "#5C4328", opacity: 0.13, width: 0.15, label_color: "#7A6448", label_size: 5.5}
+hillshade: {color: "#5A4528"}
+polities:
+  fill_opacity: 0.42
+  others_mute: 0.55
+  palette: ["#C98B6B", "#A9AE7A", "#B9877F", "#D2B07A", "#9EA88C", "#B49A82", "#C7A27C", "#A58B6A",
+            "#B7B08A", "#BD9273"]
+  border: {stroke: "#7A3B26", width: 0.4}
+  river_border: {stroke: "#7A3B26", dot: 0.55, spacing: 1.15}
+routes: {stroke: "#8C2A1E", width: 0.8, opacity: 0.95, casing: "#F2E8CF", casing_width: 0.35, casing_opacity: 0.8}
+places:
+  rank1: {shape: ring, radius: 1.1, fill: "#3B2A1A", ring_fill: "#F2E8CF", ring_width: 0.35}
+  rank2: {radius: 0.6, fill: "#4E3B26", stroke: "#F2E8CF", stroke_width: 0.2}
+labels:
+  halo: "#EEE1BF"
+  rank1: {size: 8, weight: semibold, color: "#2E2114"}
+  rank2: {size: 6.8, weight: regular, color: "#4A3825"}
+  region: {size: 12, weight: italic, color: "#8A7254", letter_spacing: 1.8, uppercase: true}
+  polity: {sizes: [13, 11, 9.5, 8, 7, 6], context_sizes: [7, 6], context_color: "#8F7B60",
+           weight: semibold, letter_spacing: 1.1, uppercase: true, darken: 0.6}
+  water: {size: 9.5, weight: italic, color: "#4F6966", letter_spacing: 0.6}
+  river: {size: 7.5, weight: italic, color: "#4F6966", letter_spacing: 0.3}
+relief_features:
+  range: {band: "#5C4328", band_opacity: 0.09, label: {color: "#5C4328"}}
+  desert: {label: {color: "#8A6A44"}}
+  peak: {mark: "#4A3520", label: {color: "#4A3520"}}
+panel:
+  title: {size: 22, weight: semibold, color: "#2E2114"}
+  subtitle: {size: 9.5, weight: italic, color: "#5C4A35"}
+  heading: {size: 6.5, weight: semibold, color: "#7A6448", letter_spacing: 0.5}
+  body: {size: 7, weight: regular, color: "#3B2A1A"}
+  note: {size: 5.8, weight: regular, color: "#6E5C46"}
+  rule: "#B8A684"
+  box: {fill: "#F6EED9", stroke: "#8C7552", width: 0.35, radius: 0}

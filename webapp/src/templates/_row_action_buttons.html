@@ -1,11 +1,11 @@
-{% macro row_action_buttons(edit_url, delete_url, noun, confirm_message, view_url=none, duplicate_url=none) %}
+{% macro row_action_buttons(edit_url, delete_url, noun, confirm_message, view_url=none, duplicate_url=none) %}{% set noun = noun|tr %}
 <div class="action-buttons">
     {% if caller is defined %}{{ caller() }}{% endif %}
-    {% if view_url %}<a href="{{ view_url }}" class="icon-btn" title="Open {{ noun }} page">{{ icon('external-link', 'icon-sm') }}</a>{% endif %}
-    {% if duplicate_url %}<a href="{{ duplicate_url }}" class="icon-btn" data-modal title="Duplicate {{ noun }}" aria-label="Duplicate {{ noun }}">{{ icon('copy', 'icon-sm') }}</a>{% endif %}
-    <a href="{{ edit_url }}" class="icon-btn" data-modal title="Edit {{ noun }}">{{ icon('edit', 'icon-sm') }}</a>
+    {% if view_url %}<a href="{{ view_url }}" class="icon-btn" title="{{ _("Open %(a)s page", a=(noun|tr)) }}">{{ icon('external-link', 'icon-sm') }}</a>{% endif %}
+    {% if duplicate_url %}<a href="{{ duplicate_url }}" class="icon-btn" data-modal title="{{ _("Duplicate %(a)s", a=(noun|tr)) }}" aria-label="{{ _("Duplicate %(a)s", a=(noun|tr)) }}">{{ icon('copy', 'icon-sm') }}</a>{% endif %}
+    <a href="{{ edit_url }}" class="icon-btn" data-modal title="{{ _("Edit %(a)s", a=(noun|tr)) }}">{{ icon('edit', 'icon-sm') }}</a>
     <form method="post" action="{{ delete_url }}" data-confirm-sheet="{{ confirm_message }}">
-        <button type="submit" class="icon-btn danger" title="Delete {{ noun }}">{{ icon('trash', 'icon-sm') }}</button>
+        <button type="submit" class="icon-btn danger" title="{{ _("Delete %(a)s", a=(noun|tr)) }}">{{ icon('trash', 'icon-sm') }}</button>
     </form>
 </div>
 {% endmacro %}

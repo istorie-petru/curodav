@@ -1,13 +1,17 @@
 """The Files folder of the explorer: the file tree (files_tree.py) as it is on disk (plan-next-2026-11-26/file-tree.md).
 
-Folder keys are `files` and `files:<path>`. Every folder can be opened; Home takes uploads, new
-folders, renames and deletes (Collections only songs and videos), and a delete moves the file to `.bin/` at the root. A decorative file opens the item it copies.
-Paths never leave the root, except into the real folders sync linked in.
+Folder keys are `files` and `files:<path>`. Every folder can be opened. Home, a volume, Templates and the folders inside Books,
+Music, Pictures, Photos and Videos take new folders, renames, moves and deletes; a delete moves the file to System/Bin. A kept file
+opens the item it comes from. Paths never leave the root, except into the real folders sync linked in.
+Feature document: curodav-notes/documentation/features/files-explorer.md
 """
 
 from __future__ import annotations
+from . import i18n
 
 import io
+import os
+import re
 
 import shutil
 import uuid
@@ -18,11 +22,10 @@ from typing import Any
 from urllib.parse import unquote_plus, urlencode
 
 from .log import get_logger
-from . import drops, files_tree, music_watch, note_templates, uploads
+from . import captures_watch, drops, files_tree, music_watch, note_templates, uploads, volumes
 
 logger = get_logger(__name__)
-BIN = ".bin"
-BIN_FOLDER = "System/Bin"  # how the bin shows in the tree
+BIN = BIN_FOLDER = files_tree.BIN
 ORIGIN = ".origin"
 ICONS = {**{e: "file-text" for e in ("txt", "md", "tex", "bib", "json", "xml", "toml", "yml", "yaml", "csv", "centry")},
          **{e: "file-text" for e in ("doc", "docx", "odt", "ods", "pdf")}, **{e: "book" for e in ("epub", "mobi", "azw3")},
@@ -48,8 +51,8 @@ def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
     if root is None:
         return None
     rel = (rel or "").strip("/")
-    if "\0" in rel or any(p in ("..", "") for p in rel.split("/") if rel) or rel.split("/")[0] == BIN:
-        return None
+    if "\0" in rel or any(p in ("..", "") for p in rel.split("/") if rel) or rel.split("/")[0] == ".bin" or rel.startswith(BIN + "/"):
+        return None  # the Bin's own folders are listed by the Bin, never opened
     path = root / rel if rel else root
     try:
         real = path.resolve()
@@ -73,7 +76,8 @@ def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
 
 
 STANDARD = ("Home/Documents", "Home/Downloads")  # Home's own folders: they stay and keep their names
-OWN_COLLECTIONS = ("Music", "Videos")  # the managed folders that hold the user's real files (songs, videos)
+OWN_COLLECTIONS = ("Music", "Videos", "Photos")  # the managed folders that hold the user's real files (songs, videos, pictures you took)
+ARRANGED = ("Notes",) + OWN_COLLECTIONS + files_tree.MOVABLE  # the collections the user arranges in folders of their own
 
 
 def _parts(rel: str) -> list[str]:
@@ -81,11 +85,17 @@ def _parts(rel: str) -> list[str]:
 
 
 def writable(rel: str) -> bool:
-    """Files may be added here: anywhere in Home and in a volume, and the Music and Videos collections."""
+    """Files may be added here: anywhere in Home, Templates and a volume, and in Notes, Books, Music, Pictures, Photos and Videos."""
     parts = _parts(rel)
     if any(p.startswith(".") for p in parts):
         return False
-    return parts[0] in ("Home", "Templates") or (parts[0] == "Volumes" and len(parts) >= 2) or (parts[0] == "Collections" and len(parts) >= 2 and parts[1] in OWN_COLLECTIONS)
+    return parts[0] in ("Home", i18n.N_("Templates")) or (parts[0] == "Volumes" and len(parts) >= 2) or (parts[0] == "Collections" and len(parts) >= 2 and parts[1] in ARRANGED)
+
+
+def _collection(rel: str) -> str:
+    """The collection a path is in (Books, Music...), or ""."""
+    parts = _parts(rel)
+    return parts[1] if parts[0] == "Collections" and len(parts) >= 2 else ""
 
 
 def accepts(rel: str) -> bool:
@@ -94,29 +104,50 @@ def accepts(rel: str) -> bool:
 
 
 def custom_area(rel: str) -> bool:
-    """Folders may be made, renamed, moved and deleted here: Home, a volume, and the folders inside them."""
-    return writable(rel) and _parts(rel)[0] in ("Home", "Volumes", "Templates")
+    """Folders may be made, renamed, moved and deleted here: Home, a volume, Templates, the arranged collections and the folders inside them."""
+    return writable(rel) and (_parts(rel)[0] in ("Home", "Volumes", "Templates") or _collection(rel) in ARRANGED)
 
 
 def custom_folder(rel: str) -> bool:
-    """A folder the user made: inside Home or a volume, and not Home's standard folders or the volume itself."""
-    return custom_area(rel) and len(_parts(rel)) >= (3 if _parts(rel)[0] == "Volumes" else 2) and (rel or "").strip("/") not in STANDARD
+    """A folder the user made: not Home's standard folders, a volume itself or a collection itself."""
+    return custom_area(rel) and len(_parts(rel)) >= (3 if _parts(rel)[0] in ("Volumes", "Collections") else 2) and (rel or "").strip("/") not in STANDARD
 
 
 def _in_music(*rels: str) -> bool:
     return any(_parts(r)[:2] == ["Collections", "Music"] for r in rels)
 
 
+def _in_photos(*rels: str) -> bool:
+    return any(_parts(r)[:2] == ["Collections", "Photos"] for r in rels)
+
+
+def _notify(conn: sqlite3.Connection, *rels: str) -> None:
+    """A change in the notes, music or photos folder is followed by a look at it, once things are quiet."""
+    if any(_parts(r)[:2] == ["Collections", "Notes"] for r in rels):
+        from . import notes_files
+
+        notes_files.sync(conn)
+    if _in_music(*rels):
+        music_watch.notify(conn)
+    if _in_photos(*rels):
+        captures_watch.notify(conn)
+
+
 def changeable(conn, rel: str) -> bool:
-    """This file or folder may be renamed, moved, edited or deleted: the user's own, not a copy sync keeps, not a standard folder."""
+    """This file or folder may be renamed, moved or deleted: not a standard folder or a collection itself, and what sync keeps only
+    inside Books and Pictures, where the tree follows it."""
     rel = (rel or "").strip("/")
-    if not writable(rel) or rel.count("/") < 1 or rel in STANDARD:
+    if not writable(rel) or rel.count("/") < 1 or rel in STANDARD or (_parts(rel)[0] == "Collections" and len(_parts(rel)) < 3):
         return False
     path = resolve(conn, rel)
     if path is not None and path.is_dir() and not custom_folder(rel):
-        return False  # folders are the user's only inside Home
-    files_tree._schema(conn)
-    return conn.execute("SELECT 1 FROM file_tree WHERE path = ? OR path LIKE ? LIMIT 1", (rel, rel + "/%")).fetchone() is None
+        return False
+    rows = files_tree.tracked(conn, rel)
+    return not rows or (files_tree.movable(rel) and all(r["source"] in files_tree.MOVABLE_SOURCES for r in rows))
+
+
+def _kept(conn, rel: str) -> bool:
+    return bool(files_tree.tracked(conn, rel))
 
 
 def _href(rel: str) -> str:
@@ -127,37 +158,33 @@ def _rel(folder: str) -> str:
     return folder[len("files:"):] if folder.startswith("files:") else ""
 
 
+def natural(name: str) -> list:
+    """A sort key that puts report-2 before report-10."""
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name.lower())]
+
+
 def _entries(path: Path) -> list[Path]:
     try:
-        return sorted((p for p in path.iterdir() if not p.name.startswith(".")), key=lambda p: p.name.lower())
+        return sorted((p for p in path.iterdir() if not p.name.startswith(".")), key=lambda p: natural(p.name))
     except OSError:
         return []
 
 
-APPS = (("notebook", "Notebook", "notebook", "notebook"), ("library", "Library", "library", "library"), ("music", "Music", "music", "library"), ("pictures", "Pictures", "image", "library"), ("feeds", "Feeds", "rss", ""), ("contacts", "Contacts", "address-book", ""),
-        ("finance", "Finance", "dollar-sign", "finance"), ("vault", "Accounts", "lock", "accounts"))
-
-
-# The folders of the applications (the keys of APPS, the Notebook's own folders, Music and Pictures): they open from /Applications, and the
-# Explorer shows them under it.
+# The folders of the applications' own views (the Notebook's folders, Library, Music, Pictures, Feeds, Contacts, Finance, Accounts):
+# they open from the sidebar and are not part of the file tree.
 APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures", "feeds"})
-APPLICATIONS_HREF = "/explorer?folder=files%3AApplications"
+APP_TABS = {"journal": "notebook", "terms": "notebook", "templates": "notebook", "pinned": "notebook", "recent": "notebook", "lib": "library",
+            "vault": "accounts"}
 
 
 def in_application(folder: str) -> bool:
     return folder.split(":")[0] in APP_FOLDERS
 
 
-def applications() -> list[dict[str, Any]]:
-    """The Applications folder: one folder per app that is on, opening that app's own view in the explorer."""
-    from . import modules
-
-    return [{"name": name, "href": "/explorer?" + urlencode({"folder": key}), "count": "", "icon": icon, "color": "", "drop_space": "", "drop_tag": "",
-             "sub": "Application", "cover": "", "upload": ""} for key, name, icon, module in APPS if not module or modules.is_enabled(module)]
-
-
-def applications_count() -> int:
-    return len(applications())
+def app_tab(folder: str) -> str:
+    """The sidebar entry an application's view belongs to."""
+    top = folder.split(":")[0]
+    return APP_TABS.get(top, top) if top in APP_FOLDERS or top == "lib" else ""
 
 
 def _ensure_templates(conn) -> None:
@@ -170,13 +197,104 @@ def _ensure_templates(conn) -> None:
             logger.exception("The Templates folder could not be made")
 
 
+SEARCH_MOST = 300
+
+
+def search(conn: sqlite3.Connection, folder: str, query: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The files and folders anywhere below a folder whose names hold every word searched for, nearest first, each file
+    showing the folder it is in. Hidden files and the Bin are left out; at most SEARCH_MOST of each are found."""
+    rel = _rel(folder)
+    root = resolve(conn, rel) if rel != BIN_FOLDER else None
+    words = query.lower().split()
+    if root is None or not root.is_dir() or not words:
+        return [], []
+    hit_files: dict[str, set[str]] = {}
+    hit_folders: dict[str, set[str]] = {}
+    found = 0
+    seen = set()
+    level = [(root, rel)]
+    while level and found < SEARCH_MOST:
+        below = []
+        for path, here in level:
+            try:
+                real = path.resolve()
+            except OSError:
+                continue
+            if real in seen:
+                continue
+            seen.add(real)
+            for p in _entries(path):
+                child = (here + "/" if here else "") + p.name
+                if child == BIN_FOLDER:
+                    continue
+                if all(w in p.name.lower() for w in words):
+                    (hit_folders if p.is_dir() else hit_files).setdefault(here, set()).add(child)
+                    found += 1
+                if p.is_dir():
+                    below.append((p, child))
+        level = below
+    files_out: list[dict[str, Any]] = []
+    for here, wanted in hit_files.items():
+        for item in items(conn, "files:" + here if here else "files"):
+            if item["uid"] in wanted:
+                if here != rel:
+                    item["sub"] = here + " · " + item["sub"]
+                files_out.append(item)
+    folders_out: list[dict[str, Any]] = []
+    for here, wanted in hit_folders.items():
+        for row in subfolders(conn, "files:" + here if here else "files"):
+            if row["path"] in wanted:
+                if here != rel:
+                    row["sub"] = here
+                folders_out.append(row)
+    return files_out[:SEARCH_MOST], folders_out[:SEARCH_MOST]
+
+
+def custom_volumes(conn: sqlite3.Connection) -> list[str]:
+    """The folders shown as volumes after Curodav's own: Home (the user's files from before volumes), then each Syncthing volume."""
+    root = files_tree.root_for(conn)
+    out = ["Home"] if root is not None and (root / "Home").is_dir() else []
+    if root is not None and (root / "Volumes").is_dir():
+        out += ["Volumes/" + p.name for p in _entries(root / "Volumes") if p.is_dir()]
+    return out
+
+
+def _volume_names(conn) -> list[str]:
+    return [rel.rsplit("/", 1)[-1] for rel in custom_volumes(conn)]
+
+
+def volume_list(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The volumes in their order, each with the folder it is on disk."""
+    rels = custom_volumes(conn)
+    listed = volumes.listing(conn, _volume_names(conn))
+    for v, rel in zip(listed[1:], rels):
+        v["rel"] = rel
+    return listed
+
+
+def _root_rows(conn) -> list[dict[str, Any]]:
+    """The explorer's root: the volumes, then the Bin. Templates shows inside C: (subfolders); System is managed in Settings."""
+    out = []
+    for v in volume_list(conn):
+        path = resolve(conn, v["rel"])
+        if path is None or not path.is_dir():
+            continue
+        count = sum(1 for _ in _entries(path)) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
+        out.append({"name": v["label"], "href": _href(v["rel"]), "count": count, "color": "", "icon": "hard-drive",
+                    "drop_space": "", "drop_tag": "", "sub": i18n.N_("Managed volume") if v["managed"] else "Your volume", "cover": "",
+                    "upload": v["rel"] if accepts(v["rel"]) else "", "path": v["rel"], "draggable": False, "volume": True})
+    out.append({"name": i18n.N_("Bin"), "href": _href(BIN_FOLDER), "count": len(_binned(conn)), "color": "", "icon": "trash-2", "drop_space": "", "drop_tag": "",
+                "sub": "", "cover": "", "upload": "", "path": BIN_FOLDER, "draggable": False})
+    return out
+
+
 def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     _ensure_templates(conn)
     rel = _rel(folder)
     if rel == BIN_FOLDER:
         return []
-    if rel == "Applications":
-        return applications()
+    if not rel:
+        return _root_rows(conn)
     path = resolve(conn, rel)
     if path is None or not path.is_dir():
         return []
@@ -185,21 +303,23 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         if p.is_dir():
             child = (rel + "/" if rel else "") + p.name
             kind = files_tree.kind_of(child)
-            count = applications_count() if child == "Applications" else sum(1 for _ in _entries(p))
+            count = len(_binned(conn)) if child == BIN_FOLDER else sum(1 for _ in _entries(p))
             out.append({"name": p.name, "href": _href(child), "count": count, "color": "",
-                        "icon": "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
+                        "icon": "trash-2" if child == BIN_FOLDER else volumes.ICONS.get(p.name, "folder") if rel == volumes.ROOT else "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
                                 {"own": "folder", "generated": "folder-cog", "protected": "folder-lock", "managed": "folder-lock"}[kind],  # a linked folder (Music) is a folder like any other
                         "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if accepts(child) else ""})
             out[-1]["path"] = child
-    if rel == "System":
-        out.insert(0, {"name": "Bin", "href": _href(BIN_FOLDER), "count": len(_binned(conn)), "color": "", "icon": "trash-2",
-                       "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": ""})
+            out[-1]["draggable"] = changeable(conn, child)
+    if rel == volumes.ROOT:  # Templates shows inside C:, as in 5.4.0, though it is kept at the top of the tree
+        templates = resolve(conn, volumes.TEMPLATES)
+        if templates is not None and templates.is_dir():
+            out.append({"name": volumes.TEMPLATES, "href": _href(volumes.TEMPLATES), "count": sum(1 for _ in _entries(templates)), "color": "",
+                        "icon": volumes.ICONS["Templates"], "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "path": volumes.TEMPLATES,
+                        "upload": volumes.TEMPLATES if accepts(volumes.TEMPLATES) else "", "draggable": False})
     return out
 
 
 def _has_folders(conn, rel: str) -> bool:
-    if rel in ("System", "Applications"):  # they list things that are not folders on disk
-        return True
     path = resolve(conn, rel) if rel != BIN_FOLDER else None
     return path is not None and any(p.is_dir() for p in _entries(path))
 
@@ -212,8 +332,8 @@ def tree_nodes(conn: sqlite3.Connection, rel: str = "", open_rel: str = "", read
         child = folder["href"].partition("folder=")[2]
         child = unquote_plus(child)
         child = child[len("files:"):] if child.startswith("files:") else None
-        node = {**folder, "rel": child, "children": [], "has": child is not None and rel != "Applications" and _has_folders(conn, child),
-                "open": child is not None and (open_rel == child or open_rel.startswith(child + "/"))}
+        node = {**folder, "rel": child, "children": [], "has": child is not None and _has_folders(conn, child),
+                "open": child is not None and (open_rel == child or open_rel.startswith(child + "/") or (child == volumes.ROOT and open_rel.split("/")[0] == volumes.TEMPLATES))}
         if node["has"] and (node["open"] or ready):
             node["children"] = tree_nodes(conn, child, open_rel, max(ready - 1, 0))
         out.append(node)
@@ -258,6 +378,14 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         return []
     files_tree._schema(conn)
     made = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT path, source, uid FROM file_tree WHERE path LIKE ?", ((rel + "/" if rel else "") + "%",))}
+    if _collection(rel) == "Notes":
+        from . import notes_files
+
+        made.update({path: ("note", uid) for path, uid in notes_files.notes_by_path(conn, rel).items()})
+    if _collection(rel) == "Books":
+        from . import book_store
+
+        made.update({path: ("book-file", uid) for path, uid in book_store.files_by_path(conn, rel).items()})
     out = []
     for p in _entries(path):
         if p.is_dir():
@@ -270,42 +398,87 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         ext = p.suffix.lower().lstrip(".")
         source, uid = made.get(child, ("", ""))
         open_url = OPEN[source].format(uid=uid) if source in OPEN else "/explorer/files/open?" + urlencode({"path": child})
-        out.append({"type": "file", "uid": child, "title": p.name, "icon": ICONS.get(ext, "file"), "color": "gray", "tags": [], "space": "",
-                    "sub": (ext.upper() + " · " if ext else "") + _size(st.st_size), "updated": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()[:16],
+        note = source == "note"  # a note's file is listed as the note: its title, not the file name and size
+        out.append({"type": "file", "uid": child, "title": p.stem if note else p.name, "icon": "notebook" if note else ICONS.get(ext, "file"), "color": "gray", "tags": [], "space": "",
+                    "sub": "Note" if note else (ext.upper() + " · " if ext else "") + _size(st.st_size), "updated": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()[:16],
                     "cover": ("/explorer/files/thumbnail?" + urlencode({"path": child, "size": 256})) if ext in THUMBS and st.st_size <= 40 * 1024 * 1024 else "",
                     "progress": "", "open_url": open_url, "source": source, "type_name": "File",
                     "inline": ext in INLINE, "note_like": source == "note", "viewer": "" if source in OPEN else VIEWERS.get(ext, ""),
-                    "src": "/explorer/files/open?" + urlencode({"path": child})})
+                    "src": "/explorer/files/open?" + urlencode({"path": child}), "ref": (source, uid)})
     return out
 
 
-def title(folder: str) -> str:
+def _shown(conn, rel: str) -> list[tuple[str, str]]:
+    """The parts of a path as the explorer names them, each with its own path: the volume first (C:, D: Home...), then the folders."""
+    rel = (rel or "").strip("/")
+    if not rel:
+        return []
+    if rel == BIN_FOLDER or rel.startswith(BIN_FOLDER + "/"):
+        return [(i18n.N_("Bin"), BIN_FOLDER)] + [(p, BIN_FOLDER + "/" + p) for p in rel[len(BIN_FOLDER) + 1:].split("/") if p]
+    listed = volume_list(conn) if conn is not None else []
+    if listed and (rel == volumes.TEMPLATES or rel.startswith(volumes.TEMPLATES + "/")):  # shown inside C:
+        return [(listed[0]["label"], listed[0]["rel"])] + [(p, "/".join(rel.split("/")[: i + 1])) for i, p in enumerate(rel.split("/"))]
+    for v in listed:
+        if rel == v["rel"] or rel.startswith(v["rel"] + "/"):
+            rest = rel[len(v["rel"]):].strip("/")
+            parts, out, here = rest.split("/") if rest else [], [(v["label"], v["rel"])], v["rel"]
+            for p in parts:
+                here += "/" + p
+                out.append((p, here))
+            return out
+    parts = rel.split("/")
+    return [(p, "/".join(parts[: i + 1])) for i, p in enumerate(parts)]
+
+
+def title(folder: str, conn=None) -> str:
     rel = _rel(folder)
-    return rel.rsplit("/", 1)[-1] if rel else "Files"
+    shown = _shown(conn, rel)
+    return shown[-1][0] if shown else "Files"
 
 
 def parent(folder: str) -> str:
     rel = _rel(folder)
     if not rel:
         return ""
-    if "/" not in rel:
-        return _href("")
+    if rel == volumes.TEMPLATES:
+        return _href(volumes.ROOT)  # Templates shows inside C:
+    if "/" not in rel or (rel.startswith("Volumes/") and rel.count("/") == 1):
+        return _href("")  # a volume's parent is the root
     up = rel.rsplit("/", 1)[0]
     return _href(up)
 
 
-def path_crumbs(folder: str) -> list[dict[str, str]]:
+def path_crumbs(folder: str, conn=None) -> list[dict[str, str]]:
     rel = _rel(folder)
-    crumbs = [{"name": "/", "href": _href("")}]
-    parts = rel.split("/") if rel else []
-    for i, part in enumerate(parts):
-        crumbs.append({"name": part, "href": _href("/".join(parts[: i + 1]))})
+    crumbs = [{"name": "/", "href": _href("")}] + [{"name": name, "href": _href(here)} for name, here in _shown(conn, rel)]
     crumbs[-1] = {**crumbs[-1], "href": ""}
     return crumbs
 
 
+def folder_info(conn: sqlite3.Connection, rel: str) -> dict[str, Any] | None:
+    """The information pane of a folder: what it is, how much it holds and where it is."""
+    parent_rel = rel.rsplit("/", 1)[0] if "/" in rel else ""
+    row = next((f for f in subfolders(conn, "files:" + parent_rel if parent_rel else "files") if f["path"] == rel), None)
+    path = resolve(conn, rel) if rel != BIN_FOLDER else None
+    if row is None:
+        return None
+    kind = files_tree.kind_of(rel)
+    facts = [("Kind", "Bin" if rel == BIN_FOLDER else {"own": "Your folder", "generated": "Kept by Curodav from your data", "protected": "Protected", "managed": "Kept by Curodav from your data"}[kind]),
+             ("Items", str(row["count"]))]
+    if path is not None:
+        try:
+            facts.append(("Modified", datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()[:16].replace("T", " ")))
+        except OSError:
+            pass
+    facts.append(("Path", rel))
+    return {"type": "file", "uid": rel, "title": row["name"], "icon": row["icon"], "color": "gray", "app": True, "facts": facts, "ref": ("", ""),
+            "writable": changeable(conn, rel)}
+
+
 def info(conn: sqlite3.Connection, rel: str) -> dict[str, Any] | None:
-    path = resolve(conn, rel)
+    path = resolve(conn, rel) if rel != BIN_FOLDER else None
+    if rel == BIN_FOLDER or (path is not None and path.is_dir()):
+        return folder_info(conn, rel)
     if path is None or not path.is_file():
         return None
     folder = rel.rsplit("/", 1)[0] if "/" in rel else ""
@@ -314,12 +487,12 @@ def info(conn: sqlite3.Connection, rel: str) -> dict[str, Any] | None:
         return None
     kind = files_tree.kind_of(rel)
     item["facts"] = [("Kind", {"own": "Your file", "generated": "Kept by Curodav from your data", "protected": "Protected", "managed": "Kept by Curodav from your data"}[kind]),
-                     ("Size", item["sub"].split(" · ")[-1]), ("Modified", item["updated"].replace("T", " ")), ("Path", rel)]
+                     ("Size", _size(path.stat().st_size)), ("Modified", item["updated"].replace("T", " ")), ("Path", rel)]
     if path.is_symlink():
         item["facts"].append(("Links to", str(path.resolve())))
     item["app"] = True
     made = conn.execute("SELECT source, uid FROM file_tree WHERE path = ?", (rel,)).fetchone()
-    item["ref"] = (made[0], made[1]) if made else ("", "")
+    item["ref"] = (made[0], made[1]) if made else item.get("ref") or ("", "")  # a note or a book file is known by its path
     item["writable"] = changeable(conn, rel)
     return item
 
@@ -334,13 +507,12 @@ def _clean(name: str) -> str:
 def make_folder(conn, rel: str, name: str) -> str:
     target = resolve(conn, rel)
     if target is None or not target.is_dir() or not custom_area(rel):
-        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Folders can be made in Home and in volumes; Collections is looked after by Curodav")
+        raise PermissionError("Folders can be made in Home, a volume, Templates, and in Books, Music, Pictures, Photos and Videos")
     new = target / _clean(name)
     if new.exists():
         raise ValueError("That name is taken")
     new.mkdir()
-    if _in_music(rel):
-        music_watch.notify(conn)
+    _notify(conn, rel)
     return (rel + "/" if rel else "") + new.name
 
 
@@ -381,6 +553,8 @@ def make_file(conn, rel: str, template: str, name: str) -> str:
 
 def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") -> str | None:
     """Saves an upload. When the name is taken: keep_both adds " (2)", replace overwrites, skip saves nothing and returns None."""
+    if why := volumes.refusal(rel, Path(name).name):
+        raise PermissionError(why)  # each folder of Curodav's own volume takes only its own kind of file
     if drops.accepts(rel):
         return drops.handle(conn, rel, name, stream)  # a filled folder: the app that owns it takes the file in
     target = resolve(conn, rel)
@@ -405,59 +579,89 @@ def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") 
                 raise ValueError(uploads.too_large())
             out.write(chunk)
     tmp.replace(dest)
-    if _in_music(rel):
-        music_watch.notify(conn)
+    _notify(conn, rel)
     return (rel + "/" if rel else "") + dest.name
 
 
 def rename(conn, rel: str, name: str) -> str:
     path = resolve(conn, rel)
     if path is None or not changeable(conn, rel):
-        raise PermissionError(drops.reason(rel, "rename") if drops.owner(rel) else "Only your own files and folders can be renamed")
+        raise PermissionError(why_not(conn, rel))
     new = path.with_name(_clean(name))
     if new.exists():
         raise ValueError("That name is taken")
     path.rename(new)
-    if _in_music(rel):
-        music_watch.notify(conn)
-    return rel.rsplit("/", 1)[0] + "/" + new.name
+    renamed = rel.rsplit("/", 1)[0] + "/" + new.name
+    files_tree.follow(conn, rel, renamed)
+    _notify(conn, rel)
+    return renamed
+
+
+def bin_dir(conn) -> Path | None:
+    root = files_tree.root_for(conn)
+    return files_tree.migrate_bin(root) if root is not None else None
 
 
 def to_bin(conn, rel: str) -> bool:
     path = resolve(conn, rel)
     if path is None or not changeable(conn, rel):
         return False
-    root = files_tree.root_for(conn)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    bin_dir = root / BIN / stamp
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(path), str(bin_dir / path.name))
-    (bin_dir / ORIGIN).write_text(rel.strip("/"), encoding="utf-8")  # where it came from, so it can be put back
-    if _in_music(rel):
-        music_watch.notify(conn)
+    place = bin_dir(conn) / stamp
+    place.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(place / path.name))
+    (place / ORIGIN).write_text(rel.strip("/"), encoding="utf-8")  # where it came from, so it can be put back
+    files_tree.binned(conn, rel)
+    _notify(conn, rel)
     return True
 
 
 def why_not(conn, rel: str) -> str:
     """Why this file or folder cannot be deleted, renamed or moved here."""
-    if drops.owner(rel):
-        return drops.reason(rel, "delete")
-    if rel.strip("/") in STANDARD or rel.strip("/") in ("Home", "Collections"):
-        return f"{rel.strip('/').rsplit('/', 1)[-1]} is one of the standard folders and stays"
-    if _parts(rel)[0] == "Volumes" and len(_parts(rel)) <= 2:
+    rel = (rel or "").strip("/")
+    parts = _parts(rel)
+    if parts[0] == "Collections" and _collection(rel) not in ARRANGED and drops.owner(rel):
+        return drops.reason(rel, "change")
+    if rel in STANDARD or rel in ("Home", "Collections", "Templates", "System") or (parts[0] == "Collections" and len(parts) == 2):
+        return f"{rel.rsplit('/', 1)[-1]} is one of the standard folders and keeps its name"
+    if parts[0] == "Volumes" and len(parts) <= 2:
         return "A volume is renamed or stopped in Settings, Connections, Syncthing"
-    if _parts(rel)[0] == "Collections":
-        return "Collections is looked after by Curodav; only the songs and videos in it can be changed, and your own folders go in Home"
-    return "Only your own files and folders can be deleted"
+    if parts[0] == "System":
+        return "System is looked after by Curodav: backups, logs and the vault are managed in Settings"
+    if parts[0] == "Collections" and _collection(rel) not in ARRANGED:
+        return f"{_collection(rel)} is kept by Curodav from your data"
+    if _kept(conn, rel):
+        return "This is kept by Curodav from your data; change it where it comes from"
+    return "Only your own files and folders can be changed"
+
+
+def _into_kept(rel: str, dest_rel: str) -> str:
+    """Why a file cannot go from `rel` into `dest_rel` across Books and Pictures, or "": their files belong to the Library and the
+    pictures, so they stay in their collection, and a file from elsewhere is added by uploading it there."""
+    source, dest = _collection(rel), _collection(dest_rel)
+    if dest in files_tree.MOVABLE and source != dest:
+        return f"Upload a file into {dest} to add it there"
+    return ""
+
+
+def _wrong_kind(path: Path, rel: str, dest_rel: str) -> str:
+    """Why a file, or a file inside a folder, cannot go into this folder of Curodav's own volume, or "". Within one managed folder
+    (Books to a folder in Books) everything may move: what is there already belongs there."""
+    if volumes.accepted(dest_rel) is None or (volumes.kind_of(rel) and volumes.kind_of(rel) == volumes.kind_of(dest_rel)):
+        return ""
+    files = [path] if path.is_file() else [p for p in path.rglob("*") if p.is_file() and not p.name.startswith(".")][:5000]
+    return next((why for f in files if (why := volumes.refusal(dest_rel, f.name))), "")
 
 
 def copy(conn, rel: str, dest_rel: str) -> str:
     """A copy of a file or folder in a folder of the user's; a taken name gets a number. Links are not followed."""
     path, dest = resolve(conn, rel), resolve(conn, dest_rel)
-    if path is None or dest is None or not dest.is_dir() or not writable(dest_rel) or not rel.strip("/"):
-        raise PermissionError(drops.reason(dest_rel, "added to") if drops.owner(dest_rel) else "Copies go in your own folders")
+    if path is None or dest is None or not dest.is_dir() or not writable(dest_rel) or not rel.strip("/") or _collection(dest_rel) in files_tree.MOVABLE:
+        raise PermissionError(_into_kept("", dest_rel) or "Copies go in your own folders")
     if path.is_dir() and (not custom_area(dest_rel) or dest.resolve().is_relative_to(path.resolve())):
         raise PermissionError("A folder cannot be copied there")
+    if why := _wrong_kind(path, rel, dest_rel):
+        raise PermissionError(why)
     new, n = dest / path.name, 1
     while new.exists():
         n += 1
@@ -468,23 +672,29 @@ def copy(conn, rel: str, dest_rel: str) -> str:
         shutil.copytree(path, new)
     else:
         shutil.copyfile(path, new)
-    if _in_music(dest_rel):
-        music_watch.notify(conn)
+    _notify(conn, dest_rel)
     return (dest_rel.strip("/") + "/" if dest_rel.strip("/") else "") + new.name
 
 
 def move(conn, rel: str, dest_rel: str) -> str:
     path, dest = resolve(conn, rel), resolve(conn, dest_rel)
-    if path is None or dest is None or not dest.is_dir() or not changeable(conn, rel) or not writable(dest_rel) or (path.is_dir() and not custom_area(dest_rel)):
-        raise PermissionError(drops.reason(rel, "moved") if drops.owner(rel) else drops.reason(dest_rel, "moved to") if drops.owner(dest_rel) else "Only your own files move, and folders only move inside Home and volumes")
+    if path is None or not changeable(conn, rel):
+        raise PermissionError(why_not(conn, rel))
+    if dest is None or not dest.is_dir() or not writable(dest_rel) or (path.is_dir() and not custom_area(dest_rel)):
+        raise PermissionError(drops.reason(dest_rel, "moved to") if drops.owner(dest_rel) and _collection(dest_rel) not in ARRANGED else "Files and folders move only into folders of your own")
+    if why := _into_kept(rel, dest_rel) or ("Books and pictures stay in their collection" if _kept(conn, rel) and _collection(rel) != _collection(dest_rel) else ""):
+        raise PermissionError(why)
+    if why := _wrong_kind(path, rel, dest_rel):
+        raise PermissionError(why)
     if (dest / path.name).exists():
         raise ValueError("A file with that name is already there")
     if path.is_dir() and (dest.resolve() == path.resolve() or path.resolve() in dest.resolve().parents):
         raise ValueError("A folder cannot move into itself")
     shutil.move(str(path), str(dest / path.name))
-    if _in_music(rel, dest_rel):
-        music_watch.notify(conn)
-    return dest_rel + "/" + path.name
+    moved = dest_rel.strip("/") + "/" + path.name
+    files_tree.follow(conn, rel, moved)
+    _notify(conn, rel, dest_rel)
+    return moved
 
 
 def read_text(conn, rel: str) -> tuple[str, bool]:
@@ -499,12 +709,12 @@ def read_text(conn, rel: str) -> tuple[str, bool]:
         text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError("This file is not text") from exc
-    return text, changeable(conn, rel) and not path.is_symlink()
+    return text, changeable(conn, rel) and not path.is_symlink() and not _kept(conn, rel)
 
 
 def write_text(conn, rel: str, text: str) -> None:
     path = resolve(conn, rel)
-    if path is None or not path.is_file() or not changeable(conn, rel) or path.is_symlink():
+    if path is None or not path.is_file() or not changeable(conn, rel) or path.is_symlink() or _kept(conn, rel):
         raise PermissionError("Only your own files can be saved")
     data = text.encode("utf-8")
     if len(data) > TEXT_LIMIT:
@@ -517,7 +727,7 @@ def write_text(conn, rel: str, text: str) -> None:
 def save_image(conn, rel: str, stream, replace: bool) -> str:
     """Saves an edited picture over the original, or as "<name> (edited)" beside it."""
     path = resolve(conn, rel)
-    if path is None or not path.is_file() or not writable(rel) or (replace and not changeable(conn, rel)):
+    if path is None or not path.is_file() or not writable(rel) or _collection(rel) in files_tree.MOVABLE or (replace and not changeable(conn, rel)):
         raise PermissionError("Only your own pictures can be saved")
     data = stream.read(MAX_IMAGE + 1)
     if len(data) > MAX_IMAGE or not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n" or data[8:12] == b"WEBP"):

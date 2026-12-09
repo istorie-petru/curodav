@@ -7,6 +7,7 @@ lose entries between pages, and lets a delete or a missing file go unnoticed. He
 from __future__ import annotations
 
 import json
+import re
 import time
 
 import pytest
@@ -288,8 +289,10 @@ def test_the_window_renders_for_a_new_book_a_new_media_and_an_edited_book(conn):
     from tests.test_notebook_citations import _bare_request
 
     uid = json.loads(_save(conn, edition_uid="", ed_source="local", ed_year="1999", file=_Upload(b"%PDF-1.4")).body)["uid"]
-    new = notebook_router.new_citation_modal(_bare_request(), kind="media", conn=conn).body.decode()
-    assert "Add media" in new and 'name="remove_file"' in new and 'name="ed_source"' not in new
+    from src.routers import media as media_router
+
+    new = media_router.add_window(_bare_request(), kind="film", conn=conn).body.decode()
+    assert "Add to the library" in new and "data-library-add" in new and 'name="kind"' in new and re.search(r'value="film"[^>]*checked', new)
     edit = notebook_router.edit_citation_modal(uid, _bare_request(), conn=conn).body.decode()
     assert "data-view-form" in edit and 'name="ed_publisher"' in edit and "paper.pdf" in edit
     page = notebook_router.citations_library(_bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% block title %}{{ item.title }}{% endblock %}
-{% set _extra %}<a class="btn ghost" href="{{ item.full }}" download="{{ item.title }}">{{ icon('download', 'icon-sm') }} Download</a>{% endset %}
+{% set _extra %}<a class="btn ghost" href="{{ item.full }}" download="{{ item.title }}">{{ icon('download', 'icon-sm') }} {{ _("Download") }}</a>{% endset %}
 {% block content %}
 {% call modal(kind="view", title=item.title, size="large", extra_html=_extra) %}
 <img class="picture-view" src="{{ item.large }}" alt="{{ item.title }}">

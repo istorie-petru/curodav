@@ -1,3 +1,3 @@
-{% if library_count %}<a href="/library?shelf={{ label.name|urlencode }}" class="icon-btn label-page-edit" title="In the library ({{ library_count }})" aria-label="In the library ({{ library_count }})">{{ icon('library', 'icon-sm') }}</a>
+{% if library_count %}<a href="/library?shelf={{ label.name|urlencode }}" class="icon-btn label-page-edit" title="{{ _("In the library (%(a)s)", a=(library_count)) }}" aria-label="{{ _("In the library (%(a)s)", a=(library_count)) }}">{{ icon('library', 'icon-sm') }}</a>
 {% endif %}
-<a href="/settings/labels/{{ label.name|urlencode }}/merge-modal" data-modal class="icon-btn label-page-edit" title="Merge shelf" aria-label="Merge shelf">{{ icon('git-pull-request', 'icon-sm') }}</a>
+<a href="/settings/labels/{{ label.name|urlencode }}/merge-modal" data-modal class="icon-btn label-page-edit" title="{{ _("Merge shelf") }}" aria-label="{{ _("Merge shelf") }}">{{ icon('git-pull-request', 'icon-sm') }}</a>

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% block title %}4-Week View - Calendar{% endblock %}
+{% block title %}{{ _("4-Week View - Calendar") }}{% endblock %}
 {% block main_class %}main-full-width main-calendar{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% import "_calendar_filters.html" as cf %}
 {% set _lbl = active_label | default('') %}
 {% set _lq = '&label=' ~ (_lbl|urlencode) if _lbl else '' %}
@@ -11,9 +12,8 @@
      own comment. -->
 <h1 class="sr-only">{{ label_text }}</h1>
 {% call page_header_narrow("Calendar", "calendar", views=header_views("calendar", "fourweek", _lbl, today_iso)) %}
-<a class="icon-btn cal-nav-prev" href="/calendar/fourweek?date_={{ prev_start }}{{ _lq }}" title="Previous week" aria-label="Previous week">{{ icon('chevron-left', 'icon-sm') }}</a>
+{{ header_bar(nav=[{'href': '/calendar/fourweek?date_=' ~ prev_start ~ _lq, 'label': _('Previous week'), 'class': 'cal-nav-prev'}, {'href': '/calendar/fourweek?date_=' ~ next_start ~ _lq, 'label': _('Next week'), 'class': 'cal-nav-next'}]) }}
 <span class="cal-nav-label" id="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ label_text }}</span><span class="cal-nav-short">{{ label_short }}</span></span>
-<a class="icon-btn cal-nav-next" href="/calendar/fourweek?date_={{ next_start }}{{ _lq }}" title="Next week" aria-label="Next week">{{ icon('chevron-right', 'icon-sm') }}</a>
 {{ cf.calendar_filters(_lbl, calendar_filter_base_url, event_label_names, event_label_items) }}
 {% endcall %}
 

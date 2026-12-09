@@ -3,12 +3,12 @@
   let uid = 0;
 
   const PRESETS = [
-    { value: "", label: "Does not repeat" },
-    { value: "FREQ=DAILY", label: "Daily" },
-    { value: "FREQ=WEEKLY", label: "Weekly" },
-    { value: "FREQ=WEEKLY;INTERVAL=2", label: "Every 2 weeks" },
-    { value: "FREQ=MONTHLY", label: "Monthly" },
-    { value: "FREQ=YEARLY", label: "Yearly" },
+    { value: "", label: t("Does not repeat") },
+    { value: "FREQ=DAILY", label: t("Daily") },
+    { value: "FREQ=WEEKLY", label: t("Weekly") },
+    { value: "FREQ=WEEKLY;INTERVAL=2", label: t("Every 2 weeks") },
+    { value: "FREQ=MONTHLY", label: t("Monthly") },
+    { value: "FREQ=YEARLY", label: t("Yearly") },
   ];
 
   // The app's `UNTIL=YYYY-MM-DD` dashed-date convention (see
@@ -54,7 +54,7 @@
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", "Repeats");
+    trigger.setAttribute("aria-label", t("Repeats"));
     trigger.setAttribute("aria-haspopup", "true");
     trigger.setAttribute("aria-expanded", "false");
     const summary = document.createElement("span");
@@ -98,7 +98,7 @@
     const endsTrigger = document.createElement("button");
     endsTrigger.type = "button";
     endsTrigger.className = "multiselect-trigger ms-trigger";
-    endsTrigger.setAttribute("aria-label", "Ends");
+    endsTrigger.setAttribute("aria-label", t("Ends"));
     endsTrigger.setAttribute("aria-haspopup", "true");
     endsTrigger.setAttribute("aria-expanded", "false");
     const endsSummary = document.createElement("span");
@@ -146,7 +146,7 @@
     countInput.min = "1";
     countInput.step = "1";
     countInput.className = "multiselect-new-input recurrence-ends-count";
-    countInput.setAttribute("aria-label", "Occurrences");
+    countInput.setAttribute("aria-label", t("Occurrences"));
 
     const neverRadio = endsOption("never", "Never");
     const deadlineRadio = endsOption("deadline", "At project\u2019s deadline");
@@ -190,8 +190,12 @@
     originalParent.insertBefore(row, input);
     wrap.appendChild(input);
 
-    const fieldGrid = originalParent.closest(".field-grid") || originalParent.parentNode;
-    const holidayFields = fieldGrid ? fieldGrid.querySelectorAll(".holiday-field") : [];
+    // One input per row (rules/frontend-conventions.md): where the form gives Ends its own row, the Ends dropdown moves there,
+    // and the rows that only matter for a repeating rule ([data-recurrence-rule], the "Recurrence rules" section) follow it.
+    const scope = form || originalParent.closest(".field-grid") || originalParent.parentNode;
+    const endsSlot = scope ? scope.querySelector("[data-recurrence-ends-slot]") : null;
+    if (endsSlot) endsSlot.appendChild(endsWrap);
+    const ruleRows = scope ? scope.querySelectorAll("[data-recurrence-rule], [data-recurrence-rules], .holiday-field") : [];
 
     function checkedPreset() {
       return radios.find((r) => r.checked);
@@ -219,7 +223,7 @@
       } else if (countRadio.checked && countInput.value) {
         endsSummary.textContent = "Ends after " + countInput.value + (countInput.value === "1" ? " occurrence" : " occurrences");
       } else {
-        endsSummary.textContent = "Never ends";
+        endsSummary.textContent = t("Never ends");
       }
     }
 
@@ -245,8 +249,8 @@
       // else: nothing checked (unmatched existing value) -- leave the
       // hidden input's value untouched until the user actually picks a
       // preset.
-      endsWrap.hidden = !checked || !checked.value;
-      holidayFields.forEach((el) => { el.hidden = !isRecurring(); });
+      endsWrap.hidden = !endsSlot && (!checked || !checked.value);
+      ruleRows.forEach((el) => { el.hidden = !isRecurring(); });
       updateSummary();
       updateEndsSummary();
     }

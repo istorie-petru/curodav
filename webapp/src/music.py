@@ -76,6 +76,13 @@ def _artists_schema(conn) -> None:
 modules.migration("music", "004_artists", _artists_schema)
 
 
+def _moves_schema(conn) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS music_moves (old TEXT PRIMARY KEY, new TEXT NOT NULL, at TEXT NOT NULL)")
+
+
+modules.migration("music", "006_moves", _moves_schema)
+
+
 SEP = "\x1f"
 # A guest marker or ";" always separates two names; "&", "," and "x" only when one side is known as an artist by itself.
 GUEST = re.compile(r"\s*(?:;|[(\[]?\s*\b(?:feat\.?|ft\.?|featuring)\s)\s*", re.IGNORECASE)
@@ -215,7 +222,7 @@ def scan(conn, root: Path, read: Reader, progress: "Callable[[int, int], None] |
 
 def _scan(conn, root: Path, read: Reader, progress) -> dict:
     known = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM music_tracks")}
-    seen, added, changed, unreadable = set(), 0, 0, 0
+    seen, fresh, changed, unreadable = set(), [], 0, 0
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     found: list[Path] = []
     for base, dirs, files in os.walk(root):
@@ -253,13 +260,75 @@ def _scan(conn, root: Path, read: Reader, progress) -> dict:
                          (*stamp, *(values[f] for f in FIELDS), key))
             changed += 1
         else:
-            conn.execute(f"INSERT INTO music_tracks (path, size, mtime, {', '.join(FIELDS)}, added_at) VALUES (?, ?, ?, {', '.join('?' * len(FIELDS))}, ?)",
-                         (key, *stamp, *(values[f] for f in FIELDS), now))
-            added += 1
-    gone = [p for p in known if p not in seen]
+            fresh.append((key, stamp, values))
+    gone = {p for p in known if p not in seen}
+    added = moved = 0
+    for key, stamp, values in fresh:
+        old = _moved_from(conn, gone, key, stamp[0], values)
+        if old:  # the same song under a new name: it keeps its number, and what listening knows follows it
+            gone.discard(old)
+            conn.execute(f"UPDATE music_tracks SET path=?, size=?, mtime=?, {', '.join(f + '=?' for f in FIELDS)} WHERE path=?",
+                         (key, *stamp, *(values[f] for f in FIELDS), old))
+            repoint(conn, _relative(root, old), _relative(root, key))
+            moved += 1
+            continue
+        conn.execute(f"INSERT INTO music_tracks (path, size, mtime, {', '.join(FIELDS)}, added_at) VALUES (?, ?, ?, {', '.join('?' * len(FIELDS))}, ?)",
+                     (key, *stamp, *(values[f] for f in FIELDS), now))
+        conn.execute("DELETE FROM music_moves WHERE old = ?", (_relative(root, key),))  # a file back at its old place is itself again
+        added += 1
     conn.executemany("DELETE FROM music_tracks WHERE path = ?", [(p,) for p in gone])
     conn.commit()
-    return {"added": added, "changed": changed, "removed": len(gone), "unreadable": unreadable}
+    return {"added": added, "changed": changed, "moved": moved, "removed": len(gone), "unreadable": unreadable}
+
+
+def _relative(root: Path, path: str) -> str:
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return Path(path).name
+
+
+def _moved_from(conn, gone: set[str], key: str, size: int, values: dict) -> str:
+    """The vanished file a new one is: the same size, length and kind of file. With two alike, the one with the same file name,
+    then the one with the same title."""
+    if not gone:
+        return ""
+    rows = conn.execute(f"SELECT path, duration, title FROM music_tracks WHERE size = ? AND path IN ({', '.join('?' * len(gone))})", (size, *gone)).fetchall()
+    alike = [r for r in rows if abs(float(r["duration"] or 0) - values["duration"]) < 1 and Path(r["path"]).suffix.lower() == Path(key).suffix.lower()]
+    alike.sort(key=lambda r: (Path(r["path"]).name != Path(key).name, r["title"].casefold() != str(values["title"]).casefold()))
+    return alike[0]["path"] if alike else ""
+
+
+def repoint(conn, old: str, new: str) -> dict:
+    """Moves what listening knows from one path inside the music folder to another, and remembers the move, so a phone that
+    still names the old path reaches the song. Returns what moved, so it can go back."""
+    lists = [[r[0], r[1]] for r in conn.execute("SELECT playlist_uid, position FROM music_playlist_tracks WHERE path = ?", (old,))]
+    plays = [r[0] for r in conn.execute("SELECT uid FROM music_plays WHERE path = ?", (old,))]
+    liked = conn.execute("SELECT at FROM music_favourites WHERE path = ?", (old,)).fetchone()
+    conn.execute("UPDATE music_playlist_tracks SET path = ? WHERE path = ?", (new, old))
+    conn.execute("UPDATE music_plays SET path = ? WHERE path = ?", (new, old))
+    if liked:
+        conn.execute("INSERT OR IGNORE INTO music_favourites (path, at) VALUES (?, ?)", (new, liked[0]))
+        conn.execute("DELETE FROM music_favourites WHERE path = ?", (old,))
+    conn.execute("UPDATE OR IGNORE music_lyrics SET path = ? WHERE path = ?", (new, old))
+    conn.execute("UPDATE OR IGNORE music_lyrics_state SET path = ? WHERE path = ?", (new, old))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn.execute("UPDATE music_moves SET new = ?, at = ? WHERE new = ?", (new, now, old))  # an older name follows to the newest
+    conn.execute("INSERT OR REPLACE INTO music_moves (old, new, at) VALUES (?, ?, ?)", (old, new, now))
+    conn.execute("DELETE FROM music_moves WHERE old = ?", (new,))
+    conn.execute("DELETE FROM music_moves WHERE old NOT IN (SELECT old FROM music_moves ORDER BY at DESC LIMIT 5000)")
+    return {"lists": lists, "plays": plays, "liked": liked[0] if liked else ""}
+
+
+def moves(conn) -> dict[str, str]:
+    """Every remembered rename, old path to present path, so a phone can carry its own downloads and lists over."""
+    return {r["old"]: r["new"] for r in conn.execute("SELECT old, new FROM music_moves ORDER BY at")}
+
+
+def current(conn, rel: str) -> str:
+    """The path a song has now, for a path a phone kept from before a rename or move; any other path as it is."""
+    row = conn.execute("SELECT new FROM music_moves WHERE old = ?", (rel,)).fetchone()
+    return row[0] if row else rel
 
 
 def unread(conn, root: Path) -> bool:

@@ -127,8 +127,21 @@ def test_yes_or_no_is_a_switch(modals):
     _check(modals, "checkbox", _stray_checkbox)
 
 
+def _without_user_text(body: str) -> str:
+    """The body without the text a person wrote (a long text field shown by the `md` filter), whose paragraphs are theirs."""
+    while (start := body.find('<div class="md-view">')) != -1:
+        depth, at = 0, start
+        for m in re.finditer(r"<(/?)div\b", body[start:]):
+            depth += -1 if m.group(1) else 1
+            if depth == 0:
+                at = start + m.end()
+                break
+        body = body[:start] + body[body.find(">", at) + 1:]
+    return body
+
+
 def test_no_explaining_paragraphs(modals):
-    _check(modals, "paragraph", lambda b: len([p for p in re.findall(r"<p\b[^>]*>", b) if 'role="status"' not in p and "modal-sentence" not in p]) > 0 or b.count("modal-sentence") > 1)
+    _check(modals, "paragraph", lambda b: len([p for p in re.findall(r"<p\b[^>]*>", _without_user_text(b)) if 'role="status"' not in p and "modal-sentence" not in p]) > 0 or b.count("modal-sentence") > 1)
 
 
 def test_no_native_pickers(modals):

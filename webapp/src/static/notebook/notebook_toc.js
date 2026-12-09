@@ -94,7 +94,7 @@
       // (inside Editor.js's observed redactor), not on a node outside it
       // like the sidebar <a> below.
       if (!live && h.dataset.tocLabel !== label) h.dataset.tocLabel = label;
-      // The editing view shows only the number; the word stays in the outline.
+      // Only the number is kept ("I", "1", "1.1", "A"); the word (Part, Chapter...) is not shown anywhere.
       var num = label.replace(/^[A-Za-z]+ /, "");
       if (!live && h.dataset.tocNum !== num) h.dataset.tocNum = num;
       var a = document.createElement("a");
@@ -103,7 +103,12 @@
       a.dataset.level = String(level);
       a.dataset.tocTarget = id;
       a.dataset.tocIndex = String(i);
-      a.textContent = label + " — " + (h.textContent || "Untitled heading");
+      // The outline shows the number and the heading (the headings in the text carry no numbers): "1.1  Third level".
+      var number = document.createElement("span");
+      number.className = "notebook-toc-num";
+      number.textContent = num;
+      a.appendChild(number);
+      a.appendChild(document.createTextNode(h.textContent || "Untitled heading"));
       nav.appendChild(a);
     });
   }

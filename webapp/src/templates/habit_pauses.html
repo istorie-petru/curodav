@@ -1,7 +1,7 @@
 {% from "_empty_state.html" import empty_state %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Pauses{% endblock %}
+{% block title %}{{ _("Pauses") }}{% endblock %}
 {% block content %}
 {% set _keep = 'data-modal-keep-open data-cc-change="task" data-cc-action="edit"' %}
 {% call modal(kind="manage", title='Pauses', size="medium") %}
@@ -11,7 +11,7 @@
     <li class="habit-pause-row">
         <span><strong>{{ p.habit_title }}</strong> {{ p.start_date|relative_date }} &ndash; {{ p.end_date|relative_date }}</span>
         <form method="post" action="/habits/pauses/{{ p.uid }}/delete" class="form-inline" {{ _keep|safe }}>
-            <button type="submit" class="btn ghost btn-sm" aria-label="Remove pause: {{ p.habit_title }}">{{ icon('x', 'icon-sm') }} Remove</button>
+            <button type="submit" class="btn ghost btn-sm" aria-label="{{ _("Remove pause: %(a)s", a=(p.habit_title)) }}">{{ icon('x', 'icon-sm') }} {{ _("Remove") }}</button>
         </form>
     </li>
     {% endfor %}
@@ -20,21 +20,21 @@
 {{ empty_state('No pauses planned', size='compact') }}
 {% endif %}
 <form method="post" action="/habits/pauses" class="habit-pause-form" id="habit-pause-form" {{ _keep|safe }}>
-    <div class="habit-log-field habit-pause-which"><span>Habit</span>
+    <div class="habit-log-field habit-pause-which"><span>{{ _("Habit") }}</span>
         {% set ms_name = 'task_uid' %}
         {% set ms_mode = 'single' %}
-        {% set ms_label = 'Habit' %}
+        {% set ms_label = _('Habit') %}
         {% set ms_selected = '' %}
         {% set ms_bare = true %}
         {% set ms_form_id = 'habit-pause-form' %}
-        {% set ms_items = [{'uid': '', 'name': 'All habits'}] %}
-        {% for h in habits %}{% set _ = ms_items.append({'uid': h.uid, 'name': h.title}) %}{% endfor %}
+        {% set ms_items = [{'uid': '', 'name': _('All habits')}] %}
+        {% for h in habits %}{% set _void = ms_items.append({'uid': h.uid, 'name': h.title}) %}{% endfor %}
         {% include "_widget_list_multiselect.html" %}
     </div>
     {% from "_date_time_fields.html" import date_field with context %}
-    <div class="habit-log-field"><span>From</span>{{ date_field('start_date', today_iso, required=true, label='From') }}</div>
-    <div class="habit-log-field"><span>Until</span>{{ date_field('end_date', '', required=true, min=today_iso, label='Until') }}</div>
-    <button type="submit" class="btn tonal">{{ icon('pause', 'icon-sm') }} Pause</button>
+    <div class="habit-log-field"><span>{{ _("From") }}</span>{{ date_field('start_date', today_iso, required=true, label='From') }}</div>
+    <div class="habit-log-field"><span>{{ _("Until") }}</span>{{ date_field('end_date', '', required=true, min=today_iso, label='Until') }}</div>
+    <button type="submit" class="btn tonal">{{ icon('pause', 'icon-sm') }} {{ _("Pause") }}</button>
 </form>
 {% endcall %}
 {% endblock %}

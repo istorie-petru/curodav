@@ -1,6 +1,6 @@
-{% set page_add = {'href': '/library/new', 'label': 'Add to the library'} %}
+{% set page_add = {'href': '/library/new', 'label': _('Add to the library')} %}
 {% extends "base.html" %}
-{% block title %}Library{% endblock %}
+{% block title %}{{ _("Library") }}{% endblock %}
 {% block main_class %}notebook-plain-title{% endblock %}
 {% block content %}
 {% from "_library_views.html" import library_header with context %}

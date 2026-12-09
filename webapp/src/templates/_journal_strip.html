@@ -6,20 +6,20 @@
 {% set _next = weeks[_ns.i + 1] if _ns.i >= 0 and _ns.i < weeks|length - 1 else none %}
 {% set _now = weeks[_ns.now] if _ns.now >= 0 and _ns.now != _ns.i else none %}
 {% macro step(w, side) %}
-{% set _name = 'Week ' ~ w.nr %}
+{% set _name = _('Week %(n)s', n=w.nr) %}
 {% if w.uid %}<a class="icon-btn cal-nav-{{ side }}" href="/notebook/{{ w.uid }}" title="{{ _name }}" aria-label="{{ _name }}">{{ icon('chevron-left' if side == 'prev' else 'chevron-right', 'icon-sm') }}</a>
 {% else %}<button type="submit" name="week" value="{{ w.week }}" class="icon-btn cal-nav-{{ side }}" title="{{ _name }}" aria-label="{{ _name }}">{{ icon('chevron-left' if side == 'prev' else 'chevron-right', 'icon-sm') }}</button>{% endif %}
 {% endmacro %}
 {% if _prev or _next or _now %}
-<form method="post" action="/notebook/journal/week" class="journal-jump" aria-label="Jump to another week">
+<form method="post" action="/notebook/journal/week" class="journal-jump" aria-label="{{ _("Jump to another week") }}">
     {% if _ns.i >= 0 %}
     {% if _prev %}{{ step(_prev, 'prev') }}{% else %}<span class="icon-btn is-disabled" aria-hidden="true">{{ icon('chevron-left', 'icon-sm') }}</span>{% endif %}
-    <span class="cal-nav-label journal-jump-label" aria-live="polite">Week {{ weeks[_ns.i].nr }}</span>
+    <span class="cal-nav-label journal-jump-label" aria-live="polite">{{ _("Week %(a)s", a=(weeks[_ns.i].nr)) }}</span>
     {% if _next %}{{ step(_next, 'next') }}{% else %}<span class="icon-btn is-disabled" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span>{% endif %}
     {% endif %}
     {% if _now %}
-    {% if _now.uid %}<a class="btn ghost btn-sm" href="/notebook/{{ _now.uid }}">This week</a>
-    {% else %}<button type="submit" name="week" value="{{ _now.week }}" class="btn ghost btn-sm">This week</button>{% endif %}
+    {% if _now.uid %}<a class="btn ghost btn-sm" href="/notebook/{{ _now.uid }}">{{ _("This week") }}</a>
+    {% else %}<button type="submit" name="week" value="{{ _now.week }}" class="btn ghost btn-sm">{{ _("This week") }}</button>{% endif %}
     {% endif %}
 </form>
 {% endif %}

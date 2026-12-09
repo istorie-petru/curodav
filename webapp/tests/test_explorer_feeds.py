@@ -21,11 +21,11 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def test_feeds_is_an_application_with_two_folders(client):
-    page = client.get("/explorer?folder=feeds").text
-    assert "Sources" in page and "Links" in page and "Feeds" in page
-    assert client.get("/explorer?folder=feeds:sources").status_code == 200
-    assert client.get("/explorer?folder=feeds:links").status_code == 200
+def test_feeds_has_its_own_page(client):
+    page = client.get("/feeds").text
+    assert "Unread" in page and "Links" in page and 'data-tab="feeds" class="tab-btn active"' in page
+    assert client.get("/explorer?folder=feeds", follow_redirects=False).headers["location"] == "/feeds"
+    assert client.get("/explorer?folder=feeds:links", follow_redirects=False).headers["location"] == "/feeds?show=links"
 
 
 def test_adding_a_feed_and_a_link_shows_files_that_edit_in_place(client, monkeypatch):
@@ -33,15 +33,15 @@ def test_adding_a_feed_and_a_link_shows_files_that_edit_in_place(client, monkeyp
     made = client.post("/explorer/feeds/new", data={"kind": "feed", "url": "https://tech.example/feed.xml", "keyword": "Tech", "importance": "high"}, headers={"X-Requested-With": "fetch"})
     assert made.status_code == 201
     uid = made.json()["uid"]
-    page = client.get("/explorer?folder=feeds:sources").text
-    assert "Tech Daily.rss" in page
+    page = client.get("/feeds").text
+    assert "Tech Daily" in page and f"/explorer/feeds/view/feed/{uid}" in page  # its window changes or removes it
     assert client.get(f"/explorer/feeds/view/feed/{uid}").status_code == 200
     assert "Keep at most" in client.get(f"/explorer/info?type=feed&uid={uid}").text
     assert client.post(f"/explorer/feed/{uid}/update-field", json={"field": "importance", "value": "low"}).json() == {"ok": True}
     assert client.post(f"/explorer/feed/{uid}/update-field", json={"field": "keep_limit", "value": "abc"}).status_code == 400
     link = client.post("/explorer/feeds/new", data={"kind": "link", "url": "https://blog.example/a", "keyword": "read, later"}, headers={"X-Requested-With": "fetch"})
     assert link.status_code == 201
-    assert "A page.link" in client.get("/explorer?folder=feeds:links").text
+    assert "A page" in client.get("/feeds", params={"show": "links"}).text
     deleted = client.post("/explorer/delete", json={"items": [{"type": "feed", "uid": uid}, {"type": "link", "uid": link.json()["uid"]}]}).json()
     assert deleted["deleted"] == 2
 

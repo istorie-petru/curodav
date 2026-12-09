@@ -1,0 +1,83 @@
+{% from "_inputs.html" import file_input, search_input %}
+<!DOCTYPE html>
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ _("Curodav Captures") }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('captures/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('themes.css') }}">
+    <link rel="stylesheet" href="{{ static_url('captures/captures.css') }}">
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+</head>
+<body class="cap">
+{% include "_icons_sprite.html" %}
+<header class="cap-top">
+    <button type="button" class="icon-btn cap-drawer-btn" data-drawer title="{{ _("Menu") }}" aria-label="{{ _("Menu") }}" aria-expanded="false" aria-controls="capSide">{{ icon('menu', 'icon-sm') }}</button>
+    <a class="cap-brand" href="#/"><span class="cap-mark">{{ icon('camera', 'icon-sm') }}</span><span class="cap-brand-name">{{ _("Captures") }}</span></a>
+    <div class="cap-search" data-search>
+        {{ search_input({'id': 'capQuery', 'aria-label': _('Search places, albums, folders, files, dates and cameras'), 'autocomplete': 'off', 'spellcheck': 'false', 'role': 'combobox', 'aria-expanded': 'false', 'aria-controls': 'capSuggest', 'aria-autocomplete': 'list'}) }}
+        <div class="cap-suggest" id="capSuggest" role="listbox" aria-label="{{ _("Suggestions") }}" hidden></div>
+    </div>
+    <span class="cap-tools">
+        <button type="button" class="icon-btn cap-filter-btn" data-filters title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}" aria-pressed="false">{{ icon('sliders-horizontal', 'icon-sm') }}</button>
+        <span class="cap-density" role="group" aria-label="{{ _("Picture size") }}">
+            <button type="button" class="icon-btn" data-size="-1" title="{{ _("Smaller pictures") }}" aria-label="{{ _("Smaller pictures") }}">{{ icon('minus', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-size="1" title="{{ _("Bigger pictures") }}" aria-label="{{ _("Bigger pictures") }}">{{ icon('plus', 'icon-sm') }}</button>
+        </span>
+        <button type="button" class="icon-btn" data-select aria-pressed="false" title="{{ _("Select") }}" aria-label="{{ _("Select") }}">{{ icon('square-check', 'icon-sm') }}</button>
+        <button type="button" class="btn primary cap-add" data-add>{{ icon('upload', 'icon-sm') }} <span class="cap-add-label">{{ _("Add") }}</span></button>
+        {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
+        {% set profile_app = 'captures' %}
+        {% include "_header_profile.html" %}
+    </span>
+</header>
+<aside class="cap-side" id="capSide" aria-label="{{ _("Captures") }}">
+    <div class="cap-side-brand"><span class="cap-mark">{{ icon('camera', 'icon-sm') }}</span>{{ _("Captures") }}</div>
+    <nav class="cap-nav" aria-label="{{ _("Views") }}">
+        <a href="#/" data-tab="all">{{ icon('images', 'icon-sm') }}<span>{{ _("Timeline") }}</span></a>
+        <a href="#/videos" data-tab="videos">{{ icon('film', 'icon-sm') }}<span>{{ _("Videos") }}</span></a>
+        <a href="#/favourites" data-tab="favourites">{{ icon('heart', 'icon-sm') }}<span>{{ _("Favourites") }}</span></a>
+        <a href="#/places" data-tab="places">{{ icon('map-pin', 'icon-sm') }}<span>{{ _("Places") }}</span></a>
+        <a href="#/folders" data-tab="folders">{{ icon('folder', 'icon-sm') }}<span>{{ _("Folders") }}</span></a>
+        <a href="#/similar" data-tab="similar">{{ icon('copy', 'icon-sm') }}<span>{{ _("Similar") }}</span></a>
+    </nav>
+    <div class="cap-side-label">{{ _("Albums") }}</div>
+    <nav class="cap-nav" aria-label="{{ _("Albums") }}" data-side-albums></nav>
+    <nav class="cap-nav" aria-label="{{ _("All albums") }}">
+        <a href="#/albums" data-tab="albums">{{ icon('library', 'icon-sm') }}<span>{{ _("All albums") }}</span></a>
+    </nav>
+    <div class="cap-side-sep"></div>
+    <nav class="cap-nav" aria-label="{{ _("Kept apart") }}">
+        <a href="#/archive" data-tab="archive">{{ icon('archive', 'icon-sm') }}<span>{{ _("Archive") }}</span></a>
+        <a href="#/bin" data-tab="bin">{{ icon('trash', 'icon-sm') }}<span>{{ _("Bin") }}</span></a>
+    </nav>
+</aside>
+<div class="cap-scrim" data-scrim hidden></div>
+<div class="cap-chips" id="capChips" role="toolbar" aria-label="{{ _("Filters") }}" hidden></div>
+<main class="cap-main" id="view" tabindex="-1"></main>
+<button type="button" class="btn primary cap-fab" data-add title="{{ _("Add") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('upload', 'icon-sm') }}</button>
+<div class="cap-scrub" id="scrub" aria-hidden="true" hidden><span class="cap-scrub-track"></span><span class="cap-scrub-thumb"></span><span class="cap-scrub-bubble"></span></div>
+{{ file_input({'id': 'capInput', 'accept': 'image/*,video/*', 'multiple': true, 'hidden': true}) }}
+<script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
+{% include "_i18n_script.html" %}
+<script src="{{ static_url('i18n.js') }}"></script>
+<script src="{{ static_url('phrases.js') }}"></script>
+<script src="{{ static_url('toast.js') }}"></script>
+<script src="{{ static_url('ui/feedback.js') }}"></script>
+<script src="{{ static_url('ui/menu.js') }}"></script>
+<script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/profile_menu.js') }}"></script>
+<script src="{{ static_url('ui/drop.js') }}"></script>
+<script src="{{ static_url('search_field.js') }}"></script>
+<script src="{{ static_url('date_time_fields.js') }}"></script>
+<script src="{{ static_url('captures/albums.js') }}"></script>
+<script src="{{ static_url('captures/search.js') }}"></script>
+<script src="{{ static_url('captures/dates.js') }}"></script>
+<script src="{{ static_url('captures/captures.js') }}"></script>
+</body>
+</html>

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import threading
 import time
+import unicodedata
+from typing import Any, Callable
 from urllib.parse import quote, urlencode
 
 from . import media_metadata, music, release as app_release
@@ -52,6 +54,26 @@ def _credit(data: dict) -> str:
                    for ac in data.get("artist-credit") or [] if isinstance(ac, dict)).strip()
 
 
+APOSTROPHES = "'’ʼ‘`´"
+
+
+def stripped(text: str) -> str:
+    """Only letters (of any script, with their accents), digits and single spaces. Apostrophes go, other marks become
+    spaces: "What's Up?!" is "Whats Up", "AC/DC" is "AC DC"."""
+    kept = "".join("" if c in APOSTROPHES else c if unicodedata.category(c)[0] in "LMN" else " " for c in text)
+    return " ".join(kept.split())
+
+
+def retried(ask: Callable[..., list], *words: str) -> tuple[list, tuple[str, ...] | None]:
+    """ask(*words), and when that finds nothing, once more with the words stripped of marks, unless stripping changes
+    nothing or leaves nothing. Returns the answer and the stripped words when they were asked."""
+    found = ask(*words)
+    bare = tuple(stripped(w) for w in words)
+    if found or bare == tuple(" ".join(w.split()) for w in words) or not any(bare):
+        return found, None
+    return ask(*bare), bare
+
+
 def search(artist: str, album: str, track_count: int = 0) -> list[dict]:
     terms = [f'release:"{_escape(album)}"'] if album else []
     if artist:
@@ -60,7 +82,8 @@ def search(artist: str, album: str, track_count: int = 0) -> list[dict]:
         return []
     found = _get("/release", {"query": " AND ".join(terms), "limit": "10"}).get("releases") or []
     out = [{"id": r["id"], "title": r.get("title") or "", "artist": _credit(r), "date": r.get("date") or "", "country": r.get("country") or "",
-            "tracks": r.get("track-count") or 0, "score": int(r.get("score") or 0)} for r in found if r.get("id")]
+            "tracks": r.get("track-count") or 0, "score": int(r.get("score") or 0), "group": (r.get("release-group") or {}).get("id") or ""}
+           for r in found if r.get("id")]
     out.sort(key=lambda r: (-(r["tracks"] == track_count), -r["score"]))
     return out
 
@@ -69,11 +92,11 @@ def _same(a: str, b: str) -> bool:
     return "".join(filter(str.isalnum, a.casefold())) == "".join(filter(str.isalnum, b.casefold()))
 
 
-def song(title: str, artist: str = "", album: str = "") -> dict | None:
-    """One song's details from the release that fits best: the album it already names, else an official studio album,
-    the earliest of them. None when nothing carries the title."""
+def songs(title: str, artist: str = "", album: str = "", limit: int = 12) -> list[dict]:
+    """A song's details from each release that carries it, the best fit first: the album it already names, else an official
+    studio album, the earliest of them. Empty when nothing carries the title."""
     if not title:
-        return None
+        return []
     terms = [f'recording:"{_escape(title)}"'] + ([f'artist:"{_escape(artist)}"'] if artist else [])
     found: list[dict] = []
     for extra in ([f'release:"{_escape(album)}"'] if album else []), []:
@@ -82,23 +105,51 @@ def song(title: str, artist: str = "", album: str = "") -> dict | None:
         if found:
             break
 
+    return _ranked(found, title, album, limit)
+
+
+def _ranked(found: list[dict], title: str, album: str, limit: int) -> list[dict]:
+    """One row per release of the recordings, the best fit first and each title, artist, album, year and track once."""
+
     def rank(pair: tuple[dict, dict]) -> tuple:
         rec, rel = pair
         group = rel.get("release-group") or {}
-        return (not (album and _same(rel.get("title") or "", album)), not _same(rec.get("title") or "", title), rel.get("status") != "Official",
+        return (not (album and _same(rel.get("title") or "", album)), not (title and _same(rec.get("title") or "", title)), rel.get("status") != "Official",
                 bool(group.get("secondary-types")), group.get("primary-type") != "Album", rec.get("first-release-date") or "9999",
                 rel.get("date") or "9999", -int(rec.get("score") or 0))
 
-    pairs = [(rec, rel) for rec in found for rel in rec.get("releases") or []]
-    if not pairs:
-        return None
-    rec, rel = min(pairs, key=rank)
+    out, seen = [], set()
+    for rec, rel in sorted(((rec, rel) for rec in found for rel in rec.get("releases") or []), key=rank):
+        one = _details(rec, rel)
+        key = (one["title"].casefold(), one["artist"].casefold(), one["album"].casefold(), one["date"][:4], one["tracknumber"])
+        if key not in seen:
+            seen.add(key)
+            out.append(one)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def recordings(ids: list[str], album: str = "", limit: int = 12) -> list[dict]:
+    """The songs of recordings known by their MusicBrainz ids (AcoustID's answer), one row per release, ranked as `songs` ranks."""
+    found = []
+    for rid in ids:
+        rec = _get(f"/recording/{quote(rid)}", {"inc": "releases+artist-credits+media+release-groups"})
+        if rec.get("id"):
+            for rel in rec.get("releases") or []:  # a lookup by id gives the release's own track list without the offset songs() reads
+                for medium in rel.get("media") or []:
+                    medium.setdefault("track-offset", next((i for i, t in enumerate(medium.get("tracks") or []) if (t.get("recording") or {}).get("id") == rid), 0))
+            found.append(rec)
+    return _ranked(found, "", album, limit)
+
+
+def _details(rec: dict, rel: dict) -> dict[str, Any]:
     medium = (rel.get("media") or [{}])[0]
     number = str(((medium.get("track") or [{}])[0]).get("number") or "")
     names = [ac.get("name") or ac.get("artist", {}).get("name", "") for ac in rec.get("artist-credit") or [] if isinstance(ac, dict)]
     return {"title": rec.get("title") or "", "artist": _credit(rec), "artists": [n for n in names if n], "albumartist": _credit(rel) or _credit(rec), "album": rel.get("title") or "",
             "tracknumber": number if number.isdigit() else str(medium["track-offset"] + 1) if "track-offset" in medium else "",
-            "discnumber": str(medium.get("position") or ""), "date": rel.get("date") or ""}
+            "discnumber": str(medium.get("position") or ""), "date": rel.get("date") or "", "country": rel.get("country") or ""}
 
 
 def release(release_id: str) -> dict | None:

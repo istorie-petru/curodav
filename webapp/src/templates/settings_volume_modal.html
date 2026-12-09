@@ -2,14 +2,14 @@
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input %}
 {% set _title = 'Rename the volume' if action == 'rename' else 'New volume' %}
-{% block title %}{{ _title }}{% endblock %}
+{% block title %}{{ _title|tr }}{% endblock %}
 {% block content %}
 {% call modal(kind="form", title=_title, size="small", form='volume-form', creating=action != 'rename', save_label='Rename' if action == 'rename' else 'Create', save_icon='check-square' if action == 'rename' else 'hard-drive') %}
 <form method="post" id="volume-form" action="/settings/libraries/volume">
     <input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="folder" value="{{ folder }}"><input type="hidden" name="device" value="{{ device }}">
     <div class="field-grid">
         <div class="field field-wide">
-            <label for="volume-name">Name</label>
+            <label for="volume-name">{{ _("Name") }}</label>
             {{ text_input({'name': 'name', 'id': 'volume-name', 'value': name, 'required': true, 'autofocus': true}) }}
         </div>
     </div>

@@ -3,11 +3,11 @@
 {% set _add = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
 {% set active_tab = 'library' if (request is defined and request.url.path.startswith('/library')) else active_tab %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}" data-terminology="{{ terminology(request) if request is defined else 'standard' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>{% block title %}{% endblock %}{% if self.title() %} - {% endif %}Curodav</title>
+    <title>{% block title %}{% endblock %}{% if self.title() %} - {% endif %}{{ _("Curodav") }}</title>
     <link rel="icon" type="image/png" sizes="32x32" href="{{ static_url('favicon-32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ static_url('favicon-16.png') }}">
     <link rel="apple-touch-icon" href="{{ static_url('apple-touch-icon.png') }}">
@@ -85,8 +85,8 @@
       if (!("pagereveal" in window)) document.documentElement.classList.add("no-cdt");
     </script>
 </head>
-<body data-px-per-hour="{{ px_per_hour|default(48) }}" data-time-format="{{ time_format(request) }}" data-week-start="{{ week_start(request) }}" data-edit-mode="{{ '1' if edit_mode_enabled(request) else '' }}">
-<a href="#main-content" class="skip-link">Skip to main content</a>
+<body data-px-per-hour="{{ px_per_hour|default(48) }}" data-time-format="{{ time_format(request) }}" data-week-start="{{ week_start(request) }}" data-region="{{ region(request) }}" data-edit-mode="{{ '1' if edit_mode_enabled(request) else '' }}">
+<a href="#main-content" class="skip-link">{{ _("Skip to main content") }}</a>
 {% include "_icons_sprite.html" %}
 <div class="app-window">
     <!-- Icons + a scrollable, snap-aligned row (see .tabbar in style.css)
@@ -102,23 +102,23 @@
          link so app.js can scroll it into view on load without hardcoding
          per-tab knowledge in JS. -->
     {% if not hide_tabbar %}
-    <nav class="tabbar" id="mobile-nav-drawer" role="navigation" aria-label="Main">
+    <nav class="tabbar" id="mobile-nav-drawer" role="navigation" aria-label="{{ _("Main") }}">
         <div class="mobile-nav-handle" id="mobile-nav-handle" aria-hidden="true"></div>
         <div class="sidebar-header">
-          <button type="button" id="sidebar-expand-toggle" class="tab-btn sidebar-expand-toggle" title="Expand sidebar" aria-label="Expand sidebar" aria-pressed="false">{{ icon('sidebar') }}</button>
-          <span class="sidebar-app-name">Curodav</span>
+          <button type="button" id="sidebar-expand-toggle" class="tab-btn sidebar-expand-toggle" title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar') }}</button>
+          <span class="sidebar-app-name">{{ _("Curodav") }}</span>
         </div>
-        <a href="/" data-tab="dashboard" class="tab-btn {% if active_tab == 'dashboard' %}active{% endif %}" title="Home" aria-label="Home">{{ icon('home') }}<span>Home</span></a>
-        <a href="/calendar/fourweek" data-tab="calendar" class="tab-btn {% if active_tab in ('calendar', 'calendar_week') %}active{% endif %}" title="Calendar" aria-label="Calendar">{{ icon('calendar') }}<span>Calendar</span></a>
-        <a href="/tasks/open" data-tab="tasks" class="tab-btn {% if active_tab in ('tasks', 'habits') %}active{% endif %}" title="Tasks" aria-label="Tasks">{{ icon('check-square') }}<span>Tasks</span></a>
-        <a href="/explorer" data-tab="explorer" class="tab-btn {% if active_tab in ('explorer', 'notebook', 'library', 'contacts', 'finance', 'accounts') %}active{% endif %}" title="Explorer" aria-label="Explorer">{{ icon('folder') }}<span>Explorer</span></a>
-        {% block sidebar_explorer %}{% endblock %}
-        {% if module_on('academic') %}<a href="/university" data-tab="university" class="tab-btn {% if active_tab == 'university' %}active{% endif %}" title="{{ university_app_name(request) }}" aria-label="{{ university_app_name(request) }}">{{ icon('graduation-cap') }}<span>{{ university_app_name(request) }}</span></a>{% endif %}
-        {% if module_on('teaching') %}<a href="/teaching" data-tab="teaching" class="tab-btn {% if active_tab == 'teaching' %}active{% endif %}" title="Teaching" aria-label="Teaching">{{ icon('school') }}<span>Teaching</span></a>{% endif %}
-        {% set _sb_groups = sidebar_groups(request) %}
+        {# The app links, in the order and with the ones shown that Settings, Appearance, Sidebar chose (sidebar_apps.py). Each app has its own
+           page; the explorer's folder tree sits under the Explorer link. #}
+        {% set _sb_apps = sidebar_apps(request) %}
+        {% for app in _sb_apps if app.shown and app.key != 'spaces' %}
+        <a href="{{ app.href }}" data-tab="{{ app.key }}" class="tab-btn {% if active_tab in app.tabs %}active{% endif %}" title="{{ app.name|tr }}" aria-label="{{ app.name|tr }}">{{ icon(app.icon) }}<span>{{ app.name|tr }}</span></a>
+        {% if app.key == 'explorer' %}{% block sidebar_explorer %}{% if explorer_frame is defined and explorer_frame %}{% with tree=explorer_frame.tree, tree_current=explorer_frame.tree_current, tree_open=true, folder=explorer_frame.folder %}{% include '_explorer_sidebar_tree.html' %}{% endwith %}{% endif %}{% endblock %}{% endif %}
+        {% endfor %}
+        {% set _sb_groups = sidebar_groups(request) if (_sb_apps | selectattr('key', 'equalto', 'spaces') | selectattr('shown') | list) else [] %}
         {% if _sb_groups %}
-        <div class="tab-separator" role="separator" aria-label="Spaces"></div>
-        <div class="sidebar-section-label" aria-hidden="true">Spaces</div>
+        <div class="tab-separator" role="separator" aria-label="{{ _("Spaces") }}"></div>
+        <div class="sidebar-section-label" aria-hidden="true">{{ _("Spaces") }}</div>
         {% for g in _sb_groups %}
         {% set has_children = g.children|length > 0 %}
         {% set group_href = '/groups/' ~ g.name %}
@@ -128,18 +128,18 @@
           {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}{% set ns.child_active = true %}{% endif %}
         {% endfor %}
         {% set _g_active = request.url.path == group_href and not ns.child_active %}
-        <div class="sidebar-tree-item {% if has_children %}has-children{% endif %}" data-space-name="{{ g.name }}">
+        <div class="sidebar-tree-item {% if has_children %}has-children{% endif %}" data-space-name="{{ g.name|tr }}">
           <div class="sidebar-tree-row">
-            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name }}" aria-label="{{ g.name }}"><span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon or 'layers') }}</span><span>{{ g.name }}</span></a>
+            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}"><span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon or 'layers') }}</span><span>{{ g.name|tr }}</span></a>
             {% if has_children %}
-            <button type="button" class="sidebar-tree-toggle" aria-expanded="{{ 'true' if ns.child_active else 'false' }}" aria-label="Toggle {{ g.name }} tags">{{ icon('chevron-right', 'sidebar-tree-chevron') }}</button>
+            <button type="button" class="sidebar-tree-toggle" aria-expanded="{{ 'true' if ns.child_active else 'false' }}" aria-label="{{ _("Toggle %(a)s tags", a=(g.name)) }}">{{ icon('chevron-right', 'sidebar-tree-chevron') }}</button>
             {% endif %}
           </div>
           {% if has_children %}
           <div class="sidebar-tree-children">
             {% for child in g.children %}
             {% set child_href = child.href or '/labels/' ~ child.name %}
-            <a href="{{ child_href }}" class="tab-btn tab-btn-child {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}active{% endif %}" title="{{ child.name }}">{{ icon(child.icon or 'tag') }}<span>{{ child.abbreviation or child.name }}</span></a>
+            <a href="{{ child_href }}" class="tab-btn tab-btn-child {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}active{% endif %}" title="{{ child.name|tr }}">{{ icon(child.icon or 'tag') }}<span>{{ child.abbreviation or child.name }}</span></a>
             {% endfor %}
           </div>
           {% endif %}
@@ -154,11 +154,11 @@
              overlay instead of navigating when JS is available). -->
     </nav>
     {# Phone bar: menu, home, add (the find-or-add window, same target as the header + on desktop) and settings. #}
-    <nav class="mobile-tabbar" role="navigation" aria-label="Main (mobile)">
-        <button type="button" id="mobile-nav-toggle" class="mobile-tabbar-btn" aria-expanded="false" aria-controls="mobile-nav-drawer" aria-label="Open navigation menu">{{ icon('sidebar') }}<span>Menu</span></button>
-        <a href="/" data-tab="dashboard" class="mobile-tabbar-btn {% if active_tab == 'dashboard' %}active{% endif %}">{{ icon('home') }}<span>Home</span></a>
+    <nav class="mobile-tabbar" role="navigation" aria-label="{{ _("Main (mobile)") }}">
+        <button type="button" id="mobile-nav-toggle" class="mobile-tabbar-btn" aria-expanded="false" aria-controls="mobile-nav-drawer" aria-label="{{ _("Open navigation menu") }}">{{ icon('sidebar') }}<span>{{ _("Menu") }}</span></button>
+        <a href="/" data-tab="dashboard" class="mobile-tabbar-btn {% if active_tab == 'dashboard' %}active{% endif %}">{{ icon('home') }}<span>{{ _("Home") }}</span></a>
         {{ add_control(_add, 'mobile-tabbar-btn') }}
-        <a href="/settings" data-tab="settings" class="mobile-tabbar-btn {% if active_tab and (active_tab.startswith('settings') or active_tab in ('labels', 'published_lists', 'export')) %}active{% endif %}">{{ icon('settings') }}<span>Settings</span></a>
+        <a href="/settings" data-tab="settings" class="mobile-tabbar-btn {% if active_tab and (active_tab.startswith('settings') or active_tab in ('labels', 'published_lists', 'export')) %}active{% endif %}">{{ icon('settings') }}<span>{{ _("Settings") }}</span></a>
     </nav>
     <!-- Scrim behind the open drawer -- tap to close (static/
          mobile_nav_drawer.js), sibling of the thing it darkens rather
@@ -191,7 +191,8 @@
         <div class="modal-header" id="modal-header"></div>
         <div class="modal-body" id="modal-body"></div>
         <div class="modal-footer" id="modal-footer"></div>
-        <button type="button" class="modal-close" id="modal-close" aria-label="Close">{{ icon('x') }}</button>
+        <button type="button" class="modal-full" id="modal-full" aria-label="{{ _("Full screen") }}" title="{{ _("Full screen") }}" aria-pressed="false">{{ icon('maximize-2') }}</button>
+        <button type="button" class="modal-close" id="modal-close" aria-label="{{ _("Close") }}">{{ icon('x') }}</button>
     </div>
 </div>
 
@@ -199,36 +200,37 @@
 <div class="multiselect-portal" id="multiselect-portal"></div>
 
 <div class="command-palette-overlay" id="command-palette-overlay">
-    <div class="command-palette" id="command-palette" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="command-palette" id="command-palette" role="dialog" aria-modal="true" aria-label="{{ _("Search") }}">
         <div class="command-palette-input-row">
-            {{ search_input({'id': 'command-palette-input', 'class': 'command-palette-input', 'aria-label': 'Search tasks, events, contacts', 'autocomplete': 'off'}) }}
-            <div class="action-menu" aria-label="More actions">
-                <button type="button" class="action-menu-trigger" aria-label="More actions" aria-haspopup="true" aria-expanded="false">{{ icon('more', 'icon-sm') }}</button>
+            {{ search_input({'id': 'command-palette-input', 'class': 'command-palette-input', 'aria-label': _('Search tasks, events, contacts'), 'autocomplete': 'off'}) }}
+            <div class="action-menu" aria-label="{{ _("More actions") }}">
+                <button type="button" class="action-menu-trigger" aria-label="{{ _("More actions") }}" aria-haspopup="true" aria-expanded="false">{{ icon('more', 'icon-sm') }}</button>
                 <div class="action-menu-panel command-palette-menu-panel" role="menu">
                     <div class="action-menu-section">
-                        <button type="button" class="action-menu-item" role="menuitem" id="command-palette-edit-mode-item">{{ icon('edit', 'icon-sm') }} Turn on Edit mode</button>
+                        <button type="button" class="action-menu-item" role="menuitem" id="command-palette-edit-mode-item">{{ icon('edit', 'icon-sm') }} {{ _("Turn on Edit mode") }}</button>
                     </div>
                     <div class="action-menu-section">
-                        <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#export">{{ icon('share-2', 'icon-sm') }} Export data&hellip;</a>
-                        <a class="action-menu-item" role="menuitem" href="/export/import-modal" data-modal>{{ icon('upload', 'icon-sm') }} Import data&hellip;</a>
-                        <a class="action-menu-item" role="menuitem" href="/export/data.json">{{ icon('download', 'icon-sm') }} Download full backup</a>
+                        <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#export">{{ icon('share-2', 'icon-sm') }} {{ _("Export data") }}&hellip;</a>
+                        <a class="action-menu-item" role="menuitem" href="/export/import-modal" data-modal>{{ icon('upload', 'icon-sm') }} {{ _("Import data") }}&hellip;</a>
+                        <a class="action-menu-item" role="menuitem" href="/export/data.json">{{ icon('download', 'icon-sm') }} {{ _("Download full backup") }}</a>
                     </div>
                 </div>
             </div>
-            <button type="button" class="icon-btn" id="command-palette-close" aria-label="Close">{{ icon('x') }}</button>
+            <button type="button" class="icon-btn" id="command-palette-close" aria-label="{{ _("Close") }}">{{ icon('x') }}</button>
         </div>
         <div class="command-palette-results" id="command-palette-results"></div>
         <div class="command-palette-filters" id="command-palette-filters">
-            <button type="button" class="command-palette-pill is-active" data-type-filter="">All</button>
-            <button type="button" class="command-palette-pill" data-type-filter="task">{{ icon('check-square', 'icon-sm') }}Tasks</button>
-            <button type="button" class="command-palette-pill" data-type-filter="event">{{ icon('calendar', 'icon-sm') }}Events</button>
-            <button type="button" class="command-palette-pill" data-type-filter="contact">{{ icon('user', 'icon-sm') }}Contacts</button>
+            <button type="button" class="command-palette-pill is-active" data-type-filter="">{{ _("All") }}</button>
+            <button type="button" class="command-palette-pill" data-type-filter="task">{{ icon('check-square', 'icon-sm') }}{{ _("Tasks") }}</button>
+            <button type="button" class="command-palette-pill" data-type-filter="event">{{ icon('calendar', 'icon-sm') }}{{ _("Events") }}</button>
+            <button type="button" class="command-palette-pill" data-type-filter="contact">{{ icon('user', 'icon-sm') }}{{ _("Contacts") }}</button>
         </div>
     </div>
 </div>
 
-<script type="speculationrules" nonce="{{ csp_nonce() }}">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/static/*","/api/*","/login*","/setup*","/logout*","/download*","/export*","/public/*","/*.md"]}},{"not":{"selector_matches":"[data-modal], [download], [target=_blank], [data-no-prefetch]"}}]},"eagerness":"moderate"}]}</script>
+<script type="speculationrules" nonce="{{ csp_nonce() }}">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/static/*","/api/*","/login*","/setup*","/logout*","/download*","/export*","/public/*","/*.md"]}},{"not":{"selector_matches":"[data-modal], [download], [target=_blank], [data-no-prefetch], #explorer a, .explorer-bar a, .explorer-view-panel a, .sidebar-explorer-tree a"}}]},"eagerness":"moderate"}]}</script>
 <script defer src="{{ static_url('page_timing.js') }}"></script>
+{% include "_i18n_script.html" %}
 <script defer src="{{ static_url('bundle_a.js') }}"></script>
 <script defer src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 <script defer src="{{ static_url('bundle_b.js') }}"></script>
@@ -236,7 +238,11 @@
 {# The three bundles join the scripts every page loads (async_crud, modal, the picker and form scripts that wire
    modal content); scripts/build_static_bundle.py lists them and a core test keeps the bundles current. #}
 <script defer src="{{ static_url('bundle_c.js') }}"></script>
-{% if module_on('library') %}{% include "_music_player.html" %}<script defer src="{{ static_url('music_player.js') }}"></script>{% endif %}
+{# The compact note editor for long text fields loads its files the first time a field is shown. #}
+{% include "_md_field_script.html" %}
+{% if module_on('library') %}{% include "_music_player.html" %}<script defer src="{{ static_url('ui/slider.js') }}"></script><script defer src="{{ static_url('ui/player.js') }}"></script><script defer src="{{ static_url('music_player.js') }}"></script>{% endif %}
+{# A file opened in the explorer's frame (a note, a book) keeps the explorer's Back, Forward and folder tree. #}
+{% if explorer_frame is defined and explorer_frame %}<script src="{{ static_url('explorer.js') }}"></script>{% endif %}
 {% block extra_scripts %}{% endblock %}
 </body>
 </html>

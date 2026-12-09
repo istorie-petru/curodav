@@ -53,3 +53,14 @@ def _no_texign_worker(monkeypatch):
     from src import modules
 
     monkeypatch.delitem(modules.WORKERS, "texign", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_timing_flusher(monkeypatch):
+    """The timing-stats thread flushes once more after an app stops, which could land on a test folder already being
+    removed and make a later test fail at random. Tests flush by hand (test_perf.py)."""
+    import threading
+
+    from src import perf
+
+    monkeypatch.setattr(perf, "start_flusher", lambda _db_path: threading.Event())

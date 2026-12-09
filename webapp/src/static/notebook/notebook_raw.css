@@ -63,10 +63,14 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 .nb-raw-editor .cm-md-fence *{color:var(--fg-tertiary);}
 
 .cm-tooltip{background:var(--bg-elevated); color:var(--fg-primary); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-2);}
-.cm-tooltip.cm-tooltip-autocomplete > ul{font-family:inherit; max-height:50vh;}
-.cm-tooltip.cm-tooltip-autocomplete > ul > li{padding:6px 10px; border-radius:var(--radius-sm);}
-.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]{background:var(--accent-neutral-subtle); color:var(--fg-primary);}
-.cm-tooltip .cm-completionDetail{color:var(--fg-tertiary); font-style:normal; margin-left:8px;}
+/* The completion list (slash menu, links, citations) looks like the live view's slash menu: the app's own type, a hint on the right. */
+:is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete{padding:var(--space-1); border-radius:var(--radius-control); box-shadow:var(--shadow-md, 0 6px 20px rgba(0,0,0,.18)); font-family:var(--font-system); font-size:var(--text-base);}
+:is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul{font-family:inherit; min-width:232px; max-width:min(360px, 80vw); max-height:min(320px, 50vh);}
+:is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); padding:var(--space-1) var(--space-2); border-radius:var(--radius-md); line-height:1.5; color:var(--fg-primary);}
+:is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected], :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover{background:var(--bg-secondary); color:var(--fg-primary);}
+:is(.cm-editor, body) .cm-tooltip .cm-completionLabel{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}
+:is(.cm-editor, body) .cm-tooltip .cm-completionMatchedText{text-decoration:none; font-weight:var(--font-weight-medium, 500);}
+:is(.cm-editor, body) .cm-tooltip .cm-completionDetail{flex:none; margin-left:var(--space-2); color:var(--fg-tertiary); font-style:normal; font-size:var(--text-sm); font-family:var(--font-mono, ui-monospace, monospace);}
 .cm-md-hover{padding:6px 10px; max-width:420px;}
 
 /* The writing area runs on below the text: a click in the empty space below or beside it puts the caret there. */

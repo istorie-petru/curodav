@@ -7,6 +7,7 @@ Feature document: curodav-notes/documentation/features/teaching.md
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import re
 from urllib.parse import quote
@@ -26,6 +27,18 @@ VIEWS = (("courses", "Classes"), ("plans", "Lesson plans"), ("exams", "Worksheet
 TYPE_CHOICES = [(k, v) for k, v in t.QUESTION_TYPES.items()]
 MODE_CHOICES = [(k, v) for k, v in tw.MODES.items()]
 OVERLAP_CHOICES = [(k, v) for k, v in tw.OVERLAPS.items()]
+
+
+def _type_choices() -> list[tuple[str, str]]:
+    """The kinds of block a worksheet can add: the question types, and a blank map while Atlas is on."""
+    return TYPE_CHOICES + ([(tw.MAP, tw.SHEET_TYPES[tw.MAP])] if modules.is_enabled("atlas") else [])
+
+
+def _map_choices(conn) -> list[tuple[str, str]]:
+    """The Atlas maps a blank map can use: those whose blank map is made (Atlas, a map's menu)."""
+    from ..atlas import maps
+
+    return [(m["name"], m["title"]) for m in maps.listing(conn) if m["quiz"]]
 
 
 def _fail(field: str, message: str, status: int = 422) -> JSONResponse:
@@ -101,7 +114,7 @@ def teaching_home(request: Request, view: str = "courses", q: str = "", tag: str
         ctx["usage"] = t.plan_usage(conn)
         tags_all = sorted({x for p in every for x in p["tags"]}, key=str.casefold)
         words = sorted({w for p in every for w in p["keywords"]}, key=str.casefold)
-        ctx["filters"] = [_filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"), _filter("tag", "Tag", [(x, x) for x in tags_all], tag, "All tags")]
+        ctx["filters"] = [_filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"), _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
     elif view == "questions":
         ts.ensure_loose(conn)
         ctx["sheet_titles"] = {x["uid"]: x["title"] for x in kit.list_records(conn, "teaching", "sheet")}
@@ -110,7 +123,7 @@ def teaching_home(request: Request, view: str = "courses", q: str = "", tag: str
         words = [w for w, _ in kit.term_counts(conn, "teaching", "question", "keywords")]
         tags_all = [w for w, _ in kit.term_counts(conn, "teaching", "question", "tags")]
         ctx["filters"] = [_filter("qtype", "Type", TYPE_CHOICES, qtype, "All types"), _filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"),
-                          _filter("tag", "Tag", [(x, x) for x in tags_all], tag, "All tags")]
+                          _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
     else:
         stages = {s.key: s for s in t.EXAM.stages}
         ctx["sheets"] = ts.sheets(conn, q=q)
@@ -137,7 +150,7 @@ def course_page(uid: str, request: Request, view: str = "course", month: str = "
     tabs = [{"url": f"/teaching/courses/{uid}?view={k}", "label": label, "active": k == view} for k, label in COURSE_VIEWS]
     return templates.TemplateResponse("teaching_course.html", {"request": request, "active_tab": "teaching", "tv": data, "tc": data["course"], "view": view, "views": tabs,
                                                                "weekday_options": [(d, d) for d in t.WEEKDAYS], "weeks_options": [(w, w.capitalize()) for w in t.WEEKS],
-                                                               "crumbs": [{"url": "/teaching", "name": "Teaching"}],
+                                                               "crumbs": [{"url": "/teaching", "name": i18n.N_("Teaching")}],
                                                                "page_add": {"label": "Add", "items": [{"href": f"/teaching/courses/{uid}/parts/{k}/new", "modal": True, "icon": i, "label": label} for k, i, label in (
                                                                    ("slot", "clock", "Lesson to the timetable"), ("unit", "list", "Syllabus unit"), ("evaluation", "file-check", "Examination"),
                                                                    ("reading", "book", "Book"), ("student", "user", "Student"))] + [
@@ -205,15 +218,17 @@ def designer(uid: str, request: Request, block: str = "", panel: str = "", conn=
     blocks = exam["blocks"] or []
     selected = next((b for b in blocks if b["id"] == block), blocks[0] if blocks and panel != "sheet" else None)
     bank = t.question_bank(conn)
-    summaries = {b["id"]: t.block_summary(b, bank) for b in blocks}
+    sheet_maps = t.sheet_maps(conn, blocks)
+    summaries = {b["id"]: t.block_summary(b, bank, sheet_maps) for b in blocks}
     variants = int(exam["variants"] or 1)
     fit = None
-    if selected:
+    if selected and selected["type"] != tw.MAP:
         s = summaries[selected["id"]]
         need = sum(r["need"] for r in s["rows"])
         fit = {"matching": s["eligible"], "need": need, "variants": variants, "missing": max(0, need * variants - s["eligible"]) if exam["overlap"] == "none" else 0, "overlap": exam["overlap"]}
     return templates.TemplateResponse("teaching_designer.html", {
-        "request": request, "exam": exam, "blocks": blocks, "selected": selected, "panel": "sheet" if selected is None else "block", "summaries": summaries, "type_labels": t.QUESTION_TYPES, "type_choices": TYPE_CHOICES,
+        "request": request, "exam": exam, "blocks": blocks, "selected": selected, "panel": "sheet" if selected is None else "block", "summaries": summaries, "type_labels": tw.SHEET_TYPES, "type_choices": _type_choices(),
+        "map_choices": _map_choices(conn) if selected and selected["type"] == tw.MAP else [],
         "mode_choices": MODE_CHOICES, "split_text": split_text(selected["split"]) if selected else "", "stage_options": [(s.key, s.label) for s in t.EXAM.stages], "fit": fit,
         "selected_number": blocks.index(selected) + 1 if selected else 0, "activity": kit.activity(conn, uid, 8)})
 

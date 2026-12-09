@@ -50,6 +50,10 @@ def test_every_migration_is_safe_to_run_again_by_itself(tmp_path):
 def test_a_destructive_migration_copies_the_database_first(tmp_path):
     path = tmp_path / "old.sqlite"
     _legacy(path)
+    # Building the legacy database is itself a first start that backs up; within the same second its copy had the same name as
+    # the one under test, a second later there were two (the old flaky failure). Only the copy the real start takes counts.
+    for setup_copy in tmp_path.glob("old.sqlite.before-migration-*"):
+        setup_copy.unlink()
     with db.connect(path):
         pass
     backups = list(tmp_path.glob("old.sqlite.before-migration-0002-*"))

@@ -139,3 +139,17 @@ def test_online_lyrics_fall_back_to_a_search_by_artist_and_title(monkeypatch):
     assert music_lyrics._ask(track) == ("", "")
     monkeypatch.setattr(music_lyrics, "_call", lambda path, query: None)
     assert music_lyrics._ask(track) is None
+
+
+def test_a_phone_that_kept_an_old_path_reaches_the_renamed_song(library, tmp_path):
+    root = tmp_path / "Music"
+    (root / "A" / "one.flac").rename(root / "A" / "first.flac")
+    with db.connect(library.app.state.settings.db_path, reuse_schema=True) as conn:
+        found = music.scan(conn, root, lambda p: {"title": "One", "artist": "Band", "duration": 200})
+    assert (found["moved"], found["added"]) == (1, 0)
+    h = _h(library)
+    assert library.put(_url("favourites"), headers=h, json={"path": "A/one.flac", "on": True}).json() == {"path": "A/first.flac"}
+    library.post(_url("plays"), headers=h, json={"plays": [{"uid": "old-1", "path": "A/one.flac", "at": "2026-12-01T10:00:00+00:00", "seconds": 30}]})
+    listing = library.get(_url("tracks"), headers=h).json()
+    first = next(t for t in listing["items"] if t["path"] == "A/first.flac")
+    assert (first["favourite"], first["plays"], listing["moved"]) == (True, 1, {"A/one.flac": "A/first.flac"})

@@ -1,0 +1,93 @@
+# Named areas for the map maker, `carto new --area <name>` and `area: {region: <name>}`.
+# bbox = [lon_min, lat_min, lon_max, lat_max]; group sorts them in the map maker's list.
+
+# --- Near and Middle East ---------------------------------------------------
+sumer:              {group: Near and Middle East, label: Lower Mesopotamia (Sumer), bbox: [43.9, 29.75, 48.35, 33.25]}
+mesopotamia:        {group: Near and Middle East, label: Mesopotamia, bbox: [38.0, 29.5, 49.0, 37.5]}
+fertile-crescent:   {group: Near and Middle East, label: Fertile Crescent, bbox: [30.5, 28.5, 50.5, 38.5]}
+levant:             {group: Near and Middle East, label: Levant, bbox: [32.0, 29.0, 40.0, 37.5]}
+judea:              {group: Near and Middle East, label: Judea and Palestine, bbox: [33.8, 30.4, 36.6, 33.6]}
+phoenicia:          {group: Near and Middle East, label: Phoenician coast, bbox: [34.3, 32.4, 37.0, 35.4]}
+syria:              {group: Near and Middle East, label: Syria, bbox: [35.0, 32.0, 42.5, 37.5]}
+anatolia:           {group: Near and Middle East, label: Anatolia, bbox: [25.5, 35.5, 45.5, 42.5]}
+armenia-caucasus:   {group: Near and Middle East, label: Armenia and the Caucasus, bbox: [38.0, 37.0, 50.5, 44.5]}
+iran:               {group: Near and Middle East, label: Iran, bbox: [43.0, 24.5, 63.5, 40.5]}
+persian-gulf:       {group: Near and Middle East, label: Persian Gulf, bbox: [46.0, 22.5, 58.5, 31.5]}
+arabia:             {group: Near and Middle East, label: Arabian Peninsula, bbox: [34.0, 12.0, 60.0, 32.5]}
+middle-east:        {group: Near and Middle East, label: Middle East, bbox: [24.0, 20.5, 63.0, 44.5]}
+achaemenid-empire:  {group: Near and Middle East, label: Achaemenid world, bbox: [20.0, 20.0, 75.0, 46.0]}
+
+# --- Mediterranean and Europe ------------------------------------------------
+aegean:             {group: Mediterranean and Europe, label: Aegean and Greece, bbox: [19.5, 34.5, 29.5, 41.5]}
+greece:             {group: Mediterranean and Europe, label: Mainland Greece, bbox: [19.8, 36.2, 24.5, 40.5]}
+attica:             {group: Mediterranean and Europe, label: Attica and Boeotia, bbox: [22.8, 37.6, 24.2, 38.6]}
+crete:              {group: Mediterranean and Europe, label: Crete, bbox: [23.3, 34.8, 26.4, 35.8]}
+macedonia-thrace:   {group: Mediterranean and Europe, label: Macedonia and Thrace, bbox: [20.0, 39.5, 29.5, 43.5]}
+italy:              {group: Mediterranean and Europe, label: Italy, bbox: [6.5, 36.5, 19.0, 47.5]}
+latium:             {group: Mediterranean and Europe, label: Central Italy (Latium), bbox: [10.5, 40.8, 15.5, 43.8]}
+magna-graecia:      {group: Mediterranean and Europe, label: Southern Italy and Sicily, bbox: [11.8, 36.4, 18.8, 41.5]}
+sicily:             {group: Mediterranean and Europe, label: Sicily, bbox: [12.0, 36.5, 15.8, 38.5]}
+iberia:             {group: Mediterranean and Europe, label: Iberian Peninsula, bbox: [-10.0, 35.5, 4.5, 44.2]}
+gaul:               {group: Mediterranean and Europe, label: Gaul, bbox: [-5.5, 41.5, 9.5, 51.5]}
+britain:            {group: Mediterranean and Europe, label: Britain and Ireland, bbox: [-11.0, 49.5, 2.5, 59.5]}
+germania:           {group: Mediterranean and Europe, label: Germania, bbox: [3.0, 46.5, 24.0, 56.0]}
+balkans:            {group: Mediterranean and Europe, label: Balkans, bbox: [13.0, 39.0, 30.0, 47.5]}
+danube:             {group: Mediterranean and Europe, label: Danube lands, bbox: [8.0, 42.0, 30.5, 50.0]}
+black-sea:          {group: Mediterranean and Europe, label: Black Sea, bbox: [26.0, 39.5, 42.5, 47.8]}
+eastern-med:        {group: Mediterranean and Europe, label: Eastern Mediterranean, bbox: [19.5, 28.0, 38.5, 42.5]}
+western-med:        {group: Mediterranean and Europe, label: Western Mediterranean, bbox: [-6.5, 34.5, 16.5, 45.5]}
+mediterranean:      {group: Mediterranean and Europe, label: Mediterranean, bbox: [-10.0, 28.0, 38.0, 47.0]}
+roman-empire:       {group: Mediterranean and Europe, label: Roman Empire, bbox: [-10.0, 24.0, 45.0, 56.0]}
+europe:             {group: Mediterranean and Europe, label: Europe, bbox: [-11.0, 34.0, 45.0, 63.0]}
+scandinavia:        {group: Mediterranean and Europe, label: Scandinavia and the Baltic, bbox: [4.0, 53.5, 32.0, 71.0]}
+eastern-europe:     {group: Mediterranean and Europe, label: Eastern Europe and the steppe, bbox: [20.0, 43.0, 55.0, 60.0]}
+carpathians:        {group: Mediterranean and Europe, label: Carpathian Basin and Dacia, bbox: [16.0, 43.5, 30.0, 49.5]}
+
+# --- Africa ------------------------------------------------------------------
+egypt:              {group: Africa, label: Egypt, bbox: [24.0, 22.0, 35.5, 32.5]}
+nile-delta:         {group: Africa, label: Nile Delta, bbox: [29.2, 29.7, 32.6, 31.7]}
+nile-valley:        {group: Africa, label: Nile valley (Egypt and Nubia), bbox: [26.0, 15.0, 36.0, 32.0]}
+nubia:              {group: Africa, label: Nubia and Kush, bbox: [28.0, 13.0, 36.5, 24.5]}
+north-africa:       {group: Africa, label: North Africa (Maghreb), bbox: [-10.0, 27.0, 25.0, 38.0]}
+carthage:           {group: Africa, label: Carthage and Numidia, bbox: [3.0, 31.5, 14.0, 38.0]}
+horn-of-africa:     {group: Africa, label: Horn of Africa and Aksum, bbox: [32.0, 2.0, 52.0, 18.5]}
+west-africa:        {group: Africa, label: West Africa (Sahel empires), bbox: [-18.0, 4.0, 15.0, 25.0]}
+east-africa:        {group: Africa, label: Swahili coast, bbox: [28.0, -27.0, 52.0, 5.0]}
+africa:             {group: Africa, label: Africa, bbox: [-20.0, -36.0, 55.0, 38.0]}
+
+# --- South and Central Asia ---------------------------------------------------
+indus-valley:       {group: South and Central Asia, label: Indus valley, bbox: [62.0, 22.0, 77.5, 36.0]}
+ganges:             {group: South and Central Asia, label: Ganges plain, bbox: [73.0, 20.0, 92.0, 31.5]}
+india:              {group: South and Central Asia, label: Indian subcontinent, bbox: [60.0, 5.0, 97.0, 37.0]}
+afghanistan:        {group: South and Central Asia, label: Afghanistan and Bactria, bbox: [58.0, 29.0, 73.0, 39.5]}
+central-asia:       {group: South and Central Asia, label: Central Asia, bbox: [50.0, 33.0, 80.0, 48.0]}
+transoxiana:        {group: South and Central Asia, label: Transoxiana (Sogdia), bbox: [58.0, 36.5, 72.5, 44.5]}
+tarim-basin:        {group: South and Central Asia, label: Tarim Basin, bbox: [72.0, 34.5, 95.0, 44.5]}
+steppe:             {group: South and Central Asia, label: Eurasian steppe, bbox: [30.0, 38.0, 120.0, 58.0]}
+silk-road:          {group: South and Central Asia, label: Silk Road (Mediterranean to China), bbox: [27.0, 24.0, 121.0, 50.0]}
+tibet:              {group: South and Central Asia, label: Tibet, bbox: [78.0, 26.0, 104.0, 37.5]}
+
+# --- East and Southeast Asia --------------------------------------------------
+china:              {group: East and Southeast Asia, label: China, bbox: [73.0, 18.0, 135.0, 54.0]}
+north-china:        {group: East and Southeast Asia, label: North China plain, bbox: [108.0, 32.0, 123.0, 42.5]}
+yellow-river:       {group: East and Southeast Asia, label: Yellow River valley, bbox: [100.0, 32.0, 120.0, 41.5]}
+yangtze:            {group: East and Southeast Asia, label: Yangtze valley, bbox: [102.0, 26.0, 122.5, 34.5]}
+mongolia:           {group: East and Southeast Asia, label: Mongolia, bbox: [87.0, 41.0, 120.0, 52.5]}
+korea-japan:        {group: East and Southeast Asia, label: Korea and Japan, bbox: [124.0, 30.0, 146.0, 46.0]}
+japan:              {group: East and Southeast Asia, label: Japan, bbox: [128.5, 30.0, 146.0, 46.0]}
+southeast-asia:     {group: East and Southeast Asia, label: Southeast Asia, bbox: [92.0, -11.0, 128.0, 28.0]}
+indochina:          {group: East and Southeast Asia, label: Mainland Southeast Asia, bbox: [92.0, 5.0, 110.0, 28.0]}
+east-asia:          {group: East and Southeast Asia, label: East Asia, bbox: [95.0, 18.0, 146.0, 50.0]}
+
+# --- Americas ------------------------------------------------------------------
+mesoamerica:        {group: Americas, label: Mesoamerica, bbox: [-106.0, 13.0, -86.0, 23.5]}
+maya:               {group: Americas, label: Maya region, bbox: [-94.5, 13.5, -86.5, 22.0]}
+valley-of-mexico:   {group: Americas, label: Valley of Mexico, bbox: [-99.6, 19.0, -98.5, 20.0]}
+andes:              {group: Americas, label: Andes (Inca world), bbox: [-82.0, -36.0, -62.0, 2.0]}
+caribbean:          {group: Americas, label: Caribbean, bbox: [-88.0, 9.0, -59.0, 27.5]}
+north-america-east: {group: Americas, label: Eastern North America, bbox: [-98.0, 25.0, -60.0, 50.0]}
+
+# --- Wide views ------------------------------------------------------------------
+hellenistic-world:  {group: Wide views, label: Hellenistic world, bbox: [19.5, 22.5, 70.0, 44.5]}
+indian-ocean:       {group: Wide views, label: Indian Ocean trade, bbox: [30.0, -30.0, 120.0, 32.0]}
+old-world:          {group: Wide views, label: Afro-Eurasia, bbox: [-20.0, -10.0, 150.0, 62.0]}

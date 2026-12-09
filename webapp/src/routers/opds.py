@@ -6,6 +6,7 @@ Feature document: curodav-notes/documentation/features/media.md
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import base64
 import binascii
@@ -126,7 +127,7 @@ def root(conn=Depends(require_reader)):
     entries = [_nav_entry("recent", "Recently added", "/opds/recent", f"{len(books)} books"),
                _nav_entry("authors", "Authors", "/opds/authors"),
                _nav_entry("series", "Series", "/opds/series"),
-               _nav_entry("tags", "Tags", "/opds/tags")]
+               _nav_entry("tags", i18n.N_("Tags"), "/opds/tags")]
     return _feed("root", "Curodav library", NAV, entries)
 
 
@@ -160,7 +161,7 @@ def _group(key: str, books: list[dict]) -> dict[str, list[dict]]:
     return dict(sorted(groups.items(), key=lambda kv: kv[0].lower()))
 
 
-_GROUP_TITLES = {"authors": "Authors", "series": "Series", "tags": "Tags"}
+_GROUP_TITLES = {"authors": "Authors", "series": "Series", "tags": i18n.N_("Tags")}
 
 
 @router.get("/{key}")

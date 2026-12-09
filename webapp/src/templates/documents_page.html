@@ -1,0 +1,116 @@
+{# The Documents page, Texign as an app (texign/page.py): builds with their checks, recipes, document themes and cover details. A build of notes
+   starts in the Export window (a note's Export, the explorer's Export); a recipe or an earlier build is built again from here. #}
+{% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_inputs.html" import text_input %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ _("Documents") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}"><link rel="stylesheet" href="{{ static_url('documents.css') }}">{% endblock %}
+{% block main_class %}main-full-width nbp-main{% endblock %}
+{% block content %}
+<h1 class="sr-only">{{ _("Documents") }}</h1>
+{% call page_header_narrow("Documents", "file-text") %}
+{{ header_bar('/documents/' ~ search_in, _('Search %(what)s', what=search_in|tr), q) }}
+{% endcall %}
+<div class="nbp">
+    <nav class="nbp-side" aria-label="{{ _("Documents views") }}">
+        {% for v in views %}
+        <a class="nbp-link{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name }}</span></a>
+        {% endfor %}
+    </nav>
+    <section class="nbp-body" aria-label="{{ title }}">
+        <div class="nbp-bar"><h2 class="nbp-title">{{ title }}</h2>{% if not ready %}<span class="cell-tag pill-orange">{{ _("TeX Live is not installed on the server") }}</span>{% endif %}</div>
+
+        {% if view == 'builds' %}
+        {% if rows %}
+        <ul class="nbp-list">
+            {% for r in rows %}
+            <li class="doc-build">
+                <div class="nbp-row">
+                    <span class="nbp-row-icon">{{ icon('file-text', 'icon-sm') }}</span>
+                    <span class="nbp-row-text"><span class="nbp-row-title">{{ r.title }}</span><span class="nbp-row-sub">{{ r.sub }}</span></span>
+                    {% if r.problems %}<span class="cell-tag pill-yellow">{{ _("%(a)s to check", a=(r.problems | length)) }}</span>{% endif %}
+                    <span class="cell-tag pill-{{ r.colour }}">{{ r.state }}</span>
+                    <span class="nbp-row-when">{{ r.when | relative_date if r.when else '' }}</span>
+                    {{ action_menu(([{'href': '/documents/jobs/' ~ r.id ~ '/file', 'icon': 'download', 'label': _('Download')}] if r.file else [])
+                        + [{'form_action': '/documents/jobs/' ~ r.id ~ '/again', 'icon': 'rotate-cw', 'label': _('Build again')}], 'Build actions') }}
+                </div>
+                {% if r.error or r.problems %}
+                <ul class="doc-checks">
+                    {% if r.error %}<li class="doc-check is-error">{{ icon('alert-circle', 'icon-sm') }}<span>{{ r.error }}</span></li>{% endif %}
+                    {% for p in r.problems %}<li class="doc-check">{{ icon('alert-triangle', 'icon-sm') }}<span>{{ p.message }}</span></li>{% endfor %}
+                </ul>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {{ empty_state('No builds yet', 'file-down', 'Export notes as a Texign PDF from a note or from the explorer; the builds show here.') }}
+        {% endif %}
+
+        {% elif view == 'recipes' %}
+        {% if rows %}
+        <ul class="nbp-list">
+            {% for r in rows %}
+            <li><div class="nbp-row">
+                <span class="nbp-row-icon">{{ icon('file-json', 'icon-sm') }}</span>
+                <span class="nbp-row-text"><span class="nbp-row-title">{{ r.name }}</span><span class="nbp-row-sub">{{ r.sub }}</span></span>
+                <form method="post" action="/documents/recipes/{{ r.name | urlencode }}/build" class="form-inline"><button type="submit" class="btn ghost">{{ icon('play', 'icon-sm') }} {{ _("Build") }}</button></form>
+                {{ action_menu([{'form_action': '/documents/recipes/' ~ (r.name | urlencode) ~ '/delete', 'icon': 'trash', 'label': _('Move to the bin'), 'danger': true}], 'Recipe actions') }}
+            </div></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {{ empty_state('No recipes', 'file-json', 'Every build keeps its recipe beside the PDF in Files; recipes saved through the API or Claude show here too.') }}
+        {% endif %}
+
+        {% elif view == 'themes' %}
+        <div class="doc-themes">
+            <ul class="nbp-list doc-theme-list">
+                {% for t in themes %}
+                <li><a class="nbp-row{% if t.on %} is-on{% endif %}" href="{{ t.href }}"{% if t.on %} aria-current="true"{% endif %}>
+                    <span class="doc-swatches" aria-hidden="true">{% for c in t.swatches %}<span class="doc-swatch" data-style="background:{{ c }}"></span>{% endfor %}</span>
+                    <span class="nbp-row-text"><span class="nbp-row-title">{{ t.name }}</span><span class="nbp-row-sub">{{ ("Texign's own" if t.built_in else 'Yours')|tr }}{% if t.key == default_theme %} {{ _("· default") }}{% endif %}</span></span>
+                </a></li>
+                {% endfor %}
+            </ul>
+            <form method="post" action="/documents/themes/new" class="doc-new-theme" autocomplete="off">
+                <label for="doc-theme-name">{{ _("New theme") }}</label>
+                {{ text_input({'id': 'doc-theme-name', 'name': 'name', 'maxlength': '32', 'required': true, 'autocomplete': 'off'}) }}
+                <input type="hidden" name="base" value="{{ theme.key }}">
+                <button type="submit" class="btn ghost">{{ icon('plus', 'icon-sm') }} {{ _("Copy of %(a)s", a=(theme.name)) }}</button>
+            </form>
+        </div>
+        <div class="nbp-heading">{{ _("%(a)s · colours", a=(theme.name)) }}</div>
+        <form class="card doc-colours" method="post" action="/documents/themes/{{ theme.key }}" id="doc-theme-form">
+            {% for row in theme.rows %}
+            <div class="settings-field-row">
+                <label class="settings-field-label" for="doc-colour-{{ row.key }}">{{ row.label|tr }}</label>
+                <span class="spacer"></span>
+                <span class="doc-swatch doc-swatch-wide" data-style="background:{{ row.value }}" aria-hidden="true"></span>
+                {% if theme.built_in %}<code class="doc-hex" id="doc-colour-{{ row.key }}">{{ row.value }}</code>
+                {% else %}{{ text_input({'id': 'doc-colour-' ~ row.key, 'name': row.key, 'value': row.value, 'maxlength': '7', 'pattern': '#[0-9a-fA-F]{6}', 'autocomplete': 'off', 'data-change-submit': true}) }}{% endif %}
+            </div>
+            {% endfor %}
+        </form>
+        <div class="doc-actions">
+            {% if theme.key != default_theme %}<form method="post" action="/documents/themes/{{ theme.key }}/default" class="form-inline"><button type="submit" class="btn ghost">{{ icon('star', 'icon-sm') }} {{ _("Use for new documents") }}</button></form>{% endif %}
+            {% if not theme.built_in %}<form method="post" action="/documents/themes/{{ theme.key }}/delete" class="form-inline" data-confirm-sheet="{{ _("Delete the theme %(a)s?", a=(theme.name)) }}"><button type="submit" class="btn ghost danger">{{ icon('trash', 'icon-sm') }} {{ _("Delete") }}</button></form>{% endif %}
+        </div>
+
+        {% else %}
+        <form class="card" method="post" action="/documents/cover" id="doc-cover-form" autocomplete="off">
+            {% for f in front %}
+            <div class="settings-field-row">
+                <label class="settings-field-label" for="doc-front-{{ f.key }}">{{ f.label|tr }}</label>
+                <span class="spacer"></span>
+                {{ text_input({'id': 'doc-front-' ~ f.key, 'name': f.key, 'value': f.value, 'maxlength': '200', 'autocomplete': 'off', 'data-change-submit': true}) }}
+            </div>
+            {% endfor %}
+        </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

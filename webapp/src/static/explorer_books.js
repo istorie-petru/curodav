@@ -1,11 +1,12 @@
-/* The explorer's book editing: a click on a table cell edits it (Enter saves and moves down, Tab moves along), the bulk bar
+/* The explorer's book editing: a second click on a cell of the row being shown edits it (Enter saves and moves down, Tab moves
+   along; a double click opens the entry instead), the bulk bar
    changes the selected books, the review window looks them up online one by one, and every change can be undone. */
 (function () {
     "use strict";
     const undoStack = [];  // each entry is the server's answer to a change: applying it puts the old values back
 
     const toast = (message, variant, extra) => { if (window.ccToast) window.ccToast({ message, variant, ...(extra || {}) }); };
-    const books = (n) => n + (n === 1 ? " item" : " items");
+    const books = (n) => window.tn("%(num)s item", "%(num)s items", n);
 
     async function send(url, body) {
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" }, body: JSON.stringify(body) });
@@ -55,7 +56,7 @@
             const n = Object.keys(data.undo).length;
             remember(data.undo);
             paintRows(data.rows);
-            if (n) toast(books(n) + " changed", "", { actionLabel: "Undo", duration: 10000, onAction: undo });
+            if (n) toast(t("%(what)s changed", { what: books(n) }), "", { actionLabel: "Undo", duration: 10000, onAction: undo });
             else if (nothing) toast(nothing);
             return data;
         } catch (err) { toast(err.message, "error"); return null; }
@@ -126,7 +127,8 @@
         input.addEventListener("keydown", (event) => {
             event.stopPropagation();
             const rows = Array.from(document.querySelectorAll(".explorer-books .explorer-item"));
-            const cells = Array.from(row.querySelectorAll("[data-cell]"));
+            const shown = (el) => Array.from(el.querySelectorAll("[data-cell]")).filter((c) => c.offsetParent);
+            const cells = shown(row);
             let next = null;
             if (event.key === "Escape") { event.preventDefault(); finish(false); row.focus(); return; }
             if (event.key === "Enter") {
@@ -135,25 +137,32 @@
             } else if (event.key === "Tab") {
                 const at = cells.indexOf(cell) + (event.shiftKey ? -1 : 1);
                 const other = rows[rows.indexOf(row) + (at < 0 ? -1 : 1)];
-                next = cells[at] || (other && Array.from(other.querySelectorAll("[data-cell]")).at(at < 0 ? -1 : 0));
+                next = cells[at] || (other && shown(other).at(at < 0 ? -1 : 0));
                 if (!next) return;
             } else return;
             event.preventDefault();
             finish(true);
-            if (next) { next.click(); next.scrollIntoView({ block: "nearest" }); } else row.focus();
+            if (next) { next.scrollIntoView({ block: "nearest" }); edit(next); } else row.focus();
         });
     }
 
     const phone = window.matchMedia("(max-width: 760px)");
-    document.addEventListener("click", (event) => {
-        if (event.shiftKey || event.ctrlKey || event.metaKey || phone.matches) return;
+    let armed = null, pending = 0;
+    document.addEventListener("pointerdown", (event) => {
         const cell = event.target.closest && event.target.closest(".explorer-books [data-cell]");
-        if (cell) edit(cell);
+        armed = cell && cell.closest(".explorer-item").classList.contains("is-current") ? cell : null;
+    }, true);
+    document.addEventListener("click", (event) => {
+        clearTimeout(pending);
+        if (event.shiftKey || event.ctrlKey || event.metaKey || phone.matches || event.detail !== 1) return;
+        const cell = event.target.closest && event.target.closest(".explorer-books [data-cell]");
+        if (cell && cell === armed) pending = setTimeout(() => edit(cell), 450);
     });
+    document.addEventListener("dblclick", () => clearTimeout(pending));
 
     document.addEventListener("keydown", (event) => {
         if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
-        if (!document.getElementById("book-bar") || event.target.closest("input, textarea, [contenteditable]") || !undoStack.length) return;
+        if (!document.querySelector(".explorer-books") || event.target.closest("input, textarea, [contenteditable]") || !undoStack.length) return;
         if (document.querySelector("#modal-overlay.is-open")) return;
         event.preventDefault();
         undo();
@@ -268,6 +277,7 @@
     });
 
     document.addEventListener("cc-explorer-swapped", paintUndo);
+    paintUndo();
     // Pictures added in their window show in the wall at once.
     document.addEventListener("cc-entity-changed", (event) => {
         if (event.detail && event.detail.type === "picture" && window.explorerNavigate) { event.detail.claimed = true; window.explorerNavigate(window.location.href, false); }

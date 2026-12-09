@@ -1,7 +1,7 @@
 {% from "_inputs.html" import text_input %}
-{% set page_add = ({'href': '/settings/academic/semester', 'label': 'Set up a semester'} if not semester else {'href': '/settings/academic/discipline/new', 'label': 'New discipline'}) %}
+{% set page_add = ({'href': '/settings/academic/semester', 'label': _('Set up a semester')} if not semester else {'href': '/settings/academic/discipline/new', 'label': _('New discipline')}) %}
 {% extends "base.html" %}
-{% block title %}University - Settings{% endblock %}
+{% block title %}{{ _("University - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_empty_state.html" import empty_state %}
@@ -13,15 +13,15 @@
 {{ page_header_narrow("University", "graduation-cap") }}
 {% include "_flash.html" %}
 <div id="modal-target">
-{% call section_row('') %}Semester{% endcall %}
+{% call section_row('') %}{{ _("Semester") }}{% endcall %}
 <div class="card">
     {% if semester %}
     {{ link_row('/settings/academic/semester', semester.name, (semester.start_date|short_day if semester.start_date else 'No start date') ~ ' to ' ~ (semester.end_date|short_day if semester.end_date else 'no end date') ~ ('. Classes end ' ~ semester.class_end_date|short_day if semester.class_end_date else '') ~ ((', ' ~ '%g'|format(credits_planned) ~ ' of ' ~ '%g'|format(semester.credits_target) ~ ' credits') if semester.credits_target else ((', ' ~ '%g'|format(credits_planned) ~ ' credits') if credits_planned else '')) ~ ((', ' ~ calendar) if calendar else ''), modal=true, icon_name='graduation-cap') }}
     {% for s in semesters if s.uid != semester.uid %}
     <form class="settings-field-row" method="post" action="/settings/academic/semester/select">
         <input type="hidden" name="uid" value="{{ s.uid }}">
-        <span class="settings-field-label">{{ s.name }}<span class="settings-field-hint">An earlier semester</span></span><span class="spacer"></span>
-        <button type="submit" class="btn ghost">Make current</button>
+        <span class="settings-field-label">{{ s.name|tr }}<span class="settings-field-hint">{{ _("An earlier semester") }}</span></span><span class="spacer"></span>
+        <button type="submit" class="btn ghost">{{ _("Make current") }}</button>
     </form>
     {% endfor %}
     {% else %}{{ empty_state('No semester yet', 'graduation-cap', size='compact') }}
@@ -29,13 +29,13 @@
     {{ link_row('/settings/academic/semester?new=1', 'New semester', 'Starts a new term with its own disciplines', modal=true) }}
 </div>
 {% if semester %}
-{% call section_row('') %}Defaults{% endcall %}
+{% call section_row('') %}{{ _("Defaults") }}{% endcall %}
 <div class="card">
     <form method="post" action="/settings/academic/defaults" id="university-defaults-form">
         {% for key, label, items in [('class_reminder', 'Class reminder', reminder_items), ('exam_reminder', 'Exam reminder', reminder_items),
                                      ('class_length', 'Class length', length_items), ('passing_grade', 'Passing grade', grade_items)] %}
         <div class="settings-field-row">
-            <span class="settings-field-label">{{ label }}</span><span class="spacer"></span>
+            <span class="settings-field-label">{{ label|tr }}</span><span class="spacer"></span>
             {% set ms_name = key %}{% set ms_mode = 'single' %}{% set ms_label = label %}{% set ms_items = items %}{% set ms_selected = defaults[key] %}
             {% set ms_autosubmit = true %}{% set ms_bare = true %}{% set ms_form_id = 'university-defaults-form' %}
             {% include "_widget_list_multiselect.html" %}
@@ -43,22 +43,22 @@
         {% endfor %}
     </form>
     <form method="post" action="/settings/academic/app-name" class="settings-field-row" id="university-name-form">
-        <label class="settings-field-label" for="university-app-name">Name in the sidebar</label><span class="spacer"></span>
+        <label class="settings-field-label" for="university-app-name">{{ _("Name in the sidebar") }}</label><span class="spacer"></span>
         {{ text_input({'id': 'university-app-name', 'name': 'app_name', 'value': app_name, 'maxlength': '30', 'data-change-submit': true}) }}
     </form>
 </div>
-{% call section_row('') %}Disciplines{% endcall %}
+{% call section_row('') %}{{ _("Disciplines") }}{% endcall %}
 <div class="card">
     {% if disciplines %}
     <table class="entity-table settings-table">
-        <thead><tr><th class="col-name">Discipline</th><th class="col-meta col-opt-2">Teachers</th><th class="col-num col-opt-1">Classes</th><th class="col-num col-opt-1">Milestones</th><th class="col-num col-opt-1">Readings</th><th class="col-actions-narrow"></th></tr></thead>
+        <thead><tr><th class="col-name">{{ _("Discipline") }}</th><th class="col-meta col-opt-2">{{ _("Teachers") }}</th><th class="col-num col-opt-1">{{ _("Classes") }}</th><th class="col-num col-opt-1">{{ _("Milestones") }}</th><th class="col-num col-opt-1">{{ _("Readings") }}</th><th class="col-actions-narrow"></th></tr></thead>
         <tbody>
         {% for d in disciplines %}
         <tr>
             <td class="col-name">{{ tag_pill(d, href=url_for_discipline(d.name)) }}</td>
-            <td class="col-meta col-opt-2" title="{% for t in d.teachers %}{{ t.name }}{% if not loop.last %}, {% endif %}{% endfor %}">{% for t in d.teachers %}{{ t.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-muted">None</span>{% endfor %}</td>
+            <td class="col-meta col-opt-2" title="{% for t in d.teachers %}{{ t.name|tr }}{% if not loop.last %}, {% endif %}{% endfor %}">{% for t in d.teachers %}{{ t.name|tr }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-muted">{{ _("None") }}</span>{% endfor %}</td>
             <td class="col-num col-opt-1">{{ d.slots }}</td><td class="col-num col-opt-1">{{ d.milestones }}</td><td class="col-num col-opt-1">{{ d.readings }}</td>
-            <td class="col-actions-narrow">{{ action_menu([{'label': 'Open', 'icon': 'external-link', 'href': url_for_discipline(d.name)}, {'label': 'Edit', 'icon': 'edit', 'href': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/edit', 'modal': true}], 'Actions for ' ~ d.name) }}</td>
+            <td class="col-actions-narrow">{{ action_menu([{'label': _('Open'), 'icon': 'external-link', 'href': url_for_discipline(d.name)}, {'label': _('Edit'), 'icon': 'edit', 'href': '/settings/academic/discipline/' ~ (d.name|urlencode) ~ '/edit', 'modal': true}], _('Actions for %(what)s', what=d.name)) }}</td>
         </tr>
         {% endfor %}
         </tbody>

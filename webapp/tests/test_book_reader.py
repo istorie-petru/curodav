@@ -30,6 +30,31 @@ def test_reader_page_explains_a_missing_file(tmp_path):
     assert 'aria-label="Back to Library"' in html  # the header chevron returns to the Library
 
 
+def test_a_note_opens_a_readable_book_beside_itself(tmp_path):
+    from src.db.citation_library import files_dir
+
+    with db.connect(tmp_path / "c.sqlite") as c:
+        bare = db.upsert_citation(c, {"title": "No File", "type": "book"})
+        uid = db.upsert_citation(c, {"title": "Paper Book", "type": "book"})
+        edition = db.save_edition(c, uid, {"year": "1999"})
+        files_dir(c).mkdir(parents=True, exist_ok=True)
+        (files_dir(c) / "p.pdf").write_bytes(b"%PDF-1.4 stub")
+        c.execute("UPDATE citation_editions SET file_name = 'p.pdf' WHERE uid = ?", (edition,))
+        c.commit()
+        app.dependency_overrides[get_db] = lambda: c
+        try:
+            client = TestClient(app)
+            assert client.get(f"/library/{uid}/readable").json() == {"readable": True}
+            assert client.get(f"/library/{bare}/readable").json() == {"readable": False}
+            pane = client.get(f"/library/{uid}/read", params={"pane": 1, "page": 2}).text
+            full = client.get(f"/library/{uid}/read").text
+        finally:
+            app.dependency_overrides.clear()
+    assert "data-pane" in pane and 'data-act="send-note"' in pane and 'data-act="cite-note"' in pane and 'data-page="2"' in pane
+    assert "page-header-narrow" not in pane and 'class="tabbar"' not in pane  # no app chrome inside the pane
+    assert "data-pane" not in full and 'data-act="send-note"' not in full
+
+
 def test_adding_books_guesses_title_and_author_from_the_file_name(tmp_path):
     from src.routers.media import _guess
 

@@ -14,6 +14,37 @@
     try { return JSON.parse((bag && bag["data-footnote-data"]) || "{}") || {}; } catch (e) { return {}; }
   }
 
+  // What kind an automatic citation is at `pos`: Ibid. right after the same source, op. cit. for one cited earlier.
+  function autoKind(editor, pos, uid) {
+    var last = null, earlier = false;
+    editor.state.doc.descendants(function (node, at) {
+      if (at >= pos || node.type.name !== "endnote") return;
+      var kind = node.attrs.bag["data-footnote-kind"] || "";
+      var data = parse(node.attrs.bag);
+      var c = data.citation;
+      if (c && c.uid === uid) earlier = true;
+      last = SINGLE[kind] && c ? c.uid : null;
+    });
+    return last === uid ? "ibidem" : earlier ? "opere_citato" : "page_citation";
+  }
+
+  function generate(kind, citation, page) {
+    return fetch("/library/footnote", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: kind, citation: citation.uid, page: page || "" }) })
+      .then(function (resp) { return resp.ok ? resp.json() : { text: "" }; })
+      .then(function (result) { return result.text || citation.display || ""; });
+  }
+
+  // A generated endnote citing `citation` at `page`, as it would stand at `pos`: the node to insert there.
+  function endnote(editor, pos, citation, page) {
+    var kind = autoKind(editor, pos, citation.uid);
+    return generate(kind, citation, page).then(function (text) {
+      var id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      return { type: "endnote", attrs: { inner: "", bag: { class: "cdx-footnote-ref", "data-note-id": id, "data-note": text, "data-footnote-kind": kind,
+        "data-footnote-data": JSON.stringify({ citation: citation, page: page || "" }), contenteditable: "false" } } };
+    });
+  }
+
   function wire(editor, mount) {
     var popup = null, state = null, entry = null;
 
@@ -35,20 +66,6 @@
         });
       });
       return out;
-    }
-
-    // What kind an automatic citation is at `pos`: Ibid. right after the same source, op. cit. for one cited earlier.
-    function autoKind(pos, uid) {
-      var last = null, earlier = false;
-      editor.state.doc.descendants(function (node, at) {
-        if (at >= pos || node.type.name !== "endnote") return;
-        var kind = node.attrs.bag["data-footnote-kind"] || "";
-        var data = parse(node.attrs.bag);
-        var c = data.citation;
-        if (c && c.uid === uid) earlier = true;
-        last = SINGLE[kind] && c ? c.uid : null;
-      });
-      return last === uid ? "ibidem" : earlier ? "opere_citato" : "page_citation";
     }
 
     function spot() {
@@ -84,7 +101,7 @@
         row.innerHTML = '<span class="cdx-mention-row-icon">' + icon(item.add ? "plus" : item.cited ? "quote" : "book-open") + "</span>";
         var label = document.createElement("span");
         label.className = "cdx-mention-row-label";
-        label.textContent = item.add ? "Add to library" : item.display;
+        label.textContent = item.add ? t("Add to library") : item.display;
         row.appendChild(label);
         if (item.handle) {
           var sub = document.createElement("span");
@@ -127,7 +144,7 @@
         popup = document.createElement("div");
         popup.className = "cdx-mention-popup";
         popup.setAttribute("role", "listbox");
-        popup.setAttribute("aria-label", "Cite a source");
+        popup.setAttribute("aria-label", t("Cite a source"));
         document.body.appendChild(popup);
         entry = window.NotebookFloating.open(popup, function () {
           if (popup) popup.remove();
@@ -140,25 +157,18 @@
       search();
     }
 
-    function generate(kind, citation, page) {
-      return fetch("/library/footnote", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: kind, citation: citation.uid, page: page || "" }) })
-        .then(function (resp) { return resp.ok ? resp.json() : { text: "" }; })
-        .then(function (result) { return result.text || citation.display || ""; });
-    }
-
     function choose(item) {
       var at = state;
       if (!at) return;
       if (item.add) {
         close();
         editor.chain().focus().deleteRange({ from: at.from, to: at.to }).run();
-        if (window.CCModal) window.CCModal.open("/library/new");
+        if (window.CCModal) window.CCModal.open("/library/new" + (at.query ? "?q=" + encodeURIComponent(at.query) : ""));
         return;
       }
       close();
       var citation = { uid: item.uid, title: item.title, type: item.type, year: item.year, authors: item.authors, display: item.display };
-      var kind = autoKind(at.from, item.uid);
+      var kind = autoKind(editor, at.from, item.uid);
       generate(kind, citation, "").then(function (text) {
         var id = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         var bag = { class: "cdx-footnote-ref", "data-note-id": id, "data-note": text, "data-footnote-kind": kind,
@@ -177,7 +187,7 @@
       var input = document.createElement("input");
       input.type = "text";
       input.className = "cdx-cite-page-input";
-      input.setAttribute("aria-label", "Page");
+      input.setAttribute("aria-label", t("Page"));
       box.appendChild(input);
       document.body.appendChild(box);
       var rect = marker.getBoundingClientRect();
@@ -228,4 +238,5 @@
   }
 
   window.notebookWireCite = wire;
+  window.notebookCiteEndnote = endnote;
 })();

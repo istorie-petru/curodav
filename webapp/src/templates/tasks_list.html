@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Tasks{% endblock %}
+{% block title %}{{ _("Tasks") }}{% endblock %}
 {% block main_class %}main-shell{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% from "_bulk_actions_bar.html" import bulk_button %}
-<h1 class="sr-only">Tasks</h1>
+<h1 class="sr-only">{{ _("Tasks") }}</h1>
 {% set _bulk_count_html %}<span id="bulk-count" class="bulk-count"></span>{% endset %}
 {% call page_header_narrow("Tasks", "check-square", title_extra=_bulk_count_html, views=header_views("tasks", "list")) %}
+{{ header_bar('/tasks', 'Search tasks', q or '', keep={'date_filter': active_date_filter if active_date_filter | default('all') != 'all' else '', 'group': group | default('')}) }}
 <div class="bulk-actions-bar" id="bulk-actions-bar">
     {{ bulk_button('bulk-clear', 'Clear', 'x') }}
     {{ bulk_button('bulk-edit', 'Edit', 'edit') }}

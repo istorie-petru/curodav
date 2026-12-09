@@ -1,4 +1,6 @@
 {% from "_empty_state.html" import empty_state %}
+{% from "_inputs.html" import text_input %}
+{% from "_action_menu.html" import action_menu %}
 {% extends "base.html" %}
 {% block title %}{{ document.title }}{% endblock %}
 {# `notebook-main` reserves the right margin for the fixed sidebar rail (style.css `main.notebook-main`). #}
@@ -32,59 +34,70 @@
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 <h1 class="sr-only">{{ document.title }}</h1>
-{% set _template_extra %}{% if document.is_template %}<span class="cell-tag cal-gray">Template</span>{% endif %}{% endset %}
+{% set _template_extra %}{% if document.is_template %}<span class="cell-tag cal-gray">{{ _("Template") }}</span>{% endif %}{% endset %}
 {% from "_journal_strip.html" import journal_strip %}
 {% call page_header_narrow(document.title, 'copy' if document.is_template else 'notebook', title_extra=_template_extra, sidebar_toggle=True) %}
     {% if journal_weeks %}{{ journal_strip(journal_weeks, document.journal_week) }}{% endif %}
-    <button type="button" class="icon-btn nb-raw-toggle" id="nb-view-switch" title="Markdown (Ctrl+E)" aria-label="Markdown (Ctrl+E)" aria-pressed="false" hidden>{{ icon('code', 'icon-sm') }}</button>
-    <a href="/notebook/{{ document.uid }}/properties" data-modal class="icon-btn" title="Edit document properties" aria-label="Edit document properties">{{ icon('edit', 'icon-sm') }}</a>
+    <button type="button" class="icon-btn nb-raw-toggle" id="nb-view-switch" title="{{ _("Markdown (Ctrl+E)") }}" aria-label="{{ _("Markdown (Ctrl+E)") }}" aria-pressed="false" hidden>{{ icon('code', 'icon-sm') }}</button>
+    {{ action_menu(note_menu, 'Note actions') }}
 {% endcall %}
 
 <div class="notebook-page-layout main-shell-body">
     <div class="notebook-page-main">
-        <div id="notebook-editor" class="card" data-uid="{{ document.uid }}" data-title="{{ document.title }}" data-content-url="/notebook/{{ document.uid }}/content" data-editor-choice="{{ editor_choice }}" data-toolbar-icons="{{ toolbar_icons }}" data-codemirror-url="{{ static_url('notebook/vendor/codemirror.bundle.js') }}"></div>
-        <noscript><p class="empty-state-text">Editing a document requires JavaScript. The title above can still be changed without it.</p></noscript>
+        <div class="nb-head">
+            {{ text_input({'id': 'nb-title', 'class': 'nb-title', 'value': document.title, 'aria-label': _('Title'), 'autocomplete': 'off', 'spellcheck': 'true', 'data-url': '/notebook/' ~ document.uid ~ '/field'}) }}
+            {% set p = props %}{% include "_notebook_props.html" %}
+        </div>
+        <div id="notebook-editor" class="card" data-uid="{{ document.uid }}" data-title="{{ document.title }}" data-content-url="/notebook/{{ document.uid }}/content" data-editor-choice="{{ editor_choice }}" data-toolbar-icons="{{ toolbar_icons }}" data-codemirror-url="{{ static_url('notebook/vendor/codemirror.bundle.js') }}" data-view="{{ note_view }}" data-line-numbers="{{ '1' if line_numbers else '' }}"></div>
+        <noscript><p class="empty-state-text">{{ _("Editing a document requires JavaScript. The title above can still be changed without it.") }}</p></noscript>
     </div>
     <aside class="notebook-sidebar">
+        {% set _tabs = [('outline', 'list', 'Outline'), ('links', 'link', 'Links'), ('sources', 'book', 'Sources'), ('highlights', 'highlighter', 'Highlights')] %}
         <div class="notebook-sidebar-head">
-            <div class="notebook-sidebar-select" data-notebook-sidebar-select>
-                <button type="button" class="notebook-sidebar-select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                    <span class="notebook-sidebar-select-icon">{{ icon('list', 'icon-sm') }}</span>
-                    <span class="notebook-sidebar-select-label">Outline</span>
-                    <span class="notebook-sidebar-select-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-                </button>
-                <div class="notebook-sidebar-select-panel" role="listbox" aria-label="Sidebar views">
-                    <button type="button" class="notebook-sidebar-select-option active" role="option" aria-selected="true" data-notebook-sidebar-tab="outline">{{ icon('list', 'icon-sm') }} Outline</button>
-                    {# Closed-book icon (item D: "Bibliography sidebar/nav
-                       icon -> closed book icon" -- was icon-book-open). #}
-                    <button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="bibliography">{{ icon('book', 'icon-sm') }} Bibliography</button>
-                    <button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="glossary">{{ icon('tag', 'icon-sm') }} Entries</button>
-                </div>
+            <div class="segmented notebook-sidebar-tabs" role="tablist" aria-label="{{ _("Sidebar views") }}">
+                {% for key, ic, label in _tabs %}<button type="button" class="seg-btn notebook-sidebar-tab{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-notebook-sidebar-tab="{{ key }}" title="{{ label|tr }}" aria-label="{{ label|tr }}">{{ icon(ic, 'icon-sm') }}<span class="notebook-sidebar-tab-label">{{ label|tr }}</span></button>{% endfor %}
             </div>
-            <button type="button" class="icon-btn notebook-sidebar-add" data-glossary-autofill="{{ document.uid }}" data-notebook-sidebar-add="glossary" hidden title="Attach the entries found in this document" aria-label="Attach entries found in this document">{{ icon('sparkles', 'icon-sm') }}</button>
-            <a href="/notebook/{{ document.uid }}/glossary" data-modal class="icon-btn notebook-sidebar-add" data-notebook-sidebar-add="glossary" hidden title="Entries in this document" aria-label="Entries in this document">{{ icon('plus', 'icon-sm') }}</a>
-            <a href="/notebook/{{ document.uid }}/bibliography" data-modal class="icon-btn notebook-sidebar-add" data-notebook-sidebar-add="bibliography" hidden title="Add citation" aria-label="Add citation">{{ icon('plus', 'icon-sm') }}</a>
+            <button type="button" class="icon-btn notebook-sidebar-add" data-glossary-autofill="{{ document.uid }}" data-notebook-sidebar-add="links" hidden title="{{ _("Attach the entries found in this note") }}" aria-label="{{ _("Attach entries found in this note") }}">{{ icon('sparkles', 'icon-sm') }}</button>
+            <a href="/notebook/{{ document.uid }}/glossary" data-modal class="icon-btn notebook-sidebar-add" data-notebook-sidebar-add="links" hidden title="{{ _("Entries in this note") }}" aria-label="{{ _("Entries in this note") }}">{{ icon('plus', 'icon-sm') }}</a>
+            <a href="/notebook/{{ document.uid }}/bibliography" data-modal class="icon-btn notebook-sidebar-add" data-notebook-sidebar-add="sources" hidden title="{{ _("Add a source") }}" aria-label="{{ _("Add a source") }}">{{ icon('plus', 'icon-sm') }}</a>
         </div>
-        <div class="notebook-sidebar-panel is-active" data-notebook-sidebar-panel="outline" role="tabpanel">
-            <nav id="notebook-toc" class="notebook-toc" aria-label="Table of contents">
+        <div class="notebook-sidebar-panel is-active" data-notebook-sidebar-panel="outline" role="tabpanel" aria-label="{{ _("Outline") }}">
+            <nav id="notebook-toc" class="notebook-toc" aria-label="{{ _("Table of contents") }}">
                 {{ empty_state('No headings yet', size='compact') }}
             </nav>
         </div>
-        {# The Edit-icon header row that used to live inside this panel
-           moved up into the shared `.notebook-sidebar-head` row above as a
-           plus-icon "add" button (item A) -- `data-notebook-sidebar-add=
-           "bibliography"` there points at the same /bibliography modal. #}
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="bibliography" role="tabpanel">
-            {% if citations %}
-            <ul class="notebook-bibliography-sidebar-list">
-                {% for c in citations %}<li>{{ c.bibliography | safe }}</li>{% endfor %}
+        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="links" role="tabpanel" aria-label="{{ _("Links") }}">
+            <h3 class="nb-panel-title">{{ _("Linked from") }}</h3>
+            {% if backlinks %}
+            <ul class="nb-panel-list">
+                {% for d in backlinks %}<li><a class="nb-panel-row" href="/notebook/{{ d.uid }}">{{ icon(d.type_icon, 'icon-sm cal-' ~ d.type_color) }}<span>{{ d.title or 'Untitled' }}</span></a></li>{% endfor %}
             </ul>
-            {% else %}
-            {{ empty_state('No citations attached yet', size='compact') }}
-            {% endif %}
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="glossary" role="tabpanel">
+            {% else %}{{ empty_state('No note links here yet', size='compact') }}{% endif %}
+            <h3 class="nb-panel-title">{{ _("Entries") }}</h3>
             {% include "_notebook_entries_list.html" %}
+        </div>
+        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="sources" role="tabpanel" aria-label="{{ _("Sources") }}">
+            {% if sources %}
+            <ul class="nb-panel-list nb-sources">
+                {% for s in sources %}<li class="nb-source">
+                    <div class="nb-source-ref">{{ s.reference | safe }}</div>
+                    {% if s.pages or s.read_url %}<div class="nb-source-pages">
+                        {% for p in s.pages %}{% if p.url %}<a href="{{ p.url }}" title="{{ _("Read at page %(a)s", a=(p.label|tr)) }}">p. {{ p.label|tr }}</a>{% else %}<span>p. {{ p.label|tr }}</span>{% endif %}{% endfor %}
+                        {% if s.read_url %}<a class="nb-source-read" href="{{ s.read_url }}">{{ icon('book-open', 'icon-sm') }} {{ _("Read") }}</a>{% endif %}
+                    </div>{% endif %}
+                </li>{% endfor %}
+            </ul>
+            {% else %}{{ empty_state('No sources cited yet', size='compact') }}{% endif %}
+        </div>
+        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="highlights" role="tabpanel" aria-label="{{ _("Highlights") }}">
+            {% if highlights %}
+            <ul class="highlight-list nb-panel-highlights">
+                {% for h in highlights %}<li><button type="button" class="highlight-item" data-panel-highlight data-citation-uid="{{ h.citation_uid }}" data-quote="{{ h.quote }}" data-citation="{{ h.citation }}" title="{{ _("Put this quote in the note") }}">
+                    <span class="highlight-bar highlight-bar-{{ h.color }}"></span>
+                    <span class="highlight-body"><span class="highlight-quote">{{ h.quote }}</span>{% if h.note %}<span class="highlight-note">{{ h.note }}</span>{% endif %}<span class="highlight-cite">{{ h.title }}</span></span>
+                </button></li>{% endfor %}
+            </ul>
+            {% else %}{{ empty_state('No highlights in the sources yet', size='compact') }}{% endif %}
         </div>
     </aside>
 </div>
@@ -92,19 +105,23 @@
 {% block extra_scripts %}
 <script defer src="{{ static_url('perf_client.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_save.js') }}"></script>
+<script defer src="{{ static_url('notebook/notebook_props.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_floating.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_toc.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_mentions.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_cite.js') }}"></script>
+<script defer src="{{ static_url('notebook/notebook_reader_pane.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_wikilinks.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_footnotes.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_glossary_autofill.js') }}"></script>
 <script defer src="{{ static_url('notebook/vendor/prism.js') }}"></script>
 <script defer src="{{ static_url('notebook/vendor/tiptap.bundle.js') }}"></script>
+<script defer src="{{ static_url('notebook/notebook_atlas.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_tiptap_toolbar.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_tiptap.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_raw.js') }}"></script>
 <script defer src="{{ static_url('notebook/notebook_entries.js') }}"></script>
 <script defer src="{{ static_url('notebook_sidebar.js') }}"></script>
+<script defer src="{{ static_url('notebook/notebook_panel.js') }}"></script>
 <script defer src="{{ static_url('notebook_highlights_picker.js') }}"></script>
 {% endblock %}

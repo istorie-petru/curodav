@@ -1,0 +1,14 @@
+{% from "_inputs.html" import upload_input %}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}{{ _("Import feeds") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title='Import feeds', size="small", form='feeds-import-form', save_label='Import', save_icon='upload') %}
+<form id="feeds-import-form" method="post" action="/settings/feeds/import" enctype="multipart/form-data">
+    <div class="field">
+        <label for="feeds-import-file">{{ _("OPML file") }}</label>
+        {{ upload_input('file', accept='.opml,.xml,text/x-opml,application/xml,text/xml', label='Choose or drop a file', formats='.opml · .xml', attrs={'required': true, 'id': 'feeds-import-file'}) }}
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

@@ -94,13 +94,14 @@ _probing = threading.Lock()
 
 
 def scan(conn: sqlite3.Connection) -> None:
-    """Brings the index in line with the folder. Only names and sizes are read here; probe_pending reads inside the files."""
+    """Brings the index in line with the folder. Only names and sizes are read here; probe_pending reads inside the files.
+    A file renamed or moved inside the folder keeps its number and where watching stopped."""
     root = folder(conn)
     if root is None or not root.is_dir():
         return
     with _scanning:
         known = {r["path"]: (r["size"], r["mtime"]) for r in conn.execute("SELECT path, size, mtime FROM video_files")}
-        seen = set()
+        seen, fresh = set(), []
         for base, dirs, files in os.walk(root):
             dirs[:] = sorted(d for d in dirs if not d.startswith("."))
             for name in sorted(files):
@@ -116,15 +117,34 @@ def scan(conn: sqlite3.Connection) -> None:
                 stamp = (st.st_size, int(st.st_mtime))
                 if known.get(rel) == stamp:
                     continue
-                d = describe(rel)
-                values = (*stamp, d["kind"], d["title"], d["show"], d["season"], d["episode"], d["year"])
                 if rel in known:
-                    conn.execute("UPDATE video_files SET size=?, mtime=?, kind=?, title=?, show=?, season=?, episode=?, year=?, probe='' WHERE path=?", (*values, rel))
+                    d = describe(rel)
+                    conn.execute("UPDATE video_files SET size=?, mtime=?, kind=?, title=?, show=?, season=?, episode=?, year=?, probe='' WHERE path=?",
+                                 (*stamp, d["kind"], d["title"], d["show"], d["season"], d["episode"], d["year"], rel))
                 else:
-                    conn.execute("INSERT INTO video_files (size, mtime, kind, title, show, season, episode, year, path, added_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                 (*values, rel, _now()))
-        conn.executemany("DELETE FROM video_files WHERE path = ?", [(p,) for p in known if p not in seen])
+                    fresh.append((rel, stamp))
+        gone = {p: known[p][0] for p in known if p not in seen}
+        for rel, stamp in fresh:
+            d = describe(rel)
+            values = (*stamp, d["kind"], d["title"], d["show"], d["season"], d["episode"], d["year"])
+            old = _moved_from(gone, rel, stamp[0])
+            if old:
+                del gone[old]
+                conn.execute("UPDATE video_files SET size=?, mtime=?, kind=?, title=?, show=?, season=?, episode=?, year=?, path=? WHERE path=?", (*values, rel, old))
+                conn.execute("DELETE FROM video_places WHERE path = ?", (rel,))
+                conn.execute("UPDATE video_places SET path = ? WHERE path = ?", (rel, old))
+                continue
+            conn.execute("INSERT INTO video_files (size, mtime, kind, title, show, season, episode, year, path, added_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (*values, rel, _now()))
+        conn.executemany("DELETE FROM video_files WHERE path = ?", [(p,) for p in gone])
         conn.commit()
+
+
+def _moved_from(gone: dict[str, int], rel: str, size: int) -> str:
+    """The vanished video a new file is: the same size and kind of file; with two alike, the one with the same file name."""
+    alike = [p for p, s in gone.items() if s == size and size > 0 and Path(p).suffix.lower() == Path(rel).suffix.lower()]
+    named = [p for p in alike if Path(p).name == Path(rel).name]
+    return (named or alike or [""])[0]
 
 
 def probe(path: Path) -> dict[str, Any]:

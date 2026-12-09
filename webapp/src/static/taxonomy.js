@@ -73,11 +73,11 @@
                     if (!r.ok) throw new Error();
                     load(view);
                     window.ccToast({
-                        title: f.dataset.rowToggle, message: "“" + name + "”", actionLabel: "Undo",
+                        title: f.dataset.rowToggle, message: "“" + name + "”", actionLabel: t("Undo"),
                         onAction: () => fetch(f.dataset.undoUrl, { method: "POST", headers: { "X-Requested-With": "fetch" } }).then(() => load(view)),
                     });
                 })
-                .catch(() => window.ccToast({ message: "Could not update “" + name + "”.", variant: "error" }));
+                .catch(() => window.ccToast({ message: t("Could not update “%(name)s”.", { name }), variant: "error" }));
         }
     });
 

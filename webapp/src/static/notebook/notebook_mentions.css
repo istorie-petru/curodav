@@ -1,13 +1,13 @@
 /* Mention chips and the picker (notebook_mentions.js). */
-#notebook-editor data.cdx-mention{display:inline-flex; align-items:center; gap:4px; padding:0 6px; border-radius:var(--radius-sm);
+:is(#notebook-editor, .md-field) data.cdx-mention{display:inline-flex; align-items:center; gap:4px; padding:0 6px; border-radius:var(--radius-sm);
   background:var(--accent-neutral-subtle-strong); color:var(--fg-primary); cursor:pointer; white-space:nowrap; vertical-align:baseline; line-height:1.5;}
-#notebook-editor data.cdx-mention[data-kind="contact"]::before{content:"@"; color:var(--fg-tertiary);}
-#notebook-editor data.cdx-mention[data-kind="task"]::before, #notebook-editor data.cdx-mention[data-kind="event"]::before{content:"$"; color:var(--fg-tertiary);}
-#notebook-editor data.cdx-mention-icon{display:inline; padding:0 1px; background:transparent; cursor:default; line-height:inherit;}
-#notebook-editor data.cdx-mention-icon::before{content:none;}
-#notebook-editor data.cdx-mention .icon{width:1.1em; height:1.1em;}
+:is(#notebook-editor, .md-field) data.cdx-mention[data-kind="contact"]::before{content:"@"; color:var(--fg-tertiary);}
+:is(#notebook-editor, .md-field) data.cdx-mention[data-kind="task"]::before, :is(#notebook-editor, .md-field) data.cdx-mention[data-kind="event"]::before{content:"$"; color:var(--fg-tertiary);}
+:is(#notebook-editor, .md-field) data.cdx-mention-icon{display:inline; padding:0 1px; background:transparent; cursor:default; line-height:inherit;}
+:is(#notebook-editor, .md-field) data.cdx-mention-icon::before{content:none;}
+:is(#notebook-editor, .md-field) data.cdx-mention .icon{width:1.1em; height:1.1em;}
 /* Treated as a text glyph: scales with the font, sits on the baseline. */
-#notebook-editor data.cdx-mention-icon .icon{width:1em; height:1em; vertical-align:-.15em; fill:none; stroke:currentColor;}
+:is(#notebook-editor, .md-field) data.cdx-mention-icon .icon{width:1em; height:1em; vertical-align:-.15em; fill:none; stroke:currentColor;}
 .cdx-mention-popup{position:fixed; z-index:10050; display:flex; flex-direction:column; min-width:240px; max-width:360px; max-height:50vh; overflow-y:auto;
   padding:var(--space-1); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-2);}
 .cdx-mention-row{display:flex; align-items:center; gap:10px; width:100%; border:0; background:none; text-align:left; padding:7px 10px; border-radius:var(--radius-sm);
@@ -18,7 +18,7 @@
 .cdx-mention-row-label{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cdx-mention-row-sub{flex:none; color:var(--fg-tertiary); font-size:var(--text-sm);}
 .cdx-mention-group{padding:6px 10px 2px; color:var(--fg-tertiary); font-size:var(--text-sm);}
-#notebook-editor data.cdx-mention[data-kind="entry"]{background:transparent; text-decoration:underline dotted; text-underline-offset:3px; padding:0;}
+:is(#notebook-editor, .md-field) data.cdx-mention[data-kind="entry"]{background:transparent; text-decoration:underline dotted; text-underline-offset:3px; padding:0;}
 ::highlight(cdx-entry-link){text-decoration:underline dotted; text-underline-offset:3px;}
 #notebook-editor.has-entry-hover{cursor:default;}
 .cdx-entry-card-pop{position:fixed; z-index:10050; max-width:340px; padding:var(--space-1); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-2);}

@@ -8,55 +8,6 @@ import { el, openModal, qs, toast, type ModalHandle } from "../ui";
 
 let open: ModalHandle | null = null;
 
-interface Dropped {
-  pictures: File[];
-  skipped: number;
-}
-
-/** Every picture in what was dropped: loose files, and the pictures inside dropped folders, however deep. Anything
- * else is counted, not sent. A big folder is read in turns, so the page stays usable, with a toast that counts. */
-async function picturesIn(transfer: DataTransfer): Promise<Dropped> {
-  const result: Dropped = { pictures: [], skipped: 0 };
-  const take = (file: File | null): void => {
-    if (file && file.type.startsWith("image/")) result.pictures.push(file);
-    else result.skipped += 1;
-  };
-  // Entries must be taken before the first await: the browser empties the drop's item list afterwards.
-  const entries = Array.from(transfer.items ?? [])
-    .map((item) => (item.kind === "file" ? item.webkitGetAsEntry?.() ?? null : null))
-    .filter((entry): entry is FileSystemEntry => entry !== null);
-  if (!entries.length) {
-    Array.from(transfer.files ?? []).forEach(take);
-    return result;
-  }
-  const hasFolder = entries.some((entry) => entry.isDirectory);
-  const progress = hasFolder ? CCUI.toast("", { title: "Reading the folder", message: "Looking for pictures…", persistent: true, icon: "folder", progress: null }) : null;
-  let seen = 0;
-  const walk = async (entry: FileSystemEntry): Promise<void> => {
-    if (entry.isFile) {
-      take(await new Promise<File | null>((resolve) => (entry as FileSystemFileEntry).file(resolve, () => resolve(null))));
-    } else if (entry.isDirectory) {
-      const reader = (entry as FileSystemDirectoryEntry).createReader();
-      // A directory reader hands back its entries in batches until it returns an empty one.
-      for (;;) {
-        const batch = await new Promise<FileSystemEntry[]>((resolve) => reader.readEntries(resolve, () => resolve([])));
-        if (!batch.length) break;
-        for (const child of batch) await walk(child);
-      }
-    }
-    seen += 1;
-    if (seen % 50 === 0) {
-      progress?.set({ title: "Reading the folder", message: `${result.pictures.length} pictures found so far`, progress: null });
-      await new Promise((resolve) => setTimeout(resolve)); // let the page breathe
-    }
-  };
-  try {
-    for (const entry of entries) await walk(entry);
-  } finally {
-    progress?.dismiss();
-  }
-  return result;
-}
 export function closeImportModal(): void {
   open?.close();
 }
@@ -96,7 +47,8 @@ export function openImportModal(onFiles: (files: File[]) => void): void {
     event.stopPropagation(); // the page's own drop target must not take it as well
     const transfer = event.dataTransfer;
     if (!transfer) return;
-    void picturesIn(transfer).then(({ pictures, skipped }) => {
+    // The folder walk is the web apps' shared one (static/ui/drop.js).
+    void CCUI.dropped(transfer, (file) => file.type.startsWith("image/")).then(({ files: pictures, skipped }) => {
       if (skipped) toast(`${skipped} ${skipped === 1 ? "file was" : "files were"} skipped because ${skipped === 1 ? "it is" : "they are"} not ${skipped === 1 ? "a picture" : "pictures"}`);
       if (!pictures.length) {
         toast("No pictures found in what you dropped", "error");

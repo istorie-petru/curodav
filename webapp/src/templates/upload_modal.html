@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
 {# The unified upload modal for media: a drag-and-drop zone in the body and
    cancel / delete in the footer. Choosing or dropping a file opens the crop
@@ -18,7 +18,7 @@
         {% if preview_url %}
         <div class="upload-preview">
             <img src="{{ preview_url }}" alt="" class="upload-preview-img">
-            <button type="button" class="btn ghost" data-upload-edit="{{ preview_url }}" data-upload-input="{{ form_id }}">{{ icon('edit', 'icon-sm') }} Edit</button>
+            <button type="button" class="btn ghost" data-upload-edit="{{ preview_url }}" data-upload-input="{{ form_id }}">{{ icon('edit', 'icon-sm') }} {{ _("Edit") }}</button>
         </div>
         {% endif %}
         {% from "_picture_picker.html" import picture_picker %}

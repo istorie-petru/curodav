@@ -6,10 +6,10 @@
 {% from "_inputs.html" import number_input, switch_input %}
 {# One part of a class in its window, as University's course sheet opens them: the view is also its form, one field per row, and Done saves it.
    `kind` is course, slot, unit, evaluation, reading or student; `r` is the record, none for a new one. #}
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
 {% set fid = 'teaching-part-form' %}
-{% set _retire = [{'action': 'delete', 'url': '/teaching/records/' ~ r.uid ~ '/delete', 'mode': 'confirm', 'label': ('Remove ' ~ title ~ ' with its students, syllabus and timetable?' if kind == 'course' else 'Remove ' ~ title ~ '?'), 'redirect': none, 'change': none}] if r else none %}
+{% set _retire = [{'action': 'delete', 'url': '/teaching/records/' ~ r.uid ~ '/delete', 'mode': 'confirm', 'label': ('Remove ' ~ title ~ ' with its students, syllabus and timetable?' if kind == 'course' else _('Remove %(what)s?', what=title)), 'redirect': none, 'change': none}] if r else none %}
 {% call modal(kind="view", title=title, size="medium", retire=_retire) %}
 <form method="post" id="{{ fid }}" class="vf-form" action="{{ save_url }}" data-view-form{% if not r %} data-vf-new="{{ save_url }}" data-vf-required="{{ required }}"{% endif %} autocomplete="off">
     <input type="hidden" name="uid" value="{{ r.uid if r else '' }}">
@@ -33,13 +33,13 @@
     {{ fr.text_row('type', 'Name', 'title', r.title if r else '', 'Name it, as Test after unit 1', open=not r) }}
     {{ fr.pick_row('shapes', 'Type', 'form', forms, r.form if r else '', fid) }}
     {% set _w = r.weight if r and r.weight is not none else '' %}
-    {% call(part) vf_row('percent', 'Weight') %}{% if part == 'show' %}{% if r and r.elimination %}<span class="vi-empty">Does not count: eliminatory</span>{% elif _w != '' %}<span class="vi-text">{{ '%g'|format(_w) }} % of the grade</span>{% else %}<span class="vi-empty">No weight</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="vf-weight">Weight in percent</label>{{ number_input({'id': 'vf-weight', 'name': 'weight', 'value': ('%g'|format(_w)) if _w != '' else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': 'Weight in percent'}) }}</div>{% endif %}{% endcall %}
-    <div class="vi-row"><span class="vi-k">{{ icon('x-circle', 'icon-sm') }}Eliminatory</span><div class="vi-v"><label class="switch-row">{{ switch_input({'name': 'elimination', 'value': '1', 'checked': (r and r.elimination), 'aria-label': 'Eliminatory: passed or failed, it does not count toward the grade'}) }}</label></div></div>
+    {% call(part) vf_row('percent', 'Weight') %}{% if part == 'show' %}{% if r and r.elimination %}<span class="vi-empty">{{ _("Does not count: eliminatory") }}</span>{% elif _w != '' %}<span class="vi-text">{{ _("%(a)s %% of the grade", a=('%g'|format(_w))) }}</span>{% else %}<span class="vi-empty">{{ _("No weight") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="vf-weight">{{ _("Weight in percent") }}</label>{{ number_input({'id': 'vf-weight', 'name': 'weight', 'value': ('%g'|format(_w)) if _w != '' else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': _('Weight in percent')}) }}</div>{% endif %}{% endcall %}
+    <div class="vi-row"><span class="vi-k">{{ icon('x-circle', 'icon-sm') }}{{ _("Eliminatory") }}</span><div class="vi-v"><label class="switch-row">{{ switch_input({'name': 'elimination', 'value': '1', 'checked': (r and r.elimination), 'aria-label': _('Eliminatory: passed or failed, it does not count toward the grade')}) }}</label></div></div>
     {{ fr.date_row('calendar', 'Date', 'date', r.date if r else '', 'Add the date') }}
-    {% call(part) vf_row('clock', 'Hour') %}{% if part == 'show' %}{% if r and r.start %}<span class="vi-text">{{ r.start }}</span>{% else %}<span class="vi-empty">Add the hour</span>{% endif %}{% else %}<div class="field"><label class="sr-only">Hour</label>{{ time_field('start', r.start if r else '', label='Hour') }}</div>{% endif %}{% endcall %}
+    {% call(part) vf_row('clock', 'Hour') %}{% if part == 'show' %}{% if r and r.start %}<span class="vi-text">{{ r.start }}</span>{% else %}<span class="vi-empty">{{ _("Add the hour") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only">{{ _("Hour") }}</label>{{ time_field('start', r.start if r else '', label='Hour') }}</div>{% endif %}{% endcall %}
     {% if module_on('notebook') %}
-    {% call(part) vf_row('file-text', 'Lesson plans') %}{% if part == 'show' %}{% set _picked = plans | selectattr('uid', 'in', (r.plans or []) if r else []) | map(attribute='name') | list %}{% if _picked %}<span class="vi-text">{{ _picked | join(', ') }}</span>{% else %}<span class="vi-empty">Link lesson plans</span>{% endif %}{% else %}
-        {% set ms_mode = 'select' %}{% set ms_form_id = fid %}{% set ms_name = 'plans' %}{% set ms_label = 'Lesson plans' %}{% set ms_empty = 'Link lesson plans' %}
+    {% call(part) vf_row('file-text', 'Lesson plans') %}{% if part == 'show' %}{% set _picked = plans | selectattr('uid', 'in', (r.plans or []) if r else []) | map(attribute='name') | list %}{% if _picked %}<span class="vi-text">{{ _picked | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("Link lesson plans") }}</span>{% endif %}{% else %}
+        {% set ms_mode = 'select' %}{% set ms_form_id = fid %}{% set ms_name = 'plans' %}{% set ms_label = _('Lesson plans') %}{% set ms_empty = _('Link lesson plans') %}
         {% set ms_items = plans %}{% set ms_selected = (r.plans or []) if r else [] %}{% set ms_wide = false %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
         {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
     {% endif %}

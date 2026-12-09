@@ -1,0 +1,22 @@
+# Routes over territory: the route is the subject. States are a light, transparent
+# background; capitals and cities stay readable; the route is bold with a pale casing.
+name: {en: "Routes and campaigns", ro: "Drumuri și campanii"}
+description: "The route is the subject: states as a light background, bold lines with a pale casing."
+extends: political
+
+polities:
+  fill_opacity: 0.28
+  border: {stroke: "#8C8478", width: 0.25}
+  river_border: {stroke: "#8C8478", dot: 0.45, spacing: 1.15}
+
+labels:
+  polity: {sizes: [11, 9.5, 8, 7, 6], context_sizes: [6.5, 5.5], context_color: "#B0AA9E",
+           weight: semibold, letter_spacing: 1.1, uppercase: true, darken: 0.35}
+
+routes:
+  stroke: "#B4471F"
+  width: 1.1
+  opacity: 0.95
+  casing: "#FFFFFF"
+  casing_width: 0.35
+  casing_opacity: 0.75

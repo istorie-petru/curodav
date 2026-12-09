@@ -5,9 +5,9 @@
   document.addEventListener("DOMContentLoaded", () => document.body.appendChild(stack));
 
   const VARIANT_CONFIG = {
-    default: { icon: "check-circle", title: "Done" },
-    error: { icon: "alert-circle", title: "Something went wrong" },
-    warning: { icon: "alert-triangle", title: "Heads up" },
+    default: { icon: "check-circle", title: window.t("Done") },
+    error: { icon: "alert-circle", title: window.t("Something went wrong") },
+    warning: { icon: "alert-triangle", title: window.t("Heads up") },
   };
   const BARRIER_MS = 4000;
   const HOVER_GRACE_MS = 2500;
@@ -230,7 +230,7 @@
     const close = document.createElement("button");
     close.type = "button";
     close.className = "toast-close";
-    close.setAttribute("aria-label", "Dismiss");
+    close.setAttribute("aria-label", window.t("Dismiss"));
     close.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>';
     close.addEventListener("click", dismiss);
     el.appendChild(close);
@@ -289,7 +289,7 @@
   function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, onDismiss, typedConfirm }) {
     closeConfirm();
     openConfirm = ccToast({
-      title: "Please confirm",
+      title: window.t("Please confirm"),
       message,
       variant: "error",
       persistent: true,
@@ -297,7 +297,7 @@
       typedConfirm,
       onDismiss,
       actions: [
-        { label: "Cancel", className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
+        { label: window.t("Cancel"), className: "toast-confirm-cancel", onAction: () => { if (onCancel) onCancel(); } },
         { label: confirmLabel, className: "toast-confirm-ok", onAction: onConfirm, gated: !!typedConfirm },
       ],
     });

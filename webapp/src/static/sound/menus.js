@@ -27,7 +27,7 @@
       })));
     picker = h("div", { class: "snd-picker", onclick: (e) => { if (e.target === picker) close(); } },
       h("div", { class: "snd-picker-box", role: "dialog", "aria-modal": "true", "aria-label": "Add to playlist" },
-        h("div", { class: "snd-side-head" }, h("strong", {}, "Add to playlist"), h("button", { type: "button", class: "icon-btn", title: "Close", "aria-label": "Close", onclick: close }, icon("x"))),
+        h("div", { class: "snd-side-head" }, h("strong", {}, "Add to playlist"), h("button", { type: "button", class: "icon-btn", title: window.t("Close"), "aria-label": "Close", onclick: close }, icon("x"))),
         grid));
     // Over the full player it must be inside it, or the browser's full screen would hide it.
     const full = document.getElementById("full");
@@ -107,13 +107,13 @@
       const p = found.playlist;
       show([["Open", () => { location.hash = a.getAttribute("href"); }], null, ...listEntries(found.tracks),
         ...(found.artist ? [null, ["Go to artist", () => { location.hash = link("artist", found.artist); }]] : []),
-        ...(p ? [null, ["Edit", () => S.editPlaylist(p)], ["Delete", () => deletePlaylist(p)]] : [])]);
+        ...(p ? [null, ["Edit", () => S.editPlaylist(p)], ["Export as M3U", () => S.exportPlaylist(p)], ["Delete", () => deletePlaylist(p)]] : [])]);
       return;
     }
     if (target.closest("a, button, video, .snd-menu, .snd-picker")) return;
     const songs = table && table.list.length ? table.list : null;
-    show([["Back", () => history.back()], ["Refresh the music list", () => attempt(async () => { await S.load(); S.render(); toast(many(S.library().tracks.length, "song") + " in your music"); }, "The music could not be read")], null,
-      ["New playlist", () => S.playlistWindow()], ...(songs ? [["Select all", () => S.selectAll(), { key: "Ctrl+A" }]] : []), null,
+    show([["Back", () => history.back()], ["Refresh the music list", () => attempt(async () => { await S.load(); S.render(); toast(window.t("%(what)s in your music", { what: many(S.library().tracks.length, "song") })); }, "The music could not be read")], null,
+      ["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()], ...(songs ? [["Select all", () => S.selectAll(), { key: "Ctrl+A" }]] : []), null,
       ["Library care", () => { location.hash = "#/care"; }], ["Statistics", () => { location.hash = "#/stats"; }], ["Settings", () => { location.hash = "#/settings"; }]]);
   });
 })();

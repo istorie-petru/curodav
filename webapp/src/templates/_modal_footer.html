@@ -125,20 +125,20 @@ footer_delete_redirect -- data-delete-undo-redirect (undo mode only)
 <span class="spacer"></span>
 {% if footer_delete_url %}
 {% if footer_delete_mode == 'link' %}
-<a href="{{ footer_delete_url }}" class="detail-delete-link" data-modal>{{ icon('trash', 'icon-sm') }} Delete</a>
+<a href="{{ footer_delete_url }}" class="detail-delete-link" data-modal>{{ icon('trash', 'icon-sm') }} {{ _("Delete") }}</a>
 {% elif footer_delete_mode == 'confirm' %}
 <form method="post" action="{{ footer_delete_url }}" data-confirm-sheet="{{ footer_delete_label }}"{% if footer_delete_cc_change %} data-cc-change="{{ footer_delete_cc_change }}"{% endif %}>
-    <button type="submit" class="detail-delete-link">{{ icon('trash', 'icon-sm') }} Delete</button>
+    <button type="submit" class="detail-delete-link">{{ icon('trash', 'icon-sm') }} {{ _("Delete") }}</button>
 </form>
 {% else %}
 <form method="post" action="{{ footer_delete_url }}" data-delete-undo="{{ footer_delete_label }}" data-delete-undo-redirect="{{ footer_delete_redirect }}"{% if footer_delete_cc_change %} data-cc-change="{{ footer_delete_cc_change }}"{% endif %}>
-    <button type="submit" class="detail-delete-link">{{ icon('trash', 'icon-sm') }} Delete</button>
+    <button type="submit" class="detail-delete-link">{{ icon('trash', 'icon-sm') }} {{ _("Delete") }}</button>
 </form>
 {% endif %}
 {% endif %}
 {% if footer_archive_url %}
 <form method="post" action="{{ footer_unarchive_url if footer_archived else footer_archive_url }}"{% if footer_archive_confirm and not footer_archived %} data-confirm-sheet="{{ footer_archive_confirm }}"{% endif %}{% if footer_archive_change %} data-cc-change="{{ footer_archive_change }}"{% endif %}>
-    <button type="submit" class="icon-btn" title="{{ 'Restore' if footer_archived else 'Archive' }}" aria-label="{{ 'Restore' if footer_archived else 'Archive' }}">{{ icon('rotate-ccw' if footer_archived else 'archive', 'icon-sm') }}</button>
+    <button type="submit" class="icon-btn" title="{{ ('Restore' if footer_archived else 'Archive')|tr }}" aria-label="{{ ('Restore' if footer_archived else 'Archive')|tr }}">{{ icon('rotate-ccw' if footer_archived else 'archive', 'icon-sm') }}</button>
 </form>
 {% endif %}
 {% if footer_extra_html %}{{ footer_extra_html|safe }}{% endif %}
@@ -150,10 +150,10 @@ footer_delete_redirect -- data-delete-undo-redirect (undo mode only)
 <div class="btn-split">
     <button type="submit" form="{{ footer_primary_form }}" class="btn primary btn-split-main"{% if footer_primary_alt_label %} data-split-main data-label-alt="{{ footer_primary_alt_label }}"{% endif %}>{{ icon(footer_primary_icon|default('check-square'), 'icon-sm') }} <span class="btn-split-label">{{ footer_primary_label }}</span></button>
     <div class="action-menu btn-split-more">
-        <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="More options">{{ icon('chevron-down', 'icon-sm') }}</button>
+        <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="{{ _("More options") }}">{{ icon('chevron-down', 'icon-sm') }}</button>
         <div class="action-menu-panel" role="menu"><div class="action-menu-section">
             {% for it in footer_primary_menu %}
-            <button type="button" class="action-menu-item" role="menuitem" data-submit-form="{{ it.form }}" data-set-name="{{ it.name }}" data-set-value="{{ it.value }}">{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</button>
+            <button type="button" class="action-menu-item" role="menuitem" data-submit-form="{{ it.form }}" data-set-name="{{ it.name }}" data-set-value="{{ it.value }}">{{ icon(it.icon, 'icon-sm') }} {{ it.label|tr }}</button>
             {% endfor %}
         </div></div>
     </div>

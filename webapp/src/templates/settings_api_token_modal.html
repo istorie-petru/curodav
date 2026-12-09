@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_form_rows.html" import title_row %}
-{% block title %}{{ (token.client_name or token.name) if token else 'New token' }}{% endblock %}
+{% block title %}{{ (token.client_name or token.name) if token else _("New token") }}{% endblock %}
 {% block content %}
 {% call modal(kind="form", title=((token.client_name or token.name) if token else 'New token'), size="small", form='api-token-form', creating=not token) %}
 <div class="card">

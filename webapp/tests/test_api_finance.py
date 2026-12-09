@@ -78,16 +78,15 @@ def test_bad_input_is_refused(money):
     assert client.get(f"{API}/transactions", headers=h).json()["items"] == []
 
 
-def test_a_scheduled_payment_is_posted_once(money):
+def test_scheduled_payments_are_no_longer_offered(money):
     client, bank = money
     with _db(client) as conn:
         uid = finance.save_scheduled(conn, {"date": "2026-02-05", "type": "expense", "amount": 150000, "account_uid": bank, "to_account_uid": None,
                                             "description": "Rent", "recurrence": "FREQ=MONTHLY", "task_uid": None, "tags": []})
     h = _h(client)
-    (row,) = client.get(API, headers=h).json()["scheduled"]
-    assert client.post(f"{API}/scheduled/{uid}/post", json={"date": row["date"]}, headers=h).json()["description"] == "Rent"
-    assert client.post(f"{API}/scheduled/{uid}/post", json={"date": row["date"]}, headers=h).status_code == 409
-    assert len(client.get(f"{API}/transactions", headers=h).json()["items"]) == 1
+    assert client.get(API, headers=h).json()["scheduled"] == []
+    assert client.post(f"{API}/scheduled/{uid}/post", json={"date": "2026-02-05"}, headers=h).status_code in (404, 405)
+    assert client.get(f"{API}/transactions", headers=h).json()["items"] == []
 
 
 def test_finance_switched_off_answers_not_found(monkeypatch, request):

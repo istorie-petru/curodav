@@ -1,5 +1,5 @@
 <p class="breadcrumb">
-    <a href="/">Home</a>
+    <a href="/">{{ _("Home") }}</a>
     {% if space %} &rsaquo; <a href="/labels/{{ space.uid }}">{{ space.name }}</a>{% endif %}
     {% if project %} &rsaquo; <a href="/labels/{{ project.uid }}">{{ project.name }}</a>{% endif %}
 </p>

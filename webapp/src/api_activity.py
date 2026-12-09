@@ -7,6 +7,7 @@ opens to the calls.
 """
 
 from __future__ import annotations
+from . import i18n
 
 import sqlite3
 from datetime import datetime, timedelta
@@ -64,7 +65,7 @@ def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, 
 
 
 _PATHS = {"search": "Search", "notes": "Notes", "citations": "Library", "entries": "Entries", "entry-kinds": "Entry kinds",
-          "tasks": "Tasks", "events": "Events", "habits": "Habits", "organisation": "Spaces and tags", "media": "Reading and watching",
+          "tasks": i18n.N_("Tasks"), "events": "Events", "habits": "Habits", "organisation": "Spaces and tags", "media": "Reading and watching",
           "university": "University", "note-versions": "Note version", "finance": "Finance"}
 
 

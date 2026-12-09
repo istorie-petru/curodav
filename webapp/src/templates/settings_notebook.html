@@ -1,25 +1,26 @@
 {% extends "base.html" %}
 {% from "_inputs.html" import checkbox_input %}
-{% from "_settings_rows.html" import default_rows, link_row, select_row, row_badge %}
+{% from "_settings_rows.html" import default_rows, link_row, select_row, row_badge, switch_row %}
 {% from "_section_row.html" import section_row %}
-{% block title %}Notebook - Settings{% endblock %}
+{% block title %}{{ _("Notebook - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% call page_header_narrow("Notebook", "file-text") %}{% endcall %}
 <div id="modal-target">
 <div class="settings-group">
-{% call section_row('') %}New notes{% endcall %}
+{% call section_row('') %}{{ _("New notes") }}{% endcall %}
 <div class="card">{{ default_rows(default_rows_list) }}</div>
-{% call section_row('') %}Notebook{% endcall %}
+{% call section_row('') %}{{ _("Notebook") }}{% endcall %}
 <div class="card">
     <form class="settings-field-row" method="post" action="/settings/notebook/journal-template" id="journal-template-form">
-        <span class="settings-field-label">Journal template
-            <span class="settings-field-hint">New journal entries start from this template</span>
+        {{ row_badge('calendar-days') }}
+        <span class="settings-field-label">{{ _("Journal template") }}
+            <span class="settings-field-hint">{{ _("New journal entries start from this template") }}</span>
         </span>
         <span class="spacer"></span>
         {% set ms_name = 'journal_template' %}
         {% set ms_mode = 'single' %}
-        {% set ms_label = 'Journal template' %}
+        {% set ms_label = _('Journal template') %}
         {% set ms_items = journal_templates %}
         {% set ms_selected = journal_template %}
         {% set ms_autosubmit = true %}
@@ -28,13 +29,14 @@
         {% include "_widget_list_multiselect.html" %}
     </form>
     <form class="settings-field-row" method="post" action="/settings/notebook/citation-format" id="citation-format-form">
-        <span class="settings-field-label">Citation format
-            <span class="settings-field-hint">Used for the bibliography and generated endnotes</span>
+        {{ row_badge('quote') }}
+        <span class="settings-field-label">{{ _("Citation format") }}
+            <span class="settings-field-hint">{{ _("Used for the bibliography and generated endnotes") }}</span>
         </span>
         <span class="spacer"></span>
         {% set ms_name = 'citation_format' %}
         {% set ms_mode = 'single' %}
-        {% set ms_label = 'Citation format' %}
+        {% set ms_label = _('Citation format') %}
         {% set ms_items = citation_styles %}
         {% set ms_selected = citation_format %}
         {% set ms_autosubmit = true %}
@@ -42,20 +44,22 @@
         {% set ms_form_id = 'citation-format-form' %}
         {% include "_widget_list_multiselect.html" %}
     </form>
+    {{ switch_row('/settings/notebook/line-numbers', 'line-numbers-form', 'line_numbers', 'Line numbers', 'In the Markdown view (Ctrl+E)', line_numbers, icon_name='hash') }}
 </div>
 </div>
-{% call section_row('') %}Lists{% endcall %}
+{% call section_row('') %}{{ _("Lists") }}{% endcall %}
 <div class="card">
     {{ link_row('/settings/notebook?view=entry-types', 'Entry types', entry_kinds | length ~ (' type' if entry_kinds | length == 1 else ' types') ~ ' of entry, each with its own fields') }}
     {{ link_row('/settings/notebook?view=subjects', 'Subjects', 'What an entry is about') }}
     {{ link_row('/settings/notebook?view=fields', 'Frontmatter fields', 'The properties a note can carry') }}
 </div>
-{% call section_row('', id='export') %}Exporting notes{% endcall %}
+{% call section_row('', id='export') %}{{ _("Exporting notes") }}{% endcall %}
 <div class="card">
-    {% set _tex = export.format in ('texign', 'tex') %}
+    {% set _tex = export.format in ('texign', 'tex') and not export.documents_on %}
     {% for r in export.rows if not r.only or (_tex and (r.only == 'texign' or export.doc_class == 'book')) %}
     {{ select_row('/notebook/export-defaults', 'export-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, '', r['items'], r.value, icon_name=r.icon) }}
     {% endfor %}
+    {% if export.documents_on %}{{ link_row('/settings/documents#new', 'Document settings', 'Language, notes, citations, theme, cover and the rest, in Documents', icon_name='file-text') }}{% endif %}
 </div>
 </div>
 {% endblock %}

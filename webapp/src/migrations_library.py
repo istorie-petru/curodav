@@ -103,3 +103,51 @@ def split_editions(conn: sqlite3.Connection) -> None:
             for table, column in text_cols:
                 conn.execute(f'UPDATE "{table}" SET "{column}" = replace("{column}", ?, ?) WHERE instr("{column}", ?) > 0',
                              (old_ref, new_ref, old_ref))
+
+
+# ---- 174: custom kinds become built-in ones ------------------------------------------------------------------------------------
+# Custom kinds were dropped (5.1.x: books and manga uploaded, films, series, anime and games tracked, articles as links). A custom
+# kind moves to the built-in kind its name clearly says; a kind that says nothing clear (music, podcasts, "Stuff") is left as it is
+# and logged, so its entries keep working until someone picks a kind for them by hand.
+_KIND_WORDS = {
+    "book": ("book", "books", "novel", "novels", "ebook", "ebooks", "e-book", "e-books", "audiobook", "audiobooks", "carte", "carti", "cărți", "roman", "romane", "light novel", "light novels"),
+    "manga": ("manga", "mangas", "manhwa", "manhua", "webtoon", "webtoons", "comic", "comics", "graphic novel", "graphic novels", "benzi desenate"),
+    "film": ("film", "films", "movie", "movies", "documentary", "documentaries", "filme"),
+    "tv": ("tv", "tv series", "series", "show", "shows", "tv show", "tv shows", "serial", "seriale", "miniseries", "documentary series"),
+    "anime": ("anime", "animes"),
+    "game": ("game", "games", "video game", "video games", "videogame", "videogames", "board game", "board games", "jocuri", "joc"),
+    "article-journal": ("article", "articles", "paper", "papers", "journal article", "journal articles", "essay", "essays", "articole"),
+}
+
+
+def closest_builtin(name: str, verb: str = "") -> str:
+    """The built-in kind a custom kind's name clearly means, else "" (no guess)."""
+    words = " ".join((name or "").lower().replace("_", " ").replace("-", " ").split())
+    for key, names in _KIND_WORDS.items():
+        if words in names:
+            return key
+    if verb == "play":  # only games are played
+        return "game"
+    return ""
+
+
+def custom_kinds_to_builtin(conn: sqlite3.Connection) -> None:
+    from .log import get_logger
+
+    if not _has(conn, "media_kinds"):
+        return
+    log = get_logger(__name__)
+    for row in conn.execute("SELECT uid, name, verb FROM media_kinds").fetchall():
+        uid, name, verb = row[0], row[1], row[2]
+        target = closest_builtin(name, verb)
+        old = "custom:" + uid
+        if not target:
+            left = conn.execute("SELECT count(*) FROM citations WHERE type = ?", (old,)).fetchone()[0]
+            log.info("Library kind %r has no clear built-in kind; its %d entries keep it until one is picked by hand", name, left)
+            continue
+        conn.execute("UPDATE citations SET type = ? WHERE type = ?", (target, old))
+        if _has(conn, "rating_criteria"):
+            conn.execute("UPDATE rating_criteria SET kinds_json = (SELECT json_group_array(value) FROM (SELECT DISTINCT CASE value WHEN ? THEN ? ELSE value END AS value "
+                         "FROM json_each(rating_criteria.kinds_json))) WHERE kinds_json LIKE ?", (old, target, f"%{old}%"))
+        conn.execute("DELETE FROM media_kinds WHERE uid = ?", (uid,))
+        log.info("Library kind %r became %s", name, target)

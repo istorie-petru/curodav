@@ -65,8 +65,8 @@
     const x = document.createElement("button");
     x.type = "button";
     x.className = "icon-btn cal-popover-close";
-    x.setAttribute("aria-label", "Close");
-    x.title = "Close";
+    x.setAttribute("aria-label", t("Close"));
+    x.title = t("Close");
     x.textContent = "×";
     x.addEventListener("click", () => close(true));
     head.append(h, x);
@@ -86,7 +86,7 @@
       const a = document.createElement("a");
       a.href = dataEl.dataset.dayUrl;
       a.className = "cal-popover-day-link";
-      a.textContent = "Open day";
+      a.textContent = t("Open day");
       foot.appendChild(a);
       el.appendChild(foot);
     }

@@ -1,6 +1,7 @@
 """Pure money maths for the finance module (features/finance.md): amounts, balances, monthly totals, chart geometry and CSV."""
 
 from __future__ import annotations
+from . import i18n
 
 import csv
 import io
@@ -42,7 +43,7 @@ TYPE_ABBREVIATIONS = {"expense": "Exp", "income": "Inc", "transfer": "Trf"}
 
 def short_date(day: str) -> str:
     d = datetime.strptime(day, "%Y-%m-%d")
-    return d.strftime("%d %b")
+    return i18n.strftime(d, "%d %b")
 
 
 def amount_input(minor: int) -> str:
@@ -106,11 +107,11 @@ def totals(txns: list[dict]) -> dict[str, int]:
 
 
 def month_title(key: str) -> str:
-    return date.fromisoformat(key + "-01").strftime("%B %Y")
+    return i18n.strftime(date.fromisoformat(key + "-01"), "%B %Y")
 
 
 def month_title_short(key: str) -> str:
-    return date.fromisoformat(key + "-01").strftime("%b %Y")
+    return i18n.strftime(date.fromisoformat(key + "-01"), "%b %Y")
 
 
 def month_sections(txns: list[dict], accounts: dict[str, dict], currency: str = "") -> list[dict]:
@@ -249,7 +250,7 @@ def line_chart(series: dict[str, list[int]], months: list[str], width: int = 640
     return {"lines": lines, "width": width, "height": height, "left": left_pad, "right": width - right_pad,
             "ticks": [{"y": y_at(axes["left"], t), "label": short_amount(t), "zero": t == 0, "color": "blue" if only_savings else ""} for t in axes["left"]],
             "ticks_right": [{"y": y_at(axes["right"], t), "label": short_amount(t)} for t in axes["right"]] if axes.get("right") else [],
-            "months": [{"x": x_at(i), "name": datetime.strptime(m + "-01", "%Y-%m-%d").strftime("%b")} for i, m in enumerate(months)]}
+            "months": [{"x": x_at(i), "name": i18n.strftime(datetime.strptime(m + "-01", "%Y-%m-%d"), "%b")} for i, m in enumerate(months)]}
 
 
 def doughnut(parts: list[dict], radius: float = 80, inner: float = 50, center: float = 100) -> list[dict]:

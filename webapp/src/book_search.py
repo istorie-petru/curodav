@@ -183,10 +183,19 @@ def _regex_hits(idx: sqlite3.Connection, book: sqlite3.Row, pattern: str, limit:
 
 def search(conn: sqlite3.Connection, citation_uid: str, query: str, *, mode: str = "words", edition: str = "", fmt: str = "",
            limit: int = 10) -> dict[str, Any]:
+    key, path, fmt = locate(conn, citation_uid, edition, fmt)
+    return _search(conn, key, path, fmt, query, mode, limit)
+
+
+def search_file(conn: sqlite3.Connection, path: Path, query: str, *, limit: int = 10) -> dict[str, Any]:
+    """The same search in a book or PDF file with no library entry (the explorer's reader)."""
+    return _search(conn, "file:" + str(path), path, path.suffix.lstrip(".").upper(), query, "words", limit)
+
+
+def _search(conn, key: str, path: Path, fmt: str, query: str, mode: str, limit: int) -> dict[str, Any]:
     if mode not in MODES:
         raise BookError(f"mode must be one of {', '.join(MODES)}")
     limit = max(1, min(int(limit or 10), MAX_HITS))
-    key, path, fmt = locate(conn, citation_uid, edition, fmt)
     idx = _open(conn)
     try:
         book = _ensure(conn, idx, key, path, fmt)

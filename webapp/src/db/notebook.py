@@ -4,6 +4,7 @@ Part of the db package; src/db/__init__.py re-exports every name.
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import base64
 import hashlib
@@ -933,7 +934,7 @@ def search_link_targets(
                 continue
             look = looks.get(e["kind"], {"icon": "tag", "color": "teal"})
             items.append({"kind": "entry", "uid": e["uid"], "title": e["term"], "subtitle": e["kind"],
-                          "icon": look["icon"], "color": look["color"], "group": "Entries"})
+                          "icon": look["icon"], "color": look["color"], "group": i18n.N_("Entries")})
     rows = [r for r in _folder_rows(conn) if r["uid"] != exclude_uid and (not q or q in (r["title"] or "").lower())]
     mine = next((r for r in _folder_rows(conn) if r["uid"] == exclude_uid), None)
     my_tags = set(mine["tags"]) if mine else set()
@@ -1469,7 +1470,7 @@ def list_entry_kinds(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [{**dict(r), "fields": fields.get(r["name"], [])} for r in rows]
 
 
-MATCH_MODES = {"exact": "Exact", "relative": "Relative", "abbreviation": "Allow abbreviations"}
+MATCH_MODES = {"exact": "Exact", "relative": i18n.N_("Relative"), "abbreviation": "Allow abbreviations"}
 DEFAULT_MATCH_MODE = "relative"
 
 
@@ -1575,6 +1576,16 @@ def list_entries_citing(conn: sqlite3.Connection, citation_uid: str) -> list[dic
         (citation_uid, citation_uid),
     ).fetchall()
     return [{**dict(r), "pages": format_page_range(r["page_start"], r["page_end"])} for r in rows]
+
+
+def list_notes_citing(conn: sqlite3.Connection, citation_uid: str) -> list[dict[str, Any]]:
+    """The notes whose bibliography holds a citation, A to Z."""
+    rows = conn.execute(
+        "SELECT d.uid, d.title FROM notebook_citations nc JOIN notebook_documents d ON d.uid = nc.notebook_uid "
+        "WHERE nc.citation_uid = ? AND d.is_template = 0 ORDER BY d.title COLLATE NOCASE",
+        (citation_uid,),
+    ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def list_glossary_sections(conn: sqlite3.Connection, term_uid: str) -> list[dict[str, Any]]:

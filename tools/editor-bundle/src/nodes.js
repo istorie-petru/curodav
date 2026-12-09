@@ -2,6 +2,7 @@
 import { Node, Mark, Extension, mergeAttributes, InputRule } from "@tiptap/core";
 import { Plugin, PluginKey, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { TableMap } from "@tiptap/pm/tables";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import Blockquote from "@tiptap/extension-blockquote";
 import HorizontalRule from "@tiptap/extension-horizontal-rule";
 
@@ -246,6 +247,23 @@ export const TimelineItem = Node.create({
   renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-type": "timeline-item", class: "nbtl-item" }), 0],
 });
 
+// The fields of a timeline the caret can be in, in order, as { from, to } text ranges: dates only when the timeline shows them.
+function timelineFields(state, spot) {
+  const list = spot.depth - 1;
+  const node = spot.$from.node(list);
+  const fields = [];
+  let pos = spot.$from.start(list);
+  node.forEach((item) => {
+    let inner = pos + 1;
+    item.forEach((field) => {
+      if (field.type.name !== "timelineDate" || node.attrs.showDates) fields.push({ from: inner + 1, to: inner + 1 + field.content.size });
+      inner += field.nodeSize;
+    });
+    pos += item.nodeSize;
+  });
+  return fields;
+}
+
 export const Timeline = Node.create({
   name: "timeline",
   group: "block",
@@ -286,7 +304,19 @@ export const Timeline = Node.create({
         if (!at) return false;
         const end = at.$from.after(at.item);
         tr.insert(end, blank(state));
-        tr.setSelection(TextSelection.create(tr.doc, end + 4));
+        // The caret goes to the new entry's date when the timeline shows dates, to its title when it does not.
+        tr.setSelection(TextSelection.create(tr.doc, at.$from.node(at.list).attrs.showDates ? end + 2 : end + 4));
+        return true;
+      },
+      // A new timeline from the slash menu or the keyboard: the caret starts in its first entry's date (or title).
+      timelineFocusFirst: () => ({ tr }) => {
+        const { $from } = tr.selection;
+        const list = depthOf($from, ["timeline"]);
+        if (!list) return false;
+        const start = $from.start(list);
+        const first = $from.node(list).firstChild;
+        const pos = $from.node(list).attrs.showDates ? start + 2 : start + 1 + first.child(0).nodeSize + 1;
+        tr.setSelection(TextSelection.create(tr.doc, pos));
         return true;
       },
       timelineDeleteItem: () => ({ tr, state }) => {
@@ -339,6 +369,38 @@ export const Timeline = Node.create({
       },
     };
   },
+  // A hidden date never holds the caret: arrowing into one passes on to the title, or back to the entry before.
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("timelineHiddenDates"),
+        appendTransaction(trs, old, state) {
+          const sel = state.selection;
+          if (!sel.empty || sel.$from.parent.type.name !== "timelineDate") return null;
+          const list = depthOf(sel.$from, ["timeline"]);
+          if (!list || sel.$from.node(list).attrs.showDates) return null;
+          const forward = sel.from >= old.selection.from;
+          const target = forward ? sel.$from.after() + 1 : sel.$from.before(sel.$from.depth - 1);
+          return state.tr.setSelection(TextSelection.near(state.doc.resolve(Math.max(0, Math.min(target, state.doc.content.size))), forward ? 1 : -1));
+        },
+      }),
+      // The description that holds the caret is marked, so an empty description can fold away everywhere else.
+      new Plugin({
+        key: new PluginKey("timelineCurrentDesc"),
+        props: {
+          decorations(state) {
+            const { $from } = state.selection;
+            for (let d = $from.depth; d > 0; d--) {
+              if ($from.node(d).type.name === "timelineDescription") {
+                return DecorationSet.create(state.doc, [Decoration.node($from.before(d), $from.after(d), { class: "is-current" })]);
+              }
+            }
+            return null;
+          },
+        },
+      }),
+    ];
+  },
   addKeyboardShortcuts() {
     const where = (editor) => {
       const { $from } = editor.state.selection;
@@ -373,6 +435,23 @@ export const Timeline = Node.create({
       "Mod-Enter": ({ editor }) => {
         const spot = where(editor);
         return spot ? exitAfter(editor, spot.depth - 1) : false;
+      },
+      // Tab and Shift+Tab go to the next or previous field (Tab past the last adds an entry); Alt+Up / Alt+Down (keys.js) move the entry.
+      Tab: ({ editor }) => {
+        const spot = where(editor);
+        if (!spot) return false;
+        const fields = timelineFields(editor.state, spot);
+        const here = fields.findIndex((f) => f.from <= spot.$from.pos && spot.$from.pos <= f.to);
+        if (here === fields.length - 1) return editor.commands.timelineAddItem();
+        return editor.commands.setTextSelection(fields[here + 1].to);
+      },
+      "Shift-Tab": ({ editor }) => {
+        const spot = where(editor);
+        if (!spot) return false;
+        const fields = timelineFields(editor.state, spot);
+        const here = fields.findIndex((f) => f.from <= spot.$from.pos && spot.$from.pos <= f.to);
+        if (here > 0) editor.commands.setTextSelection(fields[here - 1].to);
+        return true;
       },
       // Backspace removes an empty item (the last one turns the timeline into a paragraph) or an empty description.
       Backspace: ({ editor }) => {
@@ -517,7 +596,8 @@ export const Figure = Node.create({
         const pos = getPos();
         if (typeof pos === "number") editor.commands.setNodeSelection(pos);
       };
-      const addPictures = () => { select(); editor.view.dom.dispatchEvent(new CustomEvent("nb-add-figure")); };
+      // `slot`: the empty place the chosen picture goes into (pictures fill empty places first, then go at the end).
+      const addPictures = (slot) => { select(); editor.view.dom.dispatchEvent(new CustomEvent("nb-add-figure", { detail: { slot: typeof slot === "number" ? slot : null } })); };
       const button = (cls, label, text, run) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -539,7 +619,7 @@ export const Figure = Node.create({
         if (d.numbered) dom.setAttribute("data-numbered", "true");
         else dom.removeAttribute("data-numbered");
         if (!list.length) {
-          const empty = button("nbfig-empty", "Add pictures", "Drop pictures here, or click to choose them", addPictures);
+          const empty = button("nbfig-empty", "Add pictures", "Drop pictures here, or click to choose them", () => addPictures());
           dom.appendChild(empty);
         } else {
           const grid = document.createElement("div");
@@ -548,11 +628,17 @@ export const Figure = Node.create({
           list.forEach((image, index) => {
             const tile = document.createElement("div");
             tile.className = "nbfig-tile";
-            const img = document.createElement("img");
-            img.src = image.src;
-            img.alt = image.alt || "";
-            img.loading = "lazy";
-            tile.appendChild(img);
+            if (image.src) {
+              const img = document.createElement("img");
+              img.src = image.src;
+              img.alt = image.alt || "";
+              img.loading = "lazy";
+              tile.appendChild(img);
+            } else {
+              // An empty place keeps the grid's shape until a picture goes in: it is written as ![]() in the Markdown.
+              tile.classList.add("nbfig-slot");
+              if (editable) tile.appendChild(button("nbfig-slot-add", "Add a picture here", "Add a picture", () => addPictures(index)));
+            }
             if (editable) {
               const tools = document.createElement("div");
               tools.className = "nbfig-tools";
@@ -574,7 +660,7 @@ export const Figure = Node.create({
             grid.appendChild(tile);
           });
           dom.appendChild(grid);
-          if (editable && list.length < 12) dom.appendChild(button("nbfig-add", "Add more pictures", "+", addPictures));
+          if (editable && list.length < 12) dom.appendChild(button("nbfig-add", "Add more pictures", "+", () => addPictures()));
         }
         const caption = [d.caption, d.credit].filter(Boolean).join(" ");
         if (caption) {
@@ -617,7 +703,7 @@ export const Figure = Node.create({
       paint(node);
       return {
         dom,
-        stopEvent: (e) => !!(e.target && e.target.closest && e.target.closest(".nbfig-tool, .nbfig-add, .nbfig-empty, .nbfig-resize")),
+        stopEvent: (e) => !!(e.target && e.target.closest && e.target.closest(".nbfig-tool, .nbfig-add, .nbfig-empty, .nbfig-resize, .nbfig-slot-add")),
         ignoreMutation: () => true,
         update(updated) {
           if (updated.type !== node.type) return false;

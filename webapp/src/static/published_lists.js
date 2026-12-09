@@ -21,14 +21,14 @@
         var originalHTML = btn.innerHTML;
         btn.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-check-square"></use></svg>';
         btn.classList.add('copied');
-        btn.setAttribute('aria-label', 'Copied!');
-        btn.title = 'Copied!';
+        btn.setAttribute('aria-label', t("Copied!"));
+        btn.title = t("Copied!");
 
         setTimeout(function () {
             btn.innerHTML = originalHTML;
             btn.classList.remove('copied');
-            btn.setAttribute('aria-label', 'Copy link');
-            btn.title = 'Copy link';
+            btn.setAttribute('aria-label', t("Copy link"));
+            btn.title = t("Copy link");
         }, 2000);
     }
 

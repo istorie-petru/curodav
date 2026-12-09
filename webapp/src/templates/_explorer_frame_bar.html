@@ -1,0 +1,13 @@
+{# The address bar around a file opened in the explorer's frame (explorer_frame.py): Back, Forward, Up to the file's folder,
+   and the file's real path, each folder a link. #}
+<div class="explorer-bar" role="toolbar" aria-label="{{ _("Navigation") }}" data-explorer-frame data-folder-href="{{ explorer_frame.folder_href }}">
+    <button type="button" class="icon-btn" data-explorer-back title="{{ _("Back") }}" aria-label="{{ _("Back") }}">{{ icon('chevron-left', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-explorer-forward title="{{ _("Forward") }}" aria-label="{{ _("Forward") }}">{{ icon('chevron-right', 'icon-sm') }}</button>
+    <a class="icon-btn" href="{{ explorer_frame.folder_href }}" title="{{ _("Up to the folder") }}" aria-label="{{ _("Up to the folder") }}">{{ icon('arrow-up', 'icon-sm') }}</a>
+    <div class="explorer-address">
+        <nav class="explorer-crumbs" aria-label="{{ _("Path") }}">
+            {{ icon('file', 'icon-sm') }}
+            {% for p in explorer_frame.path %}{% if not loop.first %}<span class="explorer-sep" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span>{% endif %}{% if p.href %}<a href="{{ p.href }}">{{ p.name }}</a>{% else %}<span aria-current="page">{{ p.name }}</span>{% endif %}{% endfor %}
+        </nav>
+    </div>
+</div>

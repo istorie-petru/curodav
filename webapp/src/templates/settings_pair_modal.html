@@ -6,16 +6,16 @@
 {% if not secret %}
 <p class="modal-sentence">The code is shown only once; connect again for a new one.</p>
 {% elif pairing %}
-<p class="modal-sentence">{% if pairing.local %}A phone cannot reach this address, so open Curodav at the server's network address and connect again.{% elif all %}In any Curodav app on the phone, choose Scan QR code and point the phone here. The apps already installed connect together, each with its own token.{% else %}In {{ app.name }}, choose Scan QR code and point the phone here.{% endif %}</p>
-<div class="api-qr pair-qr" role="img" aria-label="QR code that connects {{ app.name }}">{{ pairing.qr }}</div>
+<p class="modal-sentence">{% if pairing.local %}{{ _("A phone cannot reach this address, so open Curodav at the server's network address and connect again.") }}{% elif all %}{{ _("In any Curodav app on the phone, choose Scan QR code and point the phone here. The apps already installed connect together, each with its own token.") }}{% else %}{{ _("In") }} {{ app.name|tr }}{{ _(", choose Scan QR code and point the phone here.") }}{% endif %}</p>
+<div class="api-qr pair-qr" role="img" aria-label="{{ _("QR code that connects %(a)s", a=(app.name)) }}">{{ pairing.qr }}</div>
 <div class="pair-actions">
-    <a class="btn btn-sm" href="{{ pairing.link }}">{{ icon('smartphone', 'icon-sm') }} Open on this phone</a>
-    {% if not all %}<button type="button" class="btn ghost btn-sm" data-copy="{{ secret }}">{{ icon('clipboard', 'icon-sm') }} Copy token</button>{% endif %}
+    <a class="btn btn-sm" href="{{ pairing.link }}">{{ icon('smartphone', 'icon-sm') }} {{ _("Open on this phone") }}</a>
+    {% if not all %}<button type="button" class="btn ghost btn-sm" data-copy="{{ secret }}">{{ icon('clipboard', 'icon-sm') }} {{ _("Copy token") }}</button>{% endif %}
 </div>
 {% else %}
 <p class="modal-sentence">Copy the token now; it is not shown again.</p>
 <div class="pair-secret"><code class="api-secret">{{ secret }}</code>
-    <button type="button" class="icon-btn" data-copy="{{ secret }}" title="Copy" aria-label="Copy the token">{{ icon('clipboard', 'icon-sm') }}</button></div>
+    <button type="button" class="icon-btn" data-copy="{{ secret }}" title="{{ _("Copy") }}" aria-label="{{ _("Copy the token") }}">{{ icon('clipboard', 'icon-sm') }}</button></div>
 {% endif %}
 {% endcall %}
 {% endblock %}

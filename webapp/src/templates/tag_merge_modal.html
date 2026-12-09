@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% block title %}Merge tag{% endblock %}
+{% block title %}{{ _("Merge tag") }}{% endblock %}
 {% block content %}
 {% call modal(kind="pick", title='Merge "' ~ tag.name ~ '"', size="small", form='tag-merge-form', save_label='Merge', save_icon='git-pull-request') %}
 <div class="card">
@@ -8,11 +8,11 @@
     <input type="hidden" name="name" value="{{ tag.name }}">
     {% set ms_name = 'dest' %}
     {% set ms_mode = 'single' %}
-    {% set ms_label = 'Merge into' %}
+    {% set ms_label = _('Merge into') %}
     {% set ms_selected = '' %}
     {% set ms_form_id = 'tag-merge-form' %}
     {% set ms_items = [] %}
-    {% for n in tag_names %}{% set _ = ms_items.append({'uid': n, 'name': n}) %}{% endfor %}
+    {% for n in tag_names %}{% set _void = ms_items.append({'uid': n, 'name': n}) %}{% endfor %}
     {% include "_widget_list_multiselect.html" %}
 </form>
 </div>

@@ -1,0 +1,20 @@
+{
+ "%(a)s to check": "%(a)s de verificat",
+ "%(a)s · colours": "%(a)s · culori",
+ "Copy of": "Copie a",
+ "Copy of %(a)s": "Copie a %(a)s",
+ "Copyright year": "Anul drepturilor de autor",
+ "Delete the theme %(a)s?": "Ștergi tema %(a)s?",
+ "Department": "Departament",
+ "Document ID": "ID document",
+ "Documents views": "Vizualizări documente",
+ "New theme": "Temă nouă",
+ "Place": "Loc",
+ "TeX Live is not installed on the server": "TeX Live nu este instalat pe server",
+ "Texign's own": "Ale Texign",
+ "Use for new documents": "Folosește pentru documentele noi",
+ "Yours": "Ale tale",
+ "to check": "de verificat",
+ "· colours": "· culori",
+ "· default": "· implicit"
+}

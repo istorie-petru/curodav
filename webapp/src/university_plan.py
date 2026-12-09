@@ -9,6 +9,7 @@ Feature notes: curodav-notes/documentation/features/university-module.md.
 """
 
 from __future__ import annotations
+from . import i18n
 
 import sqlite3
 from urllib.parse import quote
@@ -196,7 +197,7 @@ def save_semester(conn: sqlite3.Connection, *, uid: str | None, name: str, shelf
 # ---------------------------------------------------------------- defaults
 
 FALLBACKS = {"class_reminder": "", "exam_reminder": "1440", "class_length": "110", "passing_grade": "5"}
-REMINDER_CHOICES = (("", "None"), ("0", "When it starts"), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
+REMINDER_CHOICES = (("", i18n.N_("None")), ("0", "When it starts"), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
                     ("30", "30 minutes before"), ("60", "1 hour before"), ("1440", "1 day before"), ("10080", "1 week before"))
 LENGTH_CHOICES = (("50", "50 minutes"), ("80", "80 minutes"), ("90", "90 minutes"), ("100", "100 minutes"), ("110", "110 minutes"),
                   ("120", "2 hours"), ("150", "150 minutes"), ("180", "3 hours"))
@@ -1287,7 +1288,7 @@ SHEET_SECTIONS = (
         ("abbreviation", "Abbreviation", "text", ()), ("code", "Code", "text", ()), ("credits", "Credits", "number", ()),
         ("year", "Year of study", "select", ("1", "2", "3", "4", "5", "6")),
         ("type", "Type", "select", ("Compulsory", "Optional", "Facultative")), ("language", "Language of teaching", "text", ()))),
-    ("teaching", "Teaching", (
+    ("teaching", i18n.N_("Teaching"), (
         ("absences_lecture", "Lecture absences allowed", "number", ()),
         ("absences_seminar", "Seminar absences allowed", "number", ()), ("absences_lab", "Lab absences allowed", "number", ()),
         ("absences_pct_lecture", "Lecture absences allowed, percent", "number", ()), ("absences_pct_seminar", "Seminar absences allowed, percent", "number", ()),

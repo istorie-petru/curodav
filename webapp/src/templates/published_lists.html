@@ -1,10 +1,12 @@
-{% set page_add = {'href': '/published-lists/new', 'label': 'New list'} %}
+{% set page_add = {'href': '/published-lists/new', 'label': _('New list')} %}
 {% from "_empty_state.html" import empty_state %}
 {% extends "base.html" %}
-{% block title %}Published Lists{% endblock %}
+{% block title %}{{ _("Published Lists") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% call page_header_narrow("Published Lists", "share-2") %}
+{{ header_bar() }}
 {% endcall %}
 
 <div class="published-lists-page">
@@ -13,12 +15,12 @@
         <table>
             <thead>
                 <tr>
-                    <th>Name</th>
-                    <th class="col-opt-2">Type</th>
-                    <th class="col-opt-1">Filter</th>
-                    <th>Sharing</th>
-                    <th class="link-col">Link</th>
-                    <th class="col-actions-narrow">Actions</th>
+                    <th>{{ _("Name") }}</th>
+                    <th class="col-opt-2">{{ _("Type") }}</th>
+                    <th class="col-opt-1">{{ _("Filter") }}</th>
+                    <th>{{ _("Sharing") }}</th>
+                    <th class="link-col">{{ _("Link") }}</th>
+                    <th class="col-actions-narrow">{{ _("Actions") }}</th>
                 </tr>
             </thead>
             <tbody>
@@ -34,45 +36,40 @@
                         {% if l.filter_labels or l.exclude_filter_labels %}
                             <span class="filter-labels">
                                 {% for label in l.filter_labels %}
-                                <span class="filter-label">{{ label }}</span>
+                                <span class="filter-label">{{ label|tr }}</span>
                                 {% endfor %}
                                 {% for label in l.exclude_filter_labels %}
-                                <span class="filter-label filter-label-exclude">&minus;{{ label }}</span>
+                                <span class="filter-label filter-label-exclude">&minus;{{ label|tr }}</span>
                                 {% endfor %}
                             </span>
                         {% else %}
-                            <span class="text-muted">All items</span>
+                            <span class="text-muted">{{ _("All items") }}</span>
                         {% endif %}
                     </td>
                     <td>
-                        <span class="pill-static pill-{{ 'blue' if l.visibility == 'public' else ('gray' if l.visibility == 'archived' else 'green') }}">{{ 'Paused' if l.visibility == 'archived' else ('Private' if l.visibility == 'private' else 'Public') }}</span>
+                        <span class="pill-static pill-{{ 'blue' if l.visibility == 'public' else ('gray' if l.visibility == 'archived' else 'green') }}">{{ ('Paused' if l.visibility == 'archived' else ('Private' if l.visibility == 'private' else 'Public'))|tr }}</span>
                     </td>
                     <td class="link-col">
                         {% if l.public_url %}
                         <div class="link-wrapper">
                             <code class="truncated-url" data-full-url="{{ l.public_url }}">{{ l.public_url | truncate(45, true, '…') }}</code>
-                            <button type="button" class="icon-btn copy-link-btn" data-url="{{ l.public_url }}" aria-label="Copy public link" title="Copy public link">
+                            <button type="button" class="icon-btn copy-link-btn" data-url="{{ l.public_url }}" aria-label="{{ _("Copy public link") }}" title="{{ _("Copy public link") }}">
                                 {{ icon('link', 'icon-sm') }}
                             </button>
                         </div>
                         {% elif l.visibility == "archived" %}
-                        <span class="text-muted">Not synced or shared</span>
+                        <span class="text-muted">{{ _("Paused, not shared") }}</span>
                         {% else %}
-                        <div class="link-wrapper">
-                            <code class="truncated-url" data-full-url="{{ l.subscribe_url }}">{{ l.subscribe_url | truncate(45, true, '…') }}</code>
-                            <button type="button" class="icon-btn copy-link-btn" data-url="{{ l.subscribe_url }}" aria-label="Copy Radicale link" title="Copy Radicale link">
-                                {{ icon('link', 'icon-sm') }}
-                            </button>
-                        </div>
+                        <span class="text-muted">No link; make it public to share it</span>
                         {% endif %}
                     </td>
                     <td>
                         <div class="action-buttons">
-                            <a href="/published-lists/{{ l.id }}/edit" class="icon-btn" data-modal aria-label="Edit {{ l.name }}" title="Edit">
+                            <a href="/published-lists/{{ l.id }}/edit" class="icon-btn" data-modal aria-label="{{ _("Edit %(a)s", a=(l.name)) }}" title="{{ _("Edit") }}">
                                 {{ icon('edit', 'icon-sm') }}
                             </a>
                             <form method="post" action="/published-lists/{{ l.id }}/delete" data-confirm-sheet='Unpublish "{{ l.name }}"? This removes the shared list -- anyone with the link will lose access.'>
-                                <button type="submit" class="icon-btn danger" aria-label="Unpublish {{ l.name }}" title="Unpublish">
+                                <button type="submit" class="icon-btn danger" aria-label="{{ _("Unpublish %(a)s", a=(l.name)) }}" title="{{ _("Unpublish") }}">
                                     {{ icon('trash', 'icon-sm') }}
                                 </button>
                             </form>

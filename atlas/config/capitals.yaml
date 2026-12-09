@@ -1,0 +1,37 @@
+# Capitals of states, by the state's name in Cliopatria, with the years they were the capital and a
+# source. The city catalog marks them as main (rank 1) on any map that shows the state in those years.
+# A place is a Pleiades id or coordinates with its names. Only capitals with a source.
+
+Roman Republic:
+  - {pleiades: 423025, from: -509, to: -27, source: "Wikipedia, 'Roman Republic' (capital: Rome)"}
+Roman Empire:
+  - {pleiades: 423025, from: -27, to: 395, source: "Wikipedia, 'Roman Empire' (capital: Rome, 27 BC – AD 476 in the West)"}
+  - {pleiades: 520985, from: 330, to: 395, source: "Wikipedia, 'Roman Empire' (Constantinople, from 330)"}
+Byzantine Empire:
+  - {pleiades: 520985, from: 395, to: 1453, source: "Wikipedia, 'Byzantine Empire' (capital: Constantinople)"}
+Ottoman Empire:
+  - {pleiades: 520985, from: 1453, to: 1922, source: "Wikipedia, 'Ottoman Empire' (Constantinople, 1453–1922)"}
+Achaemenid Empire:
+  - {pleiades: 912936, from: -550, to: -330, source: "Wikipedia, 'Achaemenid Empire' (capitals: Pasargadae, Babylon, Susa, Ecbatana, Persepolis)"}
+  - {pleiades: 922695, from: -518, to: -330, source: "Wikipedia, 'Persepolis' (founded by Darius I c. 518 BC)"}
+  - {pleiades: 893951, from: -539, to: -330, source: "Wikipedia, 'Achaemenid Empire' (capitals)"}
+  - {pleiades: 903021, from: -550, to: -330, source: "Wikipedia, 'Achaemenid Empire' (capitals)"}
+Abbasid Caliphate:
+  - {at: [44.366, 33.315], names: {en: Baghdad, ro: Bagdad}, from: 762, to: 836, source: "Wikipedia, 'Abbasid Caliphate' (Baghdad 762–836, 892–1258)"}
+  - {at: [43.874, 34.198], names: {en: Samarra, ro: Samarra}, from: 836, to: 892, source: "Wikipedia, 'Samarra' (Abbasid capital 836–892)"}
+  - {at: [44.366, 33.315], names: {en: Baghdad, ro: Bagdad}, from: 892, to: 1258, source: "Wikipedia, 'Abbasid Caliphate'"}
+Yuan Dynasty:
+  - {at: [116.407, 39.904], names: {en: Khanbaliq, ro: Hanbalik}, from: 1272, to: 1368, source: "Wikipedia, 'Khanbaliq' (Yuan capital Dadu, 1272–1368, on the site of Beijing)"}
+Ming Dynasty:
+  - {at: [118.797, 32.060], names: {en: Nanjing, ro: Nanjing}, from: 1368, to: 1420, source: "Wikipedia, 'Ming dynasty' (capitals: Nanjing 1368–1421, Beijing 1421–1644)"}
+  - {at: [116.407, 39.904], names: {en: Beijing, ro: Beijing}, from: 1421, to: 1644, source: "Wikipedia, 'Ming dynasty'"}
+Qing Dynasty:
+  - {at: [116.407, 39.904], names: {en: Beijing, ro: Beijing}, from: 1644, to: 1912, source: "Wikipedia, 'Qing dynasty' (capital: Beijing from 1644)"}
+People's Republic of China:
+  - {at: [116.407, 39.904], names: {en: Beijing, ro: Beijing}, from: 1949, source: "Wikipedia, 'China' (capital: Beijing)"}
+Federal Republic of Germany:
+  - {at: [7.098, 50.737], names: {en: Bonn, ro: Bonn}, from: 1949, to: 1990, source: "Wikipedia, 'Bonn' (seat of government of West Germany 1949–1990)"}
+German Democratic Republic:
+  - {at: [13.405, 52.520], names: {en: East Berlin, ro: Berlinul de Est}, from: 1949, to: 1990, source: "Wikipedia, 'East Berlin' (capital of the GDR)"}
+Federated Republic of Germany:
+  - {at: [13.405, 52.520], names: {en: Berlin, ro: Berlin}, from: 1990, source: "Wikipedia, 'Berlin' (capital of reunified Germany since 3 October 1990)"}

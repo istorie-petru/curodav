@@ -109,3 +109,11 @@ def test_a_genre_rule_from_the_list_means_that_genre_alone():
     songs = [{"path": g, "genre": g, "date": "2020", "added_at": "2026-01-01", "title": g, "plays": 0} for g in ("Pop", "Synth-Pop", "Indie Pop")]
     assert music_listening.matching(songs, {"genre": "Pop", "order": "title"}) == ["Pop"]
     assert music_listening.matching(songs, {"genre": "pop", "order": "title"}) == ["Indie Pop", "Pop", "Synth-Pop"]
+
+
+def test_sound_and_the_main_music_bar_load_the_one_shared_player_first(client):
+    sound = client.get("/sound").text
+    assert sound.index("ui/slider.js") < sound.index("ui/player.js") < sound.index("sound/sound.js")
+    assert sound.index("ui/video.js") < sound.index("sound/video.js")
+    page = client.get("/tasks").text
+    assert page.index("ui/slider.js") < page.index("ui/player.js") < page.index("music_player.js")

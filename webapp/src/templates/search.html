@@ -9,13 +9,16 @@
    palette-page marks the results list command_palette.js should render
    into; data-command-palette-input marks the field driving it. #}
 {% extends "base.html" %}
-{% block title %}Search{% endblock %}
+{% block title %}{{ _("Search") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
-{{ page_header_narrow("Search", "command") }}
-<h1 class="sr-only">Search</h1>
+{% from "_header_bar.html" import header_bar %}
+{% call page_header_narrow("Search", "command") %}
+{{ header_bar('/search', 'Search everything', q) }}
+{% endcall %}
+<h1 class="sr-only">{{ _("Search") }}</h1>
 <form class="search-page-form" data-command-palette-page action="/search" method="get">
-    {{ search_input({'name': 'q', 'value': (q), 'aria-label': 'Search tasks, events, contacts', 'class': 'search-page-input', 'data-command-palette-input': true, 'autocomplete': 'off'}) }}
+    {{ search_input({'name': 'q', 'value': (q), 'aria-label': _('Search tasks, events, contacts'), 'class': 'search-page-input', 'data-command-palette-input': true, 'autocomplete': 'off'}) }}
 </form>
 {# Plain HTML `autofocus` has no media-query equivalent, so it can't be
    made mobile-only in markup -- moved to a tiny inline script that only

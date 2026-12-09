@@ -4,12 +4,12 @@
 {% call vi_rows() %}
 {% call vi_row('file-check', 'Way') %}{{ university.way }}{% if university.form %}, {{ university.form|lower }}{% endif %}{% endcall %}
 {% call vi_row('book', 'Discipline') %}{{ university.discipline }}{% endcall %}
-{% if university.elimination %}{% call vi_row('percent', 'Weight') %}Elimination{% endcall %}
-{% elif university.weight is not none %}{% call vi_row('percent', 'Weight') %}{{ '%g'|format(university.weight) }}% of the grade{% endcall %}{% endif %}
-{% if university.min_grade is not none %}{% call vi_row('target', 'Minimum') %}{{ '%g'|format(university.min_grade) }} to pass{% endcall %}{% endif %}
+{% if university.elimination %}{% call vi_row('percent', 'Weight') %}{{ _("Elimination") }}{% endcall %}
+{% elif university.weight is not none %}{% call vi_row('percent', 'Weight') %}{{ '%g'|format(university.weight) }}{{ _("% of the grade") }}{% endcall %}{% endif %}
+{% if university.min_grade is not none %}{% call vi_row('target', 'Minimum') %}{{ '%g'|format(university.min_grade) }} {{ _("to pass") }}{% endcall %}{% endif %}
 {% if university.grade is not none %}{% call vi_row('award', 'Grade') %}{{ '%g'|format(university.grade) }}{% endcall %}{% endif %}
 {% if university.criteria %}{% call vi_row('list', 'Criteria') %}{{ university.criteria }}{% endcall %}{% endif %}
-{% for st in university.steps %}{% call vi_row('calendar', st.title) %}{% if st.url %}<a href="{{ st.url }}" data-modal>{% endif %}{% if st.date %}{{ st.date|relative_date }}{% if st.start %} {{ st.start }}{% endif %}{% else %}No date{% endif %}{% if st.done %}, done{% endif %}{% if st.url %}</a>{% endif %}{% endcall %}{% endfor %}
-{% for c in university.conditions %}{% call vi_row('check', c.label) %}{{ 'Met' if c.state else ('Not met' if c.state is sameas false else 'Not known yet') }}{% endcall %}{% endfor %}
+{% for st in university.steps %}{% call vi_row('calendar', st.title) %}{% if st.url %}<a href="{{ st.url }}" data-modal>{% endif %}{% if st.date %}{{ st.date|relative_date }}{% if st.start %} {{ st.start }}{% endif %}{% else %}{{ _("No date") }}{% endif %}{% if st.done %}{{ _(", done") }}{% endif %}{% if st.url %}</a>{% endif %}{% endcall %}{% endfor %}
+{% for c in university.conditions %}{% call vi_row('check', c.label) %}{{ ('Met' if c.state else ('Not met' if c.state is sameas false else 'Not known yet'))|tr }}{% endcall %}{% endfor %}
 {% endcall %}
 {% endcall %}

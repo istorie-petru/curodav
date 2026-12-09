@@ -1,0 +1,11 @@
+id: siege
+names: {en: {one: Siege, many: Sieges}, ro: {one: Asediu, many: Asedii}}
+geometry: point
+time: event
+window: {before: 10, after: 0}
+label_date: true
+fields:
+  besieger: text
+  defender: text
+  outcome: text
+style: {symbol: siege, symbol_size: 3.2, color: "#7A2E1E", label_color: "#6A2416", label_size: 7}

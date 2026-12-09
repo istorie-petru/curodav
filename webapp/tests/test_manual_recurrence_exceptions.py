@@ -120,7 +120,7 @@ class TestOverrideAccessors:
 class TestOccurrenceRoutes:
     def test_cancel_route_creates_an_override(self, conn):
         uid = _seed_recurring_event(conn)
-        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
         overrides = db.list_event_occurrence_overrides(conn, uid)
         assert len(overrides) == 1
         assert overrides[0]["cancelled"] == 1
@@ -137,20 +137,20 @@ class TestOccurrenceRoutes:
 
     def test_restore_route_removes_the_override(self, conn):
         uid = _seed_recurring_event(conn)
-        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
-        calendar_router.restore_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
+        calendar_router.restore_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
         assert db.list_event_occurrence_overrides(conn, uid) == []
 
 
 class TestEventDetailOccurrenceCard:
     def test_no_occurrence_date_hides_the_card(self, conn):
         uid = _seed_recurring_event(conn)
-        resp = calendar_router.event_detail(uid, _request(f"/events/{uid}"), conn=conn)
+        resp = calendar_router.event_detail(uid, _request(f"/events/{uid}"), occurrence_date=None, conn=conn)
         assert "This occurrence" not in resp.body.decode()
 
     def test_view_only_shows_the_occurrence_state(self, conn):
         uid = _seed_recurring_event(conn)
-        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
         body = calendar_router.event_detail(
             uid, _request(f"/events/{uid}"), occurrence_date="2026-09-08T10:00:00", conn=conn,
         ).body.decode()
@@ -195,7 +195,7 @@ class TestSavingTheOccurrenceTimes:
 
     def test_an_untouched_occurrence_keeps_a_cancelled_state(self, conn):
         uid = _seed_recurring_event(conn)
-        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
         self._save(conn, uid, "2026-09-08T10:00", "")
         assert db.list_event_occurrence_overrides(conn, uid)[0]["cancelled"] == 1
 
@@ -204,13 +204,13 @@ class TestEventFormLayoutAndFormat:
     def test_the_format_dropdown_has_no_weekend_options(self, conn):
         uid = _seed_recurring_event(conn)
         body = calendar_router.edit_event_form(uid, _request(f"/events/{uid}/edit"), conn=conn).body.decode()
-        assert body.count('name="exclude_saturday"') == 1 and body.count('name="exclude_sunday"') == 1
+        assert 'name="weekends"' in body and 'name="exclude_saturday"' not in body
 
 
 class TestWeekViewReflectsOverrides:
     def test_cancelled_occurrence_does_not_render_in_its_original_week(self, conn):
         uid = _seed_recurring_event(conn)
-        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", conn=conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
         resp = calendar_router.week_view(_request("/calendar/week"), date_="2026-09-07", conn=conn)
         assert "Class" not in resp.body.decode()
 
@@ -229,3 +229,13 @@ class TestWeekViewReflectsOverrides:
         # test uncovered (see that function's own comment).
         resp_new = calendar_router.week_view(_request("/calendar/week"), date_="2026-09-28", conn=conn)
         assert "Moved class" in resp_new.body.decode()
+
+
+class TestRestoringACancelledOccurrence:
+    def test_the_event_lists_its_cancelled_occurrences_with_restore(self, conn):
+        uid = _seed_recurring_event(conn)
+        calendar_router.cancel_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
+        body = calendar_router.event_detail(uid, _request(f"/events/{uid}"), occurrence_date=None, conn=conn).body.decode()
+        assert "Cancelled occurrences" in body and f'action="/events/{uid}/occurrences/restore"' in body
+        calendar_router.restore_occurrence(uid, occurrence_date="2026-09-08T10:00:00", x_requested_with=None, conn=conn)
+        assert "Cancelled occurrences" not in calendar_router.event_detail(uid, _request(f"/events/{uid}"), occurrence_date=None, conn=conn).body.decode()

@@ -15,6 +15,12 @@ const open = (blocks) => {
   document.getElementById("m").innerHTML = "";
   return create(document.getElementById("m"), blocks, () => {}).editor;
 };
+// An editor the person is writing in (jsdom keeps no focus): the slash menu shows only there.
+const writing = (blocks) => {
+  const editor = open(blocks);
+  editor.view.hasFocus = () => true;
+  return editor;
+};
 const press = (editor, key, mods = {}) => {
   const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods });
   const view = editor.view;
@@ -163,31 +169,46 @@ test("converting does not run on each change", () => {
 });
 
 test("the slash menu adds blocks from an empty line and filters as you type", () => {
-  const e = open([P("")]);
+  const e = writing([P("")]);
   e.commands.insertContent("/");
   e.commands.insertContent("call");
   assert.ok(document.querySelector(".nbslash"));
   press(e, "Enter");
   assert.deepEqual(kinds(e), ["callout"]);
-  const t = open([P("")]);
+  const t = writing([P("")]);
   t.commands.insertContent("/tab");
   press(t, "Enter");
   assert.deepEqual(kinds(t), ["table"]);
-  const down = open([P("")]);
+  const down = writing([P("")]);
   down.commands.insertContent("/");
   press(down, "ArrowDown");
   press(down, "Enter");
   assert.deepEqual(kinds(down), ["heading"]);
   assert.equal(down.getJSON().content[0].attrs.level, 2);
-  const esc = open([P("")]);
+  const esc = writing([P("")]);
   esc.commands.insertContent("/q");
   press(esc, "Escape");
   assert.equal(document.querySelector(".nbslash"), null);
   assert.deepEqual(kinds(esc), ["paragraph"]);
-  const mid = open([P("some text")]);
+  const mid = writing([P("some text")]);
   mid.commands.setTextSelection(10);
   mid.commands.insertContent("/q");
   assert.equal(document.querySelector(".nbslash"), null);
+});
+
+test("the slash menu also opens in a list item, and after a space offers only what goes in a line", () => {
+  const e = writing([list("one", "")]);
+  caret(e, "", "start");
+  e.commands.insertContent("/check");
+  assert.ok(document.querySelector(".nbslash"));
+  press(e, "Enter");
+  assert.ok(kinds(e).includes("taskList"));
+  const mid = writing([P("see")]);
+  caret(mid, "see");
+  mid.commands.insertContent(" /");
+  const offered = Array.from(document.querySelectorAll(".nbslash-item")).map((row) => row.firstChild.textContent);
+  assert.deepEqual(offered, ["Endnote", "Link to a note", "Cite a source"]);
+  press(mid, "Escape");
 });
 
 test("Backspace in an empty paragraph after a list removes it and puts the caret at the end of the list", () => {
@@ -208,4 +229,11 @@ test("Delete in an empty paragraph before a list removes it and puts the caret a
   assert.deepEqual(kinds(e), ["bulletList"]);
   assert.equal(e.state.selection.$from.parent.textContent, "one");
   assert.equal(e.state.selection.$from.parentOffset, 0);
+});
+
+test("a live view that is not being written in shows no slash menu", () => {
+  const e = open([P("")]);
+  e.view.hasFocus = () => false;  // hidden behind the Markdown view, following its text
+  e.commands.insertContent("/");
+  assert.equal(document.querySelector(".nbslash"), null);
 });

@@ -1,29 +1,29 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input, switch_input %}
-{% block title %}Search contents{% endblock %}
+{% block title %}{{ _("Search contents") }}{% endblock %}
 {% block content %}
 {% set _extra %}
-<button type="button" class="btn tonal" data-find-preview>{{ icon('search', 'icon-sm') }} Preview</button>
-<button type="button" class="btn primary" data-find-apply disabled>{{ icon('check-square', 'icon-sm') }} Replace</button>
+<button type="button" class="btn tonal" data-find-preview>{{ icon('search', 'icon-sm') }} {{ _("Preview") }}</button>
+<button type="button" class="btn primary" data-find-apply disabled>{{ icon('check-square', 'icon-sm') }} {{ _("Replace") }}</button>
 {% endset %}
 {% call modal(kind="manage", title="Search contents", size="medium", extra_html=_extra) %}
 <div class="card" data-notebook-find>
     <div class="field-grid">
         <div class="field field-wide">
-            <label for="find-q">Find</label>
+            <label for="find-q">{{ _("Find") }}</label>
             {{ text_input({'id': 'find-q', 'name': 'q', 'autocomplete': 'off', 'data-find-input': true}) }}
         </div>
         <div class="field field-wide">
-            <label for="find-replacement">Replace with</label>
+            <label for="find-replacement">{{ _("Replace with") }}</label>
             {{ text_input({'id': 'find-replacement', 'name': 'replacement', 'autocomplete': 'off'}) }}
         </div>
         <div class="field notebook-find-options">
-            <label for="find-case">Match case</label>
+            <label for="find-case">{{ _("Match case") }}</label>
             <div class="switch-row">{{ switch_input({'id': 'find-case', 'name': 'case'}) }}</div>
         </div>
         <div class="field notebook-find-options">
-            <label for="find-whole">Whole word</label>
+            <label for="find-whole">{{ _("Whole word") }}</label>
             <div class="switch-row">{{ switch_input({'id': 'find-whole', 'name': 'whole'}) }}</div>
         </div>
     </div>

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from . import db, media_metadata
+from . import db, media_metadata, music_brainz
 from .log import get_logger
 
 log = get_logger("media")
@@ -98,6 +98,25 @@ def _plain_title(title: str) -> str:
     return EXTRAS.sub("", title).strip() or title
 
 
+class _Silent(Exception):
+    pass
+
+
+def search(artist: str, title: str) -> tuple[list[dict[str, Any]] | None, tuple[str, ...] | None]:
+    """LRCLIB's results that hold words, asked again without marks when there are none. None when it could not be reached;
+    the second value is the stripped artist and title when they were asked."""
+    def ask(who: str, what: str) -> list[dict[str, Any]]:
+        found = _call("search", {"artist_name": who, "track_name": what})
+        if found is None:
+            raise _Silent
+        return [r for r in found if isinstance(r, dict) and any(_texts(r))] if isinstance(found, list) else []
+
+    try:
+        return music_brainz.retried(ask, artist, _plain_title(title))
+    except _Silent:
+        return None, None
+
+
 def _ask(track: dict[str, Any]) -> tuple[str, str] | None:
     """LRCLIB's lyrics; ("", "") when it has none, None when it could not be reached. The exact record is asked first; it needs
     the same album and length, so otherwise the song is searched by artist and title."""
@@ -108,10 +127,9 @@ def _ask(track: dict[str, Any]) -> tuple[str, str] | None:
         return None
     if isinstance(found, dict) and any(_texts(found)):
         return _texts(found)
-    results = _call("search", {"artist_name": track["artist"], "track_name": _plain_title(track["title"])})
-    if results is None:
+    usable, _ = search(track["artist"], track["title"])
+    if usable is None:
         return None
-    usable = [r for r in results if isinstance(r, dict) and any(_texts(r))] if isinstance(results, list) else []
     if not usable:
         return "", ""
 

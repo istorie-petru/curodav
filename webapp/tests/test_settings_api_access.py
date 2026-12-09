@@ -40,7 +40,7 @@ def test_connecting_an_app_makes_its_token_and_shows_the_qr_code(client):
     window = client.get(made.headers["location"]).text
     assert 'class="api-qr pair-qr"' in window and "curodav://pair?url=" in window and "Curodav Plack" in window
     page = client.get("/settings/connections").text
-    assert page.count("Not connected") == 5 and "Connect another phone" in page and "Curodav Media" not in page
+    assert page.count("Not connected") == 6 and "Connect another phone" in page and "Curodav Media" not in page
     with _conn(client) as conn:
         (token,) = [t for t in access_tokens.list_tokens(conn) if access_tokens.app_of(t) == "plack"]
     assert token["scopes"] == "read:media write:media"
@@ -53,7 +53,7 @@ def test_one_code_connects_every_phone_app_each_with_its_own_token(client):
     assert "curodav://pair-all?url=" in window and 'class="api-qr pair-qr"' in window and "Copy token" not in window
     with _conn(client) as conn:
         tokens = {access_tokens.app_of(t): t for t in access_tokens.list_tokens(conn)}
-        assert set(tokens) == {"mini", "plack", "sound", "pineart", "purse", "feeds"}
+        assert set(tokens) == {"mini", "plack", "sound", "pineart", "purse", "feeds", "captures"}
         assert tokens["purse"]["scopes"] == "read:finance write:finance"
         # No other app, and no token that merely "reads", sees money.
         assert all("finance" not in tokens[app]["scopes"] for app in ("mini", "plack", "sound", "pineart"))
@@ -91,7 +91,7 @@ def _secret(page: str) -> str:
 
 def test_the_new_token_window_starts_with_the_three_read_switches_on(client):
     page = client.get("/settings/api-access/new").text
-    assert page.count('role="switch"') == 19 and page.count(" checked") == 3
+    assert page.count('role="switch"') == 20 and page.count(" checked") == 3
 
 
 def test_a_token_gets_exactly_the_switches_that_were_on(client):

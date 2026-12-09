@@ -26,7 +26,7 @@ MAX_COVER_BYTES = 6 * 1024 * 1024
 COVER_HOSTS = ("covers.openlibrary.org", "books.google.com", "s4.anilist.co", "static.tvmaze.com", "image.tmdb.org")
 COVER_HOST_SUFFIXES = (".mzstatic.com",)
 USER_AGENT = "Curodav library (self-hosted)"
-PROVIDERS = {"openlibrary": "Open Library", "googlebooks": "Google Books", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes", "musicbrainz": "MusicBrainz"}
+PROVIDERS = {"openlibrary": "Open Library", "googlebooks": "Google Books", "crossref": "Crossref", "anilist": "AniList", "tvmaze": "TVmaze", "tmdb": "TMDB", "itunes": "iTunes", "musicbrainz": "MusicBrainz", "acoustid": "AcoustID"}
 # The sources Settings lists: what each one is used for and whether it asks for a key.
 SOURCES = {
     "openlibrary": {"used_for": "Books and web pages", "keyed": False},
@@ -37,6 +37,7 @@ SOURCES = {
     "tmdb": {"used_for": "Films", "keyed": True},
     "itunes": {"used_for": "Films", "keyed": False},
     "musicbrainz": {"used_for": "Music albums, with the Cover Art Archive for covers", "keyed": False},  # music_brainz.py
+    "acoustid": {"used_for": "Songs recognised by their sound, in Sound's Edit song", "keyed": True},  # music_acoustid.py
 }
 
 

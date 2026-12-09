@@ -92,7 +92,7 @@
    beneath it: the sidebar button first, then back arrow, icon and title, then the page's controls on the same line.
    `.page-header-rows` takes further rows (the Notes editor toolbar). Phones keep the strip as it was. #}
 {% from "_quick_add_target.html" import quick_add_href, quick_add_title with context %}
-{% macro page_header_narrow(title, icon_name, title_extra='', banner=none, banner_image_scope=none, icon_color=none, sidebar_toggle=false, views=none, quick_add=true) %}
+{% macro page_header_narrow(title, icon_name, title_extra='', banner=none, banner_image_scope=none, icon_color=none, sidebar_toggle=false, views=none, quick_add=true) %}{% set title = title|tr %}
 {% set _sg = settings_group(request) if views is none else none %}
 {% set _views = _sg.views if _sg else views %}
 {% set _title = _sg.title if _sg else title %}
@@ -109,43 +109,56 @@
     {% endif %}
     {# 2026-11-28 (István): no menu button or title in the header; the sidebar's own toggle and the navigation drawer take their
        place, and the page's <title> names it. A page with a parent (the Settings pages pass `crumbs`) keeps the back chevron. #}
-    {% if crumbs is defined and crumbs %}
-    <a class="icon-btn page-header-narrow-back" href="{{ crumbs[-1].url }}" aria-label="Back to {{ crumbs[-1].name }}" title="Back to {{ crumbs[-1].name }}">{{ icon('chevron-left', 'icon-sm') }}</a>
+    {% set _body = caller() if caller else '' %}
+    {% set _bar = 'header-bar-search' in _body %}
+    {% if _bar %}
+    {% set _up = (crumbs[-1].url, crumbs[-1].name) if (crumbs is defined and crumbs) else (('/settings', 'Settings') if request.scope.get('path', '').startswith('/settings/') else none) %}
+    {% if _up %}
+    {% set _link %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1])) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1])) }}">{{ icon('arrow-up', 'icon-sm') }}</a><form class="explorer-address header-bar-search"{% endset %}
+    {% set _body = _body.replace('<form class="explorer-address header-bar-search"'|safe, _link) %}
+    {% endif %}
+    {% endif %}
+    {% if explorer_frame is defined and explorer_frame %}
+    {% include "_explorer_frame_bar.html" %}
+    {% elif _bar %}
+    {# A page with the explorer-like header bar (_header_bar.html): its parent goes inside the bar as "Up", after Back and Forward. #}
+    {% elif crumbs is defined and crumbs %}
+    <a class="icon-btn page-header-narrow-back" href="{{ crumbs[-1].url }}" aria-label="{{ _("Back to %(a)s", a=(crumbs[-1].name)) }}" title="{{ _("Back to %(a)s", a=(crumbs[-1].name)) }}"{% if crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>
     {% elif request.scope.get('path', '').startswith('/settings/') %}
-    <a class="icon-btn page-header-narrow-back" href="/settings" aria-label="Back to Settings" title="Back to Settings">{{ icon('chevron-left', 'icon-sm') }}</a>
+    <a class="icon-btn page-header-narrow-back" href="/settings" aria-label="{{ _("Back to Settings") }}" title="{{ _("Back to Settings") }}">{{ icon('chevron-left', 'icon-sm') }}</a>
     {% endif %}
     {% if title_extra %}{{ title_extra }}{% endif %}
     <div class="spacer"></div>
     {% if caller %}
-    <div class="page-header-narrow-actions">{{ caller() }}</div>
+    <div class="page-header-narrow-actions">{{ _body }}</div>
     {% endif %}
     {% if _views %}
-    <nav class="header-views" aria-label="Views">
-        {% for v in _views %}<a class="header-view{% if v.active %} active{% endif %}" href="{{ v.url }}"{% if v.active %} aria-current="page"{% endif %}>{{ v.label }}</a>{% endfor %}
+    <nav class="header-views" aria-label="{{ _("Views") }}">
+        {% for v in _views %}<a class="header-view{% if v.active %} active{% endif %}" href="{{ v.url }}"{% if v.active %} aria-current="page"{% endif %}>{{ v.label|tr }}</a>{% endfor %}
     </nav>
     {% endif %}
     {% if sidebar_toggle %}
-    <button type="button" id="notebook-sidebar-toggle" class="icon-btn header-icon" title="Collapse sidebar" aria-label="Collapse sidebar" aria-pressed="true">{{ icon('sidebar', 'icon-sm notebook-sidebar-toggle-icon') }}</button>
+    <button type="button" id="notebook-sidebar-toggle" class="icon-btn header-icon" title="{{ _("Collapse sidebar") }}" aria-label="{{ _("Collapse sidebar") }}" aria-pressed="true">{{ icon('sidebar', 'icon-sm notebook-sidebar-toggle-icon') }}</button>
     {% endif %}
     {% if quick_add and not edit_mode and not (page_add_hidden is defined and page_add_hidden) %}
     {% set _hadd = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
     {% if _hadd.get('items') %}
-    <div class="action-menu header-add-menu" aria-label="{{ _hadd.label }}">
-        <button type="button" class="action-menu-trigger header-add" aria-label="{{ _hadd.label }}" title="{{ _hadd.label }}" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}</button>
+    <div class="action-menu header-add-menu" aria-label="{{ _hadd.label|tr }}">
+        <button type="button" class="action-menu-trigger header-add" aria-label="{{ _hadd.label|tr }}" title="{{ _hadd.label|tr }}" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}</button>
         <div class="action-menu-panel" role="menu"><div class="action-menu-section">
             {% for it in _hadd.get('items') %}
             {% if it.form_action %}
-            <form class="form-inline" method="post" action="{{ it.form_action }}"><button type="submit" class="action-menu-item" role="menuitem">{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</button></form>
+            <form class="form-inline" method="post" action="{{ it.form_action }}"><button type="submit" class="action-menu-item" role="menuitem">{{ icon(it.icon, 'icon-sm') }} {{ it.label|tr }}</button></form>
             {% else %}
-            <a class="action-menu-item" role="menuitem" href="{{ it.href }}" data-modal>{{ icon(it.icon, 'icon-sm') }} {{ it.label }}</a>
+            <a class="action-menu-item" role="menuitem" href="{{ it.href }}" data-modal>{{ icon(it.icon, 'icon-sm') }} {{ it.label|tr }}</a>
             {% endif %}
             {% endfor %}
         </div></div>
     </div>
     {% elif _hadd.post %}
-    <form method="post" action="{{ _hadd.post }}" class="form-inline">{% for k, v in (_hadd.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button type="submit" class="header-add" title="{{ _hadd.label }}" aria-label="{{ _hadd.label }}">{{ icon('plus', 'icon-sm') }}</button></form>
+    <form method="post" action="{{ _hadd.post }}" class="form-inline">{% for k, v in (_hadd.fields or {}).items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button type="submit" class="header-add" title="{{ _hadd.label|tr }}" aria-label="{{ _hadd.label|tr }}">{{ icon('plus', 'icon-sm') }}</button></form>
     {% else %}
-    <a class="header-add" href="{{ _hadd.href }}" data-modal title="{{ _hadd.label }}" aria-label="{{ _hadd.label }}">{{ icon('plus', 'icon-sm') }}</a>
+    <a class="header-add" href="{{ _hadd.href }}" data-modal title="{{ _hadd.label|tr }}" aria-label="{{ _hadd.label|tr }}">{{ icon('plus', 'icon-sm') }}</a>
     {% endif %}
     {% endif %}
     {% set _hp = profile_info(request) %}

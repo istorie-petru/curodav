@@ -7,25 +7,33 @@
 {% from "_view_rows.html" import vi_rows, vi_row, vi_person %}
 {% from "_inputs.html" import text_input, textarea_input, radio_input %}
 {% from "_linked_items.html" import linked_tasks_view %}
-{% block title %}{{ event.title if event else ("New event" if creating else "Event") }}{% endblock %}
+{% block title %}{{ event.title if event else ("New event" if creating else _("Event")) }}{% endblock %}
 {% block content %}
 {% if creating %}
 {% call modal(kind="view", title='New event', size="medium", cover_html=detail_cover('var(--cal-accent-blue)', none, icon('calendar'))) %}
 {% include "_event_view_form.html" %}
 {% endcall %}
 {% elif event %}
-{% set _delete = {'action': 'delete', 'url': ('/events/' ~ event.uid ~ '/delete-scope' ~ ('?occurrence_date=' ~ (occurrence_date | urlencode) if occurrence_date else '') if (event.recurrence or event.series_uid) else ('/events/' ~ event.uid ~ '/delete' if not (event.recurrence or event.series_uid) else none)), 'mode': ('link' if (event.recurrence or event.series_uid) else ('undo' if not (event.recurrence or event.series_uid) else none)), 'label': event.title, 'redirect': '/calendar', 'change': 'event', 'options': ([{'label': 'This event', 'url': '/events/' ~ event.uid ~ '/delete'}, {'label': 'This and following events', 'url': '/events/' ~ event.uid ~ '/delete-following'}, {'label': 'All events in the series', 'url': '/events/' ~ event.uid ~ '/delete-series'}] if event.series_uid else none)} %}
+{% set _delete = {'action': 'delete', 'url': ('/events/' ~ event.uid ~ '/delete-scope' ~ ('?occurrence_date=' ~ (occurrence_date | urlencode) if occurrence_date else '') if (event.recurrence or event.series_uid) else ('/events/' ~ event.uid ~ '/delete' if not (event.recurrence or event.series_uid) else none)), 'mode': ('link' if (event.recurrence or event.series_uid) else ('undo' if not (event.recurrence or event.series_uid) else none)), 'label': event.title, 'redirect': '/calendar', 'change': 'event', 'options': ([{'label': _('This event'), 'url': '/events/' ~ event.uid ~ '/delete'}, {'label': _('This and following events'), 'url': '/events/' ~ event.uid ~ '/delete-following'}, {'label': _('All events in the series'), 'url': '/events/' ~ event.uid ~ '/delete-series'}] if event.series_uid else none)} %}
 {% set _retire = [_delete] %}
 {% if university and university.kind == 'class' %}
 {% set _a = university.attendance %}
 {% set _icons = {'attended': 'check', 'missed': 'x', 'excused': 'file-check', 'marked_present': 'user-check', 'made_up': 'rotate-ccw', 'cancelled': 'calendar-x'} %}
 {% set _retire = [] %}
 {% set _class_menu = [] %}
-{% set _ = _class_menu.append({'href': '/university/class/' ~ event.uid ~ '/makeup', 'modal': true, 'icon': _icons['made_up'], 'label': 'Make up on another day'}) %}
-{% if _a.moved %}{% set _ = _class_menu.append({'form_action': '/university/class/' ~ event.uid ~ '/attendance', 'fields': {'status': 'attended', 'keep_note': '1', 'back': 'calendar'}, 'icon': 'rotate-ccw', 'label': 'Put back at its own time'}) %}{% endif %}
+{% set _void = _class_menu.append({'href': '/university/class/' ~ event.uid ~ '/makeup', 'modal': true, 'icon': _icons['made_up'], 'label': _('Make up on another day')}) %}
+{% if _a.moved %}{% set _void = _class_menu.append({'form_action': '/university/class/' ~ event.uid ~ '/attendance', 'fields': {'status': 'attended', 'keep_note': '1', 'back': 'calendar'}, 'icon': 'rotate-ccw', 'label': _('Put back at its own time')}) %}{% endif %}
 {% endif %}
 {% set _dup = [{'label': ('Add an extra class' if (university and university.kind == 'class') else 'Duplicate'), 'icon': 'copy', 'form_action': '/events/' ~ event.uid ~ '/duplicate', 'modal_follow': true}] if duplicable else [] %}
-{% set _done_menu = (_class_menu if (university and university.kind == 'class') else []) + _dup + university_menu(request, 'event', event.uid) + ([{'label': 'Attach to a way of evaluating', 'icon': 'file-check', 'href': '/settings/academic/attach?kind=event&uid=' ~ event.uid, 'modal': true}] if university_attach else []) %}
+{# A changed occurrence of a repeating event (the older rule-based kind) is put back from the same menu as the other actions; it is
+   cancelled from Delete ("Only this event"); the cancelled ones are listed below and restored from the same menu. #}
+{% set _occ_menu = [] %}
+{% if occurrence_date and occurrence_override and event.recurrence and not event.series_uid %}
+{% set _void = _occ_menu.append({'form_action': '/events/' ~ event.uid ~ '/occurrences/restore', 'fields': {'occurrence_date': occurrence_date}, 'icon': 'rotate-ccw', 'label': ('Restore this occurrence' if occurrence_override.cancelled else 'Put back at its own time'), 'change': 'event'}) %}
+{% endif %}
+{# Buttons live only in the footer (F): each cancelled occurrence is restored from the Done menu. #}
+{% for o in cancelled_occurrences | default([]) if o.occurrence_date != occurrence_date %}{% set _void = _occ_menu.append({'form_action': '/events/' ~ event.uid ~ '/occurrences/restore', 'fields': {'occurrence_date': o.occurrence_date}, 'icon': 'rotate-ccw', 'label': _('Restore the ') ~ (o.occurrence_date | relative_date) ~ ' occurrence', 'change': 'event'}) %}{% endfor %}
+{% set _done_menu = _occ_menu + (_class_menu if (university and university.kind == 'class') else []) + _dup + university_menu(request, 'event', event.uid) + ([{'label': _('Attach to a way of evaluating'), 'icon': 'file-check', 'href': '/settings/academic/attach?kind=event&uid=' ~ event.uid, 'modal': true}] if university_attach else []) %}
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ event.calendar_color ~ ')', banner, icon('calendar')) }}{% endset %}
 {% call modal(kind="view", title=((event.title)), size="medium", retire=_retire, done_menu=_done_menu, edit_label='Class content', edit_url=(university.edit_url if (university and university.edit_url) else none), cover_html=_cover) %}
 {% set _class = university and university.kind == 'class' %}
@@ -35,22 +43,22 @@
 {% set _people = object_contacts(request, 'event', event.uid) %}
 {% set _can_inline = not (event.series_uid or event.recurrence) and not (university and university.kind == 'class') %}
 {% set _url = '/events/' ~ event.uid ~ '/update-field' %}
-{% set _loc_editor %}{{ text_input({'name': 'location', 'value': event.location or '', 'class': 'vi-input', 'aria-label': 'Location'}) }}{% endset %}
-{% set _desc_editor %}{{ textarea_input({'name': 'description', 'rows': 4, 'aria-label': 'Description'}, event.description or '') }}{% endset %}
+{% set _loc_editor %}{{ text_input({'name': 'location', 'value': event.location or '', 'class': 'vi-input', 'aria-label': _('Location')}) }}{% endset %}
+{% set _desc_editor %}{{ textarea_input({'data-md': '', 'name': 'description', 'rows': 4, 'aria-label': _('Description')}, event.description or '') }}{% endset %}
 {% call vi_rows() %}
-{% call vi_row('clock', 'When') %}{% if _class %}<a href="/university/class/{{ event.uid }}/makeup" data-modal title="Move this class to another day or time">{% endif %}{% if not (university and university.kind == 'class') %}<span class="color-dot cal-{{ event.calendar_color }}"></span>{% endif %}{% if event.all_day %}{{ event.start_at | relative_date }} (all day){% else %}{{ event.start_at | relative_date }} {{ event.start_at | fmt_time }}{% if event.end_at %} to {{ event.end_at | fmt_time }}{% endif %}{% endif %}{% if _class %}</a>{% endif %}{% endcall %}
-{% if _can_inline %}{% call vi_row('map-pin', 'Location', 'location', _url, _loc_editor, 'Add a location') %}{% if event.location %}<span class="vi-text">{{ event.location }}</span>{% else %}<span class="vi-empty">Add a location</span>{% endif %}{% endcall %}
+{% call vi_row('clock', 'When') %}{% if _class %}<a href="/university/class/{{ event.uid }}/makeup" data-modal title="{{ _("Move this class to another day or time") }}">{% endif %}{% if not (university and university.kind == 'class') %}<span class="color-dot cal-{{ event.calendar_color }}"></span>{% endif %}{% if event.all_day %}{{ event.start_at | relative_date }} {{ _("(all day)") }}{% else %}{{ event.start_at | relative_date }} {{ event.start_at | fmt_time }}{% if event.end_at %} {{ _("to") }} {{ event.end_at | fmt_time }}{% endif %}{% endif %}{% if _class %}</a>{% endif %}{% endcall %}
+{% if _can_inline %}{% call vi_row('map-pin', 'Location', 'location', _url, _loc_editor, 'Add a location') %}{% if event.location %}<span class="vi-text">{{ event.location }}</span>{% else %}<span class="vi-empty">{{ _("Add a location") }}</span>{% endif %}{% endcall %}
 {% elif event.location %}{% call vi_row('map-pin', 'Location') %}{{ event.location }}{% endcall %}{% endif %}
-{% if event.recurrence and not (university and university.attendance and university.attendance.extra) %}{% call vi_row('repeat', 'Repeats') %}{% if _class and event.series_uid %}<a href="/settings/academic/slot/{{ event.series_uid }}/edit" data-modal title="Change the day or time of every class">{{ event.recurrence | recurrence_text }}</a>{% else %}{{ event.recurrence | recurrence_text }}{% endif %}{% endcall %}{% endif %}
-{% if event.reminders %}{% call vi_row('bell', 'Reminder') %}{% for m in event.reminders %}{{ m }} min{% if not loop.last %}, {% endif %}{% endfor %} before{% endcall %}{% endif %}
+{% if event.recurrence and not (university and university.attendance and university.attendance.extra) %}{% call vi_row('repeat', 'Repeats') %}{% if _class and event.series_uid %}<a href="/settings/academic/slot/{{ event.series_uid }}/edit" data-modal title="{{ _("Change the day or time of every class") }}">{{ event.recurrence | recurrence_text }}</a>{% else %}{{ event.recurrence | recurrence_text }}{% endif %}{% endcall %}{% endif %}
+{% if event.reminders %}{% call vi_row('bell', 'Reminder') %}{% for m in event.reminders %}{{ m }} {{ _("min") }}{% if not loop.last %}, {% endif %}{% endfor %} {{ _("before") }}{% endcall %}{% endif %}
 {% if event.tag_items %}{% call vi_row('tag', 'Tags') %}{% for tag in event.tag_items %}{{ tag_pill(tag) }} {% endfor %}{% endcall %}{% endif %}
 {% if _people %}{% call vi_row('users', 'People') %}{% for p in _people %}<a href="/contacts/{{ p.uid }}" data-modal>{{ vi_person(p) }}</a>{% endfor %}{% endcall %}{% endif %}
-{% if event.meeting_url %}{% call vi_row('external-link', 'Meeting') %}<a href="{{ event.meeting_url }}" target="_blank" rel="noopener">Join</a>{% endcall %}{% endif %}
+{% if event.meeting_url %}{% call vi_row('external-link', 'Meeting') %}<a href="{{ event.meeting_url }}" target="_blank" rel="noopener">{{ _("Join") }}</a>{% endcall %}{% endif %}
 {% endcall %}
 {% set _desc = (event.description or '').strip() %}
 {% if university and university.kind == 'class' and university.composed and _desc.startswith(university.composed) %}{% set _desc = _desc[university.composed|length:].strip() %}{% endif %}
 {% if _can_inline %}
-{% call detail_section('Description') %}<div class="vi-v vi-editable vi-desc" data-vi-field="description" data-vi-url="{{ _url }}" data-vi-empty="Add a description" tabindex="0" role="button" aria-label="Edit description"><span class="vi-display">{% if _desc %}<span class="detail-text">{{ _desc }}</span>{% else %}<span class="vi-empty">Add a description</span>{% endif %}</span><template class="vi-editor">{{ _desc_editor }}</template></div>{% endcall %}
+{% call detail_section('Description') %}<div class="vi-v vi-editable vi-desc" data-vi-field="description" data-vi-url="{{ _url }}" data-vi-empty="{{ _("Add a description") }}" tabindex="0" role="button" aria-label="{{ _("Edit description") }}"><span class="vi-display">{% if _desc %}{{ _desc | md }}{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}</span><template class="vi-editor">{{ _desc_editor }}</template></div>{% endcall %}
 {% elif _desc %}
 {% call detail_section('Description') %}<p class="detail-text">{{ _desc }}</p>{% endcall %}
 {% endif %}
@@ -61,22 +69,29 @@
 <div class="detail-meta-item">
     <span class="detail-meta-label">{{ occurrence_date | relative_date }}</span>
     <span class="detail-meta-value">
-        {% if occurrence_override and occurrence_override.cancelled %}<span class="cell-tag tag-orange">Cancelled</span>
-        {% elif occurrence_override %}<span class="cell-tag tag-blue">Moved to {{ occurrence_override.start_at | relative_date }} {{ occurrence_override.start_at | fmt_time }}</span>
-        {% else %}Follows the series{% endif %}
+        {% if occurrence_override and occurrence_override.cancelled %}<span class="cell-tag tag-orange">{{ _("Cancelled") }}</span>
+        {% elif occurrence_override %}<span class="cell-tag tag-blue">{{ _("Moved to %(a)s %(b)s", a=(occurrence_override.start_at | relative_date), b=(occurrence_override.start_at | fmt_time)) }}</span>
+        {% else %}{{ _("Follows the series") }}{% endif %}
     </span>
 </div>
+{% endcall %}
+{% endif %}
+{% if cancelled_occurrences %}
+{% call detail_section('Cancelled occurrences', cancelled_occurrences|length) %}
+{% call vi_rows() %}
+{% for o in cancelled_occurrences %}{% call vi_row('calendar-x', o.occurrence_date | relative_date) %}<span class="cell-tag tag-orange">{{ _("Cancelled") }}</span>{% endcall %}{% endfor %}
+{% endcall %}
 {% endcall %}
 {% endif %}
 {% if university and university.kind == 'class' %}
 {% call detail_section('Class') %}
 {% call vi_rows() %}
 {% set _att = university.attendance %}{% set _att_url = '/university/class/' ~ event.uid ~ '/attendance-field' %}
-{% set _att_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="attendance"><button type="button" class="multiselect-trigger pill-select-trigger pill-{{ _att.tone }}" aria-label="Attendance" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ _att.label }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in _att.options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-attendance-' ~ event.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': (_att.status == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
-{% set _note_editor %}{{ text_input({'name': 'note', 'value': _att.note, 'class': 'vi-input', 'aria-label': 'Attendance note'}) }}{% endset %}
-{% call vi_row('check', 'Attendance', 'status', _att_url, _att_editor, '') %}<span class="cell-tag tag-{{ _att.tone }}">{{ _att.label }}</span>{% endcall %}
-{% call vi_row('message-square', 'Note', 'note', _att_url, _note_editor, 'Add a note') %}{% if _att.note %}<span class="vi-text">{{ _att.note }}</span>{% else %}<span class="vi-empty">Add a note</span>{% endif %}{% endcall %}
-{% if _att.extra %}{% call vi_row('copy', 'Class') %}Extra class{% endcall %}{% endif %}
+{% set _att_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="attendance"><button type="button" class="multiselect-trigger pill-select-trigger pill-{{ _att.tone }}" aria-label="{{ _("Attendance") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ _att.label|tr }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in _att.options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-attendance-' ~ event.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': (_att.status == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+{% set _note_editor %}{{ text_input({'name': 'note', 'value': _att.note, 'class': 'vi-input', 'aria-label': _('Attendance note')}) }}{% endset %}
+{% call vi_row('check', 'Attendance', 'status', _att_url, _att_editor, '') %}<span class="cell-tag tag-{{ _att.tone }}">{{ _att.label|tr }}</span>{% endcall %}
+{% call vi_row('message-square', 'Note', 'note', _att_url, _note_editor, 'Add a note') %}{% if _att.note %}<span class="vi-text">{{ _att.note }}</span>{% else %}<span class="vi-empty">{{ _("Add a note") }}</span>{% endif %}{% endcall %}
+{% if _att.extra %}{% call vi_row('copy', 'Class') %}{{ _("Extra class") }}{% endcall %}{% endif %}
 {% if university.topics %}{% call vi_row('book-open', 'Covers') %}{{ university.topics | join('; ') }}{% endcall %}{% endif %}
 {% for u in university.upcoming %}{% call vi_row('calendar', 'Next, ' ~ (u.date|relative_date)) %}{{ u.topic or u.label }}{% endcall %}{% endfor %}
 {% endcall %}
@@ -91,7 +106,7 @@
 {% else %}
 {% call modal(kind="view", title="Event not found", size="small") %}
 {{ empty_state('Event not found', size='compact') }}
-<p><a href="/calendar" data-modal-cancel>{{ icon('chevron-left', 'icon-sm') }} Back to calendar</a></p>
+<p><a href="/calendar" data-modal-cancel>{{ icon('chevron-left', 'icon-sm') }} {{ _("Back to calendar") }}</a></p>
 {% endcall %}
 {% endif %}
 {% endblock %}

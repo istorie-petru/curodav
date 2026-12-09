@@ -8,6 +8,7 @@ that sync keeps are read-only). Protected areas (Finance, Accounts, System) are 
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 from datetime import datetime, timezone
@@ -25,6 +26,70 @@ def _clean(rel: str) -> str:
     return rel
 
 
+def _here(conn, rel: str) -> str:
+    """The path as asked, or, when nothing is there and Curodav renamed or moved it (or a folder above it), where it is now:
+    a phone that kept an old path keeps working, and every answer names the present path."""
+    rel = _clean(rel)
+    path = explorer_files.resolve(conn, rel)
+    if path is not None and (path.exists() or path.is_symlink()):
+        return rel
+    moved = files_tree.moved_to(conn, rel)
+    found = explorer_files.resolve(conn, moved) if moved else None
+    if found is not None and found.exists():
+        return _clean(moved)
+    return _renamed_outside(conn, rel) or rel
+
+
+# A phone keeps the paths it listed. A file renamed or moved by another program (Syncthing carrying a rename from the PC) leaves no
+# record in Curodav, so each listing remembers what it showed: the same file is found again by its inode, or else by its size and
+# time together, first in its old folder, then anywhere in its top folder.
+_SEEN_SQL = "CREATE TABLE IF NOT EXISTS api_files_seen (path TEXT PRIMARY KEY, inode INTEGER NOT NULL, size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL)"
+_WALK_LIMIT = 20000
+
+
+def _remember(conn, rows: list[tuple[str, os.stat_result]]) -> None:
+    if not rows:
+        return
+    conn.execute(_SEEN_SQL)
+    conn.executemany("INSERT INTO api_files_seen (path, inode, size, mtime_ns) VALUES (?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET "
+                     "inode = excluded.inode, size = excluded.size, mtime_ns = excluded.mtime_ns",
+                     [(rel, st.st_ino, st.st_size, st.st_mtime_ns) for rel, st in rows])
+    conn.commit()
+
+
+def _renamed_outside(conn, rel: str) -> str:
+    """Where a file the phone last saw at `rel` is now, when another program renamed or moved it; "" when it can't be told."""
+    conn.execute(_SEEN_SQL)
+    seen = conn.execute("SELECT inode, size, mtime_ns FROM api_files_seen WHERE path = ?", (rel,)).fetchone()
+    if seen is None or "/" not in rel:
+        return ""
+    parent, top = rel.rsplit("/", 1)[0], rel.split("/", 1)[0]
+    for area in dict.fromkeys((parent, top)):
+        base = explorer_files.resolve(conn, area)
+        if base is None or not base.is_dir():
+            continue
+        by_time, count = [], 0
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")] if area != parent else []
+            for name in filenames:
+                count += 1
+                if name.startswith(".") or count > _WALK_LIMIT:
+                    continue
+                path = Path(dirpath) / name
+                try:
+                    st = path.stat()
+                except OSError:
+                    continue
+                child = area + "/" + path.relative_to(base).as_posix()
+                if st.st_ino == seen[0] and st.st_size == seen[1]:
+                    return child
+                if st.st_size == seen[1] and st.st_mtime_ns == seen[2]:
+                    by_time.append(child)
+        if len(by_time) == 1:
+            return by_time[0]
+    return ""
+
+
 def _row(conn, rel: str, p: Path) -> dict[str, Any]:
     st = p.stat()
     return {"name": p.name, "path": rel, "type": "folder" if p.is_dir() else "file", "size": 0 if p.is_dir() else st.st_size,
@@ -33,24 +98,27 @@ def _row(conn, rel: str, p: Path) -> dict[str, Any]:
 
 
 def list_folder(conn: sqlite3.Connection, rel: str = "") -> dict[str, Any]:
-    rel = _clean(rel)
+    rel = _here(conn, rel)
     path = explorer_files.resolve(conn, rel)
     if path is None or not path.is_dir():
         raise EditError("not_found", "No such folder")
-    items = []
+    items, seen = [], []
     for p in explorer_files._entries(path):
         child = (rel + "/" if rel else "") + p.name
         if files_tree.kind_of(child) == files_tree.PROTECTED:
             continue
         try:
             items.append(_row(conn, child, p))
+            if items[-1]["type"] == "file":
+                seen.append((child, p.stat()))
         except OSError:
             continue
+    _remember(conn, seen)
     return {"path": rel, "can_add": explorer_files.accepts(rel), "can_add_folder": explorer_files.custom_area(rel), "items": items}
 
 
 def file_path(conn: sqlite3.Connection, rel: str) -> Path:
-    rel = _clean(rel)
+    rel = _here(conn, rel)
     path = explorer_files.resolve(conn, rel)
     if path is None or not path.is_file():
         raise EditError("not_found", "No such file")
@@ -58,7 +126,7 @@ def file_path(conn: sqlite3.Connection, rel: str) -> Path:
 
 
 def save_text(conn: sqlite3.Connection, rel: str, text: str) -> dict[str, Any]:
-    rel = _clean(rel)
+    rel = _here(conn, rel)
     try:
         explorer_files.write_text(conn, rel, text)
     except PermissionError as exc:
@@ -84,13 +152,13 @@ def _item(conn, rel: str) -> dict[str, Any]:
 
 
 def make_folder(conn: sqlite3.Connection, rel: str, name: str) -> dict[str, Any]:
-    return _item(conn, _guard(explorer_files.make_folder, conn, _clean(rel), name))
+    return _item(conn, _guard(explorer_files.make_folder, conn, _here(conn, rel), name))
 
 
 def upload(conn: sqlite3.Connection, rel: str, name: str, stream, conflict: str = "keep_both") -> dict[str, Any]:
     if conflict not in ("keep_both", "replace", "skip"):
         raise EditError("invalid", "conflict must be keep_both, replace or skip")
-    saved = _guard(explorer_files.save_upload, conn, _clean(rel), name, stream, conflict)
+    saved = _guard(explorer_files.save_upload, conn, _here(conn, rel), name, stream, conflict)
     if saved is None:
         return {"skipped": True, "name": name}
     if isinstance(saved, drops.Imported):
@@ -99,27 +167,26 @@ def upload(conn: sqlite3.Connection, rel: str, name: str, stream, conflict: str 
 
 
 def rename(conn: sqlite3.Connection, rel: str, name: str) -> dict[str, Any]:
-    return _item(conn, _guard(explorer_files.rename, conn, _clean(rel), name))
+    return _item(conn, _guard(explorer_files.rename, conn, _here(conn, rel), name))
 
 
 def move(conn: sqlite3.Connection, rel: str, dest: str) -> dict[str, Any]:
-    return _item(conn, _guard(explorer_files.move, conn, _clean(rel), _clean(dest)))
+    return _item(conn, _guard(explorer_files.move, conn, _here(conn, rel), _here(conn, dest)))
 
 
 def delete(conn: sqlite3.Connection, rel: str) -> dict[str, str]:
     """Moves the file or folder into the trash (never removes it for good) and returns its trash id, for Undo."""
-    rel = _clean(rel)
-    root = files_tree.root_for(conn)
-    before = set(p.name for p in (root / explorer_files.BIN).iterdir()) if root and (root / explorer_files.BIN).is_dir() else set()
+    rel = _here(conn, rel)
+    base = _trash_root(conn)
+    before = set(p.name for p in base.iterdir()) if base.is_dir() else set()
     if not explorer_files.to_bin(conn, rel):
-        raise EditError("forbidden", "Only your own files and folders can be deleted")
-    new = [p.name for p in (root / explorer_files.BIN).iterdir() if p.name not in before]
+        raise EditError("forbidden", explorer_files.why_not(conn, rel))
+    new = [p.name for p in base.iterdir() if p.name not in before]
     return {"trash_id": new[0] if new else ""}
 
 
 def _trash_root(conn: sqlite3.Connection) -> Path:
-    root = files_tree.root_for(conn)
-    return (root / explorer_files.BIN) if root else Path("/nonexistent")
+    return explorer_files.bin_dir(conn) or Path("/nonexistent")
 
 
 def _trash_entry(base: Path, d: Path) -> dict[str, Any] | None:

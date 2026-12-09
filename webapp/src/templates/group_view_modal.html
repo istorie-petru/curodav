@@ -6,17 +6,17 @@
 {% from "_label_pill.html" import label_pill with context %}
 {# A space's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done; the header menu holds its actions.
    The name is the space's address, so a rename answers with the new save and view addresses. #}
-{% block title %}{{ group.name if group else 'New space' }}{% endblock %}
+{% block title %}{{ group.name if group else _("New space") }}{% endblock %}
 {% block content %}
 {% set _p = group or prefill %}
 {% set _cover %}{% if group %}{{ detail_cover('var(--cal-accent-' ~ (group.color or 'gray') ~ ')', banner, icon(group.icon or group_default_icon)) }}{% endif %}{% endset %}
 {% set _menu = [] %}
 {% if group %}
 {% set _n = group.name|urlencode %}
-{% set _ = _menu.append({'label': 'Open page', 'icon': 'external-link', 'href': '/groups/' ~ _n}) %}
-{% set _ = _menu.append({'label': 'Change banner' if banner else 'Add banner', 'icon': 'upload', 'modal': true, 'href': '/banners/editor?scope=' ~ (('group:' ~ group.name)|urlencode) ~ '&page_url=' ~ (('/groups/' ~ group.name ~ '/view')|urlencode) ~ '&from_modal=1'}) %}
-{% set _ = _menu.append({'label': 'Duplicate', 'icon': 'copy', 'href': '/groups/new?copy=' ~ _n, 'modal': true}) %}
-{% set _ = _menu.append({'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/groups/' ~ _n ~ '/delete', 'change': 'group', 'confirm': 'Delete the space "' ~ group.name ~ '"? Its tags stay, without a space.'}) %}
+{% set _void = _menu.append({'label': _('Open page'), 'icon': 'external-link', 'href': '/groups/' ~ _n}) %}
+{% set _void = _menu.append({'label': _('Change banner') if banner else 'Add banner', 'icon': 'upload', 'modal': true, 'href': '/banners/editor?scope=' ~ (('group:' ~ group.name)|urlencode) ~ '&page_url=' ~ (('/groups/' ~ group.name ~ '/view')|urlencode) ~ '&from_modal=1'}) %}
+{% set _void = _menu.append({'label': _('Duplicate'), 'icon': 'copy', 'href': '/groups/new?copy=' ~ _n, 'modal': true}) %}
+{% set _void = _menu.append({'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/groups/' ~ _n ~ '/delete', 'change': 'group', 'confirm': 'Delete the space "' ~ group.name ~ '"? Its tags stay, without a space.'}) %}
 {% endif %}
 {% call modal(kind="view", title=(group.name if group else 'New space'), size="medium", menu=_menu,
               cover_html=(_cover if group else none)) %}
@@ -34,8 +34,8 @@
 {% endif %}
 {% if group %}
 {% call vf_group('Contents') %}
-{% call vi_row('tag', 'Tags') %}{% if labels %}{% for l in labels %}{{ label_pill(l.name, 'modal') }} {% endfor %}{% else %}<span class="vi-empty">None</span>{% endif %}{% endcall %}
-{% call vi_row('bar-chart', 'Used in') %}{{ usage }} item{{ 's' if usage != 1 }}{% endcall %}
+{% call vi_row('tag', 'Tags') %}{% if labels %}{% for l in labels %}{{ label_pill(l.name, 'modal') }} {% endfor %}{% else %}<span class="vi-empty">{{ _("None") }}</span>{% endif %}{% endcall %}
+{% call vi_row('bar-chart', 'Used in') %}{{ usage }} {{ _("item") }}{{ 's' if usage != 1 }}{% endcall %}
 {% endcall %}
 {% endif %}
 </form>

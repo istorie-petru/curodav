@@ -1,10 +1,10 @@
 {% from "_inputs.html" import password_input, text_input %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) if request is defined else 'fidelity' }}" data-mode="{{ color_mode(request) if request is defined else 'system' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>First-run setup — Curodav</title>
+    <title>{{ _("First-run setup — Curodav") }}</title>
     <!-- Same standalone-page convention as login.html: no app chrome for a
          signed-out (and, here, not-yet-configured) browser. -->
     <link rel="icon" type="image/png" sizes="32x32" href="{{ static_url('favicon-32.png') }}">
@@ -15,33 +15,24 @@
 <body>
     <div class="auth-wrap">
         <div class="auth-card">
-            <h1 class="auth-brand">{{ icon('command') }} Set up</h1>
-            <p class="auth-subtitle text-muted">Choose your username and password. There's only one account, set once here.</p>
+            <h1 class="auth-brand">{{ icon('command') }} {{ _("Set up") }}</h1>
+            <p class="auth-subtitle text-muted">{{ _("Choose your username and password. There's only one account, set once here.") }}</p>
             {% if error %}
             <p class="auth-error" role="alert">{{ error }}</p>
             {% endif %}
             <form method="post" action="/setup">
                 <div class="field">
-                    <label for="username">Username</label>
+                    <label for="username">{{ _("Username") }}</label>
                     {{ text_input({'id': 'username', 'name': 'username', 'autocomplete': 'username', 'required': true, 'autofocus': true}) }}
                 </div>
                 <div class="field">
-                    <label for="password">Password</label>
+                    <label for="password">{{ _("Password") }}</label>
                     {{ password_input({'id': 'password', 'name': 'password', 'autocomplete': 'new-password', 'minlength': '8', 'required': true}) }}
                 </div>
                 <div class="field">
-                    <label for="password_confirm">Confirm password</label>
+                    <label for="password_confirm">{{ _("Confirm password") }}</label>
                     {{ password_input({'id': 'password_confirm', 'name': 'password_confirm', 'autocomplete': 'new-password', 'minlength': '8', 'required': true}) }}
                 </div>
-
-                {% if not radicale_env_configured %}
-                <hr class="setup-radicale-divider">
-                <div class="field">
-                    <label for="radicale_url">Radicale server URL <span class="text-muted">(optional, for phone sync)</span></label>
-                    {{ text_input({'id': 'radicale_url', 'name': 'radicale_url', 'autocomplete': 'off'}) }}
-                    <p class="settings-hint setup-radicale-hint">Uses the account above. Leave blank to skip — add it later in Settings.</p>
-                </div>
-                {% endif %}
 
                 <button type="submit" class="btn primary auth-submit">Create account &amp; log in</button>
             </form>

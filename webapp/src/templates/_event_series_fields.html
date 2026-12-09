@@ -1,31 +1,51 @@
-{# The rule and the weekend/holiday policy of a repeating event. #}
+{# A repeating event's or task's rule and its weekend/holiday policy, one input per row (F: never two inputs in one row).
+   series_part picks what this include writes: 'rule' (the Repeats dropdown), 'ends' (the slot recurrence_picker.js moves the
+   Ends dropdown into), 'holiday', or 'weekends' (one dropdown for both days), or 'all' (each one its own field, for the quick-add forms).
+   rr_obj is the event or task (default: event), rr_form the form id (default: event-form).
+   The field names (holiday_calendar, exclude_saturday, exclude_sunday) never change, only the on-screen labels follow
+   Settings > General's "Recurrence terminology". #}
 {% from "_form_rows.html" import recurrence_row %}
-{% set ms_form_id = 'event-form' %}
-        <div class="series-only"{% if series_member | default(false) and not series_split | default(false) %} data-series-only inert{% endif %}>
-        {{ recurrence_row(event.recurrence if event and event.recurrence not in (None, 'None', 'Nothing') else '', wide=true) }}
-        <!-- 1.6 ("Configurable terminology"): the field names/values below
-             (holiday_calendar/exclude_saturday/exclude_sunday) never
-             change -- only the on-screen label does, per Settings >
-             General's "Recurrence terminology" toggle
-             (deps.py's recurrence_terminology() global). -->
-        {% set _playful = recurrence_terminology(request) == 'playful' %}
-        {% set _recurring = event and event.recurrence not in (None, 'None', 'Nothing', '') %}
-        {% set ms_mode = 'single' %}
-        {% set ms_name = 'holiday_calendar' %}
-        {% set ms_label = 'Respects Labor Laws' if _playful else 'Holiday calendar' %}
-        {% set ms_items = [{'uid': '', 'name': 'None'}] %}
-        {% for name in holiday_calendar_names|default([]) %}{% set _ = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
-        {% set ms_selected = event.holiday_calendar if event and event.holiday_calendar not in (None, 'None', 'Nothing') else '' %}
-        {% set ms_allow_new = false %}
-        {% set ms_wide = true %}
-        {% set ms_extra_class = 'holiday-field' %}
-        {% set ms_hidden = not _recurring %}
-        {% set ms_extra_checkboxes = [
-            {'name': 'exclude_saturday', 'id': 'exclude_saturday', 'checked': event.exclude_saturday if event else false,
-             'label': 'Marx Weekend: Saturday' if _playful else 'Exclude Saturday'},
-            {'name': 'exclude_sunday', 'id': 'exclude_sunday', 'checked': event.exclude_sunday if event else false,
-             'label': 'Marx Weekend: Sunday' if _playful else 'Exclude Sunday'},
-        ] %}
-        {% include "_widget_list_multiselect.html" %}
-        {% set ms_extra_checkboxes = [] %}
-        </div>
+{% set _obj = rr_obj if rr_obj is defined else event %}
+{% set _form = rr_form | default('event-form') %}
+{% set ms_form_id = _form %}
+{% set _part = series_part | default('all') %}
+{% set _locked = series_member | default(false) and not series_split | default(false) %}
+{% set _playful = recurrence_terminology(request) == 'playful' %}
+{% set _recurring = _obj and _obj.recurrence not in (None, 'None', 'Nothing', '') %}
+{% if _part in ('rule', 'all') %}
+<div class="series-only"{% if _locked %} data-series-only inert{% endif %}>
+{{ recurrence_row(_obj.recurrence if _recurring else '', wide=true) }}
+</div>
+{% endif %}
+{% if _part in ('ends', 'all') %}
+<div class="series-only field field-wide" data-recurrence-rule{% if _locked %} data-series-only inert{% endif %}{% if not _recurring and _part == 'all' %} hidden{% endif %}>
+    <div data-recurrence-ends-slot></div>
+</div>
+{% endif %}
+{% if _part in ('holiday', 'all') %}
+<div class="series-only" data-recurrence-rule{% if _locked %} data-series-only inert{% endif %}{% if not _recurring and _part == 'all' %} hidden{% endif %}>
+{% set ms_mode = 'single' %}
+{% set ms_name = 'holiday_calendar' %}
+{% set ms_label = _('Holidays') %}
+{% set ms_items = [{'uid': '', 'name': _('None')}] %}
+{% for name in holiday_calendar_names|default([]) %}{% set _void = ms_items.append({'uid': name, 'name': name}) %}{% endfor %}
+{% set ms_selected = _obj.holiday_calendar if _obj and _obj.holiday_calendar not in (None, 'None', 'Nothing') else '' %}
+{% set ms_allow_new = false %}
+{% set ms_wide = true %}
+{% set ms_hidden = false %}
+{% set ms_label_class = 'sr-only' if _part == 'holiday' else '' %}
+{% include "_widget_list_multiselect.html" %}
+{% set ms_label_class = '' %}
+</div>
+{% endif %}
+{% if _part in ('weekends', 'all') %}
+{% set _wk = weekend_choice(_obj.exclude_saturday if _obj else false, _obj.exclude_sunday if _obj else false) %}
+<div class="series-only" data-recurrence-rule{% if _locked %} data-series-only inert{% endif %}{% if not _recurring and _part == 'all' %} hidden{% endif %}>
+{% set ms_mode = 'single' %}{% set ms_name = 'weekends' %}{% set ms_label = _('Weekends') %}{% set ms_allow_new = false %}{% set ms_wide = true %}{% set ms_hidden = false %}
+{% set ms_items = [{'uid': '', 'name': _('Keep weekends')}, {'uid': 'saturday', 'name': _('Skip Saturdays')}, {'uid': 'sunday', 'name': _('Skip Sundays')}, {'uid': 'both', 'name': ('Marx Weekend' if _playful else 'Skip weekends')}] %}
+{% set ms_selected = _wk %}
+{% set ms_label_class = 'sr-only' if _part == 'weekends' else '' %}
+{% include "_widget_list_multiselect.html" %}
+{% set ms_label_class = '' %}
+</div>
+{% endif %}

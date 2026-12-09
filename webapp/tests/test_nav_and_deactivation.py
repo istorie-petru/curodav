@@ -74,11 +74,11 @@ def _request(path="/"):
 
 
 class TestActiveTabHighlighting:
-    def test_contacts_list_page_highlights_the_explorer_tab(self, conn):
+    def test_contacts_list_page_highlights_the_contacts_tab(self, conn):
         resp = contacts_router.list_contacts(_request("/contacts"), conn=conn)
         assert resp.context["active_tab"] == "contacts"
         body = resp.body.decode()
-        assert 'data-tab="explorer" class="tab-btn active"' in body
+        assert 'data-tab="contacts" class="tab-btn active"' in body and 'data-tab="explorer" class="tab-btn active"' not in body
 
     def test_contact_detail_and_edit_sub_pages_highlight_contacts_tab(self, conn):
         db.upsert_contact(conn, {"uid": "p1", "full_name": "Ada Lovelace", "created_at": _now(), "updated_at": _now()})

@@ -6,13 +6,13 @@
     <input type="hidden" name="contacts_present" value="1">
     {% set ms_name = 'contacts' %}
     {% set ms_icon = 'address-book' %}
-    {% set ms_label = 'Contacts' %}
+    {% set ms_label = _('Contacts') %}
     {% set ms_items = contact_items(request) %}
     {% set ms_selected = object_contact_uids(request, contacts_object_type, contacts_object_id) %}
     {% set ms_mode = 'select' %}
     {% set ms_allow_new = true %}
     {% set ms_pill = false %}
-    {% set ms_empty = 'Add people' %}
+    {% set ms_empty = _('Add people') %}
     {% include "_widget_list_multiselect.html" %}
     {% set ms_empty = '' %}
 </div>

@@ -241,14 +241,14 @@ class TestRouter:
         assert resp.context["active_tab"] == "notebook"
         assert "Thesis Notes" in body
 
-    def test_a_folder_row_links_to_the_properties_modal(self, conn):
+    def test_a_folder_row_opens_the_note_and_has_no_properties_window(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")
-        resp = notebook_router.folder_view(_bare_request(), kind="unfiled", conn=conn)
-        assert '/notebook/d1/properties' in resp.body.decode()
+        body = notebook_router.folder_view(_bare_request(), kind="unfiled", conn=conn).body.decode()
+        assert '/notebook/d1' in body and '/notebook/d1/properties' not in body
 
     def test_list_documents_empty_state(self, conn):
         resp = notebook_router.list_documents(_bare_request(), conn=conn)
-        assert "No documents yet" in resp.body.decode()
+        assert "No notes here yet" in resp.body.decode()
 
     def test_create_document_defaults_to_untitled_and_redirects_to_its_editor(self, conn):
         resp = notebook_router.create_document(label="", x_requested_with=None, conn=conn)
@@ -398,13 +398,6 @@ class TestCreateDocument:
         )
         assert db.get_notebook_document(conn, "d1")["tags"] == ["History", "University"]
 
-    def test_properties_modal_has_one_tag_dropdown_and_kind_as_a_dropdown(self, conn):
-        _document(conn, uid="d1")
-        body = notebook_router.document_properties_modal("d1", _bare_request(), conn=conn).body.decode()
-        assert 'name="item_tags"' in body and 'name="item_tags_field"' in body and 'name="project_field"' not in body
-        assert "seg-btn" not in body and 'name="kind"' in body
-
-
     def test_update_properties_empty_labels_clears_them(self, conn):
         _document(conn, uid="d1", tags=["Old"])
         notebook_router.update_document_properties(
@@ -413,66 +406,65 @@ class TestCreateDocument:
         )
         assert db.get_notebook_document(conn, "d1")["tags"] == []
 
-    def test_properties_modal_renders_current_values(self, conn):
-        _document(conn, uid="d1", title="Thesis Notes", note_type="research", tags=["University"])
-        resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
-        body = resp.body.decode()
-        assert 'value="Thesis Notes"' in body
-        assert "data-view-form" in body and "Other properties" in body
+    def test_the_note_page_has_its_title_and_one_line_of_properties(self, conn):
+        _document(conn, uid="d1", title="Thesis Notes", note_type="research")
+        body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
+        assert 'id="nb-title"' in body and 'value="Thesis Notes"' in body
+        assert 'id="nb-props"' in body and 'data-vi-field="kind"' in body and 'data-vi-field="space"' in body
+        assert "/notebook/d1/properties" not in body
 
-    def test_properties_modal_type_picker_is_usage_based_with_a_no_type_sentinel(self, conn):
-        # 2026-10-02 direct request: the Type picker isn't a fixed starter
-        # list -- "wiki" shouldn't be suggested if nothing uses it, and a
-        # fresh document with no type yet must show "No type" rather than
-        # whatever value happens to be first in the list.
+    def test_kind_is_one_choice_of_note_each_type_and_template(self, conn):
         _document(conn, uid="d1", title="Untitled", note_type="")
         _document(conn, uid="d2", title="Other", note_type="wiki")
-        resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
-        body = resp.body.decode()
-        assert 'value="wiki"' in body
-        assert 'value=""' in body
-        assert "No type" in body
+        from src import notebook_props
 
-    def test_properties_modal_type_options_carry_their_color_and_icon(self, conn):
-        # 2026-10-02 direct request: note_type's look should be consistent
-        # everywhere it renders, including the Type picker itself.
-        _document(conn, uid="d1", note_type="person")
-        _paint_type(conn, "person", "orange", "user")
-        body = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn).body.decode()
-        assert 'class="cell-tag cal-orange"' in body
-        assert '#icon-user' in body
+        assert notebook_props.kind_options(conn) == [("", "Note"), ("wiki", "wiki"), ("template", "Template")]
+        assert notebook_props.context(conn, "d1")["kind_label"] == "Note"
 
-    def test_properties_modal_missing_uid_redirects_to_list(self, conn):
-        resp = notebook_router.document_properties_modal("missing", _bare_request("/notebook/missing/properties"), conn=conn)
-        assert resp.status_code == 303
-        assert resp.headers["location"] == "/notebook"
+    def test_kind_saves_the_type_or_makes_a_template(self, conn):
+        from src import notebook_props
 
-    def test_properties_modal_renders_existing_custom_properties(self, conn):
-        _document(conn, uid="d1", title="Thesis Notes")
-        db.set_notebook_properties(conn, "d1", [{"key": "DOI", "value": "10.1/x"}])
-        resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
-        body = resp.body.decode()
-        assert 'value="DOI"' in body
-        assert 'value="10.1/x"' in body
+        _document(conn, uid="d1", title="D1")
+        notebook_props.set_field(conn, "d1", "kind", "wiki")
+        assert db.get_notebook_document(conn, "d1")["note_type"] == "wiki"
+        notebook_props.set_field(conn, "d1", "kind", "template")
+        assert db.get_notebook_document(conn, "d1")["is_template"] == 1
+        notebook_props.set_field(conn, "d1", "kind", "")
+        doc = db.get_notebook_document(conn, "d1")
+        assert doc["is_template"] == 0 and doc["note_type"] == ""
 
-    def test_properties_modal_property_key_picker_offers_keys_used_on_other_documents(self, conn):
-        # 2026-10-02 direct request ("once a new properties is added, it
-        # is available in the list") -- a key typed on one document must
-        # be offered as a pick on a totally different document that has
-        # never used it itself.
-        _document(conn, uid="d1", title="Thesis Notes")
+    def test_a_property_is_added_changed_and_removed_in_place(self, conn):
+        from src import notebook_props
+
+        _document(conn, uid="d1")
         _document(conn, uid="d2", title="Other")
         db.set_notebook_properties(conn, "d2", [{"key": "DOI", "value": "x"}])
-        resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
-        body = resp.body.decode()
-        assert "notebook-property-key-radio" in body
-        assert 'value="DOI"' in body
+        assert {"name": "DOI"} in notebook_props.context(conn, "d1")["addable"]
+        notebook_props.set_field(conn, "d1", "prop:Room", "B12")
+        assert [(p["key"], p["value"]) for p in db.get_notebook_document(conn, "d1")["properties"]] == [("Room", "B12")]
+        notebook_props.set_field(conn, "d1", "prop:Room", "")
+        assert db.get_notebook_document(conn, "d1")["properties"] == []
 
-    def test_properties_modal_property_key_picker_context_matches_keys_in_use(self, conn):
+    def test_a_note_opens_in_the_live_view_until_the_markdown_view_is_chosen(self, conn):
+        from src import notebook_props
+
         _document(conn, uid="d1")
-        db.set_notebook_properties(conn, "d1", [{"key": "DOI", "value": "x"}])
-        resp = notebook_router.document_properties_modal("d1", _bare_request("/notebook/d1/properties"), conn=conn)
-        assert resp.context["property_key_items"] == db.list_notebook_property_keys_in_use(conn)
+        body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
+        assert 'data-view="live"' in body and 'data-line-numbers=""' in body
+        notebook_router.save_view(view="markdown", conn=conn)
+        notebook_router.save_line_numbers(line_numbers="1", conn=conn)
+        body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
+        assert 'data-view="markdown"' in body and 'data-line-numbers="1"' in body
+        assert db.get_app_meta(conn, notebook_props.VIEW_KEY) == "markdown"
+
+    def test_the_title_cannot_be_emptied(self, conn):
+        from src import notebook_props
+
+        _document(conn, uid="d1", title="Kept")
+        with pytest.raises(ValueError):
+            notebook_props.set_field(conn, "d1", "title", "  ")
+        notebook_props.set_field(conn, "d1", "title", "New name")
+        assert db.get_notebook_document(conn, "d1")["title"] == "New name"
 
     def test_update_document_properties_persists_custom_properties(self, conn):
         _document(conn, uid="d1")
@@ -580,3 +572,33 @@ class TestDashboardWidget:
         data = dashboard_router._render_notebook_list(conn, {"label_name": "University"})
         assert data["documents"][0]["type_icon"] == db.notebook_note_type_looks(conn)["person"]["icon"] == "user"
         assert data["documents"][0]["type_color"] == "orange"
+
+
+class TestRightPanel:
+    def test_cited_pages_are_read_from_the_endnotes(self):
+        from src import notebook_panel
+
+        data = '{&quot;citation&quot;: {&quot;uid&quot;: &quot;w1@e2&quot;}, &quot;page&quot;: &quot;12-14&quot;}'
+        other = '{&quot;citations&quot;: {&quot;original&quot;: {&quot;uid&quot;: &quot;w2&quot;}, &quot;secondary&quot;: {&quot;uid&quot;: &quot;w1&quot;}}, &quot;page&quot;: &quot;3&quot;}'
+        content = {"blocks": [{"type": "paragraph", "data": {"text": f'<p>A<sup class="cdx-footnote-ref" data-footnote-data="{data}"></sup>'
+                                                                   f'B<sup class="cdx-footnote-ref" data-footnote-data="{other}"></sup></p>'}}]}
+        assert notebook_panel.cited_pages(content) == {"w1": ["12-14", "3"], "w2": ["3"]}
+
+    def test_the_page_has_the_four_tabs(self, conn):
+        _document(conn, uid="d1")
+        body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
+        for name in ("outline", "links", "sources", "highlights"):
+            assert f'data-notebook-sidebar-tab="{name}"' in body and f'data-notebook-sidebar-panel="{name}"' in body
+
+
+class TestNoteWindow:
+    def test_opens_by_uid_and_by_title(self, conn):
+        _document(conn, uid="d1", title="Lesson Plan")
+        by_uid = notebook_router.note_window("d1", _bare_request("/notebook/d1/window"), conn=conn).body.decode()
+        assert 'data-md-note="d1"' in by_uid and "data-modal-full" in by_uid
+        by_title = notebook_router.note_window_by_title(_bare_request("/notebook/window"), title="lesson plan", conn=conn)
+        assert 'data-md-note="d1"' in by_title.body.decode()
+
+    def test_a_missing_note_says_so(self, conn):
+        body = notebook_router.note_window_by_title(_bare_request("/notebook/window"), title="Nowhere", conn=conn).body.decode()
+        assert "That note is not here any more" in body and "data-md-note" not in body

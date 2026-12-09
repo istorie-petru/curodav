@@ -2,9 +2,9 @@
 {% if not q.strip() %}
 <p class="hint"></p>
 {% elif not hits %}
-<p class="hint">No matches in any document.</p>
+<p class="hint">{{ _("No matches in any document.") }}</p>
 {% else %}
-<p class="hint" data-find-summary>{{ total }} match{{ '' if total == 1 else 'es' }} in {{ hits|length }} document{{ '' if hits|length == 1 else 's' }}.</p>
+<p class="hint" data-find-summary>{{ _("%(a)s match%(b)s in %(c)s document%(d)s.", a=(total), b=('' if total == 1 else 'es'), c=(hits|length), d=('' if hits|length == 1 else 's')) }}</p>
 <ul class="notebook-find-hits" data-find-hits data-warn-after="{{ toast_threshold }}">
     {% for h in hits %}
     <li class="notebook-find-hit">

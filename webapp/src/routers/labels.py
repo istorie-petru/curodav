@@ -18,6 +18,7 @@ This router owns:
 """
 
 from __future__ import annotations
+from .. import i18n
 
 import contextlib
 
@@ -245,7 +246,7 @@ def _labels_context(conn, request: Request, kind: str = "labels") -> dict:
         "new_url": "/settings/labels/new",
         "page_icon": "tag",
         "group_default_icon": db.GROUP_DEFAULT_ICON,
-        "title": "Tags",
+        "title": i18n.N_("Tags"),
         "labels": labels,
         "has_labels": bool(labels),
         "show": show,
@@ -477,7 +478,7 @@ def bulk_edit_modal(uids: str, request: Request, conn=Depends(get_db)):
     noun = "tag"
     fields = [
         {"name": "color", "label": "Color", "kind": "select", "options": [(c, c.title()) for c in COLORS]},
-        {"name": "label_group", "label": "Space", "kind": "select", "options": [(g["name"], g["name"]) for g in db.list_groups(conn)]},
+        {"name": "label_group", "label": i18n.N_("Space"), "kind": "select", "options": [(g["name"], g["name"]) for g in db.list_groups(conn)]},
         {"name": "archive", "label": "Archive", "kind": "select", "options": [("archive", "Archive"), ("restore", "Restore")]},
     ]
     return templates.TemplateResponse(

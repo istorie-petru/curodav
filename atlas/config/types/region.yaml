@@ -1,0 +1,6 @@
+id: region
+names: {en: {one: Region name, many: Region names}, ro: {one: Nume de regiune, many: Nume de regiuni}}
+geometry: area           # outline: [[lon, lat], …] or around: [places]; only the name is drawn strongly
+time: exists
+fields: {}
+style: {color: "#6A6A6A", label_size: 9, label_weight: italic, fill: flat}

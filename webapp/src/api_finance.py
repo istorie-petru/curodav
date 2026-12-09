@@ -1,5 +1,6 @@
-"""Finance over the REST API, for the Curodav Purse phone app: accounts are read, transactions and scheduled payments
-are listed and changed under the web's own rules.
+"""Finance over the REST API, for the Curodav Purse phone app: accounts are read, transactions are
+listed and changed under the web's own rules. Scheduled payments were removed (2026-12-09); the overview still answers an
+empty "scheduled" list so older Purse builds keep working.
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
@@ -38,12 +39,8 @@ def _transaction(row: dict[str, Any]) -> dict[str, Any]:
     return {k: row.get(k) for k in ("uid", "date", "description", "account_uid", "to_account_uid", "type", "amount", "tags", "created_at")}
 
 
-def _scheduled(row: dict[str, Any]) -> dict[str, Any]:
-    return {k: row.get(k) for k in ("uid", "date", "description", "account_uid", "to_account_uid", "type", "amount", "tags", "recurrence", "task_title")}
-
-
 def overview(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Everything that is not the ledger itself: accounts with their balances, the tags and what is scheduled."""
+    """Everything that is not the ledger itself: accounts with their balances, and the tags."""
     _on()
     accounts = [{k: a[k] for k in ("uid", "name", "short", "type", "currency", "balance", "opening_date")} for a in finance.list_accounts(conn)]
     used = {r["label_name"]: r["n"] for r in conn.execute("SELECT label_name, COUNT(*) AS n FROM object_labels WHERE object_type = 'transaction' GROUP BY label_name")}
@@ -51,7 +48,7 @@ def overview(conn: sqlite3.Connection) -> dict[str, Any]:
     picked = sorted(tags.list_tags(conn), key=lambda t: (-used.get(t["name"], 0), t["name"].lower()))
     return {"currency": finance.default_currency(conn), "today": clock.today().isoformat(), "accounts": accounts,
             "tags": [{"name": t["name"], "color": t["color"]} for t in picked],
-            "scheduled": [_scheduled(r) for r in finance.list_scheduled(conn)]}
+            "scheduled": []}
 
 
 def list_transactions(conn: sqlite3.Connection, since: str = "", offset: int = 0, limit: int = MAX_PAGE) -> dict[str, Any]:
@@ -108,16 +105,3 @@ def delete_transaction(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     _on()
     finance.delete_transaction(conn, uid)
     return {"uid": uid}
-
-
-def post_scheduled(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
-    """Turns a scheduled payment into a real one. `date` is the date the phone saw on the row: when the row has since
-    moved on or gone, it was already posted and nothing happens twice."""
-    _on()
-    row = finance.get_scheduled(conn, uid)
-    if row is None or (row.get("date") or "") != str(body.get("date") or ""):
-        raise EditError("conflict", "This payment was already posted or changed.")
-    made = finance.post_scheduled(conn, uid, clock.today().isoformat())
-    if made is None:
-        raise EditError("invalid", "This payment cannot be posted as it stands; edit it on the web.")
-    return _transaction(finance.get_transaction(conn, made))

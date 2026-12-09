@@ -1,6 +1,7 @@
 """Personal finance pages: the monthly Transactions table, and Accounts in Settings (features/finance.md)."""
 
 from __future__ import annotations
+from .. import i18n
 
 from datetime import date
 from urllib.parse import urlencode
@@ -34,7 +35,7 @@ def _month(value: str, today: date) -> str:
         return today.isoformat()[:7]
 
 
-_NONE = {"uid": "", "name": "None"}
+_NONE = {"uid": "", "name": i18n.N_("None")}
 
 
 def _error_response(error: dict, x_requested_with, back: str):
@@ -49,44 +50,33 @@ def finance_home():
 
 
 @router.get("/transactions")
-def transactions(request: Request, month: str = "", account: str = "", conn=Depends(get_db)):
+def transactions(request: Request, month: str = "", account: str = "", q: str = "", conn=Depends(get_db)):
     """One month at a time, laid out like a ledger: income, its total, expenses, its total, profit, savings."""
     today = clock.today()
     month = _month(month, today)
     accounts = finance.list_accounts(conn)
-    rows = finance.list_transactions(conn, {"account_uid": account, "date_from": month + "-01", "date_to": finance_stats.month_end(month),
+    rows = finance.list_transactions(conn, {"account_uid": account, "q": q.strip(), "date_from": month + "-01", "date_to": finance_stats.month_end(month),
                                             "sort": "date", "dir": "asc"})
-    pending = finance.list_scheduled(conn, {"account_uid": account})
     sections = finance_stats.month_sections(rows, {a["uid"]: a for a in accounts}, accounts[0]["currency"] if accounts else "")
     return templates.TemplateResponse("finance_transactions.html", {
-        "request": request, "active_tab": "finance", "sections": sections, "pending": pending, "has_accounts": bool(accounts),
+        "request": request, "active_tab": "finance", "sections": sections, "has_accounts": bool(accounts),
         "month": month, "month_label": finance_stats.month_title(month), "month_label_short": finance_stats.month_title_short(month),
-        "prev_month": finance_stats.month_add(month, -1), "next_month": finance_stats.month_add(month, 1), "account": account,
-        "account_items": [{"value": "", "name": "All accounts"}] + [{"value": a["uid"], "name": a["short"]} for a in accounts],
+        "prev_month": finance_stats.month_add(month, -1), "next_month": finance_stats.month_add(month, 1), "account": account, "q": q,
+        "account_items": [{"value": "", "name": i18n.N_("All accounts")}] + [{"value": a["uid"], "name": a["short"]} for a in accounts],
         "money": finance_stats.format_money, "short_date": finance_stats.short_date, "tag_styles": tags.tag_styles(conn),
     })
 
 
-def _task_items(conn) -> list[dict]:
-    return [_NONE] + [{"uid": t["uid"], "name": t["title"]} for t in db.list_tasks(conn) if t.get("status") not in ("done", "archived")]
-
-
-def transaction_form_context(request: Request, conn, txn: dict | None, action: str, scheduled: bool = False,
-                             copy: bool = False) -> dict:
+def transaction_form_context(request: Request, conn, txn: dict | None, action: str, copy: bool = False) -> dict:
     accounts = finance.list_accounts(conn)
     return {
         "request": request, "t": txn, "copy": copy, "form_action": action, "kind": (txn or {}).get("type", ""),
-        "status": "scheduled" if scheduled else "posted", "status_fixed": scheduled,
-        "task_items": _task_items(conn), "recurrence": (txn or {}).get("recurrence") or "",
+        "status": "posted",
         "account_items": [_NONE] + [{"uid": a["uid"], "name": f"{a['short']} ({a['currency']})"} for a in accounts],
         "type_items": [_NONE] + [{"uid": k, "name": n} for k, n in finance_stats.TRANSACTION_TYPES],
         "amount_text": finance_stats.amount_input((txn or {}).get("amount", 0)) if txn else "",
-        **_tag_context(conn, (txn or {}).get("tags", []), (txn or {}).get("uid", ""), scheduled),
+        "tag_type": "transaction", "tag_uid": (txn or {}).get("uid", ""), "tag_old": list((txn or {}).get("tags", [])),
     }
-
-
-def _tag_context(conn, selected: list[str], uid: str = "", scheduled: bool = False) -> dict:
-    return {"tag_type": "scheduled" if scheduled else "transaction", "tag_uid": uid, "tag_old": list(selected)}
 
 
 @router.get("/transactions/new")
@@ -108,8 +98,7 @@ def edit_transaction_modal(uid: str, request: Request, conn=Depends(get_db)):
 
 async def _form_values(request: Request) -> dict:
     form = await request.form()
-    data = {k: form.get(k, "") for k in ("date", "type", "account_uid", "to_account_uid", "amount", "description",
-                                         "status", "recurrence", "task_uid")}
+    data = {k: form.get(k, "") for k in ("date", "type", "account_uid", "to_account_uid", "amount", "description")}
     data["tags"] = form.getlist("item_tags")
     data["contacts"] = form.getlist("contacts") if form.get("contacts_present") == "1" else None
     return data
@@ -120,18 +109,7 @@ def _save_contacts(conn, object_type: str, uid: str, data: dict) -> None:
         db.set_object_contacts(conn, object_type, uid, db.resolve_contact_entries(conn, data["contacts"]))
 
 
-def _save_scheduled(conn, data: dict, x_requested_with, uid: str | None):
-    clean, error = finance.validate_scheduled(conn, data)
-    if error:
-        return _error_response(error, x_requested_with, "/finance/transactions")
-    new_uid = finance.save_scheduled(conn, clean, uid)
-    _save_contacts(conn, "scheduled", new_uid, data)
-    return respond(x_requested_with, "/finance/transactions", status_code=200 if uid else 201, uid=new_uid)
-
-
 def _save_transaction(conn, data: dict, x_requested_with, uid: str | None):
-    if data.get("status") == "scheduled":
-        return _save_scheduled(conn, data, x_requested_with, uid)
     clean, error = finance.validate_transaction(conn, data)
     if error:
         return _error_response(error, x_requested_with, "/finance/transactions")
@@ -152,38 +130,6 @@ async def update_transaction(uid: str, request: Request, x_requested_with: str |
     return _save_transaction(conn, await _form_values(request), x_requested_with, uid)
 
 
-@router.get("/scheduled/{uid}/edit")
-def edit_scheduled_modal(uid: str, request: Request, conn=Depends(get_db)):
-    row = finance.get_scheduled(conn, uid)
-    if row is None:
-        return RedirectResponse(url="/finance/transactions", status_code=303)
-    return templates.TemplateResponse("finance_transaction_view.html", {
-        **transaction_form_context(request, conn, row, f"/finance/scheduled/{uid}/update", scheduled=True),
-        "delete_url": f"/finance/scheduled/{uid}/delete"})
-
-
-@router.post("/scheduled/{uid}/update")
-async def update_scheduled(uid: str, request: Request, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    if finance.get_scheduled(conn, uid) is None:
-        return RedirectResponse(url="/finance/transactions", status_code=303)
-    data = await _form_values(request)
-    data["status"] = "scheduled"
-    return _save_scheduled(conn, data, x_requested_with, uid)
-
-
-@router.post("/scheduled/{uid}/post")
-def post_scheduled(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    """Turns a scheduled row into a real transaction dated today."""
-    finance.post_scheduled(conn, uid, clock.today().isoformat())
-    return respond(x_requested_with, "/finance/transactions")
-
-
-@router.post("/scheduled/{uid}/delete")
-def delete_scheduled(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    finance.delete_scheduled(conn, uid)
-    return respond(x_requested_with, "/finance/transactions")
-
-
 @router.post("/transactions/{uid}/delete")
 def delete_transaction(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     finance.delete_transaction(conn, uid)
@@ -199,7 +145,7 @@ def accounts_page(request: Request, conn=Depends(get_db)):
         "request": request, "crumbs": [{"url": "/settings", "name": "Settings"}], "active_tab": "settings_finance_accounts", "accounts": accounts,
         "type_names": dict(finance_stats.ACCOUNT_TYPES), "money": finance_stats.format_money,
         "current_default_currency": finance.default_currency(conn),
-        "currency_options": [{"uid": "", "name": "None"}] + [{"uid": c, "name": c} for c in finance_stats.CURRENCIES],
+        "currency_options": [{"uid": "", "name": i18n.N_("None")}] + [{"uid": c, "name": c} for c in finance_stats.CURRENCIES],
     })
 
 

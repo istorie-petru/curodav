@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{# A note over the current page (routers/notebook.py note_window): the compact editor (static/md_field.js) saves as you
+   write, the mark in the footer says when it has, and Open page leaves for the note's own page. #}
+{% from "_modal.html" import modal %}
+{% from "_empty_state.html" import empty_state %}
+{% block title %}{{ document.title if document else _("Note") }}{% endblock %}
+{% set _footer %}{% if document %}<span class="note-window-mark" data-note-mark role="status">{{ _("Saved") }}</span><a class="btn ghost" href="/notebook/{{ document.uid }}">{{ icon('external-link', 'icon-sm') }} {{ _("Open page") }}</a>{% endif %}{% endset %}
+{% block content %}
+{% call modal(kind="view", title=(document.title or 'Untitled') if document else 'Note not found', size="large", id="note-window", extra_html=_footer) %}
+{% if document %}
+<div class="note-window" data-modal-full data-md-note="{{ document.uid }}" data-content-url="/notebook/{{ document.uid }}/content" aria-label="{{ document.title or 'Untitled' }}"></div>
+{% else %}{{ empty_state('That note is not here any more', 'file-text') }}
+{% endif %}
+{% endcall %}
+{% endblock %}

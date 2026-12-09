@@ -4,9 +4,9 @@
   "use strict";
   const S = window.ccSound;
   if (!S) return;
-  const { h, icon, iconButton, empty, toast, send, clock, many, slider, openMenu, closeMenu } = S;
+  const { h, icon, iconButton, empty, toast, send, many, openMenu, closeMenu } = S;
   const cinema = document.getElementById("cinema"), video = cinema.querySelector("video");
-  let data = null, loading = null, playing = null, savedAt = 0, poll = 0, idle = 0;
+  let data = null, loading = null, playing = null, savedAt = 0, poll = 0;
 
   function load() {
     loading = loading || fetch("/sound/data/videos", { headers: { Accept: "application/json" } })
@@ -119,16 +119,16 @@
     video.replaceChildren();
     video.load();
     $("[data-cinema-title]").textContent = v.show ? v.show + " · " + label(v) + (v.title ? " · " + v.title : "") : v.title;
-    $('[data-cinema="next"]').hidden = !following();
-    $('[data-cinema="subtitles"]').hidden = !v.subtitles.length;
+    $('[data-video="next"]').hidden = !following();
+    $('[data-video="subtitles"]').hidden = !v.subtitles.length;
     status("Loading…");
-    wake();
+    controls.wake();
     try {
       const found = await (await fetch("/sound/video/" + v.id + "/state")).json();
       // The server may only now have read inside the file: its length, subtitles and whether it can be played.
       Object.assign(v, found.item);
       if (playing !== v) return;
-      $('[data-cinema="subtitles"]').hidden = !v.subtitles.length;
+      $('[data-video="subtitles"]').hidden = !v.subtitles.length;
       if (v.play === "unsupported") { status("A browser cannot play this picture format, and the server does not convert pictures."); return; }
       let state = found.state;
       if (state !== "ready") state = (await send("/sound/video/" + v.id + "/prepare")).state;
@@ -149,7 +149,7 @@
     for (const s of v.subtitles) video.append(h("track", { kind: "subtitles", label: s.label, src: "/sound/video/" + v.id + "/subtitles/" + s.id, "data-id": s.id }));
     video.src = "/sound/video/" + v.id + "/file";
     if (v.position) video.addEventListener("loadedmetadata", () => { video.currentTime = v.position; }, { once: true });
-    video.play().catch(() => paint());
+    video.play().catch(() => controls.paint());
   }
   video.addEventListener("error", () => {
     if (!playing || !video.getAttribute("src")) return;
@@ -177,60 +177,26 @@
     S.render();
   }
 
-  function paint() {
-    $('[data-cinema-show="paused"]').hidden = !video.paused;
-    $('[data-cinema-show="playing"]').hidden = video.paused;
-    $("[data-cinema-time]").textContent = clock(video.currentTime);
-    $("[data-cinema-length]").textContent = clock(video.duration);
-    const pct = video.duration ? (video.currentTime / video.duration) * 100 : 0;
-    $("[data-cinema-fill]").style.width = pct + "%";
-    $("[data-cinema-seek]").setAttribute("aria-valuenow", String(Math.round(pct)));
-  }
-  ["play", "pause", "timeupdate", "loadedmetadata"].forEach((name) => video.addEventListener(name, paint));
   video.addEventListener("timeupdate", () => { if (Date.now() - savedAt > 10000) { savedAt = Date.now(); save(); } });
   video.addEventListener("pause", save);
   video.addEventListener("ended", () => { const next = following(); save(); if (next) open(next); });
   window.addEventListener("pagehide", save);
 
-  // The controls leave after a moment of watching and come back with any movement.
-  function wake() {
-    cinema.classList.remove("idle");
-    window.clearTimeout(idle);
-    idle = window.setTimeout(() => { if (!video.paused) cinema.classList.add("idle"); }, 3000);
-  }
-  ["pointermove", "pointerdown", "keydown"].forEach((name) => cinema.addEventListener(name, wake));
-
-  const toggle = () => (video.paused ? video.play().catch(() => {}) : video.pause());
-  const jump = (by) => { video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + by)); };
-  const fill = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (cinema.requestFullscreen) cinema.requestFullscreen().catch(() => {}); };
-  const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-  video.addEventListener("click", toggle);
-  cinema.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-cinema]");
-    if (!b) return;
-    const what = b.dataset.cinema;
-    if (what === "close") close();
-    else if (what === "toggle") toggle();
-    else if (what === "back") jump(-10);
-    else if (what === "forward") jump(10);
-    else if (what === "next") { const next = following(); if (next) open(next); }
-    else if (what === "full") fill();
-    else if (what === "speed") { video.playbackRate = SPEEDS[(SPEEDS.indexOf(video.playbackRate) + 1) % SPEEDS.length]; b.textContent = video.playbackRate + "×"; }
-    else if (what === "subtitles") {
-      const tracks = [...video.querySelectorAll("track")];
-      openMenu(b, [["Off", () => tracks.forEach((t) => { t.track.mode = "disabled"; })],
-        ...tracks.map((t) => [t.label, () => tracks.forEach((other) => { other.track.mode = other === t ? "showing" : "disabled"; })])], cinema);
-    }
+  // The buttons, the bar, the keys and the fading are the shared video controls (ui/video.js), as in the explorer.
+  const controls = window.CCUI.video(video, {
+    controls: cinema, stage: cinema, active: () => !cinema.hidden, idleClass: "idle", idleMs: 3000,
+    action(what, b) {
+      if (what === "close") close();
+      else if (what === "next") { const next = following(); if (next) open(next); }
+      else if (what === "subtitles") {
+        const tracks = [...video.querySelectorAll("track")];
+        openMenu(b, [["Off", () => tracks.forEach((t) => { t.track.mode = "disabled"; })],
+          ...tracks.map((t) => [t.label, () => tracks.forEach((other) => { other.track.mode = other === t ? "showing" : "disabled"; })])], cinema);
+      }
+    },
   });
-  slider($("[data-cinema-seek]"), () => video.currentTime / (video.duration || 1), (v) => { if (video.duration) video.currentTime = v * video.duration; }, () => 5 / (video.duration || 100));
   document.addEventListener("keydown", (e) => {
-    if (cinema.hidden || e.target.closest("input, textarea, [role=slider]")) return;
-    if (e.key === "Escape") { closeMenu(); close(); }
-    else if ((e.key === " " && !e.target.closest("button")) || e.key === "k") { e.preventDefault(); toggle(); }
-    else if (e.key === "ArrowLeft") jump(-5);
-    else if (e.key === "ArrowRight") jump(5);
-    else if (e.key === "f") fill();
-    else if (e.key === "m") video.muted = !video.muted;
+    if (!cinema.hidden && e.key === "Escape") { closeMenu(); close(); }
   });
   window.addEventListener("hashchange", () => { fresh = ""; close(); });
 })();

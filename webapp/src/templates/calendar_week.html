@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Week of {{ monday.isoformat() }} - Calendar{% endblock %}
+{% block title %}{{ _("Week of") }} {{ monday.isoformat() }} {{ _("- Calendar") }}{% endblock %}
 {% block main_class %}main-full-width main-calendar notebook-main{% endblock %}
 {% block content %}
 {# Planner (Week view) -- own title/icon matching its own tabbar identity
    (base.html: icon('clock'), label "Planner"), not "Calendar"/'calendar' --
    4-Week/Month/Day are the "Calendar" family, Week is its own destination. #}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
 {% import "_calendar_filters.html" as cf %}
 {% from "_unscheduled_task_item.html" import unscheduled_task_item with context %}
 {% set _lbl = active_label | default('') %}
@@ -17,9 +18,8 @@
      week's date range, so it's restored standalone here. -->
 <h1 class="sr-only">{{ label_text }}</h1>
 {% call page_header_narrow("Calendar", "calendar", sidebar_toggle=true, views=header_views("calendar", "plan", _lbl, today_iso)) %}
-<a class="icon-btn cal-nav-prev" href="/calendar/week?date_={{ prev_week }}{{ _lq }}" title="Previous week" aria-label="Previous week">{{ icon('chevron-left', 'icon-sm') }}</a>
+{{ header_bar(nav=[{'href': '/calendar/week?date_=' ~ prev_week ~ _lq, 'label': _('Previous week'), 'class': 'cal-nav-prev'}, {'href': '/calendar/week?date_=' ~ next_week ~ _lq, 'label': _('Next week'), 'class': 'cal-nav-next'}]) }}
 <span class="cal-nav-label" id="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ label_text }}</span><span class="cal-nav-short">{{ label_short }}</span></span>
-<a class="icon-btn cal-nav-next" href="/calendar/week?date_={{ next_week }}{{ _lq }}" title="Next week" aria-label="Next week">{{ icon('chevron-right', 'icon-sm') }}</a>
 {{ cf.calendar_filters(_lbl, calendar_filter_base_url, event_label_names, event_label_items) }}
 {% endcall %}
 <!-- 1.9 side work: Week merged with the former "Timetable" sub-view (see

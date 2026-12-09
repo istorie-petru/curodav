@@ -13,6 +13,9 @@ import random
 from dataclasses import dataclass, field
 
 BLOCK_TYPES = {"choice": "Multiple choice", "truefalse": "True or false", "short": "Short answer", "long": "Long answer", "text": "Text"}
+MAP = "map"  # a blank map from Atlas: each variant numbers a different set of its places; not a question type of the bank
+SHEET_TYPES = {**BLOCK_TYPES, MAP: "Blank map"}
+MAP_TEXT = "Write the names of the places marked on the map."
 MODES = {"partial": "Partial credit", "all": "All or nothing", "french": "French system"}
 OVERLAPS = {"none": "Never repeat", "questions": "Questions may repeat", "blocks": "Blocks may repeat", "identical": "All identical"}
 
@@ -81,6 +84,8 @@ def _has_all(q: dict, words: list[str]) -> bool:
 
 def eligible(block: dict, bank: list[dict]) -> list[dict]:
     """Questions that may fill the block: its type, its general keywords, and for multiple choice the single or several correct answers."""
+    if block.get("type") == MAP:
+        return []
     out = []
     for q in bank:
         if q.get("parent") or q.get("type") != block["type"] or not _has_all(q, block.get("keywords") or []):
@@ -167,6 +172,32 @@ def _item(q: dict, number: list[int], rng: random.Random, block: dict, bank_chil
     return item
 
 
+def map_places(block: dict, maps: dict[str, dict] | None) -> list[dict]:
+    """The places a blank map can number: those of its Atlas map (atlas/maps.quiz_places), each name once."""
+    info = (maps or {}).get(block.get("map") or "") or {}
+    seen, out = set(), []
+    for p in info.get("places") or []:
+        key = " ".join(str(p.get("name", "")).split()).casefold()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def _map_item(block: dict, maps: dict[str, dict] | None, rng: random.Random, number: list[int]) -> dict | None:
+    """One blank map: `count` of its places drawn at random and numbered 1, 2 ... in a random order; the answer lists them."""
+    pool = map_places(block, maps)
+    picked = rng.sample(pool, min(max(0, int(block.get("count") or 0)), len(pool)))
+    if not picked:
+        return None
+    number[0] += 1
+    marks = [{"mark": i, "name": p["name"], "x": float(p["x"]), "y": float(p["y"])} for i, p in enumerate(picked, 1)]
+    info = (maps or {}).get(block["map"]) or {}
+    return {"uid": f"map:{block['id']}", "type": MAP, "text": MAP_TEXT, "answer": "; ".join(f"{m['mark']} = {m['name']}" for m in marks),
+            "points": 0.0, "number": number[0], "options": [], "children": [], "map": block["map"], "places": marks,
+            "aspect": float(info.get("height_mm") or 1) / float(info.get("width_mm") or 1)}
+
+
 def _leaves(item: dict) -> list[dict]:
     return item["children"] if item["type"] == "text" else [item]
 
@@ -190,8 +221,10 @@ def assign_points(out_blocks: list[dict], total: float) -> float:
     return round(sum(i["points"] for ob in out_blocks for i in ob["items"]), 2)
 
 
-def generate(blocks: list[dict], bank: list[dict], variants: int, overlap: str = "questions", seed: str = "0", shuffle_options: bool = True, total_points: float = 100.0) -> Result:
-    """The exams for a design. `bank` holds every question with its children listed under `parent`; blocks need an `id`."""
+def generate(blocks: list[dict], bank: list[dict], variants: int, overlap: str = "questions", seed: str = "0", shuffle_options: bool = True, total_points: float = 100.0,
+             maps: dict[str, dict] | None = None) -> Result:
+    """The exams for a design. `bank` holds every question with its children listed under `parent`; blocks need an `id`. `maps` holds the
+    places of the Atlas maps that blank-map blocks use, by map name."""
     if overlap not in OVERLAPS:
         raise ValueError("Unknown overlap")
     variants = max(1, variants)
@@ -214,6 +247,10 @@ def generate(blocks: list[dict], bank: list[dict], variants: int, overlap: str =
         number = [0]
         out_blocks = []
         for bi, b in enumerate(blocks):
+            if b["type"] == MAP:
+                item = _map_item(b, maps, random.Random(f"{seed}:m:{b['id']}:{0 if overlap == 'identical' else v}"), number)
+                out_blocks.append({"block": b, "items": [item] if item else []})
+                continue
             if overlap == "identical" and v > 0:
                 picked = cache[(b["id"], 0)]
             else:
@@ -229,14 +266,20 @@ def generate(blocks: list[dict], bank: list[dict], variants: int, overlap: str =
             out_blocks.append({"block": b, "items": [_item(q, number, random.Random(f"{seed}:o:{v if overlap != 'identical' else 0}:{q['uid']}"), b, children, shuffle_options) for q in order]})
         total = assign_points(out_blocks, float(total_points))
         result.variants.append({"index": v, "name": variant_name(v), "blocks": out_blocks, "points": total, "questions": number[0]})
-    result.shortages = shortages(blocks, bank, variants, overlap)
+    result.shortages = shortages(blocks, bank, variants, overlap, maps)
     return result
 
 
-def shortages(blocks: list[dict], bank: list[dict], variants: int, overlap: str) -> list[Shortage]:
-    """Where the bank cannot fill the design: per row of each block, how many questions are missing for the chosen overlap mode."""
+def shortages(blocks: list[dict], bank: list[dict], variants: int, overlap: str, maps: dict[str, dict] | None = None) -> list[Shortage]:
+    """Where the bank cannot fill the design: per row of each block, how many questions are missing for the chosen overlap mode. A blank
+    map is short when its map has fewer places than it numbers (or is not made yet)."""
     out = []
     for bi, b in enumerate(blocks):
+        if b["type"] == MAP:
+            need, have = max(0, int(b.get("count") or 0)), len(map_places(b, maps))
+            if have < need:
+                out.append(Shortage(bi, "places on the map", need, have, need - have))
+            continue
         base = eligible(b, bank)
         for row in rows_of(b):
             if not row["need"]:

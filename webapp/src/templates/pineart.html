@@ -1,11 +1,11 @@
 {% from "_inputs.html" import file_input %}
 <!DOCTYPE html>
-<html lang="en" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#fafaf8">
-    <title>Pineart</title>
+    <title>{{ _("Pineart") }}</title>
     <link rel="icon" type="image/png" href="{{ static_url('pineart/favicon.png') }}">
     <link rel="manifest" href="{{ static_url('pineart/manifest.webmanifest') }}">
     {# The main app's stylesheets sit in a lower layer, so Pineart's own rules win wherever they speak and the shared
@@ -19,9 +19,9 @@
 {% include "_icons_sprite.html" %}
 <aside class="sidebar">
   <nav class="views" id="topNav">
-    <button data-view="boards" data-sub="unorganized" title="Feed" aria-label="Feed"></button>
-    <button data-view="boards" data-sub="organized" class="active" title="Boards" aria-label="Boards"></button>
-    <button data-view="links" title="Links" aria-label="Links"></button>
+    <button data-view="boards" data-sub="unorganized" title="{{ _("Feed") }}" aria-label="{{ _("Feed") }}"></button>
+    <button data-view="boards" data-sub="organized" class="active" title="{{ _("Boards") }}" aria-label="{{ _("Boards") }}"></button>
+    <button data-view="links" title="{{ _("Links") }}" aria-label="{{ _("Links") }}"></button>
   </nav>
   <div class="sidebar-spacer"></div>
   {{ file_input({'id': 'uploadInput', 'accept': 'image/*', 'multiple': true, 'hidden': true}) }}
@@ -35,11 +35,15 @@
 <main id="app"></main>
 <nav class="bottom-tabbar" id="bottomTabbar"></nav>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
+{% include "_i18n_script.html" %}
+<script src="{{ static_url('i18n.js') }}"></script>
+<script src="{{ static_url('phrases.js') }}"></script>
 <script src="{{ static_url('toast.js') }}"></script>
 <script src="{{ static_url('ui/feedback.js') }}"></script>
 <script src="{{ static_url('ui/menu.js') }}"></script>
 <script src="{{ static_url('ui/modal.js') }}"></script>
 <script src="{{ static_url('ui/profile_menu.js') }}"></script>
+<script src="{{ static_url('ui/drop.js') }}"></script>
 <script src="{{ static_url('pineart/pineart.js') }}"></script>
 </body>
 </html>

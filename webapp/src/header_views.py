@@ -31,7 +31,7 @@ def header_views(kind: str, active: str, label: str = "", day: str = "", agenda:
 
 SETTINGS_GROUPS = [
     {"name": "General", "icon": "user-check", "items": [("Profile", "/settings/your-profile"), ("Notifications", "/settings/notifications"), ("Preferences", "/settings/general"), ("Appearance", "/settings/appearance")]},
-    {"name": "Core", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Tags", "/settings/labels"), ("Spaces", "/settings/groups")]},
+    {"name": "Core", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Tags", "/settings/labels"), ("Spaces", "/settings/groups"), ("Feeds", "/settings/feeds")]},
     {"name": "Modules", "icon": "puzzle", "items": [("Modules", "/settings/modules")]},
     {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections")]},
     {"name": "Data", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Logs", "/settings/logs")]},

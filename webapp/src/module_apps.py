@@ -4,9 +4,11 @@ Declaration order is mount order. The citation routers come before the notebook 
 """
 
 from __future__ import annotations
+from . import i18n
 
-from . import art, book_find, module_kit, modules, music, teaching, music_care, music_listening, video  # noqa: F401  they register their module and schemas
+from . import art, book_find, captures, module_kit, modules, music, teaching, music_care, music_listening, video  # noqa: F401  they register their module and schemas
 from .texign import jobs as texign_jobs  # noqa: F401  registers the Texign module, its table and its worker
+from .atlas import jobs as atlas_jobs  # noqa: F401  registers the Atlas module, its table and its worker
 
 
 def _r(path: str, name: str):
@@ -22,6 +24,8 @@ modules.route("library", _r(".routers.sound", "router"))
 modules.route("library", _r(".routers.sound_care", "router"))
 modules.route("library", _r(".routers.pineart", "router"))
 modules.route("library", _r(".routers.opds", "router"))
+modules.route("captures", _r(".routers.captures", "router"))
+modules.route("captures", _r(".routers.captures_web", "router"))
 modules.route("library", _r(".routers.media", "router"))
 modules.route("notebook", _r(".routers.notebook_highlights", "router"))
 modules.route("library", _r(".routers.media", "settings_router"))
@@ -36,12 +40,21 @@ modules.route("notebook", _r(".routers.notebook", "field_settings_router"))
 modules.route("notebook", _r(".routers.notebook", "frontmatter_settings_router"))
 modules.route("texign", _r(".texign.router", "router"))
 modules.route("texign", _r(".texign.api", "router"))
+modules.route("texign", _r(".texign.page", "router"))
+modules.route("atlas", _r(".atlas.page", "router"))
+modules.route("texign", _r(".routers.settings_apps", "documents_router"))
+modules.route("atlas", _r(".routers.settings_apps", "atlas_router"))
+modules.route("captures", _r(".routers.settings_apps", "captures_router"))
+modules.route("notebook", _r(".routers.settings_apps", "feeds_router"), guard=False)
 modules.route("finance", _r(".routers.finance", "router"))
 modules.route("finance", _r(".routers.finance", "settings_router"))
 modules.route("finance", _r(".routers.finance", "old_settings_router"), guard=False)
 modules.route("library", _r(".routers.explorer_books", "router"))
 modules.route("notebook", _r(".routers.explorer_files", "router"), guard=False)
 modules.route("notebook", _r(".routers.explorer_feeds", "router"), guard=False)
+modules.route("notebook", _r(".routers.feeds_page", "router"), guard=False)
+modules.route("notebook", _r(".routers.settings_sidebar", "router"), guard=False)
+modules.route("notebook", _r(".routers.explorer_open", "router"), guard=False)
 modules.route("notebook", _r(".routers.explorer", "router"), guard=False)  # lists notes and entries of whichever of Notebook and Library is on
 
 
@@ -81,7 +94,7 @@ def _library_search(conn, q, limit):
 
     needle = q.lower()
     hits = [c for c in db.list_citations(conn) if needle in (c.get("title") or "").lower()][:limit]
-    return [{"title": c["title"], "url": f"/library/{c['uid']}", "subtitle": "Library"} for c in hits]
+    return [{"title": c["title"], "url": f"/library/{c['uid']}", "subtitle": i18n.N_("Library")} for c in hits]
 
 
 def _finance_search(conn, q, limit):
@@ -93,3 +106,12 @@ def _finance_search(conn, q, limit):
 
 modules.search_provider("library", _library_search)
 modules.search_provider("finance", _finance_search)
+
+
+def _captures_search(conn, q, limit):
+    from . import captures_search
+
+    return [{k: h[k] for k in ("title", "url", "subtitle")} for h in captures_search.hits(conn, q, limit)]
+
+
+modules.search_provider("captures", _captures_search)

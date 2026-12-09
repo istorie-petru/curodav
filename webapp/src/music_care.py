@@ -7,6 +7,7 @@ Feature document: curodav-notes/documentation/features/web-sound.md
 
 from __future__ import annotations
 
+import difflib
 import io
 import json
 import re
@@ -20,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import db, modules, music, music_brainz, music_lyrics, music_listening
+from . import db, media_metadata, modules, music, music_brainz, music_lyrics, music_listening
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -30,8 +31,10 @@ LOSSLESS = (".flac", ".wav")
 TEMPLATES = {"folder": "{albumartist}/{album}", "file": "{tracknumber:02d} - {title}"}
 PLACES = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "year", "genre")
 _changing = threading.RLock()  # one change to the files at a time
-MISS_DAYS = 30  # a song the lyrics service had nothing for is not asked again sooner, unless asked alone
-GIVE_UP_AFTER = 5  # unanswered songs in a row
+MISS_DAYS = 30  # a song or album the service had nothing for is not asked again sooner, unless asked alone
+GIVE_UP_AFTER = 5  # unanswered songs or albums in a row
+ALIKE = 0.8  # how close two titles must be, once case, marks and release extras are gone, to be one song
+SURE_SCORE, NEAR = 90, 5  # an album is matched by itself only from a candidate this good, with no other album this close
 
 
 def _schema(conn) -> None:
@@ -42,6 +45,13 @@ def _schema(conn) -> None:
 
 
 modules.migration("music", "003_care", _schema)
+
+
+def _lookups_schema(conn) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS music_album_lookups (album TEXT PRIMARY KEY, state TEXT NOT NULL, at TEXT NOT NULL)")
+
+
+modules.migration("music", "005_album_lookups", _lookups_schema)
 
 
 def _now() -> str:
@@ -372,7 +382,7 @@ def trash(conn, ids: list[int], keep: int | None = None) -> int:
             if keep is not None and int(track_id) == int(keep):
                 continue
             row, path, rel = _file(conn, track_id)
-            moved = _repoint(conn, rel, kept) if kept else {}
+            moved = music.repoint(conn, rel, kept) if kept else {}
             for side in _beside(path):
                 if not any(path.with_suffix(e).is_file() for e in music.EXTENSIONS if path.with_suffix(e) != path):
                     _to_bin(conn, batch, side, side.relative_to(_root()).as_posix(), "Removed " + side.name)
@@ -383,21 +393,6 @@ def trash(conn, ids: list[int], keep: int | None = None) -> int:
             done += 1
         rescan(conn)
     return done
-
-
-def _repoint(conn, old: str, new: str) -> dict:
-    """Moves what listening knows from one path to another. Returns what moved, so it can go back."""
-    lists = [[r[0], r[1]] for r in conn.execute("SELECT playlist_uid, position FROM music_playlist_tracks WHERE path = ?", (old,))]
-    plays = [r[0] for r in conn.execute("SELECT uid FROM music_plays WHERE path = ?", (old,))]
-    liked = conn.execute("SELECT at FROM music_favourites WHERE path = ?", (old,)).fetchone()
-    conn.execute("UPDATE music_playlist_tracks SET path = ? WHERE path = ?", (new, old))
-    conn.execute("UPDATE music_plays SET path = ? WHERE path = ?", (new, old))
-    if liked:
-        conn.execute("INSERT OR IGNORE INTO music_favourites (path, at) VALUES (?, ?)", (new, liked[0]))
-        conn.execute("DELETE FROM music_favourites WHERE path = ?", (old,))
-    conn.execute("UPDATE OR IGNORE music_lyrics SET path = ? WHERE path = ?", (new, old))
-    conn.execute("UPDATE OR IGNORE music_lyrics_state SET path = ? WHERE path = ?", (new, old))
-    return {"lists": lists, "plays": plays, "liked": liked[0] if liked else ""}
 
 
 def _point_back(conn, rel: str, moved: dict) -> None:
@@ -528,21 +523,25 @@ def lyrics_of(conn, track_id: int) -> dict[str, str]:
     return {"synced": found[0], "plain": found[1]}
 
 
-def lyrics_search(conn, track_id: int) -> list[dict[str, Any]]:
-    """What the online service offers for a song, for choosing by hand."""
+def _said(words) -> str:
+    return " · ".join(w for w in words if w)
+
+
+def lyrics_search(conn, track_id: int) -> dict[str, Any]:
+    """What the online service offers for a song, for choosing by hand, and the stripped words that found it, if those."""
     row, *_ = _file(conn, track_id)
     if not music_lyrics.online(conn):
         raise ValueError("Online lyrics are switched off")
-    found = music_lyrics._call("search", {"artist_name": row["artist"], "track_name": music_lyrics._plain_title(row["title"])})
+    found, bare = music_lyrics.search(row["artist"], row["title"])
     if found is None:
         raise ValueError("The lyrics service cannot be reached")
     out = []
-    for r in found if isinstance(found, list) else []:
+    for r in found:
         synced, plain = music_lyrics._texts(r)
-        if synced or plain:
-            out.append({"title": r.get("trackName") or "", "artist": r.get("artistName") or "", "album": r.get("albumName") or "",
-                        "duration": r.get("duration") or 0, "synced": synced, "plain": plain})
-    return out[:12]
+        out.append({"title": r.get("trackName") or "", "artist": r.get("artistName") or "", "album": r.get("albumName") or "",
+                    "duration": r.get("duration") or 0, "synced": synced, "plain": plain})
+    asked = (row["artist"], music_lyrics._plain_title(row["title"]))
+    return {"results": out[:12], "asked": _said(asked), "instead": _said(bare) if bare else ""}
 
 
 def set_lyrics(conn, track_id: int, text: str, batch: str = "") -> bool:
@@ -620,39 +619,189 @@ def fetch_lyrics(conn, ids: list[int], progress: Callable[..., None]) -> str:
 
 # ---------------------------------------------------------------- MusicBrainz
 
+def _key(artist: str, album: str) -> str:
+    return artist + "\x1f" + album
+
+
 def albums(conn) -> list[dict[str, Any]]:
+    """Every album folder with its songs; `state` is what the last look-up left: "choice" (several fit) or "none" (nothing did)."""
     root = _root()
     found: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for r in conn.execute("SELECT * FROM music_tracks ORDER BY discnumber, tracknumber, path"):
         found[(r["albumartist"] or r["artist"], r["album"])].append(dict(r))
+    looked = {r["album"]: r["state"] for r in conn.execute("SELECT album, state FROM music_album_lookups")}
     out = []
     for (artist, album), rows in sorted(found.items(), key=lambda x: (x[0][0].casefold(), x[0][1].casefold())):
         if album and music.inside(root, rows[0]["path"]):
-            out.append({"artist": artist, "album": album, "ids": [r["id"] for r in rows], "matched": all(r["mb_albumid"] for r in rows),
-                        "cover": any(r["has_cover"] for r in rows)})
+            matched = all(r["mb_albumid"] for r in rows)
+            out.append({"artist": artist, "album": album, "ids": [r["id"] for r in rows], "matched": matched,
+                        "cover": any(r["has_cover"] for r in rows), "state": "" if matched else looked.get(_key(artist, album), "")})
     return out
 
 
-def apply_release(conn, ids: list[int], release_id: str) -> int:
-    """Writes a MusicBrainz release into an album's files, in disc and track order."""
+def find_releases(artist: str, album: str, tracks: int) -> dict[str, Any]:
+    """MusicBrainz's releases for an album, asked again without marks when there are none."""
+    artist = "" if artist == "Unknown artist" else artist
+    found, bare = music_brainz.retried(lambda a, b: music_brainz.search(a, b, tracks), artist, album)
+    return {"releases": found, "asked": _said((artist, album)), "instead": _said(bare) if bare else ""}
+
+
+def find_songs(title: str, artist: str = "", album: str = "") -> dict[str, Any]:
+    """MusicBrainz's candidates for one song, asked again without marks when there are none."""
+    found, bare = music_brainz.retried(music_brainz.songs, title, artist, album)
+    return {"songs": found, "asked": _said((title, artist, album)), "instead": _said(bare) if bare else ""}
+
+
+def sure_release(candidates: list[dict], tracks: int) -> dict | None:
+    """The release to write without asking: the best one with the album's number of tracks, scored SURE_SCORE or more, when no
+    candidate of another album (release group) with that number of tracks comes within NEAR of it. Editions of one album may tie."""
+    fitting = sorted((c for c in candidates if c["tracks"] == tracks), key=lambda c: -c["score"])
+    if not fitting or fitting[0]["score"] < SURE_SCORE:
+        return None
+    best = fitting[0]
+    rivals = [c for c in fitting[1:] if c["score"] >= best["score"] - NEAR and (not best["group"] or c["group"] != best["group"])]
+    return None if rivals else best
+
+
+def _title(text: str) -> str:
+    return _fold(music_lyrics._plain_title(text or ""))
+
+
+def pair(files: list[dict], tracks: list[dict]) -> list[int | None]:
+    """Which release track each file is: by title (case, marks and release extras ignored, a near spelling allowed), the
+    same disc and number deciding between equals. When the counts are equal, files left over take the tracks left over in
+    order; otherwise a file without a fitting track gets None and keeps its tags."""
+    offers = []
+    for i, f in enumerate(files):
+        for j, t in enumerate(tracks):
+            a, b = _title(f["title"]), _title(t["title"])
+            alike = 1.0 if a == b else difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+            if alike >= ALIKE:
+                same = int(f.get("tracknumber") or 0) == t["number"] and int(f.get("discnumber") or 1) == t["disc"]
+                offers.append((-alike, not same, abs(i - j), i, j))
+    out: list[int | None] = [None] * len(files)
+    taken: set[int] = set()
+    for *_, i, j in sorted(offers):
+        if out[i] is None and j not in taken:
+            out[i] = j
+            taken.add(j)
+    if len(files) == len(tracks):
+        rest = iter(j for j in range(len(tracks)) if j not in taken)
+        out = [j if j is not None else next(rest) for j in out]
+    return out
+
+
+def _write_release(conn, batch: str, ids: list[int], release: dict, label: str) -> int:
+    rows = [music.track(conn, i) or {"title": ""} for i in ids]
+    art = music_brainz.cover(release["id"])
+    done = 0
+    pairs = [(track_id, release["tracks"][j]) for track_id, j in zip(ids, pair(rows, release["tracks"])) if j is not None]
+    for track_id, t in _each("Writing the album", pairs):
+        tags = {"title": t["title"], "artist": t["artist"] or release["artist"], "albumartist": release["artist"], "album": release["title"],
+                "tracknumber": str(t["number"]), "tracktotal": str(sum(1 for x in release["tracks"] if x["disc"] == t["disc"])),
+                "discnumber": str(t["disc"]), "disctotal": str(release["discs"]), "date": release["date"],
+                "musicbrainz_albumid": release["id"], "musicbrainz_trackid": t["recording"], "musicbrainz_releasetrackid": t["id"],
+                "musicbrainz_releasegroupid": release["group"], "musicbrainz_albumartistid": release["artist_id"]}
+        done += _try(lambda: _write(conn, batch, track_id, tags, label, art=art))
+    return done
+
+
+def _release(release_id: str) -> dict:
     release = music_brainz.release(release_id)
     if release is None:
         raise ValueError("That release was not found")
-    if len(release["tracks"]) != len(ids):
-        raise ValueError(f"That release has {len(release['tracks'])} tracks, the album here has {len(ids)}")
-    art = music_brainz.cover(release["id"])
-    batch, done = uuid.uuid4().hex, 0
-    label = f"Matched {release['artist']} - {release['title']}"
+    return release
+
+
+def release_pairs(conn, ids: list[int], release_id: str) -> dict[str, Any]:
+    """What applying a release would do: each file beside the track it becomes, or none when it keeps its tags."""
+    release = _release(release_id)
+    rows = [music.track(conn, i) or {"title": ""} for i in ids]
+    paired = pair(rows, release["tracks"])
+    by_title = sum(1 for r, j in zip(rows, paired) if j is not None and _title(r["title"]) and
+                   difflib.SequenceMatcher(None, _title(r["title"]), _title(release["tracks"][j]["title"])).ratio() >= ALIKE)
+    return {"tracks": len(release["tracks"]), "files": len(ids), "by_title": by_title, "kept": paired.count(None),
+            "pairs": [{"file": r["title"], "track": release["tracks"][j]["title"] if j is not None else ""} for r, j in zip(rows, paired)]}
+
+
+def apply_release(conn, ids: list[int], release_id: str) -> int:
+    """Writes a MusicBrainz release into an album's files, each file into the track pair() gives it."""
+    release = _release(release_id)
     with _changing:
-        for track_id, t in _each("Writing the album", list(zip(ids, release["tracks"]))):
-            tags = {"title": t["title"], "artist": t["artist"] or release["artist"], "albumartist": release["artist"], "album": release["title"],
-                    "tracknumber": str(t["number"]), "tracktotal": str(sum(1 for x in release["tracks"] if x["disc"] == t["disc"])),
-                    "discnumber": str(t["disc"]), "disctotal": str(release["discs"]), "date": release["date"],
-                    "musicbrainz_albumid": release["id"], "musicbrainz_trackid": t["recording"], "musicbrainz_releasetrackid": t["id"],
-                    "musicbrainz_releasegroupid": release["group"], "musicbrainz_albumartistid": release["artist_id"]}
-            done += _try(lambda: _write(conn, batch, track_id, tags, label, art=art))
+        done = _write_release(conn, uuid.uuid4().hex, ids, release, f"Matched {release['artist']} - {release['title']}")
         rescan(conn)
     return done
+
+
+def _remember(conn, artist: str, album: str, state: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO music_album_lookups (album, state, at) VALUES (?, ?, ?)", (_key(artist, album), state, _now()))
+    conn.commit()
+
+
+def match_albums(conn, wanted: list[tuple[str, str]] | None, progress: Callable[..., None]) -> str:
+    """Matches several albums on MusicBrainz, or every one not matched yet. A release is written only when sure_release
+    finds it; otherwise the album waits for a choice by hand. Nothing found is remembered for MISS_DAYS, unless asked alone."""
+    every = albums(conn)
+    if wanted is None:
+        todo = [a for a in every if not a["matched"]]
+    else:
+        keys = {_key(*w) for w in wanted}
+        todo = [a for a in every if _key(a["artist"], a["album"]) in keys]
+    batch = uuid.uuid4().hex
+    matched = choice = missed = skipped = failed = in_a_row = stopped = 0
+    since = (datetime.now(timezone.utc) - timedelta(days=MISS_DAYS)).isoformat(timespec="seconds")
+    misses = {r["album"] for r in conn.execute("SELECT album FROM music_album_lookups WHERE state = 'none' AND at >= ?", (since,))}
+    for n, a in enumerate(todo, 1):
+        progress(n, len(todo), f"{matched} matched" + (f", {failed} unanswered" if failed else ""))
+        if len(todo) > 1 and _key(a["artist"], a["album"]) in misses:
+            skipped += 1
+            continue
+        found, release = [], None
+        try:
+            found = find_releases(a["artist"], a["album"], len(a["ids"]))["releases"]
+            sure = sure_release(found, len(a["ids"]))
+            release = _release(sure["id"]) if sure else None
+            if release and len(release["tracks"]) != len(a["ids"]):
+                release = None
+        except media_metadata.LookupError_ as exc:
+            if exc.status not in (400, 404):
+                failed += 1
+                in_a_row += 1
+                if in_a_row >= GIVE_UP_AFTER:
+                    stopped = len(todo) - n
+                    break
+                continue
+        except ValueError:  # the release is gone
+            release = None
+        except Exception:
+            logger.exception("Matching %s - %s failed", a["artist"], a["album"])
+            failed += 1
+            continue
+        in_a_row = 0
+        if release:
+            with _changing:
+                _write_release(conn, batch, a["ids"], release, f"Matched {release['artist']} - {release['title']}")
+            conn.execute("DELETE FROM music_album_lookups WHERE album = ?", (_key(a["artist"], a["album"]),))
+            matched += 1
+        elif found:
+            _remember(conn, a["artist"], a["album"], "choice")
+            choice += 1
+        else:
+            _remember(conn, a["artist"], a["album"], "none")
+            missed += 1
+    conn.execute("UPDATE music_changes SET summary = ? WHERE batch = ?", (f"Matched {matched} albums on MusicBrainz", batch))
+    conn.commit()
+    if matched:
+        rescan(conn)
+    parts = [f"{matched} matched", f"{choice} need a choice", f"{missed} not found"]
+    if skipped:
+        parts.append(f"{skipped} not asked again yet")
+    if failed:
+        parts.append(f"{failed} unanswered")
+    message = ", ".join(parts)
+    if in_a_row >= GIVE_UP_AFTER:
+        message = f"MusicBrainz is not answering, so the matching stopped with {stopped} albums left. {message}. Run it again later."
+    return message
 
 
 # ---------------------------------------------------------------- names and folders
@@ -717,7 +866,7 @@ def _move(conn, old: Path, new: Path) -> None:
         if not new.with_suffix(side.suffix).exists():
             side.rename(new.with_suffix(side.suffix))
     conn.execute("UPDATE music_tracks SET path = ? WHERE path = ?", (str(new), str(old)))
-    _repoint(conn, old.relative_to(root).as_posix(), new.relative_to(root).as_posix())
+    music.repoint(conn, old.relative_to(root).as_posix(), new.relative_to(root).as_posix())
     conn.commit()
     _tidy(old.parent, new.parent)
 

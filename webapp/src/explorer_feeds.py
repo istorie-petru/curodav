@@ -10,13 +10,13 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlencode
 
-from . import art_edit, feeds
+from . import art_edit, feeds, i18n
 from .log import get_logger
 
 logger = get_logger(__name__)
 
 FOLDER = "feeds"
-TOP = (("feeds:sources", "Sources", "rss"), ("feeds:links", "Links", "bookmark"))
+TOP = (("feeds:sources", i18n.N_("Sources"), "rss"), ("feeds:links", i18n.N_("Links"), "bookmark"))
 _COLOR = {"high": "red", "medium": "orange", "low": "gray"}
 
 
@@ -60,7 +60,7 @@ def info(conn: sqlite3.Connection, type_: str, uid: str) -> dict[str, Any] | Non
         if type_ == "feed":
             s = feeds.get_source(conn, uid)
             item = _source(s)
-            rows = [("title", "Name", "type", s["title"]), ("keyword", "Keyword", "tag", s["keyword"]), ("importance", "Importance", "bell", s["importance"]),
+            rows = [("title", i18n.N_("Name"), "type", s["title"]), ("keyword", "Keyword", "tag", s["keyword"]), ("importance", "Importance", "bell", s["importance"]),
                     ("keep_limit", "Keep at most", "list", str(s["keep_limit"]))]
             facts = [("Address", s["url"]), ("Last fetched", s["last_fetch"].replace("T", " ") or "Not yet"), ("Unread", str(s["unread"]))] + ([("Problem", s["last_error"])] if s["last_error"] else [])
             return {**item, "app": False, "rows": rows, "facts": facts, "importance_options": [(i, i.capitalize()) for i in feeds.IMPORTANCE], "importance": s["importance"]}

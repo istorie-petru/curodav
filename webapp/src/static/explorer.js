@@ -26,6 +26,7 @@ function explorerTargetOf(el) {
     if (!link || !link.closest("#explorer, .explorer-bar, .explorer-view-panel, .sidebar-explorer-tree")) return null;
     if (link.matches("a") && (link.target || link.hasAttribute("data-modal") || link.hasAttribute("download"))) return null;
     const href = new URL(link.getAttribute("href") || link.dataset.open, window.location.href);
+    if (href.searchParams.has("view") || href.searchParams.has("sort")) return null;  // these are always fetched fresh
     return href.origin === window.location.origin && href.pathname === "/explorer" ? href.href : null;
 }
 
@@ -40,37 +41,50 @@ document.addEventListener("touchstart", (event) => {
     if (href) explorerFetch(href, false).catch(() => {});
 }, { passive: true });
 
-function explorerNavigate(url, push = true) {
+const EXPLORER_LAST = "cc-explorer-last";  // the last folder opened, for the Back of a page outside the explorer
+const explorerFolderKey = (u) => ["folder", "space", "tag", "kind"].map((k) => u.searchParams.get(k) || "").join("\u0001");
+const explorerSameFolder = (target) => explorerFolderKey(target) === explorerFolderKey(new URL(window.location.href));
+function explorerRemember() {
+    const here = new URL(window.location.href);
+    here.searchParams.delete("q");
+    try { sessionStorage.setItem(EXPLORER_LAST, here.pathname + here.search); } catch (e) { /* private mode */ }
+}
+
+function explorerNavigate(url, push = true, walking = false) {
     const target = new URL(url, window.location.href);
-    if (target.origin !== window.location.origin || target.pathname !== "/explorer") { window.location.href = url; return; }
+    if (target.origin !== window.location.origin || target.pathname !== "/explorer" || !document.getElementById("explorer")) { window.location.href = url; return; }
     const main = document.querySelector("main");
     // A reload in place after a change, Back and Forward, and a change of view or sort (which the folder remembers) never use a
     // page fetched ahead, and drop the others.
     const fresh = !push || target.searchParams.has("view") || target.searchParams.has("sort");
     if (fresh) explorerAhead.clear();
+    const changed = fresh && !walking;  // a reload in place after a change: the tree fetches its open branches again
     const loading = setTimeout(() => main.classList.add("is-loading"), 120);
     const menuOpen = document.getElementById("explorer-view-panel")?.hidden === false;
     // The clicked folder shows as current in the tree at once.
-    document.querySelectorAll(".xt-row.active").forEach((row) => row.classList.remove("active"));
-    document.querySelectorAll(".xt-label").forEach((a) => { if (a.href === target.href) a.closest(".xt-row").classList.add("active"); });
+    const folderOf = (u) => { const f = u.searchParams.get("folder") || ""; return f.startsWith("files:") ? f.slice(6) : f === "files" ? "" : null; };
+    if (window.CCTree && folderOf(target) !== null) window.CCTree.current(folderOf(target));
     explorerFetch(target.href, fresh).then((html) => {
         clearTimeout(loading);
-        const doc = new DOMParser().parseFromString(html, "text/html");
+        const doc = new DOMParser().parseFromString(html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ""), "text/html");  // the fetched page's own nonce does not hold here
         const next = doc.querySelector("main");
         if (!next) throw new Error("swap");
-        const scrollTree = document.querySelector(".explorer-tree")?.scrollTop || 0;
-        // The tree keeps every branch the user had open; the server opens only the branch of the new folder.
-        const opened = Array.from(document.querySelectorAll('.xt li[data-xt-key][aria-expanded="true"]')).map((li) => li.dataset.xtKey);
+        // An application's view has its own sidebar entry: moving between it and the files loads the page whole.
+        // Folders of the file tree swap among themselves even when another entry is lit (Collections/Notes lights Notebook).
+        const tabOf = (d) => d.querySelector(".tabbar .tab-btn.active")?.dataset.tab || "";
+        const treeIn = (d) => !!d.querySelector(".sidebar-explorer-tree");
+        if (tabOf(doc) !== tabOf(document) && !(treeIn(doc) && treeIn(document))) throw new Error("swap");
         main.className = next.className;
         main.innerHTML = next.innerHTML;
+        document.querySelectorAll(".tabbar .tab-btn[data-tab]").forEach((a) => a.classList.toggle("active", !!doc.querySelector('.tabbar .tab-btn.active[data-tab="' + a.dataset.tab + '"]')));
         document.title = doc.title;
-        if (push) history.pushState({ explorer: true }, "", target.href);
-        const tree = document.querySelector(".explorer-tree");
-        const freshTree = doc.querySelector(".explorer-tree");
-        if (tree && freshTree) tree.innerHTML = freshTree.innerHTML;  // the tree is in the sidebar, outside what was swapped
-        if (tree) {
-            opened.forEach((key) => { const li = tree.querySelector('li[data-xt-key="' + CSS.escape(key) + '"]'); if (li) li.setAttribute("aria-expanded", "true"); });
-            ccExplorerBranches(tree).then(() => { tree.scrollTop = scrollTree; });
+        // Back goes to the folder opened before: a change of view, sort, filter or search in the same folder takes its place.
+        if (push) history[explorerSameFolder(target) ? "replaceState" : "pushState"]({ explorer: true }, "", target.href);
+        // The tree is in the sidebar, outside what was swapped: it keeps its open branches and lights the new folder.
+        const freshTree = doc.querySelector("[data-tree]");
+        if (window.CCTree && freshTree) {
+            window.CCTree.current(freshTree.dataset.current || "");
+            if (changed) window.CCTree.refresh();
         }
         explorerBoot();
         if (window.ccPageHeader) window.ccPageHeader.init();
@@ -81,7 +95,23 @@ function explorerNavigate(url, push = true) {
     }).catch(() => { window.location.href = target.href; });
 }
 
-window.addEventListener("popstate", () => { if (document.getElementById("explorer")) explorerNavigate(window.location.href, false); });
+// A file opened in a viewer window over its folder has its own address (/explorer/open/<path>); closing the window goes back.
+let explorerViewerBack = false;
+const explorerViewUrl = (path) => "/explorer/files/view?path=" + encodeURIComponent(path);
+window.addEventListener("popstate", (event) => {
+    if (!document.getElementById("explorer")) return;
+    if (explorerViewerBack) { explorerViewerBack = false; return; }
+    if (document.getElementById("modal-overlay")?.classList.contains("is-open")) { if (window.CCModal) window.CCModal.close(); return; }
+    if (event.state && event.state.viewer && window.CCModal) { window.CCModal.open(explorerViewUrl(event.state.viewer)); return; }
+    explorerNavigate(window.location.href, false, true);
+});
+document.addEventListener("cc-modal-closed", () => {
+    const state = history.state;
+    if (!state || !state.viewer || !document.getElementById("explorer")) return;
+    if (state.pushed) { explorerViewerBack = true; history.back(); }
+    else history.replaceState({ explorer: true }, "", state.folder);
+});
+const explorerFrameUrl = (path) => "/explorer/open/" + path.split("/").map(encodeURIComponent).join("/");
 
 document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -98,28 +128,33 @@ document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!form.matches || !form.matches('form[action="/explorer"]') || (form.method || "get").toLowerCase() !== "get") return;
     event.preventDefault();
-    explorerNavigate("/explorer?" + new URLSearchParams(new FormData(form)).toString());
+    const params = new URLSearchParams();
+    for (const [k, v] of new FormData(form)) if (!(k === "q" && !String(v).trim())) params.append(k, v);  // an empty search is no search
+    explorerNavigate("/explorer?" + params.toString());
 });
 
 document.addEventListener("DOMContentLoaded", () => explorerBoot());
 
-// A branch of the folder tree is fetched the first time it is open; the ones left open inside it follow.
-async function ccExplorerBranch(li, remembered) {
-    if (li.dataset.xtLoad === undefined) return;
-    const path = li.dataset.xtLoad;
-    delete li.dataset.xtLoad;
-    const response = await fetch("/explorer/tree?path=" + encodeURIComponent(path), { headers: { "X-Requested-With": "fetch" } });
-    if (!response.ok) { li.dataset.xtLoad = path; return; }
-    const group = li.querySelector(":scope > .xt-group");
-    group.innerHTML = await response.text();
-    group.querySelectorAll("li[data-xt-key]").forEach((child) => { if (remembered[child.dataset.xtKey]) child.setAttribute("aria-expanded", "true"); });
-    await ccExplorerBranches(group, remembered);
-}
+const EXPLORER_KEEP = "cc-explorer-kept";
+window.addEventListener("pagehide", () => {
+    if (!document.getElementById("explorer") || !window.ccExplorerKept) return;
+    try { sessionStorage.setItem(EXPLORER_KEEP, JSON.stringify(window.ccExplorerKept())); } catch (e) { /* private mode */ }
+});
 
-function ccExplorerBranches(within, remembered) {
-    let kept = remembered;
-    if (!kept) { try { kept = JSON.parse(localStorage.getItem("cc-explorer-open") || "{}"); } catch (e) { kept = {}; } }
-    return Promise.all(Array.from(within.querySelectorAll('li[data-xt-load][aria-expanded="true"]')).map((li) => ccExplorerBranch(li, kept)));
+// A file opened in the frame (a note, the reader): the folder tree and Back and Forward; the rest is the page's own.
+function explorerFrameBoot(on) {
+    // Back returns to the folder this was opened from; opened another way (a link, a new tab), to the last folder opened, else its own.
+    const bar = document.querySelector("[data-explorer-frame]");
+    document.querySelector("[data-explorer-back]")?.addEventListener("click", () => {
+        let from = null;
+        try { from = document.referrer ? new URL(document.referrer) : null; } catch (e) { from = null; }
+        if (from && from.origin === window.location.origin && from.pathname === "/explorer" && history.length > 1) { history.back(); return; }
+        let last = "";
+        try { last = sessionStorage.getItem(EXPLORER_LAST) || ""; } catch (e) { last = ""; }
+        window.location.href = last || bar?.dataset.folderHref || "/explorer";
+    });
+    document.querySelector("[data-explorer-forward]")?.addEventListener("click", () => history.forward());
+    if (window.innerWidth > 720) document.documentElement.setAttribute("data-sidebar-expanded", "1");
 }
 
 function explorerBoot() {
@@ -128,7 +163,8 @@ function explorerBoot() {
     const signal = explorerRun.signal;
     const on = (target, type, fn, options) => target.addEventListener(type, fn, { ...(options || {}), signal });
     const root = document.getElementById("explorer");
-    if (!root) return;
+    if (!root) { if (document.querySelector("[data-explorer-frame]")) explorerFrameBoot(on); return; }
+    explorerRemember();
 
     // Item size from the View menu, kept per browser.
     const SIZE_KEY = "cc-explorer-size";
@@ -145,31 +181,26 @@ function explorerBoot() {
     }));
     const pane = document.getElementById("explorer-info");
     let list = document.getElementById("explorer-items");
+    // The Library's extra columns, chosen in the View menu and kept per browser.
+    const COLS_KEY = "cc-explorer-book-cols";
+    const applyCols = (cols) => {
+        if (list && list.classList.contains("explorer-books")) list.dataset.cols = cols.join(" ");
+        document.querySelectorAll("button[data-explorer-col]").forEach((b) => {
+            const on = cols.includes(b.dataset.explorerCol);
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+    };
+    let cols = [];
+    try { cols = (localStorage.getItem(COLS_KEY) || "").split(" ").filter(Boolean); } catch (e) { /* none */ }
+    applyCols(cols);
+    document.querySelectorAll("button[data-explorer-col]").forEach((b) => on(b, "click", () => {
+        cols = cols.includes(b.dataset.explorerCol) ? cols.filter((c) => c !== b.dataset.explorerCol) : cols.concat(b.dataset.explorerCol);
+        applyCols(cols);
+        try { localStorage.setItem(COLS_KEY, cols.join(" ")); } catch (e) { /* this page only */ }
+    }));
     const host = root.querySelector(".explorer-list");
     if (!list && host) { list = host.appendChild(document.createElement("div")); list.hidden = true; }  // an empty folder still takes drops
-    const STORE = "cc-explorer-open";
-
-    let remembered = {};
-    try { remembered = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { remembered = {}; }
-    document.querySelectorAll(".xt li[data-xt-key]").forEach((li) => {
-        const key = li.dataset.xtKey;
-        if (key in remembered && li.getAttribute("aria-expanded") !== "true") li.setAttribute("aria-expanded", remembered[key] ? "true" : "false");
-        if (li.querySelector(":scope > .xt-row.active, .xt-row.active")) li.setAttribute("aria-expanded", "true");
-    });
-    const sidebarTree = document.querySelector(".explorer-tree");
-    if (sidebarTree) ccExplorerBranches(sidebarTree, remembered);
-    on(document, "click", (event) => {
-        const twisty = event.target.closest("[data-xt-toggle]");
-        if (!twisty) return;
-        const li = twisty.closest("li");
-        const open = li.getAttribute("aria-expanded") !== "true";
-        li.setAttribute("aria-expanded", open ? "true" : "false");
-        if (open) ccExplorerBranch(li, remembered);
-        if (li.dataset.xtKey) {
-            remembered[li.dataset.xtKey] = open;
-            try { localStorage.setItem(STORE, JSON.stringify(remembered)); } catch (e) { /* storage may be off */ }
-        }
-    });
     // The header buttons hide the folder tree and the information pane; the choice is kept for the next visit.
     const html = document.documentElement;
     // The folder tree is in the sidebar, so the sidebar is wide here; the choice made with its own toggle is not touched.
@@ -233,7 +264,12 @@ function explorerBoot() {
             field.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") {
                     e.preventDefault();
-                    if (field.value) { field.value = ""; field.form.requestSubmit ? field.form.requestSubmit() : field.form.submit(); }
+                    if (field.value || new URL(window.location.href).searchParams.has("q")) {
+                        field.value = "";  // the folder without the search, not a search for nothing (?q=)
+                        const url = new URL(window.location.href);
+                        url.searchParams.delete("q");
+                        explorerNavigate(url.pathname + url.search, true);
+                    }
                     else { address.classList.remove("is-searching"); }
                 }
             });
@@ -261,7 +297,6 @@ function explorerBoot() {
     const books = list.classList.contains("explorer-books");
     let current = null;
     const targets = () => (picked.size ? Array.from(picked) : current && current.isConnected ? [current] : []);
-    const bookBar = document.getElementById("book-bar");
 
     function paintSelection() {
         items().forEach((el) => {
@@ -277,23 +312,25 @@ function explorerBoot() {
             const shows = { "select-all": true, cut: some, copy: some, "download-all": every.some((el) => el.dataset.type === "file" || el.dataset.type === "picture"),
                 export: all("note"), "bulk-edit": all("note") || all("contact") || all("vault"), restore: all("vault") && bar.dataset.vaultTrash === "1",
                 "bin-restore": binned, delete: !binned && chosen().length > 0, "bin-purge": binned, clear: true };
+            ["book-find", "book-set", "book-tidy", "book-swap", "book-undo"].forEach((cmd) => { shows[cmd] = all("entry"); });
             bar.querySelectorAll("[data-explorer-cmd]").forEach((b) => { b.hidden = !shows[b.dataset.explorerCmd]; });
             root.classList.toggle("is-choosing", !bar.hidden);
         }
         const head = list.querySelector('.explorer-thead [data-explorer-cmd="select-all"]');
         if (head) head.classList.toggle("is-on", picked.size > 0 && picked.size === items().length);
-        if (bookBar) {
-            bookBar.querySelector("#book-bar-count").textContent = picked.size + " selected";
-            bookBar.querySelectorAll("[data-book-needs]").forEach((b) => { b.disabled = !picked.size; });
-            const all = list.querySelector('[data-explorer-cmd="select-all"]');
-            if (all) all.classList.toggle("is-on", picked.size > 0 && picked.size === items().length);
-        }
     }
 
-    async function showInfo(item) {
-        if (item.dataset.type === "folder") return;
+    // A folder of the file tree has a pane of its own; the other folders (views) show the folder's summary. The pane of the
+    // item already shown is not fetched again (a double click), and moving with the arrow keys fetches once the keys rest.
+    let infoTimer = 0;
+    async function showInfo(item, later) {
+        clearTimeout(infoTimer);
+        if (item.dataset.type === "folder" && !item.dataset.path) { restoreSummary(); return; }
+        if (focused === item) return;
         focused = item;
-        const url = "/explorer/info?" + new URLSearchParams({ type: item.dataset.type, uid: item.dataset.uid });
+        if (later) { infoTimer = setTimeout(() => { focused = null; showInfo(item); }, 150); return; }
+        const folder = item.dataset.type === "folder";
+        const url = "/explorer/info?" + new URLSearchParams({ type: folder ? "file" : item.dataset.type, uid: folder ? item.dataset.path : item.dataset.uid });
         const response = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
         if (response.ok && focused === item) pane.innerHTML = await response.text();
     }
@@ -311,24 +348,44 @@ function explorerBoot() {
         view(item);
     }
 
-    function view(item) {
+    function view(item, later) {
         current = item;
         items().forEach((el) => el.classList.toggle("is-current", el === item));
-        showInfo(item);
+        showInfo(item, later);
     }
 
+    // A file opens inside the explorer: a note in its editor and a book in the reader (pages of their own in the frame),
+    // pictures, video and text in their viewer over the folder; anything else is downloaded, never opened in a new tab.
+    function openViewer(path, push) {
+        openModal(explorerViewUrl(path));
+        history[push ? "pushState" : "replaceState"]({ explorer: true, viewer: path, pushed: push, folder: push ? window.location.href : root.dataset.folderHref },
+            "", explorerFrameUrl(path));
+    }
+    function download(url) {
+        const link = document.createElement("a");
+        link.href = url + (url.includes("?") ? "&" : "?") + "download=1";
+        link.download = "";
+        link.hidden = true;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
     function open(item) {
         if (item.dataset.type === "binned") return;  // restore it first
         if (item.dataset.type === "folder") { explorerNavigate(item.dataset.open); return; }
-        if (item.dataset.read) { window.location.href = item.dataset.read; return; }
-        if (item.dataset.viewer === "audio" && window.ccMusic) {
+        const viewer = item.dataset.viewer || "";
+        if (viewer === "audio" && window.ccMusic) {
             const rows = Array.from(list.querySelectorAll('.explorer-item[data-viewer="audio"]'));
             window.ccMusic.play(rows.map((el) => ({ src: el.dataset.src, title: el.dataset.title, sub: "", art: "" })), rows.indexOf(item));
             return;
         }
-        if (["text", "image", "video", "book"].includes(item.dataset.viewer)) { openModal("/explorer/files/view?path=" + encodeURIComponent(item.dataset.uid)); return; }
-        if (item.dataset.type === "file" && item.dataset.open.startsWith("/explorer/files/open")) { window.open(item.dataset.open, "_blank", "noopener"); return; }
-        if (item.dataset.type === "file" && /^\/(notebook\/|library\/[^/]+\/read)/.test(item.dataset.open)) { window.location.href = item.dataset.open; return; }
+        if (item.dataset.type === "file") {
+            if (["text", "image", "video"].includes(viewer)) { openViewer(item.dataset.uid, true); return; }
+            if (viewer === "book" || /^\/(notebook\/|library\/[^/]+\/read)/.test(item.dataset.open)) { window.location.href = explorerFrameUrl(item.dataset.uid); return; }
+            if (item.dataset.open.startsWith("/explorer/files/open")) { download(item.dataset.open); return; }
+        }
+        if (item.dataset.type === "note") { window.location.href = "/explorer/note/" + encodeURIComponent(item.dataset.uid); return; }
+        if (item.dataset.read) { window.location.href = item.dataset.read.replace(/^\/library\/([^/?]+)\/read.*$/, "/explorer/book/$1"); return; }
         if (item.dataset.type === "track" && window.ccMusic) {
             const rows = Array.from(list.querySelectorAll('.explorer-item[data-type="track"]'));
             window.ccMusic.play(rows.map((el) => ({ id: el.dataset.uid, title: el.dataset.title, sub: el.dataset.sub || "", art: el.dataset.art || "" })), rows.indexOf(item));
@@ -336,11 +393,17 @@ function explorerBoot() {
         }
         const link = document.createElement("a");
         link.href = item.dataset.open;
-        if (item.dataset.type !== "note") link.dataset.modal = "";
+        link.dataset.modal = "";
         link.hidden = true;
         document.body.appendChild(link);
         link.click();
         link.remove();
+    }
+    if (root.dataset.opened) {
+        const item = items().find((el) => el.dataset.uid === root.dataset.opened);
+        if (item) { view(item); item.scrollIntoView({ block: "nearest" }); }
+        if (item && ["text", "image", "video"].includes(item.dataset.viewer)) openViewer(root.dataset.opened, false);
+        else if (item) open(item);
     }
 
     on(document, "click", (event) => {
@@ -378,7 +441,7 @@ function explorerBoot() {
     }
     function take(op) {
         const taken = paths();
-        if (!taken.length) { toast("Only files and folders can be " + (op === "cut" ? "cut" : "copied"), "error"); return; }
+        if (!taken.length) { toast(op === "cut" ? t("Only files and folders can be cut") : t("Only files and folders can be copied"), "error"); return; }
         try { sessionStorage.setItem(CLIP, JSON.stringify({ op, paths: taken })); } catch (e) { return; }
         paintClipboard();
         toast(taken.length + (taken.length === 1 ? " item " : " items ") + (op === "cut" ? "cut" : "copied"));
@@ -404,7 +467,7 @@ function explorerBoot() {
     }
     function properties(item) {
         document.documentElement.removeAttribute("data-explorer-info-hidden");
-        if (item) showInfo(item); else restoreSummary();
+        if (item) { focused = null; showInfo(item); } else restoreSummary();
     }
     on(document, "keydown", (event) => {
         if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.closest("input, textarea, select, [contenteditable]")) return;
@@ -438,20 +501,21 @@ function explorerBoot() {
         const n = targets().length;
         if (!n) return;
         if (targets().every((el) => el.dataset.type === "binned")) { purge(anchorEl); return; }
+        const pictures = chosen().every((c) => c.type === "picture");
+        const files = chosen().length && chosen().every((c) => c.type === "file");
+        const binning = files || pictures;  // these go to the bin and can come back: say so, not "delete"
         const run = async () => {
             try {
                 const done = await post("/explorer/delete", { items: chosen() });
                 if (done.reason) toast(done.reason, "error");
-                if (done.deleted || !done.reason) toast(done.deleted + (done.deleted === 1 ? " item deleted" : " items deleted"));
+                if (done.deleted || !done.reason) toast(done.deleted + (done.deleted === 1 ? " item " : " items ") + (binning ? "moved to the bin" : "deleted"));
                 explorerNavigate(window.location.href, false);
             } catch (err) { toast(err.message, "error"); }
         };
-        const pictures = chosen().every((c) => c.type === "picture");
-        const files = chosen().length && chosen().every((c) => c.type === "file");
         const message = files ? (n === 1 ? "Move this to the bin?" : "Move " + n + " items to the bin?")
             : pictures ? (n === 1 ? "Move this picture to the bin?" : "Move " + n + " pictures to the bin?")
             : n === 1 ? "Delete this item? This cannot be undone." : "Delete " + n + " items? This cannot be undone.";
-        if (window.ccConfirmSheet) window.ccConfirmSheet({ anchor: anchorEl, message, onConfirm: run });
+        if (window.ccConfirmSheet) window.ccConfirmSheet({ anchor: anchorEl, message, confirmLabel: binning ? "Move to bin" : "Delete", onConfirm: run });
     }
 
     function neighbour(item, key) {
@@ -477,8 +541,22 @@ function explorerBoot() {
     });
     list.addEventListener("dblclick", (event) => {
         const item = event.target.closest(".explorer-item");
-        if (item && !event.target.closest("[data-cell], [data-explorer-check]")) open(item);
+        if (item && !event.target.closest("[data-explorer-check]")) open(item);
     });
+    // What was open, picked and scrolled here is kept when the page is left, so the way back (a note's Back) finds it as it was.
+    const keyOf = (el) => el.dataset.path || el.dataset.uid || el.dataset.open || "";
+    window.ccExplorerKept = () => ({ url: window.location.href, picked: Array.from(picked).map(keyOf), current: current ? keyOf(current) : "",
+                                     scroll: list.scrollTop, title: document.title.split(" - ")[0] });
+    let kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem(EXPLORER_KEEP) || "null"); } catch (e) { kept = null; }
+    if (kept && kept.url === window.location.href) {
+        sessionStorage.removeItem(EXPLORER_KEEP);
+        const byKey = new Map(items().map((el) => [keyOf(el), el]));
+        kept.picked.forEach((k) => { if (byKey.has(k)) picked.add(byKey.get(k)); });
+        if (picked.size) paintSelection();
+        if (byKey.has(kept.current)) view(byKey.get(kept.current));
+        requestAnimationFrame(() => { list.scrollTop = kept.scroll || 0; });
+    }
     list.addEventListener("keydown", (event) => {
         const item = event.target.closest(".explorer-item");
         if (!item || event.target.matches("input")) return;
@@ -490,7 +568,7 @@ function explorerBoot() {
         else if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) {
             if (!list.classList.contains("explorer-grid") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
             const next = neighbour(item, event.key);
-            if (next) { event.preventDefault(); next.focus(); if (event.shiftKey) select(next, "range"); else view(next); }
+            if (next) { event.preventDefault(); next.focus(); if (event.shiftKey) select(next, "range"); else view(next, true); }
         }
     });
 
@@ -574,7 +652,7 @@ function explorerBoot() {
         fillNew(item, single && type === "folder");
         menu.querySelectorAll(".action-menu-section:not([data-explorer-new])").forEach((s) => { s.hidden = !Array.from(s.children).some((c) => !c.hidden); });
         const gone = menu.querySelector('[data-explorer-cmd="delete"] span');
-        if (gone) gone.textContent = path ? "Move to bin" : "Delete";
+        if (gone) gone.textContent = path ? t("Move to bin") : t("Delete");
         placeMenu(menu, event);
     });
     // A right click anywhere else on the page offers what can be made in the folder, and what can be done with it.
@@ -679,27 +757,41 @@ function explorerBoot() {
         event.dataTransfer.setData("application/x-curodav-items", JSON.stringify(chosen()));
     });
     list.addEventListener("dragend", () => items().forEach((el) => el.classList.remove("is-dragging")));
-    document.querySelectorAll(".xt-row[data-drop-space], .explorer-folder[data-drop-space]").forEach((row) => {
-        row.addEventListener("dragover", (event) => {
-            if (!event.dataTransfer.types.includes("application/x-curodav-items")) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = event.ctrlKey || event.metaKey ? "copy" : "move";
-            row.classList.add("is-drop");
-        });
-        row.addEventListener("dragleave", () => row.classList.remove("is-drop"));
-        row.addEventListener("drop", async (event) => {
-            event.preventDefault();
-            row.classList.remove("is-drop");
-            let moving = [];
-            try { moving = JSON.parse(event.dataTransfer.getData("application/x-curodav-items") || "[]"); } catch (e) { moving = []; }
-            moving = moving.filter((m) => m.type !== "file");  // real files move through the files drop below
-            if (!moving.length) return;
-            try {
-                const done = await post("/explorer/move", { items: moving, space: row.dataset.dropSpace, tag: row.dataset.dropTag || "", keep: event.ctrlKey || event.metaKey });
-                toast(done.moved + (done.moved === 1 ? " item moved" : " items moved"));
-                explorerNavigate(window.location.href, false);
-            } catch (err) { toast(err.message, "error"); }
-        });
+    // Delegated from the document: the tree sits in the sidebar, outside the explorer, and its branches load later.
+    const inExplorer = (el) => !!el && (root.contains(el) || !!el.closest(".sidebar-explorer-tree"));
+    let spaceLit = null;
+    const lightSpace = (row) => {
+        if (spaceLit && spaceLit !== row) spaceLit.classList.remove("is-drop");
+        spaceLit = row;
+        if (row) row.classList.add("is-drop");
+    };
+    const spaceRow = (event) => {
+        const row = event.target.closest ? event.target.closest(".xt-row[data-drop-space], .explorer-folder[data-drop-space]") : null;
+        return row && inExplorer(row) ? row : null;
+    };
+    on(document, "dragover", (event) => {
+        const row = spaceRow(event);
+        if (!row || !event.dataTransfer.types.includes("application/x-curodav-items")) { lightSpace(null); return; }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = event.ctrlKey || event.metaKey ? "copy" : "move";
+        lightSpace(row);
+    });
+    on(document, "dragleave", (event) => { if (!event.relatedTarget) lightSpace(null); });
+    on(document, "dragend", () => lightSpace(null));
+    on(document, "drop", async (event) => {
+        const row = spaceRow(event);
+        lightSpace(null);
+        if (!row) return;
+        let moving = [];
+        try { moving = JSON.parse(event.dataTransfer.getData("application/x-curodav-items") || "[]"); } catch (e) { moving = []; }
+        moving = moving.filter((m) => m.type !== "file");  // real files move through the files drop below
+        if (!moving.length) return;
+        event.preventDefault();
+        try {
+            const done = await post("/explorer/move", { items: moving, space: row.dataset.dropSpace, tag: row.dataset.dropTag || "", keep: event.ctrlKey || event.metaKey });
+            toast(done.moved + (done.moved === 1 ? " item moved" : " items moved"));
+            explorerNavigate(window.location.href, false);
+        } catch (err) { toast(err.message, "error"); }
     });
     // Real files: drop files from the desktop onto the list (the folder shown), onto one of its own folders, or onto a space in
     // the tree to upload them; drag your own files onto one of your folders to move them.
@@ -718,12 +810,12 @@ function explorerBoot() {
         }
     }
     function dropTarget(event) {
-        const row = event.target.closest("[data-upload]");
-        if (row) return row;
+        const row = event.target.closest ? event.target.closest("[data-upload]") : null;
+        if (row && inExplorer(row)) return row;
         return section && section.dataset.uploadPath && section.contains(event.target) ? section : null;
     }
     async function upload(files, path) {
-        toast("Uploading " + files.length + (files.length === 1 ? " file" : " files") + "…");
+        toast(tn("Uploading %(num)s file…", "Uploading %(num)s files…", files.length));
         const saved = [];
         for (const file of files) {  // one request each: a long list stays within the server's limits, and what arrived stays
             const form = new FormData();
@@ -736,7 +828,7 @@ function explorerBoot() {
         }
         return saved;
     }
-    root.addEventListener("dragover", (event) => {
+    on(document, "dragover", (event) => {
         const target = dropTarget(event);
         const ownFiles = event.dataTransfer.types.includes("application/x-curodav-items") && target && target !== section;
         if (!target || !(fromDesktop(event) || ownFiles)) { light(null); return; }
@@ -744,8 +836,8 @@ function explorerBoot() {
         event.dataTransfer.dropEffect = fromDesktop(event) ? "copy" : "move";
         light(target);
     });
-    root.addEventListener("dragleave", (event) => { if (!event.relatedTarget || !root.contains(event.relatedTarget)) light(null); });
-    root.addEventListener("drop", async (event) => {
+    on(document, "dragleave", (event) => { if (!event.relatedTarget || !inExplorer(event.relatedTarget)) light(null); });
+    on(document, "drop", async (event) => {
         const target = dropTarget(event);
         light(null);
         if (!target) return;
@@ -780,13 +872,19 @@ function explorerBoot() {
     });
 
     // The rows as the page shows them after an edit: the pane of the one being viewed is drawn again.
-    on(document, "cc-books-changed", (event) => { if (focused && event.detail.uids.includes(focused.dataset.uid) && !event.detail.fromPane) showInfo(focused); });
+    on(document, "cc-books-changed", (event) => {
+        if (!focused || !event.detail.uids.includes(focused.dataset.uid) || event.detail.fromPane) return;
+        const shown = focused;
+        focused = null;
+        showInfo(shown);
+    });
     paintSelection();
 
     // A title changed in the pane shows in the list at once.
     on(document, "focusout", (event) => {
         if (!focused || !event.target.matches || !event.target.matches(".explorer-info-title input.vi-input")) return;
         const value = event.target.value.trim();
-        if (value && !books) focused.querySelector(".explorer-item-title").textContent = value;
+        const shown = focused.querySelector(".explorer-item-title");
+        if (value && !books && shown) shown.textContent = value;
     });
 }

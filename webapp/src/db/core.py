@@ -447,16 +447,6 @@ def purge_all_data(conn: sqlite3.Connection) -> None:
         of landing on a permanently empty grid, same "purge should leave a
         usable app, not a bricked one" reasoning as a fresh install.
 
-        Known limitation, not silently swept under the rug: this only
-        clears this app's own SQLite tables. Any collection a Published
-        List (published_lists table) had already materialized into Radicale
-        is NOT torn down here -- doing that needs a live CalDavBridge, which
-        this function deliberately doesn't take a dependency on (a purge
-        button living in Settings has no natural bridge to inject without
-        threading Radicale credentials through a page that otherwise never
-        touches them). The orphaned Radicale collection is harmless (nothing
-        still points at it from this app) but won't disappear from Radicale
-        itself without manual cleanup there.
     """
     tables = [
         "events", "tasks", "contacts", "task_checklist_items",

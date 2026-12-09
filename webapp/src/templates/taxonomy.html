@@ -1,7 +1,7 @@
-{% set page_add = ({'href': new_url, 'label': 'Add ' ~ noun} if view in ('time_blocks', 'holidays') else none) %}
+{% set page_add = ({'href': new_url, 'label': _('Add ') ~ noun} if view in ('time_blocks', 'holidays') else none) %}
 {% extends "base.html" %}
 {% from "_inputs.html" import checkbox_input %}
-{% block title %}{{ title }} - Settings{% endblock %}
+{% block title %}{{ title }} {{ _("- Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_bulk_actions_bar.html" import bulk_actions_bar, bulk_count %}
@@ -12,8 +12,8 @@
 {{ bulk_actions_bar("time-blocks") }}
 {% if view == 'labels' %}
 <form method="get" action="/settings/labels" id="labels-show-form">
-    {% set fd_name = 'show' %}{% set fd_label = 'Show' %}{% set fd_mode = 'single' %}{% set fd_form_id = 'labels-show-form' %}
-    {% set fd_items = [{'value': '', 'name': 'Active'}, {'value': 'archived', 'name': 'Archived'}, {'value': 'all', 'name': 'All'}] %}
+    {% set fd_name = 'show' %}{% set fd_label = _('Show') %}{% set fd_mode = 'single' %}{% set fd_form_id = 'labels-show-form' %}
+    {% set fd_items = [{'value': '', 'name': _('Active')}, {'value': 'archived', 'name': _('Archived')}, {'value': 'all', 'name': _('All')}] %}
     {% set fd_selected = show %}
     {% include '_filter_dropdown.html' %}
 </form>
@@ -23,8 +23,8 @@
 <div class="card table-scroll table-responsive" id="taxonomy-table-wrapper">
     {% if view in ('holidays', 'time_blocks') %}
     <form method="get" action="/settings/calendar" class="table-toolbar" id="calendar-view-form">
-        {% set fd_name = 'view' %}{% set fd_label = 'View' %}{% set fd_mode = 'single' %}{% set fd_form_id = 'calendar-view-form' %}
-        {% set fd_items = [{'value': 'holidays', 'name': 'Holidays'}, {'value': 'time-blocks', 'name': 'Sleep & Leisure'}] %}
+        {% set fd_name = 'view' %}{% set fd_label = _('View') %}{% set fd_mode = 'single' %}{% set fd_form_id = 'calendar-view-form' %}
+        {% set fd_items = [{'value': 'holidays', 'name': _('Holidays')}, {'value': 'time-blocks', 'name': _('Sleep & Leisure')}] %}
         {% set fd_selected = 'time-blocks' if view == 'time_blocks' else 'holidays' %}
         {% include '_filter_dropdown.html' %}
         <span class="spacer"></span>
@@ -34,11 +34,11 @@
         <table class="entity-table labels-table">
             <thead>
                 <tr>
-                    <th class="col-select">{{ checkbox_input({'class': 'select-all', 'aria-label': 'Select all', 'autocomplete': 'off'}) }}</th>
+                    <th class="col-select">{{ checkbox_input({'class': 'select-all', 'aria-label': _('Select all'), 'autocomplete': 'off'}) }}</th>
                     <th class="col-name" id="taxonomy-th-0">{{ spec.cols[0] }}</th>
                     <th class="col-meta col-opt-2" id="taxonomy-th-1">{{ spec.cols[1] }}</th>
                     <th class="col-meta col-opt-1" id="taxonomy-th-2">{{ spec.cols[2] }}</th>
-                    <th class="col-actions">Actions</th>
+                    <th class="col-actions">{{ _("Actions") }}</th>
                 </tr>
             </thead>
             <tbody id="taxonomy-body">{% include "_taxonomy_rows.html" %}</tbody>

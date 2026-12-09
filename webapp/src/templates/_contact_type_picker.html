@@ -1,5 +1,5 @@
 {% from "_inputs.html" import radio_input %}
-{% macro contact_type_picker(field_name, options, selected, row_key, extra_class='', form_id='', label=None) %}
+{% macro contact_type_picker(field_name, options, selected, row_key, extra_class='', form_id='', label=None) %}{% set label = label|tr %}
 {% set _label = label or ((field_name[3:] if field_name[:3] in ('ws_', 'pt_') else field_name) | replace('_', ' ') | capitalize) %}
 {% set _form = form_id or ms_form_id %}
 {% set proxy_id = field_name ~ '-proxy-' ~ row_key %}

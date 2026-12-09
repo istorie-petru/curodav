@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import re
 
-from . import pdf_writer as pw, teaching_text as tt
-from .teaching_worksheet import BLOCK_TYPES, MODES
+from . import i18n, pdf_writer as pw, teaching_text as tt
+from .teaching_worksheet import MAP, MODES, SHEET_TYPES
+
+_g = i18n.gettext  # words printed on a PDF, in the language of i18n.using() set by the caller (Settings > General > Language > Exports)
 
 MARGIN, TOP, BOTTOM = 18.0, 20.0, 18.0
 WIDTH = pw.A4[0] - 2 * MARGIN
@@ -80,16 +82,16 @@ def _header(flow: Flow, title: str, variant: dict, subtitle: str = "", options: 
     if subtitle:
         flow.lines(subtitle, "regular", 10, after=2, gray=0.35)
     if options.get("fields", True):
-        for i, label in enumerate(("Name", "Class", "Date")):
+        for i, label in enumerate((_g("Name"), _g("Class"), _g("Date"))):
             x = MARGIN + i * (WIDTH / 3)
             page.text(x, flow.y + 7, label, "regular", 9.5, 0.35)
             page.line(x + 12, flow.y + 7.4, x + WIDTH / 3 - 4, flow.y + 7.4, 0.25)
         flow.y += 12
     facts = []
     if options.get("minutes"):
-        facts.append(f"Working time {int(options['minutes'])} minutes")
+        facts.append(_g("Working time %(n)s minutes", n=int(options['minutes'])))
     if options.get("show_points", True):
-        facts.append(f"Total {_points(variant['points'])}")
+        facts.append(_g("Total %(points)s", points=_points(variant['points'])))
     if facts:
         page.text(MARGIN, flow.y + 3, "  ·  ".join(facts), "italic", 9.5, 0.35)
         flow.y += 8
@@ -101,7 +103,7 @@ def _block_title(ob: dict, letter: str) -> str:
     b = ob["block"]
     if _plain(b.get("title", "")):
         return _plain(b['title'])
-    kind = BLOCK_TYPES[b["type"]]
+    kind = SHEET_TYPES[b["type"]]
     extra = ""
     if b["type"] == "choice":
         extra = ", several answers may be correct" if b.get("multi") else ", one correct answer"
@@ -130,8 +132,63 @@ def _long_text(flow: Flow, item: dict) -> None:
     flow.y += 1.5
 
 
-def _item(flow: Flow, item: dict, lines: int = 0, show_points: bool = True) -> None:
+MAP_MAX_HEIGHT = 150.0  # mm: a portrait map leaves room for its answer lines
+BADGE = 2.4  # mm, the radius of a number's circle
+OFFSETS = ((4.2, -4.2), (-4.2, -4.2), (4.2, 4.2), (-4.2, 4.2), (6.5, 0), (-6.5, 0), (0, -6.5), (0, 6.5))
+
+
+def _badges(places: list[dict], x0: float, y0: float, w: float, h: float) -> list[tuple[dict, tuple[float, float], tuple[float, float]]]:
+    """Where each number goes: beside its place (the place's own dot stays visible), on the first side that keeps clear of the numbers
+    already set and inside the map."""
+    out, taken = [], []
+    for m in places:
+        dx, dy = x0 + m["x"] * w, y0 + m["y"] * h
+        spots = [(dx + ox, dy + oy) for ox, oy in OFFSETS]
+        inside = [p for p in spots if x0 + BADGE <= p[0] <= x0 + w - BADGE and y0 + BADGE <= p[1] <= y0 + h - BADGE] or spots
+        clear = [p for p in inside if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > (2 * BADGE + 0.6) ** 2 for q in taken)]
+        spot = (clear or inside)[0]
+        taken.append(spot)
+        out.append((m, (dx, dy), spot))
+    return out
+
+
+def _map_item(flow: Flow, item: dict, pts: str, picture: tuple[bytes, int, int] | None) -> None:
+    """A blank map with its places numbered in circles, then one answer line for each number."""
+    w = WIDTH
+    h = w * item["aspect"]
+    if h > MAP_MAX_HEIGHT:
+        w, h = MAP_MAX_HEIGHT / item["aspect"], MAP_MAX_HEIGHT
+    flow.ensure(h + 18)
+    flow.lines(f"{item['number']}. {_plain(item['text'])}{pts}", "regular", 10.5, hang=6, after=1.5)
+    x0, y0 = MARGIN + (WIDTH - w) / 2, flow.y
+    if picture:
+        flow.page.image(x0, y0, w, h, flow.doc.add_image(*picture))
+    flow.page.rect(x0, y0, w, h, 0.3)
+    bold = pw.Font.get("bold")
+    for m, (dx, dy), (cx, cy) in _badges(item["places"], x0, y0, w, h):
+        flow.page.line(dx, dy, cx, cy, 0.3)
+        flow.page.circle(cx, cy, BADGE, 0.35, fill=1.0)
+        label = str(m["mark"])
+        flow.page.text(cx - bold.width(label, 7.5) / 2, cy + 1.0, label, "bold", 7.5)
+    flow.y += h + 4
+    per_row = 3
+    col = WIDTH / per_row
+    for i, m in enumerate(item["places"]):
+        if i % per_row == 0:
+            flow.ensure(8)
+            if i:
+                flow.y += 8
+        x = MARGIN + (i % per_row) * col
+        flow.page.text(x, flow.y + 5, f"{m['mark']}.", "bold", 10)
+        flow.page.line(x + 7, flow.y + 5.5, x + col - 5, flow.y + 5.5, 0.2, 0.6)
+    flow.y += 10
+
+
+def _item(flow: Flow, item: dict, lines: int = 0, show_points: bool = True, pictures: dict | None = None) -> None:
     pts = f"  ({_points(item['points'])})" if show_points else ""
+    if item["type"] == MAP:
+        _map_item(flow, item, pts, (pictures or {}).get(item["map"]))
+        return
     if item["type"] == "text":
         _long_text(flow, item)
         for c in item["children"]:
@@ -149,7 +206,7 @@ def _item(flow: Flow, item: dict, lines: int = 0, show_points: bool = True) -> N
                 flow.lines(f"{o['letter']}) {_plain(o['text'])}", indent=7, after=0.8)
     elif item["type"] == "truefalse":
         flow.ensure(7)
-        for i, label in enumerate(("True", "False")):
+        for i, label in enumerate((_g("True"), _g("False"))):
             x = MARGIN + 7 + i * 28
             flow.page.rect(x, flow.y + 0.9, 3.2, 3.2, 0.25)
             flow.page.text(x + 5, flow.y + 4, label, "regular", 10)
@@ -178,7 +235,7 @@ def worksheet(variant: dict, title: str, subtitle: str = "", options: dict | Non
             flow.lines(_plain(ob["block"]["instruction"]), "italic", 9.5, after=2, gray=0.35)
         lines = ob["block"].get("lines")
         for item in ob["items"]:
-            _item(flow, item, ANSWER_LINES.get(item["type"], 0) if lines in (None, "") else int(lines), options.get("show_points", True))
+            _item(flow, item, ANSWER_LINES.get(item["type"], 0) if lines in (None, "") else int(lines), options.get("show_points", True), options.get("maps"))
         flow.gap(2)
     return flow
 
@@ -193,20 +250,20 @@ def _flat(variant: dict) -> list[dict]:
 
 def answer_sheet(variant: dict, title: str, universal: bool = False) -> Flow:
     label = "all exams" if universal else variant["name"]
-    flow = Flow(f"{title} answer sheet", f"{title}  ·  answer sheet  ·  {label}")
-    flow.page.text(MARGIN, flow.y + 5, f"{title}, answer sheet", "bold", 15)
+    flow = Flow(_g("%(title)s answer sheet", title=title), f"{title}  ·  {_g('answer sheet')}  ·  {label}")
+    flow.page.text(MARGIN, flow.y + 5, _g("%(title)s, answer sheet", title=title), "bold", 15)
     flow.page.text(pw.A4[0] - MARGIN - pw.Font.get("bold").width(label, 13), flow.y + 5, label, "bold", 13)
     flow.y += 12
     for item in _flat(variant):
         if item["type"] == "choice":
             right = ", ".join(o["letter"] for o in item["options"] if o.get("correct"))
-            mode = f"  ({MODES[item['mode']].lower()})" if item.get("multi") else ""
+            mode = f"  ({_g(MODES[item['mode']]).lower()})" if item.get("multi") else ""
             line = f"{item['number']}.  {right}{mode}  ·  {_points(item['points'])}"
         elif item["type"] == "truefalse":
-            truth = "True" if str(item["answer"]).strip().lower() in ("true", "t", "1", "yes", "adevarat", "adevărat") else "False"
+            truth = _g("True") if str(item["answer"]).strip().lower() in ("true", "t", "1", "yes", "adevarat", "adevărat") else _g("False")
             line = f"{item['number']}.  {truth}  ·  {_points(item['points'])}"
         else:
-            line = f"{item['number']}.  {_plain(item['answer']) or '(no model answer)'}  ·  {_points(item['points'])}"
+            line = f"{item['number']}.  {_plain(item['answer']) or _g('(no model answer)')}  ·  {_points(item['points'])}"
         flow.lines(line, hang=8, after=1.6)
     return flow
 
@@ -214,8 +271,8 @@ def answer_sheet(variant: dict, title: str, universal: bool = False) -> Flow:
 def scoresheet(variant: dict, title: str) -> Flow:
     """A universal answer card for multiple choice and true or false: a row of bubbles for each question, filled in by the student."""
     cards = [i for i in _flat(variant) if i["type"] in ("choice", "truefalse")]
-    flow = Flow(f"{title} scoresheet", f"{title}  ·  scoresheet  ·  {variant['name']}")
-    _header(flow, f"{title}, scoresheet", variant)
+    flow = Flow(_g("%(title)s scoresheet", title=title), f"{title}  ·  {_g('scoresheet')}  ·  {variant['name']}")
+    _header(flow, _g("%(title)s, scoresheet", title=title), variant)
     flow.y += 1
     per_col, col_w = 25, WIDTH / 2
     letters = "ABCDE"
@@ -234,9 +291,9 @@ def scoresheet(variant: dict, title: str) -> Flow:
             flow.page.text(cx - pw.Font.get("regular").width(m, 8) / 2, y + 3.9, m, "regular", 8, 0.45)
     flow.y += per_col * 8 + 6
     flow.ensure(18)
-    flow.page.text(MARGIN, flow.y + 4, "Points", "bold", 10)
+    flow.page.text(MARGIN, flow.y + 4, _g("Points"), "bold", 10)
     flow.page.rect(MARGIN + 20, flow.y - 1, 30, 8, 0.4)
-    flow.page.text(MARGIN + 54, flow.y + 4, f"of {variant['points']:g}", "regular", 10)
+    flow.page.text(MARGIN + 54, flow.y + 4, _g("of %(n)s", n=f"{variant['points']:g}"), "regular", 10)
     return flow
 
 
@@ -254,7 +311,7 @@ def build_files(result, title: str, subtitle: str = "", single: bool = False, du
         if scores and any(i["type"] in ("choice", "truefalse") for i in _flat(v)):
             kinds["scores"].append((v["name"], scoresheet(v, title).finish(duplex)))
         if answers and not (identical and v["index"] > 0):
-            kinds["answers"].append(("all exams" if identical else v["name"], answer_sheet(v, title, identical).finish(duplex)))
+            kinds["answers"].append((_g("all exams") if identical else v["name"], answer_sheet(v, title, identical).finish(duplex)))
     files: dict[str, bytes] = {}
     labels = {"worksheet": "worksheet", "answers": "answer sheet", "scores": "scoresheet"}
     for kind, docs in kinds.items():
@@ -278,13 +335,13 @@ def _day(iso: str) -> str:
         d = date.fromisoformat(iso)
     except ValueError:
         return iso
-    return f"{d.strftime('%a')} {d.day} {d.strftime('%b %Y')}"
+    return f"{i18n.strftime(d, '%a')} {d.day} {i18n.strftime(d, '%b %Y')}"
 
 
 def course_pack(view: dict) -> pw.Document:
     """One PDF to hand to a class or a colleague: syllabus with keywords, readings, how it is examined and the calendar."""
     course = view["course"]
-    flow = Flow(course["title"], f"{course['title']}  ·  course pack")
+    flow = Flow(course["title"], f"{course['title']}  ·  {_g('course pack')}")
     flow.page.text(MARGIN, flow.y + 6, course["title"], "bold", 20)
     flow.y += 11
     sub = ", ".join(x for x in (course["class_name"], course["track"]) if x)
@@ -301,36 +358,36 @@ def course_pack(view: dict) -> pw.Document:
         flow.gap(2.5)
 
     if view["units"]:
-        heading("Syllabus")
+        heading(_g("Syllabus"))
         for i, u in enumerate(view["units"], 1):
             flow.lines(f"{i}. {u['title']}", "bold", 10.5, after=0.6, keep=True)
             if u["description"]:
                 flow.lines(_plain(u["description"]), indent=6, after=0.6)
             words = u["terms"].get("keywords", [])
             if words:
-                flow.lines("Keywords: " + ", ".join(words), "italic", 9.5, indent=6, after=1.8, gray=0.35)
+                flow.lines(_g("Keywords: ") + ", ".join(words), "italic", 9.5, indent=6, after=1.8, gray=0.35)
     if view["slots"]:
-        heading("Timetable")
+        heading(_g("Timetable"))
         for sl in view["slots"]:
-            flow.lines(f"{sl['day']} {sl['start']} to {sl['end']}" + (f", {sl['weeks']} weeks" if sl["weeks"] != "all" else "") + (f", {sl['room']}" if sl["room"] else ""), after=1)
+            flow.lines(_g("%(day)s %(start)s to %(end)s", day=_g(sl['day']), start=sl['start'], end=sl['end']) + (", " + _g("%(weeks)s weeks", weeks=_g(sl['weeks'])) if sl["weeks"] != "all" else "") + (f", {sl['room']}" if sl["room"] else ""), after=1)
     if view["readings"]:
-        heading("Bibliography")
+        heading(_g("Bibliography"))
         for r in view["readings"]:
             line = r["title"] + (f", {r['author']}" if r["author"] else "") + (f", {r['locator']}" if r["locator"] else "")
-            flow.lines(f"{line}  ({r['category_label'].lower()})", hang=4, after=1.2)
+            flow.lines(f"{line}  ({_g(r['category_label']).lower()})", hang=4, after=1.2)
     if view["ways"]:
-        heading("Examination")
+        heading(_g("Examination"))
         for w in view["ways"]:
-            share = "eliminatory" if w.get("elimination") else (f"{w['weight']:g}% of the grade" if isinstance(w.get("weight"), (int, float)) else "")
+            share = _g("eliminatory") if w.get("elimination") else (_g("%(n)s%% of the grade", n=f"{w['weight']:g}") if isinstance(w.get("weight"), (int, float)) else "")
             flow.lines(w["name"] + (f", {w['form'].lower()}" if w.get("form") else "") + (f", {share}" if share else ""), "bold", 10.5, after=0.5, keep=True)
             for m in w.get("milestones", []):
                 flow.lines(f"{m['title']}" + (f", {_day(m['date'])}" if m.get("date") else ""), indent=6, after=0.6)
     if view["classes"]:
-        heading("Calendar")
+        heading(_g("Calendar"))
         widths = (34, 40, 74, WIDTH - 148)
         flow.ensure(10)
         x = MARGIN
-        for label, w in zip(("Date", "Hour", "Lesson plans", "Note"), widths):
+        for label, w in zip((_g("Date"), _g("Hour"), _g("Lesson plans"), _g("Note")), widths):
             flow.page.text(x, flow.y + 4, label, "bold", 9.5, 0.35)
             x += w
         flow.gap(6)

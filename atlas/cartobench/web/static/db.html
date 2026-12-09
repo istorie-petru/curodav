@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas · Database</title>
+<link rel="stylesheet" href="/maker.css">
+<link rel="stylesheet" href="/db.css">
+</head>
+<body class="maker-app db-app">
+<header class="appbar">
+  <div class="appbar-row">
+    <div class="brand"><i class="ico">&#xe110;</i> Atlas</div>
+    <a id="toMaker" class="act ghost btnlink" href="/" title="Back to the map maker (Esc twice)"><i class="ico">&#xe048;</i> Map maker</a>
+    <a class="act ghost btnlink" href="/maps" title="Your maps"><i class="ico">&#xe247;</i> Maps</a>
+    <span class="act active btnlink" aria-current="page"><i class="ico">&#xe0ad;</i> Database</span>
+    <span class="sep"></span>
+    <button type="button" id="undo" class="icon-btn" title="Undo your last change (Ctrl+Z)" aria-label="Undo" disabled><i class="ico">&#xe2a1;</i></button>
+    <button type="button" id="redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><i class="ico">&#xe2a0;</i></button>
+    <span class="spacer"></span>
+    <span id="saved" class="status-chip">Your edits: overlay.json</span>
+    <button type="button" id="helpBtn" class="icon-btn" title="Help and keyboard shortcuts (?)" aria-label="Help"><i class="ico">&#xe082;</i></button>
+  </div>
+  <div class="appbar-row tabsrow">
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" class="tab on" data-view="records">Records <span class="cnt" id="cntRecords"></span></button>
+      <button type="button" role="tab" class="tab" data-view="review">To review <span class="cnt warn" id="cntReview"></span></button>
+      <button type="button" role="tab" class="tab" data-view="gaps">Gaps <span class="cnt warn" id="cntGaps"></span></button>
+      <button type="button" role="tab" class="tab" data-view="sources">Sources &amp; imports</button>
+    </nav>
+    <span class="spacer"></span>
+    <div class="context">
+      <span role="group" aria-label="What the views are about" class="seg">
+        <button type="button" id="ctxMap" class="on" title="The map open in the map maker">Open map</button>
+        <button type="button" id="ctxPick" title="A region and year of your choice">Region &amp; year</button>
+      </span>
+      <span id="ctxMapLabel" class="ctxlabel"></span>
+      <span id="ctxFields" class="ctxfields" hidden>
+        <select id="region" aria-label="Region"></select>
+        <input id="year" type="number" step="1" aria-label="Year (negative = BC)" title="negative = BC" style="width:6.5em">
+      </span>
+      <select id="lang" aria-label="Language of names"><option value="ro">Română</option><option value="en">English</option></select>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="dbmain">
+  <!-- records -->
+  <section id="vRecords" class="view records">
+    <aside class="card list" aria-label="Records">
+      <label class="searchbox"><i class="ico">&#xe151;</i>
+        <input id="q" type="search" placeholder="A name in any language, or an id (pleiades:108751, Q365)  ( / )" aria-label="Search"></label>
+      <div class="chips" id="kinds">
+        <button type="button" data-kind="places" class="chip on">Places</button>
+        <button type="button" data-kind="states" class="chip">States</button>
+        <button type="button" data-kind="water" class="chip">Water</button>
+        <button type="button" data-kind="relief" class="chip">Relief</button>
+      </div>
+      <div class="chips" id="onlys">
+        <button type="button" data-only="untranslated" class="chip soft">No name in <b class="langname">ro</b></button>
+        <button type="button" data-only="undated" class="chip soft">No date</button>
+        <button type="button" data-only="edited" class="chip soft">Edited by you</button>
+        <button type="button" data-only="review" class="chip soft">To review</button>
+      </div>
+      <div class="hint" id="listHint"></div>
+      <ul id="list" class="reclist" role="listbox" aria-label="Records"></ul>
+    </aside>
+    <section class="card mapcard2" aria-label="Map">
+      <div class="panelhead"><b id="mapTitle">On the map</b><span class="hint" id="mapHint"></span></div>
+      <div class="dotmap" id="dotmap"></div>
+    </section>
+    <aside class="card sheet" id="sheet" aria-label="Record"></aside>
+  </section>
+
+  <!-- review -->
+  <section id="vReview" class="view review" hidden>
+    <aside class="card list" aria-label="Queue">
+      <div class="chips" id="rkinds">
+        <button type="button" data-r="all" class="chip on">All</button>
+        <button type="button" data-r="multi" class="chip">More than one candidate</button>
+        <button type="button" data-r="far" class="chip">Far apart</button>
+        <button type="button" data-r="import" class="chip">Imports</button>
+      </div>
+      <ul id="queue" class="reclist"></ul>
+    </aside>
+    <section class="card compare" id="compare"></section>
+  </section>
+
+  <!-- gaps -->
+  <section id="vGaps" class="view gaps" hidden></section>
+
+  <!-- sources -->
+  <section id="vSources" class="view sources" hidden></section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<div class="modal-overlay" id="editDialog" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="modal-header"><h2 id="editTitle">Change</h2><span class="spacer"></span>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><i class="ico">&#xe1b2;</i></button></div>
+    <form class="modal-body" id="editForm">
+      <div id="editFields"></div>
+      <label class="citelabel">Citation <span class="req">required: where this comes from (a book and page, an article, a link)</span>
+        <textarea id="cite" rows="2" placeholder="e.g. author, title, page — or a link"></textarea></label>
+      <div class="chips" id="recentCites"></div>
+      <div class="previewbox" id="editPreview"></div>
+      <div class="modal-actions">
+        <span class="hint">Ctrl+S saves · Esc closes · kept in your edits, a refresh of the sources never touches them</span>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary" id="editSave" disabled>Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="helpDialog" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-header"><h2 id="helpTitle">The database editor</h2><span class="spacer"></span>
+      <button type="button" class="icon-btn" data-close aria-label="Close"><i class="ico">&#xe1b2;</i></button></div>
+    <div class="modal-body">
+      <p>Every record comes from a named source with its id (Pleiades, Natural Earth, Wikidata, Cliopatria) or
+        from your edit with a citation. Nothing is filled in by guess: a missing name or date stays missing until
+        you add it with its source. Your edits are kept apart (overlay.json): refreshing a source never removes them,
+        and every one can be undone or reverted from the record's History.</p>
+      <table class="items-table keys">
+        <tr><td><b>J</b> / <b>K</b></td><td>next / previous record (or item to review)</td></tr>
+        <tr><td><b>/</b></td><td>search</td></tr>
+        <tr><td><b>N</b></td><td>add a name to the record</td></tr>
+        <tr><td><b>F</b></td><td>expand the record to the whole page (and back)</td></tr>
+        <tr><td><b>Ctrl+S</b></td><td>save the change (in a dialog)</td></tr>
+        <tr><td><b>Ctrl+Z</b> / <b>Ctrl+Shift+Z</b></td><td>undo / redo your last change</td></tr>
+        <tr><td><b>1</b> <b>2</b> <b>3</b></td><td>to review: the same place as candidate 1, 2, 3</td></tr>
+        <tr><td><b>D</b> / <b>S</b></td><td>to review: different places / skip for now</td></tr>
+        <tr><td><b>A</b> / <b>R</b></td><td>an import: accept as a new place / refuse it</td></tr>
+        <tr><td><b>Alt+1…4</b></td><td>Records, To review, Gaps, Sources</td></tr>
+        <tr><td><b>Esc</b></td><td>close a dialog; twice: back to the map maker</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+<script src="/db.js"></script>
+</body>
+</html>

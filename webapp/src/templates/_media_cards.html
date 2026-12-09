@@ -2,9 +2,9 @@
 {% from "_action_menu.html" import action_menu with context %}
 {# An entry opens its window; reading is in its menu. #}
 {% macro entry_open(c) %}href="/library/{{ c.uid }}" data-modal{% endmacro %}
-{% macro entry_menu(c) %}{{ action_menu(([{'label': 'Read', 'icon': 'book-open', 'href': '/library/' ~ c.uid ~ '/read'}] if (c.source and c.source.files and not c.source.missing) else []) + [
-    {'label': 'Edit', 'icon': 'edit', 'href': '/library/' ~ c.uid ~ '/edit', 'modal': true},
-    {'label': 'Delete', 'icon': 'trash', 'danger': true, 'form_action': '/library/' ~ c.uid ~ '/delete', 'confirm': 'Delete "' ~ c.title ~ '"? Any note or reading using it loses it, and its editions and their stored files are deleted too.'},
+{% macro entry_menu(c) %}{{ action_menu(([{'label': _('Read'), 'icon': 'book-open', 'href': '/library/' ~ c.uid ~ '/read'}] if (c.source and c.source.files and not c.source.missing) else []) + [
+    {'label': _('Edit'), 'icon': 'edit', 'href': '/library/' ~ c.uid ~ '/edit', 'modal': true},
+    {'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/library/' ~ c.uid ~ '/delete', 'confirm': 'Delete "' ~ c.title ~ '"? Any note or reading using it loses it, and its editions and their stored files are deleted too.'},
 ], aria_label='More actions for ' ~ c.title) }}{% endmacro %}
 {% macro media_card(c) %}
 <article class="media-card" data-uid="{{ c.uid }}">

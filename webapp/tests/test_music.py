@@ -26,7 +26,7 @@ def _folder(tmp_path):
 def test_a_scan_indexes_music_and_a_rescan_reads_only_what_changed(tmp_path):
     root, calls = _folder(tmp_path), []
     with db.connect(tmp_path / "t.db") as conn:
-        assert music.scan(conn, root, _reader(calls)) == {"added": 2, "changed": 0, "removed": 0, "unreadable": 0}
+        assert music.scan(conn, root, _reader(calls)) == {"added": 2, "changed": 0, "moved": 0, "removed": 0, "unreadable": 0}
         row = conn.execute("SELECT * FROM music_tracks WHERE title = 'One'").fetchone()
         assert (row["tracknumber"], row["album"], row["has_cover"]) == (2, "Record", 1)
         calls.clear()
@@ -34,6 +34,28 @@ def test_a_scan_indexes_music_and_a_rescan_reads_only_what_changed(tmp_path):
         (root / "Band" / "Record" / "two.mp3").unlink()
         assert music.scan(conn, root, _reader(calls))["removed"] == 1
         assert music.counts(conn)["tracks"] == 1
+
+
+def test_a_song_renamed_outside_curodav_keeps_its_number_and_what_listening_knows(tmp_path):
+    root = _folder(tmp_path)
+    with db.connect(tmp_path / "t.db") as conn:
+        music.scan(conn, root, _reader([]))
+        before = conn.execute("SELECT id FROM music_tracks WHERE path LIKE '%one.flac'").fetchone()[0]
+        conn.execute("INSERT INTO music_favourites (path, at) VALUES ('Band/Record/one.flac', 'x')")
+        conn.execute("INSERT INTO music_plays (uid, path, at, day) VALUES ('p1', 'Band/Record/one.flac', 'x', '2026-12-01')")
+        conn.execute("INSERT INTO music_playlist_tracks (playlist_uid, position, path) VALUES ('l1', 0, 'Band/Record/one.flac')")
+        conn.commit()
+        (root / "Other").mkdir()
+        (root / "Band" / "Record" / "one.flac").rename(root / "Other" / "01 - One.flac")  # as Syncthing or a file manager would
+        found = music.scan(conn, root, _reader([]))
+        assert (found["moved"], found["added"], found["removed"]) == (1, 0, 0)
+        assert conn.execute("SELECT id FROM music_tracks WHERE path LIKE '%01 - One.flac'").fetchone()[0] == before
+        for table in ("music_favourites", "music_plays", "music_playlist_tracks"):
+            assert conn.execute(f"SELECT path FROM {table}").fetchone()[0] == "Other/01 - One.flac"
+        assert music.current(conn, "Band/Record/one.flac") == "Other/01 - One.flac"
+        (root / "Other" / "01 - One.flac").rename(root / "Other" / "One.flac")
+        music.scan(conn, root, _reader([]))
+        assert music.moves(conn) == {"Band/Record/one.flac": "Other/One.flac", "Other/01 - One.flac": "Other/One.flac"}
 
 
 @pytest.fixture
@@ -93,7 +115,7 @@ def test_an_edit_in_the_info_pane_writes_the_tag(client, monkeypatch, tmp_path):
     written = []
     monkeypatch.setattr(music, "write_tags", lambda conn, track_id, changes: written.append((track_id, changes)))
     pane = client.get(f"/explorer/info?type=track&uid={one}").text
-    assert 'data-vi-field="album"' in pane and 'data-explorer-cmd="play"' in client.get("/explorer?folder=music").text
+    assert 'data-vi-field="album"' in pane and 'data-explorer-cmd="play"' in client.get("/explorer?folder=music:recent").text
     assert client.post(f"/explorer/track/{one}/update-field", json={"field": "album", "value": "New name"}).json() == {"ok": True}
     assert written == [(one, {"album": "New name"})]
 

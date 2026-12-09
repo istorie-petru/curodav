@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Installs cloudflared, creates (or reuses) a named Tunnel, routes
-# DOMAIN_APP's DNS at it, and runs it as a systemd service. Radicale is a
-# path under DOMAIN_APP, split off locally by nginx, not a second subdomain.
+# DOMAIN_APP's DNS at it, and runs it as a systemd service.
 # EXTRA_DOMAINS (optional, space-separated) names more hosts for the same
-# server, such as sound.<zone> and pineart.<zone>.
+# server, such as sound.<zone> and pineart.<zone> ('curodav-ctl apps add').
 # Idempotent except the interactive login (skipped if already authorized).
 set -euo pipefail
 
@@ -129,6 +128,32 @@ extra="$(mktemp)"
 for host in ${EXTRA_DOMAINS:-}; do
   printf '  - hostname: %s\n    service: http://127.0.0.1:8080\n' "$host" >> "$extra"
 done
+# A config edited by hand is backed up first, and its routes to other services (not nginx) are carried over, so a
+# re-run never drops them. Options written under such a route are not carried over; the backup still has them.
+if [ -f "${CF_DIR}/config.yml" ]; then
+  backup="${CF_DIR}/config.yml.bak-$(date +%Y%m%d-%H%M%S)"
+  cp -p "${CF_DIR}/config.yml" "$backup"
+  echo "==> The old config is kept as ${backup}."
+  python3 -I - "${CF_DIR}/config.yml" "$DOMAIN_APP" ${EXTRA_DOMAINS:-} <<'PY' >> "$extra"
+import re, sys
+ours = set(sys.argv[2:])
+host = None
+for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    line = line.split("#", 1)[0]
+    found = re.match(r"\s*-\s*hostname:\s*['\"]?([^'\"\s]+)", line)
+    if found:
+        host = found.group(1)
+        continue
+    found = re.match(r"\s*-?\s*service:\s*['\"]?([^'\"\s]+)", line)
+    if found and host:
+        service = found.group(1)
+        if host not in ours and service not in ("http://127.0.0.1:8080", "http://localhost:8080"):
+            print(f"  - hostname: {host}\n    service: {service}")
+            print(f"==> Keeping the route {host} -> {service}.", file=sys.stderr)
+    host = None if found else host
+PY
+  ls -1t "${CF_DIR}"/config.yml.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -f
+fi
 sed -e "s/{{TUNNEL_ID}}/${TUNNEL_ID}/g" \
     -e "s/{{DOMAIN_APP}}/${DOMAIN_APP}/g" \
     -e "/{{EXTRA_INGRESS}}/{" -e "r ${extra}" -e "d" -e "}" \
@@ -157,5 +182,6 @@ fi
 
 echo "==> Done. Once DNS has propagated:"
 echo "      https://${DOMAIN_APP}/          -> localhost:8080 (nginx) -> localhost:8000 (curodav)"
-echo "      https://${DOMAIN_APP}/radicale/ -> localhost:8080 (nginx) -> localhost:5232 (radicale)"
-echo "    (run ../nginx/install-nginx.sh first if you haven't -- requests will 502 until it is)"
+for host in ${EXTRA_DOMAINS:-}; do
+  echo "      https://${host}/ -> localhost:8080 (nginx) -> localhost:8000 (curodav)"
+done

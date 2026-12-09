@@ -1,0 +1,6 @@
+id: custom
+names: {en: {one: Item, many: Other things}, ro: {one: Element, many: Altele}}
+geometry: any            # a point (at), a line (through) or an area (outline / around)
+time: exists
+fields: {}
+style: {color: "#444444"}

@@ -417,10 +417,10 @@ try {
     if (body.undo && window.ccToast) {
       const undo = body.undo;
       window.ccToast({
-        message: undo.message, duration: 12000, actionLabel: "Undo",
+        message: undo.message, duration: 12000, actionLabel: t("Undo"),
         onAction: async () => {
           const back = await fetch(undo.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field: undo.field }) });
-          if (back.ok) { window.ccToast({ message: undo.field + " put back" }); document.dispatchEvent(new CustomEvent("cc-view-refresh")); }
+          if (back.ok) { window.ccToast({ message: t("%(field)s put back", { field: undo.field }) }); document.dispatchEvent(new CustomEvent("cc-view-refresh")); }
           else fail("Could not put it back");
         },
       });
@@ -510,6 +510,7 @@ try {
     const host = e.target.closest && e.target.closest(".vi-editable");
     if (!host) return;
     if (e.key === "Escape" && host.classList.contains("is-editing")) {
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       e.stopPropagation();
       close(host);
     } else if (e.key === "Enter" && e.target.matches && e.target.matches(".vi-edit input.vi-input")) {
@@ -581,9 +582,14 @@ try {
     }, 150);
   });
 
-  document.addEventListener("focusout", async (e) => {
+  // A long text written in the compact editor (static/md_field.js) is left when the focus leaves the editor, not the hidden box.
+  document.addEventListener("focusout", (e) => {
     const area = e.target.matches && e.target.matches(".vi-edit textarea, .vi-edit input.vi-input") ? e.target : null;
-    if (!area) return;
+    if (area && !area.classList.contains("md-source")) leave(area);
+  });
+  document.addEventListener("md-field-leave", (e) => { if (e.target.closest(".vi-edit")) leave(e.target); });
+
+  async function leave(area) {
     const host = area.closest(".vi-editable");
     if (!host || !host.classList.contains("is-editing")) return;
     const field = host.dataset.viField;
@@ -595,9 +601,15 @@ try {
       close(host);
       return;
     }
-    try { await save(host, value); paint(host, field, value, ""); syncTemplate(host, field, value, value); } catch (err) { fail(err.message); }
+    const html = area.mdField ? area.mdField.html() : null;
+    try {
+      await save(host, value);
+      paint(host, field, value, "");
+      if (html !== null && value) { const shown = host.querySelector(".vi-display"); shown.innerHTML = ""; const view = document.createElement("div"); view.className = "md-view"; view.innerHTML = html; shown.appendChild(view); }
+      syncTemplate(host, field, value, value);
+    } catch (err) { fail(err.message); }
     close(host);
-  });
+  }
 })();
 
 } catch (err) { console.error('view_inline.js', err); }
@@ -608,7 +620,7 @@ try {
 // is sent as it was. Esc puts an open row back as it was. A new object is created by its first save that has a title, and the
 // window then lives at the new object's address. Closing a row redraws the window with the saved values.
 (function () {
-  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet";
+  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet, #modal-full, .nbslash, .cdx-mention-popup";
   let saving = null;
   let confirming = null; // the change a confirm sheet is asking about
   const baseline = new WeakMap(); // form -> its values as last saved
@@ -683,7 +695,8 @@ try {
       remember(row);
       const boxes = editor ? Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).filter((b) => !b.closest(".multiselect")) : [];
       const first = boxes[0] || (editor && editor.querySelector(".multiselect-trigger"));
-      if (first) first.focus();
+      if (first && first.mdField) first.mdField.focus(); // a long text written in the compact editor (md_field.js)
+      else if (first) first.focus();
     }
   }
 
@@ -830,21 +843,38 @@ try {
     if (!form || row.classList.contains("is-open")) return;
     settle(form, row);
     show(row, true);
+    // A row that is one dropdown (Repeats, Kind, Status) opens its list with the same click, so picking takes one click, not two.
+    const editor2 = row.querySelector(":scope > .vf-editor");
+    const boxes = editor2 ? Array.from(editor2.querySelectorAll(BOXES + ", .dtf-input, textarea")).filter((b) => !b.closest(".multiselect") && !b.closest("[hidden]")) : [];
+    const trigger = editor2 && editor2.querySelector(".multiselect-trigger");
+    if (trigger && !boxes.length && trigger.getAttribute("aria-expanded") !== "true") setTimeout(() => trigger.click(), 0);
   });
+
+  // A view opened as a page (an entry from the Explorer) has no window to close: Done goes back to where it came from.
+  function leave() {
+    const from = document.referrer && new URL(document.referrer, location.href);
+    if (from && from.origin === location.origin && from.href !== location.href && history.length > 1) history.back();
+    else location.href = "/";
+  }
 
   // Done waits for a save under way, or saves a text still being typed, then closes. Runs before the modal's own close.
   document.addEventListener("click", async (e) => {
-    const done = e.target.closest && e.target.closest("#modal-overlay .modal-footer [data-modal-cancel]");
+    const done = e.target.closest && e.target.closest(".modal-footer [data-modal-cancel]");
     if (!done) return;
-    const form = Array.from(viewForms()).find((f) => edited(f));
-    if (!form && !saving && !confirming) return;
+    const page = !done.closest("#modal-overlay");
+    const form = Array.from(viewForms()).find((f) => edited(f) && !f.closest("#modal-overlay") === page);
+    if (!form && !saving && !confirming) {
+      if (page && formOf(done.closest(".modal-footer").parentElement.querySelector("form[data-view-form]"))) { e.preventDefault(); leave(); }
+      return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     if (saving) await saving;
     let ok = true;
     if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) ok = await confirming;
     else if (form && edited(form)) ok = await save(form, false);
-    if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
+    if (ok && page) leave();
+    else if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
   }, true);
 
   document.addEventListener("keydown", (e) => {
@@ -858,6 +888,7 @@ try {
       e.preventDefault(); // Enter saves the box and closes its row
       settle(form, null);
     } else if (e.key === "Escape" && row && row.classList.contains("is-open")) {
+      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
       e.stopPropagation();
       revert(row);
       settle(form, null);
@@ -927,12 +958,22 @@ try {
   function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
 
   // A build queued on the server (the Texign module): wait for it, then download the file it kept in Files.
+  // What the checks found before the build (Documents > Builds lists them all); the build goes on regardless.
+  function warn(checks) {
+    const found = (checks && checks.problems) || [];
+    if (!found.length) return;
+    const more = found.length > 1 ? " (and " + (found.length - 1) + " more in Documents)" : "";
+    toast(found[0].message + more, "warning");
+  }
+
   async function built(job) {
+    let warned = false;
     for (let i = 0; i < 900; i++) {
       await new Promise((r) => setTimeout(r, 1500));
       const resp = await fetch("/documents/jobs/" + job, { headers: { "X-Requested-With": "fetch" } });
       if (!resp.ok) throw new Error("The build was lost");
       const data = await resp.json();
+      if (!warned) { warned = true; warn(data.checks); }
       if (data.state === "failed") throw new Error(data.error || "The build did not work");
       if (data.state === "done") {
         const link = document.createElement("a");
@@ -941,7 +982,7 @@ try {
         document.body.appendChild(link);
         link.click();
         link.remove();
-        toast("Saved to Files: " + data.file);
+        toast(t("Saved to Files: %(file)s", { file: data.file }));
         return;
       }
     }
@@ -972,7 +1013,7 @@ try {
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(link.href), 4000);
-        toast("Exported " + link.download);
+        toast(t("Exported %(file)s", { file: link.download }));
       }
       if (done) done();
     } catch (err) {
@@ -985,9 +1026,6 @@ try {
   // Opens the Export window for these notes (the explorer's Export, a note's Export button).
   window.ccExportNotes = function (uids, button) {
     let url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
-    if (uids.length === 1 && button && button.closest("#modal-dialog")) {
-      url += "&back=" + encodeURIComponent("/notebook/" + uids[0] + "/properties");
-    }
     if (window.CCModal) window.CCModal.open(url, button);
     else window.location.href = url;
   };
@@ -1138,12 +1176,12 @@ try {
   let uid = 0;
 
   const PRESETS = [
-    { value: "", label: "Does not repeat" },
-    { value: "FREQ=DAILY", label: "Daily" },
-    { value: "FREQ=WEEKLY", label: "Weekly" },
-    { value: "FREQ=WEEKLY;INTERVAL=2", label: "Every 2 weeks" },
-    { value: "FREQ=MONTHLY", label: "Monthly" },
-    { value: "FREQ=YEARLY", label: "Yearly" },
+    { value: "", label: t("Does not repeat") },
+    { value: "FREQ=DAILY", label: t("Daily") },
+    { value: "FREQ=WEEKLY", label: t("Weekly") },
+    { value: "FREQ=WEEKLY;INTERVAL=2", label: t("Every 2 weeks") },
+    { value: "FREQ=MONTHLY", label: t("Monthly") },
+    { value: "FREQ=YEARLY", label: t("Yearly") },
   ];
 
   // The app's `UNTIL=YYYY-MM-DD` dashed-date convention (see
@@ -1189,7 +1227,7 @@ try {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", "Repeats");
+    trigger.setAttribute("aria-label", t("Repeats"));
     trigger.setAttribute("aria-haspopup", "true");
     trigger.setAttribute("aria-expanded", "false");
     const summary = document.createElement("span");
@@ -1233,7 +1271,7 @@ try {
     const endsTrigger = document.createElement("button");
     endsTrigger.type = "button";
     endsTrigger.className = "multiselect-trigger ms-trigger";
-    endsTrigger.setAttribute("aria-label", "Ends");
+    endsTrigger.setAttribute("aria-label", t("Ends"));
     endsTrigger.setAttribute("aria-haspopup", "true");
     endsTrigger.setAttribute("aria-expanded", "false");
     const endsSummary = document.createElement("span");
@@ -1281,7 +1319,7 @@ try {
     countInput.min = "1";
     countInput.step = "1";
     countInput.className = "multiselect-new-input recurrence-ends-count";
-    countInput.setAttribute("aria-label", "Occurrences");
+    countInput.setAttribute("aria-label", t("Occurrences"));
 
     const neverRadio = endsOption("never", "Never");
     const deadlineRadio = endsOption("deadline", "At project\u2019s deadline");
@@ -1325,8 +1363,12 @@ try {
     originalParent.insertBefore(row, input);
     wrap.appendChild(input);
 
-    const fieldGrid = originalParent.closest(".field-grid") || originalParent.parentNode;
-    const holidayFields = fieldGrid ? fieldGrid.querySelectorAll(".holiday-field") : [];
+    // One input per row (rules/frontend-conventions.md): where the form gives Ends its own row, the Ends dropdown moves there,
+    // and the rows that only matter for a repeating rule ([data-recurrence-rule], the "Recurrence rules" section) follow it.
+    const scope = form || originalParent.closest(".field-grid") || originalParent.parentNode;
+    const endsSlot = scope ? scope.querySelector("[data-recurrence-ends-slot]") : null;
+    if (endsSlot) endsSlot.appendChild(endsWrap);
+    const ruleRows = scope ? scope.querySelectorAll("[data-recurrence-rule], [data-recurrence-rules], .holiday-field") : [];
 
     function checkedPreset() {
       return radios.find((r) => r.checked);
@@ -1354,7 +1396,7 @@ try {
       } else if (countRadio.checked && countInput.value) {
         endsSummary.textContent = "Ends after " + countInput.value + (countInput.value === "1" ? " occurrence" : " occurrences");
       } else {
-        endsSummary.textContent = "Never ends";
+        endsSummary.textContent = t("Never ends");
       }
     }
 
@@ -1380,8 +1422,8 @@ try {
       // else: nothing checked (unmatched existing value) -- leave the
       // hidden input's value untouched until the user actually picks a
       // preset.
-      endsWrap.hidden = !checked || !checked.value;
-      holidayFields.forEach((el) => { el.hidden = !isRecurring(); });
+      endsWrap.hidden = !endsSlot && (!checked || !checked.value);
+      ruleRows.forEach((el) => { el.hidden = !isRecurring(); });
       updateSummary();
       updateEndsSummary();
     }
@@ -1492,7 +1534,7 @@ try {
   const enhanced = new WeakSet();
 
   const PRESETS = [
-    { minutes: 0, label: "At start time" },
+    { minutes: 0, label: t("At start time") },
     { minutes: 5, label: "5 minutes before" },
     { minutes: 10, label: "10 minutes before" },
     { minutes: 30, label: "30 minutes before" },
@@ -1527,7 +1569,7 @@ try {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", "Reminders");
+    trigger.setAttribute("aria-label", t("Reminders"));
     trigger.setAttribute("aria-haspopup", "true");
     trigger.setAttribute("aria-expanded", "false");
     trigger.innerHTML =
@@ -1565,7 +1607,7 @@ try {
     const customInput = document.createElement("input");
     customInput.type = "text";
     customInput.className = "multiselect-new-input reminders-custom-input";
-    customInput.setAttribute("aria-label", "Other minutes before, comma-separated");
+    customInput.setAttribute("aria-label", t("Other minutes before, comma-separated"));
     customInput.value = customValues.join(", ");
     customRow.appendChild(customInput);
     panel.appendChild(customRow);
@@ -1576,7 +1618,7 @@ try {
 
     function updateSummary() {
       const checked = checkboxes.filter((cb) => cb.checked).length;
-      summary.textContent = checked === 0 ? "No reminders" : checked + " selected";
+      summary.textContent = checked === 0 ? t("No reminders") : checked + " selected";
     }
 
     function sync() {
@@ -2885,195 +2927,318 @@ try {
 })();
 
 } catch (err) { console.error('citation_fields.js', err); }
-/* library_find.js */
+/* library_add.js */
 try {
-// Find details inside the entry window: a search on the kind's source, and a chosen result fills the window's fields
-// (still editable) and remembers its cover for Save. Shown beside the work through the window's split pane.
+// The "Add to the library" window (templates/library_add_modal.html): the search asks /library/new/search as the text or the
+// Kind changes; a result row is picked and the footer's Add makes the entry. The one chosen or dropped file (one entry = one
+// file, never more) is attached to it.
 (function () {
   var timer = null;
+  var asked = 0;
+  var files = new WeakMap(); // root -> the one dropped file waiting for Add
+  var picks = new WeakMap(); // result radio -> what Add sends for it
 
-  function form() { return document.getElementById("citation-form"); }
-  function field(name) { var f = form(); return f ? f.querySelector('[name="' + name + '"]') : null; }
-  function kind() {
-    var checked = document.querySelector('input[name="type"][form="citation-form"]:checked') || (form() && form().querySelector('input[name="type"]:checked'));
-    return checked ? checked.value : "book";
+  function rootOf(el) { return el && el.closest ? el.closest("[data-library-add]") : null; }
+  function root() { return document.querySelector("[data-library-add]"); }
+  function kindOf(r) { return new FormData(r).get("kind") || ""; }
+  function goButton() { return document.querySelector("[data-library-add-go]"); }
+  function text(r) { return r.querySelector("[data-library-add-q]").value.trim(); }
+  function toast(message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant || "default" }); }
+  function inModal(r) { return !!r.closest("#modal-overlay"); }
+
+  function el(tag, cls, content) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (content) e.textContent = content;
+    return e;
   }
 
-  function set(name, value) {
-    var el = field(name);
-    if (!el || value === undefined || value === null || value === "") return;
-    el.value = value;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+  function cover(src, iconName) {
+    var box = el("span", "library-add-cover");
+    if (src) { var img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = src; box.appendChild(img); }
+    else box.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (iconName || "book-open") + '"></use></svg>';
+    return box;
   }
 
-  function fill(r) {
-    ["title", "subtitle", "year", "container_title", "volume", "issue", "pages", "summary", "url", "doi"].forEach(function (k) { set(k, r[k]); });
-    set("ed_publisher", r.publisher);
-    set("ed_isbn", r.isbn);
-    set("ed_year", r.year);
-    var authors = r.authors || [];
-    if (authors.length) {
-      set("author_family", authors[0].family);
-      var given = field("author_given");
-      if (given) { given.value = authors[0].given || ""; given.dispatchEvent(new Event("input", { bubbles: true })); }
-      var rows = document.getElementById("citation-author-rows");
-      var add = form().querySelector('[data-repeatable-add="citation-author-rows"]');
-      if (rows && add) {
-        rows.innerHTML = "";
-        authors.slice(1).forEach(function (a) {
-          add.click();
-          var inputs = rows.lastElementChild ? rows.lastElementChild.querySelectorAll("input") : [];
-          if (inputs[0]) inputs[0].value = a.family || "";
-          if (inputs[1]) inputs[1].value = a.given || "";
-        });
-      }
-    }
-    set("found_provider", r.provider);
-    set("found_id", r.id);
-    set("found_cover_url", r.cover_url);
-    set("found_total", r.total ? String(r.total) : "");
-    var preview = form().querySelector("[data-cover-preview]");
-    if (preview && r.cover_url) preview.innerHTML = '<img src="/library/lookup/cover?u=' + encodeURIComponent(r.cover_url) + '" alt="">';
+  function names(authors) { return (authors || []).map(function (a) { return [a.given, a.family].filter(Boolean).join(" "); }).filter(Boolean).join(", "); }
+
+  function line(main, sub, badge) {
+    var t = el("span", "library-add-text");
+    t.appendChild(el("span", "library-add-title", main));
+    t.appendChild(el("span", "library-add-sub", sub));
+    if (badge) t.appendChild(el("span", "library-add-badge", badge));
+    return t;
   }
 
-  function render(box, data) {
+  function render(r, data, q) {
+    var box = r.querySelector("[data-library-add-results]");
     box.innerHTML = "";
-    if (data.error || !data.results.length) {
-      var note = document.createElement("p");
-      note.className = "muted";
-      note.textContent = data.error || (data.source === "No source" ? "No source for this type, fill it in by hand" : "Nothing found");
-      box.appendChild(note);
-      return;
-    }
-    data.results.forEach(function (r) {
-      var row = document.createElement("button");
-      row.type = "button";
-      row.className = "media-lookup-row";
-      var cover = document.createElement("span");
-      cover.className = "media-lookup-cover";
-      if (r.cover_url) { var img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.src = "/library/lookup/cover?u=" + encodeURIComponent(r.cover_url); cover.appendChild(img); }
-      var text = document.createElement("span");
-      text.className = "media-lookup-text";
-      var t = document.createElement("span");
-      t.className = "media-lookup-title";
-      t.textContent = r.title + (r.subtitle ? ": " + r.subtitle : "");
-      var s = document.createElement("span");
-      s.className = "media-lookup-sub";
-      s.textContent = ((r.authors || []).map(function (a) { return a.family; }).join(", ") || r.publisher || r.container_title || "") + (r.year ? " · " + r.year : "");
-      text.appendChild(t); text.appendChild(s);
-      row.appendChild(cover); row.appendChild(text);
-      row.addEventListener("click", function () {
-        fill(r);
-        box.querySelectorAll(".media-lookup-row").forEach(function (x) { x.classList.toggle("is-picked", x === row); });
-      });
+    (data.own || []).forEach(function (m) {
+      var row = el("a", "library-add-row is-own");
+      row.href = m.url;
+      row.setAttribute("role", "listitem");
+      row.appendChild(cover(m.cover, m.icon));
+      row.appendChild(line(m.title, [names(m.authors), m.year, m.kind].filter(Boolean).join(" · "), "Already in your library"));
       box.appendChild(row);
     });
+    (data.results || []).forEach(function (c) {
+      box.appendChild(pickRow(c, cover(c.cover_url ? "/library/lookup/cover?u=" + encodeURIComponent(c.cover_url) : "", ""),
+        line(c.title + (c.subtitle ? ": " + c.subtitle : ""), [names(c.authors) || c.publisher || c.container_title, c.year, c.kind, c.source].filter(Boolean).join(" · "))));
+    });
+    var down = data.errors || [];
+    if (down.length) {
+      var which = down.length > 1 ? down.slice(0, -1).join(", ") + " and " + down[down.length - 1] : down[0];
+      box.appendChild(el("p", "muted library-add-note", which + " could not be reached. Try again in a moment."));
+    }
+    if (!(data.own || []).length && !(data.results || []).length && !(data.errors || []).length) {
+      box.appendChild(el("p", "muted library-add-note", data.hint || (kindOf(r) === "game" ? "Games have no online source: add it as typed." : "Nothing found online.")));
+    }
+    var plus = el("span", "library-add-cover");
+    plus.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>';
+    var typed = pickRow({ title: q }, plus, line("“" + q + "” as typed", oneFile(r) ? "With the file " + oneFile(r).name : "Fill in the rest on its page"));
+    typed.classList.add("library-add-typed");
+    box.appendChild(typed);
+    syncGo();
   }
 
-  function search(input) {
-    var box = input.closest("[data-find]").querySelector("[data-find-results]");
-    var q = input.value.trim();
-    if (!q) { box.innerHTML = ""; return; }
-    box.innerHTML = '<p class="muted">Searching…</p>';
-    fetch("/library/lookup/results?kind=" + encodeURIComponent(kind()) + "&q=" + encodeURIComponent(q), { headers: { "X-Requested-With": "fetch" } })
-      .then(function (r) { return r.json(); })
-      .then(function (data) { render(box, data); })
-      .catch(function () { box.innerHTML = '<p class="muted">The search could not be made. Try again in a moment.</p>'; });
+  // A row that can be added: picking it (the whole row is the radio's label) arms the footer's Add.
+  function pickRow(chosen, coverBox, text) {
+    var row = el("label", "library-add-row library-add-pick");
+    var radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "library-add-pick";
+    radio.className = "sr-only";
+    picks.set(radio, chosen);
+    row.appendChild(radio);
+    row.appendChild(coverBox);
+    row.appendChild(text);
+    var mark = el("span", "library-add-check");
+    mark.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-check"></use></svg>';
+    row.appendChild(mark);
+    return row;
   }
 
+  function picked(r) {
+    var on = r && r.querySelector('input[name="library-add-pick"]:checked');
+    return on ? picks.get(on) : null;
+  }
+
+  function oneFile(r) { return (r && files.get(r)) || null; }
+
+  function syncGo() {
+    var go = goButton();
+    if (go) go.disabled = !picked(root());
+  }
+
+  function search(r) {
+    var q = text(r);
+    var box = r.querySelector("[data-library-add-results]");
+    if (!q) { box.innerHTML = ""; syncGo(); return; }
+    var mine = ++asked;
+    box.setAttribute("aria-busy", "true");
+    if (!box.querySelector(".library-add-row")) box.innerHTML = '<p class="muted library-add-note">Searching…</p>';
+    fetch("/library/new/search?" + new URLSearchParams({ q: q, kind: kindOf(r) }), { headers: { "X-Requested-With": "fetch" } })
+      .then(function (resp) { return resp.json(); })
+      .then(function (data) { if (mine === asked) render(r, data, q); })
+      .catch(function () { if (mine === asked) box.innerHTML = '<p class="muted library-add-note">The search could not be made. Try again in a moment.</p>'; })
+      .finally(function () { if (mine === asked) box.removeAttribute("aria-busy"); });
+  }
+
+  // The new entry's page opens, except over a page with work in it (a note): there the window closes and the toast offers the page.
+  function opened(r, uid, title) {
+    var back = r.getAttribute("data-return-to");
+    var page = "/library/" + uid;
+    if (back && window.CCModal) { toast(window.t("“%(title)s” added", { title })); window.CCModal.markChanged(); window.CCModal.open(back); return; }
+    if (inModal(r) && !/^\/(explorer|library)(\/|$|\?)/.test(location.pathname)) {
+      window.CCModal.close();
+      if (window.ccToast) window.ccToast({ message: window.t("“%(title)s” added", { title }), actions: [{ label: window.t("Open"), onAction: function () { location.href = page; } }] });
+      return;
+    }
+    toast(window.t("“%(title)s” added", { title }));
+    location.href = page;
+  }
+
+  function create(r, chosen, button) {
+    var body = new FormData();
+    body.append("chosen", JSON.stringify(chosen));
+    body.append("kind", kindOf(r));
+    body.append("space", new FormData(r).get("space") || "");
+    var file = oneFile(r);
+    if (file) body.append("file", file, file.name);
+    button.disabled = true;
+    fetch("/library/new", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: body })
+      .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.data.uid) { button.disabled = false; toast((res.data.detail && res.data.detail[0] && res.data.detail[0].msg) || res.data.error || "That could not be added", "error"); return; }
+        opened(r, res.data.uid, chosen.title || "");
+      })
+      .catch(function () { button.disabled = false; toast("That could not be added", "error"); });
+  }
+
+  // "Author - Title (2001).epub" reads as "Author Title"; underscores and dots are spaces.
+  function guess(name) {
+    return name.replace(/\.[^.]+$/, "").replace(/[_.]+/g, " ").replace(/\s*[-–]\s*/g, " ").replace(/\s*[([].*?[)\]]\s*/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function setFile(r, file) {
+    if (file) files.set(r, file); else files.delete(r);
+  }
+
+  // Empties the Files input (and its shown name) through its own clear button.
+  function clearFiles(r) {
+    var clear = r.querySelector("[data-upload-clear]");
+    if (clear && !clear.hidden) clear.click();
+    files.delete(r);
+  }
+
+  function take(r, list) {
+    list = Array.prototype.slice.call(list || []);
+    if (!list.length) return;
+    if (list.length > 1) { // one entry is one file, never more
+      clearFiles(r);
+      toast("One entry takes one file. Choose a single file.", "error");
+      return;
+    }
+    setFile(r, list[0]);
+    var q = r.querySelector("[data-library-add-q]");
+    q.value = guess(list[0].name);
+    var books = r.querySelector('input[name="kind"][value="book"]');
+    if (books && !books.checked) { books.checked = true; books.dispatchEvent(new Event("change", { bubbles: true })); }
+    else search(r);
+    q.focus();
+  }
+
+  document.addEventListener("input", function (e) {
+    if (!(e.target.matches && e.target.matches("[data-library-add-q]"))) return;
+    var r = rootOf(e.target);
+    clearTimeout(timer);
+    timer = setTimeout(function () { search(r); }, 350);
+  });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && e.target.matches && e.target.matches("[data-find-q]")) {
+    if (e.key === "Enter" && e.target.matches && e.target.matches("[data-library-add-q]")) {
       e.preventDefault();
       clearTimeout(timer);
-      search(e.target);
+      search(rootOf(e.target));
     }
   });
-  document.addEventListener("input", function (e) {
-    if (e.target.matches && e.target.matches("[data-find-q]")) {
-      clearTimeout(timer);
-      timer = setTimeout(function () { search(e.target); }, 500);
-    }
-  });
-  // The side pane has two tabs, Status and Find details; one panel is open at a time.
   document.addEventListener("click", function (e) {
-    var tab = e.target.closest && e.target.closest("[data-side-tab]");
-    if (!tab) return;
-    var side = tab.closest(".modal-split-side");
-    var key = tab.getAttribute("data-side-tab");
-    side.querySelectorAll("[data-side-tab]").forEach(function (t) {
-      var on = t === tab;
-      t.classList.toggle("is-active", on);
-      t.setAttribute("aria-selected", on ? "true" : "false");
-    });
-    side.querySelectorAll("[data-side-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-side-panel") !== key; });
-    if (key === "find") {
-      var q = side.querySelector("[data-find-q]");
-      var title = field("title");
-      if (q && !q.value && title && title.value) { q.value = title.value; search(q); }
-      if (q) q.focus();
+    var go = e.target.closest && e.target.closest("[data-library-add-go]");
+    if (go) {
+      var r = root();
+      var chosen = picked(r);
+      if (chosen) create(r, chosen, go);
+      return;
     }
+    var clear = e.target.closest && e.target.closest("[data-library-add] [data-upload-clear]");
+    if (clear) { var cr = rootOf(clear); files.delete(cr); syncGo(); if (text(cr)) search(cr); return; }
+    var own = e.target.closest && e.target.closest(".library-add-row.is-own");
+    if (own && inModal(own) && window.CCModal) { e.preventDefault(); window.CCModal.open(own.getAttribute("href")); }
   });
-  // A new entry starts with the title typed in the window, so Find details opens already searching for it.
-  document.addEventListener("cc-modal-content", function () {
-    var q = document.querySelector("[data-find-q]");
-    var title = field("title");
-    if (q && title && title.value && !q.value) q.value = title.value;
+  document.addEventListener("change", function (e) {
+    if (!e.target.matches) return;
+    if (e.target.matches("[data-library-add-files]")) { take(rootOf(e.target) || root(), e.target.files); return; }
+    if (e.target.matches('[data-library-add] input[name="kind"]')) { search(rootOf(e.target)); return; }
+    if (e.target.matches('input[name="library-add-pick"]')) syncGo();
   });
+  document.addEventListener("dragover", function (e) {
+    var r = rootOf(e.target);
+    if (!r || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, "Files") < 0) return;
+    e.preventDefault();
+    r.classList.add("is-dropping");
+  });
+  document.addEventListener("dragleave", function (e) { var r = rootOf(e.target); if (r && !r.contains(e.relatedTarget)) r.classList.remove("is-dropping"); });
+  document.addEventListener("drop", function (e) {
+    var r = rootOf(e.target);
+    if (!r || !e.dataTransfer || !e.dataTransfer.files.length) return;
+    r.classList.remove("is-dropping");
+    if (e.target.closest("[data-upload-zone]")) return; // the Files input takes it itself (upload_zone.js)
+    e.preventDefault();
+    // Dropped anywhere in the window, the files go into the Files input, which shows their names and fires change.
+    var input = r.querySelector("[data-library-add-files]");
+    if (!input) { take(r, e.dataTransfer.files); return; }
+    input.files = e.dataTransfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // A window opened with text already in the box (from a picker's "add") searches for it at once.
+  document.addEventListener("cc-modal-content", function () { var r = root(); if (r && text(r)) search(r); });
+  document.addEventListener("DOMContentLoaded", function () { var r = root(); if (r && text(r)) search(r); });
 })();
 
-} catch (err) { console.error('library_find.js', err); }
-/* library_editions.js */
+} catch (err) { console.error('library_add.js', err); }
+/* library_entry.js */
 try {
-// The entry window's edition fields (citation_edit_modal.html): choosing an edition fills its file, link and details
-// from the data the page carries.
+// A library entry's page (templates/citation_view_modal.html): the side tabs, "Add a field" (the edition rows still empty for
+// this kind), Cite (copies the reference) and New note about it.
 (function () {
-  function setField(form, name, value) {
-    var input = form.querySelector('[name="' + name + '"]');
-    if (input) input.value = value || "";
-  }
+  function toast(message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant || "default" }); }
 
-  function fillEdition(form, scope, uid) {
-    var editions = JSON.parse(scope.dataset.editions || "[]");
-    var e = editions.find(function (x) { return x.uid === uid; }) || {};
-    ["edition", "year", "publisher", "isbn", "url"].forEach(function (k) { setField(form, "ed_" + k, e[k]); });
-    var language = form.querySelector('input[name="ed_language"][value="' + (e.language || "") + '"]');
-    if (language) { language.checked = true; language.dispatchEvent(new Event("change", { bubbles: true })); }
-    var slot = form.querySelector("[data-edition-file]");
-    if (slot) {
-      var stored = e.source === "local" && e.file_state === "ok";
-      var file = slot.querySelector('input[type="file"]');
-      if (file) file.value = "";
-      var value = slot.querySelector("[data-upload-value]");
-      if (value) value.textContent = stored ? e.file_label : value.dataset.empty;
-      var open = slot.querySelector("[data-upload-input] a.icon-btn");
-      if (open) {
-        open.hidden = !stored;
-        if (stored) open.href = "/library/editions/" + e.uid + "/file";
-      }
-      var clear = slot.querySelector("[data-upload-clear]");
-      if (clear) clear.hidden = !stored;
-      var remove = slot.querySelector("[data-upload-remove]");
-      if (remove) remove.value = "";
-    }
-    var del = scope.querySelector("[data-edition-delete]");
-    if (del) {
-      del.hidden = !e.uid;
-      var box = del.querySelector("input");
-      if (box) box.checked = false;
+  function fillMenu(menu) {
+    var form = document.getElementById("citation-form");
+    var list = menu.querySelector("[data-entry-add-list]");
+    list.innerHTML = "";
+    form.querySelectorAll(".entry-section [data-vf-row].vf-unfilled:not([hidden])").forEach(function (row) {
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "action-menu-item";
+      item.setAttribute("role", "menuitem");
+      item.innerHTML = row.querySelector(".vi-k").innerHTML;
+      item.addEventListener("click", function () {
+        row.classList.remove("vf-unfilled");
+        var value = row.querySelector(".vf-v");
+        if (value) value.click();
+      });
+      list.appendChild(item);
+    });
+    if (!list.children.length) {
+      var none = document.createElement("p");
+      none.className = "muted entry-add-none";
+      none.textContent = window.t("Every field this kind has is filled");
+      list.appendChild(none);
     }
   }
 
-  document.addEventListener("change", function (ev) {
-    var t = ev.target;
-    if (!t.matches || !t.matches('input[name="edition_uid"]')) return;
-    var form = t.closest("form");
-    var scope = form && form.querySelector("[data-library-editions]");
-    if (scope) fillEdition(form, scope, t.value);
+  document.addEventListener("click", function (e) {
+    var tab = e.target.closest && e.target.closest("[data-entry-tab]");
+    if (tab) {
+      var side = tab.closest(".entry-side");
+      side.querySelectorAll("[data-entry-tab]").forEach(function (t) {
+        var on = t === tab;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      side.querySelectorAll("[data-entry-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-entry-panel") !== tab.getAttribute("data-entry-tab"); });
+      return;
+    }
+    var cite = e.target.closest && e.target.closest("[data-entry-cite]");
+    if (cite) {
+      var text = cite.getAttribute("data-entry-cite");
+      var handle = cite.getAttribute("data-entry-handle");
+      navigator.clipboard.writeText(text).then(function () {
+        toast(handle ? t("Reference copied. In a note, cite it with [@%(handle)s]", { handle }) : t("Reference copied"));
+      }, function () { toast("The reference could not be copied", "error"); });
+      return;
+    }
+    var note = e.target.closest && e.target.closest("[data-entry-new-note]");
+    if (note) {
+      note.disabled = true;
+      fetch(note.getAttribute("data-entry-new-note"), { method: "POST", headers: { "X-Requested-With": "fetch" } })
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) { if (data.url) location.href = data.url; else throw new Error(); })
+        .catch(function () { note.disabled = false; toast("The note could not be made", "error"); });
+    }
   });
+  // The menu is filled as it opens, so it lists only what is still empty.
+  document.addEventListener("pointerdown", function (e) {
+    var trigger = e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
+    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    var trigger = (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
+    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
+  }, true);
 })();
 
-} catch (err) { console.error('library_editions.js', err); }
+} catch (err) { console.error('library_entry.js', err); }
 /* entry_fields.js */
 try {
 // The entry form shows the fields of the chosen type, and hides those of the others.
@@ -3711,49 +3876,6 @@ try {
 })();
 
 } catch (err) { console.error('smart_region.js', err); }
-/* finance_task_rows.js */
-try {
-// Pending transactions rows in the task edit form (templates/_task_transactions.html): a row added from the template
-// gets its own key so each Tags dropdown posts under its own name, and the Type choice decides which accounts the
-// row asks for.
-(function () {
-  let counter = 0;
-
-  function rekey(row) {
-    counter += 1;
-    const token = "n" + counter;
-    row.querySelectorAll("*").forEach(function (el) {
-      ["name", "id", "for", "data-ms-name"].forEach(function (attr) {
-        const value = el.getAttribute(attr);
-        if (value && value.indexOf("tmpl") !== -1) el.setAttribute(attr, value.replace(/tmpl/g, token));
-      });
-    });
-    const key = row.querySelector('input[name="pt_key"]');
-    if (key) key.value = token;
-  }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    const rows = document.getElementById("pending-tx-rows");
-    if (!rows) return;
-    new MutationObserver(function (changes) {
-      changes.forEach(function (change) {
-        change.addedNodes.forEach(function (node) {
-          if (node.nodeType === 1 && node.matches(".pending-tx-edit")) rekey(node);
-        });
-      });
-    }).observe(rows, { childList: true });
-  });
-
-  document.addEventListener("change", function (e) {
-    const radio = e.target;
-    if (!radio.matches || !radio.matches(".contact-type-radio") || radio.dataset.proxyName !== "pt_type") return;
-    const proxy = document.getElementById(radio.dataset.proxyTarget);
-    const row = proxy && proxy.closest(".pending-tx-edit");
-    if (row) row.dataset.type = radio.value.toLowerCase();
-  });
-})();
-
-} catch (err) { console.error('finance_task_rows.js', err); }
 /* finance_transaction_form.js */
 try {
 // Transaction modal (templates/finance_transaction_view.html): the Type choice shows or hides the transfer and
@@ -4305,7 +4427,7 @@ try {
   function buildActions(r) {
     const defs = [];
     if (r.type === "task" && r.status !== "done") {
-      defs.push({ icon: "check-square", label: "Mark done", danger: false, run: function () { completeTask(r); } });
+      defs.push({ icon: "check-square", label: t("Mark done"), danger: false, run: function () { completeTask(r); } });
     }
     if (!defs.length) return null;
     const wrap = document.createElement("div");
@@ -4394,6 +4516,11 @@ try {
       return;
     }
     close();
+    // A note opens over the page (notebook_window.html); its window links to the note's own page.
+    if (r.type === "page" && /^\/notebook\/[\w-]+$/.test(r.url) && window.CCModal) {
+      window.CCModal.open(r.url + "/window");
+      return;
+    }
     if (r.type === "page") {
       // A page replaces the whole view, unlike an entity's detail modal
       // layered over whatever page you were already on -- plain
@@ -4630,7 +4757,7 @@ try {
       const resp = await fetch("/quick/next?q=" + encodeURIComponent(box.value.trim()), { signal: controller.signal });
       if (resp.ok) list.innerHTML = await resp.text();
       const title = document.getElementById("qa-side-title");
-      if (title) title.textContent = box.value.trim() ? "Matches" : "Coming up";
+      if (title) title.textContent = box.value.trim() ? t("Matches") : t("Coming up");
       const side = list.closest(".qa-next");
       if (side) side.classList.toggle("is-searching", box.value.trim() !== "");
     } catch (err) {

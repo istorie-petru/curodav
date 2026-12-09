@@ -14,7 +14,6 @@ def fake_app() -> SimpleNamespace:
     with db.connect(db_path):
         pass
     settings = SimpleNamespace(
-        db_path=db_path, backup_dir=root / "backups", radicale_base_url="http://localhost:5232",
-        radicale_public_base_url=None,
+        db_path=db_path, backup_dir=root / "backups",
     )
     return SimpleNamespace(state=SimpleNamespace(settings=settings))

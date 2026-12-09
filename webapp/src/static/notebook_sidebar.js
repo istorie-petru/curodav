@@ -86,7 +86,7 @@
     var toggle = document.getElementById("notebook-sidebar-toggle");
     if (toggle) {
       toggle.setAttribute("aria-pressed", collapsed ? "false" : "true");
-      toggle.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+      toggle.title = collapsed ? t("Expand sidebar") : t("Collapse sidebar");
       toggle.setAttribute("aria-label", toggle.title);
     }
   }

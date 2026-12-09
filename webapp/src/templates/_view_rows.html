@@ -1,18 +1,18 @@
 {# View-modal rows: a label on the left, the value on the right. A row with a `field` is edited in place: clicking the value swaps in
    the editor (always an app component, never a bare control) and static/view_inline.js saves it to `url`. #}
 {% macro vi_rows() -%}<div class="vi-rows">{{ caller() }}</div>{%- endmacro %}
-{% macro vi_row(icon_name, label, field='', url='', editor='', empty='', secret=false) -%}
-<div class="vi-row"><span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label }}</span>
-<div class="vi-v{% if field %} vi-editable{% endif %}"{% if field %} data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}"{% if secret %} data-vi-secret{% endif %} tabindex="0" role="button" aria-label="Edit {{ label|lower }}"{% endif %}><span class="vi-display">{{ caller() }}</span>{% if field %}<template class="vi-editor">{{ editor }}</template>{% endif %}</div></div>
+{% macro vi_row(icon_name, label, field='', url='', editor='', empty='', secret=false) -%}{% set label = label|tr %}
+<div class="vi-row"><span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label|tr }}</span>
+<div class="vi-v{% if field %} vi-editable{% endif %}"{% if field %} data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}"{% if secret %} data-vi-secret{% endif %} tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label|tr|lower)) }}"{% endif %}><span class="vi-display">{{ caller() }}</span>{% if field %}<template class="vi-editor">{{ editor }}</template>{% endif %}</div></div>
 {%- endmacro %}
 {% macro vi_person(person) -%}<span class="vi-person">{{ avatar(person, '', true) }}{{ person.full_name or 'Unnamed' }}</span>{%- endmacro %}
 {# One linked item (a task, event or contact) as a compact row: icon and title on the left, a date on the right, grayed once it is past. #}
-{% macro vi_link(icon_name, title, href, when='', past=false) -%}
+{% macro vi_link(icon_name, title, href, when='', past=false) -%}{% set title = title|tr %}
 <a class="vi-link{% if past %} is-past{% endif %}" href="{{ href }}" data-modal>{{ icon(icon_name, 'icon-sm') }}<span class="vi-link-title">{{ title }}</span>{% if when %}<span class="vi-link-when">{{ when }}</span>{% endif %}</a>
 {%- endmacro %}
 
 {# A titled card of rows, the Settings look, for the organisation windows (tags, spaces and the like). #}
-{% macro vf_group(title) -%}
+{% macro vf_group(title) -%}{% set title = title|tr %}
 <div class="settings-window-title" role="heading" aria-level="2">{{ title }}</div>
 <div class="settings-window-card vi-rows">{{ caller() }}</div>
 {%- endmacro %}
@@ -21,11 +21,11 @@
    quiet value and 'edit' for the app's own inputs, which stay in the form while hidden so a save never blanks them. An open row
    keeps its place: the inputs sit in the value column without boxes or labels, and static/view_form.js saves each change as
    it is made. A wide row (`vf-row-wide`) spans the window; a row holding several boxes lists them as small labelled lines. #}
-{% macro vf_row(icon_name, label, open=false, cls='', attrs='') -%}
+{% macro vf_row(icon_name, label, open=false, cls='', attrs='') -%}{% set label = label|tr %}
 {% set _inline = true %}
 <div class="vi-row vf-row{% if open %} is-open{% endif %}{% if cls %} {{ cls }}{% endif %}" data-vf-row{% if attrs %} {{ attrs|safe }}{% endif %}>
-<span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label }}</span>
-<div class="vi-v vf-v" tabindex="0" role="button" aria-label="Edit {{ label|lower }}"><span class="vi-display vf-display"{% if open %} hidden{% endif %}>{{ caller('show') }}</span></div>
+<span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label|tr }}</span>
+<div class="vi-v vf-v" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label|tr|lower)) }}"><span class="vi-display vf-display"{% if open %} hidden{% endif %}>{{ caller('show') }}</span></div>
 <div class="vf-editor{% if _inline %} vi-edit vf-inline{% else %} field-grid{% endif %}"{% if not open %} hidden{% endif %}>{{ caller('edit') }}</div>
 </div>
 {%- endmacro %}

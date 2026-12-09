@@ -1,11 +1,12 @@
 // The Notebook's two views of one note: the live editor (Tiptap) and the raw Markdown (CodeMirror, loaded the first time
-// it is opened). The page header's button and Ctrl+E switch between them with the caret in the same place; the choice is kept
-// per device, and the Markdown view is where a note opens until the live view is chosen. Typing in the raw view updates the live document, which saves as before.
+// it is opened). The page header's button and Ctrl+E switch between them with the caret in the same place; the last choice is kept
+// for the account, and a note opens in the live view until the Markdown view is chosen. Typing in the raw view updates the live document, which saves as before.
 // Plan: curodav-notes/documentation/plan-next-2026-11-26/curodav-markdown/5-build-plan.md, step 4.
 (function () {
   var mount = document.getElementById("notebook-editor");
   if (!mount) return;
-  var MODE_KEY = "nb-editor-mode";
+  var startView = mount.getAttribute("data-view") || "live";
+  var withLineNumbers = mount.getAttribute("data-line-numbers") === "1";
   var CM_URL = mount.getAttribute("data-codemirror-url");
   var editor = null;
   var raw = null;
@@ -198,6 +199,12 @@
   window.notebookMarkdownView = {
     openSlash: function () { if (raw) raw.openSlash(); },
     showBlockControls: function () { followCaret(); },
+    // After the live document was changed from outside both views (a quote from the side panel), the Markdown text follows.
+    resync: function () {
+      if (!rawOn || !raw || !names) return;
+      var md = window.CurodavEditor.toMarkdown(editor, names);
+      raw.setText(md.text, Math.min(raw.getCursor(), md.text.length));
+    },
   };
 
   window.notebookBlockbarAnchor = function () {
@@ -230,6 +237,12 @@
     followCaret();
   }
 
+  function remember(on) {
+    var body = new FormData();
+    body.set("view", on ? "markdown" : "live");
+    fetch("/notebook/view", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: body }).catch(function () {});
+  }
+
   function setMode(on) {
     rawOn = on;
     document.body.classList.toggle("nb-raw", on);
@@ -239,7 +252,6 @@
       toggleButton.setAttribute("aria-label", label);
       toggleButton.setAttribute("aria-pressed", on ? "true" : "false");
     }
-    try { localStorage.setItem(MODE_KEY, on ? "raw" : "live"); } catch (e) {}
   }
 
   function toRaw() {
@@ -260,6 +272,7 @@
             describe: describe,
             onCaret: followCaret,
             keys: { "Mod-e": toggle },
+            lineNumbers: withLineNumbers,
           });
         } else {
           raw.setText(md.text, md.cursor);
@@ -282,6 +295,7 @@
 
   function toggle() {
     if (!editor) return;
+    remember(!rawOn);
     if (rawOn) toLive();
     else toRaw();
   }
@@ -315,7 +329,7 @@
     if (!editor || e.button !== 0 || e.defaultPrevented) return;
     var area = mount.closest(".notebook-page-layout");
     if (!area || !area.contains(e.target)) return;
-    if (e.target.closest("a, button, input, textarea, aside, .nbtb-handle, .cdx-footnote-footer, .notebook-bibliography-footer")) return;
+    if (e.target.closest("a, button, input, textarea, aside, .nb-head, .nbtb-handle, .cdx-footnote-footer, .notebook-bibliography-footer")) return;
     if (rawOn && raw) {
       if (box.querySelector(".cm-content").contains(e.target)) return;
       var content = box.querySelector(".cm-content").getBoundingClientRect();
@@ -368,9 +382,7 @@
       if (!rawOn || !applyTimer || box.contains(ev.relatedTarget)) return;
       apply(false).then(function () { if (window.notebookTiptap) window.notebookTiptap.saveNow(); });
     });
-    var stored = null;
-    try { stored = localStorage.getItem(MODE_KEY); } catch (err) {}
     addButton();
-    if (stored !== "live") toRaw();
+    if (startView === "markdown") toRaw();
   });
 })();

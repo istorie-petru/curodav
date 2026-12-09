@@ -101,7 +101,9 @@ def test_opening_a_week_redirects_to_its_note_and_a_bad_week_goes_back(conn):
 def test_the_home_counts_journal_weeks(conn):
     db.create_journal_entry(conn, "2026-42")
     body = router.list_documents(_request(), conn=conn).body.decode()
-    assert "Journal" in body and "1 week" in body
+    assert "Journal" in body and "/notebook?view=journal" in body
+    journal = router.list_documents(_request(), view="journal", conn=conn).body.decode()
+    assert 'action="/notebook/journal/week"' in journal
 
 
 def test_the_journal_page_lists_years(conn):

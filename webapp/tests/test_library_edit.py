@@ -73,7 +73,7 @@ def test_the_book_folder_is_a_table_with_missing_filters(client):
         _book(conn, "Complete Book", "Ann Author", "2001", "Press")
         _book(conn, "orphaned_scan_file")
     page = client.get("/explorer", params={"folder": "library:type:book"}).text
-    assert "explorer-books" in page and 'data-cell="publisher"' in page and 'id="book-bar"' in page and 'data-cell="isbn"' not in page
+    assert "explorer-books" in page and 'data-cell="publisher"' in page and 'data-explorer-cmd="book-find"' in page and 'data-cell="isbn"' not in page
     assert "Complete Book" in page and "orphaned_scan_file" in page
     narrowed = client.get("/explorer", params={"folder": "library:type:book", "missing": ["author", "filename"]}).text
     assert "orphaned_scan_file" in narrowed and 'data-title="Complete Book"' not in narrowed
@@ -148,7 +148,7 @@ def test_the_pictures_folder_shows_edits_and_bins_pictures(client):
         conn.execute("UPDATE art_tags SET sensitive = 1 WHERE name = 'private'")
         conn.commit()
         uid = conn.execute("SELECT uid FROM art_items WHERE title = 'calm sea'").fetchone()[0]
-    page = client.get("/explorer", params={"folder": "pictures"}).text
+    page = client.get("/explorer", params={"folder": "pictures", "view": "grid"}).text  # opened plainly, Pictures opens Pineart
     assert "calm sea" in page and "Secret" not in page
     assert "Secret" in client.get("/explorer", params={"folder": "pictures", "sensitive": "1"}).text
     assert client.post(f"/explorer/picture/{uid}/update-field", json={"field": "keywords", "value": "sea, blue"}).status_code == 200

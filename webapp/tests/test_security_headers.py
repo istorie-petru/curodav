@@ -32,14 +32,7 @@ from src.security_headers import CSP_POLICY, SecurityHeadersMiddleware
 
 def _settings(**overrides) -> Settings:
     base = Settings(
-        radicale_base_url="http://127.0.0.1:5232/devuser/",
-        radicale_username="devuser",
-        radicale_password="devpass",
-        calendar_collection="calendar",
-        tasks_collection="tasks",
-        contacts_collection="contacts",
         db_path=Path("/tmp/cc-secheaders-test.sqlite"),
-        sync_interval_seconds=60,
         backup_dir=Path("/tmp/cc-secheaders-test-backups"),
         photo_cache_dir=Path("/tmp/cc-secheaders-test-photo-cache"),
         auth_username="alice",
@@ -55,7 +48,6 @@ def _mini_app(settings=None):
     app = FastAPI()
     if settings is not None:
         app.state.settings = settings
-        app.state.bridge = None
 
     @app.get("/hello")
     def hello():
@@ -201,7 +193,6 @@ class TestSecurityHeadersOrderingAgainstRealApp:
 
         app = FastAPI()
         app.state.settings = settings
-        app.state.bridge = None
 
         @app.get("/hello")
         def hello():

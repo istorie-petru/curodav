@@ -1,14 +1,14 @@
 from __future__ import annotations
+from .. import i18n
 
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .. import app_defaults, clock, db, derived_state, duplicate, finance, finance_stats, habit_heatmap, habit_view, university_plan, work_sessions
+from .. import app_defaults, clock, db, derived_state, duplicate, recurrence_expand, habit_heatmap, habit_view, university_plan, work_sessions
 from .. import tags as tag_store
 from .. import validation
 from ..api_write import EditError
@@ -50,10 +50,10 @@ def _auto_archive_if_configured(conn) -> None:
 
 STATUSES = ["active", "in_progress", "waiting", "done", "archived"]
 STATUS_LABELS = {
-    "active": "Active",
-    "in_progress": "In Progress",
-    "waiting": "Waiting",
-    "done": "Done",
+    "active": i18n.N_("Active"),
+    "in_progress": i18n.N_("In Progress"),
+    "waiting": i18n.N_("Waiting"),
+    "done": i18n.N_("Done"),
     "archived": "Archived",
 }
 STATUS_COLORS = {
@@ -68,11 +68,11 @@ STATUS_ITEMS = [{"uid": s, "name": STATUS_LABELS[s]} for s in STATUSES]
 
 DATE_FILTERS = ["all", "today", "tomorrow", "this_week", "this_month"]
 DATE_FILTER_LABELS = {
-    "all": "All dates",
-    "today": "Today",
-    "tomorrow": "Tomorrow",
-    "this_week": "This week",
-    "this_month": "This month",
+    "all": i18n.N_("All dates"),
+    "today": i18n.N_("Today"),
+    "tomorrow": i18n.N_("Tomorrow"),
+    "this_week": i18n.N_("This week"),
+    "this_month": i18n.N_("This month"),
 }
 
 DONE_STATUSES = ("done", "archived")
@@ -119,40 +119,6 @@ def _work_allocation_context(conn, task: dict) -> dict:
         "work_estimate_hours": work_sessions.estimated_hours(allocations),
         "work_difficulties": work_sessions.DIFFICULTIES,
     }
-
-
-async def _pending_tag_values(request: Request) -> dict:
-    """The Keywords dropdown of each Pending transactions row, posted as pt_tags__<row key>."""
-    form = await request.form()
-    return {k[len("pt_tags__"):]: form.getlist(k) for k in form.keys() if k.startswith("pt_tags__")}
-
-
-def _pending_transaction_context(conn, task: dict | None) -> dict:
-    """What the task edit form's Pending transactions rows need: the task's scheduled rows and the account names."""
-    accounts = finance.list_accounts(conn)
-    rows = finance.list_scheduled(conn, task_uid=task["uid"]) if task else []
-    return {
-        "pending_tag_items": tag_store.picker(conn, "scheduled", "", [t for r in rows for t in r["tags"]])["items"],
-        "pending_transactions": rows,
-        "pending_account_names": [a["name"] for a in accounts],
-        "pending_type_names": [n for _, n in finance_stats.TRANSACTION_TYPES],
-        "pending_amount_text": finance_stats.amount_input,
-    }
-
-
-def _pending_transaction_rows(conn, keys, uids, types, amounts, descriptions, accounts, to_accounts, dates, tags) -> list[dict]:
-    """Zip the form's parallel pt_* arrays into rows, turning type and account names into the ids the model uses.
-    `tags` maps a row's key to its Keywords selection."""
-    by_name = {a["name"].lower(): a["uid"] for a in finance.list_accounts(conn)}
-    rows = []
-    for key, uid, kind, amount, description, account, to_account, day in zip(keys, uids, types, amounts, descriptions, accounts, to_accounts, dates):
-        picked = tags.get(key, [])
-        if not any((kind, amount, description, account, to_account, day, picked)):
-            continue
-        rows.append({"uid": uid, "type": kind.lower(), "amount": amount, "description": description, "date": day,
-                     "account_uid": by_name.get(account.lower(), ""), "to_account_uid": by_name.get(to_account.lower(), ""),
-                     "tags": picked})
-    return rows
 
 
 def _progress_for_status(status: str) -> float:
@@ -215,7 +181,7 @@ def _build_task_groups(conn, open_tasks: list[dict], completed_tasks: list[dict]
             key = "No date" if not day else "Overdue" if day < today else "Today" if day == today else "This week" if day <= week_end else "Later"
             buckets[key].append(t)
         groups = [{"kind": "unassigned" if name == "No date" else "date", "name": name, "tasks": members} for name, members in buckets.items() if members]
-    status_groups = [{"kind": kind, "name": name, "tasks": members} for kind, name, members in (("in_progress", "In Progress", started), ("waiting", "Waiting", waiting)) if members]
+    status_groups = [{"kind": kind, "name": name, "tasks": members} for kind, name, members in (("in_progress", i18n.N_("In Progress"), started), ("waiting", i18n.N_("Waiting"), waiting)) if members]
     groups = status_groups + groups
     completed_sorted = sorted(completed_tasks, key=lambda t: t.get("updated_at") or "", reverse=True)
     if completed_sorted:
@@ -483,6 +449,7 @@ def create_task(
     holiday_calendar: str = Form(""),
     exclude_saturday: str = Form(""),
     exclude_sunday: str = Form(""),
+    weekends: str = Form("__absent__"),
     contacts: list[str] = Form([]),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
@@ -525,6 +492,7 @@ def create_task(
         exclude_saturday = ""
     if not isinstance(exclude_sunday, str):
         exclude_sunday = ""
+    exclude_saturday, exclude_sunday = recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)
     now = clock.now().isoformat()
     row = {
         "uid": str(uuid.uuid4()),
@@ -766,7 +734,6 @@ def _task_edit_context(conn, task: dict | None) -> dict:
         "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
         **db.project_picker_context(conn),
         **_work_allocation_context(conn, task),
-        **(_pending_transaction_context(conn, task) if task else {}),
         "today": clock.today().isoformat(),
         "holiday_calendar_names": db.list_holiday_calendar_names(conn),
     }
@@ -872,6 +839,7 @@ def update_task(
     holiday_calendar: str = Form(""),
     exclude_saturday: str = Form(""),
     exclude_sunday: str = Form(""),
+    weekends: str = Form("__absent__"),
     contacts: list[str] = Form([]),
     contacts_present: str = Form(""),
     work_sessions_present: str = Form(""),
@@ -883,33 +851,12 @@ def update_task(
     ws_difficulty: list[str] = Form([]),
     ws_start: list[str] = Form([]),
     ws_end: list[str] = Form([]),
-    pending_tx_present: str = Form(""),
-    pt_key: list[str] = Form([]),
-    pt_uid: list[str] = Form([]),
-    pt_type: list[str] = Form([]),
-    pt_amount: list[str] = Form([]),
-    pt_description: list[str] = Form([]),
-    pt_account: list[str] = Form([]),
-    pt_to_account: list[str] = Form([]),
-    pt_date: list[str] = Form([]),
-    pending_tags=Depends(_pending_tag_values),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
     error = validation.task_error(title, start_at, due_at, status, STATUSES)
     if error:
         return validation_response(error, x_requested_with, f"/tasks/{uid}/edit")
-    pending_rows = None
-    if pending_tx_present == "1":
-        pending_rows = _pending_transaction_rows(
-            conn, pt_key, pt_uid, pt_type, pt_amount, pt_description, pt_account, pt_to_account, pt_date,
-            pending_tags if isinstance(pending_tags, dict) else {})
-        for pending in pending_rows:
-            _, error = finance.validate_scheduled(conn, {**pending, "task_uid": uid})
-            if error:
-                if x_requested_with == "fetch":
-                    return JSONResponse({"detail": [{"loc": ["body", error["field"]], "msg": error["message"]}]}, status_code=422)
-                return RedirectResponse(url=f"/tasks/{uid}/edit?error={quote(error['message'])}", status_code=303)
     if item_tags_field == "1":
         tags_labels = tag_store.labels_of(conn, item_tags)
     tags = dashboard_router._combine_tags(tags, tags_labels)
@@ -935,6 +882,7 @@ def update_task(
         exclude_saturday = ""
     if not isinstance(exclude_sunday, str):
         exclude_sunday = ""
+    exclude_saturday, exclude_sunday = recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)
     existing = db.get_task(conn, uid) or {}
     managed = bool(existing) and university_plan.is_locked(conn, "task", uid)  # an exam: a new title is applied everywhere
     if managed and isinstance(due_at, str) and due_at and due_at != (existing.get("due_at") or ""):
@@ -998,8 +946,6 @@ def update_task(
         db.sync_task_links(conn, row["uid"], linked_event_uids)
     if work_sessions_present == "1":
         db.sync_work_sessions(conn, row["uid"], _work_session_rows(ws_uid, ws_title, ws_hours, ws_difficulty, ws_start, ws_end))
-    if pending_rows is not None:
-        finance.sync_task_rows(conn, row["uid"], pending_rows)
     return respond(x_requested_with, "/tasks")
 
 
@@ -1160,7 +1106,7 @@ def _completion_heatmap_weeks(
                     "level": level,
                     "is_future": is_future,
                     "weekday": day.weekday(),
-                    "month_label": day.strftime("%b") if day.day <= 7 and day.weekday() == 0 else None,
+                    "month_label": i18n.strftime(day, "%b") if day.day <= 7 and day.weekday() == 0 else None,
                 }
             )
         result.append(col)

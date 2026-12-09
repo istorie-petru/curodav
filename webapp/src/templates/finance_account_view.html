@@ -4,41 +4,41 @@
 {% from "_modal.html" import modal %}
 {% from "_view_rows.html" import vi_rows, vf_row %}
 {# A finance account's view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
-{% block title %}{{ a.name if a else "New account" }}{% endblock %}
+{% block title %}{{ a.name if a else _("New account") }}{% endblock %}
 {% block content %}
 {% call modal(kind="view", title=(a.name if a else "New account"), size="medium", retire=([{'action': 'delete', 'url': '/settings/finance-accounts/' ~ a.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ a.name ~ '"? Its transactions are deleted with it.', 'redirect': none, 'change': none}] if a else none)) %}
 <form method="post" id="finance-account-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not a %} data-vf-new="/settings/finance/" data-vf-save-suffix="/update" data-vf-view-suffix="/edit" data-vf-required="name"{% endif %} autocomplete="off">
 {% call vi_rows() %}
-{% call(part) vf_row('wallet', 'Account', open=not a, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ a.name }} ({{ a.abbreviation }}) · {{ currency }}</div><div class="vi-empty">Opening balance {{ opening_text }}{% if opening_date %} on {{ opening_date | relative_date }}{% endif %}</div>{% else %}
+{% call(part) vf_row('wallet', 'Account', open=not a, cls='vf-row-wide') %}{% if part == 'show' %}<div class="vi-text">{{ a.name }} ({{ a.abbreviation }}) · {{ currency }}</div><div class="vi-empty">{{ _("Opening balance") }} {{ opening_text }}{% if opening_date %} {{ _("on") }} {{ opening_date | relative_date }}{% endif %}</div>{% else %}
     <div class="field-grid">
         <div class="field field-wide">
-            <label>Name</label>
+            <label>{{ _("Name") }}</label>
             {{ text_input({'name': 'name', 'value': a.name if a else '', 'required': true, 'autofocus': true}) }}
         </div>
         <div class="field">
-            <label>Abbreviation</label>
+            <label>{{ _("Abbreviation") }}</label>
             {{ text_input({'name': 'abbreviation', 'value': a.abbreviation if a else '', 'required': true, 'maxlength': '8', 'autocomplete': 'off'}) }}
         </div>
         <div class="field">
-            {% set st_name = 'type' %}{% set st_label = 'Type' %}{% set st_items = type_items %}{% set st_selected = a.type if a else '' %}{% set st_form_id = 'finance-account-form' %}
+            {% set st_name = 'type' %}{% set st_label = _('Type') %}{% set st_items = type_items %}{% set st_selected = a.type if a else '' %}{% set st_form_id = 'finance-account-form' %}
             {% include "_status_type_row.html" %}
         </div>
         <div class="field">
             {% if locked_currency %}
-            <label>Currency</label>
+            <label>{{ _("Currency") }}</label>
             {{ text_input({'value': currency, 'readonly': true}) }}
             <input type="hidden" name="currency" value="{{ currency }}">
             {% else %}
-            {% set st_name = 'currency' %}{% set st_label = 'Currency' %}{% set st_items = currency_items %}{% set st_selected = currency %}{% set st_form_id = 'finance-account-form' %}
+            {% set st_name = 'currency' %}{% set st_label = _('Currency') %}{% set st_items = currency_items %}{% set st_selected = currency %}{% set st_form_id = 'finance-account-form' %}
             {% include "_status_type_row.html" %}
             {% endif %}
         </div>
         <div class="field">
-            <label>Opening balance</label>
+            <label>{{ _("Opening balance") }}</label>
             {{ text_input({'name': 'opening_balance', 'value': opening_text, 'inputmode': 'decimal', 'required': true}) }}
         </div>
         <div class="field">
-            <label>Opening date</label>
+            <label>{{ _("Opening date") }}</label>
             {{ date_field('opening_date', opening_date, required=true, label='Opening date') }}
         </div>
     </div>

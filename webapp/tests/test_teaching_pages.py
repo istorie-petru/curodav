@@ -249,18 +249,15 @@ def test_teaching_settings_live_in_the_settings_hub_and_the_old_address_leads_th
     assert moved.status_code == 307 and moved.headers["location"] == "/settings/teaching"
 
 
-def test_a_lesson_plan_window_shows_its_keywords_as_a_row_and_saves_them_from_it(client):
+def test_a_lesson_plans_keywords_show_on_its_property_line_and_save_from_it(client):
     with _conn(client) as conn:
         plan = t.new_plan(conn, "Cold War", tag_names=["History"], keywords=["communism"])
-    page = client.get(f"/notebook/{plan}/properties").text
-    assert "Keywords" in page and 'id="note-plan-keywords"' in page and "keywords:" not in page
-    saved = client.post(f"/notebook/{plan}", data={"title": "Cold War", "note_type": "Lesson plan", "property_key": ["keywords", "room"],
-                                                    "property_value": ["communism, iron curtain", "12"]}, headers={"X-Requested-With": "fetch"})
-    assert saved.status_code < 400
+    page = client.get(f"/notebook/{plan}").text
+    assert 'data-vi-field="prop:keywords"' in page and "communism" in page
+    saved = client.post(f"/notebook/{plan}/field", json={"field": "prop:keywords", "value": "communism, iron curtain"})
+    assert saved.status_code == 200
     with _conn(client) as conn:
         assert t.list_plans(conn, keyword="iron curtain")[0]["uid"] == plan
-    page = client.get(f"/notebook/{plan}/properties").text
-    assert 'class="vi-prop-key">room</span>' in page
 
 
 def test_a_worksheet_page_adds_changes_moves_and_prints_its_blocks(client):

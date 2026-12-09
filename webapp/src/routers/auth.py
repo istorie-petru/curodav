@@ -26,7 +26,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from .. import auth, config, db, secret_store
+from .. import auth
 from ..deps import get_db, templates
 
 router = APIRouter(tags=["auth"])
@@ -150,24 +150,8 @@ def setup_page(request: Request, conn=Depends(get_db)):
         {
             "request": request,
             "error": None,
-            "radicale_env_configured": settings.radicale_env_configured,
         },
     )
-
-
-def _save_radicale_fields(conn, url: str, username: str, password: str) -> None:
-    """Persists a Radicale connection entered through /setup into app_meta
-        -- see config.py's RADICALE_*_KEY docstring for why the password is
-        stored retrievable. `username`/`password` are the just-chosen account
-        credentials, so this only needs a URL to actually do
-        anything; a blank URL is "skip Radicale for now," same as leaving the
-        whole optional section untouched always was.
-    """
-    url = url.strip()
-    if url:
-        db.set_app_meta(conn, config.RADICALE_URL_KEY, url)
-        db.set_app_meta(conn, config.RADICALE_USERNAME_KEY, username)
-        secret_store.put(conn, config.RADICALE_PASSWORD_KEY, password)
 
 
 @router.post("/setup")
@@ -176,7 +160,6 @@ def setup_submit(
     username: str = Form(""),
     password: str = Form(""),
     password_confirm: str = Form(""),
-    radicale_url: str = Form(""),
     conn=Depends(get_db),
 ):
     settings = request.app.state.settings
@@ -200,13 +183,10 @@ def setup_submit(
             {
                 "request": request,
                 "error": error,
-                "radicale_env_configured": settings.radicale_env_configured,
             },
             status_code=400,
         )
     auth.set_persisted_credentials(conn, username, password)
-    if not settings.radicale_env_configured:
-        _save_radicale_fields(conn, radicale_url, username, password)
     # The middleware caches "is this install configured" on app.state once
     # true (see AuthMiddleware._configured) -- set it here too so the very
     # next request (the redirect this response issues) doesn't race a

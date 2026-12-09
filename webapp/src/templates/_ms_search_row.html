@@ -2,5 +2,5 @@
    _filter_dropdown.html). Include it when the option count is above 7;
    needs `_ms_search_label` set by the caller. #}
 {% from "_inputs.html" import search_input %}
-<div class="multiselect-search">{{ search_input({'class': 'multiselect-search-input', 'autocomplete': 'off', 'aria-label': 'Search ' ~ _ms_search_label}) }}</div>
+<div class="multiselect-search">{{ search_input({'class': 'multiselect-search-input', 'autocomplete': 'off', 'aria-label': _('Search %(what)s', what=_ms_search_label|lower)}) }}</div>
 <div class="multiselect-divider"></div>

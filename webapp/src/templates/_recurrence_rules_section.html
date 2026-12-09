@@ -1,0 +1,24 @@
+{# "Recurrence rules": the rows a repeating event or task adds after its main rows, one input per row (F: never two inputs in
+   one row). Shown only while it repeats; recurrence_picker.js shows and hides it as the Repeats dropdown changes and moves its
+   Ends dropdown into the Ends row. Needs rr_obj (the event or task) and rr_form (the form id). #}
+{% from "_view_rows.html" import vf_row %}
+{% set _playful = recurrence_terminology(request) == 'playful' %}
+{% set _rr_on = rr_obj and rr_obj.recurrence not in (None, 'None', 'Nothing', '') %}
+{% set _rr_locked = series_member | default(false) and not series_split | default(false) %}
+{% set _rr = namespace(until='', count='') %}
+{% for piece in ((rr_obj.recurrence if _rr_on else '') or '').split(';') %}{% if piece[:6] | upper == 'UNTIL=' %}{% set _rr.until = piece[6:] %}{% elif piece[:6] | upper == 'COUNT=' %}{% set _rr.count = piece[6:] %}{% endif %}{% endfor %}
+<section class="detail-section" data-recurrence-rules{% if not _rr_on %} hidden{% endif %}>
+    <h2 class="detail-section-head"><span>{{ _("Recurrence rules") }}</span></h2>
+    <div class="detail-section-body"><div class="vi-rows">
+{% call(part) vf_row('stop-circle', 'Ends') %}{% if part == 'show' %}{% if _rr.until %}<span class="vi-text">{{ _("On %(a)s", a=(_rr.until | relative_date)) }}</span>{% elif _rr.count %}<span class="vi-text">{{ _("After %(a)s %(b)s", a=(_rr.count), b=('occurrence' if _rr.count == '1' else 'occurrences')) }}</span>{% else %}<span class="vi-text">{{ _("Never") }}</span>{% endif %}{% else %}
+    {% set series_part = 'ends' %}{% include "_event_series_fields.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('umbrella', 'Holidays') %}{% if part == 'show' %}{% if rr_obj and rr_obj.holiday_calendar not in (None, 'None', 'Nothing', '') %}<span class="vi-text">{{ rr_obj.holiday_calendar }}</span>{% else %}<span class="vi-empty">{{ _("None") }}</span>{% endif %}{% else %}
+    {% set series_part = 'holiday' %}{% include "_event_series_fields.html" %}{% endif %}{% endcall %}
+{# One Weekends dropdown (Keep, Skip Saturdays, Skip Sundays, Skip weekends); the routes turn it into the two stored flags. #}
+{% set _wk = weekend_choice(rr_obj.exclude_saturday if rr_obj else false, rr_obj.exclude_sunday if rr_obj else false) %}
+{% set _wk_names = {'': 'Keep weekends', 'saturday': 'Skip Saturdays', 'sunday': 'Skip Sundays', 'both': ('Marx Weekend' if _playful else 'Skip weekends')} %}
+{% call(part) vf_row('coffee', 'Weekends') %}{% if part == 'show' %}{% if _wk %}<span class="vi-text">{{ _wk_names[_wk] }}</span>{% else %}<span class="vi-empty">{{ _("Keep weekends") }}</span>{% endif %}{% else %}
+    {% set series_part = 'weekends' %}{% include "_event_series_fields.html" %}{% endif %}{% endcall %}
+    </div></div>
+</section>
+{% set series_part = 'all' %}
