@@ -195,22 +195,21 @@ class TestBannerUploadImageSniffing:
 class TestPageBannerDefaultFallback:
     """2026-08-29 (direct request): Home/Project/Space pages with no
     banner of their own now fall back to the single default set in
-    Settings > Appearance (deps.PAGE_HEADER_BANNER_SCOPE) instead of
+    Settings > Appearance (since 2026-12-13 the profile's banner, db.PROFILE_BANNER_SCOPE) instead of
     showing no banner at all -- routers/dashboard.py's
     _page_banner_context. A page's own banner (set via its own
     "Add/Change banner" edit-mode button) still overrides the default
     when present."""
 
     def test_home_falls_back_to_the_default_banner(self, conn):
-        _set_remote(conn, cached=True, scope=deps.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
         assert resp.context["banner"]["image_url"] == "https://cdn.example.com/default.jpg"
         assert resp.context["has_own_banner"] is False
         body = resp.body.decode()
-        assert "/banners/image?scope=__page_header__" in body
+        assert "/banners/image?scope=__profile__" in body
 
-    def test_home_own_banner_overrides_the_default(self, conn):
-        _set_remote(conn, cached=True, scope=deps.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+    def test_home_own_banner_shows_when_the_profile_has_none(self, conn):
         _set_remote(conn, cached=True, scope="", image_url="https://cdn.example.com/home-own.jpg")
         resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
         assert resp.context["banner"]["image_url"] == "https://cdn.example.com/home-own.jpg"
@@ -226,8 +225,28 @@ class TestPageBannerDefaultFallback:
         assert resp.context["has_own_banner"] is False
         assert 'class="page-banner"' not in resp.body.decode()
 
+    def test_home_shows_the_profile_banner_over_its_own(self, conn):
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope="", image_url="https://cdn.example.com/home-own.jpg")
+        resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
+        assert resp.context["banner"]["image_url"] == "https://cdn.example.com/default.jpg"
+
+    def test_the_earlier_header_banner_becomes_the_profiles_once(self, conn):
+        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/old.jpg")
+        db.fold_header_banner(conn)
+        db.fold_header_banner(conn)
+        assert db.header_banner(conn)["image_url"] == "https://cdn.example.com/old.jpg"
+        assert db.get_page_banner(conn, db.PAGE_HEADER_BANNER_SCOPE) is None
+
+    def test_the_fold_keeps_a_profile_banner_already_there(self, conn):
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/mine.jpg")
+        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/old.jpg")
+        db.fold_header_banner(conn)
+        assert db.header_banner(conn)["image_url"] == "https://cdn.example.com/mine.jpg"
+        assert db.get_page_banner(conn, db.PAGE_HEADER_BANNER_SCOPE) is None
+
     def test_removing_a_page_own_banner_reverts_to_the_default(self, conn):
-        _set_remote(conn, cached=True, scope=deps.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         _set_remote(conn, cached=True, scope="", image_url="https://cdn.example.com/home-own.jpg")
         banners_router.remove_banner(scope="", page_url="/", conn=conn)
         resp = dashboard_router.dashboard_view(_request("/"), conn=conn)
@@ -305,26 +324,26 @@ class TestBannerGlobalDefaultFallback:
     def test_a_labels_own_banner_beats_the_global_default(self, conn):
         _make_label(conn, "Client call")
         _set_remote(conn, cached=True, scope="Client call", image_url="https://cdn.example.com/label.jpg")
-        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         assert db.banner_for_task(conn, self._task(conn, ["Client call"]))["image_url"] == "https://cdn.example.com/label.jpg"
 
     def test_task_falls_back_to_the_global_default(self, conn):
-        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         banner = db.banner_for_task(conn, self._task(conn))
         assert banner["image_url"] == "https://cdn.example.com/default.jpg"
-        assert banner["scope"] == db.PAGE_HEADER_BANNER_SCOPE
+        assert banner["scope"] == db.PROFILE_BANNER_SCOPE
 
     def test_no_default_means_no_banner(self, conn):
         assert db.banner_for_task(conn, self._task(conn)) is None
 
     def test_event_falls_back_to_the_global_default(self, conn):
-        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         db.upsert_event(conn, {"uid": "e1", "title": "e1", "description": "", "start_at": "2026-01-10T09:00:00", "status": "active",
                                "all_day": False, "created_at": _now(), "updated_at": _now()})
         assert db.banner_for_object(conn, "event", db.get_event(conn, "e1"))["image_url"] == "https://cdn.example.com/default.jpg"
 
     def test_contact_never_takes_the_default(self, conn):
-        _set_remote(conn, cached=True, scope=db.PAGE_HEADER_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
+        _set_remote(conn, cached=True, scope=db.PROFILE_BANNER_SCOPE, image_url="https://cdn.example.com/default.jpg")
         db.upsert_contact(conn, {"uid": "c1", "full_name": "Ada Lovelace", "created_at": _now(), "updated_at": _now()})
         assert db.banner_for_object(conn, "contact", db.get_contact(conn, "c1")) is None
 

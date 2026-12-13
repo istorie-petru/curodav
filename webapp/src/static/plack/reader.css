@@ -1,0 +1,38 @@
+/* Plack's full-screen reader (István 2026-12-13): a thin bar, the book under it, the reader's panel over the right edge on request.
+   The page is the Library reader (library_reader_book.html with `plack`); only its frame changes here. */
+:root{--plk-bar-h:52px;}
+main.plack-reader-main{margin:0 !important; padding:var(--plk-bar-h) var(--space-3) 0 !important; height:100dvh !important; max-height:none !important; box-sizing:border-box;}
+body:has(main.plack-reader-main) .mobile-tabbar, body:has(main.plack-reader-main) .mobile-nav-scrim, body:has(main.plack-reader-main) #mobile-nav-drawer{display:none !important;}
+main.plack-reader-main #modal-target, main.plack-reader-main .notebook-page-layout, main.plack-reader-main .notebook-page-main{margin:0; padding:0; width:auto;}
+.plk-reader-bar{position:fixed; top:0; left:0; right:0; z-index:9600; height:var(--plk-bar-h); box-sizing:border-box; display:flex; align-items:center;
+  gap:4px; padding:0 var(--space-3); background:var(--bg-elevated); border-bottom:1px solid var(--separator);}
+.plk-reader-titles{flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.25; padding:0 var(--space-2);}
+.plk-reader-title{font-weight:var(--font-weight-bold); color:var(--fg-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.plk-reader-sub{font-size:var(--text-sm); color:var(--fg-tertiary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.plk-reader-search{flex:0 1 300px; min-width:0;}
+.plk-reader-search-btn{display:none;}
+.plk-reader-bar [aria-pressed="true"]{background:var(--bg-secondary); color:var(--fg-primary);}
+main.plack-reader-main .reader-book, main.plack-reader-main .reader-stage{border:none; border-radius:0; box-shadow:none;}
+main.plack-reader-main .reader-book:not(.is-fullscreen) .reader-stage{height:calc(100dvh - var(--plk-bar-h) - 64px);}
+main.plack-reader-main .reader-book [data-reader-fullscreen]{display:none;}
+/* The panel sits under the bar, over the book's right edge, and leaves the book its width. */
+main.plack-reader-main .notebook-sidebar.reader-side-panel{top:var(--plk-bar-h); box-shadow:var(--shadow-lg, 0 8px 24px rgb(0 0 0 / .12));}
+main.notebook-main.plack-reader-main:has(.reader-side-panel){margin-right:0 !important;}
+main.plack-reader-main .reader-side-close{display:none;}
+@media (max-width:860px){
+  main.plack-reader-main{padding:var(--plk-bar-h) 0 0 !important;}
+  main.plack-reader-main .reader-book:not(.is-fullscreen) .reader-stage{height:calc(100dvh - var(--plk-bar-h) - 64px);}
+  main.plack-reader-main .reader-foot{padding:0 var(--space-3) var(--space-2);}
+  /* On a phone the search field takes the title's place when the search button is pressed. */
+  .plk-reader-search{display:none; flex:1 1 auto;}
+  .plk-reader-search-btn{display:inline-flex;}
+  html[data-plk-find] .plk-reader-search{display:flex;}
+  html[data-plk-find] .plk-reader-titles{display:none;}
+  /* On a phone the panel is a sheet over the book. */
+  html[data-plk-sheet] main.plack-reader-main .notebook-sidebar.reader-side-panel{display:flex; position:fixed; top:var(--plk-bar-h); left:0; right:0; bottom:0;
+    width:auto; z-index:9500; border-top:none;}
+  main.plack-reader-main .reader-side-tabs:not([hidden]){display:flex; width:auto; flex-direction:row; flex-wrap:nowrap; background:var(--bg-secondary); padding:3px; gap:1px; border-radius:20px;}
+  main.plack-reader-main .reader-side-tabs .seg-btn{flex:1 1 0; text-align:center; border:none; background:transparent; border-radius:18px; padding:6px 8px;}
+  main.plack-reader-main .reader-side-tabs .seg-btn.active{background:var(--bg-elevated); box-shadow:var(--elevation-1);}
+  html[data-reader-searching] main.plack-reader-main .notebook-sidebar.reader-side-panel{top:var(--plk-bar-h); z-index:9500;}
+}

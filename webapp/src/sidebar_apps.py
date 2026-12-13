@@ -4,7 +4,7 @@ Pinned apps and "All apps" (layout audit 2026-12-11, option B): the sidebar hold
 at its foot opens every app that is switched on, grouped; pinning is done in Settings, Appearance, Sidebar. `shown` is the pin. With nothing chosen yet a few
 everyday apps are pinned (DEFAULT_PINNED); an app the stored choice does not name (a new one) is pinned, after the ones it names.
 
-Each app has its own page outside the explorer (features/sidebar.md). Music opens Sound, Pictures opens Pineart and Photos opens Captures, the media
+Each app has its own page outside the explorer (features/sidebar.md). Plack opens Plack, Music opens Sound, Pictures opens Pineart and Photos opens Captures, the media
 apps with their own layout. "spaces" is the Spaces section under the links. The choice is one app_meta value, a JSON list of
 {"key", "shown"}; an app it does not name (a new one) shows, after the ones it names.
 """
@@ -39,6 +39,7 @@ APPS: tuple[App, ...] = (
     App("explorer", "Explorer", "folder", "/explorer", tabs=("explorer",)),
     App("notebook", i18n.N_("Notebook"), "notebook", "/notebook", "notebook", ("notebook", "documents", "atlas")),  # Documents and Atlas are its views
     App("library", i18n.N_("Library"), "library", "/library", "library", ("library",)),
+    App("plack", "Plack", "book-open", "/plack", "library", ("plack",)),
     App("music", "Music", "music", "/sound", "library", ("music",)),
     App("pictures", "Pictures", "image", "/pineart", "library", ("pictures",)),
     App("photos", "Photos", "camera", "/captures", "captures", ("photos",)),
@@ -57,7 +58,7 @@ DEFAULT_PINNED = ("dashboard", "calendar", "tasks", "notebook", "library", "expl
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (i18n.N_("Plan"), ("dashboard", "calendar", "tasks")),
     (i18n.N_("Write"), ("notebook",)),
-    (i18n.N_("Collect"), ("library", "music", "pictures", "photos", "feeds")),
+    (i18n.N_("Collect"), ("library", "plack", "music", "pictures", "photos", "feeds")),
     (i18n.N_("Life and study"), ("contacts", "finance", "accounts", "university", "teaching", "explorer")),
 )
 

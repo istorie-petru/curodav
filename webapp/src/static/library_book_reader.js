@@ -125,11 +125,39 @@ if (root) {
   }
 
   // ---- The sidebar ----
+  // Three tabs (Contents, Highlights, About); the search results take the panel's place while the header field holds text.
+  const sidePanel = document.querySelector("[data-reader-side-panel]");
+  const sideTabs = document.querySelector("[data-reader-side-tabs]");
+  let tabBeforeSearch = "";
+  function showView(name) {
+    if (!sidePanel) return;
+    sidePanel.querySelectorAll("[data-reader-view]").forEach((v) => v.classList.toggle("is-active", v.dataset.readerView === name));
+    sidePanel.querySelectorAll("[data-reader-tab]").forEach((b) => {
+      const on = b.dataset.readerTab === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    // The header field searches the book: its results replace the tabs until the field is emptied.
+    const searching = name === "search" && !sidePanel.querySelector('[data-reader-tab="search"]');
+    if (sideTabs) sideTabs.hidden = searching;
+  }
+  function currentView() {
+    const v = sidePanel && sidePanel.querySelector("[data-reader-view].is-active");
+    return v ? v.dataset.readerView : "contents";
+  }
   function showPanel(name) {
     document.documentElement.removeAttribute("data-notebook-sidebar-collapsed");
-    const option = document.querySelector(`[data-notebook-sidebar-tab="${name}"]`);
-    if (option) option.click();
+    showView(name);
   }
+  sideTabs && sideTabs.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-reader-tab]");
+    if (b) showView(b.dataset.readerTab);
+  });
+  document.querySelector("[data-reader-side-close]")?.addEventListener("click", () => {
+    const html = document.documentElement;
+    if (window.matchMedia("(max-width: 860px)").matches) html.removeAttribute("data-reader-searching");
+    else html.setAttribute("data-notebook-sidebar-collapsed", "1");
+  });
 
   // Chapters
   function renderToc(items, into) {
@@ -147,6 +175,32 @@ if (root) {
     });
     into.appendChild(ul);
   }
+  // Where each top-level chapter starts, so highlights and bookmarks can be grouped under their chapter.
+  let chapterStarts = []; // [{ index, label }] in reading order
+  async function findChapterStarts(items) {
+    const found = [];
+    for (const item of items || []) {
+      try {
+        const r = await view.resolveNavigation(item.href);
+        if (r && typeof r.index === "number" && r.index >= 0) found.push({ index: r.index, label: (item.label || "").trim() });
+      } catch (e) { /* a chapter that can't be placed is left out */ }
+    }
+    chapterStarts = found.sort((a, b) => a.index - b.index);
+    renderMarks();
+  }
+  function chapterOf(section) {
+    let label = "";
+    for (const c of chapterStarts) { if (c.index <= section) label = c.label; else break; }
+    return label;
+  }
+  function markCurrentChapter(tocItem) {
+    const href = tocItem && tocItem.href;
+    document.querySelectorAll("[data-reader-toc] a[data-href]").forEach((a) => {
+      const on = !!href && a.dataset.href === href;
+      a.classList.toggle("is-current", on);
+      if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    });
+  }
   document.addEventListener("click", (e) => {
     const link = e.target.closest && e.target.closest("[data-reader-toc] a[data-href]");
     if (link) {
@@ -159,58 +213,127 @@ if (root) {
   function colorOf(a) {
     return COLORS[a.color] || COLORS.yellow;
   }
-  function renderAnnotations() {
+  // Highlights and bookmarks in one list, in reading order, under their chapter. A row shows the quote, its note and where it
+  // is; colour, the note and removing sit in its ⋯ menu (and in the popover on the highlight itself).
+  function svg(name) { return '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>'; }
+  function rowMenu(items) {
+    const wrap = document.createElement("div");
+    wrap.className = "action-menu reader-mark-menu";
+    wrap.innerHTML = '<button type="button" class="action-menu-trigger icon-btn" aria-label="' + window.t("More actions") + '">' + svg("more") + '</button>'
+      + '<div class="action-menu-panel" role="menu"><div class="action-menu-section"></div></div>';
+    const section = wrap.querySelector(".action-menu-section");
+    items.forEach((it) => {
+      if (it.colors) {
+        const row = document.createElement("div");
+        row.className = "reader-mark-colors";
+        Object.keys(COLORS).forEach((name) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "reader-swatch reader-swatch-" + name + (it.colors.color === name ? " is-on" : "");
+          b.setAttribute("aria-label", window.t("Colour %(name)s", { name }));
+          b.addEventListener("click", () => recolor(it.colors, name));
+          row.appendChild(b);
+        });
+        section.appendChild(row);
+        return;
+      }
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "action-menu-item" + (it.danger ? " danger" : "");
+      b.setAttribute("role", "menuitem");
+      b.innerHTML = svg(it.icon) + " <span></span>";
+      b.querySelector("span").textContent = it.label;
+      b.addEventListener("click", it.run);
+      section.appendChild(b);
+    });
+    return wrap;
+  }
+  function placeOf(section, fraction) {
+    if (isFixed) return window.t("p. %(n)s", { n: section + 1 });
+    return typeof fraction === "number" && fraction > 0 ? Math.round(fraction * 100) + "%" : "";
+  }
+  function renderMarks() {
+    if (!list) return;
     list.innerHTML = "";
-    annotations.forEach((a) => {
+    const items = annotations.map((a) => ({ kind: "highlight", section: a.section || 0, item: a }))
+      .concat(bookmarks.map((b) => ({ kind: "bookmark", section: b.section || 0, fraction: b.fraction || 0, item: b })));
+    items.sort((x, y) => x.section - y.section || (x.fraction || 0) - (y.fraction || 0));
+    let group = null;
+    items.forEach((m) => {
+      const chapter = chapterOf(m.section);
+      if (chapter && chapter !== group) {
+        group = chapter;
+        const h = document.createElement("li");
+        h.className = "reader-side-group";
+        h.textContent = chapter;
+        list.appendChild(h);
+      }
       const li = document.createElement("li");
-      li.dataset.uid = a.uid;
-      li.style.setProperty("--mark", colorOf(a));
-      const q = document.createElement("a");
-      q.href = "#";
-      q.className = "reader-quote";
-      q.textContent = "“" + a.quote.slice(0, 160) + (a.quote.length > 160 ? "…" : "") + "”";
-      q.addEventListener("click", (e) => { e.preventDefault(); goToAnnotation(a); });
-      li.appendChild(q);
-      const note = document.createElement("div");
-      note.className = "reader-note" + (a.note ? "" : " is-empty");
-      note.textContent = a.note || "Add a note";
-      note.tabIndex = 0;
-      note.setAttribute("role", "button");
-      const edit = () => editNote(a, note);
-      note.addEventListener("click", edit);
-      note.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); edit(); } });
-      li.appendChild(note);
-      const row = document.createElement("div");
-      row.className = "reader-annotation-tools";
-      Object.keys(COLORS).forEach((name) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "reader-swatch reader-swatch-" + name + (a.color === name ? " is-on" : "");
-        b.title = "Colour " + name;
-        b.setAttribute("aria-label", "Colour " + name);
-        b.addEventListener("click", () => recolor(a, name));
-        row.appendChild(b);
-      });
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "icon-btn";
-      del.title = window.t("Remove");
-      del.setAttribute("aria-label", window.t("Remove highlight"));
-      del.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash"></use></svg>';
-      del.addEventListener("click", () => removeAnnotation(a));
-      row.appendChild(del);
-      li.appendChild(row);
+      li.className = "reader-mark-row";
+      const go = document.createElement("a");
+      go.href = "#";
+      go.className = "reader-mark-go";
+      const meta = document.createElement("span");
+      meta.className = "reader-mark-meta";
+      if (m.kind === "highlight") {
+        const a = m.item;
+        li.dataset.uid = a.uid;
+        const q = document.createElement("span");
+        q.className = "reader-quote";
+        q.textContent = "“" + a.quote.slice(0, 220) + (a.quote.length > 220 ? "…" : "") + "”";
+        go.appendChild(q);
+        if (a.note) {
+          const note = document.createElement("span");
+          note.className = "reader-note";
+          note.textContent = a.note;
+          go.appendChild(note);
+        }
+        const dot = document.createElement("span");
+        dot.className = "reader-mark-lead reader-mark-dot";
+        dot.style.setProperty("--mark", colorOf(a));
+        li.appendChild(dot);
+        const where = placeOf(m.section);
+        if (where) meta.append(document.createTextNode(where));
+        go.addEventListener("click", (e) => { e.preventDefault(); goToAnnotation(a); });
+        li.append(go, rowMenu([
+          { colors: a },
+          { icon: "pencil", label: a.note ? window.t("Edit note") : window.t("Add a note"), run: () => editNote(a, li) },
+          { icon: "trash", label: window.t("Remove highlight"), danger: true, run: () => removeAnnotation(a) },
+        ]));
+      } else {
+        const b = m.item;
+        const lead = document.createElement("span");
+        lead.className = "reader-mark-lead";
+        lead.innerHTML = svg("bookmark");
+        li.appendChild(lead);
+        const where = placeOf(m.section, m.fraction);
+        meta.append(document.createTextNode(window.t("Bookmark") + (where ? " · " + where : "")));
+        go.addEventListener("click", (e) => { e.preventDefault(); view.goTo(b.cfi || b.section); });
+        li.classList.add("is-bookmark");
+        li.append(go, rowMenu([
+          { icon: "trash", label: window.t("Remove bookmark"), danger: true, run: async () => {
+            await post(`bookmarks/${b.uid}/delete`, {});
+            bookmarks.splice(bookmarks.indexOf(b), 1);
+            renderMarks();
+          } },
+        ]));
+      }
+      if (meta.childNodes.length) go.appendChild(meta);
       list.appendChild(li);
     });
-    empty.hidden = annotations.length > 0;
+    if (empty) empty.hidden = items.length > 0;
+    if (window.CCActionMenu) window.CCActionMenu.init();
   }
-  function editNote(a, el) {
+  const renderAnnotations = renderMarks;
+  function editNote(a, row) {
     const area = document.createElement("textarea");
     area.className = "reader-note-edit";
     area.rows = 3;
     area.value = a.note || "";
     area.setAttribute("aria-label", window.t("Note"));
-    el.replaceWith(area);
+    const old = row.querySelector(".reader-note");
+    if (old) old.replaceWith(area); else row.querySelector(".reader-quote").after(area);
+    area.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
     area.focus();
     const done = async () => {
       a.note = area.value.trim();
@@ -225,12 +348,11 @@ if (root) {
     });
   }
   function focusNote(a) {
-    showPanel("annotations");
+    showPanel("highlights");
     const li = list.querySelector(`[data-uid="${a.uid}"]`);
     if (!li) return;
     li.scrollIntoView({ block: "nearest" });
-    const note = li.querySelector(".reader-note");
-    if (note) note.click();
+    editNote(a, li);
   }
   async function recolor(a, color) {
     a.color = color;
@@ -429,9 +551,8 @@ if (root) {
         break;
       case "find":
         hidePop();
-        showPanel("search");
-        document.querySelector("[data-reader-search-input]").value = text.slice(0, 100);
-        runSearch(text.slice(0, 100));
+        searchInput.value = text.slice(0, 100);
+        searchFromField();
         break;
       case "online":
         pop.querySelector("[data-reader-sources]").hidden = !pop.querySelector("[data-reader-sources]").hidden;
@@ -491,7 +612,11 @@ if (root) {
     a.href = "#";
     a.className = "reader-result";
     a.appendChild(excerptNode(pre, match, post));
-    a.addEventListener("click", (e) => { e.preventDefault(); go(); });
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      go();
+      if (window.matchMedia("(max-width: 860px)").matches) document.documentElement.removeAttribute("data-reader-searching");
+    });
     li.appendChild(a);
     group.appendChild(li);
   }
@@ -542,7 +667,29 @@ if (root) {
     }
     if (mine === searchRun) status.textContent = count ? count + (count === 1 ? " result" : " results") : "Nothing found";
   }
-  document.querySelector("[data-reader-search-form]").addEventListener("submit", (e) => { e.preventDefault(); runSearch(searchInput.value); });
+  // The header field (or, in the explorer's frame, the panel's own field) searches the book: on Enter, and a moment after typing stops.
+  let searchTimer = 0;
+  function searchFromField() {
+    clearTimeout(searchTimer);
+    const q = searchInput.value.trim();
+    // A phone has no room for the panel: the results open over the page as a sheet while the field holds text.
+    document.documentElement.toggleAttribute("data-reader-searching", !!q);
+    if (q) {
+      if (currentView() !== "search") tabBeforeSearch = currentView();
+      showPanel("search");
+    } else if (currentView() === "search" && sideTabs && !sidePanel.querySelector('[data-reader-tab="search"]')) {
+      showView(tabBeforeSearch || "contents");
+    }
+    runSearch(q);
+  }
+  if (searchInput) {
+    (searchInput.form || searchInput.closest("form"))?.addEventListener("submit", (e) => { e.preventDefault(); searchFromField(); });
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(searchFromField, searchInput.value.trim().length < 3 && searchInput.value.trim() ? 900 : 400);
+    });
+    searchInput.addEventListener("keydown", (e) => { if (e.key === "Escape" && searchInput.value) { searchInput.value = ""; searchFromField(); } });
+  }
 
   // ---- Turning pages: keys, buttons, touch ----
   function navigate(ev) {
@@ -613,12 +760,14 @@ if (root) {
   const fill = root.querySelector("[data-reader-fill]");
   const thumb = root.querySelector("[data-reader-thumb]");
   const tip = root.querySelector("[data-reader-tip]");
+  const sidePercent = document.querySelector("[data-reader-side-percent]");
   let dragging = false;
   function paint(f) {
     const pct = Math.round(f * 1000) / 10;
     fill.style.width = pct + "%";
     thumb.style.left = pct + "%";
     percent.textContent = Math.round(f * 100) + "%";
+    if (sidePercent) sidePercent.textContent = Math.round(f * 100) + "%";
     bar.setAttribute("aria-valuenow", String(Math.round(f * 100)));
   }
   function fractionAt(ev) {
@@ -644,6 +793,7 @@ if (root) {
     const d = e.detail;
     if (!dragging) paint(d.fraction || 0);
     if (isFixed && d.section) root.querySelector("[data-reader-page]").textContent = "Page " + (d.section.current + 1) + " of " + d.section.total;
+    markCurrentChapter(d.tocItem);
     lastPlace = { cfi: d.cfi || "", fraction: d.fraction || 0 };
     pageLabel = d.pageItem && d.pageItem.label ? String(d.pageItem.label).trim() : "";
     unsaved = true;
@@ -674,36 +824,7 @@ if (root) {
   }
 
   // ---- Bookmarks ----
-  const bmList = document.querySelector("[data-reader-bookmarks]");
-  const bmEmpty = document.querySelector("[data-reader-bookmarks-empty]");
-  function renderBookmarks() {
-    bmList.innerHTML = "";
-    bookmarks.forEach((b) => {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.href = "#";
-      a.className = "reader-quote";
-      a.textContent = b.label || "Bookmark";
-      a.addEventListener("click", (e) => { e.preventDefault(); view.goTo(b.cfi || b.section); });
-      const pct = document.createElement("span");
-      pct.className = "muted";
-      pct.textContent = Math.round(b.fraction * 100) + "%";
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "icon-btn";
-      del.title = window.t("Remove");
-      del.setAttribute("aria-label", window.t("Remove bookmark"));
-      del.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-trash"></use></svg>';
-      del.addEventListener("click", async () => {
-        await post(`bookmarks/${b.uid}/delete`, {});
-        bookmarks.splice(bookmarks.indexOf(b), 1);
-        renderBookmarks();
-      });
-      li.append(a, pct, del);
-      bmList.appendChild(li);
-    });
-    bmEmpty.hidden = bookmarks.length > 0;
-  }
+  const renderBookmarks = renderMarks;
   root.querySelector("[data-reader-bookmark]")?.addEventListener("click", async () => {
     const loc = view.lastLocation || {};
     const label = (loc.tocItem && loc.tocItem.label ? loc.tocItem.label.trim() : "") || (isFixed && loc.section ? "Page " + (loc.section.current + 1) : "Bookmark");
@@ -1033,8 +1154,8 @@ if (root) {
       }
       applySettings();
       const toc = document.querySelector("[data-reader-toc]");
-      if (view.book && view.book.toc && view.book.toc.length) renderToc(view.book.toc, toc);
-      else toc.textContent = window.t("No chapters in this book");
+      if (view.book && view.book.toc && view.book.toc.length) { renderToc(view.book.toc, toc); findChapterStarts(view.book.toc); }
+      else toc.innerHTML = '<p class="vi-empty">' + window.t("No chapters in this book") + "</p>";
       await view.init({ lastLocation: position.cfi && !position.cfi.startsWith("section:") ? position.cfi : null });
     // The phone app cannot name a place in a Kindle or FB2 book the way this reader does, so it sends only how far through it is.
     if (!position.cfi && position.fraction > 0) await view.goToFraction(position.fraction);
@@ -1071,13 +1192,12 @@ if (root) {
       link.href = `/notebook/${info.note_uid}`;
       link.setAttribute("data-modal", `/notebook/${info.note_uid}/window`);
     }
-    toggle.setAttribute("aria-pressed", info.enabled ? "true" : "false");
-    toggle.classList.toggle("is-on", info.enabled);
+    toggle.checked = !!info.enabled;
   }
   fetch(`/library/${uidOf}/highlight-note`).then((r) => r.json()).then(show).catch(() => {});
-  toggle.addEventListener("click", async () => {
+  toggle.addEventListener("change", async () => {
     const body = new FormData();
-    body.set("enabled", toggle.getAttribute("aria-pressed") === "true" ? "0" : "1");
+    body.set("enabled", toggle.checked ? "1" : "0");
     const resp = await fetch(`/library/${uidOf}/highlight-note`, { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
     if (resp.ok) show(await resp.json());
   });

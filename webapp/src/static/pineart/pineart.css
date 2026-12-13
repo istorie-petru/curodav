@@ -2588,7 +2588,7 @@ nav.views button.active {
   height: 18px;
   stroke-width: 2;
 }
-nav.views button > span {
+nav.views button > span:not(.micon) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2603,17 +2603,62 @@ main {
 .profile-header {
   display: none;
 }
+/* The boards' search row holds only the field the header types into, so it takes no room; its filter menu opens under the
+   header's Filters button, and the sort sits in the header (data-pa-sort), or in that menu where the header is too narrow. */
+.filterbar,
 .profile-header + .subview .search-row {
-  justify-content: flex-end;
-  margin: 0 0 var(--space-3);
+  margin: 0;
 }
-.search-row .custom-select {
+.filter-dropdown {
+  left: auto;
+  width: min(440px, 100%);
+}
+.pa-hdr-sort {
+  flex: none;
+  display: flex;
+}
+body:not(:has(#app .search-row)) .pa-hdr-sort,
+body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
+  display: none;
+}
+.pa-hdr-sort .custom-select {
   width: auto;
   min-width: 140px;
-  height: 32px;
-  padding: 0 10px;
-  border-width: 1px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hdr-glass);
+  color: var(--hdr-fg);
   font-size: var(--text-sm);
+}
+.pa-hdr-sort .custom-select:hover {
+  background: var(--hdr-glass-hover);
+}
+.pa-hdr-sort .custom-select:focus-visible,
+.pa-hdr-sort .custom-select[aria-expanded=true] {
+  box-shadow: none;
+  background: var(--hdr-glass-hover);
+}
+.pa-hdr-sort .custom-select-chevron {
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+/* style.css hides the explorer's address field up to 760px and gives it back to app headers only up to 720px; Pineart keeps its
+   search in that gap too. */
+.pa-hdr .header-bar .header-bar-search {
+  display: flex;
+}
+.sort-section {
+  display: none;
+}
+@media (max-width: 819px) {
+  .pa-hdr-sort {
+    display: none;
+  }
+  .sort-section {
+    display: block;
+  }
 }
 @media (max-width: 1000px) {
   body {
@@ -2623,7 +2668,8 @@ main {
     justify-content: center;
     padding: 0;
   }
-  nav.views button > span {
+  /* The narrow rail keeps the icons (each is a span too) and drops only the names. */
+  nav.views button > span:not(.micon) {
     display: none;
   }
 }
@@ -2637,4 +2683,14 @@ main {
   main {
     padding: var(--space-3) var(--space-3) calc(84px + env(safe-area-inset-bottom));
   }
+}
+/* The Bin's heading carries its ⋯ menu (Empty the bin), 2026-12-13. */
+.bin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.bin-head .view-title {
+  margin: 0;
 }

@@ -1,55 +1,65 @@
 {% set page_add = {'href': '/finance/transactions/new', 'label': _('New transaction')} %}
 {% from "_empty_state.html" import empty_state %}
-{% from "_row_action_buttons.html" import row_action_buttons %}
-{% macro type_icon(kind) %}<span class="finance-type-icon is-{{ kind }}" title="{{ kind | capitalize }}">{{ icon({'income': 'trending-up', 'expense': 'trending-down', 'transfer': 'repeat'}[kind], 'icon-sm') }}</span> {% endmacro %}
-{% from "_empty_state_row.html" import empty_state_row %}
+{% from "_action_menu.html" import action_menu with context %}
 {% extends "base.html" %}
 {% block title %}{{ _("Transactions") }}{% endblock %}
+{% block main_class %}main-shell{% endblock %}
 {# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
 {% block main_attrs %} data-panel-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}">{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
-{# One month at a time, laid out like a ledger: income, its total, expenses, its total, profit, savings. #}
-{% macro account_cell(t) %}<span class="cell-tag cal-gray" title="{{ t.account_name }}">{{ t.account_abbr }}</span>{% if t.type == 'transfer' %} &rarr; <span class="cell-tag cal-gray" title="{{ t.to_account_name }}">{{ t.to_account_abbr }}</span>{% endif %}{% endmacro %}
-{% macro tags_cell(t) %}{% for tag in t.tags %}{% set ts = tag_styles.get(tag, {}) %}<span class="cell-tag cal-{{ ts.get('color', 'gray') }}">{% if ts.get('icon') %}{{ icon(ts.icon, 'icon-sm') }} {% endif %}{{ tag }}</span> {% endfor %}{% endmacro %}
+{# Laid out like Tasks (static/list_rows.css): one centred column, a section per kind with its total, and per transaction a
+   coloured icon (its first tag's, else income/expense), what it was, the date and account under it, and the amount as a pill.
+   Transfers are never listed. #}
 {% macro txn_row(t, sign) %}
-<tr class="entity-row" data-uid="{{ t.uid }}">
-    <td title="{{ t.date }}">{{ short_date(t.date) }}</td>
-    <td>{{ t.description or '—' }}</td>
-    <td>{{ account_cell(t) }}</td>
-    <td class="col-opt-2">{{ tags_cell(t) }}</td>
-    <td class="finance-num{% if t.type != 'transfer' %} is-{{ t.type }}{% endif %}">{{ money(t.amount * sign, t.currency) }}</td>
-    <td>{{ row_action_buttons("/finance/transactions/" ~ t.uid ~ "/edit", "/finance/transactions/" ~ t.uid ~ "/delete", "transaction", 'Delete this transaction?', duplicate_url="/finance/transactions/new?copy=" ~ t.uid) }}</td>
-</tr>
+{% set ts = namespace(icon='', color='gray') %}
+{% for tag in t.tags if not ts.icon %}{% set st = tag_styles.get(tag, {}) %}{% if st.get('icon') %}{% set ts.icon = st.icon %}{% set ts.color = st.get('color', 'gray') %}{% endif %}{% endfor %}
+{% if not ts.icon %}{% set ts.icon = 'trending-up' if t.type == 'income' else 'trending-down' %}{% if t.tags %}{% set ts.color = tag_styles.get(t.tags[0], {}).get('color', 'gray') %}{% endif %}{% endif %}
+<div class="contact-row-wrap task-row fin-row" data-uid="{{ t.uid }}">
+    <span class="cell-tag cal-{{ ts.color }} icon-pill fin-icon" aria-hidden="true">{{ icon(ts.icon, 'icon-sm') }}</span>
+    <span class="task-row-main">
+        <a class="contact-row task-row-title" href="/finance/transactions/{{ t.uid }}/edit" data-modal>{{ t.description or _('No description') }}</a>
+        <span class="task-row-tag" title="{{ t.date }}">{{ short_date(t.date) }} · {{ t.account_name }}</span>
+    </span>
+    <span class="pill-static pill-{{ 'green' if t.type == 'income' else 'gray' }} fin-amt">{{ money(t.amount * sign, '', true) }}</span>
+    {{ action_menu([
+        {'label': _('Duplicate'), 'icon': 'copy', 'href': '/finance/transactions/new?copy=' ~ t.uid, 'modal': true},
+        {'label': _('Delete transaction'), 'icon': 'trash', 'danger': true, 'form_action': '/finance/transactions/' ~ t.uid ~ '/delete', 'confirm': _('Delete this transaction?')},
+    ], aria_label='More actions for ' ~ (t.description or 'transaction')) }}
+</div>
 {% endmacro %}
-{% macro sum_row(title, amount, currency, kind='') %}{% set title = title|tr %}<tr class="finance-ledger-total"><td colspan="4">{{ title }}</td><td class="finance-num">{{ money(amount, currency, kind == 'sum') }}</td><td></td></tr>{% endmacro %}
+{% macro section(title, rows, total, currency, sign, many) %}
+{% if rows %}
+<div class="task-group">
+    <div class="section-row fin-head"><span class="section-row-title">{{ title|tr }}{% if many %} · {{ currency }}{% endif %}</span><span class="fin-total">{{ money(total * sign, currency) }}</span></div>
+    {% for t in rows %}{{ txn_row(t, sign) }}{% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
 {% call page_header_narrow("Transactions", "list") %}
     {% set _acc = ('&account=' ~ (account | urlencode)) if account else '' %}{% set _fq = ('&q=' ~ (q | urlencode)) if q else '' %}
     {# The account choice lives in the header's filter panel (calm by default: no dropdowns beside the search). #}
     {{ header_bar('/finance/transactions', 'Search transactions', q, keep={'month': month}, filters=[{'name': 'account', 'label': 'Account', 'value': account or '', 'default': '', 'options': account_items}], nav=[{'href': '?month=' ~ prev_month ~ _acc ~ _fq, 'label': _('Previous month')}, {'href': '?month=' ~ next_month ~ _acc ~ _fq, 'label': _('Next month')}]) }}
     <span class="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ month_label }}</span><span class="cal-nav-short">{{ month_label_short }}</span></span>
 {% endcall %}
-<div class="settings-group" id="finance-ledger" data-smart-region>
+<div class="settings-group main-shell-body" id="finance-ledger" data-smart-region>
 {% if not has_accounts %}
 {% call empty_state('No accounts yet', icon_name='wallet') %}<a class="btn primary" href="/settings/finance/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add an account") }}</a>{% endcall %}
 {% endif %}
-{% for s in sections if has_accounts %}
-<div class="card table-scroll table-responsive finance-ledger-card">
-    <table class="finance-ledger" id="finance-transactions-table">
-        <thead>
-            <tr><th>{{ _("Date") }}</th><th>{{ _("Description") }}</th><th>{{ _("Account") }}</th><th class="col-opt-2">{{ _("Tags") }}</th><th class="finance-num">{{ s.currency }}</th><th class="col-actions-narrow"><span class="sr-only">{{ _("Actions") }}</span></th></tr>
-        </thead>
-        <tbody>
-            {% for t in s.income %}{{ txn_row(t, 1) }}{% endfor %}
-            {{ sum_row('Total income', s.income_total, s.currency) }}
-            {% for t in s.expenses %}{{ txn_row(t, -1) }}{% endfor %}
-            {{ sum_row('Total expenses', -s.expenses_total, s.currency) }}
-            {{ sum_row('Profit', s.profit, s.currency, 'sum') }}
-            {{ sum_row('Savings', s.savings, s.currency, 'sum') }}
-        </tbody>
-    </table>
-</div>
+{% set _many = sections | length > 1 %}
+{% if has_accounts %}
+{% if sections | selectattr('income') | list or sections | selectattr('expenses') | list %}
+<div class="card contact-list task-list fin-list">
+{% for s in sections %}
+{{ section('Income', s.income, s.income_total, s.currency, 1, _many) }}
+{{ section('Expenses', s.expenses, s.expenses_total, s.currency, -1, _many) }}
 {% endfor %}
+</div>
+{% else %}
+{{ empty_state('No transactions this month', icon_name='list') }}
+{% endif %}
+{% endif %}
 </div>
 {% endblock %}

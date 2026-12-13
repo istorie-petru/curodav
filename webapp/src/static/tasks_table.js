@@ -286,6 +286,96 @@
 
 
   // ------------------------------------------------------------------ //
+  // Drag and drop between sections (List view, computer only; like the
+  // parts in Documents): a task dragged onto another section changes what
+  // that section stands for -- its due day, tag, space or status
+  // (POST /tasks/<uid>/move, src/task_moves.py). Overdue takes no drop.
+  // ------------------------------------------------------------------ //
+  const canDrag = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 721px)");
+  let dragFrom = null;
+
+  function armDrag() {
+    const on = canDrag.matches;
+    currentBody().querySelectorAll(".task-list .task-row").forEach((row) => {
+      row.draggable = on;
+      row.querySelectorAll("a").forEach((a) => { a.draggable = !on; });
+    });
+  }
+  armDrag();
+  canDrag.addEventListener("change", armDrag);
+
+  function groupKey(group) {
+    return group ? group.dataset.kind + "\u0000" + group.dataset.name : "";
+  }
+  function clearDrop() {
+    currentBody().querySelectorAll(".task-group.is-drop-in").forEach((g) => g.classList.remove("is-drop-in"));
+  }
+  function dropTarget(e) {
+    if (!dragFrom) return null;
+    const group = e.target.closest && e.target.closest("#tasks-body .task-group");
+    if (!group || group.hasAttribute("data-no-drop") || groupKey(group) === dragFrom.key) return null;
+    return group;
+  }
+
+  document.addEventListener("dragstart", (e) => {
+    const row = e.target.closest && e.target.closest("#tasks-body .task-row[draggable='true']");
+    if (!row) return;
+    const group = row.closest(".task-group");
+    dragFrom = { uid: row.dataset.uid, row, group, key: groupKey(group) };
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("application/x-cc-task", row.dataset.uid);
+    row.classList.add("is-dragging");
+    const list = row.closest(".task-list");
+    // One frame later, so the drag image is taken before the list changes its look.
+    requestAnimationFrame(() => list && list.classList.add("is-dragging-task"));
+  });
+
+  document.addEventListener("dragover", (e) => {
+    const group = dropTarget(e);
+    if (!group) { if (dragFrom) clearDrop(); return; }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!group.classList.contains("is-drop-in")) { clearDrop(); group.classList.add("is-drop-in"); }
+  });
+
+  function endTaskDrag() {
+    if (!dragFrom) return;
+    dragFrom.row.classList.remove("is-dragging");
+    const list = currentBody().querySelector(".task-list");
+    if (list) list.classList.remove("is-dragging-task");
+    clearDrop();
+    dragFrom = null;
+  }
+  document.addEventListener("dragend", endTaskDrag);
+
+  document.addEventListener("drop", async (e) => {
+    const group = dropTarget(e);
+    if (!group) return;
+    e.preventDefault();
+    const from = dragFrom;
+    const list = group.closest(".task-list");
+    endTaskDrag();
+    try {
+      const resp = await fetch(`/tasks/${from.uid}/move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: (list && list.dataset.groupMode) || "",
+          to_kind: group.dataset.kind, to_name: group.dataset.name,
+          from_kind: from.group ? from.group.dataset.kind : "", from_name: from.group ? from.group.dataset.name : "",
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        throw new Error(body.error || "Could not move that task");
+      }
+      regroupInPlace();
+    } catch (err) {
+      window.ccToast({ message: err.message || "Could not move that task", variant: "error" });
+    }
+  });
+
+  // ------------------------------------------------------------------ //
   // The page's one listener for task changes (async-CRUD design §5) --
   // every task mutation surface (modal create/edit, row delete, bulk
   // actions, command palette) dispatches cc-entity-changed; this refreshes
@@ -307,6 +397,6 @@
   });
 
   document.addEventListener("cc-region-swapped", (e) => {
-    if (e.detail && e.detail.id === "tasks-body") { reconcileAfterSwap(); playFlip(); }
+    if (e.detail && e.detail.id === "tasks-body") { reconcileAfterSwap(); armDrag(); playFlip(); }
   });
 })();

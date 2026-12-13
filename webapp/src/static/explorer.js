@@ -880,6 +880,57 @@ function explorerBoot() {
     });
     paintSelection();
 
+    // A long list comes in pages while it scrolls, as Pineart's feed does: when the end of the list nears, the next rows are fetched
+    // and added below the others. Load more stays as the way in without scrolling (and when a page comes back with nothing new).
+    let more = root.querySelector(".explorer-more a");
+    let paging = false;
+    const scroller = (() => {
+        for (let el = list.parentElement; el && el !== document.body; el = el.parentElement) {
+            const y = getComputedStyle(el).overflowY;
+            if (y === "auto" || y === "scroll") return el;
+        }
+        return null;
+    })();
+    const rowCount = () => list.querySelectorAll(":scope > .explorer-item").length;
+    async function nextPage() {
+        if (paging || !more || !more.isConnected) return;
+        paging = true;
+        const url = new URL(more.getAttribute("href"), window.location.href);
+        url.searchParams.set("offset", String(rowCount()));
+        try {
+            const r = await fetch(url.href, { headers: { "X-Explorer-Swap": "1" }, signal });
+            if (!r.ok) throw new Error("page");
+            const doc = new DOMParser().parseFromString((await r.text()).replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ""), "text/html");
+            if (signal.aborted) return;
+            const rows = Array.from(doc.querySelectorAll("#explorer-items > .explorer-item, #explorer-items > .explorer-group-head"));
+            // A group carried on from the last page keeps its one heading.
+            const lastHead = Array.from(list.querySelectorAll(":scope > .explorer-group-head")).pop();
+            if (rows[0] && rows[0].matches(".explorer-group-head") && lastHead && rows[0].firstElementChild?.textContent === lastHead.firstElementChild?.textContent) rows.shift();
+            const added = rows.filter((el) => el.matches(".explorer-item")).length;
+            list.append(...rows.map((el) => document.importNode(el, true)));
+            const holder = more.closest(".explorer-more");
+            const next = doc.querySelector(".explorer-more");
+            if (next && added) { holder.replaceWith(document.importNode(next, true)); more = root.querySelector(".explorer-more a"); watch(); }
+            else { holder.remove(); more = null; }
+            paintSelection();
+        } catch (err) {
+            /* the button stays for a try by hand */
+        } finally { paging = false; }
+    }
+    let watcher = null;
+    function watch() {
+        if (!more) return;
+        on(more, "click", (event) => { event.preventDefault(); nextPage(); });
+        if (!("IntersectionObserver" in window)) return;
+        if (!watcher) {
+            watcher = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) nextPage(); }, { root: scroller, rootMargin: "0px 0px 800px 0px" });
+            signal.addEventListener("abort", () => watcher.disconnect());
+        }
+        watcher.disconnect();
+        watcher.observe(more);
+    }
+    watch();
+
     // A title changed in the pane shows in the list at once.
     on(document, "focusout", (event) => {
         if (!focused || !event.target.matches || !event.target.matches(".explorer-info-title input.vi-input")) return;

@@ -59,6 +59,24 @@ def set_style(conn: sqlite3.Connection, value: str) -> None:
     db.set_app_meta(conn, KEY, "" if value == DEFAULT else value)
 
 
+HIDE_KEY = "explorer_hide_app_folders"
+APP_OWNED = ("Music", "Photos", "Pictures")  # folders of the first volume another app shows: Sound, Photos, Pineart
+
+
+def hide_app_folders(conn: sqlite3.Connection) -> bool:
+    """Settings, Appearance, Explorer: the explorer leaves out the folders other apps show (APP_OWNED). Off by default."""
+    return db.get_app_meta(conn, HIDE_KEY) == "1"
+
+
+def set_hide_app_folders(conn: sqlite3.Connection, on: bool) -> None:
+    db.set_app_meta(conn, HIDE_KEY, "1" if on else "")
+
+
+def hidden(conn: sqlite3.Connection) -> frozenset[str]:
+    """The paths the explorer leaves out of its lists, its tree and its search."""
+    return frozenset(ROOT + "/" + name for name in APP_OWNED) if hide_app_folders(conn) else frozenset()
+
+
 def letter(index: int, how: str) -> str:
     """The mark of the volume at `index` (0 is Curodav's own): C:, D: ... or A:, B: ... or α, β ..."""
     if how == "greek":

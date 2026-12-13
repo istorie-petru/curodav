@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const KIND_ICONS = { date: "calendar", place: "map-pin", album: "images", folder: "folder", file: "file-image", camera: "camera", kind: "film" };
-  const SHAPES = [["landscape", "Landscape"], ["portrait", "Portrait"], ["square", "Square"]];
+  const SHAPES = [["landscape", "Landscape"], ["portrait", "Portrait"], ["square", "Square"], ["wide", "Wide"], ["skyscraper", "Skyscraper"]];
   const shortDay = (day) => new Date(day + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   const lastOfMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 

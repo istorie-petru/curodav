@@ -8,6 +8,7 @@ are read with mutagen and edited from the explorer's information pane; music_bra
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import threading
@@ -21,7 +22,7 @@ from . import images, modules
 MODULE_KEY = "library"  # music is part of the Library
 EXTENSIONS = (".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav")
 COVER_NAMES = ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg")
-EDITABLE = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre")
+EDITABLE = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "releasecountry", "language")
 # The only genres a song can be given (Forgesmith's list). A file keeps another one until it is changed.
 GENRES = (
     "Electronic", "House", "Techno", "Trance", "Ambient", "Drum and Bass", "Dubstep", "Synthwave", "Darkwave", "Industrial", "IDM", "Chillout",
@@ -33,11 +34,45 @@ GENRES = (
 )
 
 
-def check_genre(genre: str, kept: str = "") -> None:
+GENRES_KEY = "music_genres"
+
+
+def genres(conn) -> list[str]:
+    """The genre list songs pick from: the user's own (Sound > Settings), else GENRES. Sorted, no doubles."""
+    row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (GENRES_KEY,)).fetchone()
+    names = GENRES
+    if row and row[0]:
+        try:
+            kept = json.loads(row[0])
+        except ValueError:
+            kept = None
+        if isinstance(kept, list) and all(isinstance(n, str) for n in kept):
+            names = kept
+    return sorted(dict.fromkeys(n for n in names if n), key=str.casefold)
+
+
+def set_genres(conn, names: list[str] | None) -> list[str]:
+    """Keeps the user's genre list; None (or an empty list) goes back to the built-in one. Songs keep the genres they have."""
+    if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
+        raise ValueError("genres is a list of names")
+    clean = list(dict.fromkeys(n.strip()[:100] for n in names or [] if n.strip()))
+    if len(clean) > 500:
+        raise ValueError("At most 500 genres")
+    if clean and sorted(clean, key=str.casefold) != sorted(GENRES, key=str.casefold):
+        conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (GENRES_KEY, json.dumps(clean, ensure_ascii=False)))
+    else:
+        conn.execute("DELETE FROM app_meta WHERE key = ?", (GENRES_KEY,))
+    conn.commit()
+    return genres(conn)
+
+
+def check_genre(conn, genre: str, kept: str = "") -> None:
     """Refuses a genre that is not on the list, unless the song already has it."""
-    if genre and genre != kept and genre not in GENRES:
+    if genre and genre != kept and genre not in genres(conn):
         raise ValueError("Choose a genre from the list")
-FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover", "artists")
+FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover", "artists",
+          "releasecountry", "language")
 
 Reader = Callable[[Path], "dict | None"]
 _scanning = threading.Lock()  # one scan at a time, whoever asks
@@ -81,6 +116,21 @@ def _moves_schema(conn) -> None:
 
 
 modules.migration("music", "006_moves", _moves_schema)
+
+
+def _country_language_schema(conn) -> None:
+    """A song's country (the releasecountry tag, as MusicBrainz Picard writes it) and language (ISO 639-3, such as ron or eng)."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(music_tracks)")}
+    added = False
+    for name in ("releasecountry", "language"):
+        if name not in have:
+            conn.execute(f"ALTER TABLE music_tracks ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            added = True
+    if added:
+        conn.execute("UPDATE music_tracks SET mtime = -1")  # read every file's country and language once, in the background
+
+
+modules.migration("music", "007_country_language", _country_language_schema)
 
 
 SEP = "\x1f"
@@ -432,7 +482,7 @@ def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:
     for k in ("tracknumber", "discnumber"):
         if clean.get(k) and not clean[k].isdigit():
             raise ValueError("A track or disc number is a whole number")
-    check_genre(clean.get("genre", ""), row["genre"])
+    check_genre(conn, clean.get("genre", ""), row["genre"])
     audio = music_tags.AudioFile(path)
     audio.set_tags(clean)
     audio.save()

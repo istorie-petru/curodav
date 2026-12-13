@@ -4,6 +4,7 @@ from src/notifications.py.
 - GET  /notifications/summary          -> unread count, running count, the newest unread and the last finished process
 - GET  /notifications/panel            -> the panel's HTML (Notifications and Processes tabs)
 - GET  /notifications/{id}/open        -> marks it read and goes to its page
+- POST /notifications/quiet            -> keeps a quiet toast in the list (static/toast.js), already read
 - POST /notifications/read             -> all read
 - POST /notifications/clear            -> read ones removed
 - POST /notifications/processes/clear  -> finished processes removed
@@ -39,6 +40,18 @@ def panel(request: Request, tab: str = "notifications", conn=Depends(get_db)):
 def open_one(ident: int, conn=Depends(get_db)):
     url = notifications.open_url(conn, ident)
     return RedirectResponse(url if url.startswith("/") and not url.startswith("//") else "/", status_code=303)
+
+
+@router.post("/quiet")
+async def keep_quiet(request: Request, conn=Depends(get_db)):
+    try:
+        data = await request.json()
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    notifications.quiet(conn, str(data.get("title") or ""), str(data.get("body") or ""), str(data.get("url") or ""))
+    return {"ok": True}
 
 
 @router.post("/read")

@@ -237,6 +237,7 @@ def _books_folder(conn) -> None:
         return
     for f in _call(conn, "GET", "/rest/config/folders") or []:
         if Path(f["path"]).resolve() == old.resolve():
+            (books / ".stfolder").mkdir(parents=True, exist_ok=True)  # without its marker Syncthing stops the folder ("folder marker missing")
             _call(conn, "PATCH", _folder_url(f["id"]), {"path": str(books), "label": "Books"})
             _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(f["id"], safe=""), {"ignore": IGNORES})
 

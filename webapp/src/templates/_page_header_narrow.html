@@ -98,7 +98,7 @@
 {% set _views = _sg.views if _sg else views %}
 {% set _title = _sg.title if _sg else title %}
 {% set _banner = banner if banner is not none else page_header_banner(request) %}
-{% set _scope = banner_image_scope if banner is not none else '__page_header__' %}
+{% set _scope = banner_image_scope if banner is not none else (_banner.scope if _banner else '') %}
 {% set _plain = (not bar) or request.scope.get('path', '').startswith('/settings') %}
 <div class="page-header-region">
 <div class="page-header-narrow{% if _banner %} has-banner{% endif %}"{% if _plain %} data-plain{% endif %}>

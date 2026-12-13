@@ -45,7 +45,6 @@
     if (name === "album") { const a = albums(all).find((x) => x.artist === rest[0] && x.name === rest[1]); return a && { tracks: a.tracks, artist: a.artist }; }
     if (name === "artist") return { tracks: albums(all.filter((t) => takesPart(t, rest[0]))).flatMap((a) => a.tracks) };
     if (name === "genre") return { tracks: all.filter((t) => (t.genre || "No genre") === rest[0]) };
-    if (name === "folder") return { tracks: all.filter((t) => t.path.startsWith(rest.join("/") + "/")) };
     if (name === "mix") return { tracks: S.daily() };
     if (name === "liked") return { tracks: all.filter((t) => t.favourite) };
     if (name === "collection") { const c = lib.collections.find((x) => x.key === rest[0]); return c && { tracks: tracksOf(c.tracks) }; }
@@ -72,7 +71,11 @@
     const target = e.target;
     // Text fields, selected text, the video and Shift keep the browser's own menu.
     if (e.defaultPrevented || e.shiftKey || target.closest("input, textarea, #cinema, a[href^='http'], a[href='/']") || String(window.getSelection())) return;
-    const at = { x: e.clientX, y: e.clientY }, anchor = { contains: () => false, closest: (q) => target.closest(q) };
+    // Only the page's body and its side panels have Sound's own menus (István, 2026-12-13): the header, the player's
+    // buttons and the lyrics keep the browser's.
+    const zone = target.closest(".snd-main, .snd-side, .snd-queue, .snd-left, .snd-full-song");
+    if (!zone) return;
+    const at = { x: e.clientX, y: e.clientY }, anchor = { contains: () => false, closest: (q) => target.closest(q), setAttribute() {}, focus() {}, isConnected: false };
     const show = (entries) => {
       if (!entries.length) return;
       e.preventDefault();
@@ -111,9 +114,18 @@
         ...(p ? [null, ["Edit", () => S.editPlaylist(p)], ["Export as M3U", () => S.exportPlaylist(p)], ["Delete", () => deletePlaylist(p)]] : [])]);
       return;
     }
-    if (target.closest("a, button, video, .snd-menu, .snd-picker")) return;
+    if (target.closest("a, button, video, .snd-menu, .snd-picker, .snd-left, .snd-full-song")) return;
+    // An empty place in a side panel: what that panel holds.
+    if (zone.matches(".snd-side")) { show([["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()]]); return; }
+    if (zone.matches(".snd-queue")) {
+      const queue = S.player.queue;
+      if (queue.length) show([["Save as playlist", () => document.querySelector('[data-do="queue-save"]').click(), { icon: "list-plus" }], ["Clear the queue", () => document.querySelector('[data-do="queue-clear"]').click(), { icon: "trash" }]]);
+      return;
+    }
+    // An empty place in the body: the page's songs and Sound's own places.
+    if (target.closest(".snd-care, .snd-settings, .snd-selection")) return;
     const songs = table && table.list.length ? table.list : null;
-    show([["Back", () => history.back()], ["Refresh the music list", () => attempt(async () => { await S.load(); S.render(); toast(window.t("%(what)s in your music", { what: many(S.library().tracks.length, "song") })); }, "The music could not be read")], null,
+    show([["Refresh the music list", () => attempt(async () => { await S.load(); S.render(); toast(window.t("%(what)s in your music", { what: many(S.library().tracks.length, "song") })); }, "The music could not be read")], null,
       ["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()], ...(songs ? [["Select all", () => S.selectAll(), { key: "Ctrl+A" }]] : []), null,
       ["Library care", () => { location.hash = "#/care"; }], ["Statistics", () => { location.hash = "#/stats"; }], ["Settings", () => { location.hash = "#/settings"; }]]);
   });

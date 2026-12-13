@@ -126,3 +126,28 @@ def test_every_phone_app_reads_the_bell(api_client):
     assert api_client.get("/api/v1/notifications", headers=h).json()["summary"]["unread"] == 0
     assert api_client.post("/api/v1/notifications/clear", headers=h).status_code == 200
     assert api_client.get("/api/v1/notifications", headers=h).json()["items"] == []
+
+
+def test_a_quiet_toast_sits_in_the_list_already_read(conn, monkeypatch):
+    moment = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(clock, "now", lambda: moment)
+    notifications.quiet(conn, "Saved", "Your Profile - Settings", "/settings/your-profile")
+    notifications.quiet(conn, "Saved", "Your Profile - Settings", "/settings/your-profile")  # again within a minute: one row
+    notifications.quiet(conn, "Saved", "", "//elsewhere.example")  # another body, an outside url is dropped
+    notifications.quiet(conn, "  ")  # nothing to say
+    rows = notifications.latest(conn)
+    assert [(r["kind"], r["body"], r["url"]) for r in rows] == [
+        ("quiet", "", ""), ("quiet", "Your Profile - Settings", "/settings/your-profile")]
+    assert all(r["read_at"] for r in rows)
+    assert notifications.summary(conn)["unread"] == 0
+    moment += timedelta(minutes=2)
+    notifications.quiet(conn, "Saved")
+    assert len(notifications.latest(conn)) == 3
+
+
+def test_the_quiet_route_keeps_a_toast(client):
+    assert client.post("/notifications/quiet", json={"title": "Saved", "body": "Settings", "url": "/settings/general"}).json() == {"ok": True}
+    assert client.post("/notifications/quiet", content=b"not json", headers={"Content-Type": "application/json"}).status_code == 200
+    panel = client.get("/notifications/panel").text
+    assert "notif-quiet" in panel and "Saved" in panel
+    assert client.get("/notifications/summary").json()["unread"] == 0

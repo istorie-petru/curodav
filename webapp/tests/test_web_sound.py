@@ -117,3 +117,29 @@ def test_sound_and_the_main_music_bar_load_the_one_shared_player_first(client):
     assert "video.js" not in sound  # films and series are not in Sound on the web (István, 2026-12-12)
     page = client.get("/tasks").text
     assert page.index("ui/slider.js") < page.index("ui/player.js") < page.index("music_player.js")
+
+
+def test_an_unchanged_library_answers_304_to_its_etag(client):
+    first = client.get("/sound/data/library")
+    tag = first.headers["etag"]
+    assert first.headers["cache-control"] == "private, no-cache" and first.json()["reading"] is False
+    assert client.get("/sound/data/library", headers={"If-None-Match": tag}).status_code == 304
+    path = first.json()["tracks"][0]["path"]
+    client.post("/sound/data/favourite", json={"path": path, "on": True}, headers=ORIGIN)
+    assert client.get("/sound/data/library", headers={"If-None-Match": tag}).status_code == 200
+
+
+def test_songs_waiting_to_be_read_again_do_not_hold_the_page(client, tmp_path):
+    import time
+    import sqlite3
+
+    assert len(client.get("/sound/data/library").json()["tracks"]) == 2
+    with sqlite3.connect(tmp_path / "c.sqlite") as conn:
+        conn.execute("UPDATE music_tracks SET mtime = -1, title = 'Old'")
+    found = client.get("/sound/data/library").json()
+    assert len(found["tracks"]) == 2  # answered from the index as it is; the reading runs in the background
+    for _ in range(50):
+        if sorted(t["title"] for t in client.get("/sound/data/library").json()["tracks"]) == ["One", "Two"]:
+            break
+        time.sleep(0.1)
+    assert sorted(t["title"] for t in client.get("/sound/data/library").json()["tracks"]) == ["One", "Two"]

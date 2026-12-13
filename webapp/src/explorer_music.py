@@ -146,7 +146,8 @@ def info(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     item["facts"] = [(k, v) for k, v in (("Length", item["progress"]), ("File", row["path"].rsplit("/", 1)[-1])) if v]
     item["app"] = True
     # The song's own genre stays among the choices when it is not on the list, so it is not lost by looking.
-    others = [row["genre"]] if row["genre"] and row["genre"] not in music.GENRES else []
-    item["genres"] = [("", "No genre")] + [(g, g) for g in sorted([*music.GENRES, *others], key=str.casefold)]
+    listed = music.genres(conn)
+    others = [row["genre"]] if row["genre"] and row["genre"] not in listed else []
+    item["genres"] = [("", "No genre")] + [(g, g) for g in sorted([*listed, *others], key=str.casefold)]
     item["cover"] = item["art"]
     return item

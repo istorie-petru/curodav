@@ -23,6 +23,7 @@ def _r(path: str, name: str):
 modules.route("library", _r(".routers.sound", "router"))
 modules.route("library", _r(".routers.sound_care", "router"))
 modules.route("library", _r(".routers.pineart", "router"))
+modules.route("library", _r(".routers.plack", "router"))
 modules.route("library", _r(".routers.opds", "router"))
 modules.route("captures", _r(".routers.captures", "router"))
 modules.route("captures", _r(".routers.captures_web", "router"))

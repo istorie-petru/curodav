@@ -2339,6 +2339,10 @@ main.main-shell > h1.sr-only, main.main-shell > .page-header-region, main.main-s
   display:flex; justify-content:flex-end; gap:var(--space-2); margin-top:var(--space-2);
 }
 .toast-confirm{max-width:380px;}
+/* Asked again while open (static/toast.js ccConfirmSheet): a short shake instead of a second confirmation. */
+.toast-confirm.is-nudged{animation:cc-confirm-nudge .32s ease;}
+@keyframes cc-confirm-nudge{25%{translate:-6px 0;} 50%{translate:5px 0;} 75%{translate:-3px 0;}}
+@media (prefers-reduced-motion:reduce){.toast-confirm.is-nudged{animation:none;}}
 .toast-confirm .toast-action{
   font-size:var(--text-sm); padding:5px 14px; border-radius:var(--radius-sm); align-self:center;
 }
@@ -2704,7 +2708,12 @@ body.command-palette-open{overflow:hidden;}
    card styling (search.html's results list is a plain .checklist) rather
    than duplicating it. */
 .search-page-results{padding-inline:var(--page-inset);}
-.search-page-results .checklist-text{overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0;}
+/* Search results as Home's Secretariat lists (search.html, 2026-12-13): sections in two columns, a second word in grey, "N more". */
+.search-page-results .sec-col{display:flex; flex-direction:column; gap:var(--space-5);}
+.search-page-results .sec-sub{margin-left:var(--space-1); color:var(--fg-tertiary);}
+.search-page-results .sec-more{display:inline-flex; align-items:center; gap:var(--space-2); min-height:32px; padding-left:2px; color:var(--fg-secondary); text-decoration:none;}
+.search-page-results .sec-more:hover{color:var(--fg-primary);}
+.search-page-results .search-one-kind{grid-template-columns:minmax(0, 1fr); max-width:760px;}
 .search-result-subtitle{display:inline; font-size:var(--text-sm); color:var(--fg-tertiary);}
 .search-result-subtitle:not(:empty)::before{content:"\00b7"; margin-inline:var(--space-2); color:var(--fg-tertiary);}
 
@@ -3352,6 +3361,10 @@ button.btn.btn-sm, a.btn.btn-sm{padding:4px 10px; font-size:var(--text-sm);}
 .settings-field-row > :is(.multiselect, .btn, form){flex-shrink:0;}
 .profile-banner-preview{display:block; width:100%; max-height:160px; object-fit:cover; border-radius:var(--radius-md); margin-bottom:var(--space-3);}
 .settings-field-row :is(.profile-bio, .md-field){flex:1 1 280px; max-width:420px; min-width:0;}
+/* A long text setting (the bio): label above, the editor across the row. */
+.settings-field-row.settings-field-block{flex-direction:column; align-items:stretch; gap:var(--space-2);}
+.settings-field-row.settings-field-block .settings-field-label{max-width:none;}
+.settings-field-row.settings-field-block :is(.profile-bio, .md-field){flex:none; max-width:none; width:100%;}
 /* Every control of a settings row is the same width, so the controls line up down the page. */
 .settings-field-row{--settings-control-w:16rem;}
 .settings-field-row > .multiselect, .settings-field-row > .multiselect .ms-trigger, .settings-field-row input[type="text"], .settings-field-row input[type="email"], .settings-field-row input[type="number"], .settings-field-row input[type="time"]{width:var(--settings-control-w); max-width:100%; box-sizing:border-box;}

@@ -212,6 +212,7 @@ def search(conn: sqlite3.Connection, folder: str, query: str) -> tuple[list[dict
     hit_folders: dict[str, set[str]] = {}
     found = 0
     seen = set()
+    hidden = volumes.hidden(conn)
     level = [(root, rel)]
     while level and found < SEARCH_MOST:
         below = []
@@ -225,7 +226,7 @@ def search(conn: sqlite3.Connection, folder: str, query: str) -> tuple[list[dict
             seen.add(real)
             for p in _entries(path):
                 child = (here + "/" if here else "") + p.name
-                if child == BIN_FOLDER:
+                if child == BIN_FOLDER or child in hidden:
                     continue
                 if all(w in p.name.lower() for w in words):
                     (hit_folders if p.is_dir() else hit_files).setdefault(here, set()).add(child)
@@ -279,7 +280,8 @@ def _root_rows(conn) -> list[dict[str, Any]]:
         path = resolve(conn, v["rel"])
         if path is None or not path.is_dir():
             continue
-        count = sum(1 for _ in _entries(path)) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
+        hidden = volumes.hidden(conn) if v["managed"] else frozenset()
+        count = sum(1 for p in _entries(path) if v["rel"] + "/" + p.name not in hidden) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
         out.append({"name": v["label"], "href": _href(v["rel"]), "count": count, "color": "", "icon": "hard-drive",
                     "drop_space": "", "drop_tag": "", "sub": i18n.N_("Managed volume") if v["managed"] else "Your volume", "cover": "",
                     "upload": v["rel"] if accepts(v["rel"]) else "", "path": v["rel"], "draggable": False, "volume": True})
@@ -298,25 +300,64 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     path = resolve(conn, rel)
     if path is None or not path.is_dir():
         return []
-    out = []
-    for p in _entries(path):
-        if p.is_dir():
-            child = (rel + "/" if rel else "") + p.name
-            kind = files_tree.kind_of(child)
-            count = len(_binned(conn)) if child == BIN_FOLDER else sum(1 for _ in _entries(p))
-            out.append({"name": p.name, "href": _href(child), "count": count, "color": "",
-                        "icon": "trash-2" if child == BIN_FOLDER else volumes.ICONS.get(p.name, "folder") if rel == volumes.ROOT else "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
-                                {"own": "folder", "generated": "folder-cog", "protected": "folder-lock", "managed": "folder-lock"}[kind],  # a linked folder (Music) is a folder like any other
-                        "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if accepts(child) else ""})
-            out[-1]["path"] = child
-            out[-1]["draggable"] = changeable(conn, child)
+    out = _folder_rows(conn, rel, _split(path)[0])
     if rel == volumes.ROOT:  # Templates shows inside C:, as in 5.4.0, though it is kept at the top of the tree
-        templates = resolve(conn, volumes.TEMPLATES)
-        if templates is not None and templates.is_dir():
-            out.append({"name": volumes.TEMPLATES, "href": _href(volumes.TEMPLATES), "count": sum(1 for _ in _entries(templates)), "color": "",
-                        "icon": volumes.ICONS["Templates"], "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "path": volumes.TEMPLATES,
-                        "upload": volumes.TEMPLATES if accepts(volumes.TEMPLATES) else "", "draggable": False})
+        out += _templates_row(conn)
     return out
+
+
+def _split(path: Path) -> tuple[list[Path], list[Path]]:
+    """A folder's folders and its files, each in name order, hidden ones left out. One read of the folder: whether an entry is a
+    folder comes with the listing, so a folder of thousands of files is split without a stat for each."""
+    folders: list[Path] = []
+    files: list[Path] = []
+    try:
+        with os.scandir(path) as listing:
+            for e in listing:
+                if e.name.startswith("."):
+                    continue
+                try:
+                    (folders if e.is_dir() else files).append(Path(e.path))
+                except OSError:
+                    continue
+    except OSError:
+        return [], []
+    key = lambda p: natural(p.name)  # noqa: E731
+    return sorted(folders, key=key), sorted(files, key=key)
+
+
+def _count(path: Path) -> int:
+    try:
+        with os.scandir(path) as listing:
+            return sum(1 for e in listing if not e.name.startswith("."))
+    except OSError:
+        return 0
+
+
+def _folder_rows(conn, rel: str, folders: list[Path]) -> list[dict[str, Any]]:
+    hidden = volumes.hidden(conn) if rel == volumes.ROOT else frozenset()
+    out = []
+    for p in folders:
+        child = (rel + "/" if rel else "") + p.name
+        if child in hidden:  # Settings, Appearance: the folders other apps show are left out
+            continue
+        kind = files_tree.kind_of(child)
+        count = len(_binned(conn)) if child == BIN_FOLDER else _count(p)
+        out.append({"name": p.name, "href": _href(child), "count": count, "color": "",
+                    "icon": "trash-2" if child == BIN_FOLDER else volumes.ICONS.get(p.name, "folder") if rel == volumes.ROOT else "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
+                            {"own": "folder", "generated": "folder-cog", "protected": "folder-lock", "managed": "folder-lock"}[kind],  # a linked folder (Music) is a folder like any other
+                    "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if accepts(child) else "",
+                    "path": child, "draggable": changeable(conn, child)})
+    return out
+
+
+def _templates_row(conn) -> list[dict[str, Any]]:
+    templates = resolve(conn, volumes.TEMPLATES)
+    if templates is None or not templates.is_dir():
+        return []
+    return [{"name": volumes.TEMPLATES, "href": _href(volumes.TEMPLATES), "count": sum(1 for _ in _entries(templates)), "color": "",
+             "icon": volumes.ICONS["Templates"], "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "path": volumes.TEMPLATES,
+             "upload": volumes.TEMPLATES if accepts(volumes.TEMPLATES) else "", "draggable": False}]
 
 
 def _has_folders(conn, rel: str) -> bool:
@@ -371,13 +412,43 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     rel = _rel(folder)
     if rel == BIN_FOLDER:
         return [binned_item(conn, r["id"], r) for r in _binned(conn)]
-    if _parts(rel)[0] == "Templates":
-        note_templates.sync(conn)
     path = resolve(conn, rel)
     if path is None or not path.is_dir():
         return []
+    return _file_rows(conn, rel, _split(path)[1])
+
+
+def window(conn: sqlite3.Connection, folder: str, start: int, stop: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Rows `start` to `stop` of a folder, its folders first and then its files, and how many rows it has in all. Only the rows
+    of the page are looked at closer (counted, read for size and date), so a folder of thousands opens as fast as a small one
+    and the rest comes in pages while the list scrolls (static/explorer.js)."""
+    _ensure_templates(conn)
+    rel = _rel(folder)
+    if not rel or rel == BIN_FOLDER:
+        folders, files = subfolders(conn, folder), items(conn, folder)
+        n = len(folders)
+        return folders[start:stop], files[max(0, start - n):max(0, stop - n)], n + len(files)
+    path = resolve(conn, rel)
+    if path is None or not path.is_dir():
+        return [], [], 0
+    dirs, files = _split(path)
+    if rel == volumes.ROOT:
+        hidden = volumes.hidden(conn)
+        dirs = [p for p in dirs if rel + "/" + p.name not in hidden]
+    extra = _templates_row(conn) if rel == volumes.ROOT else []
+    n = len(dirs) + len(extra)
+    folder_rows = _folder_rows(conn, rel, dirs[start:stop]) + extra[max(0, start - len(dirs)):max(0, stop - len(dirs))]
+    return folder_rows, _file_rows(conn, rel, files[max(0, start - n):max(0, stop - n)]), n + len(files)
+
+
+def _file_rows(conn, rel: str, files: list[Path]) -> list[dict[str, Any]]:
+    if not files:
+        return []
+    if _parts(rel)[0] == "Templates":
+        note_templates.sync(conn)
     files_tree._schema(conn)
-    made = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT path, source, uid FROM file_tree WHERE path LIKE ?", ((rel + "/" if rel else "") + "%",))}
+    here = rel + "/" if rel else ""
+    made = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT path, source, uid FROM file_tree WHERE path LIKE ? AND path NOT LIKE ?", (here + "%", here + "%/%"))}
     if _collection(rel) == "Notes":
         from . import notes_files
 
@@ -387,10 +458,8 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
 
         made.update({path: ("book-file", uid) for path, uid in book_store.files_by_path(conn, rel).items()})
     out = []
-    for p in _entries(path):
-        if p.is_dir():
-            continue
-        child = (rel + "/" if rel else "") + p.name
+    for p in files:
+        child = here + p.name
         try:
             st = p.stat()
         except OSError:

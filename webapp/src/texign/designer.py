@@ -332,6 +332,15 @@ FONTS = {  # key: (name, serif or main family files, sans family files) -- in Te
     "atkinson": ("Atkinson Hyperlegible", ("Atkinson-Hyperlegible", "Regular-102", "Italic-102", "Bold-102", "BoldItalic-102"),
                  ("Atkinson-Hyperlegible", "Regular-102", "Italic-102", "Bold-102", "BoldItalic-102")),
 }
+# TeX Live 2025's atkinson package ships Atkinson Hyperlegible Next under new file names; 2024 (Debian 13) has the -102 files.
+FONTS_RENAMED = {"Atkinson-Hyperlegible": ("AtkinsonHyperlegibleNext", "Regular", "RegularItalic", "Bold", "BoldItalic")}
+
+
+def _font_line(cmd: str, fam: tuple) -> str:
+    name, up, it, bf, bfit, *ext = fam
+    return cmd + "{" + name + "}[Extension=." + (ext[0] if ext else "otf") + ",UprightFont=*-" + up + ",ItalicFont=*-" + it + ",BoldFont=*-" + bf + ",BoldItalicFont=*-" + bfit + "]"
+
+
 LOOK_CHOICES = {
     "paper": {"a4": "A4", "a5": "A5", "letter": "Letter"},
     "orientation": {"portrait": i18n.N_("Portrait"), "landscape": i18n.N_("Landscape")},
@@ -463,8 +472,11 @@ def look_latex(look: dict, doc: dict, palette_names: list[str]) -> list[str]:
     _, main, sans = FONTS[look["font"]]
     for cmd, fam in ((r"\setmainfont", main), (r"\setsansfont", sans)):
         if fam:
-            name, up, it, bf, bfit, *ext = fam
-            out.append(cmd + "{" + name + "}[Extension=." + (ext[0] if ext else "otf") + ",UprightFont=*-" + up + ",ItalicFont=*-" + it + ",BoldFont=*-" + bf + ",BoldItalicFont=*-" + bfit + "]")
+            line = _font_line(cmd, fam)
+            if fam[0] in FONTS_RENAMED:  # the file name differs between TeX Live years: take whichever is installed
+                name, up, *_, ext = (*fam, "otf") if len(fam) == 5 else fam
+                line = r"\IfFontExistsTF{" + name + "-" + up + "." + ext + "}{" + line + "}{" + _font_line(cmd, FONTS_RENAMED[fam[0]]) + "}"
+            out.append(line)
     for key, level in HEADING_LEVELS.items():
         if look[key] != "number":
             out.append(r"\texignheading{" + level + "}{" + ("true" if "number" in look[key] else "false") + "}{" + ("true" if "line" in look[key] else "false") + "}")
@@ -627,7 +639,7 @@ def _grid_latex(m: dict, grid: list, answers: bool, look: dict, lang: str) -> st
     out.append(r"\par\endgroup")
     total = sum(r.get("points") or 0 for _, r in flat)
     if answers and total:  # the filled grid is the marking key: its total under it
-        out.append(r"\par\bigskip\noindent\hfill{\sffamily\small\texignstrongfont " + tr("Total") + r"\enspace\qpts{" + f"{total:g}" + "}}\par")
+        out.append(r"\par\bigskip\noindent\hfill{\sffamily\small\texignstrongfont " + tr("Total") + r"\enspace\qpts{" + f"{total:g}" + r"}}\par")
     return "\n".join(out)
 
 

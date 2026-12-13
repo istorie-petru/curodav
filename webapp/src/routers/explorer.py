@@ -98,15 +98,11 @@ def _special_path(folder: str, title: str, names: dict | None = None) -> list[di
     return path + [{"name": title, "href": ""}]
 
 
-def _query(space: str, tag: str, kind: str, sub: bool, view: str, sort: str, q: str) -> str:
-    return urlencode({k: v for k, v in (("space", space), ("tag", tag), ("kind", kind), ("sub", "" if sub else "0"), ("view", view), ("sort", sort), ("q", q)) if v})
-
-
 @router.get("")
 def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = "", folder: str = "", sub: str = "1", view: str = "", sort: str = "",
                   q: str = "", limit: int = explorer.PAGE, type: list[str] = Query([]), status: list[str] = Query([]), author: list[str] = Query([]),
                   source: list[str] = Query([]), month: str = "", group: str = "", ctag: list[str] = Query([]), missing: list[str] = Query([]),
-                  sensitive: str = "", opened: str = "", conn=Depends(get_db)):
+                  sensitive: str = "", opened: str = "", offset: int = 0, conn=Depends(get_db)):
     if not request.url.query and not opened:
         folder = "files"  # the explorer opens in the root folder
     folder = "files" if folder == "root" else folder
@@ -129,7 +125,11 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     else:
         view = db.get_app_meta(conn, view_key) or ""
     page = explorer_books.PAGE if book_table else explorer_pictures.PAGE if pictures else explorer.PAGE
-    limit = max(page, min(limit, library_edit.MOST if book_table or pictures else 1000))
+    # The list comes in pages while it scrolls (static/explorer.js): `offset` asks for the rows after the ones shown, up to `limit`.
+    offset = max(0, offset)
+    limit = offset + page if offset else max(page, min(limit, library_edit.MOST if book_table or pictures else 1000))
+    is_files = folder == "files" or folder.startswith("files:")
+    windowed = is_files and file_hits is None and not sort  # a folder of files reads only the rows of the page
     token = _vault_token(request)
     app_extra: dict = {}
     books: dict = {}
@@ -139,6 +139,9 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     elif pictures:
         space = tag = kind = ""
         listing, total = explorer_pictures.listing(conn, q, sensitive == "1", limit)
+    elif windowed:
+        space = tag = kind = ""
+        window_folders, listing, total = explorer_files.window(conn, folder, offset, limit)
     elif folder and folder.split(":")[0] in APP_FOLDERS:
         space = tag = kind = ""
         found, app_extra = explorer_apps.items(conn, folder, token, month)
@@ -162,6 +165,8 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     else:
         listing, total = explorer.items(conn, space, tag, kind, include_sub, q.strip(), sort or "updated", 0, limit, [t for t in type if t], [s for s in status if s],
                                         [a for a in author if a], [s for s in source if s])
+    if offset and not windowed:
+        listing = listing[offset:]  # the rows already shown are left out of a later page
     if folder != "files" and not book_table:
         files_held = explorer_books.readable(conn)
         for i in listing:
@@ -182,28 +187,34 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     special = {f["key"]: f["name"] for f in tree["special"]} | {f["key"]: f["name"] for f in tree["notebook"]} | {f["key"]: f["name"] for f in tree["library"]} | {
         f["key"]: f["name"] for f in tree["apps"]} | {c["key"]: c["name"] for f in tree["apps"] for c in f["children"]} | {
         c["key"]: c["name"] for f in tree["notebook"] for c in f["children"]}
-    is_files = folder == "files" or folder.startswith("files:")
     special |= {"spaces": "Spaces", "pictures": "Pictures"}
     title = (explorer_files.title(folder, conn) if is_files else explorer_music.title(folder, conn) if folder.startswith("music") else special.get(folder)) or tree_tag or tag or (kind and next((k["name"] for s in tree["spaces"] for k in s["kinds"] if k["key"] == kind), kind)) or (
         "Unfiled" if space == explorer.UNFILED else space_name) or "Files"
     tree_current = explorer_files._rel(folder) if is_files else None  # where the page is in the file tree, for the sidebar
     app_tab = explorer_files.app_tab(folder)
     tree["disk"] = explorer_files.tree_nodes(conn, "", tree_current or "", 1) if not app_tab else []
-    # A folder of files counts its folders as items too; a search counts what it found.
-    shown_folders = [] if book_table or pictures else explorer_new.for_rows(file_hits[1] if file_hits is not None else _subfolders(conn, tree, folder, space, tag, kind, q.strip()),
-                                                                            any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"]))
+    # A folder of files counts its folders as items too; a search counts what it found. A later page of a list holds rows only.
+    vault_open = any(f["key"] == "vault" and not f.get("locked") for f in tree["apps"])
+    if windowed:
+        shown_folders = explorer_new.for_rows(window_folders, vault_open)
+        count_all = total
+        shown = offset + len(shown_folders) + len(listing)
+    else:
+        shown_folders = [] if book_table or pictures or offset else explorer_new.for_rows(
+            file_hits[1] if file_hits is not None else _subfolders(conn, tree, folder, space, tag, kind, q.strip()), vault_open)
+        count_all = total + (len(shown_folders) if is_files else 0)
+        shown = offset + len(listing)
     return templates.TemplateResponse("explorer.html", {
         "tree_current": tree_current, "tree_open": tree_current is not None, "opened": opened,
         "request": request, "active_tab": app_tab or "explorer", "tree": tree, "items": listing, "total": total, "space": space, "tag": tag, "kind": kind, "folder": folder, "types": [t for t in type if t], "statuses": [s for s in status if s], "authors": [a for a in author if a], "sources": [s for s in source if s],
         "filters": {} if folder or book_table else explorer.filter_options(conn),  # the filter fields show only outside special folders
-        "summary": _summary(conn, tree, space, kind, folder, title, total + (len(shown_folders) if is_files else 0)),
+        "summary": _summary(conn, tree, space, kind, folder, title, count_all),
         "book_table": book_table, "book_columns": books.get("columns", {}), "book_types": ([(k, n) for k, n in db.type_options(conn, db.CITATION_TYPES)] if table_type == explorer_books.ALL else []), "book_type_filter": [t for t in type if t], "pictures": pictures, "sensitive": sensitive == "1", "missing": [m for m in missing if m],
         "book_missing": [(key, label, books["counts"][key]) for key, label in library_edit.MISSING] if book_table else [],
         "book_statuses": [("none", "No status")] + [(k, media.status_label(k, "read")) for k in media.STATUS_KEYS], "book_sorts": explorer_books.SORTS,
-        "sub": include_sub, "view": view, "sort": sort, "q": q, "folder_title": title, "has_more": len(listing) < total,
-        "more_href": "/explorer?" + (urlencode({"folder": folder}) + "&" if folder else "") + _query(space, tag, kind, include_sub, view, sort, q) + "".join(
-            "&" + urlencode({k: v}) for k, values in (("status", status), ("missing", missing), ("type", type if book_table else []), ("sensitive", [sensitive])) for v in values if v and (book_table or pictures)) + f"&limit={len(listing) + page}",
-        "subfolders": shown_folders, "count_all": total + (len(shown_folders) if is_files else 0),
+        "sub": include_sub, "view": view, "sort": sort, "q": q, "folder_title": title, "has_more": shown < total, "offset": offset,
+        "more_href": _more_href(request, folder, shown + page),
+        "subfolders": shown_folders, "count_all": count_all,
         "app": app_extra, "ctags": [t for t in ctag if t], "group": _grouping(folder, group),
         "groupings": explorer_apps.GROUPINGS.get(folder.split(":")[0], ()),
         "groups": _groups(conn, folder, listing, group), "apps_on": {"finance": explorer_apps.modules.is_enabled("finance"), "accounts": explorer_apps.modules.is_enabled("accounts")},
@@ -219,6 +230,13 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
                                     tuple(explorer_files.templates(conn)) if is_files and explorer_files.writable(explorer_files._rel(folder)) else ()),
         "new_href": "/notebook/new" + ("?" + urlencode({"label": space} | ({"tag": tag} if tag else {})) if space and space != explorer.UNFILED else ""),
         "crumbs": [], "title": "Explorer"})
+
+
+def _more_href(request: Request, folder: str, limit: int) -> str:
+    """The address of the list's next page: the page's own query (folder, search, filters, sort) with the rows wanted; the page's
+    script adds the offset of the rows it holds."""
+    kept = [(k, v) for k, v in request.query_params.multi_items() if k not in ("folder", "limit", "offset", "opened")]
+    return "/explorer?" + urlencode(([("folder", folder)] if folder else []) + kept + [("limit", str(limit))])
 
 
 def _path(space: str, space_name: str, tag: str, kind: str, title: str) -> list[dict[str, str]]:

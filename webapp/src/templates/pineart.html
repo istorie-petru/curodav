@@ -38,6 +38,7 @@
 {% call app_header('pineart', side='[data-pa-side]', cls='pa-hdr') %}
   <button type="button" data-pa-side hidden aria-hidden="true" tabindex="-1"></button>
   {{ header_bar(scope='Pineart', label='Search your collection', live=true, mirror='section.view.active .search-row input[type=search]', filters_attr='data-header-mirror-filters') }}
+  <div class="pa-hdr-sort" data-pa-sort></div>
   <button type="button" class="btn primary pa-add" data-pineart-import>{{ icon('upload', 'icon-sm') }} <span>{{ _("Add") }}</span></button>
 {% endcall %}
 <main id="app"></main>

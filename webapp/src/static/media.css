@@ -351,3 +351,80 @@ html[data-reader-fullscreen] main{margin-left:0 !important; padding-bottom:0 !im
   .media-card:has(.is-panel-open){outline:2px solid var(--accent); outline-offset:2px;}
   .media-card .is-panel-open{background:none;}
 }
+
+/* The book's right panel (István 2026-12-13): the docked panel's look on a reader. Page white, a thin left separator, a small
+   cover beside a two-line title, three tabs, then plain rows. Wider than the notebook's 240px rail so quotes read well. */
+:root{--reader-side-w:340px;}
+main.notebook-main:has(.reader-side-panel){margin-right:var(--reader-side-w);}
+html[data-notebook-sidebar-collapsed] main.notebook-main:has(.reader-side-panel){margin-right:0;}
+.notebook-sidebar.reader-side-panel{width:var(--reader-side-w); padding:0; gap:0; overflow:hidden; background:var(--bg-elevated);}
+html[data-reader-fullscreen]:not([data-notebook-sidebar-collapsed]) .reader-book.is-fullscreen:has(~ .reader-side-panel),
+html[data-reader-fullscreen]:not([data-notebook-sidebar-collapsed]):has(.reader-side-panel) .reader-book.is-fullscreen{right:var(--reader-side-w);}
+.reader-side-head{flex:none; display:flex; align-items:flex-start; gap:var(--space-3); padding:20px 12px 14px 20px;}
+.reader-side-cover{flex:none; width:36px; height:36px; border-radius:var(--radius-md); background:var(--bg-secondary); color:var(--fg-secondary);
+  display:grid; place-items:center; overflow:hidden; text-decoration:none;}
+.reader-side-cover img{width:100%; height:100%; object-fit:cover;}
+a.reader-side-cover:has(img){height:48px;}
+.reader-side-titles{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.reader-side-title{font-weight:var(--font-weight-bold); color:var(--fg-primary); text-decoration:none; line-height:1.3;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+a.reader-side-title:hover{text-decoration:underline;}
+.reader-side-sub{font-size:var(--text-sm); color:var(--fg-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.reader-side-sub [data-reader-side-percent]{font-variant-numeric:tabular-nums;}
+.reader-side-close{flex:none; margin-top:-4px;}
+.reader-side-tabs{flex:none; display:flex; margin:0 20px var(--space-2);}
+.reader-side-tabs[hidden]{display:none;}
+.reader-side-tabs .seg-btn{flex:1;}
+.reader-side-body{flex:1; min-height:0; overflow-y:auto; padding:0 20px var(--space-4);}
+.reader-side-view{display:none;}
+.reader-side-view.is-active{display:block;}
+.reader-side-group{list-style:none; margin:var(--space-4) 0 2px; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.reader-side-row{display:flex; align-items:center; gap:var(--space-2); min-height:40px; border-bottom:1px solid var(--separator); color:var(--fg-primary); text-decoration:none;}
+.reader-side-row:hover{color:var(--accent);}
+.reader-side-row > span:first-of-type{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.reader-side-meta{color:var(--fg-tertiary); font-size:var(--text-sm);}
+/* Contents: one row per chapter, the one being read in bold with a small accent dot. */
+.reader-side-panel .reader-toc > .reader-toc-list > li{border-bottom:1px solid var(--separator);}
+.reader-side-panel .reader-toc a{position:relative; display:flex; align-items:center; min-height:40px; padding:4px 0; line-height:1.3;}
+.reader-side-panel .reader-toc .reader-toc-list .reader-toc-list a{min-height:32px; color:var(--fg-secondary);}
+.reader-side-panel .reader-toc a.is-current{font-weight:var(--font-weight-bold); color:var(--fg-primary);}
+.reader-side-panel .reader-toc a.is-current::before{content:""; position:absolute; left:-12px; top:50%; width:6px; height:6px; margin-top:-3px; border-radius:50%; background:var(--accent);}
+/* Highlights and bookmarks: the quote, its note, then a dot and where it is; the ⋯ shows on hover or focus. */
+.reader-marks{list-style:none; margin:0; padding:0;}
+.reader-marks > .reader-side-group:first-child{margin-top:var(--space-2);}
+.reader-mark-row{position:relative; display:flex; align-items:flex-start; gap:var(--space-2); padding:10px 0; border-bottom:1px solid var(--separator);}
+.reader-mark-go{flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; color:var(--fg-primary); text-decoration:none;}
+.reader-mark-go .reader-quote{line-height:1.45;}
+.reader-mark-go:hover .reader-quote{color:var(--accent);}
+.reader-mark-row .reader-note{color:var(--fg-secondary); cursor:pointer;}
+.reader-mark-row .reader-note:hover{background:none;}
+.reader-mark-meta{display:flex; align-items:center; gap:var(--space-2); color:var(--fg-tertiary); font-size:var(--text-sm);}
+.reader-mark-row.is-bookmark .reader-mark-meta{color:var(--fg-secondary); font-size:inherit;}
+.reader-mark-lead{flex:none; width:16px; display:flex; justify-content:center; padding-top:3px; color:var(--fg-tertiary);}
+.reader-mark-dot::before{content:""; width:8px; height:8px; margin-top:4px; border-radius:50%; background:var(--mark, #e0b100);}
+.reader-mark-menu{flex:none; opacity:0; transition:opacity var(--dur-fast, 120ms);}
+.reader-mark-row:hover .reader-mark-menu, .reader-mark-menu:focus-within, .reader-mark-menu .action-menu-trigger[aria-expanded="true"]{opacity:1;}
+.reader-mark-colors{display:flex; gap:var(--space-2); padding:var(--space-1) var(--space-2) var(--space-2);}
+.reader-mark-colors .reader-swatch{width:18px; height:18px;}
+.reader-mark-row .reader-note-edit{margin-top:2px;}
+@media (hover:none){.reader-mark-menu{opacity:1;}}
+/* About: one row per field, the label on the left like the docked panel's rows. */
+.reader-about-row{display:flex; align-items:flex-start; gap:var(--space-3); min-height:44px; padding:10px 0; box-sizing:border-box; border-bottom:1px solid var(--separator);}
+.reader-about-row[hidden]{display:none;}
+.reader-about-label{flex:none; width:104px; color:var(--fg-secondary);}
+.reader-about-value{flex:1; min-width:0; line-height:1.45;}
+.reader-about-switch{display:flex; align-items:center; justify-content:flex-end; gap:var(--space-3);}
+.reader-side-panel [data-reader-view="about"] .reader-side-group{margin-top:var(--space-5, 24px);}
+/* Search results in the panel: grouped under their chapter or page like the highlights. */
+.reader-side-panel [data-reader-search-status]:empty{display:none;}
+.reader-side-panel .reader-result-group{margin:0;}
+.reader-side-panel .reader-result-label{margin:var(--space-4) 0 2px; font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-tertiary);}
+.reader-side-panel .reader-result{padding:10px 0; color:var(--fg-primary); font-size:inherit; line-height:1.45;}
+.reader-side-panel .reader-result:hover{color:var(--accent);}
+.reader-side-panel .reader-search{margin:var(--space-2) 0;}
+.header-filters-btn[hidden]{display:none;}
+.reader-mark-menu .action-menu-trigger{width:28px; height:28px; margin:-4px 0;}
+@media (max-width:860px){
+  html[data-reader-searching] .notebook-sidebar.reader-side-panel{display:flex; position:fixed; top:var(--hdr-h, 56px); left:0; right:0; bottom:0; width:auto;
+    z-index:calc(var(--z-rail) + 2); border-left:0; border-top:1px solid var(--separator);}
+}

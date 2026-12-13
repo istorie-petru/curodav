@@ -1,0 +1,139 @@
+"""Curodav Plack in the browser: its one page and the data its script reads and writes, signed in by the normal session.
+
+The phone uses /api/v1/media with its token; this is the same library for a signed-in browser. Its host name, set under
+Settings > Modules or starting with "plack.", opens it at its root, as Sound's does. No SQL here.
+Canon: curodav-notes/documentation/canon.md, section 7.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Annotated, Any
+
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+
+from .. import api_discover, api_media, plack_web, video, video_library
+from ..api_write import EditError
+from ..deps import get_db, templates
+
+router = APIRouter(prefix="/plack", tags=["plack"])
+Body_ = Annotated[dict[str, Any], Body()]
+TYPES = {".webm": "video/webm", ".mkv": "video/x-matroska"}
+
+
+def _run(call, *args):
+    try:
+        return call(*args)
+    except KeyError:
+        raise HTTPException(404, "Not found") from None
+    except EditError as exc:
+        raise HTTPException(404 if exc.code == "not_found" else 422, str(exc)) from None
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.get("")
+def page(request: Request):
+    return templates.TemplateResponse("plack.html", {"request": request})
+
+
+@router.get("/read/{uid}")
+def read(request: Request, uid: str, conn=Depends(get_db)):
+    """The Library's reader full screen inside Plack (István 2026-12-13): the same reading engine, highlights and progress."""
+    from .media import reader_response
+    return reader_response(request, conn, uid, plack=True)
+
+
+@router.get("/data/library")
+def library(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
+    """Sent with an ETag, so an unchanged library is a short 304."""
+    found = plack_web.library(conn)
+    tasks.add_task(video.probe_pending, request.app.state.settings.db_path)
+    body = json.dumps(found, ensure_ascii=False, separators=(",", ":")).encode()
+    tag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
+    headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
+    if tag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
+
+
+@router.get("/data/year")
+def year(conn=Depends(get_db)):
+    return plack_web.year(conn)
+
+
+@router.get("/data/item/{uid}")
+def item(uid: str, conn=Depends(get_db)):
+    return _run(plack_web.item, conn, uid)
+
+
+@router.put("/data/item/{uid}/track")
+def track(uid: str, body: Body_, conn=Depends(get_db)):
+    """{"status"}, {"rating"} or {"criteria": {name: value}}, in the library's own scale."""
+    return _run(plack_web.track, conn, uid, body)
+
+
+@router.get("/data/browse")
+def browse(kind: str, genre: str = "", year: int = 0, conn=Depends(get_db)):
+    """Trending, popular and highest rated from the lookup sources."""
+    return _run(api_discover.browse, conn, kind, genre, year)
+
+
+@router.get("/data/search")
+def search(kind: str, q: str, conn=Depends(get_db)):
+    return _run(api_discover.search, conn, kind, q)
+
+
+@router.get("/data/found-cover")
+def found_cover(u: str):
+    """A search result's picture, fetched by the server so the browser talks to no one else."""
+    return Response(_run(api_discover.cover, u), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post("/data/add")
+def add(body: Body_, conn=Depends(get_db)):
+    """Adds a search or browse result as an entry without a file (a Cited work), with its status."""
+    body = {k: v for k, v in body.items() if k not in ("progress", "progress_total")}
+    return _run(api_discover.add, conn, body)
+
+
+@router.get("/cover/{uid}")
+def cover(uid: str, size: int = 0, conn=Depends(get_db)):
+    found = _run(api_media.cover_image, conn, uid, size)
+    headers = {"Cache-Control": "private, max-age=86400"}
+    return Response(found, media_type="image/jpeg", headers=headers) if isinstance(found, bytes) else FileResponse(found, headers=headers)
+
+
+@router.get("/video/{video_id}")
+def video_one(video_id: int, conn=Depends(get_db)):
+    _run(video.read_now, conn, video_id)
+    return {**_run(video_library.one, conn, video_id), "state": _run(video.prepared, conn, video_id)[1]}
+
+
+@router.post("/video/{video_id}/prepare")
+def video_prepare(video_id: int, conn=Depends(get_db)):
+    """Repackages, once, a file the browser cannot play as it is; answers ready, running or why it failed."""
+    return {"state": _run(video.prepare, conn, video_id)}
+
+
+@router.get("/video/{video_id}/file")
+def video_file(video_id: int, conn=Depends(get_db)):
+    path, state = _run(video.prepared, conn, video_id)
+    if state != "ready":
+        raise HTTPException(409, "This video is being prepared")
+    return FileResponse(path, media_type=TYPES.get(path.suffix.lower(), "video/mp4"))  # answers Range requests
+
+
+@router.get("/video/{video_id}/subtitles/{which}")
+def video_subtitles(video_id: int, which: str, conn=Depends(get_db)):
+    return Response(_run(video.subtitles, conn, video_id, which), media_type="text/vtt; charset=utf-8")
+
+
+@router.put("/video/{video_id}/place")
+def video_place(video_id: int, body: Body_, conn=Depends(get_db)):
+    """{"position", "duration"} in seconds, or {"watched": true|false}. Playing to the end marks the entry on."""
+    if "watched" in body:
+        return _run(video_library.set_watched, conn, video_id, bool(body["watched"]))
+    return _run(video_library.save_place, conn, video_id, float(body.get("position") or 0), float(body.get("duration") or 0))

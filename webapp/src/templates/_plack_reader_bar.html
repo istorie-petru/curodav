@@ -1,0 +1,14 @@
+{% from "_inputs.html" import search_input %}
+{# Plack's reader bar (István 2026-12-13, "Full-screen reader in Plack"): Back to Plack, the book, its percent, Appearance and the
+   Contents / Highlights / About panel. No Curodav header or sidebar; the book fills the rest. #}
+<div class="plk-reader-bar">
+    <a class="icon-btn" href="/plack" data-plk-reader-back title="{{ _("Back to Plack") }}" aria-label="{{ _("Back to Plack") }}">{{ icon('arrow-left', 'icon-sm') }}</a>
+    <div class="plk-reader-titles">
+        <span class="plk-reader-title">{{ c.title }}</span>
+        <span class="plk-reader-sub">{% if authors %}{{ authors }} · {% endif %}<span data-plk-reader-percent>0%</span></span>
+    </div>
+    <form class="plk-reader-search" role="search">{{ search_input({'name': 'q', 'aria-label': _('Search in this book'), 'autocomplete': 'off', 'data-reader-search-input': true}) }}</form>
+    <button type="button" class="icon-btn plk-reader-search-btn" data-plk-reader-find title="{{ _("Search in this book") }}" aria-label="{{ _("Search in this book") }}" aria-pressed="false">{{ icon('search', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-reader-appearance title="{{ _("Appearance") }}" aria-label="{{ _("Appearance") }}" aria-haspopup="true" aria-expanded="false">{{ icon('type', 'icon-sm') }}</button>
+    <button type="button" class="icon-btn" data-plk-reader-panel title="{{ _("Contents and highlights") }}" aria-label="{{ _("Contents and highlights") }}" aria-pressed="false">{{ icon('list', 'icon-sm') }}</button>
+</div>

@@ -1,0 +1,83 @@
+/* Tasks, Contacts and Finance lists (tasks_list.html, contacts_list.html, finance_transactions.html): one calm centred column, the select box in the margin
+   left of the row, a selection as a soft tint with one floating bar at the foot of the list, and (Tasks, computer only) a
+   task dragged from one section onto another. Loaded only by these three pages. */
+
+/* One centred column for both pages, as Tasks has had since the calm rework. */
+#tasks-body > .task-list, #contacts-body > .contact-list-calm, #finance-ledger > .fin-list{max-width:760px; margin-inline:auto; padding-inline:36px; background:none; border:0; box-shadow:none;}
+@media (max-width:720px){ #tasks-body > .task-list, #contacts-body > .contact-list-calm, #finance-ledger > .fin-list{padding-inline:0;} }
+
+/* Sections: Tasks wraps each in a .task-group (what a drop changes). */
+.task-list .task-group{display:flex; flex-direction:column; border-radius:var(--radius-md);}
+.task-list .task-group + .task-group{margin-top:var(--space-2);}
+.task-list .task-group > .section-row{margin-top:0;}
+/* No content-visibility on these rows: its paint containment would clip the select box, which sits outside the row. */
+.task-list .task-row, #contacts-body .contact-list-calm > .contact-row-wrap{content-visibility:visible;}
+
+/* Rows: the select box leaves the row and sits in the margin, so the round check (Tasks) or the face (Contacts) lines up
+   with the section headings, and nothing moves when it shows. */
+.task-list .task-row, .contact-list-calm .contact-row-wrap{position:relative; border-bottom:none; border-radius:var(--radius-md); padding-inline:var(--space-2);}
+.task-list .task-row > .row-select, .contact-list-calm .contact-row-wrap > .row-select{position:absolute; left:-26px; top:50%; margin:0; transform:translateY(-50%);}
+.task-list .task-row:hover, .contact-list-calm .contact-row-wrap:hover{background:var(--row-hover); box-shadow:none;}
+.task-list .task-row.is-selected, .contact-list-calm .contact-row-wrap.is-selected,
+.task-list .task-row.is-selected:hover, .contact-list-calm .contact-row-wrap.is-selected:hover{background:var(--accent-subtle); box-shadow:none;}
+
+/* Contacts in the Tasks look: a small face where Tasks has its round check, the name in the regular weight, one quiet line
+   under it, one quiet tag at the right where Tasks shows the date, the select box and the menu only on hover. */
+.contact-list-calm .contact-row-wrap{min-height:40px; gap:var(--space-3); padding-block:var(--space-1);}
+.contact-list-calm .contact-row{gap:var(--space-3); padding:0;}
+.contact-list-calm .avatar-circle{width:28px; height:28px; font-size:12px;}
+.contact-list-calm .contact-row-name{font-weight:var(--font-weight-regular); font-size:var(--text-base); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.contact-list-calm .contact-row-sub{color:var(--fg-secondary);}
+.contact-row-tag{flex:none; max-width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg-secondary); font-size:var(--text-sm); text-decoration:none;}
+.contact-row-tag:hover{color:var(--fg-primary); text-decoration:none;}
+.contact-list-calm .section-row:not(:first-child){margin-top:var(--space-2);}
+.contact-list-calm .section-row{padding-inline:var(--space-2);}
+.task-list .section-row{padding-inline:var(--space-2);}
+.contact-list-calm .contact-row-wrap > .row-select, .contact-list-calm .contact-row-wrap > .action-menu{opacity:0; transition:opacity var(--dur-fast) var(--ease-standard);}
+.contact-list-calm .contact-row-wrap:hover > .row-select, .contact-list-calm .contact-row-wrap:focus-within > .row-select, .contact-list-calm .contact-row-wrap > .row-select:checked,
+.contact-list-calm .contact-row-wrap:hover > .action-menu, .contact-list-calm .contact-row-wrap:focus-within > .action-menu, .contact-list-calm .contact-row-wrap > .action-menu:has([aria-expanded="true"]),
+.contact-list-calm:has(.row-select:checked) .contact-row-wrap > .row-select{opacity:1;}
+@media (hover:none){ .contact-list-calm .contact-row-wrap > .action-menu{opacity:1;} }
+@media (max-width:720px){ .contact-row-tag{display:none;} }
+
+/* The selection bar: one quiet pill floating over the foot of the list (Clear, how many, Edit, Delete), never in the header. */
+main.main-shell:has(> .selection-bar){position:relative;}
+.selection-bar.bulk-actions-bar{position:absolute; z-index:30; left:50%; bottom:var(--space-5); transform:translateX(-50%); flex-wrap:nowrap; gap:var(--space-1);
+  padding:4px; border-radius:999px; background:var(--bg-elevated); border:1px solid var(--border); box-shadow:var(--elevation-3);
+  animation:selection-bar-in var(--dur-fast, .15s) var(--ease-standard, ease-out);}
+.selection-bar .bulk-count{padding-inline:var(--space-1) var(--space-2); font-weight:var(--font-weight-regular); color:var(--fg-primary); font-variant-numeric:tabular-nums;}
+.selection-bar .bulk-count::after{content:""; display:inline-block; width:1px; height:16px; margin-left:var(--space-3); vertical-align:middle; background:var(--border);}
+.selection-bar .btn.btn-icon-only{min-width:32px; width:32px; height:32px; padding:0; border-radius:50%;}
+.selection-bar .btn.danger{background:none; border-color:transparent; box-shadow:none; color:var(--danger);}
+.selection-bar .btn.danger:hover{background:color-mix(in srgb, var(--danger) 12%, transparent);}
+/* Room under the last row, so the floating bar never covers it. */
+#tasks-body, #contacts-body{padding-bottom:88px;}
+@keyframes selection-bar-in{from{opacity:0; transform:translate(-50%, 8px);} to{opacity:1; transform:translate(-50%, 0);}}
+@media (prefers-reduced-motion:reduce){ .selection-bar.bulk-actions-bar{animation:none;} }
+@media (max-width:720px){ .selection-bar.bulk-actions-bar{bottom:calc(var(--space-3) + env(safe-area-inset-bottom, 0px));} }
+
+/* Drag and drop between sections (computer only, like the parts in Documents): the task being moved fades, the section
+   under the pointer takes a soft tint with a dashed outline. */
+.task-list.is-dragging-task .task-row{cursor:grabbing;}
+.task-list .task-row[draggable="true"]{cursor:grab;}
+.task-list .task-row[draggable="true"] .task-row-title{cursor:pointer;}
+.task-list .task-row.is-dragging{opacity:.5;}
+.task-list.is-dragging-task .task-group:not([data-no-drop]){outline:1px dashed transparent; outline-offset:2px; transition:background var(--dur-fast) var(--ease-standard), outline-color var(--dur-fast) var(--ease-standard);}
+.task-list.is-dragging-task .task-group.is-drop-in{background:color-mix(in srgb, var(--accent) 8%, transparent); outline-color:var(--accent);}
+.task-list.is-dragging-task .task-group.is-drop-in > .section-row{color:var(--accent);}
+.task-list.is-dragging-task .task-row:hover{background:none;}
+.task-list.is-dragging-task .task-row > .action-menu, .task-list.is-dragging-task .task-row > .row-select{opacity:0;}
+
+/* Finance in the Tasks look: a coloured tag icon where Tasks has its round check, the amount as a pill where Tasks shows the
+   date, each section's total at the right of its heading, lined up with the amounts. */
+#finance-ledger > .fin-list{padding-bottom:88px;}
+.fin-list .fin-icon{flex:none; width:28px; height:28px; padding:0; display:grid; place-items:center; border-radius:8px; margin-inline:-3px;}
+.fin-list .fin-icon .icon{width:16px; height:16px;}
+.fin-list .fin-amt{flex:none; min-width:84px; justify-content:flex-end; text-align:right; font-variant-numeric:tabular-nums;}
+.fin-list .task-row:hover .pill-static.pill-gray{background:var(--bg-tertiary);}
+.fin-list .fin-head{justify-content:space-between;}
+.fin-list .fin-total{font-weight:var(--font-weight-regular); color:var(--fg-tertiary); font-variant-numeric:tabular-nums; padding-right:44px;}
+.fin-list .task-row > .action-menu{opacity:0; transition:opacity var(--dur-fast) var(--ease-standard);}
+.fin-list .task-row:hover > .action-menu, .fin-list .task-row:focus-within > .action-menu, .fin-list .task-row > .action-menu:has([aria-expanded="true"]){opacity:1;}
+@media (hover:none){ .fin-list .task-row > .action-menu{opacity:1;} }
+@media (max-width:720px){ .fin-list .task-row > .action-menu{display:none;} .fin-list .fin-total{padding-right:0;} }

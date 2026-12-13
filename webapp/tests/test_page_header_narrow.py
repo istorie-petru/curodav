@@ -326,7 +326,7 @@ class TestPageHeaderBanner:
     free-form string; this is one more fixed sentinel value)."""
 
     def _set_banner(self, conn):
-        db.set_page_banner(conn, "__page_header__", {
+        db.set_page_banner(conn, "__profile__", {
             "kind": "upload", "image_b64": "Zm9v", "image_type": "jpeg", "version": "abc123",
         })
 
@@ -342,7 +342,7 @@ class TestPageHeaderBanner:
         resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=conn)
         body = resp.body.decode()
         assert 'class="page-header-narrow has-banner"' in body
-        assert 'src="/banners/image?scope=__page_header__&amp;v=abc123"' in body
+        assert 'src="/banners/image?scope=__profile__&amp;v=abc123"' in body
 
     def test_banner_is_shared_across_different_pages(self, conn, tmp_path):
         db_path = tmp_path / "cache.sqlite"
@@ -359,8 +359,8 @@ class TestPageHeaderBanner:
         # -- this page's Edit mode row legitimately mentions "Add/Change
         # banner" in prose (a different, pre-existing feature: the
         # dashboard/label edit-mode toolbar's own per-page banner button).
-        assert 'scope=__page_header__' in body
-        link_start = body.index('scope=__page_header__')
+        assert 'scope=__profile__' in body
+        link_start = body.index('scope=__profile__')
         link_end = body.index("</a>", link_start)
         link = body[link_start:link_end]
         assert "Add banner" in link
@@ -376,7 +376,7 @@ class TestPageHeaderBanner:
         from src.routers import banners as banners_router
 
         self._set_banner(conn)
-        resp = banners_router.banner_editor(_bare_request("/banners/editor"), scope="__page_header__", page_url="/settings/appearance", conn=conn)
+        resp = banners_router.banner_editor(_bare_request("/banners/editor"), scope="__profile__", page_url="/settings/appearance", conn=conn)
         body = resp.body.decode()
         assert "Clear" in body
-        assert 'name="scope" value="__page_header__"' in body
+        assert 'name="scope" value="__profile__"' in body

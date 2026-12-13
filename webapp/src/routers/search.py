@@ -32,6 +32,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from .. import db, modules, search_index
+from .. import search_page as search_page_data
 from ..deps import get_db, templates
 
 router = APIRouter(tags=["search"])
@@ -162,20 +163,17 @@ def api_search(
 
 @router.get("/search")
 def search_page(request: Request, q: str = "", type: str = "", conn=Depends(get_db)):
-    # Server-rendered first page (works with no JS, bookmarkable); once
-    # loaded, command_palette.js takes over live filtering against
-    # /api/search the same way Ctrl-K does, so this page and the overlay
-    # share one client-side implementation instead of two. `types=` matches
-    # /api/search's own global-mode default (_GLOBAL_SEARCH_TYPES).
-    type = type if type in _GLOBAL_SEARCH_TYPES else ""
-    results = db.search_entities(conn, q=q or None, types=[type] if type else _GLOBAL_SEARCH_TYPES, limit=40) if q else []
+    """The bookmarkable result page behind the header's field: every match grouped by kind in Home's Secretariat look
+    (search_page.py); `type` (the Filters' Kind) shows more of one kind."""
+    type = type if type in dict(search_page_data.KINDS) else ""
     return templates.TemplateResponse(
         "search.html",
         {
             "request": request,
             "q": q,
             "type": type,
-            "results": [_picker_result(r) for r in results],
+            "kind_options": search_page_data.kind_options(),
+            "sections": search_page_data.build(conn, q, type),
             "active_tab": "search",
         },
     )

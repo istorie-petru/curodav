@@ -4,13 +4,15 @@ Its host name, set under Settings > Modules or starting with "sound.", opens it 
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
-from .. import book_stats, clock, db, modules, music, music_listening, music_lyrics, music_m3u, video, web_apps, web_themes
+from .. import book_stats, clock, db, modules, music, music_care, music_listening, music_lyrics, music_m3u, video, web_apps, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/sound", tags=["sound"])
@@ -49,15 +51,14 @@ def page(request: Request):
 
 
 @router.get("/data/library")
-def library(conn=Depends(get_db)):
-    root, read = music.folder(), music.reader()
-    tracks = music_listening.tracks(conn)
-    # Nothing has scanned the folder yet, or rows wait to be read again.
-    due = not tracks or root is not None and music.unread(conn, root)
-    if due and root is not None and read is not None:
-        music.scan(conn, root, read)
-        tracks = music_listening.tracks(conn)
-    return {"tracks": tracks, "playlists": music_listening.playlists(conn), "collections": music_listening.collections(conn, clock.today())}
+def library(request: Request, conn=Depends(get_db)):
+    """Sent with an ETag: the browser keeps its copy and asks again with If-None-Match, so an unchanged library is a short 304."""
+    body = json.dumps(music_listening.library(conn, clock.today()), ensure_ascii=False, separators=(",", ":")).encode()
+    tag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
+    headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
+    if tag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
 
 
 def _track(conn, track_id: int):
@@ -83,6 +84,31 @@ def lyrics_online_state(conn=Depends(get_db)):
 def lyrics_online(body: Body_, conn=Depends(get_db)):
     music_lyrics.set_online(conn, bool(body.get("on")))
     return {"online": music_lyrics.online(conn)}
+
+
+@router.get("/data/genres")
+def genre_list(conn=Depends(get_db)):
+    return {"genres": music.genres(conn), "built_in": sorted(music.GENRES, key=str.casefold)}
+
+
+@router.post("/data/genres")
+def set_genre_list(body: Body_, conn=Depends(get_db)):
+    """The genre list songs pick from; null goes back to the built-in one. Songs keep the genres they have."""
+    return {"genres": _run(music.set_genres, conn, body.get("genres"))}
+
+
+@router.get("/data/artist-picture")
+def artist_picture(name: str = ""):
+    return Response(_run(music_care.artist_picture, name), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
+
+
+@router.post("/data/artist-picture")
+async def set_artist_picture(name: str = Form(""), file: UploadFile | None = File(None)):
+    """The artist's own picture, kept as artist.jpg in their folder; without a file it is removed."""
+    data = await file.read(MAX_PICTURE + 1) if file is not None else b""
+    if len(data) > MAX_PICTURE:
+        raise HTTPException(422, "The picture is too large.")
+    return {"kept": _run(music_care.set_artist_picture, name, data)}
 
 
 @router.get("/data/gain/{track_id}")

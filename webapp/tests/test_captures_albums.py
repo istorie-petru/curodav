@@ -75,6 +75,18 @@ def test_each_rule_matches_only_what_it_says(env, tmp_path):
         assert captures_albums.count_matching(conn, rules) == len(expected), name
 
 
+def test_wide_and_skyscraper_are_the_far_ends_of_landscape_and_portrait(env, tmp_path):
+    conn, _ = env
+    plain = _keep(env, tmp_path, "a.jpg", "red", "2025:07:10 09:00:00")
+    tall = _keep(env, tmp_path, "c.jpg", "green", "2026:05:04 10:00:00", size=(60, 90))
+    tower = _keep(env, tmp_path, "d.jpg", "green", "2026:05:05 10:00:00", size=(45, 90))
+    banner = _keep(env, tmp_path, "e.jpg", "green", "2026:05:06 10:00:00", size=(210, 90))
+    cases = {"wide": {banner}, "skyscraper": {tower}, "landscape": {plain, banner}, "portrait": {tall, tower}}
+    for shape, expected in cases.items():
+        uid = captures_albums.save(conn, "", {"name": shape, "kind": "auto", "rules": {"orientation": shape}})
+        assert _uids(conn, uid) == expected, shape
+
+
 def test_bad_rules_are_refused_with_the_rule_named(env):
     conn, _ = env
     for rules in ({"date_from": "7 May"}, {"month": 13}, {"season": "monsoon"}, {"date_from": "2026-02-01", "date_to": "2026-01-01"},

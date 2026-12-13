@@ -221,6 +221,24 @@ def test_the_notebook_page_lists_notes_by_view_and_space(client):
     assert "Ikiru" in films and "Plato notes" not in films
 
 
+def test_notebook_entries_are_sorted_by_type_then_name_with_their_space(client):
+    from src import notebook_page
+
+    _seed(client)
+    with _conn(client) as conn:
+        db.ensure_entry_kind(conn, "Person")
+        db.save_entry_subject(conn, "", "Ancient Greece", "blue")
+        made = {name: db.upsert_glossary_term(conn, {"term": name, "definition": "", "kind": kind, "subject": subject})
+                for name, kind, subject in (("Zeno", "Person", "Ancient Greece"), ("Agora", "Term", ""), ("Aristotle", "Person", ""))}
+        db.set_notebook_glossary_terms(conn, "n1", [made["Zeno"]])
+        conn.commit()
+        rows = notebook_page.context(conn, view="terms")["rows"]
+    assert [(r["kind"], r["title"]) for r in rows] == [("Person", "Aristotle"), ("Person", "Zeno"), ("Term", "Agora")]
+    zeno = rows[1]
+    assert zeno["space"] == "Study" and zeno["subject"] == "Ancient Greece" and zeno["subject_color"] == "blue"  # the space of the note it is in
+    assert rows[0]["space"] == "" and rows[0]["space_look"] is None
+
+
 def test_library_rows_show_only_what_their_type_has(client):
     _seed(client)
     with _conn(client) as conn:

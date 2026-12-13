@@ -94,7 +94,7 @@ def receive(conn, name: str, source: bytes | BinaryIO) -> dict[str, Any]:
         artists = [tags["artist"]]
     return {"token": token, "name": Path(name).name, "tags": tags, "artists": artists, "cover": cover, "duration": duration,
             "taggable": bool(duration) or suffix != ".wav", "same": _same(conn, tags.get("title", ""), tags.get("artist", ""), duration),
-            "genres": sorted(music.GENRES, key=str.casefold)}
+            "genres": music.genres(conn)}
 
 
 def _free(path: Path) -> Path:
@@ -128,7 +128,7 @@ def add(conn, token: str, changes: dict[str, Any], artists: list[str] | None = N
     for key in ("tracknumber", "discnumber"):
         if clean.get(key) and not clean[key].isdigit():
             raise ValueError("A track or disc number is a whole number")
-    music.check_genre(clean.get("genre", ""))
+    music.check_genre(conn, clean.get("genre", ""))
     art = music_care.picture(cover) if cover else None
     try:
         audio = music_tags.AudioFile(path)

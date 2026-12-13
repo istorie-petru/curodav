@@ -1,15 +1,18 @@
 {% from "_empty_state.html" import empty_state %}
-{# The search page: a bookmarkable list of tasks, events and contacts matching the header's field (`search_entities`, as Ctrl-K). #}
+{% from "_widget_items.html" import widget_pill, task_pill, icon_pill %}
+{% from "_habit_page_row.html" import habit_check_control %}
+{# The search page: every match of the header's field grouped by kind (search_page.py), drawn as Home's Secretariat draws its
+   lists (.sec-* in style.css): a coloured icon, the title, one pill at the right. Events and tasks open in their window. #}
 {% extends "base.html" %}
 {% block title %}{{ _("Search") }}{% endblock %}
 {% block smart_main %}off{% endblock %}
+{% block main_class %}main-full-width{% endblock %}
 {% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% call page_header_narrow("Search", "command") %}
-{{ header_bar('/search', 'Search everything', q, filters=[{'name': 'type', 'label': 'Kind', 'value': type, 'default': '',
-    'options': [('', 'All kinds'), ('task', 'Tasks'), ('event', 'Events'), ('contact', 'Contacts')]}]) }}
+{{ header_bar('/search', 'Search everything', q, filters=[{'name': 'type', 'label': 'Kind', 'value': type, 'default': '', 'options': kind_options}]) }}
 {% endcall %}
 <h1 class="sr-only">{{ _("Search") }}</h1>
 {# The header's field is the page's one search field (page frame, 2026-12-12); on a computer the cursor starts in it, a phone keeps
@@ -20,23 +23,105 @@
     if (__searchInput) __searchInput.focus();
   }
 </script>
-<div class="checklist search-page-results" data-command-palette-results>
-    {% if not q %}
-    {{ empty_state('Type to search across tasks, events, and contacts', size='compact') }}
-    {% elif not results %}
-    {{ empty_state('No results for "' ~ q ~ '"', size='compact') }}
-    {% else %}
-    {% for r in results %}
-    {% set _icon = {'task': 'check-square', 'event': 'calendar', 'contact': 'user'} %}
-    {% set _href = {'task': '/tasks/', 'event': '/events/', 'contact': '/contacts/'} %}
-    <div class="checklist-row search-result-row" data-type="{{ r.type }}" data-uid="{{ r.uid }}">
-        {{ icon(_icon.get(r.type, 'file'), 'icon-sm') }}
-        <a class="checklist-text" href="{{ _href.get(r.type, '/') }}{{ r.uid }}" data-modal>
-            {{ r.title }}
-            <span class="search-result-subtitle">{{ r.subtitle }}</span>
-        </a>
-    </div>
-    {% endfor %}
-    {% endif %}
+
+{% macro pill(text, color='gray') %}<span class="sec-pills">{{ widget_pill(text, color) }}</span>{% endmacro %}
+{% macro when(value, all_day=false) -%}
+{{ (value[:10] | relative_date) }}{% if value and value|length > 10 and not all_day %} {{ value | fmt_time }}{% endif %}
+{%- endmacro %}
+
+{% macro row(r) %}
+{% set i = r.item %}
+{% set _entry_icons = {'book': 'book', 'film': 'film', 'tv': 'tv', 'anime': 'tv', 'manga': 'book-open', 'game': 'monitor', 'article': 'file-text', 'music': 'music'} %}
+{% if r.kind == 'event' %}
+<div class="sec-row" data-start="{{ i.start_at }}" data-end="{{ i.end_at or '' }}"{% if i.all_day %} data-all-day="1"{% endif %}>
+    <span class="sec-lead">{{ icon_pill(i.calendar_color, ((i.tag_items | first).icon if i.tag_items else '') | default('calendar', true)) }}</span>
+    <a class="sec-title" href="/events/{{ i.uid }}" data-modal>{{ i.title }}</a>
+    {{ pill(when(i.start_at, i.all_day) if i.start_at else 'No date', 'blue') }}
 </div>
+{% elif r.kind == 'task' %}
+<div class="sec-row{% if i.status == 'done' %} is-done{% endif %}">
+    <span class="sec-lead">{{ task_pill(request, i.tag_items, i) }}</span>
+    <a class="sec-title" href="/tasks/{{ i.uid }}" data-modal>{{ i.title }}</a>
+    {% if not i.due_at %}{{ pill('No date') }}{% elif r.overdue %}{{ pill(('Overdue'|tr) ~ ' · ' ~ when(i.due_at), 'red') }}{% else %}{{ pill(when(i.due_at)) }}{% endif %}
+</div>
+{% elif r.kind == 'habit' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ habit_check_control(i, ' habit-check-widget') }}</span>
+    <a class="sec-title" href="{{ i.detail_url }}" data-modal>{{ i.title }}</a>
+    {{ pill(i.recurrence_label) }}
+</div>
+{% elif r.kind == 'note' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill(i.type_color, i.type_icon) }}</span>
+    <a class="sec-title" href="/notebook/{{ i.uid }}">{{ i.title }}</a>
+    {% if i.updated_at %}{{ pill(i.updated_at | relative_date) }}{% endif %}
+</div>
+{% elif r.kind == 'contact' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill(stable_color(i.uid), 'user') }}</span>
+    <a class="sec-title" href="/contacts/{{ i.uid }}" data-modal>{{ i.full_name or r.subtitle or _('Unnamed') }}</a>
+    {% if r.subtitle and i.full_name %}{{ pill(r.subtitle) }}{% endif %}
+</div>
+{% elif r.kind == 'discipline' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill(i.color or 'blue', i.icon or 'book-open') }}</span>
+    <a class="sec-title" href="{{ r.url }}">{{ i.name }}</a>
+    {{ pill('Discipline') }}
+</div>
+{% elif r.kind == 'way' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill(r.discipline.color or 'blue', 'clipboard') }}</span>
+    <a class="sec-title" href="{{ r.url }}">{{ i.name }} <span class="sec-sub">{{ r.discipline.name }}</span></a>
+    {{ pill(('Eliminatory'|tr) if i.elimination else ((i.weight | round(1) | string).replace('.0', '') ~ '%') if i.weight is not none else 'Way of evaluating') }}
+</div>
+{% elif r.kind == 'exam' %}
+<div class="sec-row{% if i.status == 'done' %} is-done{% endif %}">
+    <span class="sec-lead">{{ icon_pill('blue', 'graduation-cap') }}</span>
+    <a class="sec-title" href="{{ r.url }}">{{ i.title }}{% if i.discipline and i.discipline not in i.title %} <span class="sec-sub">{{ i.discipline }}</span>{% endif %}</a>
+    {{ pill(when(i.date) if i.date else 'No date', 'red' if (i.days_left is not none and 0 <= i.days_left <= 14) else 'blue') }}
+</div>
+{% elif r.kind == 'entry' %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill('gray', _entry_icons.get(i.type, 'book-open')) }}</span>
+    <a class="sec-title" href="/library/{{ i.uid }}" data-modal>{{ i.title }}</a>
+    {{ pill(((i.type or 'entry')|replace('_', ' ')|capitalize|tr) ~ ((' · ' ~ i.year) if i.year else '')) }}
+</div>
+{% else %}
+<div class="sec-row">
+    <span class="sec-lead">{{ icon_pill('gray', r.icon) }}</span>
+    <a class="sec-title" href="{{ r.url }}">{{ r.title|tr }}</a>
+    {% if r.subtitle %}{{ pill(r.subtitle) }}{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro section(s) %}{% set title = s.title|tr %}
+<section class="sec-section" data-search-kind="{{ s.key }}">
+    <h2 class="sec-heading">{{ title }}</h2>
+    {% for r in s.rows %}{{ row(r) }}{% endfor %}
+    {% if s.more %}
+    <a class="sec-more" href="/search?q={{ q|urlencode }}&amp;type={{ s.key }}">{{ icon('chevron-right', 'icon-sm') }} {{ _("%(a)s more", a=s.more) }}</a>
+    {% endif %}
+</section>
+{% endmacro %}
+
+<div class="search-page-results">
+{% if not q %}
+{{ empty_state('Type to search events, tasks, habits, notes, contacts and more', size='compact') }}
+{% elif not sections %}
+{{ empty_state('No results for "' ~ q ~ '"', size='compact') }}
+{% elif type %}
+<div class="sec-grid search-one-kind">{% for s in sections %}<div class="sec-col">{{ section(s) }}</div>{% endfor %}</div>
+{% else %}
+{% set _left = sections | selectattr('left') | list %}
+{% set _right = sections | rejectattr('left') | list %}
+<div class="sec-grid">
+    <div class="sec-col">{% for s in (_left or _right[:1]) %}{{ section(s) }}{% endfor %}</div>
+    <div class="sec-col">{% for s in (_right if _left else _right[1:]) %}{{ section(s) }}{% endfor %}</div>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script defer src="{{ static_url('habit_actions.js') }}"></script>
 {% endblock %}

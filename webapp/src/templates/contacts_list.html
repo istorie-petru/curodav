@@ -3,20 +3,20 @@
 {% block main_class %}main-shell{% endblock %}
 {# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
 {% block main_attrs %} data-panel-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}">{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
-{% from "_bulk_actions_bar.html" import bulk_actions_bar, bulk_count %}
+{% from "_bulk_actions_bar.html" import bulk_button %}
 <!-- Real page heading, kept sr-only -- same reasoning as tasks_list.html's
      own comment: the narrow header's title is a <h2>, and this page's old
      toolbar row was its only h1, so it's restored standalone here. -->
 <h1 class="sr-only">{{ _("Contacts") }}</h1>
-{% call page_header_narrow("Contacts", "address-book", title_extra=bulk_count("contacts")) %}
+{% call page_header_narrow("Contacts", "address-book") %}
 {# Group by and Show live in the header's filter panel (calm by default); the tag choice, which picks several, stays a dropdown. #}
 {{ header_bar('/contacts', 'Search contacts', q or '', keep=request.query_params.multi_items() | rejectattr(0, 'equalto', 'q') | list, filters=[
     {'name': 'group', 'label': 'Group by', 'value': group or '', 'default': '', 'options': [('', 'A to Z'), ('space', 'Space'), ('tag', 'Tag'), ('org', 'Organization')]},
     {'name': 'show', 'label': 'Show', 'value': show or '', 'default': '', 'options': [('', 'Active'), ('archived', 'Archived'), ('all', 'All')]}]) }}
-{{ bulk_actions_bar("contacts", edit=true) }}
 <form method="get" action="/contacts" class="filter-bar" id="contacts-filters-form">
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
     {# Direct request: "the label filter... normally is filtered to show
@@ -42,6 +42,13 @@
 {% endcall %}
 
 {% include "_contacts_body.html" %}
+{# A selection shows as one quiet bar floating over the foot of the list, as on Tasks (static/list_rows.css). #}
+<div class="bulk-actions-bar selection-bar" id="contacts-bulk-bar" role="toolbar" aria-label="{{ _('Selected contacts') }}">
+    {{ bulk_button('contacts-bulk-clear', 'Clear', 'x') }}
+    <span id="contacts-bulk-count" class="bulk-count" aria-live="polite"></span>
+    {{ bulk_button('contacts-bulk-edit', 'Edit', 'edit') }}
+    {{ bulk_button('contacts-bulk-delete', 'Delete', 'trash', 'danger') }}
+</div>
 {% endblock %}
 {% block extra_scripts %}
 <script defer src="{{ static_url('contacts_list.js') }}"></script>

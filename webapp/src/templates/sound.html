@@ -23,7 +23,7 @@
 {% include "_icons_sprite.html" %}
 {% call app_header('sound', side='[data-drawer]', cls='snd-top') %}
     <button type="button" class="snd-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="sndSide" aria-label="{{ _("Menu") }}"></button>
-    {{ header_bar(scope='Sound', label='Search music', live=true, field={'data-search': true}) }}
+    {{ header_bar(scope='Sound', label='Search music', live=true, field={'data-search': true}, filters_attr='data-snd-filters') }}
     <div class="snd-context" data-context></div>
     <button type="button" class="btn primary snd-add" data-add-song title="{{ _("Add a song") }}" aria-label="{{ _("Add a song") }}">{{ icon('upload', 'icon-sm') }} <span class="snd-add-label">{{ _("Add") }}</span></button>
 {% endcall %}
@@ -35,7 +35,6 @@
         <a href="#/albums" data-nav="albums">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
         <a href="#/artists" data-nav="artists">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
         <a href="#/genres" data-nav="genres">{{ icon('tag', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
-        <a href="#/folder" data-nav="folder">{{ icon('folder', 'icon-sm') }}<span>{{ _("Folders") }}</span></a>
         <a href="#/liked" data-nav="liked">{{ icon('heart', 'icon-sm') }}<span>{{ _("Liked songs") }}</span></a>
     </nav>
     <div class="snd-side-label">{{ _("Playlists") }}</div>
@@ -164,6 +163,7 @@
 <script src="{{ static_url('ui/player.js') }}"></script>
 <script src="{{ static_url('sound/query.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
+<script src="{{ static_url('sound/filters.js') }}"></script>
 <script src="{{ static_url('sound/picks.js') }}"></script>
 <script src="{{ static_url('sound/extras.js') }}"></script>
 <script src="{{ static_url('sound/select.js') }}"></script>

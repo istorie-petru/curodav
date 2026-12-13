@@ -158,6 +158,7 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
   window.addEventListener("storage", (e) => { if (e.key === SEEN) poll(); });
+  document.addEventListener("cc-notif-changed", () => { if (openPop) refreshPanel(); });  // a quiet toast joined the list
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", poll);
   else poll();

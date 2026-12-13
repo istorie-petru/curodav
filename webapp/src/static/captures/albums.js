@@ -216,7 +216,7 @@
         ruleChoice("camera", "Camera", "camera", choices.cameras.map((p) => [p, p])),
         ruleChoice("film", "Type", "kind", [["photo", "Photos"], ["video", "Videos"]]),
         switchRow("heart", "Favourites", "favourite"),
-        ruleChoice("crop", "Shape", "orientation", [["landscape", "Landscape"], ["portrait", "Portrait"], ["square", "Square"]]),
+        ruleChoice("crop", "Shape", "orientation", [["landscape", "Landscape"], ["portrait", "Portrait"], ["square", "Square"], ["wide", "Wide"], ["skyscraper", "Skyscraper"]]),
         ruleChoice("locate", "Position", "gps", [["yes", "Has a position"], ["no", "No position"]]),
         ruleText("folder-search", "Path", "path"),
         ruleText("timer", "Shortest", "duration_min", { number: true }, seconds),

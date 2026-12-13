@@ -9,6 +9,7 @@ import binascii
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 
 from .. import db, music_acoustid, music_add, music_care, music_lyrics
 from ..deps import get_db
@@ -207,6 +208,25 @@ def match(artist: str = "", album: str = "", tracks: int = 0, conn=Depends(get_d
     if not (artist.strip() or album.strip()):
         raise HTTPException(422, "Type an artist or an album first")
     return _run(music_care.find_releases, artist.strip(), album.strip(), tracks)
+
+
+@router.get("/release/{release_id}")
+def release(release_id: str, conn=Depends(get_db)):
+    """One MusicBrainz release with its tracks, for Add an album."""
+    _brainz_on(conn)
+    found = _run(music_care.music_brainz.release, release_id)
+    if not found:
+        raise HTTPException(404, "MusicBrainz has no such release")
+    return found
+
+
+@router.get("/release/{release_id}/cover")
+def release_cover(release_id: str, conn=Depends(get_db)):
+    _brainz_on(conn)
+    data = _run(music_care.music_brainz.cover, release_id)
+    if not data:
+        raise HTTPException(404, "That release has no cover")
+    return Response(data, media_type="image/png" if data[:4] == b"\x89PNG" else "image/jpeg")
 
 
 @router.post("/match-albums")

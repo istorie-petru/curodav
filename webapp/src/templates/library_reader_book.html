@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ c.title }} {{ _("- Reader") }}{% endblock %}
-{% block main_class %}notebook-main{% if pane %} reader-pane-main{% endif %}{% endblock %}
+{% block main_class %}notebook-main{% if pane %} reader-pane-main{% endif %}{% if plack %} plack-reader-main{% endif %}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_inputs.html" import switch_input, search_input %}
-{% if not pane %}{% call page_header_narrow(c.title, "book-open", sidebar_toggle=true) %}
+{% if plack %}{% include "_plack_reader_bar.html" %}{% elif not pane %}{% from "_header_bar.html" import header_bar %}{% call page_header_narrow(c.title, "book-open", sidebar_toggle=true) %}
+    {% if not (explorer_frame is defined and explorer_frame) %}{{ header_bar(action=request.url.path, scope='This book', label='Search in this book', live=true, field={'data-reader-search-input': true}, filters_attr='hidden') }}{% endif %}
     <button type="button" class="icon-btn" data-reader-appearance title="{{ _("Appearance") }}" aria-label="{{ _("Appearance") }}" aria-haspopup="true" aria-expanded="false">{{ icon('type', 'icon-sm') }}</button>
-    {% if c.uid %}<a href="/library/{{ c.uid }}" data-modal class="icon-btn" title="{{ _("About this book") }}" aria-label="{{ _("About this book") }}">{{ icon('info', 'icon-sm') }}</a>{% endif %}
 {% endcall %}{% endif %}
 <div id="modal-target">
 <div class="notebook-page-layout main-shell-body">
@@ -87,58 +87,66 @@
             </div>
         </div>
     </div>
-    <aside class="notebook-sidebar">
-        <div class="notebook-sidebar-head">
-            <div class="notebook-sidebar-select" data-notebook-sidebar-select>
-                <button type="button" class="notebook-sidebar-select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                    <span class="notebook-sidebar-select-icon">{{ icon('list', 'icon-sm') }}</span>
-                    <span class="notebook-sidebar-select-label">{{ _("Chapters") }}</span>
-                    <span class="notebook-sidebar-select-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-                </button>
-                <div class="notebook-sidebar-select-panel" role="listbox" aria-label="{{ _("Sidebar views") }}">
-                    <button type="button" class="notebook-sidebar-select-option active" role="option" aria-selected="true" data-notebook-sidebar-tab="chapters">{{ icon('list', 'icon-sm') }} {{ _("Chapters") }}</button>
-                    <button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="search">{{ icon('search', 'icon-sm') }} {{ _("Search") }}</button>
-                    {% if not file_only %}<button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="bookmarks">{{ icon('bookmark', 'icon-sm') }} {{ _("Bookmarks") }}</button>{% endif %}
-                    {% if not file_only %}<button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="annotations">{{ icon('highlighter', 'icon-sm') }} {{ _("Annotations") }}</button>{% endif %}
-                    {% if not file_only %}<button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="cite">{{ icon('quote', 'icon-sm') }} {{ _("Citation") }}</button>{% endif %}
-                    {% if not file_only %}<button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="references">{{ icon('tag', 'icon-sm') }} {{ _("References") }}</button>{% endif %}
+    {# The book's right panel (István 2026-12-13): the docked panel's look (small cover beside a two-line title, one row per
+       item) with three tabs. The book is searched from the header field; its results take the panel's place while it holds text.
+       A file with no library entry (explorer) has no highlights or About, and keeps a Search tab when its frame has no header field. #}
+    {% set _header_search = not pane and not (explorer_frame is defined and explorer_frame) %}
+    <aside class="notebook-sidebar reader-side-panel" aria-label="{{ _("About this book") }}" data-reader-side-panel>
+        <header class="reader-side-head">
+            {% if c.uid %}<a class="reader-side-cover" href="/library/{{ c.uid }}" data-modal title="{{ _("About this book") }}" aria-label="{{ _("About this book") }}">{% else %}<span class="reader-side-cover">{% endif %}
+                {% if cover %}<img src="{{ cover }}" alt="">{% else %}{{ icon('book-open', 'icon-sm') }}{% endif %}
+            {% if c.uid %}</a>{% else %}</span>{% endif %}
+            <div class="reader-side-titles">
+                {% if c.uid %}<a class="reader-side-title" href="/library/{{ c.uid }}" data-modal>{{ c.title }}</a>{% else %}<span class="reader-side-title">{{ c.title }}</span>{% endif %}
+                <span class="reader-side-sub">{% for part in [authors, c.year] if part %}{{ part }} · {% endfor %}<span data-reader-side-percent>0%</span> {{ _("read") }}</span>
+            </div>
+            <button type="button" class="icon-btn reader-side-close" data-reader-side-close title="{{ _("Hide the panel") }}" aria-label="{{ _("Hide the panel") }}">{{ icon('x', 'icon-sm') }}</button>
+        </header>
+        {% set _tabs = [('contents', _('Contents'))] + ([] if file_only else [('highlights', _('Highlights')), ('about', _('About'))]) + ([] if _header_search else [('search', _('Search'))]) %}
+        {% if _tabs|length > 1 %}
+        <div class="segmented reader-side-tabs" role="tablist" aria-label="{{ _("Contents, highlights and about") }}" data-reader-side-tabs>
+            {% for key, label in _tabs %}<button type="button" class="seg-btn{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-reader-tab="{{ key }}">{{ label }}</button>{% endfor %}
+        </div>
+        {% endif %}
+        <div class="reader-side-body">
+            <div class="reader-side-view is-active" data-reader-view="contents" role="tabpanel">
+                <nav class="reader-toc" data-reader-toc aria-label="{{ _("Contents") }}"></nav>
+            </div>
+            {% if not file_only %}
+            <div class="reader-side-view" data-reader-view="highlights" role="tabpanel">
+                <ul class="reader-marks" data-reader-annotations></ul>
+                <ul hidden data-reader-bookmarks></ul>
+                <p class="vi-empty" data-reader-annotations-empty>{{ _("Select text to highlight it, or use the bookmark button to keep a place") }}</p>
+                <p hidden data-reader-bookmarks-empty></p>
+            </div>
+            <div class="reader-side-view" data-reader-view="about" role="tabpanel">
+                <div class="reader-about-row"><span class="reader-about-label">{{ _("Cite as") }}</span><span class="reader-about-value">{{ footnote | safe }}</span></div>
+                <div class="reader-about-row"><span class="reader-about-label">{{ _("Reference") }}</span><span class="reader-about-value">{{ reference | safe }}</span></div>
+                <div class="reader-about-row" data-reader-highlight-note hidden>
+                    <label class="reader-about-label" for="reader-highlight-note">{{ _("Highlights note") }}</label>
+                    <span class="reader-about-value reader-about-switch">
+                        <a class="reader-highlight-note-link" data-reader-highlight-note-link href="#" hidden>{{ _("Open") }}</a>
+                        {{ switch_input({'id': 'reader-highlight-note', 'data-reader-highlight-note-toggle': true, 'aria-label': _('Add highlights to a note')}) }}
+                    </span>
                 </div>
+                {% if notes_citing or cited_by %}
+                <div class="reader-side-group">{{ _("Cited in") }}</div>
+                {% for n in notes_citing %}<a class="reader-side-row" href="/notebook/{{ n.uid }}" data-modal="/notebook/{{ n.uid }}/window">{{ icon('file-text', 'icon-sm') }}<span>{{ n.title or _('Untitled') }}</span></a>{% endfor %}
+                {% for e in cited_by %}<a class="reader-side-row" href="/notebook/glossary/{{ e.uid }}?return_to=/library/{{ c.uid }}/read">{{ icon('book-a', 'icon-sm') }}<span>{{ e.term }}</span>{% if e.pages %}<span class="reader-side-meta">{{ e.pages }}</span>{% endif %}</a>{% endfor %}
+                {% endif %}
             </div>
-        </div>
-        <div class="notebook-sidebar-panel is-active" data-notebook-sidebar-panel="chapters" role="tabpanel">
-            <nav class="notebook-toc reader-toc" data-reader-toc aria-label="{{ _("Chapters") }}"></nav>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="search" role="tabpanel">
-            <form class="reader-search" data-reader-search-form>{{ search_input({'name': 'q', 'aria-label': _('Search in this book'), 'autocomplete': 'off', 'data-reader-search-input': true}) }}</form>
-            <p class="reader-search-status muted" data-reader-search-status></p>
-            <ul class="reader-results" data-reader-results></ul>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="bookmarks" role="tabpanel">
-            <ul class="reader-bookmarks" data-reader-bookmarks></ul>
-            <p class="vi-empty" data-reader-bookmarks-empty>{{ _("Use the bookmark button to keep a place") }}</p>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="annotations" role="tabpanel">
-            <div class="reader-highlight-note" data-reader-highlight-note hidden>
-                <a class="reader-highlight-note-link" data-reader-highlight-note-link href="#" hidden>{{ icon('file-text', 'icon-sm') }} {{ _("Open the note made from the highlights") }}</a>
-                <button type="button" class="btn btn-ghost" data-reader-highlight-note-toggle aria-pressed="true">{{ _("Add highlights to a note") }}</button>
+            {% endif %}
+            <div class="reader-side-view" data-reader-view="search" role="tabpanel">
+                {% if not _header_search %}<form class="reader-search" data-reader-search-form>{{ search_input({'name': 'q', 'aria-label': _('Search in this book'), 'autocomplete': 'off', 'data-reader-search-input': true}) }}</form>{% endif %}
+                <p class="reader-side-group" data-reader-search-status></p>
+                <ul class="reader-results" data-reader-results></ul>
             </div>
-            <ul class="reader-annotations" data-reader-annotations></ul>
-            <p class="vi-empty" data-reader-annotations-empty>{{ _("Select text to highlight it or add a note") }}</p>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="cite" role="tabpanel">
-            <p class="reader-cite">{{ footnote | safe }}</p>
-            <p class="reader-cite muted">{{ reference | safe }}</p>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="references" role="tabpanel">
-            {% for n in notes_citing %}<a class="reader-ref" href="/notebook/{{ n.uid }}" data-modal="/notebook/{{ n.uid }}/window">{{ icon('file-text', 'icon-sm') }} {{ n.title or 'Untitled' }}</a>{% endfor %}
-            {% for e in cited_by %}<a class="reader-ref" href="/notebook/glossary/{{ e.uid }}?return_to=/library/{{ c.uid }}/read">{{ e.term }}{% if e.pages %} <span class="muted">{{ e.pages }}</span>{% endif %}</a>{% endfor %}
-            {% if not cited_by and not notes_citing %}{{ empty_state('No notes or entries cite this book yet', size='compact') }}{% endif %}
         </div>
     </aside>
 </div>
 </div>
 {% endblock %}
 {% block extra_scripts %}
-<script defer src="{{ static_url('notebook_sidebar.js') }}"></script>
 <script type="module" src="{{ static_url('library_book_reader.js') }}"></script>
+{% if plack %}<link rel="stylesheet" href="{{ static_url('plack/reader.css') }}"><script defer src="{{ static_url('plack/reader.js') }}"></script>{% endif %}
 {% endblock %}

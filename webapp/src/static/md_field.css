@@ -2,6 +2,9 @@
 .md-field{--nb-font:var(--text-base); --nb-line:1.55; --nb-align:left; --nb-min-height:3lh; position:relative; width:100%; min-width:0;}
 .md-field.md-block{--nb-font:15px; --nb-line:1.6; --nb-min-height:5lh;}
 .md-field .tiptap.tiptap{--nb-step:.6em; padding:8px 12px; border:1.5px solid var(--control-border); border-radius:var(--radius-control); background:var(--control-bg); max-height:min(55vh, 480px); overflow-y:auto;}
+/* The note design's own `:is(#notebook-editor, .md-field) .tiptap{padding:0}` weighs as an id and wiped the padding above;
+   a boxed field (not inline in a view, not a note page) gets its padding back at that weight. */
+:is(#notebook-editor, .md-field).md-field:not(.md-note, .md-file, :is(.vi-edit, .vf-inline) *) .tiptap.tiptap{padding:8px 12px;}
 .md-field .tiptap.tiptap:focus{outline:none; border-color:var(--accent-neutral); box-shadow:0 0 0 3px var(--accent-neutral-subtle);}
 .md-field .tiptap.tiptap > :is(h1, h2, h3, h4, h5):not(:first-child){margin-top:calc(var(--nb-step) * 1.6);}
 /* A short field keeps smaller headings than a note (the :is() matches the note design's selector weight). */

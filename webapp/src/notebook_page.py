@@ -10,7 +10,8 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlencode
 
-from . import clock, db, explorer, modules
+from . import clock, db, explorer, modules, tags
+from .db import notebook as db_notebook
 
 VIEWS = (("all", i18n.N_("All notes"), "notebook"), ("pinned", i18n.N_("Pinned"), "pin"), ("recent", i18n.N_("Recent"), "clock"), ("journal", i18n.N_("Journal"), "calendar"),
          ("templates", i18n.N_("Templates"), "copy"), ("terms", i18n.N_("Entries"), "tag"))
@@ -53,6 +54,32 @@ def app_tabs(conn: sqlite3.Connection, active: str) -> list[dict[str, Any]]:
     return tabs(note_views(conn), active)
 
 
+def _entry_rows(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Entries view (István 2026-12-13): sorted by type, then by name, each row showing its type (with the type's own icon and colour)
+    and its space. An entry has no space of its own, so it is the space of the notes it is attached to (the most common one), else none."""
+    looks = db.entry_kind_looks(conn)
+    subjects = {s["name"]: s["color"] for s in db.list_entry_subjects(conn)}
+    terms = {t["uid"]: t for t in db.list_glossary_terms(conn)}
+    note_space = {n["uid"]: n["space"] or "" for n in db_notebook.notebook_rows(conn)}
+    spaces: dict[str, dict[str, int]] = {}
+    for r in conn.execute("SELECT term_uid, notebook_uid FROM notebook_glossary_terms"):
+        name = note_space.get(r["notebook_uid"], "")
+        if name:
+            used = spaces.setdefault(r["term_uid"], {})
+            used[name] = used.get(name, 0) + 1
+    out = []
+    for row in rows:
+        kind = row.get("type_name") or db.ENTRY_KIND_DEFAULT
+        look = looks.get(kind, {"icon": "tag", "color": "teal"})
+        used = spaces.get(row["uid"], {})
+        subject = (terms.get(row["uid"]) or {}).get("subject") or ""
+        space = max(used, key=lambda k: (used[k], k)) if used else ""
+        out.append({**row, "icon": look["icon"] or "tag", "color": look["color"] or "teal", "kind": kind,
+                    "space": space, "space_look": tags.space_look(conn, space) if space else None,
+                    "subject": subject, "subject_color": subjects.get(subject, "gray")})
+    return sorted(out, key=lambda r: (r["kind"].casefold(), r["title"].casefold()))
+
+
 def context(conn: sqlite3.Connection, view: str = "all", space: str = "", tag: str = "", q: str = "", sort: str = "updated") -> dict[str, Any]:
     tree = explorer.tree(conn)
     view = view if view in dict((k, n) for k, n, _ in VIEWS) else "all"
@@ -76,6 +103,8 @@ def context(conn: sqlite3.Connection, view: str = "all", space: str = "", tag: s
               for s in tree["spaces"] if s["notes"]]
     for row in rows:
         row["open"] = _open(row)
+    if view == "terms" and not space:
+        rows = _entry_rows(conn, rows)
     pinned = []
     if view == "all" and not space and not q:
         pinned = [{**r, "open": _open(r)} for r in explorer.special_items(conn, "pinned", "", "updated")[:PINNED_CARDS]]

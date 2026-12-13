@@ -1,0 +1,68 @@
+{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
+{% from "_app_header.html" import app_header with context %}
+{% from "_header_bar.html" import header_bar with context %}
+<!DOCTYPE html>
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ _("Curodav Plack") }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('plack/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('themes.css') }}">
+    <link rel="stylesheet" href="{{ static_url('plack/plack.css') }}">
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+</head>
+<body class="plk">
+{% include "_icons_sprite.html" %}
+{# Plack's own sidebar under the Curodav header, as Sound's (rule F14); an entry opens in the right panel (István 2026-12-13). #}
+{% call app_header('plack', side='[data-drawer]', cls='plk-top', views=[{'key': 'books', 'label': 'Books', 'href': '#books'}, {'key': 'comics', 'label': 'Comics', 'href': '#comics'}, {'key': 'shows', 'label': 'Shows', 'href': '#shows'}]) %}
+    <button type="button" class="plk-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="plkSide" aria-label="{{ _("Menu") }}"></button>
+    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, filters_attr='data-plk-filters aria-pressed="false"') }}
+{% endcall %}
+<aside class="plk-side" id="plkSide" aria-label="{{ _("Plack") }}">
+    <nav class="plk-nav" aria-label="{{ _("Places") }}">
+        <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+        <a href="#/search" data-nav="search">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
+        <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
+        <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
+    </nav>
+    <div class="plk-side-label" data-series-label hidden>{{ _("Series") }}</div>
+    <nav class="plk-nav" aria-label="{{ _("Series") }}" data-side-series></nav>
+    <span class="plk-side-fill"></span>
+    <nav class="plk-nav" aria-label="{{ _("More") }}">
+        <a href="/library">{{ icon('square-pen', 'icon-sm') }}<span>{{ _("Edit in the Library") }}</span></a>
+        {{ all_apps_button() }}
+    </nav>
+</aside>
+{{ all_apps_panel('plack', 'is-app') }}
+<div class="plk-scrim" data-scrim hidden></div>
+<main class="plk-main" id="view" tabindex="-1"></main>
+<aside class="plk-panel" id="panel" hidden aria-label="{{ _("Entry") }}"></aside>
+{# On a phone: the four places at the foot, as the Android app's bar. #}
+<nav class="plk-tabbar" aria-label="{{ _("Plack") }}">
+    <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+    <a href="#/search" data-nav="search">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
+    <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
+    <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
+</nav>
+<script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
+{% include "_i18n_script.html" %}
+<script src="{{ static_url('i18n.js') }}"></script>
+<script src="{{ static_url('phrases.js') }}"></script>
+<script src="{{ static_url('toast.js') }}"></script>
+<script src="{{ static_url('ui/feedback.js') }}"></script>
+<script src="{{ static_url('ui/menu.js') }}"></script>
+<script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/motion.js') }}"></script>
+<script src="{{ static_url('ui/slider.js') }}"></script>
+<script src="{{ static_url('ui/video.js') }}"></script>
+<script src="{{ static_url('ui/profile_menu.js') }}"></script>
+<script src="{{ static_url('ui/all_apps.js') }}"></script>
+<script src="{{ static_url('search_field.js') }}"></script>
+<script src="{{ static_url('plack/plack.js') }}"></script>
+</body>
+</html>

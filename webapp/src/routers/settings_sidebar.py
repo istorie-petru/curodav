@@ -1,4 +1,5 @@
-"""Settings, Appearance: the sidebar's app links (sidebar_apps.py) and how the explorer's volumes are named (volumes.py)."""
+"""Settings, Appearance: the sidebar's app links (sidebar_apps.py), how the explorer's volumes are named and whether it shows the
+folders other apps show (volumes.py)."""
 
 from __future__ import annotations
 
@@ -34,4 +35,10 @@ def set_volume_names(names: str = Form(volumes.DEFAULT), x_requested_with: str |
         volumes.set_style(conn, names)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    return respond(x_requested_with, "/settings/appearance")
+
+
+@router.post("/hide-app-folders")
+def set_hide_app_folders(hide: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    volumes.set_hide_app_folders(conn, hide == "1")
     return respond(x_requested_with, "/settings/appearance")

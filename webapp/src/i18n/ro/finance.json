@@ -17,5 +17,7 @@
  "Transaction": "Tranzacție",
  "Transactions": "Tranzacții",
  "on": "pe",
- "Add an account": "Adaugă un cont"
+ "Add an account": "Adaugă un cont",
+ "Delete transaction": "Șterge tranzacția",
+ "No description": "Fără descriere"
 }

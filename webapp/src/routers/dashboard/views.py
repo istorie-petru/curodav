@@ -11,8 +11,8 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from ... import clock, db, derived_state, habit_view, recurrence_expand, user_profile
-from ...deps import EDIT_MODE_KEY, PAGE_HEADER_BANNER_SCOPE, get_db, templates
+from ... import clock, db, derived_state, habit_view, recurrence_expand
+from ...deps import EDIT_MODE_KEY, get_db, templates
 
 from .widgets import _filtered_tasks, _scope_child_names
 
@@ -73,11 +73,12 @@ def _page_banner_context(conn, scope: str) -> dict:
             "banner_scope": scope,
             "banner_image_scope": scope,
         }
+    shared = db.header_banner(conn)  # the profile's banner, behind every header bar
     return {
-        "banner": db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE),
+        "banner": shared,
         "has_own_banner": False,
         "banner_scope": scope,
-        "banner_image_scope": PAGE_HEADER_BANNER_SCOPE,
+        "banner_image_scope": db.PROFILE_BANNER_SCOPE,
     }
 
 
@@ -88,10 +89,8 @@ def dashboard_view(request: Request, conn=Depends(get_db)):
 
     if "text/html" in request.headers.get("accept", "") and welcome.first_visit(conn):
         return RedirectResponse("/welcome", status_code=303)
-    banner_ctx = _page_banner_context(conn, "")
-    mine = db.get_page_banner(conn, user_profile.BANNER_SCOPE)
-    if mine:  # the profile's banner sits behind the user's picture in Home's top bar
-        banner_ctx.update(banner=mine, banner_image_scope=user_profile.BANNER_SCOPE)
+    mine = db.header_banner(conn)  # Home shows the profile's banner, as every page does, over an older own one
+    banner_ctx = {**_page_banner_context(conn, ""), **({"banner": mine, "banner_image_scope": mine["scope"]} if mine else {})}
     view = label_pages.requested_view(request)
     if view and view != "agenda":
         tasks = [t for t in _filtered_tasks(conn, {"label_name": None}, open_only=False) if t["status"] != "archived"]

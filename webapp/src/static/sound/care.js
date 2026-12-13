@@ -11,12 +11,50 @@
   const TABS = [["Review", [""]], ["Tags", ["genres", "artists", "albums", "lyrics"]], ["Files", ["duplicates", "names"]], ["History", ["changes"]]];
   const q = (s) => "“" + s + "”";
 
-  async function ask(url, body) {
+  async function fetched(url, body) {
     const resp = await fetch("/sound/care" + url, body === undefined ? { headers: { Accept: "application/json" } }
       : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const found = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(found.detail || "The server answered " + resp.status);
+    if (body !== undefined) forget();  // a change: what was kept may be wrong now
     return found;
+  }
+  // The lists behind the views are kept (in memory and the browser's Cache API), so a view opens at once with what it
+  // showed last and is drawn again only when the server's answer differs (István, 2026-12-13). Any change forgets them.
+  const KEPT = /^\/(duplicates|genres|artists|lyrics|albums|names|changes)(\?|$)/, BOX = "cc-sound-care";
+  const kept = new Map();  // url -> { data, fresh }
+  let generation = 0, redrawSoon = 0;
+  const box = () => (window.caches ? caches.open(BOX) : Promise.reject(new Error("no cache")));
+  function forget() {
+    generation++;
+    kept.clear();
+    if (window.caches) caches.delete(BOX).catch(() => {});
+  }
+  const stale = () => kept.forEach((k) => { k.fresh = false; });
+  async function ask(url, body) {
+    if (body !== undefined || !KEPT.test(url)) return fetched(url, body);
+    const mine = generation;
+    let have = kept.get(url);
+    if (have && have.fresh) return have.data;
+    if (!have) {
+      try {
+        const copy = await (await box()).match(url);
+        if (copy && mine === generation) { have = { data: await copy.json(), fresh: false }; kept.set(url, have); }
+      } catch (e) { /* nothing kept */ }
+    }
+    const network = fetched(url).then((data) => {
+      if (mine !== generation) return data;
+      const before = kept.get(url);
+      kept.set(url, { data, fresh: true });
+      box().then((b) => b.put(url, new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
+      if (before && JSON.stringify(before.data) !== JSON.stringify(data)) {
+        clearTimeout(redrawSoon);
+        redrawSoon = setTimeout(() => { const key = shownKey(); if (key !== null && pages.has(key)) draw(key, pages.get(key)).catch(() => {}); }, 50);
+      }
+      return data;
+    });
+    if (have) { network.catch(() => {}); return have.data; }
+    return network;
   }
   const failed = (e) => toast(e.message, { variant: "error" });
   const confirm = (message, label, work) => window.CCUI.confirm(message, { confirmLabel: label }).then((yes) => yes && work().catch(failed));
@@ -127,6 +165,51 @@
     return { el: button, value: () => value };
   }
 
+  // A song's country (ISO 3166 code, the releasecountry tag) and language (ISO 639-3, the language tag), picked by name
+  // from a searchable menu; the names come from the browser in the page's language (István, 2026-12-13).
+  const LANGUAGES = ("eng ron hun fra deu spa ita por rus ukr pol ces slk bul srp hrv slv bos mkd sqi ell tur ara heb fas hin ben urd pan tam tel " +
+    "jpn kor zho vie tha ind msa fil nld swe nor dan fin isl est lav lit gle cym eus cat glg kat hye aze kaz uzb mon swa yor zul afr lat rom yid").split(" ");
+  const SPECIAL = { zxx: "No words", mul: "Several languages" }, REGIONS = { XE: "Europe", XW: "Worldwide" };
+  const namer = (type) => { try { return new Intl.DisplayNames([document.documentElement.lang || "en", "en"], { type, fallback: "none" }); } catch (e) { return null; } };
+  const NAMES = { language: namer("language"), country: namer("region") };
+  function codeName(kind, code) {
+    if (!code) return "";
+    if (kind === "language" && SPECIAL[code]) return window.t(SPECIAL[code]);
+    if (kind === "country" && REGIONS[code]) return window.t(REGIONS[code]);
+    let name = "";
+    try { name = NAMES[kind] && NAMES[kind].of(kind === "country" ? code.toUpperCase() : code); } catch (e) { name = ""; }
+    return name || code;
+  }
+  let countries = null;
+  function codes(kind) {
+    if (kind === "language") return [...LANGUAGES, "mul", "zxx"];
+    if (!countries) {
+      countries = [];
+      const A = 65;
+      for (let i = 0; i < 26; i++) for (let k = 0; k < 26; k++) {
+        const code = String.fromCharCode(A + i, A + k);
+        if (["EU", "EZ", "UN", "ZZ", "QO", "XA", "XB"].includes(code)) continue;
+        let name = "";
+        try { name = NAMES.country && NAMES.country.of(code); } catch (e) { name = ""; }
+        if (name && name !== code) countries.push(code);
+      }
+    }
+    return countries;
+  }
+  function codeField(kind, current, none = "None") {
+    let value = current || "";
+    const text = h("span", {}, codeName(kind, value) || none);
+    const button = h("button", { type: "button", class: "btn snd-select", "aria-haspopup": "true", "aria-label": kind === "country" ? "Country" : "Language", onclick: () => {
+      const list = codes(kind).map((c) => [c, codeName(kind, c)]).sort((a, b) => a[1].localeCompare(b[1]));
+      if (value && !list.some(([c]) => c === value)) list.unshift([value, codeName(kind, value)]);
+      S.openMenu(button, [["", none], ...list].map(([c, name]) => [name, () => { value = c; text.textContent = name; button.focus(); }, { checked: c === value, icon: kind === "country" ? "globe" : "languages" }]),
+        undefined, undefined, kind === "country" ? "Search countries" : "Search languages");
+    } }, text, icon("chevron-down"));
+    return { el: button, value: () => value, set: (c) => { value = c || ""; text.textContent = codeName(kind, value) || window.t(none); } };
+  }
+  S.codeField = codeField;
+  S.codeName = codeName;
+
   const base64 = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
@@ -219,6 +302,7 @@
       return { key, input, el: h("label", { class: "field" }, h("span", {}, name), input) };
     });
     const genre = genreField(have.tags.genre, have.genres);
+    const country = codeField("country", have.tags.releasecountry), language = codeField("language", have.tags.language);
     const people = artistPicker(have.artists);
     const before = JSON.stringify(people.value());
     const renamed = () => JSON.stringify(people.value()) !== before;
@@ -226,6 +310,8 @@
       const out = {};
       for (const { key, input } of inputs) if (input.value.trim() !== have.tags[key]) out[key] = input.value.trim();
       if (genre.value() !== have.tags.genre) out.genre = genre.value();
+      if (country.value() !== have.tags.releasecountry) out.releasecountry = country.value();
+      if (language.value() !== have.tags.language) out.language = language.value();
       return out;
     };
     const media = document.getElementById("song-media").content.cloneNode(true);
@@ -288,7 +374,8 @@
     };
     const w = win({ title: window.t("Edit song"), dirty, onClose: people.shut,
       body: [h("div", { class: "snd-song-fields" }, inputs[0].el, inputs[1].el, people.el, ...inputs.slice(2).map((x) => x.el),
-        h("label", { class: "field" }, h("span", {}, "Genre"), genre.el), media)],
+        h("label", { class: "field" }, h("span", {}, "Genre"), genre.el), h("label", { class: "field" }, h("span", {}, "Country"), country.el),
+        h("label", { class: "field" }, h("span", {}, "Language"), language.el), media)],
       secondary: [btn("Delete track", "trash", remove, "btn ghost danger")],
       primary: { label: window.t("Save"), more: [["Fill from MusicBrainz", () => fill(false), { icon: "search" }], ["Recognise by its sound", () => fill(true), { icon: "audio-lines" }]], work: async () => {
         if (!dirty()) return true;
@@ -325,16 +412,22 @@
     const before = JSON.stringify(people.value());
     const renamed = () => people.value().length > 0 && JSON.stringify(people.value()) !== before;
     const genre = genreField("", genres, null, "Keep as is");
+    const codes2 = [["releasecountry", "country", "Country"], ["language", "language", "Language"]].map(([key, kind, name]) => {
+      const value = shared((s) => s[kind] || "");
+      return { key, field: codeField(kind, value || "", "Keep as is"), was: value || "", name: named(name, value) };
+    });
     const changes = () => {
       const out = Object.fromEntries(inputs.filter(({ input, was }) => input.value.trim() && input.value.trim() !== was)
         .map(({ key, input }) => [key, input.value.trim()]));
       if (genre.value()) out.genre = genre.value();
+      for (const c of codes2) if (c.field.value() && c.field.value() !== c.was) out[c.key] = c.field.value();
       return out;
     };
     const dirty = () => Object.keys(changes()).length > 0 || renamed();
     const w = win({ title: "Edit " + many(songs.length, "song"), dirty, onClose: people.shut,
       body: [hint("Only what you change is written, into every chosen song. Empty fields stay as each song has them."),
-        h("div", { class: "snd-song-fields" }, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genre"), genre.el))],
+        h("div", { class: "snd-song-fields" }, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genre"), genre.el),
+          ...codes2.map((c) => h("label", { class: "field" }, h("span", {}, c.name), c.field.el)))],
       primary: { label: window.t("Save"), work: async () => {
         if (!dirty()) return true;
         const got = await changing("Writing the songs", () => ask("/bulk", { ids: songs.map((s) => s.id), changes: changes(), artists: renamed() ? people.value() : null }));
@@ -827,7 +920,7 @@
   const DRAW = { "": review, duplicates, genres, artists, lyrics, albums, names, changes };
   // per section: the element on screen, the markup it was last drawn as, what was typed, and its bar's buttons
   const pages = new Map(), lastIn = {};
-  const outdated = () => pages.forEach((page, key) => { page.mark = null; if (!location.hash.endsWith("/care" + (key ? "/" + key : ""))) pages.delete(key); });
+  const outdated = () => forget() || pages.forEach((page, key) => { page.mark = null; if (!location.hash.endsWith("/care" + (key ? "/" + key : ""))) pages.delete(key); });
   const shownKey = () => { const { name, args } = S.route(); return name === "care" ? (DRAW[args[0]] ? args[0] : "") : null; };
   async function draw(key, page) {
     const turn = ++page.turn, next = h("div", {});
@@ -879,6 +972,7 @@
     field.value = page.words;
     field.setAttribute("aria-label", "Search " + (key ? SECTIONS[key][0].toLowerCase() : "proposals"));
     bar(key, page);
+    stale();
     draw(key, page).catch((e) => { page.mark = null; page.body.replaceChildren(empty(e.message)); });
     return [page.body];
   };

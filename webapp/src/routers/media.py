@@ -307,8 +307,10 @@ def file_reader_response(request: Request, conn, rel: str, name: str, frame: dic
         "cited_by": [], "notes_citing": [], "reference": "", "footnote": "", **({**frame, "active_tab": "explorer"} if frame else {})})
 
 
-def reader_response(request: Request, conn, uid: str, edition: str = "", page: int = 0, frame: dict | None = None, pane: bool = False):
-    """The reader for a library entry's book; `frame` (explorer_frame.context) sets it inside the explorer's frame, `pane` beside a note."""
+def reader_response(request: Request, conn, uid: str, edition: str = "", page: int = 0, frame: dict | None = None, pane: bool = False,
+                    plack: bool = False):
+    """The reader for a library entry's book; `frame` (explorer_frame.context) sets it inside the explorer's frame, `pane` beside a note,
+    `plack` full screen inside Plack (its own thin bar, no Curodav sidebar)."""
     c = db.get_citation_raw(conn, uid)
     if c is None:
         raise HTTPException(404)
@@ -318,7 +320,7 @@ def reader_response(request: Request, conn, uid: str, edition: str = "", page: i
         euid, fmt, converted, kind = paged["edition"], paged["format"], paged["converted"], paged["kind"]
         ext = "cbz" if kind == "comic" and converted else "epub" if converted and kind == "book" else fmt.lower()
         return templates.TemplateResponse("library_reader_book.html", {
-            "request": request, "c": c, "authors": authors,
+            "request": request, "c": c, "authors": authors, "cover": db.cover_url(c),
             "file_url": f"/library/editions/{euid}/converted?format={fmt}" if converted else f"/library/editions/{euid}/file?format={fmt}",
             "file_name": f"book.{ext}", "book_language": (db.get_edition(conn, euid) or {}).get("language") or "", "kind": kind, "is_pdf": kind == "pdf", "is_comic": kind == "comic", "converted": converted, "edition_uid": euid,
             "file_format": fmt, "manga": c.get("type") == "manga", "ocr_available": book_convert.ocr_available(),
@@ -326,7 +328,7 @@ def reader_response(request: Request, conn, uid: str, edition: str = "", page: i
             **_reader_settings(conn), "position": book_reader.position(conn, uid), "annotations": book_annotations.listing(conn, uid),
             "bookmarks": book_bookmarks.listing(conn, uid), "start_page": max(0, page),
             "cited_by": db.list_entries_citing(conn, uid), "notes_citing": db.list_notes_citing(conn, uid), "reference": citation_formats.bibliography(c), "footnote": citation_formats.footnote(c),
-            "pane": pane, "hide_tabbar": pane, "citation": {"uid": uid, "title": c["title"], "type": c["type"], "year": c.get("year") or "",
+            "pane": pane, "plack": plack, "hide_tabbar": pane or plack, "citation": {"uid": uid, "title": c["title"], "type": c["type"], "year": c.get("year") or "",
                                                             "authors": c.get("authors") or [], "display": db.format_citation_display(c)} if pane else None,
             **({**frame, "active_tab": "explorer"} if frame else {}),
         })

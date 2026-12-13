@@ -112,6 +112,9 @@ from .labels import (
 )
 from .pages import (
     PAGE_HEADER_BANNER_SCOPE,
+    PROFILE_BANNER_SCOPE,
+    fold_header_banner,
+    header_banner,
     PAGE_TYPES,
     page_types,
     PAGE_TYPE_LABELS,

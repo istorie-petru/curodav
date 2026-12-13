@@ -1,0 +1,671 @@
+/* Curodav Plack in the browser: Home (what to go on with, then shelves), Search (your library and the lookup sources in one
+   place, AniList-like), Tracking (the list by status) and Library (every cover), with an entry opening in the right panel
+   (István 2026-12-13). Books open in the reader, films and episodes play here, full screen.
+   Tracking is never finer than what the server holds: a book shows how far it was read, a film or series the episodes played
+   from the server, everything else its status. Status and rating are the only things changed here.
+   Data comes from /plack/data/…, covers from /plack/cover/…, videos from /plack/video/…. */
+(function () {
+  "use strict";
+  const view = document.getElementById("view"), panel = document.getElementById("panel");
+  const scrim = document.querySelector("[data-scrim]"), drawerButton = document.querySelector("[data-drawer]");
+  const sideSeries = document.querySelector("[data-side-series]"), seriesLabel = document.querySelector("[data-series-label]");
+  const field = document.querySelector("[data-search]"), filtersButton = document.querySelector("[data-plk-filters]");
+  const form = filtersButton && filtersButton.closest("[data-header-form]");
+  const filtersPanel = filtersButton && filtersButton.closest(".header-bar").querySelector("[data-header-filters-panel]");
+  const t = (s, v) => (window.t ? window.t(s, v) : s.replace(/%\((\w+)\)s/g, (_, k) => (v || {})[k]));
+  const tn = (one, many, n) => (window.tn ? window.tn(one, many, n) : (n === 1 ? one : many).replace("%(num)s", n));
+  const STATUSES = ["current", "planned", "finished", "paused", "dropped"];
+  const NEUTRAL = { current: "In progress", planned: "Planned", finished: "Finished", paused: "On hold", dropped: "Dropped" };
+  const HEADINGS = { current: "Watching and reading", planned: "To watch or read", finished: "Finished", paused: "On hold", dropped: "Dropped" };
+  // The kinds the tabs offer, in this order, when the library holds any; Search asks the sources for these five.
+  const KINDS = [["book", "Books"], ["manga", "Manga"], ["comic", "Comics"], ["tv", "Series"], ["anime", "Anime"], ["film", "Films"], ["game", "Games"]];
+  const FIND_KINDS = [["book", "Books"], ["manga", "Manga"], ["anime", "Anime"], ["tv", "Series"], ["film", "Films"]];
+  const ORDERS = [["added", "Newest added"], ["title", "Title"], ["year", "Year"], ["rating", "Rating"], ["recent", "Last opened"]];
+  const SCREEN = new Set(["film", "tv", "anime"]);
+  // The header's three views (István 2026-12-13): Books, Comics and Shows; none picked shows everything, games included.
+  const VIEWS = { books: (type) => !["manga", "comic", "film", "tv", "anime", "game"].includes(type), comics: (type) => type === "manga" || type === "comic", shows: (type) => SCREEN.has(type) };
+  const VIEW_FIND = { books: ["book"], comics: ["manga"], shows: ["anime", "tv", "film"] };
+  const FKEY = "cc-plack-filters";
+
+  let lib = { items: [], words: {}, scale: { top: 5, step: 1 } }, byUid = new Map(), loaded = false;
+  let open = null; // {uid} or {found} in the panel
+  let query = "", searchTimer = 0, turn = 0;
+  const browseKept = new Map();
+  let f = {};
+  try { f = JSON.parse(sessionStorage.getItem(FKEY) || "{}") || {}; } catch (e) { f = {}; }
+
+  // ---- small helpers ----
+  const h = (tag, props, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className = v;
+      else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+    }
+    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    return el;
+  };
+  const icon = (name, cls) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon " + (cls || "icon-sm"));
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#icon-" + name);
+    svg.append(use);
+    return svg;
+  };
+  const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+  const failed = () => CCUI.toast(t("That did not work. Please try again."), { variant: "error" });
+  async function call(url, options) {
+    const resp = await fetch(url, { headers: { Accept: "application/json", ...(options && options.body ? { "Content-Type": "application/json" } : {}) }, ...options });
+    if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
+    if (!resp.ok) throw new Error(String(resp.status));
+    return resp.json();
+  }
+  const get = (url) => call(url);
+  const send = (url, method, body) => call(url, { method, body: JSON.stringify(body || {}) });
+  const route = () => {
+    const [path, search = ""] = location.hash.replace(/^#\/?/, "").split("?");
+    const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch (e) { return p; } });
+    return { name: parts[0] || "home", arg: parts.slice(1).join("/"), params: Object.fromEntries(new URLSearchParams(search)) };
+  };
+  const clockTime = (s) => { s = Math.max(0, Math.floor(s || 0)); const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60); return (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(s % 60).padStart(2, "0"); };
+  const minutes = (s) => { const m = Math.round((s || 0) / 60); return m >= 60 ? t("%(h)s h %(m)s min", { h: Math.floor(m / 60), m: m % 60 }) : t("%(m)s min", { m }); };
+  const day = (iso) => { const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(window.ccLang ? window.ccLang() : undefined, { day: "numeric", month: "short", year: "numeric" }); };
+  const word = (item, status) => ((lib.words[item.verb] || lib.words.read || {})[status]) || t(NEUTRAL[status] || "No status");
+  const kindName = (key) => t((KINDS.find(([k]) => k === key) || [key, key])[1]);
+  const number = (v) => (Math.round(v * 10) / 10).toString();
+  const stars = (v) => {
+    if (v == null || v === "") return "";
+    const { top } = lib.scale;
+    return top === 5 ? "★".repeat(Math.floor(v)) + (v % 1 ? "½" : "") : number(v) + " / " + top;
+  };
+  const rated = (item) => (item.score == null ? null : (item.score * lib.scale.top) / 100);
+
+  // ---- loading ----
+  async function load() {
+    try {
+      lib = await get("/plack/data/library");
+    } catch (e) {
+      if (!loaded) view.replaceChildren(CCUI.emptyState(t("The library could not be read. Please reload the page.")));
+      return;
+    }
+    byUid = new Map(lib.items.map((i) => [i.uid, i]));
+    loaded = true;
+    paintSeries();
+    render();
+    if (open && open.uid) { if (byUid.has(open.uid)) drawItem(open.uid, false); else closePanel(); }
+  }
+
+  // ---- covers and cards ----
+  function cover(item, size) {
+    const box = h("span", { class: "plk-cover plk-tint-" + ((item.title || "").length % 4) });
+    if (item.cover) {
+      const img = h("img", { src: `/plack/cover/${encodeURIComponent(item.uid)}?size=${size || 360}&v=${encodeURIComponent(item.updated_at || "")}`, alt: "", loading: "lazy", decoding: "async" });
+      img.addEventListener("error", () => { img.remove(); box.append(h("span", { class: "plk-cover-title" }, item.title)); });
+      box.append(img);
+    } else box.append(h("span", { class: "plk-cover-title" }, item.title));
+    return box;
+  }
+  function foundCover(found) {
+    const box = h("span", { class: "plk-cover plk-tint-" + ((found.title || "").length % 4) });
+    if (found.cover_url) {
+      const img = h("img", { src: "/plack/data/found-cover?u=" + encodeURIComponent(found.cover_url), alt: "", loading: "lazy", decoding: "async" });
+      img.addEventListener("error", () => { img.remove(); box.append(h("span", { class: "plk-cover-title" }, found.title)); });
+      box.append(img);
+    } else box.append(h("span", { class: "plk-cover-title" }, found.title));
+    return box;
+  }
+  // How far, as the server knows it: a book's reading, a series' episodes played from the server.
+  function progress(item) {
+    if (item.read_fraction > 0 && item.readable) return { value: item.read_fraction, text: t("%(n)s% read", { n: Math.round(item.read_fraction * 100) }) };
+    const s = item.screen;
+    if (s && s.count > 1) return { value: s.watched / s.count, text: t("%(a)s of %(b)s watched", { a: s.watched, b: s.count }) };
+    if (s && s.count === 1 && s.next && s.next.position > 0) return { value: s.next.duration ? s.next.position / s.next.duration : 0, text: t("Stopped at %(m)s", { m: clockTime(s.next.position) }) };
+    return null;
+  }
+  function bar(value) {
+    const fill = h("i");
+    fill.style.width = Math.max(2, Math.min(100, value * 100)) + "%";
+    return h("span", { class: "plk-bar", "aria-hidden": "true" }, fill);
+  }
+  function sub(item) {
+    const p = progress(item);
+    if (p) return p.text;
+    return [kindName(item.type), item.year].filter(Boolean).join(" · ");
+  }
+  function card(item, opts) {
+    const o = opts || {};
+    const p = progress(item);
+    const art = h("span", { class: "plk-card-art" }, cover(item), o.pill && item.status ? h("span", { class: "plk-pill" }, word(item, item.status)) : null, p ? bar(p.value) : null);
+    return h("button", { type: "button", class: "plk-card", "data-uid": item.uid, onclick: () => openItem(item.uid) },
+      art, h("span", { class: "plk-card-title" }, item.title), h("span", { class: "plk-card-sub" }, o.sub ? o.sub(item) : sub(item)));
+  }
+  function foundCard(found, kind) {
+    const owned = found.in_library && byUid.get(found.in_library);
+    const add = owned ? null : h("span", { class: "plk-quick", role: "button", tabindex: "0", title: t("Add as planned"), "aria-label": t("Add %(t)s as planned", { t: found.title }),
+      onclick: (e) => { e.stopPropagation(); addFound(found, kind, "planned"); },
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); addFound(found, kind, "planned"); } } }, icon("plus"));
+    const art = h("span", { class: "plk-card-art" }, foundCover(found), owned && owned.status ? h("span", { class: "plk-pill" }, word(owned, owned.status)) : owned ? h("span", { class: "plk-pill" }, t("In your library")) : null, add);
+    return h("button", { type: "button", class: "plk-card", onclick: () => (owned ? openItem(owned.uid) : openFound(found, kind)) },
+      art, h("span", { class: "plk-card-title" }, found.title), h("span", { class: "plk-card-sub" }, [found.year, found.total ? (kind === "manga" ? t("%(n)s ch.", { n: found.total }) : kind === "book" ? "" : t("%(n)s ep.", { n: found.total })) : ""].filter(Boolean).join(" · ")));
+  }
+  const grid = (items, make) => h("div", { class: "plk-grid" }, items.map(make));
+  const shelf = (title, items, more) => (items.length ? h("section", { class: "plk-shelf" },
+    h("div", { class: "plk-sec" }, h("h2", {}, title), more ? h("a", { href: more }, t("See all")) : null),
+    h("div", { class: "plk-row" }, items.map((i) => card(i)))) : null);
+  const heading = (title, extra) => h("div", { class: "plk-head" }, h("h1", {}, title), extra || null);
+
+  // ---- what an entry does ----
+  function action(item) {
+    if (item.readable) return { label: item.read_fraction > 0 ? t("Continue reading") : t("Read"), icon: "book-open", run: () => { location.href = `/plack/read/${encodeURIComponent(item.uid)}`; } };
+    const s = item.screen;
+    if (s && s.next) {
+      const going = s.next.position > 0;
+      const label = item.type === "film" || s.count === 1 ? (going ? t("Continue watching") : t("Play"))
+        : (going ? t("Continue episode %(n)s", { n: s.next.episode || "" }) : t("Play episode %(n)s", { n: s.next.episode || "" }));
+      return { label, icon: "play", run: () => play(s.next.id, item) };
+    }
+    if (s && s.count) return { label: t("Watch again"), icon: "play", run: () => openItem(item.uid) };
+    return null;
+  }
+
+  // ---- the views and the order ----
+  const ofKind = (items) => (VIEWS[f.view] ? items.filter((i) => VIEWS[f.view](i.type)) : items);
+  const matches = (item, q) => !q || fold([item.title, item.authors.join(" "), item.series, item.year, item.tags.join(" ")].join(" ")).includes(fold(q));
+  function order(items, how) {
+    const by = {
+      title: (a, b) => a.title.localeCompare(b.title),
+      year: (a, b) => String(b.year).localeCompare(String(a.year)) || a.title.localeCompare(b.title),
+      rating: (a, b) => (b.score ?? -1) - (a.score ?? -1),
+      recent: (a, b) => String(b.read_at || (b.screen && b.screen.played_at) || "").localeCompare(String(a.read_at || (a.screen && a.screen.played_at) || "")),
+      added: (a, b) => String(b.added_at).localeCompare(String(a.added_at)),
+    }[how || "added"];
+    return items.slice().sort(by);
+  }
+
+  // ---- Home ----
+  function continuing(items) {
+    const reading = items.filter((i) => i.readable && i.read_fraction > 0 && i.read_fraction < 0.995 && i.status !== "finished" && i.status !== "dropped").map((i) => [i.read_at || "", i]);
+    const watching = items.filter((i) => i.screen && i.screen.next && i.screen.played_at && i.status !== "dropped").map((i) => [i.screen.played_at, i]);
+    return reading.concat(watching).sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([, i]) => i);
+  }
+  function continueCard(item) {
+    const a = action(item), p = progress(item);
+    const playBtn = a ? h("button", { type: "button", class: "plk-play", title: a.label, "aria-label": a.label + ": " + item.title, onclick: (e) => { e.stopPropagation(); a.run(); } }, icon(a.icon)) : null;
+    let line = p ? p.text : sub(item);
+    if (item.screen && item.screen.next && item.type !== "film" && item.screen.count > 1) line = t("S%(s)s · E%(e)s next", { s: item.screen.next.season || 1, e: item.screen.next.episode || "" });
+    return h("div", { class: "plk-cont", role: "button", tabindex: "0", onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
+      cover(item, 200), h("span", { class: "plk-cont-text" }, h("strong", {}, item.title), h("span", { class: "plk-card-sub" }, line), p ? bar(p.value) : null), playBtn);
+  }
+  function home() {
+    const items = ofKind(lib.items);
+    const parts = [];
+    if (!lib.items.length) {
+      parts.push(h("div", { class: "plk-empty" }, h("p", {}, t("Your library is empty.")), h("a", { class: "btn primary", href: "#/search" }, icon("search"), t("Find something to add"))));
+      return parts;
+    }
+    const going = continuing(items).slice(0, 3);
+    if (going.length) parts.push(h("div", { class: "plk-conts" }, going.map(continueCard)));
+    const shown = new Set(going.map((i) => i.uid));
+    const current = order(items.filter((i) => i.status === "current" && !shown.has(i.uid)), "recent");
+    parts.push(shelf(t("In progress"), current.slice(0, 24), current.length > 8 ? "#/tracking?status=current" : null));
+    const planned = order(items.filter((i) => i.status === "planned"), "added");
+    parts.push(shelf(t("Plan to read or watch"), planned.slice(0, 24), planned.length > 8 ? "#/tracking?status=planned" : null));
+    parts.push(shelf(t("Recently added"), order(items, "added").slice(0, 16), "#/library"));
+    const counts = new Map();
+    items.forEach((i) => i.tags.forEach((tg) => counts.set(tg, (counts.get(tg) || 0) + 1)));
+    const words = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    if (words.length) parts.push(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("Browse by keyword"))),
+      h("div", { class: "plk-words" }, words.map(([w, n], i) => h("a", { class: "plk-word plk-tint-" + i, href: "#/library?tag=" + encodeURIComponent(w) }, h("span", {}, w), h("small", {}, String(n)))))));
+    const year = h("p", { class: "plk-year" });
+    get("/plack/data/year").then((y) => {
+      const bits = [];
+      if (y.finished) bits.push(t("%(n)s finished", { n: y.finished }));
+      if (y.seconds >= 60) bits.push(t("%(t)s read", { t: minutes(y.seconds) }));
+      if (bits.length) year.textContent = t("This year: %(what)s", { what: bits.join(" · ") });
+    }).catch(() => {});
+    parts.push(year);
+    return parts;
+  }
+
+  // ---- Search: your library and the sources ----
+  function search(r) {
+    const kind = findKind();
+    const q = query.trim();
+    const box = h("div", { class: "plk-found" });
+    const parts = [box];
+    const mine = q ? ofKind(lib.items).filter((i) => matches(i, q)) : [];
+    if (mine.length) box.append(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("In your library")), h("span", { class: "plk-card-sub" }, String(mine.length))),
+      grid(order(mine, "title").slice(0, 21), (i) => card(i, { pill: true }))));
+    const out = h("section", { class: "plk-shelf" }, h("p", { class: "plk-note" }, t("Searching…")));
+    box.append(out);
+    const mark = ++turn;
+    if (q) {
+      get(`/plack/data/search?kind=${encodeURIComponent(kind)}&q=${encodeURIComponent(q)}`).then((found) => {
+        if (mark !== turn) return;
+        out.replaceChildren(h("div", { class: "plk-sec" }, h("h2", {}, t("Everywhere")), h("span", { class: "plk-card-sub" }, found.note || "")),
+          found.items.length ? grid(found.items, (x) => foundCard(x, kind)) : h("p", { class: "plk-note" }, t("Nothing found.")));
+      }).catch(() => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); });
+    } else {
+      const key = kind + "|" + (f.genre || "") + "|" + (f.year || "");
+      const draw = (lists) => {
+        if (mark !== turn) return;
+        const sections = lists.sections.map((s) => h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, s.title)), h("div", { class: "plk-row" }, s.items.map((x) => foundCard(x, kind)))));
+        out.replaceChildren(...(sections.length ? sections : [h("p", { class: "plk-note" }, lists.note || t("Nothing to show."))]));
+      };
+      if (browseKept.has(key)) draw(browseKept.get(key));
+      else {
+        const p = new URLSearchParams({ kind });
+        if (f.genre && (kind === "anime" || kind === "manga")) p.set("genre", f.genre);
+        if (f.year && (kind === "anime" || kind === "manga")) p.set("year", f.year);
+        get("/plack/data/browse?" + p).then((lists) => { browseKept.set(key, lists); draw(lists); })
+          .catch(() => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); });
+      }
+    }
+    return parts;
+  }
+  // What the sources are asked for: the view's kind, or the one picked in Filters among the view's (Shows: anime, series, films).
+  function findKind() {
+    const offered = VIEW_FIND[f.view] || FIND_KINDS.map(([k]) => k);
+    return offered.includes(f.find) ? f.find : offered[0];
+  }
+  async function addFound(found, kind, status) {
+    try {
+      const made = await send("/plack/data/add", "POST", { ...found, type: found.type || kind, status });
+      CCUI.toast(t("Added %(t)s", { t: found.title }));
+      browseKept.clear();
+      await load();
+      openItem(made.uid);
+    } catch (e) { failed(); }
+  }
+
+  // ---- Tracking ----
+  function tracking(r) {
+    const only = r.params.status && STATUSES.includes(r.params.status) ? r.params.status : "";
+    const items = ofKind(lib.items).filter((i) => i.status && matches(i, query));
+    const tabs = h("div", { class: "plk-tabs", role: "tablist" });
+    [["", t("All")]].concat(STATUSES.map((s) => [s, t(NEUTRAL[s])])).forEach(([s, n]) => {
+      const count = s ? items.filter((i) => i.status === s).length : items.length;
+      tabs.append(h("a", { role: "tab", class: "plk-tab", href: "#/tracking" + (s ? "?status=" + s : ""), "aria-selected": String(s === only) }, n, count ? h("small", {}, String(count)) : null));
+    });
+    const table = h("div", { class: "plk-list", role: "list" });
+    let any = false;
+    for (const s of STATUSES) {
+      if (only && s !== only) continue;
+      let list = order(items.filter((i) => i.status === s), f.order || (s === "finished" ? "recent" : "recent"));
+      if (!list.length) continue;
+      any = true;
+      const cut = !only && !query && s === "finished" && list.length > 10;
+      if (!only) table.append(h("div", { class: "plk-list-head" }, h("span", {}, t(HEADINGS[s])), h("small", {}, String(list.length))));
+      if (cut) list = list.slice(0, 10);
+      list.forEach((i) => table.append(trackRow(i)));
+      if (cut) table.append(h("a", { class: "plk-list-more", href: "#/tracking?status=finished" }, t("See all finished")));
+    }
+    return [tabs, any ? table : CCUI.emptyState(query ? t("Nothing matches.") : t("Nothing tracked yet. Give an entry a status and it shows here."))];
+  }
+  function trackRow(item) {
+    const p = progress(item);
+    const pill = h("button", { type: "button", class: "plk-status", "aria-haspopup": "menu", title: t("Change the status"),
+      onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, item); } }, word(item, item.status), icon("chevron-down"));
+    return h("div", { class: "plk-line", role: "listitem", tabindex: "0", onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
+      cover(item, 120),
+      h("span", { class: "plk-line-text" }, h("strong", {}, item.title), h("span", { class: "plk-card-sub" }, [kindName(item.type), item.year, item.authors.slice(0, 2).join(", ")].filter(Boolean).join(" · "))),
+      h("span", { class: "plk-line-rating" }, stars(rated(item))),
+      h("span", { class: "plk-line-progress" }, p ? p.text : ""),
+      pill);
+  }
+
+  // ---- Library and series ----
+  function library(r) {
+    let items = ofKind(lib.items).filter((i) => matches(i, query));
+    if (r.params.tag) items = items.filter((i) => i.tags.includes(r.params.tag));
+    if (f.status) items = items.filter((i) => (f.status === "none" ? !i.status : i.status === f.status));
+    items = order(items, f.order || "added");
+    const head = r.params.tag ? heading(r.params.tag, h("a", { class: "btn btn-ghost btn-sm", href: "#/library" }, icon("x"), t("All entries"))) : null;
+    if (!items.length) return [head, CCUI.emptyState(query || f.status || r.params.tag ? t("Nothing matches.") : t("Nothing here yet."))];
+    return [head, grid(items, (i) => card(i)),
+      h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
+  }
+  function seriesNames() {
+    const count = new Map();
+    lib.items.forEach((i) => { if (i.series) count.set(i.series, (count.get(i.series) || 0) + 1); });
+    return [...count].filter(([, n]) => n > 1).sort((a, b) => a[0].localeCompare(b[0])).map(([s]) => s);
+  }
+  function paintSeries() {
+    const names = seriesNames().slice(0, 12);
+    sideSeries.replaceChildren(...names.map((s) => h("a", { href: "#/series/" + encodeURIComponent(s), "data-nav": "series:" + s }, icon("layers"), h("span", {}, s))));
+    seriesLabel.hidden = !names.length;
+  }
+  function series(r) {
+    const items = lib.items.filter((i) => i.series === r.arg && matches(i, query))
+      .sort((a, b) => (parseFloat(a.volume) || 0) - (parseFloat(b.volume) || 0) || a.title.localeCompare(b.title));
+    return [heading(r.arg, h("span", { class: "plk-card-sub" }, tn("%(num)s volume", "%(num)s volumes", items.length))),
+      grid(items, (i) => card(i, { sub: (x) => (progress(x) ? progress(x).text : x.volume ? t("Volume %(n)s", { n: x.volume }) : x.year) }))];
+  }
+
+  // ---- render ----
+  function render() {
+    if (!loaded) return;
+    const r = route();
+    document.querySelectorAll(".plk-nav a[data-nav], .plk-tabbar a[data-nav]").forEach((a) => {
+      const on = a.dataset.nav === r.name || a.dataset.nav === "series:" + r.arg;
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    const pages = { home, search, tracking, library, series };
+    const draw = pages[r.name] || home;
+    document.querySelectorAll(".header-view[data-view]").forEach((a) => {
+      const on = a.dataset.view === f.view;
+      a.classList.toggle("active", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    view.replaceChildren(...draw(r).filter(Boolean));
+    paintFilters();
+  }
+
+  // ---- the right panel ----
+  function openItem(uid) {
+    open = { uid };
+    drawItem(uid, true);
+  }
+  function showPanel() {
+    panel.hidden = false;
+    document.body.classList.add("plk-panel-open");
+    drawer(false);
+  }
+  function closePanel() {
+    open = null;
+    panel.hidden = true;
+    panel.replaceChildren();
+    document.body.classList.remove("plk-panel-open");
+  }
+  const row = (label, value, onClick) => h(onClick ? "button" : "div", { type: onClick ? "button" : null, class: "plk-row-field" + (onClick ? " is-button" : ""), onclick: onClick || null },
+    h("span", { class: "plk-row-label" }, label), h("span", { class: "plk-row-value" }, value, onClick ? icon("chevron-down") : null));
+  function panelFrame(head, body, foot) {
+    const close = h("button", { type: "button", class: "icon-btn plk-panel-close", title: t("Close"), "aria-label": t("Close"), onclick: closePanel }, icon("x"));
+    panel.replaceChildren(h("div", { class: "plk-panel-head" }, head, close), h("div", { class: "plk-panel-body" }, body), h("div", { class: "plk-panel-foot" }, foot));
+  }
+  async function drawItem(uid, fresh) {
+    const item = byUid.get(uid);
+    if (!item) return;
+    showPanel();
+    const a = action(item);
+    const byline = [item.type ? kindName(item.type) : "", item.year, item.authors.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+    const head = h("div", { class: "plk-panel-title" }, cover(item, 200), h("div", {}, h("h2", {}, item.title), h("span", { class: "plk-card-sub" }, byline)));
+    const rows = h("div", { class: "plk-rows" });
+    const more = h("div", { class: "plk-more" });
+    const menuBtn = h("button", { type: "button", class: "icon-btn", title: t("More"), "aria-label": t("More"), "aria-haspopup": "menu", onclick: (e) => moreMenu(e.currentTarget, item) }, icon("more"));
+    const primary = a ? h("button", { type: "button", class: "btn primary", onclick: a.run }, icon(a.icon), a.label) : h("button", { type: "button", class: "btn primary", onclick: closePanel }, t("Done"));
+    panelFrame(head, [rows, more], [menuBtn, h("span", { class: "spacer" }), primary]);
+    if (fresh) panel.scrollTop = 0;
+    rows.append(row(t("Status"), item.status ? word(item, item.status) : t("No status"), (e) => statusMenu(e.currentTarget, item)));
+    const p = progress(item);
+    if (p) rows.append(row(item.readable ? t("Read") : t("Watched"), h("span", { class: "plk-row-progress" }, p.text, bar(p.value))));
+    let detail;
+    try { detail = await get("/plack/data/item/" + encodeURIComponent(uid)); } catch (e) { return; }
+    if (!open || open.uid !== uid) return;
+    const rating = detail.rating;
+    rows.append(row(t("Rating"), rating.overall == null ? t("Not rated") : stars(rating.overall), (e) => rateMenu(e.currentTarget, item, rating, "")));
+    rating.criteria.forEach((c) => rows.append(row(c.name, c.value == null ? "—" : stars(c.value), (e) => rateMenu(e.currentTarget, item, rating, c.name))));
+    if (detail.started_on) rows.append(row(t("Started"), day(detail.started_on)));
+    if (detail.finished_on) rows.append(row(t("Finished"), day(detail.finished_on)));
+    if (item.series) rows.append(h("a", { class: "plk-row-field is-button", href: "#/series/" + encodeURIComponent(item.series) }, h("span", { class: "plk-row-label" }, t("Series")), h("span", { class: "plk-row-value" }, item.series + (item.volume ? " · " + item.volume : ""))));
+    if (detail.summary) {
+      const text = h("p", { class: "plk-summary" }, detail.summary);
+      more.append(text);
+      if (detail.summary.length > 360) {
+        text.classList.add("is-short");
+        more.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-summary-more", onclick: (e) => { text.classList.remove("is-short"); e.currentTarget.remove(); } }, t("Show more")));
+      }
+    }
+    if (detail.videos.length > 1) {
+      more.append(h("h3", { class: "plk-sub-head" }, t("Episodes")));
+      detail.videos.forEach((v) => {
+        const name = [v.season || v.episode ? `S${v.season || 1} · E${v.episode || "?"}` : "", v.title].filter(Boolean).join("  ");
+        const state = v.watched ? t("Watched") : v.position > 0 ? t("Stopped at %(m)s", { m: clockTime(v.position) }) : v.duration ? minutes(v.duration) : "";
+        more.append(h("button", { type: "button", class: "plk-ep" + (v.watched ? " is-watched" : ""), onclick: () => play(v.id, item) },
+          icon(v.watched ? "check" : "play"), h("span", { class: "plk-ep-name" }, name), h("span", { class: "plk-card-sub" }, state)));
+      });
+    }
+    if (item.tags.length) more.append(h("div", { class: "plk-tags" }, item.tags.map((tg) => h("a", { class: "plk-tag", href: "#/library?tag=" + encodeURIComponent(tg) }, tg))));
+    item.reference = detail.reference;
+  }
+  function openFound(found, kind) {
+    open = { found };
+    showPanel();
+    let status = "planned";
+    const verb = SCREEN.has(kind) ? "watch" : "read";
+    const words = lib.words[verb] || {};
+    const head = h("div", { class: "plk-panel-title" }, foundCover(found), h("div", {}, h("h2", {}, found.title),
+      h("span", { class: "plk-card-sub" }, [t((FIND_KINDS.find(([k]) => k === kind) || ["", kind])[1]), found.year, (found.authors || []).slice(0, 2).join(", ") || found.publisher].filter(Boolean).join(" · "))));
+    const statusRow = row(t("Status"), words[status] || t("Planned"), (e) => CCUI.menu.open({ anchor: e.currentTarget, entries: STATUSES.map((s) => ({ label: words[s] || t(NEUTRAL[s]), checked: s === status, onSelect: () => { status = s; statusRow.querySelector(".plk-row-value").firstChild.textContent = words[s] || t(NEUTRAL[s]); } })) }));
+    const body = [h("div", { class: "plk-rows" }, statusRow, found.genres && found.genres.length ? row(t("Genres"), found.genres.join(", ")) : null, found.url ? h("a", { class: "plk-row-field is-button", href: found.url, target: "_blank", rel: "noopener noreferrer" }, h("span", { class: "plk-row-label" }, t("Source")), h("span", { class: "plk-row-value" }, (found.provider || "").replace(/^\w/, (c) => c.toUpperCase()) || t("Open"), icon("external-link"))) : null),
+      found.summary ? h("div", { class: "plk-more" }, h("p", { class: "plk-summary" }, found.summary)) : null,
+      h("p", { class: "plk-note" }, t("It is added as a cited work, without a file. Upload a file in the Library to read it here."))];
+    panelFrame(head, body, [h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: () => addFound(found, kind, status) }, icon("plus"), t("Add"))]);
+  }
+  function statusMenu(anchor, item) {
+    const entries = STATUSES.map((s) => ({ label: word(item, s), checked: item.status === s, onSelect: () => track(item, { status: s }) }));
+    entries.push(null, { label: t("No status"), checked: !item.status, onSelect: () => track(item, { status: "" }) });
+    CCUI.menu.open({ anchor, entries, ariaLabel: t("Status") });
+  }
+  function rateMenu(anchor, item, rating, criterion) {
+    const { top, step } = rating.scale;
+    const by = top > 10 ? top / 20 : step;
+    const values = [];
+    for (let v = top; v >= by - 1e-9; v -= by) values.push(Math.round(v * 100) / 100);
+    const now = criterion ? (rating.criteria.find((c) => c.name === criterion) || {}).value : rating.rating;
+    const label = (v) => (top === 5 ? "★".repeat(Math.floor(v)) + (v % 1 ? "½" : "") + "  " + number(v) : number(v) + " / " + top);
+    const set = (v) => track(item, criterion ? { criteria: { [criterion]: v } } : { rating: v });
+    CCUI.menu.open({ anchor, ariaLabel: criterion || t("Rating"), entries: values.map((v) => ({ label: label(v), checked: now === v, onSelect: () => set(v) })).concat([null, { label: t("Not rated"), checked: now == null, onSelect: () => set(0) }]) });
+  }
+  async function track(item, body) {
+    try {
+      await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/track", "PUT", body);
+    } catch (e) { failed(); return; }
+    await load();
+  }
+  function moreMenu(anchor, item) {
+    const entries = [{ label: t("Open in the Library"), icon: "square-pen", href: "/library/" + encodeURIComponent(item.uid) }];
+    entries.push({ label: t("Copy the reference"), icon: "copy", onSelect: async () => {
+      try { await navigator.clipboard.writeText(item.reference || item.title); CCUI.toast(t("Reference copied")); } catch (e) { failed(); }
+    } });
+    CCUI.menu.open({ anchor, entries, ariaLabel: t("More") });
+  }
+
+  // ---- the player: films and episodes from the server, full screen ----
+  let player = null;
+  async function play(videoId, item) {
+    let info;
+    try { info = await get("/plack/video/" + videoId); } catch (e) { failed(); return; }
+    const title = item.type === "film" || !info.episode ? item.title : `${item.title} · S${info.season || 1} E${info.episode}`;
+    const stage = h("div", { class: "plk-player", role: "dialog", "aria-modal": "true", "aria-label": title });
+    const video = h("video", { playsinline: true, preload: "metadata", crossorigin: "use-credentials" });
+    const wait = h("div", { class: "plk-player-wait" }, t("Preparing this video for the browser. It is done once."));
+    const btn = (what, name, label) => h("button", { type: "button", class: "icon-btn", "data-video": what, title: label, "aria-label": label }, ...(Array.isArray(name) ? name : [icon(name)]));
+    const shows = (a, b) => [h("span", { "data-video-show": a }, icon(a === "paused" ? "play" : "volume-2")), h("span", { "data-video-show": b, hidden: true }, icon(b === "playing" ? "pause" : "volume-x"))];
+    const subs = info.subtitles && info.subtitles.length ? h("button", { type: "button", class: "icon-btn", title: t("Subtitles"), "aria-label": t("Subtitles"), onclick: (e) => subMenu(e.currentTarget, video) }, icon("captions")) : null;
+    const controls = h("div", { class: "plk-player-bar" },
+      btn("toggle", shows("paused", "playing"), t("Play")), btn("back", "rotate-ccw", t("Back 10 seconds")), btn("forward", "rotate-cw", t("Forward 10 seconds")),
+      h("span", { class: "plk-player-time", "data-video-time": true }, "0:00"),
+      h("div", { class: "plk-player-seek", role: "slider", tabindex: "0", "aria-label": t("Position"), "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", "data-video-seek": true }, h("span", { class: "plk-player-fill", "data-video-fill": true })),
+      h("span", { class: "plk-player-time", "data-video-length": true }, "0:00"),
+      btn("mute", shows("sound", "muted"), t("Mute")), subs, h("button", { type: "button", class: "btn btn-ghost btn-sm", "data-video": "speed", title: t("Speed"), "aria-label": t("Speed") }, "1×"),
+      btn("full", "maximize-2", t("Full screen")));
+    const top = h("div", { class: "plk-player-top" }, h("button", { type: "button", class: "icon-btn", title: t("Close"), "aria-label": t("Close"), onclick: () => stop() }, icon("x")), h("strong", {}, title));
+    stage.append(video, wait, top, controls);
+    document.body.append(stage);
+    document.body.classList.add("plk-playing");
+    let saved = 0, closed = false;
+    const save = (force) => {
+      if (!video.duration || (!force && Math.abs(video.currentTime - saved) < 10)) return;
+      saved = video.currentTime;
+      send(`/plack/video/${videoId}/place`, "PUT", { position: video.currentTime, duration: video.duration }).catch(() => {});
+    };
+    const tick = setInterval(() => { if (!video.paused) save(false); }, 15000);
+    video.addEventListener("pause", () => save(true));
+    video.addEventListener("ended", () => { save(true); setTimeout(() => stop(), 600); });
+    const keys = (e) => { if (e.key === "Escape" && !document.fullscreenElement) stop(); };
+    document.addEventListener("keydown", keys);
+    async function stop() {
+      if (closed) return;
+      closed = true;
+      clearInterval(tick);
+      document.removeEventListener("keydown", keys);
+      save(true);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      stage.remove();
+      document.body.classList.remove("plk-playing");
+      player = null;
+      setTimeout(load, 400);
+    }
+    player = { stop };
+    let state = info.state;
+    if (state !== "ready") {
+      try { state = (await send(`/plack/video/${videoId}/prepare`, "POST")).state; } catch (e) { state = "failed"; }
+      while (!closed && state === "running") {
+        await new Promise((ok) => setTimeout(ok, 3000));
+        try { state = (await get(`/plack/video/${videoId}`)).state; } catch (e) { state = "failed"; }
+      }
+      if (closed) return;
+      if (state !== "ready") { wait.textContent = t("This video cannot be played in the browser: %(why)s", { why: state }); return; }
+    }
+    wait.remove();
+    (info.subtitles || []).forEach((s) => video.append(h("track", { kind: "subtitles", label: s.label, src: `/plack/video/${videoId}/subtitles/${encodeURIComponent(s.id)}` })));
+    video.src = `/plack/video/${videoId}/file`;
+    CCUI.video(video, { controls, stage, keys: document, active: () => !closed, fullClass: "is-full" });
+    video.addEventListener("loadedmetadata", () => {
+      if (info.position > 10 && !info.watched && info.position < (video.duration || Infinity) - 30) video.currentTime = info.position;
+      video.play().catch(() => {});
+    }, { once: true });
+  }
+  function subMenu(anchor, video) {
+    const tracks = [...video.textTracks];
+    const on = tracks.find((tr) => tr.mode === "showing");
+    CCUI.menu.open({ anchor, ariaLabel: t("Subtitles"), entries: [{ label: t("Off"), checked: !on, onSelect: () => tracks.forEach((tr) => { tr.mode = "disabled"; }) }, null]
+      .concat(tracks.map((tr) => ({ label: tr.label, checked: tr === on, onSelect: () => tracks.forEach((x) => { x.mode = x === tr ? "showing" : "disabled"; }) }))) });
+  }
+
+  // ---- filters (the header's Filters button) and the search field ----
+  function change(fields) {
+    for (const [k, v] of Object.entries(fields)) { if (v === "" || v == null) delete f[k]; else f[k] = v; }
+    try { sessionStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* storage blocked */ }
+    render();
+    if (filtersPanel && !filtersPanel.hidden) drawFilters();
+  }
+  const opt = (label, on, onClick) => h("button", { type: "button", class: "header-filter-opt", "aria-pressed": on ? "true" : "false", onclick: (e) => { e.stopPropagation(); onClick(); } }, label);
+  const group = (label, ...options) => h("div", { class: "header-filters-group" }, h("div", { class: "header-filters-label" }, label), h("div", { class: "header-filters-options" }, ...options));
+  function drawFilters() {
+    const page = route().name, groups = [];
+    if (page === "library" || page === "series") {
+      groups.push(group(t("Status"), opt(t("Any"), !f.status, () => change({ status: "" })), ...STATUSES.map((s) => opt(t(NEUTRAL[s]), f.status === s, () => change({ status: s }))), opt(t("No status"), f.status === "none", () => change({ status: "none" }))));
+    }
+    if (page === "library" || page === "tracking") groups.push(group(t("Order"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
+    if (page === "search") {
+      const kind = findKind(), offered = FIND_KINDS.filter(([k]) => (VIEW_FIND[f.view] || [k]).includes(k));
+      if (offered.length > 1) groups.push(group(t("Look for"), ...offered.map(([k, n]) => opt(t(n), kind === k, () => change({ find: k })))));
+      if (kind === "anime" || kind === "manga") {
+        const genres = (browseKept.get(kind + "||") || {}).genres || ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Thriller"];
+        groups.push(group(t("Genre"), opt(t("Any"), !f.genre, () => change({ genre: "" })), ...genres.map((g) => opt(t(g), f.genre === g, () => change({ genre: g })))));
+        const y = new Date().getFullYear();
+        groups.push(group(t("Year"), opt(t("Any"), !f.year, () => change({ year: "" })), ...[y, y - 1, y - 2, y - 3, y - 4].map((v) => opt(String(v), String(f.year) === String(v), () => change({ year: String(v) })))));
+      }
+    }
+    if (!groups.length) groups.push(h("p", { class: "header-filters-none" }, t("This page has no filters of its own.")));
+    const foot = h("div", { class: "header-filters-foot" });
+    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ status: "", order: "", genre: "", year: "" }); } }, t("Clear all")));
+    foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
+    filtersPanel.replaceChildren(...groups, foot);
+  }
+  function activeChips() {
+    const page = route().name, chips = [];
+    if ((page === "library" || page === "series") && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
+    if (page === "search" && (VIEW_FIND[f.view] || []).length !== 1) chips.push([t((FIND_KINDS.find(([k]) => k === findKind()) || ["", ""])[1]), "find"]);
+    if (page === "search" && f.genre && ["anime", "manga"].includes(findKind())) chips.push([t(f.genre), "genre"]);
+    if (page === "search" && f.year && ["anime", "manga"].includes(findKind())) chips.push([String(f.year), "year"]);
+    return chips;
+  }
+  function paintFilters() {
+    if (!form) return;
+    form.querySelectorAll(".plk-field-chip").forEach((el) => el.remove());
+    const at = field.closest(".search-field, .cc-search-field") || field;
+    const chips = activeChips();
+    chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change({ [key]: "" }); } }, label, icon("x"))));
+    filtersButton.classList.toggle("is-on", chips.length > 0);
+    let badge = filtersButton.querySelector("span");
+    if (chips.length) { if (!badge) { badge = h("span", {}); filtersButton.append(badge); } badge.textContent = String(chips.length); } else if (badge) badge.remove();
+    const page = route().name;
+    field.setAttribute("aria-label", page === "search" ? t("Search your library and the sources") : page === "tracking" ? t("Search what you track") : t("Search your library"));
+  }
+  function closeFilters() {
+    if (!filtersPanel || filtersPanel.hidden) return;
+    filtersPanel.hidden = true;
+    filtersButton.setAttribute("aria-expanded", "false");
+  }
+  function openFilters() {
+    CCUI.menu.close();
+    document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: filtersPanel }));
+    drawFilters();
+    const r = form.getBoundingClientRect(), width = Math.min(460, window.innerWidth - 16);
+    filtersPanel.style.width = width + "px";
+    filtersPanel.style.top = Math.round(r.bottom + 6) + "px";
+    filtersPanel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - width - 8))) + "px";
+    filtersPanel.hidden = false;
+    filtersButton.setAttribute("aria-expanded", "true");
+  }
+  if (filtersButton) {
+    filtersButton.setAttribute("aria-haspopup", "dialog");
+    filtersButton.setAttribute("aria-expanded", "false");
+    filtersButton.addEventListener("click", (e) => { e.stopPropagation(); if (filtersPanel.hidden) openFilters(); else closeFilters(); });
+    document.addEventListener("click", (e) => { if (!filtersPanel.hidden && !filtersPanel.contains(e.target) && !e.target.closest(".action-menu-panel, [role=menu]")) closeFilters(); });
+    window.addEventListener("resize", closeFilters);
+  }
+  // A view applies on every page; picking the one that is on shows everything again.
+  document.querySelectorAll(".header-view[data-view]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    change({ view: f.view === a.dataset.view ? "" : a.dataset.view });
+  }));
+  // Typing searches the list in view; on Home it goes to Search, which also asks the sources.
+  if (field) {
+    field.addEventListener("input", () => {
+      query = field.value;
+      const r = route();
+      if (r.name === "home" && query.trim()) { location.hash = "#/search"; return; }
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(render, r.name === "search" ? 350 : 80);
+    });
+    field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); render(); } });
+  }
+
+  // ---- the drawer on a phone ----
+  function drawer(on) {
+    document.body.classList.toggle("plk-drawer-open", on);
+    scrim.hidden = !on;
+    if (drawerButton) drawerButton.setAttribute("aria-expanded", String(on));
+  }
+  if (drawerButton) drawerButton.addEventListener("click", () => {
+    if (window.matchMedia("(min-width:901px)").matches) {
+      const flip = () => document.body.classList.toggle("plk-side-hidden");
+      if (window.ccMotion) window.ccMotion.glide([view], flip); else flip();
+      return;
+    }
+    drawer(!document.body.classList.contains("plk-drawer-open"));
+  });
+  scrim.addEventListener("click", () => drawer(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || player || CCUI.menu.isOpen() || (filtersPanel && !filtersPanel.hidden)) return;
+    if (document.body.classList.contains("plk-drawer-open")) drawer(false);
+    else if (!panel.hidden) closePanel();
+  });
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== "search" && route().name !== "library" && route().name !== "tracking" && route().name !== "series") { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  // Back from the reader: the place read may have moved on.
+  window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });
+
+  window.ccPlack = { h, icon, route, render, openItem, play };
+  view.replaceChildren(h("p", { class: "plk-note" }, t("Loading your library…")));
+  load();
+})();

@@ -1,14 +1,19 @@
 {# The header bar on the apps with a page of their own (Sound, Pineart, Captures), István 2026-12-10: the same strip as every
    other page, with the sidebar button (`side='main'` for the main sidebar, else the app's own side panel, `side` naming its toggle), Back, Forward, Up to Home, the
    search field (the `{% call %}` block, a header_bar with `live`) and the app's few buttons after it, then the bell and the
-   profile. Import it `with context`. #}
-{% macro app_header(app, side=none, cls='') %}
+   profile; `views` adds the app's view tabs. Import it `with context`. #}
+{% macro app_header(app, side=none, cls='', views=none) %}
 <div class="page-header-region app-header-region {{ cls }}">
-<header class="page-header-narrow app-header">
+{% set _banner = page_header_banner(request) %}
+<header class="page-header-narrow app-header{% if _banner %} has-banner{% endif %}">
+    {# The profile's banner sits behind this bar as behind every Curodav page's (db.header_banner), 2026-12-13. #}
+    {% if _banner %}{% if _banner.version %}<img class="page-header-narrow-bg" src="/banners/image?scope={{ _banner.scope|urlencode }}&amp;v={{ _banner.version }}" alt="">{% else %}<img class="page-header-narrow-bg" src="{{ _banner.image_url }}" alt="" referrerpolicy="no-referrer">{% endif %}{% endif %}
     {% if side == 'main' %}<button type="button" class="icon-btn header-sidebar-btn" data-sidebar-toggle title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
     {% elif side %}<button type="button" class="icon-btn header-sidebar-btn" data-header-side="{{ side }}" title="{{ _("Show or hide the side panel") }}" aria-label="{{ _("Show or hide the side panel") }}">{{ icon('sidebar', 'icon-sm') }}</button>{% endif %}
     {% set _up %}<a class="icon-btn page-header-narrow-back" href="/" title="{{ _("Up to %(a)s", a=_("Home")) }}" aria-label="{{ _("Up to %(a)s", a=_("Home")) }}">{{ icon('arrow-up', 'icon-sm') }}</a>{% endset %}
     <div class="page-header-narrow-actions">{{ caller().replace('<span data-header-up hidden></span>'|safe, _up) }}</div>
+    {# `views`: the app's own view tabs, as every page's (header_views); its script marks the active one. #}
+    {% if views %}<nav class="header-views" aria-label="{{ _("Views") }}">{% for v in views %}<a class="header-view" href="{{ v.href }}" data-view="{{ v.key }}">{{ v.label|tr }}</a>{% endfor %}</nav>{% endif %}
     {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
     {% set profile_app = app %}
     {% include "_header_profile.html" %}

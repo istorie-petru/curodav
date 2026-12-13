@@ -284,7 +284,29 @@ try {
     return [variant, title, message].join("|");
   }
 
-  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue, onDismiss }) {
+  // How loud a toast is. "corner": it shows in the corner. "quiet": no corner toast; it goes straight into the bell's
+  // list (static/notifications.js), already read. A toast that asks for something (an error, a warning, a button, a
+  // typed confirm, progress, one that stays) is always in the corner; a plain success on a Settings page is quiet
+  // (István 2026-12-13: a setting's "Saved" stays silent); any other caller may pass level: "quiet".
+  function levelOf({ level, variant, actions, actionLabel, typedConfirm, persistent, progressValue }) {
+    const asks = variant !== "default" || (actions && actions.length) || actionLabel || typedConfirm || persistent || progressValue !== undefined;
+    if (asks) return "corner";
+    if (level === "quiet" || level === "corner") return level;
+    return /^\/settings(\/|$)/.test(window.location.pathname) ? "quiet" : "corner";
+  }
+
+  function keepQuiet(title, body) {
+    fetch("/notifications/quiet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "fetch" },
+      body: JSON.stringify({ title, body: body || "", url: window.location.pathname + window.location.search }),
+      keepalive: true,
+    }).then(() => document.dispatchEvent(new CustomEvent("cc-notif-changed"))).catch(() => {});
+  }
+
+  const GONE = { dismiss: () => {}, set: () => false, isAlive: () => false };
+
+  function ccToast({ message, title, icon, className, actions, actionLabel, onAction, duration = 4500, variant = "default", persistent = false, typedConfirm, progress: progressValue, onDismiss, level }) {
     const config = VARIANT_CONFIG[variant] || VARIANT_CONFIG.default;
     const phrase = window.ccPhrase || ((t) => t);
     message = phrase(message);
@@ -294,10 +316,12 @@ try {
     const titleText = solo ? message : title || config.title;
     const key = dedupeKey({ variant, title: titleText, message });
     const now = Date.now();
-    if (!persistent && recent.has(key) && now - recent.get(key) < BARRIER_MS) {
-      return { dismiss: () => {}, set: () => false, isAlive: () => false };
-    }
+    if (!persistent && recent.has(key) && now - recent.get(key) < BARRIER_MS) return GONE;
     if (!persistent) recent.set(key, now);
+    if (levelOf({ level, variant, actions, actionLabel, typedConfirm, persistent, progressValue }) === "quiet") {
+      keepQuiet(titleText, solo ? document.title : message);  // a bare "Saved" says on which page
+      return GONE;
+    }
 
     const el = document.createElement("div");
     el.className = "toast" + (variant !== "default" ? " toast-" + variant : "") + (className ? " " + className : "");
@@ -557,8 +581,21 @@ try {
     closeConfirm();
   }, true);
 
+  // A confirmation shows once: asking again while the same one is open (a second click on a window's close, say) keeps
+  // it as it is and gives it a nudge instead of putting up another. Returns false when it was already open.
+  let openMessage = null;
   function ccConfirmSheet({ anchor, message, confirmLabel = "Delete", onConfirm, onCancel, onDismiss, typedConfirm }) {
+    if (openConfirm && openConfirm.isAlive() && openMessage === message) {
+      const el = document.querySelector(".toast-confirm");
+      if (el) {
+        el.classList.remove("is-nudged");
+        void el.offsetWidth;  // restart the nudge
+        el.classList.add("is-nudged");
+      }
+      return false;
+    }
     closeConfirm();
+    openMessage = message;
     openConfirm = ccToast({
       title: window.t("Please confirm"),
       message,
@@ -573,6 +610,7 @@ try {
       ],
     });
     if (!openConfirm || !openConfirm.isAlive()) openConfirm = null;
+    return true;
   }
 
   // The script-built twin of the empty_state macro: same classes, same markup.

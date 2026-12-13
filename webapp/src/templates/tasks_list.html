@@ -3,23 +3,18 @@
 {% block main_class %}main-shell{% endblock %}
 {# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
 {% block main_attrs %} data-panel-page{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}">{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% from "_bulk_actions_bar.html" import bulk_button %}
 <h1 class="sr-only">{{ _("Tasks") }}</h1>
-{% set _bulk_count_html %}<span id="bulk-count" class="bulk-count"></span>{% endset %}
-{% call page_header_narrow("Tasks", "check-square", title_extra=_bulk_count_html, views=header_views("tasks", "list")) %}
+{% call page_header_narrow("Tasks", "check-square", views=header_views("tasks", "list")) %}
 {# One place for the list's choices: the header's filter panel holds When and Group by (calm by default, no second dropdown row). #}
 {{ header_bar('/tasks', 'Search tasks', q or '', filters=[{'name': 'date_filter', 'label': 'When', 'value': active_date_filter | default('all'), 'default': 'all',
     'options': [('all', 'Any time'), ('today', 'Today'), ('tomorrow', 'Tomorrow'), ('this_week', 'This week'), ('this_month', 'This month')]},
     {'name': 'group', 'label': 'Group by', 'value': group | default(''), 'default': '',
     'options': [('', 'Date'), ('space', 'Space'), ('tag', 'Tag'), ('none', 'None')]}]) }}
-<div class="bulk-actions-bar" id="bulk-actions-bar">
-    {{ bulk_button('bulk-clear', 'Clear', 'x') }}
-    {{ bulk_button('bulk-edit', 'Edit', 'edit') }}
-    {{ bulk_button('bulk-delete', 'Delete', 'trash', 'danger') }}
-</div>
 {% endcall %}
 
 
@@ -30,6 +25,13 @@
    _aguid/_apuid sets above stay here at block scope -- the include inherits
    them, and the fragment route supplies its own defaults. #}
 {% include "_tasks_body.html" %}
+{# A selection shows as one quiet bar floating over the foot of the list (static/list_rows.css), not in the header. #}
+<div class="bulk-actions-bar selection-bar" id="bulk-actions-bar" role="toolbar" aria-label="{{ _('Selected tasks') }}">
+    {{ bulk_button('bulk-clear', 'Clear', 'x') }}
+    <span id="bulk-count" class="bulk-count" aria-live="polite"></span>
+    {{ bulk_button('bulk-edit', 'Edit', 'edit') }}
+    {{ bulk_button('bulk-delete', 'Delete', 'trash', 'danger') }}
+</div>
 
 {% endblock %}
 {% block extra_scripts %}<script defer src="{{ static_url('tasks_table.js') }}"></script>{% endblock %}

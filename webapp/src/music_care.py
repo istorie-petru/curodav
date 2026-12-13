@@ -140,7 +140,7 @@ def _write(conn, batch: str, track_id: int, tags: dict[str, str], summary: str, 
 def genres(conn) -> dict[str, Any]:
     counts = Counter(t["genre"] for t in music_listening.tracks(conn))
     listed = [{"name": name, "songs": n} for name, n in sorted(counts.items(), key=lambda x: x[0].casefold()) if name]
-    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts), "allowed": sorted(music.GENRES, key=str.casefold)}
+    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts, music.genres(conn)), "allowed": music.genres(conn)}
 
 
 # Online sources spell one genre many ways; these are Forgesmith's replacements, applied to whole names only.
@@ -158,9 +158,9 @@ def _fold(name: str) -> str:
     return "".join(c for c in plain if c.isalnum())
 
 
-def _genre_suggestions(counts: Counter) -> list[dict[str, Any]]:
+def _genre_suggestions(counts: Counter, allowed: list[str]) -> list[dict[str, Any]]:
     """Other spellings of a genre on the list, proposed to be written as the list has it."""
-    listed = {_fold(g): g for g in music.GENRES}
+    listed = {_fold(g): g for g in allowed}
     groups: dict[str, list[str]] = defaultdict(list)
     for name in counts:
         to = listed.get(_fold(REPLACEMENTS.get(name.casefold(), name))) if name else None
@@ -175,7 +175,7 @@ def set_genre(conn, names: list[str], to: str) -> int:
     to, wanted = to.strip()[:200], set(names)
     if not wanted or "" in wanted:
         raise ValueError("Choose a genre")
-    music.check_genre(to)
+    music.check_genre(conn, to)
     batch, done = uuid.uuid4().hex, 0
     label = ", ".join(sorted(wanted)) + (f" → {to}" if to else " removed")
     with _changing:
@@ -204,7 +204,7 @@ def details(conn, track_id: int) -> dict[str, Any]:
     have = audio.get_tags()
     names = next((t["artists"] for t in music_listening.tracks(conn) if t["id"] == int(track_id)), [])
     return {"path": rel, "tags": {k: str(have.get(k, "") or "") for k in music.EDITABLE}, "cover": bool(audio.get_cover()), "artists": names,
-            "genres": sorted(music.GENRES, key=str.casefold)}
+            "genres": music.genres(conn)}
 
 
 def _picture(data: bytes) -> bytes:
@@ -247,7 +247,7 @@ def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None
             raise ValueError("A track or disc number is a whole number")
     with _changing:
         row, path, _ = _file(conn, track_id)
-        music.check_genre(clean.get("genre", ""), str(_audio(path).get_tags().get("genre", "") or ""))
+        music.check_genre(conn, clean.get("genre", ""), str(_audio(path).get_tags().get("genre", "") or ""))
         label = f"Edited: {row['artist']} - {row['title']}"
         batch = uuid.uuid4().hex
         done = int(_write(conn, batch, track_id, clean, label, artists=artists, art=art)) if clean or art is not None else 0
@@ -257,7 +257,7 @@ def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None
     return done
 
 
-SHARED = ("albumartist", "album", "date", "genre", "discnumber")  # what several songs can be given at once
+SHARED = ("albumartist", "album", "date", "genre", "discnumber", "releasecountry", "language")  # what several songs can be given at once
 
 
 def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] | None = None) -> int:
@@ -270,7 +270,7 @@ def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] 
         raise ValueError("Nothing to change")
     if clean.get("discnumber") and not clean["discnumber"].isdigit():
         raise ValueError("A track or disc number is a whole number")
-    music.check_genre(clean.get("genre", ""), "")
+    music.check_genre(conn, clean.get("genre", ""), "")
     batch, done = uuid.uuid4().hex, 0
     label = f"Edited {len(ids)} songs"
     with _changing:
@@ -972,3 +972,57 @@ def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int,
 
     threading.Thread(target=run, daemon=True).start()
     return job()
+
+
+# ---------------------------------------------------------------- artists' own pictures
+
+ARTIST_PICTURE = "artist.jpg"  # in the artist's folder, where Jellyfin, Kodi and Navidrome look for it too
+
+
+def _artist_picture_path(name: str) -> Path:
+    root = music.folder()
+    if root is None:
+        raise ValueError("The music folder is not ready")
+    name = name.strip()
+    if not name:
+        raise ValueError("An artist needs a name")
+    path = root / _clean(name) / ARTIST_PICTURE
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("That place is outside the music folder")
+    return path
+
+
+def artist_pictures(names: Any) -> dict[str, int]:
+    """The artists among `names` with a picture of their own, each with the picture's time (to tell browsers it changed)."""
+    root = music.folder()
+    if root is None:
+        return {}
+    out = {}
+    for name in set(names):
+        try:
+            out[name] = int((root / _clean(name) / ARTIST_PICTURE).stat().st_mtime)
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def artist_picture(name: str) -> bytes:
+    try:
+        return _artist_picture_path(name).read_bytes()
+    except OSError:
+        raise KeyError(name) from None
+
+
+def set_artist_picture(name: str, data: bytes) -> bool:
+    """Keeps the picture as the artist's artist.jpg (at most 1200 pixels); no data removes it. True when one is kept."""
+    path = _artist_picture_path(name)
+    art = _picture(data)
+    if not art:
+        path.unlink(missing_ok=True)
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    part.write_bytes(art)
+    part.replace(path)
+    return True
+

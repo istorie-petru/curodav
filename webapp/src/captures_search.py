@@ -16,7 +16,7 @@ from urllib.parse import quote, urlencode
 from . import captures_albums, captures_timeline
 
 SHOWN = captures_timeline.SHOWN
-SHAPES = ("landscape", "portrait", "square")
+SHAPES = captures_albums.ORIENTATIONS
 KEYS = ("q", "kind", "place", "camera", "album", "folder", "name", "favourites", "shape", "from", "to")
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -43,7 +43,7 @@ def clean(raw: dict[str, Any]) -> dict[str, Any]:
         out["kind"] = raw["kind"]
     if raw.get("shape"):
         if raw["shape"] not in SHAPES:
-            raise ValueError("A shape is landscape, portrait or square")
+            raise ValueError("A shape is landscape, portrait, square, wide or skyscraper")
         out["shape"] = raw["shape"]
     if raw.get("favourites") in (True, 1, "1", "true", "yes"):
         out["favourites"] = True

@@ -27,7 +27,7 @@
             {% for n in items %}
             <li class="notif-item{% if not n.read_at %} is-unread{% endif %} notif-{{ n.kind }}" data-uid="n{{ n.id }}">
                 <a class="notif-link" href="/notifications/{{ n.id }}/open">
-                    <span class="notif-icon">{{ icon('alert-circle' if n.kind == 'problem' else 'bell', 'icon-sm') }}</span>
+                    <span class="notif-icon">{{ icon('alert-circle' if n.kind == 'problem' else ('check-circle' if n.kind == 'quiet' else 'bell'), 'icon-sm') }}</span>
                     <span class="notif-text">
                         <span class="notif-title">{{ n.title|phrase }}</span>
                         {% if n.body %}<span class="notif-body">{{ n.body|phrase }}</span>{% endif %}

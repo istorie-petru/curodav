@@ -141,6 +141,7 @@ async def lifespan(app: FastAPI):
         try:
             _seed_default_media(_conn)
             _upgrade_default_media(_conn)
+            db.fold_header_banner(_conn)
         except Exception:
             logger.exception("Default media seed failed; continuing without it")
         from . import auth as auth_core

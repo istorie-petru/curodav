@@ -14,7 +14,8 @@
 <h1 class="sr-only">{{ _("Notebook") }}</h1>
 {# One frame (2026-12-12, option A): the views are the header's tabs (Documents and Atlas after the notes' own, notebook_page.tabs), spaces and tags are in its Filters panel; no second column. #}
 {# Spaces and tags are in the folder tree at the right; the Filters panel keeps the sort. #}
-{% set _filters = [{'name': 'sort', 'label': 'Sort', 'value': sort, 'default': 'updated', 'options': sorts}] %}
+{# Entries keep one order (type, then name), so they have no sort to pick. #}
+{% set _filters = [] if view == 'terms' and not space else [{'name': 'sort', 'label': 'Sort', 'value': sort, 'default': 'updated', 'options': sorts}] %}
 {% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
     {{ header_bar('/notebook', 'Search notes', q, keep={'view': view if view != 'all' else '', 'space': space, 'tag': tag, }, filters=_filters) }}
     <a href="/notebook/find" data-modal class="icon-btn" title="{{ _("Search inside notes") }}" aria-label="{{ _("Search inside notes") }}">{{ icon('text-search', 'icon-sm') }}</a>
@@ -24,9 +25,10 @@
     {# The folder tree at the right (István 2026-12-12): the note views, then every space with its tags. #}
     <div class="nbp-side">
     <div class="rsb-handle" data-rsb-handle="notebook" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
-    <nav class="nbp-tree" aria-label="{{ _("Folders") }}">
-        <div class="nbp-tree-heading">{{ _("Notes") }}</div>
-        <ul class="nbp-tree-list">
+    <nav class="nbp-tree" id="nbp-tree" aria-label="{{ _("Folders") }}">
+        {# Narrower than 1100px the tree is a row of chips with only the spaces and Unfiled (István 2026-12-13): the views stay wide-only. #}
+        <div class="nbp-tree-heading nbp-tree-views">{{ _("Notes") }}</div>
+        <ul class="nbp-tree-list nbp-tree-views">
             {% for v in views if v.key != 'terms' and (v.count or v.on or v.key in ('all', 'recent')) %}
             <li><a class="nbp-tree-row{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name|tr }}</span>{% if v.count %}<span class="nbp-tree-count">{{ v.count }}</span>{% endif %}</a></li>
             {% endfor %}
@@ -45,7 +47,7 @@
         {% endif %}
     </nav>
     </div>
-    <section class="nbp-body" aria-label="{{ title }}">
+    <section class="nbp-body" id="nbp-body" aria-label="{{ title }}">
         {% if pinned %}
         <div id="notebook-pinned">
         <div class="nbp-heading">{{ _("Pinned") }}</div>
@@ -59,7 +61,9 @@
         </div>
         </div>
         {% endif %}
-        <div class="nbp-bar">
+        {% set _entries = view == 'terms' and not space %}
+        <div class="nbp-bar{% if _entries %} sr-only{% endif %}">
+            {# Entries show no heading of their own (István 2026-12-13): the lit tab says it; the type headings start the list. #}
             <h2 class="nbp-title">{{ title }}</h2>
             <span class="spacer"></span>
             {% if view == 'journal' and not space %}
@@ -71,6 +75,16 @@
         {% if rows %}
         <ul class="nbp-list">
             {% for n in rows %}
+            {# Entries come sorted by type, then name (notebook_page._entry_rows): a small heading starts each type. #}
+            {% if n.type == 'term' and n.kind is defined and loop.changed(n.kind) %}<li class="nbp-group">{{ icon(n.icon, 'icon-sm') }}<span>{{ n.kind|tr }}</span></li>{% endif %}
+            {% if n.type == 'term' and n.kind is defined %}
+            <li><a class="nbp-row nbp-entry-row" href="{{ n.open }}" data-modal>
+                <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ n.color or 'teal' }})">{{ icon(n.icon or 'tag', 'icon-sm') }}</span>
+                <span class="nbp-row-title">{{ n.title }}</span>
+                <span class="nbp-row-tags nbp-entry-tags">{% if n.subject %}<span class="cell-tag cal-{{ n.subject_color or 'gray' }}" title="{{ _("Subject") }}">{{ n.subject }}</span>{% endif %}{% if n.space_look %}<span class="cell-tag cal-{{ n.space_look.color }}" title="{{ _("Space") }}">{{ icon(n.space_look.icon, 'icon-sm') }} {{ n.space_look.name }}</span>{% endif %}</span>
+                <span class="nbp-row-when nbp-entry-when">{{ n.updated | relative_date if n.updated else '' }}</span>
+            </a></li>
+            {% else %}
             <li><a class="nbp-row" href="{{ n.open }}" data-modal>
                 <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ n.color or 'gray' }})">{{ icon(n.icon or 'file-text', 'icon-sm') }}</span>
                 <span class="nbp-row-title">{{ n.title }}</span>
@@ -78,6 +92,7 @@
                 <span class="nbp-row-tags">{% if n.space and not space %}<span class="cell-tag cal-gray">{{ n.space }}</span>{% endif %}{% for t in n.tags[:3] %}{{ label_pill(t) }}{% endfor %}</span>
                 <span class="nbp-row-when">{{ n.updated | relative_date if n.updated else n.sub }}</span>
             </a></li>
+            {% endif %}
             {% endfor %}
         </ul>
         {% elif q %}
@@ -88,4 +103,4 @@
     </section>
 </div>
 {% endblock %}
-{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script>{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script><script defer src="{{ static_url('notebook_page.js') }}"></script>{% endblock %}

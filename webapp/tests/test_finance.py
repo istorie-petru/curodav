@@ -271,7 +271,7 @@ def test_the_overview_page_is_gone_and_the_finance_tab_opens_transactions():
     assert router.finance_home().headers["location"] == "/finance/transactions"
 
 
-def test_the_table_shows_one_month_as_income_expenses_profit_and_savings(conn):
+def test_the_list_shows_one_month_as_income_then_expenses_with_their_totals(conn):
     a = account(conn, "Bank", kind="bank", opening="0")
     s = account(conn, "Pot", kind="savings", opening="0")
     txn(conn, a, "2026-10-01", "income", "100", description="Pay")
@@ -282,8 +282,9 @@ def test_the_table_shows_one_month_as_income_expenses_profit_and_savings(conn):
     [section] = ctx["sections"]
     assert (section["income_total"], section["expenses_total"], section["profit"], section["savings"]) == (10000, 3000, 7000, 2000)
     body = router.transactions(_request(), month="2026-10", conn=conn).body.decode()
-    assert "Total income" in body and "Total expenses" in body and "Profit" in body and "Savings" in body
-    assert body.index("Total income") < body.index("Total expenses") < body.index(">Profit<") < body.index(">Savings<")
+    # Laid out like Tasks: an Income section, then Expenses, each heading with its total; transfers are never listed.
+    assert body.index(">Income<") < body.index("Pay") < body.index(">Expenses<") < body.index("Food")
+    assert "100.00" in body and "-30.00" in body and ">Save<" not in body
     assert "Last month" not in body and ctx["prev_month"] == "2026-09" and ctx["next_month"] == "2026-11"
 
 

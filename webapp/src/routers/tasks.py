@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from .. import app_defaults, clock, db, derived_state, duplicate, recurrence_expand, habit_heatmap, habit_view, university_plan, work_sessions
 from .. import tags as tag_store
-from .. import validation
+from .. import task_moves, validation
 from ..api_write import EditError
 from ..deps import get_db, respond, templates, validation_response
 from . import dashboard as dashboard_router
@@ -1004,6 +1004,20 @@ async def update_field(uid: str, request: Request, conn=Depends(get_db)):
         return JSONResponse({"error": str(exc)}, status_code=400)
     if field == "title" and university_plan.is_locked(conn, "task", uid):
         university_plan.rename_everywhere(conn, "task", uid, row["title"])
+    return JSONResponse({"ok": True})
+
+
+@router.post("/{uid}/move")
+async def move_task(uid: str, request: Request, conn=Depends(get_db)):
+    """A drag and drop between two sections of the List view (static/tasks_table.js): the section says what changes."""
+    payload = await request.json()
+    try:
+        task_moves.move_task(
+            conn, uid, mode=str(payload.get("mode") or ""), to_kind=str(payload.get("to_kind") or ""), to_name=str(payload.get("to_name") or ""),
+            from_kind=str(payload.get("from_kind") or ""), from_name=str(payload.get("from_name") or ""),
+            today=clock.today().isoformat(), now=clock.now().isoformat())
+    except task_moves.MoveError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"ok": True})
 
 

@@ -4,10 +4,14 @@
 <div id="tasks-body" class="main-shell-body">
 {% if has_any %}
 {% if has_main_tasks %}
-<div id="task-table" class="card contact-list task-list">
+{# Each section is a .task-group that names what it stands for (data-kind/data-name), so a task dragged onto it on a
+   computer knows what to change (static/tasks_table.js, POST /tasks/<uid>/move). Overdue takes no drop. #}
+<div id="task-table" class="card contact-list task-list" data-group-mode="{{ group | default('') }}">
     {% for grp in groups %}
+    <div class="task-group" data-kind="{{ grp.kind }}" data-name="{{ grp.name }}"{% if grp.kind == 'date' and grp.name == 'Overdue' %} data-no-drop{% endif %}>
     {% if grp.kind != 'plain' %}{% call section_row(muted=grp.kind in ('unassigned', 'completed')) %}{% if grp.kind == 'label' %}<a class="shelf-link" href="/labels/{{ grp.name | urlencode }}">{{ grp.name }}</a>{% else %}{{ grp.name }}{% endif %}{% endcall %}{% endif %}
     {% set _group = loop.index %}{% for t in grp.tasks %}{{ task_list_row(t, group=_group) }}{% endfor %}
+    </div>
     {% endfor %}
 </div>
 {% endif %}

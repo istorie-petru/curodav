@@ -351,3 +351,41 @@ def test_adding_tells_a_song_already_there_and_refuses_what_is_not_a_song(client
     bad = client.post("/sound/care/incoming", files={"file": ("notes.txt", b"words", "text/plain")}, headers=ORIGIN)
     assert bad.status_code == 422
     assert client.post("/sound/care/incoming/nothex/drop", headers=ORIGIN).status_code == 204
+
+
+def test_the_genre_list_is_the_users_own_and_goes_back_to_the_built_in_one(client):
+    song = _tracks(client)["in/b.mp3"]
+    built_in = client.get("/sound/data/genres").json()["built_in"]
+    kept = client.post("/sound/data/genres", json={"genres": ["Manele", " Pop ", "Pop", ""]}, headers=ORIGIN).json()["genres"]
+    assert kept == ["Manele", "Pop"] and client.get("/sound/care/genres").json()["allowed"] == ["Manele", "Pop"]
+    assert _post(client, f"/songs/{song['id']}", genre="Manele") == {"changed": 1}
+    assert client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Jazz"}, headers=ORIGIN).status_code == 422
+    assert client.post("/sound/data/genres", json={"genres": None}, headers=ORIGIN).json()["genres"] == built_in
+    assert _tracks(client)["in/b.mp3"]["genre"] == "Manele"  # a song keeps a genre that left the list
+
+
+def test_a_songs_country_and_language_are_written_into_the_file(client):
+    song = _tracks(client)["in/a.mp3"]
+    assert _post(client, f"/songs/{song['id']}", releasecountry="RO", language="ron") == {"changed": 1}
+    after = _tracks(client)["in/a.mp3"]
+    assert (after["country"], after["language"]) == ("RO", "ron")
+    assert client.get(f"/sound/care/songs/{song['id']}").json()["tags"]["language"] == "ron"
+    ids = [t["id"] for t in _tracks(client).values()]
+    assert _post(client, "/bulk", ids=ids, changes={"language": "eng"})["changed"] == len(ids)
+    assert {t["language"] for t in _tracks(client).values()} == {"eng"}
+
+
+def test_an_artist_gets_a_picture_of_their_own_in_their_folder(client):
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (40, 40), "red").save(out, format="PNG")
+    sent = client.post("/sound/data/artist-picture", data={"name": "Mira"}, files={"file": ("me.png", out.getvalue(), "image/png")}, headers=ORIGIN)
+    assert sent.json() == {"kept": True} and (client.root / "Mira" / "artist.jpg").exists()
+    assert "Mira" in client.get("/sound/data/library").json()["artist_pictures"]
+    assert client.get("/sound/data/artist-picture", params={"name": "Mira"}).content[:3] == b"\xff\xd8\xff"
+    assert client.post("/sound/data/artist-picture", data={"name": "../x"}, headers=ORIGIN).status_code in (200, 422)
+    assert client.post("/sound/data/artist-picture", data={"name": "Mira"}, headers=ORIGIN).json() == {"kept": False}
+    assert client.get("/sound/data/artist-picture", params={"name": "Mira"}).status_code == 404

@@ -469,7 +469,6 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-add-hit{display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:var(--space-2); border:0; border-radius:var(--radius-sm); background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
 .snd-add-hit:hover{background:var(--row-hover);}
 .snd-add-hit.is-picked{background:var(--accent-neutral-subtle-strong);}
-.snd-add-hit-title{font-weight:var(--font-weight-bold);}
 @media (max-width:720px){ .snd-add{grid-template-columns:minmax(0,1fr);} }
 /* The phone's one-row header: the sidebar button opens the drawer, and Add and the page's own few controls (Library care's
    tabs folded into one menu, the statistics periods, the playlists' plus) stay on the bar: the app header has no More. */
@@ -478,3 +477,50 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
   .app-header-region.snd-top .page-header-narrow:not(.is-more-open):not([data-plain]) .page-header-narrow-actions > .snd-add.snd-add.btn{display:inline-flex !important; order:2; margin:0; width:34px; height:34px; padding:0; justify-content:center;}
   .app-header-region.snd-top .page-header-narrow:not(.is-more-open):not([data-plain]) .page-header-narrow-actions > .snd-context.snd-context:not(:empty){display:flex !important; order:2; margin:0;}
 }
+
+/* An artist's page: the round picture and the name, no banner (István, 2026-12-13). */
+.snd-artist .snd-head{margin:8px 0 0;}
+.snd-artist .snd-head h1{font-size:3.2rem;}
+.snd-more{margin-top:6px;}
+@media (max-width:720px){ .snd-artist .snd-head h1{font-size:2rem;} }
+
+/* Add an album: one page for the songs of one album (István, 2026-12-13), kept minimal: the cover is its own button,
+   three fields beside it, the rest behind "Add a detail", then the song titles as plain editable lines. */
+.snd-add-album-grid{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:var(--space-5); align-items:start;}
+.snd-add-album-head{display:flex; gap:var(--space-4); align-items:flex-start;}
+.snd-add-cover{width:132px; padding:0; border:0; cursor:pointer;}
+.snd-add-cover img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
+.snd-add-album-fields{display:flex; flex-direction:column; gap:var(--space-2); flex:1; min-width:0;}
+.snd-add-more{align-self:flex-start;}
+.snd-add-lines{display:flex; flex-direction:column; max-height:44vh; overflow-y:auto; margin-top:var(--space-2);}
+.snd-add-line{display:grid; grid-template-columns:28px minmax(0,1fr) 48px 32px; align-items:center; gap:var(--space-3); padding:4px 8px; border-radius:var(--radius-control);}
+.snd-add-line-head{position:sticky; top:0; z-index:1; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--border); border-radius:0; background:var(--bg-elevated, var(--bg-primary)); color:var(--fg-tertiary); font-size:var(--text-sm);}
+.snd-add-line-head:hover{background:var(--bg-elevated, var(--bg-primary));}
+.snd-add-line-head > .snd-sub{text-align:right;}
+.snd-add-len{color:var(--fg-tertiary); font-variant-numeric:tabular-nums; text-align:right;}
+.snd-add-line:hover{background:var(--row-hover);}
+.snd-add-line .icon-btn{opacity:0;}
+.snd-add-line:hover .icon-btn, .snd-add-line:focus-within .icon-btn{opacity:1;}
+.snd-add-line.is-out{opacity:.45;}
+.snd-add-n{color:var(--fg-tertiary); text-align:right; font-variant-numeric:tabular-nums;}
+.snd-add-line-main{display:flex; flex-direction:column; min-width:0;}
+.snd-add input.snd-add-title, .snd-add-album input.snd-add-title{border:0; background:none; box-shadow:none; padding:4px 6px; min-height:0; width:100%;}
+.snd-add input.snd-add-title:focus{background:var(--bg-primary); box-shadow:0 0 0 2px var(--accent);}
+.snd-add-who{align-self:flex-start; padding:0 6px; border:0; background:none; color:var(--fg-secondary); font:inherit; font-size:var(--text-sm); cursor:pointer;}
+.snd-add-line-more{padding:4px 0 8px 32px;}
+@media (max-width:720px){ .snd-add-album-grid{grid-template-columns:minmax(0,1fr);} .snd-add-cover{width:96px;} }
+
+.snd-add.snd-add-album{display:block;}
+.snd-add[hidden]{display:none;}
+.snd-artist-pic{position:relative; padding:0; border:0; background:none; border-radius:50%; cursor:pointer; flex:none;}
+.snd-artist-pic > .snd-art{width:200px;}
+.snd-artist-pic-hint{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:50%; background:rgb(0 0 0 / .45); color:#fff; opacity:0; transition:opacity var(--dur-normal, .15s);}
+.snd-artist-pic:hover .snd-artist-pic-hint, .snd-artist-pic:focus-visible .snd-artist-pic-hint{opacity:1;}
+@media (max-width:720px){ .snd-artist-pic > .snd-art{width:120px;} }
+.snd-compact .snd-line{grid-template-columns:56px minmax(0,1fr) 36px 48px 36px;}
+.snd-compact .snd-line-head, .snd-compact .snd-album, .snd-compact .snd-added{display:none;}
+/* MusicBrainz sits apart, behind a divider, plain text only (István, 2026-12-13). */
+.snd-add-album-grid > .snd-add-find, .snd-add > .snd-add-find{padding-left:var(--space-5); border-left:1px solid var(--border);}
+.snd-add-hit-title{font-weight:normal; color:var(--fg-primary);}
+@media (max-width:720px){ .snd-add-album-grid > .snd-add-find, .snd-add > .snd-add-find{padding-left:0; border-left:0; padding-top:var(--space-4); border-top:1px solid var(--border);} }
+

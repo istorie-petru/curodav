@@ -1,4 +1,4 @@
-"""The separate web apps (Sound, Pineart): the address each can have of its own, whether the profile menu links to it
+"""The separate web apps (Sound, Pineart, Plack, Captures): the address each can have of its own, whether the profile menu links to it
 and whether it is switched on. Kept in app_meta and cached, since every request reads it.
 """
 
@@ -13,7 +13,8 @@ from . import db, modules
 
 KEY = "web_apps"
 # (key, title, icon, what it does, the module it follows)
-APPS = (("sound", "Sound", "music", "Music, films and series", "library"), ("pineart", "Pineart", "image", "Pictures and boards", "library"),
+APPS = (("sound", "Sound", "music", "Music", "library"), ("pineart", "Pineart", "image", "Pictures and boards", "library"),
+        ("plack", "Plack", "book-open", "Read, watch and track your library", "library"),
         ("captures", "Captures", "camera", "The pictures and videos you took", "captures"))
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$|^[0-9a-f:]*:[0-9a-f:]+$")
 _cache: dict[str, dict[str, Any]] = {}
@@ -76,7 +77,7 @@ def is_on(db_path, key: str) -> bool:
 
 
 def at_root(db_path, host: str) -> str | None:
-    """The app a host name opens at its root: one given that address, else a name starting with "sound." or "pineart."."""
+    """The app a host name opens at its root: one given that address, else a name starting with the app's key and a dot ("plack.")."""
     kept = config(db_path)["apps"]
     first = host.split(".")[0] if "." in host else ""
     for key, *_, module in APPS:

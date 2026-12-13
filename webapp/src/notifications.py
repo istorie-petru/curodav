@@ -17,7 +17,7 @@ from .log import get_logger
 
 log = get_logger(__name__)
 
-KINDS = ("reminder", "problem")
+KINDS = ("reminder", "problem", "quiet")  # quiet: a page's quiet toast, kept in the bell's list already read
 KEEP_DAYS = 30
 LIST_LIMIT = 50
 
@@ -54,6 +54,24 @@ def problem(conn: sqlite3.Connection, title: str, body: str = "", url: str = "/s
     except Exception:  # noqa: BLE001
         log.exception("Could not store the problem %s", title)
         return False
+
+
+def quiet(conn: sqlite3.Connection, title: str, body: str = "", url: str = "") -> None:
+    """A quiet toast (static/toast.js) sits in the bell's list instead of the corner: stored read, so the count stays, and
+    never pushed. The same words again within a minute only move the last one up to now."""
+    title, body = (title or "").strip()[:200], (body or "").strip()[:500]
+    if not title:
+        return
+    url = url if url.startswith("/") and not url.startswith("//") else ""
+    now = _now()
+    last = conn.execute("SELECT id, kind, title, body, created_at FROM notifications ORDER BY id DESC LIMIT 1").fetchone()
+    recent = (clock.now() - timedelta(minutes=1)).isoformat(timespec="seconds")
+    if last and last["kind"] == "quiet" and last["title"] == title and last["body"] == body and last["created_at"] >= recent:
+        conn.execute("UPDATE notifications SET created_at = ?, read_at = ? WHERE id = ?", (now, now, last["id"]))
+    else:
+        conn.execute("INSERT INTO notifications (kind, title, body, url, created_at, read_at) VALUES ('quiet', ?, ?, ?, ?, ?)",
+                     (title, body, url, now, now))
+    conn.commit()
 
 
 def latest(conn: sqlite3.Connection, limit: int = LIST_LIMIT) -> list[dict[str, Any]]:

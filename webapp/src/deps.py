@@ -597,8 +597,7 @@ templates.env.globals["profile_info"] = _profile_info
 
 
 def _page_header_banner(request: Request) -> dict | None:
-    """The Standard Page Header's own optional banner image -- see
-        PAGE_HEADER_BANNER_SCOPE's own comment above. Same per-request-
+    """The banner behind every page's header bar: the profile's (db.header_banner), its dict carrying `scope`. Same per-request-
         memoized-connection, broad-try/except-on-a-bare-test-Request pattern
         as _cached_app_meta below, but returns a banner dict (or None)
         straight from db.get_page_banner instead of a plain string, so it
@@ -612,7 +611,7 @@ def _page_header_banner(request: Request) -> dict | None:
         return getattr(request.state, cache_attr)
     try:
         with _request_conn(request) as conn:
-            banner = db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
+            banner = db.header_banner(conn)
     except Exception:
         banner = None
     setattr(request.state, cache_attr, banner)

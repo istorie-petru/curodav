@@ -4,6 +4,33 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.1]
+
+Updating from 5.6.0:
+
+- One migration: music 007 adds a Country and a Language to every song (new columns only).
+
+New:
+
+- Plack on the web at /plack: Home, Search (your library plus AniList, TMDB, TVmaze and Open Library in one field), Tracking and Library, with Books, Comics and Shows as the header's views. An entry opens in the right panel with Read or Play; books read full screen in the Library reader with Plack's thin bar, films and episodes play in the browser.
+
+Changed:
+
+- The profile's banner sits behind the header bar of every page. Search results are grouped as on Home (Events, Tasks, Notes, Contacts, Library and more), a few of each with an N more link.
+- Notebook: a pick in the tree, the tabs, a search or a filter swaps only the list in place; Entries are grouped by type with their subject and space.
+- Sound opens at once (the library is kept in the browser and checked by its ETag), has filters and search on every page, adds a whole album on one page filled from MusicBrainz, gives artists a picture and a page with Popular, Discography and Appears on, and songs a Country and a Language. The Folders page is gone; genres are edited in Settings.
+- Pineart: the narrow rail shows its icons again, sort sits in the header bar, settings keep only General, Tags and Bin; with NSFW mode off, NSFW tags are hidden everywhere but Settings. Wide and Skyscraper shapes in Pineart and Captures.
+- Toasts have two levels: a plain success on a Settings page goes quietly to the bell's list; anything that asks for something stays in the corner. The profile bio editor gets its padding back.
+- Explorer: a big folder opens with its first page and loads the rest while you scroll. Settings > Appearance > Hide app folders keeps Music, Photos and Pictures out of C:.
+- Tasks, Contacts and Finance share one calm look: one centred column, a select box in the margin, one floating bar for a selection. On a computer a task dragged to another section of the list changes its day, tag, space or status. Transactions are split into Income and Expenses with their totals.
+- Library reader: a calm right panel with Contents, Highlights and About, bookmarks grouped with highlights by chapter, and search in the book.
+
+Fixed:
+
+- Books moved out of Calibre into Collections/Books get Syncthing's folder marker again, so the Books share no longer stops with "folder marker missing".
+- Romanian for the newest Sound texts.
+- Documents in Atkinson Hyperlegible print with TeX Live 2025 too, whose package renamed the font files.
+
 ## [5.6.0]
 
 Updating from 5.5.0:

@@ -164,7 +164,8 @@ def release(release_id: str) -> dict | None:
             tracks.append({"disc": int(medium.get("position") or 1), "number": int(t.get("position") or 0), "title": t.get("title") or rec.get("title") or "",
                            "artist": _credit(t) or _credit(rec), "recording": rec.get("id") or "", "id": t.get("id") or ""})
     return {"id": data["id"], "title": data.get("title") or "", "artist": _credit(data), "artist_id": ((data.get("artist-credit") or [{}])[0].get("artist") or {}).get("id", ""),
-            "date": data.get("date") or "", "group": group.get("id") or "", "tracks": tracks, "discs": len(data.get("media") or [])}
+            "date": data.get("date") or "", "country": data.get("country") or "", "group": group.get("id") or "", "tracks": tracks,
+            "discs": len(data.get("media") or [])}
 
 
 def cover(release_id: str) -> bytes | None:

@@ -19,7 +19,7 @@ from .image_sniff import sniff_image_type
 NAME_KEY = "dashboard_display_name"
 BIO_KEY = "profile_bio"
 LINKS_KEY = "profile_links"
-BANNER_SCOPE = "__profile__"
+BANNER_SCOPE = db.PROFILE_BANNER_SCOPE  # also the banner behind every header bar (db.header_banner)
 MAX_NAME, MAX_BIO, MAX_LINKS, MAX_LINK_NAME, MAX_URL = 100, 2000, 30, 80, 2000
 _SCHEMES = ("http", "https", "mailto")
 

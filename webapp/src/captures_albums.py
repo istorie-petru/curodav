@@ -22,7 +22,7 @@ SHOWN = captures_timeline.SHOWN
 KINDS = ("manual", "auto")
 SORTS = ("newest", "oldest")
 SEASONS = {"spring": (3, 4, 5), "summer": (6, 7, 8), "autumn": (9, 10, 11), "winter": (12, 1, 2)}
-ORIENTATIONS = ("landscape", "portrait", "square")
+ORIENTATIONS = ("landscape", "portrait", "square", "wide", "skyscraper")
 TEXT_RULES = ("place", "country", "camera", "path")
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -132,6 +132,10 @@ def rules_where(rules: dict[str, Any]) -> tuple[str, list[Any]]:
         parts.append(("height > width * 1.05", []))
     elif orientation == "square":
         parts.append(("width > 0 AND width <= height * 1.05 AND height <= width * 1.05", []))
+    elif orientation == "wide":  # 20:9 or wider (Landscape takes these in too)
+        parts.append(("height > 0 AND width * 9 >= height * 20", []))
+    elif orientation == "skyscraper":  # 9:16 or taller (Portrait takes these in too)
+        parts.append(("width > 0 AND height * 9 >= width * 16", []))
     if rules.get("gps") == "yes":
         parts.append(("lat IS NOT NULL", []))
     elif rules.get("gps") == "no":

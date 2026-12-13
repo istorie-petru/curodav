@@ -54,14 +54,22 @@
     const delta = Math.abs(hue - h) % 360;
     return Math.min(delta, 360 - delta) <= 30;
   }
+  // Wide (20:9 or wider) and Skyscraper (9:16 or taller) are the far ends of Landscape and Portrait, which still take them in
+  // (István 2026-12-13).
+  function hasShape(item2, shape) {
+    const w = Number(item2.width) || 0, h = Number(item2.height) || 0;
+    if (shape === "wide") return h > 0 && w * 9 >= h * 20;
+    if (shape === "skyscraper") return w > 0 && h * 9 >= w * 16;
+    return item2.orientation === shape;
+  }
   function matches(item2, q) {
     const tags = item2.tags.map((t) => t.toLowerCase());
     const has = (wanted) => tags.some((t) => t === wanted || t.replace(/[^\p{L}\p{N}]+/gu, "-") === wanted);
     if (!q.tags.every(has) || q.noTags.some(has)) return false;
     if (q.colors.length && !q.colors.some((c) => sameColor(item2.color, c))) return false;
     if (q.noColors.some((c) => sameColor(item2.color, c))) return false;
-    if (q.orientations.length && !q.orientations.includes(item2.orientation)) return false;
-    if (q.noOrientations.includes(item2.orientation)) return false;
+    if (q.orientations.length && !q.orientations.some((o) => hasShape(item2, o))) return false;
+    if (q.noOrientations.some((o) => hasShape(item2, o))) return false;
     if (q.flags.has("untagged") && tags.length || q.flags.has("tagged") && !tags.length) return false;
     if (q.flags.has("titled") && !item2.title || q.flags.has("untitled") && item2.title) return false;
     const words = `${item2.title} ${item2.description} ${tags.join(" ")}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
@@ -196,6 +204,7 @@
       icon: k?.icon || null
     };
   }
+  var PAGE_SIZE = 40;
   var orientation = (w, h) => w === h ? "square" : w > h ? "landscape" : "portrait";
   function item(raw, r) {
     return {
@@ -252,6 +261,11 @@
       tags: [],
       urls: { thumb: imageUrl(r.uid, r.version, 480), display: imageUrl(r.uid, r.version, 1600), download: imageUrl(r.uid, r.version) }
     };
+  }
+  // With NSFW mode off, tags marked NSFW stay out of sight everywhere but Settings, Tags (István 2026-12-13): no tag lists,
+  // suggestions (unless typed in full), board tabs, graph nodes or boards searching only for them.
+  function shownTag(name) {
+    return Boolean(local()["collection.nsfw_mode"]) || !nsfwTags.has(String(name).toLowerCase());
   }
   function allowed(r, named = []) {
     const sensitive = r.tags.map((t) => t.toLowerCase()).filter((t) => nsfwTags.has(t));
@@ -380,12 +394,12 @@
       }
       list = list.filter((i) => matches({ ...i, orientation: orientation(i.width, i.height) }, query));
       if (!handOrder) list = ordered(list, sort);
-      return page(list.map((i) => item(raw, i)), params.cursor, params.limit ?? Number(local()["collection.page_size"]));
+      return page(list.map((i) => item(raw, i)), params.cursor, params.limit ?? PAGE_SIZE);
     },
     getItem: itemById,
     async untagged(cursor) {
       const raw = await data();
-      return page(raw.items.filter((i) => !i.tags.length && allowed(i)).map((i) => item(raw, i)), cursor, Number(local()["collection.page_size"]));
+      return page(raw.items.filter((i) => !i.tags.length && allowed(i)).map((i) => item(raw, i)), cursor, PAGE_SIZE);
     },
     async onThisDay() {
       const raw = await data();
@@ -508,7 +522,7 @@
     // ---------------------------------------------------------------- boards
     async listBoards() {
       const raw = await data();
-      return raw.boards.filter((b) => !b.automatic).map((b) => board(raw, b));
+      return raw.boards.filter((b) => !b.automatic && (!b.query.length || b.query.some(shownTag))).map((b) => board(raw, b));
     },
     async getBoard(n) {
       const raw = await data();
@@ -554,7 +568,7 @@
     },
     async boardTags(n) {
       const raw = await data();
-      const names = new Set(boardItems(raw, rawBoard(raw, n)).flatMap((i) => i.tags));
+      const names = new Set(boardItems(raw, rawBoard(raw, n)).flatMap((i) => i.tags).filter(shownTag));
       return [...names].sort((a, b) => a.localeCompare(b)).map((t) => tag(raw, t));
     },
     async boardCitation(n) {
@@ -565,13 +579,13 @@
     // ---------------------------------------------------------------- tags
     async listTags() {
       const raw = await data();
-      return raw.keywords.map((k) => tag(raw, k.name));
+      return raw.keywords.filter((k) => shownTag(k.name)).map((k) => tag(raw, k.name));
     },
     async suggestTags(q, limit = 12) {
       const raw = await data();
       const count = usage(raw);
       const wanted = q.trim().toLowerCase();
-      return raw.keywords.filter((k) => k.name.toLowerCase().includes(wanted)).map((k) => ({ ...tag(raw, k.name), usage_count: count.get(k.name.toLowerCase()) ?? 0 })).sort((a, b) => Number(b.name.toLowerCase().startsWith(wanted)) - Number(a.name.toLowerCase().startsWith(wanted)) || b.usage_count - a.usage_count).slice(0, limit);
+      return raw.keywords.filter((k) => k.name.toLowerCase().includes(wanted) && (shownTag(k.name) || k.name.toLowerCase() === wanted)).map((k) => ({ ...tag(raw, k.name), usage_count: count.get(k.name.toLowerCase()) ?? 0 })).sort((a, b) => Number(b.name.toLowerCase().startsWith(wanted)) - Number(a.name.toLowerCase().startsWith(wanted)) || b.usage_count - a.usage_count).slice(0, limit);
     },
     async createTag(name, color, categoryId, linkUrl) {
       const raw = await data();
@@ -595,13 +609,14 @@
     async deleteTag(n) {
       await send("keywords/delete", { keyword: tag(await data(), uid(n)).name });
     },
-    async tagGraph() {
+    async tagGraph(all = false) {
       const raw = await data();
       const count = usage(raw);
-      const nodes = raw.keywords.map((k) => ({ ...tag(raw, k.name), usage_count: count.get(k.name.toLowerCase()) ?? 0 }));
+      const nodes = raw.keywords.filter((k) => all || shownTag(k.name)).map((k) => ({ ...tag(raw, k.name), usage_count: count.get(k.name.toLowerCase()) ?? 0 }));
       const weights = /* @__PURE__ */ new Map();
       for (const i of raw.items.filter((x) => allowed(x))) {
         const ids = i.tags.map(tagId).sort((a, b) => a - b);
+        if (!all && i.tags.some((t) => !shownTag(t))) continue;
         for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) weights.set(`${ids[a]} ${ids[b]}`, (weights.get(`${ids[a]} ${ids[b]}`) ?? 0) + 1);
       }
       const kind = new Map(nodes.map((node) => [node.id, node.category?.id]));
@@ -1559,13 +1574,13 @@
   }
 
   // src/router.ts
-  var SETTINGS_TABS = ["profile", "appearance", "collection", "tags", "trash"];
+  var SETTINGS_TABS = ["general", "tags", "trash"];
   function parse2(hash) {
     const path = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
     if (path[0] === "links") return { view: "links" };
     if (path[0] === "board" && path[1]) return { view: "board", id: Number(path[1]) };
     if (path[0] === "settings") {
-      const tab = path[1] && SETTINGS_TABS.includes(path[1]) ? path[1] : "profile";
+      const tab = path[1] && SETTINGS_TABS.includes(path[1]) ? path[1] : "general";
       return { view: "settings", tab };
     }
     const sub = path[1] === "unorganized" ? "unorganized" : "organized";
@@ -3036,7 +3051,7 @@
     { name: "purple", hex: "#6d597a" },
     { name: "black", hex: "#2b2b2b" }
   ];
-  var ORIENTATIONS = ["portrait", "landscape", "square"];
+  var ORIENTATIONS = ["portrait", "landscape", "square", "wide", "skyscraper"];
   var TOKEN_PATTERN = /-?(tag|color|orientation):!?("[^"]+"|\S+)/gi;
   var SORT_LABELS = {
     random: "Random",
@@ -3045,6 +3060,21 @@
     filesize: "File size",
     title: "Alphabetical"
   };
+  // The header's sort remembers the last choice, the Feed's and the boards' apart (it replaced "Default sort", 2026-12-13).
+  function rememberedSort(where, fallback) {
+    try {
+      const v = localStorage.getItem(`pineart.sort.${where}`);
+      return v && v in SORT_LABELS ? v : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function rememberSort(where, value) {
+    try {
+      localStorage.setItem(`pineart.sort.${where}`, value);
+    } catch {
+    }
+  }
   var SearchBar = class {
     constructor(options) {
       this.options = options;
@@ -3067,7 +3097,23 @@
       );
       this.sortSelect = sortSelect;
       const row = el("div", { class: "search-row" });
-      row.append(inputWrap, sortSelect.element);
+      row.append(inputWrap);
+      // The sort sits in the header bar when the width allows it (István 2026-12-13); narrower, the Filters menu offers it.
+      const sortSlot = document.querySelector("[data-pa-sort]");
+      if (sortSlot) sortSlot.replaceChildren(sortSelect.element);
+      else row.append(sortSelect.element);
+      const sortRow = el("div", { class: "chip-row" });
+      for (const [value, label] of Object.entries(SORT_LABELS)) {
+        const chip = el("span", { class: "chip" });
+        chip.dataset.sort = value;
+        chip.textContent = window.t(label);
+        chip.addEventListener("click", () => {
+          this.setSort(value);
+          this.emit();
+        });
+        sortRow.append(chip);
+      }
+      this.sortRow = sortRow;
       this.tagFilter = el("input", {
         type: "text",
         class: "dropdown-search",
@@ -3087,7 +3133,7 @@
       for (const orientation2 of ORIENTATIONS) {
         const chip = el("span", { class: "chip" });
         chip.dataset.orientation = orientation2;
-        chip.textContent = orientation2[0].toUpperCase() + orientation2.slice(1);
+        chip.textContent = window.t(orientation2[0].toUpperCase() + orientation2.slice(1));
         chip.addEventListener("click", () => this.toggleToken("orientation", orientation2));
         orientRow.append(chip);
       }
@@ -3101,10 +3147,13 @@
         '<span class="fg-label">Orientation</span>'
       );
       orientSection.append(orientRow);
+      const sortSection = el("div", { class: "dropdown-section sort-section" }, `<span class="fg-label">${window.t("Sort")}</span>`);
+      sortSection.append(sortRow);
       this.dropdown.append(
         this.tagFilter,
         this.tagList,
         el("div", { class: "dropdown-divider" }),
+        sortSection,
         colorSection,
         orientSection
       );
@@ -3144,6 +3193,7 @@
     suggestRequest = 0;
     sort;
     sortSelect;
+    sortRow;
     get value() {
       return this.input.value;
     }
@@ -3157,6 +3207,7 @@
     setSort(sort) {
       this.sort = sort;
       this.sortSelect.setValue(sort);
+      this.syncChipStates();
     }
     emit() {
       this.options.onChange(this.input.value.trim(), this.sort);
@@ -3212,6 +3263,9 @@
     }
     /** Keeps every chip and swatch in step with whatever the bar currently says. */
     syncChipStates() {
+      this.sortRow?.querySelectorAll(".chip").forEach((chip) => {
+        chip.classList.toggle("active", chip.dataset.sort === this.sort);
+      });
       this.tagList.querySelectorAll(".chip[data-tag]").forEach((chip) => {
         chip.classList.toggle("active", this.hasToken("tag", chip.dataset.tag ?? ""));
       });
@@ -3403,12 +3457,13 @@
     const bulkClear = el("button", {}, "Clear");
     bulkBar.append(bulkCount, bulkTag, bulkBoard, bulkDelete, bulkClear);
     let query = "";
-    let sort = "added_at";
+    let sort = rememberedSort("board", "added_at");
     const searchBar = new SearchBar({
       initialSort: sort,
       onChange: (nextQuery, nextSort) => {
         query = nextQuery;
         sort = nextSort;
+        rememberSort("board", nextSort);
         void grid.reload();
       }
     });
@@ -3432,7 +3487,7 @@
       minColumnWidth: 190,
       withSelect: true,
       isSelecting: () => selected.size > 0,
-      infiniteScroll: store.settings?.["collection.infinite_scroll"] !== false,
+      infiniteScroll: true,
       emptyMessage: "This board is empty.",
       menuActions: [
         { action: "avatar", label: window.t("Set as avatar") },
@@ -3884,13 +3939,14 @@
     sessionStorage.removeItem("artboard.pendingQuery");
     const initialQuery = pendingQuery || store.lastUnorganizedQuery;
     let query = initialQuery;
-    let sort = "random";
+    let sort = rememberedSort("feed", "random");
     const searchBar = new SearchBar({
       initialSort: sort,
       initialValue: initialQuery,
       onChange: (nextQuery, nextSort) => {
         query = nextQuery;
         sort = nextSort;
+        rememberSort("feed", nextSort);
         store.lastUnorganizedQuery = nextQuery;
         void grid.reload().catch((error) => toast(String(error), "error"));
       }
@@ -3927,7 +3983,7 @@
     const grid = new Grid({
       minColumnWidth: 190,
       withSelect: true,
-      infiniteScroll: store.settings?.["collection.infinite_scroll"] !== false,
+      infiniteScroll: true,
       // Bulk mode itself gates opening an image, not merely "something is
       // selected" — otherwise deselecting the last item (or restoring the mode
       // after a refresh, before anything is re-selected) would let a plain
@@ -4065,7 +4121,7 @@
     const untaggedTitle = el("h2", { class: "view-title", style: "margin:20px 0;" }, "Untagged");
     const untaggedGrid = new Grid({
       minColumnWidth: 190,
-      infiniteScroll: store.settings?.["collection.infinite_scroll"] !== false,
+      infiniteScroll: true,
       emptyMessage: "No untagged items.",
       menuActions: [
         { action: "tags", label: window.t("Edit tags"), icon: "tag" },
@@ -4955,7 +5011,7 @@
   // src/views/settings.ts
   function graphForcesFromSettings() {
     const settings = store.settings;
-    if (!settings) return DEFAULT_GRAPH_FORCES;
+    return DEFAULT_GRAPH_FORCES;
     return {
       chargeStrength: settings["tagGraph.charge_strength"] ?? DEFAULT_GRAPH_FORCES.chargeStrength,
       linkDistance: settings["tagGraph.link_distance"] ?? DEFAULT_GRAPH_FORCES.linkDistance,
@@ -4967,11 +5023,10 @@
     return store.settings?.["tagGraph.show_categories"] ?? false;
   }
   var PANELS = [
-    { id: "profile", label: window.t("Profile"), desc: "Your Curodav profile: the same in Curodav and every app." },
-    { id: "appearance", label: window.t("Appearance"), desc: "Theme, mode and accent, shared with every Curodav app." },
-    { id: "collection", label: window.t("Collection"), desc: "How the collection browses and sorts." },
-    { id: "tags", label: window.t("Tags"), desc: "The tag graph, categories, graph rules and cleanup tools." },
-    { id: "trash", label: window.t("Trash"), desc: "Restore or permanently delete soft-deleted items." }
+    // Only what matters (István 2026-12-13): the profile and the look are Curodav's own, the browsing knobs are gone.
+    { id: "general", label: window.t("General"), desc: "" },
+    { id: "tags", label: window.t("Tags"), desc: "" },
+    { id: "trash", label: window.t("Bin"), desc: "" }
   ];
   function renderSettings(root, activeTab) {
     const section = el("section", { class: "view active settings-view" });
@@ -5003,119 +5058,67 @@
       const form = el("div", { class: "settings-form" });
       const heading = el("h2", { class: "view-title" });
       heading.textContent = panelInfo.label;
-      const desc = el("p", { class: "view-desc" });
-      desc.textContent = panelInfo.desc;
-      form.append(heading, desc);
+      form.append(heading);
       return form;
     }
     let graph = null;
     let trashGrid = null;
     let trashIntro = null;
-    function buildProfilePanel(panel) {
-      const info = PANELS.find((p) => p.id === "profile");
-      const form = panelHeader(info);
-      const col = el("div", { class: "field-col" });
-      const nameLabel = el("label");
-      nameLabel.textContent = window.t("Name");
-      const nameInput = el("input", { type: "text" });
-      nameInput.value = settings["profile.display_name"];
-      const descLabel = el("label");
-      descLabel.textContent = window.t("Description");
-      const descInput = el("textarea", { rows: "2" });
-      descInput.value = settings["profile.description"];
-      col.append(nameLabel, nameInput, descLabel, descInput);
-      const saveProfile = el("button", { class: "btn primary btn-fixed" });
-      saveProfile.textContent = window.t("Save profile");
-      saveProfile.addEventListener(
-        "click",
-        guard(async () => {
-          await store.saveSettings({
-            "profile.display_name": nameInput.value.trim(),
-            "profile.description": descInput.value.trim()
-          });
-          toast("Profile saved");
-        })
-      );
-      form.append(col, saveProfile);
-      panel.append(form);
-    }
-    function buildAppearancePanel(panel) {
-      const info = PANELS.find((p) => p.id === "appearance");
-      const form = panelHeader(info);
-      const note = el("p", { class: "hint" });
-      note.textContent = window.t("Theme, mode and accent follow your Curodav settings, so they are the same in every app. ");
-      const change = el("a", { href: "/settings/appearance" });
-      change.textContent = window.t("Change them in Curodav");
-      note.append(change, document.createTextNode("."));
-      form.append(note);
-      panel.append(form);
-    }
-    function buildCollectionPanel(panel) {
-      const info = PANELS.find((p) => p.id === "collection");
-      const form = panelHeader(info);
-      const browsing = el("div", { class: "settings-group" }, "<h4>Browsing</h4>");
-      const pageRow = el("div", { class: "field-row" });
-      const pageLabel = el("span");
-      pageLabel.textContent = window.t("Items per page");
-      const pageInput = el("input", { type: "number", min: "1", max: "200" });
-      pageInput.value = String(settings["collection.page_size"]);
-      pageInput.addEventListener(
-        "change",
-        guard(async () => {
-          await store.saveSettings({ "collection.page_size": Number(pageInput.value) });
-          toast("Saved");
-        })
-      );
-      pageRow.append(pageLabel, pageInput);
-      const scrollRow = toggleRow(
-        "Load more automatically while scrolling",
-        settings["collection.infinite_scroll"] !== false,
-        (value) => store.saveSettings({ "collection.infinite_scroll": value })
-      );
-      const sortRow = el("div", { class: "field-row" });
-      const sortLabel = el("span");
-      sortLabel.textContent = window.t("Default sort");
-      const commitSort = guard(async (value) => {
-        await store.saveSettings({ "collection.default_sort": value });
-        toast("Saved");
-      });
-      const sortSelect = createSelect(
-        [
-          { value: "added_at", label: window.t("Date added") },
-          { value: "dimensions", label: window.t("Dimensions") },
-          { value: "filesize", label: window.t("File size") },
-          { value: "title", label: window.t("Alphabetical") }
-        ],
-        settings["collection.default_sort"],
-        commitSort,
-        { ariaLabel: window.t("Default sort") }
-      );
-      sortRow.append(sortLabel, sortSelect.element);
-      browsing.append(pageRow, sortRow, scrollRow);
-      const privacy = el("div", { class: "settings-group" }, "<h4>Privacy</h4>");
+    function buildGeneralPanel(panel) {
+      const form = panelHeader(PANELS.find((p) => p.id === "general"));
+      const privacy = el("div", { class: "settings-group" }, `<h4>${window.t("Privacy")}</h4>`);
       const nsfwRow = toggleRow(
-        "Switch to NSFW mode",
+        window.t("NSFW mode"),
         Boolean(settings["collection.nsfw_mode"]),
-        (value) => store.saveSettings({ "collection.nsfw_mode": value })
+        async (value) => {
+          await store.saveSettings({ "collection.nsfw_mode": value });
+          await store.loadTags();
+          await store.loadGraph();
+        }
       );
-      const nsfwHint = el("p", { class: "hint", style: "margin-top:-4px;" });
-      nsfwHint.textContent = 'Off shows everything except tags marked NSFW (Settings \u2192 Tags) and link groups with "NSFW" in their name. On shows only that content.';
+      const nsfwHint = el("p", { class: "hint" });
+      nsfwHint.textContent = window.t("Off hides the tags marked NSFW; on shows only them.");
       privacy.append(nsfwRow, nsfwHint);
-      const cleanup = el("div", { class: "settings-group" }, "<h4>Cleanup</h4>");
+      const cleanup = el("div", { class: "settings-group" }, `<h4>${window.t("Cleanup")}</h4>`);
+      const duplicatesRow = el("div", { class: "field-row" });
+      const duplicatesLabel = el("span");
+      duplicatesLabel.textContent = window.t("Near-duplicate pictures");
       const duplicates = el("button", { type: "button", class: "btn outlined btn-fixed" });
       duplicates.textContent = window.t("Check duplicates");
       duplicates.addEventListener("click", openDuplicatesModal);
-      cleanup.append(duplicates);
-      form.append(browsing, privacy, cleanup);
+      duplicatesRow.append(duplicatesLabel, duplicates);
+      const unusedRow = el("div", { class: "field-row" });
+      const unusedLabel = el("span");
+      const unusedBtn = el("button", { type: "button", class: "btn outlined btn-fixed" });
+      unusedBtn.textContent = window.t("Delete them");
+      unusedRow.append(unusedLabel, unusedBtn);
+      let unused = [];
+      async function countUnused() {
+        unused = await api.unusedTags();
+        unusedLabel.textContent = unused.length ? window.tn("%(num)s tag is on no picture", "%(num)s tags are on no picture", unused.length) : window.t("Every tag is on a picture");
+        unusedBtn.hidden = !unused.length;
+      }
+      unusedBtn.addEventListener(
+        "click",
+        guard(async () => {
+          const ok = await confirmDialog(`${window.t("Delete the tags on no picture?")} ${unused.map((t) => t.name).join(", ")}`, window.t("Delete unused tags"));
+          if (!ok) return;
+          for (const tag2 of unused) await api.deleteTag(tag2.id);
+          await store.loadTags();
+          await countUnused();
+          toast(window.t("Unused tags deleted"));
+        })
+      );
+      void countUnused();
+      cleanup.append(duplicatesRow, unusedRow);
+      form.append(privacy, cleanup);
       panel.append(form);
     }
     async function buildTagsPanel(panel) {
       const info = PANELS.find((p) => p.id === "tags");
       const heading = el("h2", { class: "view-title" });
       heading.textContent = info.label;
-      const headingDesc = el("p", { class: "view-desc" });
-      headingDesc.textContent = info.desc;
-      panel.append(heading, headingDesc);
+      panel.append(heading);
       const canvas = el("div", { id: "tagGraph" });
       const sidebar = el("div", { class: "tags-sidebar" });
       const sidebarTabs = el("div", { class: "tags-sidebar-tabs" });
@@ -5123,8 +5126,6 @@
       const SIDEBAR_TABS = [
         { id: "edit", label: window.t("Edit tag") },
         { id: "categories", label: window.t("Categories") },
-        { id: "rules", label: window.t("Rules & physics") },
-        { id: "cleanup", label: window.t("Cleanup") }
       ];
       for (const tab of SIDEBAR_TABS) {
         const button = el("button", { type: "button", "data-tab": tab.id });
@@ -5150,81 +5151,6 @@
           await store.saveSettings({ "tagGraph.show_categories": showCategories });
           await refreshGraph();
           toast(showCategories ? "Categories shown in graph" : "Categories hidden from graph");
-        })
-      );
-      const physicsHint = el("p", { class: "view-desc", style: "margin-top:0;" });
-      physicsHint.textContent = window.t("Drag to preview against the graph above; the value saves when you let go.");
-      function sliderRow(label, opts) {
-        const row = el("div", { class: "field-row" });
-        const labelEl = el("span");
-        labelEl.textContent = label;
-        const wrap = el("div", { class: "slider-wrap" });
-        const input = el("input", {
-          type: "range",
-          min: String(opts.min),
-          max: String(opts.max),
-          step: String(opts.step)
-        });
-        const readout = el("span", { class: "hint slider-readout" });
-        wrap.append(input, readout);
-        row.append(labelEl, wrap);
-        return { row, input, readout };
-      }
-      const spread = sliderRow("Spread (repulsion)", { min: -2e3, max: -1, step: 10 });
-      const distance = sliderRow("Edge length", { min: 10, max: 600, step: 5 });
-      const bondStrength = sliderRow("Bond strength", { min: 0, max: 3, step: 0.05 });
-      const gravity = sliderRow("Center gravity", { min: 0, max: 1, step: 0.05 });
-      const resetPhysicsBtn = el("button", { class: "btn outlined btn-block", style: "margin-top:6px;" });
-      resetPhysicsBtn.textContent = window.t("Reset to defaults");
-      function paintPhysicsSliders(forces) {
-        spread.input.value = String(forces.chargeStrength);
-        spread.readout.textContent = String(forces.chargeStrength);
-        distance.input.value = String(forces.linkDistance);
-        distance.readout.textContent = String(forces.linkDistance);
-        bondStrength.input.value = String(forces.linkStrength);
-        bondStrength.readout.textContent = forces.linkStrength.toFixed(2);
-        gravity.input.value = String(forces.centerStrength);
-        gravity.readout.textContent = forces.centerStrength.toFixed(2);
-      }
-      paintPhysicsSliders(graphForcesFromSettings());
-      function currentSliderForces() {
-        return {
-          chargeStrength: Number(spread.input.value),
-          linkDistance: Number(distance.input.value),
-          linkStrength: Number(bondStrength.input.value),
-          centerStrength: Number(gravity.input.value)
-        };
-      }
-      for (const { input, readout } of [spread, distance, bondStrength, gravity]) {
-        input.addEventListener("input", () => {
-          readout.textContent = input === bondStrength.input || input === gravity.input ? Number(input.value).toFixed(2) : input.value;
-          graph?.updateForces(currentSliderForces());
-        });
-        input.addEventListener(
-          "change",
-          guard(async () => {
-            await store.saveSettings({
-              "tagGraph.charge_strength": currentSliderForces().chargeStrength,
-              "tagGraph.link_distance": currentSliderForces().linkDistance,
-              "tagGraph.link_strength": currentSliderForces().linkStrength,
-              "tagGraph.center_strength": currentSliderForces().centerStrength
-            });
-            toast("Graph physics saved");
-          })
-        );
-      }
-      resetPhysicsBtn.addEventListener(
-        "click",
-        guard(async () => {
-          paintPhysicsSliders(DEFAULT_GRAPH_FORCES);
-          graph?.updateForces(DEFAULT_GRAPH_FORCES);
-          await store.saveSettings({
-            "tagGraph.charge_strength": DEFAULT_GRAPH_FORCES.chargeStrength,
-            "tagGraph.link_distance": DEFAULT_GRAPH_FORCES.linkDistance,
-            "tagGraph.link_strength": DEFAULT_GRAPH_FORCES.linkStrength,
-            "tagGraph.center_strength": DEFAULT_GRAPH_FORCES.centerStrength
-          });
-          toast("Graph physics reset");
         })
       );
       const categoriesHint = el("p", { class: "view-desc", style: "margin-top:0;" });
@@ -5348,66 +5274,6 @@
       const emptyHint = el("p", { class: "view-desc", style: "margin-top:0;" });
       emptyHint.textContent = window.t("Click a tag in the graph to edit its name or color, or jump to its filtered collection.");
       sidebarPanels.get("edit").append(emptyHint, editor);
-      sidebarPanels.get("categories").append(categoriesHint, categoryListEl, addCategoryBtn);
-      sidebarPanels.get("rules").append(
-        showCategoriesRow,
-        el("div", { class: "tags-sidebar-divider" }),
-        physicsHint,
-        spread.row,
-        distance.row,
-        bondStrength.row,
-        gravity.row,
-        resetPhysicsBtn,
-        el("div", { class: "tags-sidebar-divider" }),
-        rulesHint,
-        rulesList,
-        addRuleBtn
-      );
-      const unusedHint = el("p", { class: "view-desc", style: "margin-top:0;" });
-      unusedHint.textContent = "Tags with no items attached. Safe to delete \u2014 nothing references them.";
-      const unusedList = el("div", { class: "sidebar-list" });
-      const refreshUnusedBtn = el("button", { class: "btn outlined btn-block" }, `${icon("refresh", true)} Refresh`);
-      async function renderUnusedTags() {
-        unusedList.replaceChildren();
-        const unused = await api.unusedTags();
-        if (!unused.length) {
-          unusedList.append(el("span", { class: "hint" }, "No orphaned tags."));
-          return;
-        }
-        for (const tag2 of unused) {
-          const row = el("div", { class: "sidebar-list-row" });
-          const name = el("span", { class: "row-name" });
-          name.textContent = tag2.name;
-          const removeBtn = el(
-            "button",
-            { type: "button", "aria-label": `Delete ${tag2.name}` },
-            icon("trash", true)
-          );
-          removeBtn.addEventListener(
-            "click",
-            guard(async () => {
-              await api.deleteTag(tag2.id);
-              await renderUnusedTags();
-              await store.loadTags();
-              toast(`"${tag2.name}" deleted`);
-            })
-          );
-          const actions = el("div", { class: "row-actions" });
-          actions.append(removeBtn);
-          row.append(name, actions);
-          unusedList.append(row);
-        }
-      }
-      refreshUnusedBtn.addEventListener("click", guard(renderUnusedTags));
-      const dupeHint = el("p", { class: "view-desc" });
-      dupeHint.textContent = window.t("Items that entered the collection before perceptual-hash dedup existed, or separate uploads of the same picture, don't get caught automatically. This scans everything currently in the collection for close matches.");
-      const dupeList = el("div", { class: "sidebar-list" });
-      const scanDupesBtn = el(
-        "button",
-        { class: "btn outlined btn-block" },
-        `${icon("scan", true)} Scan for near-duplicates`
-      );
-      scanDupesBtn.addEventListener("click", guard(() => renderNearDuplicatesInto(dupeList)));
       const clearColorsHint = el("p", { class: "view-desc" });
       clearColorsHint.textContent = "Removes every color assigned directly to a tag. Category colors are untouched \u2014 affected tags fall back to their category's color, or the default palette.";
       const clearColorsBtn = el(
@@ -5433,19 +5299,20 @@
           toast(`Cleared color from ${result.cleared} tag(s)`);
         })
       );
-      sidebarPanels.get("cleanup").append(
-        unusedHint,
-        unusedList,
-        refreshUnusedBtn,
+      // Graph rules sit with the categories they join; the physics sliders are gone (István 2026-12-13).
+      sidebarPanels.get("categories").append(
+        categoriesHint,
+        categoryListEl,
+        addCategoryBtn,
         el("div", { class: "tags-sidebar-divider" }),
-        dupeHint,
-        dupeList,
-        scanDupesBtn,
+        showCategoriesRow,
+        rulesHint,
+        rulesList,
+        addRuleBtn,
         el("div", { class: "tags-sidebar-divider" }),
         clearColorsHint,
         clearColorsBtn
       );
-      void renderUnusedTags();
       sidebar.append(sidebarTabs, ...sidebarPanels.values());
       activateSidebarTab("edit");
       const graphCol = el("div", { class: "tags-graph-col" });
@@ -5573,7 +5440,7 @@
       let selectedTag = null;
       let refreshGraph = async () => {
       };
-      const data2 = await api.tagGraph();
+      const data2 = await api.tagGraph(true);
       await loadCategories();
       if (!data2.nodes.length) {
         canvas.replaceChildren(
@@ -5593,7 +5460,7 @@
         };
       }
       refreshGraph = async () => {
-        const fresh = await api.tagGraph();
+        const fresh = await api.tagGraph(true);
         graph?.destroy();
         graph = renderTagGraph(canvas, fresh, select, graphForcesFromSettings(), tagGraphOptions());
       };
@@ -5722,16 +5589,13 @@
       heading.textContent = info.label;
       const retention = store.settings?.["storage.trash_retention_days"] ?? 30;
       trashIntro = el("p", { class: "view-desc" });
-      trashIntro.textContent = `Soft-deleted items. Retained ${retention} days before permanent purge.`;
-      const purgeRow = el("div", { style: "display:flex; gap:10px; margin-bottom:16px;" });
-      const purgeExpired = el("button", { class: "btn outlined btn-fixed" });
-      purgeExpired.textContent = window.t("Purge expired now");
-      const purgeAll = el("button", { class: "btn danger subtle btn-fixed" });
-      purgeAll.textContent = window.t("Empty trash");
-      purgeRow.append(purgeExpired, purgeAll);
+      trashIntro.textContent = window.t("Deleted pictures stay here for %(n)s days.", { n: retention });
+      const headRow = el("div", { class: "bin-head" });
+      const purgeAll = el("button", { type: "button", class: "icon-btn", "aria-label": window.t("More"), title: window.t("More") }, icon("kebab", true));
+      headRow.append(heading, purgeAll);
       trashGrid = new Grid({
         minColumnWidth: 190,
-        emptyMessage: "The trash is empty.",
+        emptyMessage: window.t("The bin is empty."),
         fetchPage: (cursor) => api.trash(cursor),
         extra: (item2) => {
           const actions = el("div", { class: "trash-actions" });
@@ -5763,28 +5627,28 @@
         }
       });
       trashGrid.gridElement.classList.add("trash-masonry");
-      purgeExpired.addEventListener(
-        "click",
-        guard(async () => {
-          const result = await api.purge(false);
-          await trashGrid?.reload();
-          toast(`Purged ${result.purged} item(s) past the retention window`);
-        })
-      );
-      purgeAll.addEventListener(
-        "click",
-        guard(async () => {
-          const ok = await confirmDialog(
-            "Permanently delete everything in the trash? The image files are removed from disk and this cannot be undone.",
-            "Empty trash"
-          );
-          if (!ok) return;
-          const result = await api.purge(true);
-          await trashGrid?.reload();
-          toast(`Permanently deleted ${result.purged} item(s)`);
-        })
-      );
-      panel.append(heading, trashIntro, purgeRow, trashGrid.element);
+      const emptyBin = guard(async () => {
+        const ok = await confirmDialog(
+          window.t("Delete everything in the bin for good? The picture files are removed from disk."),
+          window.t("Empty the bin")
+        );
+        if (!ok) return;
+        const result = await api.purge(true);
+        await trashGrid?.reload();
+        toast(window.tn("%(num)s picture deleted for good", "%(num)s pictures deleted for good", result.purged));
+      });
+      purgeAll.addEventListener("click", (event) => {
+        event.stopPropagation();
+        toggleActionMenu({
+          trigger: purgeAll,
+          ariaLabel: window.t("More"),
+          sections: [{ items: [{ action: "empty", label: window.t("Empty the bin"), icon: "trash", danger: true }] }],
+          onAction: (action) => {
+            if (action === "empty") void emptyBin();
+          }
+        });
+      });
+      panel.append(headRow, trashIntro, trashGrid.element);
       await trashGrid.reload();
       trashGrid.gridElement.querySelectorAll(".card").forEach((card) => card.classList.add("trash-card"));
     }
@@ -5793,7 +5657,7 @@
       if (tab === "trash") {
         if (built.has("trash")) {
           const retention = store.settings?.["storage.trash_retention_days"] ?? 30;
-          if (trashIntro) trashIntro.textContent = `Soft-deleted items. Retained ${retention} days before permanent purge.`;
+          if (trashIntro) trashIntro.textContent = window.t("Deleted pictures stay here for %(n)s days.", { n: retention });
           await trashGrid?.reload();
           return;
         }
@@ -5804,14 +5668,8 @@
       if (built.has(tab)) return;
       built.add(tab);
       switch (tab) {
-        case "profile":
-          buildProfilePanel(panelEls.get("profile"));
-          break;
-        case "appearance":
-          buildAppearancePanel(panelEls.get("appearance"));
-          break;
-        case "collection":
-          buildCollectionPanel(panelEls.get("collection"));
+        case "general":
+          buildGeneralPanel(panelEls.get("general"));
           break;
         case "tags":
           await buildTagsPanel(panelEls.get("tags"));
@@ -5819,7 +5677,7 @@
       }
     }
     function setTab(tab) {
-      const resolved = SETTINGS_TABS.includes(tab) ? tab : "profile";
+      const resolved = SETTINGS_TABS.includes(tab) ? tab : "general";
       for (const { id: id2 } of PANELS) {
         navButtons.get(id2).classList.toggle("active", id2 === resolved);
         panelEls.get(id2).classList.toggle("active", id2 === resolved);
@@ -6088,7 +5946,7 @@
       button.addEventListener("click", () => {
         const view = button.dataset.view;
         if (view === "links") navigate({ view: "links" });
-        else if (view === "settings") navigate({ view: "settings", tab: "profile" });
+        else if (view === "settings") navigate({ view: "settings", tab: "general" });
         else navigate({ view: "boards", sub: button.dataset.sub ?? "organized" });
       });
     });
@@ -6114,7 +5972,7 @@
       { view: "boards", sub: "unorganized" },
       { view: "boards", sub: "organized" },
       { view: "links" },
-      { view: "settings", tab: "profile" }
+      { view: "settings", tab: "general" }
     ];
     const pageIndex = (route) => {
       switch (route.view) {

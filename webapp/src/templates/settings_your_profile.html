@@ -41,7 +41,7 @@
     </form>
     <div class="settings-field-row">
         <span class="settings-field-label">{{ _("Banner") }}
-            <span class="settings-field-hint">{{ _("Behind Home's top bar and on your Pineart profile") }}</span>
+            <span class="settings-field-hint">{{ _("Behind the header bar of every page and web app") }}</span>
         </span>
         <span class="spacer"></span>
         <a class="btn tonal" href="/banners/editor?scope={{ banner_scope }}&amp;page_url=/settings/your-profile" data-modal>{{ icon('image', 'icon-sm') }} {{ ('Change' if profile.banner else 'Add')|tr }}</a>
@@ -49,9 +49,11 @@
     {% if profile.banner %}
     <img class="profile-banner-preview" src="/banners/image?scope={{ banner_scope }}&amp;v={{ profile.banner }}" alt="{{ _("Your banner") }}">
     {% endif %}
-    <form class="settings-field-row" method="post" action="/settings/profile-bio">
-        <span class="settings-field-label">{{ _("Bio") }}</span>
-        <span class="spacer"></span>
+    {# A bio runs over several lines, so its editor takes the row's full width under the label. #}
+    <form class="settings-field-row settings-field-block" method="post" action="/settings/profile-bio">
+        <span class="settings-field-label">{{ _("Bio") }}
+            <span class="settings-field-hint">{{ _("On your Pineart profile and in the phone apps") }}</span>
+        </span>
         {{ textarea_input({'data-md': '', 'name': 'bio', 'rows': 3, 'maxlength': max_bio, 'class': 'profile-bio', 'aria-label': _('Bio'), 'data-change-submit': true}, profile.bio) }}
     </form>
 </div>

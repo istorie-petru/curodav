@@ -189,7 +189,7 @@
   function guardLeave(leave) {
     if (!isDirty()) return leave();
     const back = document.activeElement;
-    window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: t("Discard"), onConfirm: leave });
+    if (window.ccConfirmSheet({ message: "Discard your changes?", confirmLabel: t("Discard"), onConfirm: leave }) === false) return;
     // Enter discards, Esc keeps editing and returns focus to where it was.
     const ok = document.querySelector(".toast-confirm .toast-confirm-ok");
     if (ok) {

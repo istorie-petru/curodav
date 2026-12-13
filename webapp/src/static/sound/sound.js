@@ -17,7 +17,7 @@
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
   let fullLyrics = true;
   let listened = 0, lastTick = 0, counted = false, lyrics = null, toolsPanel = null;
-  let table = null, order = "title", onlyLiked = false, drawn = "", keptRows = 0;
+  let table = null, drawn = "", keptRows = 0;
   const seed = Date.now() % 1000000;
   const chosen = new Set(); // places in the song table on the page
 
@@ -80,17 +80,44 @@
   }
 
   // ---------------------------------------------------------------- the library
-  async function load() {
-    const resp = await fetch("/sound/data/library", { headers: { Accept: "application/json" } });
-    if (resp.redirected || resp.status === 401) { window.location.reload(); return; }
-    if (!resp.ok) throw new Error(resp.status);
-    lib = await resp.json();
+  // The library is kept in the browser (Cache API) and shown at once on the next open, then asked for again with its
+  // ETag: an unchanged library is a short 304 and nothing is drawn twice (István, 2026-12-13).
+  const LIB_URL = "/sound/data/library";
+  let libTag = "", readingTimer = 0;
+  const libBox = () => (window.caches ? caches.open(KEY) : Promise.reject(new Error("no cache")));
+  function take(found) {
+    lib = found;
     byPath = new Map(lib.tracks.map((t) => [t.path, t]));
     // The queue takes the songs' new details.
     P.queue = P.queue.map((t) => byPath.get(t.path) || t);
     // Lyrics written or deleted in Library care show at once: a changed file drops the lyrics kept for it.
     if (lyrics && P.queue[P.index] && lyrics.path === P.queue[P.index].path && lyrics.version !== P.queue[P.index].version) lyrics = null;
     if (P.queue.length) { paint(); paintSide(); }
+  }
+  async function keptLibrary() {
+    try {
+      const kept = await (await libBox()).match(LIB_URL);
+      if (!kept) return null;
+      const found = await kept.json();
+      libTag = kept.headers.get("ETag") || "";
+      return found && Array.isArray(found.tracks) && found.tracks.length ? found : null;
+    } catch (e) { return null; }
+  }
+  // Reads the library; true when it differs from what is shown.
+  async function load() {
+    const resp = await fetch(LIB_URL, { headers: { Accept: "application/json" }, cache: "no-cache" });
+    if (resp.redirected || resp.status === 401) { window.location.reload(); return false; }
+    if (!resp.ok) throw new Error(resp.status);
+    const tag = resp.headers.get("ETag") || "", copy = resp.clone();
+    const found = await resp.json();
+    libBox().then((box) => box.put(LIB_URL, copy)).catch(() => {});
+    const changed = !tag || tag !== libTag || found.tracks.length !== lib.tracks.length;
+    libTag = tag;
+    if (changed) take(found);
+    // Songs being read again in the background: asked for again until that is done.
+    clearTimeout(readingTimer);
+    if (found.reading) readingTimer = setTimeout(() => load().then((again) => { if (again) render(); }).catch(() => {}), 4000);
+    return changed;
   }
 
   const albumArtist = (t) => t.albumartist || t.artist || "Unknown artist";
@@ -303,20 +330,36 @@
   }
 
   // ---------------------------------------------------------------- views
-  const liked = () => lib.tracks.filter((t) => t.favourite);
+  // What a page shows (István, 2026-12-13: every page has filters and search): the songs the Filters panel keeps
+  // (filters.js), and on a page with a list, those its search words match. Home and Search look in all the music.
+  const LOCAL = new Set(["songs", "albums", "artists", "genres", "recent", "liked", "playlists", "album", "artist", "genre", "playlist", "mix", "collection"]);
+  let pageWords = "", pageQuery = null;
+  const keeps = (t) => (!window.ccSound.keep || window.ccSound.keep(t)) && (!pageQuery || pageQuery.test({ ...t, title: title(t) }));
+  const pick = (list) => list.filter(keeps);
+  const mine = () => pick(lib.tracks);
+  const narrowed = () => !!pageQuery || !!(window.ccSound.filtersOn && window.ccSound.filtersOn());
+  const none = (what) => empty(narrowed() ? "Nothing matches the search and filters" : what);
+  const liked = () => mine().filter((t) => t.favourite);
+  // The orders the Filters panel offers, per kind of list; one choice each, kept while Sound is open.
+  const sorts = { songs: "title", albums: "artist", artists: "name", genres: "name", disco: "all" };
   const ORDERS = {
-    title: ["Title", (a, b) => title(a).localeCompare(title(b))],
-    artist: ["Artist", (a, b) => albumArtist(a).localeCompare(albumArtist(b)) || title(a).localeCompare(title(b))],
-    added: ["Newest added", (a, b) => (b.added_at || "").localeCompare(a.added_at || "")],
-    plays: ["Most played", (a, b) => (b.plays || 0) - (a.plays || 0)],
+    songs: { title: ["Title", (a, b) => title(a).localeCompare(title(b))],
+      artist: ["Artist", (a, b) => albumArtist(a).localeCompare(albumArtist(b)) || title(a).localeCompare(title(b))],
+      added: ["Newest added", (a, b) => (b.added_at || "").localeCompare(a.added_at || "")],
+      plays: ["Most played", (a, b) => (b.plays || 0) - (a.plays || 0)] },
+    albums: { artist: ["Artist", (a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name)],
+      name: ["Name", (a, b) => a.name.localeCompare(b.name)],
+      year: ["Year", (a, b) => (b.tracks[0].date || "").localeCompare(a.tracks[0].date || "") || a.name.localeCompare(b.name)],
+      added: ["Newest added", (a, b) => b.added.localeCompare(a.added)] },
+    artists: { name: ["Name", (a, b) => a[0].localeCompare(b[0])], plays: ["Most played", (a, b) => plays(b[1]) - plays(a[1]) || a[0].localeCompare(b[0])] },
+    genres: { name: ["Name", (a, b) => a[0].localeCompare(b[0])], songs: ["Most songs", (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])] },
   };
-  const ordered = (list) => list.filter((t) => !onlyLiked || t.favourite).sort(ORDERS[order][1]);
+  const sortBy = (kind) => (list) => list.slice().sort(ORDERS[kind][sorts[kind]][1]);
+  const ordered = sortBy("songs"), sortAlbums = sortBy("albums"), sortArtists = sortBy("artists"), sortGenres = sortBy("genres");
   const chip = (label, active, onclick) => h("button", { type: "button", class: "snd-chip" + (active ? " active" : ""), "aria-pressed": String(active), onclick }, label);
-  const orderBar = () => h("div", { class: "snd-chips snd-orders" }, Object.entries(ORDERS).map(([key, [name]]) => chip(name, order === key, () => { order = key; chosen.clear(); render(); })),
-    chip("Favourites only", onlyLiked, () => { onlyLiked = !onlyLiked; chosen.clear(); render(); }));
   const artists = () => {
     const names = new Map();
-    for (const t of lib.tracks) {
+    for (const t of mine()) {
       for (const name of new Set([...songArtists(t), ...albumArtists(t)])) { if (!names.has(name)) names.set(name, []); names.get(name).push(t); }
     }
     return [...names].sort((a, b) => a[0].localeCompare(b[0])).map(([name, list]) => [name, albums(list)]);
@@ -335,26 +378,58 @@
   };
   const heading = (name, href) => h("div", { class: "snd-section" }, h("h2", {}, name), href ? h("a", { href, "aria-label": "All: " + name }, "All") : null);
   const shelfRow = (tiles) => h("div", { class: "snd-row" }, tiles);
-  const artistTile = ([name, list]) => {
-    const pictureEl = art(list[0].tracks[0], 300);
+  // An artist's round picture: their own (artist.jpg in their folder, István 2026-12-13), else a cover of theirs.
+  function artistArt(name, track, size) {
+    const at = (lib.artist_pictures || {})[name];
+    const pictureEl = at ? h("span", { class: "snd-art" }, icon("user"), h("img", { alt: "", loading: "lazy", src: "/sound/data/artist-picture?" + new URLSearchParams({ name, v: at }) })) : art(track, size);
     pictureEl.classList.add("snd-circle");
-    return tile(link("artist", name), pictureEl, name, many(list.length, "album"));
-  };
+    return pictureEl;
+  }
+  const artistTile = ([name, list]) => tile(link("artist", name), artistArt(name, list[0].tracks[0], 300), name, many(list.length, "album"));
+  function artistPicture(name) {
+    const input = h("input", { type: "file", accept: "image/*", hidden: true });
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      input.remove();
+      if (!file) return;
+      const form = new FormData();
+      form.append("name", name);
+      form.append("file", file);
+      attempt(async () => {
+        const resp = await fetch("/sound/data/artist-picture", { method: "POST", body: form });
+        if (!resp.ok) throw new Error(resp.status);
+        await load();
+        render();
+        toast("Picture saved");
+      }, "The picture could not be saved");
+    });
+    document.body.append(input);
+    input.click();
+  }
+  const removeArtistPicture = (name) => attempt(async () => {
+    const form = new FormData();
+    form.append("name", name);
+    const resp = await fetch("/sound/data/artist-picture", { method: "POST", body: form });
+    if (!resp.ok) throw new Error(resp.status);
+    await load();
+    render();
+    toast("Picture removed");
+  }, "The picture could not be removed");
   const playlistTile = (p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song"));
   const newest = (list) => list.reduce((found, t) => (t.last_played > found ? t.last_played : found), "");
-  const byAdded = () => albums(lib.tracks).sort((a, b) => b.added.localeCompare(a.added));
+  const byAdded = () => albums(mine()).sort((a, b) => b.added.localeCompare(a.added));
   const views = {
     // As the phone's Home: shortcuts, mixes, a few songs, then playlists, albums and artists.
     home() {
       const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
-      const every = albums(lib.tracks), fresh = byAdded().slice(0, 12);
+      const every = albums(mine()), fresh = byAdded().slice(0, 12);
       const heard = every.filter((a) => newest(a.tracks)).sort((a, b) => newest(b.tracks).localeCompare(newest(a.tracks))).slice(0, 12);
-      const mine = lib.playlists.filter((p) => p.tracks.length).sort((a, b) => newest(tracksOf(b.tracks)).localeCompare(newest(tracksOf(a.tracks))));
+      const ownLists = lib.playlists.filter((p) => p.tracks.length).sort((a, b) => newest(tracksOf(b.tracks)).localeCompare(newest(tracksOf(a.tracks))));
       const album = (a) => quick(link("album", a.artist, a.name), art(a.tracks[0], 96), a.name);
       const tiles = [liked().length ? quick("#/liked", heartArt(), "Liked Songs") : null,
-        ...mine.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name)),
+        ...ownLists.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name)),
         ...[...new Set([...heard, ...fresh].map((a) => a.key))].map((key) => album(every.find((a) => a.key === key)))].filter(Boolean).slice(0, 8);
-      const picks = window.ccPicks.grid(lib.tracks, seed);
+      const picks = window.ccPicks.grid(mine(), seed);
       const forYou = window.ccPicks.shuffle(every, day).slice(0, 12);
       const favourites = artists().sort((a, b) => plays(b[1]) - plays(a[1])).slice(0, 12);
       return [h("div", { class: "snd-quicks" }, tiles), ...(views.made ? views.made() : []),
@@ -365,46 +440,88 @@
         heading("New in your library", "#/recent"), shelfRow(fresh.map(albumTile))];
     },
     songs() {
-      const list = ordered(lib.tracks);
-      return [h("h1", {}, "Songs"), orderBar(), playActions(list), list.length ? songs(list) : empty("Songs you like show up here")];
+      const list = ordered(mine());
+      return [h("h1", {}, "Songs"), playActions(list), list.length ? songs(list) : none("No songs yet")];
     },
-    artists: () => [h("h1", {}, "Artists"), paged(h("div", { class: "snd-grid" }), artists(), artistTile)],
-    recent: () => [h("h1", {}, "New in your library"), paged(h("div", { class: "snd-grid" }), byAdded(), albumTile)],
+    artists: () => { const list = sortArtists(artists()); return [h("h1", {}, "Artists"), list.length ? paged(h("div", { class: "snd-grid" }), list, artistTile) : none("No artists yet")]; },
+    recent: () => { const list = byAdded(); return [h("h1", {}, "New in your library"), list.length ? paged(h("div", { class: "snd-grid" }), list, albumTile) : none("Nothing new")]; },
     liked() {
       const list = liked();
       return [hero(heartArt(), "Playlist", h("h1", {}, "Liked Songs"), many(list.length, "song")),
-        list.length ? playActions(list) : null, list.length ? songs(list) : empty("Songs you like show up here")];
+        list.length ? playActions(list) : null, list.length ? songs(ordered(list)) : none("Songs you like show up here")];
     },
-    albums: () => [h("h1", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(lib.tracks), albumTile)],
-    genres: () => [h("h1", {}, "Genres"), h("div", { class: "snd-grid" }, genres().map(([name, list]) => tile(link("genre", name), art(list[0], 300), name, many(list.length, "song"))))],
+    albums: () => { const list = sortAlbums(albums(mine())); return [h("h1", {}, "Albums"), list.length ? paged(h("div", { class: "snd-grid" }), list, albumTile) : none("No albums yet")]; },
+    genres: () => [h("h1", {}, "Genres"), genres().length ? null : none("No genres yet"), h("div", { class: "snd-grid" }, sortGenres(genres()).map(([name, list]) => tile(link("genre", name), art(list[0], 300), name, many(list.length, "song"))))],
     album(artist, name) {
-      const a = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
-      if (!a) return [empty("That album is not in your music")];
+      const whole = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
+      if (!whole) return [empty("That album is not in your music")];
+      const a = { ...whole, tracks: pick(whole.tracks) };
+      if (!a.tracks.length) return [none("")];
       const year = (a.tracks[0].date || "").slice(0, 4);
       return [hero(art(a.tracks[0], 600), "Album", h("h1", {}, a.name), artistLinks(albumArtists(a.tracks[0])),
         " · " + [year, many(a.tracks.length, "song"), clock(a.tracks.reduce((s, t) => s + t.duration, 0))].filter(Boolean).join(" · ")),
         playActions(a.tracks), songs(a.tracks)];
     },
+    // An artist's page, as music services have it (István, 2026-12-13): their round picture, Play and Shuffle,
+    // their most played songs, the discography by kind, the albums they appear on and artists like them.
     artist(name) {
-      const theirs = lib.tracks.filter((t) => takesPart(t, name));
-      if (!theirs.length) return [empty("That artist is not in your music")];
-      const list = albums(theirs.filter((t) => albumArtists(t).includes(name))), guest = albums(theirs.filter((t) => !albumArtists(t).includes(name)));
-      const every = [...list, ...guest].flatMap((a) => a.tracks);
-      return [hero(art(every[0], 600), "Artist", h("h1", {}, name), many(list.length + guest.length, "album") + " · " + many(every.length, "song")),
-        playActions(every), songs(every),
-        ...(list.length ? [h("h2", {}, "Albums"), h("div", { class: "snd-grid" }, list.map(albumTile))] : []),
-        ...(guest.length ? [h("h2", {}, "Appears on"), h("div", { class: "snd-grid" }, guest.map((a) => albumTile(albums(lib.tracks).find((x) => x.key === a.key))))] : [])];
+      if (!lib.tracks.some((t) => takesPart(t, name))) return [empty("That artist is not in your music")];
+      const theirs = mine().filter((t) => takesPart(t, name));
+      if (!theirs.length) return [none("")];
+      const own = albums(theirs.filter((t) => albumArtists(t).includes(name))), guest = albums(theirs.filter((t) => !albumArtists(t).includes(name)));
+      const every = [...own, ...guest].flatMap((a) => a.tracks);
+      const year = (a) => parseInt((a.tracks[0].date || "").slice(0, 4), 10) || 0;
+      const byYear = (list) => list.slice().sort((x, y) => year(y) - year(x) || x.name.localeCompare(y.name));
+      const heard = every.reduce((n, t) => n + (t.plays || 0), 0);
+      const face = every.filter((t) => t.has_cover).sort((x, y) => (y.plays || 0) - (x.plays || 0))[0] || every[0];
+      // The picture is its own button: a press chooses the artist's own picture.
+      const pictureEl = h("button", { type: "button", class: "snd-artist-pic", title: window.t("Change picture"), "aria-label": "Change picture", onclick: () => artistPicture(name) },
+        artistArt(name, face, 600), h("span", { class: "snd-artist-pic-hint", "aria-hidden": "true" }, icon("camera")));
+      // Their most played songs; with nothing played yet, the newest.
+      const popular = theirs.slice().sort((x, y) => (y.plays || 0) - (x.plays || 0) || (y.added_at || "").localeCompare(x.added_at || "")).slice(0, 10);
+      let showAll = false;
+      const popularBox = h("div", {});
+      const paintPopular = () => {
+        const table = songs(showAll ? popular : popular.slice(0, 5));
+        table.classList.add("snd-compact");  // calm: no album, date or column heads, as music services show it
+        popularBox.replaceChildren(table);
+        if (popular.length > 5) popularBox.append(h("button", { type: "button", class: "btn ghost btn-sm snd-more", onclick: () => { showAll = !showAll; paintPopular(); } }, showAll ? "Show less" : "Show more"));
+      };
+      paintPopular();
+      // The discography: albums, then singles and EPs (three songs or fewer), each newest first.
+      const single = (a) => a.tracks.length <= 3;
+      // Albums or singles alone is a choice of the header's Filters panel (István, 2026-12-13: no chips in the page).
+      const kind = sorts.disco;
+      const shownDisco = byYear(own.filter((a) => kind === "all" || (kind === "singles") === single(a)));
+      const disco = h("div", { class: "snd-grid" }, shownDisco.map((a) => tile(link("album", a.artist, a.name), art(a.tracks[0], 300), a.name, [year(a) || "", single(a) ? "Single" : "Album"].filter(Boolean).join(" · "))));
+      // Artists like them: those sharing most of their genres, then most played.
+      const genresOf = new Map();
+      for (const t of theirs) if (t.genre) genresOf.set(t.genre, (genresOf.get(t.genre) || 0) + 1);
+      const like = artists().filter(([other]) => other !== name).map(([other, list]) => {
+        const tracks = list.flatMap((a) => a.tracks);
+        return [other, list, tracks.reduce((n, t) => n + (genresOf.get(t.genre) ? 1 : 0), 0) / tracks.length, tracks.reduce((n, t) => n + (t.plays || 0), 0)];
+      }).filter((x) => x[2] > 0).sort((x, y) => y[2] - x[2] || y[3] - x[3]).slice(0, 12);
+      const facts = [many(own.length + guest.length, "album"), many(every.length, "song"), heard ? many(heard, "play") : ""].filter(Boolean).join(" · ");
+      const more = iconButton("More", "more", (e) => openMenu(e.currentTarget, [["Play next", () => enqueue(every, true)], ["Add to queue", () => enqueue(every, false)],
+        ["Add to playlist…", () => window.ccSound.pickPlaylist(every)], null, ["Change picture…", () => artistPicture(name), { icon: "image" }],
+        ...((lib.artist_pictures || {})[name] ? [["Remove picture", () => removeArtistPicture(name), { icon: "image-off" }]] : [])]));
+      return [h("div", { class: "snd-artist" }, hero(pictureEl, "Artist", h("h1", {}, name), facts)),
+        playActions(every, more),
+        heading("Popular"), popularBox,
+        shownDisco.length ? heading("Discography") : null, shownDisco.length ? disco : null,
+        ...(guest.length ? [heading("Appears on"), shelfRow(byYear(guest).map((a) => albumTile(albums(lib.tracks).find((x) => x.key === a.key))))] : []),
+        ...(like.length ? [heading("Artists like them"), shelfRow(like.map(([other, list]) => artistTile([other, list])))] : [])];
     },
     collection(key) {
       const c = lib.collections.find((x) => x.key === key);
       if (!c) return [empty("Nothing here yet")];
-      const list = tracksOf(c.tracks);
-      return [hero(mixArt(list, 600, c.name, c.key), "From your listening", h("h1", {}, c.name), many(list.length, "song")), playActions(list), songs(list)];
+      const all = tracksOf(c.tracks), list = pick(all);
+      return [hero(mixArt(all, 600, c.name, c.key), "From your listening", h("h1", {}, c.name), many(list.length, "song")), playActions(list), list.length ? songs(list) : none("")];
     },
     playlist(uid) {
       const p = lib.playlists.find((x) => x.uid === uid);
       if (!p) return [empty("That playlist is gone")];
-      const list = tracksOf(p.tracks), heading = h("h1", {}, p.name);
+      const all = tracksOf(p.tracks), list = pick(all), heading = h("h1", {}, p.name);
       const remove = () => window.CCUI.confirm("Delete the playlist " + p.name + "?").then((yes) => yes && attempt(async () => {
         await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/delete");
         await load();
@@ -424,9 +541,9 @@
     search(words) {
       // The search language is sound/query.js: artist:queen year:>1990 is:liked -live, and so on.
       const query = window.ccSoundQuery.compile(words || "");
-      if (query.empty) return [h("h2", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(lib.tracks), albumTile)];
+      if (query.empty) return [h("h2", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(mine()), albumTile)];
       const has = (text) => query.words.every((w) => fold(text).includes(w));
-      const found = lib.tracks.filter((t) => query.test({ ...t, title: title(t) }));
+      const found = mine().filter((t) => query.test({ ...t, title: title(t) }));
       const inAlbums = (query.plain ? albums(found).filter((a) => has(a.name + " " + a.artist)) : albums(found)).slice(0, 14);
       if (!found.length) return [empty("Nothing matches"), h("p", { class: "snd-sub snd-search-tips" },
         "Search by field too: artist:queen, genre:\"synth pop\", year:>1990, year:1980-1989, plays:0, is:liked, has:cover, -live, a or b")];
@@ -437,7 +554,7 @@
 
   // ---------------------------------------------------------------- the sidebar's playlists
   // The places of the sidebar and the phone's tabs light up for the page shown, and for the pages under them.
-  const UNDER = { album: "albums", artist: "artists", genre: "genres", folder: "folder", collection: "home", mix: "home" };
+  const UNDER = { album: "albums", artist: "artists", genre: "genres", collection: "home", mix: "home" };
   function paintSidebar() {
     const { name, args } = route();
     const here = UNDER[name] || name;
@@ -452,20 +569,7 @@
   }
   const genres = () => {
     const found = new Map();
-    for (const t of lib.tracks) { const g = t.genre || "No genre"; if (!found.has(g)) found.set(g, []); found.get(g).push(t); }
-    return [...found].sort((a, b) => a[0].localeCompare(b[0]));
-  };
-  // The folders one level under `path`, each with every song below it.
-  const folders = (path) => {
-    const found = new Map(), head = path ? path + "/" : "";
-    for (const t of lib.tracks) {
-      if (!t.path.startsWith(head)) continue;
-      const rest = t.path.slice(head.length), cut = rest.indexOf("/");
-      if (cut < 0) continue;
-      const key = head + rest.slice(0, cut);
-      if (!found.has(key)) found.set(key, []);
-      found.get(key).push(t);
-    }
+    for (const t of mine()) { const g = t.genre || "No genre"; if (!found.has(g)) found.set(g, []); found.get(g).push(t); }
     return [...found].sort((a, b) => a[0].localeCompare(b[0]));
   };
   function route() {
@@ -481,8 +585,9 @@
     view.dataset.route = location.hash;
     if (!same) chosen.clear();
     table = null;
-    if (name !== "search") search.value = "";
-    search.setAttribute("aria-label", window.t("Search music"));
+    // A new page starts with an empty search; on a page with a list the field searches that list.
+    if (!same && name !== "search") { search.value = ""; pageWords = ""; pageQuery = null; }
+    search.setAttribute("aria-label", window.t(LOCAL.has(name) ? "Search this page" : "Search music"));
     if (!["care", "stats", "playlists"].includes(name) || (name === "playlists" && !lib.tracks.length)) header("");
     view.replaceChildren();
     paintSidebar();
@@ -490,7 +595,7 @@
     if (!lib.tracks.length && !["settings", "stats", "care"].includes(name)) { const none = empty("No music yet"); none.append(button("Add a song", "upload", () => window.ccSound.addSong(), "btn primary")); view.append(none); return; }
     view.append(...views[name](...args).filter(Boolean));
     // Series and playlists put the picture, the name and the buttons side by side.
-    const inline = ["playlist", "liked", "collection", "mix", "genre", "folder"].includes(name);
+    const inline = ["playlist", "liked", "collection", "mix", "genre"].includes(name);
     view.classList.toggle("inline", inline);
     const head = inline && view.querySelector(".snd-head");
     if (head && head.nextElementSibling && head.nextElementSibling.classList.contains("snd-actions")) head.append(head.nextElementSibling);
@@ -973,36 +1078,40 @@
   });
 
   views.genre = (name) => {
-    const list = ordered(lib.tracks.filter((t) => (t.genre || "No genre") === name));
+    const list = ordered(mine().filter((t) => (t.genre || "No genre") === name));
+    if (!list.length) return [none("No songs in this genre")];
     return [hero(art(list[0], 600), "Genre", h("h1", {}, name), many(list.length, "song")), playActions(list), songs(list)];
-  };
-  views.folder = (path = "") => {
-    const under = lib.tracks.filter((t) => !path || t.path.startsWith(path + "/")).sort((a, b) => a.path.localeCompare(b.path));
-    const below = folders(path);
-    return [hero(art(under[0], 600), "Folder", h("h1", {}, path.split("/").pop() || "Music"), many(under.length, "song")), playActions(under),
-      below.length ? h("div", { class: "snd-grid" }, below.map(([key, list]) => tile(link("folder", key), art(list[0], 300), key.split("/").pop(), many(list.length, "song")))) : null,
-      songs(under)];
   };
 
   // The other scripts (films, extras, selection) add their views and actions to these.
   window.ccSound = { hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
     audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
-    library: () => lib, table: () => table, chosen, current: () => P.current(), player: P };
+    library: () => lib, table: () => table, pick, sorts, words: () => pageWords, chosen, current: () => P.current(), player: P };
 
   // ---------------------------------------------------------------- start
   search.addEventListener("input", () => {
     if (route().name === "care") { window.ccSound.careSearch(search.value); return; }
     const words = search.value.trim();
+    if (LOCAL.has(route().name)) {
+      pageWords = words;
+      const q = words ? window.ccSoundQuery.compile(words) : null;
+      pageQuery = q && !q.empty ? q : null;
+      render();
+      return;
+    }
     if (!words) { history.replaceState(null, "", "#/search"); render(); return; }
     history.replaceState(null, "", link("search", words));
     render();
   });
   window.addEventListener("hashchange", () => { closeFull(); render(); if (route().name === "search") { search.value = route().args[0] || ""; search.focus(); } });
-  search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
+  search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && !LOCAL.has(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
 
   view.append(empty("Loading your music…"));
   try { if (localStorage.getItem(HIDDEN)) document.body.classList.add("snd-side-hidden"); } catch (e) { /* storage blocked */ }
-  load().then(() => {
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
     render();
     try {
       const kept = P.kept();
@@ -1013,5 +1122,15 @@
       const songs = tracksOf(kept.queue);
       P.resume(songs, songs.findIndex((t) => t.path === current), kept.time || 0, false);
     } catch (e) { /* nothing kept */ }
-  }).catch(() => { view.replaceChildren(empty("Your music could not be loaded")); });
+  }
+  // The copy kept from the last visit shows at once; the server's answer follows and is drawn only when it differs.
+  // A failed first read is tried again, so the page never stays on "Loading".
+  // Only a failed read is tried again; a fault while drawing is reported, not taken for one.
+  const fresh = (tries) => load().then((changed) => {
+    try { if (!started) start(); else if (changed) render(); } catch (e) { console.error(e); }
+  }, () => {
+    if (tries < 3) setTimeout(() => fresh(tries + 1), 1500 * (tries + 1));
+    else if (!started) view.replaceChildren(empty("Your music could not be loaded"));
+  });
+  keptLibrary().then((kept) => { if (kept && !started) { take(kept); start(); } }).finally(() => fresh(0));
 })();

@@ -69,7 +69,8 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         out.append({"id": r["id"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
                     "track": r["tracknumber"], "disc": r["discnumber"], "date": r["date"], "genre": r["genre"], "duration": r["duration"],
                     "added_at": r["added_at"], "has_cover": bool(r["has_cover"]), "version": r["mtime"], "plays": count, "last_played": last,
-                    "favourite": rel in favourites, "artists": artists, "album_artists": album_artists})
+                    "favourite": rel in favourites, "artists": artists, "album_artists": album_artists,
+                    "country": r["releasecountry"], "language": r["language"]})
     return out
 
 
@@ -144,8 +145,8 @@ def _rules(value: Any) -> str:
     return json.dumps(clean or {"order": "recently_added"})
 
 
-def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: date | None = None) -> list[str]:
-    """The paths a smart playlist's rules pick, in its order."""
+def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: date | None = None, listed: Any = music.GENRES) -> list[str]:
+    """The paths a smart playlist's rules pick, in its order. `listed` is the genre list (music.genres)."""
     today = today or date.today()
     out = []
     since = (today - timedelta(days=rules["added_days"])).isoformat() if rules.get("added_days") else ""
@@ -155,7 +156,7 @@ def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: dat
             continue
         wanted = rules.get("genre")
         # A genre from the list means that genre alone ("Pop" is not "Synth-Pop"); other words are looked for inside it.
-        if wanted and (wanted != t["genre"] if wanted in music.GENRES else wanted.casefold() not in t["genre"].casefold()):
+        if wanted and (wanted != t["genre"] if wanted in listed else wanted.casefold() not in t["genre"].casefold()):
             continue
         if rules.get("year_from") and year < rules["year_from"] or rules.get("year_to") and not 0 < year <= rules["year_to"]:
             continue
@@ -180,13 +181,16 @@ def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: dat
     return [t["path"] for t in out[: rules.get("limit") or 500]]
 
 
-def playlists(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def playlists(conn: sqlite3.Connection, all_tracks: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Every playlist with its paths; `all_tracks` (tracks()) saves reading the library again."""
     rows = conn.execute("SELECT uid, name, description, rules, picture_at, updated_at FROM music_playlists WHERE deleted_at = '' ORDER BY name COLLATE NOCASE").fetchall()
-    all_tracks = tracks(conn) if any(r["rules"] for r in rows) else []
+    if any(r["rules"] for r in rows) and all_tracks is None:
+        all_tracks = tracks(conn)
+    listed = music.genres(conn)
     out = []
     for r in rows:
         rules = json.loads(r["rules"]) if r["rules"] else None
-        paths = matching(all_tracks, rules) if rules is not None else [
+        paths = matching(all_tracks or [], rules, listed=listed) if rules is not None else [
             x[0] for x in conn.execute("SELECT path FROM music_playlist_tracks WHERE playlist_uid = ? ORDER BY position", (r["uid"],))]
         out.append({"uid": r["uid"], "name": r["name"], "description": r["description"], "rules": rules, "picture": r["picture_at"],
                     "updated_at": r["updated_at"], "tracks": paths})
@@ -319,3 +323,27 @@ def stats(conn: sqlite3.Connection, start: date, end: date) -> dict[str, Any]:
                            "GROUP BY artist ORDER BY plays DESC, seconds DESC LIMIT 10"),
             "albums": top("SELECT album, artist, COUNT(*) AS plays, SUM(seconds) AS seconds FROM music_plays WHERE day BETWEEN ? AND ? AND album != '' "
                           "GROUP BY album, artist ORDER BY plays DESC, seconds DESC LIMIT 10")}
+
+
+def library(conn: sqlite3.Connection, today: date | None = None) -> dict[str, Any]:
+    """What Sound's page shows: every song, the playlists and the collections. An empty index is read from the folder at
+    once; rows waiting to be read again (a new column, a changed file) are read in the background, and `reading` says so,
+    so opening Sound never waits for a whole scan (István, 2026-12-13: Home did not show on the first open)."""
+    from . import media_calibre_audit
+
+    root, read = music.folder(), music.reader()
+    found = tracks(conn)
+    if root is not None and read is not None:
+        if not found:
+            music.scan(conn, root, read)
+            found = tracks(conn)
+        elif music.unread(conn, root):
+            media_calibre_audit.start_job(conn, "music_scan", queue=True)
+    state = media_calibre_audit.job_state(conn)
+    reading = state.get("job") == "music_scan" and state.get("state") == "running"
+    from . import music_care
+
+    names = {n for t in found for n in (*t["artists"], *t["album_artists"])}
+    return {"tracks": found, "playlists": playlists(conn, found), "collections": collections(conn, today), "reading": reading,
+            "artist_pictures": music_care.artist_pictures(names)}
+

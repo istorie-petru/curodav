@@ -810,10 +810,11 @@ def settings_appearance(request: Request, conn=Depends(get_db)):
             "theme_items": [{"uid": t["key"], "name": t["name"]} for t in THEMES],
             "current_theme": theme,
             "theme_mode_note": "Black is always dark" if theme in DARK_ONLY_THEMES else "White is always light" if theme in LIGHT_ONLY_THEMES else "",
-            "current_page_header_banner": db.get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE),
+            "current_page_header_banner": db.header_banner(conn),
             "sidebar_layout": sidebar_apps.layout(conn, modules.is_enabled),
             "volume_items": [{"uid": k, "name": n} for k, n in volumes.STYLES],
             "current_volume_names": volumes.style(conn),
+            "hide_app_folders": volumes.hide_app_folders(conn),
         },
     )
 

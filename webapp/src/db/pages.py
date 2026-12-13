@@ -248,6 +248,27 @@ def swap_dashboard_widget_positions(conn: sqlite3.Connection, uid_a: str, uid_b:
 _PAGE_BANNER_PREFIX = "page_banner_"
 
 PAGE_HEADER_BANNER_SCOPE = "__page_header__"
+# The profile's banner (user_profile.py): since 2026-12-13 the one banner behind the header bar of every page and web app.
+PROFILE_BANNER_SCOPE = "__profile__"
+
+
+def header_banner(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """The banner behind every header bar: the profile's, with its `scope` for the /banners/image URL; None when unset."""
+    banner = get_page_banner(conn, PROFILE_BANNER_SCOPE)
+    if banner:
+        banner["scope"] = PROFILE_BANNER_SCOPE
+    return banner
+
+
+def fold_header_banner(conn: sqlite3.Connection) -> None:
+    """The earlier Settings > Appearance header banner becomes the profile's banner when the profile has none, so one
+    picture is left. Safe to run on every start."""
+    old = get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
+    if old is None:
+        return
+    if get_page_banner(conn, PROFILE_BANNER_SCOPE) is None:
+        set_page_banner(conn, PROFILE_BANNER_SCOPE, old)
+    clear_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
 
 def _page_banner_key(page_key: str) -> str:
     """app_meta key for one dashboard page's banner -- "" is Home, any
@@ -357,10 +378,7 @@ def banner_for_object(conn: sqlite3.Connection, object_type: str, obj: dict[str,
                 banner["scope"] = key
                 return banner
     if object_type in _SEASON_DATE_FIELD:
-        banner = get_page_banner(conn, PAGE_HEADER_BANNER_SCOPE)
-        if banner:
-            banner["scope"] = PAGE_HEADER_BANNER_SCOPE
-            return banner
+        return header_banner(conn)
     return None
 
 

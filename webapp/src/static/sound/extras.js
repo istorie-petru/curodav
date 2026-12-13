@@ -30,15 +30,18 @@
   // ---------------------------------------------------------------- playlists
   views.playlists = () => {
     const lib = S.library();
+    // The page's search looks in the names.
+    const fold = (x) => (x || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+    const named = (x) => !S.words() || fold(x.name).includes(fold(S.words()));
     // One button: a new playlist, or one brought in from another player.
     S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", title: window.t("New playlist"), "aria-label": "New playlist", "aria-haspopup": "true",
       onclick: (e) => S.openMenu(e.currentTarget, [["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()]]) }, icon("plus")));
     return [h("h1", {}, "Playlists"),
       h("div", { class: "snd-grid snd-playlists" },
-        tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(lib.tracks.filter((t) => t.favourite).length, "song")),
-        lib.playlists.map((p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song") + (p.rules ? " · fills itself" : "")))),
+        S.words() ? null : tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(S.pick(lib.tracks).filter((t) => t.favourite).length, "song")),
+        lib.playlists.filter(named).map((p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song") + (p.rules ? " · fills itself" : "")))),
       lib.collections.some((c) => c.key !== "favourites") ? h("h2", {}, "From your listening") : null,
-      h("div", { class: "snd-grid" }, lib.collections.filter((c) => c.key !== "favourites")
+      h("div", { class: "snd-grid" }, lib.collections.filter((c) => c.key !== "favourites" && named(c))
         .map((c) => tile(link("collection", c.key), S.mixArt(tracksOf(c.tracks), 300, c.name, c.key), c.name, many(c.tracks.length, "song"))))];
   };
 
@@ -164,7 +167,8 @@
   views.mix = () => {
     const list = daily();
     if (!list.length) return [empty("Nothing here yet")];
-    return [S.hero(S.mixArt(list, 600, "Daily mix", "daily"), "Made for you", h("h1", {}, "Daily mix"), many(list.length, "song")), S.playActions(list), S.songs(list)];
+    const shown = S.pick(list);
+    return [S.hero(S.mixArt(list, 600, "Daily mix", "daily"), "Made for you", h("h1", {}, "Daily mix"), many(shown.length, "song")), S.playActions(shown), shown.length ? S.songs(shown) : empty("Nothing matches the search and filters")];
   };
 
   // ---------------------------------------------------------------- statistics
@@ -286,6 +290,30 @@
       [name, () => { sound.bands = bands.slice(); sound.eq = name !== "Flat" || sound.eq; store(); S.render(); }, { checked: bands.every((v, i) => v === sound.bands[i]) }])));
     return group("Equaliser", onRow, presetRow, sliders);
   }
+  // The genre list (István, 2026-12-13): one name per line; songs keep the genre they have when it leaves the list.
+  async function genreWindow() {
+    let found;
+    try { found = await fetch("/sound/data/genres").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+    catch (e) { toast("The genres could not be read", { variant: "error" }); return; }
+    const text = h("textarea", { name: "genres", rows: 14, spellcheck: "false", "aria-label": "Genres, one per line" });
+    text.value = found.genres.join("\n");
+    const before = text.value;
+    const names = () => text.value.split("\n").map((n) => n.trim()).filter(Boolean);
+    const count = h("p", { class: "snd-sub", role: "status" });
+    const recount = () => { count.textContent = many(new Set(names()).size, "genre"); };
+    text.addEventListener("input", recount);
+    recount();
+    const reset = h("button", { type: "button", class: "btn ghost", onclick: () => { text.value = found.built_in.join("\n"); recount(); } }, "Use the built-in list");
+    S.win({ title: "Genres", dirty: () => text.value !== before,
+      body: [h("label", { class: "field is-wide" }, h("span", {}, "Genres, one per line"), text), count],
+      secondary: [reset],
+      primary: { label: "Done", icon: "check", work: async () => {
+        if (!names().length) { toast("Keep at least one genre"); return false; }
+        const got = await send("/sound/data/genres", { genres: names() });
+        toast(window.t("%(what)s in the list", { what: many(got.genres.length, "genre") }));
+      } } });
+    text.focus();
+  }
   views.settings = () => {
     const appearance = group("Appearance",
       row("palette", "Theme and mode", "Set once in Curodav, the same in every app", h("a", { class: "btn", href: "/settings/appearance" }, "Change in Curodav")));
@@ -299,6 +327,7 @@
       ...equaliser(),
       ...group("Library",
         linkRow("sparkles", "Library care", "Duplicates, genres, artists, lyrics, file names", "#/care"),
+        linkRow("tags", "Genres", "The list songs pick their genre from", null, genreWindow),
         linkRow("bar-chart", "Statistics", "What you listened to", "#/stats"),
         linkRow("rotate-cw", "Refresh the music list", many(S.library().tracks.length, "song") + " in your music", null,
           () => attempt(async () => { await S.load(); S.render(); toast(window.t("%(what)s in your music", { what: many(S.library().tracks.length, "song") })); }, "The music could not be read"))))];
