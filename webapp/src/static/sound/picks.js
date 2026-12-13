@@ -9,10 +9,11 @@
     return out;
   };
   const owner = (t) => (t.albumartist || t.artist || "").toLowerCase();
+  const genres = (t) => String(t.genre || "").split(";").map((g) => g.trim().toLowerCase()).filter(Boolean);  // up to three, "Rock; Pop"
   const same = (a, b) => !!a && a.toLowerCase() === (b || "").toLowerCase();
   function alike(a, b) {
     const one = parseInt(a.date, 10), other = parseInt(b.date, 10);
-    return (owner(a) === owner(b) ? 3 : 0) + (same(a.album, b.album) ? 2 : 0) + (same(a.genre, b.genre) ? 2 : 0) + (one && other && Math.abs(one - other) <= 3 ? 1 : 0);
+    return (owner(a) === owner(b) ? 3 : 0) + (same(a.album, b.album) ? 2 : 0) + (genres(a).some((g) => genres(b).includes(g)) ? 2 : 0) + (one && other && Math.abs(one - other) <= 3 ? 1 : 0);
   }
   // Each song follows one like it; the same artist is held back after two in a row and an album does not play through.
   function similar(tracks, random = Math.random, first = null) {

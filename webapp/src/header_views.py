@@ -44,10 +44,26 @@ def current_settings_groups() -> list[dict]:
 
     extra = modules.settings_items()
     groups = [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
+    at = next(i for i, g in enumerate(groups) if g["name"] == "Modules") + 1
     if modules.is_enabled("texign") or modules.is_enabled("atlas"):  # its own page on the Settings home (István 2026-12-12)
-        at = next(i for i, g in enumerate(groups) if g["name"] == "Modules") + 1
         groups.insert(at, pdf_engine_group())
+    if apps := web_apps_group():  # Sound, Plack, Pineart and Captures in one place (István 2026-12-13)
+        groups.insert(at, apps)
     return groups
+
+
+def web_apps_group() -> dict | None:
+    """Settings > Web apps: the list, then one view for each app whose module is on; None while none is."""
+    from . import web_apps
+
+    keys = web_apps.shown_keys()
+    if not keys:
+        return None
+    titles = {key: title for key, title, *_ in web_apps.APPS}
+    return {"name": "Web apps", "icon": "app-window", "items": [("Apps", WEB_APPS), *[(titles[k], f"{WEB_APPS}/{k}") for k in keys]]}
+
+
+WEB_APPS = "/settings/web-apps"
 
 
 def pdf_engine_group() -> dict:

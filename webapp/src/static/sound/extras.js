@@ -273,7 +273,6 @@
   const store = () => { keep("cc-sound-eq", sound); tune(); };
 
   // ---------------------------------------------------------------- settings
-  let online = null;
   function equaliser() {
     const sliders = h("div", { class: "snd-bands" }, BANDS.map((f, i) => {
       const value = h("span", { class: "snd-sub" }), name = f >= 1000 ? f / 1000 + "k" : String(f);
@@ -314,16 +313,14 @@
       } } });
     text.focus();
   }
+  // What the server keeps (address, music folder, lyrics online, songs recognised by sound) is set in Curodav, Settings > Web apps > Sound
+  // (2026-12-13); this view keeps what belongs to this browser.
   views.settings = () => {
     const appearance = group("Appearance",
-      row("palette", "Theme and mode", "Set once in Curodav, the same in every app", h("a", { class: "btn", href: "/settings/appearance" }, "Change in Curodav")));
-    const lyricsRow = toggleSwitch("Look for lyrics online", !!online, (on, input) => attempt(async () => {
-      online = (await send("/sound/data/lyrics-online", { on })).online;
-      input.checked = online;
-    }, "The setting could not be saved"), "The server asks LRCLIB, sending a song's artist, title, album and length.", "mic");
-    if (online === null) fetch("/sound/data/lyrics-online").then((r) => r.json()).then((x) => { online = x.online; lyricsRow.querySelector("input").checked = online; }).catch(() => {});
+      row("palette", "Theme and mode", "Set once in Curodav, the same in every app", h("a", { class: "btn", href: "/settings/appearance" }, "Change in Curodav")),
+      linkRow("settings", "Sound in Curodav's settings", "Address, music folder, lyrics online, songs recognised by sound", "/settings/web-apps/sound"));
     return [h("h1", {}, "Settings"), h("div", { class: "snd-settings settings-stack" }, ...appearance,
-      ...group("Playing", toggleSwitch("Even loudness", sound.loudness, (on) => { sound.loudness = on; store(); loudnessOf(S.current()); }, "Turns loud tracks down, when the files carry ReplayGain", "volume-2"), lyricsRow),
+      ...group("Playing", toggleSwitch("Even loudness", sound.loudness, (on) => { sound.loudness = on; store(); loudnessOf(S.current()); }, "Turns loud tracks down, when the files carry ReplayGain", "volume-2")),
       ...equaliser(),
       ...group("Library",
         linkRow("sparkles", "Library care", "Duplicates, genres, artists, lyrics, file names", "#/care"),

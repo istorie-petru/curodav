@@ -33,21 +33,9 @@
     </form>
     {% endfor %}
 </div>
-{% call section_row('', id='web-addresses') %}{{ _("Services beside Curodav") }}{% endcall %}
+{% if services %}{# the web apps moved to Settings > Web apps (2026-12-13); this section shows only while the server runs services #}
+{% call section_row('', id='services') %}{{ _("Services beside Curodav") }}{% endcall %}
 <div class="card">
-    {% for a in web_apps %}
-    <div class="settings-field-row">
-        {{ row_badge(a.icon) }}
-        <span class="settings-field-label">{{ a.title|tr }}
-            <span class="settings-field-hint">{{ a.description|tr }} · {{ a.url }}{% if not a.on %} {{ _("· Deactivated") }}{% endif %}</span>
-        </span>
-        <span class="spacer"></span>
-        {% set _menu = [{'label': _('Open'), 'icon': 'external-link', 'href': a.url, 'new_tab': true}] if a.on else [] %}
-        {% set _void = _menu.append({'label': _('Edit'), 'icon': 'edit', 'modal': true, 'href': '/settings/web-apps/' ~ a.key ~ '/edit'}) %}
-        {% set _void = _menu.append({'label': _('Deactivate') if a.on else 'Activate', 'icon': 'x' if a.on else 'play', 'form_action': '/settings/web-apps/' ~ a.key ~ '/active', 'fields': {'on': '0' if a.on else '1'}}) %}
-        {{ action_menu(_menu, _('Actions for %(what)s', what=a.title)) }}
-    </div>
-    {% endfor %}
     {% for s in services %}
     <div class="settings-field-row">
         {{ row_badge('server') }}
@@ -60,9 +48,8 @@
                        else [{'label': _('Start'), 'icon': 'play', 'form_action': '/settings/services/' ~ s.key ~ '/start'}], _('Actions for %(what)s', what=s.title)) }}
     </div>
     {% if s.log %}<details class="settings-service-log"><summary>{{ _("Recent output of %(a)s", a=(s.title)) }}</summary><pre>{{ s.log }}</pre></details>{% endif %}
-    {% else %}
-    {% if not web_apps %}<p class="settings-field-hint settings-services-empty">{{ _("Separate programs can run beside Curodav, started and stopped from here. They are set up on the server, outside the app.") }}</p>{% endif %}
     {% endfor %}
 </div>
+{% endif %}
 </div>
 {% endblock %}

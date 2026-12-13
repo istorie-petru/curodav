@@ -125,3 +125,34 @@ def feeds(conn: sqlite3.Connection) -> dict[str, Any]:
     return {"sources": len(store.list_sources(conn)),
             "keep_items": _items((n, f"{n} articles") for n in store.KEEP_CHOICES), "keep": str(chosen["keep_limit"]),
             "importance_items": _items((k, k.capitalize()) for k in store.IMPORTANCE), "importance": chosen["importance"]}
+
+
+def phone_app(conn: sqlite3.Connection, key: str) -> dict[str, Any]:
+    """The phone app of a web app (Settings > Web apps): whether a token was made for it, and when it was last used."""
+    from . import access_tokens
+
+    if key not in access_tokens.APPS:
+        return {}
+    tokens = [t for t in access_tokens.list_tokens(conn) if access_tokens.app_of(t) == key]
+    used = max((t["last_used_at"] or "" for t in tokens), default="")
+    return {"key": key, "name": access_tokens.APPS[key]["name"], "connected": bool(tokens), "last_used_at": used}
+
+
+def sound(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Settings > Web apps > Sound: the music folder, lyrics from the internet, and songs recognised by their sound."""
+    from . import db, music, music_acoustid, music_lyrics
+
+    return {"music_folder": music.folder(), "music_counts": music.counts(conn), "music_reader": music.reader() is not None,
+            "lyrics_online": music_lyrics.online(conn), "acoustid_off": "acoustid" in db.sources_off(conn), "acoustid_key": bool(db.acoustid_key(conn)),
+            "fpcalc": music_acoustid.available()}
+
+
+def pineart(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Settings > Web apps > Pineart: how many pictures and tags it holds, and what is in its bin."""
+    def count(sql: str) -> int:
+        return conn.execute(sql).fetchone()[0]
+
+    return {"pictures": count("SELECT COUNT(*) FROM art_items WHERE deleted_at = '' AND version_of = '' AND crop_target = ''"),
+            "tags": count("SELECT COUNT(*) FROM art_tags"),
+            "unused": count("SELECT COUNT(*) FROM art_tags t WHERE NOT EXISTS (SELECT 1 FROM art_item_tags it WHERE it.tag = t.name)"),
+            "binned": count("SELECT COUNT(*) FROM art_items WHERE deleted_at != '' AND version_of = '' AND crop_target = ''")}

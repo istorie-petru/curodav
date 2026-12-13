@@ -32,10 +32,16 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any] | None:
             "children": [{"key": k, "name": n, "icon": i, "count": counts[k]} for k, n, i in TOP]}
 
 
+def _genre_counts(conn) -> dict[str, int]:
+    from collections import Counter
+
+    return dict(Counter(g for (text,) in conn.execute("SELECT genre FROM music_tracks WHERE genre != ''") for g in music.split_genres(text)))
+
+
 def _counts(conn) -> dict[str, int]:
-    row = conn.execute(f"SELECT COUNT(DISTINCT {_ARTIST}), COUNT(DISTINCT {_ARTIST} || '|' || {_ALBUM}), COUNT(DISTINCT NULLIF(genre, '')), COUNT(*) FROM music_tracks").fetchone()
+    row = conn.execute(f"SELECT COUNT(DISTINCT {_ARTIST}), COUNT(DISTINCT {_ARTIST} || '|' || {_ALBUM}), COUNT(*) FROM music_tracks").fetchone()
     lists = conn.execute("SELECT COUNT(*) FROM music_playlists WHERE deleted_at = ''").fetchone()[0]
-    return {"music:artists": row[0], "music:albums": row[1], "music:genres": row[2], "music:recent": min(row[3], RECENT), "music:playlists": lists}
+    return {"music:artists": row[0], "music:albums": row[1], "music:genres": len(_genre_counts(conn)), "music:recent": min(row[2], RECENT), "music:playlists": lists}
 
 
 def _href(folder: str) -> str:
@@ -65,10 +71,10 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     if folder == "music:albums":
         return _albums(conn)
     if folder == "music:genres":
-        rows = conn.execute("SELECT genre, COUNT(*) AS n FROM music_tracks WHERE genre != '' GROUP BY genre ORDER BY LOWER(genre)").fetchall()
-        return [fold(r["genre"], "music:genre:" + r["genre"], r["n"], "tag") for r in rows]
-    if folder.startswith("music:genre:"):
-        return _albums(conn, "WHERE genre = ?", (folder[len("music:genre:"):],))
+        counts = _genre_counts(conn)
+        return [fold(g, "music:genre:" + g, n, "tag") for g, n in sorted(counts.items(), key=lambda x: x[0].casefold())]
+    if folder.startswith("music:genre:"):  # a song has up to three genres, kept as "a; b; c"
+        return _albums(conn, "WHERE '; ' || genre || '; ' LIKE '%; ' || ? || '; %'", (folder[len("music:genre:"):],))
     if folder == "music:playlists":
         from . import music_listening
 

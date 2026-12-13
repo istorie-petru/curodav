@@ -63,7 +63,7 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     favourites = {r[0] for r in conn.execute("SELECT path FROM music_favourites")}
     out = []
     rows = conn.execute("SELECT * FROM music_tracks ORDER BY albumartist, artist, album, discnumber, tracknumber, title").fetchall()
-    for r, (artists, album_artists) in zip(rows, music.artist_lists(rows)):
+    for r, (artists, album_artists) in zip(rows, music.artist_lists(rows, music.spellings(conn))):
         rel = relative(root, r["path"])
         count, last = plays.get(rel, (0, ""))
         out.append({"id": r["id"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
@@ -155,8 +155,8 @@ def matching(all_tracks: list[dict[str, Any]], rules: dict[str, Any], today: dat
         if rules.get("artist") and rules["artist"].casefold() not in f"{t['artist']}\n{t['albumartist']}".casefold():
             continue
         wanted = rules.get("genre")
-        # A genre from the list means that genre alone ("Pop" is not "Synth-Pop"); other words are looked for inside it.
-        if wanted and (wanted != t["genre"] if wanted in listed else wanted.casefold() not in t["genre"].casefold()):
+        # A genre from the list means that genre among the song's own ("Pop" is not "Synth-Pop"); other words are looked for inside them.
+        if wanted and (wanted not in music.split_genres(t["genre"]) if wanted in listed else wanted.casefold() not in t["genre"].casefold()):
             continue
         if rules.get("year_from") and year < rules["year_from"] or rules.get("year_to") and not 0 < year <= rules["year_to"]:
             continue

@@ -16,7 +16,6 @@ from urllib.parse import quote
 from . import clock, db, media, search_index, search_more, tags
 from .db import media as media_db
 from .db.citation_library import decode_cursor, encode_cursor, list_editions, page_citations, without_file
-from .notebook_markdown import blocks_to_markdown
 
 MAX_LIMIT = 100
 SEARCH_KINDS = ("note", "entry", "citation", "task", "event", "contact", *search_more.FINDERS)
@@ -119,8 +118,8 @@ def list_notes(conn: sqlite3.Connection, *, space: str = "", tag: str = "", note
 
 def get_note(conn: sqlite3.Connection, uid: str, *, include_blocks: bool = False) -> dict[str, Any]:
     """One note: its fields, its text as Markdown, what it links to and from, its citations and entries.
-    `include_blocks` adds the Editor.js blocks with their ids, so a later edit can name one block."""
-    from . import notes_files
+    The Markdown is what `edit_note` anchors on; `include_blocks` adds the stored blocks (REST only, for debugging)."""
+    from . import api_write, notes_files
 
     notes_files.read_through(conn)  # the Markdown file is the note: a change made to it is read first
     doc = db.get_notebook_document(conn, uid)
@@ -130,7 +129,7 @@ def get_note(conn: sqlite3.Connection, uid: str, *, include_blocks: bool = False
     blocks = content.get("blocks") or []
     out = _note_summary(doc)
     out["properties"] = {p["key"]: p["value"] for p in doc.get("properties") or [] if p.get("key")}
-    out["markdown"] = blocks_to_markdown(blocks)
+    out["markdown"] = api_write.note_markdown(conn, content)
     out["links_to"] = [{"uid": r["uid"], "title": r["title"]} for r in conn.execute(
         "SELECT d.uid, d.title FROM notebook_links l JOIN notebook_documents d ON d.uid = l.target_uid WHERE l.source_uid = ? "
         "ORDER BY d.title COLLATE NOCASE", (uid,))]

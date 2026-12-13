@@ -40,7 +40,7 @@ def sync_modal(request: Request, conn=Depends(get_db)):
 
 @router.get("")
 def libraries_page():
-    return RedirectResponse("/settings/library", status_code=303)  # folded into Settings, Library
+    return RedirectResponse("/settings/web-apps/plack", status_code=303)  # folded into Settings > Web apps > Plack
 
 
 @router.post("/syncthing")

@@ -44,7 +44,7 @@
     const lib = S.library(), all = lib.tracks;
     if (name === "album") { const a = albums(all).find((x) => x.artist === rest[0] && x.name === rest[1]); return a && { tracks: a.tracks, artist: a.artist }; }
     if (name === "artist") return { tracks: albums(all.filter((t) => takesPart(t, rest[0]))).flatMap((a) => a.tracks) };
-    if (name === "genre") return { tracks: all.filter((t) => (t.genre || "No genre") === rest[0]) };
+    if (name === "genre") return { tracks: all.filter((t) => S.hasGenre(t, rest[0])) };
     if (name === "mix") return { tracks: S.daily() };
     if (name === "liked") return { tracks: all.filter((t) => t.favourite) };
     if (name === "collection") { const c = lib.collections.find((x) => x.key === rest[0]); return c && { tracks: tracksOf(c.tracks) }; }

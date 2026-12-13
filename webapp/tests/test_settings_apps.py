@@ -36,16 +36,16 @@ def test_each_new_app_has_its_own_settings_page_in_its_group(client):
                        ("/settings/pdf-engine/maps", ("C: &gt; Maps", "Map builds")),
                        ("/settings/pdf-engine/places", ("The map engine is not installed",)),
                        ("/settings/pdf-engine/builds", ("Documents and notes", "Maps")),
-                       ("/settings/captures", ("Pictures and videos", "HEIC pictures", "Place names", "Phone app")),
+                       ("/settings/web-apps/captures", ("Pictures and videos", "HEIC pictures", "Place names", "Curodav Captures", "Address")),
                        ("/settings/feeds", ("Feeds followed", "Articles kept", "Importance"))):
         page = client.get(url)
         assert page.status_code == 200, url
         assert all(w in page.text for w in words), url
     urls = {k: m.settings_url for k, m in modules.MODULES.items()}
-    assert (urls["texign"], urls["atlas"], urls["captures"]) == ("/settings/pdf-engine/documents", "/settings/pdf-engine/maps", "/settings/captures")
+    assert (urls["texign"], urls["atlas"], urls["captures"]) == ("/settings/pdf-engine/documents", "/settings/pdf-engine/maps", "/settings/web-apps/captures")
     for old, new in (("/settings/documents", "/settings/pdf-engine/documents"), ("/settings/atlas", "/settings/pdf-engine/maps"),
                      ("/settings/documents/themes", "/settings/pdf-engine/themes"), ("/settings/documents/cover", "/settings/pdf-engine/documents/cover"),
-                     ("/atlas/builds", "/settings/pdf-engine/builds#maps")):
+                     ("/atlas/builds", "/settings/pdf-engine/builds#maps"), ("/settings/captures", "/settings/web-apps/captures")):
         assert client.get(old, follow_redirects=False).headers["location"] == new, old
     assert "/settings/modules" not in urls.values()  # no module tab falls back on the Modules list
 
@@ -56,7 +56,7 @@ def test_the_pdf_engine_is_its_own_page_on_the_settings_home(client, monkeypatch
     monkeypatch.setattr(modules, "enabled_keys", lambda: {"texign", "atlas", "notebook"})
     assert "/settings/pdf-engine" not in [u for _, u in modules.settings_items()]  # not a tab under Modules
     names = [g["name"] for g in header_views.current_settings_groups()]
-    assert names[names.index("Modules") + 1] == "PDF engine"
+    assert names[names.index("Modules") + 1:names.index("Modules") + 3] == ["Web apps", "PDF engine"]
     assert "/settings/pdf-engine" in client.get("/settings").text
     views = [u for _, u in header_views.pdf_engine_group()["items"]]
     assert views == ["/settings/pdf-engine", "/settings/pdf-engine/documents", "/settings/pdf-engine/themes", "/settings/pdf-engine/maps",

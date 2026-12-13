@@ -1,0 +1,24 @@
+{# The first card of every app in Settings > Web apps (2026-12-13): where it opens, whether the profile menu links it, whether it is on,
+   and its phone app. app comes from web_apps.listed, phone from settings_apps.phone_app. #}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, link_row, switch_row, text_row %}
+{% macro web_app_card(app, phone) %}
+{% set base = '/settings/web-apps/' ~ app.key %}
+{% call section_row('', id='app') %}{{ _("App") }}{% endcall %}
+<div class="card">
+    {{ text_row(base ~ '/address', 'web-app-address-form', 'address', 'Address', (_('Opens at %(a)s', a=app.url) if app.on else _('Off')), app.address, 'link') }}
+    {{ switch_row(base ~ '/menu', 'web-app-menu-form', 'on', 'In the profile menu', '', app.linked, icon_name='user') }}
+    {{ switch_row(base ~ '/active', 'web-app-active-form', 'on', 'On', 'Off: its pages stop answering; the address is kept', app.on, icon_name='power') }}
+    {% if phone %}
+    {% if phone.connected %}
+    {{ link_row('/settings/connections', phone.name, _('Connected') ~ ' · ' ~ ((_('Used %(a)s', a=(phone.last_used_at|short_day))) if phone.last_used_at else _('Not used yet')), icon_name='smartphone') }}
+    {% else %}
+    {% call item_row(phone.name, 'Not connected', 'smartphone') %}
+    <form class="form-inline" method="post" action="/settings/api-access/apps/{{ phone.key }}" data-modal-follow>
+        <button type="submit" class="btn btn-sm">{{ icon('qr-code', 'icon-sm') }} {{ _("Connect") }}</button>
+    </form>
+    {% endcall %}
+    {% endif %}
+    {% endif %}
+</div>
+{% endmacro %}

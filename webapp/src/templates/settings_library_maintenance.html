@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_section_row.html" import section_row %}
-{% block title %}{{ _("Maintenance - Library settings") }}{% endblock %}
+{% block title %}{{ _("Maintenance - Plack settings") }}{% endblock %}
 {% block smart_main %}on{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
@@ -13,7 +13,6 @@
 {% endif %}
 {% call section_row('') %}{{ _("Jobs") }}{% endcall %}
 <div class="card">
-{% if calibre_ready %}
     {% for j in jobs %}
     <form class="settings-field-row" method="post" action="/settings/library/books/job" data-job-form{% if j.confirm %} data-confirm-sheet="{{ j.confirm }}"{% endif %}>
         <input type="hidden" name="job" value="{{ j.key }}">
@@ -22,9 +21,6 @@
         <button type="submit" class="btn ghost"{% if job and job.state == 'running' %} disabled{% endif %}>{{ _("Run") }}</button>
     </form>
     {% endfor %}
-{% else %}
-    <div class="settings-field-row"><span class="settings-field-label">{{ _("No book library found") }}<span class="settings-field-hint">{{ _("Choose the library folder first") }}</span></span></div>
-{% endif %}
 </div>
 </div>
 {% endblock %}

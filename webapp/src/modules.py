@@ -220,7 +220,7 @@ def settings_items() -> list[tuple[str, str]]:
 
 
 # Settings pages of their own on the Settings home, not tabs under Modules (István 2026-12-12: Documents and Atlas = PDF engine)
-OWN_SETTINGS = ("/settings/pdf-engine",)
+OWN_SETTINGS = ("/settings/pdf-engine", "/settings/web-apps")  # Settings > Web apps holds Plack (the Library) and Captures (2026-12-13)
 
 
 def page_types() -> dict[str, str]:
@@ -229,7 +229,7 @@ def page_types() -> dict[str, str]:
 
 
 CORE_APPS = (("notebook", i18n.N_("Notebook"), "/settings/notebook", "notebook", "Notes, journal, entries and citations"),
-             ("library", i18n.N_("Library"), "/settings/library", "library", "Books, films and other works, with reading and watching progress"),
+             ("library", i18n.N_("Library"), "/settings/web-apps/plack", "library", "Books, films and other works, with reading and watching progress"),
              ("finance", i18n.N_("Finance"), "/settings/finance", "dollar-sign", "Accounts and transactions"))
 for _key, _title, _url, _icon, _description in CORE_APPS:
     register(Module(_key, _title, _url, icon=_icon, description=_description))

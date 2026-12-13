@@ -45,3 +45,18 @@ def test_opted_out_book_makes_no_note(conn):
     book_highlight_notes.set_enabled(conn, cuid, False)
     a = book_annotations.add(conn, cuid, 0, "Quiet")
     assert book_highlight_notes.add_highlight(conn, cuid, a, "Quiet") == ""
+
+
+def test_a_quote_is_found_again_after_its_endnote_was_renumbered_and_without_block_ids(conn):
+    cuid = _book(conn)
+    a = book_annotations.add(conn, cuid, 0, "First quote")
+    note = book_highlight_notes.add_highlight(conn, cuid, a, "First quote", note="My *thought*")
+    b = book_annotations.add(conn, cuid, 1, "Second quote")
+    book_highlight_notes.add_highlight(conn, cuid, b, "Second quote")
+    blocks = db.get_notebook_document_content(conn, note)["blocks"]
+    db.set_notebook_document_content(conn, note, {"blocks": [{k: v for k, v in x.items() if k != "id"} for x in blocks]})
+    assert book_highlight_notes.remove_quote(conn, a)
+    text = db.get_notebook_document(conn, note)["content_md"]
+    assert "First quote" not in text and "thought" not in text and "Second quote[^1]" in text
+    assert book_highlight_notes.remove_quote(conn, b)
+    assert "Second quote" not in db.get_notebook_document(conn, note)["content_md"]

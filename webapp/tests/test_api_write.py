@@ -1,4 +1,4 @@
-"""Block-level note edits for the API and MCP: revision check, protected custom blocks, versions and restore."""
+"""Note edits for the API and MCP, anchored on the note's Markdown: text, headings, endnotes, pictures, versions and restore."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from src import api_write, db, log, note_versions
 BLOCKS = [
     {"id": "h1", "type": "header", "data": {"text": "Duty", "level": 2}},
     {"id": "p1", "type": "paragraph", "data": {"text": "First paragraph"}},
-    {"id": "c1", "type": "callout", "data": {"kind": "warning", "text": "Read the Groundwork first"}},
-    {"id": "f1", "type": "image", "data": {"file": {"url": "/notebook/images/" + "a" * 64}, "caption": "Kant"}},
+    {"id": "c1", "type": "callout", "data": {"type": "warning", "title": "", "message": "Read the Groundwork first"}},
+    {"id": "f1", "type": "image", "data": {"images": [{"src": "/notebook/images/" + "a" * 64, "alt": ""}], "caption": "Kant"}},
     {"id": "p2", "type": "paragraph", "data": {"text": "Last paragraph"}},
 ]
 
@@ -33,27 +33,81 @@ def _blocks(conn):
     return db.get_notebook_document_content(conn, "n1")["blocks"]
 
 
-def test_insert_after_adds_blocks_from_markdown_with_fresh_ids(conn):
-    api_write.edit_note(conn, "n1", REV, [{"op": "insert_after", "block_id": "p1", "markdown": "New **idea**\n\n- one\n- two"}],
-                        source="mcp")
+def _md(conn):
+    return api_write.note_markdown(conn, db.get_notebook_document_content(conn, "n1"))
+
+
+def test_a_note_without_block_ids_can_be_edited_by_its_text(conn):
+    """Notes read from their Markdown file have no block ids: edits find their place by text and headings."""
+    plain = [{k: v for k, v in b.items() if k != "id"} for b in BLOCKS]
+    db.set_notebook_document_content(conn, "n1", {"blocks": plain})
+    rev = db.get_notebook_document(conn, "n1")["updated_at"]
+    api_write.edit_note(conn, "n1", rev, [{"op": "replace", "find": "First paragraph", "with": "First **idea**"},
+                                          {"op": "insert_after", "heading": "Duty", "markdown": "- one\n- two"}], source="mcp")
     blocks = _blocks(conn)
-    assert [b["type"] for b in blocks[2:4]] == ["paragraph", "list"]
-    assert blocks[2]["data"]["text"] == "New <strong>idea</strong>"
-    assert len({b["id"] for b in blocks}) == len(blocks)
+    assert [b["type"] for b in blocks[:3]] == ["header", "list", "paragraph"]
+    assert blocks[2]["data"]["text"] == "First <strong>idea</strong>"
 
 
-def test_every_custom_block_survives_an_edit(conn):
-    api_write.edit_note(conn, "n1", REV, [{"op": "replace", "block_id": "p1", "markdown": "Changed"},
-                                          {"op": "append", "markdown": "The end"}], source="api")
-    blocks = _blocks(conn)
-    assert [b for b in blocks if b["id"] in ("c1", "f1")] == BLOCKS[2:4]
+def test_an_edit_changes_only_what_it_names_and_every_other_block_survives(conn):
+    from src import notebook_markdown_check as check
+
+    before = check.comparable(BLOCKS)
+    api_write.edit_note(conn, "n1", REV, [{"op": "replace", "find": "Last paragraph", "with": "Changed"}], source="api")
+    after = check.comparable(_blocks(conn))
+    assert [n for n, (x, y) in enumerate(zip(before, after)) if x != y] == [4] and len(after) == len(before)
 
 
-def test_custom_blocks_cannot_be_replaced_or_deleted(conn):
-    for op in ({"op": "delete", "block_id": "c1"}, {"op": "replace", "block_id": "f1", "markdown": "x"}):
-        with pytest.raises(api_write.EditError) as err:
-            api_write.edit_note(conn, "n1", REV, [op], source="mcp")
-        assert err.value.code == "invalid"
+def test_text_and_whole_sections_can_be_deleted(conn):
+    api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "## Later\n\nGone soon\n\n### Inside\n\nAlso gone"},
+                                          {"op": "append", "markdown": "## Kept\n\nStays"},
+                                          {"op": "delete_section", "heading": "Later"},
+                                          {"op": "delete", "find": "First paragraph"}], source="mcp")
+    md = _md(conn)
+    assert "Gone soon" not in md and "Also gone" not in md and "First paragraph" not in md
+    assert "## Kept\n\nStays" in md and "Read the Groundwork first" in md
+
+
+def test_append_and_replace_section_work_on_one_section(conn):
+    rev = api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "## Notes\n\nOld"}], source="mcp")["revision"]
+    api_write.edit_note(conn, "n1", rev, [{"op": "append", "heading": "Duty", "markdown": "Under duty"},
+                                          {"op": "replace_section", "heading": "## Notes", "markdown": "## Notes\n\nNew"}], source="mcp")
+    md = _md(conn)
+    assert md.index("Under duty") < md.index("## Notes") and "Old" not in md and md.rstrip().endswith("New")
+
+
+def test_a_passage_must_be_found_once_unless_all_is_asked(conn):
+    rev = api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "Last paragraph again"}], source="mcp")["revision"]
+    with pytest.raises(api_write.EditError) as err:
+        api_write.edit_note(conn, "n1", rev, [{"op": "replace", "find": "Last paragraph", "with": "x"}], source="mcp")
+    assert err.value.code == "invalid" and "2 times" in str(err.value)
+    with pytest.raises(api_write.EditError) as err:
+        api_write.edit_note(conn, "n1", rev, [{"op": "delete", "find": "Not in the note"}], source="mcp")
+    assert err.value.code == "not_found"
+    api_write.edit_note(conn, "n1", rev, [{"op": "replace", "find": "Last paragraph", "with": "End", "all": True}], source="mcp")
+    assert "Last paragraph" not in _md(conn) and _md(conn).count("End") == 2
+
+
+def test_headings_in_code_are_not_headings(conn):
+    rev = api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "```\n## Duty\n```"}], source="mcp")["revision"]
+    api_write.edit_note(conn, "n1", rev, [{"op": "append", "heading": "Duty", "markdown": "Fine"}], source="mcp")
+    assert "Fine" in _md(conn)
+
+
+def test_a_note_its_markdown_cannot_hold_is_refused_untouched(conn):
+    odd = BLOCKS + [{"id": "x1", "type": "embed", "data": {"source": "https://example.org/video"}}]
+    db.set_notebook_document_content(conn, "n1", {"blocks": odd})
+    rev = db.get_notebook_document(conn, "n1")["updated_at"]
+    with pytest.raises(api_write.EditError) as err:
+        api_write.edit_note(conn, "n1", rev, [{"op": "append", "markdown": "x"}], source="mcp")
+    assert err.value.code == "invalid" and "save it in the app" in str(err.value)
+    assert _blocks(conn) == odd
+
+
+def test_pictures_are_not_removed_here(conn):
+    with pytest.raises(api_write.EditError) as err:
+        api_write.edit_note(conn, "n1", REV, [{"op": "delete_section", "heading": "Duty"}], source="mcp")
+    assert err.value.code == "invalid" and "picture" in str(err.value)
     assert _blocks(conn) == BLOCKS
 
 
@@ -66,9 +120,10 @@ def test_a_stale_revision_is_refused(conn):
 
 
 def test_a_bad_operation_changes_nothing(conn):
-    with pytest.raises(api_write.EditError):
-        api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "Kept?"}, {"op": "delete", "block_id": "missing"}],
+    with pytest.raises(api_write.EditError) as err:
+        api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "Kept?"}, {"op": "delete", "find": "missing"}],
                             source="mcp")
+    assert "operation 2" in str(err.value)
     assert _blocks(conn) == BLOCKS
     assert note_versions.list_versions(conn, "n1") == []
 
@@ -78,21 +133,29 @@ def test_html_in_markdown_is_escaped(conn):
     assert "<img" not in json.dumps(_blocks(conn)[-1])
 
 
-def test_footnotes_from_two_edits_do_not_share_ids(conn):
+def test_endnotes_from_two_edits_stay_apart_and_old_ones_can_be_pointed_at(conn):
     rev = api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "A[^1]\n\n[^1]: first"}], source="mcp")["revision"]
-    api_write.edit_note(conn, "n1", rev, [{"op": "append", "markdown": "B[^1]\n\n[^1]: second"}], source="mcp")
-    texts = [b["data"]["text"] for b in _blocks(conn)[-2:]]
-    ids = [t.split('data-note-id="', 1)[1].split('"', 1)[0] for t in texts]
-    assert ids[0] != ids[1]
+    rev = api_write.edit_note(conn, "n1", rev, [{"op": "append", "markdown": "B[^1]\n\n[^1]: second"}], source="mcp")["revision"]
+    api_write.edit_note(conn, "n1", rev, [{"op": "insert_after", "find": "Last paragraph", "markdown": " again[^2]"}], source="mcp")
+    md = _md(conn)
+    assert "again[^1]" in md and "A[^2]" in md and "B[^3]" in md  # numbered in reading order on every save
+    assert md.endswith("[^1]: second\n[^2]: first\n[^3]: second\n")
 
 
 def test_an_edit_keeps_a_version_that_restores_the_note(conn):
-    result = api_write.edit_note(conn, "n1", REV, [{"op": "delete", "block_id": "p2"}], source="mcp", summary="Drop the end")
+    result = api_write.edit_note(conn, "n1", REV, [{"op": "delete", "find": "Last paragraph"}], source="mcp", summary="Drop the end")
     versions = note_versions.list_versions(conn, "n1")
     assert versions[0]["source"] == "mcp" and versions[0]["summary"] == "Drop the end"
+    assert "Last paragraph" in api_write.get_version(conn, result["version"])["markdown"]
     api_write.restore_version(conn, result["version"], source="web")
     assert _blocks(conn) == BLOCKS
     assert len(note_versions.list_versions(conn, "n1")) == 2
+
+
+def test_restoring_a_version_brings_its_title_back(conn):
+    renamed = api_write.rename_note(conn, "n1", REV, "Kant on duty", source="mcp")
+    api_write.restore_version(conn, renamed["version"], source="mcp")
+    assert db.get_notebook_document(conn, "n1")["title"] == "Kant"
 
 
 def test_only_the_last_versions_are_kept(conn, monkeypatch):

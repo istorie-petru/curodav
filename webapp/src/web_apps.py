@@ -13,8 +13,8 @@ from . import db, modules
 
 KEY = "web_apps"
 # (key, title, icon, what it does, the module it follows)
-APPS = (("sound", "Sound", "music", "Music", "library"), ("pineart", "Pineart", "image", "Pictures and boards", "library"),
-        ("plack", "Plack", "book-open", "Read, watch and track your library", "library"),
+APPS = (("sound", "Sound", "music", "Music", "library"), ("plack", "Plack", "book-open", "Read, watch and track your library", "library"),
+        ("pineart", "Pineart", "image", "Pictures and boards", "library"),
         ("captures", "Captures", "camera", "The pictures and videos you took", "captures"))
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$|^[0-9a-f:]*:[0-9a-f:]+$")
 _cache: dict[str, dict[str, Any]] = {}
@@ -68,6 +68,14 @@ def save(conn, db_path, key: str, address: str, menu: bool) -> None:
     _store(conn, db_path, key, address=_address(address), menu=menu)
 
 
+def set_address(conn, db_path, key: str, address: str) -> None:
+    _store(conn, db_path, key, address=_address(address))
+
+
+def set_menu(conn, db_path, key: str, on: bool) -> None:
+    _store(conn, db_path, key, menu=on)
+
+
 def set_on(conn, db_path, key: str, on: bool) -> None:
     _store(conn, db_path, key, off=not on)
 
@@ -92,6 +100,11 @@ def url(db_path, key: str, scheme: str) -> str:
     if not address:
         return f"/{key}"
     return (address if "://" in address else f"{scheme}://{address}") + f"/{key}"
+
+
+def shown_keys() -> list[str]:
+    """The apps whose module is on, in their order: the views of Settings > Web apps."""
+    return [key for key, *_, module in APPS if modules.is_enabled(module)]
 
 
 def listed(db_path, scheme: str) -> list[dict[str, Any]]:

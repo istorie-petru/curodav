@@ -90,6 +90,28 @@ def test_a_job_left_running_by_a_restart_can_be_started_again(conn):
     assert jobs.job_state(conn)["state"] == "failed"
 
 
+def test_a_scan_that_finds_nothing_leaves_no_trace_in_the_bell(conn, monkeypatch):
+    from src import notifications
+
+    results = iter([jobs.QUIET, "2 added, 0 changed, 0 removed"])
+    monkeypatch.setattr(jobs, "_run", lambda c, job: next(results))
+    jobs.run_job(conn, "music_scan")
+    assert notifications.processes(conn) == [] and notifications.summary(conn)["ended"] is None
+    assert jobs.job_state(conn)["state"] == "done"
+    jobs.run_job(conn, "music_scan")
+    assert notifications.summary(conn)["ended"]["message"] == "2 added, 0 changed, 0 removed"
+
+
+def test_an_unchanged_music_folder_scans_quietly(conn, tmp_path, monkeypatch):
+    root = tmp_path / "Music"
+    (root / "A").mkdir(parents=True)
+    (root / "A" / "01 Song.mp3").write_bytes(b"x")
+    monkeypatch.setattr(music, "folder", lambda: root)
+    monkeypatch.setattr(music, "reader", lambda: (lambda p: {"title": "Song"}))
+    assert jobs._run(conn, "music_scan") != jobs.QUIET
+    assert jobs._run(conn, "music_scan") == jobs.QUIET
+
+
 def test_jobs_asked_for_while_one_runs_follow_it(conn, monkeypatch):
     ran = []
 

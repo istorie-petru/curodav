@@ -252,6 +252,9 @@ JOBS = {
 }
 BACKGROUND = {"sync_books": "Importing books", "music_scan": "Scanning music"}  # started by Curodav itself, after a sync or a scan request
 JOB_KEY = "media_calibre_job"
+# What a background job returns when it found nothing to do: it ends without a word, so no toast and no row in the bell
+# (István 2026-12-13: "Scanning music · 0 added, 0 changed, 0 removed" came far too often, after every sync).
+QUIET = "Nothing new"
 _guard = threading.Lock()
 _active: set[str] = set()  # the job this process is running
 _queue: list[str] = []
@@ -273,11 +276,15 @@ def job_state(conn: sqlite3.Connection) -> dict[str, Any]:
     return state
 
 
-def _set_job(conn: sqlite3.Connection, job: str, state: str, message: str = "", done: int = 0, total: int = 0) -> None:
+def _set_job(conn: sqlite3.Connection, job: str, state: str, message: str = "", done: int = 0, total: int = 0, quiet: bool = False) -> None:
     import json
 
     db.set_app_meta(conn, JOB_KEY, json.dumps({"job": job, "label": _label(job), "state": state, "message": message, "done": done, "total": total, "at": mb.cl._now()}))
     from . import notifications
+
+    if quiet:
+        notifications.forget(conn, "library:" + job)
+        return
 
     notifications.report(conn, "library:" + job, _label(job), state, done, total, message=message, kind="library",
                          url="/settings/library/maintenance")
@@ -302,6 +309,8 @@ def _run(conn: sqlite3.Connection, job: str) -> str:
     if job == "sync_books":
         got = mb.pull(conn, progress=report)
         book_details.catch_up(conn)
+        if not any(got[k] for k in ("added", "updated", "unlinked")):
+            return QUIET
         return f"{got['added']} added, {got['updated']} updated, {got['unlinked']} removed"
     if job == "music_scan":
         from . import music
@@ -310,6 +319,8 @@ def _run(conn: sqlite3.Connection, job: str) -> str:
         if root is None or read is None:
             raise ValueError("The music folder is not ready")
         r = music.scan(conn, root, read, report)
+        if not any(r[k] for k in ("added", "changed", "moved", "removed", "unreadable")):
+            return QUIET
         return f"{r['added']} added, {r['changed']} changed, {r['removed']} removed" + (f", {r['unreadable']} unreadable" if r["unreadable"] else "")
     if job == "find_missing":
         return book_details.find_missing(conn, report)
@@ -348,7 +359,10 @@ def run_job(conn: sqlite3.Connection, job: str) -> None:
             with mb._lock:
                 message = _run(conn, job)
         total = job_state(conn).get("total", 0)
-        _set_job(conn, job, "done", message, total, total)
+        if message == QUIET and job in BACKGROUND:
+            _set_job(conn, job, "done", message, total, total, quiet=True)
+        else:
+            _set_job(conn, job, "done", message, total, total)
     except Exception as exc:  # noqa: BLE001  a failed job is reported on the settings page, not raised
         mb.log.exception("Job %s failed", job)
         _set_job(conn, job, "failed", str(exc))

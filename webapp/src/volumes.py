@@ -60,7 +60,9 @@ def set_style(conn: sqlite3.Connection, value: str) -> None:
 
 
 HIDE_KEY = "explorer_hide_app_folders"
-APP_OWNED = ("Music", "Photos", "Pictures")  # folders of the first volume another app shows: Sound, Photos, Pineart
+# Folders of the first volume another app shows: Sound (Music), Photos, Pineart (Pictures), and Plack, which takes over the
+# Library (Books, Articles, the Library's own folder, Videos). Notes and Maps stay: the Notebook and Atlas work on their files.
+APP_OWNED = ("Music", "Photos", "Pictures", "Books", "Articles", "Library", "Videos")
 
 
 def hide_app_folders(conn: sqlite3.Connection) -> bool:

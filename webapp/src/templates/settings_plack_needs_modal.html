@@ -1,0 +1,22 @@
+{# One gap of "Needs a look" (Settings > Web apps > Plack, 2026-12-13): every book that has it; a row opens the book's page, where its details edit in place. #}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_settings_rows.html" import row_badge %}
+{% block title %}{{ title|tr }}{% endblock %}
+{% block content %}
+{% call modal(kind="pick", title=title, size="medium") %}
+<p class="muted">{{ _("%(a)s books. Each opens in a new tab, where its details edit in place.", a=(rows|length)) }}</p>
+<div class="card">
+    {% for r in rows %}
+    <a class="settings-field-row settings-link-row" href="/library/{{ r.uid|urlencode }}" target="_blank" rel="noopener">
+        {{ row_badge('book-open') }}
+        <span class="settings-field-label settings-ellipsis">{{ r.title }}
+            <span class="settings-field-hint">{{ ((r.author ~ ' · ') if r.author else '') ~ (r.missing | map('tr') | join(', ')) }}</span>
+        </span>
+        <span class="spacer"></span>
+        {{ icon('external-link', 'icon-sm') }}
+    </a>
+    {% endfor %}
+</div>
+{% endcall %}
+{% endblock %}

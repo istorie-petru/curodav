@@ -246,7 +246,7 @@ def _blocks_note(client):
     with _conn(client) as conn:
         db.upsert_notebook_document(conn, {"uid": "n1", "title": "Kant", "content_json": json.dumps({"blocks": [
             {"id": "p1", "type": "paragraph", "data": {"text": "First"}},
-            {"id": "c1", "type": "callout", "data": {"text": "Keep me"}}]}), "document_type": "full", "note_type": "",
+            {"id": "c1", "type": "paragraph", "data": {"text": "Keep me"}}]}), "document_type": "full", "note_type": "",
             "created_at": "2026-10-01T10:00:00+00:00", "updated_at": "2026-10-01T10:00:00+00:00"})
 
 
@@ -289,8 +289,8 @@ def test_rest_edit_needs_the_current_revision_in_if_match(app_client):
     assert first.status_code == 200 and first.headers["etag"] != headers["If-Match"]
     assert app_client.patch("/api/v1/notes/n1/blocks", headers=headers, json={"ops": [{"op": "append", "markdown": "Two"}]}).status_code == 409
     refused = app_client.patch("/api/v1/notes/n1/blocks", headers={**_bearer(secret), "If-Match": first.headers["etag"]},
-                               json={"ops": [{"op": "delete", "block_id": "c1"}]})
-    assert refused.status_code == 422
+                               json={"ops": [{"op": "delete", "find": "Not there"}]})
+    assert refused.status_code == 404
 
 
 def test_the_consent_page_lets_the_user_pick_what_the_app_may_do(app_client):

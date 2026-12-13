@@ -77,7 +77,7 @@
 {% call section_row('') %}{{ _("Explorer") }}{% endcall %}
 <div class="card">
     {{ select_row('/settings/appearance/volumes', 'volume-names-form', 'names', 'Volume names', 'Curodav\'s own volume shows only its letter', volume_items, current_volume_names) }}
-    {{ switch_row('/settings/appearance/hide-app-folders', 'hide-app-folders-form', 'hide', 'Hide app folders', 'Music, Photos and Pictures stay in Sound, Photos and Pineart', hide_app_folders) }}
+    {{ switch_row('/settings/appearance/hide-app-folders', 'hide-app-folders-form', 'hide', 'Hide app folders', 'Music, photos, pictures, books, articles and videos stay in Sound, Photos, Pineart and Plack', hide_app_folders) }}
 </div>
 {% call section_row('') %}{{ _("Sidebar") }}{% endcall %}
 {# The app links of the sidebar: drag a row by its handle to move it, the switch pins it to the sidebar (static/sidebar_settings.js saves at once).

@@ -61,6 +61,28 @@ def missing(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return out
 
 
+# What Settings > Web apps > Plack lists under "Needs a look" (István 2026-12-13): the gaps worth a person's eye, worst first.
+NEEDS = {"filename": "Title is a file name", "author": "No author", "cover": "No cover", "year": "No year"}
+
+
+def needs_a_look(conn: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+    """Books and manga with each gap in NEEDS, looked up already or not, as rows for a list: uid, title, author, what is missing."""
+    editions = library_edit.first_editions(conn)
+    kinds: dict[str, bool] = {}
+    out: dict[str, list[dict[str, Any]]] = {gap: [] for gap in NEEDS}
+    for c in db.list_citations(conn):
+        if c["type"] not in kinds:
+            kinds[c["type"]] = db.kind_of(conn, c["type"]).uploads
+        if not kinds[c["type"]]:
+            continue
+        gaps = [g for g in library_edit.missing_of(c, editions.get(c["uid"], {})) if g in NEEDS]
+        row = {"uid": c["uid"], "title": c.get("title") or "", "author": library_edit.author_text(c.get("authors") or []),
+               "missing": [NEEDS[g] for g in gaps]}
+        for gap in gaps:
+            out[gap].append(row)
+    return out
+
+
 def fill_sure(conn: sqlite3.Connection) -> bool:
     return db.get_app_meta(conn, book_find.FILL_KEY) != "0"
 

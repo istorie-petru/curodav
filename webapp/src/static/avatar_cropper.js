@@ -23,6 +23,8 @@
     },
   };
   KIND_CONFIG.cover = { maxOutput: 900, ratio: 2 / 3, ratioLabel: "Cover (2:3)", outputName: "cover", alwaysSubmit: true };
+  // Sound's pictures (song and album covers, artist and playlist pictures): square, kept large, never auto-submitted.
+  KIND_CONFIG.square = { maxOutput: 1200, ratio: 1, ratioLabel: "Square (1:1)", outputName: "picture", alwaysSubmit: false };
   const KINDS = [
     { selector: ".cover-upload-input", kind: "cover" },
     { selector: ".avatar-upload-input", kind: "avatar" },
@@ -43,17 +45,35 @@
     });
   }
 
-  function openEditor(file, input, kind) {
+  // A square-upload-input may be cloned from a <template> at any time (Sound's windows), so it is caught by delegation.
+  // After Apply the input gets the cropped file and a second `change`, marked so it does not reopen the editor; the
+  // upload box's name and the form's own listeners then see the cropped picture.
+  document.addEventListener("change", (e) => {
+    const input = e.target;
+    if (!input.matches || !input.matches(".square-upload-input")) return;
+    if (input.dataset.ccCropped) { delete input.dataset.ccCropped; return; }
+    const file = input.files && input.files[0];
+    if (file) openEditor(file, input, "square");
+  });
+
+  // Crop a picture that no input holds (a hidden picker built in script): resolves to the cropped File, or null when
+  // the editor is closed without Apply.
+  function crop(file, kind) {
+    return new Promise((resolve) => openEditor(file, null, kind, resolve));
+  }
+
+  function openEditor(file, input, kind, done) {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
-      img.onload = () => buildEditor(img, file.type, input, kind);
+      img.onload = () => buildEditor(img, file.type, input, kind, done);
+      img.onerror = () => { if (done) done(null); };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
   }
 
-  function buildEditor(img, mimeType, input, kind) {
+  function buildEditor(img, mimeType, input, kind, done) {
     const config = KIND_CONFIG[kind] || KIND_CONFIG.avatar;
     const state = {
       rotation: 0, // 0 | 90 | 180 | 270
@@ -248,10 +268,15 @@
       b.addEventListener("click", () => rotate(parseInt(b.dataset.rotate, 10)));
     });
 
+    let settled = false;
     function closeEditor(clearInput) {
       overlay.classList.remove("is-open");
       setTimeout(() => overlay.remove(), 160);
-      if (clearInput) input.value = "";
+      if (done) { if (clearInput && !settled) { settled = true; done(null); } return; }
+      if (clearInput && input) {
+        input.value = "";
+        if (kind === "square") input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
     }
     overlay.querySelector("[data-cropper-close]").addEventListener("click", () => closeEditor(true));
     overlay.querySelector("[data-cropper-cancel]").addEventListener("click", () => closeEditor(true));
@@ -293,11 +318,13 @@
         (blob) => {
           if (!blob) return;
           const croppedFile = new File([blob], `${config.outputName}.${outExt}`, { type: outType });
+          if (done) { settled = true; closeEditor(false); done(croppedFile); return; }
           const dt = new DataTransfer();
           dt.items.add(croppedFile);
           input.files = dt.files;
           updatePreview(input, out.toDataURL(outType, 0.9));
           closeEditor(false);
+          if (kind === "square") { input.dataset.ccCropped = "1"; input.dispatchEvent(new Event("change", { bubbles: true })); }
           const form = input.form;
           if (form && (config.alwaysSubmit || form.hasAttribute("data-autosubmit"))) form.requestSubmit();
         },
@@ -344,6 +371,6 @@
     openEditor(new File([blob], "current", { type: blob.type }), input, kind);
   }
 
-  window.CCAvatarCropper = { init, edit };
+  window.CCAvatarCropper = { init, edit, crop };
   document.addEventListener("DOMContentLoaded", () => init(document));
 })();

@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from . import access_tokens, api_calendar, api_contacts, api_teaching, api_history, book_search, api_library, api_service, api_university, api_write, note_versions
+from . import access_tokens, api_calendar, api_contacts, api_teaching, api_history, book_search, api_library, api_service, api_university, api_write, note_edits, note_versions
 from . import mcp_more, modules
 from .texign import jobs as texign_jobs
 from .texign import mcp as texign_mcp
@@ -73,9 +73,9 @@ TOOLS = [
          lambda c, a, _t: api_service.list_notes(c, **a)),
     Tool("get_note", "Read a note",
          "One note as Markdown with its properties, space, tags, links, backlinks, citations and entries. "
-         "include_blocks adds the editor blocks with their ids.",
-         {"uid": _s("The note's uid."), "include_blocks": {"type": "boolean", "description": "Also return the editor blocks."}},
-         ("uid",), lambda c, a, _t: api_service.get_note(c, a["uid"], include_blocks=bool(a.get("include_blocks")))),
+         "edit_note finds its places in this Markdown, and revision is what edit_note and the other note tools need.",
+         {"uid": _s("The note's uid.")},
+         ("uid",), lambda c, a, _t: api_service.get_note(c, a["uid"])),
     Tool("list_citations", "List citations", "The library (books, articles, films, series, anime and other media), alphabetical, with status, progress and rating.",
          {"q": _s("Words to look for."), "types": {"type": "array", "items": {"type": "string"}, "description": "Citation types."},
           "cursor": _CURSOR, "limit": _LIMIT}, (),
@@ -149,18 +149,37 @@ TOOLS = [
     Tool("list_note_versions", "List a note's versions",
          "The earlier versions kept of a note, newest first: one before every change made through the API or MCP.",
          {"uid": _s("The note's uid.")}, ("uid",), lambda c, a, _t: {"items": note_versions.list_versions(c, a["uid"])}),
+    Tool("get_note_version", "Read a note version",
+         "One earlier version of a note (uid from list_note_versions) with its title and text as Markdown, to see what restore_note_version would bring back.",
+         {"version_uid": _s("A uid from list_note_versions.")}, ("version_uid",),
+         lambda c, a, _t: api_write.get_version(c, a["version_uid"])),
     Tool("edit_note", "Edit a note",
-         "Changes a note block by block. Give the revision from get_note and a list of ops, each one of: "
-         "{op: append, markdown}, {op: insert_after or insert_before, block_id, markdown}, {op: replace, block_id, markdown}, "
-         "{op: delete, block_id}. Block ids come from get_note with include_blocks. Only paragraph, header, list, code, delimiter "
-         "and table blocks can be replaced or deleted. "
-         "Endnotes are Markdown footnotes ([^1] in the text, [^1]: words at the end). To cite a library source instead of typing the note, write the "
+         "Changes parts of a note's Markdown (from get_note), never the whole note. Give the revision from get_note and a list of ops, "
+         "applied in order, each on the result of the one before: "
+         "{op: replace, find, with} replaces a passage (find is exact text from the Markdown and must occur once; all: true changes every one); "
+         "{op: delete, find} removes a passage (all: true for every one); "
+         "{op: insert_before or insert_after, find, markdown} puts markdown exactly there, inside the line (start it with a blank line for a new paragraph); "
+         "{op: insert_before or insert_after, heading, markdown} puts new blocks before a heading or right under it; "
+         "{op: append, markdown} adds blocks at the end, or at the end of one section with heading; "
+         "{op: replace_section, heading, markdown} and {op: delete_section, heading} change a heading with everything under it, up to the next "
+         "heading of the same or a higher level. heading is the heading's text; add its # marks when two headings read the same. "
+         "Pictures cannot be removed here. "
+         "Endnotes are Markdown footnotes ([^1] in the text, [^1]: words on a line of its own in the same markdown); they get fresh numbers, so "
+         "write them from 1 in each piece of markdown; a [^n] with no definition in the markdown points at the note's own endnote n. "
+         "To cite a library source instead of typing the note, write the "
          "definition as [@handle, page] or [@citation-uid, page] (handle and uid from list_citations): the note is written in the user's citation style, repeated sources become "
          "Ibid. or op. cit. by themselves, and the source joins the bibliography. Other forms: [full @uid, page], [cf. @uid, page], [idem @uid, page], "
          "[passim @uid], [apud @original-uid in @secondary-uid, page]. "
-         "The note is kept as a version first, so the change can be undone.",
+         "The note is kept as a version first, so the change can be undone (list_note_versions, restore_note_version). Notes cannot be deleted.",
          {"uid": _s("The note's uid."), "revision": _s("The revision get_note returned."),
-          "ops": {"type": "array", "items": {"type": "object"}, "description": "The operations, applied in order."},
+          "ops": {"type": "array", "description": "The operations, applied in order.", "items": {
+              "type": "object", "required": ["op"], "properties": {
+                  "op": {"type": "string", "enum": list(note_edits.OPS)},
+                  "find": _s("Exact text from the note's Markdown."),
+                  "with": _s("For replace: the Markdown that takes its place (empty removes it)."),
+                  "heading": _s("The text of a heading in the note, with its # marks when two read the same."),
+                  "markdown": _s("The new Markdown."),
+                  "all": {"type": "boolean", "description": "For replace and delete: every place find occurs."}}}},
           "summary": _s("A few words on what the change does, shown in the note's versions.")},
          ("uid", "revision", "ops"),
          lambda c, a, t: api_write.edit_note(c, a["uid"], a["revision"], a["ops"], source="mcp", token_uid=t.get("uid", ""),
@@ -200,7 +219,7 @@ TOOLS = [
           "sections": {"type": "array", "items": {"type": "object"}, "description": "Extra text blocks, each {title, text}."}}, (),
          lambda c, a, t: api_write.save_entry(c, **a, source="mcp", token_uid=t.get("uid", "")), scope="write:notes"),
     Tool("restore_note_version", "Restore a note version",
-         "Puts an earlier version of a note back; the current content is kept as a version first.",
+         "Puts an earlier version of a note back, its title and text; the current note is kept as a version first.",
          {"version_uid": _s("A uid from list_note_versions.")}, ("version_uid",),
          lambda c, a, t: api_write.restore_version(c, a["version_uid"], source="mcp", token_uid=t.get("uid", "")), scope="write:notes"),
     Tool("library_entry_types", "List library entry types", "The types a library entry can have, key to name, including the user's own kinds.",

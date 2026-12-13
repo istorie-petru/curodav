@@ -1,4 +1,4 @@
-"""The address of a separate web app (Sound, Pineart, Captures), as Settings > Web apps keeps it. Used by `curodav-ctl apps`.
+"""The address of a separate web app (Sound, Pineart, Plack, Captures), as Settings > Web apps keeps it. Used by `curodav-ctl apps`.
 
     python scripts/web_app_address.py KEY              prints the address, empty when none is set
     python scripts/web_app_address.py KEY ADDRESS      sets it and switches the app on ("" clears it)

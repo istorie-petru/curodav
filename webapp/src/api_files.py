@@ -204,6 +204,24 @@ def _trash_entry(base: Path, d: Path) -> dict[str, Any] | None:
     return {"id": d.name, "name": p.name, "type": "folder" if p.is_dir() else "file", "size": size, "deleted": deleted, "origin": origin}
 
 
+def trash_count(conn: sqlite3.Connection) -> int:
+    """How many items the Bin holds, as trash_list counts them, without reading their sizes (a binned folder can hold thousands of
+    files): the count beside the Bin in the explorer's root and tree."""
+    base = _trash_root(conn)
+    if not base.is_dir():
+        return 0
+    n = 0
+    with os.scandir(base) as listing:
+        for d in listing:
+            try:
+                if d.is_dir():
+                    with os.scandir(d.path) as inside:
+                        n += any(e.name != explorer_files.ORIGIN for e in inside)
+            except OSError:
+                continue
+    return n
+
+
 def trash_list(conn: sqlite3.Connection) -> dict[str, Any]:
     base = _trash_root(conn)
     rows = []

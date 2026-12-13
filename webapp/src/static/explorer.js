@@ -74,8 +74,16 @@ function explorerNavigate(url, push = true, walking = false) {
         const tabOf = (d) => d.querySelector(".tabbar .tab-btn.active")?.dataset.tab || "";
         const treeIn = (d) => !!d.querySelector(".sidebar-explorer-tree");
         if (tabOf(doc) !== tabOf(document) && !(treeIn(doc) && treeIn(document))) throw new Error("swap");
+        // The folder tree sits in main's right column: the one on the page is kept (its open branches, what it fetched, where it
+        // is scrolled) and put in place of the new page's copy, which is only data for a first draw.
+        const keptTree = main.querySelector(".explorer-side-tree");
+        const treeScroll = keptTree ? keptTree.scrollTop : 0;
+        if (keptTree) keptTree.remove();
         main.className = next.className;
         main.innerHTML = next.innerHTML;
+        const slot = main.querySelector(".explorer-side-tree");
+        if (slot && keptTree && keptTree.querySelector("[data-tree-mounted]")) { slot.replaceWith(keptTree); keptTree.scrollTop = treeScroll; }
+        else if (slot && window.CCTree) window.CCTree.mount(slot.querySelector("[data-tree]"));
         document.querySelectorAll(".tabbar .tab-btn[data-tab]").forEach((a) => a.classList.toggle("active", !!doc.querySelector('.tabbar .tab-btn.active[data-tab="' + a.dataset.tab + '"]')));
         document.title = doc.title;
         // Back goes to the folder opened before: a change of view, sort, filter or search in the same folder takes its place.

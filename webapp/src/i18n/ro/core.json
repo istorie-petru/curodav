@@ -489,5 +489,10 @@
  "All apps": "Toate aplicațiile",
  "Collect": "Colecții",
  "Life and study": "Viață și studiu",
- "Write": "Scriere"
+ "Write": "Scriere",
+ "App": "Aplicația",
+ "Opens at %(a)s": "Se deschide la %(a)s",
+ "Used %(a)s": "Folosit %(a)s",
+ "Sound in Curodav's settings": "Sound în setările Curodav",
+ "Address, music folder, lyrics online, songs recognised by sound": "Adresa, dosarul de muzică, versuri online, melodii recunoscute după sunet"
 }

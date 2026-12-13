@@ -67,7 +67,7 @@ from .. import auto_backups, picture_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
-from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_kit, module_workers, modules, offline_sync, push, release, reminders, secret_store, sidebar_apps, user_profile, volumes, web_apps
+from .. import clock, auth, config, data_health, db, env_file, event_series, finance, finance_stats, module_kit, module_workers, modules, offline_sync, push, release, reminders, secret_store, sidebar_apps, user_profile, volumes
 from ..header_views import current_settings_groups
 from ..image_sniff import sniff_image_type
 from ..deps import (
@@ -112,6 +112,7 @@ HUB_DESCRIPTIONS = {
     "General": "Profile, notifications, time zone, wording and colours",
     "Core": "Calendar, Tasks, tags, spaces and Feeds",
     "Modules": "Switch the apps on or off: Notebook, Library, Documents, Atlas, Captures and the rest, and their settings",
+    "Web apps": "Sound, Plack, Pineart and Captures: their addresses and their settings",
     "PDF engine": "Documents and maps: TeX Live, the map engine, new documents, themes and every build",
     "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
     "Data": "Backups, export and import, maintenance, published lists, logs",
@@ -218,38 +219,8 @@ def settings_modules(request: Request):
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
                          "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key)),
                          "notice": _module_notice(m.key)} for m in modules.MODULES.values()],
-        "web_apps": web_apps.listed(request.app.state.settings.db_path, request.url.scheme),
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
-
-
-def _web_app(request: Request, key: str) -> dict:
-    app = next((a for a in web_apps.listed(request.app.state.settings.db_path, request.url.scheme) if a["key"] == key), None)
-    if app is None:
-        raise HTTPException(404, "No such web app")
-    return app
-
-
-@router.get("/settings/web-apps/{key}/edit")
-def web_app_modal(key: str, request: Request):
-    return templates.TemplateResponse("settings_web_app_modal.html", {"request": request, "app": _web_app(request, key)})
-
-
-@router.post("/settings/web-apps/{key}")
-def save_web_app(key: str, request: Request, address: str = Form(""), menu: str = Form(""), conn=Depends(get_db)):
-    app = _web_app(request, key)
-    try:
-        web_apps.save(conn, request.app.state.settings.db_path, key, address, bool(menu))
-    except ValueError as exc:
-        return _redirect_with_error("/settings/modules", str(exc))
-    return _redirect_with_note("/settings/modules", app["title"] + " saved")
-
-
-@router.post("/settings/web-apps/{key}/active")
-def set_web_app_active(key: str, request: Request, on: str = Form("0"), conn=Depends(get_db)):
-    app = _web_app(request, key)
-    web_apps.set_on(conn, request.app.state.settings.db_path, key, on == "1")
-    return _redirect_with_note("/settings/modules", app["title"] + (" activated" if on == "1" else " deactivated"))
 
 
 @router.post("/settings/services/{key}/{action}")

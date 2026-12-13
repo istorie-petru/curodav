@@ -44,8 +44,7 @@ def test_a_cite_note_continues_after_an_earlier_block_and_forced_kinds_work(conn
     a, b = _cite(conn, "Greek Roads", "Pop"), _cite(conn, "Roman Bridges", "Ionescu")
     note = api_write.create_note(conn, title="Essay", markdown=f"One[^1].\n\n[^1]: [@{a}, 1]", source="mcp")
     doc = db.get_notebook_document(conn, note["uid"])
-    block_id = db.get_notebook_document_content(conn, note["uid"])["blocks"][0]["id"]
-    api_write.edit_note(conn, note["uid"], doc["updated_at"], [{"op": "append", "markdown": f"Two[^2] see[^3] quoted[^4].\n\n[^2]: [@{a}, 2]\n[^3]: [cf. @{b}, 9]\n[^4]: [apud @{a} in @{b}, 5]"}], source="mcp")
+    api_write.edit_note(conn, note["uid"], doc["updated_at"], [{"op": "append", "markdown": f"Two[^1] see[^2] quoted[^3].\n\n[^1]: [@{a}, 2]\n[^2]: [cf. @{b}, 9]\n[^3]: [apud @{a} in @{b}, 5]"}], source="mcp")
     text = html.unescape(json.dumps(db.get_notebook_document_content(conn, note["uid"])).replace('\\"', '"'))
     assert re.findall(r'data-footnote-kind="([a-z_]+)"', text) == ["page_citation", "ibidem", "confer", "apud"]
     assert "apud" in text.split("Ibid.")[-1]

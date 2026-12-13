@@ -138,9 +138,10 @@ def _write(conn, batch: str, track_id: int, tags: dict[str, str], summary: str, 
 
 
 def genres(conn) -> dict[str, Any]:
-    counts = Counter(t["genre"] for t in music_listening.tracks(conn))
-    listed = [{"name": name, "songs": n} for name, n in sorted(counts.items(), key=lambda x: x[0].casefold()) if name]
-    return {"genres": listed, "without": counts.get("", 0), "suggestions": _genre_suggestions(counts, music.genres(conn)), "allowed": music.genres(conn)}
+    found = music_listening.tracks(conn)
+    counts = Counter(g for t in found for g in music.split_genres(t["genre"]))  # a song with three genres counts in each
+    listed = [{"name": name, "songs": n} for name, n in sorted(counts.items(), key=lambda x: x[0].casefold())]
+    return {"genres": listed, "without": sum(1 for t in found if not music.split_genres(t["genre"])), "suggestions": _genre_suggestions(counts, music.genres(conn)), "allowed": music.genres(conn)}
 
 
 # Online sources spell one genre many ways; these are Forgesmith's replacements, applied to whole names only.
@@ -152,10 +153,7 @@ REPLACEMENTS = {
 }
 
 
-def _fold(name: str) -> str:
-    """The letters and digits alone, so spelling variants meet: "Synth Pop", "synth-pop", "SynthPop"."""
-    plain = unicodedata.normalize("NFKD", name.casefold().replace("&", " and "))
-    return "".join(c for c in plain if c.isalnum())
+_fold = music.fold
 
 
 def _genre_suggestions(counts: Counter, allowed: list[str]) -> list[dict[str, Any]]:
@@ -171,17 +169,24 @@ def _genre_suggestions(counts: Counter, allowed: list[str]) -> list[dict[str, An
 
 
 def set_genre(conn, names: list[str], to: str) -> int:
-    """Renames or merges: every song in one of `names` gets `to`; an empty `to` removes the genre."""
+    """Renames or merges: in every song that has one of `names`, that genre becomes `to` (its other genres stay); an empty `to`
+    removes it."""
     to, wanted = to.strip()[:200], set(names)
     if not wanted or "" in wanted:
         raise ValueError("Choose a genre")
+    if len(music.split_genres(to)) > 1:
+        raise ValueError("Choose one genre")
     music.check_genre(conn, to)
     batch, done = uuid.uuid4().hex, 0
     label = ", ".join(sorted(wanted)) + (f" → {to}" if to else " removed")
+
+    def changed(text: str) -> str:
+        return music.join_genres(to if g in wanted else g for g in music.split_genres(text))
+
     with _changing:
-        rows = [r for r in conn.execute("SELECT id, genre FROM music_tracks").fetchall() if r["genre"] in wanted]
+        rows = [r for r in conn.execute("SELECT id, genre FROM music_tracks").fetchall() if wanted & set(music.split_genres(r["genre"]))]
         for row in _each("Changing the genre", rows):
-            done += _try(lambda: _write(conn, batch, row["id"], {"genre": to}, f"Genre: {label}"))
+            done += _try(lambda: _write(conn, batch, row["id"], {"genre": changed(row["genre"])}, f"Genre: {label}"))
         rescan(conn)
     return done
 
@@ -249,6 +254,7 @@ def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None
         row, path, _ = _file(conn, track_id)
         music.check_genre(conn, clean.get("genre", ""), str(_audio(path).get_tags().get("genre", "") or ""))
         label = f"Edited: {row['artist']} - {row['title']}"
+        _remember_fixes(conn, [row], clean, artists)
         batch = uuid.uuid4().hex
         done = int(_write(conn, batch, track_id, clean, label, artists=artists, art=art)) if clean or art is not None else 0
         if lyrics is not None:
@@ -258,6 +264,21 @@ def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None
 
 
 SHARED = ("albumartist", "album", "date", "genre", "discnumber", "releasecountry", "language")  # what several songs can be given at once
+
+
+def _remember_fixes(conn, rows: list[dict], clean: dict[str, str], artists: list[str] | None) -> None:
+    """A name written again with only its case, marks or punctuation changed is the user choosing its spelling: kept, so a
+    match or the most common spelling does not undo it."""
+    for row in rows:
+        old_names = [n for n in str(row.get("artists") or "").split(music.SEP) if n] + [row.get("artist") or ""]
+        for new in artists or []:
+            olds = [o for o in old_names if o and o != new and music.fold(o) == music.fold(new)]
+            if olds:
+                music.remember_spelling(conn, "artist", olds, new)
+        for key, kind in (("artist", "artist"), ("albumartist", "artist"), ("album", "album")):
+            old, new = str(row.get(key) or ""), clean.get(key, "")
+            if old and new and old != new and music.fold(old) == music.fold(new):
+                music.remember_spelling(conn, kind, [old], new)
 
 
 def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] | None = None) -> int:
@@ -273,6 +294,7 @@ def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] 
     music.check_genre(conn, clean.get("genre", ""), "")
     batch, done = uuid.uuid4().hex, 0
     label = f"Edited {len(ids)} songs"
+    _remember_fixes(conn, [music.track(conn, i) or {} for i in ids], clean, names or None)
     with _changing:
         for track_id in _each("Writing the songs", ids):
             done += _try(lambda: _write(conn, batch, track_id, clean, label, artists=names or None))
@@ -288,6 +310,7 @@ SPLIT = re.compile(r"\s*(?:;|,| feat\.? | ft\.? | featuring |&| x )\s*", re.IGNO
 def artist_suggestions(conn) -> list[dict[str, Any]]:
     """Two proposals: one name spelled several ways, and "Main feat. Guest" where Main is the album's own artist."""
     rows = music_listening.tracks(conn)
+    chosen = music.spellings(conn)
     counts = Counter(name for t in rows for name in (t["artist"], t["albumartist"]) if name)
     spellings: dict[str, list[str]] = defaultdict(list)
     for name in counts:
@@ -295,7 +318,7 @@ def artist_suggestions(conn) -> list[dict[str, Any]]:
     out = []
     for names in spellings.values():
         if len(names) > 1 and _fold(names[0]):
-            to = max(names, key=lambda n: (counts[n], n[:1].isupper(), n))
+            to = chosen.get("artist:" + _fold(names[0])) or max(names, key=lambda n: (counts[n], n[:1].isupper(), n))
             songs = [t["id"] for t in rows if any(v in names and v != to for v in (t["artist"], t["albumartist"]))]
             out.append({"kind": "spelling", "from": sorted(n for n in names if n != to), "to": to, "ids": songs})
     guests: dict[tuple[str, str], list[int]] = defaultdict(list)
@@ -313,18 +336,23 @@ def set_artist(conn, kind: str, names: list[str], to: str) -> int:
     if not to or not wanted:
         raise ValueError("Choose an artist and a name for it")
     batch, done = uuid.uuid4().hex, 0
+    if kind != "guests":
+        music.remember_spelling(conn, "artist", wanted, to)
     with _changing:
-        rows = [r for r in conn.execute("SELECT id, artist, albumartist FROM music_tracks").fetchall()
-                if r["artist"] in wanted or kind != "guests" and r["albumartist"] in wanted]
+        rows = [r for r in conn.execute("SELECT id, artist, albumartist, artists FROM music_tracks").fetchall()
+                if r["artist"] in wanted or kind != "guests" and (r["albumartist"] in wanted or wanted & set(r["artists"].split(music.SEP)))]
         for row in _each("Changing the artist", rows):
             tags, extra = {}, None
+            credited = [n for n in row["artists"].split(music.SEP) if n]
+            if kind != "guests" and wanted & set(credited):  # the file's own list of artists too, or the old spelling stays on show
+                extra = list(dict.fromkeys(to if n in wanted else n for n in credited))
             if row["artist"] in wanted:
                 tags["artist"] = to
                 if kind == "guests":
                     extra = [p for p in SPLIT.split(row["artist"]) if p]
             if kind != "guests" and row["albumartist"] in wanted:
                 tags["albumartist"] = to
-            if tags:
+            if tags or extra:
                 done += _try(lambda: _write(conn, batch, row["id"], tags, f"Artist: {', '.join(sorted(wanted))} → {to}", extra))
         rescan(conn)
     return done
@@ -697,16 +725,26 @@ def pair(files: list[dict], tracks: list[dict]) -> list[int | None]:
 
 def _write_release(conn, batch: str, ids: list[int], release: dict, label: str) -> int:
     rows = [music.track(conn, i) or {"title": ""} for i in ids]
+    by_id = dict(zip(ids, rows))
     art = music_brainz.cover(release["id"])
+    chosen = music.spellings(conn)
     done = 0
     pairs = [(track_id, release["tracks"][j]) for track_id, j in zip(ids, pair(rows, release["tracks"])) if j is not None]
     for track_id, t in _each("Writing the album", pairs):
-        tags = {"title": t["title"], "artist": t["artist"] or release["artist"], "albumartist": release["artist"], "album": release["title"],
+        # A name the user chose a spelling for keeps it; otherwise MusicBrainz's spelling is the canonical one. The file's
+        # own list of artists follows, or the old spelling would stay on show.
+        have = by_id[track_id]
+        artist = music.spelled(chosen, "artist", t["artist"] or release["artist"])
+        albumartist = music.spelled(chosen, "artist", release["artist"])
+        album = music.spelled(chosen, "album", release["title"])
+        credited = [n for n in str(have.get("artists") or "").split(music.SEP) if n]
+        names = [music.spelled(chosen, "artist", n, next((x for x in (artist, albumartist) if music.fold(x) == music.fold(n)), "")) for n in credited]
+        tags = {"title": t["title"], "artist": artist, "albumartist": albumartist, "album": album,
                 "tracknumber": str(t["number"]), "tracktotal": str(sum(1 for x in release["tracks"] if x["disc"] == t["disc"])),
                 "discnumber": str(t["disc"]), "disctotal": str(release["discs"]), "date": release["date"],
                 "musicbrainz_albumid": release["id"], "musicbrainz_trackid": t["recording"], "musicbrainz_releasetrackid": t["id"],
                 "musicbrainz_releasegroupid": release["group"], "musicbrainz_albumartistid": release["artist_id"]}
-        done += _try(lambda: _write(conn, batch, track_id, tags, label, art=art))
+        done += _try(lambda: _write(conn, batch, track_id, tags, label, artists=names if names != credited else None, art=art))
     return done
 
 
@@ -826,7 +864,8 @@ def _target(row: dict, folder_template: str, file_template: str, suffix: str) ->
             name, _, shape = inside.partition(":")
             if name not in PLACES or shape and not re.fullmatch(r"0?\dd", shape):
                 raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES))
-    values: dict[str, Any] = {k: _clean(str(row.get(k) or "")) for k in ("title", "artist", "genre")}
+    values: dict[str, Any] = {k: _clean(str(row.get(k) or "")) for k in ("title", "artist")}
+    values["genre"] = _clean((music.split_genres(row.get("genre")) or [""])[0])  # a folder per genre: the first one
     values.update(albumartist=_clean(row["albumartist"] or row["artist"] or "Unknown artist"), album=_clean(row["album"] or "Unknown album"),
                   tracknumber=row["tracknumber"] or 0, discnumber=row["discnumber"] or 1, year=(row["date"] or "")[:4])
     try:

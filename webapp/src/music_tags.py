@@ -65,6 +65,23 @@ def _jpeg_or_png(data: bytes) -> str:
     return "image/jpeg"
 
 
+
+def _genres(values) -> str:
+    """A song's genres as one text, "Rock; Pop": every value of the field, each perhaps itself "a; b"."""
+    seen: dict[str, None] = {}
+    for v in values:
+        for g in str(v).split(";"):
+            if g.strip():
+                seen[g.strip()] = None
+    return "; ".join(seen)
+
+
+def _values(field: str, value: str) -> list[str]:
+    """What a field is written as: genres as separate values (players list each), every other field as one."""
+    if field == "genre":
+        return [g.strip() for g in str(value).split(";") if g.strip()] or [str(value)]
+    return [str(value)]
+
 class AudioFile:
     """Load once, read and write the canonical fields, then save()."""
 
@@ -118,7 +135,7 @@ class AudioFile:
         for f in SIMPLE_FIELDS:
             vals = self._audio.get(f)
             if vals:
-                out[f] = str(vals[0]).strip()
+                out[f] = _genres(vals) if f == "genre" else str(vals[0]).strip()
         for num, tot in NUMBER_PAIRS:
             v = self._audio.get(num)
             if v:
@@ -146,7 +163,7 @@ class AudioFile:
         for field, frame_id in simple_frame.items():
             fr = tags.get(frame_id)
             if fr is not None:
-                out[field] = str(fr.text[0]).strip() if fr.text else ""
+                out[field] = (_genres(fr.text) if field == "genre" else str(fr.text[0]).strip()) if fr.text else ""
         for field, frame_id in (("date", "TDRC"), ("originaldate", "TDOR"),
                                  ("language", "TLAN"), ("mood", "TMOO")):
             fr = tags.get(frame_id)
@@ -200,7 +217,7 @@ class AudioFile:
         for field, atom in simple_atom.items():
             v = tags.get(atom)
             if v:
-                out[field] = str(v[0]).strip()
+                out[field] = _genres(v) if field == "genre" else str(v[0]).strip()
         trkn = tags.get("trkn")
         if trkn:
             n, t = trkn[0]
@@ -247,7 +264,7 @@ class AudioFile:
         for key, value in tags.items():
             key_up = key
             if value:
-                self._audio[key_up] = [str(value)]
+                self._audio[key_up] = _values(key_up, value)
             elif key_up in self._audio:
                 del self._audio[key_up]
 
@@ -269,7 +286,7 @@ class AudioFile:
             value = tags[field]
             frame_id = frame_cls.__name__
             if value:
-                t.setall(frame_id, [frame_cls(encoding=3, text=[value])])
+                t.setall(frame_id, [frame_cls(encoding=3, text=_values(field, value))])
             else:
                 t.delall(frame_id)
         if "comment" in tags:
@@ -338,7 +355,7 @@ class AudioFile:
                 continue
             value = tags[field]
             if value:
-                t[atom] = [value]
+                t[atom] = _values(field, value)
             elif atom in t:
                 del t[atom]
         if "tracknumber" in tags or "tracktotal" in tags:

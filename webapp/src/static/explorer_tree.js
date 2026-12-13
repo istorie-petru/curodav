@@ -138,6 +138,23 @@
     event.preventDefault();
   }
 
+  // The way to the current folder opens (not remembered as opened by hand), so a folder reached from the list shows in the tree.
+  async function reveal() {
+    const cur = state.current;
+    if (!cur) return;
+    const parts = cur.split("/");
+    const way = parts[0] === "Templates" ? ["Collections"] : [];
+    for (let i = 1; i < parts.length; i++) way.push(parts.slice(0, i).join("/"));
+    for (const rel of way) {
+      const li = state.root.querySelector("li[data-rel='" + CSS.escape(rel) + "']");
+      if (!li) return;
+      if (li.getAttribute("aria-expanded") === "false") await open(li, true, false);
+      if (state.current !== cur) return;  // moved on meanwhile
+    }
+    paint();
+    state.root.querySelector(".xt-row.active")?.scrollIntoView({ block: "nearest" });
+  }
+
   function mount(nav) {
     if (!nav || nav.dataset.treeMounted) return;
     nav.dataset.treeMounted = "1";
@@ -168,7 +185,7 @@
 
   window.CCTree = {
     mount,
-    current(rel) { if (!state) return; state.current = rel || ""; paint(); },
+    current(rel) { if (!state) return; state.current = rel || ""; paint(); reveal(); },
     async refresh() {
       if (!state) return;
       loaded.clear();

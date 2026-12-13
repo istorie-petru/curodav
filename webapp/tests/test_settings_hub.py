@@ -136,7 +136,10 @@ class TestSettingsHub:
             "/settings/groups",
             "/settings/feeds",  # 2026-12-09
             "/settings/notebook",  # 2026-10-02
-            "/settings/library",
+            "/settings/web-apps",  # 2026-12-13: Settings > Library became the Plack view of Web apps
+            "/settings/web-apps/sound",
+            "/settings/web-apps/plack",
+            "/settings/web-apps/pineart",
             "/settings/finance",
             "/settings/calendar",
             "/settings/data-maintenance",

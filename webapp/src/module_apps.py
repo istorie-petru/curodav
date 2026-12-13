@@ -47,7 +47,6 @@ modules.route("texign", _r(".routers.settings_apps", "moved_router"), guard=Fals
 modules.route("texign", _r(".texign.page", "settings_router"))
 modules.route("atlas", _r(".atlas.page", "router"))
 modules.route("texign", _r(".routers.settings_apps", "documents_router"))
-modules.route("captures", _r(".routers.settings_apps", "captures_router"))
 modules.route("notebook", _r(".routers.settings_apps", "feeds_router"), guard=False)
 modules.route("finance", _r(".routers.finance", "router"))
 modules.route("finance", _r(".routers.finance", "settings_router"))

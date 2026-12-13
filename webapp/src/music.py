@@ -67,9 +67,28 @@ def set_genres(conn, names: list[str] | None) -> list[str]:
     return genres(conn)
 
 
+# A song has up to three genres (István, 2026-12-13). The file keeps them as separate values of its genre field; Curodav
+# keeps them as one text, joined by "; ", so every place that passes a song's details around stays one field.
+GENRE_SEP = "; "
+MAX_GENRES = 3
+
+
+def split_genres(text: str | None) -> list[str]:
+    """A song's genres, in order, without doubles: "Rock; Pop" is Rock and Pop."""
+    return list(dict.fromkeys(g.strip() for g in str(text or "").split(";") if g.strip()))
+
+
+def join_genres(names) -> str:
+    return GENRE_SEP.join(dict.fromkeys(n.strip() for n in names if n and n.strip()))
+
+
 def check_genre(conn, genre: str, kept: str = "") -> None:
-    """Refuses a genre that is not on the list, unless the song already has it."""
-    if genre and genre != kept and genre not in genres(conn):
+    """Refuses more than three genres, and a genre that is not on the list unless the song already has it."""
+    wanted = split_genres(genre)
+    if len(wanted) > MAX_GENRES:
+        raise ValueError("A song has at most three genres")
+    allowed, had = set(genres(conn)), set(split_genres(kept))
+    if any(g not in allowed and g not in had for g in wanted):
         raise ValueError("Choose a genre from the list")
 FIELDS = ("title", "artist", "albumartist", "album", "tracknumber", "discnumber", "date", "genre", "duration", "mb_albumid", "has_cover", "artists",
           "releasecountry", "language")
@@ -156,8 +175,55 @@ def _split(text: str, tagged: list[str], alone: set[str]) -> list[str]:
     return out
 
 
-def artist_lists(rows: list) -> list[tuple[list[str], list[str]]]:
-    """For each row: the song's artists and the album's, every name spelled as it is most often."""
+# The spellings the user chose in Library care or a song's window (István, 2026-12-13: a chosen artist or album name must stay,
+# not flip back to the most common spelling or to MusicBrainz's after a match). Keyed "artist:<fold>" / "album:<fold>".
+SPELLINGS_KEY = "music_spellings"
+
+
+def fold(name: str) -> str:
+    """The letters and digits alone, so spelling variants meet: "Synth Pop", "synth-pop", "SynthPop", "Beyoncé", "Beyonce"."""
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", (name or "").casefold().replace("&", " and "))
+    return "".join(c for c in plain if c.isalnum())
+
+
+def spellings(conn) -> dict[str, str]:
+    row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (SPELLINGS_KEY,)).fetchone()
+    try:
+        kept = json.loads(row[0]) if row and row[0] else {}
+    except ValueError:
+        kept = {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def remember_spelling(conn, kind: str, names, to: str) -> None:
+    """Keeps `to` as the way every name in `names` (and `to` itself) is written from now on."""
+    to = (to or "").strip()
+    if not to or kind not in ("artist", "album"):
+        return
+    kept = spellings(conn)
+    for name in {*names, to}:
+        if fold(name):
+            kept[f"{kind}:{fold(name)}"] = to
+    conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 (SPELLINGS_KEY, json.dumps(kept, ensure_ascii=False)))
+    conn.commit()
+
+
+def spelled(chosen: dict[str, str], kind: str, name: str, alike: str = "") -> str:
+    """How a name is written: the user's chosen spelling first (it wins over MusicBrainz's too), then `alike` when only
+    case, marks or punctuation set the two apart, else the name as it is."""
+    if not name:
+        return name
+    key = fold(name)
+    if f"{kind}:{key}" in chosen:
+        return chosen[f"{kind}:{key}"]
+    return alike if alike and fold(alike) == key else name
+
+
+def artist_lists(rows: list, chosen: dict[str, str] | None = None) -> list[tuple[list[str], list[str]]]:
+    """For each row: the song's artists and the album's, every name spelled as the user chose it, else as it is most often."""
     tagged = [[n for n in r["artists"].split(SEP) if n] for r in rows]
     alone = {p.casefold() for r in rows for text in (r["artist"], r["albumartist"]) for p in _guests(text) if not JOINT.search(p)}
     alone |= {n.casefold() for names in tagged for n in names}
@@ -170,7 +236,8 @@ def artist_lists(rows: list) -> list[tuple[list[str], list[str]]]:
     for pair in out:
         for name in (*pair[0], *pair[1]):
             spelled[name.casefold()][name] += 1
-    best = {key: counts.most_common(1)[0][0] for key, counts in spelled.items()}
+    chosen = chosen or {}
+    best = {key: chosen.get("artist:" + fold(key)) or counts.most_common(1)[0][0] for key, counts in spelled.items()}
     return [tuple(list(dict.fromkeys(best[n.casefold()] for n in names)) for names in pair) for pair in out]
 
 
@@ -298,6 +365,7 @@ def _scan(conn, root: Path, read: Reader, progress) -> dict:
             unreadable += 1
             tags = {}
         values = {f: tags.get(f) or "" for f in FIELDS}
+        values["genre"] = join_genres(split_genres(values["genre"]))
         for field, guess in _from_path(root, path).items():
             if field != "title" and not values[field] and (field != "artist" or not values["albumartist"]):
                 values[field] = guess
@@ -483,6 +551,8 @@ def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:
         if clean.get(k) and not clean[k].isdigit():
             raise ValueError("A track or disc number is a whole number")
     check_genre(conn, clean.get("genre", ""), row["genre"])
+    if "genre" in clean:
+        clean["genre"] = join_genres(split_genres(clean["genre"]))
     audio = music_tags.AudioFile(path)
     audio.set_tags(clean)
     audio.save()

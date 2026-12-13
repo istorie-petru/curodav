@@ -131,7 +131,7 @@
     <div class="snd-song-fields">
         <label class="field is-wide"><span>{{ _("Name") }}</span>{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off'}) }}</label>
         <label class="field is-wide" data-more><span>{{ _("About") }}</span>{{ textarea_input({'data-md': '', 'name': 'description', 'rows': 2, 'maxlength': 2000}) }}</label>
-        <div class="field is-wide" data-more><label class="snd-shelf-name">{{ _("Picture") }}</label>{{ upload_input('picture', accept='image/*', remove_name='remove_picture') }}</div>
+        <div class="field is-wide" data-more><label class="snd-shelf-name">{{ _("Picture") }}</label>{{ upload_input('picture', accept='image/*', remove_name='remove_picture', attrs={'class': 'square-upload-input'}) }}</div>
         <label class="snd-switch-row is-wide" data-fills><span>{{ _("Fill by rules") }}</span>{{ switch_input({'name': 'by_rules'}) }}</label>
         <label class="field is-wide" data-rule><span>{{ _("Genre") }}</span><span class="snd-field-slot" data-genre></span></label>
         <label class="field" data-rule><span>{{ _("From year") }}</span>{{ number_input({'name': 'year_from', 'min': 0}) }}</label>
@@ -141,7 +141,7 @@
     </div>
 </template>
 <template id="song-media">
-    <div class="field"><span>{{ _("Cover") }}</span>{{ upload_input('cover', accept='image/*', remove_name='remove_cover') }}</div>
+    <div class="field"><span>{{ _("Cover") }}</span>{{ upload_input('cover', accept='image/*', remove_name='remove_cover', attrs={'class': 'square-upload-input'}) }}</div>
     <label class="field is-wide"><span>{{ _("Lyrics") }}</span>{{ textarea_input({'data-md': 'plain', 'name': 'lyrics', 'rows': 4, 'spellcheck': 'false', 'placeholder': _('Lines starting with a time, such as [00:12.00], follow the song')}) }}</label>
 </template>
 <template id="song-file">
@@ -159,6 +159,7 @@
 <script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('upload_zone.js') }}"></script>
 <script src="{{ static_url('uploads.js') }}"></script>
+<script src="{{ static_url('avatar_cropper.js') }}"></script>
 <script src="{{ static_url('ui/slider.js') }}"></script>
 <script src="{{ static_url('ui/player.js') }}"></script>
 <script src="{{ static_url('sound/query.js') }}"></script>

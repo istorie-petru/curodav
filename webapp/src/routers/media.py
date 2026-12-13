@@ -28,7 +28,7 @@ router = APIRouter(prefix="/library", tags=["media"])
 settings_router = APIRouter(prefix="/settings/library", tags=["media"])
 calibre_router = APIRouter(prefix="/settings/calibre", tags=["media"])
 
-SETTINGS = "/settings/library"
+SETTINGS = "/settings/web-apps/plack"  # Settings > Library became Plack's view of Settings > Web apps (2026-12-13); its forms still post to /settings/library
 DATA_SETTINGS = "/settings/data-maintenance"
 WIKI_URL = "https://github.com/istorie-petru/curodav/wiki/Library-and-Media"
 _CROPPED_COVER_MAX = 6 * 1024 * 1024
@@ -508,12 +508,17 @@ def save_find_details(auto_covers: str = Form(""), x_requested_with: str | None 
 
 @settings_router.get("/maintenance")
 def maintenance_page(request: Request, conn=Depends(get_db)):
-    return _modal_page("settings_library_maintenance.html", request, crumbs=[{"url": SETTINGS, "name": i18n.N_("Library")}], calibre_ready=media_books.library(conn) is not None,
-                       jobs=[{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], job=media_calibre_audit.job_state(conn))
+    """Where a finished or failed job's notification leads: its outcome, and the jobs that still apply (the Calibre ones left with Calibre, 2026-12-13)."""
+    return _modal_page("settings_library_maintenance.html", request, crumbs=[{"url": SETTINGS, "name": i18n.N_("Plack")}],
+                       jobs=[{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items() if k in PLACK_JOBS],
+                       job=media_calibre_audit.job_state(conn))
 
 
-@settings_router.get("")
-def library_settings(request: Request, view: str = "", conn=Depends(get_db)):
+PLACK_JOBS = ("find_missing",)
+
+
+def library_settings_page(request: Request, view: str, conn, **card):
+    """Settings > Web apps > Plack (the old Settings > Library), served by routers/settings_web_apps.py; card is the app's own first card."""
     from .settings_libraries import library_context
 
     criteria = db.list_rating_criteria(conn)
@@ -521,15 +526,25 @@ def library_settings(request: Request, view: str = "", conn=Depends(get_db)):
     for c in criteria:
         c["kind_names"] = ", ".join(names.get(k, k) for k in c["kinds"]) or "All kinds"
     return templates.TemplateResponse("settings_library.html", {
-        "request": request, "view": view if view in ("reader", "lookups", "find") else "", "crumbs": [{"url": SETTINGS, "name": i18n.N_("Library")}] if view in ("reader", "lookups", "find") else [{"url": "/settings", "name": "Settings"}], "criteria": criteria, "scale": db.rating_scale(conn),
+        "request": request, "view": view if view in ("reader", "lookups", "find") else "", "crumbs": [{"url": SETTINGS, "name": i18n.N_("Plack")}] if view in ("reader", "lookups", "find") else [{"url": "/settings", "name": "Settings"}], "criteria": criteria, "scale": db.rating_scale(conn),
         "scales": [{"uid": k, "name": v[0]} for k, v in media.SCALES.items()], "auto_covers": db.auto_covers(conn), "advanced_rating": db.advanced_rating(conn),
         **_book_library_state(conn), "sources": _sources(conn), "fpcalc": music_acoustid.available(), "wiki_url": WIKI_URL, "reader_rows": book_reader.rows(conn), "lookups": book_reader.lookups(conn),
         "jobs": [{"key": k, "label": v[0], "hint": v[1], "confirm": v[2]} for k, v in media_calibre_audit.JOBS.items()], "job": media_calibre_audit.job_state(conn),
         "scale_name": media.SCALES.get(db.rating_scale(conn), ("",))[0], "reader_set": book_reader.settings(conn), "criteria_count": len(criteria),
         "find_todo": len(book_details.missing(conn)), "find_waiting": book_find.waiting_count(conn), "find_fill": book_details.fill_sure(conn),
         "find_pages": str(book_find.pages_to_read(conn)), "find_page_choices": [{"uid": str(n), "name": f"{n} page{'s' if n > 1 else ''}"} for n in range(1, book_find.MOST_PAGES + 1)],
-        **library_context(request, conn),
+        **library_context(request, conn), **card, "needs": _needs(conn),
     })
+
+
+LOOK_UP_AT_ONCE = 25  # books a "Look them up" window asks about in one go
+
+
+def _needs(conn) -> list[dict]:
+    """The rows of "Needs a look" on Plack's settings: each gap with how many books have it and the first ones to look up."""
+    found = book_details.needs_a_look(conn)
+    return [{"key": gap, "label": book_details.NEEDS[gap], "count": len(rows), "uids": ",".join(r["uid"] for r in rows[:LOOK_UP_AT_ONCE])}
+            for gap, rows in found.items() if rows]
 
 
 # The sources that take a key: where it is kept, and where to get one.
@@ -557,7 +572,7 @@ def _sources(conn) -> list[dict]:
 
 
 @settings_router.post("/sources/{source}")
-def save_source(source: str, on: str = Form(""), api_key: str = Form(""), clear_key: str = Form(""),
+def save_source(source: str, on: str = Form(""), api_key: str = Form(""), clear_key: str = Form(""), back: str = Form(""),
                 x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     if source not in media_metadata.SOURCES:
         raise HTTPException(404)
@@ -568,7 +583,7 @@ def save_source(source: str, on: str = Form(""), api_key: str = Form(""), clear_
             store(conn, "")
         elif api_key.strip():
             store(conn, api_key)
-    return respond(x_requested_with, SETTINGS + "?view=find")
+    return respond(x_requested_with, back if back == "/settings/web-apps/sound" else SETTINGS + "?view=find")  # AcoustID is also set on Sound's view
 
 
 def _book_library_state(conn) -> dict:
@@ -625,7 +640,7 @@ def calibre_page(request: Request, conn=Depends(get_db)):
     issues = media_calibre_audit.audit(conn) if lib else []
     counts = {k: sum(1 for i in issues if i["kind"] == k) for k in media_calibre_audit.KINDS}
     return templates.TemplateResponse("settings_calibre.html", {
-        "request": request, "crumbs": [{"url": SETTINGS, "name": i18n.N_("Library")}], "ready": lib is not None, "path": str(media_books.library_path(conn) or ""), "issues": issues,
+        "request": request, "crumbs": [{"url": SETTINGS, "name": i18n.N_("Plack")}], "ready": lib is not None, "path": str(media_books.library_path(conn) or ""), "issues": issues,
         "counts": {k: v for k, v in counts.items() if v}, "kinds": media_calibre_audit.KINDS, "auto": media_calibre_audit.auto_on(conn),
         "books": len(lib.books()) if lib else 0, "linked": len(db.calibre_uuids(conn)),
         "fixable": sum(1 for i in issues if i["fix"]), "chosen": request.query_params.get("kind", ""),

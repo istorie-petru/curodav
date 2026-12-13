@@ -299,5 +299,7 @@
  "Picture removed": "Imagine eliminată",
  "Reading %(n)s of %(total)s…": "Se citește %(n)s din %(total)s…",
  "The genres could not be read": "Genurile nu au putut fi citite",
- "Title of song %(n)s": "Titlul piesei %(n)s"
+ "Title of song %(n)s": "Titlul piesei %(n)s",
+ "A song has at most three genres": "Un cântec are cel mult trei genuri",
+ "Choose one genre": "Alege un singur gen"
 }

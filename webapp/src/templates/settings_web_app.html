@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{# Settings > Web apps > Sound and > Pineart (2026-12-13). Plack's view is settings_library.html, Captures' settings_captures.html. #}
+{% block title %}{{ _("%(a)s - Settings", a=(app.title|tr)) }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import link_row, menu_row, switch_row, text_row %}
+{% from "_web_app_card.html" import web_app_card %}
+{{ page_header_narrow(app.title, app.icon) }}
+<div class="settings-stack">
+{% include "_flash.html" %}
+{{ web_app_card(app, phone) }}
+{% set sync_hint = ('Syncthing on · ' ~ (sync.devices | length) ~ ' computer' ~ ('s' if (sync.devices | length) != 1 else '') ~ ', ' ~ (sync.folders | length) ~ ' folder' ~ ('s' if (sync.folders | length) != 1 else '')) if sync.running else ('Off' if sync.installed else 'Syncthing is not installed') %}
+{% if app.key == 'sound' %}
+{% call section_row('', id='music') %}{{ _("Music") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Music folder', ((v.music_counts.tracks ~ ' songs, ' ~ v.music_counts.albums ~ ' albums') if v.music_folder else 'Not ready') ~ ('' if v.music_reader else ' · tags need mutagen on the server'),
+                ([{'label': _('Scan the music folder'), 'icon': 'refresh-cw', 'form_action': '/settings/music/scan'}] if v.music_folder else [])
+                + [{'label': _('Open in the explorer'), 'icon': 'folder', 'href': '/explorer?folder=music'}], 'Music actions', icon_name='folder') }}
+    {{ switch_row('/settings/web-apps/sound/lyrics-online', 'lyrics-online-form', 'on', 'Look for lyrics online', 'The server asks LRCLIB, sending a song\'s artist, title, album and length', v.lyrics_online, icon_name='mic') }}
+    {{ switch_row('/settings/library/sources/acoustid', 'acoustid-form', 'on', 'Recognise songs by sound', ('' if v.fpcalc else 'fpcalc is not installed on the server'), not v.acoustid_off, icon_name='audio-lines', extra={'back': '/settings/web-apps/sound'}) }}
+    {% if not v.acoustid_off %}
+    {{ text_row('/settings/library/sources/acoustid', 'acoustid-key-form', 'api_key', 'AcoustID key', 'Saved' if v.acoustid_key else 'A free application key from acoustid.org (New application)', '', 'key-round', 'password', {'on': '1', 'back': '/settings/web-apps/sound'}) }}
+    {% endif %}
+    {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', sync_hint, icon_name='folder-sync') }}
+</div>
+{% elif app.key == 'pineart' %}
+{% call section_row('', id='pictures') %}{{ _("Pictures") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Pictures', v.pictures ~ ' pictures · ' ~ v.tags ~ ' tags' ~ ((' · ' ~ v.binned ~ ' in the bin') if v.binned else ''),
+                [{'label': _('Open Pineart'), 'icon': 'image', 'href': '/pineart'}], 'Pictures actions', icon_name='image') }}
+    {{ link_row('/pineart#/settings/general', 'Tidy up', 'Near-duplicate pictures' ~ ((', ' ~ v.unused ~ ' tags on no picture') if v.unused else ''), icon_name='sparkles') }}
+    {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', sync_hint, icon_name='folder-sync') }}
+</div>
+{% endif %}
+</div>
+{% endblock %}

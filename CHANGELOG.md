@@ -4,6 +4,24 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.2]
+
+Updating from 5.6.1:
+
+- No migrations. To give Plack a host name of its own: `sudo curodav-ctl apps add plack`.
+
+New:
+
+- Settings > Web apps: one page for Sound, Plack, Pineart and Captures, each with its address, profile-menu switch, on/off and phone app. Plack's part holds what was Settings > Library, without Calibre, and a Needs a look card for books whose title is a file name or that have no author, cover or year.
+- Sound: a song takes up to three genres. Every picture upload opens the square crop editor.
+
+Changed:
+
+- Explorer opens folders much faster (Books: about 3,900 database reads down to 130), the tree keeps its folders when you move between them, and Hide app folders also leaves out Books, Articles, Library and Videos.
+- Background scans that find nothing end quietly, with no toast and no bell line.
+- Sound Library care remembers the artist and album spellings you choose; MusicBrainz matches and artist pages keep them.
+- MCP and API: note edits find a passage or a heading in the note's Markdown instead of block ids, can delete text and sections, and get_note_version reads an old version.
+
 ## [5.6.1]
 
 Updating from 5.6.0:

@@ -281,7 +281,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "version": release.VERSION}
 
     app.include_router(auth.router)
-    from .routers import settings_api_access, settings_backups, settings_language
+    from .routers import settings_api_access, settings_backups, settings_language, settings_web_apps
 
     app.include_router(settings_api_access.router)
     app.include_router(settings_backups.router)
@@ -349,6 +349,7 @@ def create_app() -> FastAPI:
     app.include_router(notifications_page.router)
     app.include_router(perf_router.router)
     app.include_router(banners.router)
+    app.include_router(settings_web_apps.router)
     app.include_router(settings.router)
     app.include_router(published_lists.router)
     app.include_router(export.router)

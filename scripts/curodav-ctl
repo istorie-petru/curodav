@@ -94,7 +94,7 @@ Network: reaching it from outside
 
 Web apps on host names of their own
   apps [list]
-  apps add sound|pineart|captures HOST    for example: apps add sound sound.example.com
+  apps add sound|pineart|plack|captures HOST   for example: apps add sound sound.example.com
   apps remove APP
 
 Extras: each has install, status and remove
@@ -111,7 +111,7 @@ list_parts() {
   core       the app: install, update, revert, remove, logs, login
   network    nginx and the Cloudflare Tunnel (or your own proxy): reaching Curodav from outside
   firewall   ufw, allowing ssh only
-  apps       Sound, Pineart and Captures on host names of their own
+  apps       Sound, Pineart, Plack and Captures on host names of their own
   library    the Calibre book library folder
   ocr        OCR languages for scanned PDFs
   voice      natural read-aloud voices (Piper)

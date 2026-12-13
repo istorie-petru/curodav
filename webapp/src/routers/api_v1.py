@@ -225,7 +225,8 @@ def _edit(run, *args, **kwargs):
 @router.patch("/notes/{uid}/blocks")
 def edit_note(request: Request, response: Response, uid: str, body: Annotated[dict[str, Any], Body()],
               if_match: Annotated[str, Header()] = "", conn=Depends(get_db), token=Depends(require("write:notes"))):
-    """Body: {"ops": [...], "summary": "..."}; the revision comes from If-Match (or "revision" in the body)."""
+    """Body: {"ops": [...], "summary": "..."} with the Markdown operations of MCP's edit_note (find, heading); the revision
+    comes from If-Match (or "revision" in the body). The path keeps its old name so clients need no new URL."""
     access_tokens.log_activity(conn, token["uid"], "api", *api_activity.describe_request(conn, "PATCH", request.url.path))
     revision = if_match.strip().strip('"') or str(body.get("revision") or "")
     result = _edit(api_history.run_tracked, conn, "edit_note", {"uid": uid}, lambda: api_write.edit_note(
@@ -239,6 +240,12 @@ def edit_note(request: Request, response: Response, uid: str, body: Annotated[di
 def list_note_versions(request: Request, uid: str, conn=Depends(get_db), token=Depends(require("read:notes"))):
     _log(conn, token, request)
     return {"items": note_versions.list_versions(conn, uid)}
+
+
+@router.get("/note-versions/{version_uid}")
+def get_note_version(request: Request, version_uid: str, conn=Depends(get_db), token=Depends(require("read:notes"))):
+    _log(conn, token, request)
+    return _edit(api_write.get_version, conn, version_uid)
 
 
 @router.post("/note-versions/{version_uid}/restore")

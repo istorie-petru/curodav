@@ -1,4 +1,4 @@
-"""The settings pages of the PDF engine (Documents and Atlas together) and Captures (Settings > Modules) and of Feeds (Settings > Core). The values come from
+"""The settings pages of the PDF engine (Documents and Atlas together) and of Feeds (Settings > Core); Captures moved to Settings > Web apps. The values come from
 settings_apps.py; the choices of a new document are saved by texign.settings, the ones of a new feed by feeds.new_defaults."""
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ DOCS = PDF + "/documents"
 pdf_router = APIRouter(prefix=PDF, tags=["settings"])  # the page and its builds: open while Documents or Atlas is on
 documents_router = APIRouter(prefix=PDF, tags=["settings"])  # what only Texign saves
 moved_router = APIRouter(tags=["settings"])  # the old Settings > Documents and Settings > Atlas addresses
-captures_router = APIRouter(prefix="/settings/captures", tags=["settings"])
 feeds_router = APIRouter(prefix="/settings/feeds", tags=["settings"])
 
 _CRUMBS = [{"url": "/settings", "name": "Settings"}]
@@ -159,11 +158,6 @@ async def save_kind_default(request: Request, conn=Depends(get_db)):
         look["density"] = density
     designer.save_default_look(conn, look, kind)
     return _back(DOCS)
-
-
-@captures_router.get("")
-def captures_page(request: Request, conn=Depends(get_db)):
-    return _page(request, "settings_captures.html", "settings_captures", "Captures", s=settings_apps.captures(conn, request.app.state.settings.db_path))
 
 
 @feeds_router.get("")

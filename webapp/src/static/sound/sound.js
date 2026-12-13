@@ -388,9 +388,11 @@
   const artistTile = ([name, list]) => tile(link("artist", name), artistArt(name, list[0].tracks[0], 300), name, many(list.length, "album"));
   function artistPicture(name) {
     const input = h("input", { type: "file", accept: "image/*", hidden: true });
-    input.addEventListener("change", () => {
-      const file = input.files[0];
+    input.addEventListener("change", async () => {
+      let file = input.files[0];
       input.remove();
+      if (!file) return;
+      if (window.CCAvatarCropper) file = await window.CCAvatarCropper.crop(file, "square");
       if (!file) return;
       const form = new FormData();
       form.append("name", name);
@@ -496,10 +498,10 @@
       const disco = h("div", { class: "snd-grid" }, shownDisco.map((a) => tile(link("album", a.artist, a.name), art(a.tracks[0], 300), a.name, [year(a) || "", single(a) ? "Single" : "Album"].filter(Boolean).join(" · "))));
       // Artists like them: those sharing most of their genres, then most played.
       const genresOf = new Map();
-      for (const t of theirs) if (t.genre) genresOf.set(t.genre, (genresOf.get(t.genre) || 0) + 1);
+      for (const t of theirs) for (const g of genreList(t)) genresOf.set(g, (genresOf.get(g) || 0) + 1);
       const like = artists().filter(([other]) => other !== name).map(([other, list]) => {
         const tracks = list.flatMap((a) => a.tracks);
-        return [other, list, tracks.reduce((n, t) => n + (genresOf.get(t.genre) ? 1 : 0), 0) / tracks.length, tracks.reduce((n, t) => n + (t.plays || 0), 0)];
+        return [other, list, tracks.reduce((n, t) => n + (genreList(t).some((g) => genresOf.get(g)) ? 1 : 0), 0) / tracks.length, tracks.reduce((n, t) => n + (t.plays || 0), 0)];
       }).filter((x) => x[2] > 0).sort((x, y) => y[2] - x[2] || y[3] - x[3]).slice(0, 12);
       const facts = [many(own.length + guest.length, "album"), many(every.length, "song"), heard ? many(heard, "play") : ""].filter(Boolean).join(" · ");
       const more = iconButton("More", "more", (e) => openMenu(e.currentTarget, [["Play next", () => enqueue(every, true)], ["Add to queue", () => enqueue(every, false)],
@@ -567,9 +569,12 @@
     }));
     sidePlaylists.scrollTop = top;
   }
+  // A song has up to three genres, kept as "Rock; Pop" (István, 2026-12-13); it shows under each of them.
+  const genreList = (t) => [...new Set(String(t.genre || "").split(";").map((g) => g.trim()).filter(Boolean))];
+  const hasGenre = (t, name) => (name === "No genre" ? !genreList(t).length : genreList(t).includes(name));
   const genres = () => {
     const found = new Map();
-    for (const t of mine()) { const g = t.genre || "No genre"; if (!found.has(g)) found.set(g, []); found.get(g).push(t); }
+    for (const t of mine()) for (const g of (genreList(t).length ? genreList(t) : ["No genre"])) { if (!found.has(g)) found.set(g, []); found.get(g).push(t); }
     return [...found].sort((a, b) => a[0].localeCompare(b[0]));
   };
   function route() {
@@ -1078,13 +1083,13 @@
   });
 
   views.genre = (name) => {
-    const list = ordered(mine().filter((t) => (t.genre || "No genre") === name));
+    const list = ordered(mine().filter((t) => hasGenre(t, name)));
     if (!list.length) return [none("No songs in this genre")];
     return [hero(art(list[0], 600), "Genre", h("h1", {}, name), many(list.length, "song")), playActions(list), songs(list)];
   };
 
   // The other scripts (films, extras, selection) add their views and actions to these.
-  window.ccSound = { hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
+  window.ccSound = { genreList, hasGenre, hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
     audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
     library: () => lib, table: () => table, pick, sorts, words: () => pageWords, chosen, current: () => P.current(), player: P };
 

@@ -17,18 +17,18 @@ settings_router = APIRouter(prefix="/settings/music", tags=["music"])
 
 @settings_router.get("")
 def settings_page():
-    return RedirectResponse("/settings/library#music", status_code=303)  # the music folder is part of Settings, Library
+    return RedirectResponse("/settings/web-apps/sound", status_code=303)  # the music folder is part of Settings > Web apps > Sound
 
 
 @settings_router.post("/scan")
 def scan(conn=Depends(get_db)):
     root, read = music.folder(), music.reader()
     if root is None or not root.is_dir():
-        return RedirectResponse("/settings/library?" + urlencode({"error": "The music folder is not ready"}), status_code=303)
+        return RedirectResponse("/settings/web-apps/sound?" + urlencode({"error": "The music folder is not ready"}), status_code=303)
     if read is None:
-        return RedirectResponse("/settings/library?" + urlencode({"error": "Tags cannot be read until mutagen is installed"}), status_code=303)
+        return RedirectResponse("/settings/web-apps/sound?" + urlencode({"error": "Tags cannot be read until mutagen is installed"}), status_code=303)
     media_calibre_audit.start_job(conn, "music_scan", queue=True)
-    return RedirectResponse("/settings/library?" + urlencode({"note": "Scanning the music folder in the background"}), status_code=303)
+    return RedirectResponse("/settings/web-apps/sound?" + urlencode({"note": "Scanning the music folder in the background"}), status_code=303)
 
 
 def _file(conn, track_id: int):

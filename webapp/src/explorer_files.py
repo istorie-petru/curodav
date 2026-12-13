@@ -133,11 +133,16 @@ def _notify(conn: sqlite3.Connection, *rels: str) -> None:
         captures_watch.notify(conn)
 
 
+def changeable_rules(rel: str) -> bool:
+    """What the path alone says about changeable: not a standard folder, a volume or a collection itself."""
+    return writable(rel) and rel.count("/") >= 1 and rel not in STANDARD and not (_parts(rel)[0] == "Collections" and len(_parts(rel)) < 3)
+
+
 def changeable(conn, rel: str) -> bool:
     """This file or folder may be renamed, moved or deleted: not a standard folder or a collection itself, and what sync keeps only
     inside Books and Pictures, where the tree follows it."""
     rel = (rel or "").strip("/")
-    if not writable(rel) or rel.count("/") < 1 or rel in STANDARD or (_parts(rel)[0] == "Collections" and len(_parts(rel)) < 3):
+    if not changeable_rules(rel):
         return False
     path = resolve(conn, rel)
     if path is not None and path.is_dir() and not custom_folder(rel):
@@ -281,11 +286,11 @@ def _root_rows(conn) -> list[dict[str, Any]]:
         if path is None or not path.is_dir():
             continue
         hidden = volumes.hidden(conn) if v["managed"] else frozenset()
-        count = sum(1 for p in _entries(path) if v["rel"] + "/" + p.name not in hidden) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
+        count = _count(path, v["rel"], hidden) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
         out.append({"name": v["label"], "href": _href(v["rel"]), "count": count, "color": "", "icon": "hard-drive",
                     "drop_space": "", "drop_tag": "", "sub": i18n.N_("Managed volume") if v["managed"] else "Your volume", "cover": "",
                     "upload": v["rel"] if accepts(v["rel"]) else "", "path": v["rel"], "draggable": False, "volume": True})
-    out.append({"name": i18n.N_("Bin"), "href": _href(BIN_FOLDER), "count": len(_binned(conn)), "color": "", "icon": "trash-2", "drop_space": "", "drop_tag": "",
+    out.append({"name": i18n.N_("Bin"), "href": _href(BIN_FOLDER), "count": _bin_count(conn), "color": "", "icon": "trash-2", "drop_space": "", "drop_tag": "",
                 "sub": "", "cover": "", "upload": "", "path": BIN_FOLDER, "draggable": False})
     return out
 
@@ -326,28 +331,45 @@ def _split(path: Path) -> tuple[list[Path], list[Path]]:
     return sorted(folders, key=key), sorted(files, key=key)
 
 
-def _count(path: Path) -> int:
+def _count(path: Path, rel: str = "", hidden: frozenset[str] = frozenset()) -> int:
     try:
         with os.scandir(path) as listing:
-            return sum(1 for e in listing if not e.name.startswith("."))
+            return sum(1 for e in listing if not e.name.startswith(".") and not (hidden and rel + "/" + e.name in hidden))
     except OSError:
         return 0
 
 
+def _changeable_folders(conn, rel: str, names: list[str]) -> set[str]:
+    """Which of these folders inside `rel` may be renamed, moved or deleted (changeable, for folders): one read of what sync keeps
+    below `rel` serves them all, instead of a look through the whole file tree for each (a Books folder holds thousands)."""
+    here = rel + "/" if rel else ""
+    maybe = [n for n in names if custom_folder(here + n) and changeable_rules(here + n)]
+    if not maybe:
+        return set()
+    files_tree._schema(conn)
+    kept: dict[str, list[str]] = {}
+    for path, source in conn.execute("SELECT path, source FROM file_tree WHERE path >= ? AND path < ?", (here, here[:-1] + "0" if here else "\uffff")):
+        kept.setdefault(path[len(here):].split("/", 1)[0], []).append(source)
+    return {n for n in maybe if n not in kept or (files_tree.movable(here + n) and all(src in files_tree.MOVABLE_SOURCES for src in kept[n]))}
+
+
 def _folder_rows(conn, rel: str, folders: list[Path]) -> list[dict[str, Any]]:
     hidden = volumes.hidden(conn) if rel == volumes.ROOT else frozenset()
+    folders = [p for p in folders if ((rel + "/" if rel else "") + p.name) not in hidden]  # Settings, Appearance: the folders other apps show are left out
+    movable = _changeable_folders(conn, rel, [p.name for p in folders])
+    binned = None
     out = []
     for p in folders:
         child = (rel + "/" if rel else "") + p.name
-        if child in hidden:  # Settings, Appearance: the folders other apps show are left out
-            continue
         kind = files_tree.kind_of(child)
-        count = len(_binned(conn)) if child == BIN_FOLDER else _count(p)
+        if child == BIN_FOLDER:
+            binned = _bin_count(conn) if binned is None else binned
+        count = binned if child == BIN_FOLDER else _count(p)
         out.append({"name": p.name, "href": _href(child), "count": count, "color": "",
                     "icon": "trash-2" if child == BIN_FOLDER else volumes.ICONS.get(p.name, "folder") if rel == volumes.ROOT else "hard-drive" if child == "Volumes" or (child.startswith("Volumes/") and child.count("/") == 1) else
                             {"own": "folder", "generated": "folder-cog", "protected": "folder-lock", "managed": "folder-lock"}[kind],  # a linked folder (Music) is a folder like any other
                     "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "upload": child if accepts(child) else "",
-                    "path": child, "draggable": changeable(conn, child)})
+                    "path": child, "draggable": p.name in movable})
     return out
 
 
@@ -362,23 +384,48 @@ def _templates_row(conn) -> list[dict[str, Any]]:
 
 def _has_folders(conn, rel: str) -> bool:
     path = resolve(conn, rel) if rel != BIN_FOLDER else None
-    return path is not None and any(p.is_dir() for p in _entries(path))
+    return path is not None and _holds_folders(path)
+
+
+def _holds_folders(path: Path) -> bool:
+    """A folder in it, not counting hidden ones. One read that stops at the first folder: whether an entry is a folder comes with
+    the listing, so a folder of thousands of pictures is not looked at file by file."""
+    try:
+        with os.scandir(path) as listing:
+            for e in listing:
+                try:
+                    if not e.name.startswith(".") and e.is_dir():
+                        return True
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return False
 
 
 def tree_nodes(conn: sqlite3.Connection, rel: str = "", open_rel: str = "", ready: int = 0) -> list[dict[str, Any]]:
     """The sidebar's branch under one folder: the same folders the list shows, filled in `ready` levels down and along
     the way to `open_rel`; other branches are fetched when they are opened."""
     out = []
+    base = files_tree.root_for(conn)
     for folder in subfolders(conn, "files:" + rel if rel else "files"):
         child = folder["href"].partition("folder=")[2]
         child = unquote_plus(child)
         child = child[len("files:"):] if child.startswith("files:") else None
-        node = {**folder, "rel": child, "children": [], "has": child is not None and _has_folders(conn, child),
+        # a folder listed here is inside its listed parent already: no need to resolve it again for each child
+        has = child is not None and child != BIN_FOLDER and base is not None and (_holds_folders(base / child) if rel else _has_folders(conn, child))
+        node = {**folder, "rel": child, "children": [], "has": has,
                 "open": child is not None and (open_rel == child or open_rel.startswith(child + "/") or (child == volumes.ROOT and open_rel.split("/")[0] == volumes.TEMPLATES))}
         if node["has"] and (node["open"] or ready):
             node["children"] = tree_nodes(conn, child, open_rel, max(ready - 1, 0))
         out.append(node)
     return out
+
+
+def _bin_count(conn) -> int:
+    from . import api_files
+
+    return api_files.trash_count(conn)
 
 
 def _binned(conn) -> list[dict[str, Any]]:

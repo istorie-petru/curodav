@@ -123,6 +123,15 @@ def report(conn: sqlite3.Connection, ref: str, title: str, state: str = "running
         log.exception("Could not record the process %s", ref)
 
 
+def forget(conn: sqlite3.Connection, ref: str) -> None:
+    """Ends a run without a trace: its running row goes, so nothing toasts and the bell keeps no line for it."""
+    try:
+        conn.execute("DELETE FROM processes WHERE ref = ? AND state = 'running'", (ref,))
+        conn.commit()
+    except sqlite3.Error:
+        log.exception("Could not drop the process %s", ref)
+
+
 def processes(conn: sqlite3.Connection, limit: int = LIST_LIMIT) -> list[dict[str, Any]]:
     """Running ones first, then the latest finished."""
     return [dict(r) for r in conn.execute(

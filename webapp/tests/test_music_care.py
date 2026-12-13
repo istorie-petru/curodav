@@ -389,3 +389,73 @@ def test_an_artist_gets_a_picture_of_their_own_in_their_folder(client):
     assert client.post("/sound/data/artist-picture", data={"name": "../x"}, headers=ORIGIN).status_code in (200, 422)
     assert client.post("/sound/data/artist-picture", data={"name": "Mira"}, headers=ORIGIN).json() == {"kept": False}
     assert client.get("/sound/data/artist-picture", params={"name": "Mira"}).status_code == 404
+
+
+def test_a_song_takes_up_to_three_genres_kept_as_separate_values_in_the_file(client):
+    from src import music_tags
+
+    song = _tracks(client)["in/b.mp3"]
+    assert _post(client, f"/songs/{song['id']}", genre="Jazz; Pop;Soul") == {"changed": 1}
+    assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Pop; Soul"
+    frame = music_tags.AudioFile(client.root / "in" / "b.mp3")._audio.tags.get("TCON")
+    assert list(frame.text) == ["Jazz", "Pop", "Soul"]  # players list each
+    refused = client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Jazz; Pop; Soul; Funk"}, headers=ORIGIN)
+    assert refused.status_code == 422
+    counted = {g["name"]: g["songs"] for g in client.get("/sound/care/genres").json()["genres"]}
+    assert counted["Pop"] == 1 and counted["Jazz"] == 1 and counted["Soul"] == 1
+    # Merging one genre changes only that one; the song keeps the others.
+    assert _post(client, "/genres", **{"from": ["Pop"], "to": "Funk"}) == {"changed": 1}
+    assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Funk; Soul"
+
+
+def test_genre_checks_and_smart_playlists_see_each_of_a_songs_genres(client):
+    import os
+    from pathlib import Path
+
+    from src import db, music_listening
+
+    assert music.split_genres(" Rock ;Pop; Rock;") == ["Rock", "Pop"]
+    assert music.join_genres(["Rock", "Pop", "Rock"]) == "Rock; Pop"
+    song = _tracks(client)["in/b.mp3"]
+    _post(client, f"/songs/{song['id']}", genre="Jazz; Pop")
+    with db.connect(Path(os.environ["CC_DB_PATH"])) as conn:
+        music.check_genre(conn, "Rock; Pop; Jazz")
+        with pytest.raises(ValueError):
+            music.check_genre(conn, "Rock; Pop; Jazz; Soul")
+        with pytest.raises(ValueError):
+            music.check_genre(conn, "Rock; Vaporwave")
+        music.check_genre(conn, "Rock; Vaporwave", "Vaporwave")  # a genre the song already has stays
+        picked = music_listening.matching(music_listening.tracks(conn), {"genre": "Pop"}, listed=music.genres(conn))
+    assert [p for p in picked if p.endswith("b.mp3")]
+
+
+def test_a_chosen_artist_and_album_spelling_stays_through_a_match(client, monkeypatch):
+    """István 2026-12-13: an artist or album name chosen in Library care flipped back after matching the album."""
+    root = client.root
+    _song(root / "abba" / "1.mp3", title="One", artist="Abba", album="gold", ARTISTS="Abba", track="1")
+    _song(root / "abba" / "2.mp3", title="Two", artist="ABBA", album="gold", track="2")
+    _song(root / "abba" / "3.mp3", title="Three", artist="ABBA", album="gold", track="3")
+    client.post("/settings/music/scan", headers=ORIGIN)
+    import time as _t
+    for _ in range(50):
+        if len(_tracks(client)) == 6:
+            break
+        _t.sleep(0.1)
+    suggestion = [s for s in client.get("/sound/care/artists").json()["suggestions"] if s["kind"] == "spelling" and "Abba" in s["from"] + [s["to"]]][0]
+    assert suggestion["to"] == "ABBA"  # the most common, until one is chosen
+    _post(client, "/artists", kind="spelling", **{"from": ["ABBA"]}, to="Abba")  # "Apply with another name"
+    mine = [t for p, t in _tracks(client).items() if p.startswith("abba/")]
+    assert {t["artist"] for t in mine} == {"Abba"} and all(t["artists"] == ["Abba"] for t in mine)
+    assert not [s for s in client.get("/sound/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
+    # The album's spelling chosen by hand: only its case changes.
+    ids = [t["id"] for t in mine]
+    assert _post(client, "/bulk", ids=ids, changes={"album": "Gold"})["changed"] == 3
+    release = {"id": "r9", "title": "GOLD", "artist": "ABBA", "artist_id": "a9", "date": "1992", "group": "g9", "discs": 1,
+               "tracks": [{"disc": 1, "number": n, "title": t, "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n, t in enumerate(["One", "Two", "Three"], 1)]}
+    monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    assert _post(client, "/match", ids=sorted(ids, key=lambda i: [t for t in mine if t["id"] == i][0]["track"]), release="r9") == {"changed": 3}
+    mine = [t for p, t in _tracks(client).items() if p.startswith("abba/")]
+    assert {(t["artist"], t["albumartist"], t["album"]) for t in mine} == {("Abba", "Abba", "Gold")}
+    assert all(t["artists"] == ["Abba"] for t in mine)
+    assert not [s for s in client.get("/sound/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]

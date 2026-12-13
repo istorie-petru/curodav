@@ -11,7 +11,7 @@
 <div class="settings-stack">
 {% if not ready %}
 <div class="card">{% call empty_state('No book library found', 'book-open', 'Choose the library folder in the Library settings first.') %}
-    <a href="/settings/library" class="btn primary">{{ _("Library settings") }}</a>{% endcall %}</div>
+    <a href="/settings/web-apps/plack" class="btn primary">{{ _("Plack settings") }}</a>{% endcall %}</div>
 {% else %}
 {% call section_row('') %}{{ _("Sync") }}{% endcall %}
 <div class="card">

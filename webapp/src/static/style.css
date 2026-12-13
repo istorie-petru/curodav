@@ -5444,7 +5444,6 @@ html[data-sidebar-expanded] .sidebar-explorer-tree{display:block;}
 }
 .explorer-search-phone{display:none;}
 .settings-service-log{padding:0 var(--space-4) var(--space-3);} .settings-service-log pre{max-height:220px; overflow:auto; font-size:12px; background:var(--bg-secondary); padding:var(--space-2); border-radius:var(--radius-sm); white-space:pre-wrap;}
-.settings-services-empty{padding:var(--space-3) var(--space-4); margin:0;}
 
 /* Explorer as one screen (2026-11-27): the page itself never scrolls; the folder tree, the list and the information pane each scroll
    inside their own column. The view bar is gone: view, sort and filters sit in one header menu, folders lead the list. */

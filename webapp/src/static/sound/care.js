@@ -154,7 +154,10 @@
   }
 
   // ---------------------------------------------------------------- genres come from the list only
-  function genreField(current, genres, onPick, none = "No genre") {
+  // A song takes up to three genres (`max` 3): each pick in the menu adds or takes away one, shown as "Rock, Pop"; the value is
+  // "Rock; Pop", as the server keeps it. With `max` 1 (playlist rules, merging) a pick replaces the one there.
+  function genreField(current, genres, onPick, none = "No genre", max = 1) {
+    if (max > 1) return genresField(current, genres, onPick, none, max);
     let value = current;
     const text = h("span", {}, value || none);
     const button = h("button", { type: "button", class: "btn snd-select", "aria-haspopup": "true", "aria-label": "Genre", onclick: () => {
@@ -163,6 +166,27 @@
         undefined, undefined, "Search genres");
     } }, text, icon("chevron-down"));
     return { el: button, value: () => value };
+  }
+
+  function genresField(current, genres, onPick, none, max) {
+    let picked = S.genreList({ genre: current });
+    const text = h("span", {}, picked.join(", ") || none);
+    const show = () => { text.textContent = picked.join(", ") || window.t(none); };
+    const pick = (g) => {
+      if (!g) picked = [];
+      else if (picked.includes(g)) picked = picked.filter((x) => x !== g);
+      else if (picked.length >= max) { toast("A song has at most three genres"); return; }
+      else picked = [...picked, g];
+      show();
+      button.focus();
+      if (onPick) onPick(picked.join("; "));
+    };
+    const button = h("button", { type: "button", class: "btn snd-select", "aria-haspopup": "true", "aria-label": "Genres", onclick: () => {
+      const names = [...picked, ...genres.filter((g) => !picked.includes(g))];  // the song's own first, to take one away
+      S.openMenu(button, [[none, () => pick(""), { checked: !picked.length, icon: "x" }], null,
+        ...names.map((g) => [g, () => pick(g), { checked: picked.includes(g), icon: "tag" }])], undefined, undefined, "Search genres");
+    } }, text, icon("chevron-down"));
+    return { el: button, value: () => picked.join("; ") };
   }
 
   // A song's country (ISO 3166 code, the releasecountry tag) and language (ISO 639-3, the language tag), picked by name
@@ -301,7 +325,7 @@
       input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) w.go.click(); });
       return { key, input, el: h("label", { class: "field" }, h("span", {}, name), input) };
     });
-    const genre = genreField(have.tags.genre, have.genres);
+    const genre = genreField(have.tags.genre, have.genres, null, "No genre", 3);
     const country = codeField("country", have.tags.releasecountry), language = codeField("language", have.tags.language);
     const people = artistPicker(have.artists);
     const before = JSON.stringify(people.value());
@@ -309,7 +333,7 @@
     const changes = () => {
       const out = {};
       for (const { key, input } of inputs) if (input.value.trim() !== have.tags[key]) out[key] = input.value.trim();
-      if (genre.value() !== have.tags.genre) out.genre = genre.value();
+      if (genre.value() !== S.genreList({ genre: have.tags.genre }).join("; ")) out.genre = genre.value();
       if (country.value() !== have.tags.releasecountry) out.releasecountry = country.value();
       if (language.value() !== have.tags.language) out.language = language.value();
       return out;
@@ -374,7 +398,7 @@
     };
     const w = win({ title: window.t("Edit song"), dirty, onClose: people.shut,
       body: [h("div", { class: "snd-song-fields" }, inputs[0].el, inputs[1].el, people.el, ...inputs.slice(2).map((x) => x.el),
-        h("label", { class: "field" }, h("span", {}, "Genre"), genre.el), h("label", { class: "field" }, h("span", {}, "Country"), country.el),
+        h("label", { class: "field" }, h("span", {}, "Genres"), genre.el), h("label", { class: "field" }, h("span", {}, "Country"), country.el),
         h("label", { class: "field" }, h("span", {}, "Language"), language.el), media)],
       secondary: [btn("Delete track", "trash", remove, "btn ghost danger")],
       primary: { label: window.t("Save"), more: [["Fill from MusicBrainz", () => fill(false), { icon: "search" }], ["Recognise by its sound", () => fill(true), { icon: "audio-lines" }]], work: async () => {
@@ -411,7 +435,7 @@
     const people = artistPicker(same ? same.split("\u001f") : [], named("Artists", same), "Keep as is");
     const before = JSON.stringify(people.value());
     const renamed = () => people.value().length > 0 && JSON.stringify(people.value()) !== before;
-    const genre = genreField("", genres, null, "Keep as is");
+    const genre = genreField("", genres, null, "Keep as is", 3);
     const codes2 = [["releasecountry", "country", "Country"], ["language", "language", "Language"]].map(([key, kind, name]) => {
       const value = shared((s) => s[kind] || "");
       return { key, field: codeField(kind, value || "", "Keep as is"), was: value || "", name: named(name, value) };
@@ -426,7 +450,7 @@
     const dirty = () => Object.keys(changes()).length > 0 || renamed();
     const w = win({ title: "Edit " + many(songs.length, "song"), dirty, onClose: people.shut,
       body: [hint("Only what you change is written, into every chosen song. Empty fields stay as each song has them."),
-        h("div", { class: "snd-song-fields" }, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genre"), genre.el),
+        h("div", { class: "snd-song-fields" }, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genres"), genre.el),
           ...codes2.map((c) => h("label", { class: "field" }, h("span", {}, c.name), c.field.el)))],
       primary: { label: window.t("Save"), work: async () => {
         if (!dirty()) return true;

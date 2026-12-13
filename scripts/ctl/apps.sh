@@ -1,8 +1,8 @@
-# curodav-ctl, apps part: the separate web apps (Sound, Pineart, Captures), each on a host name of its own beside the main one.
+# curodav-ctl, apps part: the separate web apps (Sound, Pineart, Plack, Captures), each on a host name of its own beside the main one.
 # 'apps add' records the host in deploy.env (APP_<KEY> and EXTRA_DOMAINS), routes it through the tunnel and gives the app that
 # address in Curodav, so its link in the profile menu points there. Sourced by scripts/curodav-ctl, never run on its own.
 
-WEB_APPS=(sound pineart captures)
+WEB_APPS=(sound pineart plack captures)
 
 apps_usage() {
   err "Usage: curodav-ctl apps [list] | apps add {$(IFS='|'; echo "${WEB_APPS[*]}")} HOST | apps remove APP"

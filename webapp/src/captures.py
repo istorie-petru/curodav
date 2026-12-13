@@ -27,7 +27,7 @@ VIDEO_EXTENSIONS = {"mp4", "mov", "m4v", "webm", "mkv", "3gp"}
 MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif", "heic": "image/heic", "heif": "image/heif",
         "avif": "image/avif", **captures_raw.MIME, "mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/mp4", "webm": "video/webm", "mkv": "video/x-matroska", "3gp": "video/3gpp"}
 
-modules.register(modules.Module(MODULE, "Curodav Captures", "/settings/captures", icon="camera",
+modules.register(modules.Module(MODULE, "Curodav Captures", "/settings/web-apps/captures", icon="camera",
                                 description="The pictures and videos you take: a timeline, places and albums, filled from your phone or a synced folder."))
 
 

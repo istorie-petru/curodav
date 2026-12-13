@@ -1,10 +1,10 @@
-"""The write side shared by the REST API and the MCP server: block-level edits to a note, never a whole-note rewrite.
+"""The write side shared by the REST API and the MCP server: edits to a note's Markdown, never a whole-note rewrite.
 
-Feature document: curodav-notes/documentation/features/api-and-mcp.md
+Canon: curodav-notes/documentation/canon.md (API and MCP)
 
-An edit names the revision it read and a list of operations on block ids. New content arrives as Markdown and is
-turned into ordinary blocks by `notebook_markdown`, which escapes any HTML. Only ordinary blocks can be replaced or
-deleted; a callout, quote, timeline, figure or any other block keeps its place. Every edit keeps the note as it was in
+A note is Markdown with no ids, so an edit names the revision it read and a list of operations anchored on text or headings
+of that Markdown (`note_edits`). The result is read back into blocks the way a hand edit of the note's file is, which escapes
+any HTML and works citations out again. Pictures are only removed in the app. Every edit keeps the note as it was in
 `note_versions` first, and all operations of one edit apply together or not at all.
 """
 
@@ -12,27 +12,13 @@ from __future__ import annotations
 
 import json
 import re
-import secrets
 import sqlite3
 from typing import Any
 
-from . import api_endnotes, db, note_versions
-from .notebook_markdown import markdown_to_blocks
+from . import api_endnotes, db, note_versions, notebook_markdown, notebook_markdown_names
+from .note_edits import MAX_MARKDOWN, EditError
 
-PLAIN_TYPES = frozenset({"paragraph", "header", "list", "code", "delimiter", "table"})
-OPS = ("append", "insert_after", "insert_before", "replace", "delete")
-MAX_OPS = 50
-MAX_MARKDOWN = 100_000
-
-_NOTE_ID = re.compile(r'data-note-id="md-([^"]+)"')
-
-
-class EditError(ValueError):
-    """An edit that cannot be applied; `code` is conflict, not_found or invalid."""
-
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
+_PICTURE = re.compile(r"/notebook/images/[0-9a-f]{64}")
 
 
 def _resolve_citations(conn: sqlite3.Connection, blocks: list[dict[str, Any]]) -> None:
@@ -42,69 +28,55 @@ def _resolve_citations(conn: sqlite3.Connection, blocks: list[dict[str, Any]]) -
         raise EditError("invalid", str(exc)) from None
 
 
-def _new_id() -> str:
-    return secrets.token_urlsafe(8)[:10]
-
-
-def _blocks_from(markdown: Any) -> list[dict[str, Any]]:
+def _blocks_from(markdown: Any, names=None) -> list[dict[str, Any]]:
     if not isinstance(markdown, str) or not markdown.strip():
         raise EditError("invalid", "markdown must be non-empty text")
     if len(markdown) > MAX_MARKDOWN:
         raise EditError("invalid", "markdown is too long")
-    prefix = _new_id()
-    blocks = markdown_to_blocks(markdown, cite_notes=True)
-    for block in blocks:
-        block["id"] = _new_id()
-        if block.get("type") == "paragraph":
-            block["data"]["text"] = _NOTE_ID.sub(lambda m: f'data-note-id="{prefix}-{m.group(1)}"', block["data"].get("text", ""))
-    return blocks
+    return notebook_markdown.markdown_to_blocks(markdown, names, cite_notes=True)
 
 
-def _index(blocks: list[dict[str, Any]], block_id: Any) -> int:
-    for i, block in enumerate(blocks):
-        if block.get("id") == block_id:
-            return i
-    raise EditError("not_found", f"No block with id {block_id}")
+def note_markdown(conn: sqlite3.Connection, content: dict[str, Any], names=None) -> str:
+    """The note body as the Markdown that `get_note` shows and edits are anchored on."""
+    return notebook_markdown.blocks_to_markdown((content or {}).get("blocks") or [], names or notebook_markdown_names.from_db(conn))
 
 
-def apply_ops(blocks: list[dict[str, Any]], ops: Any) -> list[dict[str, Any]]:
-    """The blocks after every operation, applied in order to a copy. Raises EditError on the first bad one."""
-    if not isinstance(ops, list) or not ops:
-        raise EditError("invalid", "ops must be a non-empty list")
-    if len(ops) > MAX_OPS:
-        raise EditError("invalid", f"at most {MAX_OPS} operations per edit")
-    out = [dict(b) for b in blocks]
-    for n, op in enumerate(ops, 1):
-        kind = op.get("op") if isinstance(op, dict) else None
-        if kind not in OPS:
-            raise EditError("invalid", f"operation {n}: op must be one of {', '.join(OPS)}")
-        if kind == "append":
-            out += _blocks_from(op.get("markdown"))
-            continue
-        at = _index(out, op.get("block_id"))
-        if kind in ("replace", "delete") and out[at].get("type") not in PLAIN_TYPES:
-            raise EditError("invalid", f"operation {n}: a {out[at].get('type')} block cannot be replaced or deleted here")
-        if kind == "insert_after":
-            out[at + 1:at + 1] = _blocks_from(op.get("markdown"))
-        elif kind == "insert_before":
-            out[at:at] = _blocks_from(op.get("markdown"))
-        elif kind == "replace":
-            out[at:at + 1] = _blocks_from(op.get("markdown"))
-        else:
-            del out[at]
-    return out
+def _check_round_trip(conn: sqlite3.Connection, blocks: list[dict[str, Any]], markdown: str, names) -> None:
+    """Refuses to edit a note whose Markdown would not hold all of it (an old block shape): editing it here would lose that part."""
+    from . import notebook_markdown_check as check
+
+    again = notebook_markdown.markdown_to_blocks(markdown, names, cite_notes=True)
+    try:
+        api_endnotes.resolve(conn, again)
+    except api_endnotes.CiteError:
+        return  # a citation that no longer resolves is reported by the edit itself
+    expected = check.comparable(blocks)
+    lost = [f"a {b[1]} block" for b in expected if b[0] == "unsupported"][:1] or check.differences(expected, check.comparable(again))
+    if lost:
+        raise EditError("invalid", "this note holds something its Markdown cannot keep yet (" + lost[0][:120] + "); open and save it in the app first")
 
 
 def edit_note(conn: sqlite3.Connection, uid: str, revision: str, ops: Any, *, source: str, token_uid: str = "",
               summary: str = "") -> dict[str, Any]:
-    """Applies `ops` to the note when `revision` is still its current one; returns the new revision and the version kept."""
+    """Applies `ops` to the note's Markdown when `revision` is still its current one; returns the new revision and the version kept."""
+    from . import note_edits
+
     doc = db.get_notebook_document(conn, uid)
     if doc is None or doc.get("is_template"):
         raise EditError("not_found", f"No note with uid {uid}")
     if (revision or "") != (doc.get("updated_at") or ""):
         raise EditError("conflict", "The note changed since it was read; read it again.")
     content = db.get_notebook_document_content(conn, uid) or {"blocks": []}
-    new_blocks = apply_ops(content.get("blocks") or [], ops)
+    names = notebook_markdown_names.from_db(conn)
+    before = note_markdown(conn, content, names)
+    _check_round_trip(conn, content.get("blocks") or [], before, names)
+    after = note_edits.apply(before, ops)
+    if len(after) > MAX_MARKDOWN * 5:
+        raise EditError("invalid", "the note would be too long")
+    new_blocks = notebook_markdown.markdown_to_blocks(after, names, cite_notes=True)
+    lost = set(_PICTURE.findall(json.dumps(content.get("blocks") or []))) - set(_PICTURE.findall(json.dumps(new_blocks)))
+    if lost:
+        raise EditError("invalid", "the edit would remove a picture; pictures are removed in the app")
     _resolve_citations(conn, new_blocks)
     version = note_versions.save(conn, uid, source=source, token_uid=token_uid, summary=summary)
     db.set_notebook_document_content(conn, uid, {**content, "blocks": new_blocks})
@@ -112,8 +84,21 @@ def edit_note(conn: sqlite3.Connection, uid: str, revision: str, ops: Any, *, so
     return {"uid": uid, "revision": updated.get("updated_at") or "", "version": version, "blocks": len(new_blocks)}
 
 
+def get_version(conn: sqlite3.Connection, version_uid: str) -> dict[str, Any]:
+    """One kept version with its title and body as Markdown, to look at before restoring it."""
+    v = note_versions.get_version(conn, version_uid)
+    if v is None:
+        raise EditError("not_found", f"No version {version_uid}")
+    try:
+        content = json.loads(v["content_json"])
+    except (json.JSONDecodeError, TypeError):
+        raise EditError("invalid", "That version cannot be read") from None
+    keep = ("uid", "note_uid", "title", "revision", "source", "summary", "created_at")
+    return {k: v.get(k) for k in keep} | {"markdown": note_markdown(conn, content)}
+
+
 def restore_version(conn: sqlite3.Connection, version_uid: str, *, source: str, token_uid: str = "") -> dict[str, Any]:
-    """Puts a kept version back, keeping the current content as a version of its own first."""
+    """Puts a kept version back, title included, keeping the current note as a version of its own first."""
     v = note_versions.get_version(conn, version_uid)
     if v is None:
         raise EditError("not_found", f"No version {version_uid}")
@@ -124,6 +109,9 @@ def restore_version(conn: sqlite3.Connection, version_uid: str, *, source: str, 
     kept = note_versions.save(conn, v["note_uid"], source=source, token_uid=token_uid, summary="Before restoring a version")
     if kept is None:
         raise EditError("not_found", f"No note with uid {v['note_uid']}")
+    doc = db.get_notebook_document(conn, v["note_uid"])
+    if (v.get("title") or "").strip() and v["title"] != doc["title"]:
+        conn.execute("UPDATE notebook_documents SET title = ? WHERE uid = ?", (v["title"], v["note_uid"]))
     db.set_notebook_document_content(conn, v["note_uid"], content)
     updated = db.get_notebook_document(conn, v["note_uid"])
     return {"uid": v["note_uid"], "revision": updated.get("updated_at") or "", "version": kept}

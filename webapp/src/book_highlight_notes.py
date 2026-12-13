@@ -10,6 +10,7 @@ Feature document: curodav-notes/documentation/features/media.md
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any
 
@@ -59,40 +60,60 @@ def _ensure_note(conn: sqlite3.Connection, citation_uid: str) -> str:
     return made["uid"]
 
 
+def _body(conn: sqlite3.Connection, uid: str) -> str:
+    from .note_edits import _body_end
+
+    text = api_write.note_markdown(conn, db.get_notebook_document_content(conn, uid) or {})
+    return text[:_body_end(text)].rstrip()
+
+
+_MARKER = re.compile(r"\\\[\\\^[^\]\s]+\\\]")  # an escaped endnote marker in a re.escape()d text
+
+
+def _pattern(added: str) -> re.Pattern:
+    """The added Markdown as a pattern in which any endnote number matches: other edits renumber endnotes."""
+    return re.compile(_MARKER.sub(lambda _m: r"\[\^[^\]\s]+\]", re.escape(added)))
+
+
 def add_highlight(conn: sqlite3.Connection, citation_uid: str, annotation_uid: str, quote: str, note: str = "") -> str:
-    """Adds a highlight to the book's note at its end and remembers which blocks hold it; returns the note's uid, "" when the book is opted out."""
+    """Adds a highlight to the book's note at its end and remembers the Markdown it added; returns the note's uid, "" when the book is opted out."""
     if not annotation_uid or not enabled(conn, citation_uid):
         return ""
     uid = _ensure_note(conn, citation_uid)
     doc = db.get_notebook_document(conn, uid)
-    before = {b.get("id") for b in (db.get_notebook_document_content(conn, uid) or {}).get("blocks", [])}
+    before = _body(conn, uid)
     api_write.edit_note(conn, uid, doc.get("updated_at") or "", [{"op": "append", "markdown": _markdown(conn, citation_uid, quote, note)}], source=SOURCE,
                         summary="Highlight added")
-    after = (db.get_notebook_document_content(conn, uid) or {}).get("blocks", [])
-    ids = [b["id"] for b in after if b.get("id") not in before]
-    conn.execute("INSERT OR REPLACE INTO book_highlight_blocks (annotation_uid, notebook_uid, block_ids) VALUES (?, ?, ?)", (annotation_uid, uid, json.dumps(ids)))
+    after = _body(conn, uid)
+    added = after[len(before):].strip("\n") if after.startswith(before) else ""
+    conn.execute("INSERT OR REPLACE INTO book_highlight_blocks (annotation_uid, notebook_uid, block_ids) VALUES (?, ?, ?)",
+                 (annotation_uid, uid, json.dumps({"markdown": added})))
     conn.commit()
     return uid
 
 
 def remove_quote(conn: sqlite3.Connection, annotation_uid: str) -> bool:
-    """Takes the highlight's quote out of the note, if it is still there. The highlight itself stays."""
+    """Takes the highlight's quote out of the note, if it is still there as it was added. The highlight itself stays."""
     row = conn.execute("SELECT notebook_uid, block_ids FROM book_highlight_blocks WHERE annotation_uid = ?", (annotation_uid,)).fetchone()
     if not row:
         return False
     conn.execute("DELETE FROM book_highlight_blocks WHERE annotation_uid = ?", (annotation_uid,))
     conn.commit()
-    content = db.get_notebook_document_content(conn, row[0])
-    if content is None:
+    try:
+        added = json.loads(row[1]).get("markdown", "")
+    except (ValueError, AttributeError):  # a highlight remembered by block ids, before notes were Markdown
+        added = ""
+    doc = db.get_notebook_document(conn, row[0])
+    if not added or doc is None:
         return False
-    ids = set(json.loads(row[1]))
-    blocks = [b for b in content.get("blocks", []) if b.get("id") not in ids]
-    if len(blocks) == len(content.get("blocks", [])):
+    found = _pattern(added).search(_body(conn, row[0]))
+    if not found:
         return False
-    from . import note_versions
-
-    note_versions.save(conn, row[0], source=SOURCE, summary="Highlight removed with its quote")
-    db.set_notebook_document_content(conn, row[0], {**content, "blocks": blocks})
+    try:
+        api_write.edit_note(conn, row[0], doc.get("updated_at") or "", [{"op": "delete", "find": found.group(0)}], source=SOURCE,
+                            summary="Highlight removed with its quote")
+    except api_write.EditError:
+        return False
     return True
 
 

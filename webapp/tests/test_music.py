@@ -75,10 +75,10 @@ def client(monkeypatch, tmp_path):
 def test_the_scan_button_fills_the_index_and_tracks_stream_with_seeking(client, tmp_path):
     assert client.post("/settings/music/scan", follow_redirects=False).status_code == 303
     for _ in range(50):  # the scan runs as a background job
-        if "2 tracks, 1 albums" in client.get("/settings/library").text:
+        if "2 songs, 1 albums" in client.get("/settings/web-apps/sound").text:
             break
         time.sleep(0.1)
-    assert "2 tracks, 1 albums" in client.get("/settings/library").text
+    assert "2 songs, 1 albums" in client.get("/settings/web-apps/sound").text
     with db.connect(tmp_path / "c.sqlite") as conn:
         one = conn.execute("SELECT id FROM music_tracks WHERE title = 'One'").fetchone()[0]
         conn.execute("UPDATE music_tracks SET path = '/etc/hostname' WHERE title = 'Two'")

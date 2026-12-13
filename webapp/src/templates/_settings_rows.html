@@ -117,3 +117,16 @@
     {{ switch_input({'name': name, 'value': value, 'id': _id, 'checked': checked}) }}
 </div>
 {% endmacro %}
+
+{# A row with one text (or password) field and its save button: saved on Enter or by the check. #}
+{% macro text_row(action, form_id, name, label, hint, value, icon_name, kind='text', extra={}) %}{% set label = label|tr %}{% set hint = hint|tr %}
+{% from "_inputs.html" import text_input, password_input %}
+<form class="settings-field-row" method="post" action="{{ action }}" id="{{ form_id }}">
+    {% for k, v in extra.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {{ row_badge(icon_name) }}
+    <label class="settings-field-label" for="{{ form_id }}-input">{{ label|tr }}{% if hint %}<span class="settings-field-hint">{{ hint }}</span>{% endif %}</label>
+    <span class="spacer"></span>
+    {% if kind == 'password' %}{{ password_input({'name': name, 'id': form_id ~ '-input', 'autocomplete': 'off'}) }}{% else %}{{ text_input({'name': name, 'id': form_id ~ '-input', 'value': value, 'autocomplete': 'off'}) }}{% endif %}
+    <button type="submit" class="icon-btn" title="{{ _("Save %(a)s", a=(label|tr|lower)) }}" aria-label="{{ _("Save %(a)s", a=(label|tr|lower)) }}">{{ icon('check', 'icon-sm') }}</button>
+</form>
+{% endmacro %}

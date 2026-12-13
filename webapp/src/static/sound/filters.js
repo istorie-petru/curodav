@@ -15,7 +15,7 @@
   let f = {};
   try { f = JSON.parse(sessionStorage.getItem(KEY) || "{}") || {}; } catch (e) { f = {}; }
   const decade = (song) => { const y = parseInt((song.date || "").slice(0, 4), 10); return y ? String(Math.floor(y / 10) * 10) : ""; };
-  S.keep = (song) => (!f.genre || (song.genre || "") === f.genre) && (!f.decade || decade(song) === f.decade)
+  S.keep = (song) => (!f.genre || S.genreList(song).includes(f.genre)) && (!f.decade || decade(song) === f.decade)
     && (!f.country || song.country === f.country) && (!f.language || song.language === f.language) && (!f.liked || !!song.favourite);
   S.filtersOn = () => Object.keys(f).length > 0;
   // Pages without a list of their own have nothing to filter; Library care keeps its own views.
@@ -53,7 +53,7 @@
   function drawPanel() {
     const page = S.route().name, kind = ORDER_OF[page];
     const groups = [
-      choice(t("Genre"), distinct((s) => s.genre), f.genre, "genre"),
+      choice(t("Genre"), [...new Set(S.library().tracks.flatMap(S.genreList))].map((g) => [g, g]).sort((a, b) => a[1].localeCompare(b[1])), f.genre, "genre"),
       choice(t("Decade"), distinct(decade, (d) => d + "s").sort((a, b) => b[0].localeCompare(a[0])), f.decade, "decade"),
       choice(t("Country"), distinct((s) => s.country, (c) => S.codeName("country", c)), f.country, "country"),
       choice(t("Language"), distinct((s) => s.language, (c) => S.codeName("language", c)), f.language, "language"),

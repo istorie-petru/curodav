@@ -206,3 +206,17 @@ def test_the_settings_job_fills_sure_matches_and_keeps_the_rest_for_review(clien
     client.post("/settings/library/find-again")
     with _conn(client) as conn:
         assert [c["uid"] for c in book_details.missing(conn)] == [uid]  # looked at again: it still has no cover
+
+
+def test_plack_settings_list_the_books_that_need_a_look(client):
+    """Settings > Web apps > Plack, "Needs a look": each gap some book has, its books in a window, and a lookup for them."""
+    with _conn(client) as conn:
+        clean = _book(conn, "Dune", author="Frank Herbert", year="1965", publisher="Chilton")
+        scan = _book(conn, "scan_0042.pdf")
+    page = client.get("/settings/web-apps/plack").text
+    assert "Needs a look" in page and "Title is a file name" in page and "No author" in page
+    assert f"/explorer/books/find?uids={scan}" in page.replace("%2C", ",")
+    window = client.get("/settings/web-apps/plack/needs/filename").text
+    assert "scan_0042.pdf" in window and f'href="/library/{scan}"' in window and "Dune" not in window
+    assert client.get("/settings/web-apps/plack/needs/nonsense").status_code == 404
+    assert clean not in client.get("/settings/web-apps/plack/needs/author").text

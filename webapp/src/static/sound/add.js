@@ -54,8 +54,8 @@
     const rows = { title: textRow("Title", "title"), album: textRow("Album", "album"), albumartist: textRow("Album artist", "albumartist"),
       tracknumber: textRow("Track", "tracknumber", true), discnumber: textRow("Disc", "discnumber", true), date: textRow("Year", "date", true) };
     const people = S.artistPicker([], "Artists", "None");
-    let genre = S.genreField("", [], null);
-    const genreRow = h("label", { class: "field" }, h("span", {}, "Genre"), genre.el);
+    let genre = S.genreField("", [], null, "No genre", 3);
+    const genreRow = h("label", { class: "field" }, h("span", {}, "Genres"), genre.el);
     const country = S.codeField("country", ""), language = S.codeField("language", "");
     const media = template("song-media"), cover = media.querySelector('[name="cover"]');
     media.querySelector("label.field").remove();  // the lyrics: later, from the song's own window
@@ -189,7 +189,7 @@
       people.set(got.artists);
       country.set(got.tags.releasecountry);
       language.set(got.tags.language);
-      const fresh = S.genreField(got.tags.genre, got.genres);
+      const fresh = S.genreField(got.tags.genre, got.genres, null, "No genre", 3);
       genre.el.replaceWith(fresh.el);
       genre = fresh;
       cover.value = "";
@@ -215,7 +215,7 @@
       fields.album.input.value = first.album || "";
       fields.albumartist.input.value = first.albumartist || reads[0].artists[0] || first.artist || "";
       fields.date.input.value = (common("date") || first.date || "").slice(0, 4);
-      const g = S.genreField(common("genre"), reads[0].genres);
+      const g = S.genreField(common("genre"), reads[0].genres, null, "No genre", 3);
       const c = S.codeField("country", common("releasecountry")), l = S.codeField("language", common("language"));
       // The cover is its own button: a press chooses a picture (no separate upload row).
       const coverInput = h("input", { type: "file", accept: "image/*", hidden: true });
@@ -229,7 +229,18 @@
         reader.onload = () => { art.querySelector("img")?.remove(); art.append(h("img", { alt: "", src: String(reader.result) })); };
         reader.readAsDataURL(blob);
       };
-      coverInput.addEventListener("change", () => showCover(coverInput.files[0] || releaseCover));
+      // A chosen picture goes through the crop editor first (square, as everywhere in Sound); Cancel keeps the old cover.
+      let chosen = null;
+      coverInput.addEventListener("change", async () => {
+        const file = coverInput.files[0];
+        if (!file) return;
+        const cropped = window.CCAvatarCropper ? await window.CCAvatarCropper.crop(file, "square") : file;
+        const data = new DataTransfer();
+        if (cropped || chosen) data.items.add(cropped || chosen);
+        if (cropped) chosen = cropped;
+        coverInput.files = data.files;
+        showCover(coverInput.files[0] || releaseCover);
+      });
       // The songs, by disc and track.
       const songs = reads.slice().sort((a, b) => number(a.tags.discnumber) - number(b.tags.discnumber) || number(a.tags.tracknumber) - number(b.tags.tracknumber) || (a.tags.title || "").localeCompare(b.tags.title || ""));
       const lines = songs.map((r, i) => {
@@ -331,7 +342,7 @@
         lines.filter((x) => x.out).forEach((x) => dropToken(x.read.token));
       }
       // Calm: genre, country, language and a playlist show only when the files have them or one is added.
-      const extra = [["Genre", h("label", { class: "field" }, h("span", {}, "Genre"), g.el), !!g.value()],
+      const extra = [["Genres", h("label", { class: "field" }, h("span", {}, "Genres"), g.el), !!g.value()],
         ["Country", h("label", { class: "field" }, h("span", {}, "Country"), c.el), !!c.value()],
         ["Language", h("label", { class: "field" }, h("span", {}, "Language"), l.el), !!l.value()],
         ["Add to playlist", playlistPick(), false]].filter((x) => x[1]);
