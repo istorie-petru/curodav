@@ -167,7 +167,8 @@ def document_json(path: str, conn=Depends(get_db)):
 @router.post("/doc")
 def document_save(data: dict = Body(...), conn=Depends(get_db)):
     try:
-        return {"doc": designer.save(conn, str(data.get("path") or ""), data.get("doc") or {})}
+        mine = {k: v for k, v in (data.get("doc") or {}).items() if k != "ai"}  # saved in the editor: István's own now
+        return {"doc": designer.save(conn, str(data.get("path") or ""), mine)}
     except (designer.DocumentError, PermissionError, ValueError) as exc:
         return _doc_error(exc)
 
@@ -214,7 +215,8 @@ def document_preview(request: Request, data: dict = Body(...), conn=Depends(get_
 @router.post("/doc/build")
 def document_build(data: dict = Body(...), conn=Depends(get_db)):
     try:
-        doc = designer.mark_printed(conn, str(data.get("path") or ""), data.get("doc"))
+        mine = {k: v for k, v in data["doc"].items() if k != "ai"} if isinstance(data.get("doc"), dict) and data["doc"] else None
+        doc = designer.mark_printed(conn, str(data.get("path") or ""), mine)
         spec = {"document": str(data.get("path")), "title": doc["title"], "doc_class": doc["design"]["doc_class"]}
         if data.get("what") == "answers":
             spec["variant"] = "answers"

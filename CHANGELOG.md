@@ -4,6 +4,21 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.3]
+
+Updating from 5.6.2:
+
+- No migrations.
+
+New:
+
+- MCP: assistants can build designed documents. document_guide explains how a good worksheet, exam, article or book is made and lists every part, question type and look choice. list_documents, get_document, create_document, edit_document, copy_document and print_document read, write, copy and print them.
+- edit_document applies its steps all or none, keeps the version before each edit, and changes nothing when the document was changed in the editor since it was read.
+
+Changed:
+
+- A document an assistant wrote or changed is marked as such until you save it in the editor. Until then its questions stay out of the Teaching question bank.
+
 ## [5.6.2]
 
 Updating from 5.6.1:

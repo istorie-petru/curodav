@@ -6,7 +6,7 @@ from typing import Any
 
 from .. import access_tokens
 from ..api_write import EditError
-from . import service
+from . import doc_guide, doc_tools, service
 
 
 def _need_notes(token: dict) -> None:
@@ -32,9 +32,65 @@ _SPEC = {"type": "object", "description": (
     "bibliography, theme, cover (none, plain, modern), colophon (1 or 0). Anything left out comes from the defaults. See document_options.")}
 
 
+_DOC = _s("The document: its uid, its path in Files (Home/Documents/….document.json) or its exact title.")
+_PARTS = {"type": "array", "items": {"type": "object"}, "description": (
+    "Parts in reading order, each an object with a type and its fields; sections hold 'children', columns hold 'cols' (a list per "
+    "column). document_guide topics 'parts' and 'questions' give every field.")}
+_STEPS = {"type": "array", "items": {"type": "object"}, "description": (
+    "Applied in order, all or none. Each has 'do': "
+    "set {title, subtitle, author, date, keywords, kind, theme, style, print_friendly, colors, lang, look:{}, design:{}, details:{}, exam:{}}; "
+    "add {part or parts, then where: after:<id> | before:<id> | into:<section or columns id> (+ column:<n>), else at the end}; "
+    "change {id, fields:{…}} (a question's fields go in fields.item); move {id, after|before|into(+column)}; remove {id} (a part, "
+    "never the document); restore {version} (a version get_document lists, kept before each edit).")}
+_SETUP = {
+    "kind": _s("worksheet, article or book."), "theme": _s("texign, academic or classroom; the kind's own when left out."),
+    "style": _s("compact, normal or loose; the kind's own when left out."), "lang": _s("The document's language, such as ro or en."),
+    "subtitle": _s("A subtitle."), "author": _s("The author; the cover details' when left out."),
+    "keywords": {"type": "array", "items": {"type": "string"}, "description": "Keywords of the whole document (the bank's, for worksheets)."},
+    "look": {"type": "object", "description": "Only the look choices to change (document_guide topic 'look')."},
+    "exam": {"type": "object", "description": "For exams from the bank: variants, overlap, shuffle, total, duplex."},
+    "print_friendly": {"type": "boolean", "description": "Ink and greys only."},
+    "colors": _s("The colour palette: texign or one of the user's own themes."),
+}
+
+
 def tools(tool) -> list:
     """The Tool records, built with mcp_server's own class."""
     return [
+        tool("document_guide", "How to build a good document",
+             "Read this before creating or changing a document: how a good worksheet, exam, article or book is built in Curodav, the "
+             "house rules, and every part, question type and look choice. topic: start (the default), worksheet, exam, article, book, "
+             "parts, questions, look, values (every allowed value as JSON).",
+             {"topic": _s("start, worksheet, exam, article, book, parts, questions, look or values.")}, (),
+             lambda c, a, _t: doc_guide.guide(c, a.get("topic") or "start"), scope="read:files"),
+        tool("list_documents", "List documents", "Designed documents in Home > Documents, newest change first: uid, title, kind, parts.",
+             {"q": _s("Words in the title."), "kind": _s("worksheet, article, book or exam.")}, (),
+             lambda c, a, _t: doc_tools.listing(c, a.get("q") or "", a.get("kind") or ""), scope="read:files"),
+        tool("get_document", "Read a document",
+             "A document's outline (every part's id, type, depth and one line), its revision (edit_document needs it), total points, "
+             "the problems to fix before printing and the kept versions. show: full (also the whole document JSON, the default), "
+             "outline, or markdown (the text as Markdown).",
+             {"document": _DOC, "show": _s("full, outline or markdown.")}, ("document",),
+             lambda c, a, _t: doc_tools.get(c, a["document"], a.get("show") or "full"), scope="read:files"),
+        tool("create_document", "Create a document",
+             "Creates a worksheet, article or book in Home > Documents with all its parts in one go and returns its outline and "
+             "problems. Read document_guide first. A Title part is added at the top when none is given.",
+             {"title": _s("The title; also the file's name."), "parts": _PARTS, **_SETUP}, ("title",),
+             lambda c, a, _t: doc_tools.create(c, a), scope="write:files"),
+        tool("edit_document", "Change a document",
+             "Changes a document in steps, all or none, after keeping the version before. Name the revision get_document gave: when "
+             "the user changed it since, nothing is changed. Returns the new outline, revision and problems.",
+             {"document": _DOC, "revision": _s("The revision get_document or the last edit returned."), "steps": _STEPS},
+             ("document", "revision", "steps"),
+             lambda c, a, _t: doc_tools.edit(c, a["document"], a["revision"], a["steps"]), scope="write:files"),
+        tool("copy_document", "Copy a document", "A copy of a document beside it, to change without touching the original.",
+             {"document": _DOC, "title": _s("The copy's title; 'Copy of …' when left out.")}, ("document",),
+             lambda c, a, _t: doc_tools.duplicate(c, a["document"], a.get("title") or ""), scope="write:files"),
+        tool("print_document", "Print a document",
+             "Queues the PDF of a designed document: what sheet (the default), answers (the answer sheet) or exam (a ZIP of every "
+             "variant and the answers). Follow it with get_build.",
+             {"document": _DOC, "what": _s("sheet, answers or exam.")}, ("document",),
+             lambda c, a, _t: doc_tools.print_document(c, a["document"], a.get("what") or "sheet"), scope="write:files"),
         tool("build_document", "Build a PDF",
              "Queues a Texign PDF of notes and Markdown files and returns the build; follow it with get_build. Give spec, or text "
              "such as '--article a.md, Some note --tag university --cite chicago', or a saved recipe (spec then changes it). The PDF "
