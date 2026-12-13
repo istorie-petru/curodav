@@ -20,7 +20,7 @@ KINDS = {"build": "Build", "quiz": "Blank map"}
 KEPT = 100
 TIMEOUT = 1200  # a large map with relief takes a few minutes the first time; its stages are cached after
 
-modules.register(modules.Module(MODULE, "Atlas", "/settings/atlas", icon="map",
+modules.register(modules.Module(MODULE, "Atlas", "/settings/pdf-engine/maps", icon="map",
                                 description="Historical maps made from a region and a year, finished maps kept in C: > Maps, maps in notes and blank maps for worksheets"))
 
 

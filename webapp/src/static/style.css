@@ -2152,7 +2152,7 @@ button.month-more-link{
     overflow-y:auto; overflow-x:hidden;
     z-index:var(--z-overlay-panel);
     transform:translateY(calc(100% + 64px + env(safe-area-inset-bottom, 0px) + 20px));
-    transition:transform var(--dur-normal) var(--ease-standard);
+    transition:transform var(--dur-panel) var(--ease-panel);
   }
   html[data-mobile-nav-open] .tabbar{transform:translateY(0);}
   .tabbar .spacer{display:none;}
@@ -2703,7 +2703,6 @@ body.command-palette-open{overflow:hidden;}
    as .command-palette-row above, laid over the app's ordinary .checklist
    card styling (search.html's results list is a plain .checklist) rather
    than duplicating it. */
-.search-page-form{margin-bottom:var(--space-4); padding-inline:var(--page-inset);}
 .search-page-results{padding-inline:var(--page-inset);}
 .search-page-results .checklist-text{overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0;}
 .search-result-subtitle{display:inline; font-size:var(--text-sm); color:var(--fg-tertiary);}
@@ -4451,12 +4450,10 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .journal-jump .is-disabled{opacity:.35; pointer-events:none;}
 .journal-jump-label{white-space:nowrap;}
 .task-list .contact-row-wrap{min-height:40px; gap:var(--space-3); padding-block:var(--space-1); border-bottom:none;}
-.task-row .task-status-select{flex:none; width:118px;}
 .task-row{flex-wrap:nowrap;}
 .task-row-title{flex:0 1 auto; max-width:55%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-base);}
 .task-row-completed .task-row-title{text-decoration:line-through; color:var(--fg-tertiary);}
 .task-row-date{flex:none; color:var(--fg-secondary); font-size:var(--text-sm);}
-.task-row-flag{flex:none; padding:3px 6px;}
 .task-row-tags{margin-left:auto;}
 .task-row-tags{flex:1 1 0; min-width:min(22%, 160px); display:flex; justify-content:flex-end; gap:var(--space-1); overflow:hidden;}
 .task-row-tags .cell-tag{flex:none; white-space:nowrap; align-items:center;}
@@ -4471,10 +4468,36 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .task-row.is-arriving{opacity:0;}
 #tasks-body.is-refreshing{opacity:1;}
 @media (prefers-reduced-motion:reduce){ .task-row-tags .pill-text, .task-row.is-gliding{transition:none;} }
-@media (max-width:720px){ .task-row-date, .task-row-tags{display:none;} .task-row-title{flex:1 1 0; max-width:none;} .task-row .task-status-select{width:auto; max-width:118px;} }
+@media (max-width:720px){ .task-row-date, .task-row-tags{display:none;} .task-row-title{flex:1 1 0; max-width:none;} }
 
 .task-list .contact-row.task-row-title{padding-block:0;}
 .task-list .section-row:not(:first-child){margin-top:var(--space-2);}
+/* Calm task list (mockups/calm-2026-12-11): one centred column, a round check, one quiet tag under the title, the
+   date at the right (red once late), and the select box and menu shown only on hover or keyboard focus. */
+#tasks-body > .task-list{max-width:760px; margin-inline:auto; background:none; border:0; box-shadow:none;}
+.task-list .task-row{align-items:center; border-radius:var(--radius-md);}
+.task-list .task-row:hover{box-shadow:none;}
+.task-row-main{flex:1 1 auto; min-width:0; display:flex; flex-direction:column;}
+.task-list .task-row-main .task-row-title{flex:none; max-width:100%; padding-inline:0;}
+.task-row-tag{font-size:var(--text-sm); color:var(--fg-secondary); text-decoration:none; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.task-row-tag:hover{color:var(--fg-primary);}
+.task-row-date.is-late{color:var(--danger);}
+.task-check{flex:none; width:22px; height:22px; padding:0; border-radius:50%; border:1.6px solid var(--border-strong); background:transparent; display:grid; place-items:center; cursor:pointer; color:transparent; position:relative; transition:background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);}
+.task-check::before{content:""; position:absolute; inset:-11px;} /* a 44px hit area around the 22px circle */
+.task-check .icon{width:14px; height:14px; stroke-width:3;}
+.task-check:hover{border-color:var(--accent);}
+.task-check:hover .icon{color:var(--accent); opacity:.5;}
+.task-check:focus-visible{outline:2px solid var(--accent-neutral); outline-offset:2px;}
+.task-check.is-in_progress{border-color:var(--accent); background:linear-gradient(90deg, var(--accent) 50%, transparent 50%);}
+.task-check.is-waiting{border-style:dashed;}
+.task-check.is-done, .task-check.is-archived{background:var(--accent); border-color:var(--accent);}
+.task-check.is-done .icon, .task-check.is-archived .icon{color:var(--fg-on-accent); opacity:1;}
+.task-list .task-row > .row-select, .task-list .task-row > .action-menu{opacity:0; transition:opacity var(--dur-fast) var(--ease-standard);}
+.task-list .task-row:hover > .row-select, .task-list .task-row:focus-within > .row-select, .task-list .task-row > .row-select:checked,
+.task-list .task-row:hover > .action-menu, .task-list .task-row:focus-within > .action-menu, .task-list .task-row > .action-menu:has([aria-expanded="true"]),
+.task-list:has(.row-select:checked) .task-row > .row-select{opacity:1;}
+@media (hover:none){ .task-list .task-row > .action-menu{opacity:1;} }
+@media (max-width:720px){ .task-list .task-row .task-row-date{display:inline;} }
 .notebook-entry-group{margin-bottom:var(--space-3);}
 .notebook-entry-kind{margin-bottom:var(--space-1);}
 
@@ -4693,11 +4716,20 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   html main.main-shell > .page-header-region > .page-header-narrow,
   html main.main-calendar > .page-header-region > .page-header-narrow{margin-bottom:var(--space-2);}
   main:has(> .page-header-region){padding-top:0;}
-  html main.explorer-page:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow{margin-left:0; margin-right:0;}  /* the explorer has no side padding to bleed over */
+  html main.explorer-page:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow,
+  html main.nbp-main:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow{margin-left:0; margin-right:0;}  /* the explorer has no side padding to bleed over */
   .page-header-narrow .page-header-narrow-actions, .page-header-narrow.has-banner .page-header-narrow-actions{flex:1 1 0; min-width:0; justify-content:flex-end; height:48px; align-items:center; gap:var(--space-1); flex-wrap:nowrap;}
   .page-header-narrow .page-header-narrow-actions{overflow:hidden;}
   .page-header-narrow .header-views{order:3; flex:1 1 100%; align-self:auto; height:40px; margin:0 calc(var(--space-2) * -1); padding:0 var(--space-2); gap:0; border-radius:0; background:none; border-top:1px solid var(--separator);}
   .page-header-narrow.has-banner .header-views{border-top-color:rgba(255,255,255,.22);}
+  /* The bell and the avatar stay on the bar's row; only the view tabs take the second row (they wrapped to a third). */
+  .page-header-narrow .header-bell, .page-header-narrow .header-profile{order:2;}
+  .page-header-narrow .header-bell{margin-left:0;}
+  /* The search field stays on a phone (an explorer rule for narrow screens hid it); it takes the room the row has left. */
+  .page-header-narrow .header-bar .header-bar-search{display:flex; flex:1 1 auto; min-width:0;}
+  .page-header-narrow .header-bar-search .search-field{flex:1 1 0; min-width:16px;}
+  .page-header-narrow .page-header-narrow-actions > .header-bar{flex:1 1 auto; min-width:0;}
+  .page-header-narrow .header-bar [data-history-back]{display:none;}  /* a phone has its own Back, as on the apps' own headers */
   .page-header-narrow .header-view{flex:1; justify-content:center; height:100%; border-radius:0; opacity:.72; background:none; color:var(--hdr-fg);}
   .page-header-narrow .header-view.active{opacity:1;}
   .page-header-narrow .header-view.active::after{left:12px; right:12px; bottom:0; height:3px;}
@@ -5683,6 +5715,15 @@ main.settings-page .card:has(> .settings-field-row > .settings-row-badge) > .set
 .vf-row.is-open > .vf-v{min-height:0;}
 .vf-row .vf-editor[hidden], .vf-block .vf-editor[hidden]{display:none;}
 .vf-row.is-open .vi-pen{display:none;}
+/* Calm windows (mockups/calm-2026-12-11): an empty row waits in "Add a detail", and the heading is the title, typed in place. */
+.vf-row.is-unset, .vf-row[hidden]{display:none;}
+.vf-add-detail{display:flex; margin:var(--space-1) 0 0;}
+.vf-add-detail[hidden]{display:none;}
+.vf-add-detail .vf-add-detail-btn{width:auto; height:auto; min-height:40px; padding:0 var(--space-2); margin-left:calc(-1 * var(--space-2)); gap:var(--space-2); border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm); display:inline-flex; align-items:center;}
+.vf-add-detail .vf-add-detail-btn:hover{color:var(--fg-primary);}
+.is-editable-title{cursor:text; border-radius:var(--radius-sm); outline:none;}
+.is-editable-title:hover{background:var(--row-hover);}
+.is-editable-title:focus{background:var(--row-hover); box-shadow:0 0 0 2px var(--accent-neutral-subtle);}
 .vf-row-wide{grid-template-columns:1fr;}
 .vf-row-wide .vi-k{display:none;}
 .vf-block{margin-top:var(--space-2);}
@@ -5956,3 +5997,320 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 .page-header-narrow:has(.header-bar) .page-header-narrow-actions > form:not(.header-bar-search):not(:has(:not(input[type=hidden]))){display:none;}
 /* István 2026-12-09: no text in a header with a header bar (the calendar's dates, the ledger's month, the journal's week). */
 .page-header-narrow:has(.header-bar) .cal-nav-label{display:none;}
+
+/* In-place refresh motion (async_crud.js swap): quiet fades only. A row that arrives fades in, one that leaves fades out,
+   one that changed dims and comes back; a region that changed as a whole fades in. */
+@media (prefers-reduced-motion: no-preference){
+  .cc-row-in{ animation:cc-row-in var(--dur-normal) var(--ease-standard) both; }
+  .cc-row-out{ opacity:0; transition:opacity 120ms var(--ease-standard); }
+  .cc-row-changed{ animation:cc-row-changed 220ms var(--ease-standard); }
+  .cc-swap-in{ animation:cc-row-in 140ms var(--ease-standard) both; }
+  @keyframes cc-row-in{ from{ opacity:0; } to{ opacity:1; } }
+  @keyframes cc-row-changed{ from{ opacity:.45; } to{ opacity:1; } }
+}
+
+/* The bell left of the profile picture (notifications.js): a glass button like the header's others, the unread count on it,
+   a soft pulse while a process runs, and its panel with the Notifications and Processes tabs. */
+.header-bell{display:inline-flex; align-items:center; order:9; position:relative; z-index:1; margin-left:var(--space-2);}
+.header-bell-trigger{position:relative; display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:none;
+  border-radius:50%; background:var(--hdr-glass, var(--bg-hover)); color:var(--hdr-fg, var(--fg-primary)); cursor:pointer;
+  transition:background var(--dur-fast) var(--ease-standard);}
+.header-bell-trigger:hover{background:var(--hdr-glass-hover, var(--bg-hover));}
+.header-bell-count{position:absolute; top:-3px; right:-4px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent);
+  color:var(--fg-on-accent); font-size:11px; font-weight:var(--font-weight-bold); line-height:18px; text-align:center; box-shadow:0 0 0 2px var(--bg-base, #000);}
+.header-bell.is-busy .header-bell-trigger::after{content:""; position:absolute; bottom:3px; right:5px; width:7px; height:7px; border-radius:50%; background:var(--accent);}
+@media (prefers-reduced-motion: no-preference){
+  .header-bell.is-busy .header-bell-trigger::after{animation:cc-bell-busy 1.4s var(--ease-standard) infinite;}
+  @keyframes cc-bell-busy{ 0%,100%{ opacity:.35; } 50%{ opacity:1; } }
+  .header-bell-pop:not([hidden]){animation:cc-row-in var(--dur-normal) var(--ease-standard) both;}
+}
+.header-bell-pop{position:fixed; z-index:var(--z-overlay-panel); max-height:min(520px, 75vh); overflow-y:auto; background:var(--bg-elevated);
+  color:var(--fg-primary); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-3);}
+.notif-top{position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:var(--space-1); padding:var(--space-2) var(--space-2) var(--space-2) var(--space-3); background:var(--bg-elevated); border-bottom:1px solid var(--border);}
+.notif-top .notif-tabs, .notif-top .segmented.notif-tabs{flex-direction:row; flex-wrap:nowrap; width:auto; background:var(--bg-secondary); padding:3px; gap:1px; border-radius:20px;}
+.notif-top .notif-tabs .seg-btn{width:auto; border:0;}
+.notif-top .seg-btn{padding:5px 12px; font-size:var(--text-sm);}
+.notif-tools{display:inline-flex; gap:4px; margin-left:auto;}
+.notif-tools[hidden]{display:none;}
+.notif-tool{width:30px; height:30px; border-radius:var(--radius-md, 8px); color:var(--fg-secondary);}
+.notif-tool:hover{background:var(--bg-hover); color:var(--fg-primary);}
+.notif-list{list-style:none; margin:0; padding:var(--space-1) 0;}
+.notif-link{display:flex; gap:var(--space-3); padding:var(--space-2) var(--space-3); color:inherit; text-decoration:none;}
+a.notif-link:hover{background:var(--bg-hover); text-decoration:none;}
+.notif-icon{flex:none; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; background:var(--bg-hover); color:var(--fg-secondary);}
+.notif-problem .notif-icon, .proc-failed .notif-icon{background:var(--tag-red-bg); color:var(--tag-red-fg);}
+.proc-done .notif-icon{color:var(--accent);}
+.notif-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.notif-title{font-size:var(--text-sm); color:var(--fg-primary);}
+.notif-item.is-unread .notif-title{font-weight:var(--font-weight-bold);}
+.notif-item.is-unread .notif-link{box-shadow:inset 3px 0 0 var(--accent);}
+.notif-body{font-size:var(--text-sm); color:var(--fg-secondary); line-height:1.35; overflow-wrap:anywhere;}
+.notif-when{font-size:11px; color:var(--fg-tertiary, var(--fg-secondary));}
+.proc-bar{position:relative; display:block; height:4px; margin:4px 0 2px; border-radius:2px; background:var(--bg-hover); overflow:hidden;}
+.proc-fill{display:block; height:100%; width:0; background:var(--accent); transition:width .4s var(--ease-standard);}
+.proc-bar.is-indeterminate .proc-fill{width:30%;}
+@media (prefers-reduced-motion: no-preference){
+  .proc-bar.is-indeterminate .proc-fill{animation:toast-bar-slide 1.2s ease-in-out infinite;}
+}
+
+/* The universal header bar (István 2026-12-10): the sidebar button first, the app chip and filter chips inside the search
+   field, the Filters button at its end, and the Filters panel under it. The ribbon itself is unchanged. */
+.page-header-region .page-header-narrow .header-sidebar-btn{position:relative; z-index:1; flex:none; width:34px; height:34px; background:var(--hdr-glass); border-radius:var(--radius-md, 8px); border:0; box-shadow:none; color:var(--hdr-fg);}
+.page-header-region .page-header-narrow .header-sidebar-btn:hover, .page-header-region .page-header-narrow .header-sidebar-btn[aria-pressed="true"]{background:var(--hdr-glass-hover);}
+@media (max-width:720px){.header-sidebar-btn{display:none !important;}}
+.header-bar-search{gap:var(--space-1);}
+/* István 2026-12-12: the search icon comes first, then the app chip and the filter chips, then the typed text. The field's box
+   steps aside (display:contents) so the icon, the chips (also those Captures adds by script) and the input share one row. */
+.header-bar-search .search-field{display:contents;}
+.header-bar-search .search-field > .icon{order:-1; margin-right:var(--space-1);}
+.header-scope, .header-filter-chip{flex:none; display:inline-flex; align-items:center; gap:4px; height:24px; max-width:160px; padding:0 6px 0 9px; border:0; border-radius:12px;
+  font-size:var(--text-xs, 12px); font-weight:var(--font-weight-medium, 500); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;}
+.header-scope{background:var(--hdr-fg); color:var(--accent);}
+.page-header-narrow.has-banner .header-scope{color:#000;}
+.header-filter-chip{background:var(--hdr-glass-hover); color:var(--hdr-fg);}
+.header-scope .icon, .header-filter-chip .icon{width:12px; height:12px; opacity:.75;}
+.header-scope:hover .icon, .header-filter-chip:hover .icon{opacity:1;}
+.header-filters-btn{flex:none; display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 9px; border:0; border-radius:13px; background:var(--hdr-glass);
+  color:var(--hdr-fg); font-size:var(--text-xs, 12px); cursor:pointer;}
+.header-filters-btn:hover, .header-filters-btn[aria-expanded="true"], .header-filters-btn.is-on{background:var(--hdr-glass-active, var(--hdr-glass-hover)); filter:brightness(1.15);}
+.header-filters-btn .icon{width:14px; height:14px;}
+@media (max-width:600px){.header-filter-chip{display:none;}}
+.header-filters-panel{position:fixed; z-index:var(--z-overlay-panel); max-height:min(480px, 70vh); overflow-y:auto; padding:var(--space-3); background:var(--bg-elevated);
+  color:var(--fg-primary); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-3);}
+@media (prefers-reduced-motion: no-preference){.header-filters-panel:not([hidden]){animation:cc-row-in var(--dur-normal) var(--ease-standard) both;}}
+.header-filters-group + .header-filters-group{margin-top:var(--space-3);}
+.header-filters-label{margin-bottom:var(--space-1); font-size:11px; font-weight:var(--font-weight-medium, 500); letter-spacing:.05em; text-transform:uppercase; color:var(--fg-secondary);}
+.header-filters-options{display:flex; flex-wrap:wrap; gap:var(--space-1);}
+.header-filter-opt{height:28px; padding:0 var(--space-3); border:1px solid var(--border); border-radius:14px; background:none; color:var(--fg-primary); font-size:var(--text-sm); cursor:pointer;}
+.header-filter-opt:hover{background:var(--bg-hover);}
+.header-filter-opt[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--fg-on-accent);}
+.header-filters-none{margin:var(--space-3) 0 0; font-size:var(--text-sm); color:var(--fg-secondary);}
+.header-filters-foot{display:flex; justify-content:flex-end; margin-top:var(--space-3); padding-top:var(--space-2); border-top:1px solid var(--border);}
+.page-header-region .page-header-narrow .header-scope .icon{color:var(--accent); opacity:.8;}
+.page-header-region .page-header-narrow.has-banner .header-scope .icon{color:#000;}
+
+/* The same header on the apps with a page of their own (_app_header.html): it sits in the app's layout instead of being fixed. */
+.page-header-region.app-header-region{position:relative; inset:auto; z-index:30; display:block; pointer-events:auto; flex:none;}
+.page-header-region.app-header-region > .page-header-narrow{height:56px; min-height:56px; margin:0; border:0; border-radius:0; padding:0 var(--space-4);
+  gap:var(--space-2); flex-wrap:nowrap;}
+.app-header-region .page-header-narrow-actions{display:flex; flex:1 1 0; min-width:0; align-items:center; gap:var(--space-2);}
+.app-header-region .header-sidebar-btn{position:relative; z-index:1; flex:none; width:34px; height:34px; background:var(--hdr-glass); border-radius:var(--radius-md, 8px); border:0; box-shadow:none; color:var(--hdr-fg);}
+.app-header-region .header-sidebar-btn:hover{background:var(--hdr-glass-hover);}
+.app-header-region .page-header-narrow-actions{gap:var(--space-1);}
+.app-header-region .header-sidebar-btn{margin-right:calc(var(--space-1) - var(--hdr-gap, 8px));}
+@media (max-width:720px){
+  .app-header-region .page-header-narrow-actions{gap:var(--space-1);}
+  .app-header-region .header-bar-search{display:flex; min-width:96px;}
+  .app-header-region .page-header-narrow{padding:0 var(--space-2);}
+}
+/* A phone has its own Back; the room goes to the search. */
+@media (max-width:600px){.app-header-region [data-history-back], .app-header-region [data-history-forward]{display:none !important;}}
+
+/* All apps (layout audit 2026-12-11, option B): the sidebar holds the pinned apps (chosen in Settings, Appearance, Sidebar); this
+   panel, opened from its foot, holds every app under four headings. On a phone the drawer shows it as a grid in place of the
+   pinned links (István 2026-12-11). */
+.sidebar-all-apps-btn.is-open{background:var(--hover-bg, rgba(0,0,0,.06));}
+.all-apps-panel{
+  position:fixed; left:60px; bottom:12px; z-index:calc(var(--z-rail) + 1);
+  width:min(440px, calc(100vw - 80px)); max-height:min(80vh, 640px); overflow-y:auto;
+  padding:var(--space-3) var(--space-3) var(--space-2);
+  background:var(--surface-container-high); border-radius:var(--radius-lg); box-shadow:var(--elevation-3);
+  text-align:left;
+}
+.all-apps-panel[hidden]{display:none;}
+html[data-sidebar-expanded] .all-apps-panel{left:248px;}
+/* Sound, Pineart and Captures (is-app): the button sits at the foot of their own 232px sidebar, the panel opens beside it. */
+.all-apps-panel.is-app{left:calc(232px + var(--space-2)); z-index:60;}
+.all-apps-group + .all-apps-group{margin-top:var(--space-3);}
+.all-apps-title{padding:0 6px 4px; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.all-apps-grid{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:2px;}
+.all-apps-tile{border-radius:var(--radius-md, 8px);}
+.all-apps-tile:hover, .all-apps-tile:focus-within{background:var(--hover-bg, rgba(0,0,0,.05));}
+.all-apps-tile.is-current .all-apps-name{font-weight:var(--font-weight-semibold, 600);}
+.all-apps-link{display:flex; align-items:center; gap:8px; padding:8px; color:var(--fg-primary); text-decoration:none; min-width:0;}
+.all-apps-icon{display:inline-flex; color:var(--fg-secondary);}
+.all-apps-name{font-size:var(--text-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+@media (max-width:720px){
+  .tabbar .tab-btn-app, .tabbar .sidebar-all-apps-btn{display:none;}
+  .tabbar .mobile-nav-handle{order:-2;}
+  .tabbar .all-apps-panel, .tabbar .all-apps-panel[hidden]{
+    display:block; order:-1; position:static; width:100%; max-height:none; overflow:visible;
+    box-shadow:none; background:none; padding:var(--space-1) 0 var(--space-2);
+  }
+  .all-apps-grid{grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;}
+  .all-apps-link{flex-direction:column; gap:6px; padding:10px 2px; text-align:center;}
+  .all-apps-icon{width:44px; height:44px; align-items:center; justify-content:center; border-radius:12px; background:var(--surface-container, rgba(0,0,0,.05));}
+  .all-apps-tile.is-current .all-apps-icon{background:var(--accent); color:var(--on-accent, #fff);}
+  .all-apps-name{font-size:12px; max-width:100%;}
+  .all-apps-tile:hover, .all-apps-tile:focus-within{background:none;}
+  /* In an app's drawer the panel opens over it, across the screen. */
+  .all-apps-panel.is-app{left:var(--space-2); right:var(--space-2); bottom:var(--space-2); width:auto;}
+}
+.settings-field-hint.settings-field-warn{color:var(--warning-fg, #b45309);}
+/* A link inside the header's Filters panel looks like the panel's own options, not like the white buttons on the green header. */
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel a.btn.ghost{color:var(--fg-primary); background:none; border:1px solid var(--border); border-radius:14px; height:28px;}
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel a.btn.ghost:hover{background:var(--hover-bg, rgba(0,0,0,.05));}
+
+/* The right panel (page frame, 2026-12-12; static/modal.js): on a list page (main[data-panel-page]) on a wide screen, an item's
+   view window docks at the right as a full-height side sheet. No scrim: the list stays usable and shrinks to make room. */
+@media (min-width:1100px){
+  :root{--panel-w:420px;}
+  /* Below the page's header bar (56px on a computer), so the header keeps its filter, add and avatar buttons. */
+  #modal-overlay.is-docked{inset:56px 0 0 auto; width:var(--panel-w); padding:0; background:none; display:block;}
+  #modal-overlay.is-docked #modal-dialog{
+    width:100%; min-width:0; max-width:none; height:100%; max-height:none; min-height:0;
+    border-radius:0; box-shadow:none; border:0; border-left:1px solid var(--separator); background:var(--bg-elevated);
+    transform:none; animation:none;
+  }
+  body.panel-docked main{margin-right:var(--panel-w); max-width:none;}
+  .is-panel-open{background:var(--accent-neutral-subtle);}
+  .contact-row-wrap.is-panel-open{box-shadow:calc(-1 * var(--page-inset)) 0 0 var(--accent-neutral-subtle), var(--page-inset) 0 0 var(--accent-neutral-subtle);}
+  .kanban-card.is-panel-open{outline:2px solid var(--accent); outline-offset:-2px;}
+  /* The panel is phone-narrow, so what lays out in two columns in a centred window stacks as it does on a phone. */
+  #modal-overlay.is-docked .modal-footer{flex-wrap:wrap; row-gap:var(--space-2);}
+  /* A library entry in the panel: static/media.css (end). */
+  /* A calm inspector, part of the page (István 2026-12-12: the panel looked thrown there): the page's own white, no coloured
+     cover strip; the item's icon or avatar sits small beside a plain title that may take two lines. A window keeps its cover. */
+  #modal-overlay.is-docked .detail-header-inner{margin:calc(-1 * var(--space-4)) -44px calc(-1 * var(--space-3)) calc(-1 * var(--space-5)); flex-direction:row; align-items:flex-start; gap:var(--space-3); padding:20px 56px 12px 20px;}
+  #modal-overlay.is-docked .detail-cover{display:none;}
+  #modal-overlay.is-docked .detail-cover-wrap{display:flex;}
+  #modal-overlay.is-docked .detail-header-inner .detail-cover-icon{position:static; transform:none; width:32px; height:32px; border:0; box-shadow:none; background:var(--accent-neutral-subtle); border-radius:var(--radius-sm);}
+  #modal-overlay.is-docked .detail-header-inner .detail-cover-icon.detail-cover-icon-avatar{--avatar-size:36px; width:36px; height:36px; background:none;}
+  #modal-overlay.is-docked .detail-header-inner .detail-cover-icon-avatar .avatar-circle{box-shadow:none;}
+  #modal-overlay.is-docked .detail-header-inner .detail-heading-row,
+  #modal-overlay.is-docked .detail-header-inner:has(.detail-cover) .detail-heading-row{position:static; height:auto; padding:0; flex:1; min-width:0; align-items:center; min-height:32px;}
+  #modal-overlay.is-docked .detail-heading-row h1, #modal-overlay.is-docked .modal-header h1{font-size:var(--text-lg); font-weight:var(--font-weight-semibold, 600); color:var(--fg-primary); text-shadow:none;
+    white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.3;}
+  #modal-overlay.is-docked .detail-header-inner .detail-heading-sub{color:var(--fg-secondary);}
+  #modal-overlay.is-docked .modal-header{border-bottom:0;}
+  #modal-dialog.is-docked-dialog .modal-close, #modal-overlay.is-docked #modal-dialog .modal-close{top:16px; right:12px; background:transparent; color:var(--fg-secondary); border-color:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;}
+  #modal-overlay.is-docked #modal-dialog .modal-close:hover{background:var(--bg-hover); color:var(--fg-primary);}
+  #modal-overlay.is-docked .modal-footer{border-top:1px solid var(--separator); background:var(--bg-elevated);}
+  /* The Explorer's details pane is the same right panel: same width, surface and edge. */
+  .explorer{grid-template-columns:minmax(0, 1fr) var(--panel-w);}
+}
+
+/* A minimal phone header (István 2026-12-12): one row with the search field, Add, More (only where the page has buttons of
+   its own) and the avatar; the bell only while something is unread. The app chip, Up and Forward stay on a computer. The
+   page's own buttons open as a row under the bar from More (static/header_bar.js); a page's own ⋯ menu stays on the bar. */
+.header-more-btn{display:none;}
+@media (max-width:720px){
+  .page-header-narrow .page-header-narrow-actions, .page-header-narrow.has-banner .page-header-narrow-actions{display:contents;}
+  .page-header-narrow .page-header-narrow-actions > .explorer-bar{order:1; flex:1 1 0; min-width:0;}
+  .page-header-narrow .header-scope, .page-header-narrow .page-header-narrow-back, .page-header-narrow .header-bar [data-history-forward]{display:none !important;}
+  .page-header-narrow .header-add, .page-header-narrow .header-add-menu, .page-header-narrow .header-more-btn,
+  .page-header-narrow .header-bell, .page-header-narrow .header-profile,
+  .page-header-narrow .page-header-narrow-actions > .action-menu{order:2;}
+  .page-header-narrow .header-bell:has(.header-bell-count[hidden]){display:none;}
+  .page-header-narrow .header-more-btn{flex:none; display:inline-grid; place-items:center; width:34px; height:34px; color:var(--hdr-fg);}
+  .page-header-narrow.is-more-open .header-more-btn{background:var(--hdr-glass-hover);}
+  .page-header-narrow:not(:has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label))) .header-more-btn{display:none;}
+  .page-header-narrow > .spacer{order:3; flex:1 1 100%; height:0; display:none;}
+  .page-header-narrow.is-more-open > .spacer{display:block;}
+  .page-header-narrow .page-header-narrow-actions > :not(.explorer-bar):not(.action-menu){order:3; margin:2px 0 8px;}
+  .page-header-narrow:not(.is-more-open):not([data-plain]) .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar){display:none !important;}
+  .page-header-narrow .page-header-narrow-actions > .bulk-actions-bar{order:3; flex:1 1 100%;}
+  .page-header-narrow .header-views{order:4;}
+  /* Room to breathe (István 2026-12-12): the bar row sits 10px from the top and, without view tabs, 10px from the bottom; no
+     separator lines under the bar or above the tabs; the avatar loses its ring and matches the 34px buttons beside it. */
+  html main > .page-header-region > .page-header-narrow:has(.header-bar),
+  html main:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow:has(.header-bar),
+  html main > .page-header-region > .page-header-narrow.has-banner:has(.header-bar){padding-top:10px; padding-bottom:10px; row-gap:6px; border-bottom:0;}
+  html main > .page-header-region > .page-header-narrow:has(.header-bar):has(.header-views),
+  html main:not(.main-shell):not(.main-calendar) > .page-header-region > .page-header-narrow:has(.header-bar):has(.header-views){padding-bottom:0;}
+  .page-header-narrow .header-views, .page-header-narrow.has-banner .header-views{border-top:0;}
+  .page-header-narrow .header-profile-trigger.action-menu-trigger{width:34px; height:34px; border:0;}
+  /* A plain header (a note's page, Settings: their 5.5 look): Back at the left, the page's buttons, Add and the avatar at the right. */
+  .page-header-narrow[data-plain] .page-header-narrow-back{display:inline-grid !important; order:0;}
+  .page-header-narrow[data-plain] > .spacer{display:block; order:1; flex:1 1 auto; height:auto;}
+  .page-header-narrow[data-plain] .page-header-narrow-actions > *{order:2; margin:0;}
+  .page-header-narrow[data-plain] .header-add, .page-header-narrow[data-plain] .header-add-menu, .page-header-narrow[data-plain] .header-bell,
+  .page-header-narrow[data-plain] .header-profile{order:3;}
+  /* Where More is there anyway, the page's own ⋯ waits behind it too, so the bar never shows two of them. */
+  .page-header-narrow:has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{order:3; margin:2px 0 8px;}
+  .page-header-narrow:not(.is-more-open):not([data-plain]):has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{display:none !important;}
+}
+
+
+/* Accounts in the page frame (2026-12-12): the health score is one quiet line beside the list's heading. */
+.accounts-health-inline{display:inline-flex; align-items:center; gap:var(--space-2); margin-left:var(--space-2);}
+.accounts-health-inline .accounts-health-bar{width:96px; margin:0;}
+.accounts-health-inline .accounts-health-text{white-space:nowrap;}
+
+/* Pineart and Captures keep their own sidebar, like Sound (István 2026-12-12). On a phone Captures opens it as a drawer from
+   the header's sidebar button, and Pineart keeps its Add button (its places are in its own bottom bar). */
+@media (max-width:720px){
+  .app-header-region.cap-top .page-header-narrow .header-sidebar-btn{display:inline-grid !important; place-items:center; order:0; margin-right:0;}
+  .app-header-region.pa-hdr .page-header-narrow:not(.is-more-open) .page-header-narrow-actions > .pa-add.pa-add.btn{display:inline-flex !important; order:2; margin:0;}
+}
+
+/* The Explorer's folder tree in the right column, above the details (István 2026-12-12): no tree in the main sidebar. */
+.explorer-side{grid-area:info; display:flex; flex-direction:column; min-height:0; min-width:0;}
+main.explorer-page .explorer-side{border-left:1px solid var(--separator); background:var(--bg-secondary);}
+main.explorer-page .explorer-side > .explorer-info{grid-area:auto; flex:1 1 auto; min-height:0; overflow-y:auto; border-left:0; background:none;}
+.explorer-side-tree{flex:0 1 auto; max-height:55%; overflow-y:auto; padding:var(--space-3) var(--space-2) var(--space-2); border-bottom:1px solid var(--separator);}
+.explorer-side-tree .sidebar-explorer-tree{display:block; padding:0;}
+.explorer-side-heading{margin:0 var(--space-2) var(--space-1); font-size:var(--text-xs); font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--fg-tertiary);}
+html[data-explorer-info-hidden] .explorer-side{display:none;}
+@media (max-width:760px){
+  .explorer-side-tree{display:none;}
+  main.explorer-page .explorer-side{border-left:0; border-top:1px solid var(--separator);}
+}
+
+/* Easier filters (István 2026-12-12): each group is a row, its name at the left and its choices beside it; the foot clears,
+   searches everything instead or closes. */
+.header-filters-group{display:grid; grid-template-columns:88px minmax(0, 1fr); align-items:start; column-gap:var(--space-3);}
+.header-filters-group .header-filters-label{margin:6px 0 0; text-transform:none; letter-spacing:0; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.header-filters-foot{align-items:center; gap:var(--space-2);}
+.header-filters-foot .spacer{flex:1;}
+@media (max-width:520px){
+  .header-filters-group{grid-template-columns:minmax(0, 1fr);}
+  .header-filters-group .header-filters-label{margin:0 0 var(--space-1);}
+}
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel .header-filters-foot .btn{color:var(--fg-primary); background:none; border:1px solid transparent; height:30px;}
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel .header-filters-foot .btn:hover{background:var(--hover-bg, var(--bg-secondary));}
+.page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel .header-filters-foot .btn.primary{color:var(--fg-on-accent); background:var(--accent);}
+/* The bell's panel must sit above the phone's second header row (the views tabs). */
+.header-bell:has(.header-bell-pop:not([hidden])){z-index:var(--z-overlay-panel, 60);}
+/* The right sidebar's header button and its drag edge (right_sidebar.js, István 2026-12-12), Notebook and Explorer. */
+.page-header-region .page-header-narrow .header-rsb-btn{position:relative; z-index:1; flex:none; width:34px; height:34px; background:var(--hdr-glass); border-radius:var(--radius-md, 8px); border:0; box-shadow:none; color:var(--hdr-fg);}
+.page-header-region .page-header-narrow .header-rsb-btn:hover, .page-header-region .page-header-narrow .header-rsb-btn[aria-pressed="true"]{background:var(--hdr-glass-hover);}
+@media (max-width:1099px){.header-rsb-btn{display:none !important;}}
+.rsb-handle{position:absolute; top:0; bottom:0; left:-4px; width:8px; z-index:3; cursor:col-resize; touch-action:none;}
+.rsb-handle::after{content:""; position:absolute; top:0; bottom:0; left:3px; width:2px; background:transparent; transition:background var(--dur-fast) var(--ease-standard);}
+.rsb-handle:hover::after, .rsb-handle:focus-visible::after, html.is-rsb-resizing .rsb-handle::after{background:var(--accent);}
+.rsb-handle:focus-visible{outline:none;}
+html.is-rsb-resizing, html.is-rsb-resizing *{cursor:col-resize !important; user-select:none;}
+main.explorer-page .explorer-side{position:relative;}
+.explorer{grid-template-columns:minmax(0, 1fr) var(--rsb-w, 320px);}
+html[data-rsb-hidden] .explorer{grid-template-columns:minmax(0, 1fr) 0;}
+html[data-rsb-hidden] .explorer-side{display:none;}
+@media (max-width:1180px){.explorer, html[data-rsb-hidden] .explorer{grid-template-columns:minmax(0, 1fr);} .explorer-side > .rsb-handle{display:none;} html[data-rsb-hidden] .explorer-side{display:flex;}}
+
+/* --------------------------------------------------------------------- */
+/* Sidebar motion (2026-12-12): every sidebar and side panel opens and closes with one motion, --dur-panel and --ease-panel
+   (tokens.css). Fixed sidebars (the main one, Pineart's, Captures') move themselves while the page beside them glides
+   with a transform (ui/motion.js), so a long page never re-lays out on every frame. Side panels inside a grid (Notebook and
+   Explorer right sidebars, Documents and Atlas panels, Sound's sidebar) open and close their column. The docked right panel
+   slides in from the right and out again (modal.js). The global reduced-motion rule above turns all of it off. */
+@media (min-width:721px){
+  .tabbar, html[data-sidebar-expanded] .tabbar{transition:width var(--dur-panel) var(--ease-panel);}
+  /* While it grows, names stay on one line instead of wrapping in the narrow rail for a moment. */
+  html.is-sidebar-sliding .tab-btn span, html.is-sidebar-sliding .sidebar-section-label{white-space:nowrap;}
+}
+.nbp.nbp-with-tree, .explorer, .dd, .mk, .pl, body.snd{transition:grid-template-columns var(--dur-panel) var(--ease-panel);}
+html.is-rsb-resizing .nbp, html.is-rsb-resizing .explorer{transition:none;}
+@media (min-width:1100px){
+  #modal-overlay.is-docked:not(.is-open){opacity:1; transition:visibility 0s linear var(--dur-panel);}
+  #modal-overlay.is-docked #modal-dialog{transition:none;}  /* it slides as a whole; its width never animates from a window's */
+}
+/* A closing window or panel takes no clicks while it fades. */
+.modal-overlay:not(.is-open){pointer-events:none;}
+
+/* Long lists (2026-12-12): rows below the fold are laid out and painted only when they scroll near, so a page with
+   hundreds of contacts, tasks or notes opens and resizes as fast as a short one. Menus open outside the row (app.js), so
+   nothing is cut off. The size is each row's own height, remembered once drawn. */
+.contact-list > .contact-row-wrap{content-visibility:auto; contain-intrinsic-size:auto 52px;}
+.task-list > .task-row{contain-intrinsic-size:auto 43px;}
+.nbp-list > li{content-visibility:auto; contain-intrinsic-size:auto 43px;}
+.modal-overlay.is-undocking, .modal-overlay.is-undocking .modal{transition:none !important;}

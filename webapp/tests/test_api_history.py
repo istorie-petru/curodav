@@ -132,3 +132,32 @@ def test_changes_older_than_a_week_are_dropped(conn, frozen_today):
     frozen_today(date(2026, 9, 30))
     _call(conn, "create_note", title="New")
     assert [c["summary"] for c in api_history.list_changes(conn)] == ["Created note New"]
+
+
+def test_a_discipline_snapshot_reads_its_classes_in_a_few_queries(conn):
+    from src import perf
+
+    _semester_with_biology(conn)
+    _call(conn, "academic_save_class_slot", discipline="Biology", weekday="Monday", start="10:00", end="12:00")
+    sem = up.current_semester(conn)
+    stats = {"queries": 0, "db_ms": 0.0}
+    token = perf.request_stats.set(stats)
+    try:
+        snap = api_history.take(conn, "discipline", [sem["uid"], "Biology"])
+    finally:
+        perf.request_stats.reset(token)
+    assert len(snap["events"]) > 5  # a class every week of the term
+    assert snap["events"] == [db.get_event(conn, e["uid"]) for e in snap["events"]]
+    assert stats["queries"] < 20  # was several queries for each class
+
+
+def test_exam_items_are_known_in_one_query_and_get_their_menu(conn):
+    from src import university_context
+
+    _semester_with_biology(conn)
+    _call(conn, "academic_save_evaluation", discipline="Biology",
+          way={"name": "Exam", "weight": "100", "exams": [{"title": "Written", "day": "2027-01-20", "start": "09:00", "end": "11:00"}]})
+    known = university_context.exam_item_uids(conn)
+    uid, kind = (next(iter(known["event"])), "event") if known["event"] else (next(iter(known["task"])), "task")
+    assert university_context.menu_for(conn, kind, uid)
+    assert university_context.menu_for(conn, kind, "not-an-exam") == []

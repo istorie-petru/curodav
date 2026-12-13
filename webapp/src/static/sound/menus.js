@@ -46,6 +46,7 @@
     if (name === "artist") return { tracks: albums(all.filter((t) => takesPart(t, rest[0]))).flatMap((a) => a.tracks) };
     if (name === "genre") return { tracks: all.filter((t) => (t.genre || "No genre") === rest[0]) };
     if (name === "folder") return { tracks: all.filter((t) => t.path.startsWith(rest.join("/") + "/")) };
+    if (name === "mix") return { tracks: S.daily() };
     if (name === "liked") return { tracks: all.filter((t) => t.favourite) };
     if (name === "collection") { const c = lib.collections.find((x) => x.key === rest[0]); return c && { tracks: tracksOf(c.tracks) }; }
     if (name === "playlist") { const p = lib.playlists.find((x) => x.uid === rest[0]); return p && { tracks: tracksOf(p.tracks), playlist: p }; }
@@ -93,7 +94,7 @@
     }
     const queued = target.closest(".snd-queued"), playing = target.closest(".snd-left, .snd-full-song");
     if (queued || playing) {
-      const t = queued ? S.queued([...queued.parentNode.children].indexOf(queued)) : S.current();
+      const t = queued ? S.queued(+queued.dataset.q) : S.current();
       if (!t) return;
       e.preventDefault();
       closeMenu();

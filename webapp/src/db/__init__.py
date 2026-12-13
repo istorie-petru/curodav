@@ -160,6 +160,7 @@ from .events import (
     delete_holiday,
     format_holiday_date,
     get_event,
+    get_events,
     get_holiday,
     holiday_date_picker_value,
     is_year_agnostic_holiday_date,
@@ -247,6 +248,7 @@ from .tasks import (
     delete_work_allocation,
     first_undated_work_allocation_for_task,
     get_task,
+    get_tasks,
     get_task_completion,
     habit_work_sessions_status,
     list_event_task_relations,
@@ -287,6 +289,8 @@ from .tasks import (
     upsert_task_completion,
     work_allocation_event_uids,
     work_allocation_panel_info,
+    work_allocation_panel_infos,
+    work_allocation_task_uids,
     work_allocation_task_uid,
 )
 from .notebook import (

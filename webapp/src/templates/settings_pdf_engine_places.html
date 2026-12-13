@@ -1,0 +1,96 @@
+{# Settings > PDF engine > Place database (István 2026-12-12): the map engine's place database as a Curodav page, laid out like the map
+   maker. Header bar: Undo, Redo and the search (it finds a name or an id in what the filters keep). Left: the View menu as the panel's
+   title, then the filters in the order they narrow (from and until the year, region, what), then what to show only (names in, the
+   chips), then the records. Middle: a world map of the records: Region drags a box, Pick opens a dot (Shift and drag picks several),
+   Add a town draws a new place; rivers and lakes are only changed, never drawn. Right: the record in folding sections, each row a
+   label then its value, actions in a row's ⋯ menu. Every change opens a window and needs a citation. static/atlas/places.js. #}
+{% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_inputs.html" import number_input %}
+{% block title %}{{ _("%(a)s - PDF engine", a=_("Place database")) }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('settings_pdf_engine.css') }}"><link rel="stylesheet" href="{{ static_url('atlas/maker.css') }}"><link rel="stylesheet" href="{{ static_url('atlas/places.css') }}">{% endblock %}
+{% block main_class %}main-full-width mk-main{% endblock %}
+{% macro field(label, note='') %}<div class="pp-field"{% if kwargs.attrs %} {{ kwargs.attrs|safe }}{% endif %}><span class="pp-field-label">{{ label|tr }}</span><div class="pp-field-value">{{ caller() }}{% if note %}<span class="pp-field-note">{{ note|tr }}</span>{% endif %}</div></div>{% endmacro %}
+{% macro psec(key, title) %}<div class="pp-sec is-open" data-pp-sec="{{ key }}"{% if kwargs.attrs %} {{ kwargs.attrs|safe }}{% endif %}><button type="button" class="pp-sec-head" aria-expanded="true"><span>{{ title|tr }}</span><span class="spacer"></span>{{ icon('chevron-right', 'icon-sm pp-sec-chev') }}</button><div class="pp-sec-body">{{ caller() }}</div></div>{% endmacro %}
+{% macro pick(name, label) %}<button type="button" class="mk-pick" data-pick="{{ name }}" aria-label="{{ label|tr }}"><span data-pick-text></span>{{ icon('chevron-down', 'icon-sm') }}</button>{% endmacro %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% if ready %}
+{# István 2026-12-12: the search sits in the header bar, as on the app pages; Undo and Redo beside it. #}
+{% call page_header_narrow("PDF engine", "file-cog") %}{{ header_bar('/settings/pdf-engine/places', 'Find a place by its name or id', scope='Place database', live=true, undo='data-pl', filters_attr='data-pl-filters') }}{% endcall %}
+<div class="mk pl" data-places data-mount="{{ mount }}">
+    {# Both side panels are made of the same parts (static/atlas/places.css, "pp-"): a head (title, a quiet line under it, its buttons),
+       folding sections with the same header, fields (label, then the value or control right after it, a note under the value) and
+       list rows (name, a quiet line, tags, a ⋯ menu). #}
+    <aside class="mk-panel pl-left" aria-label="{{ _("Records") }}">
+        <div class="pp-head">
+            <div class="pp-head-words"><button type="button" class="pp-title pp-title-pick" data-pick="view" aria-label="{{ _("View") }}"><span data-pick-text></span>{{ icon('chevron-down', 'icon-sm') }}</button>
+                <p class="pp-sub" data-count></p></div>
+            <button type="button" class="icon-btn" data-pl="more" title="{{ _("More") }}" aria-label="{{ _("More") }}" aria-haspopup="menu">{{ icon('ellipsis', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn mk-fold" data-fold="left" title="{{ _("Hide the records") }}" aria-label="{{ _("Hide the records") }}">{{ icon('chevron-left', 'icon-sm') }}</button></div>
+        <div data-for="records">
+            {% call psec('look', 'Look in') %}
+                {% call field('From', 'Minus for BC') %}{{ number_input({'step': '1', 'data-f': 'from', 'aria-label': _("From the year")}) }}{% endcall %}
+                {% call field('Until', 'Empty: no limit') %}{{ number_input({'step': '1', 'data-f': 'to', 'aria-label': _("Until the year")}) }}{% endcall %}
+                {% call field('Region') %}{{ pick('region', 'Region') }}{% endcall %}
+                {% call field('What', attrs='data-records-only') %}{{ pick('kind', 'What') }}{% endcall %}
+                {% call field('Names in') %}{{ pick('lang', 'Names in') }}{% endcall %}
+            {% endcall %}
+            {% call psec('only', 'Show only', attrs='data-records-only') %}
+                <div class="pp-chips" role="group" aria-label="{{ _("Show only") }}" data-onlys>
+                    <button type="button" class="pl-chip" data-only="untranslated" aria-pressed="false"><span data-untr-label></span></button>
+                    <button type="button" class="pl-chip" data-only="undated" aria-pressed="false">{{ _("With no date") }}</button>
+                    <button type="button" class="pl-chip" data-only="edited" aria-pressed="false">{{ _("Changed by you") }}</button>
+                    <button type="button" class="pl-chip" data-only="review" aria-pressed="false">{{ _("Waiting for review") }}</button>
+                </div>
+            {% endcall %}
+            <ul class="pp-list pl-records" data-list data-records-only role="listbox" aria-label="{{ _("Records") }}"></ul>
+        </div>
+        <div data-for="review" hidden>
+            <div class="pp-chips" role="group" aria-label="{{ _("Which") }}" data-rkinds>
+                <button type="button" class="pl-chip is-on" data-r="all">{{ _("All") }}</button>
+                <button type="button" class="pl-chip" data-r="multi">{{ _("Several matches") }}</button>
+                <button type="button" class="pl-chip" data-r="far">{{ _("Far apart") }}</button>
+                <button type="button" class="pl-chip" data-r="import">{{ _("Your imports") }}</button>
+            </div>
+            <ul class="pp-list pl-records" data-queue role="listbox" aria-label="{{ _("To review") }}"></ul>
+        </div>
+    </aside>
+
+    <section class="mk-canvas pl-canvas" aria-label="{{ _("The map") }}">
+        <div class="mk-stage pl-stage" data-stage tabindex="0" data-tool="select">
+            <svg class="pl-map" data-map role="img" aria-label="{{ _("The records on a map of the world") }}"></svg>
+            <div class="mk-tools" role="toolbar" aria-label="{{ _("Map tools") }}">
+                <button type="button" class="icon-btn mk-edge" data-unfold="left" title="{{ _("Show the records") }}" aria-label="{{ _("Show the records") }}" hidden>{{ icon('chevron-right', 'icon-sm') }}</button>
+                <span class="segmented" data-tools>
+                    <button type="button" class="seg-btn active" data-tool="select" title="{{ _("Click a dot to open it; Shift and drag to pick several; drag to move the map") }}">{{ icon('mouse-pointer-2', 'icon-sm') }} <span>{{ _("Pick") }}</span></button>
+                    <button type="button" class="seg-btn" data-tool="area" title="{{ _("Drag a box: the region to look in") }}">{{ icon('square-dashed', 'icon-sm') }} <span>{{ _("Region") }}</span></button>
+                    <button type="button" class="seg-btn" data-tool="add" title="{{ _("Click where a town is to add it") }}">{{ icon('map-pin-plus', 'icon-sm') }} <span>{{ _("Add a town") }}</span></button>
+                </span>
+            </div>
+            <div class="pl-zoom">
+                <button type="button" class="icon-btn" data-zoom="1" title="{{ _("Zoom in") }}" aria-label="{{ _("Zoom in") }}">{{ icon('zoom-in', 'icon-sm') }}</button>
+                <button type="button" class="icon-btn" data-zoom="-1" title="{{ _("Zoom out") }}" aria-label="{{ _("Zoom out") }}">{{ icon('zoom-out', 'icon-sm') }}</button>
+                <button type="button" class="icon-btn" data-zoom="0" title="{{ _("Show the whole region") }}" aria-label="{{ _("Show the whole region") }}">{{ icon('scan', 'icon-sm') }}</button>
+            </div>
+            <button type="button" class="icon-btn mk-edge mk-edge-right" data-unfold="right" title="{{ _("Show the record") }}" aria-label="{{ _("Show the record") }}" hidden>{{ icon('chevron-left', 'icon-sm') }}</button>
+            <p class="mk-hint-tool" data-tool-hint hidden></p>
+        </div>
+        <div class="pl-page" data-page hidden></div>
+        <div class="mk-status"><span class="mk-saved" data-saved></span><span class="spacer"></span><span data-where></span></div>
+    </section>
+
+    <aside class="mk-panel mk-inspector pl-right" aria-label="{{ _("The record") }}">
+        <div class="pp-head"><div class="pp-head-words"><h2 class="pp-title" data-insp-title></h2><p class="pp-sub" data-insp-sub></p></div>
+            <span class="pp-head-tools" data-insp-tools></span>
+            <button type="button" class="icon-btn mk-fold" data-fold="right" title="{{ _("Hide the record") }}" aria-label="{{ _("Hide the record") }}">{{ icon('chevron-right', 'icon-sm') }}</button></div>
+        <div data-insp></div>
+    </aside>
+</div>
+<script defer src="{{ static_url('atlas/places.js') }}"></script>
+{% else %}
+{{ page_header_narrow("PDF engine", "file-cog") }}
+<div class="settings-stack">{{ empty_state('The map engine is not installed', 'database', 'On the server run: ' ~ install) }}</div>
+{% endif %}
+{% endblock %}

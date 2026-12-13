@@ -180,7 +180,9 @@ class TestNarrowHeaderActionsSlot:
         # markup specifically rather than a broader, collision-prone
         # substring.
         assert 'type="search" name="q"' not in body
-        assert "filter-dropdown-trigger" in body  # Date filter survives, relocated
+        # When and Group by live in the header's filter panel only (calm by default: no second dropdown row).
+        assert "filter-dropdown-trigger" not in body
+        assert 'data-filter-name="date_filter"' in body and 'data-filter-name="group"' in body
 
     def test_contacts_toolbar_row_is_gone(self, conn):
         resp = contacts_router.list_contacts(_bare_request("/contacts"), conn=conn)

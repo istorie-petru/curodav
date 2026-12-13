@@ -347,6 +347,7 @@
 
   S.win = win;
   S.genreField = genreField;
+  S.artistPicker = artistPicker;
 
   // ---------------------------------------------------------------- a table, as the explorer's
   function table(o) {

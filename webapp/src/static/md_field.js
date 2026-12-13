@@ -11,11 +11,13 @@
   let loading = null;
   let names = null;
 
+  // The editor's scripts download side by side and still run in their order (async = false).
   function addScript(src) {
     if (document.querySelector('script[src="' + src + '"]')) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = src;
+      s.async = false;
       s.onload = resolve;
       s.onerror = () => reject(new Error("editor did not load"));
       document.head.appendChild(s);
@@ -33,7 +35,7 @@
   function load() {
     if (loading) return loading;
     CSS.forEach(addCss);
-    const scripts = window.CurodavEditor ? Promise.resolve() : JS.reduce((p, src) => p.then(() => addScript(src)), Promise.resolve());
+    const scripts = window.CurodavEditor ? Promise.resolve() : Promise.all(JS.map(addScript));
     loading = scripts
       .then(() => fetch("/notebook/markdown/names", { headers: { Accept: "application/json" } }))
       .then((r) => (r.ok ? r.json() : {}))
@@ -42,6 +44,17 @@
       .catch((err) => { loading = null; throw err; });
     return loading;
   }
+
+  // A pointer resting on something that opens a window (a row, a card) starts loading the editor, so a text field in the
+  // window that opens is ready at once instead of waiting for the editor's files.
+  function warm(e) {
+    if (loading || !e.target.closest || !e.target.closest("[data-modal]")) return;
+    document.removeEventListener("pointerover", warm);
+    document.removeEventListener("focusin", warm);
+    setTimeout(() => load().catch(() => {}), 120);
+  }
+  document.addEventListener("pointerover", warm, { passive: true });
+  document.addEventListener("focusin", warm);
 
   // A menu of the editor (slash, mentions, a CodeMirror search or completion) takes Esc first; it may already be gone when
   // the window's own Esc handlers run.

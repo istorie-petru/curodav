@@ -1,9 +1,10 @@
-{# The Atlas page (atlas/page.py): the maps of C: > Maps as pictures, the engine's map maker in a frame, and the builds. A map maker's map
-   is built here or in the map maker; a finished map is uploaded as it is. Notes show a map with the Figure block's "Map from Atlas". #}
+{% set page_add = {'href': '/atlas/upload', 'label': _('Upload a finished map')} %}
+{# The Atlas page (atlas/page.py): the maps of C: > Maps as pictures; the map maker is its own page (atlas_maker.html). A map maker's map
+   is built here or in the map maker; a finished map is uploaded as it is, from the header's Add (atlas_upload_modal.html). Maps, Map maker and
+   Builds are the header's tabs (page frame, 2026-12-12: no second left column). Notes show a map with the Figure block's "Map from Atlas". #}
 {% extends "base.html" %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_action_menu.html" import action_menu %}
-{% from "_inputs.html" import text_input, upload_input %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar with context %}
 {% block title %}{{ _("Atlas") }}{% endblock %}
@@ -11,31 +12,15 @@
 {% block main_class %}main-full-width nbp-main{% endblock %}
 {% block content %}
 <h1 class="sr-only">{{ _("Atlas") }}</h1>
-{% call page_header_narrow("Atlas", "map") %}
-{% if view == 'maker' and ready %}
-{# In the map maker, Undo and Redo take Back and Forward's place; static/atlas.js presses the matching button inside the frame. #}
-{{ header_bar('/atlas', 'Search maps', q, undo='data-maker') }}
-<button type="button" class="icon-btn" data-maker="wordsBtn" title="{{ _("Words: title, subtitle and notes") }}" aria-label="{{ _("Words") }}" disabled>{{ icon('type', 'icon-sm') }}</button>
-<button type="button" class="icon-btn" data-maker="lookBtn" title="{{ _("Look: type of map, style, page and export") }}" aria-label="{{ _("Look") }}" disabled>{{ icon('palette', 'icon-sm') }}</button>
-<button type="button" class="icon-btn" data-maker="buildBtn" title="{{ _("Build the finished map (Ctrl+B)") }}" aria-label="{{ _("Build") }}" disabled>{{ icon('hammer', 'icon-sm') }}</button>
-{{ action_menu([
-    {'button': true, 'label': _('New map'), 'icon': 'file-plus', 'attrs': {'data-maker': 'newMap'}},
-    {'button': true, 'label': 'Duplicate', 'icon': 'copy', 'attrs': {'data-maker': 'duplicate'}},
-    {'button': true, 'label': 'Data library', 'icon': 'library', 'attrs': {'data-maker': 'libBtn'}},
-    {'button': true, 'label': 'Database', 'icon': 'database', 'attrs': {'data-maker': 'dbBtn'}},
-    {'button': true, 'label': 'Help and keys', 'icon': 'circle-question-mark', 'attrs': {'data-maker': 'helpBtn'}}], 'More map maker actions') }}
-{% else %}
-{{ header_bar('/atlas', 'Search maps', q) }}
-{% endif %}
+{# Atlas is a view of the Notebook (István 2026-12-12): the Notebook header and tabs; the map maker is a header button; the builds live in Settings > PDF engine. #}
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
+{{ header_bar('/atlas/maps', 'Search maps', q) }}
+<a class="icon-btn" href="/atlas/maker" title="{{ _("Map maker") }}" aria-label="{{ _("Map maker") }}">{{ icon('pencil-ruler', 'icon-sm') }}</a>
+<a class="icon-btn" href="/settings/pdf-engine/builds#maps" title="{{ _("Builds") }}" aria-label="{{ _("Builds") }}">{{ icon('hammer', 'icon-sm') }}</a>
 {% endcall %}
-<div class="nbp{% if view == 'maker' %} atlas-maker-layout{% endif %}">
-    <nav class="nbp-side" aria-label="{{ _("Atlas views") }}">
-        {% for v in views %}
-        <a class="nbp-link{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name }}</span></a>
-        {% endfor %}
-    </nav>
+<div class="nbp nbp-one">
     <section class="nbp-body" aria-label="{{ title }}">
-        <div class="nbp-bar{% if view == 'maker' and ready %} sr-only{% endif %}"><h2 class="nbp-title">{{ title }}</h2>{% if not ready %}<span class="cell-tag pill-orange">{{ _("The map engine is not installed on the server") }}</span>{% endif %}</div>
+        <div class="nbp-bar"><h2 class="nbp-title">{{ title }}</h2>{# A missing map engine is told in Settings, Modules, not here. #}</div>
 
         {% if view == 'maps' %}
         {% if rows %}
@@ -64,50 +49,10 @@
             {% endfor %}
         </ul>
         {% else %}
-        {% if q %}{{ empty_state('No map matches ' ~ q, 'search', 'Search looks in the titles, regions and years.') }}{% else %}{{ empty_state('No maps yet', 'map', 'Make one in the map maker from a region and a year, or upload a finished map below.') }}{% endif %}
-        {% endif %}
-        <div class="nbp-heading atlas-upload-heading">{{ _("Upload a finished map") }}</div>
-        <form class="card atlas-upload" method="post" action="/atlas/upload" enctype="multipart/form-data" autocomplete="off">
-            <div class="settings-field-row">
-                <label class="settings-field-label" for="atlas-upload-title">{{ _("Title") }}</label>
-                <span class="spacer"></span>
-                {{ text_input({'id': 'atlas-upload-title', 'name': 'title', 'maxlength': '120', 'autocomplete': 'off'}) }}
-            </div>
-            <div class="settings-field-row">
-                <span class="settings-field-label">{{ _("Files") }}</span>
-                <span class="spacer"></span>
-                {{ upload_input('files', accept='.svg,.pdf,.png,.jpg,.jpeg,.webp,.bib', label='SVG, PDF, PNG and its sources.bib', multiple=true) }}
-            </div>
-            <div class="atlas-upload-actions"><button type="submit" class="btn primary">{{ icon('upload', 'icon-sm') }} {{ _("Upload") }}</button></div>
-        </form>
-
-        {% elif view == 'maker' %}
-        {% if ready %}
-        <iframe class="atlas-maker" id="atlas-maker" src="{{ maker_src }}" title="{{ _("Map maker") }}"></iframe>
-        {% else %}
-        {{ empty_state('The map maker is not installed', 'pencil-ruler', 'On the server run: sudo curodav-ctl atlas install. It adds the map engine and its data (about 270 MB).') }}
+        {% if q %}{{ empty_state('No map matches ' ~ q, 'search') }}{% else %}{{ empty_state('No maps yet', 'map') }}{% endif %}
         {% endif %}
 
-        {% else %}
-        {% if rows %}
-        <ul class="nbp-list">
-            {% for j in rows %}
-            <li class="atlas-build">
-                <div class="nbp-row">
-                    <span class="nbp-row-icon">{{ icon('map-pin' if j.kind == 'quiz' else 'hammer', 'icon-sm') }}</span>
-                    <span class="nbp-row-text"><span class="nbp-row-title">{{ j.map }}</span><span class="nbp-row-sub">{{ j.kind_label }}{% if j.error %} · {{ j.error }}{% endif %}</span></span>
-                    <span class="cell-tag pill-{{ j.colour }}">{{ j.state_label }}</span>
-                    <span class="nbp-row-when">{{ (j.finished_at or j.created_at) | relative_date }}</span>
-                    {{ action_menu([{'form_action': '/atlas/build', 'fields': {'name': j.map, 'kind': j.kind}, 'icon': 'rotate-cw', 'label': _('Build again')}], 'Build actions') }}
-                </div>
-            </li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        {{ empty_state('No builds yet', 'hammer', 'Build a map from its menu on Maps, or with Build in the map maker.') }}
-        {% endif %}
         {% endif %}
     </section>
 </div>
 {% endblock %}
-{% block extra_scripts %}{% if view == 'maker' and ready %}<script defer src="{{ static_url('atlas.js') }}"></script>{% endif %}{% endblock %}

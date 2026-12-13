@@ -19,7 +19,7 @@
 <div class="teach-page" id="teach-region" data-smart-region>
 {% if view == 'courses' %}
     {% if not courses %}
-    {% call empty_state('No class yet', 'graduation-cap', 'A class holds its timetable, syllabus, examinations, books and students.') %}<a class="btn primary" href="/teaching/courses/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a class") }}</a>{% endcall %}
+    {% call empty_state('No class yet', 'graduation-cap') %}<a class="btn primary" href="/teaching/courses/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a class") }}</a>{% endcall %}
     {% endif %}
     <div class="teach-grid3">
     {% for c in courses %}
@@ -48,51 +48,20 @@
         {% endcall %}
     {% endfor %}
     </div>
-    {% else %}{{ empty_state('No lesson plans found' if (tag or keyword or q) else 'No lesson plans yet', 'file-text', none if (tag or keyword or q) else 'Write one from + or from a lesson in a class calendar.') }}{% endif %}
+    {% else %}{{ empty_state('No lesson plans found' if (tag or keyword or q) else 'No lesson plans yet', 'file-text', none) }}{% endif %}
 {% elif view == 'questions' %}
     {% if questions %}
     <div class="card contact-list task-list teach-list">
     {% for r in questions %}
-        {% set where = sheet_titles.get(r.sheet, '') %}
+        {% set where = doc_titles.get(r.uid, '') %}
         {% call trow('book-open' if r.type == 'text' else 'circle-question-mark', ((r.text|teach_first_line) if r.type == 'text' else r.text) or 'Empty question', '/teaching/questions/' ~ r.uid, false, [
-            {'href': '/teaching/questions/' ~ r.uid, 'icon': 'file-pen-line', 'label': _('Open in ') ~ (where or 'its worksheet')}]) %}
+            {'href': '/teaching/questions/' ~ r.uid, 'icon': 'file-pen-line', 'label': _('Open in ') ~ (where or _('its document'))}]) %}
             <span class="task-row-date">{{ type_choices|selectattr(0, 'equalto', r.type)|map(attribute=1)|first }}{% if where %} · {{ where }}{% endif %}</span>
             <span class="task-row-tags">{% if r.uid in incomplete %}<span class="cell-tag cal-yellow">{{ _("Incomplete") }}</span>{% endif %}{% for x in r.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in r.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
         {% endcall %}
     {% endfor %}
     </div>
-    {% else %}{{ empty_state('No questions found' if (tag or keyword or qtype or q) else 'No questions yet', 'circle-question-mark', none if (tag or keyword or qtype or q) else 'Questions are written in worksheets; each one joins the bank.') }}{% endif %}
-{% else %}
-    <div class="teach-section-title">{{ _("Worksheets") }}</div>
-    {% if sheets %}
-    <div class="card contact-list task-list teach-list">
-    {% for s in sheets %}
-        {% call trow('file-pen-line', s.title, '/teaching/sheets/' ~ s.uid, false, [
-            {'href': '/teaching/sheets/' ~ s.uid, 'icon': 'edit', 'label': _('Open')},
-            {'href': '/teaching/sheets/' ~ s.uid ~ '/worksheet.pdf', 'icon': 'file-down', 'label': _('Download PDF')},
-            {'form_action': '/teaching/records/' ~ s.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the worksheet ' ~ s.title ~ ' and its ' ~ s.questions ~ ' question' ~ ('' if s.questions == 1 else 's') ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{{ _("%(a)s question%(b)s or text%(c)s", a=(s.questions), b=('' if s.questions == 1 else 's'), c=('' if s.questions == 1 else 's')) }}</span>
-            <span class="task-row-tags">{% for x in s.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in s.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
-        {% endcall %}
-    {% endfor %}
-    </div>
-    {% else %}{{ empty_state('No worksheet yet', 'file-pen-line', 'Write one from +: headings, instructions, texts and questions.') }}{% endif %}
-    <div class="teach-section-title">{{ _("Automatic worksheets") }}</div>
-    {% if exams %}
-    <div class="card contact-list task-list teach-list">
-    {% for e in exams %}
-        {% set nb = (e.blocks or [])|length %}
-        {% call trow('file-check', e.title, '/teaching/exams/' ~ e.uid, true, [
-            {'href': '/teaching/exams/' ~ e.uid, 'icon': 'edit', 'label': _('Design'), 'modal': true},
-            {'href': '/teaching/exams/' ~ e.uid ~ '/export', 'icon': 'download', 'label': _('Export'), 'modal': true},
-            {'form_action': '/teaching/duplicate/' ~ e.uid, 'icon': 'copy', 'label': _('Duplicate'), 'form_attrs': {'data-teach-local': ''}},
-            {'form_action': '/teaching/records/' ~ e.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the worksheet ' ~ e.title ~ '?', 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{{ _("%(a)s block%(b)s, %(c)s exam%(d)s", a=(nb), b=('' if nb == 1 else 's'), c=(e.variants or 1), d=('' if (e.variants or 1) == 1 else 's')) }}</span>
-            <span class="task-row-tags"><span class="cell-tag cal-{{ stages[e.stage].color }}">{{ stages[e.stage].label }}</span></span>
-        {% endcall %}
-    {% endfor %}
-    </div>
-    {% else %}{{ empty_state('No automatic worksheet found' if stage else 'No automatic worksheet yet', 'file-check', none if stage else 'Make one from +: it draws questions from the bank into many exams.') }}{% endif %}
+    {% else %}{{ empty_state('No questions found' if (tag or keyword or qtype or q) else 'No questions yet', 'circle-question-mark', none if (tag or keyword or qtype or q) else 'Questions are written in worksheets in Notebook > Documents; each one joins the bank.') }}{% endif %}
 {% endif %}
 </div>
 {% endblock %}

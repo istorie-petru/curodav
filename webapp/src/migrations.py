@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .migrations_citations import citation_editions
 from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_feeds, migrations_files, migrations_library, migrations_university, migrations_spaces, migrations_study
+from . import migrations_feeds, migrations_files, migrations_notifications, migrations_library, migrations_university, migrations_spaces, migrations_study
 
 
 @dataclass(frozen=True)
@@ -671,6 +671,8 @@ MIGRATIONS: list[Migration] = [
     Migration(172, "Notes become Markdown files in Collections/Notes", migrations_files.notes_become_files, destructive=True),
     Migration(173, "Books leave the Calibre library for plain Author/Title folders in Collections/Books", migrations_files.books_leave_calibre, destructive=True),
     Migration(174, "Custom library kinds become the built-in kind their name says; unclear ones stay", migrations_library.custom_kinds_to_builtin, destructive=True),
+    Migration(175, "Stored notifications and the process list", migrations_notifications.notification_tables),
+    Migration(176, "Book format lists follow the files on the disk", migrations_files.book_formats_follow_files),
 ]
 
 

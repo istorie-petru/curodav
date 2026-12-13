@@ -122,6 +122,9 @@
   --ease-standard:cubic-bezier(.25,.1,.25,1);
   --dur-fast:100ms;
   --dur-normal:160ms;
+  /* Sidebars and side panels opening and closing (one motion in every app): quick, slowing into place. */
+  --dur-panel:200ms;
+  --ease-panel:cubic-bezier(.2,0,0,1);
 
   /* Spacing scale -- a real 4pt grid. Before this, margin/padding/gap
      across the file were one-off pixel values chosen per-component (3,5,

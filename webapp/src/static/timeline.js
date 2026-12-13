@@ -201,15 +201,15 @@
       const deltaDaysFinal = Math.round((e.clientX - startClientX) / DAY_WIDTH);
       const deltaRows = Math.round((e.clientY - startClientY) / ROW_HEIGHT);
 
+      // A move the server refused, or one that never reached it, is said; the redraw below puts the bar back.
+      const postMove = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then((r) => { if (!r.ok) throw new Error(r.status); })
+        .catch(() => { if (window.ccToast) window.ccToast({ message: window.t("Could not save that move. Reverted."), variant: "error" }); });
       if (finishedMode === "move") {
         const newStart = addDays(startAt, deltaDaysFinal);
         const duration = dayDiff(startAt, dueAt);
         const newDue = addDays(newStart, duration);
-        await fetch(`/tasks/${uid}/timeline-reschedule`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ start_at: newStart, due_at: newDue }),
-        }).catch(() => {});
+        await postMove(`/tasks/${uid}/timeline-reschedule`, { start_at: newStart, due_at: newDue });
         if (deltaRows !== 0) {
           // A vertical drag can only ever move a task within its OWN
           // label's swimlane block -- never hit-test the DOM for whatever
@@ -224,29 +224,17 @@
           const groupLanes = parseInt(bar.dataset.groupLanes, 10) || 1;
           let targetLocal = origLocalIdx + deltaRows;
           targetLocal = Math.max(0, Math.min(targetLocal, groupLanes + 4));
-          await fetch(`/tasks/${uid}/timeline-lane`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ lane: targetLocal }),
-          }).catch(() => {});
+          await postMove(`/tasks/${uid}/timeline-lane`, { lane: targetLocal });
         }
       } else if (finishedMode === "resize_left") {
         const newStart = addDays(startAt, deltaDaysFinal);
         if (dayDiff(newStart, dueAt) >= 0) {
-          await fetch(`/tasks/${uid}/timeline-reschedule`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ start_at: newStart, due_at: dueAt }),
-          }).catch(() => {});
+          await postMove(`/tasks/${uid}/timeline-reschedule`, { start_at: newStart, due_at: dueAt });
         }
       } else if (finishedMode === "resize_right") {
         const newDue = addDays(dueAt, deltaDaysFinal);
         if (dayDiff(startAt, newDue) >= 0) {
-          await fetch(`/tasks/${uid}/timeline-reschedule`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ start_at: startAt, due_at: newDue }),
-          }).catch(() => {});
+          await postMove(`/tasks/${uid}/timeline-reschedule`, { start_at: startAt, due_at: newDue });
         }
       }
       reload();

@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, File, Form, UploadFile, Depends, Header, HT
 
 from .. import access_tokens, api_activity, api_calendar, api_files, api_finance, api_habits, api_history, api_discover, api_media, api_service, api_write, book_define, book_search, note_versions, user_profile
 from ..api_auth import require, require_read, require_token
-from ..deps import get_db
+from ..deps import account_look, get_db
 
 router = APIRouter(prefix="/api/v1", tags=["api-v1"])
 
@@ -43,7 +43,8 @@ def server(token=Depends(require_token)):
 
 @router.get("/profile")
 def profile(conn=Depends(get_db), token=Depends(require_token)):
-    return user_profile.get(conn)
+    """The account's name, bio and pictures, plus its theme key and accent hex so the phone apps can match the web."""
+    return {**user_profile.get(conn), **account_look(conn)}
 
 
 @router.get("/profile/{kind}")

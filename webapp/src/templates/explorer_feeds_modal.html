@@ -1,26 +1,45 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_inputs.html" import text_input, radio_input %}
+{% from "_inputs.html" import text_input, textarea_input %}
+{# Add a feed / Save a link (routers/explorer_feeds.py). Two columns, one input per row cell, every input with its shelf:
+   the address on its own row, then what the user may name or group it by, then (feeds) how it is kept. The only button
+   is the primary in the footer; a refused address comes back as a toast. #}
 {% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=title, size="small", form='explorer-feeds-form', creating=true, save_label='Add' if kind == 'feed' else 'Save', save_icon='plus') %}
-<form method="post" id="explorer-feeds-form" action="/explorer/feeds/new" data-cc-async>
+{% call modal(kind="form", title=title, form='explorer-feeds-form', creating=true, save_label='Add', save_icon='plus') %}
+<form method="post" id="explorer-feeds-form" action="/explorer/feeds/new" data-cc-async autocomplete="off">
     <input type="hidden" name="kind" value="{{ kind }}">
+    {% set ms_form_id = 'explorer-feeds-form' %}{% set ms_remote = '' %}{% set ms_wide = false %}{% set ms_hidden = false %}
     <div class="field-grid">
         <div class="field field-wide">
             <label for="feeds-url">{{ ('Site or feed address' if kind == 'feed' else 'Address')|tr }}</label>
-            {{ text_input({'name': 'url', 'id': 'feeds-url', 'required': true, 'autofocus': true, 'inputmode': 'url', 'autocomplete': 'off'}) }}
+            {{ text_input({'name': 'url', 'id': 'feeds-url', 'type': 'url', 'required': true, 'autofocus': true, 'inputmode': 'url'}) }}
         </div>
-        <div class="field field-wide">
-            <label for="feeds-keyword">{{ ('Keyword' if kind == 'feed' else 'Keywords')|tr }}</label>
-            {{ text_input({'name': 'keyword', 'id': 'feeds-keyword', 'autocomplete': 'off'}) }}
+        <div class="field">
+            <label for="feeds-title">{{ ('Name' if kind == 'feed' else 'Title')|tr }}</label>
+            {{ text_input({'name': 'title', 'id': 'feeds-title'}) }}
         </div>
         {% if kind == 'feed' %}
+        {% set ms_mode = 'single' %}{% set ms_allow_new = true %}{% set ms_name = 'keyword' %}{% set ms_label = _('Keyword') %}
+        {% set ms_items = [{'uid': '', 'name': _('None')}] %}{% for k in keywords %}{% set _void = ms_items.append({'uid': k, 'name': k}) %}{% endfor %}
+        {% set ms_selected = '' %}
+        {% include "_widget_list_multiselect.html" %}
+        {% set ms_allow_new = false %}{% set ms_name = 'importance' %}{% set ms_label = _('Importance') %}
+        {% set ms_items = [] %}{% for i in importances %}{% set _void = ms_items.append({'uid': i, 'name': i|capitalize}) %}{% endfor %}
+        {% set ms_selected = importance %}
+        {% include "_widget_list_multiselect.html" %}
+        {% set ms_name = 'keep_limit' %}{% set ms_label = _('Keep at most') %}
+        {% set ms_items = [] %}{% for n in keep_choices %}{% set _void = ms_items.append({'uid': n|string, 'name': n|string}) %}{% endfor %}
+        {% set ms_selected = keep_limit|string %}
+        {% include "_widget_list_multiselect.html" %}
+        {% else %}
+        {% set ms_mode = 'select' %}{% set ms_allow_new = true %}{% set ms_name = 'keywords' %}{% set ms_label = _('Keywords') %}
+        {% set ms_items = [] %}{% for k in keywords %}{% set _void = ms_items.append({'uid': k, 'name': k}) %}{% endfor %}
+        {% set ms_selected = [] %}
+        {% include "_widget_list_multiselect.html" %}
         <div class="field field-wide">
-            <span class="field-label" id="feeds-importance-label">{{ _("Importance") }}</span>
-            <div class="radio-row" role="radiogroup" aria-labelledby="feeds-importance-label">
-                {% for i in importances %}<label class="radio-option">{{ radio_input({'name': 'importance', 'value': i, 'checked': i == (importance or 'medium')}) }}<span>{{ (i|capitalize)|tr }}</span></label>{% endfor %}
-            </div>
+            <label for="feeds-note">{{ _("Note") }}</label>
+            {{ textarea_input({'name': 'note', 'id': 'feeds-note', 'rows': 3}) }}
         </div>
         {% endif %}
     </div>

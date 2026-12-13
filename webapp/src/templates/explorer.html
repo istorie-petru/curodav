@@ -15,7 +15,8 @@
 {% macro qs(over) %}/explorer?{{ ({'group': group if group else '', 'month': app.month or '', 'folder': folder, 'space': space, 'tag': tag, 'kind': kind, 'view': view, 'sort': sort, 'q': q_text, 'sub': '' if sub else '0', 'sensitive': '1' if sensitive else ''} | combine(over)) | items_query }}{% if 'missing' not in over %}{% for m in missing %}&amp;missing={{ m }}{% endfor %}{% endif %}{% for t in types %}&amp;type={{ t | urlencode }}{% endfor %}{% if 'status' not in over %}{% for s in statuses %}&amp;status={{ s | urlencode }}{% endfor %}{% endif %}{% for a in authors %}&amp;author={{ a | urlencode }}{% endfor %}{% for s in sources %}&amp;source={{ s | urlencode }}{% endfor %}{% for c in ctags %}&amp;ctag={{ c | urlencode }}{% endfor %}{% endmacro %}
 {% set q_text = q %}
 {# The folder tree sits in the app's sidebar, under the Explorer entry, instead of in a panel of its own (the sidebar opens wide on this page). #}
-{% block sidebar_explorer %}{% if active_tab == 'explorer' %}{% include '_explorer_sidebar_tree.html' %}{% endif %}{% endblock %}
+{# The folder tree sits in the right column above the details (István 2026-12-12), not in the main sidebar. #}
+{% block sidebar_explorer %}{% endblock %}
 {% block content %}
 {% call page_header_narrow("Explorer", "folder") %}
     <div class="explorer-bar" role="toolbar" aria-label="{{ _("Navigation") }}">
@@ -104,9 +105,9 @@
                 {% endif %}
             </div>
         </div>
-        {% if folder == 'files' or folder.startswith('files:') %}<a class="icon-btn" href="/explorer?folder=files%3ASystem%2FBin" title="{{ _("Bin") }}" aria-label="{{ _("Bin") }}">{{ icon('trash-2', 'icon-sm') }}</a>{% endif %}
+        {# The Bin is in the folder tree; no second Bin button here (layout audit 2026-12-11). #}
         <a class="icon-btn" href="/notebook/find" data-modal title="{{ _("Find and replace in notes") }}" aria-label="{{ _("Find and replace in notes") }}">{{ icon('replace', 'icon-sm') }}</a>
-        <button type="button" class="icon-btn" data-explorer-pane="info" title="{{ _("Hide information") }}" aria-label="{{ _("Hide information") }}" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
+        <button type="button" class="icon-btn header-rsb-btn" data-rsb-toggle="explorer" title="{{ _("Hide the sidebar") }}" aria-label="{{ _("Hide the sidebar") }}" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
     </div>
 {% endcall %}
 <div class="explorer" id="explorer"{% if opened %} data-opened="{{ opened }}" data-folder-href="/explorer?{{ {'folder': folder} | urlencode }}"{% endif %}>
@@ -116,7 +117,7 @@
         {% if app.vault_locked %}
         {% call empty_state('The vault is locked' if app.vault_exists else 'There is no vault yet', icon_name='lock') %}<a class="btn primary" href="{{ '/accounts/unlock' if app.vault_exists else '/accounts/create' }}" data-modal>{{ ('Unlock' if app.vault_exists else 'Create the vault')|tr }}</a>{% endcall %}
         {% elif not items and not subfolders %}
-        {{ empty_state(('This folder is empty. Drop files here or use the button above.' if files_writable else 'This folder is empty') if not q else 'Nothing matches the search', icon_name='folder') }}
+        {{ empty_state('This folder is empty' if not q else 'Nothing matches the search', icon_name='folder') }}
         {% elif pictures %}
         {% include '_explorer_pictures.html' %}
         {% elif view == 'grid' %}
@@ -228,6 +229,9 @@
         </div>
         <div class="action-menu-section">{{ _item('properties', 'info', 'Properties') }}</div>
     </div>
+    <div class="explorer-side">
+        <div class="rsb-handle" data-rsb-handle="explorer" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
+    {% if active_tab == 'explorer' %}<div class="explorer-side-tree"><div class="explorer-side-heading">{{ _("Folders") }}</div>{% include '_explorer_sidebar_tree.html' %}</div>{% endif %}
     <aside class="explorer-info" id="explorer-info" aria-label="{{ _("Information") }}">
         <div class="explorer-info-body" id="explorer-folder-summary">
             <div class="explorer-info-art">{{ icon(summary.icon, 'icon-lg') }}</div>
@@ -250,6 +254,7 @@
             <p class="explorer-info-hint explorer-hint-phone">{{ _("Tap an item to open it, or hold it for more actions.") }}</p>
         </div>
     </aside>
+    </div>
 </div>
 {% endblock %}
-{% block extra_scripts %}<script src="{{ static_url('explorer.js') }}"></script><script defer src="{{ static_url('ui/slider.js') }}"></script><script defer src="{{ static_url('ui/video.js') }}"></script><script defer src="{{ static_url('explorer_viewers.js') }}"></script><script defer src="{{ static_url('notebook/notebook_find.js') }}"></script><script defer src="{{ static_url('explorer_books.js') }}"></script>{% endblock %}
+{% block extra_scripts %}<script src="{{ static_url('explorer.js') }}"></script><script defer src="{{ static_url('ui/slider.js') }}"></script><script defer src="{{ static_url('ui/video.js') }}"></script><script defer src="{{ static_url('explorer_viewers.js') }}"></script><script defer src="{{ static_url('notebook/notebook_find.js') }}"></script><script defer src="{{ static_url('explorer_books.js') }}"></script><script defer src="{{ static_url('right_sidebar.js') }}"></script>{% endblock %}

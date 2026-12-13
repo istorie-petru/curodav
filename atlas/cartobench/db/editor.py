@@ -61,10 +61,24 @@ def _src_of(members):
 
 # --------------------------------------------------------------------------- the list
 
+def _in_range(row, start, end) -> bool:
+    """Whether a record exists at some time between two years (either may be open). A record with no date at
+    all is a place of today, as on the maps: it is in a range that reaches 1950."""
+    s, e = row["start"], row["end"]
+    if s is None and e is None:
+        return end is None or end >= 1950
+    if end is not None and s is not None and s > end:
+        return False
+    if start is not None and e is not None and e < start:
+        return False
+    return True
+
+
 def search(q: str = "", kind: str = "places", region=None, bbox=None, year=None, lang: str = "ro",
-           only: str | None = None, limit: int = 200, offset: int = 0) -> dict:
+           only: str | None = None, limit: int = 200, offset: int = 0, start=None, end=None) -> dict:
     """Records, the most important first; `q` finds a name in any language or a source id
-    (pleiades:108751, Q365, wd:Q365); `only`: untranslated | undated | edited | review."""
+    (pleiades:108751, Q365, wd:Q365); `only`: untranslated | undated | edited | review.
+    `start` and `end` (years, either open) keep the records that exist at some time between them."""
     con = _con()
     area = _area(region, bbox)
     types = KINDS.get(kind)
@@ -91,7 +105,8 @@ def search(q: str = "", kind: str = "places", region=None, bbox=None, year=None,
         where.append('r.start IS NULL AND r."end" IS NULL')
     sql = "SELECT r.* FROM records r" + (" WHERE " + " AND ".join(where) if where else "") + \
           " ORDER BY (r.sitelinks * 2 + r.connections) DESC LIMIT 3000"
-    rows = [r for r in con.execute(sql, args).fetchall() if _exists(r, year)]
+    rows = [r for r in con.execute(sql, args).fetchall() if _exists(r, year)
+            and (start is None and end is None or _in_range(r, start, end))]
     review_ids = _review_ids() if only == "review" else None
     shown = None
     if year is not None and area and kind == "places":  # the names as the map of that year gives them
@@ -340,6 +355,40 @@ def places_for_capital(q: str, near=None, limit: int = 12) -> list:
         return (d > 1500, -(r["sitelinks"] * 2 + r["connections"]))
     return [{"cbid": r["cbid"], "key": overlay.record_key(r["cbid"]), "title": r["title"], "lon": r["lon"], "lat": r["lat"]}
             for r in sorted(rows, key=key)[:limit]]
+
+
+def create_place(name: str, lang: str, point, start=None, end=None, cite: str = "") -> dict:
+    """A town or city drawn on the map (Curodav's place database): kept as one of your imports
+    (pending/drawn.lpf.json) and accepted at once, so it is in your edits, with its citation, and Undo takes it
+    back. Only places: rivers, lakes and the other shapes come from the sources and are only edited."""
+    name, cite = (name or "").strip(), (cite or "").strip()
+    if not name:
+        raise EditorError("the place needs a name")
+    if not cite:
+        raise EditorError("every change needs a citation: where it comes from (a book and page, an article, a link)")
+    try:
+        lon, lat = float(point[0]), float(point[1])
+    except (TypeError, ValueError, IndexError):
+        raise EditorError("where the place is: a longitude and a latitude")
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        raise EditorError("where the place is: a longitude and a latitude")
+    start = int(start) if start not in (None, "") else None
+    end = int(end) if end not in (None, "") else None
+    if start is not None and end is not None and start > end:
+        raise EditorError("it cannot end before it begins")
+    path = store.db_dir() / "pending" / "drawn.lpf.json"
+    feats = lpf.read(path)["features"] if path.exists() else []
+    n = max([int(f["properties"]["src_id"].rsplit("/", 1)[-1]) for f in feats
+             if f["properties"]["src_id"].rsplit("/", 1)[-1].isdigit()], default=0) + 1
+    sid = f"drawn/{n}"
+    feats.append(lpf.feature("imp", sid, name, "place",
+                             geometry={"type": "Point", "coordinates": [round(lon, 6), round(lat, 6)]},
+                             start=start, end=end, names=[lpf.name(name, lang or "", start, end, cite)],
+                             cb={"cite": cite, "drawn": date.today().isoformat()}))
+    lpf.write(path, feats, {"source": "your places drawn on the map", "imported": date.today().isoformat()})
+    out = edit(f"imp:{sid}", "import.accept", {"dataset": "drawn", "id": sid}, cite)
+    row = _con().execute("SELECT cbid FROM links WHERE id = ?", (f"imp:{sid}",)).fetchone()
+    return out | {"cbid": row["cbid"] if row else None}
 
 
 # --------------------------------------------------------------------------- the review queue

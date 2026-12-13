@@ -166,7 +166,7 @@ class TestFooterButtonPlacement:
         footer_pos = _index(body, 'class="modal-footer"')
         # The event has no edit window: its view saves itself, so the footer holds Delete and Done, never Save or Cancel.
         delete_pos = _index(body, "/events/e1/delete")
-        done_pos = _index(body, 'class="btn primary btn-split-main"')
+        done_pos = _index(body, 'modal-done')  # calm windows: Done is the one button, Delete sits in the three-dots menu
         assert header_pos < body_pos < footer_pos
         assert delete_pos > footer_pos and done_pos > footer_pos
         assert '<button type="submit" form="event-form"' not in body

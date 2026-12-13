@@ -778,8 +778,9 @@ def _week_view_context(conn, request, date_, label):
     # Every work-allocation event is schedulable-work-made-visible, prominent
     # regardless of task/project -- same annotation the old timetable_view
     # (and routers/week.py::week_view) did.
+    allocated = db.work_allocation_task_uids(conn)
     for e in events:
-        task_uid = db.work_allocation_task_uid(conn, e["uid"])
+        task_uid = allocated.get(e["uid"])
         e["is_allocation"] = bool(task_uid)
         e["task_uid"] = task_uid
 
@@ -835,9 +836,10 @@ def _week_view_context(conn, request, date_, label):
     # placement) for the stepper the shared _unscheduled_task_item.html
     # partial renders.
     unscheduled_tasks = []
+    infos = db.work_allocation_panel_infos(conn)
     for t in open_tasks:
-        info = db.work_allocation_panel_info(conn, t["uid"])
-        if not info["undated_count"]:
+        info = infos.get(t["uid"])
+        if not info or not info["undated_count"]:
             continue
         project = db.project_label_config_for(conn, "task", t["uid"])
         unscheduled_tasks.append({"task": t, "project": project, "sessions": info})

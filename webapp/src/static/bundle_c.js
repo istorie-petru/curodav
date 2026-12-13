@@ -130,6 +130,75 @@ try {
     };
   }
 
+  // Quiet motion for an in-place refresh. A row is the outermost element with a data-uid, a list item, table row, card
+  // or item (named by the link it opens), or an element with an id that holds no rows. A row that arrives
+  // fades in, a row that leaves fades out first, a row whose text changed fades softly; a refresh that brings mostly new
+  // rows (another week, another filter) fades in as a whole. `inner` copies the fresh content into `current` instead of
+  // replacing it. Resolves with the element now on the page.
+  var ROWISH = "li, tr, [class*=row], [class*=card], [class*=item]";
+  function keyOf(el) {
+    if (el.dataset && el.dataset.uid) return "u:" + el.dataset.uid;
+    if (el.matches(ROWISH) && !el.querySelector("[data-uid], " + ROWISH)) {
+      var link = el.querySelector("a[href]:not([href='#']), form[action]");
+      if (link) return "h:" + (link.getAttribute("href") || link.getAttribute("action"));
+    }
+    if (el.id && !el.querySelector("[data-uid], " + ROWISH)) return "i:" + el.id;
+    return null;
+  }
+  function rowsOf(root) {
+    var out = new Map();
+    (function walk(node) {
+      for (var c = node.firstElementChild; c; c = c.nextElementSibling) {
+        var k = keyOf(c);
+        if (k) { if (!out.has(k)) out.set(k, c); } else walk(c);
+      }
+    })(root);
+    return out;
+  }
+  function sigOf(el) {
+    return el.className + "|" + el.textContent.replace(/\s+/g, " ").trim();
+  }
+  function play(el, cls) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener("animationend", function () { el.classList.remove(cls); }, { once: true });
+  }
+  function still() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function swap(current, fresh, inner) {
+    var before = rowsOf(current);
+    var sigs = new Map();
+    before.forEach(function (el, k) { sigs.set(k, sigOf(el)); });
+    var after = rowsOf(fresh);
+    var gone = [];
+    before.forEach(function (el, k) { if (!after.has(k)) gone.push(el); });
+    var arrived = 0;
+    after.forEach(function (el, k) { if (!before.has(k)) arrived += 1; });
+    var whole = after.size > 0 && arrived / after.size > 0.5;
+    function put() {
+      var target = fresh;
+      if (inner) {
+        current.innerHTML = fresh.innerHTML;
+        target = current;
+        after = rowsOf(current);
+      } else {
+        current.replaceWith(fresh);
+      }
+      if (still()) return target;
+      if (whole) { play(target, "cc-swap-in"); return target; }
+      after.forEach(function (el, k) {
+        if (!sigs.has(k)) play(el, "cc-row-in");
+        else if (sigs.get(k) !== sigOf(el)) play(el, "cc-row-changed");
+      });
+      return target;
+    }
+    if (still() || whole || !gone.length || gone.length > 20) return Promise.resolve(put());
+    gone.forEach(function (el) { el.classList.add("cc-row-out"); });
+    return new Promise(function (done) { setTimeout(function () { done(put()); }, 140); });
+  }
+
   // Re-fetch a region fragment and swap it into its container (matched by
   // id, which the fragment itself carries). Safe no-op when the container
   // isn't on this page -- e.g. a task change while the dashboard is showing
@@ -149,9 +218,10 @@ try {
         var fragment = doc.body.firstElementChild;
         if (!fragment) throw new Error("empty region fragment");
         var keep = keepScroll(current, fragment);
-        current.replaceWith(fragment);
-        keep();
-        document.dispatchEvent(new CustomEvent("cc-region-swapped", { detail: { id: id } }));
+        return swap(current, fragment, false).then(function () {
+          keep();
+          document.dispatchEvent(new CustomEvent("cc-region-swapped", { detail: { id: id } }));
+        });
       })
       .finally(function () {
         if (current.isConnected) current.classList.remove("is-refreshing");
@@ -234,7 +304,7 @@ document.addEventListener("submit", function (e) {
     });
   });
 
-  window.ccApi = { post: post, dispatchChange: dispatchChange, refreshRegion: refreshRegion };
+  window.ccApi = { post: post, dispatchChange: dispatchChange, refreshRegion: refreshRegion, swap: swap };
 })();
 
 } catch (err) { console.error('async_crud.js', err); }
@@ -676,6 +746,16 @@ try {
     return baseline.has(form) && state(form) !== baseline.get(form);
   }
   window.ccViewFormEdited = () => Array.from(viewForms()).some(edited);
+  // Saves what the docked panel's view holds before another item replaces it (static/modal.js); false when a save was refused.
+  window.ccViewFormSaveAll = async () => {
+    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return false;
+    if (saving) await saving;
+    for (const form of Array.from(document.querySelectorAll("#modal-overlay form[data-view-form]")).filter(edited)) {
+      if (form.hasAttribute("data-vf-new")) continue; // a new object with nothing to make it yet is left to the Discard question
+      if (!(await save(form, false))) return false;
+    }
+    return true;
+  };
 
   function rowEdited(row) {
     return (rowStart.get(row) || []).some(([f, value, checked]) => f.value !== value || f.checked !== checked);
@@ -945,6 +1025,53 @@ try {
     const form = e.target;
     if (form && form.hasAttribute && form.hasAttribute("data-view-form")) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
+
+  // Calm windows (mockups/calm-2026-12-11). "Add a detail" shows a hidden empty row, already open; the line goes once every
+  // row is shown.
+  document.addEventListener("click", (e) => {
+    const pick = e.target.closest && e.target.closest("[data-vf-reveal]");
+    if (!pick) return;
+    const menu = pick.closest("[data-vf-add-detail]");
+    const scope = (menu && menu.closest("form[data-view-form], .modal, #modal-overlay")) || document;
+    const row = scope.querySelector('[data-vf-key="' + pick.getAttribute("data-vf-reveal") + '"]');
+    pick.remove();
+    if (menu && !menu.querySelector("[data-vf-reveal]")) menu.hidden = true;
+    if (!row) return;
+    row.classList.remove("is-unset");
+    const value = row.querySelector(".vf-v");
+    if (value) setTimeout(() => value.click(), 0);
+  });
+
+  // The title is the window's heading: a form marked data-vf-title-heading hides its Title row and lets the heading be typed
+  // into. The heading's text goes into the form's title field, so Done saves it with the rest.
+  function headingTitles() {
+    document.querySelectorAll("form[data-vf-title-heading]:not([data-vf-heading-ready])").forEach((form) => {
+      const box = form.querySelector("[name=title]");
+      const win = form.closest(".modal, .detail-page, #modal-overlay, main") || document;
+      const heading = win.querySelector(".detail-title, .modal-header h1");
+      if (!box || !heading) return;
+      form.setAttribute("data-vf-heading-ready", "");
+      const row = box.closest("[data-vf-row]");
+      if (row) row.hidden = true;
+      heading.setAttribute("contenteditable", "plaintext-only");
+      heading.setAttribute("spellcheck", "true");
+      heading.setAttribute("role", "textbox");
+      heading.setAttribute("aria-label", box.getAttribute("aria-label") || "Title");
+      heading.classList.add("is-editable-title");
+      heading.addEventListener("input", () => {
+        box.value = heading.textContent.replace(/\s+/g, " ").trim();
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      heading.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); heading.blur(); }
+        if (ev.key === "Escape") { heading.textContent = box.defaultValue; box.value = box.defaultValue; ev.stopPropagation(); heading.blur(); }
+      });
+      heading.addEventListener("blur", () => { if (!heading.textContent.trim()) heading.textContent = box.value = box.defaultValue; });
+    });
+  }
+  document.addEventListener("cc-modal-content", () => setTimeout(headingTitles, 0));
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", headingTitles);
+  else headingTitles();
 })();
 
 } catch (err) { console.error('view_form.js', err); }
@@ -3817,16 +3944,7 @@ try {
       const resp = await fetch(url, { headers: { "X-Requested-With": "fetch" }, signal: controller.signal });
       if (!resp.ok) throw new Error("refresh failed");
       const next = new DOMParser().parseFromString(await resp.text(), "text/html");
-      const regions = document.querySelectorAll("[data-smart-region]");
-      let swapped = 0;
-      regions.forEach((region) => {
-        const fresh = region.id && next.getElementById(region.id);
-        if (fresh) {
-          region.innerHTML = fresh.innerHTML;
-          swapped += 1;
-        }
-      });
-      if (!swapped) throw new Error("no region");
+      if (!(await swapRegions(next))) throw new Error("no region");
       document.querySelectorAll("[data-smart-attrs]").forEach((el) => {
         const fresh = el.id && next.getElementById(el.id);
         if (!fresh) return;
@@ -3842,9 +3960,62 @@ try {
     }
   }
 
+  // The regions to swap: the page's own [data-smart-region]s, else its whole main when the page allows it (base.html
+  // marks main data-smart-main on pages whose scripts survive a swap).
+  function regionsHere() {
+    const own = document.querySelectorAll("[data-smart-region]");
+    if (own.length) return Array.from(own);
+    const main = document.querySelector("main[data-smart-main]");
+    return main ? [main] : [];
+  }
+
+  // What a script does on new content, as modal.js does for a modal's body.
+  function rewire(root) {
+    ["CCAvatarCropper", "CCContactPhoneEmailRows", "CCLabelRolePicker", "CCLabelFormPicker", "CCEventFormatToggle", "CCHolidayDateSync",
+      "CCNotebookPropertyRows", "CCNotebookFieldOptionRows", "CCQuickAdd", "CCWidgetPreview"].forEach((name) => {
+      if (window[name] && window[name].init) window[name].init(root);
+    });
+    if (window.CCActionMenu) window.CCActionMenu.init();
+    document.dispatchEvent(new CustomEvent("cc-modal-content"));
+  }
+
+  // A message the server put on the page (?note= / ?error=) becomes a toast; resolves whether there was one.
+  function flashes(root) {
+    const found = root.querySelectorAll("[data-dm-flash]");
+    found.forEach((el) => {
+      if (window.ccToast) window.ccToast({ message: el.textContent.trim(), variant: el.getAttribute("data-dm-flash") === "error" ? "error" : "default" });
+      el.remove();
+    });
+    return found.length > 0;
+  }
+
+  async function swapRegions(next) {
+    const regions = regionsHere();
+    const y = window.scrollY;
+    const jobs = [];
+    regions.forEach((region) => {
+      const fresh = region.id && next.getElementById(region.id);
+      if (!fresh) return;
+      jobs.push(window.ccApi && window.ccApi.swap ? window.ccApi.swap(region, fresh, true) : Promise.resolve((region.innerHTML = fresh.innerHTML, region)));
+    });
+    if (!jobs.length) return false;
+    const swapped = await Promise.all(jobs);
+    window.scrollTo(window.scrollX, y);
+    if (swapped.some((el) => el.matches("main"))) {
+      if (next.title) document.title = next.title;
+      Array.from(next.body.attributes).forEach((at) => { if (at.name.startsWith("data-")) document.body.setAttribute(at.name, at.value); });
+      swapped.forEach(rewire);
+    }
+    swapped.forEach(flashes);
+    return true;
+  }
+
   // Refreshes the regions of the current page after a change; resolves false when the page has none.
   window.ccSmartRefresh = function () {
-    if (!document.querySelector("[data-smart-region]")) return Promise.resolve(false);
+    if (!regionsHere().length && typeof window.ccPageRefresh === "function") {
+      return window.ccPageRefresh().then(() => true, () => false);  // a page that refreshes its own regions
+    }
+    if (!regionsHere().length) return Promise.resolve(false);
     return new Promise((resolve) => {
       refresh(window.location.href, () => resolve(false)).then(() => resolve(true));
     });
@@ -3862,6 +4033,71 @@ try {
     if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     e.preventDefault();
     refresh(link.href, () => { window.location.href = link.href; });
+  });
+
+  // A plain POST form on a page with data-smart-post saves without leaving the page: the answer to the post (the page the
+  // server redirects to) replaces main in place, and its note, or "Saved", shows as a toast. A redirect elsewhere, or a
+  // save that changes the sidebar, the language or the accent, goes on to that page as before. Sign-in, export, import
+  // and anything that downloads keep the browser's own submit. Listens on window, so every page script and the confirm
+  // sheet see the submit first.
+  const OWN_SUBMIT = /\/(login|logout|setup|oauth|passkey|webauthn|password|unlock|lock|token|pair|export|download|import|restore|reset)(\/|$|-)/i;
+
+  function chrome(doc) {
+    const style = Array.from(doc.querySelectorAll("head style")).map((el) => el.textContent).join("|");
+    const nav = doc.getElementById("mobile-nav-drawer");
+    return [doc.documentElement.getAttribute("lang") || "", style, nav ? nav.textContent.replace(/\s+/g, " ") : ""].join("#");
+  }
+
+  window.addEventListener("submit", async function (e) {
+    const form = e.target;
+    if (e.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+    const main = document.querySelector("main[data-smart-post]");
+    if (!main || !main.contains(form) || (form.getAttribute("method") || "get").toLowerCase() !== "post") return;
+    if (form.hasAttribute("data-no-smart") || form.target || form.enctype === "text/plain") return;
+    const action = new URL(form.getAttribute("action") || window.location.href, window.location.href);
+    if (action.origin !== window.location.origin || OWN_SUBMIT.test(action.pathname)) return;
+    e.preventDefault();
+    const submitter = e.submitter;
+    const body = new FormData(form);
+    if (submitter && submitter.name) body.append(submitter.name, submitter.value);
+    if (submitter) submitter.disabled = true;
+    const endBusy = window.ccBusy ? window.ccBusy.begin() : null;
+    try {
+      const resp = await fetch(action, { method: "POST", body, credentials: "same-origin" });
+      const landed = new URL(resp.url);
+      if (resp.redirected && /^\/(login|setup)/.test(landed.pathname)) { window.location.reload(); return; }
+      const type = resp.headers.get("content-type") || "";
+      if (!type.includes("text/html")) {
+        if (!resp.ok) throw new Error("not saved");
+        const name = (/filename="?([^";]+)/.exec(resp.headers.get("content-disposition") || "") || [])[1];
+        if (name) {
+          const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(await resp.blob()), download: name });
+          document.body.appendChild(link); link.click(); link.remove();
+        } else {
+          window.location.replace(window.location.href);
+        }
+        return;
+      }
+      const next = new DOMParser().parseFromString(await resp.text(), "text/html");
+      if (!resp.ok && !next.querySelector("[data-dm-flash]")) throw new Error("not saved");
+      if (landed.pathname !== window.location.pathname || chrome(next) !== chrome(document)) {
+        if (window.ccToastNext) window.ccToastNext({ message: window.t ? window.t("Saved") : "Saved" });
+        window.location.href = landed.href;
+        return;
+      }
+      const hadNote = !!next.querySelector("main [data-dm-flash]");
+      if (!(await swapRegions(next))) { window.location.href = landed.href; return; }
+      landed.searchParams.delete("note");
+      landed.searchParams.delete("error");
+      history.replaceState(null, "", landed.pathname + landed.search + window.location.hash);
+      if (!hadNote && window.ccToast) window.ccToast({ message: window.t ? window.t("Saved") : "Saved" });
+      document.dispatchEvent(new CustomEvent("cc-region-refreshed"));
+    } catch (err) {
+      if (window.ccToast) window.ccToast({ message: window.t ? window.t("Not saved. Try again.") : "Not saved. Try again.", variant: "error" });
+    } finally {
+      if (endBusy) endBusy();
+      if (submitter && submitter.isConnected) submitter.disabled = false;
+    }
   });
 
   document.addEventListener("submit", function (e) {

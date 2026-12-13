@@ -341,10 +341,14 @@ class TestCitationsFiltering:
     def test_filter_by_type(self, conn):
         _citation(conn, uid="c1", type="book")
         _citation(conn, uid="c2", title="Second", type="webpage")
+        db.set_edition_file(conn, db.save_edition(conn, "c2", {}), b"%PDF-1.4 test", "second.pdf")
         resp = _library(
             _bare_request(), type=["webpage"], author=[], year_from="", year_to="", sort="title", conn=conn
         )
         assert [c["uid"] for c in resp.context["citations"]] == ["c2"]
+        # c1 has no file behind it: the Library lists it under Cited work, not Book.
+        cited = _library(_bare_request(), type=["cited-work"], author=[], year_from="", year_to="", sort="title", conn=conn)
+        assert [c["uid"] for c in cited.context["citations"]] == ["c1"]
 
     def test_filter_by_author_matches_any_position_not_just_first(self, conn):
         _citation(conn, uid="c1", authors=[{"family": "Bloch", "given": "Marc"}, {"family": "Febvre", "given": "Lucien"}])
@@ -599,8 +603,8 @@ def test_pages_under_library_highlight_the_library_link():
     with TestClient(app) as client:
         html = client.get("/library").text
     tabs = {tab: [l for l in html.splitlines() if f'data-tab="{tab}"' in l] for tab in ("library", "explorer")}
-    assert tabs["library"] and all('class="tab-btn active"' in l for l in tabs["library"])
-    assert not any('class="tab-btn active"' in l for l in tabs["explorer"])
+    assert tabs["library"] and all('class="tab-btn tab-btn-app active"' in l for l in tabs["library"])
+    assert not any('class="tab-btn tab-btn-app active"' in l for l in tabs["explorer"])
 
 
 def test_the_notebook_citations_page_is_a_table_of_title_author_and_keywords_from_the_library(conn):

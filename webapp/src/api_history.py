@@ -111,8 +111,7 @@ def _discipline(conn: sqlite3.Connection, key: list[str]) -> dict[str, Any]:
         tables[t] = _rows(conn, f"SELECT * FROM {t} WHERE object_type IN ('event', 'task') AND object_id IN ({_in(links)}) "
                                 f"ORDER BY object_type, object_id, {'label_name' if t == 'object_labels' else 'contact_uid'}", links)
     tables["teacher_tags"] = _rows(conn, "SELECT * FROM object_labels WHERE object_type = 'contact' AND label_name = ? COLLATE NOCASE ORDER BY object_id", (name,))
-    return {"tables": tables, "events": [e for e in (db.get_event(conn, u) for u in events) if e],
-            "tasks": [t for t in (db.get_task(conn, u) for u in tasks) if t]}
+    return {"tables": tables, "events": db.get_events(conn, events), "tasks": db.get_tasks(conn, tasks)}
 
 
 SNAPSHOTS: dict[str, Callable[[sqlite3.Connection, Any], Any]] = {

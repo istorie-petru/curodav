@@ -109,16 +109,18 @@ class TestSpacesTree:
 
 
 class TestExpandToggle:
+    """The button that opens the full sidebar sits in the page's header bar (István 2026-12-10), not on the ribbon."""
+
     def test_expand_toggle_present_with_spaces(self, conn):
         _tag(conn, "CS101", "Uni")
-        assert 'id="sidebar-expand-toggle"' in _page(conn)
+        assert 'data-sidebar-toggle' in _page(conn) and 'id="sidebar-expand-toggle"' not in _page(conn)
 
     def test_expand_toggle_present_with_nothing(self, conn):
-        assert 'id="sidebar-expand-toggle"' in _page(conn)
+        assert 'data-sidebar-toggle' in _page(conn) and 'id="sidebar-expand-toggle"' not in _page(conn)
 
     def test_expand_toggle_uses_the_dedicated_sidebar_icon_not_a_chevron(self, conn):
         body = _page(conn)
-        toggle_start = body.index('id="sidebar-expand-toggle"')
+        toggle_start = body.index('header-sidebar-btn')
         toggle_markup = body[toggle_start : toggle_start + 200]
         assert "#icon-sidebar" in toggle_markup
         assert "#icon-chevron-right" not in toggle_markup

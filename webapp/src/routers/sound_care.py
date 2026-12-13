@@ -8,9 +8,9 @@ import base64
 import binascii
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 
-from .. import db, music_acoustid, music_care, music_lyrics
+from .. import db, music_acoustid, music_add, music_care, music_lyrics
 from ..deps import get_db
 from ..media_metadata import LookupError_
 
@@ -106,6 +106,41 @@ def change_song(track_id: int, body: Body_, conn=Depends(get_db)):
     if artists is not None and not isinstance(artists, list):
         raise HTTPException(422, "artists is a list of names")
     return {"changed": _run(music_care.edit, conn, track_id, body, None if lyrics is None else str(lyrics), cover, artists)}
+
+
+def _cover(value) -> bytes | None:
+    if value is None:
+        return None
+    try:
+        cover = base64.b64decode(str(value), validate=True)
+    except binascii.Error:
+        raise HTTPException(422, "The cover could not be read") from None
+    if len(cover) > MAX_COVER:
+        raise HTTPException(422, "The cover is over 10 MB")
+    return cover
+
+
+@router.post("/incoming", status_code=201)
+def receive_song(file: UploadFile = File(...), conn=Depends(get_db)):
+    """Add a song, first step: the file waits aside and its own details come back to be checked."""
+    return _run(music_add.receive, conn, file.filename or "", file.file)
+
+
+@router.post("/incoming/{token}")
+def add_song(token: str, body: Body_, conn=Depends(get_db)):
+    """Add a song, second step: the checked details go into the file, which moves into the music."""
+    artists = body.get("artists")
+    if artists is not None and not isinstance(artists, list):
+        raise HTTPException(422, "artists is a list of names")
+    tags = body.get("tags")
+    if not isinstance(tags, dict):
+        raise HTTPException(422, "tags is an object")
+    return _run(music_add.add, conn, token, tags, artists, _cover(body.get("cover")), str(body.get("playlist") or ""))
+
+
+@router.post("/incoming/{token}/drop", status_code=204)
+def drop_song(token: str):
+    music_add.drop(token)
 
 
 @router.post("/bulk")

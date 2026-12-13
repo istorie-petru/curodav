@@ -320,19 +320,31 @@ def prepare(conn: sqlite3.Connection, video_id: int) -> str:
     if shutil.disk_usage(target.parent).free < row["size"] + 1024**3:
         raise ValueError("The server's disk is too full to prepare this video")
     _jobs[target.name] = "running"
+    db_file = (conn.execute("PRAGMA database_list").fetchone() or [None, None, ""])[2]
+
+    def tell(state: str, message: str = "") -> None:
+        if not db_file:
+            return
+        from . import db, notifications
+
+        with db.connect(Path(db_file), reuse_schema=True) as c:
+            notifications.report(c, "video:" + target.name, f"Preparing {source.name}", state, message=message, kind="video")
 
     def work() -> None:
         part = target.with_suffix(".part")
+        tell("running")
         with _one_at_a_time:
             try:
                 subprocess.run(repack_command(tool, source, part, found), capture_output=True, timeout=3600, check=True)
                 part.replace(target)
                 _jobs.pop(target.name, None)
                 _prune(target.parent, target)
+                tell("done", "Ready to play")
             except (subprocess.SubprocessError, OSError) as exc:
                 logger.warning("Could not repackage %s: %s", source.name, getattr(exc, "stderr", exc))
                 part.unlink(missing_ok=True)
                 _jobs[target.name] = "ffmpeg could not repackage this file"
+                tell("failed", "ffmpeg could not repackage this file")
 
     threading.Thread(target=work, daemon=True).start()
     return "running"

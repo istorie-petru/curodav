@@ -1,0 +1,46 @@
+{# Documents (texign/page.py): the documents made in the designer, kept as files in Home > Documents. New makes a blank worksheet and opens it. Builds, recipes, themes and cover details are in Settings > Documents. #}
+{% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ _("Documents") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('documents/designer.css') }}">{% endblock %}
+{% block main_class %}main-full-width{% endblock %}
+{% block content %}
+<h1 class="sr-only">{{ _("Documents") }}</h1>
+{# Documents is a view of the Notebook (István 2026-12-12): the Notebook header and tabs. #}
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
+{{ header_bar('/documents/all', 'Search documents', q) }}
+<a class="icon-btn" href="/settings/pdf-engine/documents" title="{{ _("Settings, builds, themes and cover details") }}" aria-label="{{ _("Documents settings") }}">{{ icon('settings', 'icon-sm') }}</a>
+<form method="post" action="/documents/new" data-follow-redirect><input type="hidden" name="open" value="1"><button type="submit" class="icon-btn" title="{{ _("New document") }}" aria-label="{{ _("New document") }}">{{ icon('plus', 'icon-sm') }}</button></form>
+{% endcall %}
+<div class="dl">
+    {% if not ready %}<p class="dl-warn">{{ icon('alert-triangle', 'icon-sm') }} {{ _("TeX Live is not installed on the server: you can design documents, and print them once it is.") }}</p>{% endif %}
+    <section aria-labelledby="dl-list-title">
+        <h2 class="dl-heading" id="dl-list-title">{{ _("Your documents") }}</h2>
+        {% if rows %}
+        <ul class="dl-grid">
+            {% for d in rows %}
+            <li class="dl-card">
+                <a class="dl-card-link" href="/documents/edit?path={{ d.path | urlencode }}">
+                    <span class="dl-card-sheet" aria-hidden="true"><span class="dl-card-title">{{ d.title }}</span>{% if d.subtitle %}<span class="dl-card-sub">{{ d.subtitle }}</span>{% endif %}</span>
+                    <span class="dl-card-meta">{{ d.kind.label }} · {{ ngettext('%(num)s part', '%(num)s parts', d.modules) }}{% if d.kinds_text %} · {{ d.kinds_text }}{% endif %}</span>
+                </a>
+                {{ action_menu([
+                    {'href': '/documents/edit?path=' ~ (d.path | urlencode), 'icon': 'pencil', 'label': _('Open in the designer')},
+                    {'form_action': '/documents/doc/duplicate', 'fields': {'path': d.path}, 'icon': 'copy', 'label': _('Duplicate')},
+                    {'href': '/explorer/files/open?path=' ~ (d.path | urlencode) ~ '&download=1', 'icon': 'download', 'label': _('Download the file')},
+                    {'form_action': '/documents/doc/delete', 'fields': {'path': d.path}, 'icon': 'trash', 'label': _('Move to the bin'), 'danger': true,
+                     'confirm': _('Move %(a)s to the bin?', a=d.title)}], 'Document actions') }}
+            </li>
+            {% endfor %}
+        </ul>
+        {% elif q %}
+        {{ empty_state('No document matches ' ~ q, 'search') }}
+        {% else %}
+        {% call empty_state('No documents yet', 'file-text') %}<form method="post" action="/documents/new" data-follow-redirect><input type="hidden" name="open" value="1"><button type="submit" class="icon-btn" title="{{ _("New document") }}" aria-label="{{ _("New document") }}">{{ icon('plus', 'icon-sm') }}</button></form>{% endcall %}
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

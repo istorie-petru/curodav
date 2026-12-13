@@ -1,0 +1,128 @@
+"""Stored notifications and the process list (src/notifications.py, routers/notifications_page.py)."""
+
+from __future__ import annotations
+
+import threading
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from src import clock, db, modules, notifications, reminders
+
+
+@pytest.fixture()
+def conn(tmp_path):
+    with db.connect(tmp_path / "n.sqlite") as c:
+        yield c
+
+
+def test_a_notification_is_stored_once_by_its_key(conn):
+    assert notifications.notify(conn, "problem", "Backup failed", key="b:1", push=False)
+    assert not notifications.notify(conn, "problem", "Backup failed", key="b:1", push=False)
+    assert [n["title"] for n in notifications.latest(conn)] == ["Backup failed"]
+    assert notifications.summary(conn)["unread"] == 1
+
+
+def test_reading_and_clearing(conn):
+    notifications.notify(conn, "reminder", "Standup", push=False)
+    notifications.notify(conn, "reminder", "Lunch", push=False)
+    first = notifications.latest(conn)[-1]
+    assert notifications.open_url(conn, first["id"]) == "/"
+    assert notifications.summary(conn)["unread"] == 1
+    notifications.clear_read(conn)
+    assert [n["title"] for n in notifications.latest(conn)] == ["Lunch"]
+    notifications.mark_read(conn)
+    assert notifications.summary(conn)["unread"] == 0
+
+
+def test_a_process_keeps_one_row_per_run(conn):
+    notifications.report(conn, "library:scan", "Scanning")
+    notifications.report(conn, "library:scan", "Scanning", done=3, total=10)
+    assert notifications.summary(conn)["running"] == 1
+    notifications.report(conn, "library:scan", "Scanning", "done", 10, 10, message="10 found")
+    notifications.report(conn, "library:scan", "Scanning")  # a new run
+    rows = notifications.processes(conn)
+    assert [r["state"] for r in rows] == ["running", "done"]
+    assert rows[1]["message"] == "10 found" and rows[1]["finished_at"]
+    assert notifications.summary(conn)["ended"]["title"] == "Scanning"
+    notifications.end_interrupted(conn)
+    notifications.clear_finished(conn)
+    assert notifications.processes(conn) == []
+
+
+def test_read_ones_and_finished_processes_go_after_thirty_days(conn):
+    clock.set_override(datetime(2026, 1, 1, tzinfo=timezone.utc))
+    try:
+        notifications.notify(conn, "reminder", "Old", push=False)
+        notifications.notify(conn, "reminder", "Old but unread", push=False)
+        notifications.mark_read(conn, notifications.latest(conn)[-1]["id"])
+        notifications.report(conn, "x", "Old run", "done")
+        clock.set_override(datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=notifications.KEEP_DAYS + 1))
+        notifications.prune(conn)
+    finally:
+        clock.set_override(None)
+    assert [n["title"] for n in notifications.latest(conn)] == ["Old but unread"]
+    assert notifications.processes(conn) == []
+
+
+def test_a_reminder_reaches_the_bell_without_any_device(conn):
+    today = date.today()
+    start = datetime(today.year, today.month, today.day, 9, 0)
+    db.upsert_event(conn, {"uid": "standup", "title": "Standup", "description": "", "status": "active", "all_day": 0,
+                           "start_at": start.isoformat(timespec="seconds"), "end_at": (start + timedelta(hours=1)).isoformat(timespec="seconds"),
+                           "reminders": [], "created_at": datetime.now(timezone.utc).isoformat()})
+    assert reminders.run_once(conn, start + timedelta(minutes=2)) == 0  # no device: nothing pushed
+    reminders.run_once(conn, start + timedelta(minutes=3))
+    assert [n["title"] for n in notifications.latest(conn)] == ["Standup"]
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "t.db"))
+    monkeypatch.setenv("CC_SKIP_AUTH", "1")
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    from src import auto_backups
+    from src.main import create_app
+
+    monkeypatch.setattr(reminders, "start_scheduler", lambda *a: (None, threading.Event()))
+    monkeypatch.setattr(auto_backups, "start_scheduler", lambda *a: threading.Event())
+    with TestClient(create_app(), base_url="http://localhost", client=("127.0.0.1", 50000)) as c:
+        yield c
+
+
+def test_the_bell_and_its_panel(client):
+    with db.connect(client.app.state.settings.db_path) as c:
+        notifications.problem(c, "The morning backup failed", "Disk full", "/settings/backups")
+        notifications.report(c, "library:scan", "Scanning music", done=2, total=4)
+    assert 'data-notif-bell' in client.get("/settings/general").text
+    s = client.get("/notifications/summary").json()
+    assert s["unread"] == 1 and s["running"] == 1
+    panel = client.get("/notifications/panel").text
+    assert "The morning backup failed" in panel and "Scanning music" in panel and "2 / 4" in panel
+    ident = s["newest"]["id"]
+    opened = client.get(f"/notifications/{ident}/open", follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/settings/backups"
+    assert client.get("/notifications/summary").json()["unread"] == 0
+    assert client.post("/notifications/clear").status_code == 200
+    assert client.post("/notifications/processes/clear").status_code == 200
+
+
+from tests.test_api_access import app_client  # noqa: E402,F401
+from tests.test_api_art import _h, client as api_client  # noqa: E402,F401
+
+
+def test_every_phone_app_reads_the_bell(api_client):
+    with db.connect(api_client.app.state.settings.db_path) as c:
+        notifications.problem(c, "The morning backup failed", "Disk full", "/settings/backups")
+        notifications.report(c, "library:scan", "Scanning music", done=2, total=4)
+    assert api_client.get("/api/v1/notifications").status_code == 401
+    for scopes in ("read:finance", "read:media", "read:feeds"):
+        mine = api_client.get("/api/v1/notifications", headers=_h(api_client, scopes)).json()
+        assert mine["summary"]["unread"] == 1 and mine["items"][0]["title"] == "The morning backup failed"
+        assert [p["total"] for p in mine["processes"] if p["title"] == "Scanning music"] == [4]
+    h = _h(api_client, "read:feeds")
+    assert api_client.post("/api/v1/notifications/read", json={"id": mine["items"][0]["id"]}, headers=h).json() == {"ok": True}
+    assert api_client.get("/api/v1/notifications", headers=h).json()["summary"]["unread"] == 0
+    assert api_client.post("/api/v1/notifications/clear", headers=h).status_code == 200
+    assert api_client.get("/api/v1/notifications", headers=h).json()["items"] == []

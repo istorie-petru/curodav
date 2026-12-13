@@ -6,7 +6,7 @@
 \ProvidesExplClass{texign-worksheet}{2026/11/08}{0.1.0}{Texign worksheet}
 \RequirePackage{texign-options}
 \ProcessKeyOptions[texign]
-\LoadClass[paper=a4,fontsize=10.5pt,twoside=false,parskip=false,headings=standardclasses]{scrartcl}
+\LoadClass[paper=a4,fontsize=10pt,twoside=false,parskip=false,headings=standardclasses]{scrartcl}
 \RequirePackage{texign-core}
 \RequirePackage{texign-layout}
 \RequirePackage{texign-notes}
@@ -37,7 +37,7 @@
     \__texign_field:nnn { class } { 0.16 } { }
     \__texign_field:nnn { date } { 0.18 } { }
     \__texign_field:nnn { score } { 0.22 }
-      { \tl_if_empty:NF \texignworksheettotal { \enspace / \enspace \exp_args:Ne \__texign_number:n { \texignworksheettotal } } }
+      { \tl_if_blank:eF { \texignworksheettotal } { \enspace / \enspace \exp_args:Ne \__texign_number:n { \texignworksheettotal } } }
     \par \vspace { 10pt }
     \thispagestyle { plain.scrheadings }
   }

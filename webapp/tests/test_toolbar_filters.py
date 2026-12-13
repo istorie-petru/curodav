@@ -324,13 +324,14 @@ class TestIconOnlyFiltersNextToAdd:
         resp = tasks_router.list_tasks(_request("/tasks"), conn=conn)
         body = resp.body.decode()
         assert ">Filters<" not in body
-        assert "filter-dropdown-trigger" in body
+        # 2026-12-11 (tasks calm by default): When and Group by sit in the header bar's one Filters panel.
+        assert "header-filters-btn" in body and 'data-filter-name="group"' in body
 
     def test_tasks_filter_trigger_lives_in_the_narrow_header_not_a_toolbar(self, conn):
         resp = tasks_router.list_tasks(_request("/tasks"), conn=conn)
         body = resp.body.decode()
         header_pos = body.index('class="page-header-narrow"')
-        filters_pos = body.index("filter-dropdown-trigger")
+        filters_pos = body.index("header-filters-btn")
         assert header_pos < filters_pos
         assert 'toolbar-2row"' not in body
         assert "toolbar-filters-body" not in body

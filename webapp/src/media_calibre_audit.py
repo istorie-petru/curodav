@@ -277,6 +277,12 @@ def _set_job(conn: sqlite3.Connection, job: str, state: str, message: str = "", 
     import json
 
     db.set_app_meta(conn, JOB_KEY, json.dumps({"job": job, "label": _label(job), "state": state, "message": message, "done": done, "total": total, "at": mb.cl._now()}))
+    from . import notifications
+
+    notifications.report(conn, "library:" + job, _label(job), state, done, total, message=message, kind="library",
+                         url="/settings/library/maintenance")
+    if state == "failed":
+        notifications.problem(conn, f"{_label(job)} failed", message, "/settings/library/maintenance")
 
 
 def _reporter(conn: sqlite3.Connection, job: str):

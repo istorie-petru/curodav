@@ -1,0 +1,69 @@
+{# The bell's panel (routers/notifications_page.py, static/notifications.js): stored notifications, and the processes that run or
+   have run, like a download manager. #}
+{% from "_empty_state.html" import empty_state %}
+<div class="notif-panel" id="notif-panel" data-tab="{{ tab }}">
+    {# One calm top row (István 2026-12-12): the app's segmented switch, then the open pane's actions as icon buttons. #}
+    <div class="notif-top">
+        <div class="segmented notif-tabs" role="tablist">
+            <button type="button" role="tab" class="seg-btn notif-tab{% if tab == 'notifications' %} active{% endif %}" data-notif-tab="notifications" aria-selected="{{ 'true' if tab == 'notifications' else 'false' }}">{{ _("Notifications") }}</button>
+            <button type="button" role="tab" class="seg-btn notif-tab{% if tab == 'processes' %} active{% endif %}" data-notif-tab="processes" aria-selected="{{ 'true' if tab == 'processes' else 'false' }}">{{ _("Processes") }}</button>
+        </div>
+        <span class="spacer"></span>
+        {% if items %}
+        <span class="notif-tools" data-notif-for="notifications"{% if tab != 'notifications' %} hidden{% endif %}>
+            <button type="button" class="icon-btn notif-tool" data-notif-action="read" aria-label="{{ _('Mark all read') }}" title="{{ _('Mark all read') }}">{{ icon('check', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn notif-tool" data-notif-action="clear" aria-label="{{ _('Clear read') }}" title="{{ _('Clear read') }}">{{ icon('trash-2', 'icon-sm') }}</button>
+        </span>
+        {% endif %}
+        {% if processes %}
+        <span class="notif-tools" data-notif-for="processes"{% if tab != 'processes' %} hidden{% endif %}>
+            <button type="button" class="icon-btn notif-tool" data-notif-action="clear-processes" aria-label="{{ _('Clear finished') }}" title="{{ _('Clear finished') }}">{{ icon('trash-2', 'icon-sm') }}</button>
+        </span>
+        {% endif %}
+    </div>
+    <div class="notif-pane" data-notif-pane="notifications" role="tabpanel"{% if tab != 'notifications' %} hidden{% endif %}>
+        {% if items %}
+        <ul class="notif-list">
+            {% for n in items %}
+            <li class="notif-item{% if not n.read_at %} is-unread{% endif %} notif-{{ n.kind }}" data-uid="n{{ n.id }}">
+                <a class="notif-link" href="/notifications/{{ n.id }}/open">
+                    <span class="notif-icon">{{ icon('alert-circle' if n.kind == 'problem' else 'bell', 'icon-sm') }}</span>
+                    <span class="notif-text">
+                        <span class="notif-title">{{ n.title|phrase }}</span>
+                        {% if n.body %}<span class="notif-body">{{ n.body|phrase }}</span>{% endif %}
+                        <span class="notif-when">{{ n.created_at|fmt_dt }}</span>
+                    </span>
+                </a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {{ empty_state('No notifications', 'bell', size='compact') }}
+        {% endif %}
+    </div>
+    <div class="notif-pane" data-notif-pane="processes" role="tabpanel"{% if tab != 'processes' %} hidden{% endif %}>
+        {% if processes %}
+        <ul class="notif-list">
+            {% for p in processes %}
+            <li class="notif-item proc-{{ p.state }}" data-uid="p{{ p.id }}">
+                <{{ 'a href="' ~ p.url ~ '"' if p.url else 'div' }} class="notif-link">
+                    <span class="notif-icon">{{ icon('clock' if p.state == 'running' else ('alert-circle' if p.state == 'failed' else 'check-circle'), 'icon-sm') }}</span>
+                    <span class="notif-text">
+                        <span class="notif-title">{{ p.title|phrase }}</span>
+                        {% if p.state == 'running' %}
+                        <span class="proc-bar{% if not p.total %} is-indeterminate{% endif %}" role="progressbar"{% if p.total %} aria-valuenow="{{ (100 * p.done / p.total)|round|int }}"{% endif %}><span class="proc-fill"{% if p.total %} data-style="width: {{ (100 * p.done / p.total)|round(1) }}%"{% endif %}></span></span>
+                        <span class="notif-body">{% if p.total %}{{ p.done|num }} / {{ p.total|num }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
+                        {% else %}
+                        {% if p.message %}<span class="notif-body">{{ p.message|phrase }}</span>{% endif %}
+                        {% endif %}
+                        <span class="notif-when">{{ (p.finished_at or p.started_at)|fmt_dt }}</span>
+                    </span>
+                </{{ 'a' if p.url else 'div' }}>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        {{ empty_state('Nothing running', 'activity', size='compact') }}
+        {% endif %}
+    </div>
+</div>

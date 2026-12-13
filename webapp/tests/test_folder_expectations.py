@@ -73,7 +73,7 @@ def test_music_opens_sound_and_its_folder_takes_songs(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        assert 'href="/sound" data-tab="music"' in client.get("/").text  # Music opens Sound from the sidebar
+        assert 'href="/sound" class="all-apps-link"' in client.get("/").text  # Music opens Sound from All apps
         assert client.get("/explorer", params={"folder": "music"}, follow_redirects=False).headers["location"] == "/sound"
         page = client.get("/explorer", params={"folder": "files:Collections/Music"}).text
         assert 'data-upload-path="Collections/Music"' in page and 'id="explorer-dropzone"' in page

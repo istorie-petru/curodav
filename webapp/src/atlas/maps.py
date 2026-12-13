@@ -10,6 +10,7 @@ import sqlite3
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from . import engine
 
@@ -254,3 +255,27 @@ def for_print(conn: sqlite3.Connection):
         return path.read_bytes(), path.suffix.lower().lstrip(".").replace("jpeg", "jpg"), bib.read_text(encoding="utf-8", errors="replace") if bib else ""
 
     return one
+
+
+def used_in(conn: sqlite3.Connection, name: str) -> list[dict]:
+    """Where a map is used (the Atlas workshop's "Used in"): documents with a Map part on it, and notes whose figure shows it."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9/-]{0,120}", name or ""):
+        return []
+    src = f"/atlas/maps/{name}"
+    out: list[dict] = []
+    try:
+        from ..texign import designer
+        for d in designer.listing(conn):
+            try:
+                doc = designer.load(conn, d["path"])
+            except designer.DocumentError:
+                continue
+            if any(m.get("type") == "map" and (m.get("src") or "").rstrip("/") == src for m in doc.get("modules") or []):
+                out.append({"kind": "document", "title": d["title"], "href": "/documents/edit?path=" + quote(d["path"])})
+    except ImportError:
+        pass
+    like = "%" + src.replace("_", "\\_") + "%"  # a map's name has only letters, digits, - and /
+    for uid, title in conn.execute("SELECT uid, title FROM notebook_documents WHERE is_template = 0 AND content_json LIKE ? ESCAPE '\\' "
+                                   "ORDER BY title COLLATE NOCASE", (like,)).fetchall():
+        out.append({"kind": "note", "title": title or "Untitled", "href": f"/notebook/{uid}/window"})
+    return out

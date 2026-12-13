@@ -1,5 +1,9 @@
 """The app links of the sidebar: which show and in what order, chosen in Settings, Appearance, Sidebar.
 
+Pinned apps and "All apps" (layout audit 2026-12-11, option B): the sidebar holds Home, the pinned apps and the spaces; "All apps"
+at its foot opens every app that is switched on, grouped; pinning is done in Settings, Appearance, Sidebar. `shown` is the pin. With nothing chosen yet a few
+everyday apps are pinned (DEFAULT_PINNED); an app the stored choice does not name (a new one) is pinned, after the ones it names.
+
 Each app has its own page outside the explorer (features/sidebar.md). Music opens Sound, Pictures opens Pineart and Photos opens Captures, the media
 apps with their own layout. "spaces" is the Spaces section under the links. The choice is one app_meta value, a JSON list of
 {"key", "shown"}; an app it does not name (a new one) shows, after the ones it names.
@@ -33,14 +37,12 @@ APPS: tuple[App, ...] = (
     App("calendar", "Calendar", "calendar", "/calendar/fourweek", tabs=("calendar", "calendar_week")),
     App("tasks", i18n.N_("Tasks"), "check-square", "/tasks/open", tabs=("tasks", "habits")),
     App("explorer", "Explorer", "folder", "/explorer", tabs=("explorer",)),
-    App("notebook", i18n.N_("Notebook"), "notebook", "/notebook", "notebook", ("notebook",)),
+    App("notebook", i18n.N_("Notebook"), "notebook", "/notebook", "notebook", ("notebook", "documents", "atlas")),  # Documents and Atlas are its views
     App("library", i18n.N_("Library"), "library", "/library", "library", ("library",)),
     App("music", "Music", "music", "/sound", "library", ("music",)),
     App("pictures", "Pictures", "image", "/pineart", "library", ("pictures",)),
     App("photos", "Photos", "camera", "/captures", "captures", ("photos",)),
     App("feeds", "Feeds", "rss", "/feeds", tabs=("feeds",)),
-    App("documents", i18n.N_("Documents"), "file-text", "/documents", "texign", ("documents",)),
-    App("atlas", "Atlas", "map", "/atlas", "atlas", ("atlas",)),
     App("contacts", "Contacts", "address-book", "/contacts", tabs=("contacts",)),
     App("finance", i18n.N_("Finance"), "dollar-sign", "/finance/transactions", "finance", ("finance",)),
     App("accounts", i18n.N_("Accounts"), "lock", "/accounts", "accounts", ("accounts",)),
@@ -50,6 +52,14 @@ APPS: tuple[App, ...] = (
 )
 BY_KEY = {a.key: a for a in APPS}
 FIXED = ("dashboard",)  # Home always shows: the way back from anywhere
+DEFAULT_PINNED = ("dashboard", "calendar", "tasks", "notebook", "library", "explorer", "spaces")
+# The headings of "All apps", in order; an app not named here goes under the last one.
+GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (i18n.N_("Plan"), ("dashboard", "calendar", "tasks")),
+    (i18n.N_("Write"), ("notebook",)),
+    (i18n.N_("Collect"), ("library", "music", "pictures", "photos", "feeds")),
+    (i18n.N_("Life and study"), ("contacts", "finance", "accounts", "university", "teaching", "explorer")),
+)
 
 
 def _stored(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -64,7 +74,8 @@ def layout(conn: sqlite3.Connection, enabled=lambda module: True) -> list[dict[s
     """Every app whose module is on, in the chosen order, each with `shown`."""
     seen: set[str] = set()
     out = []
-    for row in _stored(conn) + [{"key": a.key, "shown": True} for a in APPS]:
+    stored = _stored(conn)
+    for row in stored + [{"key": a.key, "shown": bool(stored) or a.key in DEFAULT_PINNED} for a in APPS]:
         app = BY_KEY[row["key"]]
         if app.key in seen or (app.module and not enabled(app.module)):
             continue
@@ -90,3 +101,16 @@ def save(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> list[dict[str,
 
 def reset(conn: sqlite3.Connection) -> None:
     db.set_app_meta(conn, KEY, "")
+
+
+def grouped(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The apps of `layout` (spaces left out) under the headings of "All apps"."""
+    apps = [r for r in rows if r["key"] != "spaces"]
+    out, placed = [], set()
+    for i, (title, keys) in enumerate(GROUPS):
+        last = i == len(GROUPS) - 1
+        members = [r for r in apps if r["key"] in keys or (last and r["key"] not in placed and not any(r["key"] in k for _, k in GROUPS))]
+        placed.update(r["key"] for r in members)
+        if members:
+            out.append({"title": title, "apps": sorted(members, key=lambda r: keys.index(r["key"]) if r["key"] in keys else len(keys))})
+    return out

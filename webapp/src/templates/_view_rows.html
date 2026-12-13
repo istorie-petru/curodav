@@ -21,11 +21,25 @@
    quiet value and 'edit' for the app's own inputs, which stay in the form while hidden so a save never blanks them. An open row
    keeps its place: the inputs sit in the value column without boxes or labels, and static/view_form.js saves each change as
    it is made. A wide row (`vf-row-wide`) spans the window; a row holding several boxes lists them as small labelled lines. #}
-{% macro vf_row(icon_name, label, open=false, cls='', attrs='') -%}{% set label = label|tr %}
+{# `unset` hides a row with no value until it is picked from "Add a detail" (vf_add_detail below); `key` names it there. #}
+{% macro vf_row(icon_name, label, open=false, cls='', attrs='', unset=false, key='') -%}{% set label = label|tr %}
 {% set _inline = true %}
-<div class="vi-row vf-row{% if open %} is-open{% endif %}{% if cls %} {{ cls }}{% endif %}" data-vf-row{% if attrs %} {{ attrs|safe }}{% endif %}>
+<div class="vi-row vf-row{% if open %} is-open{% endif %}{% if unset and not open %} is-unset{% endif %}{% if cls %} {{ cls }}{% endif %}" data-vf-row{% if key %} data-vf-key="{{ key }}"{% endif %}{% if attrs %} {{ attrs|safe }}{% endif %}>
 <span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label|tr }}</span>
 <div class="vi-v vf-v" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label|tr|lower)) }}"><span class="vi-display vf-display"{% if open %} hidden{% endif %}>{{ caller('show') }}</span></div>
 <div class="vf-editor{% if _inline %} vi-edit vf-inline{% else %} field-grid{% endif %}"{% if not open %} hidden{% endif %}>{{ caller('edit') }}</div>
 </div>
+{%- endmacro %}
+
+{# Calm windows (mockups/calm-2026-12-11): only rows with a value show, and this one line lists the empty ones. Picking one shows
+   its row already open. `items` are dicts with key (the row's `key`), label and icon; with none left the line is not drawn. #}
+{% macro vf_add_detail(items) -%}
+{% if items %}
+<div class="action-menu vf-add-detail" data-vf-add-detail>
+    <button type="button" class="action-menu-trigger vf-add-detail-btn" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}<span>{{ _("Add a detail") }}</span></button>
+    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
+        {% for it in items %}<button type="button" class="action-menu-item" role="menuitem" data-vf-reveal="{{ it.key }}">{{ icon(it.icon, 'icon-sm') }} <span>{{ it.label|tr }}</span></button>{% endfor %}
+    </div></div>
+</div>
+{% endif %}
 {%- endmacro %}

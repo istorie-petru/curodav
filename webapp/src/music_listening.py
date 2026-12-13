@@ -47,6 +47,9 @@ def _now() -> str:
 
 
 def relative(root: Path, path: str) -> str:
+    prefix = str(root).rstrip("/") + "/"
+    if path.startswith(prefix):  # plain string work: pathlib's relative_to made a library of thousands of songs slow to list
+        return path[len(prefix):]
     try:
         return Path(path).relative_to(root).as_posix()
     except ValueError:
@@ -80,12 +83,17 @@ def _when(value: Any) -> datetime:
     return min(moment.astimezone(timezone.utc), now)
 
 
+def _track_names(conn: sqlite3.Connection, root: Path, rel: str) -> dict[str, str]:
+    """The title, artist and album of the song at a path in the music folder, read from its one row (not the whole library)."""
+    row = conn.execute("SELECT title, artist, album FROM music_tracks WHERE path = ?", (str(root / rel),)).fetchone()
+    return dict(row) if row else {}
+
+
 def add_plays(conn: sqlite3.Connection, plays: Any) -> int:
     """Keeps plays sent by a device; returns how many were new."""
     if not isinstance(plays, list) or len(plays) > 1000:
         raise ValueError("plays must be a list of at most 1000")
-    known = {t["path"]: t for t in tracks(conn)} if plays else {}
-    added = 0
+    added, root = 0, music.folder() or music.place()
     for p in plays:
         if not isinstance(p, dict) or not str(p.get("uid") or "") or not str(p.get("path") or ""):
             raise ValueError("each play needs a uid and a path")
@@ -93,7 +101,7 @@ def add_plays(conn: sqlite3.Connection, plays: Any) -> int:
         day = str(p.get("day") or moment.date().isoformat())
         date.fromisoformat(day)
         path = music.current(conn, str(p["path"])[:1000])
-        t = known.get(path, {})
+        t = _track_names(conn, root, path)
         added += conn.execute("INSERT OR IGNORE INTO music_plays (uid, path, at, day, seconds, title, artist, album) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                               (str(p["uid"])[:64], path, moment.isoformat(timespec="seconds"), day, max(0, min(int(p.get("seconds") or 0), 86400)),
                                t.get("title", ""), t.get("artist", ""), t.get("album", ""))).rowcount

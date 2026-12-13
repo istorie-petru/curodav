@@ -25,8 +25,8 @@
   {
     \geometry
       {
-        a4paper , top = 24mm , bottom = 28mm , hmargin = 30mm ,
-        marginparwidth = 0pt , marginparsep = 0pt , headsep = 10mm ,
+        a4paper , top = 22mm , bottom = 26mm , hmargin = 27mm ,
+        marginparwidth = 0pt , marginparsep = 0pt , headsep = 7mm ,
       }
     \legacy_if:nT { @twoside } { \geometry { inner = 26mm , outer = 34mm } }
     \KOMAoptions { headwidth = text , footwidth = text }
@@ -46,9 +46,10 @@
       }
   }
 
-% airy text (István, 2026-11-06): block paragraphs separated by half a line
+% block paragraphs, one gap apart (\texigngap, István 2026-12-12: one spacing between lines, one between
+% paragraphs, headings and every other block)
 \setlength \parindent { 0pt }
-\setlength \parskip { 0.5\baselineskip plus 2pt minus 1pt }
+\AtBeginDocument { \setlength \parskip { \texigngap } }
 % space around figures, tables and other floats
 \setlength \textfloatsep { 20pt plus 4pt minus 4pt }
 \setlength \floatsep { 16pt plus 4pt minus 4pt }
@@ -76,16 +77,17 @@
 % ---- headings (H4): sans semibold, numbers inline before the title ---------
 \setkomafont { disposition } { \sffamily \bfseries \color{ink} }
 \setkomafont { descriptionlabel } { \sffamily \bfseries }
-\renewcommand* \sectionformat { \textcolor{accent}{\thesection} \hspace{0.8em} }
+\renewcommand* \sectionformat { \textcolor{muted}{\thesection} \hspace{0.6em} }
 \renewcommand* \subsectionformat { \textcolor{muted}{\thesubsection} \hspace{0.7em} }
 \renewcommand* \subsubsectionformat { \textcolor{muted}{\thesubsubsection} \hspace{0.6em} }
 % negative beforeskip: no first-line indent after any heading
+% (the gap itself is the paragraph skip a heading and the text after it get anyway: -1sp and 1sp add nothing)
 \RedeclareSectionCommand
-  [ beforeskip = -34pt plus -6pt minus -4pt , afterskip = 12pt , font = \large ] { section }
+  [ beforeskip = -1sp , afterskip = 1sp , font = \large ] { section }
 \RedeclareSectionCommand
-  [ beforeskip = -24pt plus -4pt minus -3pt , afterskip = 8pt , font = \normalsize ] { subsection }
+  [ beforeskip = -1sp , afterskip = 1sp , font = \normalsize ] { subsection }
 \RedeclareSectionCommand
-  [ beforeskip = -18pt plus -3pt minus -2pt , afterskip = 6pt , font = \normalsize \mdseries ] { subsubsection }
+  [ beforeskip = -1sp , afterskip = 1sp , font = \normalsize \mdseries ] { subsubsection }
 \cs_if_exist:NT \chapter
   {
     \renewcommand* \chapterformat
@@ -99,19 +101,55 @@
     \renewcommand* \chapterlinesformat [3]
       { #3 \par \vspace{8pt} \texignwide { \color{accent} \rule { \texignfullwidth } { 0.6pt } } \par \texignmarginbarrier }
     \RedeclareSectionCommand
-      [ beforeskip = -1sp , afterskip = 26pt , font = \fontsize{21}{26} \selectfont ] { chapter }
+      [ beforeskip = -1sp , afterskip = 26pt , font = \fontsize{18}{22} \selectfont ] { chapter }
     \KOMAoptions { chapterprefix = true }
+  }
+
+% each heading level with or without its number, with or without a thin line under it (István 2026-12-12):
+% \texignheading{section|subsection|subsubsection}{true|false number}{true|false line}
+\prop_new:N \g__texign_head_num_prop
+\prop_new:N \g__texign_head_line_prop
+\NewDocumentCommand \texignheading { m m m }
+  {
+    \prop_gput:Nnn \g__texign_head_num_prop {#1} {#2}
+    \prop_gput:Nnn \g__texign_head_line_prop {#1} {#3}
+  }
+\cs_new:Npn \__texign_head_if:nnT #1#2#3
+  { \str_if_eq:eeT { \prop_item:Nn #1 {#2} } { true } {#3} }
+\cs_new:Npn \__texign_head_if:nnF #1#2#3
+  { \str_if_eq:eeF { \prop_item:Nn #1 {#2} } { false } {#3} }
+\renewcommand* \sectionlinesformat [4]
+  {
+    \@hangfrom { \hskip #2 \__texign_head_if:nnF \g__texign_head_num_prop {#1} {#3} }
+      { \bool_lazy_and:nnTF { \g_texign_case_bool } { \str_if_eq_p:nn {#1} { section } }
+          { \texign_caps:n {#4} } {#4} }
+    \__texign_head_if:nnT \g__texign_head_line_prop {#1}
+      { \par \nobreak \vspace { 4pt } \nobreak \group_begin: \color{ink!55} \hrule height 0.4pt \group_end: \nobreak }
+  }
+
+% \texignsectionnumbers{roman}: sections I, II, III (and exercises numbered again from 1 in each)
+\NewDocumentCommand \texignsectionnumbers { m }
+  {
+    \str_if_eq:nnT {#1} { roman }
+      {
+        \cs_if_exist:NTF \chapter
+          { \renewcommand* \thechapter { \Roman{chapter} } }
+          { \renewcommand* \thesection { \Roman{section} } }
+        % an exercise referred to from the answer key reads "II.3"
+        \AtBeginDocument { \cs_if_exist:NT \c@exercise { \cs_gset:cpn { p@exercise } { \cs_if_exist:NTF \chapter { \thechapter } { \thesection } . } } }
+        \AtBeginDocument { \cs_if_exist:NT \c@exercise { \cs_if_exist:NTF \chapter { \counterwithin* { exercise } { chapter } } { \counterwithin* { exercise } { section } } } }
+      }
   }
 
 % ---- lists: description labels in sans semibold on their own line ------------
 \RequirePackage{enumitem}
-\setlist { itemsep = 2pt , topsep = 4pt plus 2pt }
+\setlist { itemsep = 1pt , parsep = 0pt , topsep = 0pt , partopsep = 0pt }
 \setlist [ description ]
   { style = nextline , leftmargin = 1.5em , font = \sffamily \bfseries \color{ink} }
 
 % ---- page furniture: header across text + margin, number in accent -----------
-\setkomafont { pageheadfoot } { \sffamily \footnotesize \color{muted} }
-\setkomafont { pagenumber } { \sffamily \footnotesize \color{accent} }
+\setkomafont { pageheadfoot } { \sffamily \footnotesize \color{ink} }
+\setkomafont { pagenumber } { \sffamily \footnotesize \color{ink} }
 \clearpairofpagestyles
 % plain pages (title/first page via \thispagestyle{plain.scrheadings}) drop
 % the running head but keep the page number: \ihead's optional argument is
@@ -169,21 +207,20 @@
     \tl_if_empty:NF \@subject
       {
         { \sffamily \small \color{accent} \addfontfeatures { LetterSpace = 10 }
-          \text_uppercase:n { \@subject } } \par \vspace{4pt}
+          \texign_caps:n { \@subject } } \par \vspace{4pt}
       }
-    \noindent { \sffamily \bfseries \fontsize{21}{26} \selectfont \raggedright \@title \par }
+    \noindent { \sffamily \texignstrongfont \fontsize{18}{22} \selectfont \raggedright \@title \par }
     \tl_if_empty:NF \@subtitle
-      { \vspace{4pt} \noindent { \sffamily \large \color{muted} \raggedright \@subtitle \par } }
+      { \vspace{3pt} \noindent { \sffamily \normalsize \color{muted} \raggedright \@subtitle \par } }
     \bool_lazy_and:nnTF { \tl_if_blank_p:V \@author } { \tl_if_blank_p:V \@date }
       { \vspace{6pt} }
       {
-        \vspace{10pt}
-        \noindent { \sffamily \small \color{ink} \@author \tl_if_empty:NF \@date { \quad \color{muted} \@date } \par }
+        \vspace{4pt}
+        \noindent { \sffamily \small \color{muted} \@author \tl_if_empty:NF \@date { \quad \color{muted} \@date } \par }
         \vspace{8pt}
       }
-    \texignwide { \color{accent} \rule { \texignfullwidth } { 0.6pt } } \par
     \texignmarginbarrier
-    \vspace{18pt}
+    \vspace{4pt}
     \group_end:
     \cs_gset_eq:NN \@subject \c_empty_tl
     \@afterindentfalse \@afterheading

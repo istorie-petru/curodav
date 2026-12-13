@@ -301,8 +301,9 @@ def board_view(request: Request, conn=Depends(get_db)):
     columns: dict[str, list] = {s: [] for s in board_statuses}
     tasks = [t for t in db.list_tasks(conn) if t["status"] != "archived"]
     tasks.sort(key=_due_at_key)
+    banners: dict = {}
     for t in tasks:
-        t["strip"] = db.card_strip(conn, t)
+        t["strip"] = db.card_strip(conn, t, banners)
         if t["status"] in columns:
             columns[t["status"]].append(t)
     columns["done"] = sorted(columns["done"], key=lambda t: t.get("completed_at") or "", reverse=True)[:20]

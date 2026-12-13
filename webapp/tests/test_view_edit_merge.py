@@ -139,7 +139,7 @@ class TestSharedFooterPartial:
         for name, uid in (("event", "e1"), ("task", "t1"), ("contact", "c1")):
             body = self.FORMS[name](conn, uid).body.decode()
             assert "data-view-form" in body and 'data-modal-cancel>Cancel' not in body, name
-            assert 'aria-label="Delete"' in body.split('class="modal-footer"')[1], name
+            assert 'class="action-menu-item danger"' in body.split('class="modal-footer"')[1], name  # Delete, last in the footer's ⋯ menu
 
     def test_a_new_object_starts_as_its_view(self, conn):
         assert 'data-vf-new="/tasks/"' in tasks_router.new_task_form(_request("/tasks/new"), conn=conn).body.decode()

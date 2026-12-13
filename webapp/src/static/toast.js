@@ -22,7 +22,9 @@
     const phrase = window.ccPhrase || ((t) => t);
     message = phrase(message);
     title = phrase(title);
-    const titleText = title || config.title;
+    // A plain success says only what happened ("Saved"), not "Done" above it; an error or a warning keeps its heading.
+    const solo = !title && variant === "default" && !!message && !typedConfirm;
+    const titleText = solo ? message : title || config.title;
     const key = dedupeKey({ variant, title: titleText, message });
     const now = Date.now();
     if (!persistent && recent.has(key) && now - recent.get(key) < BARRIER_MS) {
@@ -32,7 +34,7 @@
 
     const el = document.createElement("div");
     el.className = "toast" + (variant !== "default" ? " toast-" + variant : "") + (className ? " " + className : "");
-    el.setAttribute("role", "status");
+    el.setAttribute("role", variant === "error" ? "alert" : "status");
 
     const chip = document.createElement("span");
     chip.className = "toast-icon";
@@ -47,8 +49,8 @@
     content.appendChild(titleEl);
     const bodyEl = document.createElement("span");
     bodyEl.className = "toast-body";
-    bodyEl.hidden = !message;
-    bodyEl.textContent = message || "";
+    bodyEl.hidden = !message || solo;
+    bodyEl.textContent = solo ? "" : message || "";
     content.appendChild(bodyEl);
 
     // A progress bar for work that takes a while: a fraction from 0 to 1, or null for "working" with no known end.
@@ -249,9 +251,11 @@
       el.classList.remove("toast-error", "toast-warning", "toast-default");
       if (newOpts.variant && newOpts.variant !== "default") el.classList.add("toast-" + newOpts.variant);
       chip.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (newOpts.icon || cfg.icon) + '"></use></svg>';
-      titleEl.textContent = newOpts.title || cfg.title;
-      if (newOpts.message) {
-        bodyEl.textContent = newOpts.message;
+      const message = phrase(newOpts.message);
+      const alone = !newOpts.title && (newOpts.variant || "default") === "default" && !!message;
+      titleEl.textContent = alone ? message : phrase(newOpts.title) || cfg.title;
+      if (message && !alone) {
+        bodyEl.textContent = message;
         bodyEl.hidden = false;
       } else {
         bodyEl.hidden = true;

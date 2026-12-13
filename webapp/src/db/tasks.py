@@ -195,6 +195,18 @@ def get_task(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     return _attach_tags(conn, "task", _row_to_dict(row, _TASK_JSON_FIELDS)) if row else None
 
 
+def get_tasks(conn: sqlite3.Connection, uids: list[str]) -> list[dict[str, Any]]:
+    """The tasks of these uids in the given order (missing ones left out), each as `get_task` gives it, in two queries."""
+    if not uids:
+        return []
+    rows = {}
+    for i in range(0, len(uids), 500):
+        chunk = uids[i:i + 500]
+        for r in conn.execute(f"SELECT * FROM tasks WHERE uid IN ({', '.join('?' for _ in chunk)})", chunk):
+            rows[r["uid"]] = r
+    return _attach_tags_bulk(conn, "task", [_row_to_dict(rows[u], _TASK_JSON_FIELDS) for u in uids if u in rows])
+
+
 def list_tasks(
     conn: sqlite3.Connection,
     status: str | None = None,
@@ -690,6 +702,26 @@ def work_allocation_panel_info(conn: sqlite3.Connection, task_uid: str) -> dict[
         "total_hours": scheduled + undated,
         "undated_count": undated,
     }
+
+
+def work_allocation_panel_infos(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """`work_allocation_panel_info` for every task that has work sessions, in one query (a week's panel asks it of every open
+    task). A task with none is missing; `work_allocation_panel_info` gives its zeros."""
+    sessions: dict[str, list[tuple]] = {}
+    for r in conn.execute("SELECT r.task_uid, events.start_at, events.end_at FROM events "
+                          "JOIN event_task_relations r ON r.event_uid = events.uid WHERE r.is_work_allocation = 1"):
+        sessions.setdefault(r["task_uid"], []).append((r["start_at"], r["end_at"]))
+    out = {}
+    for task_uid, rows in sessions.items():
+        scheduled = sum(_hours_between(start, end) for start, end in rows)
+        undated = sum(1 for start, _ in rows if not start)
+        out[task_uid] = {"count": len(rows), "scheduled_hours": scheduled, "total_hours": scheduled + undated, "undated_count": undated}
+    return out
+
+
+def work_allocation_task_uids(conn: sqlite3.Connection) -> dict[str, str]:
+    """Every work-allocation event's task, by event uid, in one query."""
+    return {r["event_uid"]: r["task_uid"] for r in conn.execute("SELECT event_uid, task_uid FROM event_task_relations WHERE is_work_allocation = 1")}
 
 
 def habit_work_sessions_status(

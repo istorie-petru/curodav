@@ -527,6 +527,12 @@ def theme_accent(theme: str, stored: str | None) -> dict:
     return presets.get(stored or "", presets[THEME_DEFAULT_ACCENT[theme]])
 
 
+def account_look(conn) -> dict:
+    """The account's theme key and accent hex, for the phone apps (GET /api/v1/profile)."""
+    theme = stored_theme(db.get_app_meta(conn, COLOR_THEME_KEY))
+    return {"theme": theme, "accent": theme_accent(theme, db.get_app_meta(conn, accent_meta_key(theme)) or "")["hex"]}
+
+
 def _accent_color_hex(request: Request) -> str:
     """The hex value for the signed-in user's accent in the current theme (Settings > Appearance's "Accent colour").
     Memoized per request like the other app_meta globals; base.html calls it on every page, so it never raises."""
@@ -1235,6 +1241,13 @@ def _university_menu(request: Request, kind: str, uid: str) -> list:
     if not uid or not modules.is_enabled("academic"):
         return []
     try:
+        known = getattr(request.state, "_exam_items", None)
+        if known is None:  # read once per request: a task list asks this for every row
+            with _request_conn(request) as conn:
+                known = university_context.exam_item_uids(conn)
+            request.state._exam_items = known
+        if uid not in known.get(kind, ()):
+            return []
         with _request_conn(request) as conn:
             return university_context.menu_for(conn, kind, uid)
     except Exception:
@@ -1282,3 +1295,13 @@ def _sidebar_apps(request: Request) -> list[dict]:
 
 
 templates.env.globals["sidebar_apps"] = _sidebar_apps
+
+
+def _sidebar_app_groups(request: Request) -> list[dict]:
+    """Every app that is on, under the headings of the sidebar's "All apps" (sidebar_apps.grouped)."""
+    from . import sidebar_apps
+
+    return sidebar_apps.grouped(_sidebar_apps(request))
+
+
+templates.env.globals["sidebar_app_groups"] = _sidebar_app_groups

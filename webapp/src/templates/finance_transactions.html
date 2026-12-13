@@ -5,6 +5,8 @@
 {% from "_empty_state_row.html" import empty_state_row %}
 {% extends "base.html" %}
 {% block title %}{{ _("Transactions") }}{% endblock %}
+{# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
+{% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
@@ -24,19 +26,13 @@
 {% macro sum_row(title, amount, currency, kind='') %}{% set title = title|tr %}<tr class="finance-ledger-total"><td colspan="4">{{ title }}</td><td class="finance-num">{{ money(amount, currency, kind == 'sum') }}</td><td></td></tr>{% endmacro %}
 {% call page_header_narrow("Transactions", "list") %}
     {% set _acc = ('&account=' ~ (account | urlencode)) if account else '' %}{% set _fq = ('&q=' ~ (q | urlencode)) if q else '' %}
-    {{ header_bar('/finance/transactions', 'Search transactions', q, keep={'month': month, 'account': account}, nav=[{'href': '?month=' ~ prev_month ~ _acc ~ _fq, 'label': _('Previous month')}, {'href': '?month=' ~ next_month ~ _acc ~ _fq, 'label': _('Next month')}]) }}
+    {# The account choice lives in the header's filter panel (calm by default: no dropdowns beside the search). #}
+    {{ header_bar('/finance/transactions', 'Search transactions', q, keep={'month': month}, filters=[{'name': 'account', 'label': 'Account', 'value': account or '', 'default': '', 'options': account_items}], nav=[{'href': '?month=' ~ prev_month ~ _acc ~ _fq, 'label': _('Previous month')}, {'href': '?month=' ~ next_month ~ _acc ~ _fq, 'label': _('Next month')}]) }}
     <span class="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ month_label }}</span><span class="cal-nav-short">{{ month_label_short }}</span></span>
-    <form method="get" action="/finance/transactions" id="finance-filter-form" class="finance-header-form" data-smart-form>
-        <input type="hidden" name="month" value="{{ month }}">
-        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
-        {% set filter_form_id = 'finance-filter-form' %}
-        {% set filter_specs = [{'name': 'account', 'label': _('Account'), 'items': account_items, 'selected': account}] %}
-        {% include "_finance_filters.html" %}
-    </form>
 {% endcall %}
 <div class="settings-group" id="finance-ledger" data-smart-region>
 {% if not has_accounts %}
-{{ empty_state('No accounts yet', icon_name='wallet') }}
+{% call empty_state('No accounts yet', icon_name='wallet') %}<a class="btn primary" href="/settings/finance/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add an account") }}</a>{% endcall %}
 {% endif %}
 {% for s in sections if has_accounts %}
 <div class="card table-scroll table-responsive finance-ledger-card">

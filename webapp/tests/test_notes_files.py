@@ -231,3 +231,63 @@ def test_opening_a_note_reads_its_changed_file_first(client, monkeypatch):
     monkeypatch.setattr(notes_files, "ACTIVE", True)
     got = client.get("/notebook/n1/content").json()
     assert got["blocks"][0]["data"]["text"] == "Changed in the file."
+
+
+def test_a_pass_with_nothing_changed_reads_nothing(client):
+    _note(client, "n1", "Plato", space="Work")
+    with db.connect(client.db) as conn:
+        notes_files.sync_if_changed(conn)
+        assert notes_files.sync_if_changed(conn) is None  # the check of what changed gave a new answer on every call
+
+
+def test_a_saved_note_is_the_only_one_rendered_again(client):
+    from src import perf
+
+    for i in range(30):
+        _note(client, f"n{i}", f"Note {i}", space="Work", sync=False)
+    _sync(client)
+    others = {p: p.stat().st_mtime_ns for p in (client.notes / "Work").glob("*.md") if p.name != "Note 3.md"}
+    with db.connect(client.db) as conn:
+        notes_files.sync_if_changed(conn)
+        db.set_notebook_document_content(conn, "n3", {"blocks": [{"type": "paragraph", "data": {"text": "Saved again."}}]})
+        stats = {"queries": 0, "db_ms": 0.0}
+        token = perf.request_stats.set(stats)
+        try:
+            assert notes_files.sync_if_changed(conn)["written"] == 1
+        finally:
+            perf.request_stats.reset(token)
+    assert "Saved again." in (client.notes / "Work" / "Note 3.md").read_text()
+    assert {p: p.stat().st_mtime_ns for p in others} == others
+    assert stats["queries"] < 60  # was several queries for every note
+
+
+def test_a_title_changed_in_the_app_reaches_the_links_in_other_files(client):
+    _note(client, "n1", "Plato", space="Work")
+    _note(client, "n2", "Reading list", space="Work", link="n1")
+    with db.connect(client.db) as conn:
+        notes_files.sync_if_changed(conn)
+        conn.execute("UPDATE notebook_documents SET title = 'Platon', updated_at = '2026-12-02T10:00:00+00:00' WHERE uid = 'n1'")
+        conn.commit()
+        notes_files.sync_if_changed(conn)
+    assert "[[Platon]]" in (client.notes / "Work" / "Reading list.md").read_text()
+
+
+def test_warming_up_after_a_start_writes_nothing_and_makes_the_first_pass_cheap(client):
+    from src import perf
+
+    for i in range(20):
+        _note(client, f"n{i}", f"Note {i}", space="Work", sync=False)
+    _sync(client)
+    before = {p: p.stat().st_mtime_ns for p in (client.notes / "Work").glob("*.md")}
+    notes_files._rendered.clear()  # as after a restart
+    notes_files._seen.clear()
+    with db.connect(client.db) as conn:
+        notes_files.warm(conn)
+        stats = {"queries": 0, "db_ms": 0.0}
+        token = perf.request_stats.set(stats)
+        try:
+            assert not any(notes_files.sync_if_changed(conn).values())
+        finally:
+            perf.request_stats.reset(token)
+    assert {p: p.stat().st_mtime_ns for p in before} == before
+    assert stats["queries"] < 40

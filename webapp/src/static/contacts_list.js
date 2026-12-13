@@ -6,6 +6,9 @@
 // dispatcher falls back to a reload (the claim protocol in ccApi).
 (function () {
   if (!document.getElementById("contacts-body")) return;
+  window.ccPageRefresh = function () {
+    return window.ccApi.refreshRegion("/contacts/regions?region=list" + (window.location.search || ""), "contacts-body");
+  };
   document.addEventListener("cc-entity-changed", function (e) {
     var detail = e.detail || {};
     if (detail.type !== "contact") return;

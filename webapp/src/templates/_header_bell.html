@@ -1,0 +1,9 @@
+{# The bell left of the profile picture (static/notifications.js): unread notifications and running processes; a click opens
+   templates/_notifications_panel.html. #}
+<div class="header-bell" data-notif-bell>
+    <button type="button" class="header-bell-trigger" aria-haspopup="dialog" aria-expanded="false" aria-label="{{ _("Notifications") }}" title="{{ _("Notifications") }}">
+        {{ icon('bell') }}<span class="header-bell-count" hidden></span>
+    </button>
+    <div class="header-bell-pop" role="dialog" aria-label="{{ _("Notifications") }}" hidden></div>
+</div>
+<script defer src="{{ static_url('notifications.js') }}"></script>

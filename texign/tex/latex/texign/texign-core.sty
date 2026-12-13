@@ -15,15 +15,19 @@
 
 % ---- colours (DECISIONS.md, palette B2) ------------------------------------
 \RequirePackage{xcolor}
+% one dark grey for text, one dark accent (István 2026-12-12: "more uniform"): exercises, answers and sources
+% take the accent, remarks the grey; only warnings keep a colour of their own
 \definecolor{ink}    {HTML}{1F2328}
-\definecolor{muted}  {HTML}{6A737D}
+\definecolor{muted}  {HTML}{5C6670}
 \definecolor{rule}   {HTML}{D0D4D9}
 \definecolor{paper}  {HTML}{FFFFFF}
 \definecolor{accent} {HTML}{963A45}
-\definecolor{example}{HTML}{4F7149}
-\definecolor{remark} {HTML}{647080}
+\definecolor{example}{HTML}{963A45}
+\definecolor{remark} {HTML}{5C6670}
 \definecolor{warning}{HTML}{B0781F}
-\definecolor{source} {HTML}{74624F}
+\definecolor{source} {HTML}{963A45}
+% lines to write on (answer lines, blanks, slots): darker than the table rules, so they survive a photocopy
+\definecolor{write}  {HTML}{8C939A}
 
 % ---- fonts: IBM Plex from TeX Live, loaded by file name ----------------------
 \RequirePackage{fontspec}
@@ -178,3 +182,50 @@
 \NewExpandableDocumentCommand \texignstring { m } { \texign_string:n {#1} }
 
 \RequirePackage{microtype}
+% ---- spacing and emphasis (István 2026-12-12) ------------------------------------
+% one gap between paragraphs, headings, exercises, questions and boxes; the other spacing is the line's own
+\skip_new:N \texigngap
+\AtBeginDocument { \skip_gset:Nn \texigngap { 0.6 \baselineskip plus 0.1 \baselineskip minus 0.05 \baselineskip } }
+% \texignairy: papers and books breathe, only worksheets stay compact (István 2026-12-12): one line's gap between paragraphs and parts
+\NewDocumentCommand \texignairy { }
+  { \AtBeginDocument { \skip_gset:Nn \texigngap { 0.95 \baselineskip plus 0.15 \baselineskip minus 0.05 \baselineskip } \setlength \parskip { \texigngap } } }
+% what stands out: bold and the accent colour (Texign's own), or only letter case (\texignemphasis{case}:
+% no bold, no colour; headings in capitals, strong text in capitals)
+\cs_new_protected:Npn \texignstrongfont { \bfseries }
+\cs_new_protected:Npn \texign_strong:n #1 { \textbf {#1} }
+\NewDocumentCommand \texignstrong { m } { \texign_strong:n {#1} }
+% capitals only for a single word (István 2026-12-12: "drop all caps for stuff that is more than one word")
+\seq_new:N \l__texign_caps_seq
+\tl_new:N \l__texign_caps_tl
+\cs_new_protected:Npn \texign_caps:n #1
+  {
+    \tl_set:Ne \l__texign_caps_tl { \text_expand:n {#1} }
+    \seq_set_split:NnV \l__texign_caps_seq { ~ } \l__texign_caps_tl
+    \int_compare:nNnTF { \seq_count:N \l__texign_caps_seq } > { 1 }
+      {#1}
+      { { \addfontfeatures { LetterSpace = 6 } \text_uppercase:n {#1} } }
+  }
+\NewDocumentCommand \texigncaps { m } { \texign_caps:n {#1} }
+\bool_new:N \g_texign_case_bool
+\NewDocumentCommand \texignemphasis { m }
+  {
+    \str_if_eq:nnT {#1} { case }
+      {
+        \bool_gset_true:N \g_texign_case_bool
+        \cs_gset_protected:Npn \texignstrongfont { \mdseries }
+        \cs_gset_protected:Npn \texign_strong:n ##1 { \texign_caps:n {##1} }
+        \colorlet { accent } { ink }
+        \colorlet { example } { ink }
+        \colorlet { source } { ink }
+        \cs_if_exist:NT \setkomafont
+          {
+            \setkomafont { disposition } { \sffamily \mdseries \color{ink} }
+            \setkomafont { descriptionlabel } { \sffamily \mdseries }
+            \renewcommand* \sectionformat { \thesection \hspace{0.6em} }
+            \renewcommand* \subsectionformat { \thesubsection \hspace{0.7em} }
+            \renewcommand* \subsubsectionformat { \thesubsubsection \hspace{0.6em} }
+          }
+      }
+  }
+% the word "Exercise" in the document's language (an answer key made in Curodav's Documents)
+\NewExpandableDocumentCommand \texignexercisename { } { \texign_string:n { exercise } }

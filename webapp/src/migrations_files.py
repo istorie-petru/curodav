@@ -125,3 +125,22 @@ def books_leave_calibre(conn: sqlite3.Connection) -> dict[str, int]:
     conn.execute("DELETE FROM app_meta WHERE key = 'file_tree_signature'")
     conn.commit()
     return counts
+
+
+def book_formats_follow_files(conn: sqlite3.Connection) -> None:
+    """Each edition's stored format list is read again from the files on the disk: lists written before the books left Calibre
+    (or while a synced library's files were still on their way) named files that are not there and missed ones that are."""
+    from . import book_store, migrations
+
+    if migrations.DRY_RUN or not book_store.in_use(conn):
+        return
+    folder = book_store.folder_for(conn)
+    if folder is None or not folder.is_dir():
+        return
+    books = {b["uuid"]: b for b in book_store.Store(conn, folder).books()}
+    for uid, book_uuid, stored in conn.execute("SELECT uid, calibre_uuid, calibre_formats FROM citation_editions WHERE calibre_uuid != ''").fetchall():
+        book = books.get(book_uuid)
+        formats = ",".join(f["format"] for f in book["formats"] if f["path"].is_file()) if book else ""
+        if book is not None and formats != (stored or ""):
+            conn.execute("UPDATE citation_editions SET calibre_formats = ? WHERE uid = ?", (formats, uid))
+    conn.commit()

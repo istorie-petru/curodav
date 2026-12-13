@@ -127,6 +127,75 @@
     };
   }
 
+  // Quiet motion for an in-place refresh. A row is the outermost element with a data-uid, a list item, table row, card
+  // or item (named by the link it opens), or an element with an id that holds no rows. A row that arrives
+  // fades in, a row that leaves fades out first, a row whose text changed fades softly; a refresh that brings mostly new
+  // rows (another week, another filter) fades in as a whole. `inner` copies the fresh content into `current` instead of
+  // replacing it. Resolves with the element now on the page.
+  var ROWISH = "li, tr, [class*=row], [class*=card], [class*=item]";
+  function keyOf(el) {
+    if (el.dataset && el.dataset.uid) return "u:" + el.dataset.uid;
+    if (el.matches(ROWISH) && !el.querySelector("[data-uid], " + ROWISH)) {
+      var link = el.querySelector("a[href]:not([href='#']), form[action]");
+      if (link) return "h:" + (link.getAttribute("href") || link.getAttribute("action"));
+    }
+    if (el.id && !el.querySelector("[data-uid], " + ROWISH)) return "i:" + el.id;
+    return null;
+  }
+  function rowsOf(root) {
+    var out = new Map();
+    (function walk(node) {
+      for (var c = node.firstElementChild; c; c = c.nextElementSibling) {
+        var k = keyOf(c);
+        if (k) { if (!out.has(k)) out.set(k, c); } else walk(c);
+      }
+    })(root);
+    return out;
+  }
+  function sigOf(el) {
+    return el.className + "|" + el.textContent.replace(/\s+/g, " ").trim();
+  }
+  function play(el, cls) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener("animationend", function () { el.classList.remove(cls); }, { once: true });
+  }
+  function still() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function swap(current, fresh, inner) {
+    var before = rowsOf(current);
+    var sigs = new Map();
+    before.forEach(function (el, k) { sigs.set(k, sigOf(el)); });
+    var after = rowsOf(fresh);
+    var gone = [];
+    before.forEach(function (el, k) { if (!after.has(k)) gone.push(el); });
+    var arrived = 0;
+    after.forEach(function (el, k) { if (!before.has(k)) arrived += 1; });
+    var whole = after.size > 0 && arrived / after.size > 0.5;
+    function put() {
+      var target = fresh;
+      if (inner) {
+        current.innerHTML = fresh.innerHTML;
+        target = current;
+        after = rowsOf(current);
+      } else {
+        current.replaceWith(fresh);
+      }
+      if (still()) return target;
+      if (whole) { play(target, "cc-swap-in"); return target; }
+      after.forEach(function (el, k) {
+        if (!sigs.has(k)) play(el, "cc-row-in");
+        else if (sigs.get(k) !== sigOf(el)) play(el, "cc-row-changed");
+      });
+      return target;
+    }
+    if (still() || whole || !gone.length || gone.length > 20) return Promise.resolve(put());
+    gone.forEach(function (el) { el.classList.add("cc-row-out"); });
+    return new Promise(function (done) { setTimeout(function () { done(put()); }, 140); });
+  }
+
   // Re-fetch a region fragment and swap it into its container (matched by
   // id, which the fragment itself carries). Safe no-op when the container
   // isn't on this page -- e.g. a task change while the dashboard is showing
@@ -146,9 +215,10 @@
         var fragment = doc.body.firstElementChild;
         if (!fragment) throw new Error("empty region fragment");
         var keep = keepScroll(current, fragment);
-        current.replaceWith(fragment);
-        keep();
-        document.dispatchEvent(new CustomEvent("cc-region-swapped", { detail: { id: id } }));
+        return swap(current, fragment, false).then(function () {
+          keep();
+          document.dispatchEvent(new CustomEvent("cc-region-swapped", { detail: { id: id } }));
+        });
       })
       .finally(function () {
         if (current.isConnected) current.classList.remove("is-refreshing");
@@ -231,5 +301,5 @@ document.addEventListener("submit", function (e) {
     });
   });
 
-  window.ccApi = { post: post, dispatchChange: dispatchChange, refreshRegion: refreshRegion };
+  window.ccApi = { post: post, dispatchChange: dispatchChange, refreshRegion: refreshRegion, swap: swap };
 })();

@@ -51,13 +51,16 @@ class TestHome:
         _doc(conn, "b", tags=["Reading"])
         _doc(conn, "c")
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        for text in ("Thesis", "Reading", "Unfiled", "Entries", "Templates", "Journal"):
+        for text in ("Thesis", "Reading", "Unfiled"):
             assert text in body
-        assert "/notebook?space=Thesis" in body  # each space is a view of the Notebook page
+        for empty in ('href="/notebook?view=entries"', 'href="/notebook?view=templates"', 'href="/notebook?view=journal"'):
+            assert empty not in body  # a view shows once it holds something (calm by default)
+        tree = body[body.index('class="nbp-tree"'):]
+        assert "Thesis" in tree[:tree.index("</nav>")]  # each space is a row in the right-hand tree (István 2026-12-12)
 
     def test_an_empty_notebook_shows_the_empty_state(self, conn):
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        assert "No notes here yet" in body
+        assert "No notes yet" in body and "New note" in body
 
 
 

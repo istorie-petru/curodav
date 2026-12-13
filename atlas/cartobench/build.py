@@ -30,7 +30,11 @@ from .text import PT, width_mm, wrap
 from .i18n import T, number, projection_name
 
 PAGES = {"A4_landscape": (297.0, 210.0), "A4_portrait": (210.0, 297.0),
-         "A3_landscape": (420.0, 297.0), "A3_portrait": (297.0, 420.0)}
+         "A3_landscape": (420.0, 297.0), "A3_portrait": (297.0, 420.0),
+         "A2_landscape": (594.0, 420.0), "A2_portrait": (420.0, 594.0),
+         "A5_landscape": (210.0, 148.0), "A5_portrait": (148.0, 210.0),
+         "Letter_landscape": (279.4, 215.9), "Letter_portrait": (215.9, 279.4),
+         "Square": (250.0, 250.0), "Wide": (320.0, 180.0)}
 MARGIN, PANEL_W, GUTTER, BAND_H = 10.0, 78.0, 9.0, 44.0
 def route_pattern(certainty: str, width: float) -> tuple[str, float, float]:
     """How a route is drawn: (kind, dot or dash size, gap). Roads read as dotted lines; the
@@ -69,8 +73,15 @@ def area_bbox(cfg: dict) -> tuple:
     raise KeyError("area: bbox (or area: region)")
 
 
+def style_file(name: str) -> Path:
+    """A style of your own (in the data folder) first, then the ones that ship with the engine."""
+    from .paths import user_styles_dir
+    own = user_styles_dir() / f"{name}.yaml"
+    return own if own.exists() else packs.ROOT / "styles" / f"{name}.yaml"
+
+
 def _load_style_raw(name: str) -> dict:
-    f = packs.ROOT / "styles" / f"{name}.yaml"
+    f = style_file(name)
     if not f.exists():
         raise KeyError(f"style: {name} (one of {', '.join(sorted(p.stem for p in f.parent.glob('*.yaml')))})")
     st = load_yaml(f)

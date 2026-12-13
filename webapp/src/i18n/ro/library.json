@@ -94,5 +94,8 @@
  "also %(a)s": "și %(a)s",
  "book": "carte",
  "books.": "cărți.",
- "editions": "ediții"
+ "editions": "ediții",
+ "Cited work": "Lucrare citată",
+ "Cites as": "Citată ca",
+ "No file behind it: add one and it becomes a %(a)s": "Fără fișier în spate: adaugă unul și devine %(a)s"
 }

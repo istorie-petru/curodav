@@ -7,7 +7,7 @@ from __future__ import annotations
 from . import i18n
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -23,6 +23,7 @@ class Kind:
     screen: bool = False  # a film, series or anime: no editions, publisher or ISBN
     custom: bool = False
     types: tuple[str, ...] = field(default=())
+    cited: bool = False  # no file behind the entry: its Kind reads Cited work, the rest is its type's
 
 
 VERBS = {
@@ -110,6 +111,11 @@ def kind_for(type_key: str, custom_kinds: dict[str, dict[str, Any]] | None = Non
             return Kind(type_key, row["name"], row.get("icon") or "folder", row.get("verb") or "read", row.get("unit") or "none", custom=True)
         return Kind(type_key, "Other", "folder", "read", "none", custom=True)
     return Kind(type_key or "other", _READ_TYPES.get(type_key, "Other"), "book-open", "read", "pages" if type_key in ("chapter", "thesis", "report") else "none")
+
+
+def cited(kind: Kind) -> Kind:
+    """The kind an entry with no file shows: Cited work, tracked and cited as its own type."""
+    return replace(kind, name="Cited work", cited=True)
 
 
 def status_label(status: str, verb: str = "read") -> str:

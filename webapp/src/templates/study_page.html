@@ -10,7 +10,7 @@
 {{ header_bar() }}{% endcall %}
 {% include "_flash.html" %}
 {% if not semester %}
-<div class="card">{{ empty_state('No semester set up', 'graduation-cap') }}</div>
+<div class="card">{% call empty_state('No semester set up', 'graduation-cap') %}<a class="btn primary" href="/settings/academic/semester?new=1" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New semester") }}</a>{% endcall %}</div>
 
 {% else %}
 {% include "_university_timeline.html" %}

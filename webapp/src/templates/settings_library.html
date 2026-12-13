@@ -5,6 +5,7 @@
 {% from "_inputs.html" import text_input, password_input, switch_input %}
 {% from "_action_menu.html" import action_menu %}
 {% block title %}{{ _("Library - Settings") }}{% endblock %}
+{% block smart_main %}on{% endblock %}
 {% block content %}
 {% set views = {"reader": "Reader", "lookups": "Word lookups", "find": "Find details"} %}
 {{ page_header_narrow(views.get(view, "Library"), "library") }}

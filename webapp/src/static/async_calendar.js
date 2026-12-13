@@ -199,6 +199,12 @@
   // drag or an allocation IS a task's scheduling; project_calendar.js's
   // own mutations dispatch type "task", same as calendar_month_drag.js's
   // task-chip drag now does).
+  // Any other change saved from a window on this page (a time block, a holiday) refreshes the grid the same way.
+  window.ccPageRefresh = function () {
+    var refresher = regionEl ? refreshMonth : fourweekEl ? refreshFourweek : weekEl ? refreshWeek : dayEl ? refreshDay : null;
+    return refresher ? refresher() : Promise.reject(new Error("no grid"));
+  };
+
   document.addEventListener("cc-entity-changed", function (e) {
     var detail = e.detail || {};
     if (detail.type !== "event" && detail.type !== "task") return;

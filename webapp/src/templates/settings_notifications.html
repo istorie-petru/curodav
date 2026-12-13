@@ -2,6 +2,7 @@
 {% from "_settings_rows.html" import default_rows %}
 {% extends "base.html" %}
 {% block title %}{{ _("Notifications - Settings") }}{% endblock %}
+{% block smart_main %}on{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Notifications", "bell") }}

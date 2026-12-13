@@ -2,6 +2,8 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Library") }}{% endblock %}
 {% block main_class %}notebook-plain-title{% endblock %}
+{# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
+{% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
 {% from "_library_views.html" import library_header with context %}
 {{ library_header() }}

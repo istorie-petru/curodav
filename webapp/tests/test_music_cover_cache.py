@@ -1,0 +1,41 @@
+"""Scaled music covers are made once per file version and kept beside the music folder, never inside it."""
+
+import io
+
+from PIL import Image
+
+from src import music
+
+
+def _song(tmp_path, monkeypatch, with_cover=True):
+    monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "curodav.sqlite"))
+    album = music.place() / "Band" / "Record"
+    album.mkdir(parents=True)
+    song = album / "one.mp3"
+    song.write_bytes(b"y" * 10)
+    if with_cover:
+        picture = io.BytesIO()
+        Image.new("RGB", (800, 800), "red").save(picture, "JPEG")
+        (album / "cover.jpg").write_bytes(picture.getvalue())
+    return song
+
+
+def test_a_cover_is_scaled_once_and_then_read_from_the_cache(tmp_path, monkeypatch):
+    song = _song(tmp_path, monkeypatch)
+    first = music.cover_scaled(song, 300)
+    with Image.open(io.BytesIO(first)) as img:
+        assert img.size == (300, 300)
+    kept = list((tmp_path / "libraries" / "MusicCache").rglob("*.jpg"))
+    assert len(kept) == 1 and not list(music.place().rglob("*MusicCache*"))
+    monkeypatch.setattr(music, "cover", lambda path: (_ for _ in ()).throw(AssertionError("read the file again")))
+    assert music.cover_scaled(song, 300) == first
+
+
+def test_a_new_cover_in_the_folder_is_picked_up(tmp_path, monkeypatch):
+    song = _song(tmp_path, monkeypatch, with_cover=False)
+    assert music.cover_scaled(song, 300) is None
+    assert music.cover_scaled(song, 300) is None  # remembered: no tags read again
+    picture = io.BytesIO()
+    Image.new("RGB", (600, 600), "blue").save(picture, "JPEG")
+    (song.parent / "cover.jpg").write_bytes(picture.getvalue())
+    assert music.cover_scaled(song, 96) is not None

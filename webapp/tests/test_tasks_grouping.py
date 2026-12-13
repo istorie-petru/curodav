@@ -163,14 +163,15 @@ class TestCompletedGroup:
         assert [t["uid"] for t in _group(_groups(conn), "completed")["tasks"]] == ["new", "old"]
 
 
-class TestDueSoon:
-    def test_a_task_due_within_two_days_or_overdue_is_flagged_and_a_far_one_is_not(self, conn):
+class TestLateDates:
+    def test_only_a_late_open_task_shows_its_date_in_red(self, conn):
         from src import clock
         today = clock.today()
-        for uid, days in (("late", -3), ("tomorrow", 1), ("far", 10)):
+        for uid, days in (("late", -3), ("tomorrow", 1)):
             _task(conn, uid, due_at=(today + timedelta(days=days)).isoformat())
-        _task(conn, "done", due_at=today.isoformat(), status="done")
+        _task(conn, "done", due_at=(today - timedelta(days=3)).isoformat(), status="done")
         html = tasks_router.list_tasks(_request(), conn=conn).body.decode()
-        flag = lambda uid: re.search(rf'data-uid="{uid}"(.*?)<div class="multiselect', html, re.S).group(1)
-        assert "task-row-flag pill-red is-overdue" in flag("late") and "task-row-flag pill-yellow is-soon" in flag("tomorrow")
-        assert "task-row-flag" not in flag("far") and "task-row-flag" not in flag("done")
+        date = lambda uid: re.search(rf'data-uid="{uid}".*?<span class="(task-row-date[^"]*)"', html, re.S).group(1)
+        assert date("late") == "task-row-date is-late"
+        assert date("tomorrow") == "task-row-date" and date("done") == "task-row-date"
+        assert "task-row-flag" not in html

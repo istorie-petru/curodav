@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_section_row.html" import section_row %}
 {% block title %}{{ _("Maintenance - Library settings") }}{% endblock %}
+{% block smart_main %}on{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Maintenance", "wrench") }}

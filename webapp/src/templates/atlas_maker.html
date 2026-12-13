@@ -1,0 +1,147 @@
+{# The Atlas workshop (atlas/page.py), on Atlas's engine, which it reaches through /atlas/maker/app/api. Laid out like the Documents
+   editor (István 2026-12-12): left the map's layers as a tree (hand-drawn places, routes and areas fold under their layer) and Add a layer;
+   middle the map as the engine draws it, with tools to draw on it; right the whole map's settings, or the picked layer's or place's.
+   Both side panels fold with chevrons. Rarer settings sit in folding sections, marked with a dot where they differ from the map
+   defaults (Settings > PDF engine > Maps), with Back to the defaults. One Map menu and Build in the header; Export is its window.
+   static/atlas/maker.js does the work; static/atlas/workshop.js folds the panels and fills Used in. #}
+{% extends "base.html" %}
+{% from "_inputs.html" import text_input, number_input, textarea_input, switch_input %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ _("Map maker") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('atlas/maker.css') }}">{% endblock %}
+{% block main_class %}main-full-width mk-main{% endblock %}
+{% macro row(label, hint='') %}<div class="mk-row{% if kwargs.cls %} {{ kwargs.cls }}{% endif %}"{% if kwargs.attrs %} {{ kwargs.attrs|safe }}{% endif %}><span class="mk-label">{{ label|tr }}{% if hint %}<span class="mk-hint">{{ hint|tr }}</span>{% endif %}</span><span class="mk-value">{{ caller() }}</span></div>{% endmacro %}
+{% macro pick(name, label) %}<button type="button" class="mk-pick" data-pick="{{ name }}" aria-label="{{ label|tr }}"><span data-pick-text></span>{{ icon('chevron-down', 'icon-sm') }}</button>{% endmacro %}
+{% macro seg(name, label, options) %}<span class="segmented mk-seg" role="group" aria-label="{{ label|tr }}" data-seg="{{ name }}">{% for v, l in options %}<button type="button" class="seg-btn" data-val="{{ v }}">{{ l|tr }}</button>{% endfor %}</span>{% endmacro %}
+{% macro sec(key, title) %}<div class="mk-sec" data-sec="{{ key }}"><button type="button" class="mk-sec-head" aria-expanded="false"><span class="mk-sec-title">{{ title|tr }}</span><span class="spacer"></span><span class="mk-sec-changed" data-sec-changed hidden><span class="mk-dot-on"></span><span data-sec-count></span></span>{{ icon('chevron-right', 'icon-sm mk-sec-chev') }}</button>
+<div class="mk-sec-body" hidden>{{ caller() }}<button type="button" class="btn btn-sm mk-sec-reset" data-sec-reset hidden>{{ _("Back to the defaults") }}</button></div></div>{% endmacro %}
+{% block content %}
+<h1 class="sr-only">{{ _("Map maker") }}</h1>
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs, quick_add=false) %}
+{{ header_bar('/atlas/maps', 'Search maps', '', undo='data-mk-history') }}
+{# One Map menu holds what a map can do; Build stays beside it (István 2026-12-12, as Document menu + Print). New is always blank, opened at once. #}
+{{ action_menu([
+    {'button': true, 'label': _('New map'), 'icon': 'plus', 'attrs': {'data-mk': 'new'}},
+    {'button': true, 'label': _('Open…'), 'icon': 'folder-open', 'attrs': {'data-mk': 'open'}},
+    {'button': true, 'label': _('Duplicate'), 'icon': 'copy', 'attrs': {'data-mk': 'duplicate'}},
+    {'button': true, 'label': _('Export…'), 'icon': 'download', 'attrs': {'data-mk-window': 'export'}},
+    {'button': true, 'label': _('Make the worksheet map'), 'icon': 'map-pin', 'attrs': {'data-mk': 'quiz'}},
+    {'href': '/atlas/upload', 'modal': true, 'label': _('Upload a finished map'), 'icon': 'upload'},
+    {'href': '/atlas/maps', 'label': _('Every map'), 'icon': 'map'},
+    {'href': '/settings/pdf-engine/builds#maps', 'label': _('Every build'), 'icon': 'file-down'},
+    {'href': '/settings/pdf-engine/maps', 'label': _('Map defaults'), 'icon': 'settings'},
+    {'href': '/settings/pdf-engine/places', 'label': _('Place database'), 'icon': 'database'},
+    {'href': mount ~ '/library', 'label': _('Data library'), 'icon': 'library'}], 'Map') }}
+<button type="button" class="icon-btn" data-mk="build" title="{{ _("Build the finished map into Maps (Ctrl+B)") }}" aria-label="{{ _("Build") }}">{{ icon('hammer', 'icon-sm') }}</button>
+{% endcall %}
+{% if not ready %}
+<div class="mk-off">{% from "_empty_state.html" import empty_state %}{{ empty_state('The map maker is not installed', 'pencil-ruler', 'On the server run: sudo curodav-ctl atlas install. It adds the map engine and its data (about 270 MB).') }}</div>
+{% else %}
+<div class="mk" data-maker data-mount="{{ mount }}" data-open="{{ open }}" data-defaults="{{ defaults|tojson|forceescape }}">
+    <aside class="mk-panel mk-layers" aria-label="{{ _("Layers of the map") }}" data-mk-layers>
+        <div class="mk-panel-head"><span class="mk-heading">{{ _("Layers") }}</span><span class="spacer"></span>
+            <button type="button" class="icon-btn mk-fold" data-fold="left" title="{{ _("Hide the layers") }}" aria-label="{{ _("Hide the layers") }}">{{ icon('chevron-left', 'icon-sm') }}</button></div>
+        <ul class="mk-tree" data-mk-tree></ul>
+        <button type="button" class="mk-add" data-mk-add aria-haspopup="dialog" aria-expanded="false">{{ icon('plus', 'icon-sm') }} {{ _("Add a layer") }}</button>
+    </aside>
+
+    <section class="mk-canvas" aria-label="{{ _("The map") }}">
+        <div class="mk-stage" data-stage tabindex="0" aria-label="{{ _("The map as Atlas draws it") }}">
+            <div class="mk-sheet" data-sheet>
+                <img data-preview alt="{{ _("The map as Atlas draws it") }}">
+                <svg class="mk-draw" data-draw aria-hidden="true"></svg>
+            </div>
+            <div class="mk-tools" role="toolbar" aria-label="{{ _("Drawing tools") }}">
+                <button type="button" class="icon-btn mk-edge" data-unfold="left" title="{{ _("Show the layers") }}" aria-label="{{ _("Show the layers") }}" hidden>{{ icon('chevron-right', 'icon-sm') }}</button>
+                <span class="segmented" data-tools>
+                    <button type="button" class="seg-btn active" data-tool="move" title="{{ _("Move and zoom the view") }}">{{ icon('hand', 'icon-sm') }} <span>{{ _("Move") }}</span></button>
+                    <button type="button" class="seg-btn" data-tool="place" title="{{ _("Click the map to add a place") }}">{{ icon('map-pin-plus', 'icon-sm') }} <span>{{ _("Place") }}</span></button>
+                    <button type="button" class="seg-btn" data-tool="route" title="{{ _("Click its stops, double-click the last") }}">{{ icon('route', 'icon-sm') }} <span>{{ _("Route") }}</span></button>
+                    <button type="button" class="seg-btn" data-tool="area" title="{{ _("Click its corners, double-click the last") }}">{{ icon('pentagon', 'icon-sm') }} <span>{{ _("Area") }}</span></button>
+                </span>
+            </div>
+            <button type="button" class="icon-btn mk-edge mk-edge-right" data-unfold="right" title="{{ _("Show the settings") }}" aria-label="{{ _("Show the settings") }}" hidden>{{ icon('chevron-left', 'icon-sm') }}</button>
+            <p class="mk-hint-tool" data-tool-hint hidden></p>
+        </div>
+        <div class="mk-status"><span class="mk-saved" data-saved></span><button type="button" class="btn btn-sm btn-ghost" data-notes-btn hidden></button><span class="spacer"></span>
+            <button type="button" class="icon-btn" data-zoom="-1" title="{{ _("Zoom out") }}" aria-label="{{ _("Zoom out") }}">{{ icon('zoom-out', 'icon-sm') }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-zoom="0" title="{{ _("Fit the sheet") }}"><span data-zoom-text>100%</span></button>
+            <button type="button" class="icon-btn" data-zoom="1" title="{{ _("Zoom in") }}" aria-label="{{ _("Zoom in") }}">{{ icon('zoom-in', 'icon-sm') }}</button></div>
+    </section>
+
+    <aside class="mk-panel mk-inspector" aria-label="{{ _("Settings") }}" data-mk-inspector>
+        <div class="mk-insp-head"><div class="mk-insp-words"><h2 class="mk-insp-title" data-mk-insp-title>{{ _("Map") }}</h2><p class="mk-insp-sub" data-mk-insp-sub></p></div>
+            <span class="mk-insp-tools" data-mk-insp-tools></span>
+            <button type="button" class="icon-btn mk-fold" data-fold="right" title="{{ _("Hide the settings") }}" aria-label="{{ _("Hide the settings") }}">{{ icon('chevron-right', 'icon-sm') }}</button></div>
+
+        <div data-insp="map">
+            {% call row('Type of map', '', attrs='data-maptype-row') %}{{ pick('maptype', 'Type of map') }}{% endcall %}
+            {% call row('Region') %}{{ pick('region', 'Region') }}{% endcall %}
+            <div class="mk-own" data-own hidden>
+                {% for k, l in [('w', 'West'), ('s', 'South'), ('e', 'East'), ('n', 'North')] %}
+                <label class="mk-own-field"><span>{{ l|tr }}</span>{{ number_input({'step': '0.1', 'data-own-edge': k, 'aria-label': l|tr}) }}</label>
+                {% endfor %}
+                <button type="button" class="btn btn-sm" data-own-use>{{ _("Use this area") }}</button>
+            </div>
+            {% call row('Year') %}{{ number_input({'step': '1', 'data-field': 'year', 'aria-label': _('Year, before Christ with a minus: -490')}) }}<span class="mk-year" data-year-text></span>{% endcall %}
+            {% call row('Names in') %}{{ seg('lang', 'Names in', [('en', 'English'), ('ro', 'Romanian')]) }}{% endcall %}
+            {% call row('Style', '', attrs='data-style-row') %}{{ pick('style', 'Style') }}<button type="button" class="icon-btn mk-style-edit" data-style-edit>{{ icon('copy', 'icon-sm') }}</button>{% endcall %}
+
+            {% call sec('words', 'Titles and wording') %}
+            {% call row('Title', '', attrs='data-row="title"') %}{{ text_input({'data-word': 'title', 'aria-label': _('Title'), 'autocomplete': 'off'}) }}<button type="button" class="icon-btn mk-auto" data-auto="title" title="{{ _("Made automatically again") }}" aria-label="{{ _("Made automatically again") }}" hidden>{{ icon('wand-sparkles', 'icon-sm') }}</button>{% endcall %}
+            {% call row('Subtitle', '', attrs='data-row="subtitle"') %}{{ text_input({'data-word': 'subtitle', 'aria-label': _('Subtitle'), 'autocomplete': 'off'}) }}<button type="button" class="icon-btn mk-auto" data-auto="subtitle" title="{{ _("Made automatically again") }}" aria-label="{{ _("Made automatically again") }}" hidden>{{ icon('wand-sparkles', 'icon-sm') }}</button>{% endcall %}
+            <div class="mk-row mk-row-tall" data-row="description"><span class="mk-label">{{ _("About this map") }}</span>
+                <span class="mk-tall">{{ textarea_input({'data-word': 'description', 'rows': '3', 'aria-label': _('About this map')}) }}<button type="button" class="icon-btn mk-auto" data-auto="description" title="{{ _("Made automatically again") }}" aria-label="{{ _("Made automatically again") }}" hidden>{{ icon('wand-sparkles', 'icon-sm') }}</button></span></div>
+            <div class="mk-row mk-row-tall" data-row="notes"><span class="mk-label">{{ _("More notes, one per line") }}</span>{{ textarea_input({'data-field': 'notes', 'rows': '2', 'aria-label': _('More notes, one per line')}) }}</div>
+            {% for k, l in [('river', 'Rivers in the legend'), ('lake', 'Lakes in the legend'), ('border', 'Borders in the legend'), ('relief', 'Relief in the legend')] %}
+            {% call row(l, '', attrs='data-row="legend-' ~ k ~ '"') %}{{ text_input({'data-legend': k, 'aria-label': l|tr, 'autocomplete': 'off'}) }}{% endcall %}
+            {% endfor %}
+            {% endcall %}
+
+            {% call sec('sheet', 'Page and legend') %}
+            {% call row('Page', '', attrs='data-row="page"') %}{{ pick('page', 'Page') }}{% endcall %}
+            {% call row('Legend', '', attrs='data-row="legend"') %}{{ seg('legend', 'Legend', [('', 'As the style'), ('side', 'Beside'), ('below', 'Below')]) }}{% endcall %}
+            {% call row('Place names one size', '', attrs='data-row="uniform"') %}{{ switch_input({'data-field': 'uniform', 'aria-label': _('Place names one size')}) }}{% endcall %}
+            {% endcall %}
+
+            {% call sec('relief', 'Relief') %}
+            {% call row('Shaded relief', '', attrs='data-row="relief"') %}{{ switch_input({'data-field': 'relief', 'aria-label': _('Shaded relief')}) }}{% endcall %}
+            {% call row('Relief strength', '', attrs='data-row="reliefStrength"') %}{{ number_input({'data-field': 'reliefStrength', 'min': '0.05', 'max': '0.8', 'step': '0.05', 'aria-label': _('Relief strength')}) }}{% endcall %}
+            {% endcall %}
+
+            {% call sec('inset', 'Detail map') %}
+            {% call row('Detail map', '', attrs='data-row="inset"') %}{{ pick('inset', 'Detail map') }}{% endcall %}
+            <div class="mk-row" data-inset-title-row hidden><span class="mk-label">{{ _("Its title") }}</span><span class="mk-value">{{ text_input({'data-field': 'insetTitle', 'aria-label': _('Title of the detail map'), 'autocomplete': 'off'}) }}</span></div>
+            {% endcall %}
+
+            {% call sec('colours', 'Colours') %}
+            {% call row('Accent colour', '', attrs='data-row="accent"') %}<span data-colour="accent"></span>{% endcall %}
+            {% call row('Black and white', '', attrs='data-row="grey"') %}{{ switch_input({'data-field': 'grey', 'aria-label': _('Black and white')}) }}{% endcall %}
+            {% endcall %}
+
+            {% call sec('used', 'Used in') %}
+            <ul class="mk-used" data-mk-used><li class="mk-note">{{ _("Not used in a document or a note yet.") }}</li></ul>
+            {% endcall %}
+        </div>
+        <div data-insp="layer" hidden></div>
+        <div data-insp="added" hidden></div>
+    </aside>
+
+    <div data-window="export" data-title="{{ _("Export the map") }}" hidden>
+        {% call row('What') %}{{ seg('what', 'What', [('map', 'Map only'), ('sheet', 'Full sheet'), ('blank', 'Blank'), ('legend', 'Legend')]) }}{% endcall %}
+        <p class="mk-note" data-what-hint></p>
+        {% call row('Format') %}{{ seg('format', 'Format', [('png', 'PNG'), ('jpg', 'JPG'), ('svg', 'SVG'), ('pdf', 'PDF')]) }}{% endcall %}
+        {% call row('Paper') %}{{ pick('xpage', 'Paper') }}{% endcall %}
+        {% call row('Resolution', 'Dots per inch', attrs='data-dpi-row') %}{{ seg('dpi', 'Resolution', [('96', '96'), ('150', '150'), ('300', '300'), ('600', '600')]) }}{% endcall %}
+        {% call row('Background') %}{{ seg('background', 'Background', [('page', 'The style’s'), ('white', 'White'), ('transparent', 'None')]) }}{% endcall %}
+        {% call row('Colours') %}{{ seg('colours', 'Colours', [('full', 'Full colour'), ('grey', 'Greyscale')]) }}{% endcall %}
+        {% call row('Degrees', '', attrs='data-coords-row') %}{{ seg('coords', 'Degrees', [('none', 'None'), ('inside', 'Inside the frame')]) }}{% endcall %}
+        <ul class="mk-files" data-files></ul>
+        <button type="button" class="btn primary" data-export data-window-primary>{{ icon('download', 'icon-sm') }} {{ _("Export") }}</button>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_scripts %}{% if ready %}<script defer src="{{ static_url('atlas/maker.js') }}"></script><script defer src="{{ static_url('atlas/workshop.js') }}"></script>{% endif %}{% endblock %}

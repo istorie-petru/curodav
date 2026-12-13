@@ -1,7 +1,8 @@
 (function () {
   function init() {
   const status = document.getElementById("push-status");
-  if (!status) return;
+  if (!status || status.dataset.bound) return;
+  status.dataset.bound = "1";
   const enableBtn = document.getElementById("push-enable");
   const testBtn = document.getElementById("push-test");
   const disableBtn = document.getElementById("push-disable");

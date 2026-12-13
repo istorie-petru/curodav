@@ -355,12 +355,12 @@ def track(conn, track_id: int) -> dict | None:
     return dict(row) if row else None
 
 
-def inside(root: Path | None, path: str) -> Path | None:
-    """The file, only when it sits inside the music folder."""
+def inside(root: Path | None, path: str, real_root: Path | None = None) -> Path | None:
+    """The file, only when it sits inside the music folder. A loop over many songs passes `real_root` (root.resolve()) once."""
     if root is None:
         return None
     resolved = Path(path).resolve()
-    return resolved if resolved.is_relative_to(root.resolve()) and resolved.is_file() else None
+    return resolved if resolved.is_relative_to(real_root or root.resolve()) and resolved.is_file() else None
 
 
 def cover(path: Path) -> tuple[bytes, str] | Path | None:
@@ -383,6 +383,41 @@ def cover_jpeg(found: tuple[bytes, str] | Path, size: int) -> bytes | None:
             return images.encode(images.fit(img, max(64, min(size, 1200))), "jpeg", 82)
     except Exception:
         return None
+
+
+def cover_scaled(path: Path, size: int) -> bytes | None:
+    """The track's cover scaled to `size` as a JPEG, made once for each version of the file and kept in
+    libraries/MusicCache (beside the music folder, never inside it, so nothing syncs it): a page of albums then costs a
+    file read per cover instead of decoding and scaling every picture again. None when there is no cover to scale."""
+    import hashlib
+
+    size = max(64, min(size, 1200))
+    try:
+        stat, folder_stat = path.stat(), path.parent.stat()  # the folder's time changes when a cover.jpg comes or goes
+    except OSError:
+        return None
+    key = hashlib.sha1(f"{path}|{stat.st_mtime_ns}|{stat.st_size}|{folder_stat.st_mtime_ns}".encode()).hexdigest()
+    cache = place().parent / "MusicCache" / "covers" / key[:2]
+    target, none = cache / f"{key}-{size}.jpg", cache / f"{key}.none"
+    try:
+        return target.read_bytes()
+    except OSError:
+        pass
+    if none.exists():
+        return None
+    found = cover(path)
+    data = cover_jpeg(found, size) if found is not None else None
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        if found is None:
+            none.touch()
+        elif data:
+            part = target.with_suffix(".part")
+            part.write_bytes(data)
+            part.replace(target)
+    except OSError:
+        pass  # a read-only cache only costs speed
+    return data
 
 
 def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:

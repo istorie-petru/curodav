@@ -70,4 +70,5 @@
   }
   document.addEventListener("DOMContentLoaded", init);
   document.addEventListener("pagereveal", init);
+  document.addEventListener("cc-modal-content", init);
 })();

@@ -70,7 +70,7 @@
     </div>
     {% endif %}
     {% elif note_type %}
-    {{ empty_state('No documents of this type', icon_name='filter', text='Try another type.') }}
+    {{ empty_state('No documents of this type', icon_name='filter') }}
     {% else %}
     {% call empty_state('No documents here', icon_name='notebook') %}<a href="/notebook" class="btn ghost">{{ _("All folders") }}</a>{% endcall %}
     {% endif %}

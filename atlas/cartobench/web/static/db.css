@@ -154,3 +154,10 @@ button.primary .kbd { color: rgba(255,255,255,.75); }
 .btnlink.tonal:hover { background: var(--accent-hover); }
 .tbl td.yrs { white-space: nowrap; }
 .reclist .nm.off { color: var(--fg-tertiary); font-weight: 500; }
+
+/* --- inside Curodav (Settings > PDF engine > Place database): keep Undo, Redo, the saved chip and Help; drop the brand and the
+   links to the maker and maps, which Curodav has in its own tabs. maker.css hides the whole first row for the framed map maker. */
+html[data-base] body.db-app .appbar > .appbar-row:first-child { display: flex; }
+html[data-base] body.db-app .appbar > .appbar-row:first-child > .brand,
+html[data-base] body.db-app .appbar > .appbar-row:first-child > .btnlink,
+html[data-base] body.db-app .appbar > .appbar-row:first-child > .sep { display: none; }

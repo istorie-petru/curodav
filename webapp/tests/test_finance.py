@@ -305,10 +305,10 @@ def test_currencies_get_their_own_block(conn):
 
 def test_the_header_has_only_the_month_mover_and_an_accounts_filter(conn):
     body = router.transactions(_request(), conn=conn).body.decode()
-    header = body[body.index("page-header-narrow-actions"):body.index('id="finance-filter-form"')]
+    header = body[body.index("page-header-narrow-actions"):]
     assert "Previous month" in header and "Next month" in header
-    filters = body[body.index('id="finance-filter-form"'):body.index("</form>", body.index('id="finance-filter-form"'))]
-    assert 'name="account"' in filters
+    # The account is a choice in the header's filter panel, not a dropdown beside the search (calm by default).
+    assert 'data-filter-name="account"' in body and 'id="finance-filter-form"' not in body
     for gone in ('name="range"', 'name="label"', 'name="group"', 'name="type"'):
         assert gone not in body
     # István 2026-12-09: the header bar's search is the one text field (it searches the month's transactions).

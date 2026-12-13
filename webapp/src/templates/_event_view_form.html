@@ -1,6 +1,6 @@
 {# The event's view is also its form (rules/modals-and-inputs.md): every row opens the inputs the edit window had and the
    form saves itself (static/view_form.js). A repeating event shows "Applies to" first, so each save names its scope. #}
-{% from "_view_rows.html" import vi_rows, vf_row, vi_person %}
+{% from "_view_rows.html" import vi_rows, vf_row, vi_person, vf_add_detail %}
 {% from "_inputs.html" import text_input, textarea_input %}
 {% from "_form_rows.html" import reminder_row %}
 {% from "_date_time_fields.html" import datetime_range with context %}
@@ -8,7 +8,15 @@
 {% from "_detail_section.html" import detail_section %}
 {% set _people = object_contacts(request, 'event', event.uid) if event else [] %}
 {% set ms_form_id = 'event-form' %}
-<form method="post" id="event-form" class="vf-form" action="{{ ('/events/' ~ event.uid) if event else '/events' }}" data-view-form{% if not event %} data-vf-new="/events/"{% endif %} data-cc-change="event" autocomplete="off">
+{% set _has_location = event and event.location and event.location not in (None, 'None', 'Nothing') %}
+{% set _has_meeting = event and event.meeting_url and event.meeting_url not in (None, 'None', 'Nothing') %}
+{% set _desc = ((event.description if event else '') or '').strip() %}
+{# Calm window: a row shows only once it holds a value; the empty ones wait in "Add a detail" (as tasks, mockups/calm-2026-12-11). #}
+{% set _unset = {'repeats': not (event and event.recurrence not in (None, 'None', 'Nothing', '')), 'reminder': not (event and event.reminders),
+    'tags': not ((event and event.tag_items) or prefill_tags), 'people': not _people, 'where': not (_has_location or _has_meeting), 'links': not linked_tasks, 'notes': not _desc} %}
+{% set _details = [] %}
+{% for k, lbl, ic in [('repeats', 'Repeats', 'repeat'), ('reminder', 'Reminder', 'bell'), ('tags', 'Tags', 'tag'), ('people', 'People', 'users'), ('where', 'Where', 'map-pin'), ('links', 'Linked tasks', 'link'), ('notes', 'Description', 'align-left')] if _unset[k] and (event or k != 'links') %}{% set _void = _details.append({'key': k, 'label': lbl, 'icon': ic}) %}{% endfor %}
+<form method="post" id="event-form" class="vf-form" action="{{ ('/events/' ~ event.uid) if event else '/events' }}" data-view-form{% if event and not series_member %} data-vf-title-heading{% endif %}{% if not event %} data-vf-new="/events/"{% endif %} data-cc-change="event" autocomplete="off">
 <input type="hidden" name="contacts_present" value="1">
 {% call vi_rows() %}
 {% if series_member %}
@@ -32,28 +40,26 @@
         {{ datetime_range('occ_start_at', 'occ_end_at', occurrence.start, occurrence.end, title='This occurrence only', required=true) }}
     </div>{% endif %}{% endcall %}
 {% endif %}
-{% call(part) vf_row('repeat', 'Repeats') %}{% if part == 'show' %}{% if event and event.recurrence not in (None, 'None', 'Nothing', '') %}{{ event.recurrence | recurrence_text }}{% else %}<span class="vi-empty">{{ _("Does not repeat") }}</span>{% endif %}{% else %}
+{% call(part) vf_row('repeat', 'Repeats', unset=_unset.repeats, key='repeats') %}{% if part == 'show' %}{% if event and event.recurrence not in (None, 'None', 'Nothing', '') %}{{ event.recurrence | recurrence_text }}{% else %}<span class="vi-empty">{{ _("Does not repeat") }}</span>{% endif %}{% else %}
     {% set series_split = false %}{% set series_part = 'rule' %}{% include "_event_series_fields.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('bell', 'Reminder') %}{% if part == 'show' %}{% if event and event.reminders %}{% for m in event.reminders %}{{ m }} {{ _("min") }}{% if not loop.last %}, {% endif %}{% endfor %} {{ _("before") }}{% else %}<span class="vi-empty">{{ _("No reminders") }}</span>{% endif %}{% else %}
+{% call(part) vf_row('bell', 'Reminder', unset=_unset.reminder, key='reminder') %}{% if part == 'show' %}{% if event and event.reminders %}{% for m in event.reminders %}{{ m }} {{ _("min") }}{% if not loop.last %}, {% endif %}{% endfor %} {{ _("before") }}{% else %}<span class="vi-empty">{{ _("No reminders") }}</span>{% endif %}{% else %}
     {{ reminder_row(event.reminders|join(', ') if event else (default_reminders | default([]) | join(', ')), wide=true) }}{% endif %}{% endcall %}
-{% call(part) vf_row('tag', 'Tags') %}{% if part == 'show' %}{% if event and event.tag_items %}{% for tag in event.tag_items %}{{ tag_pill(tag, link=false) }} {% endfor %}{% else %}<span class="vi-empty">{{ _("Add tags") }}</span>{% endif %}{% else %}
+{% call(part) vf_row('tag', 'Tags', unset=_unset.tags, key='tags') %}{% if part == 'show' %}{% if event and event.tag_items %}{% for tag in event.tag_items %}{{ tag_pill(tag, link=false) }} {% endfor %}{% else %}<span class="vi-empty">{{ _("Add tags") }}</span>{% endif %}{% else %}
     {% set tag_type = 'event' %}{% set tag_uid = event.uid if event else '' %}{% set tag_old = event.tags if event else [] %}{% set tag_prefill = prefill_tags or [] %}
     {% include "_tag_row.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('users', 'People') %}{% if part == 'show' %}{% for p in _people %}{{ vi_person(p) }} {% else %}<span class="vi-empty">{{ _("Add people") }}</span>{% endfor %}{% else %}
+{% call(part) vf_row('users', 'People', unset=_unset.people, key='people') %}{% if part == 'show' %}{% for p in _people %}{{ vi_person(p) }} {% else %}<span class="vi-empty">{{ _("Add people") }}</span>{% endfor %}{% else %}
     {% set contacts_object_type = 'event' %}{% set contacts_object_id = event.uid if event else '' %}
     {% include "_contacts_row.html" %}{% endif %}{% endcall %}
-{% set _has_location = event and event.location and event.location not in (None, 'None', 'Nothing') %}
-{% set _has_meeting = event and event.meeting_url and event.meeting_url not in (None, 'None', 'Nothing') %}
-{% call(part) vf_row('map-pin', 'Where') %}{% if part == 'show' %}{% if _has_location %}<span class="vi-text">{{ event.location }}</span>{% elif _has_meeting %}<a href="{{ event.meeting_url }}" target="_blank" rel="noopener">{{ event.meeting_url | replace('https://', '') | truncate(48) }}</a>{% else %}<span class="vi-empty">{{ _("Add a place or a meeting link") }}</span>{% endif %}{% else %}
+{% call(part) vf_row('map-pin', 'Where', unset=_unset.where, key='where') %}{% if part == 'show' %}{% if _has_location %}<span class="vi-text">{{ event.location }}</span>{% elif _has_meeting %}<a href="{{ event.meeting_url }}" target="_blank" rel="noopener">{{ event.meeting_url | replace('https://', '') | truncate(48) }}</a>{% else %}<span class="vi-empty">{{ _("Add a place or a meeting link") }}</span>{% endif %}{% else %}
     <div class="field field-wide"><label for="event-where">{{ _("Where") }}</label>{{ text_input({'id': 'event-where', 'name': 'where', 'value': (event.location if _has_location else (event.meeting_url if _has_meeting else '')), 'aria-label': _('A place or a meeting link')}) }}</div>{% endif %}{% endcall %}
 {% if event %}
-{% call(part) vf_row('link', 'Linked tasks') %}{% if part == 'show' %}{% if linked_tasks %}{{ linked_tasks | length }} {{ _("linked") }}{% else %}<span class="vi-empty">{{ _("Link tasks") }}</span>{% endif %}{% else %}
+{% call(part) vf_row('link', 'Linked tasks', unset=_unset.links, key='links') %}{% if part == 'show' %}{% if linked_tasks %}{{ linked_tasks | length }} {{ _("linked") }}{% else %}<span class="vi-empty">{{ _("Link tasks") }}</span>{% endif %}{% else %}
     {% set link_label = _('Linked tasks') %}{% set link_name = 'linked_task_uids' %}{% set link_form_id = 'event-form' %}{% include "_link_field.html" %}{% endif %}{% endcall %}
 {% endif %}
 {% endcall %}
 {% set rr_obj = event %}{% set rr_form = 'event-form' %}{% include "_recurrence_rules_section.html" %}
-{% set _desc = ((event.description if event else '') or '').strip() %}
-{% call detail_section('Description') %}
-<div class="vi-rows">{% call(part) vf_row('text', 'Notes', cls='vf-row-wide vf-row-text') %}{% if part == 'show' %}{% if _desc %}{{ _desc | md }}{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="event-description">{{ _("Description") }}</label>{{ textarea_input({'data-md': '', 'id': 'event-description', 'name': 'description', 'rows': 4, 'aria-label': _('Description')}, event.description if event else '') }}</div>{% endif %}{% endcall %}</div>
-{% endcall %}
+{% if _desc %}{% call detail_section('Description') %}
+<div class="vi-rows">{% call(part) vf_row('align-left', 'Notes', cls='vf-row-wide vf-row-text', unset=_unset.notes, key='notes') %}{% if part == 'show' %}{% if _desc %}{{ _desc | md }}{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="event-description">{{ _("Description") }}</label>{{ textarea_input({'data-md': '', 'id': 'event-description', 'name': 'description', 'rows': 4, 'aria-label': _('Description')}, event.description if event else '') }}</div>{% endif %}{% endcall %}</div>
+{% endcall %}{% else %}<div class="vi-rows">{% call(part) vf_row('align-left', 'Notes', cls='vf-row-wide vf-row-text', unset=_unset.notes, key='notes') %}{% if part == 'show' %}{% if _desc %}{{ _desc | md }}{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="event-description">{{ _("Description") }}</label>{{ textarea_input({'data-md': '', 'id': 'event-description', 'name': 'description', 'rows': 4, 'aria-label': _('Description')}, event.description if event else '') }}</div>{% endif %}{% endcall %}</div>{% endif %}
+{{ vf_add_detail(_details) }}
 </form>

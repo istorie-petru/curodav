@@ -1,11 +1,25 @@
-{# The header bar of Curodav's own app pages, shaped like the explorer's (István 2026-12-09): Back and Forward (or Undo and Redo
-   where the page edits one thing, `undo` naming the attribute static/... reads), a wide search field in the header's glass, and
-   then the page's few buttons (the `{% call %}` block of page_header_narrow, after this). `keep` holds the query values a search
-   keeps (the view, the space ...): a dict or a list of (name, value) pairs. `nav` swaps Back and Forward for the page's own
-   previous and next links (a calendar's weeks, a ledger's months): two dicts with href, label and an optional class. With no
-   `action` the field searches everything (/search). static/header_bar.js does Back, Forward and the / key. #}
+{# The header bar of every page with a header (István 2026-12-10, after the explorer's of 2026-12-09): Back and Forward (or Undo
+   and Redo where the page edits one thing, `undo` naming the attribute static/... reads), Up (put in by page_header_narrow where
+   the `data-header-up` mark is), the search field, then the page's few buttons (the `{% call %}` block of page_header_narrow).
+   The field searches the app it names in a chip (`scope`, else read from `action`); the chip's cross turns it into a search of
+   everything. `filters` are the page's own query values the Filters panel offers: a list of dicts with name, label, value,
+   options as (value, label) pairs or dicts with value (or key) and name, and an optional default; a chosen one shows as a chip in the field. `keep` holds other query
+   values a search keeps (the space ...): a dict or a list of (name, value) pairs. `nav` swaps Back and Forward for the page's
+   own previous and next links (a calendar's weeks, a ledger's months): two dicts with href, label and an optional class.
+   static/header_bar.js does Back, Forward, the chip, the Filters panel and the / key.
+   The apps with their own page (_app_header.html) search as you type: `live` keeps the field from leaving the page while the
+   chip is on, `field` adds the app's own attributes to it, `field_html` replaces it (Captures keeps its suggestions), `mirror`
+   names an app field the typing is copied into, and `filters_attr` hands the Filters button to the app's own filters. `more` ({href,
+   label, count}) adds a link at the panel's foot to a page's fuller filter window (the Library's), so there is one Filters button. #}
 {% from "_inputs.html" import search_input %}
-{% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none) %}{% set label = label|tr %}
+{% set _APPS = {'/tasks': 'Tasks', '/notebook': 'Notebook', '/notebook/glossary': 'Glossary', '/notebook/citations': 'Citations',
+                '/library': 'Library', '/contacts': 'Contacts', '/feeds': 'Feeds', '/accounts': 'Accounts', '/atlas': 'Atlas',
+                '/finance/transactions': 'Finance', '/teaching': 'Teaching'} %}
+{% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none, scope=none, filters=none, live=false, field=none, field_html=none, mirror=none, filters_attr=none, more=none) %}{% set label = label|tr %}
+{% set _scope = scope or (none if action == '/search' else (_APPS.get(action) or ('Documents' if action.startswith('/documents') else action.strip('/').split('/')[0]|capitalize))) %}
+{% set _filters = filters or [] %}
+{% set _fnames = _filters | map(attribute='name') | list %}
+{% set _active = [] %}{% for f in _filters if f.value and f.value != f.get('default', '') %}{% set _ = _active.append(f) %}{% endfor %}
 <div class="explorer-bar header-bar" role="toolbar" aria-label="{{ _("Navigation") }}">
     {% if undo %}
     <button type="button" class="icon-btn" {{ undo }}="undo" title="{{ _("Undo (Ctrl+Z)") }}" aria-label="{{ _("Undo") }}" disabled>{{ icon('undo-2', 'icon-sm') }}</button>
@@ -16,10 +30,37 @@
     <button type="button" class="icon-btn" data-history-back title="{{ _("Back") }}" aria-label="{{ _("Back") }}">{{ icon('chevron-left', 'icon-sm') }}</button>
     <button type="button" class="icon-btn" data-history-forward title="{{ _("Forward") }}" aria-label="{{ _("Forward") }}">{{ icon('chevron-right', 'icon-sm') }}</button>
     {% endif %}
-    <form class="explorer-address header-bar-search" method="get" action="{{ action }}" role="search">
-        {% for k, v in ((keep.items() if keep is mapping else keep) if keep else []) if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-        {{ search_input({'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true}) }}
+    <span data-header-up hidden></span>
+    <form class="explorer-address header-bar-search" method="get" action="{{ action }}" role="search" data-header-form{% if live %} data-header-live{% endif %}{% if mirror %} data-header-mirror="{{ mirror }}"{% endif %}>
+        {% if _scope %}<button type="button" class="header-scope" data-header-scope title="{{ _("Search everything instead") }}" aria-label="{{ _("Searching %(app)s; search everything instead", app=(_scope|tr)) }}">{{ _scope|tr }}{{ icon('x', 'icon-sm') }}</button>{% endif %}
+        {% for k, v in ((keep.items() if keep is mapping else keep) if keep else []) if v and k not in _fnames %}<input type="hidden" name="{{ k }}" value="{{ v }}" data-header-keep>{% endfor %}
+        {% for f in _active %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}" data-header-filter-input>
+        <button type="button" class="header-filter-chip" data-filter-clear="{{ f.name }}" title="{{ _("Remove this filter") }}">{% for o in f.options if ((o.get('value', o.get('key')) if o is mapping else o[0])) == f.value %}{{ ((o.get('name') if o is mapping else o[1]))|tr }}{% endfor %}{{ icon('x', 'icon-sm') }}</button>{% endfor %}
+        {% if field_html %}{{ field_html }}{% else %}{% set _fattrs = {'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true, 'data-everything-label': _("Search everything")} %}{% if field %}{% set _done = _fattrs.update(field) %}{% endif %}
+        {{ search_input(_fattrs) }}{% endif %}
+        {% if filters_attr %}<button type="button" class="header-filters-btn" {{ filters_attr }} title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}</button>{% else %}
+        <button type="button" class="header-filters-btn{% if _active or (more and more.get('count')) %} is-on{% endif %}" data-header-filters aria-haspopup="dialog" aria-expanded="false" title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}{% set _n = _active|length + ((more.get('count') or 0) if more else 0) %}{% if _n %}<span>{{ _n }}</span>{% endif %}</button>{% endif %}
     </form>
+    <div class="header-filters-panel" role="dialog" aria-label="{{ _("Filters") }}" data-header-filters-panel hidden>
+        {% for f in _filters %}
+        <div class="header-filters-group">
+            <div class="header-filters-label">{{ f.label|tr }}</div>
+            <div class="header-filters-options">
+                {% for o in f.options %}{% set v = ((o.get('value', o.get('key')) if o is mapping else o[0])) %}{% set l = ((o.get('name') if o is mapping else o[1])) %}<button type="button" class="header-filter-opt" data-filter-name="{{ f.name }}" data-filter-value="{{ v }}" aria-pressed="{{ 'true' if (f.value or f.get('default', '')) == v else 'false' }}">{{ l|tr }}</button>{% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+        {% if more %}<div class="header-filters-group"><a class="btn ghost btn-sm btn-keep-label" href="{{ more.href }}" data-modal>{{ icon('sliders-horizontal', 'icon-sm') }} {{ more.label|tr }}{% if more.get('count') %} ({{ more.count }}){% endif %}</a></div>
+        {% elif not _filters %}<p class="header-filters-none">{{ _("This page has no filters of its own.") }}</p>{% endif %}
+        {# Easier filters (István 2026-12-12): each choice applies at once and the panel stays open for the next; the foot clears them,
+           searches everything instead, or closes the panel. #}
+        <div class="header-filters-foot">
+            {% if _active %}<button type="button" class="btn btn-ghost btn-sm btn-keep-label" data-filter-clear-all>{{ _("Clear all") }}</button>{% endif %}
+            {% if _scope %}<button type="button" class="btn btn-ghost btn-sm btn-keep-label" data-look-in="everything">{{ _("Search everything instead") }}</button>{% endif %}
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-sm primary btn-keep-label" data-filters-done>{{ _("Done") }}</button>
+        </div>
+    </div>
 </div>
 <script defer src="{{ static_url('header_bar.js') }}"></script>
 {% endmacro %}

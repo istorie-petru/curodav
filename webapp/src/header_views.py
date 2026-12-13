@@ -43,7 +43,25 @@ def current_settings_groups() -> list[dict]:
     from . import modules
 
     extra = modules.settings_items()
-    return [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
+    groups = [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
+    if modules.is_enabled("texign") or modules.is_enabled("atlas"):  # its own page on the Settings home (István 2026-12-12)
+        at = next(i for i, g in enumerate(groups) if g["name"] == "Modules") + 1
+        groups.insert(at, pdf_engine_group())
+    return groups
+
+
+def pdf_engine_group() -> dict:
+    """Settings > PDF engine in views (István 2026-12-12); each module's views only while it is on."""
+    from . import modules
+
+    docs, maps = modules.is_enabled("texign"), modules.is_enabled("atlas")
+    items = [("Engines", "/settings/pdf-engine")]
+    if docs:
+        items += [("Documents", "/settings/pdf-engine/documents"), ("Themes", "/settings/pdf-engine/themes")]
+    if maps:
+        items += [("Maps", "/settings/pdf-engine/maps"), ("Place database", "/settings/pdf-engine/places")]
+    items.append(("Builds", "/settings/pdf-engine/builds"))
+    return {"name": "PDF engine", "icon": "file-cog", "items": items}
 
 
 def settings_group(request) -> dict | None:
@@ -56,9 +74,9 @@ def settings_group(request) -> dict | None:
         for _, url in group["items"]:
             if path == url or path.startswith(url + "/"):
                 views = [{"key": url, "label": text, "url": url, "active": url == _owner(group, path)} for text, url in group["items"]]
-                return {"title": group["name"], "views": views}
+                return {"title": group["name"], "views": views if len(views) > 1 else []}  # a page of its own shows no lone tab
     return None
 
 
 def _owner(group: dict, path: str) -> str:
-    return next(url for _, url in group["items"] if path == url or path.startswith(url + "/"))
+    return max((url for _, url in group["items"] if path == url or path.startswith(url + "/")), key=len)  # the closest view

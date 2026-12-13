@@ -41,3 +41,19 @@ def test_every_app_token_reads_it_and_a_pineart_crop_sets_the_pictures(client):
     assert client.get("/api/v1/profile").status_code == 401
     assert client.put(f"{ART}/profile", json={"display_name": "x"}, headers=_h(client, "read:media")).status_code == 403
     assert len(client.get(ART, headers=h).json()["items"]) == 1
+
+
+def test_profile_tells_the_theme_and_accent_and_health_tells_the_version(client):
+    from src import deps, release
+
+    assert client.get("/health").json() == {"status": "ok", "version": release.VERSION}
+    token = _h(client, "read:media")
+    mine = client.get("/api/v1/profile", headers=token).json()
+    assert mine["theme"] == "fidelity" and mine["accent"].startswith("#") and len(mine["accent"]) == 7
+    with db.connect(client.app.state.settings.db_path) as conn:
+        db.set_app_meta(conn, deps.COLOR_THEME_KEY, "nord")
+        db.set_app_meta(conn, deps.accent_meta_key("nord"), "custom:#AB12CD")
+    assert {k: v for k, v in client.get("/api/v1/profile", headers=token).json().items() if k in ("theme", "accent")} == {"theme": "nord", "accent": "#ab12cd"}
+    with db.connect(client.app.state.settings.db_path) as conn:
+        db.set_app_meta(conn, deps.COLOR_THEME_KEY, "oled")
+    assert client.get("/api/v1/profile", headers=token).json()["theme"] == "black"

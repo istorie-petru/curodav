@@ -26,7 +26,7 @@
     toast = null;
     setButtons(false);
     // Settings, Library counts the books waiting for review: draw it again once the search is over.
-    if (s.job === "find_missing" && document.getElementById("find-pages-form")) setTimeout(function () { window.location.reload(); }, 2500);
+    if (s.job === "find_missing" && document.getElementById("find-pages-form")) setTimeout(function () { (window.ccSmartRefresh ? window.ccSmartRefresh() : Promise.resolve(false)).then(function (done) { if (!done) window.location.reload(); }); }, 2500);
   }
 
   function setButtons(busy) {

@@ -91,7 +91,7 @@ class TestRenderedGrouping:
         work_pos = body.index(">Work<")
         unlabeled_pos = body.index(">No tag<")
         assert family_pos < work_pos < unlabeled_pos
-        assert "1 contact<" in body  # Family/Work each have one
+        assert "1 contact<" not in body  # no per-group count (calm by default)
 
     def test_heading_still_shows_when_every_contact_shares_the_one_label(self, conn):
         # Unlike the Unlabeled bucket below, a real label's heading always
@@ -101,7 +101,7 @@ class TestRenderedGrouping:
         _make_contact(conn, "c2", full_name="Amy", tags=["Work"])
         body = contacts_router.list_contacts(_request(), group="tag", conn=conn).body.decode()
         assert 'class="section-row"' in body
-        assert ">Work<" in body and "2 contacts" in body
+        assert ">Work<" in body and "2 contacts" not in body
 
     def test_no_section_heading_when_nobody_has_a_label(self, conn):
         _make_contact(conn, "c1", full_name="Zed")

@@ -11,7 +11,7 @@ import sqlite3
 from typing import Any
 
 from .core import _SEASON_DATE_FIELD, get_app_meta, set_app_meta
-from .labels import GROUP_KEY_PREFIX, ensure_group, get_group, get_label_config, project_label_for
+from .labels import GROUP_KEY_PREFIX, ensure_group, get_group, get_label_config, project_label_among, project_label_for
 
 
 # --------------------------------------------------------------------- #
@@ -281,15 +281,26 @@ def get_page_banner(conn: sqlite3.Connection, page_key: str) -> dict[str, Any] |
     return banner
 
 
-def card_strip(conn: sqlite3.Connection, task: dict[str, Any]) -> dict[str, Any]:
+def card_strip(conn: sqlite3.Connection, task: dict[str, Any], banners: dict[str, Any] | None = None) -> dict[str, Any]:
     """What a board card shows: the project pill, the labels whose icons sit by the title, and the strip on top
-    (the project's banner, else the first label's, else none)."""
-    project = project_label_for(conn, "task", task["uid"]) if task.get("uid") else None
+    (the project's banner, else the first label's, else none). A board passes one `banners` dict for all its cards, so each
+    banner is read once."""
+    if not task.get("uid"):
+        project = None
+    elif "tags" in task:  # a task from a list already carries its labels
+        project = project_label_among(conn, task["tags"] or [])
+    else:
+        project = project_label_for(conn, "task", task["uid"])
     labels = [t for t in (task.get("tags") or []) if t != project]
     scope = project or (labels[0] if labels else None)
     banner = None
     if scope:
-        banner = get_page_banner(conn, scope)
+        if banners is None:
+            banner = get_page_banner(conn, scope)
+        else:
+            if scope not in banners:
+                banners[scope] = get_page_banner(conn, scope)
+            banner = dict(banners[scope]) if banners[scope] else None
         if banner:
             banner["scope"] = scope
     return {"project": project, "labels": labels, "scope": scope, "banner": banner}

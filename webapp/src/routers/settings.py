@@ -112,6 +112,7 @@ HUB_DESCRIPTIONS = {
     "General": "Profile, notifications, time zone, wording and colours",
     "Core": "Calendar, Tasks, tags, spaces and Feeds",
     "Modules": "Switch the apps on or off: Notebook, Library, Documents, Atlas, Captures and the rest, and their settings",
+    "PDF engine": "Documents and maps: TeX Live, the map engine, new documents, themes and every build",
     "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
     "Data": "Backups, export and import, maintenance, published lists, logs",
 }
@@ -136,27 +137,17 @@ _ROOT_CRUMB = [{"url": "/settings", "name": "Settings"}]
 DAYS_CHOICES = [("0", "Never"), ("7", "After 1 week"), ("30", "After 1 month")]
 
 
-def _maintenance_status_context(request: Request, conn) -> dict:
-    """What the Database / Backup / Sync status cards and the needs-attention
-    card read (they live on the main Settings page); the Data & Maintenance
-    modal builds its own context on top of the same summary."""
-    summary = data_health.health_summary(conn, request.app.state.settings.db_path, _backups_dir(request))
-    completed_task_count = len([t for t in db.list_tasks(conn) if t["status"] in ("done", "archived")])
-    return {"summary": summary, "conflicts": db.list_sync_conflicts(conn), "completed_task_count": completed_task_count}
-
-
 @router.get("/settings")
 def settings_index(request: Request, conn=Depends(get_db)):
     # conflict_count feeds the Data & Maintenance row's badge
     # (settings_index.html) -- the "visible even without visiting the page"
     # half of SETTINGS_UI_GUIDE.md's sync-conflict recommendation.
-    status = _maintenance_status_context(request, conn)
     ctx = {
         "request": request,
         "active_tab": "settings",
         "groups": (_groups := _hub_groups()),
         "categories": [{"url": v["url"], "name": v["name"], "group": g["name"]} for g in _groups for v in g["views"]],
-        "conflict_count": len(status["conflicts"]),
+        "conflict_count": len(db.list_sync_conflicts(conn)),
         "release_version": release.VERSION,
         "release_title": release.TITLE,
     }
@@ -207,12 +198,26 @@ def settings_general(request: Request, conn=Depends(get_db)):
     )
 
 
+def _module_notice(key: str) -> str:
+    """A setup message for the admin, shown in Settings, Modules rather than on the app's own page (layout audit 2026-12-11)."""
+    if key == "atlas":
+        try:
+            from ..atlas import engine
+
+            if not engine.ready():
+                return i18n.N_("The map engine is not installed on the server. Run: sudo curodav-ctl atlas install")
+        except Exception:
+            return ""
+    return ""
+
+
 @router.get("/settings/modules")
 def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
-                         "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key))} for m in modules.MODULES.values()],
+                         "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key)),
+                         "notice": _module_notice(m.key)} for m in modules.MODULES.values()],
         "web_apps": web_apps.listed(request.app.state.settings.db_path, request.url.scheme),
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
@@ -1265,7 +1270,7 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
     """
     backups_dir = _backups_dir(request)
     summary = data_health.health_summary(conn, request.app.state.settings.db_path, backups_dir)
-    completed_task_count = len([t for t in db.list_tasks(conn) if t["status"] in ("done", "archived")])
+    completed_task_count = data_health.completed_task_count(conn)
     auto_archive_days = db.get_app_meta(conn, TASK_AUTO_ARCHIVE_DAYS_KEY) or "0"
     sync_gc_days = str(summary["sync_gc"]["retention_days"])
     ctx = {

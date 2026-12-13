@@ -1,0 +1,35 @@
+{# Settings > PDF engine > Documents: what a new document or exported note starts from, per kind too. #}
+{% extends "base.html" %}
+{% block title %}{{ _("%(a)s - PDF engine", a=_("Documents")) }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, select_row, link_row, menu_row %}
+{{ page_header_narrow("PDF engine", "file-cog") }}
+<div class="settings-stack">
+{% call section_row('', id='new') %}{{ _("New documents") }}{% endcall %}
+<div class="card">
+    {% for r in d.rows %}
+    {{ select_row('/settings/pdf-engine/documents', 'documents-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, r.hint, r['items'], r.value, icon_name=r.icon) }}
+    {% endfor %}
+</div>
+{# Each kind's defaults (István 2026-12-12): its theme and style here; the rest is saved from a document's panel (⋯, Use as the defaults). #}
+{% call section_row('', id='kinds') %}{{ _("Each kind starts as") }}{% endcall %}
+<div class="card">
+    {% for k in d.kinds %}
+    {{ select_row('/settings/pdf-engine/kind', 'documents-kind-' ~ k.key ~ '-theme', 'style', _('%(a)s, theme', a=_(k.name)), '', k.themes, k.theme, extra={'kind': k.key}, icon_name='palette') }}
+    {{ select_row('/settings/pdf-engine/kind', 'documents-kind-' ~ k.key ~ '-density', 'density', _('%(a)s, style', a=_(k.name)), '', k.densities, k.density, extra={'kind': k.key}, icon_name='rows') }}
+    {% if k.saved %}
+    <form class="settings-field-row" method="post" action="/settings/pdf-engine/kind"><input type="hidden" name="kind" value="{{ k.key }}"><input type="hidden" name="reset" value="1">
+        <span class="settings-field-label">{{ _("%(a)s, saved defaults", a=_(k.name)) }}</span><span class="spacer"></span>
+        <button type="submit" class="btn btn-sm">{{ _("Back to Texign's own") }}</button></form>
+    {% endif %}
+    {% endfor %}
+</div>
+{% call section_row('') %}{{ _("Details") }}{% endcall %}
+<div class="card">
+    {{ link_row('/settings/pdf-engine/documents/cover', 'Cover details', d.front_filled ~ ' of ' ~ d.front_total ~ ' filled in', icon_name='book-image') }}
+    {{ link_row('/settings/pdf-engine/documents/recipes', 'Recipes', d.recipes ~ (' saved recipe' if d.recipes == 1 else ' saved recipes'), icon_name='file-cog') }}
+</div>
+</div>
+{% endblock %}

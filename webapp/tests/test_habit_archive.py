@@ -144,7 +144,8 @@ class TestHabitFormArchiveButton:
         assert 'action="/tasks/h1/archive"' in body
         assert 'action="/tasks/h1/unarchive"' not in body
         footer = body[body.index('class="modal-footer"'):]
-        assert 'action="/tasks/h1/archive"' in footer and "modal-retire" in footer and "Archive" in footer
+        # Calm windows: Archive sits in the footer's three-dots menu, Done is the one button.
+        assert 'action="/tasks/h1/archive"' in footer and "modal-view-menu" in footer and "Archive" in footer
 
     def test_archived_habit_offers_restore_button(self, conn):
         _habit(conn, "h1", title="Meditate", status="archived")

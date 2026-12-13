@@ -323,11 +323,16 @@ def run_once(conn, now: datetime | None = None, sender=None) -> int:
     notifications went out. Nothing is computed while no device is
     subscribed (and nothing is recorded, so turning notifications on
     mid-grace-window still catches the current moment)."""
+    from . import notifications
+
+    due_now = due_notifications(conn, now)
+    for n in due_now:  # the bell lists every reminder, whether or not a device takes push
+        notifications.notify(conn, "reminder", n.title, n.body, n.url, key="reminder:" + n.key, push=False)
     if not db.list_push_subscriptions(conn):
         return 0
     sent = 0
     on_phones = phone_types(conn, now)
-    for n in due_notifications(conn, now):
+    for n in due_now:
         kwargs = {"sender": sender} if sender else {}
         if _KEY_TYPE.get(n.key.split(":", 1)[0]) in on_phones:
             kwargs["skip"] = lambda sub: is_phone(sub.get("user_agent"))
@@ -348,6 +353,9 @@ def _loop(db_path, stop_event: threading.Event) -> None:
             with db.connect(db_path) as conn:
                 with perf.timed("background", "reminder check"):
                     run_once(conn)
+                    from . import notifications
+
+                    notifications.prune(conn)
         except Exception:
             log.exception("Reminder tick failed; will retry next minute")
         stop_event.wait(TICK_SECONDS)

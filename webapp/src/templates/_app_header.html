@@ -1,0 +1,17 @@
+{# The header bar on the apps with a page of their own (Sound, Pineart, Captures), István 2026-12-10: the same strip as every
+   other page, with the sidebar button (`side='main'` for the main sidebar, else the app's own side panel, `side` naming its toggle), Back, Forward, Up to Home, the
+   search field (the `{% call %}` block, a header_bar with `live`) and the app's few buttons after it, then the bell and the
+   profile. Import it `with context`. #}
+{% macro app_header(app, side=none, cls='') %}
+<div class="page-header-region app-header-region {{ cls }}">
+<header class="page-header-narrow app-header">
+    {% if side == 'main' %}<button type="button" class="icon-btn header-sidebar-btn" data-sidebar-toggle title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
+    {% elif side %}<button type="button" class="icon-btn header-sidebar-btn" data-header-side="{{ side }}" title="{{ _("Show or hide the side panel") }}" aria-label="{{ _("Show or hide the side panel") }}">{{ icon('sidebar', 'icon-sm') }}</button>{% endif %}
+    {% set _up %}<a class="icon-btn page-header-narrow-back" href="/" title="{{ _("Up to %(a)s", a=_("Home")) }}" aria-label="{{ _("Up to %(a)s", a=_("Home")) }}">{{ icon('arrow-up', 'icon-sm') }}</a>{% endset %}
+    <div class="page-header-narrow-actions">{{ caller().replace('<span data-header-up hidden></span>'|safe, _up) }}</div>
+    {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
+    {% set profile_app = app %}
+    {% include "_header_profile.html" %}
+</header>
+</div>
+{% endmacro %}

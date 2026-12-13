@@ -92,19 +92,21 @@ def test_the_bundled_texign_builds_a_cover_and_a_colophon(tmp_path):
     assert (tmp_path / "doc.pdf").stat().st_size > 1000
 
 
-def test_the_documents_page_shows_builds_themes_and_cover_details(client, monkeypatch):
+def test_builds_themes_and_cover_details_live_in_settings(client, monkeypatch):
     from src import modules
 
     monkeypatch.setattr(modules, "is_enabled", lambda key: True)
     for view in ("builds", "recipes", "themes", "cover"):
-        assert client.get(f"/documents/{view}").status_code == 200
+        url = {"builds": "/settings/pdf-engine/builds", "themes": "/settings/pdf-engine/themes"}.get(view, f"/settings/pdf-engine/documents/{view}")
+        assert client.get(url).status_code == 200
+        assert client.get(f"/documents/{view}", follow_redirects=False).headers["location"] == url
     assert client.get("/documents/nowhere").status_code == 404
     assert client.post("/documents/themes/new", data={"name": "Seminar", "base": "texign"}, follow_redirects=False).status_code == 303
     assert client.post("/documents/themes/seminar", data={"accent": "#284b8c"}, follow_redirects=False).status_code == 303
-    page = client.get("/documents/themes?theme=seminar").text
+    page = client.get("/settings/pdf-engine/themes?theme=seminar").text
     assert "#284b8c" in page
     assert client.post("/documents/themes/seminar", data={"accent": "#eeeeee"}, headers={"X-Requested-With": "fetch"}).status_code == 422
     assert client.post("/documents/cover", data={"organization": "UBB"}, follow_redirects=False).status_code == 303
-    assert 'value="UBB"' in client.get("/documents/cover").text
+    assert 'value="UBB"' in client.get("/settings/pdf-engine/documents/cover").text
     assert client.post("/documents/themes/seminar/delete", follow_redirects=False).status_code == 303
-    assert "seminar" not in client.get("/documents/themes").text
+    assert "seminar" not in client.get("/settings/pdf-engine/themes").text

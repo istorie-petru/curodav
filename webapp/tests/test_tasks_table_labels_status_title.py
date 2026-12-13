@@ -118,42 +118,38 @@ class TestUpdateFieldDescription:
 
 
 class TestTableMarkup:
-    def test_only_the_status_is_edited_inline(self, conn):
+    """The calm row (mockups/calm-2026-12-11): a round check, the title with one quiet tag under it, the date, the menu."""
+
+    def test_the_round_check_is_the_one_inline_editor(self, conn):
         _seed_task(conn, "t1")
         body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
-        for marker in ("inline-date", "data-inline-edit"):
+        for marker in ("inline-date", "data-inline-edit", "task-status-select", "task-status-radio"):
             assert marker not in body
-        assert "task-status-select" in body and 'class="task-status-radio"' in body
+        assert 'class="task-check is-active" data-task-check data-uid="t1"' in body
 
-    def test_a_row_reads_title_then_date_then_labels_then_status_beside_the_menu(self, conn):
+    def test_a_row_reads_check_then_title_then_tag_then_date_then_menu(self, conn):
         db.upsert_task(conn, {"uid": "t1", "title": "Pay rent", "description": "", "status": "active", "due_at": "2026-09-01",
                               "tags": ["Home"], "created_at": _now()})
         body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
         row = body.split('data-uid="t1"', 1)[1]
-        order = [row.index(m) for m in ('task-row-title', 'task-row-date', 'task-row-tags', 'task-status-select', 'action-menu')]
+        order = [row.index(m) for m in ('task-check', 'task-row-title', 'task-row-tag', 'task-row-date', 'action-menu')]
         assert order == sorted(order)
 
-    def test_labels_cell_is_plain_read_only_pills(self, conn):
-        db.upsert_task(conn, {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": ["Alpha"], "created_at": _now()})
+    def test_one_tag_shows_as_quiet_text(self, conn):
+        db.upsert_task(conn, {"uid": "t1", "title": "t1", "description": "", "status": "active", "tags": ["Alpha", "Beta"], "created_at": _now()})
         db.upsert_task(conn, {"uid": "t2", "title": "t2", "description": "", "status": "active", "tags": [], "created_at": _now()})
         body = tasks_router.list_tasks(_request(), group="tag", conn=conn).body.decode()
-        assert "task-labels-select" not in body
-        assert "task-label-checkbox" not in body
-        assert 'class="task-row-tags"' in body
+        row = body.split('data-uid="t1"', 1)[1].split('class="contact-row-wrap', 1)[0]
+        assert row.count('class="task-row-tag"') == 1 and "cell-tag" not in row
         assert "No tag" in body
+
+    def test_group_headings_carry_no_counts(self, conn):
+        _seed_task(conn, "t1")
+        body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
+        assert "section-row-count" not in body
 
     def test_the_title_opens_the_view_modal(self, conn):
         _seed_task(conn, "t1")
         body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
         assert 'href="/tasks/t1" data-modal' in body
-
-    def test_status_options_render_as_colored_pills(self, conn):
-        # Direct follow-up ("status options still aren't pills") -- the
-        # trigger already showed the current status as a colored pill; the
-        # open panel's own options needed the same `.pill-static pill-
-        # <color>` treatment, not just plain text next to a radio.
-        _seed_task(conn, "t1")
-        body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
-        assert "pill-static pill-blue" in body  # "active"'s color, shown as a plain pill
-
 

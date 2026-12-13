@@ -498,7 +498,8 @@ class TestLabelIconInRenderedPages:
                 "uid": "t1", "title": "Essay", "description": "", "status": "active",
                 "tags": ["University"], "created_at": _now(),
             })
-            resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=c)
+            # The task list shows one quiet tag without its icon (calm rows); the task's own view shows the pill.
+            resp = tasks_router.task_detail("t1", _request_with_app("/tasks/t1", db_path), conn=c)
         body = resp.body.decode()
         assert '#icon-book"' in body
         assert "University" in body

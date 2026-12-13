@@ -8,20 +8,21 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import i18n
+from .. import i18n, notebook_page
 from ..deps import get_db, respond, templates
-from . import engine, jobs, maps
+from . import defaults, engine, jobs, maps
 
 router = APIRouter(prefix="/atlas", tags=["atlas"])
 
-VIEWS = {"maps": (i18n.N_("Maps"), "map"), "maker": (i18n.N_("Map maker"), "pencil-ruler"), "builds": (i18n.N_("Builds"), "hammer")}
+VIEWS = {"maps": (i18n.N_("Maps"), "map"), "maker": (i18n.N_("Map maker"), "pencil-ruler")}
+BUILDS = "/settings/pdf-engine/builds#maps"
 STATES = {"queued": (i18n.N_("Waiting"), "gray"), "running": (i18n.N_("Building"), "blue"), "done": (i18n.N_("Done"), "green"), "failed": (i18n.N_("Failed"), "red")}
 # Served SVGs come from uploads too: never let one run a script or load anything, even when opened on its own.
 SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox"
 
 
 def _views(view: str) -> list[dict]:
-    return [{"key": k, "name": n, "icon": i, "href": f"/atlas/{k}" if k != "maps" else "/atlas", "on": k == view} for k, (n, i) in VIEWS.items()]
+    return [{"key": k, "name": n, "icon": i, "href": f"/atlas/{k}", "on": k == view} for k, (n, i) in VIEWS.items()]
 
 
 def _map_row(m: dict, job: dict | None) -> dict:
@@ -43,30 +44,59 @@ def _has(q: str, *texts: str) -> bool:
 
 def _context(conn, view: str, q: str = "") -> dict:
     q = (q or "").strip()
-    out = {"view": view, "views": _views(view), "title": VIEWS[view][0], "ready": engine.ready(), "q": q}
+    out = {"view": view, "views": _views(view), "nb_tabs": notebook_page.app_tabs(conn, "atlas"), "title": VIEWS[view][0], "ready": engine.ready(), "q": q}
     if view == "maps":
         last = jobs.latest(conn)
         out["rows"] = [_map_row(m, last.get(m["name"])) for m in maps.listing(conn) if _has(q, m["title"], m["name"], m["region"], m["year"])]
-    elif view == "builds":
-        out["rows"] = [{**j, "kind_label": jobs.KINDS.get(j["kind"], j["kind"]), "state_label": STATES.get(j["state"], (j["state"], "gray"))[0],
-                        "colour": STATES.get(j["state"], (j["state"], "gray"))[1]} for j in jobs.recent(conn, 50) if _has(q, j["map"], j["kind"])]
     return out
 
 
+def build_rows(conn) -> list[dict]:
+    """Settings > PDF engine > Builds, its maps half."""
+    return [{**j, "kind_label": jobs.KINDS.get(j["kind"], j["kind"]), "state_label": STATES.get(j["state"], (j["state"], "gray"))[0],
+             "colour": STATES.get(j["state"], (j["state"], "gray"))[1]} for j in jobs.recent(conn, 50)]
+
+
 @router.get("")
+def workshop(request: Request, conn=Depends(get_db)):
+    """The Atlas tab is a workshop (István 2026-12-12): the map maker on the map changed last; without the map engine, the maps."""
+    if engine.ready():
+        made = sorted((m for m in maps.listing(conn) if m["made"] == "maker"), key=lambda m: m["updated"], reverse=True)
+        return RedirectResponse("/atlas/maker" + ("?open=" + made[0]["name"] if made else ""), status_code=303)
+    return maps_page(request, "", conn)
+
+
+@router.get("/maps")
 def maps_page(request: Request, q: str = "", conn=Depends(get_db)):
     return templates.TemplateResponse("atlas_page.html", {"request": request, "active_tab": "atlas", **_context(conn, "maps", q)})
 
 
+@router.get("/used")
+def used(name: str = "", conn=Depends(get_db)):
+    """The documents and notes that use a map, for the workshop's "Used in"."""
+    found = maps.get(conn, name) if name else None
+    return {"title": found["title"] if found else "", "items": maps.used_in(conn, name)}
+
+
 @router.get("/maker")
 def maker_page(request: Request, open: str = "", conn=Depends(get_db)):
-    src = engine.MOUNT + "/" + (f"?open={open}" if maps.NAME_RE.match(open or "") else "")
-    return templates.TemplateResponse("atlas_page.html", {"request": request, "active_tab": "atlas", "maker_src": src, **_context(conn, "maker")})
+    """The map maker as a Curodav page (templates/atlas_maker.html); it talks to the engine through /atlas/maker/app/api."""
+    views = [{"key": v["key"], "label": v["name"], "url": v["href"], "active": v["on"]} for v in _views("maker")]
+    return templates.TemplateResponse("atlas_maker.html", {"request": request, "active_tab": "atlas", "ready": engine.ready(), "views": views, "nb_tabs": notebook_page.app_tabs(conn, "atlas"),
+                                                           "mount": engine.MOUNT, "open": open if maps.NAME_RE.match(open or "") else "",
+                                                           "defaults": defaults.load(conn)})
+
+
+@router.get("/upload")
+def upload_window(request: Request):
+    """The window for uploading a finished map (templates/atlas_upload_modal.html), from the Atlas page's Add."""
+    return templates.TemplateResponse("atlas_upload_modal.html", {"request": request, "active_tab": "atlas"})
 
 
 @router.get("/builds")
-def builds_page(request: Request, q: str = "", conn=Depends(get_db)):
-    return templates.TemplateResponse("atlas_page.html", {"request": request, "active_tab": "atlas", **_context(conn, "builds", q)})
+def builds_page():
+    """The map builds live in Settings > PDF engine > Builds (István 2026-12-12)."""
+    return RedirectResponse(BUILDS, status_code=303)
 
 
 @router.get("/maps.json")
@@ -108,7 +138,7 @@ async def upload(title: str = Form(""), files: list[UploadFile] = File(...), x_r
         name = maps.upload(conn, title, picked)
     except maps.MapError as exc:
         return _fail(x_requested_with, str(exc))
-    return respond(x_requested_with, "/atlas", map=name)
+    return respond(x_requested_with, "/atlas/maps", map=name)
 
 
 @router.post("/build")
@@ -117,7 +147,7 @@ def build(name: str = Form(...), kind: str = Form("build"), x_requested_with: st
         job = jobs.add(conn, name, kind)
     except maps.MapError as exc:
         return _fail(x_requested_with, str(exc))
-    return respond(x_requested_with, "/atlas/builds", job=job["id"])
+    return respond(x_requested_with, BUILDS, job=job["id"])
 
 
 @router.post("/rename")
@@ -126,7 +156,7 @@ def rename(name: str = Form(...), title: str = Form(...), x_requested_with: str 
         maps.rename(conn, name, title)
     except maps.MapError as exc:
         return _fail(x_requested_with, str(exc))
-    return respond(x_requested_with, "/atlas")
+    return respond(x_requested_with, "/atlas/maps")
 
 
 # --------------------------------------------------------------------------- the map maker, through Curodav

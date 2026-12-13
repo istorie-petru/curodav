@@ -35,6 +35,11 @@ def data_dir() -> Path:
     return _xdg("XDG_DATA_HOME", ".local/share")
 
 
+def user_styles_dir() -> Path:
+    """Styles made in the map maker: each extends a built-in one and keeps only what it changes."""
+    return data_dir() / "styles"
+
+
 def cache_dir() -> Path:
     return _xdg("XDG_CACHE_HOME", ".cache")
 

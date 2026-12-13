@@ -161,18 +161,20 @@ def api_search(
 
 
 @router.get("/search")
-def search_page(request: Request, q: str = "", conn=Depends(get_db)):
+def search_page(request: Request, q: str = "", type: str = "", conn=Depends(get_db)):
     # Server-rendered first page (works with no JS, bookmarkable); once
     # loaded, command_palette.js takes over live filtering against
     # /api/search the same way Ctrl-K does, so this page and the overlay
     # share one client-side implementation instead of two. `types=` matches
     # /api/search's own global-mode default (_GLOBAL_SEARCH_TYPES).
-    results = db.search_entities(conn, q=q or None, types=_GLOBAL_SEARCH_TYPES, limit=40) if q else []
+    type = type if type in _GLOBAL_SEARCH_TYPES else ""
+    results = db.search_entities(conn, q=q or None, types=[type] if type else _GLOBAL_SEARCH_TYPES, limit=40) if q else []
     return templates.TemplateResponse(
         "search.html",
         {
             "request": request,
             "q": q,
+            "type": type,
             "results": [_picker_result(r) for r in results],
             "active_tab": "search",
         },

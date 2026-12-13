@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{# New document (texign/page.py): its title and the template it starts from; Create opens it in the designer. #}
+{% block title %}{{ _("New document") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title='New document', size="small", form='documents-new-form', creating=true, save_icon='plus') %}
+<form method="post" id="documents-new-form" action="/documents/new" data-follow-redirect autocomplete="off">
+    <input type="hidden" name="open" value="1">
+    <div class="field-grid">
+        <div class="field field-wide">
+            <label for="documents-new-title">{{ _("Title") }}</label>
+            {{ text_input({'name': 'title', 'id': 'documents-new-title', 'maxlength': '200', 'autofocus': true}) }}
+        </div>
+        {% set ms_form_id = 'documents-new-form' %}{% set ms_mode = 'single' %}{% set ms_name = 'template' %}{% set ms_label = _('Start from') %}
+        {% set ms_items = templates %}{% set ms_selected = 'article' %}{% set ms_wide = true %}
+        {% include "_widget_list_multiselect.html" %}
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

@@ -1352,7 +1352,7 @@ def citations_library(
 ):
     """The Library: one page of entries, as many as fit the window (the page works that out and asks again), with a pager under them
     that swaps the page in place."""
-    layout = "grid" if request.query_params.get("layout") == "grid" else "list"
+    layout = "list" if request.query_params.get("layout") == "list" else "grid"  # covers by default (István 2026-12-12)
     if limit <= 0:
         try:
             limit = int(request.cookies.get(f"{PER_PAGE_COOKIE}_{layout}", "0"))
@@ -1368,14 +1368,15 @@ def citations_library(
     sort2 = sort2 if sort2 in _CITATION_SORT_KEYS else "title"
     type_labels = dict(db.CITATION_TYPES)
     year_lo, year_hi = _resolve_citation_year_range(year_from, year_to)
-    terms = library_query.parse(q, dict(db.type_options(conn, db.CITATION_TYPES)))
+    terms = library_query.parse(q, _library_kinds(conn))
     type = [*type, *terms["types"]]
     status = [*status, *terms["statuses"]]
     spaces = [*([space] if space else []), *terms["spaces"]]
     source = [*source, *terms["sources"]]
     year_lo = terms["year_lo"] if terms["year_lo"] is not None else year_lo
     year_hi = terms["year_hi"] if terms["year_hi"] is not None else year_hi
-    filters = dict(q=terms["text"], types=type, authors=author, year_lo=year_lo, year_hi=year_hi, sources=source, spaces=spaces, sort=sort, sort2=sort2)
+    filters = dict(q=terms["text"], types=type, authors=author, year_lo=year_lo, year_hi=year_hi, sources=source, spaces=spaces, sort=sort, sort2=sort2,
+                   by_kind=True)
     offset = max(0, offset)
     page = db.page_citations(conn, statuses=status, limit=limit, offset=offset, **filters)
     if not page["items"] and offset and page["total"]:  # past the end (fewer results than before): the last page instead
@@ -1398,6 +1399,16 @@ def citations_library(
         ),
     }
     return templates.TemplateResponse("_library_results.html" if fragment else "notebook_citations_list.html", context)
+
+
+def _library_kinds(conn) -> dict[str, str]:
+    """The Kinds the Library filters and searches by: every type, and Cited work (an entry with no file) before Other."""
+    kinds = dict(db.type_options(conn, db.CITATION_TYPES))
+    other = kinds.pop("other", None)
+    kinds[db.citation_library.CITED_WORK] = db.citation_library.CITED_WORK_LABEL
+    if other is not None:
+        kinds["other"] = other
+    return kinds
 
 
 @citations_router.get("/filters")
@@ -1448,7 +1459,7 @@ def citations_filters_modal(
         "notebook_citations_filters_modal.html",
         {
             "request": request,
-            "type_items": [{"uid": k, "name": v} for k, v in db.type_options(conn, db.CITATION_TYPES)],
+            "type_items": [{"uid": k, "name": v} for k, v in _library_kinds(conn).items()],
             "status_items": [{"uid": k, "name": v} for k, v in media.NEUTRAL_STATUSES],
             "selected_statuses": status if isinstance(status, list) else [],
             "selected_types": type,
@@ -1480,14 +1491,15 @@ def citations_preview(
     conn=Depends(get_db),
 ):
     """The list shown beside the filters while they are changed: the first matches and their count."""
-    terms = library_query.parse(q, dict(db.type_options(conn, db.CITATION_TYPES)))
+    terms = library_query.parse(q, _library_kinds(conn))
     year_lo, year_hi = _resolve_citation_year_range(year_from, year_to)
     page = db.page_citations(
         conn, q=terms["text"], types=[t for t in [*type, *terms["types"]] if t], authors=author,
         year_lo=terms["year_lo"] if terms["year_lo"] is not None else year_lo,
         year_hi=terms["year_hi"] if terms["year_hi"] is not None else year_hi,
         sources=[*source, *terms["sources"]], statuses=[s for s in [*status, *terms["statuses"]] if s], spaces=terms["spaces"],
-        sort=sort if sort in _CITATION_SORT_KEYS else "status", sort2=sort2 if sort2 in _CITATION_SORT_KEYS else "title", limit=40)
+        sort=sort if sort in _CITATION_SORT_KEYS else "status", sort2=sort2 if sort2 in _CITATION_SORT_KEYS else "title", limit=40,
+        by_kind=True)
     items = page["items"]
     media_router.decorate(conn, items)
     return templates.TemplateResponse("_library_preview.html", {"request": request, "items": items, "total": page["total"]})

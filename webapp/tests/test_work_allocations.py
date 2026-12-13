@@ -377,6 +377,16 @@ class TestPanelInfoAndSessionStepper:
         assert info["total_hours"] == 3.0
         assert info["undated_count"] == 1
 
+    def test_panel_infos_for_all_tasks_match_one_by_one(self, conn):
+        _seed_task(conn, "t1")
+        _seed_task(conn, "t2")
+        first = db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
+        db.create_work_allocation(conn, "t1")
+        db.create_work_allocation(conn, "t2", "2026-08-18T09:00:00", "2026-08-18T10:30:00")
+        infos = db.work_allocation_panel_infos(conn)
+        assert infos == {"t1": db.work_allocation_panel_info(conn, "t1"), "t2": db.work_allocation_panel_info(conn, "t2")}
+        assert db.work_allocation_task_uids(conn)[first] == "t1"
+
     def test_panel_info_unknown_task_is_zero_filled(self, conn):
         assert db.work_allocation_panel_info(conn, "ghost") == {
             "count": 0, "scheduled_hours": 0.0, "total_hours": 0.0, "undated_count": 0,

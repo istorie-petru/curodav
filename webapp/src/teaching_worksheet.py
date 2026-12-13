@@ -12,7 +12,8 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 
-BLOCK_TYPES = {"choice": "Multiple choice", "truefalse": "True or false", "short": "Short answer", "long": "Long answer", "text": "Text"}
+BLOCK_TYPES = {"choice": "Multiple choice", "truefalse": "True or false", "short": "Short answer", "long": "Long answer", "text": "Text",
+               "cloze": "Fill in the blanks", "matching": "Matching", "ordering": "Put in order"}
 MAP = "map"  # a blank map from Atlas: each variant numbers a different set of its places; not a question type of the bank
 SHEET_TYPES = {**BLOCK_TYPES, MAP: "Blank map"}
 MAP_TEXT = "Write the names of the places marked on the map."
@@ -169,6 +170,8 @@ def _item(q: dict, number: list[int], rng: random.Random, block: dict, bank_chil
         item["options"] = opts
         item["mode"] = block.get("mode") or "partial"
         item["multi"] = sum(1 for o in opts if o.get("correct")) > 1
+    elif q["type"] in ("matching", "ordering"):  # written in Documents (2026-12-12): the pairs, or the things in their right order
+        item["options"] = [dict(o) for o in q.get("options") or []]
     return item
 
 

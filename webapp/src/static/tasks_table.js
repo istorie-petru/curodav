@@ -13,7 +13,7 @@
     return "/tasks/regions?region=table" + (window.location.search || "");
   }
 
-  // The status dropdown is the one inline editor: the pill repaints at once and the change is saved.
+  // Saving a status from the round check.
   async function saveStatus(uid, value) {
     try {
       const resp = await fetch(`/tasks/${uid}/update-field`, {
@@ -73,89 +73,30 @@
     });
   }
 
-  // ------------------------------------------------------------------ //
-  // Crowded rows: tag pills shrink to icon only (a dot when a tag has no
-  // icon), last one first, and grow back when there is room again.
-  // ------------------------------------------------------------------ //
-  function prepareTagPills(scope) {
-    scope.querySelectorAll(".task-row-tags .cell-tag:not([data-pill-ready]):not(.task-row-more)").forEach((pill) => {
-      pill.dataset.pillReady = "1";
-      const text = Array.from(pill.childNodes).filter((n) => n.nodeType === 3 && n.textContent.trim());
-      text.forEach((n) => {
-        const span = document.createElement("span");
-        span.className = "pill-text";
-        span.textContent = n.textContent.trim();
-        n.replaceWith(span);
-      });
-      if (!pill.querySelector(".icon")) pill.classList.add("no-icon");
-    });
-  }
-  function fitRowTags(row) {
-    const box = row.querySelector(".task-row-tags");
-    if (!box) return;
-    const pills = Array.from(box.querySelectorAll(".cell-tag:not(.task-row-more)"));
-    if (!pills.length) return;
-    let more = box.querySelector(".task-row-more");
-    if (!more) {
-      more = document.createElement("span");
-      more.className = "cell-tag task-row-more";
-      more.hidden = true;
-      box.appendChild(more);
-    }
-    const previous = pills.map((p) => p.classList.contains("is-compact"));
-    box.classList.add("is-measuring");
-    pills.forEach((p) => { p.hidden = false; });
-    more.hidden = true;
-    const gaps = (n) => Math.max(0, n - 1) * 4;
-    const widthWith = (compactFrom) => {
-      pills.forEach((p, i) => p.classList.toggle("is-compact", i >= compactFrom));
-      return pills.reduce((sum, p) => sum + p.getBoundingClientRect().width, 0) + gaps(pills.length);
-    };
-    const room = box.clientWidth;
-    let keep = pills.length; // how many stay full
-    while (keep > 0 && widthWith(keep) > room) keep -= 1;
-    // Even as icons they may not fit: the last ones hide behind a "+N" pill.
-    let shown = pills.length;
-    if (keep === 0 && widthWith(0) > room) {
-      const widths = pills.map((p) => p.getBoundingClientRect().width);
-      more.hidden = false;
-      const moreWidth = () => { more.textContent = "+" + (pills.length - shown); return more.getBoundingClientRect().width; };
-      while (shown > 0 && widths.slice(0, shown).reduce((a, w) => a + w, 0) + gaps(shown + 1) + moreWidth() > room) shown -= 1;
-      more.textContent = "+" + (pills.length - shown);
-      more.title = pills.slice(shown).map((p) => p.title || p.textContent.trim()).join(", ");
-    }
-    pills.forEach((p, i) => p.classList.toggle("is-compact", previous[i]));
-    box.getBoundingClientRect();
-    box.classList.remove("is-measuring");
-    pills.forEach((p, i) => { p.classList.toggle("is-compact", i >= keep); p.hidden = i >= shown; });
-    more.hidden = shown === pills.length;
-  }
-  let fitQueued = false;
-  function fitAllTags() {
-    if (fitQueued) return;
-    fitQueued = true;
-    requestAnimationFrame(() => {
-      fitQueued = false;
-      const body = document.getElementById("tasks-body");
-      if (!body) return;
-      prepareTagPills(body);
-      body.querySelectorAll(".task-row").forEach(fitRowTags);
-    });
-  }
-  const tagObserver = "ResizeObserver" in window ? new ResizeObserver(fitAllTags) : null;
-  function watchBody() {
-    const body = document.getElementById("tasks-body");
-    if (tagObserver && body) { tagObserver.disconnect(); tagObserver.observe(body); }
-    fitAllTags();
-  }
-  watchBody();
 
-  document.addEventListener("change", (e) => {
-    const target = e.target;
-    if (!target || !target.matches || !target.matches("input.task-status-radio")) return;
-    const trigger = currentBody().querySelector('.task-status-select[data-uid="' + target.dataset.uid + '"] .pill-select-trigger');
-    if (trigger) trigger.className = "multiselect-trigger pill-select-trigger pill-" + (target.dataset.color || "gray");
-    saveStatus(target.dataset.uid, target.value).then((ok) => { if (ok) regroupInPlace(); });
+  // The round check: a click marks the task done (a recurring task also records today), a second click opens it again.
+  // The circle fills at once; the row then glides to its new group.
+  document.addEventListener("click", async (e) => {
+    const check = e.target.closest && e.target.closest("#tasks-body [data-task-check]");
+    if (!check) return;
+    e.preventDefault();
+    const uid = check.dataset.uid;
+    const wasDone = check.dataset.status === "done" || check.dataset.status === "archived";
+    check.className = "task-check is-" + (wasDone ? "active" : "done");
+    let ok = true;
+    if (wasDone) {
+      ok = await saveStatus(uid, "active");
+    } else {
+      try {
+        const resp = await fetch(`/tasks/${uid}/complete`, { method: "POST", headers: { "X-Requested-With": "fetch" } });
+        if (!resp.ok) throw new Error("Could not mark the task done");
+      } catch (err) {
+        ok = false;
+        window.ccToast({ message: err.message, variant: "error" });
+        window.ccApi.refreshRegion(regionUrl(), "tasks-body").catch(() => {});
+      }
+    }
+    if (ok) regroupInPlace();
   });
 
   const selected = new Set();
@@ -351,6 +292,7 @@
   // the #tasks-body region from the server. Falls back to a full reload if
   // the fragment fetch itself fails after the mutation already succeeded.
   // ------------------------------------------------------------------ //
+  if (document.getElementById("tasks-body")) window.ccPageRefresh = () => window.ccApi.refreshRegion(regionUrl(), "tasks-body");
   document.addEventListener("cc-entity-changed", (e) => {
     const detail = e.detail || {};
     if (detail.type !== "task") return;
@@ -365,6 +307,6 @@
   });
 
   document.addEventListener("cc-region-swapped", (e) => {
-    if (e.detail && e.detail.id === "tasks-body") { reconcileAfterSwap(); watchBody(); playFlip(); }
+    if (e.detail && e.detail.id === "tasks-body") { reconcileAfterSwap(); playFlip(); }
   });
 })();

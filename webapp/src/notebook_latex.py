@@ -98,7 +98,7 @@ class _Inline(HTMLParser):
             self.out.append((citer and citer(a)) or r"\note{" + inline(html.unescape(a.get("data-note") or ""), cite_text=False) + "}")
             self.skip = 1
             return
-        opener = {"b": r"\textbf{", "strong": r"\textbf{", "i": r"\emph{", "em": r"\emph{", "code": r"\texttt{", "sub": r"\textsubscript{",
+        opener = {"b": r"\texignstrong{", "strong": r"\texignstrong{", "i": r"\emph{", "em": r"\emph{", "code": r"\texttt{", "sub": r"\textsubscript{",
                   "sup": r"\textsuperscript{"}.get(tag)
         if tag == "a" and re.match(r"^https?://", a.get("href") or ""):
             opener = r"\href{" + (a["href"].replace("\\", "").replace("{", "").replace("}", "").replace("%", r"\%").replace("#", r"\#")) + "}{"
@@ -159,7 +159,12 @@ def _list(items: list, style: str) -> str:
     return f"\\begin{{{env}}}\n" + "\n".join(rows) + f"\n\\end{{{env}}}"
 
 
+TABLE_SHORT = 14  # a column whose longest cell has at most this many letters keeps its natural width; the rest share the line
+
+
 def _table(data: dict) -> str:
+    """A table in Texign's table look (texign-blocks: \\texigntablestyle, "Lines"): short columns as wide as their text, long
+    ones sharing the rest of the line and wrapping, a rule under the header and a hairline under each row (István 2026-12-12)."""
     rows = [r for r in data.get("content") or [] if r]
     if not rows:
         return ""
@@ -168,15 +173,18 @@ def _table(data: dict) -> str:
     def side(c):
         value = (align.get(str(c)) or align.get(c)) if isinstance(align, dict) else (align[c] if isinstance(align, list) and c < len(align) else None)
         return {"center": "c", "right": "r"}.get(value, "l")
-    spec = "@{\\extracolsep{\\fill}}" + "".join(side(c) for c in range(width)) + "@{}"
-    lines = [r"\begin{center}", rf"\begin{{tabular*}}{{\linewidth}}{{{spec}}}", r"\toprule"]
+    longest = [max((len(r[c]) if c < len(r) and isinstance(r[c], str) else 0) for r in rows) for c in range(width)]
+    wraps = {"l": r"\raggedright", "c": r"\centering", "r": r"\raggedleft"}
+    spec = "@{}" + "".join(side(c) if longest[c] <= TABLE_SHORT else ">{" + wraps[side(c)] + r"\arraybackslash}X" for c in range(width)) + "@{}"
+    env = "tabularx" if "X" in spec else "tabular"
+    lines = [r"\par\noindent{\texigntablestyle", rf"\begin{{{env}}}" + (r"{\linewidth}" if env == "tabularx" else "") + f"{{{spec}}}"]
     for r, row in enumerate(rows):
         cells = [inline(c if isinstance(c, str) else "") for c in row] + [""] * (width - len(row))
         if data.get("withHeadings") and r == 0:
-            lines += [" & ".join(rf"\head{{{c}}}" for c in cells) + r" \\", r"\midrule"]
+            lines.append(" & ".join(rf"\head{{{c}}}" for c in cells) + r" \\ \texignheadrule")
         else:
-            lines.append(" & ".join(cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular*}", r"\end{center}"]
+            lines.append(" & ".join(cells) + r" \\ \texignrowrule")
+    lines += [rf"\end{{{env}}}}}\par"]
     return "\n".join(lines)
 
 

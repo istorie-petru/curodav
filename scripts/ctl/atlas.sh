@@ -38,6 +38,7 @@ atlas_install() {
     log "  install ${ATLAS_PACKAGES[*]} (drawing PDFs and PNGs)"
     log "  make Atlas's own Python environment in ${ATLAS_DIR}/.venv from ${CURRENT_LINK}/atlas/requirements.txt"
     log "  make ${data} for the data packs and download them (about 270 MB: Natural Earth, Pleiades, Cliopatria ...)"
+    log "  build the place database from the packs, once (Wikidata adds names and dates when it can be reached)"
     log "  set CC_ATLAS_PYTHON and CC_ATLAS_DATA in ${ENV_FILE} and restart the app; the Atlas page then makes and builds maps"
     return 0
   fi
@@ -61,6 +62,13 @@ atlas_install() {
   if ! runuser -u "$APP_USER" -- env HOME="$data" $(atlas_env "$data") "${ATLAS_DIR}/.venv/bin/python" -m cartobench.cli fetch; then
     err "The data packs did not all download; run 'sudo curodav-ctl atlas install' again (it continues where it stopped)."
     exit 1
+  fi
+  if [ ! -e "${data}/data/cartobench/db/index.sqlite" ]; then
+    log "Building the place database (a few minutes the first time)..."
+    # shellcheck disable=SC2046
+    runuser -u "$APP_USER" -- env HOME="$data" $(atlas_env "$data") "${ATLAS_DIR}/.venv/bin/python" -m cartobench.cli db build \
+      || runuser -u "$APP_USER" -- env HOME="$data" $(atlas_env "$data") "${ATLAS_DIR}/.venv/bin/python" -m cartobench.cli db build --no-wikidata \
+      || warn "The place database could not be built; maps still work. Run 'sudo curodav-ctl atlas install' again later."
   fi
   set_env_var CC_ATLAS_PYTHON "${ATLAS_DIR}/.venv/bin/python"
   set_env_var CC_ATLAS_DATA "$data"

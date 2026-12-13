@@ -319,3 +319,35 @@ def test_matching_albums_in_bulk_writes_only_a_sure_release(client, monkeypatch)
     assert run(albums=[["Mira", "Trains"]]) == "1 matched, 0 need a choice, 0 not found"
     assert client.get("/sound/care/albums").json()["albums"][0]["matched"]
     assert _undo_last(client) == {"undone": 3, "failed": 0}
+
+
+def _send(client, tmp_path, name, **tags):
+    _song(tmp_path / "out" / name, **tags)
+    got = client.post("/sound/care/incoming", files={"file": (name, (tmp_path / "out" / name).read_bytes(), "audio/mpeg")}, headers=ORIGIN)
+    assert got.status_code == 201, got.text
+    return got.json()
+
+
+def test_a_song_is_added_with_its_details_into_its_place_and_a_playlist(client, tmp_path):
+    read = _send(client, tmp_path, "Lou - Gone.mp3", title="Gone", artist="Lou")
+    assert read["tags"]["title"] == "Gone" and read["artists"] == ["Lou"] and read["same"] is None
+    assert not any("Gone" in p for p in _tracks(client))  # it waits outside the music until Add
+    uid = client.post("/sound/data/playlists", json={"name": "Mine"}, headers=ORIGIN).json()["uid"]
+    added = _post(client, f"/incoming/{read['token']}", tags={"title": "Gone", "album": "Late", "tracknumber": "4", "genre": "Pop", "date": "2024"},
+                  artists=["Lou", "Mira"], playlist=uid)
+    assert added["path"] == "Lou & Mira/Late/04 - Gone.mp3"
+    song = _tracks(client)[added["path"]]
+    assert (song["album"], song["genre"], song["artists"]) == ("Late", "Pop", ["Lou", "Mira"])
+    assert client.get("/sound/data/library").json()["playlists"][0]["tracks"] == [added["path"]]
+    assert client.post(f"/sound/care/incoming/{read['token']}", json={"tags": {"title": "x"}}, headers=ORIGIN).status_code == 404  # used up
+
+
+def test_adding_tells_a_song_already_there_and_refuses_what_is_not_a_song(client, tmp_path):
+    read = _send(client, tmp_path, "again.mp3", title="Aria", artist="Mira")
+    assert read["same"]["title"] == "Aria"
+    assert client.post(f"/sound/care/incoming/{read['token']}", json={"tags": {"title": "Aria", "genre": "Not a genre"}}, headers=ORIGIN).status_code == 422
+    added = _post(client, f"/incoming/{read['token']}", tags={"title": "Aria", "album": "Trains", "tracknumber": "1"}, artists=["Mira"])
+    assert added["path"] == "Mira/Trains/01 - Aria.mp3" and len([t for t in _tracks(client).values() if t["title"] == "Aria"]) == 3
+    bad = client.post("/sound/care/incoming", files={"file": ("notes.txt", b"words", "text/plain")}, headers=ORIGIN)
+    assert bad.status_code == 422
+    assert client.post("/sound/care/incoming/nothex/drop", headers=ORIGIN).status_code == 204

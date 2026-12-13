@@ -14,6 +14,7 @@ import re
 import shutil
 import sqlite3
 import threading
+import time
 import unicodedata
 import uuid
 from collections import Counter, defaultdict
@@ -225,6 +226,9 @@ def _picture(data: bytes) -> bytes:
 
 def _credit(names: list[str]) -> str:
     return " & ".join([", ".join(names[:-1]), names[-1]] if len(names) > 2 else names)
+
+
+credit, picture = _credit, _picture  # for music_add.py
 
 
 def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None, cover: bytes | None = None,
@@ -833,13 +837,21 @@ def _target(row: dict, folder_template: str, file_template: str, suffix: str) ->
     return "/".join([*parts, name]) + suffix
 
 
+def place_for(conn, row: dict, suffix: str) -> str:
+    """Where a new song goes in the music folder, by the folder and file name patterns; with no track number, its title alone."""
+    pattern = templates(conn)
+    file_pattern = pattern["file"] if row.get("tracknumber") or "tracknumber" not in pattern["file"] else "{title}"
+    return _target({"title": "", "artist": "", "albumartist": "", "album": "", "date": "", "genre": "", **row}, pattern["folder"], file_pattern, suffix)
+
+
 def plan_moves(conn, folder_template: str, file_template: str) -> list[dict[str, Any]]:
     if not file_template.strip() or "/" in file_template:
         raise ValueError("The file name pattern is a name, without folders")
     root = _root()
     out, taken = [], set()
+    real_root = root.resolve() if root else None
     for r in conn.execute("SELECT * FROM music_tracks ORDER BY path").fetchall():
-        if music.inside(root, r["path"]) is None:
+        if music.inside(root, r["path"], real_root) is None:
             continue
         old = music_listening.relative(root, r["path"])
         new = _target(dict(r), folder_template, file_template, Path(old).suffix)
@@ -931,18 +943,32 @@ def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int,
             raise ValueError(f"Still busy: {_job['name']}")
         _job.update(running=True, name=name, done=0, total=0, note="", message="")
 
-    def progress(done: int, total: int, note: str = "") -> None:
-        _job.update(done=done, total=total, note=note)
+    from . import notifications
+
+    seen = {"at": 0.0}
 
     def run() -> None:
-        try:
-            with db.connect(Path(db_path)) as conn:
+        state = "failed"
+        with db.connect(Path(db_path), reuse_schema=True) as conn:
+
+            def progress(done: int, total: int, note: str = "") -> None:
+                _job.update(done=done, total=total, note=note)
+                now = time.monotonic()
+                if now - seen["at"] > 2 or done == total:  # the process list follows, without a write per song
+                    seen["at"] = now
+                    notifications.report(conn, "sound-care", name, done=done, total=total, note=note, kind="sound", url="/sound#/care")
+
+            notifications.report(conn, "sound-care", name, kind="sound", url="/sound#/care")
+            try:
                 _job["message"] = work(conn, progress)
-        except Exception:
-            logger.exception("%s failed", name)
-            _job["message"] = f"{name} failed; see Settings, Logs"
-        finally:
-            _job["running"] = False
+                state = "done"
+            except Exception:
+                logger.exception("%s failed", name)
+                _job["message"] = f"{name} failed; see Settings, Logs"
+                notifications.problem(conn, f"{name} failed", "See Settings, Logs", key=None)
+            finally:
+                _job["running"] = False
+                notifications.report(conn, "sound-care", name, state, _job["done"], _job["total"], message=_job["message"] or "")
 
     threading.Thread(target=run, daemon=True).start()
     return job()

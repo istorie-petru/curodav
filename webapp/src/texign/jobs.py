@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import modules
+from .. import i18n, modules
 from ..log import get_logger
 
 logger = get_logger(__name__)
@@ -21,7 +21,7 @@ MODULE = "texign"
 FOLDER = ("Home/Documents", "Exports")
 KEPT = 100
 
-modules.register(modules.Module(MODULE, "Documents", "/settings/documents", icon="file-text",
+modules.register(modules.Module(MODULE, "Documents", "/settings/pdf-engine/documents", icon="file-text",
                                 description="Print-ready PDFs from notes and Markdown files: articles, books, covers, themes and checks, built in the background"))
 
 
@@ -69,7 +69,7 @@ def add(conn: sqlite3.Connection, spec: dict, source: str = "app") -> dict:
     from . import checks
 
     job_id = uuid.uuid4().hex[:12]
-    found = checks.run(conn, spec)
+    found = checks.run(conn, spec) if "document" not in spec else None
     conn.execute("INSERT INTO texign_jobs (id, spec, state, source, created_at, checks) VALUES (?, ?, 'queued', ?, ?, ?)",
                  (job_id, json.dumps(spec), source, _now(), json.dumps(found)))
     conn.execute("DELETE FROM texign_jobs WHERE state IN ('done', 'failed') AND id NOT IN (SELECT id FROM texign_jobs ORDER BY created_at DESC LIMIT ?)", (KEPT,))
@@ -107,6 +107,18 @@ def run_next(conn: sqlite3.Connection) -> bool:
 
     try:
         spec = job["spec"]
+        if spec.get("document"):  # a document of the designer (designer.py): its own file, printed as it is now
+            from . import designer
+
+            doc = designer.load(conn, spec["document"])
+            if spec.get("exam"):  # every variant of an exam from the bank, and their answers, in a zip
+                saved = library.keep(conn, designer.file_name(doc) + ".zip", io.BytesIO(designer.exam_zip(conn, doc)))
+            elif spec.get("variant") == "answers":
+                saved = library.keep(conn, designer.file_name(doc) + " - " + i18n.gettext("answer sheet") + ".pdf", io.BytesIO(designer.pdf(conn, doc, "answers")))
+            else:
+                saved = library.keep(conn, designer.file_name(doc) + ".pdf", io.BytesIO(designer.pdf(conn, doc)))
+            _finish(conn, job["id"], "done", file=saved)
+            return True
         data, name, _ = notebook_export.export(conn, spec["sources"], "texign", spec["together"] != "0", specs.latex_options(spec), spec["title"])
         saved = library.keep(conn, name, io.BytesIO(data))
         stem = re.sub(r"\.(pdf|zip)$", "", saved.rsplit("/", 1)[-1])

@@ -284,5 +284,10 @@
  "Wikilink": "Wikilink",
  "Yearly": "Anual",
  "Your pictures could not be loaded": "Imaginile tale nu s-au putut încărca",
- "“%(title)s” added": "„%(title)s” a fost adăugat"
+ "“%(title)s” added": "„%(title)s” a fost adăugat",
+ "%(num)s match": [
+  "%(num)s rezultat",
+  "%(num)s rezultate",
+  "%(num)s de rezultate"
+ ]
 }

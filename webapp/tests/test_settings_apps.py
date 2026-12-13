@@ -31,31 +31,51 @@ def _conn(client):
 
 
 def test_each_new_app_has_its_own_settings_page_in_its_group(client):
-    for url, words in (("/settings/documents", ("TeX Live", "New documents", "Colophon", "Cover details")),
-                       ("/settings/atlas", ("Map engine", "C: &gt; Maps", "Builds")),
+    for url, words in (("/settings/pdf-engine", ("TeX Live", "Map engine")),
+                       ("/settings/pdf-engine/documents", ("New documents", "Colophon", "Cover details", "Each kind starts as")),
+                       ("/settings/pdf-engine/maps", ("C: &gt; Maps", "Map builds")),
+                       ("/settings/pdf-engine/places", ("The map engine is not installed",)),
+                       ("/settings/pdf-engine/builds", ("Documents and notes", "Maps")),
                        ("/settings/captures", ("Pictures and videos", "HEIC pictures", "Place names", "Phone app")),
                        ("/settings/feeds", ("Feeds followed", "Articles kept", "Importance"))):
         page = client.get(url)
         assert page.status_code == 200, url
         assert all(w in page.text for w in words), url
     urls = {k: m.settings_url for k, m in modules.MODULES.items()}
-    assert (urls["texign"], urls["atlas"], urls["captures"]) == ("/settings/documents", "/settings/atlas", "/settings/captures")
+    assert (urls["texign"], urls["atlas"], urls["captures"]) == ("/settings/pdf-engine/documents", "/settings/pdf-engine/maps", "/settings/captures")
+    for old, new in (("/settings/documents", "/settings/pdf-engine/documents"), ("/settings/atlas", "/settings/pdf-engine/maps"),
+                     ("/settings/documents/themes", "/settings/pdf-engine/themes"), ("/settings/documents/cover", "/settings/pdf-engine/documents/cover"),
+                     ("/atlas/builds", "/settings/pdf-engine/builds#maps")):
+        assert client.get(old, follow_redirects=False).headers["location"] == new, old
     assert "/settings/modules" not in urls.values()  # no module tab falls back on the Modules list
 
 
+def test_the_pdf_engine_is_its_own_page_on_the_settings_home(client, monkeypatch):
+    from src import header_views
+
+    monkeypatch.setattr(modules, "enabled_keys", lambda: {"texign", "atlas", "notebook"})
+    assert "/settings/pdf-engine" not in [u for _, u in modules.settings_items()]  # not a tab under Modules
+    names = [g["name"] for g in header_views.current_settings_groups()]
+    assert names[names.index("Modules") + 1] == "PDF engine"
+    assert "/settings/pdf-engine" in client.get("/settings").text
+    views = [u for _, u in header_views.pdf_engine_group()["items"]]
+    assert views == ["/settings/pdf-engine", "/settings/pdf-engine/documents", "/settings/pdf-engine/themes", "/settings/pdf-engine/maps",
+                     "/settings/pdf-engine/places", "/settings/pdf-engine/builds"]
+
+
 def test_a_document_choice_is_saved_and_refused_when_unknown(client):
-    done = client.post("/settings/documents", data={"lang": "en", "colophon": "1"}, follow_redirects=False)
-    assert done.headers["location"] == "/settings/documents"
+    done = client.post("/settings/pdf-engine/documents", data={"lang": "en", "colophon": "1"}, follow_redirects=False)
+    assert done.headers["location"] == "/settings/pdf-engine/documents"
     with _conn(client) as conn:
         chosen = texign_settings.get(conn)
     assert (chosen["lang"], chosen["colophon"]) == ("en", "1")
-    refused = client.post("/settings/documents", data={"cover": "golden"}, follow_redirects=False)
+    refused = client.post("/settings/pdf-engine/documents", data={"cover": "golden"}, follow_redirects=False)
     assert "error=" in refused.headers["location"]
 
 
 def test_notebook_settings_point_to_documents_for_the_document_choices(client):
     page = client.get("/settings/notebook").text
-    assert "/settings/documents#new" in page and "export-lang-form" not in page
+    assert "/settings/pdf-engine/documents#new" in page and "export-lang-form" not in page
 
 
 def test_new_feeds_start_from_the_settings(client):

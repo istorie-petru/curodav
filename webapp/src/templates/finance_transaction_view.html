@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
+{% from "_view_rows.html" import vi_rows, vf_row, vf_add_detail %}
 {% from "_inputs.html" import text_input %}
 {% from "_date_time_fields.html" import date_field with context %}
 {# A transaction's view is also its form (rules/modals-and-inputs.md): one row per field, and the form saves itself
@@ -16,16 +16,22 @@
 {% macro name_of(items, uid) %}{{ (items | selectattr('uid', 'equalto', uid) | map(attribute='name') | first) or '' }}{% endmacro %}
 {% macro pick(st_name, st_label, st_items, st_selected) %}{% set st_label = st_label|tr %}{% set st_form_id = 'finance-transaction-form' %}{% include "_status_type_row.html" %}{% endmacro %}
 <div class="finance-txn-grid" data-txn-type="{{ kind }}" data-status="{{ status }}">
+{% set _txn_people = object_contacts(request, 'transaction', t.uid) if t and t.uid else [] %}
+{# Calm window: Tag and People show once they hold something; until then they wait in "Add a detail" (as tasks). #}
+{% set _details = [] %}
+{% if not tag_old and kind != 'transfer' %}{% set _void = _details.append({'key': 'tag', 'label': 'Tag', 'icon': 'tag'}) %}{% endif %}
+{% if not _txn_people %}{% set _void = _details.append({'key': 'people', 'label': 'People', 'icon': 'users'}) %}{% endif %}
 {% call vi_rows() %}
-{% call(part) vf_row('text', 'Description', open=_new) %}{% if part == 'show' %}{% if t and t.description %}<span class="vi-text">{{ t.description }}</span>{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="txn-description">{{ _("Description") }}</label>{{ text_input({'id': 'txn-description', 'name': 'description', 'value': (t.description if t else ''), 'aria-label': _('Description'), 'autofocus': _new}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('align-left', 'Description', open=_new) %}{% if part == 'show' %}{% if t and t.description %}<span class="vi-text">{{ t.description }}</span>{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="txn-description">{{ _("Description") }}</label>{{ text_input({'id': 'txn-description', 'name': 'description', 'value': (t.description if t else ''), 'aria-label': _('Description'), 'autofocus': _new}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('wallet', 'Amount', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ amount_text }}</span>{% else %}<div class="field"><label class="sr-only" for="txn-amount">{{ _("Amount") }}</label>{{ text_input({'id': 'txn-amount', 'name': 'amount', 'value': amount_text, 'inputmode': 'decimal', 'required': true, 'aria-label': _('Amount')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('shapes', 'Type') %}{% if part == 'show' %}{% if kind %}<span class="vi-text">{{ name_of(type_items, kind) }}</span>{% else %}<span class="vi-empty">{{ _("Choose a type") }}</span>{% endif %}{% else %}{{ pick('type', 'Type', type_items, kind) }}{% endif %}{% endcall %}
 {% call(part) vf_row('calendar', 'Date') %}{% if part == 'show' %}{% if _date %}<span class="vi-text">{{ _date | relative_date }}</span>{% else %}<span class="vi-empty">{{ _("Add a date") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only">{{ _("Date") }}</label>{{ date_field('date', _date, label='Date', short=true) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('landmark', 'Account') %}{% if part == 'show' %}{% if _account %}<span class="vi-text">{{ name_of(account_items, _account) }}</span>{% else %}<span class="vi-empty">{{ _("Choose an account") }}</span>{% endif %}{% else %}{{ pick('account_uid', 'Account', account_items, _account) }}{% endif %}{% endcall %}
 {% call(part) vf_row('arrow-right', 'To account', cls='finance-transfer-only') %}{% if part == 'show' %}{% if t and t.to_account_uid %}<span class="vi-text">{{ name_of(account_items, t.to_account_uid) }}</span>{% else %}<span class="vi-empty">{{ _("Choose the account it goes to") }}</span>{% endif %}{% else %}{{ pick('to_account_uid', 'To account', account_items, t.to_account_uid if t and t.to_account_uid else '') }}{% endif %}{% endcall %}
-{% call(part) vf_row('tag', 'Tag', cls='finance-plain-only') %}{% if part == 'show' %}{% if tag_old %}{% for n in tag_old %}<span class="cell-tag tag-gray">{{ n }}</span> {% endfor %}{% else %}<span class="vi-empty">{{ _("Add a tag") }}</span>{% endif %}{% else %}{% include "_finance_tag_field.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('users', 'People') %}{% if part == 'show' %}{% set _people = object_contacts(request, 'transaction', t.uid) if t and t.uid else [] %}{% if _people %}{{ _people | map(attribute='full_name') | join(', ') }}{% else %}<span class="vi-empty">{{ _("Add people") }}</span>{% endif %}{% else %}{% set ms_form_id = 'finance-transaction-form' %}{% set contacts_object_type = 'transaction' %}{% set contacts_object_id = t.uid if t else '' %}{% include "_contacts_row.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('tag', 'Tag', cls='finance-plain-only', unset=not tag_old, key='tag') %}{% if part == 'show' %}{% if tag_old %}{% for n in tag_old %}<span class="cell-tag tag-gray">{{ n }}</span> {% endfor %}{% else %}<span class="vi-empty">{{ _("Add a tag") }}</span>{% endif %}{% else %}{% include "_finance_tag_field.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('users', 'People', unset=not _txn_people, key='people') %}{% if part == 'show' %}{% set _people = object_contacts(request, 'transaction', t.uid) if t and t.uid else [] %}{% if _people %}{{ _people | map(attribute='full_name') | join(', ') }}{% else %}<span class="vi-empty">{{ _("Add people") }}</span>{% endif %}{% else %}{% set ms_form_id = 'finance-transaction-form' %}{% set contacts_object_type = 'transaction' %}{% set contacts_object_id = t.uid if t else '' %}{% include "_contacts_row.html" %}{% endif %}{% endcall %}
 {% endcall %}
+{{ vf_add_detail(_details) }}
 </div>
 </form>
 {% endcall %}

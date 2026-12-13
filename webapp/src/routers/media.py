@@ -44,8 +44,11 @@ def decorate(conn, items: list[dict]) -> list[dict]:
     custom = db.media_kinds_by_uid(conn)
     overall = db.overall_ratings(conn, items)
     tag_store.attach_items(conn, "media", items)
+    blank = db.citation_library.without_file(conn, [c["uid"] for c in items if c.get("uid")])
     for c in items:
         kind = media.kind_for(c.get("type") or "", custom)
+        if c.get("uid") in blank:
+            kind = media.cited(kind)
         c["kind"] = kind
         c["status_label"] = media.status_label(c.get("status") or "", kind.verb) if c.get("status") else ""
         c["overall"] = overall.get(c["uid"])
@@ -211,11 +214,16 @@ def ocr_start(euid: str, conn=Depends(get_db)):
 
     def work() -> None:
         with db.connect(Path(db_file)) as c:
+            from .. import notifications
+
+            notifications.report(c, key, "Making a PDF searchable", kind="library")
             try:
                 book_convert.ocr_pdf(c, path)
                 db.set_app_meta(c, key, json.dumps({"state": "done", "message": "Searchable copy ready"}))
+                notifications.report(c, key, "Making a PDF searchable", "done", message="Searchable copy ready")
             except Exception as exc:  # noqa: BLE001  reported to the reader, not raised
                 db.set_app_meta(c, key, json.dumps({"state": "failed", "message": str(exc)}))
+                notifications.report(c, key, "Making a PDF searchable", "failed", message=str(exc))
 
     if db_file:
         threading.Thread(target=work, daemon=True, name="pdf-ocr").start()

@@ -134,7 +134,18 @@ try {
     return document.documentElement.hasAttribute("data-sidebar-expanded");
   }
 
-  function setExpanded(expanded) {
+  let resizeTimer = null;
+  function setExpanded(expanded, sliding) {
+    // While it slides (ui/motion.js glides the page beside it), names keep to one line; layouts that measure themselves
+    // hear one resize once it has arrived, not two page-wide ones at the start.
+    if (sliding) {
+      document.documentElement.classList.add("is-sidebar-sliding");
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        document.documentElement.classList.remove("is-sidebar-sliding");
+        window.dispatchEvent(new Event("resize"));
+      }, 220);
+    }
     if (expanded) {
       document.documentElement.setAttribute("data-sidebar-expanded", "1");
       localStorage.setItem(EXPANDED_KEY, "1");
@@ -142,24 +153,24 @@ try {
       document.documentElement.removeAttribute("data-sidebar-expanded");
       localStorage.removeItem(EXPANDED_KEY);
     }
-    document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
+    document.querySelectorAll("[data-sidebar-toggle]").forEach((toggle) => {
       toggle.setAttribute("aria-pressed", expanded ? "true" : "false");
       toggle.title = expanded ? t("Collapse sidebar") : t("Expand sidebar");
       toggle.setAttribute("aria-label", toggle.title);
     });
-    window.dispatchEvent(new Event("resize"));
-    setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
   }
 
   function initExpandToggle() {
     // Sync the buttons' own state with what the head script already
     // applied -- this file loads after that inline script has run.
     setExpanded(isExpanded());
-    document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
-      if (toggle.dataset.bound) return;
-      toggle.dataset.bound = "1";
-      toggle.addEventListener("click", () => setExpanded(!isExpanded()));
+    // One listener for every sidebar button, so a header swapped in place keeps working.
+    if (window.ccSidebarToggleBound) return;
+    window.ccSidebarToggleBound = true;
+    document.addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest("[data-sidebar-toggle]")) setExpanded(!isExpanded(), true);
     });
+    document.addEventListener("cc-region-refreshed", () => setExpanded(isExpanded()));
   }
 
   // Per-space project-tree toggles. A space with no stored preference keeps
@@ -198,6 +209,41 @@ try {
 })();
 
 } catch (err) { console.error('sidebar_tree.js', err); }
+/* ui/all_apps.js */
+try {
+// "All apps" at a sidebar's foot (layout audit 2026-12-11, option B; _all_apps.html): opens a grouped panel of every app. The main
+// sidebar loads this through bundle_b.js; Sound, Pineart and Captures load it on their own pages. Pinning is in Settings.
+(function () {
+  if (window.ccAllAppsBound) return;
+  window.ccAllAppsBound = true;
+  function panel() { return document.getElementById("all-apps-panel"); }
+  function button() { return document.querySelector("[data-all-apps]"); }
+  function setOpen(open) {
+    const p = panel();
+    const btn = button();
+    if (!p || !btn) return;
+    p.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.classList.toggle("is-open", open);
+  }
+  document.addEventListener("click", (e) => {
+    const target = e.target.closest ? e.target : null;
+    if (!target) return;
+    const p = panel();
+    if (target.closest("[data-all-apps]")) { if (p) setOpen(p.hidden); return; }
+    if (p && !p.hidden && !target.closest("#all-apps-panel")) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    const p = panel();
+    if (e.key === "Escape" && p && !p.hidden) {
+      setOpen(false);
+      const btn = button();
+      if (btn) btn.focus();
+    }
+  });
+})();
+
+} catch (err) { console.error('ui/all_apps.js', err); }
 /* mobile_nav_drawer.js */
 try {
 (function () {
@@ -580,6 +626,57 @@ try {
   let cleanState = null;
   let opener = null;
 
+  // The right panel (page frame, 2026-12-12): on a list page (main[data-panel-page]) on a wide screen, an item's view window
+  // docks at the right as the page's panel instead of floating over a scrim. The list stays usable next to it, a click on
+  // another row swaps the panel's item, and a save inside the panel refreshes the list at once. Phones keep the bottom sheet.
+  const PANEL_WIDE = window.matchMedia("(min-width: 1100px)");
+  let docked = false;
+  let panelRow = null; // the URL of the item the panel shows, to mark its row
+  function panelPage() {
+    return !!document.querySelector("main[data-panel-page]");
+  }
+  // The docked panel slides in from the right edge and back out (style.css "Sidebar motion"); a closing one keeps its
+  // content until it is out of sight, unless something opens in it first.
+  let closingPanel = null;
+  function slidePanel(open) {
+    if (!dialog || !dialog.animate || (window.ccMotion && window.ccMotion.still())) return null;
+    return dialog.animate([{ transform: "translateX(100%)" }, { transform: "none" }],
+      { duration: 200, easing: "cubic-bezier(.2, 0, 0, 1)", direction: open ? "normal" : "reverse", fill: open ? "none" : "forwards" });
+  }
+  function setDocked(on) {
+    docked = on;
+    overlay.classList.toggle("is-docked", on);
+    document.body.classList.toggle("panel-docked", on);
+    if (dialog) dialog.setAttribute("aria-modal", on ? "false" : "true");
+  }
+  function markPanelRow() {
+    document.querySelectorAll(".is-panel-open").forEach((el) => el.classList.remove("is-panel-open"));
+    if (!docked || !panelRow) return;
+    document.querySelectorAll("main [data-modal]").forEach((a) => {
+      if ((a.getAttribute("data-modal") || a.getAttribute("href")) !== panelRow) return;
+      (a.closest(".contact-row-wrap, .kanban-card, tr") || a).classList.add("is-panel-open");
+    });
+  }
+  // A change saved inside the docked panel goes to the list beside it now, not when the panel closes.
+  // A view window's own form names its kind of change (data-cc-change), which an inline edit's save does not pass on.
+  function flushDocked() {
+    if (!docked || !pendingReload) return;
+    const own = body.querySelector("form[data-cc-change]");
+    const change = pendingChange || (own ? { type: own.getAttribute("data-cc-change"), action: "edit" } : null);
+    if (!change || !window.ccApi || !window.ccApi.dispatchChange) return;
+    if (window.ccApi.dispatchChange(change)) {
+      pendingReload = false;
+      pendingChange = null;
+      pendingForceReload = false;
+    }
+  }
+  document.addEventListener("cc-region-swapped", markPanelRow);
+  PANEL_WIDE.addEventListener("change", () => {
+    if (!docked || PANEL_WIDE.matches) return;
+    setDocked(false);
+    document.body.classList.add("modal-open");
+  });
+
   function formState() {
     if (!body) return "";
     const parts = [];
@@ -704,11 +801,32 @@ try {
        customCloseHandler = null;
        handler();
      }
+     const slideOut = docked ? slidePanel(false) : null;
      overlay.classList.remove("is-open");
      document.body.classList.remove("modal-open");
-     body.innerHTML = "";
-     if (header) header.innerHTML = "";
-     if (footer) footer.innerHTML = "";
+     if (docked && !slideOut) setDocked(false);
+     panelRow = null;
+     markPanelRow();
+     const clear = () => {
+       body.innerHTML = "";
+       if (header) header.innerHTML = "";
+       if (footer) footer.innerHTML = "";
+     };
+     if (slideOut) {
+       closingPanel = slideOut;
+       slideOut.finished.then(() => {
+         if (closingPanel !== slideOut) return;
+         closingPanel = null;
+         if (overlay.classList.contains("is-open")) return;
+         overlay.classList.add("is-undocking"); // no fade of an empty window where the panel was
+         setDocked(false);
+         slideOut.cancel();
+         clear();
+         requestAnimationFrame(() => overlay.classList.remove("is-undocking"));
+       }, () => {});
+     } else {
+       clear();
+     }
      currentUrl = null;
      cleanState = null;
      modalStack.length = 0;
@@ -948,6 +1066,7 @@ try {
                 pendingForceReload = true;
               }
               await refreshModalContent(); // re-render in place, modal stays open
+              flushDocked();
             } else {
               closeModal();
               if (form.hasAttribute("data-follow-redirect") && resp.redirected) {
@@ -1055,6 +1174,11 @@ try {
        else modalStack.push(currentUrl);
      }
      currentUrl = url;
+     if (closingPanel) { closingPanel.cancel(); closingPanel = null; }
+     // A view window opened from a list page docks as the right panel; whatever opens inside the panel stays in it.
+     const dock = PANEL_WIDE.matches && panelPage() && (wasOpen ? docked : fragment.getAttribute("data-modal-kind") === "view");
+     if (dock !== docked) setDocked(dock);
+     if (dock && trigger && !overlay.contains(trigger)) panelRow = url;
      // Navigating inside an already-open modal (e.g. a habit's month
      // arrows) keeps any change made earlier in it pending for close.
      if (!wasOpen) {
@@ -1063,10 +1187,12 @@ try {
        pendingForceReload = false;
      }
      overlay.classList.add("is-open");
+     if (dock && !wasOpen) slidePanel(true);
      // See closeModal()'s own comment -- style.css hides the mobile
      // bottom bar (.mobile-tabbar) for as long as this class is present,
      // so it can't sit on top of the open dialog's footer.
-     document.body.classList.add("modal-open");
+     if (!dock) document.body.classList.add("modal-open");
+     markPanelRow();
      if (dialog) {
        const size = trigger ? trigger.getAttribute("data-modal-size") : null;
        dialog.classList.toggle("is-wide", size === "wide" || !!(body && body.querySelector("[data-modal-wide]")));
@@ -1170,6 +1296,20 @@ try {
       guardLeave(() => openModal(trigger.getAttribute("href"), trigger));
       return;
     }
+    // Another row clicked while the panel is docked: its item replaces the panel's, with no Back to the one before.
+    if (docked && !overlay.contains(trigger)) {
+      const url = trigger.getAttribute("data-modal") || trigger.getAttribute("href");
+      const swap = () => {
+        flushDocked();
+        modalStack.length = 0;
+        currentUrl = null;
+        openModal(url, trigger);
+      };
+      // Like Notes or Notion: what was typed in the panel is saved as the next item opens, not thrown away.
+      const saveFirst = window.ccViewFormSaveAll ? window.ccViewFormSaveAll() : Promise.resolve(true);
+      saveFirst.then((ok) => { if (ok) guardLeave(swap); });
+      return;
+    }
     // Loading feedback (style.css's .is-loading) between tap and the
     // modal actually appearing -- previously nothing acknowledged the
     // click at all until the fetch resolved, which read as a dead tap on
@@ -1228,7 +1368,7 @@ try {
   }
 
   function trapTabKey(e) {
-    if (!overlay.classList.contains("is-open") || !dialog) return;
+    if (!overlay.classList.contains("is-open") || !dialog || docked) return;
     const focusable = getFocusableElements();
     if (focusable.length === 0) {
       e.preventDefault();
@@ -1254,6 +1394,9 @@ try {
   }
 
   document.addEventListener("keydown", (e) => {
+    // A docked panel is part of the page: typing in the page's own fields (its search) never closes or saves it.
+    const a = document.activeElement;
+    if (docked && a && !overlay.contains(a) && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
     if (e.key === "Escape" && overlay.classList.contains("is-open")) {
       // An open confirm toast takes Esc for itself.
       if (window.ccConfirmOpen && window.ccConfirmOpen()) return;
@@ -1262,7 +1405,7 @@ try {
     }
     // Ctrl+Enter (Cmd+Enter) presses the primary from anywhere in the form, a long text box included.
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && overlay.classList.contains("is-open") && footer) {
-      const primary = footer.querySelector('.btn.primary[type="submit"]:not([disabled]), .btn-split-main:not([disabled])');
+      const primary = footer.querySelector('.btn.primary[type="submit"]:not([disabled]), .btn-split-main:not([disabled]), .modal-done');
       if (primary) {
         e.preventDefault();
         primary.click();
@@ -1346,10 +1489,12 @@ try {
     markChanged: function () {
       pendingReload = true;
       pendingForceReload = true;
+      flushDocked();
     },
     markChangedWith: function (change) {
       pendingReload = true;
       pendingChange = change;
+      flushDocked();
     },
     refresh: function () {
       return refreshModalContent();

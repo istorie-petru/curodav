@@ -297,7 +297,8 @@
             const data = await response.json().catch(() => ({}));
             if (!response.ok) { toast(data.error || "Not saved", "error"); return; }
             toast(replace ? t("Picture saved") : t("Saved as %(name)s", { name: data.path.split("/").pop() }));
-            window.location.reload();
+            if (typeof explorerNavigate === "function" && document.getElementById("explorer")) explorerNavigate(window.location.href, false);
+            else window.location.reload();
         }
         const act = (what, b) => {
             if (!state) return;

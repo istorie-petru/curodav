@@ -6,7 +6,18 @@
     return document.documentElement.hasAttribute("data-sidebar-expanded");
   }
 
-  function setExpanded(expanded) {
+  let resizeTimer = null;
+  function setExpanded(expanded, sliding) {
+    // While it slides (ui/motion.js glides the page beside it), names keep to one line; layouts that measure themselves
+    // hear one resize once it has arrived, not two page-wide ones at the start.
+    if (sliding) {
+      document.documentElement.classList.add("is-sidebar-sliding");
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        document.documentElement.classList.remove("is-sidebar-sliding");
+        window.dispatchEvent(new Event("resize"));
+      }, 220);
+    }
     if (expanded) {
       document.documentElement.setAttribute("data-sidebar-expanded", "1");
       localStorage.setItem(EXPANDED_KEY, "1");
@@ -14,24 +25,24 @@
       document.documentElement.removeAttribute("data-sidebar-expanded");
       localStorage.removeItem(EXPANDED_KEY);
     }
-    document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
+    document.querySelectorAll("[data-sidebar-toggle]").forEach((toggle) => {
       toggle.setAttribute("aria-pressed", expanded ? "true" : "false");
       toggle.title = expanded ? t("Collapse sidebar") : t("Expand sidebar");
       toggle.setAttribute("aria-label", toggle.title);
     });
-    window.dispatchEvent(new Event("resize"));
-    setTimeout(() => window.dispatchEvent(new Event("resize")), 180);
   }
 
   function initExpandToggle() {
     // Sync the buttons' own state with what the head script already
     // applied -- this file loads after that inline script has run.
     setExpanded(isExpanded());
-    document.querySelectorAll("#sidebar-expand-toggle, [data-sidebar-toggle]").forEach((toggle) => {
-      if (toggle.dataset.bound) return;
-      toggle.dataset.bound = "1";
-      toggle.addEventListener("click", () => setExpanded(!isExpanded()));
+    // One listener for every sidebar button, so a header swapped in place keeps working.
+    if (window.ccSidebarToggleBound) return;
+    window.ccSidebarToggleBound = true;
+    document.addEventListener("click", (e) => {
+      if (e.target.closest && e.target.closest("[data-sidebar-toggle]")) setExpanded(!isExpanded(), true);
     });
+    document.addEventListener("cc-region-refreshed", () => setExpanded(isExpanded()));
   }
 
   // Per-space project-tree toggles. A space with no stored preference keeps

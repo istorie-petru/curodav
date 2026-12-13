@@ -59,7 +59,7 @@
     {% for r in export.rows if not r.only or (_tex and (r.only == 'texign' or export.doc_class == 'book')) %}
     {{ select_row('/notebook/export-defaults', 'export-' ~ r.key|replace('_', '-') ~ '-form', r.key, r.label, '', r['items'], r.value, icon_name=r.icon) }}
     {% endfor %}
-    {% if export.documents_on %}{{ link_row('/settings/documents#new', 'Document settings', 'Language, notes, citations, theme, cover and the rest, in Documents', icon_name='file-text') }}{% endif %}
+    {% if export.documents_on %}{{ link_row('/settings/pdf-engine/documents#new', 'Document settings', 'Language, notes, citations, theme, cover and the rest, in Documents', icon_name='file-text') }}{% endif %}
 </div>
 </div>
 {% endblock %}

@@ -31,7 +31,7 @@ def _seed(client):
 def test_contacts_have_their_own_page_again(client):
     _seed(client)
     page = client.get("/contacts").text
-    assert "Ada Lovelace" in page and 'data-tab="contacts" class="tab-btn active"' in page and "data-tree" not in page  # an app, not a folder of the tree
+    assert "Ada Lovelace" in page and 'data-tab="contacts" class="tab-btn tab-btn-app active"' in page and "data-tree" not in page  # an app, not a folder of the tree
     pane = client.get("/explorer/info", params={"type": "contact", "uid": "p1"}).text
     assert "Analytical" in pane
     assert client.post("/explorer/delete", json={"items": [{"type": "contact", "uid": "p1"}]}).json()["deleted"] == 1
@@ -41,12 +41,12 @@ def test_contacts_have_their_own_page_again(client):
 
 def test_finance_has_its_own_page_again(client):
     page = client.get("/finance/transactions", params={"month": "2026-11"})
-    assert page.status_code == 200 and "November 2026" in page.text and 'data-tab="finance" class="tab-btn active"' in page.text
+    assert page.status_code == 200 and "November 2026" in page.text and 'data-tab="finance" class="tab-btn tab-btn-app active"' in page.text
 
 
 def test_accounts_have_their_own_page_again(client):
     page = client.get("/accounts").text
-    assert "No vault yet" in page and 'data-tab="accounts" class="tab-btn active"' in page
+    assert "No vault yet" in page and 'data-tab="accounts" class="tab-btn tab-btn-app active"' in page
     assert client.get("/explorer/info", params={"type": "vault", "uid": "x"}).status_code == 404
 
 

@@ -108,7 +108,7 @@ def test_the_notebook_page_opens_notes_in_their_window(client):
         db.upsert_notebook_document(conn, {"uid": "n1", "title": "Thesis outline", "content_json": '{"blocks": []}', "document_type": "full",
                                            "note_type": "", "created_at": now, "updated_at": now, "tags": [], "properties": []})
     page = client.get("/notebook").text
-    assert 'href="/notebook/n1/window" data-modal' in page and 'data-tab="notebook" class="tab-btn active"' in page
+    assert 'href="/notebook/n1/window" data-modal' in page and 'data-tab="notebook" class="tab-btn tab-btn-app active"' in page
     assert "Thesis outline" not in client.get("/notebook", params={"q": "nothing like it"}).text
 
 
@@ -162,3 +162,26 @@ def test_curodav_offers_home_to_a_device_by_itself(client, monkeypatch):
         assert put[2]["label"] == "Home" and put[2]["path"].endswith("Home") and put[2]["devices"] == [{"deviceID": "PHONE"}]
         with pytest.raises(st.SyncthingError):
             st.share_home(conn, "STRANGER")  # only a paired device
+
+
+def _all_apps(page: str) -> str:
+    return page.split('id="all-apps-panel"', 1)[1].split("</nav>", 1)[0]
+
+
+def test_the_sidebar_holds_the_pinned_apps_and_all_apps_holds_every_one(client):
+    """Layout audit 2026-12-11, option B: a few apps are pinned at first; "All apps" lists every app that is on, grouped. It has no
+    pins: pinning is done in Settings, Appearance, Sidebar (István 2026-12-11)."""
+    page = client.get("/").text
+    assert set(_tabs(page)) == set(sidebar_apps.DEFAULT_PINNED) - {"spaces"}
+    panel = _all_apps(page)
+    for app in sidebar_apps.APPS:
+        if app.key != "spaces":
+            assert f'href="{app.href}" class="all-apps-link"' in panel, app.key
+    assert "data-pin-key" not in panel and client.post("/settings/appearance/sidebar/pin", json={"key": "feeds"}).status_code in (404, 405)
+    with _conn(client) as conn:
+        assert ["Plan", "Write", "Collect", "Life and study"] == [g["title"] for g in sidebar_apps.grouped(sidebar_apps.layout(conn))]
+
+
+def test_the_app_you_are_in_shows_in_the_sidebar_even_unpinned(client):
+    assert "feeds" not in _tabs(client.get("/").text)
+    assert "feeds" in _tabs(client.get("/feeds").text)

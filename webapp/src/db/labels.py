@@ -933,7 +933,12 @@ def project_label_for(conn: sqlite3.Connection, object_type: str, object_id: str
         1.3 (nothing has is_project=1 yet) keeps behaving exactly as before
         until the user actually promotes a label to a project.
     """
-    names = sorted(list_labels_for_object(conn, object_type, object_id), key=str.lower)
+    return project_label_among(conn, list_labels_for_object(conn, object_type, object_id))
+
+
+def project_label_among(conn: sqlite3.Connection, labels: list[str]) -> str | None:
+    """`project_label_for` over labels already read (a list's rows carry their `tags`), so a list asks no query per row."""
+    names = sorted(labels, key=str.lower)
     configs = {name: get_label_config(conn, name) for name in names}
     for name in names:
         cfg = configs.get(name)

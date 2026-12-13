@@ -64,7 +64,7 @@ def api_options(_q, _body):
                   "city-states": "Cities are the subject: big city names and regions",
                   "blank": "Land, sea and rivers only"},
         "styles": sorted(p.stem for p in (packs.ROOT / "styles").glob("*.yaml")),
-        "pages": ["A4_landscape", "A4_portrait", "A3_landscape", "A3_portrait"],
+        "pages": list(__import__("cartobench.build", fromlist=["PAGES"]).PAGES),
         "snapshots": recipes.BORDER_SNAPSHOTS,
         "gazetteers": {
             "pleiades": {"label": "Pleiades (ancient world)", "ready": True},
@@ -85,8 +85,10 @@ def api_symbols(_q, _body):
 def api_styles(_q, _body):
     """The styles the map maker offers, each with what its swatch needs."""
     from ..build import load_style
+    from ..paths import user_styles_dir
     out = []
-    for f in sorted((packs.ROOT / "styles").glob("*.yaml")):
+    own = {f.stem for f in user_styles_dir().glob("*.yaml")}
+    for f in sorted([*(packs.ROOT / "styles").glob("*.yaml"), *user_styles_dir().glob("*.yaml")]):
         st = load_style(f.stem)
         if st.get("hidden"):
             continue
@@ -97,17 +99,150 @@ def api_styles(_q, _body):
                     "palette": pal[:5], "route": st["routes"]["stroke"], "neatline": st["page"].get("neatline", "single"),
                     "frame": st["page"]["frame"], "hypsometric": bool((st.get("hillshade") or {}).get("hypsometric")),
                     "title_font": (st["panel"]["title"].get("family") or st["font_family"]),
-                    "label_font": st["font_family"], "ink": st["panel"]["title"]["color"]})
+                    "label_font": st["font_family"], "ink": st["panel"]["title"]["color"], "own": f.stem in own})
     order = ["modern_minimal", "political", "routes", "school_atlas", "parchment", "print_bw"]
-    out.sort(key=lambda s: order.index(s["id"]) if s["id"] in order else len(order))
+    out.sort(key=lambda s: (s["own"], order.index(s["id"]) if s["id"] in order else len(order)))
     return {"styles": out}
+
+
+# What the style editor changes: (path in the style, kind). Everything else comes from the style it extends.
+STYLE_FIELDS = [
+    ("page.background", "colour"), ("page.frame", "colour"), ("land.fill", "colour"), ("sea.fill", "colour"),
+    ("lakes.fill", "colour"), ("coast.line", "colour"), ("rivers.stroke", "colour"), ("polities.border.stroke", "colour"),
+    ("routes.stroke", "colour"), ("places.rank1.fill", "colour"), ("labels.rank1.color", "colour"),
+    ("labels.water.color", "colour"), ("labels.halo", "colour"), ("panel.title.color", "colour"), ("panel.rule", "colour"),
+    ("polities.palette", "palette"), ("polities.fill_opacity", "number"), ("rivers.width_major", "number"),
+    ("labels.rank1.size", "number"), ("labels.rank2.size", "number"), ("panel.title.size", "number"),
+    ("page.neatline", "choice"), ("greyscale", "switch"),
+    ("typefaces.title", "font"), ("typefaces.labels", "font"), ("typefaces.text", "font"), ("typefaces.water", "font"),
+]
+FONTS = ["Noto Sans", "Noto Serif", "Noto Serif Display", "Noto Sans Display", "EB Garamond", "Libertinus Serif",
+         "Libertinus Sans", "Source Serif 4", "Source Sans 3", "Inter", "IBM Plex Sans", "IBM Plex Serif", "Lato",
+         "Open Sans", "Merriweather", "Cormorant Garamond", "Crimson Pro", "Alegreya", "Alegreya Sans", "DejaVu Sans",
+         "DejaVu Serif", "Liberation Serif", "Liberation Sans"]
+
+
+def _get(d: dict, path: str):
+    for k in path.split("."):
+        if not isinstance(d, dict) or k not in d:
+            return None
+        d = d[k]
+    return d
+
+
+def _put(d: dict, path: str, v) -> None:
+    *head, last = path.split(".")
+    for k in head:
+        d = d.setdefault(k, {})
+    d[last] = v
+
+
+def api_fonts(_q, _body):
+    """The typefaces offered: those of the styles and a short list of good ones, each only if the server has it."""
+    import subprocess
+    try:
+        have = set(subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=10).stdout.replace(",", "\n").splitlines())
+    except (OSError, subprocess.SubprocessError):
+        have = set()
+    have = {h.strip() for h in have if h.strip()}
+    return {"fonts": [f for f in FONTS if not have or f in have]}
+
+
+def api_style_edit(q, _body):
+    """A style's editable values (its own and what it inherits), for the style editor."""
+    from ..build import load_style, style_file
+    from ..paths import user_styles_dir
+    name = q.get("name", [""])[0]
+    if not re.match(r"^[a-z0-9_]+$", name) or not style_file(name).exists():
+        raise ApiError("Unknown style.")
+    st = load_style(name)
+    raw = yaml.safe_load(style_file(name).read_text(encoding="utf-8")) or {}
+    own = (user_styles_dir() / f"{name}.yaml").exists()
+    values = {p: _get(st, p) for p, _k in STYLE_FIELDS}
+    values["greyscale"] = bool(st.get("greyscale"))
+    values["page.neatline"] = st["page"].get("neatline", "single")
+    for k in ("title", "labels", "text", "water"):
+        values[f"typefaces.{k}"] = _get(st, f"typefaces.{k}") or st.get("font_family")
+    return {"id": name, "own": own, "name": (st.get("name") or {}), "description": st.get("description", ""),
+            "extends": raw.get("extends") if own else name, "values": values,
+            "fields": [{"path": p, "kind": k} for p, k in STYLE_FIELDS]}
+
+
+def api_style_save(_q, body):
+    """Save a style of your own: it extends a built-in one and keeps only what differs from it."""
+    from ..build import load_style, style_file
+    from ..paths import user_styles_dir
+    base = body.get("extends") or "modern_minimal"
+    if not re.match(r"^[a-z0-9_]+$", base) or not style_file(base).exists():
+        raise ApiError("Unknown style to start from.")
+    title = (body.get("name") or "").strip()
+    if not title:
+        raise ApiError("Give the style a name.")
+    sid = body.get("id") or ""
+    if sid and not (user_styles_dir() / f"{sid}.yaml").exists():
+        sid = ""
+    if not sid:
+        stem = "own_" + (re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "style")
+        sid, n = stem, 2
+        while style_file(sid).exists():
+            sid, n = f"{stem}_{n}", n + 1
+    parent = load_style(base)
+    out: dict = {"name": {"en": title, "ro": title}, "description": (body.get("description") or "").strip() or f"Made from {base}.",
+                 "extends": base}
+    kinds = dict(STYLE_FIELDS)
+    for path, v in (body.get("values") or {}).items():
+        if path not in kinds or v is None or v == "":
+            continue
+        kind = kinds[path]
+        if kind == "colour" and not re.match(r"^#[0-9A-Fa-f]{6}$", str(v)):
+            continue
+        if kind == "palette":
+            v = [c for c in v if re.match(r"^#[0-9A-Fa-f]{6}$", str(c))][:16]
+            if not v:
+                continue
+        if kind == "number":
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                continue
+        if kind == "switch":
+            v = bool(v)
+        if kind == "choice" and v not in ("single", "double"):
+            continue
+        if kind == "font" and v not in FONTS:
+            continue
+        if path.startswith("typefaces."):
+            if v != (_get(parent, path) or parent.get("font_family")):
+                _put(out, path, v)
+            continue
+        if v != _get(parent, path) and not (path == "greyscale" and not v and not parent.get("greyscale")):
+            _put(out, path, v)
+    tf = out.get("typefaces")
+    if tf:  # a style that names some typefaces names them all, so the others stay the parent's
+        out["typefaces"] = {**{k: (_get(parent, f"typefaces.{k}") or parent.get("font_family"))
+                               for k in ("title", "labels", "text", "water", "relief")}, **tf}
+    user_styles_dir().mkdir(parents=True, exist_ok=True)
+    (user_styles_dir() / f"{sid}.yaml").write_text("# Made in the map maker.\n" + yaml.safe_dump(out, allow_unicode=True, sort_keys=False),
+                                                   encoding="utf-8")
+    return {"id": sid}
+
+
+def api_style_delete(_q, body):
+    from ..paths import user_styles_dir
+    sid = body.get("id") or ""
+    f = user_styles_dir() / f"{sid}.yaml"
+    if not re.match(r"^[a-z0-9_]+$", sid) or not f.exists():
+        raise ApiError("Only a style of your own can be removed.")
+    f.unlink()
+    return {"removed": sid}
 
 
 def api_style(q, _body):
     from .. import mapconfig
     from ..build import load_style
     name = q.get("name", ["political"])[0]
-    if not re.match(r"^[a-z_]+$", name) or not (packs.ROOT / "styles" / f"{name}.yaml").exists():
+    from ..build import style_file
+    if not re.match(r"^[a-z0-9_]+$", name) or not style_file(name).exists():
         raise ApiError("Unknown style.")
     st = load_style(name)
     defaults = mapconfig.attr_defaults(st)
@@ -462,6 +597,51 @@ def _maker_config(body) -> dict:
 
 
 _FETCHED: set = set()
+_LAST_FRAME: list = [None]
+
+
+def api_maker_lonlat(_q, body):
+    """Points on the last preview (page millimetres) as longitude and latitude, for the drawing tools."""
+    frame = _LAST_FRAME[0]
+    if frame is None:
+        raise ApiError("Draw the map first.")
+    pts = body.get("points") or []
+    out = []
+    for x, y in pts[:500]:
+        lon, lat = frame.page_to_lonlat(float(x), float(y))
+        out.append([round(float(lon), 4), round(float(lat), 4)])
+    return {"points": out}
+
+
+_EXPORTS = {}
+
+
+def api_maker_export(_q, body):
+    """One file as the Export panel asks for it (cartobench/export.py), built from the map as it is on screen."""
+    import secrets as _secrets
+    from .. import export as ex
+    from ..cli import _fetch_for
+    cfg = _maker_config(body)
+    token = _secrets.token_hex(8)
+    d = _cache_dir() / "maker" / "export" / token
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "map.yaml").write_text(formyaml.dump(cfg), encoding="utf-8")
+    o = body.get("options") or {}
+    with _build_lock:
+        _fetch_for(d, quiet=True)
+        try:
+            res = ex.export(d, d / "out", what=o.get("what", "sheet"), fmt=o.get("format", "png"), page=o.get("page") or None,
+                            dpi=int(o.get("dpi") or 300), background=o.get("background", "page"), colours=o.get("colours", "full"),
+                            coords=o.get("coords", "none"), log=lambda m: None)
+        except ValueError as e:
+            raise ApiError(str(e))
+    stem = formyaml.slug(res["title"]) or "map"
+    kind = {"sheet": "", "map": "-map", "blank": "-blank", "legend": "-legend"}.get(o.get("what", "sheet"), "")
+    name = f"{stem}{kind}.{res['file'].split('.')[-1]}"
+    _EXPORTS[token] = (d / "out" / res["file"], name)
+    for old in list(_EXPORTS)[:-40]:  # the newest forty stay downloadable
+        _EXPORTS.pop(old, None)
+    return {**res, "name": name, "url": f"/api/maker/export/file?id={token}"}
 
 
 def api_maker_render(_q, body):
@@ -495,9 +675,11 @@ def api_maker_render(_q, body):
             labels.STICKY[0] = False
         svg = render_svg(m)
         (PREVIEW / "preview.svg").write_text(svg, encoding="utf-8")
+        _LAST_FRAME[0] = m.frame
         seconds = time.perf_counter() - t
     used = {k: stagecache.STATS[k] - before.get(k, 0) for k in stagecache.STATS}
     return {"image": f"/api/maker/svg?t={int(time.time() * 1000)}", "png": f"/api/maker/svg?t={int(time.time() * 1000)}",
+            "page": list(m.page), "frame": [m.frame.x, m.frame.y, m.frame.w, m.frame.h],
             "seconds": round(seconds, 2), "timings": m.timings, "cache": used, "notes": m.warnings,
             "style": {"name": m.cfg["map"].get("style"), "reason": m.cfg["map"].get("style_reason"),
                       "chosen_by": "auto" if m.cfg["map"].get("style_reason") else "map.yaml"},
@@ -803,7 +985,8 @@ def api_db_search(E, q, _b):
     bbox = _one(q, "bbox")
     return E.search(_one(q, "q", ""), _one(q, "kind", "places"), region=_one(q, "region"),
                     bbox=bbox.split(",") if bbox else None, year=_year(_one(q, "year")), lang=_one(q, "lang", "ro"),
-                    only=_one(q, "only"), limit=int(_one(q, "limit", 200)), offset=int(_one(q, "offset", 0)))
+                    only=_one(q, "only"), limit=min(int(_one(q, "limit", 200)), 3000), offset=int(_one(q, "offset", 0)),
+                    start=_year(_one(q, "from")), end=_year(_one(q, "to")))
 
 
 @_db
@@ -835,7 +1018,9 @@ def api_db_gaps(E, q, _b):
 @_db
 def api_db_context(E, q, _b):
     from .. import recipes
-    out = {"regions": {k: v.get("label") for k, v in recipes.regions().items()}, "can": E.can()}
+    reg = recipes.regions()
+    out = {"regions": {k: v.get("label") for k, v in reg.items()}, "can": E.can(),
+           "areas": {k: v.get("bbox") for k, v in reg.items() if v.get("bbox")}}
     if _one(q, "map"):
         out["map"] = E.map_context(q["map"][0])
     return out
@@ -865,6 +1050,12 @@ def api_db_places(E, q, _b):
 @_db
 def api_db_edit(E, _q, b):
     return E.edit(b["id"], b["op"], b.get("data") or {}, b.get("cite") or "") | {"can": E.can()}
+
+
+@_db
+def api_db_create(E, _q, b):
+    return E.create_place(b.get("name"), b.get("lang") or "", b.get("point"), b.get("start"), b.get("end"),
+                          b.get("cite") or "") | {"can": E.can()}
 
 
 @_db
@@ -905,7 +1096,7 @@ ROUTES_GET = {"/api/db/search": api_db_search, "/api/db/record": api_db_record, 
               "/api/rivers": api_rivers, "/api/water": api_water, "/api/open": api_open,
               "/api/catalog": api_catalog, "/api/maker/open": api_maker_open,
               "/api/library": api_library, "/api/library/dataset": api_library_dataset,
-              "/api/maps": api_maps}
+              "/api/maps": api_maps, "/api/fonts": api_fonts, "/api/style/edit": api_style_edit}
 ROUTES_POST = {"/api/search": api_search, "/api/yaml": api_yaml, "/api/save": api_save, "/api/preview": api_preview,
                "/api/maker/render": api_maker_render, "/api/maker/save": api_maker_save,
                "/api/maker/update": api_maker_update, "/api/maker/names": api_maker_names,
@@ -914,9 +1105,10 @@ ROUTES_POST = {"/api/search": api_search, "/api/yaml": api_yaml, "/api/save": ap
                "/api/library/add": api_library_add, "/api/library/update": api_library_update,
                "/api/library/remove": api_library_remove, "/api/library/type": api_library_type,
                "/api/library/columns": api_library_columns, "/api/library/import": api_library_import,
-               "/api/db/edit": api_db_edit, "/api/db/undo": api_db_undo, "/api/db/redo": api_db_redo,
+               "/api/db/edit": api_db_edit, "/api/db/create": api_db_create, "/api/db/undo": api_db_undo, "/api/db/redo": api_db_redo,
                "/api/db/revert": api_db_revert, "/api/db/decide": api_db_decide, "/api/db/refresh": api_db_refresh,
-               "/api/db/import": api_db_import}
+               "/api/db/import": api_db_import, "/api/maker/lonlat": api_maker_lonlat, "/api/maker/export": api_maker_export,
+               "/api/style/save": api_style_save, "/api/style/delete": api_style_delete}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -983,6 +1175,20 @@ class Handler(BaseHTTPRequestHandler):
             body = text.encode()
             self.send_header("Content-Type", mime)
             self.send_header("Content-Disposition", f'attachment; filename="cartobench-{_one(q, "region") or "all"}.{ext}"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if u.path == "/api/maker/export/file":
+            got = _EXPORTS.get(q.get("id", [""])[0])
+            if not got or not got[0].is_file():
+                return self._json(404, {"error": "That export is gone: export again."})
+            path, name = got
+            ctype = {".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".pdf": "application/pdf"}.get(path.suffix, "application/octet-stream")
+            body = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

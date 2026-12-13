@@ -15,6 +15,7 @@
         {{ row_badge(m.icon) }}
         <span class="settings-field-label">{{ m.title|tr }}
             <span class="settings-field-hint">{{ m.description | trim | trim('.') }}</span>
+            {% if m.notice and m.on %}<span class="settings-field-hint settings-field-warn">{{ m.notice|tr }}</span>{% endif %}
         </span>
         <span class="spacer"></span>
         {% if m.exportable %}<a class="icon-btn" href="/settings/modules/{{ m.key }}/export" download aria-label="{{ _("Export %(a)s", a=(m.title)) }}" title="{{ _("Export %(a)s", a=(m.title)) }}">{{ icon('download', 'icon-sm') }}</a>{% endif %}

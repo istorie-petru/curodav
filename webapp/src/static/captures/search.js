@@ -1,6 +1,6 @@
 /* Curodav Captures search: the one box in the header, its suggestions grouped by kind (dates, places, albums, folders, file names,
-   cameras), and the row of filter chips under the header. A chosen suggestion becomes a chip; the chips are the timeline's filters
-   and live in the address (#/?place=…&from=…), so Back works. captures.js hands over its helpers as `C`
+   cameras), and the timeline's filters in the header's Filters panel, each one set shown as a chip in the field. The filters live
+   in the address (#/?place=…&from=…), so Back works. captures.js hands over its helpers as `C`
    ({h, get, many, filters, setFilters}). Suggestions come from /captures/data/suggest, chip choices from /captures/data/choices. */
 (function () {
   "use strict";
@@ -22,7 +22,7 @@
   }
 
   function setup(C) {
-    const box = document.getElementById("capQuery"), list = document.getElementById("capSuggest"), row = document.getElementById("capChips");
+    const box = document.getElementById("capQuery"), list = document.getElementById("capSuggest");
     const filterButton = document.querySelector("[data-filters]");
     let choices = null, asked = 0, active = -1, entries = [], waiting = 0;
 
@@ -100,90 +100,139 @@
       }
     });
 
-    // ---------------------------------------------------------------- the chips
+    // ---------------------------------------------------------------- the filters: the header's Filters panel, and a chip in the field for each one set
+    const form = box.closest("[data-header-form]"), bar = box.closest(".header-bar");
+    const panel = bar.querySelector("[data-header-filters-panel]");
+    let shown = null;
     const change = (fields) => {
       const now = C.filters();
       for (const [k, v] of Object.entries(fields)) { if (v === "" || v == null) delete now[k]; else now[k] = v; }
+      closePanel();
       C.setFilters(now);
     };
-    function chip(label, icon, on, open, clear, title) {
-      const el = C.h("button", { type: "button", class: "cap-chip" + (on ? " is-on" : ""), "aria-pressed": on ? "true" : "false", title: title || null },
-        icon ? CCUI.icon(icon) : null, label);
-      el.addEventListener("click", (e) => {
-        if (on && clear && (e.target.closest(".cap-chip-x") || !open)) { clear(); return; }
-        if (open) open(el); else if (clear) clear();
-      });
-      if (on && clear) el.append(C.h("span", { class: "cap-chip-x", "aria-label": "Clear", title: t("Clear") }, CCUI.icon("x")));
-      return el;
-    }
-    const pickFrom = (anchor, label, options, current, key) => CCUI.menu.open({ anchor, align: "left", ariaLabel: label, find: options.length > 7 ? "Search " + label.toLowerCase() : undefined,
+    const pickFrom = (anchor, label, options, current, key) => CCUI.menu.open({ anchor, align: "left", ariaLabel: label, find: options.length > 7 ? t("Search") : undefined,
       entries: [{ label: t("Any"), checked: !current, onSelect: () => change({ [key]: "" }) }, null,
         ...options.map(([v, text]) => ({ label: text, checked: String(v) === String(current), onSelect: () => change({ [key]: v }) }))] });
 
     function chooseDates() {
+      closePanel();
       const f = C.filters(), modal = CCUI.modal.open({ title: t("Dates"), maxWidth: "420px" });
       const field = (label, value) => {
         const hidden = C.h("input", { type: "hidden", class: "dtf-value" });
         const el = C.h("div", { class: "field" }, C.h("label", {}, label), C.h("div", { class: "dtf dtf-date", "data-dtf": "date", "data-dtf-short": true, "data-dtf-week-start": "1" },
           C.h("input", { type: "text", class: "dtf-input", autocomplete: "off", spellcheck: "false", "aria-label": label }),
-          C.h("button", { type: "button", class: "dtf-btn", tabindex: "-1", "aria-label": "Choose " + label.toLowerCase(), "aria-haspopup": "dialog" }, CCUI.icon("chevron-down")), hidden));
+          C.h("button", { type: "button", class: "dtf-btn", tabindex: "-1", "aria-label": label, "aria-haspopup": "dialog" }, CCUI.icon("chevron-down")), hidden));
         modal.body.append(el);
         if (value && window.CCDateField) window.CCDateField.set(hidden, value);
         return hidden;
       };
-      const from = field("From", f.from), to = field("To", f.to);
+      const from = field(t("From"), f.from), to = field(t("To"), f.to);
       const apply = () => {
-        if (from.value && to.value && from.value > to.value) { CCUI.toast("The first date comes after the last one", { variant: "error" }); return; }
+        if (from.value && to.value && from.value > to.value) { CCUI.toast(t("The first date comes after the last one"), { variant: "error" }); return; }
         modal.close();
         change({ from: from.value, to: to.value });
       };
-      modal.footer.append(C.h("button", { type: "button", class: "btn outlined", onclick: () => modal.close() }, "Cancel"), C.h("div", { class: "spacer" }),
-        C.h("button", { type: "button", class: "btn primary", onclick: apply }, "Show"));
+      modal.footer.append(C.h("button", { type: "button", class: "btn outlined", onclick: () => modal.close() }, t("Cancel")), C.h("div", { class: "spacer" }),
+        C.h("button", { type: "button", class: "btn primary", onclick: apply }, t("Show")));
       modal.body.querySelector(".dtf-input").focus();
     }
-    function pickDates(anchor) {
-      const f = C.filters(), year = (y) => ({ from: y + "-01-01", to: y + "-12-31" });
-      CCUI.menu.open({ anchor, align: "left", ariaLabel: t("Dates"), find: choices.years.length > 5 ? "Search years" : undefined, entries: [
-        { label: t("Any time"), checked: !f.from && !f.to, onSelect: () => change({ from: "", to: "" }) },
-        { label: t("Choose dates…"), icon: "calendar", onSelect: chooseDates },
-        null,
-        ...choices.years.map((y) => ({ label: String(y), checked: f.from === year(y).from && f.to === year(y).to, onSelect: () => change(year(y)) })),
-      ] });
+
+    function closePanel() {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      filterButton.setAttribute("aria-expanded", "false");
+    }
+    function openPanel() {
+      if (!shown) return;
+      if (window.CCActionMenu) window.CCActionMenu.close();
+      document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: panel }));
+      drawPanel();
+      const r = form.getBoundingClientRect(), width = Math.min(460, window.innerWidth - 16);
+      panel.style.width = width + "px";
+      panel.style.top = Math.round(r.bottom + 6) + "px";
+      panel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - width - 8))) + "px";
+      panel.hidden = false;
+      filterButton.setAttribute("aria-expanded", "true");
+    }
+    const opt = (label, on, onClick) => {
+      const b = C.h("button", { type: "button", class: "header-filter-opt", "aria-pressed": on ? "true" : "false" }, label);
+      b.addEventListener("click", (e) => { e.stopPropagation(); onClick(b); });
+      return b;
+    };
+    const group = (label, ...options) => C.h("div", { class: "header-filters-group" }, C.h("div", { class: "header-filters-label" }, label),
+      C.h("div", { class: "header-filters-options" }, ...options));
+    // A short list shows every choice; a long one (places, cameras, albums) a button that opens a searchable menu.
+    const longOrShort = (label, list, current, key) => !list.length && !current ? null : list.length <= 8
+      ? group(label, opt(t("Any"), !current, () => change({ [key]: "" })), ...list.map(([v, text]) => opt(text, String(v) === String(current), () => change({ [key]: v }))))
+      : group(label, opt(current ? (list.find(([v]) => String(v) === String(current)) || [, current])[1] : t("Any"), !!current, (b) => pickFrom(b, label, list, current, key)));
+
+    function drawPanel() {
+      const f = shown.filters, year = (y) => ({ from: y + "-01-01", to: y + "-12-31" });
+      const datesOn = !!(f.from || f.to), isYear = (y) => f.from === year(y).from && f.to === year(y).to;
+      const groups = [
+        group(t("Look in"), opt(t("Captures"), true, closePanel), opt(t("Everything"), false, () => { closePanel(); const scope = form.querySelector("[data-header-scope]"); if (scope) scope.click(); })),
+        group(t("Kind"), opt(t("Any"), !f.kind, () => change({ kind: "" })), opt(t("Photos"), f.kind === "photo", () => change({ kind: "photo" })), opt(t("Videos"), f.kind === "video", () => change({ kind: "video" }))),
+        group(t("Date"), opt(t("Any time"), !datesOn, () => change({ from: "", to: "" })),
+          ...choices.years.slice(0, 8).map((y) => opt(String(y), isYear(y), () => change(year(y)))),
+          opt(datesOn && !choices.years.some(isYear) ? dateLabel(f.from, f.to) : t("Choose dates…"), datesOn && !choices.years.some(isYear), chooseDates)),
+        longOrShort(t("Place"), choices.places.map((p) => [p, p]), f.place, "place"),
+        longOrShort(t("Camera"), choices.cameras.map((p) => [p, p]), f.camera, "camera"),
+        longOrShort(t("Album"), choices.albums.map((x) => [x.uid, x.name]), f.album, "album"),
+        group(t("Favourites"), opt(t("All"), !f.favourites, () => change({ favourites: "" })), opt(t("Favourites only"), !!f.favourites, () => change({ favourites: "1" }))),
+        group(t("Shape"), opt(t("Any"), !f.shape, () => change({ shape: "" })), ...SHAPES.map(([v, text]) => opt(t(text), f.shape === v, () => change({ shape: v })))),
+      ];
+      const on = Object.keys(f).length > 0;
+      const foot = C.h("div", { class: "header-filters-foot cap-filters-foot" },
+        C.h("span", { class: "cap-filters-count", role: "status" }, on ? window.tn("%(num)s match", "%(num)s matches", shown.count || 0) : C.many(shown.total || 0, "item")));
+      if (on) foot.append(C.h("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: (e) => { e.stopPropagation(); closePanel(); C.setFilters({}); } }, t("Clear all")));
+      panel.replaceChildren(...groups.filter(Boolean), foot);
     }
 
-    // `filters` is null off the timeline (the row hides); `count` is the number of matches when filters are set.
+    // Each filter set shows as a chip in the search field, like the other apps' filters; its cross takes it away.
+    function drawChips() {
+      form.querySelectorAll(".cap-field-chip").forEach((el) => el.remove());
+      const f = shown ? shown.filters : {};
+      const albumName = (uid) => (choices.albums.find((a) => a.uid === uid) || {}).name || t("Album");
+      const list = [];
+      if (f.q) list.push(["“" + f.q + "”", { q: "" }]);
+      if (f.kind) list.push([f.kind === "video" ? t("Videos") : t("Photos"), { kind: "" }]);
+      if (f.from || f.to) list.push([dateLabel(f.from, f.to), { from: "", to: "" }]);
+      if (f.place) list.push([f.place, { place: "" }]);
+      if (f.camera) list.push([f.camera, { camera: "" }]);
+      if (f.album) list.push([albumName(f.album), { album: "" }]);
+      if (f.favourites) list.push([t("Favourites"), { favourites: "" }]);
+      if (f.shape) list.push([t((SHAPES.find(([v]) => v === f.shape) || [, f.shape])[1]), { shape: "" }]);
+      if (f.folder) list.push([f.folder, { folder: "" }]);
+      if (f.name) list.push([f.name, { name: "" }]);
+      for (const [label, clear] of list) {
+        const chip = C.h("button", { type: "button", class: "header-filter-chip cap-field-chip", title: t("Remove this filter") }, C.h("span", { class: "cap-field-chip-text" }, label), CCUI.icon("x"));
+        chip.addEventListener("click", (e) => { e.stopPropagation(); change(clear); });
+        box.closest(".search-field, .cc-search-field") ? box.closest(".search-field, .cc-search-field").before(chip) : box.before(chip);
+      }
+      filterButton.classList.toggle("is-on", list.length > 0);
+      let badge = filterButton.querySelector("span");
+      if (list.length) { if (!badge) { badge = C.h("span"); filterButton.append(badge); } badge.textContent = String(list.length); }
+      else if (badge) badge.remove();
+    }
+
+    // `filters` is null off the timeline (the Filters button hides); `count` is the number of matches when filters are set.
     async function chips(filters, count, total) {
-      if (!filters) { row.hidden = true; filterButton.hidden = true; return; }
+      if (!filters) { shown = null; closePanel(); drawChips(); filterButton.hidden = true; return; }
       filterButton.hidden = false;
       if (!choices) {
         try { choices = await C.get("/captures/data/choices"); } catch (e) { choices = { years: [], places: [], cameras: [], albums: [] }; }
       }
-      const f = filters, kids = [];
-      const albumName = (uid) => (choices.albums.find((a) => a.uid === uid) || {}).name || "Album";
-      if (f.q) kids.push(chip("“" + f.q + "”", "search", true, null, () => change({ q: "" })));
-      if (f.folder) kids.push(chip(f.folder, "folder", true, null, () => change({ folder: "" }), "Folder"));
-      if (f.name) kids.push(chip(f.name, "file-image", true, null, () => change({ name: "" }), "File name"));
-      if (kids.length) kids.push(C.h("span", { class: "cap-chips-sep" }));
-      kids.push(
-        chip("Photos", "image", f.kind === "photo", null, () => change({ kind: f.kind === "photo" ? "" : "photo" })),
-        chip("Videos", "film", f.kind === "video", null, () => change({ kind: f.kind === "video" ? "" : "video" })),
-        chip(f.from || f.to ? dateLabel(f.from, f.to) : "Date", "calendar", !!(f.from || f.to), pickDates, () => change({ from: "", to: "" })),
-        chip(f.place || "Place", "map-pin", !!f.place, (a) => pickFrom(a, "Place", choices.places.map((p) => [p, p]), f.place, "place"), () => change({ place: "" })),
-        chip(f.camera || "Camera", "camera", !!f.camera, (a) => pickFrom(a, "Camera", choices.cameras.map((p) => [p, p]), f.camera, "camera"), () => change({ camera: "" })),
-        chip(f.album ? albumName(f.album) : "Album", "images", !!f.album, (a) => pickFrom(a, "Album", choices.albums.map((x) => [x.uid, x.name]), f.album, "album"), () => change({ album: "" })),
-        chip("Favourites", "heart", !!f.favourites, null, () => change({ favourites: f.favourites ? "" : "1" })),
-        chip(f.shape ? SHAPES.find(([v]) => v === f.shape)[1] : "Shape", "crop", !!f.shape, (a) => pickFrom(a, "Shape", SHAPES, f.shape, "shape"), () => change({ shape: "" })));
-      const on = Object.keys(f).length > 0;
-      kids.push(C.h("span", { class: "cap-chips-count", role: "status" }, on ? (count || 0) + ((count || 0) === 1 ? " match" : " matches") : C.many(total || 0, "item")));
-      row.replaceChildren(...kids);
-      row.classList.toggle("has-active", on);
-      row.hidden = false;
+      shown = { filters, count, total };
+      drawChips();
+      if (!panel.hidden) drawPanel();
     }
-    filterButton.addEventListener("click", () => {
-      const open = !row.classList.contains("is-open");
-      row.classList.toggle("is-open", open);
-      filterButton.setAttribute("aria-pressed", String(open));
-    });
+    filterButton.setAttribute("aria-haspopup", "dialog");
+    filterButton.setAttribute("aria-expanded", "false");
+    filterButton.removeAttribute("aria-pressed");
+    filterButton.addEventListener("click", (e) => { e.stopPropagation(); if (panel.hidden) openPanel(); else closePanel(); });
+    document.addEventListener("click", (e) => { if (!panel.hidden && !panel.contains(e.target) && !e.target.closest(".cc-menu, .menu, [role=menu]")) closePanel(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) { closePanel(); filterButton.focus(); } });
+    window.addEventListener("resize", closePanel);
     return { chips, dropChoices: () => { choices = null; } };
   }
 

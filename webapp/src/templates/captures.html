@@ -1,4 +1,7 @@
+{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_inputs.html" import file_input, search_input %}
+{% from "_app_header.html" import app_header with context %}
+{% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
 <html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
@@ -16,26 +19,20 @@
 </head>
 <body class="cap">
 {% include "_icons_sprite.html" %}
-<header class="cap-top">
-    <button type="button" class="icon-btn cap-drawer-btn" data-drawer title="{{ _("Menu") }}" aria-label="{{ _("Menu") }}" aria-expanded="false" aria-controls="capSide">{{ icon('menu', 'icon-sm') }}</button>
-    <a class="cap-brand" href="#/"><span class="cap-mark">{{ icon('camera', 'icon-sm') }}</span><span class="cap-brand-name">{{ _("Captures") }}</span></a>
-    <div class="cap-search" data-search>
-        {{ search_input({'id': 'capQuery', 'aria-label': _('Search places, albums, folders, files, dates and cameras'), 'autocomplete': 'off', 'spellcheck': 'false', 'role': 'combobox', 'aria-expanded': 'false', 'aria-controls': 'capSuggest', 'aria-autocomplete': 'list'}) }}
-        <div class="cap-suggest" id="capSuggest" role="listbox" aria-label="{{ _("Suggestions") }}" hidden></div>
-    </div>
+{% call app_header('captures', side='[data-drawer]', cls='cap-top') %}
+    <button type="button" class="cap-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="capSide" aria-label="{{ _("Menu") }}"></button>
+    {{ header_bar(scope='Captures', label='Search places, albums, folders, files, dates and cameras', live=true, filters_attr='data-filters aria-pressed="false"',
+        field={'id': 'capQuery', 'spellcheck': 'false', 'role': 'combobox', 'aria-expanded': 'false', 'aria-controls': 'capSuggest', 'aria-autocomplete': 'list'}) }}
+    <div class="cap-suggest" id="capSuggest" role="listbox" aria-label="{{ _("Suggestions") }}" hidden></div>
     <span class="cap-tools">
-        <button type="button" class="icon-btn cap-filter-btn" data-filters title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}" aria-pressed="false">{{ icon('sliders-horizontal', 'icon-sm') }}</button>
         <span class="cap-density" role="group" aria-label="{{ _("Picture size") }}">
             <button type="button" class="icon-btn" data-size="-1" title="{{ _("Smaller pictures") }}" aria-label="{{ _("Smaller pictures") }}">{{ icon('minus', 'icon-sm') }}</button>
             <button type="button" class="icon-btn" data-size="1" title="{{ _("Bigger pictures") }}" aria-label="{{ _("Bigger pictures") }}">{{ icon('plus', 'icon-sm') }}</button>
         </span>
         <button type="button" class="icon-btn" data-select aria-pressed="false" title="{{ _("Select") }}" aria-label="{{ _("Select") }}">{{ icon('square-check', 'icon-sm') }}</button>
         <button type="button" class="btn primary cap-add" data-add>{{ icon('upload', 'icon-sm') }} <span class="cap-add-label">{{ _("Add") }}</span></button>
-        {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
-        {% set profile_app = 'captures' %}
-        {% include "_header_profile.html" %}
     </span>
-</header>
+{% endcall %}
 <aside class="cap-side" id="capSide" aria-label="{{ _("Captures") }}">
     <div class="cap-side-brand"><span class="cap-mark">{{ icon('camera', 'icon-sm') }}</span>{{ _("Captures") }}</div>
     <nav class="cap-nav" aria-label="{{ _("Views") }}">
@@ -56,9 +53,11 @@
         <a href="#/archive" data-tab="archive">{{ icon('archive', 'icon-sm') }}<span>{{ _("Archive") }}</span></a>
         <a href="#/bin" data-tab="bin">{{ icon('trash', 'icon-sm') }}<span>{{ _("Bin") }}</span></a>
     </nav>
+    <span class="cap-side-fill"></span>
+    <nav class="cap-nav" aria-label="{{ _("All apps") }}">{{ all_apps_button() }}</nav>
 </aside>
+{{ all_apps_panel('photos', 'is-app') }}
 <div class="cap-scrim" data-scrim hidden></div>
-<div class="cap-chips" id="capChips" role="toolbar" aria-label="{{ _("Filters") }}" hidden></div>
 <main class="cap-main" id="view" tabindex="-1"></main>
 <button type="button" class="btn primary cap-fab" data-add title="{{ _("Add") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('upload', 'icon-sm') }}</button>
 <div class="cap-scrub" id="scrub" aria-hidden="true" hidden><span class="cap-scrub-track"></span><span class="cap-scrub-thumb"></span><span class="cap-scrub-bubble"></span></div>
@@ -71,7 +70,9 @@
 <script src="{{ static_url('ui/feedback.js') }}"></script>
 <script src="{{ static_url('ui/menu.js') }}"></script>
 <script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/motion.js') }}"></script>
 <script src="{{ static_url('ui/profile_menu.js') }}"></script>
+<script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('ui/drop.js') }}"></script>
 <script src="{{ static_url('search_field.js') }}"></script>
 <script src="{{ static_url('date_time_fields.js') }}"></script>

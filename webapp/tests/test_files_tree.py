@@ -219,7 +219,7 @@ def test_the_bin_folder_restores_and_deletes_for_good(monkeypatch, tmp_path):
         for name in ("keep.txt", "gone.txt"):
             client.post("/explorer/files/upload", data={"path": "Home/Documents/Work"}, files={"files": (name, b"x", "text/plain")})
             client.post("/explorer/delete", json={"items": [{"type": "file", "uid": f"Home/Documents/Work/{name}"}]})
-        assert 'title="Bin"' in client.get("/explorer?folder=files:Home/Documents/Work").text
+        # The Bin is reached from the folder tree only (no second Bin button since the 2026-12-11 layout audit).
         assert 'data-title="Bin"' in client.get("/explorer?folder=files:System").text
         window = client.get("/explorer/files/bin").text
         assert "keep.txt" in window and "gone.txt" in window and "Home/Documents/Work" in window

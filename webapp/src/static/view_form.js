@@ -59,6 +59,16 @@
     return baseline.has(form) && state(form) !== baseline.get(form);
   }
   window.ccViewFormEdited = () => Array.from(viewForms()).some(edited);
+  // Saves what the docked panel's view holds before another item replaces it (static/modal.js); false when a save was refused.
+  window.ccViewFormSaveAll = async () => {
+    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return false;
+    if (saving) await saving;
+    for (const form of Array.from(document.querySelectorAll("#modal-overlay form[data-view-form]")).filter(edited)) {
+      if (form.hasAttribute("data-vf-new")) continue; // a new object with nothing to make it yet is left to the Discard question
+      if (!(await save(form, false))) return false;
+    }
+    return true;
+  };
 
   function rowEdited(row) {
     return (rowStart.get(row) || []).some(([f, value, checked]) => f.value !== value || f.checked !== checked);
@@ -328,4 +338,51 @@
     const form = e.target;
     if (form && form.hasAttribute && form.hasAttribute("data-view-form")) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
+
+  // Calm windows (mockups/calm-2026-12-11). "Add a detail" shows a hidden empty row, already open; the line goes once every
+  // row is shown.
+  document.addEventListener("click", (e) => {
+    const pick = e.target.closest && e.target.closest("[data-vf-reveal]");
+    if (!pick) return;
+    const menu = pick.closest("[data-vf-add-detail]");
+    const scope = (menu && menu.closest("form[data-view-form], .modal, #modal-overlay")) || document;
+    const row = scope.querySelector('[data-vf-key="' + pick.getAttribute("data-vf-reveal") + '"]');
+    pick.remove();
+    if (menu && !menu.querySelector("[data-vf-reveal]")) menu.hidden = true;
+    if (!row) return;
+    row.classList.remove("is-unset");
+    const value = row.querySelector(".vf-v");
+    if (value) setTimeout(() => value.click(), 0);
+  });
+
+  // The title is the window's heading: a form marked data-vf-title-heading hides its Title row and lets the heading be typed
+  // into. The heading's text goes into the form's title field, so Done saves it with the rest.
+  function headingTitles() {
+    document.querySelectorAll("form[data-vf-title-heading]:not([data-vf-heading-ready])").forEach((form) => {
+      const box = form.querySelector("[name=title]");
+      const win = form.closest(".modal, .detail-page, #modal-overlay, main") || document;
+      const heading = win.querySelector(".detail-title, .modal-header h1");
+      if (!box || !heading) return;
+      form.setAttribute("data-vf-heading-ready", "");
+      const row = box.closest("[data-vf-row]");
+      if (row) row.hidden = true;
+      heading.setAttribute("contenteditable", "plaintext-only");
+      heading.setAttribute("spellcheck", "true");
+      heading.setAttribute("role", "textbox");
+      heading.setAttribute("aria-label", box.getAttribute("aria-label") || "Title");
+      heading.classList.add("is-editable-title");
+      heading.addEventListener("input", () => {
+        box.value = heading.textContent.replace(/\s+/g, " ").trim();
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      heading.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); heading.blur(); }
+        if (ev.key === "Escape") { heading.textContent = box.defaultValue; box.value = box.defaultValue; ev.stopPropagation(); heading.blur(); }
+      });
+      heading.addEventListener("blur", () => { if (!heading.textContent.trim()) heading.textContent = box.value = box.defaultValue; });
+    });
+  }
+  document.addEventListener("cc-modal-content", () => setTimeout(headingTitles, 0));
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", headingTitles);
+  else headingTitles();
 })();

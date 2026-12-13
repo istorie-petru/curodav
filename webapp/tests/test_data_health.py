@@ -178,6 +178,13 @@ class TestIntegrityAndRepair:
         assert result["ok"] is True
         assert result["detail"] == "ok"
 
+    def test_pages_reuse_the_last_check_for_a_day(self, conn):
+        first = data_health.last_integrity(conn)
+        assert data_health.last_integrity(conn) == first  # not run again: it reads the whole file
+        stale = {**first, "checked_at": "2020-01-01T00:00:00+00:00"}
+        db.set_app_meta(conn, data_health.INTEGRITY_KEY, json.dumps(stale))
+        assert data_health.last_integrity(conn)["checked_at"] != stale["checked_at"]
+
     def test_compact_and_reindex_reports_sizes(self, conn, tmp_path):
         db_path = tmp_path / "cache.sqlite"
         # The fixture already created/initialized this path via db.connect.
@@ -198,6 +205,18 @@ class TestStorageAndEntityStats:
         _seed_task(conn)
         stats = data_health.entity_stats(conn)
         assert stats["task_count"] == 1
+
+    def test_counts_match_the_lists(self, conn):
+        from src import finance
+
+        _seed_task(conn)
+        counts = data_health.entity_counts(conn)
+        assert counts["task_count"] == len(db.list_tasks(conn, include_habit_tasks=True))
+        assert counts["event_count"] == len(db.list_events(conn))
+        assert counts["contact_count"] == len(db.list_contacts(conn, include_archived=True))
+        assert counts["note_count"] == len(db.list_notebook_documents(conn, scope="all"))
+        assert counts["account_count"] == len(finance.list_accounts(conn))
+        assert data_health.completed_task_count(conn) == len([t for t in db.list_tasks(conn) if t["status"] in ("done", "archived")])
 
 
 class TestHealthSummary:

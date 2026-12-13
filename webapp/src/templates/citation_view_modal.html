@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_view_rows.html" import vi_rows, vf_row %}
+{% from "_view_rows.html" import vi_rows, vi_row, vf_row %}
 {% import "_citation_field_groups.html" as cg with context %}
 {% from "_inputs.html" import text_input as cg_text, upload_input %}
 {# A library entry's page reads like a book's (curodav-notes features/library-entries.md): the cover, title and the facts that matter
@@ -10,12 +10,24 @@
 {% block content %}
 {% set _readable = editions | selectattr('file_state', 'equalto', 'ok') | list %}
 {% set _menu = (([{'label': _('Download the file'), 'icon': 'download', 'href': '/library/editions/' ~ _readable[0].uid ~ '/file'}] if _readable else []) + ([{'label': _('Sync to Calibre'), 'icon': 'refresh-cw', 'form_action': '/library/' ~ c.uid ~ '/sync'}] if has_book else [])) %}
-{# Every button sits in the footer (F: buttons only in the modal footer): Add a field, Cite, New note and the main action. #}
-{% set _footer %}<div class="action-menu entry-add-field" data-entry-add-field><button type="button" class="action-menu-trigger btn ghost" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }} {{ _("Add a field") }}</button><div class="action-menu-panel" role="menu"><div class="action-menu-section" data-entry-add-list></div></div></div><button type="button" class="btn ghost" data-entry-cite="{{ reference }}"{% if handle %} data-entry-handle="{{ handle }}"{% endif %}>{{ icon('quote', 'icon-sm') }} {{ _("Cite") }}</button>
-<button type="button" class="btn ghost" data-entry-new-note="/library/{{ c.uid }}/new-note">{{ icon('notebook', 'icon-sm') }} {{ _("New note about it") }}</button>
-{% if action.href %}<a class="btn tonal" href="{{ action.href }}"{% if action.external %} target="_blank" rel="noopener"{% endif %}>{{ icon(action.icon, 'icon-sm') }} {{ action.label|tr }}</a>
-{% elif action.status %}<button type="submit" class="btn tonal" form="entry-track-form">{{ icon(action.icon, 'icon-sm') }} {{ action.label|tr }}</button>{% endif %}{% endset %}
-{% call modal(kind="view", title=c.title, extra_html=_footer, size="large", back=(return_to or none), back_name='Back',
+{# The footer (István 2026-12-12): the three-dots menu at the left and one primary button at the right. Its main part does the
+   entry's main action (Read, Track, Open link) or, with none, Done; its arrow holds Done and the quick actions Cite and New note.
+   "Add a field" sits under the rows, as "Add a detail" does in the other windows. #}
+{% set _cite_attrs %}data-entry-cite="{{ reference }}"{% if handle %} data-entry-handle="{{ handle }}"{% endif %}{% endset %}
+{% set _primary %}<div class="btn-split entry-primary">
+{% if action.href %}<a class="btn primary btn-split-main" href="{{ action.href }}"{% if action.external %} target="_blank" rel="noopener"{% endif %}>{{ icon(action.icon, 'icon-sm') }} <span class="btn-split-label">{{ action.label|tr }}</span></a>
+{% elif action.status %}<button type="submit" class="btn primary btn-split-main" form="entry-track-form">{{ icon(action.icon, 'icon-sm') }} <span class="btn-split-label">{{ action.label|tr }}</span></button>
+{% else %}<a href="#" class="btn primary btn-split-main modal-done" data-modal-cancel><span class="btn-split-label">{{ _("Done") }}</span></a>{% endif %}
+<div class="action-menu btn-split-more">
+    <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="{{ _("More options") }}" title="{{ _("More options") }}" aria-haspopup="true" aria-expanded="false">{{ icon('chevron-down', 'icon-sm') }}</button>
+    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
+        {% if action.href or action.status %}<a href="#" class="action-menu-item" role="menuitem" data-modal-cancel>{{ icon('check', 'icon-sm') }} {{ _("Done") }}</a>{% endif %}
+        <button type="button" class="action-menu-item" role="menuitem" {{ _cite_attrs }}>{{ icon('quote', 'icon-sm') }} {{ _("Cite") }}</button>
+        <button type="button" class="action-menu-item" role="menuitem" data-entry-new-note="/library/{{ c.uid }}/new-note">{{ icon('notebook', 'icon-sm') }} {{ _("New note about it") }}</button>
+    </div></div>
+</div>
+</div>{% endset %}
+{% call modal(kind="view", title=c.title, done_html=_primary, size="large", back=(return_to or none), back_name='Back',
               retire=[{'action': 'delete', 'url': '/library/' ~ c.uid ~ '/delete', 'mode': 'confirm', 'label': delete_label, 'redirect': none, 'change': none}], done_menu=_menu) %}
 {% set _first = c.authors[0] if c.authors else {} %}
 {% set _type = c.type %}
@@ -36,7 +48,14 @@
         {% call(part) vf_row('calendar', 'Original year', attrs='data-cite-types="' ~ ft.year ~ '"' ~ ('' if _type in ft.year.split(' ') else ' hidden')) %}{% if part == 'show' %}{% if c.year %}<span class="vi-text">{{ c.year }}</span>{% else %}<span class="vi-empty">{{ _("Original year") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="citation-year">{{ _("Original year") }}</label>{{ cg_text({'id': 'citation-year', 'name': 'year', 'value': c.year, 'inputmode': 'numeric', 'aria-label': _('Original year')}) }}</div>{% endif %}{% endcall %}
         </div>
         <div class="entry-facts">
-        {% call(part) vf_row('shapes', 'Kind') %}{% if part == 'show' %}<span class="cell-tag tag-gray">{{ icon(m.kind.icon, 'icon-sm') }} {{ (_types | selectattr('uid', 'equalto', _type) | map(attribute='name') | first) or _type }}</span>{% else %}{{ cg.single('type', 'Kind', _types, _type) }}{% endif %}{% endcall %}
+        {% set _type_name = (_types | selectattr('uid', 'equalto', _type) | map(attribute='name') | first) or _type %}
+        {# No file behind it: the Kind is Cited work, which follows the files, and the type becomes what it is cited as. #}
+        {% if m.kind.cited %}
+        {% call vi_row('shapes', 'Kind') %}<span class="cell-tag tag-gray" title="{{ _("No file behind it: add one and it becomes a %(a)s", a=(_type_name|lower)) }}">{{ icon('quote', 'icon-sm') }} {{ _("Cited work") }}</span>{% endcall %}
+        {% call(part) vf_row(m.kind.icon, 'Cites as') %}{% if part == 'show' %}<span class="vi-text">{{ _type_name }}</span>{% else %}{{ cg.single('type', 'Cites as', _types, _type) }}{% endif %}{% endcall %}
+        {% else %}
+        {% call(part) vf_row('shapes', 'Kind') %}{% if part == 'show' %}<span class="cell-tag tag-gray">{{ icon(m.kind.icon, 'icon-sm') }} {{ _type_name }}</span>{% else %}{{ cg.single('type', 'Kind', _types, _type) }}{% endif %}{% endcall %}
+        {% endif %}
         {% call(part) vf_row('flag', 'Status') %}{% if part == 'show' %}{% if m.status_label %}<span class="cell-tag tag-{{ status_color }}">{{ m.status_label }}</span>{% else %}<span class="vi-empty">{{ _("No status") }}</span>{% endif %}{% else %}
             {% set _statuses = [] %}{% for s_key, s_label in statuses %}{% set _void = _statuses.append({'uid': s_key, 'name': s_label}) %}{% endfor %}
             {{ cg.single('status', 'Status', _statuses, c.status or '', pill_colors=media_status_colors) }}{% endif %}{% endcall %}
@@ -51,7 +70,7 @@
 <section class="entry-section" aria-labelledby="entry-edition-title">
 <div class="entry-section-head"><h2 class="entry-section-title" id="entry-edition-title">{{ ('Details' if m.kind.screen else 'This edition')|tr }}</h2>{% if editions|length > 1 and _sel %}<span class="muted">{{ _sel.display }}</span>{% endif %}</div>
 {% call vi_rows() %}
-{% call(part) vf_row('text', 'Subtitle', cls=('' if c.subtitle else 'vf-unfilled')) %}{% if part == 'show' %}<span class="vi-text">{{ c.subtitle }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="citation-subtitle">{{ _("Subtitle") }}</label>{{ cg_text({'id': 'citation-subtitle', 'name': 'subtitle', 'value': c.subtitle or '', 'aria-label': _('Subtitle')}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('align-left', 'Subtitle', cls=('' if c.subtitle else 'vf-unfilled')) %}{% if part == 'show' %}<span class="vi-text">{{ c.subtitle }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="citation-subtitle">{{ _("Subtitle") }}</label>{{ cg_text({'id': 'citation-subtitle', 'name': 'subtitle', 'value': c.subtitle or '', 'aria-label': _('Subtitle')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('building', 'Publisher', cls=('' if _sel and _sel.publisher else 'vf-unfilled'), attrs='data-cite-types="' ~ ft.publisher ~ '"' ~ ('' if _type in ft.publisher.split(' ') else ' hidden')) %}{% if part == 'show' %}<span class="vi-text">{{ _sel.publisher if _sel else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="citation-publisher">{{ _("Publisher") }}</label>{{ cg_text({'id': 'citation-publisher', 'name': 'ed_publisher', 'value': (_sel.publisher if _sel else ''), 'aria-label': _('Publisher')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('calendar', 'Year of this edition', cls=('' if _sel and _sel.year else 'vf-unfilled'), attrs='data-cite-types="' ~ ft.publisher ~ '"' ~ ('' if _type in ft.publisher.split(' ') else ' hidden')) %}{% if part == 'show' %}<span class="vi-text">{{ _sel.year if _sel else '' }}</span>{% else %}<div class="field"><label class="sr-only" for="citation-ed-year">{{ _("Year of this edition") }}</label>{{ cg_text({'id': 'citation-ed-year', 'name': 'ed_year', 'value': (_sel.year if _sel else ''), 'inputmode': 'numeric', 'aria-label': _('Year of this edition')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('file', 'File', cls=('' if _sel and _sel.file_state in ('ok', 'missing') else 'vf-unfilled'), attrs='data-cite-types="' ~ ft.file ~ '"' ~ ('' if _type in ft.file.split(' ') else ' hidden')) %}{% if part == 'show' %}{% if _sel and _sel.file_state == 'ok' %}<a href="/library/editions/{{ _sel.uid }}/file" target="_blank" rel="noopener">{{ _sel.file_label }}</a>{% elif _sel and _sel.file_state == 'missing' %}<span class="vi-empty">{{ _("File missing, choose it again") }}</span>{% endif %}{% else %}
@@ -84,6 +103,10 @@
 <input type="hidden" name="ed_url" value="{{ _sel.url if _sel and _sel.url else '' }}">
 <input type="hidden" name="ed_edition" value="{{ _sel.edition if _sel and _sel.edition else '' }}">
 </section>
+<div class="action-menu vf-add-detail entry-add-field" data-entry-add-field>
+    <button type="button" class="action-menu-trigger vf-add-detail-btn" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}<span>{{ _("Add a field") }}</span></button>
+    <div class="action-menu-panel" role="menu"><div class="action-menu-section" data-entry-add-list></div></div>
+</div>
 </form>
 
 <aside class="entry-side" aria-label="{{ _("About this entry") }}">

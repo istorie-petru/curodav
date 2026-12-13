@@ -77,6 +77,7 @@
 // doesn't scroll vertically) and `inline: "center"` centers the active
 // tab horizontally instead of just nudging it to the edge.
 document.addEventListener("DOMContentLoaded", () => {
+  if (!window.matchMedia("(max-width: 720px)").matches) return; // the desktop rail never scrolls sideways: no layout to force
   const activeTab = document.querySelector(".tabbar .tab-btn.active");
   if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "center" });
 });

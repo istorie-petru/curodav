@@ -7,12 +7,21 @@
 {% from "_action_menu.html" import action_menu with context %}
 {% block title %}{{ _("Accounts") }}{% endblock %}
 {% block main_class %}main-full-width notebook-main accounts-page{% endblock %}
+{# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
+{% block main_attrs %} data-panel-page{% endblock %}
+{% block smart_main %}on{% endblock %}
 {% block content %}
-{# The Accounts vault (features/accounts-vault.md): entries in the page, spaces and password health in the right sidebar.
-   Values are fetched one at a time by accounts.js. #}
-{% call page_header_narrow("Accounts", "lock", sidebar_toggle=unlocked) %}
+{# The Accounts vault (features/accounts-vault.md): entries in the page; All entries and the Recycle bin are the header's tabs, a space
+   and a password-health check are picked in the Filters panel, and the health score heads the list (page frame, 2026-12-12: the right
+   side belongs to the panel an entry opens in). Values are fetched one at a time by accounts.js. #}
+{% set _views = [{'label': 'All entries', 'url': '/accounts', 'active': view != 'trash'}, {'label': 'Recycle bin', 'url': '/accounts?view=trash', 'active': view == 'trash'}] if unlocked else none %}
+{% set _space_opts = [('', _('All spaces'))] %}{% for sp in spaces %}{% set _void = _space_opts.append((sp.name, sp.name)) %}{% endfor %}{% set _void = _space_opts.append((no_space, _('No space'))) %}
+{% set _health_opts = [('', _('Any'))] %}{% for key, label in health_items %}{% set _void = _health_opts.append((key, (label|tr) ~ ' (' ~ (report[key]|length) ~ ')')) %}{% endfor %}
+{% call page_header_narrow("Accounts", "lock", views=_views) %}
 {% if unlocked %}
-{{ header_bar('/accounts', 'Search accounts', q, keep={'space': space}) }}
+{{ header_bar('/accounts', 'Search accounts', q, keep={'view': view}, filters=[
+    {'name': 'space', 'label': 'Space', 'value': space or '', 'default': '', 'options': _space_opts},
+    {'name': 'health', 'label': 'Password health', 'value': health or '', 'default': '', 'options': _health_opts}]) }}
 {{ action_menu([
             {'label': _('Import'), 'icon': 'upload', 'href': '/accounts/import', 'modal': true},
             {'label': _('Export'), 'icon': 'download', 'href': '/accounts/export', 'modal': true},
@@ -36,6 +45,8 @@
     <div class="accounts-list-head">
         {% if entries %}{{ checkbox_input({'class': 'select-all', 'data-acc-select-all': true, 'aria-label': _('Select all entries'), 'autocomplete': 'off'}) }}{% endif %}
         <h2 class="sec-heading">{{ heading }}</h2>
+        {% set _pct = ((report.fine / report.total * 100) | round | int) if report.total else 100 %}
+        {% if view != 'trash' and report.total %}<span class="accounts-health-inline" title="{{ _("Password health") }}"><span class="accounts-health-bar" role="img" aria-label="{{ _("%(a)s percent of passwords are fine", a=(_pct)) }}"><span class="accounts-health-fill tone-{{ 'good' if _pct >= 80 else ('fair' if _pct >= 50 else 'poor') }}" data-style="width: {{ _pct }}%"></span></span><span class="accounts-health-text">{{ _("%(a)s of %(b)s fine", a=(report.fine), b=(report.total)) }}</span></span>{% endif %}
         <div class="accounts-bulk-bar" id="accounts-bulk-bar" hidden>
             <span class="accounts-bulk-count" id="accounts-bulk-count"></span>
             {% if view != 'trash' %}<a id="accounts-bulk-edit" class="btn ghost btn-sm" href="/accounts/bulk" data-modal title="{{ _("Move or change the selected entries") }}" aria-label="{{ _("Move or change the selected entries") }}">{{ icon('edit', 'icon-sm') }} {{ _("Change") }}</a>{% endif %}
@@ -53,29 +64,6 @@
     <div class="card">{{ empty_state('Nothing in the recycle bin' if view == 'trash' else ('Nothing to fix here' if health else ('No matches' if q or tag else 'No entries here yet')), 'shield' if health else 'key') }}</div>
     {% endif %}
 </div>
-<aside class="notebook-sidebar accounts-sidebar" aria-label="{{ _("Spaces and password health") }}">
-    <section class="accounts-side-section">
-        <h2 class="accounts-side-title">{{ _("Spaces") }}</h2>
-        <a class="accounts-side-row{% if space is none and not view and not health %} active{% endif %}" href="/accounts">{{ icon('key', 'icon-sm') }}<span class="accounts-side-name">{{ _("All entries") }}</span><span class="accounts-count">{{ total }}</span></a>
-        {% for sp in spaces %}
-        <a class="accounts-side-row{% if space == sp.name %} active{% endif %}" href="/accounts?space={{ sp.name|urlencode }}" data-acc-drop="{{ sp.name }}"><span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ sp.color }})">{{ icon(sp.icon, 'icon-sm') }}</span><span>{{ sp.name }}</span><span class="accounts-count">{{ sp.count or '' }}</span></a>
-        {% endfor %}
-        <a class="accounts-side-row{% if space == no_space %} active{% endif %}" href="/accounts?space={{ no_space }}" data-acc-drop="">{{ icon('inbox', 'icon-sm') }}<span class="accounts-side-name">{{ _("No space") }}</span><span class="accounts-count">{{ no_space_count or '' }}</span></a>
-        <a class="accounts-side-row{% if view == 'trash' %} active{% endif %}" href="/accounts?view=trash">{{ icon('trash', 'icon-sm') }}<span class="accounts-side-name">{{ _("Recycle bin") }}</span><span class="accounts-count">{{ trash_count or '' }}</span></a>
-    </section>
-    <section class="accounts-side-section">
-        <h2 class="accounts-side-title">{{ _("Password health") }}</h2>
-        {% set _pct = ((report.fine / report.total * 100) | round | int) if report.total else 100 %}
-        <div class="accounts-health-score">
-            <span class="accounts-health-number">{{ _pct }}%</span>
-            <span class="accounts-health-text">{{ _("%(a)s of %(b)s fine", a=(report.fine), b=(report.total)) }}</span>
-        </div>
-        <div class="accounts-health-bar" role="img" aria-label="{{ _("%(a)s percent of passwords are fine", a=(_pct)) }}"><span class="accounts-health-fill tone-{{ 'good' if _pct >= 80 else ('fair' if _pct >= 50 else 'poor') }}" data-style="width: {{ _pct }}%"></span></div>
-        {% for key, label in health_items %}
-        <a class="accounts-side-row{% if health == key %} active{% endif %}{% if not report[key] %} is-zero{% endif %}" href="/accounts?health={{ key }}">{{ icon('alert-triangle' if report[key] else 'check-circle', 'icon-sm') }}<span class="accounts-side-name">{{ label|tr }}</span><span class="accounts-count">{{ report[key]|length }}</span></a>
-        {% endfor %}
-    </section>
-</aside>
 {% endif %}
 {% endblock %}
 {% macro entry_row(e) %}
@@ -99,4 +87,4 @@
     {% endif %}
 </div>
 {% endmacro %}
-{% block extra_scripts %}<script defer src="{{ static_url('notebook_sidebar.js') }}"></script><script defer src="{{ static_url('accounts.js') }}"></script>{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('accounts.js') }}"></script>{% endblock %}

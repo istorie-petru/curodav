@@ -1,0 +1,15 @@
+{# Upload a finished map (atlas/page.py): opened from the Atlas page's Add. The map's picture and, if it has them, its PDF and sources.bib. #}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input, upload_input %}
+{% block title %}{{ _("Upload a finished map") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Upload a finished map", size="small", form='atlas-upload-form', save_label='Upload', save_icon='upload') %}
+<form method="post" action="/atlas/upload" id="atlas-upload-form" enctype="multipart/form-data" autocomplete="off" data-follow-redirect>
+    <div class="field-grid">
+        <div class="field field-wide"><label for="atlas-upload-title">{{ _("Title") }}</label>{{ text_input({'id': 'atlas-upload-title', 'name': 'title', 'maxlength': '120', 'autocomplete': 'off'}) }}</div>
+        <div class="field field-wide"><label>{{ _("Files") }}</label>{{ upload_input('files', accept='.svg,.pdf,.png,.jpg,.jpeg,.webp,.bib', form='atlas-upload-form', label='SVG, PDF, PNG and its sources.bib', multiple=true, large=True) }}</div>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

@@ -30,15 +30,16 @@
   // ---------------------------------------------------------------- playlists
   views.playlists = () => {
     const lib = S.library();
-    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", title: window.t("Import a playlist (M3U)"), "aria-label": "Import a playlist (M3U)", onclick: () => S.importPlaylist() }, icon("upload")),
-      h("button", { type: "button", class: "icon-btn snd-round", "data-new-playlist": true, title: window.t("New playlist"), "aria-label": "New playlist" }, icon("plus")));
+    // One button: a new playlist, or one brought in from another player.
+    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", title: window.t("New playlist"), "aria-label": "New playlist", "aria-haspopup": "true",
+      onclick: (e) => S.openMenu(e.currentTarget, [["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()]]) }, icon("plus")));
     return [h("h1", {}, "Playlists"),
       h("div", { class: "snd-grid snd-playlists" },
         tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(lib.tracks.filter((t) => t.favourite).length, "song")),
         lib.playlists.map((p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song") + (p.rules ? " · fills itself" : "")))),
       lib.collections.some((c) => c.key !== "favourites") ? h("h2", {}, "From your listening") : null,
       h("div", { class: "snd-grid" }, lib.collections.filter((c) => c.key !== "favourites")
-        .map((c) => tile(link("collection", c.key), art(tracksOf(c.tracks)[0], 300), c.name, many(c.tracks.length, "song"))))];
+        .map((c) => tile(link("collection", c.key), S.mixArt(tracksOf(c.tracks), 300, c.name, c.key), c.name, many(c.tracks.length, "song"))))];
   };
 
   const ORDERS = [["recently_added", "Newest"], ["most_played", "Most played"], ["title", "Title"], ["year", "Year"], ["random", "Shuffled daily"]];
@@ -150,13 +151,20 @@
   document.addEventListener("click", (e) => { if (e.target.closest("[data-new-playlist]")) S.playlistWindow(); });
 
   // ---------------------------------------------------------------- made for you, on Home
+  // Two clicks at most (István, 2026-12-12): a mix opens its page first, and Play there starts it.
+  const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+  const daily = () => window.ccPicks.daily(S.library().tracks, today());
   views.made = () => {
-    const lib = S.library(), day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
-    const made = [["Daily mix", window.ccPicks.daily(lib.tracks, day)], ...lib.collections.map((c) => [c.name, tracksOf(c.tracks)])].filter((m) => m[1].length);
+    const lib = S.library();
+    const made = [["Daily mix", "#/mix/daily", daily(), "daily"], ...lib.collections.map((c) => [c.name, link("collection", c.key), tracksOf(c.tracks), c.key])].filter((m) => m[2].length);
     if (!made.length) return [];
-    return [h("div", { class: "snd-section" }, h("h2", {}, "Made for you")), h("div", { class: "snd-row" }, made.map(([name, list]) =>
-      Object.assign(h("button", { type: "button", class: "snd-tile snd-made", title: "Play " + name, onclick: () => S.play(list, 0, false) }, art(list[0], 300), h("span", {}, name), h("span", { class: "snd-sub" }, many(list.length, "song"))),
-        { ccTracks: list })))];
+    return [h("div", { class: "snd-section" }, h("h2", {}, "Made for you")), h("div", { class: "snd-row" }, made.map(([name, href, list, key]) => tile(href, S.mixArt(list, 300, name, key), name, many(list.length, "song"))))];
+  };
+  S.daily = daily;
+  views.mix = () => {
+    const list = daily();
+    if (!list.length) return [empty("Nothing here yet")];
+    return [S.hero(S.mixArt(list, 600, "Daily mix", "daily"), "Made for you", h("h1", {}, "Daily mix"), many(list.length, "song")), S.playActions(list), S.songs(list)];
   };
 
   // ---------------------------------------------------------------- statistics

@@ -111,8 +111,8 @@ def test_footer_slots_keep_their_order():
 def test_cancel_and_done_carry_no_icon():
     for kind in ("form", "pick", "question", "view", "manage"):
         footer = _footer(_render(kind, "form='f', edit_url='/e'"))
-        first = footer.split("</a>")[0]
-        assert "icon" not in first, kind
+        closer = [a for a in footer.split("</a>") if "data-modal-cancel" in a][0].rsplit("<a ", 1)[1]
+        assert "icon" not in closer, kind
 
 
 def test_a_form_says_create_for_a_new_object_and_save_for_an_existing_one():
@@ -121,12 +121,15 @@ def test_a_form_says_create_for_a_new_object_and_save_for_an_existing_one():
     assert "Merge" in _footer(_render("pick", "form='f', save_label='Merge'"))
 
 
-def test_delete_is_a_labelled_button_and_splits_when_it_has_options():
-    plain = _footer(_render("view", "retire=[{'action': 'delete', 'url': '/d', 'mode': 'confirm', 'label': 'x'}]"))
-    assert "Delete</span>" in plain and "btn-split" not in plain
+def test_a_view_keeps_every_action_but_done_in_one_menu():
+    """Calm by default (mockups/calm-2026-12-11): Done is the one button; Delete waits last in the three-dots menu."""
+    plain = _footer(_render("view", "retire=[{'action': 'delete', 'url': '/d', 'mode': 'confirm', 'label': 'x'}], done_menu=[{'label': 'Duplicate', 'icon': 'copy', 'form_action': '/dup'}]"))
+    menu, rest = plain.split('class="spacer"')
+    assert "modal-view-menu" in menu and menu.index("Duplicate") < menu.index("Delete")
+    assert "Delete" not in rest and "btn-split" not in plain and "modal-done" in rest
     options = "[{'label': 'This event', 'url': '/d1'}, {'label': 'All events', 'url': '/d2'}]"
     split = _footer(_render("view", "retire=[{'action': 'delete', 'url': '/s', 'mode': 'link', 'label': 'x', 'options': " + options + "}]"))
-    assert "btn-split-danger" in split and "This event" in split and "All events" in split
+    assert "btn-split" not in split and "Delete: This event" in split and "Delete: All events" in split
 
 
 def test_an_organisation_window_keeps_its_actions_in_the_header_menu():

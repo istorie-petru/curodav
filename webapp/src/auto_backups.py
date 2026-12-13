@@ -121,12 +121,26 @@ def due(backup_dir: Path) -> list[str]:
 
 
 def run_due(db_path: Path, backup_dir: Path) -> list[Path]:
+    from . import db, notifications
+
     out = []
     for kind in due(backup_dir):
+        title = f"{kind.capitalize()} backup"
         try:
+            with db.connect(db_path, reuse_schema=True) as conn:
+                notifications.report(conn, "backup:" + kind, title, kind="backup", url="/settings/backups")
             out.append(make(db_path, backup_dir, kind))
-        except Exception:
+            with db.connect(db_path, reuse_schema=True) as conn:
+                notifications.report(conn, "backup:" + kind, title, "done", message="Saved")
+        except Exception as exc:
             logger.exception("Automatic %s backup failed", kind)
+            try:
+                with db.connect(db_path, reuse_schema=True) as conn:
+                    notifications.report(conn, "backup:" + kind, title, "failed", message=str(exc))
+                    notifications.problem(conn, f"The {kind} backup failed", str(exc), "/settings/backups",
+                                          key=f"backup:{kind}:{_local_now().date().isoformat()}")
+            except Exception:  # noqa: BLE001  the log line above is the record
+                pass
     return out
 
 

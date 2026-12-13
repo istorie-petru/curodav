@@ -1,0 +1,54 @@
+{# The Documents workshop (texign/page.py, designer.py; István 2026-12-12, "workshops, not browse pages"). Left: the parts only, as a tree that folds (István 2026-12-12; notes come in through Add a part > Notes, bank questions through the bank part); both side panels fold with their chevrons. Middle: the pages. Right: the settings of the
+   part picked in the list or on the pages, or the whole document's while none is. Every change is saved to its file in Home >
+   Documents. static/documents/designer.js does the work. #}
+{% extends "base.html" %}
+{% from "_action_menu.html" import action_menu %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar with context %}
+{% block title %}{{ doc.title }} · {{ _("Documents") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('documents/designer.css') }}"><link rel="stylesheet" href="{{ static_url('documents/cover_field.css') }}">{% endblock %}
+{% block main_class %}main-full-width dd-main{% endblock %}
+{% block content %}
+<h1 class="sr-only">{{ doc.title }}</h1>
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
+{{ header_bar('/documents/all', 'Search documents', '', undo='data-dd-history') }}
+{# One Document menu holds what a document can do; Print stays beside it (István 2026-12-12). New is always blank, opened at once. #}
+{{ action_menu([
+    {'form_action': '/documents/new', 'fields': {'open': '1'}, 'form_attrs': {'data-follow-redirect': ''}, 'label': _('New document'), 'icon': 'plus'},
+    {'href': '/documents/open?current=' ~ (path | urlencode), 'modal': true, 'label': _('Open…'), 'icon': 'folder-open'},
+    {'form_action': '/documents/doc/duplicate', 'fields': {'path': path}, 'label': _('Duplicate'), 'icon': 'copy'},
+    {'button': true, 'label': _('Print the answer sheet'), 'icon': 'key-round', 'attrs': {'data-dd-print': 'answers'}},
+    {'button': true, 'label': _('LaTeX source (ZIP)'), 'icon': 'file-code', 'attrs': {'data-dd-export': 'tex'}},
+    {'button': true, 'label': _('Markdown'), 'icon': 'file-text', 'attrs': {'data-dd-export': 'md'}},
+    {'href': '/documents/all', 'label': _('Every document'), 'icon': 'layers'},
+    {'href': '/settings/pdf-engine/builds', 'label': _('Every build'), 'icon': 'file-down'},
+    {'href': '/settings/pdf-engine/documents', 'label': _('Document defaults'), 'icon': 'settings'},
+    {'form_action': '/documents/doc/delete', 'fields': {'path': path}, 'label': _('Move to the bin'), 'icon': 'trash', 'danger': true,
+     'confirm': _('Move %(a)s to the bin?', a=doc.title)}], 'Document') }}
+<button type="button" class="icon-btn" data-dd-print title="{{ _("Print the document as a PDF with Texign") }}" aria-label="{{ _("Print") }}">{{ icon('printer', 'icon-sm') }}</button>
+{% endcall %}
+<div class="dd" data-designer data-path="{{ path }}" data-ready="{{ '1' if ready else '' }}"{% if question %} data-question="{{ question }}"{% endif %}>
+    <script type="application/json" data-dd-doc>{{ doc|tojson }}</script>
+    <aside class="dd-panel dd-stack" aria-label="{{ _("Parts of the document") }}">
+        <div class="dd-stack-head"><span class="dd-heading">{{ _("Parts") }}</span>
+            <button type="button" class="icon-btn dd-fold-panel" data-dd-fold="left" aria-expanded="true" title="{{ _("Hide the parts") }}" aria-label="{{ _("Hide the parts") }}">{{ icon('chevron-left', 'icon-sm') }}</button></div>
+        <ol class="dd-modules" data-dd-modules></ol>
+        <button type="button" class="dd-add" data-dd-add aria-haspopup="dialog" aria-expanded="false">{{ icon('plus', 'icon-sm') }} {{ _("Add a part") }}</button>
+    </aside>
+    <section class="dd-paper" aria-label="{{ _("The pages") }}">
+        <div class="dd-pages" data-dd-pages></div>
+        <div class="dd-paper-bar"><span class="dd-saved" data-dd-saved></span><span class="spacer"></span>
+            <span class="dd-strip" data-dd-strip hidden></span>
+            <button type="button" class="icon-btn" data-dd-zoom="-1" title="{{ _("Smaller") }}" aria-label="{{ _("Smaller") }}">{{ icon('zoom-out', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-dd-zoom="1" title="{{ _("Larger") }}" aria-label="{{ _("Larger") }}">{{ icon('zoom-in', 'icon-sm') }}</button>
+        </div>
+    </section>
+    <aside class="dd-panel dd-inspector" aria-label="{{ _("Settings of the part") }}" data-dd-inspector>
+        <div class="dd-insp-head"><h2 class="dd-insp-title" data-dd-insp-title></h2><span class="spacer"></span><span data-dd-insp-tools></span>
+            <button type="button" class="icon-btn dd-fold-panel" data-dd-fold="right" aria-expanded="true" title="{{ _("Hide the settings") }}" aria-label="{{ _("Hide the settings") }}">{{ icon('chevron-right', 'icon-sm') }}</button></div>
+        <p class="dd-insp-sub" data-dd-insp-sub></p>
+        <div data-dd-insp-body></div>
+    </aside>
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('documents/cover_field.js') }}"></script><script defer src="{{ static_url('documents/designer.js') }}"></script>{% endblock %}

@@ -4112,6 +4112,10 @@
       }
     });
     organized.append(untaggedDivider, untaggedTitle, untaggedGrid.element);
+    const showUntagged = () => {
+      const none = untaggedGrid.items.length === 0;
+      for (const node of [untaggedDivider, untaggedTitle, untaggedGrid.element]) node.hidden = none;
+    };
     const renderBoards = guard(async () => {
       const boards = await api.listBoards();
       boardsGrid.replaceChildren();
@@ -4142,7 +4146,7 @@
     });
     renderProfile();
     void renderBoards();
-    void untaggedGrid.reload().catch((error) => toast(String(error), "error"));
+    void untaggedGrid.reload().then(showUntagged).catch((error) => toast(String(error), "error"));
     applySub(pendingQuery ? "unorganized" : sub);
     const unsubscribe = store.subscribe(renderProfile);
     return {
@@ -6061,11 +6065,20 @@
     ["links", "Links", "link", void 0]
   ];
   function buildNav() {
-    for (const [view, , iconName, sub] of NAV_ITEMS) {
+    for (const [view, label, iconName, sub] of NAV_ITEMS) {
       const selector = sub ? `#topNav [data-view="${view}"][data-sub="${sub}"]` : `#topNav [data-view="${view}"]`;
       const button = document.querySelector(selector);
-      if (button) button.innerHTML = icon(iconName);
+      if (button) button.innerHTML = `${icon(iconName)}<span>${button.dataset.label || label}</span>`;
     }
+    const settingsButton = document.querySelector('.sidebar [data-view="settings"]');
+    if (settingsButton) settingsButton.innerHTML = `${icon("settings")}<span>${settingsButton.dataset.label}</span>`;
+    const side = document.querySelector("[data-pa-side]");
+    if (side) side.addEventListener("click", () => {
+      if (window.matchMedia("(max-width: 640px)").matches) return;
+      document.body.classList.toggle("pa-side-hidden");
+      try { localStorage.setItem("pineart.sideHidden", document.body.classList.contains("pa-side-hidden") ? "1" : ""); } catch {}
+    });
+    try { if (localStorage.getItem("pineart.sideHidden") === "1") document.body.classList.add("pa-side-hidden"); } catch {}
     for (const [view, label, iconName, sub] of NAV_ITEMS) {
       const button = el("button", sub ? { "data-view": view, "data-sub": sub } : { "data-view": view });
       button.innerHTML = `${icon(iconName)}<span>${label}</span>`;

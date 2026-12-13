@@ -15,7 +15,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from .. import module_kit as kit, modules, teaching as t, teaching_sheet as ts, teaching_text as tt, teaching_worksheet as tw
+from .. import module_kit as kit, modules, teaching as t, teaching_docs as td, teaching_text as tt
+from ..texign import designer as documents
 from ..deps import get_db, templates, wants_json
 
 router = APIRouter(prefix="/teaching", tags=["teaching"])
@@ -23,22 +24,9 @@ settings_router = APIRouter(tags=["teaching"])
 templates.env.filters["teach_first_line"] = tt.first_line  # a text is listed by its first line, without marks
 templates.env.filters["teach_md"] = tt.blocks  # a worksheet block's Markdown, drawn by _teaching_rows.html md_doc
 
-VIEWS = (("courses", "Classes"), ("plans", "Lesson plans"), ("exams", "Worksheets"), ("questions", "Questions"))
+# Worksheets and exams are made in Notebook > Documents since 2026-12-12 (teaching_docs.py); Teaching keeps its classes, plans and the bank.
+VIEWS = (("courses", "Classes"), ("plans", "Lesson plans"), ("questions", "Questions"))
 TYPE_CHOICES = [(k, v) for k, v in t.QUESTION_TYPES.items()]
-MODE_CHOICES = [(k, v) for k, v in tw.MODES.items()]
-OVERLAP_CHOICES = [(k, v) for k, v in tw.OVERLAPS.items()]
-
-
-def _type_choices() -> list[tuple[str, str]]:
-    """The kinds of block a worksheet can add: the question types, and a blank map while Atlas is on."""
-    return TYPE_CHOICES + ([(tw.MAP, tw.SHEET_TYPES[tw.MAP])] if modules.is_enabled("atlas") else [])
-
-
-def _map_choices(conn) -> list[tuple[str, str]]:
-    """The Atlas maps a blank map can use: those whose blank map is made (Atlas, a map's menu)."""
-    from ..atlas import maps
-
-    return [(m["name"], m["title"]) for m in maps.listing(conn) if m["quiz"]]
 
 
 def _fail(field: str, message: str, status: int = 422) -> JSONResponse:
@@ -64,30 +52,11 @@ def _lines(value) -> list[str]:
     return [p.strip() for p in str(value or "").replace("\n", ",").split(",") if p.strip()]
 
 
-def parse_split(text: str) -> list[dict]:
-    """One row per line: a keyword and its percent, such as `easy 25`."""
-    out = []
-    for line in str(text or "").splitlines():
-        line = line.strip().replace("%", "")
-        if not line:
-            continue
-        word, _, num = line.rpartition(" ")
-        try:
-            out.append({"keyword": word.strip(": ").strip(), "percent": float(num)})
-        except ValueError:
-            raise t.TeachingError("split", "Write each row as a keyword and a percent, such as easy 25") from None
-    return out
-
-
-def split_text(split: list[dict]) -> str:
-    return "\n".join(f"{s['keyword']} {s['percent']:g}" for s in split or [])
-
-
 # ---------------------------------------------------------------- pages
 
 def _page_add(view: str) -> dict:
     items = {"courses": [("/teaching/courses/new", "graduation-cap", "New class")], "plans": [("plan", "file-text", "New lesson plan")],
-             "questions": [("sheet", "file-pen-line", "New worksheet")], "exams": [("sheet", "file-pen-line", "New worksheet"), ("exam", "file-check", "New automatic worksheet")]}[view]
+             "questions": [("sheet", "file-pen-line", "New worksheet"), ("exam", "shuffle", "New exam from the bank")]}[view]
     if view == "plans" and not modules.is_enabled("notebook"):
         return {}
     return {"label": "Add", "items": [{"href": k, "modal": True, "icon": i, "label": label} if k.startswith("/") else
@@ -101,7 +70,10 @@ def _filter(name: str, label: str, values, selected: str, everything: str) -> di
 
 @router.get("")
 def teaching_home(request: Request, view: str = "courses", q: str = "", tag: str = "", keyword: str = "", qtype: str = "", stage: str = "", conn=Depends(get_db)):
+    if view == "exams":  # the old Worksheets tab: worksheets and exams are documents now
+        return RedirectResponse("/documents/all", status_code=303)
     view = view if view in dict(VIEWS) else "courses"
+    td.migrate(conn)
     t.ensure_slot_events(conn)
     ctx = {"request": request, "active_tab": "teaching", "view": view, "views": [{"url": f"/teaching?view={k}", "label": label, "active": k == view} for k, label in VIEWS],
            "page_add": _page_add(view), "q": q, "tag": tag, "keyword": keyword, "qtype": qtype, "stage": stage, "type_choices": TYPE_CHOICES, "filters": []}
@@ -116,20 +88,15 @@ def teaching_home(request: Request, view: str = "courses", q: str = "", tag: str
         words = sorted({w for p in every for w in p["keywords"]}, key=str.casefold)
         ctx["filters"] = [_filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"), _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
     elif view == "questions":
-        ts.ensure_loose(conn)
-        ctx["sheet_titles"] = {x["uid"]: x["title"] for x in kit.list_records(conn, "teaching", "sheet")}
-        ctx["questions"] = t.bank_overview(conn, q=q, qtype=qtype, keywords=[keyword] if keyword else None, tag_names=[tag] if tag else None)
+        docs = {d["uid"]: d for d in documents.listing(conn) if d["uid"]}
+        titles = {u: d["title"] for u, d in docs.items()}
+        ctx["questions"] = td.present(conn, t.bank_overview(conn, q=q, qtype=qtype, keywords=[keyword] if keyword else None, tag_names=[tag] if tag else None), docs)
         ctx["incomplete"] = {r["uid"] for r in ctx["questions"] if not t.complete(r)}
+        ctx["doc_titles"] = {r["uid"]: titles.get(str(r.get("origin") or "").split(":")[0], "") for r in ctx["questions"]}
         words = [w for w, _ in kit.term_counts(conn, "teaching", "question", "keywords")]
         tags_all = [w for w, _ in kit.term_counts(conn, "teaching", "question", "tags")]
         ctx["filters"] = [_filter("qtype", "Type", TYPE_CHOICES, qtype, "All types"), _filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"),
                           _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
-    else:
-        stages = {s.key: s for s in t.EXAM.stages}
-        ctx["sheets"] = ts.sheets(conn, q=q)
-        ctx["exams"] = [e for e in kit.list_records(conn, "teaching", "exam") if not stage or e["stage"] == stage]
-        ctx["stages"] = stages
-        ctx["filters"] = [_filter("stage", "Stage", [(k, s.label) for k, s in stages.items()], stage, "All stages")]
     return templates.TemplateResponse("teaching_home.html", ctx)
 
 
@@ -181,17 +148,13 @@ def student_page(uid: str, request: Request, conn=Depends(get_db)):
 
 @router.get("/questions/{uid}")
 def question_page(uid: str, conn=Depends(get_db)):
-    """A bank question is edited where it is written: its worksheet, at its block."""
+    """A bank question is edited where it is written: its document, at the question."""
     _record(conn, uid, "question")
-    sheet, block = ts.where_is(conn, uid)
-    return RedirectResponse(f"/teaching/sheets/{sheet}" + (f"?block={block}" if block else ""), status_code=303)
-
-
-@router.post("/duplicate/{uid}")
-def duplicate(uid: str, conn=Depends(get_db)):
-    r = _record(conn, uid, "question", "exam")
-    t.duplicate(conn, uid)
-    return _note("/teaching?view=" + ("exams" if r["kind"] == "exam" else "questions"), "Duplicated")
+    td.migrate(conn)
+    where = td.where(conn, uid)
+    if not where:
+        raise HTTPException(404, "This question is not written in any document")
+    return RedirectResponse(where, status_code=303)
 
 
 @router.post("/plans/{uid}/duplicate")
@@ -213,55 +176,16 @@ def plan_delete(uid: str, conn=Depends(get_db)):
 
 
 @router.get("/exams/{uid}")
-def designer(uid: str, request: Request, block: str = "", panel: str = "", conn=Depends(get_db)):
-    exam = _record(conn, uid, "exam")
-    blocks = exam["blocks"] or []
-    selected = next((b for b in blocks if b["id"] == block), blocks[0] if blocks and panel != "sheet" else None)
-    bank = t.question_bank(conn)
-    sheet_maps = t.sheet_maps(conn, blocks)
-    summaries = {b["id"]: t.block_summary(b, bank, sheet_maps) for b in blocks}
-    variants = int(exam["variants"] or 1)
-    fit = None
-    if selected and selected["type"] != tw.MAP:
-        s = summaries[selected["id"]]
-        need = sum(r["need"] for r in s["rows"])
-        fit = {"matching": s["eligible"], "need": need, "variants": variants, "missing": max(0, need * variants - s["eligible"]) if exam["overlap"] == "none" else 0, "overlap": exam["overlap"]}
-    return templates.TemplateResponse("teaching_designer.html", {
-        "request": request, "exam": exam, "blocks": blocks, "selected": selected, "panel": "sheet" if selected is None else "block", "summaries": summaries, "type_labels": tw.SHEET_TYPES, "type_choices": _type_choices(),
-        "map_choices": _map_choices(conn) if selected and selected["type"] == tw.MAP else [],
-        "mode_choices": MODE_CHOICES, "split_text": split_text(selected["split"]) if selected else "", "stage_options": [(s.key, s.label) for s in t.EXAM.stages], "fit": fit,
-        "selected_number": blocks.index(selected) + 1 if selected else 0, "activity": kit.activity(conn, uid, 8)})
-
-
 @router.get("/exams/{uid}/export")
-def export_window(uid: str, request: Request, conn=Depends(get_db)):
-    exam = _record(conn, uid, "exam")
-    return templates.TemplateResponse("teaching_export.html", {"request": request, "exam": exam, "overlap_choices": OVERLAP_CHOICES,
-                                                               "shortages": t.preview_shortages(conn, uid, int(exam["variants"] or 1), exam["overlap"])})
-
-
-@router.get("/exams/{uid}/shortage")
-def shortage(uid: str, variants: int = 1, overlap: str = "questions", conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    return {"shortages": t.preview_shortages(conn, uid, max(1, variants), overlap if overlap in tw.OVERLAPS else "questions")}
-
-
-@router.get("/exams/{uid}/export.zip")
-def export_zip(uid: str, variants: int | None = None, overlap: str | None = None, single: int | None = None, duplex: int | None = None, answers: int | None = None,
-               scores: int | None = None, conn=Depends(get_db)):
-    """The exams as PDFs in a zip; what the address does not say comes from the worksheet's own export settings."""
-    exam = _record(conn, uid, "exam")
-    variants = int(exam["variants"] or 1) if variants is None else variants
-    overlap = exam["overlap"] or "questions" if overlap is None else overlap
-    pick = lambda given, key: bool(exam[key]) if given is None else bool(given)  # noqa: E731
-    if overlap not in tw.OVERLAPS:
-        raise HTTPException(422, "Unknown overlap")
-    try:
-        data, name, _ = t.export_exam(conn, uid, variants=max(1, min(variants, 500)), overlap=overlap, single=pick(single, "single"), duplex=pick(duplex, "duplex"),
-                                      answers=pick(answers, "answers"), scores=pick(scores, "scores"))
-    except t.TeachingError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{quote(name)}"'})
+@router.get("/sheets/{uid}")
+def old_worksheet(uid: str, conn=Depends(get_db)):
+    """A worksheet or automatic worksheet from before 2026-12-12 lives in Documents now: its old address leads there."""
+    _record(conn, uid, "exam", "sheet")
+    td.migrate(conn)
+    where = td.document_of(conn, uid)
+    if not where:
+        raise HTTPException(404, "This worksheet has not moved into Documents yet")
+    return RedirectResponse(where, status_code=303)
 
 
 @router.get("/courses/{uid}/pack.pdf")
@@ -280,10 +204,9 @@ def new_thing(what: str, conn=Depends(get_db)):
         return RedirectResponse(f"/teaching/courses/{t.new_course(conn)['uid']}", status_code=303)
     if what == "plan":
         return RedirectResponse(f"/notebook/{t.new_plan(conn, 'New lesson plan', tag_names=[])}", status_code=303)
-    if what == "sheet":
-        return RedirectResponse(f"/teaching/sheets/{ts.new_sheet(conn)['uid']}", status_code=303)
-    if what == "exam":
-        return RedirectResponse(f"/teaching?view=exams&open={t.create(conn, 'exam', {'title': 'New worksheet'})['uid']}", status_code=303)
+    if what in ("sheet", "exam"):  # worksheets and exams are documents (teaching_docs.py)
+        path = documents.create(conn, i18n.gettext("New worksheet") if what == "sheet" else i18n.gettext("New exam"), "worksheet" if what == "sheet" else "exam")
+        return RedirectResponse("/documents/edit?path=" + quote(path), status_code=303)
     raise HTTPException(404, "Not found")
 
 
@@ -296,7 +219,7 @@ PART_REQUIRED = {"course": "title", "slot": "start end", "unit": "title", "evalu
 
 def _part_window(request: Request, conn, course_uid: str, kind: str, record: dict | None):
     course = kit.get(conn, course_uid) if course_uid else None
-    exams = kit.list_records(conn, "teaching", "exam")
+    exams = td.documents(conn)
     key, fresh = PART_TITLES[kind]
     title = (record.get(key) or fresh) if record else fresh
     if record and kind == "slot":
@@ -306,7 +229,7 @@ def _part_window(request: Request, conn, course_uid: str, kind: str, record: dic
         "save_url": f"/teaching/courses/{course_uid or 'new'}/parts/{kind}",
         "weekdays": [{"uid": d, "name": d} for d in t.WEEKDAYS], "weeks": [{"uid": w, "name": w.capitalize()} for w in t.WEEKS],
         "categories": [{"uid": c, "name": c} for c in ("Compulsory", "Recommended")],
-        "worksheets": [{"uid": "", "name": "No worksheet"}] + [{"uid": e["uid"], "name": f"{e['title']} ({e['variants'] or 1} exam{'' if (e['variants'] or 1) == 1 else 's'})"} for e in exams],
+        "worksheets": [{"uid": "", "name": "No worksheet"}] + [{"uid": e["uid"], "name": f"{e['title']} ({e['label']})"} for e in exams],
         "forms": [{"uid": "", "name": "Not set"}] + [{"uid": f, "name": f} for f in t.EVALUATION_FORMS] +
                  ([{"uid": record["form"], "name": record["form"]}] if record and kind == "evaluation" and record.get("form") and record["form"] not in t.EVALUATION_FORMS else []),
         "plans": [{"uid": p["uid"], "name": p["title"]} for p in t.list_plans(conn)] if kind == "evaluation" and modules.is_enabled("notebook") else []})
@@ -389,10 +312,20 @@ def new_row_plan(uid: str, event: str, label: str = Form(""), conn=Depends(get_d
 @router.post("/courses/{uid}/rows/{event}/worksheet")
 def row_worksheet(uid: str, event: str, worksheet: str = Form(""), month: str = Form(""), conn=Depends(get_db)):
     course = _record(conn, uid, "course")
-    if worksheet:
-        _record(conn, worksheet, "exam")
+    if worksheet and worksheet not in {d["uid"] for d in td.documents(conn)}:
+        raise HTTPException(404, "No such worksheet")
     t.set_row_field(conn, uid, event, "exam", worksheet)
     return RedirectResponse(_course_url(course, month), status_code=303)
+
+
+@router.post("/courses/{uid}/rows/{event}/worksheet/new")
+def row_new_worksheet(uid: str, event: str, month: str = Form(""), conn=Depends(get_db)):
+    """A new worksheet for one lesson: a document named after the class and the day, linked to the row, opened in Documents."""
+    course = _record(conn, uid, "course")
+    day = next((r["date"] for r in t.lessons(conn, course) if r["uid"] == event), "")
+    path = documents.create(conn, f"{course['title']}, {day}" if day else course["title"], "worksheet")
+    t.set_row_field(conn, uid, event, "exam", documents.load(conn, path)["uid"])
+    return RedirectResponse("/documents/edit?path=" + quote(path), status_code=303)
 
 
 @router.post("/courses/{uid}/rows/{event}/plans/{plan}/remove")
@@ -405,44 +338,10 @@ def unlink_plan(uid: str, event: str, plan: str, month: str = Form(""), conn=Dep
 @router.post("/records/{uid}/delete")
 def delete_record(uid: str, conn=Depends(get_db)):
     r = _record(conn, uid)
-    back = {"course": "/teaching", "exam": "/teaching?view=exams", "sheet": "/teaching?view=exams", "question": "/teaching?view=questions"}.get(
+    back = {"course": "/teaching", "question": "/teaching?view=questions"}.get(
         r["kind"], f"/teaching/courses/{r['parent']}?view=students" if r["kind"] == "student" else f"/teaching/courses/{r['parent']}" if r["parent"] else "/teaching")
     t.delete_record(conn, uid)
     return _note(back, f"{r['title'][:40] or r['kind'].title()} removed")
-
-
-@router.post("/exams/{uid}/blocks")
-def add_block(uid: str, btype: str = Form("choice"), conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    try:
-        exam = t.add_block(conn, uid, btype)
-    except t.TeachingError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return RedirectResponse(f"/teaching/exams/{uid}?block={exam['blocks'][-1]['id']}", status_code=303)
-
-
-@router.post("/exams/{uid}/blocks/{block}/move")
-def move_block(uid: str, block: str, step: int = 1, conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    t.move_block(conn, uid, block, -1 if step < 0 else 1)
-    return RedirectResponse(f"/teaching/exams/{uid}?block={block}", status_code=303)
-
-
-@router.post("/exams/{uid}/blocks/{block}/remove")
-def remove_block(uid: str, block: str, conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    t.remove_block(conn, uid, block)
-    return RedirectResponse(f"/teaching/exams/{uid}", status_code=303)
-
-
-@router.post("/exams/{uid}/stage")
-def exam_stage(uid: str, stage: str = Form(...), conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    try:
-        kit.set_stage(conn, uid, stage)
-    except kit.KitError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return RedirectResponse(f"/teaching/exams/{uid}", status_code=303)
 
 
 # ---------------------------------------------------------------- one field at a time
@@ -500,25 +399,6 @@ def set_row_field(uid: str, event: str, body: dict, conn=Depends(get_db)):
     return {"ok": True}
 
 
-@router.post("/api/exams/{uid}/blocks/{block}")
-def set_block_field(uid: str, block: str, body: dict, conn=Depends(get_db)):
-    _record(conn, uid, "exam")
-    field, value = str(body.get("field", "")), body.get("value")
-    if field not in t.BLOCK_FIELDS:
-        return _fail(field, "That field cannot be changed here")
-    try:
-        if field == "keywords":
-            value = _lines(value)
-        elif field == "split":
-            value = parse_split(value)
-        elif field == "multi":
-            value = value in (True, "1", "yes", "true")
-        t.change_block(conn, uid, block, {field: value})
-    except (kit.KitError, t.TeachingError) as exc:
-        return _fail(exc.field, str(exc))
-    return {"ok": True}
-
-
 @router.post("/api/plans/{uid}/keywords")
 def set_plan_keywords(uid: str, body: dict, conn=Depends(get_db)):
     try:
@@ -526,82 +406,3 @@ def set_plan_keywords(uid: str, body: dict, conn=Depends(get_db)):
     except t.TeachingError as exc:
         return _fail(exc.field, str(exc))
     return {"ok": True}
-
-
-# ---------------------------------------------------------------- worksheets written as blocks (teaching_sheet.py)
-
-def _sheet_ctx(request: Request, conn, uid: str, active: str = "") -> dict:
-    data = ts.view(conn, uid)
-    return {"request": request, "active_tab": "teaching", "sv": data, "sheet": data["sheet"], "blocks": data["blocks"], "active": active,
-            "colors": ts.COLORS, "icons": ts.ICONS, "qkinds": [(k, t.QUESTION_TYPES[k]) for k in ts.QUESTION_KINDS], "crumbs": [{"url": "/teaching?view=exams", "name": "Worksheets"}]}
-
-
-def _blocks_html(request: Request, conn, uid: str, active: str = "") -> str:
-    return templates.get_template("_teaching_sheet_blocks.html").render(_sheet_ctx(request, conn, uid, active))
-
-
-@router.get("/sheets/{uid}")
-def sheet_page(uid: str, request: Request, block: str = "", conn=Depends(get_db)):
-    _record(conn, uid, "sheet")
-    return templates.TemplateResponse("teaching_sheet.html", _sheet_ctx(request, conn, uid, block))
-
-
-@router.post("/sheets/{uid}/set")
-def sheet_set(uid: str, body: dict, conn=Depends(get_db)):
-    _record(conn, uid, "sheet")
-    try:
-        ts.set_sheet(conn, uid, str(body.get("field", "")), body.get("value"))
-    except (t.TeachingError, kit.KitError) as exc:
-        return _fail(exc.field, str(exc))
-    return {"ok": True}
-
-
-@router.post("/sheets/{uid}/blocks")
-def sheet_add(uid: str, body: dict, request: Request, conn=Depends(get_db)):
-    """A new block after another (or at the end); answers with the blocks drawn again and the new block's id."""
-    _record(conn, uid, "sheet")
-    try:
-        new = ts.add_block(conn, uid, str(body.get("kind", "")), str(body.get("after") or ""), str(body.get("type") or "short"))
-    except (t.TeachingError, kit.KitError) as exc:
-        return _fail(exc.field, str(exc))
-    return {"ok": True, "id": new, "html": _blocks_html(request, conn, uid, new)}
-
-
-@router.post("/sheets/{uid}/blocks/{block}")
-def sheet_change(uid: str, block: str, body: dict, request: Request, conn=Depends(get_db)):
-    """One change to one block. Answers with the block's card drawn again (`card`) and how it reads (`view`), and the question numbers."""
-    _record(conn, uid, "sheet")
-    try:
-        ts.change(conn, uid, block, str(body.get("field", "")), body.get("value"))
-    except (t.TeachingError, kit.KitError, ValueError, TypeError) as exc:
-        return _fail(getattr(exc, "field", "value"), str(exc))
-    ctx = _sheet_ctx(request, conn, uid, block)
-    b = next(x for x in ctx["blocks"] if x["id"] == block)
-    macros = templates.get_template("_teaching_sheet_blocks.html").make_module(ctx)
-    return {"ok": True, "card": str(macros.card(b, True)), "view": str(macros.reading(b))}
-
-
-@router.post("/sheets/{uid}/blocks/{block}/{action}")
-def sheet_action(uid: str, block: str, action: str, request: Request, step: int = 1, conn=Depends(get_db)):
-    _record(conn, uid, "sheet")
-    try:
-        if action == "move":
-            ts.move(conn, uid, block, step)
-            active = block
-        elif action == "duplicate":
-            active = ts.duplicate(conn, uid, block)
-        elif action == "delete":
-            ts.remove(conn, uid, block)
-            active = ""
-        else:
-            raise HTTPException(404, "Not found")
-    except (t.TeachingError, kit.KitError) as exc:
-        return _fail(exc.field, str(exc))
-    return {"ok": True, "id": active, "html": _blocks_html(request, conn, uid, active)}
-
-
-@router.get("/sheets/{uid}/worksheet.pdf")
-def sheet_pdf(uid: str, answers: int = 0, conn=Depends(get_db)):
-    _record(conn, uid, "sheet")
-    data, name = ts.pdf(conn, uid, answers=bool(answers))
-    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{quote(name)}"'})

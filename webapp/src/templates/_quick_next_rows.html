@@ -11,5 +11,5 @@
     {% if r.date %}{{ widget_pill((r.date[:10] | relative_date) ~ ((' ' ~ (r.date | fmt_time)) if not r.all_day else ''), 'red' if r.overdue else 'gray') }}{% endif %}
 </div>
 {% else %}
-{{ empty_state('Nothing found' if q else 'Nothing coming up', text=('Try another search.' if q else 'No open tasks or events in the next two weeks.'), size='compact') }}
+{{ empty_state('Nothing found' if q else 'Nothing in the next two weeks', size='compact') }}
 {% endfor %}

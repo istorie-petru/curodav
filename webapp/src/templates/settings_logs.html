@@ -2,6 +2,7 @@
 {% from "_section_row.html" import section_row %}
 {% extends "base.html" %}
 {% block title %}{{ _("Logs - Settings") }}{% endblock %}
+{% block smart_main %}off{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {{ page_header_narrow("Logs", "list") }}

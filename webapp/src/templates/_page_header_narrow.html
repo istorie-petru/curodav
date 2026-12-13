@@ -92,14 +92,16 @@
    beneath it: the sidebar button first, then back arrow, icon and title, then the page's controls on the same line.
    `.page-header-rows` takes further rows (the Notes editor toolbar). Phones keep the strip as it was. #}
 {% from "_quick_add_target.html" import quick_add_href, quick_add_title with context %}
-{% macro page_header_narrow(title, icon_name, title_extra='', banner=none, banner_image_scope=none, icon_color=none, sidebar_toggle=false, views=none, quick_add=true) %}{% set title = title|tr %}
+{% from "_header_bar.html" import header_bar %}
+{% macro page_header_narrow(title, icon_name, title_extra='', banner=none, banner_image_scope=none, icon_color=none, sidebar_toggle=false, views=none, quick_add=true, bar=true) %}{% set title = title|tr %}
 {% set _sg = settings_group(request) if views is none else none %}
 {% set _views = _sg.views if _sg else views %}
 {% set _title = _sg.title if _sg else title %}
 {% set _banner = banner if banner is not none else page_header_banner(request) %}
 {% set _scope = banner_image_scope if banner is not none else '__page_header__' %}
+{% set _plain = (not bar) or request.scope.get('path', '').startswith('/settings') %}
 <div class="page-header-region">
-<div class="page-header-narrow{% if _banner %} has-banner{% endif %}">
+<div class="page-header-narrow{% if _banner %} has-banner{% endif %}"{% if _plain %} data-plain{% endif %}>
     {% if _banner %}
     {% if _banner.version %}
     <img class="page-header-narrow-bg" src="/banners/image?scope={{ _scope|urlencode }}&amp;v={{ _banner.version }}" alt="">
@@ -109,27 +111,25 @@
     {% endif %}
     {# 2026-11-28 (István): no menu button or title in the header; the sidebar's own toggle and the navigation drawer take their
        place, and the page's <title> names it. A page with a parent (the Settings pages pass `crumbs`) keeps the back chevron. #}
+    {# 2026-12-10 (István): one header bar on every page: the sidebar button (moved here from the ribbon), Back, Forward, Up to
+       the page above (greyed where there is none), and the search field with its Filters. A page that brings no bar of its own
+       gets the one that searches everything; the explorer keeps its address bar. #}
+    <button type="button" class="icon-btn header-sidebar-btn" data-sidebar-toggle title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
     {% set _body = caller() if caller else '' %}
-    {% set _bar = 'header-bar-search' in _body %}
-    {% if _bar %}
+    {% set _own = (explorer_frame is defined and explorer_frame) or ('explorer-bar' in _body) %}
+    {# István 2026-12-12: a note's page and the Settings pages keep their 5.5 header: no search bar, a Back chevron to the page
+       above, then the page's own buttons. `bar=false` asks for it; every Settings page has it. #}
+    {% if not _own and not _plain %}{% set _body = header_bar() ~ _body %}{% endif %}
     {% set _up = (crumbs[-1].url, crumbs[-1].name) if (crumbs is defined and crumbs) else (('/settings', 'Settings') if request.scope.get('path', '').startswith('/settings/') else none) %}
-    {% if _up %}
-    {% set _link %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1])) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1])) }}">{{ icon('arrow-up', 'icon-sm') }}</a><form class="explorer-address header-bar-search"{% endset %}
-    {% set _body = _body.replace('<form class="explorer-address header-bar-search"'|safe, _link) %}
-    {% endif %}
-    {% endif %}
+    {% set _link %}{% if _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('arrow-up', 'icon-sm') }}</a>{% endif %}{% endset %}{# Nothing above this page: no greyed-out Up (calm by default). #}
+    {% set _body = _body.replace('<span data-header-up hidden></span>'|safe, _link) %}
+    {% if _plain and _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" aria-label="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}" title="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>{% endif %}
     {% if explorer_frame is defined and explorer_frame %}
     {% include "_explorer_frame_bar.html" %}
-    {% elif _bar %}
-    {# A page with the explorer-like header bar (_header_bar.html): its parent goes inside the bar as "Up", after Back and Forward. #}
-    {% elif crumbs is defined and crumbs %}
-    <a class="icon-btn page-header-narrow-back" href="{{ crumbs[-1].url }}" aria-label="{{ _("Back to %(a)s", a=(crumbs[-1].name)) }}" title="{{ _("Back to %(a)s", a=(crumbs[-1].name)) }}"{% if crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>
-    {% elif request.scope.get('path', '').startswith('/settings/') %}
-    <a class="icon-btn page-header-narrow-back" href="/settings" aria-label="{{ _("Back to Settings") }}" title="{{ _("Back to Settings") }}">{{ icon('chevron-left', 'icon-sm') }}</a>
     {% endif %}
     {% if title_extra %}{{ title_extra }}{% endif %}
     <div class="spacer"></div>
-    {% if caller %}
+    {% if _body %}
     <div class="page-header-narrow-actions">{{ _body }}</div>
     {% endif %}
     {% if _views %}
@@ -140,6 +140,9 @@
     {% if sidebar_toggle %}
     <button type="button" id="notebook-sidebar-toggle" class="icon-btn header-icon" title="{{ _("Collapse sidebar") }}" aria-label="{{ _("Collapse sidebar") }}" aria-pressed="true">{{ icon('sidebar', 'icon-sm notebook-sidebar-toggle-icon') }}</button>
     {% endif %}
+    {# A phone shows only the search, Add and the avatar on the bar's row; the page's other buttons wait behind this one
+       (static/header_bar.js opens them as a row under the bar; style.css hides it where a page has none). #}
+    {% if _body and not _plain %}<button type="button" class="icon-btn header-more-btn" data-header-more aria-expanded="false" title="{{ _("More") }}" aria-label="{{ _("More") }}">{{ icon('ellipsis', 'icon-sm') }}</button>{% endif %}
     {% if quick_add and not edit_mode and not (page_add_hidden is defined and page_add_hidden) %}
     {% set _hadd = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
     {% if _hadd.get('items') %}

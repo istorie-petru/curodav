@@ -10,7 +10,7 @@ import sqlite3
 from typing import Any
 from urllib.parse import urlencode
 
-from . import clock, db, explorer
+from . import clock, db, explorer, modules
 
 VIEWS = (("all", i18n.N_("All notes"), "notebook"), ("pinned", i18n.N_("Pinned"), "pin"), ("recent", i18n.N_("Recent"), "clock"), ("journal", i18n.N_("Journal"), "calendar"),
          ("templates", i18n.N_("Templates"), "copy"), ("terms", i18n.N_("Entries"), "tag"))
@@ -26,6 +26,31 @@ def href(**values: str) -> str:
 def _open(item: dict[str, Any]) -> str:
     """Notes and templates open in the note window over the page; a glossary entry opens its own window."""
     return item["open_url"] + "/window" if item["type"] == "note" else item["open_url"]
+
+
+# Documents and Atlas are views of the Notebook (István 2026-12-12): tabs after the notes' own, shown while their module is on.
+APP_VIEWS = (("documents", i18n.N_("Documents"), "/documents", "texign"), ("atlas", i18n.N_("Atlas"), "/atlas", "atlas"))
+
+
+def tabs(views: list[dict[str, Any]], active: str = "", space: str = "") -> list[dict[str, Any]]:
+    """The Notebook's header tabs (István 2026-12-12: fewer views): Notes, Entries, then Documents and Atlas. `active` names the app
+    view a Documents or Atlas page is on; on the Notebook page Entries is lit on its own view and Notes on every other (All, Pinned,
+    Recent, Journal, Templates and the spaces are in the folder tree at the right)."""
+    on = next((v["key"] for v in views if v["on"]), "all")
+    out = [{"url": href(), "label": i18n.N_("Notes"), "active": not active and on != "terms"},
+           {"url": href(view="terms"), "label": i18n.N_("Entries"), "active": not active and on == "terms" and not space}]
+    return out + [{"url": url, "label": name, "active": key == active} for key, name, url, module in APP_VIEWS if modules.is_enabled(module)]
+
+
+def note_views(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The note views with their counts, for the tabs of the Documents and Atlas pages."""
+    tree = explorer.tree(conn)
+    counts = {"all": tree["notes"], **{s["key"]: s["count"] for s in tree["special"]}, **{n["key"]: n["count"] for n in tree["notebook"]}}
+    return [{"key": k, "name": n, "count": counts.get(k, 0), "href": href(view="" if k == "all" else k), "on": False} for k, n, _ in VIEWS]
+
+
+def app_tabs(conn: sqlite3.Connection, active: str) -> list[dict[str, Any]]:
+    return tabs(note_views(conn), active)
 
 
 def context(conn: sqlite3.Connection, view: str = "all", space: str = "", tag: str = "", q: str = "", sort: str = "updated") -> dict[str, Any]:
@@ -54,5 +79,5 @@ def context(conn: sqlite3.Connection, view: str = "all", space: str = "", tag: s
     pinned = []
     if view == "all" and not space and not q:
         pinned = [{**r, "open": _open(r)} for r in explorer.special_items(conn, "pinned", "", "updated")[:PINNED_CARDS]]
-    return {"views": views, "spaces": spaces, "rows": rows, "pinned": pinned, "title": title, "view": view, "space": space, "tag": tag, "q": q,
+    return {"views": views, "nb_tabs": tabs(views, "", space), "spaces": spaces, "rows": rows, "pinned": pinned, "title": title, "view": view, "space": space, "tag": tag, "q": q,
             "sort": sort, "sorts": [{"value": k, "name": n} for k, n in SORTS], "unfiled": explorer.UNFILED, "current_week": db.week_key(clock.today())}

@@ -1,0 +1,227 @@
+% texign-styles.sty — the layouts a document's style picks (István 2026-12-12).
+%
+% Loaded after the class; every command changes one conventional part and is
+% only written by Curodav when a choice differs from Texign's own look.
+%
+%   \texigntitle{academic|band|bandline}      the title (a title page in a book)
+%   \texignthesis{institution=..,faculty=..,programme=..,kind=..,
+%                 supervisorlabel=..,supervisor=..,authorlabel=..,place=..,year=..}
+%   \texignbandline{left text}{right text}     the small line inside a band
+%   \texigncontents{leaders|chapters}         the table of contents
+%   \texignchapter{centred|big}               chapter openings (books)
+%   \texignbiblio{academic|single}{primary}{secondary}
+%   \texignface{serif}                        headings in the text face
+%   \texigncallouts{lines}                    boxes between two hairlines
+%   \texignrunhead{centred}                   chapter centred on top, page at the foot
+%   \texignnumbers{accent}                    heading numbers in the accent
+%   environments texigninthis, texignkeyterms{title}, texignselfcheck{title}
+%
+% Print-friendly styles add nothing here: Curodav turns every colour into ink
+% and greys (look "bw") and picks "bandline" instead of "band".
+\NeedsTeXFormat{LaTeX2e}[2022-11-01]
+\ProvidesPackage{texign-styles}[2026/12/12 0.1.0 Texign styles]
+\RequirePackage{texign-core}
+\RequirePackage[skins,breakable]{tcolorbox}
+\RequirePackage{tikz}
+
+% ---- the details a thesis title page prints -----------------------------------
+\ExplSyntaxOn
+\tl_new:N \l_texign_th_institution_tl
+\tl_new:N \l_texign_th_faculty_tl
+\tl_new:N \l_texign_th_programme_tl
+\tl_new:N \l_texign_th_kind_tl
+\tl_new:N \l_texign_th_supervisorlabel_tl
+\tl_new:N \l_texign_th_supervisor_tl
+\tl_new:N \l_texign_th_authorlabel_tl
+\tl_new:N \l_texign_th_place_tl
+\tl_new:N \l_texign_th_year_tl
+\keys_define:nn { texign / thesis }
+  {
+    institution .tl_gset:N = \l_texign_th_institution_tl ,
+    faculty .tl_gset:N = \l_texign_th_faculty_tl ,
+    programme .tl_gset:N = \l_texign_th_programme_tl ,
+    kind .tl_gset:N = \l_texign_th_kind_tl ,
+    supervisorlabel .tl_gset:N = \l_texign_th_supervisorlabel_tl ,
+    supervisor .tl_gset:N = \l_texign_th_supervisor_tl ,
+    authorlabel .tl_gset:N = \l_texign_th_authorlabel_tl ,
+    place .tl_gset:N = \l_texign_th_place_tl ,
+    year .tl_gset:N = \l_texign_th_year_tl ,
+  }
+\NewDocumentCommand \texignthesis { m } { \keys_set:nn { texign / thesis } {#1} }
+\NewExpandableDocumentCommand \texignthesisfield { m } { \tl_use:c { l_texign_th_ #1 _tl } }
+\NewDocumentCommand \texignifthesis { m +m } { \tl_if_empty:cF { l_texign_th_ #1 _tl } {#2} }
+\ExplSyntaxOff
+
+% the small line at the top of a band: subject on the left, points on the right
+\newcommand*\texign@bandleft{}
+\newcommand*\texign@bandright{}
+\newcommand\texignbandline[2]{\gdef\texign@bandleft{#1}\gdef\texign@bandright{#2}}
+
+% ---- title ---------------------------------------------------------------------
+\newcommand\texign@thesispage{%
+  \begin{titlepage}\thispagestyle{empty}\centering\color{ink}%
+    \texignifthesis{institution}{{\large\bfseries\texigncaps{\texignthesisfield{institution}}\par}\vspace{4pt}}%
+    \texignifthesis{faculty}{{\large\texigncaps{\texignthesisfield{faculty}}\par}\vspace{2pt}}%
+    \texignifthesis{programme}{{\normalsize\texignthesisfield{programme}\par}}%
+    \vfill
+    \texignifthesis{kind}{{\small\color{accent}\addfontfeatures{LetterSpace=12}\texigncaps{\texignthesisfield{kind}}\par}\vspace{14pt}}%
+    {\fontsize{22}{28}\selectfont\texignstrongfont\@title\par}%
+    \ifx\@subtitle\@empty\else\vspace{10pt}{\large\itshape\@subtitle\par}\fi
+    \vfill
+    \texignifthesis{supervisor}{\begin{minipage}[t]{0.46\textwidth}\raggedright\small\texignthesisfield{supervisorlabel}\\[2pt]{\normalsize\texignthesisfield{supervisor}}\end{minipage}}\hfill
+    \begin{minipage}[t]{0.46\textwidth}\raggedleft\small\texignthesisfield{authorlabel}\\[2pt]{\normalsize\@author}\end{minipage}\par
+    \vspace{28mm}%
+    {\normalsize\texignthesisfield{place}\texignifthesis{place}{\\}\texignthesisfield{year}\par}%
+  \end{titlepage}%
+  \if@twoside\thispagestyle{empty}\null\clearpage\fi}
+% an article's title, centred, in the text face
+\newcommand\texign@centredtitle{%
+  \begingroup\centering\color{ink}%
+    \ifx\@subject\@empty\else{\small\color{accent}\addfontfeatures{LetterSpace=12}\texigncaps{\@subject}\par}\vspace{6pt}\fi
+    {\fontsize{18}{23}\selectfont\texignstrongfont\@title\par}%
+    \ifx\@subtitle\@empty\else\vspace{4pt}{\large\itshape\@subtitle\par}\fi
+    \vspace{8pt}{\small\@author\ifx\@date\@empty\else\quad\@date\fi\par}%
+    \vspace{6pt}{\color{accent}\rule{18mm}{0.6pt}}\par\vspace{14pt}%
+  \endgroup\@afterindentfalse\@afterheading}
+% an exam's title (István 2026-12-12): centred, large, nothing else but its subject above and subtitle below
+\newcommand\texign@examtitle{%
+  \begingroup\centering\color{ink}\sffamily
+    \ifx\@subject\@empty\else{\small\color{muted}\addfontfeatures{LetterSpace=8}\texigncaps{\@subject}\par}\vspace{4pt}\fi
+    {\fontsize{18}{23}\selectfont\texignstrongfont\@title\par}%
+    \ifx\@subtitle\@empty\else\vspace{5pt}{\normalsize\color{muted}\@subtitle\par}\fi
+    \vspace{16pt}%
+  \endgroup\@afterindentfalse\@afterheading}
+% a band across the top: filled in the accent, or (print-friendly) two ink rules
+\newcommand\texign@bandbox[1]{% (István 2026-12-12: never a dark filled background, so "f" draws the rules too)
+  \ifx#1z%
+    \tcbset{texign@band/.style={enhanced,sharp corners,colback=accent,colframe=accent,coltext=white,boxsep=3mm,left=2mm,right=2mm,top=1mm,bottom=1mm}}%
+  \else
+    \tcbset{texign@band/.style={enhanced,sharp corners,colback=white,colframe=white,coltext=ink,boxsep=0mm,left=0mm,right=0mm,top=0mm,bottom=1mm}}%
+  \fi}
+\newcommand\texign@band[1]{%
+  \texign@bandbox{#1}%
+  \noindent\begin{tcolorbox}[texign@band]
+    \sffamily
+    \ifx\texign@bandleft\@empty\ifx\texign@bandright\@empty\else{\small\addfontfeatures{LetterSpace=10}\hfill\texigncaps{\texign@bandright}\par}\vspace{3pt}\fi
+    \else{\small\addfontfeatures{LetterSpace=10}\texigncaps{\texign@bandleft}\hfill\texigncaps{\texign@bandright}\par}\vspace{3pt}\fi
+    {\texignstrongfont\fontsize{17}{21}\selectfont\@title\par}%
+    \ifx\@subtitle\@empty\else\vspace{2pt}{\small\@subtitle\par}\fi
+  \end{tcolorbox}\vspace{4pt}\@afterindentfalse\@afterheading}
+% a book's band: the top of the title page in the accent (or framed by rules)
+\newcommand\texign@bandpage[1]{%
+  \begin{titlepage}\thispagestyle{empty}%
+    \ifx#1z\begin{tikzpicture}[remember picture,overlay]\fill[accent](current page.north west) rectangle ([yshift=-95mm]current page.north east);\end{tikzpicture}%
+      \def\texign@c{white}\else
+      \vspace*{10mm}%
+      \def\texign@c{ink}\fi
+    \vspace*{6mm}\color{\texign@c}\sffamily
+    \ifx\@subject\@empty\else{\small\addfontfeatures{LetterSpace=12}\texigncaps{\@subject}\par}\vspace{8pt}\fi
+    {\texignstrongfont\fontsize{32}{38}\selectfont\raggedright\@title\par}\vspace{8pt}%
+    \ifx\@subtitle\@empty\else{\large\@subtitle\par}\fi
+    % (no rules: István 2026-12-12, too many divider lines)
+    \vfill\color{muted}{\small\@author\ifx\@date\@empty\else\ ·\ \@date\fi\par}%
+  \end{titlepage}%
+  \if@twoside\thispagestyle{empty}\null\clearpage\fi}
+\newcommand\texigntitle[1]{%
+  \def\texign@t{#1}%
+  \ifcsname chapter\endcsname
+    \def\texign@x{academic}\ifx\texign@t\texign@x\let\maketitle\texign@thesispage\fi
+    \def\texign@x{band}\ifx\texign@t\texign@x\def\maketitle{\texign@bandpage f}\fi
+    \def\texign@x{bandline}\ifx\texign@t\texign@x\def\maketitle{\texign@bandpage l}\fi
+  \else
+    \def\texign@x{academic}\ifx\texign@t\texign@x\def\maketitle{\texign@centredtitle\thispagestyle{empty}}\fi
+    \def\texign@x{exam}\ifx\texign@t\texign@x\def\maketitle{\texign@examtitle}\fi
+    \def\texign@x{band}\ifx\texign@t\texign@x\def\maketitle{\texign@band f\thispagestyle{empty}}\fi
+    \def\texign@x{bandline}\ifx\texign@t\texign@x\def\maketitle{\texign@band l\thispagestyle{empty}}\fi
+  \fi}
+
+% ---- contents -----------------------------------------------------------------
+\newcommand\texign@tocpage[1]{\textcolor{muted}{\sffamily\small #1}}
+\newcommand\texigncontents[1]{%
+  \def\texign@t{#1}\def\texign@x{leaders}%
+  \ifx\texign@t\texign@x
+    \ifcsname chapter\endcsname
+      \DeclareTOCStyleEntry[dynnumwidth,linefill=\TOCLineLeaderFill,beforeskip=10pt,entryformat=\bfseries\color{ink},pagenumberformat=\bfseries,entrynumberformat=\@gobble]{tocline}{chapter}%
+      \renewcommand\addchaptertocentry[2]{\addtocentrydefault{chapter}{}{\ifx\relax##1\relax\else\texignstring{chapter}\ ##1.\ \fi##2}}%
+      \DeclareTOCStyleEntry[level=1,indent=1.2em,dynnumwidth,linefill=\TOCLineLeaderFill,beforeskip=2pt,entryformat=\color{ink},pagenumberformat=\relax,entrynumberformat=\relax]{tocline}{section}%
+      \DeclareTOCStyleEntry[level=2,indent=3.4em,dynnumwidth,linefill=\TOCLineLeaderFill,beforeskip=1pt,entryformat=\color{ink},pagenumberformat=\relax,entrynumberformat=\relax]{tocline}{subsection}%
+    \else
+      \DeclareTOCStyleEntry[level=1,indent=0pt,dynnumwidth,linefill=\TOCLineLeaderFill,beforeskip=4pt,entryformat=\bfseries\color{ink},pagenumberformat=\bfseries,entrynumberformat=\relax]{tocline}{section}%
+      \DeclareTOCStyleEntries[dynnumwidth,linefill=\TOCLineLeaderFill,beforeskip=1pt,entryformat=\color{ink},pagenumberformat=\relax,entrynumberformat=\relax]{tocline}{subsection,subsubsection}%
+    \fi
+  \else
+    \ifcsname chapter\endcsname
+      \DeclareTOCStyleEntry[dynnumwidth,linefill=\hfill,beforeskip=12pt,entryformat=\sffamily\bfseries\large\color{ink},entrynumberformat=\textcolor{accent},pagenumberformat=\sffamily\color{accent}]{tocline}{chapter}%
+    \else
+      \DeclareTOCStyleEntry[level=1,indent=0pt,dynnumwidth,linefill=\hfill,beforeskip=8pt,entryformat=\sffamily\bfseries\large\color{ink},entrynumberformat=\textcolor{accent},pagenumberformat=\sffamily\color{accent}]{tocline}{section}%
+    \fi
+    \ifcsname chapter\endcsname\setcounter{tocdepth}{0}\else\setcounter{tocdepth}{1}\fi
+  \fi}
+
+% ---- chapter openings ---------------------------------------------------------
+\newcommand\texignchapter[1]{%
+  \ifcsname chapter\endcsname
+  \def\texign@t{#1}\def\texign@x{centred}%
+  \ifx\texign@t\texign@x
+    \renewcommand*\chapterformat{{\small\mdseries\color{accent}\addfontfeatures{LetterSpace=12}\texigncaps{\texignstring{chapter}}~\thechapter}\par\vspace{6pt}}%
+    \renewcommand*\chapterlineswithprefixformat[3]{\centering ##2##3\par\vspace{6pt}{\color{accent}\rule{18mm}{0.6pt}}\par}%
+    \renewcommand*\chapterlinesformat[3]{\centering ##3\par\vspace{6pt}{\color{accent}\rule{18mm}{0.6pt}}\par}%
+    \renewcommand*\raggedchapter{\centering}%
+    \RedeclareSectionCommand[beforeskip=-1sp,afterskip=30pt,font=\fontsize{18}{23}\selectfont]{chapter}%
+  \else
+    \renewcommand*\chapterformat{{\fontsize{54}{54}\selectfont\mdseries\color{accent}\thechapter}\par\vspace{2pt}}%
+    \renewcommand*\chapterlineswithprefixformat[3]{##2##3\par}%
+    \renewcommand*\chapterlinesformat[3]{##3\par}%
+    \RedeclareSectionCommand[beforeskip=-1sp,afterskip=14pt,font=\fontsize{22}{27}\selectfont]{chapter}%
+    \renewcommand*\chapterheadstartvskip{\vspace*{4mm}}%
+  \fi
+  \fi}
+
+% ---- bibliography -------------------------------------------------------------
+\newcommand\texignbiblio[3]{%
+  \def\texign@t{#1}\def\texign@x{academic}%
+  \ifx\texign@t\texign@x
+    \ifcsname chapter\endcsname
+      \defbibheading{texign}[\texignstring{bibliography}]{\chapter*{##1}\addcontentsline{toc}{chapter}{##1}\markboth{##1}{##1}}%
+    \else
+      \defbibheading{texign}[\texignstring{bibliography}]{\section*{\centering ##1}}%
+    \fi
+    \renewcommand\printsources{\printbibheading[heading=texign]%
+      \printbibliography[keyword=primary,heading=texignsub,title={#2}]%
+      \printbibliography[notkeyword=primary,heading=texignsub,title={#3}]}%
+    \setlength\bibitemsep{5pt}\renewcommand*\bibfont{\normalsize}%
+  \else
+    \renewcommand\printsources{\printbibheading[heading=texign]\printbibliography[heading=none]}%
+  \fi}
+
+% ---- headings, boxes, running head -------------------------------------------
+\newcommand\texignface[1]{\setkomafont{disposition}{\rmfamily\bfseries\color{ink}}%
+  \renewcommand*\sectionformat{\thesection\hspace{0.6em}}%
+  \renewcommand*\subsectionformat{\thesubsection\hspace{0.6em}}%
+  \renewcommand*\subsubsectionformat{\thesubsubsection\hspace{0.6em}}}
+\newcommand\texignnumbers[1]{%
+  \renewcommand*\sectionformat{\textcolor{accent}{\thesection}\hspace{0.6em}}%
+  \renewcommand*\subsectionformat{\textcolor{accent}{\thesubsection}\hspace{0.6em}}}
+\newcommand\texigncallouts[1]{%
+  \tcbset{texign/box/.style={enhanced,breakable,frame hidden,boxrule=0pt,sharp corners,colback=white,
+    left=6mm,right=6mm,top=2pt,bottom=2pt,% an indented block, no rules before or after (István 2026-12-12)
+    before skip=12pt,after skip=12pt,fontupper=\small,parbox=false}}}
+\newcommand\texignrunhead[1]{%
+  \clearpairofpagestyles
+  \chead{\small\itshape\color{muted}\ifcsname chapter\endcsname\leftmark\else\@title\fi}% an article runs its title (a section mark would name the page's last section)\cfoot*{\pagemark}%
+  \setkomafont{pagenumber}{\rmfamily\small\color{ink}}}
+
+% ---- recap book: what a chapter holds, its key terms, a self-check -----------
+\tcbset{texign@hair/.style={enhanced,breakable,frame hidden,boxrule=0pt,sharp corners,colback=white,
+  borderline north={0.4pt}{0pt}{ink},borderline south={0.4pt}{0pt}{ink},left=0pt,right=0pt,top=4pt,bottom=4pt,
+  before skip=12pt,after skip=12pt,parbox=false}}
+\newenvironment{texigninthis}[1]
+  {\begin{tcolorbox}[texign@hair,fontupper=\sffamily\small]{\bfseries #1}\par\vspace{2pt}\begin{list}{}{\leftmargin=0pt\itemsep=0pt\parsep=0pt\topsep=0pt}}
+  {\end{list}\end{tcolorbox}\vspace{4pt}}
+\newcommand\texigninthisitem[2]{\item #1\enspace #2}
+\newenvironment{texignkeyterms}[1]
+  {\begin{tcolorbox}[texign@hair,fontupper=\small]{\sffamily\bfseries #1}\par\begin{description}[style=sameline,leftmargin=0pt,itemsep=1pt,topsep=0pt,font=\bfseries\rmfamily]}
+  {\end{description}\end{tcolorbox}}
+\newenvironment{texignselfcheck}[1]
+  {\begin{tcolorbox}[texign@hair,fontupper=\small]{\sffamily\bfseries #1}\par\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=0pt]}
+  {\end{enumerate}\end{tcolorbox}}

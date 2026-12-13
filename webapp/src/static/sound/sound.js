@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const view = document.getElementById("view"), side = document.getElementById("side"), sideBody = document.getElementById("side-body");
-  const full = document.getElementById("full"), shelf = document.querySelector("[data-shelf-list]");
+  const full = document.getElementById("full"), sidePlaylists = document.querySelector("[data-side-playlists]");
   const bar = document.getElementById("player"), search = document.querySelector("[data-search]");
   const KEY = "cc-sound";
   // The playing itself (queue, shuffle, repeat, media keys, the saved place) is the shared player in ui/player.js.
@@ -15,7 +15,7 @@
   });
   const audio = P.audio;
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
-  let shelfTab = "playlists", fullLyrics = true;
+  let fullLyrics = true;
   let listened = 0, lastTick = 0, counted = false, lyrics = null, toolsPanel = null;
   let table = null, order = "title", onlyLiked = false, drawn = "", keptRows = 0;
   const seed = Date.now() % 1000000;
@@ -124,6 +124,39 @@
       box.append(img);
     }
     return box;
+  }
+  // A mix's cover (István, 2026-12-12): four of its albums' covers in a grid; the Top mixes always, and a mix with fewer
+  // than four albums that have a cover, get an abstract picture made from the mix's name: three palette colours blended
+  // as soft shapes, one of four layouts, and the mix's icon. Classes only (no inline styles: CSP).
+  const MIX_COLOURS = ["violet", "teal", "coral", "indigo", "amber", "magenta", "sky", "green", "rose"];
+  const MIX_ICONS = { "on-repeat": "repeat", "recently-played": "clock", "most-played": "trending-up", favourites: "heart" };
+  function mixArt(list, size, name, key = "") {
+    const top = key.startsWith("top-");
+    const seen = new Set(), four = [];
+    for (const t of top ? [] : list) {
+      const album = albumArtist(t) + "\u0000" + (t.album || "");
+      if (!t.has_cover || seen.has(album)) continue;
+      seen.add(album);
+      four.push(t);
+      if (four.length === 4) break;
+    }
+    if (four.length === 4) {
+      return h("span", { class: "snd-art snd-mix-grid" }, ...four.map((t) => {
+        const img = h("img", { alt: "", loading: "lazy", src: cover(t, Math.ceil(size / 2)) });
+        img.addEventListener("error", () => img.remove());
+        return img;
+      }));
+    }
+    let n = 7;
+    for (const ch of key + (name || "")) n = (Math.imul(n, 31) + ch.codePointAt(0)) >>> 0;
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0;  // spread it, so close names look apart
+    n = (n ^ (n >>> 16)) >>> 0;
+    const len = MIX_COLOURS.length, one = n % len, two = (one + 1 + (n >>> 5) % (len - 1)) % len;
+    let three = (two + 1 + (n >>> 9) % (len - 1)) % len;
+    while (three === one || three === two) three = (three + 1) % len;
+    const [a, b, c] = [one, two, three].map((k) => MIX_COLOURS[k]);
+    return h("span", { class: `snd-art snd-mix-made snd-mix-shape-${(n >>> 11) % 4} snd-mix-a-${a} snd-mix-b-${b} snd-mix-c-${c}` },
+      icon(top ? "trophy" : MIX_ICONS[key] || "sparkles"));
   }
   function picture(p, tracks) {
     if (!p.picture) return art(tracks[0], 300);
@@ -247,7 +280,7 @@
       if (done) toast(done);
       // Only a page that shows playlists is drawn again.
       const { name, args } = route();
-      if (name === "home" || name === "playlists" || (name === "playlist" && args[0] === p.uid)) render(); else paintShelf();
+      if (name === "home" || name === "playlists" || (name === "playlist" && args[0] === p.uid)) render(); else paintSidebar();
     }, "The playlist could not be saved");
   }
 
@@ -260,7 +293,7 @@
       for (const q of P.queue) if (q.path === t.path) q.favourite = t.favourite;
       document.querySelectorAll("[data-like]").forEach((b) => { if (b.dataset.like === t.path) b.setAttribute("aria-pressed", String(t.favourite)); });
       paint();
-      paintShelf();
+      paintSidebar();
       if (route().name === "liked") render();
     }, "The favourite could not be saved");
   }
@@ -327,7 +360,7 @@
       return [h("div", { class: "snd-quicks" }, tiles), ...(views.made ? views.made() : []),
         heading("Songs", "#/songs"), h("div", { class: "snd-picks" }, picks.map(songCard)),
         lib.playlists.length ? heading("Your playlists", "#/playlists") : null, lib.playlists.length ? shelfRow(lib.playlists.map(playlistTile)) : null,
-        heading("Albums for you", "#/search"), shelfRow(forYou.map(albumTile)),
+        heading("Albums for you", "#/albums"), shelfRow(forYou.map(albumTile)),
         heading("Artists for you", "#/artists"), shelfRow(favourites.map(artistTile)),
         heading("New in your library", "#/recent"), shelfRow(fresh.map(albumTile))];
     },
@@ -342,9 +375,8 @@
       return [hero(heartArt(), "Playlist", h("h1", {}, "Liked Songs"), many(list.length, "song")),
         list.length ? playActions(list) : null, list.length ? songs(list) : empty("Songs you like show up here")];
     },
-    library: () => [h("div", { class: "snd-chips" }, ["playlists", "albums", "artists", "genres", "folders"].map((tab) =>
-      h("button", { type: "button", class: "snd-chip" + (tab === shelfTab ? " active" : ""), onclick: () => { shelfTab = tab; render(); } }, tab[0].toUpperCase() + tab.slice(1)))),
-      h("div", { class: "snd-shelf-list" }, shelfEntries()), h("button", { type: "button", class: "btn", "data-new-playlist": true }, "New playlist")],
+    albums: () => [h("h1", {}, "Albums"), paged(h("div", { class: "snd-grid" }), albums(lib.tracks), albumTile)],
+    genres: () => [h("h1", {}, "Genres"), h("div", { class: "snd-grid" }, genres().map(([name, list]) => tile(link("genre", name), art(list[0], 300), name, many(list.length, "song"))))],
     album(artist, name) {
       const a = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
       if (!a) return [empty("That album is not in your music")];
@@ -367,7 +399,7 @@
       const c = lib.collections.find((x) => x.key === key);
       if (!c) return [empty("Nothing here yet")];
       const list = tracksOf(c.tracks);
-      return [hero(art(list[0], 600), "From your listening", h("h1", {}, c.name), many(list.length, "song")), playActions(list), songs(list)];
+      return [hero(mixArt(list, 600, c.name, c.key), "From your listening", h("h1", {}, c.name), many(list.length, "song")), playActions(list), songs(list)];
     },
     playlist(uid) {
       const p = lib.playlists.find((x) => x.uid === uid);
@@ -403,20 +435,20 @@
     lyrics: () => [h("div", { class: "snd-lyrics snd-lyrics-page", "data-page-lyrics": true })],
   };
 
-  // ---------------------------------------------------------------- the library shelf
-  const entry = (href, pictureEl, name, sub) => h("a", { class: "snd-entry" + (location.hash === href ? " active" : ""), href, title: name }, pictureEl,
-    h("span", { class: "snd-entry-text" }, h("span", {}, name), h("span", { class: "snd-sub" }, sub)));
-  function shelfEntries() {
-    if (shelfTab === "genres") return genres().map(([name, list]) => entry(link("genre", name), art(list[0], 96), name, many(list.length, "song")));
-    if (shelfTab === "folders") return folders("").map(([path, list]) => entry(link("folder", path), art(list[0], 96), path.split("/").pop(), many(list.length, "song")));
-    if (shelfTab === "albums") return albums(lib.tracks).map((a) => entry(link("album", a.artist, a.name), art(a.tracks[0], 96), a.name, "Album · " + a.artist));
-    if (shelfTab === "artists") return artists().map(([name, list]) => {
-      const pictureEl = art(list[0].tracks[0], 96);
-      pictureEl.classList.add("snd-circle");
-      return entry(link("artist", name), pictureEl, name, "Artist");
-    });
-    return [entry("#/liked", heartArt(), "Liked Songs", many(liked().length, "song")),
-      ...lib.playlists.map((p) => entry(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, "Playlist · " + many(p.tracks.length, "song")))];
+  // ---------------------------------------------------------------- the sidebar's playlists
+  // The places of the sidebar and the phone's tabs light up for the page shown, and for the pages under them.
+  const UNDER = { album: "albums", artist: "artists", genre: "genres", folder: "folder", collection: "home", mix: "home" };
+  function paintSidebar() {
+    const { name, args } = route();
+    const here = UNDER[name] || name;
+    document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    const top = sidePlaylists.scrollTop;
+    sidePlaylists.replaceChildren(...lib.playlists.map((p) => {
+      const a = h("a", { href: link("playlist", p.uid), title: p.name }, picture(p, tracksOf(p.tracks)), h("span", {}, p.name));
+      if (name === "playlist" && args[0] === p.uid) a.setAttribute("aria-current", "page");
+      return a;
+    }));
+    sidePlaylists.scrollTop = top;
   }
   const genres = () => {
     const found = new Map();
@@ -436,17 +468,6 @@
     }
     return [...found].sort((a, b) => a[0].localeCompare(b[0]));
   };
-  function paintShelf() {
-    document.querySelectorAll("[data-chips] [data-shelf]").forEach((c) => c.classList.toggle("active", c.dataset.shelf === shelfTab));
-    const top = shelf.scrollTop;
-    shelf.replaceChildren(...shelfEntries());
-    shelf.scrollTop = top;
-  }
-  document.querySelector("[data-chips]").addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-shelf]");
-    if (chip) { shelfTab = chip.dataset.shelf; paintShelf(); }
-  });
-
   function route() {
     const [name, ...rest] = location.hash.replace(/^#\/?/, "").split("/").map((s) => { try { return decodeURIComponent(s); } catch (e) { return s; } });
     return { name: views[name] ? name : "home", args: rest };
@@ -460,16 +481,16 @@
     view.dataset.route = location.hash;
     if (!same) chosen.clear();
     table = null;
-    document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
     if (name !== "search") search.value = "";
     search.setAttribute("aria-label", window.t("Search music"));
     if (!["care", "stats", "playlists"].includes(name) || (name === "playlists" && !lib.tracks.length)) header("");
     view.replaceChildren();
-    paintShelf();
-    if (!lib.tracks.length && !["films", "series", "show", "settings", "stats", "care"].includes(name)) { view.append(empty("No music yet. Put files in the music folder, then scan in Settings, Library.")); return; }
+    paintSidebar();
+    drawer(false);
+    if (!lib.tracks.length && !["settings", "stats", "care"].includes(name)) { const none = empty("No music yet"); none.append(button("Add a song", "upload", () => window.ccSound.addSong(), "btn primary")); view.append(none); return; }
     view.append(...views[name](...args).filter(Boolean));
     // Series and playlists put the picture, the name and the buttons side by side.
-    const inline = ["series", "show", "playlist", "liked", "collection", "genre", "folder"].includes(name);
+    const inline = ["playlist", "liked", "collection", "mix", "genre", "folder"].includes(name);
     view.classList.toggle("inline", inline);
     const head = inline && view.querySelector(".snd-head");
     if (head && head.nextElementSibling && head.nextElementSibling.classList.contains("snd-actions")) head.append(head.nextElementSibling);
@@ -482,18 +503,24 @@
     if (name === "lyrics") paintLyrics();
   }
 
-  // ---------------------------------------------------------------- the library column and chip rows
-  const FOLDED = KEY + "-folded", foldButton = document.querySelector("[data-fold]");
-  function foldLibrary(on) {
-    document.body.classList.toggle("folded", on);
-    const text = on ? "Open your library" : "Collapse your library";
-    foldButton.title = text;
-    foldButton.setAttribute("aria-label", text);
-    foldButton.setAttribute("aria-expanded", String(!on));
-    try { localStorage.setItem(FOLDED, on ? "1" : ""); } catch (e) { /* storage blocked */ }
-    paintShelf();
+  // ---------------------------------------------------------------- the sidebar: hidden by the header's sidebar button, a drawer on a phone
+  const HIDDEN = KEY + "-side-hidden", drawerButton = document.querySelector("[data-drawer]"), scrim = document.querySelector("[data-scrim]");
+  function drawer(open) {
+    document.body.classList.toggle("snd-drawer-open", open);
+    scrim.hidden = !open;
+    drawerButton.setAttribute("aria-expanded", String(open));
   }
-  foldButton.addEventListener("click", () => foldLibrary(!document.body.classList.contains("folded")));
+  drawerButton.addEventListener("click", () => {
+    if (window.matchMedia("(min-width:721px)").matches) {
+      const off = !document.body.classList.contains("snd-side-hidden");
+      document.body.classList.toggle("snd-side-hidden", off);
+      try { localStorage.setItem(HIDDEN, off ? "1" : ""); } catch (e) { /* storage blocked */ }
+      return;
+    }
+    drawer(!document.body.classList.contains("snd-drawer-open"));
+  });
+  scrim.addEventListener("click", () => drawer(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("snd-drawer-open")) drawer(false); });
   // A row of chips wider than its place scrolls; the mouse wheel moves it sideways, and a faded edge says there is more.
   const fade = (row) => {
     row.classList.toggle("more-left", row.scrollLeft > 1);
@@ -509,7 +536,6 @@
   }, { passive: false });
   const sizes = new ResizeObserver(fades);
   sizes.observe(view);
-  sizes.observe(document.querySelector("[data-chips]"));
 
   // ---------------------------------------------------------------- the top bar
   // What the page puts after the search field. The same `mark` again leaves it as it is.
@@ -640,7 +666,6 @@
   paintVolume();
 
   document.addEventListener("keydown", (e) => {
-    if (!document.getElementById("cinema").hidden) return;
     // Space plays and pauses from almost anywhere: not while typing, not in a window or menu, and not on a button or link reached with the keyboard (there it presses it).
     const typing = e.target.closest("input, textarea, select, [contenteditable]"), pressable = e.target.closest("button, a, [role=slider], [role=menuitem]");
     const covered = window.CCUI.menu.isOpen() || document.querySelector('[role="dialog"]:not([hidden]):not(#full)');
@@ -654,7 +679,7 @@
   });
   // Keys the way other players have them: arrows move 5 seconds, Shift with them skips a song, M mutes.
   document.addEventListener("keydown", (e) => {
-    if (!P.queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !document.getElementById("cinema").hidden || window.CCUI.menu.isOpen()) return;
+    if (!P.queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || window.CCUI.menu.isOpen()) return;
     if (e.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=menu]") || document.querySelector('[role="dialog"]:not([hidden]):not(#full)')) return;
     if (e.key.toLowerCase() === "m" && !e.shiftKey) { e.preventDefault(); audio.muted = !audio.muted; paintVolume(); return; }
     const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -694,8 +719,11 @@
     sideBody.replaceChildren();
     document.getElementById("side-tools").hidden = !P.queue.length;
     if (!P.queue.length) { sideBody.append(empty("Nothing is playing")); return; }
+    // As in the mockup: "Now playing", then "Next"; songs already played stay above, dimmed.
     P.queue.forEach((t, i) => {
-      const row = h("div", { class: "snd-queued" + (i === P.index ? " playing" : "") }, art(t, 96),
+      if (i === P.index) sideBody.append(h("p", { class: "snd-queue-label" }, "Now playing"));
+      else if (i === P.index + 1) sideBody.append(h("p", { class: "snd-queue-label" }, "Next"));
+      const row = h("div", { class: "snd-queued" + (i === P.index ? " playing" : i < P.index ? " is-past" : ""), "data-q": i }, art(t, 96),
         h("button", { type: "button", class: "snd-title", onclick: () => jump(i, 0, true) }, h("span", {}, title(t)), h("span", { class: "snd-sub" }, t.artist)),
         h("span", { class: "snd-queued-do" }, iconButton("More", "more", (e) => songMenu(e.currentTarget, byPath.get(t.path) || t)),
           i === P.index ? null : iconButton("Remove from queue", "x", () => P.remove(i))));
@@ -957,7 +985,7 @@
   };
 
   // The other scripts (films, extras, selection) add their views and actions to these.
-  window.ccSound = { h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
+  window.ccSound = { hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
     audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
     library: () => lib, table: () => table, chosen, current: () => P.current(), player: P };
 
@@ -973,7 +1001,7 @@
   search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
 
   view.append(empty("Loading your music…"));
-  try { if (localStorage.getItem(FOLDED)) foldLibrary(true); } catch (e) { /* storage blocked */ }
+  try { if (localStorage.getItem(HIDDEN)) document.body.classList.add("snd-side-hidden"); } catch (e) { /* storage blocked */ }
   load().then(() => {
     render();
     try {

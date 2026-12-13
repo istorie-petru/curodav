@@ -1,0 +1,73 @@
+{# The main sidebar and the phone's bottom bar, shared by base.html and the apps with a page of their own (Pineart, Captures;
+   page frame 2026-12-12). Needs `active_tab`, `_add` and add_control (from _quick_add_target.html); `sidebar_explorer_html` is the
+   Explorer's folder tree, which base.html renders from its sidebar_explorer block. #}
+{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
+    {% if not hide_tabbar %}
+    <nav class="tabbar" id="mobile-nav-drawer" role="navigation" aria-label="{{ _("Main") }}">
+        <div class="mobile-nav-handle" id="mobile-nav-handle" aria-hidden="true"></div>
+        {# 2026-12-10 (István): the button that opens the full sidebar is in the page's header bar now. #}
+        {# The app links, in the order and with the ones shown that Settings, Appearance, Sidebar chose (sidebar_apps.py). Each app has its own
+           page; the explorer's folder tree sits under the Explorer link. #}
+        {% set _sb_apps = sidebar_apps(request) %}
+        {# Pinned apps, plus the app you are in when it is not pinned, so the sidebar always shows where you are. #}
+        {% for app in _sb_apps if app.key != 'spaces' and (app.shown or active_tab in app.tabs) %}
+        <a href="{{ app.href }}" data-tab="{{ app.key }}" class="tab-btn tab-btn-app {% if active_tab in app.tabs %}active{% endif %}" title="{{ app.name|tr }}" aria-label="{{ app.name|tr }}">{{ icon(app.icon) }}<span>{{ app.name|tr }}</span></a>
+        {% if app.key == 'explorer' %}{{ sidebar_explorer_html|default('') }}{% endif %}
+        {% endfor %}
+        {% set _sb_groups = sidebar_groups(request) if (_sb_apps | selectattr('key', 'equalto', 'spaces') | selectattr('shown') | list) else [] %}
+        {% if _sb_groups %}
+        <div class="tab-separator" role="separator" aria-label="{{ _("Spaces") }}"></div>
+        <div class="sidebar-section-label" aria-hidden="true">{{ _("Spaces") }}</div>
+        {% for g in _sb_groups %}
+        {% set has_children = g.children|length > 0 %}
+        {% set group_href = '/groups/' ~ g.name %}
+        {# namespace(): child_active is written inside the loop and read after it. #}
+        {% set ns = namespace(child_active=false, member_active=false) %}
+        {% for child in g.children %}
+          {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}{% set ns.child_active = true %}{% endif %}
+        {% endfor %}
+        {% set _g_active = request.url.path == group_href and not ns.child_active %}
+        <div class="sidebar-tree-item {% if has_children %}has-children{% endif %}" data-space-name="{{ g.name|tr }}">
+          <div class="sidebar-tree-row">
+            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}"><span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon or 'layers') }}</span><span>{{ g.name|tr }}</span></a>
+            {% if has_children %}
+            <button type="button" class="sidebar-tree-toggle" aria-expanded="{{ 'true' if ns.child_active else 'false' }}" aria-label="{{ _("Toggle %(a)s tags", a=(g.name)) }}">{{ icon('chevron-right', 'sidebar-tree-chevron') }}</button>
+            {% endif %}
+          </div>
+          {% if has_children %}
+          <div class="sidebar-tree-children">
+            {% for child in g.children %}
+            {% set child_href = child.href or '/labels/' ~ child.name %}
+            <a href="{{ child_href }}" class="tab-btn tab-btn-child {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}active{% endif %}" title="{{ child.name|tr }}">{{ icon(child.icon or 'tag') }}<span>{{ child.abbreviation or child.name }}</span></a>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        {% endif %}
+        <div class="spacer"></div>
+        {# "All apps" (_all_apps.html). On a phone the drawer shows its grid in place of the pinned links (István 2026-12-11). #}
+        {{ all_apps_button('tab-btn') }}
+        {{ all_apps_panel(active_tab or '') }}
+        <!-- Universal command surface (1.2 side work) -- Ctrl-K/Cmd-K opens
+             the same overlay from anywhere; this tab is the discoverable,
+             clickable entry point plus a real /search fallback for no-JS
+             (command_palette.js preventDefaults the click and opens the
+             overlay instead of navigating when JS is available). -->
+    </nav>
+    {# Phone bar: menu, home, add (the find-or-add window, same target as the header + on desktop) and settings. #}
+    <nav class="mobile-tabbar" role="navigation" aria-label="{{ _("Main (mobile)") }}">
+        <button type="button" id="mobile-nav-toggle" class="mobile-tabbar-btn" aria-expanded="false" aria-controls="mobile-nav-drawer" aria-label="{{ _("Open navigation menu") }}">{{ icon('sidebar') }}<span>{{ _("Menu") }}</span></button>
+        <a href="/" data-tab="dashboard" class="mobile-tabbar-btn {% if active_tab == 'dashboard' %}active{% endif %}">{{ icon('home') }}<span>{{ _("Home") }}</span></a>
+        {{ add_control(_add, 'mobile-tabbar-btn') }}
+        <a href="/settings" data-tab="settings" class="mobile-tabbar-btn {% if active_tab and (active_tab.startswith('settings') or active_tab in ('labels', 'published_lists', 'export')) %}active{% endif %}">{{ icon('settings') }}<span>{{ _("Settings") }}</span></a>
+    </nav>
+    <!-- Scrim behind the open drawer -- tap to close (static/
+         mobile_nav_drawer.js), sibling of the thing it darkens rather
+         than a wrapper around it, same portal reasoning as
+         #modal-overlay/#color-popover further down. Stops short of
+         .mobile-tabbar itself (style.css: bottom:64px, not 0) so Home/
+         Search/the toggle stay reachable while the drawer is open instead
+         of being covered by their own scrim. -->
+    <div class="mobile-nav-scrim" id="mobile-nav-scrim" aria-hidden="true"></div>
+{% endif %}

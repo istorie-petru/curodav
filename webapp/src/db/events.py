@@ -106,6 +106,18 @@ def get_event(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     return _attach_tags(conn, "event", _row_to_dict(row, _EVENT_JSON_FIELDS)) if row else None
 
 
+def get_events(conn: sqlite3.Connection, uids: list[str]) -> list[dict[str, Any]]:
+    """The events of these uids in the given order (missing ones left out), each as `get_event` gives it, in two queries."""
+    if not uids:
+        return []
+    rows = {}
+    for i in range(0, len(uids), 500):
+        chunk = uids[i:i + 500]
+        for r in conn.execute(f"SELECT * FROM events WHERE uid IN ({', '.join('?' for _ in chunk)})", chunk):
+            rows[r["uid"]] = r
+    return _attach_tags_bulk(conn, "event", [_row_to_dict(rows[u], _EVENT_JSON_FIELDS) for u in uids if u in rows])
+
+
 def events_of_series(conn: sqlite3.Connection, series_uid: str) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT * FROM events WHERE series_uid = ? ORDER BY start_at, uid", (series_uid,)).fetchall()
     return _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows])

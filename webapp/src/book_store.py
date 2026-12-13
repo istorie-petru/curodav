@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS book_store_files (uuid TEXT NOT NULL, format TEXT NOT
 """
 META_KEY = "books_store"  # "own" once the books left Calibre (migration 173)
 MARKER = ".curodav-books"
+READING = ("PDF", "EPUB", "MOBI", "AZW3", "AZW", "FB2", "DJVU", "CBZ", "CBR", "CB7")  # formats a reader opens, picked up when they appear
 LISTS = ("authors", "author_sorts", "tags", "languages")
 COLUMNS = ("title", "authors", "author_sorts", "pubdate", "publisher", "isbn", "doi", "tags", "series", "series_index", "rating", "comments",
            "languages", "last_modified")
@@ -88,7 +89,10 @@ class Store:
                 "cover": (self.folder / d["path"] / "cover.jpg") if d["has_cover"] else None, "path": d["path"], "last_modified": d["last_modified"]}
 
     def books(self) -> list[dict[str, Any]]:
-        return [self._row_book(r, r["rowid"]) for r in self.conn.execute("SELECT rowid, * FROM book_store ORDER BY rowid").fetchall()]
+        rows = self.conn.execute("SELECT rowid, * FROM book_store ORDER BY rowid").fetchall()
+        if any([self._find_moved(r["uuid"], r["path"]) for r in rows]):  # every book, not up to the first: a list naming lost files hides them
+            rows = self.conn.execute("SELECT rowid, * FROM book_store ORDER BY rowid").fetchall()
+        return [self._row_book(r, r["rowid"]) for r in rows]
 
     def uuids(self) -> set[str]:
         return {r[0] for r in self.conn.execute("SELECT uuid FROM book_store")}
@@ -105,7 +109,7 @@ class Store:
         files = self.conn.execute("SELECT format, file, size FROM book_store_files WHERE uuid = ?", (book_uuid,)).fetchall()
         lost = [f for f in files if not (self.folder / path / f["file"]).is_file()]
         if not lost:
-            return False
+            return self._take_new(book_uuid, path, files)
         here, moved = self.folder / path, False
         for f in lost:
             alike = [c for c in self.folder.rglob(f["file"]) if c.is_file() and c.stat().st_size == f["size"]]
@@ -123,6 +127,29 @@ class Store:
         if moved:
             self.conn.commit()
         return moved
+
+    def _take_new(self, book_uuid: str, path: str, files: list[sqlite3.Row]) -> bool:
+        """A reading file that arrived in the book's own folder (by Syncthing or the explorer) in a format the book lacks joins
+        the book, when it is the only one of its format there. True when one did."""
+        here = self.folder / path
+        if not path or not here.is_dir():
+            return False
+        known = {f["format"] for f in files}
+        named = {r[0] for r in self.conn.execute("SELECT f.file FROM book_store_files f JOIN book_store s ON s.uuid = f.uuid WHERE s.path = ?", (path,))}
+        found: dict[str, list[Path]] = {}
+        for c in here.iterdir():
+            fmt = FORMATS.get(c.suffix.lower().lstrip("."), "")
+            if fmt in READING and fmt not in known and c.name not in named and c.is_file():
+                found.setdefault(fmt, []).append(c)
+        taken = False
+        for fmt, paths in found.items():
+            if len(paths) == 1:
+                self.conn.execute("INSERT OR IGNORE INTO book_store_files (uuid, format, file, size) VALUES (?, ?, ?, ?)",
+                                  (book_uuid, fmt, paths[0].name, paths[0].stat().st_size))
+                taken = True
+        if taken:
+            self.conn.commit()
+        return taken
 
     def _path(self, book_uuid: str) -> str:
         row = self.conn.execute("SELECT path FROM book_store WHERE uuid = ?", (book_uuid,)).fetchone()

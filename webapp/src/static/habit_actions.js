@@ -95,6 +95,7 @@
     }
   });
 
+  if (document.getElementById("habits-body")) window.ccPageRefresh = () => window.ccApi.refreshRegion("/habits/regions", "habits-body");
   document.addEventListener("cc-entity-changed", (e) => {
     const detail = e.detail || {};
     if (detail.type !== "task" || !document.getElementById("habits-body")) return;

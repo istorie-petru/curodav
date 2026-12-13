@@ -28,11 +28,13 @@ def test_the_page_lists_only_when_searching(tmp_path):
         app.dependency_overrides[get_db] = lambda: c
         try:
             cl = TestClient(app)
-            bare = cl.get("/library").text
-            by_type = cl.get("/library?q=type:film").text
-            by_year = cl.get("/library?q=year:1990-2000").text
+            covers = cl.get("/library").text
+            bare = cl.get("/library?layout=list").text
+            by_type = cl.get('/library?layout=list&q=type:"cited work" year:2000-2010').text  # no file behind either: both are cited works
+            by_year = cl.get("/library?layout=list&q=year:1990-2000").text
         finally:
             app.dependency_overrides.clear()
+    assert "library-table" not in covers and "media-card" in covers and "Alpha Book" in covers  # covers by default
     assert "library-table" in bare and "Alpha Book" in bare
     assert "Beta Film" in by_type and "Alpha Book" not in by_type
     assert "Alpha Book" in by_year and "Beta Film" not in by_year

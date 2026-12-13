@@ -25,19 +25,34 @@ from .api_write import EditError
 BOOK_TYPES = ("book", "manga")
 
 
-def _files(conn: sqlite3.Connection, edition: dict[str, Any]) -> list[dict[str, Any]]:
-    formats = [f.strip().upper() for f in (edition.get("calibre_formats") or "").split(",") if f.strip()]
+def _files(conn: sqlite3.Connection, edition: dict[str, Any], books: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The edition's files that are on the server now. The stored format list can fall behind the files (a synced library's
+    files arrive late, a book moved out of Calibre or was moved by hand), so it is read from the book and written back."""
+    formats: list[str] = []
+    calibre = edition.get("calibre_uuid") or ""
+    if calibre:
+        if books is None:
+            lib = media_books.library(conn)
+            book = lib.book(calibre) if lib is not None else None
+        else:
+            book = books.get(calibre)
+        if book is not None:
+            formats = [f["format"] for f in book["formats"] if f["path"].is_file()]
+            if ",".join(formats) != (edition.get("calibre_formats") or ""):
+                db.set_edition_calibre(conn, edition["uid"], calibre, ",".join(formats))
     own = db.edition_file_format(edition)
-    if own and own not in formats:
+    if own and own not in formats and db.edition_file_path(conn, edition["uid"]) is not None:
         formats.append(own)
     return [{"edition": edition["uid"], "format": f} for f in formats]
 
 
 def catalogue(conn: sqlite3.Connection) -> dict[str, Any]:
     """Every library entry of every kind, small enough for the phone to keep whole."""
+    lib = media_books.library(conn)
+    books = {b["uuid"]: b for b in lib.books()} if lib is not None else {}
     files: dict[str, list[dict[str, Any]]] = {}
-    for row in conn.execute("SELECT uid, citation_uid, file_name, calibre_formats FROM citation_editions ORDER BY year, created_at, uid"):
-        files.setdefault(row["citation_uid"], []).extend(_files(conn, dict(row)))
+    for row in conn.execute("SELECT uid, citation_uid, file_name, calibre_uuid, calibre_formats FROM citation_editions ORDER BY year, created_at, uid").fetchall():
+        files.setdefault(row["citation_uid"], []).extend(_files(conn, dict(row), books))
     places = {r["citation_uid"]: dict(r) for r in conn.execute("SELECT citation_uid, fraction, updated_at FROM book_reading_state")}
     custom = db.media_kinds_by_uid(conn)
     items = []
@@ -129,7 +144,7 @@ def book_file(conn: sqlite3.Connection, uid: str, edition: str, fmt: str) -> tup
         raise EditError("not_found", f"That edition has no {fmt} file")
     found = media_books.file_for(conn, edition, fmt)
     path = found[0] if found and found[0].suffix.lstrip(".").upper() == fmt else None
-    if path is None and fmt == "PDF":
+    if path is None and fmt == db.edition_file_format(e):
         path = db.edition_file_path(conn, edition)
     if path is None:
         raise EditError("not_found", "The file is missing on the server")

@@ -75,13 +75,14 @@ def stream(track_id: int, conn=Depends(_ready), token=Read):
 
 @router.get("/tracks/{track_id}/cover")
 def cover(track_id: int, size: int = 0, conn=Depends(_ready), token=Read):
-    found = music.cover(_file(conn, track_id)[1])
-    if found is None:
-        raise _fail(404, "not_found", "This track has no cover.")
+    path = _file(conn, track_id)[1]
     headers = {"Cache-Control": "private, max-age=86400"}
-    small = music.cover_jpeg(found, size) if size else None
+    small = music.cover_scaled(path, size) if size else None
     if small:
         return Response(small, media_type="image/jpeg", headers=headers)
+    found = music.cover(path)
+    if found is None:
+        raise _fail(404, "not_found", "This track has no cover.")
     return Response(found[0], media_type=found[1], headers=headers) if isinstance(found, tuple) else FileResponse(found, headers=headers)
 
 

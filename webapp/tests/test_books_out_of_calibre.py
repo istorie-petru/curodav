@@ -101,3 +101,54 @@ def test_syncthing_brings_the_books_folder_once_the_books_left_calibre(setup, mo
     assert st.target(db_path, "calibre") == tmp_path / "libraries" / "Calibre"
     migrations_files.books_leave_calibre(conn)
     assert st.target(db_path, "calibre") == tmp_path / "files" / "Collections" / "Books" and st.TARGETS["calibre"][0] == "Books"
+
+
+def test_plack_sees_the_files_on_the_disk_not_a_stale_format_list(setup):
+    """The phone's Read button follows the format list: a list naming a file that is gone made Read fail, and a list missing a
+    file that is there hid Read. Both now follow the disk, and the stored list is written back."""
+    from src import api_media
+
+    conn, tmp_path, uid, edition = setup
+    migrations_files.books_leave_calibre(conn)
+    conn.execute("UPDATE citation_editions SET calibre_formats = 'AZW3,MOBI' WHERE uid = ?", (edition["uid"],))  # as left by Calibre
+    conn.commit()
+    item = next(i for i in api_media.catalogue(conn)["items"] if i["uid"] == uid)
+    assert sorted(f["format"] for f in item["files"]) == ["EPUB", "PDF"]
+    assert db.get_edition(conn, edition["uid"])["calibre_formats"] == "EPUB,PDF"
+    assert api_media.book_file(conn, uid, edition["uid"], "EPUB")[0].name == "The Dispossessed.epub"
+    with pytest.raises(api_media.EditError):
+        api_media.book_file(conn, uid, edition["uid"], "AZW3")
+
+
+def test_a_book_moved_outside_curodav_keeps_its_read_button(setup):
+    from src import api_media
+
+    conn, tmp_path, uid, edition = setup
+    migrations_files.books_leave_calibre(conn)
+    books = tmp_path / "files" / "Collections" / "Books"
+    (books / "Ursula K. Le Guin" / "The Dispossessed").rename(books / "Dispossessed")
+    item = next(i for i in api_media.catalogue(conn)["items"] if i["uid"] == uid)
+    assert sorted(f["format"] for f in item["files"]) == ["EPUB", "PDF"]
+    assert api_media.book_file(conn, uid, edition["uid"], "PDF")[0] == books / "Dispossessed" / "The Dispossessed.pdf"
+
+
+def test_a_file_that_arrives_in_a_books_folder_joins_the_book(setup):
+    from src import api_media
+
+    conn, tmp_path, uid, edition = setup
+    migrations_files.books_leave_calibre(conn)
+    folder = tmp_path / "files" / "Collections" / "Books" / "Ursula K. Le Guin" / "The Dispossessed"
+    (folder / "From my computer.azw3").write_bytes(b"azw3")  # as Syncthing would bring it
+    (folder / "notes.txt").write_text("not a book")
+    item = next(i for i in api_media.catalogue(conn)["items"] if i["uid"] == uid)
+    assert sorted(f["format"] for f in item["files"]) == ["AZW3", "EPUB", "PDF"]
+    assert api_media.book_file(conn, uid, edition["uid"], "AZW3")[0].name == "From my computer.azw3"
+
+
+def test_the_migration_writes_the_format_lists_again(setup):
+    conn, tmp_path, uid, edition = setup
+    migrations_files.books_leave_calibre(conn)
+    conn.execute("UPDATE citation_editions SET calibre_formats = '' WHERE uid = ?", (edition["uid"],))
+    conn.commit()
+    migrations_files.book_formats_follow_files(conn)
+    assert db.get_edition(conn, edition["uid"])["calibre_formats"] == "EPUB,PDF"

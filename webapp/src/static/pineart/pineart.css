@@ -2475,23 +2475,166 @@ p.view-desc {
 .print-citation-block {
   display: none;
 }
-.pa-profile {
+/* The header bar every page has (_app_header.html): fixed above the boards, right of the rail. The boards' own search row
+   keeps its sort and its filter menu; its field is the header's now (header_bar.js copies the typing into it). */
+.pa-hdr {
   position: fixed;
+  top: 0;
+  left: 72px;
+  right: 0;
   z-index: 60;
-  left: 17px;
-  bottom: 14px;
 }
-.sidebar {
-  padding-bottom: 66px;
+body {
+  padding-top: 56px;
+}
+.pa-hdr .page-header-narrow .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--radius-md, 8px);
+  background: var(--hdr-glass);
+  color: var(--hdr-fg);
+  min-width: 0;
+  padding: 0;
+  flex: none;
+  font-size: inherit;
+}
+.pa-hdr .icon-btn:hover {
+  background: var(--hdr-glass-hover);
+}
+.pa-hdr .icon-btn:disabled {
+  opacity: 0.35;
+}
+section.view .search-row .search-field {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 @media (max-width: 640px) {
-  .pa-profile {
-    left: auto;
-    bottom: auto;
-    top: 10px;
-    right: 10px;
+  .pa-hdr {
+    left: 0;
   }
 }
 .search-field > input {
   all: revert-layer;
+}
+
+/* Pineart in Curodav's own look (István 2026-12-10): the header across the top, a side panel under it with named views like
+   Captures' (the header's sidebar button hides it); no profile card above the boards, only the sort at the right. */
+body {
+  --pa-side: 232px;
+  padding-left: var(--pa-side);
+}
+body.pa-side-hidden {
+  --pa-side: 0px;
+}
+.pa-hdr {
+  left: 0;
+}
+.sidebar {
+  top: 56px;
+  width: var(--pa-side);
+  align-items: stretch;
+  gap: 2px;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1px solid var(--separator);
+  background: var(--bg-elevated);
+  overflow-y: auto;
+}
+/* The side panel slides out to the left and back (style.css "Sidebar motion"); the boards glide along (ui/motion.js). */
+@media (min-width: 641px) {
+  .sidebar {
+    transition: transform var(--dur-panel) var(--ease-panel), visibility 0s;
+  }
+  body.pa-side-hidden .sidebar {
+    width: 232px;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--dur-panel) var(--ease-panel), visibility 0s linear var(--dur-panel);
+  }
+}
+nav.views {
+  align-items: stretch;
+  gap: 2px;
+}
+nav.views button {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-bold);
+  text-align: left;
+}
+nav.views button:hover {
+  background: var(--row-hover);
+  color: var(--fg-primary);
+}
+nav.views button.active {
+  background: var(--accent-neutral-subtle-strong);
+  color: var(--fg-primary);
+}
+.sidebar .micon svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+nav.views button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pa-add {
+  flex: none;
+}
+main {
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+.profile-header {
+  display: none;
+}
+.profile-header + .subview .search-row {
+  justify-content: flex-end;
+  margin: 0 0 var(--space-3);
+}
+.search-row .custom-select {
+  width: auto;
+  min-width: 140px;
+  height: 32px;
+  padding: 0 10px;
+  border-width: 1px;
+  font-size: var(--text-sm);
+}
+@media (max-width: 1000px) {
+  body {
+    --pa-side: 64px;
+  }
+  nav.views button {
+    justify-content: center;
+    padding: 0;
+  }
+  nav.views button > span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  body {
+    --pa-side: 0px;
+  }
+  .pa-add > span {
+    display: none;
+  }
+  main {
+    padding: var(--space-3) var(--space-3) calc(84px + env(safe-area-inset-bottom));
+  }
 }

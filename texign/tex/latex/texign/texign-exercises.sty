@@ -65,12 +65,24 @@
       { \fp_compare:nNnTF {#1} = { 1 } { \texign_string:n { point } } { \texign_string:n { points } } }
   }
 \NewExpandableDocumentCommand \points { m } { \__texign_points:n {#1} }
+% \texignpointsstyle{short}: a question's points as "2p" instead of "(2 points)"
+\bool_new:N \g__texign_pts_short_bool
+\NewDocumentCommand \texignpointsstyle { m } { \bool_gset:Nn \g__texign_pts_short_bool { \str_if_eq_p:nn {#1} { short } } }
+\cs_new:Npn \__texign_qpts:n #1
+  { \bool_if:NTF \g__texign_pts_short_bool { \__texign_number:n {#1} p } { ( \__texign_points:n {#1} ) } }
+\NewExpandableDocumentCommand \qpts { m } { \__texign_qpts:n {#1} }
+% a marking criterion's range: "0–4p" or "0–4 puncte"
+\NewExpandableDocumentCommand \critpts { m }
+  { 0 \textendash \bool_if:NTF \g__texign_pts_short_bool { \__texign_number:n {#1} p } { \__texign_points:n {#1} } }
 
 \fp_new:N \g__texign_total_fp
 \fp_new:N \g__texign_ex_sum_fp
 \tl_new:N \l__texign_ex_points_tl
 \tl_new:N \l__texign_ex_title_tl
 \providecommand \texignworksheettotal { }
+% \texigntotalpoints: "100 points", what the whole sheet is marked out of (for a header or footer: {total})
+\cs_set_protected:Npn \texigntotalpoints
+  { \tl_if_blank:eF { \texignworksheettotal } { \exp_args:Ne \__texign_points:n { \texignworksheettotal } } }
 \AtEndDocument
   {
     \iow_now:Ne \@auxout
@@ -79,40 +91,95 @@
 
 % ---- exercises --------------------------------------------------------------
 \newcounter { exercise }
+% \texignexerciselabel{false}: an exercise with a title shows only its title, without "Exercise 1"
+\bool_new:N \g__texign_ex_label_bool
+\bool_gset_true:N \g__texign_ex_label_bool
+\bool_new:N \g__texign_ex_short_bool
+% \texignexerciselabel{section} (István 2026-12-12): an exercise with a title is a section, "I. Choose the right answer ... (10 × 1p)",
+% its questions numbered 1. 2. 3. with no points of their own: the exercise's rule carries them
+\bool_new:N \g__texign_ex_section_bool
+\bool_new:N \g__texign_pts_hide_bool
+\tl_new:N \l__texign_ex_rule_tl
+\NewDocumentCommand \texignexerciselabel { m }
+  {
+    \bool_gset:Nn \g__texign_ex_label_bool { ! \str_if_eq_p:nn {#1} { false } }
+    \bool_gset:Nn \g__texign_ex_short_bool { \bool_lazy_or_p:nn { \str_if_eq_p:nn {#1} { short } } { \str_if_eq_p:nn {#1} { section } } }
+    \bool_gset:Nn \g__texign_ex_section_bool { \str_if_eq_p:nn {#1} { section } }
+  }
+% \texignquestionnumbers{numbers}: questions numbered 1. 2. 3. instead of a) b) c)
+\NewDocumentCommand \texignquestionnumbers { m }
+  {
+    \str_if_eq:nnT {#1} { numbers }
+      { \setlist * [ questions ] { label = { \textsf { \texignstrongfont \color{accent} \arabic* . } } } }
+  }
 \keys_define:nn { texign / exercise }
   {
     title  .tl_set:N = \l__texign_ex_title_tl ,
     points .tl_set:N = \l__texign_ex_points_tl ,
+    rule .tl_set:N = \l__texign_ex_rule_tl ,
+    inline .bool_set:N = \l__texign_ex_inline_bool ,
   }
+% an exercise of one question without a title (inline=true) has no heading line: its number labels the question
+\NewDocumentCommand \texignexlabel { } { \textsf { \texignstrongfont \color{accent} \theexercise . } }
 \NewDocumentEnvironment { exercise } { O{} }
   {
-    \par \addvspace { 18pt }
+    \par % the gap before is the paragraph skip, as everywhere
     \needspace { 5 \baselineskip }
     \refstepcounter { exercise }
     \tl_clear:N \l__texign_ex_title_tl
     \tl_clear:N \l__texign_ex_points_tl
+    \bool_set_false:N \l__texign_ex_inline_bool
     \keys_set:nn { texign / exercise } {#1}
     \fp_gzero:N \g__texign_ex_sum_fp
+    \bool_lazy_and:nnTF { \g__texign_ex_section_bool } { ! \tl_if_empty_p:N \l__texign_ex_title_tl }
+      {
+        \exp_args:NVV \__texign_ex_section:nn \l__texign_ex_title_tl \l__texign_ex_rule_tl
+        \setlist * [ questions ] { label = { \textsf { \texignstrongfont \color{accent} \arabic* . } } , leftmargin = 1.6em }
+        \bool_gset_true:N \g__texign_pts_hide_bool
+      }
+    {
+    \bool_if:NF \l__texign_ex_inline_bool
+      {
+        \__texign_ex_head:
+        % "7. Title" then its questions a), b) under the title, not under the number
+        \bool_if:NT \g__texign_ex_short_bool { \setlist * [ questions ] { leftmargin = 3.2em } }
+      }
+    }
+    \ignorespaces
+  }
+  {
+    \bool_gset_false:N \g__texign_pts_hide_bool
+    \tl_if_empty:NTF \l__texign_ex_points_tl
+      { \fp_gadd:Nn \g__texign_total_fp { \g__texign_ex_sum_fp } }
+      { \fp_gadd:Nn \g__texign_total_fp { \l__texign_ex_points_tl } }
+    \par
+  }
+\cs_new_protected:Npn \__texign_ex_section:nn #1#2
+  {
+    \tl_if_empty:nTF {#2} { \section {#1} }
+      { \section [ #1 ] { #1 \hfill { \normalfont \sffamily \footnotesize \color{ink} #2 } } }
+  }
+\cs_new_protected:Npn \__texign_ex_head:
+  {
     \noindent
     {
-      \sffamily \bfseries \color{accent}
-      \texign_string:n { exercise } \nobreakspace \theexercise
-      \tl_if_empty:NF \l__texign_ex_title_tl
-        { \textcolor{ink} { \enspace \l__texign_ex_title_tl } }
+      \sffamily \texignstrongfont
+      \bool_lazy_and:nnTF { ! \g__texign_ex_label_bool } { ! \tl_if_empty_p:N \l__texign_ex_title_tl }
+        { \color{ink} \l__texign_ex_title_tl }
+        {
+          \bool_if:NTF \g__texign_ex_short_bool
+            { \makebox [ 1.1em ] [ r ] { \textcolor{accent} { \theexercise . } } \hspace { 0.5em } }
+            { \textcolor{accent} { \texign_string:n { exercise } \nobreakspace \theexercise } }
+          \tl_if_empty:NF \l__texign_ex_title_tl
+            { \textcolor{ink} { \bool_if:NTF \g__texign_ex_short_bool { \normalfont } { \enspace } \l__texign_ex_title_tl } }
+        }
     }
     \tl_if_empty:NF \l__texign_ex_points_tl
       {
         \hfill
         { \sffamily \footnotesize \color{muted} \__texign_points:n { \l__texign_ex_points_tl } }
       }
-    \par \nopagebreak \vspace { 3pt } \nopagebreak
-    \ignorespaces
-  }
-  {
-    \tl_if_empty:NTF \l__texign_ex_points_tl
-      { \fp_gadd:Nn \g__texign_total_fp { \g__texign_ex_sum_fp } }
-      { \fp_gadd:Nn \g__texign_total_fp { \l__texign_ex_points_tl } }
-    \par \addvspace { 12pt }
+    \par \nopagebreak
   }
 \NewDocumentEnvironment { activity } { O{} }
   {
@@ -124,57 +191,129 @@
 % ---- questions and choices ----------------------------------------------------
 \newlist { questions } { enumerate } { 1 }
 \setlist [ questions ]
-  { label = { \textsf { \textbf { \color{accent} \alph* ) } } } ,
-    leftmargin = 1.8em , itemsep = 6pt , topsep = 4pt }
+  { label = { \textsf { \texignstrongfont \color{accent} \alph* ) } } ,
+    leftmargin = 1.6em , itemsep = \texigngap , parsep = 0pt , topsep = 0pt }
+% a question's points sit flush right on the last line of its text (István 2026-12-12): \question[2] keeps them
+% and \qpoints prints them there; a choice list, an answer space, the next question or the end of the list prints
+% them first if \qpoints was not written. \qpoints[True\quad False] puts a few words before them, on the right too.
+\tl_new:N \g__texign_q_pts_tl
+\box_new:N \l__texign_pts_box
+\NewDocumentCommand \qpoints { o }
+  {
+    \bool_if:NT \g__texign_pts_hide_bool { \tl_gclear:N \g__texign_q_pts_tl }
+    \bool_lazy_and:nnF { \tl_if_empty_p:N \g__texign_q_pts_tl } { \tl_if_novalue_p:n {#1} }
+      {
+        \unskip \nobreak \hfill \penalty 50 \hskip 1em \null \nobreak \hfill
+        \mbox
+          {
+            \IfValueT {#1} { \sffamily \small #1 \quad }
+            % the points take the same room on every question: as wide as "(100 points)" in the document's language
+            \hbox_set:Nn \l__texign_pts_box { \sffamily \footnotesize \__texign_qpts:n { 100 } }
+            \makebox [ \box_wd:N \l__texign_pts_box ] [ \bool_if:NTF \g__texign_pts_short_bool { r } { l } ]
+              {
+                \tl_if_empty:NF \g__texign_q_pts_tl
+                  { \sffamily \footnotesize \color{ink} \exp_args:NV \__texign_qpts:n \g__texign_q_pts_tl }
+              }
+          }
+        \tl_gclear:N \g__texign_q_pts_tl
+      }
+  }
+\cs_new_protected:Npn \__texign_q_flush: { \tl_if_empty:NF \g__texign_q_pts_tl { \qpoints } }
 \NewDocumentCommand \question { o }
   {
+    \__texign_q_flush:
     \item
     \IfValueT {#1}
       {
         \fp_gadd:Nn \g__texign_ex_sum_fp {#1}
-        { \sffamily \footnotesize \color{muted} ( \__texign_points:n {#1} ) } \enspace
+        \tl_gset:Nn \g__texign_q_pts_tl {#1}
       }
     \ignorespaces
   }
-\newlist { choiceslist } { enumerate } { 1 }
-\setlist [ choiceslist ]
-  { label = { \textsf { \small \color{muted} \Alph* . } } ,
-    leftmargin = 1.8em , itemsep = 2pt , topsep = 3pt }
+\AddToHook { env/questions/end } { \__texign_q_flush: }
+% choices run inline, one after the other (István 2026-12-12): "A. 1848   B. 1859   C. 1866", a line breaks
+% only between two choices when they do not fit
+\int_new:N \g__texign_choice_int
+\bool_new:N \l__texign_choice_open_bool
+\cs_new_protected:Npn \__texign_choice_close:
+  { \bool_if:NT \l__texign_choice_open_bool { \unskip \group_end: } }
+\cs_new_protected:Npn \__texign_choice_next:
+  {
+    \__texign_choice_close:
+    \int_gincr:N \g__texign_choice_int
+    \int_compare:nNnF \g__texign_choice_int = { 1 } { \hskip 1.6em plus 0.8em minus 0.3em \penalty 0 \scan_stop: }
+    \mbox { \textsf { \small \texignstrongfont \color{ink} \int_to_Alph:n { \g__texign_choice_int } . } } \nobreakspace
+    \group_begin:
+    \bool_set_true:N \l__texign_choice_open_bool
+    \normalfont \color{ink}
+  }
 \NewDocumentEnvironment { choices } { }
   {
-    \begin{choiceslist}
-    \cs_set_protected:Npn \choice { \item \normalfont \color{ink} \ignorespaces }
+    \__texign_q_flush:
+    \par \nopagebreak \vspace { 1pt } \noindent \raggedright
+    \int_gzero:N \g__texign_choice_int
+    \bool_set_false:N \l__texign_choice_open_bool
+    \cs_set_protected:Npn \choice { \__texign_choice_next: \ignorespaces }
     \cs_set_protected:Npn \correct
       {
-        \item \normalfont \color{ink}
+        \__texign_choice_next:
         \__texign_ans_if:nT { end }
-          { \exp_args:Ne \__texign_answer_store:n { \Alph { choiceslisti } } }
+          { \exp_args:Ne \__texign_answer_store:n { \int_to_Alph:n { \g__texign_choice_int } } }
         \__texign_ans_if:nT { show } { \bfseries \color{accent} }
         \ignorespaces
       }
   }
-  { \end{choiceslist} }
+  { \__texign_choice_close: \par }
 
 % ---- answer spaces ----------------------------------------------------------------
+% answer lines (István 2026-12-12): the first line lies as far below the question's last baseline as each
+% line below the one before it
+% \texignanswerroom{none}: no writing room on the sheet at all, the answers go on separate paper (István 2026-12-12)
+\bool_new:N \g__texign_room_bool
+\bool_gset_true:N \g__texign_room_bool
+\NewDocumentCommand \texignanswerroom { m } { \bool_gset:Nn \g__texign_room_bool { ! \str_if_eq_p:nn {#1} { none } } }
+\cs_new_protected:Npn \__texign_room:n #1
+  { \bool_lazy_and:nnT { \g__texign_room_bool } { ! \str_if_eq_p:Vn \g_texign_answers_tl { show } } {#1} }
+% \texignqneed{n}: a question with answer lines keeps n lines together; nothing to keep when there is no room
+\NewDocumentCommand \texignqneed { m } { \bool_if:NT \g__texign_room_bool { \needspace { #1 \baselineskip } } }
+\dim_new:N \l__texign_line_gap_dim
 \NewDocumentCommand \answerlines { O{3} }
   {
-    \__texign_ans_if:nF { show }
+    \__texign_q_flush:
+    \__texign_room:n
       {
-        \par \vspace { 4pt }
+        \par
+        \dim_set:Nn \l__texign_line_gap_dim { 1.9 \baselineskip }
+        \group_begin:
+        \offinterlineskip \setlength \parskip { 0pt }
+        \vskip - \prevdepth
         \prg_replicate:nn {#1}
           {
-            \noindent \textcolor{rule} { \rule { \linewidth } { 0.4pt } }
-            \par \vspace { 1.25\baselineskip }
+            \noindent \vrule width 0pt height \l__texign_line_gap_dim depth 0pt
+            \textcolor{write} { \vrule width \linewidth height 0.4pt depth 0pt } \par
           }
+        \group_end:
+        \vspace { 4pt }
+      }
+  }
+% \answerinline: a one-line answer written on the question's own line, between the text and the points
+% (at least 30 mm; when there is no room it starts the next line)
+\NewDocumentCommand \answerinline { }
+  {
+    \__texign_room:n
+      {
+        \unskip \hskip 0.6em \penalty 100 \null \nobreak
+        { \color{write} \leaders \hrule height -1.1pt depth 1.5pt \hskip 30mm plus 1fill }
       }
   }
 \NewDocumentCommand \answerbox { O{30mm} }
   {
-    \__texign_ans_if:nF { show }
+    \__texign_q_flush:
+    \__texign_room:n
       {
         \par \vspace { 4pt } \noindent
         \begin{tikzpicture}
-          \draw [ rule , line~width = 0.4pt ]
+          \draw [ write , line~width = 0.4pt ]
             (0,0) rectangle ( \dim_eval:n { \linewidth - 0.4pt } , \dim_eval:n {#1} ) ;
         \end{tikzpicture}
         \par \vspace { 6pt }
@@ -182,11 +321,12 @@
   }
 \NewDocumentCommand \answergrid { O{40mm} }
   {
-    \__texign_ans_if:nF { show }
+    \__texign_q_flush:
+    \__texign_room:n
       {
         \par \vspace { 4pt } \noindent
         \begin{tikzpicture}
-          \draw [ rule , line~width = 0.3pt , step = 5mm ]
+          \draw [ write!55 , line~width = 0.3pt , step = 5mm ]
             (0,0) grid ( \dim_eval:n { \linewidth } , \dim_eval:n {#1} ) ;
         \end{tikzpicture}
         \par \vspace { 6pt }
@@ -196,7 +336,7 @@
   {
     \__texign_ans_if:nTF { show }
       { \textcolor{accent} { \underline {#2} } }
-      { \textcolor{rule} { \rule [ -1.5pt ] {#1} { 0.4pt } } }
+      { \textcolor{write} { \rule [ -1.5pt ] {#1} { 0.4pt } } }
   }
 
 % ---- answers ---------------------------------------------------------------------
@@ -244,3 +384,28 @@
       }
   }
 \AtEndDocument { \__texign_answers_page: }
+
+% ---- answer grid (Cambridge style, István 2026-12-12) ---------------------------------------------------
+% \texignbubble{A} a lozenge to mark, \texignbubble*{A} a marked one (the answer sheet);
+% \texignwritebox{width}{answer} a small box to write a word or a number in (the answer shows on the answer sheet)
+\tikzset
+  {
+    texign/bubble/.style = { rounded~corners = 1.5mm , minimum~width = 7mm , minimum~height = 3.8mm , inner~sep = 0pt , line~width = 0.5pt ,
+                             font = \sffamily \scriptsize , draw = write , text = muted } ,
+    texign/bubble~on/.style = { texign/bubble , fill = accent , draw = accent , text = white }
+  }
+\NewDocumentCommand \texignbubble { s m }
+  { \IfBooleanTF {#1} { \tikz [ baseline = -0.62ex ] \node [ texign/bubble~on ] {#2} ; } { \tikz [ baseline = -0.62ex ] \node [ texign/bubble ] {#2} ; } }
+\NewDocumentCommand \texignwritebox { m m }
+  {
+    \tikz [ baseline = -0.62ex ]
+      \node [ rounded~corners = 0.8mm , minimum~width = #1 mm , minimum~height = 5mm , inner~sep = 1.5pt , line~width = 0.5pt , draw = write ,
+              font = \sffamily \small , text = accent , align = center ] {#2} ;
+  }
+
+% the rule of an exercise as a section: "(10 × 1p)" when its questions are worth the same, else its total "(12p)"
+\NewDocumentCommand \texignrule { m m }
+  {
+    ( \int_compare:nNnT {#1} > { 1 } { #1 \nobreakspace × \nobreakspace }
+      \bool_if:NTF \g__texign_pts_short_bool { \__texign_number:n {#2} p } { \__texign_points:n {#2} } )
+  }

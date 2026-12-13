@@ -55,16 +55,18 @@ STUDENT = kit.declare(kit.Kind(MODULE, "student", "Student", (F("name", i18n.N_(
 # written on the question itself; its `keywords` term is those plus the worksheet's. `lines` is the answer space of a written answer.
 QUESTION = kit.declare(kit.Kind(MODULE, "question", "Question", (F("type", "Type", "choice", tuple(QUESTION_TYPES), required=True, default="short"), F("text", "Question", "longtext"),
                                                                  F("options", "Options", "json"), F("answer", "Answer", "longtext"), F("sheet", "Worksheet", "link"),
-                                                                 F("lines", "Answer lines", "number"), F("own", "Own keywords", "list")),
+                                                                 F("lines", "Answer lines", "number"), F("own", "Own keywords", "list"),
+                                                                 F("origin", "Document")),
                                term_groups=("tags", "keywords"), title_field="text", ordered=True))
 EXAM = kit.declare(kit.Kind(MODULE, "exam", "Worksheet", (F("title", i18n.N_("Name"), required=True), F("subtitle", "Subtitle"), F("blocks", "Blocks", "json"),
                                                           F("variants", "Exams", "number", default=DEFAULT_VARIANTS), F("overlap", "Overlap", "choice", tuple(tw.OVERLAPS), default="questions"),
                                                           F("shuffle", "Shuffle options", "bool", default=True), F("instructions", "Instructions", "longtext"), F("minutes", "Working time", "number"),
-                                                          F("total", "Total points", "number", default=100), F("single", "All in one PDF", "bool", default=False), F("duplex", "Blank pages", "bool", default=True), F("answers", "Answer sheets", "bool", default=True), F("scores", "Scoresheets", "bool", default=True), F("fields", "Name, class and date fields", "bool", default=True), F("show_points", "Show points", "bool", default=True)),
+                                                          F("total", "Total points", "number", default=100), F("single", "All in one PDF", "bool", default=False), F("duplex", "Blank pages", "bool", default=True), F("answers", "Answer sheets", "bool", default=True), F("scores", "Scoresheets", "bool", default=True), F("fields", "Name, class and date fields", "bool", default=True), F("show_points", "Show points", "bool", default=True), F("document", "Document")),
                             stages=(kit.Stage("draft", "Draft", "gray"), kit.Stage("ready", "Ready", "blue"), kit.Stage("printed", "Printed", "green"))))
 # A worksheet as it is written: a column of blocks (teaching_sheet.py). Headings, instructions, callouts and page breaks live in `blocks`;
 # a question or text block points at its bank record.
-SHEET = kit.declare(kit.Kind(MODULE, "sheet", "Worksheet", (F("title", i18n.N_("Name"), required=True), F("blocks", "Blocks", "json")), term_groups=("tags", "keywords")))
+SHEET = kit.declare(kit.Kind(MODULE, "sheet", "Worksheet", (F("title", i18n.N_("Name"), required=True), F("blocks", "Blocks", "json"), F("document", "Document")),
+                             term_groups=("tags", "keywords")))
 BLOCK_FIELDS = ("type", "count", "multi", "mode", "weight", "keywords", "split", "per_text", "title", "instruction", "lines", "map")
 
 
@@ -313,10 +315,13 @@ def course_view(conn: sqlite3.Connection, uid: str, month: str = "") -> dict | N
             month = max(year["start"][:7], min(month, year["end"][:7]))
     y, m = int(month[:4]), int(month[5:7])
     prev_m, next_m = (f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"), (f"{y + 1}-01" if m == 12 else f"{y}-{m + 1:02d}")
+    from . import teaching_docs  # worksheets and exams are documents (2026-12-12)
+
+    sheets = teaching_docs.documents(conn)
     return {"course": course, "year": year, "slots": _records(conn, "slot", parent=uid), "units": _records(conn, "unit", parent=uid), "evaluations": _records(conn, "evaluation", parent=uid),
             "readings": _records(conn, "reading", parent=uid), "rows": month_rows(conn, course, month), "month": month, "month_label": i18n.strftime(date(y, m, 1), "%B %Y"),
-            "worksheet_options": [("", "No worksheet"), *[(w["uid"], w["title"]) for w in _records(conn, "exam")]], "prev_month": prev_m, "next_month": next_m,
-            "students": _records(conn, "student", parent=uid), "worksheets": _records(conn, "exam"), "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
+            "worksheet_options": [("", "No worksheet"), *[(w["uid"], w["title"]) for w in sheets]], "prev_month": prev_m, "next_month": next_m,
+            "students": _records(conn, "student", parent=uid), "worksheets": sheets, "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
 
 
 PARTS = ("course", "slot", "unit", "evaluation", "reading", "student")
@@ -419,7 +424,9 @@ def check_question(values: dict) -> None:
 
 
 def _clean_options(options) -> list[dict]:
-    return [{"text": str(o.get("text", "")).strip(), "correct": bool(o.get("correct"))} for o in options or [] if str(o.get("text", "")).strip()]
+    """Options with text; a matching pair keeps its other half (`match`)."""
+    return [{"text": str(o.get("text", "")).strip(), "correct": bool(o.get("correct")), **({"match": str(o["match"]).strip()} if o.get("match") is not None else {})}
+            for o in options or [] if str(o.get("text", "")).strip() or str(o.get("match") or "").strip()]
 
 
 def save_question(conn: sqlite3.Connection, values: dict, *, uid: str = "", terms: dict | None = None) -> dict:
@@ -485,6 +492,12 @@ def complete(q: dict) -> bool:
         return len(opts) >= 2 and any(o.get("correct") for o in opts)
     if q["type"] == "truefalse":
         return str(q.get("answer") or "").strip().lower() in ("true", "false")
+    if q["type"] == "cloze":
+        return bool(re.search(r"\[[^\[\]\n]+\](?!\()", q.get("text") or ""))
+    if q["type"] == "matching":
+        return len([o for o in q.get("options") or [] if str(o.get("text", "")).strip() and str(o.get("match") or "").strip()]) >= 2
+    if q["type"] == "ordering":
+        return len([o for o in q.get("options") or [] if str(o.get("text", "")).strip()]) >= 2
     return True
 
 

@@ -177,13 +177,13 @@ class TestArchivedDefaultExclusion:
         assert "Old Contact" not in body
 
     def test_show_dropdown_has_active_archived_and_all(self, conn):
-        """The Show dropdown (Active, Archived, All) is a `_filter_dropdown.html` single-select."""
+        """Show (Active, Archived, All) is a choice in the header's filter panel."""
         _seed_contact(conn, "c1", "Alice", tags=["University"])
         _seed_contact(conn, "c2", "Old Contact")
         db.archive_contact(conn, "c2")
         body = contacts_router.list_contacts(_request(), conn=conn).body.decode()
         assert "Old Contact" not in body and "Alice" in body
-        assert 'name="show" value="archived"' in body and 'name="show" value="all"' in body
+        assert 'data-filter-name="show" data-filter-value="archived"' in body and 'data-filter-name="show" data-filter-value="all"' in body
         only = contacts_router.list_contacts(_request(), show="archived", conn=conn).body.decode()
         assert "Old Contact" in only and "Alice" not in only
         both = contacts_router.list_contacts(_request(), show="all", conn=conn).body.decode()

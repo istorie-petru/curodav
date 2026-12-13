@@ -366,7 +366,7 @@ def import_books(conn: sqlite3.Connection, progress: Any = None) -> int:
                 progress(n, len(plan))
             if b["uuid"] in db.calibre_uuids(conn):
                 continue
-            formats = ",".join(f["format"] for f in b["formats"])
+            formats = ",".join(f["format"] for f in b["formats"] if f["path"].is_file())
             hit = _match(entries, b, taken)
             if hit is not None:
                 taken.add(hit["uid"])

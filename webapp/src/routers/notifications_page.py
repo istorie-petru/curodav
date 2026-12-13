@@ -1,0 +1,59 @@
+"""The bell in the header (templates/_header_bell.html, static/notifications.js): stored notifications and the process list,
+from src/notifications.py.
+
+- GET  /notifications/summary          -> unread count, running count, the newest unread and the last finished process
+- GET  /notifications/panel            -> the panel's HTML (Notifications and Processes tabs)
+- GET  /notifications/{id}/open        -> marks it read and goes to its page
+- POST /notifications/read             -> all read
+- POST /notifications/clear            -> read ones removed
+- POST /notifications/processes/clear  -> finished processes removed
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from .. import notifications
+from ..deps import get_db, templates
+
+router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+@router.get("/summary")
+def summary(conn=Depends(get_db)):
+    return JSONResponse(notifications.summary(conn), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/panel")
+def panel(request: Request, tab: str = "notifications", conn=Depends(get_db)):
+    return templates.TemplateResponse(
+        "_notifications_panel.html",
+        {"request": request, "tab": "processes" if tab == "processes" else "notifications",
+         "items": notifications.latest(conn), "processes": notifications.processes(conn)},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/{ident}/open")
+def open_one(ident: int, conn=Depends(get_db)):
+    url = notifications.open_url(conn, ident)
+    return RedirectResponse(url if url.startswith("/") and not url.startswith("//") else "/", status_code=303)
+
+
+@router.post("/read")
+def read_all(conn=Depends(get_db)):
+    notifications.mark_read(conn)
+    return {"ok": True}
+
+
+@router.post("/clear")
+def clear(conn=Depends(get_db)):
+    notifications.clear_read(conn)
+    return {"ok": True}
+
+
+@router.post("/processes/clear")
+def clear_processes(conn=Depends(get_db)):
+    notifications.clear_finished(conn)
+    return {"ok": True}

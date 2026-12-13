@@ -23,7 +23,7 @@ def client(tmp_path, monkeypatch):
 
 def test_feeds_has_its_own_page(client):
     page = client.get("/feeds").text
-    assert "Unread" in page and "Links" in page and 'data-tab="feeds" class="tab-btn active"' in page
+    assert "Unread" in page and "Links" in page and 'data-tab="feeds" class="tab-btn tab-btn-app active"' in page
     assert client.get("/explorer?folder=feeds", follow_redirects=False).headers["location"] == "/feeds"
     assert client.get("/explorer?folder=feeds:links", follow_redirects=False).headers["location"] == "/feeds?show=links"
 
@@ -34,7 +34,9 @@ def test_adding_a_feed_and_a_link_shows_files_that_edit_in_place(client, monkeyp
     assert made.status_code == 201
     uid = made.json()["uid"]
     page = client.get("/feeds").text
-    assert "Tech Daily" in page and f"/explorer/feeds/view/feed/{uid}" in page  # its window changes or removes it
+    assert f'data-filter-name="source" data-filter-value="{uid}"' in page  # the source is a choice in the header's Filters panel
+    page = client.get(f"/feeds?source={uid}").text
+    assert "Tech Daily" in page and f"/explorer/feeds/view/feed/{uid}" in page  # picked, its window (changes or removes it) is in the header
     assert client.get(f"/explorer/feeds/view/feed/{uid}").status_code == 200
     assert "Keep at most" in client.get(f"/explorer/info?type=feed&uid={uid}").text
     assert client.post(f"/explorer/feed/{uid}/update-field", json={"field": "importance", "value": "low"}).json() == {"ok": True}
@@ -49,3 +51,19 @@ def test_adding_a_feed_and_a_link_shows_files_that_edit_in_place(client, monkeyp
 def test_a_bad_address_is_refused_in_the_window(client):
     refused = client.post("/explorer/feeds/new", data={"kind": "link", "url": "", "keyword": ""}, headers={"X-Requested-With": "fetch"})
     assert refused.status_code in (400, 422)
+
+
+def test_the_add_window_names_groups_and_keeps_a_new_feed(client):
+    window = client.get("/explorer/feeds/new?kind=feed").text
+    assert 'name="keyword_new"' in window and 'name="keep_limit"' in window and 'type="radio" name="importance"' in window
+    made = client.post("/explorer/feeds/new", data={"kind": "feed", "url": "https://tech.example/feed.xml", "title": "My tech", "keyword": "",
+                                                    "keyword_new": "News", "importance": "low", "keep_limit": "500"}, headers={"X-Requested-With": "fetch"})
+    assert made.status_code == 201
+    page = client.get(f"/explorer/info?type=feed&uid={made.json()['uid']}").text
+    assert "My tech" in page and "News" in page and "500" in page
+    assert ">News<" in client.get("/explorer/feeds/new?kind=feed").text  # the next feed can pick the keyword
+    link = client.post("/explorer/feeds/new", data={"kind": "link", "url": "https://blog.example/a", "title": "Own title", "keywords": ["read", ""],
+                                                    "note": "for later"}, headers={"X-Requested-With": "fetch"})
+    assert link.status_code == 201
+    view = client.get(f"/explorer/feeds/view/link/{link.json()['uid']}").text
+    assert "Own title" in view and "for later" in view and "read" in view

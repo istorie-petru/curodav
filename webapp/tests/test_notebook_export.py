@@ -24,7 +24,7 @@ def test_a_note_becomes_texign_latex():
     tex, _ = notebook_latex.document([{"title": "Cave & Sun", "blocks": BLOCKS, "date": "2026-11-02"}], notebook_latex.Options(lang="en"))
     assert r"\documentclass[lang=en,notes=foot,citations=chicago]{texign-article}" in tex
     assert r"\title{Cave \& Sun}" in tex and r"\section{Setting}" in tex
-    assert r"Plato \& co\note{Rep. 514a} 50\% \textbf{bold}" in tex
+    assert r"Plato \& co\note{Rep. 514a} 50\% \texignstrong{bold}" in tex
     assert r"\begin{warning}[Mind]" in tex and r"\begin{quotation}[515e]" in tex
     assert r"\head{A} & \head{B} \\" in tex and r"\event{399 BC}{Trial}{x}" in tex
 

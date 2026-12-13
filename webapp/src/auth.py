@@ -126,7 +126,7 @@ def has_persisted_credentials(settings, conn=None) -> bool:
         return False
     if conn is not None:
         return get_persisted_credentials(conn) is not None
-    with db.connect(settings.db_path) as c:
+    with db.connect(settings.db_path, reuse_schema=True) as c:  # the schema is made at startup; checking it again cost ~130 queries a request
         return get_persisted_credentials(c) is not None
 
 
@@ -279,7 +279,7 @@ def verify_credentials(
     if conn is not None:
         persisted = get_persisted_credentials(conn)
     else:
-        with db.connect(settings.db_path) as c:
+        with db.connect(settings.db_path, reuse_schema=True) as c:
             persisted = get_persisted_credentials(c)
     if persisted:
         stored_user, stored_hash = persisted
@@ -302,7 +302,7 @@ def session_secret(settings, conn=None) -> str:
     if settings.auth_session_secret:
         return settings.auth_session_secret
     if conn is None:
-        with db.connect(settings.db_path) as conn:
+        with db.connect(settings.db_path, reuse_schema=True) as conn:
             return _persisted_secret(conn)
     return _persisted_secret(conn)
 
@@ -755,9 +755,6 @@ class CSRFMiddleware:
         if scope["type"] != "http" or scope["method"] in CSRF_SAFE_METHODS or is_api_path(scope["path"]):
             # API paths never read the session cookie, so a forged request has nothing to ride on.
             return await self.app(scope, receive, send)
-        settings = self._get_settings(scope)
-        if not auth_enabled(settings):
-            return await self.app(scope, receive, send)
         request = Request(scope)
         if request.cookies.get(SESSION_COOKIE) is None:
             # Nothing for a forged request to exploit yet -- covers the
@@ -765,6 +762,9 @@ class CSRFMiddleware:
             # cookie exists.
             return await self.app(scope, receive, send)
         if is_same_origin_request(request):
+            return await self.app(scope, receive, send)
+        # Asked last: it can need the database, and only a cross-origin request carrying a session cookie gets here.
+        if not auth_enabled(self._get_settings(scope)):
             return await self.app(scope, receive, send)
         response = JSONResponse(
             {"ok": False, "detail": "CSRF check failed: request origin does not match host"},

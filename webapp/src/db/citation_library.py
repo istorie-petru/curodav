@@ -64,21 +64,46 @@ def decode_cursor(cursor: str) -> list[Any] | None:
     return values if isinstance(values, list) else None
 
 
+# An entry with no file behind it (no stored file, no book format on the disk) is a cited work (István 2026-12-12): its Kind reads
+# "Cited work" while its type stays what it is cited as, so citations keep their book, article or film shape. It follows the files:
+# adding one makes it its type again, so nothing is stored that could go stale.
+CITED_WORK = "cited-work"
+CITED_WORK_LABEL = "Cited work"
+HAS_FILE = ("EXISTS (SELECT 1 FROM citation_editions e WHERE e.citation_uid = citations.uid"
+            " AND (e.file_name != '' OR e.calibre_formats != ''))")
+
+
+def without_file(conn: sqlite3.Connection, uids: list[str]) -> set[str]:
+    """Of these entries, the ones that are cited works (no file behind them)."""
+    if not uids:
+        return set()
+    marks = ",".join("?" for _ in uids)
+    return {r[0] for r in conn.execute(f"SELECT uid FROM citations WHERE uid IN ({marks}) AND NOT {HAS_FILE}", list(uids))}
+
+
 def page_citations(conn: sqlite3.Connection, *, q: str = "", types: list[str] | None = None, authors: list[str] | None = None,
                    year_lo: int | None = None, year_hi: int | None = None, sources: list[str] | None = None, statuses: list[str] | None = None,
                    spaces: list[str] | None = None,
                    sort: str = "title", sort2: str = "title",
-                   after: str = "", limit: int = PAGE_SIZE, offset: int = 0) -> dict[str, Any]:
+                   after: str = "", limit: int = PAGE_SIZE, offset: int = 0, by_kind: bool = False) -> dict[str, Any]:
     """One page of rows ordered by (sort, sort2, title, uid), the cursor of the next page or "", and the match count. Pages follow
-    each other by keyset (`after`); `offset` is for a page picked by number (the Library's pager), used only without `after`."""
+    each other by keyset (`after`); `offset` is for a page picked by number (the Library's pager), used only without `after`.
+    `types` may name CITED_WORK (entries with no file). With `by_kind` (the Library, which shows that Kind) a plain type matches
+    only entries that have a file; without it (the API) a type matches whatever is cited as it."""
     where, args = ["1 = 1"], []
     match = fts_query(q)
     if match:
         where.append("rowid IN (SELECT rowid FROM citations_fts WHERE citations_fts MATCH ?)")
         args.append(match)
     if types:
-        where.append(f"type IN ({','.join('?' for _ in types)})")
-        args += types
+        plain = [t for t in types if t != CITED_WORK]
+        parts = []
+        if plain:
+            parts.append(f"(type IN ({','.join('?' for _ in plain)})" + (f" AND {HAS_FILE})" if by_kind else ")"))
+            args += plain
+        if CITED_WORK in types:
+            parts.append(f"NOT {HAS_FILE}")
+        where.append("(" + " OR ".join(parts) + ")")
     if authors:
         where.append(f"EXISTS (SELECT 1 FROM json_each(authors_json) WHERE ({_AUTHOR_KEY}) IN ({','.join('?' for _ in authors)}))")
         args += authors
@@ -95,7 +120,7 @@ def page_citations(conn: sqlite3.Connection, *, q: str = "", types: list[str] | 
         where.append(f"({_YEAR}) <= ?")
         args.append(year_hi)
     if sources:
-        has_file = "EXISTS (SELECT 1 FROM citation_editions e WHERE e.citation_uid = citations.uid AND (e.file_name != '' OR e.calibre_formats != ''))"
+        has_file = HAS_FILE
         clauses = {"file": has_file, "url": "url != ''", "none": f"url = '' AND NOT {has_file}"}
         where.append("(" + " OR ".join(f"({clauses[k]})" for k in sources if k in clauses) + ")") if any(k in clauses for k in sources) else None
     total = conn.execute(f"SELECT count(*) FROM citations WHERE {' AND '.join(where)}", args).fetchone()[0]

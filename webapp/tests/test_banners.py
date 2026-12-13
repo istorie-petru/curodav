@@ -419,3 +419,16 @@ class TestNarrowDashboardHeaders:
         body = dashboard_router.dashboard_view(_request("/"), conn=conn).body.decode()
         assert 'class="page-header-narrow has-banner"' in body
         assert "page-banner-avatar" not in body and "avatar-hero" not in body
+
+
+def test_a_board_reads_each_banner_once_and_its_cards_match_the_single_card(conn):
+    db.upsert_label_config(conn, {"name": "Thesis", "is_project": 1})
+    db.set_page_banner(conn, "Thesis", {"kind": "remote", "image_url": "https://example.org/a.jpg"})
+    for uid in ("a", "b"):
+        db.upsert_task(conn, {"uid": uid, "title": uid, "description": "", "status": "active", "tags": ["Thesis", "Reading"],
+                              "created_at": "2026-12-01T10:00:00+00:00"})
+    tasks = [t for t in db.list_tasks(conn) if t["uid"] in ("a", "b")]
+    banners: dict = {}
+    strips = [db.card_strip(conn, t, banners) for t in tasks]
+    assert strips == [db.card_strip(conn, db.get_task(conn, t["uid"])) for t in tasks]
+    assert strips[0]["project"] == "Thesis" and strips[0]["banner"]["scope"] == "Thesis" and list(banners) == ["Thesis"]

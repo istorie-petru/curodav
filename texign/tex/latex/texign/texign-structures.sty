@@ -63,7 +63,7 @@
     \dim_set:Nn \l_tmpa_dim { \linewidth - \l__texign_tl_date_dim - 2 \l__texign_tl_gap_dim }
     \vbox_set_top:Nn \l__texign_tl_box
       {
-        \hsize = \l_tmpa_dim \linewidth = \hsize \raggedright
+        \hsize = \l_tmpa_dim \linewidth = \hsize \raggedright \skip_zero:N \parskip % title and description sit together
         \tl_if_blank:nF {#3} { \noindent { \sffamily \bfseries \small #3 } \par }
         \tl_if_blank:nF {#4}
           { \tl_if_blank:nF {#3} { \vspace { 1pt } } \noindent { \small #4 } \par }

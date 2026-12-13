@@ -155,7 +155,7 @@
     } finally { loading = false; }
   }
 
-  const EMPTY = { all: "Nothing here yet. Add pictures, or drop them on this page.", archive: "The archive is empty", bin: "The bin is empty", album: "Nothing in this album yet" };
+  const EMPTY = { all: "No pictures yet", archive: "The archive is empty", bin: "The bin is empty", album: "Nothing in this album yet" };
   const TITLES = { archive: "Archive", bin: "Bin" };
 
   async function render() {
@@ -272,7 +272,10 @@
     scrim.hidden = !open;
     drawerButton.setAttribute("aria-expanded", String(open));
   }
-  drawerButton.addEventListener("click", () => drawer(!document.body.classList.contains("cap-drawer-open")));
+  drawerButton.addEventListener("click", () => {
+    if (window.matchMedia("(min-width:901px)").matches) { document.body.classList.toggle("cap-side-hidden"); return; }
+    drawer(!document.body.classList.contains("cap-drawer-open"));
+  });
   scrim.addEventListener("click", () => drawer(false));
 
   // ---------------------------------------------------------------- folders: the real folders of the Photos folder
@@ -343,8 +346,7 @@
   // Where the page is: the first day under the header, and how far into its month the items above it go.
   function placeScrubber() {
     if (dragging || scrub.hidden || !scrubTotal) return;
-    const chips = document.getElementById("capChips");
-    const line = (chips.hidden ? document.querySelector(".cap-top") : chips).getBoundingClientRect().bottom;
+    const line = document.querySelector(".cap-top").getBoundingClientRect().bottom;
     const day = Array.from(view.querySelectorAll(".cap-day")).find((d) => d.getBoundingClientRect().bottom > line);
     if (!day) return;
     const month = day.dataset.day.slice(0, 7);

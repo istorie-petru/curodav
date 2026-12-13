@@ -4,6 +4,42 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.0]
+
+Updating from 5.5.0:
+
+- Two migrations: 175 adds stored notifications and the process list, 176 rewrites each book's format list from the files on the disk (Plack shows Read again for every book whose file is there).
+- The Atlas place database is now built by the setup: run `sudo curodav-ctl atlas install` after `sudo curodav-ctl update`. Without it, the Place database page says what to run.
+- Teaching's old sheet and exam pages redirect to Documents; their sheets and exams are moved once.
+
+Pages:
+
+- One frame for every page: the main sidebar, one header bar (Back, Forward, a search with filters, a few icon buttons, the rest in a ⋯ menu) and, on a computer, a docked right panel. Contacts, Tasks, Library, Transactions, Accounts and Habits open an item in that panel and keep the list usable beside it.
+- Calm windows and panels: only filled rows, the rest under Add a detail; Done is the one button, every other action sits in one ⋯ menu; empty pages show a title and one action; no zero counts.
+- The sidebar holds Home, a few pinned apps and the spaces, with All apps at its foot (also in Sound, Pineart and Captures); on a phone the drawer shows every app as a grouped icon grid. A one-row phone header.
+- Notifications and running processes under a bell next to the profile menu, with a phone API for the apps.
+- Notebook and Feeds without a second column; Notebook and Explorer get a resizable right sidebar. Documents and Atlas are views of the Notebook.
+- Speed: pages load only the icons they show, long lists draw only rows near the screen, Sound covers are scaled once and cached. Sidebars and panels open and close with one 200 ms motion (off with reduced motion).
+
+Documents (Texign):
+
+- Documents are made in a designer: parts in sections and columns, dragged on the tree or the pages, each part's settings on the right, and each document's look (paper, margins, fonts, spacing, accent, header and footer, watermark).
+- Worksheets and bank exams are document kinds, with question types (choice, true or false, cloze, matching, ordering, short, long), marking criteria, points rules, exam variants, answer sheets, a Cambridge-style answer grid and an answer key. Kind, Style and Theme are chosen apart, with defaults per kind in Settings.
+- A sleeker print: Literata, Noto Sans and IBM Plex, compact or airy spacing, exam paper layouts with roman sections and points flush right.
+- Settings has one PDF engine page for Documents and Atlas: Engines, Documents, Themes, Maps, Place database and Builds.
+
+Atlas:
+
+- The map maker is laid out like the Documents designer: a tree of the map's layers, a right panel for the map, a layer or a place, styles of your own and full exports.
+- The place database is a Curodav page: filter by years and by a region drawn on a world map, see the records on a map, add a town with its citation, and review gaps and sources.
+
+Library and Sound:
+
+- The Library opens as a grid of covers. An entry's footer is the ⋯ menu and one main button (Read, Track, Open link). An entry with no file behind it is a Cited work and keeps its book, article or film shape for citations.
+- Sound looks like Curodav: its own flat sidebar, the queue as the right panel, a flat player bar. Add a song takes several songs one after another. Mixes get covers made from their albums or from abstract palette shapes.
+- Audio, video and pictures are sent uncompressed, so seeking in songs and films works again.
+- Add a feed and Save a link are two-column windows with one input per cell.
+
 ## [5.5.0]
 
 Updating from 5.4.0:

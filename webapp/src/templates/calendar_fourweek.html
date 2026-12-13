@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _("4-Week View - Calendar") }}{% endblock %}
 {% block main_class %}main-full-width main-calendar{% endblock %}
+{% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}

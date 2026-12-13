@@ -114,6 +114,6 @@ def test_a_genre_rule_from_the_list_means_that_genre_alone():
 def test_sound_and_the_main_music_bar_load_the_one_shared_player_first(client):
     sound = client.get("/sound").text
     assert sound.index("ui/slider.js") < sound.index("ui/player.js") < sound.index("sound/sound.js")
-    assert sound.index("ui/video.js") < sound.index("sound/video.js")
+    assert "video.js" not in sound  # films and series are not in Sound on the web (István, 2026-12-12)
     page = client.get("/tasks").text
     assert page.index("ui/slider.js") < page.index("ui/player.js") < page.index("music_player.js")

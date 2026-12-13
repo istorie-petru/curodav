@@ -230,7 +230,7 @@ class TestDetailCardAndMetaGrid:
             addresses=[{"type": "Other", "street": "1 St"}],
         )
         body = contacts_router.contact_detail("c1", _request("/contacts/c1"), conn=conn).body.decode()
-        assert 'class="detail-section"' in body
+        assert 'data-vf-add-detail' in body  # a calm window: empty rows wait in "Add a detail", no empty Notes section
         assert 'class="vi-rows"' in body
         assert "+123" in body and "a@example.com" in body and "1 St" in body
         assert '<table class="detail-kv">' not in body
@@ -251,9 +251,11 @@ class TestDetailCardAndMetaGrid:
 
 
 class TestFooterActions:
-    """Delete is demoted from the old filled-red .btn.danger to a quiet
-    .detail-delete-link text-link; Edit becomes the primary button. Both
-    live in the footer, after the footer div opens, not in the body."""
+    """Calm windows (mockups/calm-2026-12-11): the footer holds one three-dots menu, with Delete last as a quiet danger item, and
+    Done as the only button. No filled red button, no Edit window."""
+
+    DELETE = 'class="action-menu-item danger"'
+    DONE = 'class="btn primary modal-done"'
 
     def _footer_pos(self, body: str) -> int:
         return _index(body, 'class="modal-footer"')
@@ -262,21 +264,18 @@ class TestFooterActions:
         _seed_event(conn, "e1")
         body = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
         footer_pos = self._footer_pos(body)
-        assert 'class="btn danger"' not in body
-        delete_pos = _index(body, 'aria-label="Delete"')
-        edit_pos = _index(body, 'class="btn primary btn-split-main"')
+        assert 'class="btn danger"' not in body and "Edit fields" not in body
+        delete_pos = _index(body, self.DELETE)
         assert delete_pos > footer_pos
-        assert edit_pos > footer_pos and "Edit fields" not in body  # Done is the primary; the view edits everything itself
-        # Done (the primary action) comes after the demoted Delete button.
-        assert edit_pos > delete_pos
+        assert _index(body, self.DONE) > delete_pos  # Done comes after the menu that holds Delete
 
     def test_task_delete_demoted_and_edit_primary(self, conn):
         _seed_task(conn, "t1")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
         footer_pos = self._footer_pos(body)
         assert 'class="btn danger"' not in body
-        assert _index(body, 'aria-label="Delete"') > footer_pos
-        assert _index(body, 'class="btn primary btn-split-main"') > footer_pos  # Done is the primary; there is no edit window
+        assert _index(body, self.DELETE) > footer_pos
+        assert _index(body, self.DONE) > footer_pos  # Done is the primary; there is no edit window
         assert "Edit fields" not in body and "Mark done" in body
         assert 'data-delete-undo-redirect="/tasks"' in body
 
@@ -289,15 +288,15 @@ class TestFooterActions:
         footer_pos = self._footer_pos(body)
         assert 'class="btn danger"' not in body
         assert "data-confirm-sheet" not in body
-        assert _index(body, 'aria-label="Delete"') > footer_pos
+        assert _index(body, self.DELETE) > footer_pos
 
     def test_contact_delete_demoted_and_edit_primary(self, conn):
         _seed_contact(conn, "c1")
         body = contacts_router.contact_detail("c1", _request("/contacts/c1"), conn=conn).body.decode()
         footer_pos = self._footer_pos(body)
         assert 'class="btn danger"' not in body
-        assert _index(body, 'aria-label="Delete"') > footer_pos
-        assert _index(body, 'class="btn primary btn-split-main"') > footer_pos
+        assert _index(body, self.DELETE) > footer_pos
+        assert _index(body, self.DONE) > footer_pos
         assert 'data-delete-undo-redirect="/contacts"' in body
 
 

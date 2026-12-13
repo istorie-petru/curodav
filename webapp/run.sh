@@ -23,7 +23,7 @@ atlas_setup() {
   [[ -x "$ATLAS_HOME/venv/bin/python" ]] || uv venv --quiet "$ATLAS_HOME/venv"
   uv pip install --quiet --python "$ATLAS_HOME/venv/bin/python" -r ../atlas/requirements.txt
   if [[ -d "$from" ]]; then
-    for part in packs data; do
+    for part in packs data db; do
       if [[ -e "$from/$part" && ! -e "$ATLAS_HOME/data/cartobench/$part" ]]; then
         ln -s "$(cd "$from/$part" && pwd)" "$ATLAS_HOME/data/cartobench/$part"
         echo "    linked $from/$part"
@@ -33,7 +33,18 @@ atlas_setup() {
   echo "==> Fetching the data packs that are missing (Natural Earth, Pleiades ...)"
   PYTHONPATH=../atlas XDG_DATA_HOME="$ATLAS_HOME/data" XDG_CONFIG_HOME="$ATLAS_HOME/config" XDG_CACHE_HOME="$ATLAS_HOME/cache" \
     CARTOBENCH_LOCK="$ATLAS_HOME/sources.lock" "$ATLAS_HOME/venv/bin/python" -m cartobench.cli fetch
+  atlas_db_build
   echo "==> Done. ./run.sh, skipauth and preview now start Atlas's engine (turn the Atlas module on in Settings > Modules)."
+}
+
+# The place database (Settings > PDF engine > Place database) is built from the packs once; Wikidata adds names and dates
+# when it can be reached, else the packs alone make it.
+atlas_db_build() {
+  [[ -e "$ATLAS_HOME/data/cartobench/db/index.sqlite" ]] && return 0
+  echo "==> Building the place database (a few minutes the first time)"
+  local run=(env PYTHONPATH=../atlas XDG_DATA_HOME="$ATLAS_HOME/data" XDG_CONFIG_HOME="$ATLAS_HOME/config" XDG_CACHE_HOME="$ATLAS_HOME/cache"
+    CARTOBENCH_LOCK="$ATLAS_HOME/sources.lock" "$ATLAS_HOME/venv/bin/python" -m cartobench.cli db build)
+  "${run[@]}" || { echo "    Wikidata could not be asked; building from the packs alone"; "${run[@]}" --no-wikidata; }
 }
 
 # Every run finds the engine atlas-setup made, unless CC_ATLAS_PYTHON says otherwise.

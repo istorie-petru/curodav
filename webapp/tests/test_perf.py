@@ -114,3 +114,16 @@ def test_requests_are_timed_and_the_browser_can_report(monkeypatch, tmp_path):
         saved = {(k, n) for k, n in check.execute("SELECT kind, name FROM perf_daily")}
     assert {("request", "GET /tasks"), ("startup", "ready"), ("browser", "editor open")} <= saved
     assert not any(name.endswith("/health") or name == "POST /perf/report" for _, name in saved)
+
+
+def test_a_file_sent_in_parts_is_timed_until_its_first_part_leaves():
+    import asyncio
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"audio/mpeg")]})
+        await send({"type": "http.response.body", "body": b"x" * 10, "more_body": True})
+        await asyncio.sleep(1.2)  # the listener's network taking the rest
+        await send({"type": "http.response.body", "body": b"y" * 10, "more_body": False})
+
+    TestClient(perf.TimingMiddleware(app)).get("/song")
+    assert ("request", "GET (unmatched)") not in perf._pending  # under its limit, so not kept: the wait was the network's

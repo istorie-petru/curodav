@@ -27,7 +27,7 @@ def test_reader_page_explains_a_missing_file(tmp_path):
         finally:
             app.dependency_overrides.clear()
     assert "has no book file yet" in html
-    assert 'aria-label="Back to Library"' in html  # the header chevron returns to the Library
+    assert 'aria-label="Up to Library"' in html  # the header's Up returns to the Library
 
 
 def test_a_note_opens_a_readable_book_beside_itself(tmp_path):

@@ -953,6 +953,15 @@ def search_link_targets(
     return (items + docs)[:limit]
 
 
+def entries_of_notes(conn: sqlite3.Connection, uids: list[str]) -> list[dict[str, str]]:
+    """The entries attached to any of these notes, alphabetical, with their definitions (a document's glossary)."""
+    if not uids:
+        return []
+    rows = conn.execute("SELECT DISTINCT t.term, t.definition FROM notebook_glossary_terms g JOIN glossary_terms t ON t.uid = g.term_uid "
+                        "WHERE g.notebook_uid IN (" + ",".join("?" * len(uids)) + ") ORDER BY t.term COLLATE NOCASE", uids).fetchall()
+    return [{"term": r["term"], "definition": r["definition"] or ""} for r in rows]
+
+
 def list_document_entry_names(conn: sqlite3.Connection, notebook_uid: str) -> list[dict[str, Any]]:
     """The entries attached to a note with every name that links them in its text, for the dotted links."""
     rows = conn.execute(

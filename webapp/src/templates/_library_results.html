@@ -4,7 +4,7 @@
 <div id="library-results" data-total="{{ total }}" data-offset="{{ offset }}" data-limit="{{ limit }}" data-layout="{{ layout }}">
 {% if not citations %}
 {% if library_total %}{% call empty_state('Nothing in the library matches the current filters', size='compact') %}<a href="/library">{{ _("Clear search") }}</a>{% endcall %}
-{% else %}{{ empty_state('Nothing in the library yet', icon_name='book-open') }}{% endif %}
+{% else %}{% call empty_state('Nothing in the library yet', icon_name='book-open') %}<a class="btn primary" href="/library/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add to the library") }}</a>{% endcall %}{% endif %}
 {% elif layout == 'grid' %}
 <div class="media-grid library-grid" id="citations-list">{% for c in citations %}{{ media_card(c) }}{% endfor %}</div>
 {% else %}
@@ -24,7 +24,7 @@
         <tr data-uid="{{ c.uid }}">
             <td class="col-name"><a {{ entry_open(c) }} class="library-title">{{ c.title }}</a>
                 <span class="library-sub">{{ c.display_authors }}{% if c.source.files %} · {{ icon('file', 'icon-sm') }}{% if c.source.missing %} {{ _("File missing") }}{% endif %}{% elif c.source.url %} · {{ icon('link', 'icon-sm') }}{% endif %}{% if c.source.editions > 1 %} · {{ c.source.editions }} {{ _("editions") }}{% endif %}</span></td>
-            <td class="col-opt-1">{{ c.kind.name if (c.kind.custom or c.type in ('book', 'manga', 'film', 'tv', 'anime')) else c.type_label }}</td>
+            <td class="col-opt-1">{{ c.kind.name if (c.kind.custom or c.kind.cited or c.type in ('book', 'manga', 'film', 'tv', 'anime')) else c.type_label }}</td>
             <td class="col-opt-2">{% if c.status_label %}<span class="library-kind library-status">{{ c.status_label }}</span>{% endif %}</td>
             <td class="col-opt-2">{{ c.stars }}</td>
             <td class="col-opt-1">{{ c.year }}</td>

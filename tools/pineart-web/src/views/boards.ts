@@ -348,7 +348,7 @@ export function renderBoardsView(root: HTMLElement, sub: "unorganized" | "organi
             label: "Undo",
             onClick: guard(async () => {
               await api.restoreItem(item.id);
-              void untaggedGrid.reload();
+              void untaggedGrid.reload().then(showUntagged);
               toast("Restored");
             }),
           });
@@ -357,6 +357,11 @@ export function renderBoardsView(root: HTMLElement, sub: "unorganized" | "organi
     },
   });
   organized.append(untaggedDivider, untaggedTitle, untaggedGrid.element);
+  // Curodav (calm by default): the Untagged section shows only while it holds something; no "No untagged items." line.
+  const showUntagged = (): void => {
+    const none = untaggedGrid.items.length === 0;
+    for (const node of [untaggedDivider, untaggedTitle, untaggedGrid.element]) node.hidden = none;
+  };
 
   const renderBoards = guard(async () => {
     const boards = await api.listBoards();
@@ -396,7 +401,7 @@ export function renderBoardsView(root: HTMLElement, sub: "unorganized" | "organi
   // ---------- boot ----------
   renderProfile();
   void renderBoards();
-  void untaggedGrid.reload().catch((error: unknown) => toast(String(error), "error"));
+  void untaggedGrid.reload().then(showUntagged).catch((error: unknown) => toast(String(error), "error"));
   // The Feed grid's first load happens through `applySub` below, not here —
   // it always needs the randomized fetch, never the plain paginated one.
 

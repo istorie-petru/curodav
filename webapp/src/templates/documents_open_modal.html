@@ -1,0 +1,32 @@
+{# Open a document (texign/page.py), from the Document menu: a new blank document, or one of yours. #}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}{{ _("Open a document") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('documents/designer.css') }}">{% endblock %}
+{% block content %}
+{% call modal(kind="pick", title="Open a document", size="large") %}
+<div class="dl dl-open">
+    <h2 class="dl-heading">{{ _("Your documents") }}</h2>
+    <ul class="dl-grid">
+        <li class="dl-card">
+            <form method="post" action="/documents/new" data-follow-redirect>
+                <input type="hidden" name="open" value="1">
+                <button type="submit" class="dl-card-link dl-card-new">
+                    <span class="dl-card-sheet dl-card-sheet-new" aria-hidden="true">{{ icon('plus', 'icon-sm') }}</span>
+                    <span class="dl-card-name">{{ _("New document") }}</span>
+                    <span class="dl-card-meta">{{ _("Blank") }}</span>
+                </button>
+            </form>
+        </li>
+        {% for d in rows %}
+        <li class="dl-card{% if d.path == current %} is-current{% endif %}">
+            <a class="dl-card-link" href="/documents/edit?path={{ d.path | urlencode }}"{% if d.path == current %} aria-current="page"{% endif %}>
+                <span class="dl-card-sheet" aria-hidden="true"><span class="dl-card-title">{{ d.title }}</span>{% if d.subtitle %}<span class="dl-card-sub">{{ d.subtitle }}</span>{% endif %}</span>
+                <span class="dl-card-meta">{{ d.kind.label }} · {{ ngettext('%(num)s part', '%(num)s parts', d.modules) }}</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endcall %}
+{% endblock %}

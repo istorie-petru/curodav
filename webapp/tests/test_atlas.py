@@ -113,7 +113,7 @@ def test_the_atlas_page_lists_serves_and_uploads_maps(client):
     refused = client.post("/atlas/upload", data={"title": "x"}, files=[("files", ("x.exe", b"MZ", "application/octet-stream"))],
                           headers={"X-Requested-With": "fetch"})
     assert refused.status_code == 422
-    assert "not installed" in client.get("/atlas/maker").text and client.get("/atlas/builds").status_code == 200
+    assert "not installed" in client.get("/atlas/maker").text and client.get("/settings/pdf-engine/builds").status_code == 200
 
 
 def test_the_map_maker_answers_through_curodav_once_it_runs(client, monkeypatch):
@@ -160,3 +160,112 @@ def test_atlas_install_dry_run_changes_nothing():
     assert done.returncode == 0, done.stderr
     assert "nothing is changed" in done.stdout and "requirements.txt" in done.stdout
     assert _ctl("--nope").returncode == 2 and _ctl("--dry-run", "--data=relative").returncode == 2
+
+
+def test_the_map_maker_is_a_curodav_page_on_the_engine(client, monkeypatch):
+    monkeypatch.setattr(engine, "ready", lambda: True)
+    html = client.get("/atlas/maker?open=egipt").text
+    assert 'data-maker data-mount="/atlas/maker/app" data-open="egipt"' in html and "<iframe" not in html
+    for part in ('data-mk-tree', 'data-mk-add', 'data-fold="left"', 'data-fold="right"', 'data-sec="words"', 'data-sec="used"',
+                 'data-tool="route"', 'data-seg="what"', 'data-val="legend"', 'data-export', 'data-mk="build"'):
+        assert part in html
+    assert 'data-tab="places"' not in html and 'data-window="words"' not in html  # layers replace the old tabs; wording is a section now
+    assert 'data-open=""' in client.get("/atlas/maker?open=../etc").text
+
+
+def test_the_atlas_tab_is_a_workshop_with_layers_and_where_the_map_is_used(client, monkeypatch):
+    from src import modules
+    from src.texign import designer
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    with _conn(client) as conn:
+        _maker_map(conn)
+        path = designer.create(conn, "Egypt worksheet", "worksheet")
+        doc = designer.load(conn, path)
+        doc["modules"].append({"id": "map-egipt", "type": "map", "src": "/atlas/maps/egipt"})  # a new worksheet starts blank
+        designer.save(conn, path, doc)
+        conn.execute("INSERT INTO notebook_documents (uid, title, content_json) VALUES ('n-egipt', 'Nile lesson', ?)",
+                     (json.dumps({"blocks": [{"type": "image", "data": {"file": {"url": "/atlas/maps/egipt"}}}]}),))
+        conn.commit()
+        used = maps.used_in(conn, "egipt")
+    assert [(u["kind"], u["title"]) for u in used] == [("document", "Egypt worksheet"), ("note", "Nile lesson")]
+    assert client.get("/atlas/used?name=egipt").json()["title"] == "Egiptul antic" and maps.used_in(conn, "../x") == []
+    assert "Egiptul antic" in client.get("/atlas").text  # no engine: the maps
+    monkeypatch.setattr(engine, "ready", lambda: True)
+    opened = client.get("/atlas", follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/atlas/maker?open=egipt"
+    html = client.get("/atlas/maker?open=egipt").text
+    assert 'data-mk-layers' in html and "data-mk-tree" in html and "data-mk-used" in html and "atlas/workshop.js" in html
+
+
+def test_map_defaults_are_kept_clean_and_set_from_settings(client, monkeypatch):
+    from src import modules
+    from src.atlas import defaults
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    assert defaults.clean({"mapType": "nope", "legend": "side", "reliefStrength": 9, "grey": "yes", "accent": "#9e2b1e"}) == {
+        **defaults.BUILT_IN, "legend": "side", "reliefStrength": 0.8, "accent": "#9E2B1E"}
+    client.post("/settings/pdf-engine/maps/defaults", data={"key": "page", "value": "A4_portrait"})
+    client.post("/settings/pdf-engine/maps/defaults", data={"key": "relief"})  # a switch turned off sends no "on"
+    with _conn(client) as conn:
+        saved = defaults.load(conn)
+    assert saved["page"] == "A4_portrait" and saved["relief"] is False
+    monkeypatch.setattr(engine, "ready", lambda: True)
+    assert "A4_portrait" in client.get("/atlas/maker").text
+    page = client.get("/settings/pdf-engine/maps").text
+    assert "map-default-page-form" in page and "map-default-relief-form" in page
+
+
+def test_an_export_can_be_grey_have_no_background_or_be_the_legend_alone():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "atlas"))
+    from cartobench import export
+
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" width="100mm" height="50mm"><g id="page"><rect width="100" height="50" fill="#F3EEDF"/></g>'
+           '<g id="land"><path d="M0 0" fill="#9E2B1E"/></g><g id="panel"><text>Legend</text></g></svg>')
+    assert "#9E2B1E" not in export.greyscale(svg) and "#4C4C4C" in export.greyscale(svg)
+    assert 'fill="none"' in export._background(svg, None) and "#F3EEDF" not in export._background(svg, None)
+    legend = export._only_panel(svg, (70, 0, 30, 50))
+    assert 'id="land"' not in legend and 'id="panel"' in legend and 'viewBox="70.00 0.00 30.00 50.00"' in legend
+
+
+def test_the_place_database_is_a_curodav_page_on_the_engine(client, monkeypatch):
+    from src import modules
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    monkeypatch.setattr(engine, "ready", lambda: True)
+    html = client.get("/settings/pdf-engine/places").text
+    assert 'data-places data-mount="/atlas/maker/app"' in html and "<iframe" not in html and "atlas/places.js" in html
+    for part in ('data-f="from"', 'data-f="to"', 'data-pick="region"', 'data-pick="view"', 'data-pick="kind"', 'data-tool="area"',
+                 'data-tool="add"', 'data-pl="undo"', 'data-pl-filters', 'data-header-search', 'data-fold="left"', 'data-fold="right"'):
+        assert part in html
+
+
+def test_the_engine_filters_by_years_and_keeps_a_town_drawn_on_the_map(tmp_path, monkeypatch):
+    pytest.importorskip("shapely")  # the engine's own environment has it (curodav-ctl atlas install); Curodav's may not
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "atlas"))
+    from cartobench.db import editor, lpf, store
+
+    row = lambda s, e: {"start": s, "end": e}
+    assert editor._in_range(row(100, 300), 250, 400) and not editor._in_range(row(100, 300), 301, None)
+    assert not editor._in_range(row(500, None), None, 400) and editor._in_range(row(None, 50), -100, None)
+    assert editor._in_range(row(None, None), 1900, 2000) and not editor._in_range(row(None, None), 100, 300)  # undated = a town of today
+
+    monkeypatch.setattr(store, "db_dir", lambda: tmp_path)
+    kept = []
+    monkeypatch.setattr(editor, "edit", lambda rid, op, data, cite: kept.append((rid, op, data, cite)) or {"what": "accepted"})
+
+    class Con:
+        def execute(self, sql, args):
+            return type("R", (), {"fetchone": lambda self: {"cbid": "cb:" + args[0].replace(":", "-").replace("/", "-")}})()
+    monkeypatch.setattr(editor, "_con", lambda: Con())
+    for bad in ({"name": ""}, {"cite": ""}, {"point": [200, 0]}, {"start": 300, "end": 100}):
+        args = {"name": "Cetatea de Baltă", "lang": "ro", "point": [24.17, 46.24], "start": None, "end": None, "cite": "Iorga, p. 40"} | bad
+        try:
+            editor.create_place(**args)
+            raise AssertionError(bad)
+        except editor.EditorError:
+            pass
+    first = editor.create_place("Cetatea de Baltă", "ro", [24.17, 46.24], 1200, None, "Iorga, p. 40")
+    editor.create_place("Târnăveni", "ro", ["24.27", "46.33"], None, None, "Iorga, p. 41")
+    feats = lpf.read(tmp_path / "pending" / "drawn.lpf.json")["features"]
+    assert [f["@id"] for f in feats] == ["imp:drawn/1", "imp:drawn/2"] and feats[0]["geometry"]["coordinates"] == [24.17, 46.24]
+    assert feats[0]["names"][0]["toponym"] == "Cetatea de Baltă" and feats[0]["names"][0]["lang"] == "ro"
+    assert kept[0] == ("imp:drawn/1", "import.accept", {"dataset": "drawn", "id": "drawn/1"}, "Iorga, p. 40")
+    assert first["cbid"] == "cb:imp-drawn-1"

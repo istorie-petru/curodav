@@ -70,5 +70,6 @@
  "before": "înainte",
  "more": "mai multe",
  "more this period": "încă în această perioadă",
- "repeats. What should be deleted?": "se repetă. Ce să se șteargă?"
+ "repeats. What should be deleted?": "se repetă. Ce să se șteargă?",
+ "Could not move the later events": "Evenimentele următoare nu s-au putut muta"
 }

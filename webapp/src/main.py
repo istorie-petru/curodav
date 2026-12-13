@@ -20,11 +20,10 @@ from fastapi.responses import JSONResponse
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Scope
 
 from .log import get_logger
-from . import banner_files, db, modules, perf, reminders, tags, uploads
+from . import banner_files, db, modules, perf, release, reminders, response_gzip, tags, uploads
 from .auth import AuthMiddleware, CSRFMiddleware
 from .config import apply_persisted_timezone, load_settings
 from .security_headers import SecurityHeadersMiddleware
@@ -157,6 +156,10 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     steps["database"] = time.perf_counter() - boot
 
+    from . import notifications
+
+    with db.connect(settings.db_path, reuse_schema=True) as conn:
+        notifications.end_interrupted(conn)
     _reminder_thread, reminder_stop = reminders.start_scheduler(settings.db_path)
     perf_stop = perf.start_flusher(settings.db_path)
     from . import auto_backups
@@ -220,7 +223,8 @@ def create_app() -> FastAPI:
     # caching's staleness risk. `minimum_size` skips compressing the tiny
     # JSON responses (e.g. /tasks/{uid}/update-field) where gzip's own
     # overhead would net-lose.
-    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    # Level 6 is nearly as small as 9 for HTML at a fraction of the time; files that are compressed already go out as they are.
+    app.add_middleware(response_gzip.TextGZipMiddleware, minimum_size=1024, compresslevel=6)
 
     @app.middleware("http")
     async def _remember_request(request, call_next):
@@ -273,7 +277,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok"}
+        return {"status": "ok", "version": release.VERSION}
 
     app.include_router(auth.router)
     from .routers import settings_api_access, settings_backups, settings_language
@@ -281,7 +285,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_api_access.router)
     app.include_router(settings_backups.router)
     app.include_router(settings_language.router)
-    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_habits, api_notebook, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
+    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_habits, api_notebook, api_notifications, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
 
     app.include_router(oauth.router)
     app.include_router(api_v1.router)
@@ -295,6 +299,7 @@ def create_app() -> FastAPI:
     app.include_router(api_images.router)
     app.include_router(picker.router)
     app.include_router(api_notebook.router)
+    app.include_router(api_notifications.router)
     app.include_router(mcp_router.router)
     app.include_router(public_lists.router)
     app.include_router(dashboard.router)
@@ -338,6 +343,9 @@ def create_app() -> FastAPI:
     app.include_router(habits.router)
     app.include_router(defaults.router)
     app.include_router(push.router)
+    from .routers import notifications_page
+
+    app.include_router(notifications_page.router)
     app.include_router(perf_router.router)
     app.include_router(banners.router)
     app.include_router(settings.router)

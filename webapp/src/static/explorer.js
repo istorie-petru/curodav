@@ -203,8 +203,7 @@ function explorerBoot() {
     if (!list && host) { list = host.appendChild(document.createElement("div")); list.hidden = true; }  // an empty folder still takes drops
     // The header buttons hide the folder tree and the information pane; the choice is kept for the next visit.
     const html = document.documentElement;
-    // The folder tree is in the sidebar, so the sidebar is wide here; the choice made with its own toggle is not touched.
-    if (window.innerWidth > 720) html.setAttribute("data-sidebar-expanded", "1");
+    // The folder tree is in the right column (István 2026-12-12), so the main sidebar keeps the width its own toggle chose.
     function paintPane(button) {
         const which = button.dataset.explorerPane;
         const hidden = html.hasAttribute("data-explorer-" + which + "-hidden");
@@ -467,6 +466,7 @@ function explorerBoot() {
     }
     function properties(item) {
         document.documentElement.removeAttribute("data-explorer-info-hidden");
+        document.documentElement.removeAttribute("data-rsb-hidden");
         if (item) { focused = null; showInfo(item); } else restoreSummary();
     }
     on(document, "keydown", (event) => {

@@ -16,21 +16,36 @@ _KINDS = {"feed": "Add a feed", "link": "Save a link"}
 def new_modal(request: Request, kind: str = "feed", conn=Depends(get_db)):
     if kind not in _KINDS:
         raise HTTPException(404, "Not found")
-    return templates.TemplateResponse("explorer_feeds_modal.html", {"request": request, "kind": kind, "title": _KINDS[kind], "importances": feeds.IMPORTANCE,
-                                                                    "importance": feeds.new_defaults(conn)["importance"]})
+    defaults = feeds.new_defaults(conn)
+    if kind == "feed":
+        keywords = sorted({s["keyword"] for s in feeds.list_sources(conn) if s["keyword"]}, key=str.lower)
+    else:
+        keywords = sorted({k for link in feeds.list_links(conn) for k in link["keywords"]}, key=str.lower)
+    return templates.TemplateResponse("explorer_feeds_modal.html", {"request": request, "kind": kind, "title": _KINDS[kind], "keywords": keywords,
+                                                                    "importances": feeds.IMPORTANCE, "importance": defaults["importance"],
+                                                                    "keep_choices": feeds.KEEP_CHOICES, "keep_limit": defaults["keep_limit"]})
 
 
 @router.post("/new")
-def create(kind: str = Form("feed"), url: str = Form(""), keyword: str = Form(""), importance: str = Form(""), x_requested_with: str | None = Header(default=None),
-           conn=Depends(get_db)):
+def create(kind: str = Form("feed"), url: str = Form(""), title: str = Form(""), keyword: str = Form(""), keyword_new: str = Form(""),
+           keywords: list[str] = Form([]), note: str = Form(""), importance: str = Form(""), keep_limit: str = Form(""),
+           x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     back = "/feeds" if kind == "feed" else "/feeds?show=links"
     if kind not in _KINDS or not url.strip():
         return validation_response({"field": "url", "message": "An address is needed"}, x_requested_with, back)
     try:
         if kind == "feed":
-            made = feeds.add_source(conn, url, {"keyword": keyword, **({"importance": importance} if importance else {})})  # else Settings > Feeds
+            fields: dict = {"keyword": keyword_new.strip() or keyword}  # a typed keyword wins over the picked one
+            if title.strip():
+                fields["title"] = title  # else the feed's own title
+            if importance:
+                fields["importance"] = importance  # else Settings > Feeds
+            if keep_limit.strip().isdigit():
+                fields["keep_limit"] = int(keep_limit)
+            made = feeds.add_source(conn, url, fields)
         else:
-            made = feeds.save_link(conn, fields={"url": url.strip(), "keywords": keyword})
+            made = feeds.save_link(conn, fields={"url": url.strip(), "keywords": keywords + keyword.split(","), "note": note,
+                                                 **({"title": title.strip()} if title.strip() else {})})
             explorer_feeds.add_cover(conn, made["uid"])
     except feeds.FeedsError as exc:
         return validation_response({"field": "url", "message": str(exc)}, x_requested_with, back)

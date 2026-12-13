@@ -241,10 +241,10 @@
               headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "fetch" },
               body: new URLSearchParams({ from_start: fromStart, start_at: startAt }),
             }).then((r) => {
-              if (!r.ok) return; // nothing to offer or show: the later events simply stay where they are
+              if (!r.ok) throw new Error(r.status);
               window.ccApi.dispatchChange({ type: "event", action: "move", uid: uid });
-              window.ccToast({ message: "Moved this and all future events." });
-            }).catch(() => {});
+              window.ccToast({ message: window.t("Moved this and all future events.") });
+            }).catch(() => window.ccToast({ message: window.t("Could not move the later events"), variant: "error" }));
           },
         });
       }).catch(() => {

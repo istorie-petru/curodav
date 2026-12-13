@@ -248,7 +248,7 @@ class TestRouter:
 
     def test_list_documents_empty_state(self, conn):
         resp = notebook_router.list_documents(_bare_request(), conn=conn)
-        assert "No notes here yet" in resp.body.decode()
+        assert "No notes yet" in resp.body.decode()
 
     def test_create_document_defaults_to_untitled_and_redirects_to_its_editor(self, conn):
         resp = notebook_router.create_document(label="", x_requested_with=None, conn=conn)

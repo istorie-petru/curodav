@@ -72,6 +72,17 @@ def can_attach(conn: sqlite3.Connection) -> bool:
     return bool(semester and conn.execute("SELECT 1 FROM university_sheet WHERE semester_uid = ? AND key LIKE 'eval:%' LIMIT 1", (semester["uid"],)).fetchone())
 
 
+def exam_item_uids(conn: sqlite3.Connection) -> dict[str, set[str]]:
+    """The events and tasks that are steps of a way of evaluating, by kind, in one query."""
+    out: dict[str, set[str]] = {"event": set(), "task": set()}
+    for r in conn.execute("SELECT event_uid, task_uid FROM university_milestones"):
+        if r["event_uid"]:
+            out["event"].add(r["event_uid"])
+        if r["task_uid"]:
+            out["task"].add(r["task_uid"])
+    return out
+
+
 def menu_for(conn: sqlite3.Connection, kind: str, uid: str) -> list[dict[str, Any]]:
     """Menu entries (way of evaluating, grades) for an event or task that is an exam item; empty for anything else."""
     row = _milestone_of(conn, "event_uid" if kind == "event" else "task_uid", uid)

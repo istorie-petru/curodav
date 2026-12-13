@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -284,9 +284,31 @@ def check_integrity(conn: sqlite3.Connection) -> dict[str, Any]:
     job for backup files). Returns the single "ok" row's text verbatim as
     `detail` when it isn't literally "ok", since that's the most useful
     diagnostic SQLite can hand back."""
+    from . import db
+
     rows = [r[0] for r in conn.execute("PRAGMA integrity_check").fetchall()]
     ok = rows == ["ok"]
-    return {"ok": ok, "checked_at": _now(), "detail": "ok" if ok else "; ".join(rows)}
+    result = {"ok": ok, "checked_at": _now(), "detail": "ok" if ok else "; ".join(rows)}
+    db.set_app_meta(conn, INTEGRITY_KEY, json.dumps(result))
+    return result
+
+
+INTEGRITY_KEY = "integrity_check_last"
+INTEGRITY_EVERY = timedelta(days=1)
+
+
+def last_integrity(conn: sqlite3.Connection) -> dict[str, Any]:
+    """The last integrity check, run again only when it is a day old: the check reads the whole file, which made every visit to
+    Settings slow on a large database. The Check integrity button still runs it at once."""
+    from . import db
+
+    try:
+        last = json.loads(db.get_app_meta(conn, INTEGRITY_KEY) or "null")
+        if datetime.now(timezone.utc) - datetime.fromisoformat(last["checked_at"]) < INTEGRITY_EVERY:
+            return last
+    except (TypeError, KeyError, ValueError):
+        pass
+    return check_integrity(conn)
 
 
 def compact_and_reindex(conn: sqlite3.Connection, db_path: Path) -> dict[str, Any]:
@@ -332,14 +354,29 @@ def storage_stats(db_path: Path, backups_dir: Path) -> dict[str, Any]:
     }
 
 
-def entity_stats(conn: sqlite3.Connection) -> dict[str, int]:
-    """Same counts Settings > Advanced's Export section already shows
-    (routers/export.py's export_context) -- reused rather than
-    re-queried, so the two pages can never disagree on "how many tasks do
-    I have."""
-    from .routers.export import export_context
+def entity_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """How many of each kind of thing there are, counted by the database rather than by loading every row."""
+    queries = {
+        "contact_count": "SELECT COUNT(*) FROM contacts WHERE is_draft = 0",
+        "event_count": "SELECT COUNT(*) FROM events",
+        "task_count": "SELECT COUNT(*) FROM tasks",
+        "note_count": "SELECT COUNT(*) FROM notebook_documents",
+        "account_count": "SELECT COUNT(*) FROM finance_accounts",
+        "transaction_count": "SELECT COUNT(*) FROM finance_transactions",
+        "citation_count": "SELECT COUNT(*) FROM citations",
+        "glossary_count": "SELECT COUNT(*) FROM glossary_terms",
+    }
+    return {key: conn.execute(sql).fetchone()[0] for key, sql in queries.items()}
 
-    return export_context(conn)
+
+def completed_task_count(conn: sqlite3.Connection) -> int:
+    """Done and archived tasks, habits left out (what Purge completed and the auto-archive card count)."""
+    return conn.execute("SELECT COUNT(*) FROM tasks WHERE is_habit = 0 AND status IN ('done', 'archived')").fetchone()[0]
+
+
+def entity_stats(conn: sqlite3.Connection) -> dict[str, int]:
+    """The counts Settings > Data & Maintenance shows; the Export section reads the same entity_counts, so the two agree."""
+    return entity_counts(conn)
 
 
 SYNC_GC_RETENTION_DAYS_KEY = "sync_gc_retention_days"
@@ -436,7 +473,7 @@ def health_summary(conn: sqlite3.Connection, db_path: Path, backups_dir: Path) -
     latest = backups[0] if backups else None
     latest_verified = next((b for b in backups if b["verification"] is not None), None)
     return {
-        "integrity": check_integrity(conn),
+        "integrity": last_integrity(conn),
         "latest_backup": latest,
         "latest_verified_backup": latest_verified,
         "sync": _sync_summary(conn),

@@ -229,11 +229,15 @@ class TimingMiddleware:
             return
         started = time.perf_counter()
         status = 0
+        streamed = False
+        first_body: float | None = None  # when the first part of the body left; a file sent in parts is timed up to here
         stats = {"queries": 0, "db_ms": 0.0}
         request_stats.set(stats)
 
         async def timed_send(message):
-            nonlocal status
+            nonlocal status, first_body, streamed
+            if message["type"] == "http.response.body" and first_body is None:
+                first_body = time.perf_counter()
             if message["type"] == "http.response.start":
                 status = message["status"]
                 # The browser's own network panel shows these (Server-Timing): the page, and how much of it was the database.
@@ -241,10 +245,15 @@ class TimingMiddleware:
                 headers = list(message.get("headers") or [])
                 headers.append((b"server-timing", f'app;dur={spent:.0f}, db;dur={stats["db_ms"]:.0f};desc="{stats["queries"]} queries"'.encode()))
                 message = {**message, "headers": headers}
-            elif message["type"] == "http.response.body" and not message.get("more_body"):
+            elif message["type"] == "http.response.body" and message.get("more_body"):
+                streamed = True
+            elif message["type"] == "http.response.body":
                 path = getattr(scope.get("route"), "path", None) or "(unmatched)"
                 watched = path in WATCHED_ROUTES
-                total = (time.perf_counter() - started) * 1000
+                # A body sent in parts (a song, a video, a download) takes as long as the listener's network does; the server's
+                # own share ends when its first part leaves.
+                end = first_body if streamed and first_body is not None else time.perf_counter()
+                total = (end - started) * 1000
                 record("request", f"{scope['method']} {path}", total, f"status {status}", always=watched)
                 if total > SLOW_REQUEST_MS:
                     log.warning("Slow page: %s %s took %.0f ms (%d queries, %.0f ms in the database)", scope["method"], scope["path"], total, stats["queries"], stats["db_ms"])

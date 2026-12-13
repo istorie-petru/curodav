@@ -101,9 +101,12 @@
 .entry-section .vi-row{grid-template-columns:170px 1fr;}
 #modal-target:has(> .modal-body > .entry-page) > .modal-header > h1{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
 #modal-target:has(> .modal-body > .entry-page) > .modal-header:not(:has(a, button)){padding:0; min-height:0; border:0;}
-.modal-footer .entry-add-field .action-menu-panel{bottom:calc(100% + 4px); top:auto;}
-.entry-add-field > .action-menu-trigger{width:auto; gap:var(--space-1); padding:0 var(--space-3); color:var(--fg-secondary);}
 .entry-add-none{margin:var(--space-2) var(--space-3);}
+.entry-add-field{margin-top:var(--space-1);}
+.entry-add-field .action-menu-panel{left:0; right:auto;}
+/* The footer's one primary button: as wide as its words, the arrow beside them. */
+.btn-split.entry-primary{grid-template-columns:auto auto;}
+.btn-split.entry-primary .btn-split-main{justify-content:center; padding-inline:var(--space-4);}
 .entry-side{display:flex; flex-direction:column; gap:var(--space-3); min-width:0; position:sticky; top:0;}
 .entry-tabs{align-self:flex-start;}
 .entry-count{color:var(--fg-tertiary); font-variant-numeric:tabular-nums;}
@@ -146,6 +149,7 @@
 /* Compact library table: one line per book, title with the author beneath. */
 .library-table td{padding-block:var(--space-2);}
 .library-table .library-sub{margin-top:0;}
+.library-table td.col-opt-1{white-space:nowrap;}
 
 /* The search and filter window: the matches on the left. */
 .library-preview-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column;}
@@ -305,3 +309,45 @@ html[data-reader-fullscreen] main{margin-left:0 !important; padding-bottom:0 !im
 .library-add-cols{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.6fr); gap:var(--space-5); align-items:start;}
 .library-add-find{display:flex; flex-direction:column; min-width:0;}
 @media (max-width:720px){.library-add-cols{grid-template-columns:1fr;}}
+
+/* A library entry in the right panel (page frame, rule F14; static/modal.js docks it at >=1100px). István 2026-12-12: it looked
+   horrible. It now reads like a contact or a task there: a small cover or icon beside a plain two-line title and the byline,
+   then calm rows (icon, label, value) one per line, the edition's filled rows under a quiet label and Add a field, notes and
+   editions below a thin edge. A centred window and the phone keep the book-like layout above. */
+@media (min-width:1100px){
+  #modal-overlay.is-docked .entry-page{display:flex; flex-direction:column; align-items:stretch; gap:0;}
+  /* The entry names itself beside its cover: the panel's own heading goes, leaving only the close button in its corner. */
+  #modal-overlay.is-docked #modal-dialog:has(.entry-page) .modal-header{min-height:0; height:0; padding:0; border:0;}
+  #modal-overlay.is-docked #modal-dialog:has(.entry-page) .modal-header h1{display:none;}
+  #modal-overlay.is-docked #modal-dialog:has(.entry-page) .modal-body{padding-top:20px;}
+  #modal-overlay.is-docked .entry-head{display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:var(--space-3); row-gap:2px;
+    align-items:start; margin:0 0 var(--space-3);}
+  #modal-overlay.is-docked .entry-head-text, #modal-overlay.is-docked .entry-head-text > .vi-rows{display:contents;}
+  #modal-overlay.is-docked .entry-cover{grid-column:1; grid-row:1 / span 2; width:44px; height:66px; border-radius:var(--radius-sm); box-shadow:none;}
+  #modal-overlay.is-docked .entry-cover:has(.media-cover-empty){width:36px; height:36px; border:0; background:var(--accent-neutral-subtle);}
+  #modal-overlay.is-docked .entry-cover .media-cover-empty{color:var(--fg-secondary);}
+  #modal-overlay.is-docked .entry-cover .media-cover-empty .icon{width:18px; height:18px;}
+  #modal-overlay.is-docked .entry-title-row{grid-column:2; grid-row:1; align-self:end; min-height:20px; margin-right:32px;}
+  #modal-overlay.is-docked .entry-title{font-weight:var(--font-weight-semibold, 600); line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  #modal-overlay.is-docked .entry-byline{grid-column:2; grid-row:2; column-gap:var(--space-2);}
+  #modal-overlay.is-docked .entry-byline .vi-text, #modal-overlay.is-docked .entry-byline .vi-empty{color:var(--fg-secondary);}
+  #modal-overlay.is-docked .entry-byline .vi-row + .vi-row:not([hidden])::before{content:"·"; color:var(--fg-tertiary); margin-right:var(--space-2);}
+  /* Kind, Status, Space and Handle as the panel's calm rows, their labels shown. */
+  #modal-overlay.is-docked .entry-facts{grid-column:1 / -1; grid-row:3; display:flex; flex-direction:column; align-items:stretch; gap:0; margin-top:var(--space-4);}
+  #modal-overlay.is-docked .entry-facts .vi-row{display:grid; grid-template-columns:120px minmax(0, 1fr); min-height:44px; border-bottom:1px solid var(--separator);}
+  #modal-overlay.is-docked .entry-facts .vi-k{position:static; width:auto; height:auto; overflow:visible; clip:auto;}
+  #modal-overlay.is-docked .entry-facts .vi-text{color:var(--fg-primary);}
+  #modal-overlay.is-docked .entry-progress{display:flex; align-items:center; min-height:44px; padding-left:calc(120px + var(--space-2)); border-bottom:1px solid var(--separator); color:var(--fg-secondary);}
+  #modal-overlay.is-docked .entry-section{margin-top:var(--space-4);}
+  #modal-overlay.is-docked .entry-section .vi-row{grid-template-columns:120px minmax(0, 1fr);}
+  #modal-overlay.is-docked .entry-section-title{font-weight:var(--font-weight-medium, 500); color:var(--fg-tertiary);}
+  /* With no filled edition row the label would stand over nothing; "Add a field" in the footer brings one back. */
+  #modal-overlay.is-docked .entry-section:not(:has(.vi-row:not(.vf-unfilled):not([hidden]))){display:none;}
+  #modal-overlay.is-docked .entry-side{position:static; gap:var(--space-2); margin-top:var(--space-5); padding-top:var(--space-4); border-top:1px solid var(--separator);}
+  #modal-overlay.is-docked .entry-tabs{align-self:stretch;}
+  #modal-overlay.is-docked .entry-tabs .seg-btn{flex:1 1 auto; justify-content:center; padding:5px 10px; white-space:nowrap;}
+  #modal-overlay.is-docked .entry-panel > .vi-empty{margin:var(--space-2) 0 0;}
+  .media-card:has(.is-panel-open){outline:2px solid var(--accent); outline-offset:2px;}
+  .media-card .is-panel-open{background:none;}
+}

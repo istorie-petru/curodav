@@ -588,7 +588,15 @@ def start_scheduler(db_path) -> "threading.Event":
     notes_files.ACTIVE = True
 
     def loop():
-        if stop.wait(20):
+        if stop.wait(3):
+            notes_files.stop()
+            return
+        try:  # the first pass after a start renders every note to compare it with its file: done here, not when a note is opened
+            with db.connect(db_path, reuse_schema=True) as conn:
+                notes_files.warm(conn)
+        except Exception:
+            logger.warning("Notes could not be prepared for the first pass", exc_info=True)
+        if stop.wait(17):
             notes_files.stop()
             return
         seen = None

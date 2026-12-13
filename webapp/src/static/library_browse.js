@@ -18,17 +18,19 @@
   }
 
   function load(offset, limit) {
-    if (loading) return;
+    if (loading) return Promise.resolve();
     loading = true;
     var params = query(offset, limit);
     params.set("fragment", "1");
-    fetch("/library?" + params.toString(), { headers: { "X-Requested-With": "fetch" } })
+    return fetch("/library?" + params.toString(), { headers: { "X-Requested-With": "fetch" } })
       .then(function (r) { return r.text(); })
       .then(function (html) {
         var holder = document.createElement("div");
         holder.innerHTML = html;
         var fresh = holder.querySelector("#library-results");
-        if (fresh) results().replaceWith(fresh);
+        if (!fresh) throw new Error("no results");
+        if (window.ccApi && window.ccApi.swap) window.ccApi.swap(results(), fresh, false);
+        else results().replaceWith(fresh);
         var shown = query(offset, limit);
         shown.delete("limit");
         if (!offset) shown.delete("offset");
@@ -81,6 +83,13 @@
     var offset = Math.floor(Number(el.dataset.offset) / n) * n;
     load(offset, n);
   }
+
+  // A save in a window on this page (an entry edited, added or removed) shows the same page of results again.
+  window.ccPageRefresh = function () {
+    var el = results();
+    var limit = el && Number(el.dataset.limit);
+    return limit ? load(Number(el.dataset.offset) || 0, limit) : Promise.reject(new Error("no results"));
+  };
 
   document.addEventListener("click", function (e) {
     var btn = e.target.closest && e.target.closest("[data-library-page]");

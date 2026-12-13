@@ -1,4 +1,7 @@
+{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_inputs.html" import number_input, search_input, switch_input, text_input, textarea_input, upload_input %}
+{% from "_app_header.html" import app_header with context %}
+{% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
 <html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
@@ -18,49 +21,57 @@
 </head>
 <body class="snd">
 {% include "_icons_sprite.html" %}
-<aside class="snd-lib" aria-label="{{ _("Your library") }}">
-    <nav class="snd-card snd-nav" aria-label="{{ _("Sound") }}">
-        <a href="#/" data-nav="home">{{ icon('home') }}<span>{{ _("Home") }}</span></a>
-        <a href="#/search" data-nav="search">{{ icon('search') }}<span>{{ _("Search") }}</span></a>
-        <a href="#/playlists" data-nav="playlists">{{ icon('list-music') }}<span>{{ _("Playlists") }}</span></a>
-        <a href="#/films" data-nav="films">{{ icon('film') }}<span>{{ _("Films") }}</span></a>
-        <a href="#/series" data-nav="series">{{ icon('tv') }}<span>{{ _("Series") }}</span></a>
-        <a href="#/library" class="snd-only-narrow" data-nav="library">{{ icon('library') }}<span>{{ _("Library") }}</span></a>
+{% call app_header('sound', side='[data-drawer]', cls='snd-top') %}
+    <button type="button" class="snd-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="sndSide" aria-label="{{ _("Menu") }}"></button>
+    {{ header_bar(scope='Sound', label='Search music', live=true, field={'data-search': true}) }}
+    <div class="snd-context" data-context></div>
+    <button type="button" class="btn primary snd-add" data-add-song title="{{ _("Add a song") }}" aria-label="{{ _("Add a song") }}">{{ icon('upload', 'icon-sm') }} <span class="snd-add-label">{{ _("Add") }}</span></button>
+{% endcall %}
+{# Sound's own sidebar under the Curodav header, as Pineart's and Captures' (rule F14): its places, then the playlists. #}
+<aside class="snd-side" id="sndSide" aria-label="{{ _("Sound") }}">
+    <nav class="snd-nav" aria-label="{{ _("Your music") }}">
+        <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+        <a href="#/songs" data-nav="songs">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
+        <a href="#/albums" data-nav="albums">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
+        <a href="#/artists" data-nav="artists">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
+        <a href="#/genres" data-nav="genres">{{ icon('tag', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
+        <a href="#/folder" data-nav="folder">{{ icon('folder', 'icon-sm') }}<span>{{ _("Folders") }}</span></a>
+        <a href="#/liked" data-nav="liked">{{ icon('heart', 'icon-sm') }}<span>{{ _("Liked songs") }}</span></a>
     </nav>
-    <div class="snd-card snd-shelf">
-        <div class="snd-shelf-head"><button type="button" class="snd-fold" data-fold title="{{ _("Collapse your library") }}" aria-label="{{ _("Collapse your library") }}" aria-expanded="true">{{ icon('library') }}<span>{{ _("Your Library") }}</span></button>
-            <button type="button" class="icon-btn" data-new-playlist title="{{ _("New playlist") }}" aria-label="{{ _("New playlist") }}">{{ icon('plus', 'icon-sm') }}</button></div>
-        <div class="snd-chips" data-chips>
-            <button type="button" class="snd-chip" data-shelf="playlists">{{ _("Playlists") }}</button>
-            <button type="button" class="snd-chip" data-shelf="albums">{{ _("Albums") }}</button>
-            <button type="button" class="snd-chip" data-shelf="artists">{{ _("Artists") }}</button>
-            <button type="button" class="snd-chip" data-shelf="genres">{{ _("Genres") }}</button>
-            <button type="button" class="snd-chip" data-shelf="folders">{{ _("Folders") }}</button>
-        </div>
-        <div class="snd-shelf-list" data-shelf-list></div>
-    </div>
+    <div class="snd-side-label">{{ _("Playlists") }}</div>
+    <nav class="snd-nav" aria-label="{{ _("Playlists") }}" data-side-playlists></nav>
+    <nav class="snd-nav" aria-label="{{ _("All playlists") }}">
+        <a href="#/playlists" data-nav="playlists">{{ icon('list', 'icon-sm') }}<span>{{ _("All playlists") }}</span></a>
+    </nav>
+    <span class="snd-side-fill"></span>
+    <nav class="snd-nav" aria-label="{{ _("Library care") }}">
+        <a href="#/care" data-nav="care">{{ icon('wand-sparkles', 'icon-sm') }}<span>{{ _("Library care") }}</span></a>
+        {{ all_apps_button() }}
+    </nav>
 </aside>
-<div class="snd-card snd-main" role="main">
-    <header class="snd-top">
-        <button type="button" class="icon-btn snd-round" data-history="back" title="{{ _("Back") }}" aria-label="{{ _("Back") }}">{{ icon('chevron-left', 'icon-sm') }}</button>
-        <button type="button" class="icon-btn snd-round" data-history="forward" title="{{ _("Forward") }}" aria-label="{{ _("Forward") }}">{{ icon('chevron-right', 'icon-sm') }}</button>
-        {{ search_input({'data-search': true, 'aria-label': _('Search music')}) }}
-        <div class="snd-context" data-context></div>
-        {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
-        {% set profile_app = 'sound' %}
-        {% include "_header_profile.html" %}
-    </header>
+{{ all_apps_panel('music', 'is-app') }}
+<div class="snd-scrim" data-scrim hidden></div>
+<div class="snd-main" role="main">
     <div class="snd-view" id="view" tabindex="-1"></div>
     <div class="snd-selection" id="selection" hidden role="toolbar" aria-label="{{ _("Selected songs") }}"></div>
 </div>
-<aside class="snd-card snd-side" id="side" hidden aria-label="{{ _("Queue") }}">
-    <div class="snd-side-head"><strong>{{ _("Queue") }}</strong><button type="button" class="icon-btn" data-do="queue" title="{{ _("Close") }}" aria-label="{{ _("Close") }}">{{ icon('x', 'icon-sm') }}</button></div>
-    <div class="snd-side-tools" id="side-tools">
-        <button type="button" class="btn ghost btn-sm" data-do="queue-save">{{ icon('list-plus', 'icon-sm') }} {{ _("Save as playlist") }}</button>
-        <button type="button" class="btn ghost btn-sm" data-do="queue-clear">{{ icon('x', 'icon-sm') }} {{ _("Clear") }}</button>
-    </div>
+<aside class="snd-queue" id="side" hidden aria-label="{{ _("Queue") }}">
+    <div class="snd-side-head"><strong>{{ _("Queue") }}</strong>
+        <span class="snd-queue-tools" id="side-tools">
+            <button type="button" class="icon-btn" data-do="queue-save" title="{{ _("Save as playlist") }}" aria-label="{{ _("Save as playlist") }}">{{ icon('list-plus', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn" data-do="queue-clear" title="{{ _("Clear the queue") }}" aria-label="{{ _("Clear the queue") }}">{{ icon('trash', 'icon-sm') }}</button>
+        </span>
+        <button type="button" class="icon-btn" data-do="queue" title="{{ _("Close") }}" aria-label="{{ _("Close") }}">{{ icon('x', 'icon-sm') }}</button></div>
     <div id="side-body"></div>
 </aside>
+{# On a phone: the five places most used, at the foot, under the player. #}
+<nav class="snd-tabs" aria-label="{{ _("Sound") }}">
+    <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+    <a href="#/songs" data-nav="songs">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
+    <a href="#/albums" data-nav="albums">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
+    <a href="#/artists" data-nav="artists">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
+    <a href="#/playlists" data-nav="playlists">{{ icon('list', 'icon-sm') }}<span>{{ _("Playlists") }}</span></a>
+</nav>
 
 {% macro controls() %}
 <span class="snd-controls">
@@ -117,31 +128,6 @@
     </div>
     <div class="snd-full-foot">{{ progress() }}{{ controls() }}</div>
 </div>
-<div class="snd-cinema" id="cinema" hidden role="dialog" aria-modal="true" aria-label="{{ _("Video") }}">
-    <video playsinline preload="metadata"></video>
-    <p class="snd-cinema-status" data-cinema-status role="status" hidden></p>
-    <div class="snd-cinema-top">
-        <button type="button" class="icon-btn" data-video="close" title="{{ _("Close") }}" aria-label="{{ _("Close") }}">{{ icon('chevron-down') }}</button>
-        <span data-cinema-title></span>
-    </div>
-    <div class="snd-cinema-foot">
-        <span class="snd-progress">
-            <span class="snd-time" data-video-time>0:00</span>
-            <div class="snd-seek" role="slider" tabindex="0" aria-label="{{ _("Position") }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-video-seek><span class="snd-track"><span data-video-fill></span></span></div>
-            <span class="snd-time" data-video-length>0:00</span>
-        </span>
-        <span class="snd-controls">
-            <button type="button" class="icon-btn" data-video="back" title="{{ _("Back 10 seconds") }}" aria-label="{{ _("Back 10 seconds") }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
-            <button type="button" class="icon-btn snd-play" data-video="toggle" title="{{ _("Play or pause") }}" aria-label="{{ _("Play or pause") }}"><span data-video-show="paused">{{ icon('play', 'icon-sm') }}</span><span data-video-show="playing" hidden>{{ icon('pause', 'icon-sm') }}</span></button>
-            <button type="button" class="icon-btn" data-video="forward" title="{{ _("Forward 10 seconds") }}" aria-label="{{ _("Forward 10 seconds") }}">{{ icon('rotate-cw', 'icon-sm') }}</button>
-            <button type="button" class="icon-btn" data-video="next" title="{{ _("Next episode") }}" aria-label="{{ _("Next episode") }}">{{ icon('skip-forward', 'icon-sm') }}</button>
-            <button type="button" class="icon-btn" data-video="subtitles" title="{{ _("Subtitles") }}" aria-label="{{ _("Subtitles") }}">{{ icon('captions', 'icon-sm') }}</button>
-            <button type="button" class="btn ghost btn-sm" data-video="speed" title="{{ _("Speed") }}" aria-label="{{ _("Speed") }}">1×</button>
-            <button type="button" class="icon-btn" data-video="full" title="{{ _("Full screen") }}" aria-label="{{ _("Full screen") }}">{{ icon('maximize-2', 'icon-sm') }}</button>
-        </span>
-    </div>
-</div>
-
 <template id="playlist-fields">
     <div class="snd-song-fields">
         <label class="field is-wide"><span>{{ _("Name") }}</span>{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off'}) }}</label>
@@ -159,6 +145,9 @@
     <div class="field"><span>{{ _("Cover") }}</span>{{ upload_input('cover', accept='image/*', remove_name='remove_cover') }}</div>
     <label class="field is-wide"><span>{{ _("Lyrics") }}</span>{{ textarea_input({'data-md': 'plain', 'name': 'lyrics', 'rows': 4, 'spellcheck': 'false', 'placeholder': _('Lines starting with a time, such as [00:12.00], follow the song')}) }}</label>
 </template>
+<template id="song-file">
+    <div class="field is-wide"><span>{{ _("File") }}</span>{{ upload_input('song', accept='.mp3,.flac,.m4a,.ogg,.opus,.wav,audio/*', label='Choose or drop songs', multiple=True) }}</div>
+</template>
 <template id="switch">{{ switch_input({}) }}</template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}
@@ -168,18 +157,19 @@
 <script src="{{ static_url('ui/feedback.js') }}"></script>
 <script src="{{ static_url('ui/menu.js') }}"></script>
 <script src="{{ static_url('ui/profile_menu.js') }}"></script>
+<script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('uploads.js') }}"></script>
 <script src="{{ static_url('ui/slider.js') }}"></script>
 <script src="{{ static_url('ui/player.js') }}"></script>
 <script src="{{ static_url('sound/query.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
-<script src="{{ static_url('ui/video.js') }}"></script>
-<script src="{{ static_url('sound/video.js') }}"></script>
 <script src="{{ static_url('sound/picks.js') }}"></script>
 <script src="{{ static_url('sound/extras.js') }}"></script>
 <script src="{{ static_url('sound/select.js') }}"></script>
 <script src="{{ static_url('sound/menus.js') }}"></script>
 <script src="{{ static_url('sound/care.js') }}"></script>
+<script src="{{ static_url('sound/add.js') }}"></script>
 {% include "_md_field_script.html" %}
 </body>
 </html>

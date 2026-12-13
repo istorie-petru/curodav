@@ -1,4 +1,4 @@
-{# The Notebook's own page (notebook_page.py): the views and spaces on the left, the notes of the chosen one on the right.
+{# The Notebook's own page (notebook_page.py): the views as header tabs, spaces and tags in the Filters panel, the notes of the chosen one below.
    A note opens over the page in the note window (notebook_window.html), which links to its full page. #}
 {% set page_add = {'href': '/notebook/new', 'label': _('New note')} %}
 {% extends "base.html" %}
@@ -12,23 +12,39 @@
 {% block main_class %}main-full-width nbp-main{% endblock %}
 {% block content %}
 <h1 class="sr-only">{{ _("Notebook") }}</h1>
-{% call page_header_narrow("Notebook", "notebook") %}
-    {{ header_bar('/notebook', 'Search notes', q, keep={'view': view if view != 'all' else '', 'space': space, 'tag': tag, 'sort': sort if sort != 'updated' else ''}) }}
+{# One frame (2026-12-12, option A): the views are the header's tabs (Documents and Atlas after the notes' own, notebook_page.tabs), spaces and tags are in its Filters panel; no second column. #}
+{# Spaces and tags are in the folder tree at the right; the Filters panel keeps the sort. #}
+{% set _filters = [{'name': 'sort', 'label': 'Sort', 'value': sort, 'default': 'updated', 'options': sorts}] %}
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
+    {{ header_bar('/notebook', 'Search notes', q, keep={'view': view if view != 'all' else '', 'space': space, 'tag': tag, }, filters=_filters) }}
     <a href="/notebook/find" data-modal class="icon-btn" title="{{ _("Search inside notes") }}" aria-label="{{ _("Search inside notes") }}">{{ icon('text-search', 'icon-sm') }}</a>
+    <button type="button" class="icon-btn header-rsb-btn" data-rsb-toggle="notebook" title="{{ _("Hide the sidebar") }}" aria-label="{{ _("Hide the sidebar") }}" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
 {% endcall %}
-<div class="nbp">
-    <nav class="nbp-side" aria-label="{{ _("Notebook views") }}">
-        {% for v in views %}
-        <a class="nbp-link{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name }}</span><span class="nbp-count">{{ v.count }}</span></a>
-        {% endfor %}
-        {% if spaces %}<div class="nbp-heading">{{ _("Spaces") }}</div>{% endif %}
-        {% for s in spaces %}
-        <a class="nbp-link{% if s.on %} is-on{% endif %}" href="{{ s.href }}"{% if s.on %} aria-current="page"{% endif %}><span class="nbp-glyph" data-style="color: var(--cal-text-{{ s.color or 'gray' }})">{{ icon(s.icon or 'layers', 'icon-sm') }}</span><span>{{ s.name }}</span><span class="nbp-count">{{ s.count }}</span></a>
-        {% if s.open %}{% for t in s.tags %}
-        <a class="nbp-link nbp-sub{% if t.on %} is-on{% endif %}" href="{{ t.href }}"{% if t.on %} aria-current="page"{% endif %}>{{ icon('tag', 'icon-sm') }}<span>{{ t.name }}</span><span class="nbp-count">{{ t.count }}</span></a>
-        {% endfor %}{% endif %}
-        {% endfor %}
+<div class="nbp nbp-one nbp-with-tree">
+    {# The folder tree at the right (István 2026-12-12): the note views, then every space with its tags. #}
+    <div class="nbp-side">
+    <div class="rsb-handle" data-rsb-handle="notebook" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
+    <nav class="nbp-tree" aria-label="{{ _("Folders") }}">
+        <div class="nbp-tree-heading">{{ _("Notes") }}</div>
+        <ul class="nbp-tree-list">
+            {% for v in views if v.key != 'terms' and (v.count or v.on or v.key in ('all', 'recent')) %}
+            <li><a class="nbp-tree-row{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name|tr }}</span>{% if v.count %}<span class="nbp-tree-count">{{ v.count }}</span>{% endif %}</a></li>
+            {% endfor %}
+        </ul>
+        {% if spaces %}
+        <div class="nbp-tree-heading">{{ _("Spaces") }}</div>
+        <ul class="nbp-tree-list">
+            {% for s in spaces %}
+            <li><a class="nbp-tree-row{% if s.on %} is-on{% endif %}" href="{{ s.href }}"{% if s.on %} aria-current="page"{% endif %}><span class="nbp-tree-dot" data-style="color: var(--cal-text-{{ s.color or 'gray' }})">{{ icon(s.icon or 'folder', 'icon-sm') }}</span><span>{{ s.name }}</span><span class="nbp-tree-count">{{ s.count }}</span></a>
+                {% if s.open and s.tags %}<ul class="nbp-tree-list nbp-tree-sub">
+                    {% for t in s.tags %}<li><a class="nbp-tree-row{% if t.on %} is-on{% endif %}" href="{{ t.href }}"{% if t.on %} aria-current="page"{% endif %}>{{ icon('tag', 'icon-sm') }}<span>{{ t.name }}</span><span class="nbp-tree-count">{{ t.count }}</span></a></li>{% endfor %}
+                </ul>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
     </nav>
+    </div>
     <section class="nbp-body" aria-label="{{ title }}">
         {% if pinned %}
         <div id="notebook-pinned">
@@ -44,15 +60,13 @@
         </div>
         {% endif %}
         <div class="nbp-bar">
-            <h2 class="nbp-title">{{ title }}<span class="nbp-count">{{ rows | length }}</span></h2>
+            <h2 class="nbp-title">{{ title }}</h2>
             <span class="spacer"></span>
             {% if view == 'journal' and not space %}
             <form method="post" action="/notebook/journal/week" class="form-inline"><input type="hidden" name="week" value="{{ current_week }}">
                 <button type="submit" class="btn ghost">{{ icon('calendar-plus', 'icon-sm') }} {{ _("This week") }}</button></form>
             {% endif %}
-            <div class="seg" role="group" aria-label="{{ _("Sort") }}">
-                {% for s in sorts %}<a class="seg-btn{% if sort == s.value %} active{% endif %}" href="/notebook?{{ {'view': view if view != 'all' else '', 'space': space, 'tag': tag, 'q': q, 'sort': s.value if s.value != 'updated' else ''} | items_query }}">{{ s.name }}</a>{% endfor %}
-            </div>
+            {# Sort is in the header's filter panel; no second switch here. #}
         </div>
         {% if rows %}
         <ul class="nbp-list">
@@ -67,10 +81,11 @@
             {% endfor %}
         </ul>
         {% elif q %}
-        {{ empty_state('No notes match', 'search', 'Try fewer or other words.') }}
+        {{ empty_state('No notes match', 'search') }}
         {% else %}
-        {{ empty_state('No notes here yet', 'notebook', 'New notes start with the + button.') }}
+        {% call empty_state('No notes yet', 'notebook') %}<a class="btn primary" href="/notebook/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New note") }}</a>{% endcall %}
         {% endif %}
     </section>
 </div>
 {% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script>{% endblock %}

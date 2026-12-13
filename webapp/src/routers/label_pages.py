@@ -299,8 +299,9 @@ def _sections_context(conn, request: Request, scope: set[str] | None, scope_key:
     board_statuses = [s for s in tasks_router.STATUSES if s != "archived"]
     columns: dict[str, list] = {s: [] for s in board_statuses}
     if label.get("tasks_widget"):
+        banners: dict = {}
         for t in tasks:
-            t["strip"] = db.card_strip(conn, t)
+            t["strip"] = db.card_strip(conn, t, banners)
             columns.setdefault(t["status"], []).append(t)
 
     agenda_items = _agenda_items(conn, scope, label, tasks, 8, tag) if label.get("agenda_widget") else []

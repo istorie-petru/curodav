@@ -12,15 +12,16 @@
 \RequirePackage{texign-core}
 \RequirePackage[skins,breakable]{tcolorbox}
 
-% ---- K1: side bar + 6 % tint, label at the start of the text -------------
+% ---- K1: a thin grey bar, no tint, the label in ink at the start of the text (István 2026-12-12:
+% boxes and quotes drop the coloured look; #1 is kept for themes but no longer colours them)
 \tcbset
   {
     texign/box/.style =
       {
         enhanced , breakable , frame~hidden , boxrule = 0pt , sharp~corners ,
-        colback = #1!6!paper , borderline~west = {2.2pt}{0pt}{#1} ,
-        left = 9pt , right = 8pt , top = 5pt , bottom = 5pt ,
-        before~skip = 12pt , after~skip = 12pt , fontupper = \small ,
+        colback = paper , borderline~west = {1pt}{0pt}{ink!55} ,
+        left = 10pt , right = 0pt , top = 2pt , bottom = 2pt ,
+        before~skip = \texigngap , after~skip = \texigngap , fontupper = \small ,
         parbox = false ,
       } ,
   }
@@ -28,7 +29,7 @@
   % #1 colour, #2 string key, #3 optional title
   {
     {
-      \sffamily \bfseries \color{#1} \texign_string:n {#2}
+      \sffamily \texignstrongfont \color{ink} \texign_string:n {#2}
       \tl_if_blank:nF {#3} { \nobreakspace·\nobreakspace #3 } .
     }
     \enspace \ignorespaces
@@ -79,15 +80,25 @@
 \__texign_new_box:nn { instructions } { remark }
 \__texign_new_box:nn { warning }      { warning }
 
-% primary-source extract: provenance on its own line, extract in italic
+\tl_new:N \l__texign_source_tl
+% primary-source extract (István 2026-12-12): the extract first, upright and in the text size (long sources
+% read better so), its lines kept, the grey bar along the extract only; the provenance under it, flush right
 \NewDocumentEnvironment { source } { m }
   {
-    \begin{tcolorbox}[ texign/box = source , top = 6pt , bottom = 6pt ]
+    \begin{tcolorbox}[ texign/box = source , top = 1pt , bottom = 1pt , fontupper = \normalsize ]
     \__texign_box_notes_start:
-    \noindent { \sffamily \bfseries \color{source} \texign_string:n { source } \nobreakspace·\nobreakspace #1 } \par
-    \smallskip \itshape \noindent \ignorespaces
+    \tl_set:Nn \l__texign_source_tl {#1}
+    \noindent \ignorespaces
   }
-  { \end{tcolorbox} \__texign_box_notes_flush: }
+  {
+    % the provenance ends the extract's last line, flush right (on a line of its own only when there is no room)
+    \tl_if_blank:VF \l__texign_source_tl
+      {
+        \unskip \nobreak \hfill \penalty 50 \hskip 1em \null \nobreak \hfill
+        \mbox { \sffamily \footnotesize \color{ink} — \nobreakspace \l__texign_source_tl }
+      }
+    \end{tcolorbox} \__texign_box_notes_flush:
+  }
 
 % ---- quotations ----------------------------------------------------------
 % the attribution sits in the margin, level with the quotation's first line
@@ -155,3 +166,29 @@
     \rowcolors { 2 } { rule!25 } { paper }
   }
 \cs_new:Npn \headerrow { \rowcolor { accent!10!paper } }   % expandable: \noalign
+
+% T3, Texign's table look (István 2026-12-12, "Lines"): no fills, a sans header row over a thin ink rule, a hairline
+% under every row, roomy rows in the small size. \texigntablestyle opens it inside a group; \texignheadrule and
+% \texignrowrule (expandable: \noalign) follow the header row and each row.
+\RequirePackage{tabularx}
+\NewDocumentCommand \texigntablestyle { }
+  {
+    \small
+    \renewcommand \arraystretch { 1.35 }
+    \setlength \tabcolsep { 6pt }
+  }
+\cs_new:Npn \texignheadrule { \arrayrulecolor{ink} \specialrule{0.6pt}{0pt}{0pt} \arrayrulecolor{rule} }
+\cs_new:Npn \texignrowrule { \arrayrulecolor{rule} \specialrule{0.3pt}{0pt}{0pt} }
+
+% ---- boxes: sections and columns made in Curodav's Documents (2026-12-12) ----
+\RequirePackage{multicol}
+% Inside a section, a column or a minipage nothing can float: figures and tables print where they stand, with their captions.
+\NewDocumentCommand \texignboxed { }
+  {
+    \RenewDocumentEnvironment { figure } { o }
+      { \par \medskip \noindent \begin{minipage}{\linewidth} \centering \tl_set:cn { @captype } { figure } }
+      { \end{minipage} \par \medskip }
+    \RenewDocumentEnvironment { table } { o }
+      { \par \medskip \noindent \begin{minipage}{\linewidth} \centering \small \tl_set:cn { @captype } { table } }
+      { \end{minipage} \par \medskip }
+  }

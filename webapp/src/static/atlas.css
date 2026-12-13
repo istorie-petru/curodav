@@ -9,14 +9,3 @@
 .atlas-map-text .nbp-row-sub{max-width:100%;}
 .atlas-map .action-menu{position:absolute; right:var(--space-2); bottom:var(--space-2);}
 .atlas-error{color:var(--fg-secondary); font-size:var(--text-xs);}
-.atlas-upload-heading{margin-top:var(--space-5) !important;}
-.atlas-upload{max-width:720px;}
-.atlas-upload input[type=text]{width:min(360px, 50vw);}
-.atlas-upload .upload-input{width:min(360px, 50vw);}
-.atlas-upload-actions{display:flex; justify-content:flex-end; padding:var(--space-2) var(--space-3);}
-.atlas-maker-layout .nbp-body{display:flex; flex-direction:column; padding-bottom:var(--space-3);}
-.atlas-maker{flex:1; width:100%; min-height:calc(100vh - 150px); border:1px solid var(--border); border-radius:var(--radius-card); background:var(--bg-primary);}
-.atlas-maker-layout .nbp-body{padding-top:var(--space-3);}
-.atlas-maker-layout .atlas-maker{min-height:calc(100vh - 92px);}
-.page-header-narrow-actions .header-icon.is-on{background:var(--hdr-glass-hover);}
-.page-header-narrow-actions .header-icon:disabled{opacity:.45; cursor:default;}

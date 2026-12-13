@@ -1,37 +1,22 @@
-{% from "_inputs.html" import search_input %}
 {% from "_empty_state.html" import empty_state %}
-{# Standalone search entry point (1.2 side work, Universal command surface
-   step 4) -- a bookmarkable, no-JS-required page over the same
-   `search_entities` query layer Ctrl-K uses. Once loaded, static/
-   command_palette.js takes over: typing here live-queries /api/search the
-   same way the overlay does, so this page and Ctrl-K share one client
-   implementation rather than two independent search UIs. data-command-
-   palette-page marks the results list command_palette.js should render
-   into; data-command-palette-input marks the field driving it. #}
+{# The search page: a bookmarkable list of tasks, events and contacts matching the header's field (`search_entities`, as Ctrl-K). #}
 {% extends "base.html" %}
 {% block title %}{{ _("Search") }}{% endblock %}
+{% block smart_main %}off{% endblock %}
+{% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% call page_header_narrow("Search", "command") %}
-{{ header_bar('/search', 'Search everything', q) }}
+{{ header_bar('/search', 'Search everything', q, filters=[{'name': 'type', 'label': 'Kind', 'value': type, 'default': '',
+    'options': [('', 'All kinds'), ('task', 'Tasks'), ('event', 'Events'), ('contact', 'Contacts')]}]) }}
 {% endcall %}
 <h1 class="sr-only">{{ _("Search") }}</h1>
-<form class="search-page-form" data-command-palette-page action="/search" method="get">
-    {{ search_input({'name': 'q', 'value': (q), 'aria-label': _('Search tasks, events, contacts'), 'class': 'search-page-input', 'data-command-palette-input': true, 'autocomplete': 'off'}) }}
-</form>
-{# Plain HTML `autofocus` has no media-query equivalent, so it can't be
-   made mobile-only in markup -- moved to a tiny inline script that only
-   focuses on a wide-enough viewport, matching command_palette.js's own
-   mobile-skips-focus behavior for the overlay's input (search should never
-   pop the on-screen keyboard on a phone; desktop keeps the convenience of
-   landing here ready to type).
-   2026-09-25 (UI audit sweep): carries the CSP nonce -- without it the
-   page's strict script-src refused this block and desktop never got the
-   autofocus at all (console error on every /search load). #}
+{# The header's field is the page's one search field (page frame, 2026-12-12); on a computer the cursor starts in it, a phone keeps
+   its keyboard down until the field is tapped. The script carries the CSP nonce. #}
 <script nonce="{{ csp_nonce() }}">
   if (!window.matchMedia || !window.matchMedia("(max-width:720px)").matches) {
-    var __searchInput = document.querySelector(".search-page-input");
+    var __searchInput = document.querySelector("[data-header-search]");
     if (__searchInput) __searchInput.focus();
   }
 </script>

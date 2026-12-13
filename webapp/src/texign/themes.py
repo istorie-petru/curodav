@@ -13,8 +13,8 @@ from .. import db, readability
 
 PLAIN = "texign"
 STORE = "texign_themes"
-BORDO = {"ink": "#1f2328", "muted": "#6a737d", "rule": "#d0d4d9", "accent": "#963a45", "example": "#4f7149", "remark": "#647080",
-         "warning": "#b0781f", "source": "#74624f"}  # Texign's own colours, what a new theme starts from
+BORDO = {"ink": "#1f2328", "muted": "#5c6670", "rule": "#d0d4d9", "accent": "#963a45", "example": "#963a45", "remark": "#5c6670",
+         "warning": "#b0781f", "source": "#963a45"}  # Texign's own colours, what a new theme starts from
 TOKENS = tuple(BORDO)
 FLOORS = {"ink": 7.0, "accent": 6.9, "muted": 4.5, "example": 4.5, "remark": 4.5, "source": 4.5, "warning": 3.0}  # on white; Texign's accent is 6.96
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")

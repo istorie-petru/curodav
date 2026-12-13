@@ -89,7 +89,9 @@
 
   let dragPointerId = null;
 
-  board.querySelectorAll(".kanban-card").forEach((card) => {
+  function bindCard(card) {
+    if (card.dataset.bound) return;
+    card.dataset.bound = "1";
     card.style.touchAction = "pan-y"; // let vertical scroll through until a drag actually starts
 
     // Backstop for the banner `<img>`/title `<a>` (draggable="false" in
@@ -158,5 +160,17 @@
       e.preventDefault();
       link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
-  });
+  }
+  board.querySelectorAll(".kanban-card").forEach(bindCard);
+
+  // A save in a window on this board (a card edited, added or removed) redraws the columns in place.
+  window.ccPageRefresh = async () => {
+    const resp = await fetch(window.location.href, { headers: { "X-Requested-With": "fetch" } });
+    if (!resp.ok) throw new Error("board refresh failed");
+    const fresh = new DOMParser().parseFromString(await resp.text(), "text/html").getElementById("kanban-board");
+    if (!fresh) throw new Error("no board");
+    await window.ccApi.swap(board, fresh, true);
+    board.querySelectorAll(".kanban-card").forEach(bindCard);
+    document.dispatchEvent(new CustomEvent("cc-region-refreshed"));
+  };
 })();

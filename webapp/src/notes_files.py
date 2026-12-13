@@ -20,6 +20,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import stat
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -356,22 +357,23 @@ def _attach(conn, folder: Path, needed: dict[str, str]) -> None:
 def _scan(root: Path) -> tuple[dict[str, os.stat_result], list[str]]:
     """The note files under Notes and the Syncthing conflict copies; hidden files and folders are not notes."""
     files, conflicts = {}, []
-    base = root / FOLDER
+    base = str(root / FOLDER)
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        inside = FOLDER + dirpath[len(base):].replace(os.sep, "/")  # plain string work: pathlib here cost more than the disk
         for name in filenames:
             if name.startswith(".") or not name.lower().endswith(".md"):
                 continue
-            path = Path(dirpath) / name
-            rel = path.relative_to(root).as_posix()
+            rel = inside + "/" + name
             if CONFLICT.match(name):
                 conflicts.append(rel)
                 continue
             try:
-                if not path.is_symlink():
-                    files[rel] = path.stat()
+                st = os.stat(os.path.join(dirpath, name), follow_symlinks=False)
             except OSError:
-                pass
+                continue
+            if not stat.S_ISLNK(st.st_mode):
+                files[rel] = st
     return files, conflicts
 
 
@@ -404,6 +406,50 @@ def _when(doc: dict) -> float:
 
 # The pass
 
+# Per folder, per note: what its file text was made of last time, the file name, and the digest of that text. A pass renders
+# again only the notes whose parts changed, so one saved note costs a few queries rather than several for every note.
+_rendered: dict[str, dict[str, tuple[str, str, str]]] = {}
+_file_digests: dict[str, dict[str, tuple[tuple[int, int, int], str]]] = {}  # per folder, per file: its stat and the digest of its text
+
+
+def _render_inputs(conn, names) -> dict[str, str]:
+    """For every note that has a file, a digest of everything its file text is made of: its row (text included), its tags and
+    fields, the names its links show and the tag settings. Read in a handful of queries."""
+    tags: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT object_id, label_name FROM object_labels WHERE object_type = 'notebook' ORDER BY object_id, label_name COLLATE NOCASE"):
+        tags.setdefault(r[0], []).append(r[1])
+    props: dict[str, list[tuple]] = {}
+    for r in conn.execute("SELECT notebook_uid, key, value FROM notebook_properties ORDER BY notebook_uid, position, created_at"):
+        props.setdefault(r[0], []).append((r[1], r[2]))
+    shown = (names.notes, names.entries, names.contacts, names.tasks, names.events, names.handles)
+    shared = _digest(repr(shown) + repr([tuple(r) for r in conn.execute("SELECT * FROM label_config ORDER BY name")]))
+    return {r["uid"]: _digest(shared + repr(tuple(r)) + repr(tags.get(r["uid"])) + repr(props.get(r["uid"])))
+            for r in conn.execute("SELECT * FROM notebook_documents WHERE is_template = 0")}
+
+
+def warm(conn: sqlite3.Connection, root: Path | None = None) -> None:
+    """Renders every note that has a file into the cache the passes use, writing nothing, so the first pass after a start (often
+    the first note opened) only compares."""
+    from . import modules
+
+    root = root or files_tree.root_for(conn)
+    if root is None or not modules.is_enabled("notebook"):
+        return
+    with _lock:
+        _schema(conn)
+        names = notebook_markdown_names.from_db(conn)
+        inputs = _render_inputs(conn, names)
+        cache = _rendered.setdefault(str(root), {})
+        for uid, path in conn.execute("SELECT uid, path FROM note_files").fetchall():
+            stem = Path(path).stem
+            hit = cache.get(uid)
+            if uid not in inputs or (hit and hit[0] == inputs[uid] and hit[1] == stem):
+                continue
+            doc = _note_row(conn, uid)
+            if doc is not None:
+                cache[uid] = (inputs[uid], stem, _digest(render(conn, doc, stem, names)[0]))
+
+
 def sync(conn: sqlite3.Connection, root: Path | None = None) -> dict[str, int]:
     """Brings the files and the notes in line; cheap when neither changed, never raises."""
     from . import modules
@@ -431,6 +477,23 @@ def _sync(conn, root: Path) -> dict[str, int]:
     counts = {"written": 0, "read": 0, "new": 0, "removed": 0, "binned": 0, "conflicts": 0}
     names = notebook_markdown_names.from_db(conn)
     uids = [r[0] for r in conn.execute("SELECT uid FROM notebook_documents WHERE is_template = 0")]
+    inputs = _render_inputs(conn, names)
+    cache = _rendered.setdefault(str(root), {})
+    rows: dict[str, dict | None] = {}
+
+    def note(uid: str) -> dict | None:
+        if uid not in rows:
+            rows[uid] = _note_row(conn, uid) if uid in inputs else None
+        return rows[uid]
+
+    def doc_digest(uid: str, stem: str) -> str:
+        """The digest of the note's file text as it would be written now; rendered again only when what it is made of changed."""
+        hit = cache.get(uid)
+        if hit and hit[0] == inputs[uid] and hit[1] == stem:
+            return hit[2]
+        text = render(conn, note(uid), stem, names)[0]
+        cache[uid] = (inputs[uid], stem, _digest(text))
+        return cache[uid][2]
     records = {r["uid"]: dict(r) for r in conn.execute("SELECT * FROM note_files")}
     files, conflicts = _scan(root)
     texts: dict[str, str | None] = {}
@@ -439,6 +502,21 @@ def _sync(conn, root: Path) -> dict[str, int]:
         if rel not in texts:
             texts[rel] = _read(root, rel)
         return texts[rel]
+
+    seen_files = _file_digests.setdefault(str(root), {})
+
+    def file_digest(rel: str) -> str | None:
+        """The digest of a file's text, read again only when its size, time or inode changed since the last pass."""
+        st = files[rel]
+        stamp = (st.st_size, st.st_mtime_ns, st.st_ino)
+        hit = seen_files.get(rel)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        text = text_of(rel)
+        if text is None:
+            return None
+        seen_files[rel] = (stamp, _digest(text))
+        return seen_files[rel][1]
 
     # Which file is which note: by path, then inode, then content, then name.
     found: dict[str, str] = {uid: r["path"] for uid, r in records.items() if r["path"] in files}
@@ -455,20 +533,22 @@ def _sync(conn, root: Path) -> dict[str, int]:
     lost = [uid for uid in records if uid not in found]
     folder_lost = len(lost) > 5 and len(lost) * 2 > len(records)  # a folder gone at once (a sync gone wrong) is written again, not read as deletions
 
-    def record(uid: str, rel: str, file_text: str, doc_text: str) -> None:
+    def record(uid: str, rel: str, file_text: str, doc_hash: str) -> None:
         try:
             inode = (root / rel).stat().st_ino
         except OSError:
             inode = 0
         conn.execute("INSERT INTO note_files (uid, path, inode, file_digest, doc_digest) VALUES (?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET "
                      "path = excluded.path, inode = excluded.inode, file_digest = excluded.file_digest, doc_digest = excluded.doc_digest",
-                     (uid, rel, inode, _digest(file_text), _digest(doc_text)))
+                     (uid, rel, inode, _digest(file_text), doc_hash))
 
     def write(doc: dict, rel: str) -> None:
         text, needed = render(conn, doc, Path(rel).stem, names)
         _write(root / rel, text)
         _attach(conn, (root / rel).parent, needed)
-        record(doc["uid"], rel, text, text)
+        if doc["uid"] in inputs:
+            cache[doc["uid"]] = (inputs[doc["uid"]], Path(rel).stem, _digest(text))
+        record(doc["uid"], rel, text, _digest(text))
         counts["written"] += 1
         written.append(rel[len(FOLDER) + 1:])
 
@@ -483,12 +563,12 @@ def _sync(conn, root: Path) -> dict[str, int]:
             (root / new).parent.mkdir(parents=True, exist_ok=True)
             os.replace(root / rel, root / new)
             rel = new
-        record(uid, rel, text, render(conn, doc, Path(rel).stem, names)[0] if doc else text)
+        record(uid, rel, text, _digest(render(conn, doc, Path(rel).stem, names)[0] if doc else text))
         counts["read"] += 1
 
     for uid, rec in records.items():
-        doc = _note_row(conn, uid)
         rel = found.get(uid)
+        doc = note(uid) if rel is None else None
         if rel is None:
             if doc is not None and folder_lost:
                 write(doc, _free(root, home(doc), doc))
@@ -501,30 +581,29 @@ def _sync(conn, root: Path) -> dict[str, int]:
                 counts["removed"] += 1
             conn.execute("DELETE FROM note_files WHERE uid = ?", (uid,))
             continue
-        if doc is None:
+        if uid not in inputs:
             _to_bin(conn, root, rel)
             conn.execute("DELETE FROM note_files WHERE uid = ?", (uid,))
             counts["binned"] += 1
             continue
         moved = rel != rec["path"]
-        current = text_of(rel)
+        current = file_digest(rel)
         if current is None:
             continue
-        file_changed = _digest(current) != rec["file_digest"]
-        now, _ = render(conn, doc, Path(rel).stem, names)
-        doc_changed = _digest(now) != rec["doc_digest"]
+        file_changed = current != rec["file_digest"]
+        now = doc_digest(uid, Path(rel).stem)
+        doc_changed = now != rec["doc_digest"]
         if file_changed and doc_changed:  # both: the later save wins, the other is kept as a version
-            from . import db
-
-            if files[rel].st_mtime >= _when(doc):
+            if files[rel].st_mtime >= _when(note(uid)):
                 doc_changed = False
             else:
-                lost_note = parse(current, Path(rel).stem, names)
+                lost_note = parse(text_of(rel) or "", Path(rel).stem, names)
                 _keep_version(conn, uid, lost_note["title"], resolve(conn, lost_note, names), "Its file, changed at the same time")
                 file_changed = False
         if file_changed or moved:
             read(uid, rel, rec["path"] if moved else "")
         elif doc_changed:
+            doc = note(uid)
             if not fits(rel, doc) or not _stem_fits(rel, doc):
                 new = _free(root, home(doc) if not fits(rel, doc) else Path(rel).parent.as_posix(), doc, rel)
                 if new != rel:
@@ -534,7 +613,7 @@ def _sync(conn, root: Path) -> dict[str, int]:
                     rel = new
             write(doc, rel)
         elif files[rel].st_ino != rec["inode"]:
-            record(uid, rel, current, now)
+            record(uid, rel, text_of(rel) or "", now)
 
     for rel in sorted(free):  # a file of its own: a new note
         text = text_of(rel)
@@ -560,9 +639,15 @@ def _sync(conn, root: Path) -> dict[str, int]:
         _keep_version(conn, uid, note["title"], resolve(conn, note, names), "A copy from a sync conflict")
         (root / rel).unlink()
         counts["conflicts"] += 1
+        from . import notifications
+
+        notifications.problem(conn, f"“{note['title']}” changed in two places", "The other copy is kept as a version of the note",
+                              "/explorer/note/" + uid, key="conflict:" + rel)
     conn.commit()
-    if any(counts.values()):
+    if any(v for k, v in counts.items() if k != "written"):
         logger.info("Notes and files: %s", counts)
+    elif counts["written"]:  # the app's own saves reaching their files: every typing pause has one, so not an info line
+        logger.debug("Notes and files: %s", counts)
     return counts
 
 
@@ -592,7 +677,7 @@ def _data_signature(conn) -> str:
                 "SELECT object_id, space FROM object_spaces WHERE object_type = 'notebook' ORDER BY object_id",
                 "SELECT notebook_uid, key, value FROM notebook_properties ORDER BY notebook_uid, position",
                 "SELECT name, label_group FROM label_config ORDER BY name"):
-        parts.append(repr(conn.execute(sql).fetchall()))
+        parts.append(repr([tuple(r) for r in conn.execute(sql)]))  # a Row's own repr is its address, new on every call
     return _digest("\n".join(parts))
 
 

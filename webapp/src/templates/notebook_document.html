@@ -36,7 +36,7 @@
 <h1 class="sr-only">{{ document.title }}</h1>
 {% set _template_extra %}{% if document.is_template %}<span class="cell-tag cal-gray">{{ _("Template") }}</span>{% endif %}{% endset %}
 {% from "_journal_strip.html" import journal_strip %}
-{% call page_header_narrow(document.title, 'copy' if document.is_template else 'notebook', title_extra=_template_extra, sidebar_toggle=True) %}
+{% call page_header_narrow(document.title, 'copy' if document.is_template else 'notebook', title_extra=_template_extra, sidebar_toggle=True, bar=false) %}
     {% if journal_weeks %}{{ journal_strip(journal_weeks, document.journal_week) }}{% endif %}
     <button type="button" class="icon-btn nb-raw-toggle" id="nb-view-switch" title="{{ _("Markdown (Ctrl+E)") }}" aria-label="{{ _("Markdown (Ctrl+E)") }}" aria-pressed="false" hidden>{{ icon('code', 'icon-sm') }}</button>
     {{ action_menu(note_menu, 'Note actions') }}

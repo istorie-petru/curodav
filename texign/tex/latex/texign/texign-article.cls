@@ -4,7 +4,7 @@
 \ProvidesExplClass{texign-article}{2026/11/05}{0.1.0}{Texign article}
 \RequirePackage{texign-options}
 \ProcessKeyOptions[texign]
-\LoadClass[paper=a4,fontsize=10.5pt,twoside=false,parskip=false,headings=standardclasses]{scrartcl}
+\LoadClass[paper=a4,fontsize=10pt,twoside=false,parskip=false,headings=standardclasses]{scrartcl}
 \RequirePackage{texign-core}
 \RequirePackage{texign-layout}
 \RequirePackage{texign-notes}

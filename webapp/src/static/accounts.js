@@ -332,7 +332,8 @@
     body.append("uuids", ids);
     body.append("space", target.getAttribute("data-acc-drop"));
     fetch("/accounts/bulk/edit", { method: "POST", body: body, headers: { "X-Requested-With": "fetch" } }).then(function (r) {
-      if (r.ok) location.reload(); else toast("Could not move them", "error");
+      if (!r.ok) return toast("Could not move them", "error");
+      (window.ccSmartRefresh ? window.ccSmartRefresh() : Promise.resolve(false)).then(function (done) { if (!done) location.reload(); });
     });
   });
   syncBulk();

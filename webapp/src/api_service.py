@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from . import clock, db, media, search_index, search_more, tags
 from .db import media as media_db
-from .db.citation_library import decode_cursor, encode_cursor, list_editions, page_citations
+from .db.citation_library import decode_cursor, encode_cursor, list_editions, page_citations, without_file
 from .notebook_markdown import blocks_to_markdown
 
 MAX_LIMIT = 100
@@ -159,11 +159,14 @@ def _with_tracking(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> lis
     """Citations with their media side: kind, status, progress and the overall rating in the user's scale."""
     kinds, scale = media_db.media_kinds_by_uid(conn), media_db.rating_scale(conn)
     overall = media_db.overall_ratings(conn, items)
+    blank = without_file(conn, [c["uid"] for c in items])
     out = []
     for c in items:
         kind = media.kind_for(c.get("type") or "", kinds)
+        if c["uid"] in blank:
+            kind = media.cited(kind)
         status = media.normal_status(c.get("status") or "")
-        out.append(_citation_out(c) | {"media": {
+        out.append(_citation_out(c) | {"cited_work": kind.cited, "media": {
             "kind": kind.name, "verb": kind.verb, "unit": kind.unit, "status": status or None,
             "status_label": media.status_label(status, kind.verb) if status else None,
             "progress": c.get("progress") or 0, "progress_total": c.get("progress_total") or 0, "season": c.get("season") or 0,

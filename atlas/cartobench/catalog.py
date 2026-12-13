@@ -826,8 +826,16 @@ def expand(cfg: dict) -> dict:
     look = cfg.pop("look", None) or {}
     if look.get("legend") in ("side", "below"):  # where the legend goes: beside or under the map
         mp["layout"] = "side" if look["legend"] == "side" else "band"
+    over = {}
+    if isinstance(look.get("style"), dict):  # this map's own colours and sizes, over its style
+        over = look["style"]
     if look.get("accent"):  # one colour for the lines, the title rule and the capitals' rings
-        cfg["_style_over"] = {"routes": {"stroke": look["accent"]}, "panel": {"rule": look["accent"]}}
+        over = {**over, "routes": {**(over.get("routes") or {}), "stroke": look["accent"]},
+                "panel": {**(over.get("panel") or {}), "rule": look["accent"]}}
+    if look.get("greyscale"):
+        over = {**over, "greyscale": True}
+    if over:
+        cfg["_style_over"] = over
     from .naming import title as _title
     if not mp.get("title"):
         mp["title"] = _title(region if isinstance(region, str) else None, year, lang)

@@ -94,17 +94,9 @@ def export_context(conn) -> dict:
             names = [d["name"] for d in university_plan.disciplines(conn, semester)]
             university_items = [{"uid": "university", "name": "Academic semester", "preview": f"Includes: {semester['name']} with {len(names)} disciplines"},
                                 *({"uid": f"university:{n}", "name": f"Academic: {n}", "preview": f"Includes: the timetable, topics, exams and readings of {n}"} for n in names)]
-    return {
-        "university_items": university_items,
-        "contact_count": len(db.list_contacts(conn, include_archived=True)),
-        "event_count": len(db.list_events(conn)),
-        "task_count": len(db.list_tasks(conn, include_habit_tasks=True)),
-        "note_count": len(db.list_notebook_documents(conn, scope="all")),
-        "account_count": len(finance.list_accounts(conn)),
-        "transaction_count": len(finance.all_transactions(conn)),
-        "citation_count": len(db.list_citations(conn)),
-        "glossary_count": len(db.list_glossary_terms(conn)),
-    }
+    from .. import data_health
+
+    return {"university_items": university_items, **data_health.entity_counts(conn)}
 
 
 # --------------------------------------------------------------------- #
