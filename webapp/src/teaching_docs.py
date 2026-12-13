@@ -42,6 +42,7 @@ def sync(conn: sqlite3.Connection, path: str, doc: dict) -> None:
         return
     mine = _mine(conn, doc["uid"])
     seen = set()
+    ai = bool(doc.get("ai"))  # an assistant's document (István 2026-12-13): the bank waits until he saves it in the editor
     for m in designer.walk(doc["modules"]):
         if m["type"] not in ("exercises", "question"):
             continue
@@ -53,6 +54,10 @@ def sync(conn: sqlite3.Connection, path: str, doc: dict) -> None:
             values = {**questions.to_record(it), "origin": origin}
             keywords = kit.clean_terms(list(doc.get("keywords") or []) + list(it["keywords"]))
             rec = mine.get(origin)
+            if ai:  # the bank keeps what István last saved himself; a question only the assistant wrote stays out
+                if rec is None:
+                    seen.discard(origin)
+                continue
             if rec is None:
                 kit.create(conn, t.MODULE, "question", values, terms={"keywords": keywords})
             elif any(rec.get(k) != v for k, v in values.items()) or sorted(rec["terms"].get("keywords", [])) != sorted(keywords):

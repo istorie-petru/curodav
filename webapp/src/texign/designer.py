@@ -762,7 +762,8 @@ def normalize(conn: sqlite3.Connection, data: dict) -> dict:
             "details": {k: _line(details.get(k)) for k in DETAILS if _line(details.get(k))}, "modules": modules,
             "created": _line(data.get("created"))[:10], "printed": cover_rules.clean_printed(data.get("printed")),
             "uid": re.sub(r"[^a-f0-9]", "", str(data.get("uid") or ""))[:16] or new_uid(), "exam": questions.clean_exam(data.get("exam")),
-            "keywords": questions.words(data.get("keywords")), "kind": kind}
+            "keywords": questions.words(data.get("keywords")), "kind": kind,
+            **({"ai": True} if data.get("ai") else {})}  # written or changed by an assistant, until István saves it in the editor (doc_tools)
 
 
 def _unfold_exercises(items, depth: int) -> list:
