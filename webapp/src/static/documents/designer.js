@@ -480,7 +480,12 @@
   }
   // Add a part (István 2026-12-12): a panel grouped like All apps, offering only the parts this kind prints and that fit where they go.
   let addPanel = null;
-  function closeAdd() { if (!addPanel) return; addPanel.remove(); addPanel = null; $("[data-dd-add]").setAttribute("aria-expanded", "false"); }
+  let addRelease = null;
+  function closeAdd() {
+    if (!addPanel) return;
+    if (addRelease) { const r = addRelease; addRelease = null; r(); }
+    addPanel.remove(); addPanel = null; $("[data-dd-add]").setAttribute("aria-expanded", "false");
+  }
   $("[data-dd-add]").addEventListener("click", (e) => {
     if (addPanel) { closeAdd(); return; }
     const btn = e.currentTarget, where = addTarget(), kind = kindOf();
@@ -509,9 +514,9 @@
       addPanel.append(grp);
     });
     document.body.append(addPanel);
-    const r = btn.getBoundingClientRect();
-    addPanel.style.setProperty("--dd-add-left", Math.round(r.left) + "px");
-    addPanel.style.setProperty("--dd-add-bottom", Math.round(window.innerHeight - r.top + 6) + "px");
+    // Above the button, or below it when there is more room (rule F15).
+    window.CCUI.place(addPanel, { anchor: btn, side: "above", gap: 6 });
+    addRelease = window.CCUI.floating.open(closeAdd, { panel: addPanel, anchor: btn });
     btn.setAttribute("aria-expanded", "true");
     const first = addPanel.querySelector("button"); if (first) first.focus();
   });

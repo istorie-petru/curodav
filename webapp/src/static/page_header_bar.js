@@ -17,7 +17,11 @@
       root.setProperty("--hdr-total", region.getBoundingClientRect().height + "px");
     }
 
-    function closePanel() { if (panel) panel.hidden = true; }
+    var release = null;
+    function closePanel() {
+      if (release) { release(); release = null; }
+      if (panel) panel.hidden = true;
+    }
 
     function ensureMore() {
       if (more) return;
@@ -34,12 +38,11 @@
       document.body.appendChild(panel);
       more.addEventListener("click", function (e) {
         e.stopPropagation();
-        panel.hidden = !panel.hidden;
-        if (!panel.hidden) {
-          var r = more.getBoundingClientRect();
-          panel.style.top = r.bottom + 4 + "px";
-          panel.style.right = Math.max(8, window.innerWidth - r.right) + "px";
-        }
+        if (!panel.hidden) { closePanel(); return; }
+        panel.hidden = false;
+        // Right-aligned under the button, or above it when there is more room (rule F15).
+        window.CCUI.place(panel, { anchor: more, align: "end" });
+        release = window.CCUI.floating.open(closePanel, { panel: panel, anchor: more });
       });
       document.addEventListener("click", function (e) {
         if (panel && !panel.hidden && !panel.contains(e.target) && !e.target.closest(".multiselect-panel, .action-menu-panel, .dtp-panel")) closePanel();

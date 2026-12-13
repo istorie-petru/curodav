@@ -36,11 +36,11 @@ def test_toast_reports_its_dismissal_so_a_confirm_always_settles():
 
 def test_the_shared_menu_closes_on_outside_click_escape_scroll_and_another_floating_element():
     menu = _read(UI_DIR / "menu.js")
-    for needle in ('"pointerdown"', '"Escape"', '"scroll"', "openFloating", "CCActionMenu.close"):
+    for needle in ('"pointerdown"', '"Escape"', '"scroll"', "openFloating", "function place"):
         assert needle in menu, f"ui/menu.js lacks {needle}"
     for entry_field in ("icon", "checked", "danger"):
         assert f"entry.{entry_field}" in menu, f"menu entries must support {entry_field}"
-    assert "CCUI.menu.close" in _read(STATIC_DIR / "app.js"), "the action menu must close the shared menu when it opens"
+    assert "CCUI.floating.open" in _read(STATIC_DIR / "app.js"), "the action menu must register with the one registry"
 
 
 def test_the_shared_window_stacks_and_gives_escape_to_the_top_one():

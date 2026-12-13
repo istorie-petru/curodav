@@ -84,16 +84,16 @@
     else openPop.replaceChildren(fresh);
   }
 
+  // Right-aligned below the bell, flipped when the other side has more room (rule F15).
   function place(bell, pop) {
-    const r = bell.getBoundingClientRect();
-    const width = Math.min(380, window.innerWidth - 16);
-    pop.style.width = width + "px";
-    pop.style.top = Math.round(r.bottom + 6) + "px";
-    pop.style.left = Math.round(Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8))) + "px";
+    pop.style.width = Math.min(380, window.innerWidth - 16) + "px";
+    window.CCUI.place(pop, { anchor: bell.querySelector(".header-bell-trigger") || bell, align: "end", gap: 6 });
   }
 
+  let release = null;
   function close() {
     if (!openPop) return;
+    if (release) { release(); release = null; }
     const bell = openPop.closest("[data-notif-bell]");
     openPop.hidden = true;
     bell.querySelector(".header-bell-trigger").setAttribute("aria-expanded", "false");
@@ -101,11 +101,11 @@
   }
 
   async function open(bell) {
-    if (window.CCActionMenu) window.CCActionMenu.close();
     const pop = bell.querySelector(".header-bell-pop");
-    openPop = pop;
     pop.hidden = false;
     place(bell, pop);
+    release = window.CCUI.floating.open(close, { panel: pop, anchor: bell });
+    openPop = pop;
     bell.querySelector(".header-bell-trigger").setAttribute("aria-expanded", "true");
     tab = "notifications";
     const s = await fetch("/notifications/summary").then((r) => r.json()).catch(() => null);

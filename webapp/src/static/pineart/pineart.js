@@ -1182,10 +1182,10 @@
     const box = options.anchor;
     CCUI.menu.open({
       anchor: options.trigger,
-      point: box ? { x: box.left, y: box.bottom + 4 } : void 0,
+      rect: box || void 0,
       entries,
       render: options.renderContent,
-      align: options.align,
+      align: box ? options.align || "left" : options.align,
       matchWidth: options.matchTriggerWidth,
       ariaLabel: options.ariaLabel,
       onClose: options.onClose
@@ -1383,11 +1383,10 @@
      * coordinates, so it tracks the input no matter which clipped/scrolled
      * ancestor it's actually sitting in. */
     positionMenu() {
-      const rect = this.input.getBoundingClientRect();
-      this.menu.style.position = "fixed";
-      this.menu.style.left = `${rect.left}px`;
-      this.menu.style.top = `${rect.bottom + 4}px`;
-      this.menu.style.width = `${rect.width}px`;
+      // Below the field, or above it when there is more room (rule F15).
+      this.menu.style.width = `${this.input.getBoundingClientRect().width}px`;
+      CCUI.place(this.menu, { anchor: this.input });
+      if (!this.release) this.release = CCUI.floating.open(() => this.closeMenu(), { panel: this.menu, anchor: this.input });
     }
     highlight(index) {
       const rows = [...this.menu.children];
@@ -1466,6 +1465,7 @@
       }
     }
     closeMenu() {
+      if (this.release) { const release = this.release; this.release = null; release(); }
       this.menu.classList.remove("open");
       this.menu.replaceChildren();
       this.highlighted = -1;
@@ -3161,12 +3161,22 @@
       container.append(row, this.dropdown);
       this.element = el("div", { class: "filterbar" });
       this.element.append(container);
+      let release = null;
+      const closeDropdown = () => {
+        if (release) { const r = release; release = null; r(); }
+        this.dropdown.classList.remove("open");
+      };
       this.input.addEventListener("focus", () => {
         this.dropdown.classList.add("open");
         this.renderTags();
+        // Under the header's search field like every app's Filters panel, or above it when there is more room (rule F15).
+        const field = document.querySelector(".header-bar [data-header-form]");
+        this.dropdown.style.width = `${Math.min(440, window.innerWidth - 16)}px`;
+        CCUI.place(this.dropdown, { anchor: field && field.getClientRects().length ? field : container, gap: 6 });
+        if (!release) release = CCUI.floating.open(closeDropdown, { panel: this.dropdown, anchor: this.input });
       });
       document.addEventListener("click", (event) => {
-        if (!container.contains(event.target)) this.dropdown.classList.remove("open");
+        if (!container.contains(event.target)) closeDropdown();
       });
       this.tagFilter.addEventListener("input", () => this.renderTags());
       let debounceTimer;

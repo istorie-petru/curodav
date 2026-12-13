@@ -57,11 +57,8 @@
     menu.appendChild(head);
     list.forEach(function (m) { menu.appendChild(item(m.title, m.sub, function () { insertMap(m); })); });
     document.body.appendChild(menu);
-    var box = menu.getBoundingClientRect();
-    var top = at.bottom + 6;
-    if (top + box.height > window.innerHeight - 8) top = Math.max(8, at.top - box.height - 6);
-    menu.style.left = Math.max(8, Math.min(at.left, window.innerWidth - box.width - 8)) + "px";
-    menu.style.top = Math.round(top) + "px";
+    // Below the caret, or above it when there is more room (rule F15).
+    window.CCUI.place(menu, { rect: at, gap: 6 });
     open = { el: menu };
     open.entry = window.NotebookFloating.open(menu, close);
     var first = menu.querySelector("button");

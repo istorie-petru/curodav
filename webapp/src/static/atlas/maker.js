@@ -329,7 +329,12 @@
   // Add a layer: a panel grouped like All apps, offering only what is not on the map yet and what this type of map allows.
   let addPanel = null;
   const addBtn = $("[data-mk-add]");
-  function closeAdd() { if (!addPanel) return; addPanel.remove(); addPanel = null; addBtn.setAttribute("aria-expanded", "false"); }
+  let addRelease = null;
+  function closeAdd() {
+    if (!addPanel) return;
+    if (addRelease) { const r = addRelease; addRelease = null; r(); }
+    addPanel.remove(); addPanel = null; addBtn.setAttribute("aria-expanded", "false");
+  }
   function addLayer(k) {
     const s = kind(k), list = items(k);
     s.on = true;
@@ -367,9 +372,9 @@
     if (!state.inset) group(t("On the sheet"), [["picture-in-picture-2", t("Detail map"), t("A smaller area beside the legend"), () => {
       show("map"); openSection("inset"); $('[data-pick="inset"]').click(); }]]);
     document.body.append(addPanel);
-    const r = addBtn.getBoundingClientRect();
-    addPanel.style.setProperty("--mk-add-left", Math.round(r.left) + "px");
-    addPanel.style.setProperty("--mk-add-top", Math.round(r.bottom + 6) + "px");
+    // Below the button, or above it when there is more room (rule F15).
+    window.CCUI.place(addPanel, { anchor: addBtn, gap: 6 });
+    addRelease = window.CCUI.floating.open(closeAdd, { panel: addPanel, anchor: addBtn });
     addBtn.setAttribute("aria-expanded", "true");
     const first = addPanel.querySelector("button"); if (first) first.focus();
   });

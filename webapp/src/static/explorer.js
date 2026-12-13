@@ -236,23 +236,28 @@ function explorerBoot() {
     const viewButton = document.querySelector("[data-explorer-view]");
     const viewPanel = document.getElementById("explorer-view-panel");
     if (viewButton && viewPanel) {
+        let viewRelease = null;
+        const closeView = () => {
+            if (viewRelease) { const r = viewRelease; viewRelease = null; r(); }
+            viewPanel.hidden = true;
+            viewButton.setAttribute("aria-expanded", "false");
+        };
         viewButton.addEventListener("click", (e) => {
             e.stopPropagation();
-            viewPanel.hidden = !viewPanel.hidden;
-            viewButton.setAttribute("aria-expanded", viewPanel.hidden ? "false" : "true");
-            // Fixed to the screen under the button: the header clips anything that hangs below it.
-            const r = viewButton.getBoundingClientRect();
-            if (window.innerWidth > 760) {
-                viewPanel.style.top = Math.round(r.bottom + 6) + "px";
-                viewPanel.style.left = Math.round(Math.max(8, Math.min(r.right - viewPanel.offsetWidth, window.innerWidth - viewPanel.offsetWidth - 8))) + "px";
-            }
+            if (!viewPanel.hidden) { closeView(); return; }
+            viewPanel.hidden = false;
+            viewButton.setAttribute("aria-expanded", "true");
+            // Fixed to the screen under the button (the header clips anything that hangs below it), or above it when there is
+            // more room (rule F15). On a phone the stylesheet lays it out.
+            if (window.innerWidth > 760) window.CCUI.place(viewPanel, { anchor: viewButton, align: "end", gap: 6 });
+            else window.CCUI.unplace(viewPanel);
+            viewRelease = window.CCUI.floating.open(closeView, { panel: viewPanel, anchor: viewButton });
         });
         on(document, "mousedown", (e) => {
             if (viewPanel.hidden || viewPanel.contains(e.target) || viewButton.contains(e.target) || (e.target.closest && e.target.closest(".multiselect-panel"))) return;
-            viewPanel.hidden = true;
-            viewButton.setAttribute("aria-expanded", "false");
+            closeView();
         });
-        on(document, "keydown", (e) => { if (e.key === "Escape" && !viewPanel.hidden) { viewPanel.hidden = true; viewButton.focus(); } });
+        on(document, "keydown", (e) => { if (e.key === "Escape" && !viewPanel.hidden) { closeView(); viewButton.focus(); } });
     }
     // One box for the path and the search: double click (or the magnifier; a single tap on a phone) switches it to searching.
     const address = document.querySelector("[data-explorer-address]");
@@ -593,27 +598,20 @@ function explorerBoot() {
     }
     // Right-click menu.
     let menuItem = null;
-    // At the pointer, kept on screen; submenus open to the side that has room.
+    // At the pointer, flipped up or left to stay on screen; submenus open to the side that has room (ui/menu.js, rule F15).
+    const releases = new Map();
+    function hideMenu(el) {
+        if (!el) return;
+        el.classList.remove("is-open");
+        const release = releases.get(el);
+        if (release) { releases.delete(el); release(); }
+    }
     function placeMenu(el, event) {
         el.classList.add("is-open");
-        const width = el.offsetWidth, height = el.offsetHeight;
-        const left = Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8));
-        el.style.left = left + "px";
-        el.style.top = Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)) + "px";
-        el.classList.toggle("flip", left + width + 220 > window.innerWidth);
+        window.CCUI.place(el, { point: { x: event.clientX, y: event.clientY } });
+        if (!releases.has(el)) releases.set(el, window.CCUI.floating.open(() => hideMenu(el), { panel: el }));
     }
-    // A submenu that would run past the foot of the window is moved up to fit.
-    function fitSub(event) {
-        const sub = event.target.closest && event.target.closest(".ctx-sub");
-        const panel = sub && sub.querySelector(".ctx-sub-panel");
-        if (!panel || !panel.offsetParent) return;
-        panel.style.top = "";
-        const over = panel.getBoundingClientRect().bottom - (window.innerHeight - 8);
-        if (over > 0) panel.style.top = (-5 - over) + "px";
-    }
-    on(document, "mouseover", fitSub);
-    on(document, "focusin", fitSub);
-    function closeMenu() { if (menu) menu.classList.remove("is-open"); }
+    function closeMenu() { hideMenu(menu); }
     // A folder in the list offers to make what it holds, as a right click inside it does; the entries come with the row.
     function fillNew(item, wanted) {
         const section = menu.querySelector("[data-explorer-new]"), box = section && section.querySelector("[data-explorer-new-items]");
@@ -677,7 +675,7 @@ function explorerBoot() {
         if (pasting) pasting.disabled = !clipboard();
         placeMenu(newMenu, event);
     });
-    const closeNew = () => { if (newMenu) newMenu.classList.remove("is-open"); };
+    const closeNew = () => hideMenu(newMenu);
     on(document, "mousedown", (event) => { if (newMenu && !newMenu.contains(event.target)) closeNew(); });
     on(document, "keydown", (event) => { if (event.key === "Escape") closeNew(); });
     if (newMenu) on(newMenu, "click", (event) => { if (!event.target.closest(".ctx-sub > button")) setTimeout(closeNew, 0); });

@@ -137,12 +137,8 @@
         card = null;
         cardEntry = null;
       });
-      var width = card.offsetWidth, height = card.offsetHeight;
-      var left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
-      var top = box.bottom + 6;
-      if (top + height > window.innerHeight - 8) top = Math.max(8, box.top - height - 6);
-      card.style.left = left + "px";
-      card.style.top = top + "px";
+      // Below the linked words, or above them when there is more room (rule F15).
+      window.CCUI.place(card, { rect: box, gap: 6 });
       card.addEventListener("mouseleave", hideCard);
     });
   }

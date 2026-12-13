@@ -600,20 +600,20 @@
     const page = route().name;
     field.setAttribute("aria-label", page === "search" ? t("Search your library and the sources") : page === "tracking" ? t("Search what you track") : t("Search your library"));
   }
+  let filtersRelease = null;
   function closeFilters() {
     if (!filtersPanel || filtersPanel.hidden) return;
+    if (filtersRelease) { filtersRelease(); filtersRelease = null; }
     filtersPanel.hidden = true;
     filtersButton.setAttribute("aria-expanded", "false");
   }
   function openFilters() {
-    CCUI.menu.close();
-    document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: filtersPanel }));
     drawFilters();
-    const r = form.getBoundingClientRect(), width = Math.min(460, window.innerWidth - 16);
-    filtersPanel.style.width = width + "px";
-    filtersPanel.style.top = Math.round(r.bottom + 6) + "px";
-    filtersPanel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - width - 8))) + "px";
+    filtersPanel.style.width = Math.min(460, window.innerWidth - 16) + "px";
     filtersPanel.hidden = false;
+    // Below the search field, or above it when there is more room (rule F15).
+    CCUI.place(filtersPanel, { anchor: form, gap: 6 });
+    filtersRelease = CCUI.floating.open(closeFilters, { panel: filtersPanel, anchor: filtersButton });
     filtersButton.setAttribute("aria-expanded", "true");
   }
   if (filtersButton) {

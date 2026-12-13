@@ -218,11 +218,19 @@ try {
   window.ccAllAppsBound = true;
   function panel() { return document.getElementById("all-apps-panel"); }
   function button() { return document.querySelector("[data-all-apps]"); }
+  let release = null;
   function setOpen(open) {
     const p = panel();
     const btn = button();
     if (!p || !btn) return;
+    if (release && !open) { const r = release; release = null; r(); }
     p.hidden = !open;
+    if (window.CCUI) window.CCUI.unplace(p);
+    // Beside its button on the side that has room (rule F15). On a phone it is part of the drawer or spans the screen.
+    if (open && window.CCUI) {
+      if (window.matchMedia("(min-width: 721px)").matches) window.CCUI.place(p, { anchor: btn, side: "right", gap: 8, keepPosition: true });
+      if (!release) release = window.CCUI.floating.open(() => setOpen(false), { panel: p, anchor: btn });
+    }
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     btn.classList.toggle("is-open", open);
   }
@@ -1558,18 +1566,10 @@ try {
     return isNaN(d) ? iso : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   }
 
+  // Centred below the day, or above it when there is more room (rule F15).
   function place(trigger) {
-    const r = trigger.getBoundingClientRect();
-    const box = dialog.getBoundingClientRect();
-    const gap = 8;
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    let top = r.bottom + gap;
-    if (top + box.height > vh - gap) top = Math.max(gap, r.top - gap - box.height);
-    const left = Math.min(Math.max(gap, r.left + r.width / 2 - box.width / 2), vw - box.width - gap);
     dialog.classList.add("is-anchored");
-    dialog.style.top = Math.round(top) + "px";
-    dialog.style.left = Math.round(left) + "px";
+    window.CCUI.place(dialog, { anchor: trigger, align: "center", gap: 8 });
   }
 
   function open(trigger) {
@@ -1580,6 +1580,9 @@ try {
     input.value = trigger.dataset.value || trigger.dataset.target || "";
     dialog.showModal();
     place(trigger);
+    // One floating element at a time (rule F15): anything else that floats closes, and the registry forgets this one on close.
+    const release = window.CCUI.floating.open(() => { if (dialog.open) dialog.close(); }, { panel: dialog, anchor: trigger });
+    dialog.addEventListener("close", release, { once: true });
     input.focus();
     input.select();
   }
@@ -1706,7 +1709,11 @@ try {
       root.setProperty("--hdr-total", region.getBoundingClientRect().height + "px");
     }
 
-    function closePanel() { if (panel) panel.hidden = true; }
+    var release = null;
+    function closePanel() {
+      if (release) { release(); release = null; }
+      if (panel) panel.hidden = true;
+    }
 
     function ensureMore() {
       if (more) return;
@@ -1723,12 +1730,11 @@ try {
       document.body.appendChild(panel);
       more.addEventListener("click", function (e) {
         e.stopPropagation();
-        panel.hidden = !panel.hidden;
-        if (!panel.hidden) {
-          var r = more.getBoundingClientRect();
-          panel.style.top = r.bottom + 4 + "px";
-          panel.style.right = Math.max(8, window.innerWidth - r.right) + "px";
-        }
+        if (!panel.hidden) { closePanel(); return; }
+        panel.hidden = false;
+        // Right-aligned under the button, or above it when there is more room (rule F15).
+        window.CCUI.place(panel, { anchor: more, align: "end" });
+        release = window.CCUI.floating.open(closePanel, { panel: panel, anchor: more });
       });
       document.addEventListener("click", function (e) {
         if (panel && !panel.hidden && !panel.contains(e.target) && !e.target.closest(".multiselect-panel, .action-menu-panel, .dtp-panel")) closePanel();

@@ -1,5 +1,7 @@
 (function () {
+  var release = null;
   function closeAllSelects() {
+    if (release) { var r = release; release = null; r(); }
     document.querySelectorAll(".notebook-sidebar-select.is-open").forEach(function (w) {
       w.classList.remove("is-open");
       var trigger = w.querySelector(".notebook-sidebar-select-trigger");
@@ -16,6 +18,12 @@
       if (!wasOpen) {
         wrap.classList.add("is-open");
         trigger.setAttribute("aria-expanded", "true");
+        // Below its trigger, or above it when there is more room (rule F15).
+        var panel = wrap.querySelector(".notebook-sidebar-select-panel");
+        if (panel) {
+          window.CCUI.place(panel, { anchor: trigger, matchWidth: true });
+          release = window.CCUI.floating.open(closeAllSelects, { panel: panel, anchor: trigger });
+        }
       }
       return;
     }

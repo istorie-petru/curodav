@@ -254,8 +254,10 @@
     const outside = (e) => { if (!panel.contains(e.target) && !trigger.contains(e.target)) shut(); };
     const escape = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); trigger.focus(); } };
     const moved = (e) => { if (!panel.contains(e.target)) shut(); };
+    let release = null;
     function shut() {
       if (!panel) return;
+      if (release) { release(); release = null; }
       panel.remove();
       panel = null;
       trigger.setAttribute("aria-expanded", "false");
@@ -296,11 +298,11 @@
       panel = h("div", { class: "multiselect-panel snd-menu snd-artist-panel is-open" }, h("span", { class: "search-field" }, icon("search"), search), rows);
       draw();
       document.body.append(panel);
-      const at = trigger.getBoundingClientRect(), below = window.innerHeight - at.bottom - 12;
-      panel.style.left = at.left + "px";
-      panel.style.width = at.width + "px";
-      if (below >= 240 || below >= at.top) { panel.style.top = at.bottom + 4 + "px"; panel.style.maxHeight = Math.min(360, below) + "px"; }
-      else { panel.style.bottom = window.innerHeight - at.top + 4 + "px"; panel.style.maxHeight = Math.min(360, at.top - 12) + "px"; }
+      // Below the field, or above it when there is more room (rule F15).
+      panel.style.width = trigger.getBoundingClientRect().width + "px";
+      panel.style.maxHeight = "360px";
+      window.CCUI.place(panel, { anchor: trigger });
+      release = window.CCUI.floating.open(shut, { panel, anchor: trigger });
       trigger.setAttribute("aria-expanded", "true");
       document.addEventListener("pointerdown", outside, true);
       window.addEventListener("keydown", escape, true);

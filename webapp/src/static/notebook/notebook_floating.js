@@ -21,7 +21,9 @@ window.NotebookPalette = ["red", "orange", "yellow", "green", "teal", "blue", "p
 
   function closeEntry(entry) {
     var i = stack.indexOf(entry);
-    if (i !== -1) stack.splice(i, 1);
+    if (i === -1) return;
+    stack.splice(i, 1);
+    unlist(entry);
     try {
       entry.close();
     } catch (err) {
@@ -41,12 +43,28 @@ window.NotebookPalette = ["red", "orange", "yellow", "green", "teal", "blue", "p
     var entry = { el: el, close: close, parent: parent || null, opener: opener || null };
     closeAll(ancestors(entry));
     stack.push(entry);
+    // The whole app keeps one floating element open at a time (static/ui/menu.js, rule F15): a top-level element here
+    // closes any menu, dropdown or panel elsewhere, and one opened elsewhere closes it.
+    if (!entry.parent && window.CCUI && window.CCUI.floating) {
+      entry.unlist = window.CCUI.floating.open(function () {
+        stack.slice().reverse().forEach(function (e) { if (ancestors(e).indexOf(entry) !== -1) closeEntry(e); });
+      }, { panel: el, anchor: opener || null });
+    }
     return entry;
   }
 
   function release(entry) {
     var i = stack.indexOf(entry);
     if (i !== -1) stack.splice(i, 1);
+    unlist(entry);
+  }
+
+  function unlist(entry) {
+    if (entry.unlist) {
+      var fn = entry.unlist;
+      entry.unlist = null;
+      fn();
+    }
   }
 
   function outside(e) {

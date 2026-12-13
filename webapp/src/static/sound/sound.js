@@ -953,13 +953,11 @@
     const again = toolsPanel && toolsPanel.anchor === anchor;
     closeTools();
     if (again) return; // a second press on the button closes it
-    window.CCUI.menu.close();
     const panel = h("div", { class: "action-menu-panel is-open snd-menu snd-ly-panel", role: "dialog", "aria-label": "Lyrics settings" }, ...lyricTools());
     (anchor.closest("#full") || document.body).append(panel);
-    const at = anchor.getBoundingClientRect(), below = at.bottom + 4 + panel.offsetHeight <= window.innerHeight - 8;
-    panel.style.left = Math.max(8, Math.min(at.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8)) + "px";
-    if (below) panel.style.top = at.bottom + 4 + "px"; else { panel.style.bottom = window.innerHeight - at.top + 4 + "px"; panel.classList.add("is-above"); }
-    toolsPanel = { panel, anchor, release: window.CCUI.floating.open(closeTools) };
+    // Right-aligned below the button, or above it when there is more room (rule F15).
+    window.CCUI.place(panel, { anchor, align: "end" });
+    toolsPanel = { panel, anchor, release: window.CCUI.floating.open(closeTools, { panel, anchor }) };
     anchor.setAttribute("aria-expanded", "true");
     const first = panel.querySelector("button");
     if (first) first.focus({ preventScroll: true });

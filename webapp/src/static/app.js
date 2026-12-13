@@ -273,27 +273,15 @@ document.addEventListener("submit", (event) => {
   const portal = document.getElementById("multiselect-portal");
   let openPanel = null; // { panel, trigger, anchor, nextSibling }
 
+  // Below its trigger, or above when there is more room there (rule F15).
   function position(panel, trigger) {
-    const rect = trigger.getBoundingClientRect();
-    panel.style.minWidth = rect.width + "px";
-    const panelRect = panel.getBoundingClientRect();
-    let left = rect.left;
-    let top = rect.bottom + 6;
-    if (left + panelRect.width > window.innerWidth - 8) {
-      left = Math.max(8, window.innerWidth - panelRect.width - 8);
-    }
-    if (top + panelRect.height > window.innerHeight - 8) {
-      // Flip above the trigger instead; when there is no room there either, keep the whole panel on the screen.
-      const above = rect.top - panelRect.height - 6;
-      top = above >= 8 ? above : Math.max(8, window.innerHeight - panelRect.height - 8);
-    }
-    panel.style.left = left + "px";
-    panel.style.top = top + "px";
+    window.CCUI.place(panel, { anchor: trigger, matchWidth: true, gap: 6 });
   }
 
   function closeOpenPanel() {
     if (!openPanel) return;
     const { panel, anchor, nextSibling } = openPanel;
+    if (openPanel.release) openPanel.release();
     panel.classList.remove("is-open");
     // The wrapper keeps a mirror class too so a trigger's chevron/caret can
     // flip while its panel is open -- the panel itself is portaled out to
@@ -301,7 +289,7 @@ document.addEventListener("submit", (event) => {
     // open)` selector can never see it from the wrapper.
     anchor.classList.remove("is-open");
     if (openPanel.trigger) openPanel.trigger.setAttribute("aria-expanded", "false");
-    panel.style.left = panel.style.top = panel.style.minWidth = "";
+    panel.style.left = panel.style.top = panel.style.minWidth = panel.style.maxHeight = panel.style.overflowY = "";
     // Move it back to exactly where it started -- insertBefore(node, null)
     // is the same as appendChild, so a null nextSibling (it was already
     // the last child) still lands in the right place.
@@ -358,7 +346,7 @@ document.addEventListener("submit", (event) => {
     anchor.classList.add("is-open");
     position(panel, trigger);
     trigger.setAttribute("aria-expanded", "true");
-    openPanel = { panel, trigger, anchor, nextSibling };
+    openPanel = { panel, trigger, anchor, nextSibling, release: window.CCUI.floating.open(closeOpenPanel, { panel, anchor: trigger }) };
     if (searchInput) searchInput.focus();
   }
 
@@ -1178,6 +1166,7 @@ document.addEventListener("submit", (event) => {
   function closeMenu() {
     if (!activeMenu) return;
     const { panel, trigger } = activeMenu;
+    if (activeMenu.release) activeMenu.release();
     panel.classList.remove("is-open");
     // Return the panel to where the template put it.
     if (panel.__ccHome && panel.__ccHome.parent && panel.__ccHome.parent.isConnected) {
@@ -1189,33 +1178,16 @@ document.addEventListener("submit", (event) => {
 
   function showMenu(menu) {
     closeMenu();
-    if (window.CCUI && window.CCUI.menu) window.CCUI.menu.close();
     const { trigger, panel } = menu;
     if (!panel.__ccHome) {
       panel.__ccHome = { parent: panel.parentNode, next: panel.nextSibling };
     }
     document.body.appendChild(panel);
-
-    // Measure while invisible -- display:none has no box -- then clamp to
-    // the viewport and reveal in one place.
     panel.classList.add("is-open");
-    panel.style.visibility = "hidden";
-    const rect = trigger.getBoundingClientRect();
-    const pr = panel.getBoundingClientRect();
-    let left = rect.right - pr.width;
-    let top = rect.bottom + 4;
-    left = Math.max(8, Math.min(left, window.innerWidth - pr.width - 8));
-    if (top + pr.height > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - pr.height - 4);
-      panel.dataset.side = "top";
-    } else {
-      panel.dataset.side = "bottom";
-    }
-    panel.style.left = left + "px";
-    panel.style.top = top + "px";
-    panel.style.visibility = "";
-
+    // Right-aligned below its button, flipped above or to the other edge when that has more room (rule F15).
+    window.CCUI.place(panel, { anchor: trigger, align: "end" });
     trigger.setAttribute("aria-expanded", "true");
+    menu.release = window.CCUI.floating.open(closeMenu, { panel, anchor: trigger });
     activeMenu = menu;
   }
 

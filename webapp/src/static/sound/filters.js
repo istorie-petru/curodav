@@ -65,20 +65,20 @@
     foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", onclick: (e) => { e.stopPropagation(); close(); } }, t("Done")));
     panel.replaceChildren(...groups.filter(Boolean), foot);
   }
+  let release = null;
   function close() {
     if (panel.hidden) return;
+    if (release) { release(); release = null; }
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
   }
   function open() {
-    S.closeMenu();
-    document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: panel }));
     drawPanel();
-    const r = form.getBoundingClientRect(), width = Math.min(460, window.innerWidth - 16);
-    panel.style.width = width + "px";
-    panel.style.top = Math.round(r.bottom + 6) + "px";
-    panel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - width - 8))) + "px";
+    panel.style.width = Math.min(460, window.innerWidth - 16) + "px";
     panel.hidden = false;
+    // Below the search field, or above it when there is more room (rule F15).
+    window.CCUI.place(panel, { anchor: form, gap: 6 });
+    release = window.CCUI.floating.open(close, { panel, anchor: button });
     button.setAttribute("aria-expanded", "true");
   }
   // The chips in the field, the badge on the button, and the button only where the page has a list.
