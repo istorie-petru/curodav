@@ -519,5 +519,11 @@
  "Type a keyword to add it.": "Scrie un cuvânt-cheie ca să-l adaugi.",
  "One per line": "Câte unul pe rând",
  "On one line": "Pe un singur rând",
- "Split by section": "Împărțite pe secțiuni"
+ "Split by section": "Împărțite pe secțiuni",
+ "Picked parts": "Părțile alese",
+ "Parts of several kinds": "Părți de mai multe feluri",
+ "1 part removed.": "O parte eliminată.",
+ "%(a)s parts removed.": "%(a)s părți eliminate.",
+ "Those parts cannot go there.": "Acele părți nu pot merge acolo.",
+ "These parts share no settings. Pick parts of one kind to change them together.": "Aceste părți nu au setări comune. Alege părți de același fel ca să le schimbi împreună."
 }

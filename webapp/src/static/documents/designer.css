@@ -619,3 +619,9 @@ h2.dp-ex-section{display:flex; align-items:baseline; gap:1em;}
 .dp-key-run > b{font-family:var(--dp-sans); color:var(--dp-accent, currentColor);}
 .dp-key-run > i{font-style:normal; font-family:var(--dp-sans);}
 .dp-key-run .dp-key-pts{margin-left:0; white-space:nowrap;}
+
+/* Several parts picked (István 2026-12-13): the Tasks selection bar, floating over the foot of the pages, above the zoom bar. */
+.dd-paper{position:relative;}
+.dd-selbar:not([hidden]){display:flex;}
+.dd-paper .selection-bar.bulk-actions-bar{bottom:calc(44px + var(--space-3));}
+.dd-module.is-picked > .dd-module-head{background:color-mix(in srgb, var(--accent) 8%, transparent);}

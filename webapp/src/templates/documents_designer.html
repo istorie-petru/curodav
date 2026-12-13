@@ -6,7 +6,7 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar with context %}
 {% block title %}{{ doc.title }} · {{ _("Documents") }}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{{ static_url('documents/designer.css') }}"><link rel="stylesheet" href="{{ static_url('documents/cover_field.css') }}">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}"><link rel="stylesheet" href="{{ static_url('documents/designer.css') }}"><link rel="stylesheet" href="{{ static_url('documents/cover_field.css') }}">{% endblock %}
 {% block main_class %}main-full-width dd-main{% endblock %}
 {% block content %}
 <h1 class="sr-only">{{ doc.title }}</h1>
@@ -37,6 +37,16 @@
     </aside>
     <section class="dd-paper" aria-label="{{ _("The pages") }}">
         <div class="dd-pages" data-dd-pages></div>
+        {# Several parts picked (a click picks one, Ctrl or Cmd adds one, Shift picks the range; István 2026-12-13): one quiet bar
+           floats over the foot of the pages, as in Tasks. Their shared settings show on the right. #}
+        <div class="bulk-actions-bar selection-bar dd-selbar" role="toolbar" aria-label="{{ _('Picked parts') }}" data-dd-selbar hidden>
+            <button type="button" class="btn ghost btn-sm btn-icon-only" data-dd-sel="clear" title="{{ _('Clear') }}" aria-label="{{ _('Clear') }}">{{ icon('x', 'icon-sm') }}</button>
+            <span class="bulk-count" aria-live="polite" data-dd-sel-count></span>
+            <button type="button" class="btn ghost btn-sm btn-icon-only" data-dd-sel="up" title="{{ _('Move up') }}" aria-label="{{ _('Move up') }}">{{ icon('arrow-up', 'icon-sm') }}</button>
+            <button type="button" class="btn ghost btn-sm btn-icon-only" data-dd-sel="down" title="{{ _('Move down') }}" aria-label="{{ _('Move down') }}">{{ icon('arrow-down', 'icon-sm') }}</button>
+            <button type="button" class="btn ghost btn-sm btn-icon-only" data-dd-sel="copy" title="{{ _('Duplicate') }}" aria-label="{{ _('Duplicate') }}">{{ icon('copy', 'icon-sm') }}</button>
+            <button type="button" class="btn danger btn-sm btn-icon-only" data-dd-sel="remove" title="{{ _('Remove') }}" aria-label="{{ _('Remove') }}">{{ icon('trash', 'icon-sm') }}</button>
+        </div>
         <div class="dd-paper-bar"><span class="dd-saved" data-dd-saved></span><span class="spacer"></span>
             <span class="dd-strip" data-dd-strip hidden></span>
             <button type="button" class="icon-btn" data-dd-zoom="-1" title="{{ _("Smaller") }}" aria-label="{{ _("Smaller") }}">{{ icon('zoom-out', 'icon-sm') }}</button>

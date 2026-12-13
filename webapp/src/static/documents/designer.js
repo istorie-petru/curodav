@@ -17,6 +17,8 @@
   let doc = JSON.parse($("[data-dd-doc]").textContent);
   let choices = { sources: [], maps: [], pictures: [], themes: [], modules: [], design: {}, details: [], front: {} };
   let open = null; // the id of the part being edited
+  const picked = new Set(); // the parts picked together (two or more), with Ctrl/Cmd or Shift; empty while one or none is
+  let anchor = null; // where a Shift-click range starts: the part clicked last
   let zoom = 1;
   let answers = false; // the pages show the answer sheet
   let variant = 0; // which variant of an exam the pages show
@@ -83,8 +85,8 @@
       if (pendingQuestion) { const q = $(`[data-question="${pendingQuestion}"]`, box); if (q) q.scrollIntoView({ block: "center" }); }
       $$("[data-part]", box).forEach((p) => {
         p.draggable = !!locate(p.dataset.part);
-        p.classList.toggle("is-on", p.dataset.part === open);
-        p.addEventListener("click", (e) => { e.stopPropagation(); openPart(p.dataset.part); });
+        p.classList.toggle("is-on", p.dataset.part === open || picked.has(p.dataset.part));
+        p.addEventListener("click", (e) => { e.stopPropagation(); pick(p.dataset.part, e); });
       });
       applyZoom();
     } catch (e) { toast(e.message); }
@@ -127,7 +129,8 @@
     const typing = e.target.closest && e.target.closest("input, textarea, [contenteditable]");
     if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "z") { e.preventDefault(); travel(e.shiftKey ? 1 : -1); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { e.preventDefault(); print(""); }
-    if (e.key === "Escape" && open && !typing && !document.querySelector(".modal-overlay.open, #modal-overlay.open")) showDocument();
+    if (e.key === "Escape" && (open || picked.size) && !typing && !document.querySelector(".modal-overlay.open, #modal-overlay.open")) showDocument();
+    if ((e.key === "Delete" || e.key === "Backspace") && picked.size && !typing && !document.querySelector(".modal-overlay.open, #modal-overlay.open")) { e.preventDefault(); removePicked(); }
   });
 
   function applyZoom() {
@@ -266,19 +269,26 @@
     return depth + height(m) <= MAX_DEPTH;
   }
   // Moves a part to `list` at `index`; refuses where it cannot go (a cover in a section, a fourth level, a section into itself).
+  // `id` may name several parts, comma separated (the picked ones dragged together): they land together, in their order.
   function put(id, list, index) {
-    const at = locate(id);
-    if (!at || !fits(at.m, list)) { toast(t("That part cannot go there.")); return false; }
-    at.list.splice(at.i, 1);
-    if (at.list === list && at.i < index) index--;
-    list.splice(Math.max(0, Math.min(index, list.length)), 0, at.m);
+    const ids = String(id).split(",").filter(Boolean);
+    const all = ids.map((x) => locate(x));
+    if (!all.length || all.some((at) => !at || !fits(at.m, list))) { toast(ids.length > 1 ? t("Those parts cannot go there.") : t("That part cannot go there.")); return false; }
+    const moving = [];
+    for (const x of ids) {
+      const at = locate(x);
+      at.list.splice(at.i, 1);
+      if (at.list === list && at.i < index) index--;
+      moving.push(at.m);
+    }
+    list.splice(Math.max(0, Math.min(index, list.length)), 0, ...moving);
     changed(true);
     return true;
   }
 
   function moduleRow(m) {
     const off = !((info(m.type).kinds || []).includes(kindOf()));  // kept in the file, not printed in this kind (switching kind deletes nothing)
-    const li = el("li", "dd-module" + (open === m.id ? " is-open" : "") + (kids(m).length ? " is-box" : "") + (off ? " is-off" : ""));
+    const li = el("li", "dd-module" + (open === m.id || picked.has(m.id) ? " is-open" : "") + (picked.has(m.id) ? " is-picked" : "") + (kids(m).length ? " is-box" : "") + (off ? " is-off" : ""));
     li.dataset.id = m.id;
     li.draggable = true;
     const head = el("div", "dd-module-head");
@@ -299,14 +309,15 @@
     words.append(el("span", "dd-module-name", m.type === "question" && m.item ? typeName(m.item.type) : info(m.type).label), el("span", "dd-module-sum",
       off ? t(NOT_PRINTED[kindOf()]) : summary(m)));
     btn.append(ic, words);
-    btn.addEventListener("click", () => openPart(m.id));
+    btn.addEventListener("click", (e) => pick(m.id, e));
+    if (picked.has(m.id)) btn.setAttribute("aria-pressed", "true");
     const more = el("button", "icon-btn dd-module-more");
     more.type = "button"; more.setAttribute("aria-label", t("Actions for %(a)s", { a: info(m.type).label })); more.setAttribute("aria-haspopup", "true");
     more.append(icon("more"));
     more.addEventListener("click", () => window.CCUI.menu.open({ anchor: more, align: "right", ariaLabel: more.getAttribute("aria-label"), entries: partMenu(m) }));
     head.append(btn, more);
     li.append(head);
-    li.addEventListener("dragstart", (e) => { e.stopPropagation(); e.dataTransfer.setData("application/x-dd-part", m.id); e.dataTransfer.effectAllowed = "move"; li.classList.add("is-dragging"); });
+    li.addEventListener("dragstart", (e) => { e.stopPropagation(); e.dataTransfer.setData("application/x-dd-part", dragIds(m.id)); e.dataTransfer.effectAllowed = "move"; li.classList.add("is-dragging"); });
     li.addEventListener("dragend", () => li.classList.remove("is-dragging"));
     // Over the top half of a row the part goes before it, over the bottom half after it; over the middle of a section, inside it.
     const zone = (e) => {
@@ -323,7 +334,7 @@
       const id = e.dataTransfer.getData("application/x-dd-part");
       if (!id) return;
       e.preventDefault(); e.stopPropagation(); clearDrops();
-      if (id === m.id) return;
+      if (id.split(",").includes(m.id)) return;
       const z = zone(e), here = locate(m.id);
       if (z === "in") put(id, m.children, m.children.length);
       else put(id, here.list, here.i + (z === "after" ? 1 : 0));
@@ -371,8 +382,12 @@
   }
   function mark(id) {
     open = id;
-    $$(".dd-module").forEach((li) => li.classList.toggle("is-open", li.dataset.id === id));
-    $$("[data-dd-pages] [data-part]").forEach((p) => p.classList.toggle("is-on", p.dataset.part === id));
+    if (id) picked.clear();
+    const on = (x) => x === id || picked.has(x);
+    $$(".dd-module").forEach((li) => { li.classList.toggle("is-open", on(li.dataset.id)); li.classList.toggle("is-picked", picked.has(li.dataset.id)); });
+    $$(".dd-module-btn").forEach((b) => { if (picked.has(b.closest(".dd-module").dataset.id)) b.setAttribute("aria-pressed", "true"); else b.removeAttribute("aria-pressed"); });
+    $$("[data-dd-pages] [data-part]").forEach((p) => p.classList.toggle("is-on", on(p.dataset.part)));
+    drawSelBar();
   }
   function removePart(id) {
     const at = locate(id);
@@ -420,10 +435,12 @@
       { label: t("Remove"), icon: "trash", danger: true, onSelect: () => removePart(m.id) },
     ];
   }
-  function renumber(m) { m.id = newId(); kids(m).forEach((k) => k.forEach((x, i) => { k[i] = renumber(x); })); return m; }
+  // a copy's parts get fresh ids, none of them used twice (the copy is not in the document yet, so newId cannot see them)
+  function renumber(m, taken) { taken = taken || new Set(); m.id = newId(taken); taken.add(m.id); kids(m).forEach((k) => k.forEach((x, i) => { k[i] = renumber(x, taken); })); return m; }
   function openPart(id) {
     const m = (locate(id) || {}).m;
     if (!m) return showDocument();
+    anchor = id;
     mark(id);
     const li = $(`.dd-module[data-id="${id}"]`);
     if (li) li.scrollIntoView({ block: "nearest" });
@@ -432,8 +449,163 @@
     const at = locate(id);
     inspect(info(m.type).label, at.parent ? t("Inside %(a)s", { a: info(at.parent.type).label + (at.parent.title ? " · " + at.parent.title : "") }) : info(m.type).about, [editor(m)], partMenu(m));
   }
+  // ------------------------------------------------------------------ several parts picked together (István 2026-12-13)
+
+  // As in a file manager: a click picks one part (and opens it), Ctrl or Cmd and a click adds or drops one, Shift and a click picks
+  // every part from the one clicked last to this one, in the document's order. Picked parts move, drag, copy and go together, and the
+  // right panel shows only the settings they share. The floating bar over the pages carries the rest; nothing new in the header.
+  function pick(id, e) {
+    const add = e && (e.ctrlKey || e.metaKey), range = e && e.shiftKey;
+    if (!add && !range) return openPart(id);
+    if (open && !picked.size) picked.add(open);
+    if (range && anchor && locate(anchor)) {
+      const order = walk().map((x) => x.id), a = order.indexOf(anchor), b = order.indexOf(id);
+      if (!add) picked.clear();
+      order.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => picked.add(x));
+    } else {
+      if (picked.has(id)) picked.delete(id); else picked.add(id);
+      anchor = id;
+    }
+    if (window.getSelection) window.getSelection().removeAllRanges();  // Shift-click would select the page's words too
+    if (picked.size === 1) { const only = [...picked][0]; picked.clear(); return openPart(only); }
+    if (!picked.size) return showDocument();
+    showPicked();
+  }
+  // The picked parts that are not inside another picked one, in the document's order: what moves, copies or goes.
+  function topPicks() {
+    const out = [];
+    const visit = (list) => list.forEach((m) => { if (picked.has(m.id)) out.push(m); else kids(m).forEach(visit); });
+    visit(doc.modules);
+    return out;
+  }
+  // What a drag carries: the picked parts when the dragged one is among them, else that one alone.
+  function dragIds(id) { return picked.has(id) ? topPicks().map((m) => m.id).join(",") : id; }
+  function drawSelBar() {
+    const bar = $("[data-dd-selbar]");
+    if (!bar) return;
+    bar.hidden = picked.size < 2;
+    $("[data-dd-sel-count]").textContent = picked.size >= 2 ? t("%(a)s parts", { a: picked.size }) : "";
+  }
+  function showPicked() {
+    mark(null);
+    const parts = [...picked].map((x) => locate(x).m);
+    const types = new Set(parts.map((m) => (m.type === "question" && m.item ? "question:" + m.item.type : m.type)));
+    const one = types.size === 1 ? parts[0] : null;
+    const sub = one ? (one.type === "question" && one.item ? typeName(one.item.type) : info(one.type).label) : t("Parts of several kinds");
+    inspect(t("%(a)s parts", { a: parts.length }), sub, sharedNodes(parts));
+  }
+  // A shared setting shows its value when the picked parts agree on it, and "Mixed" when they do not; a pick sets it on all of them.
+  const MIXED = "~mixed";
+  function sharedNodes(parts) {
+    const box = el("div", "field-grid dd-editor");
+    const same = (get) => { const v = parts.map(get); return v.every((x) => x === v[0]) ? v[0] : null; };
+    const shared = (label, list, get, set, after) => {
+      const now = same(get);
+      const opts = now === null ? [{ uid: MIXED, name: t("Mixed") }, ...list] : list;
+      return field(label, picker(label, opts, now === null ? MIXED : now, (v) => {
+        if (v === MIXED) return;
+        parts.forEach((m) => set(m, v)); changed(false); parts.forEach(refreshSummary);
+        if (after) after();
+      }));
+    };
+    const opts = (pairs) => pairs.map(([uid, name]) => ({ uid, name }));
+    const kinds = new Set(parts.map((m) => m.type));
+    const one = kinds.size === 1 ? parts[0].type : "";
+    // the part's layout among the style's, where they are all the same kind of part
+    if (one && ((choices.layouts || {})[one] || []).length > 1) {
+      const list = choices.layouts[one].map((x) => (x.uid ? x : { uid: "", name: t("As the style") }));
+      box.append(shared(t("Layout"), list, (m) => m.layout || "", (m, v) => { m.layout = v; }, showPicked));
+    }
+    // the questions' points and room to answer, where every picked part is a question written here
+    const qs = parts.every((m) => m.type === "question" && m.item && !m.item.bank && m.item.type !== "text") ? parts.map((m) => m.item) : [];
+    if (qs.length) {
+      const now = same((m) => (autoPoints(m.item) === null ? String(parseFloat(m.item.points) || 0) : "auto"));
+      const n = numberInput(now === null || now === "auto" ? "" : now, t("Points"), (v) => { qs.forEach((it) => { it.points = v; if (autoRuleOn()) it.fixed = true; }); });
+      box.append(field(t("Points"), withNote(n, now === null ? t("Mixed") : now === "auto" ? t("automatic") : "")));
+      if (qs.every((it) => it.type === "short" || it.type === "long")) {
+        box.append(shared(t("Room to answer"), choices.spaces || [], (m) => m.item.space, (m, v) => { m.item.space = v; }, showPicked));
+        const sp = same((m) => m.item.space);
+        if (sp && sp !== "none") {
+          const ln = same((m) => String(m.item.lines || ""));
+          const li = numberInput(ln === null ? "" : ln, t("Lines"), (v) => { qs.forEach((it) => { it.lines = Math.round(v); }); }, 40);
+          box.append(field(sp === "lines" ? t("Lines") : t("Height in lines"), withNote(li, ln === null ? t("Mixed") : "")));
+        }
+      }
+    }
+    // where every picked part has the layout fields: width, alignment, the space around it, which print shows it
+    if (parts.every((m) => !NO_LAYOUT.includes(m.type))) {
+      box.append(shared(t("Width"), opts([["full", t("Full width")], ["three", t("Three quarters")], ["half", t("Half")], ["third", t("A third")]]), (m) => m.width || "full", (m, v) => { m.width = v; }));
+      box.append(shared(t("Align"), opts([["left", t("Left")], ["center", t("Centre")], ["right", t("Right")]]), (m) => m.align || "left", (m, v) => { m.align = v; }));
+      box.append(shared(t("Space around it"), opts([["normal", t("Normal")], ["tight", t("Less")], ["loose", t("More")]]), (m) => m.space || "normal", (m, v) => { m.space = v; }));
+      box.append(shared(t("Show on"), opts([["both", t("The sheet and the answer sheet")], ["sheet", t("The sheet only")], ["answers", t("The answer sheet only")]]), (m) => m.show || "both", (m, v) => { m.show = v; }));
+    }
+    if (!box.children.length) box.append(el("p", "dd-hint", t("These parts share no settings. Pick parts of one kind to change them together.")));
+    return [box];
+  }
+  // a number the picked parts do not agree on stays empty, with a quiet word beside it, as a question's "automatic" points
+  function withNote(input, note) {
+    const wrap = el("span", "dd-points");
+    wrap.append(input);
+    if (note) { wrap.append(el("span", "dd-points-auto", note)); input.addEventListener("input", () => wrap.lastChild.remove(), { once: true }); }
+    return wrap;
+  }
+  // Up or down by one place inside their own lists; a part already at the edge, or held back by a picked neighbour, stays.
+  function movePicked(way) {
+    const list = topPicks();
+    if (way > 0) list.reverse();
+    let moved = false;
+    list.forEach((m) => {
+      const at = locate(m.id), to = at.i + way;
+      if (to < 0 || to >= at.list.length || picked.has(at.list[to].id)) return;
+      [at.list[at.i], at.list[to]] = [at.list[to], at.list[at.i]];
+      moved = true;
+    });
+    if (moved) { changed(true); drawSelBar(); }
+  }
+  // Picked parts side by side are copied as one run, after its last part (1 2 3 -> 1 2 3 1' 2' 3'); the copies become the pick.
+  function duplicatePicked() {
+    const runs = [];
+    topPicks().forEach((m) => {
+      const at = locate(m.id), last = runs[runs.length - 1];
+      if (last && last.list === at.list && locate(last.parts[last.parts.length - 1].id).i === at.i - 1) last.parts.push(m);
+      else runs.push({ list: at.list, parts: [m] });
+    });
+    const copies = [];
+    runs.forEach((run) => {
+      const end = locate(run.parts[run.parts.length - 1].id).i;
+      const taken = new Set(), made = run.parts.map((m) => renumber(JSON.parse(JSON.stringify(m)), taken));
+      run.list.splice(end + 1, 0, ...made);
+      made.forEach((c) => copies.push(c.id));
+    });
+    picked.clear(); copies.forEach((x) => picked.add(x));
+    changed(true);
+    if (picked.size === 1) openPart(copies[0]); else showPicked();
+  }
+  // Removed at once, with Undo in the toast (the header's Undo and Ctrl+Z bring them back too).
+  function removePicked() {
+    const list = topPicks();
+    if (!list.length) return;
+    list.forEach((m) => { const at = locate(m.id); if (at) at.list.splice(at.i, 1); });
+    picked.clear();
+    changed(true);
+    showDocument();
+    const after = history.pos;
+    const msg = list.length === 1 ? t("1 part removed.") : t("%(a)s parts removed.", { a: list.length });
+    if (window.ccToast) window.ccToast({ message: msg, actionLabel: t("Undo"), onAction: () => { if (history.pos === after) travel(-1); } });
+    else toast(msg);
+  }
+  $$("[data-dd-sel]").forEach((b) => b.addEventListener("click", () => {
+    const what = b.dataset.ddSel;
+    if (what === "clear") showDocument();
+    else if (what === "up") movePicked(-1);
+    else if (what === "down") movePicked(1);
+    else if (what === "copy") duplicatePicked();
+    else if (what === "remove") removePicked();
+  }));
+
   // With no part picked the inspector holds the whole document: its design, title page, cover and colophon.
   function showDocument() {
+    picked.clear();
     mark(null);
     const saveDefaults = async (body, done) => {
       try { const r = await api("/documents/doc/look-default", body); const j = await r.json(); choices.defaults = j.defaults || choices.defaults; choices.starts = j.starts || choices.starts; toast(done); redrawPanel(); } catch (e) { toast(e.message); }
@@ -453,10 +625,10 @@
     if (s) s.textContent = summary(m);
   }
 
-  function newId() {
+  function newId(taken) {
     const all = walk();
     let n = all.length + 1;
-    while (all.some((m) => m.id === "m" + n)) n++;
+    while (all.some((m) => m.id === "m" + n) || (taken && taken.has("m" + n))) n++;
     return "m" + n;
   }
   const BLANK = {
@@ -480,12 +652,7 @@
   }
   // Add a part (István 2026-12-12): a panel grouped like All apps, offering only the parts this kind prints and that fit where they go.
   let addPanel = null;
-  let addRelease = null;
-  function closeAdd() {
-    if (!addPanel) return;
-    if (addRelease) { const r = addRelease; addRelease = null; r(); }
-    addPanel.remove(); addPanel = null; $("[data-dd-add]").setAttribute("aria-expanded", "false");
-  }
+  function closeAdd() { if (!addPanel) return; addPanel.remove(); addPanel = null; $("[data-dd-add]").setAttribute("aria-expanded", "false"); }
   $("[data-dd-add]").addEventListener("click", (e) => {
     if (addPanel) { closeAdd(); return; }
     const btn = e.currentTarget, where = addTarget(), kind = kindOf();
@@ -514,9 +681,9 @@
       addPanel.append(grp);
     });
     document.body.append(addPanel);
-    // Above the button, or below it when there is more room (rule F15).
-    window.CCUI.place(addPanel, { anchor: btn, side: "above", gap: 6 });
-    addRelease = window.CCUI.floating.open(closeAdd, { panel: addPanel, anchor: btn });
+    const r = btn.getBoundingClientRect();
+    addPanel.style.setProperty("--dd-add-left", Math.round(r.left) + "px");
+    addPanel.style.setProperty("--dd-add-bottom", Math.round(window.innerHeight - r.top + 6) + "px");
     btn.setAttribute("aria-expanded", "true");
     const first = addPanel.querySelector("button"); if (first) first.focus();
   });
@@ -1331,7 +1498,7 @@
   pagesBox.addEventListener("dragstart", (e) => {
     const p = e.target.closest && e.target.closest("[data-part]");
     if (!p || !locate(p.dataset.part)) return;
-    e.dataTransfer.setData(DRAG, p.dataset.part); e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData(DRAG, dragIds(p.dataset.part)); e.dataTransfer.effectAllowed = "move";
     p.classList.add("is-dragging");
   });
   pagesBox.addEventListener("dragend", () => { $$(".is-dragging", pagesBox).forEach((x) => x.classList.remove("is-dragging")); clearPageDrops(); });
@@ -1349,7 +1516,7 @@
     e.preventDefault(); clearPageDrops();
     const p = e.target.closest && e.target.closest("[data-part]");
     if (!p) { put(id, doc.modules, doc.modules.length); return; }
-    if (p.dataset.part === id) return;
+    if (id.split(",").includes(p.dataset.part)) return;
     const z = pageZone(p, e), here = locate(p.dataset.part);
     if (!here) return;
     if (z === "in") put(id, here.m.children, here.m.children.length);
@@ -1396,7 +1563,12 @@
 
   // ------------------------------------------------------------------ start
 
-  function drawAll() { drawModules(); drawPages(); if (open && locate(open)) openPart(open); else showDocument(); }
+  function drawAll() {
+    [...picked].forEach((x) => { if (!locate(x)) picked.delete(x); });
+    if (picked.size === 1) { open = [...picked][0]; picked.clear(); }
+    drawModules(); drawPages();
+    if (picked.size) showPicked(); else if (open && locate(open)) openPart(open); else showDocument();
+  }
   const placeRoot = () => root.style.setProperty("--dd-top", Math.max(0, root.getBoundingClientRect().top + window.scrollY) + "px");
   placeRoot();
   window.addEventListener("resize", placeRoot);
