@@ -12,10 +12,11 @@ mkdirSync(out, { recursive: true });
 
 await build({ entryPoints: ["mobile/mobile.js"], bundle: true, minify: true, format: "iife", target: "es2020", outfile: `${out}/editor.js`, legalComments: "none" });
 
-const style = readFileSync(`${web}/style.css`, "utf8");
+// The colour tokens live in tokens.css (they moved out of style.css in 5.4.0).
+const style = readFileSync(`${web}/tokens.css`, "utf8");
 const block = (start) => {
   const from = style.indexOf(start);
-  if (from < 0) throw new Error(`style.css has no ${start}`);
+  if (from < 0) throw new Error(`tokens.css has no ${start}`);
   return style.slice(from, style.indexOf("\n}", from) + 2);
 };
 const sheets = ["notebook_tiptap.css", "notebook_blocks.css", "notebook_inline.css", "notebook_design.css", "notebook_raw.css"].map((f) => readFileSync(`${web}/notebook/${f}`, "utf8"));
