@@ -99,7 +99,9 @@
 {% set _title = _sg.title if _sg else title %}
 {% set _banner = banner if banner is not none else page_header_banner(request) %}
 {% set _scope = banner_image_scope if banner is not none else (_banner.scope if _banner else '') %}
-{% set _plain = (not bar) or request.scope.get('path', '').startswith('/settings') %}
+{% set _frame = explorer_frame is defined and explorer_frame %}
+{# A file in the explorer's frame (a note, a book) takes the explorer's own bar instead of the plain header (static/explorer.js). #}
+{% set _plain = ((not bar) or request.scope.get('path', '').startswith('/settings')) and not _frame %}
 <div class="page-header-region">
 <div class="page-header-narrow{% if _banner %} has-banner{% endif %}"{% if _plain %} data-plain{% endif %}>
     {% if _banner %}
@@ -116,7 +118,10 @@
        gets the one that searches everything; the explorer keeps its address bar. #}
     <button type="button" class="icon-btn header-sidebar-btn" data-sidebar-toggle title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
     {% set _body = caller() if caller else '' %}
-    {% set _own = (explorer_frame is defined and explorer_frame) or ('explorer-bar' in _body) %}
+    {% set _own = _frame or ('explorer-bar' in _body) %}
+    {# The frame's bar (Back, Forward, Up, the file's path) leads the page's own buttons, as the header bar does elsewhere, so it
+       takes the same 34px glass buttons, the full width and the phone's one-row layout. #}
+    {% if _frame %}{% set _fbar %}{% include "_explorer_frame_bar.html" %}{% endset %}{% set _body = _fbar ~ _body %}{% endif %}
     {# István 2026-12-12: a note's page and the Settings pages keep their 5.5 header: no search bar, a Back chevron to the page
        above, then the page's own buttons. `bar=false` asks for it; every Settings page has it. #}
     {% if not _own and not _plain %}{% set _body = header_bar() ~ _body %}{% endif %}
@@ -124,9 +129,6 @@
     {% set _link %}{% if _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('arrow-up', 'icon-sm') }}</a>{% endif %}{% endset %}{# Nothing above this page: no greyed-out Up (calm by default). #}
     {% set _body = _body.replace('<span data-header-up hidden></span>'|safe, _link) %}
     {% if _plain and _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" aria-label="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}" title="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>{% endif %}
-    {% if explorer_frame is defined and explorer_frame %}
-    {% include "_explorer_frame_bar.html" %}
-    {% endif %}
     {% if title_extra %}{{ title_extra }}{% endif %}
     <div class="spacer"></div>
     {% if _body %}

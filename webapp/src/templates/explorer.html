@@ -14,9 +14,7 @@
 {% block main_class %}main-full-width explorer-page{% endblock %}
 {% macro qs(over) %}/explorer?{{ ({'group': group if group else '', 'month': app.month or '', 'folder': folder, 'space': space, 'tag': tag, 'kind': kind, 'view': view, 'sort': sort, 'q': q_text, 'sub': '' if sub else '0', 'sensitive': '1' if sensitive else ''} | combine(over)) | items_query }}{% if 'missing' not in over %}{% for m in missing %}&amp;missing={{ m }}{% endfor %}{% endif %}{% for t in types %}&amp;type={{ t | urlencode }}{% endfor %}{% if 'status' not in over %}{% for s in statuses %}&amp;status={{ s | urlencode }}{% endfor %}{% endif %}{% for a in authors %}&amp;author={{ a | urlencode }}{% endfor %}{% for s in sources %}&amp;source={{ s | urlencode }}{% endfor %}{% for c in ctags %}&amp;ctag={{ c | urlencode }}{% endfor %}{% endmacro %}
 {% set q_text = q %}
-{# The folder tree sits in the app's sidebar, under the Explorer entry, instead of in a panel of its own (the sidebar opens wide on this page). #}
 {# The folder tree sits in the right column above the details (István 2026-12-12), not in the main sidebar. #}
-{% block sidebar_explorer %}{% endblock %}
 {% block content %}
 {% call page_header_narrow("Explorer", "folder") %}
     <div class="explorer-bar" role="toolbar" aria-label="{{ _("Navigation") }}">

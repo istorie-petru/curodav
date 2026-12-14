@@ -149,7 +149,8 @@ window.addEventListener("pagehide", () => {
     try { sessionStorage.setItem(EXPLORER_KEEP, JSON.stringify(window.ccExplorerKept())); } catch (e) { /* private mode */ }
 });
 
-// A file opened in the frame (a note, the reader): the folder tree and Back and Forward; the rest is the page's own.
+// A file opened in the frame (a note, the reader): Back and Forward; the rest is the page's own. The main sidebar stays as the person
+// left it: the folder tree is the explorer's own right column, never the sidebar (István 2026-12-12).
 function explorerFrameBoot(on) {
     // Back returns to the folder this was opened from; opened another way (a link, a new tab), to the last folder opened, else its own.
     const bar = document.querySelector("[data-explorer-frame]");
@@ -162,7 +163,6 @@ function explorerFrameBoot(on) {
         window.location.href = last || bar?.dataset.folderHref || "/explorer";
     });
     document.querySelector("[data-explorer-forward]")?.addEventListener("click", () => history.forward());
-    if (window.innerWidth > 720) document.documentElement.setAttribute("data-sidebar-expanded", "1");
 }
 
 function explorerBoot() {
