@@ -100,3 +100,12 @@ def test_pineart_comes_in_whole_again_and_again_without_overwriting(client, tmp_
         kept = {r["key"] for r in conn.execute("SELECT key FROM art_kept WHERE kind = 'settings'")}
         assert kept == {"collection.page_size"}
     assert hashlib.sha256((root / "db.sqlite3").read_bytes()).hexdigest() == before
+
+
+def test_nsfw_links_reach_a_phone_only_in_nsfw_mode(client):
+    h = _h(client)
+    for title, group in (("Shop", "Shops"), ("Adult", "NSFW art")):
+        assert client.post("/api/v1/media/art/links", json={"title": title, "url": f"https://{title.lower()}.example/", "group_name": group}, headers=h).status_code == 201
+    titles = lambda **p: [link["title"] for link in client.get("/api/v1/media/art", params=p, headers=h).json()["links"]]
+    assert titles() == ["Shop"]
+    assert sorted(titles(sensitive=True)) == ["Adult", "Shop"]

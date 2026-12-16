@@ -17,7 +17,11 @@
       root.setProperty("--hdr-total", region.getBoundingClientRect().height + "px");
     }
 
-    function closePanel() { if (panel) panel.hidden = true; }
+    var release = null;
+    function closePanel() {
+      if (release) { release(); release = null; }
+      if (panel) panel.hidden = true;
+    }
 
     function ensureMore() {
       if (more) return;
@@ -34,12 +38,11 @@
       document.body.appendChild(panel);
       more.addEventListener("click", function (e) {
         e.stopPropagation();
-        panel.hidden = !panel.hidden;
-        if (!panel.hidden) {
-          var r = more.getBoundingClientRect();
-          panel.style.top = r.bottom + 4 + "px";
-          panel.style.right = Math.max(8, window.innerWidth - r.right) + "px";
-        }
+        if (!panel.hidden) { closePanel(); return; }
+        panel.hidden = false;
+        // Right-aligned under the button, or above it when there is more room (rule F15).
+        window.CCUI.place(panel, { anchor: more, align: "end" });
+        release = window.CCUI.floating.open(closePanel, { panel: panel, anchor: more });
       });
       document.addEventListener("click", function (e) {
         if (panel && !panel.hidden && !panel.contains(e.target) && !e.target.closest(".multiselect-panel, .action-menu-panel, .dtp-panel")) closePanel();
@@ -93,19 +96,22 @@
     fit();
   }
 
-  // A page's back arrow to a folder (a note's) goes to the last folder opened in the explorer, when there is one.
-  function backToLastFolder() {
-    var link = document.querySelector("a[data-back-folder]");
-    var last = "";
-    try { last = sessionStorage.getItem("cc-explorer-last") || ""; } catch (e) { last = ""; }
-    if (!link || !last || last.indexOf("/explorer") !== 0) return;
-    link.href = last;
-    link.title = t("Back to the folder");
-    link.setAttribute("aria-label", t("Back to the folder"));
+  // A page's back arrow that means "back where I came from" (a note's): when the last page was one of ours, it walks the
+  // history like the browser's Back; opened from outside (a bookmark, a new tab), it follows its own link.
+  function backByHistory() {
+    document.addEventListener("click", function (e) {
+      var link = e.target.closest && e.target.closest("a[data-back-history]");
+      if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var from = null;
+      try { from = document.referrer ? new URL(document.referrer) : null; } catch (err) { from = null; }
+      if (!from || from.origin !== window.location.origin || from.href === window.location.href || window.history.length <= 1) return;
+      e.preventDefault();
+      window.history.back();
+    });
   }
+  backByHistory();
 
   function init() {
-    backToLastFolder();
     var region = document.querySelector(".page-header-region");
     if (region && !region.dataset.headerBar) { region.dataset.headerBar = "1"; setup(region); }
   }

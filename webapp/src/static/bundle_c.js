@@ -1227,7 +1227,9 @@ try {
         .filter(Boolean);
     }
 
+    let release = null;
     function closeMenu() {
+      if (release) { release(); release = null; }
       menu.innerHTML = "";
       menu.classList.remove("is-open");
     }
@@ -1269,6 +1271,9 @@ try {
         menu.appendChild(item);
       });
       menu.classList.add("is-open");
+      // Below the field, or above it when there is more room (rule F15).
+      window.CCUI.place(menu, { anchor: input, matchWidth: true, gap: 2 });
+      if (!release) release = window.CCUI.floating.open(closeMenu, { panel: menu, anchor: input });
     }
 
     input.addEventListener("input", openMenu);
@@ -2030,21 +2035,17 @@ try {
     panel.addEventListener("keydown", onPanelKey);
     return panel;
   }
+  // Below the field, or above it when there is more room (rule F15).
   function place() {
     if (!openFor) return;
     const r = openFor.getBoundingClientRect();
     panel.style.minWidth = kindOf(openFor) === "time" ? Math.max(r.width, 150) + "px" : "";
-    const box = panel.getBoundingClientRect();
-    const vh = window.innerHeight;
-    const vw = document.documentElement.clientWidth;
-    let top = r.bottom + 4;
-    if (top + box.height > vh - 8 && r.top - 4 - box.height > 8) top = r.top - 4 - box.height;
-    const left = Math.min(Math.max(8, r.left), vw - box.width - 8);
-    panel.style.top = Math.round(top) + "px";
-    panel.style.left = Math.round(left) + "px";
+    window.CCUI.place(panel, { anchor: openFor });
   }
+  let release = null;
   function close(refocus) {
     if (!panel || panel.hidden) return;
+    if (release) { release(); release = null; }
     panel.hidden = true;
     panel.innerHTML = "";
     const f = openFor;
@@ -2071,6 +2072,7 @@ try {
       renderTimes();
     }
     place();
+    release = window.CCUI.floating.open(() => close(false), { panel, anchor: f });
   }
 
   function renderCalendar() {

@@ -27,7 +27,9 @@
     let choices = null, asked = 0, active = -1, entries = [], waiting = 0;
 
     // ---------------------------------------------------------------- suggestions
+    let sugRelease = null;
     function close() {
+      if (sugRelease) { sugRelease(); sugRelease = null; }
       list.hidden = true;
       box.setAttribute("aria-expanded", "false");
       box.removeAttribute("aria-activedescendant");
@@ -71,6 +73,8 @@
       entries.push({ filter: { q: text } });
       list.replaceChildren(...kids);
       list.hidden = false;
+      // The suggestions sit under the top bar's search field; like every floating list, opening them closes the rest (rule F15).
+      if (!sugRelease) sugRelease = CCUI.floating.open(close, { panel: list, anchor: box });
       box.setAttribute("aria-expanded", "true");
       mark(-1);
     }
@@ -137,21 +141,21 @@
       modal.body.querySelector(".dtf-input").focus();
     }
 
+    let release = null;
     function closePanel() {
       if (panel.hidden) return;
+      if (release) { release(); release = null; }
       panel.hidden = true;
       filterButton.setAttribute("aria-expanded", "false");
     }
     function openPanel() {
       if (!shown) return;
-      if (window.CCActionMenu) window.CCActionMenu.close();
-      document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: panel }));
       drawPanel();
-      const r = form.getBoundingClientRect(), width = Math.min(460, window.innerWidth - 16);
-      panel.style.width = width + "px";
-      panel.style.top = Math.round(r.bottom + 6) + "px";
-      panel.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - width - 8))) + "px";
+      panel.style.width = Math.min(460, window.innerWidth - 16) + "px";
       panel.hidden = false;
+      // Below the search field, or above it when there is more room (rule F15).
+      CCUI.place(panel, { anchor: form, gap: 6 });
+      release = CCUI.floating.open(closePanel, { panel, anchor: filterButton });
       filterButton.setAttribute("aria-expanded", "true");
     }
     const opt = (label, on, onClick) => {

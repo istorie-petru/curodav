@@ -3,8 +3,9 @@
 
   function close(restoreFocus) {
     if (!open) return;
-    const { el, trigger, backdrop } = open;
+    const { el, trigger, backdrop, release } = open;
     open = null;
+    if (release) release();
     el.remove();
     if (backdrop) backdrop.remove();
     if (trigger) trigger.setAttribute("aria-expanded", "false");
@@ -119,7 +120,8 @@
       document.body.appendChild(el);
       position(el, trigger.closest(".month-day-cell") || trigger);
     }
-    open = { el, trigger, backdrop };
+    // Only one floating element at a time (rule F15).
+    open = { el, trigger, backdrop, release: window.CCUI.floating.open(() => close(false), { panel: el, anchor: trigger }) };
     trigger.setAttribute("aria-expanded", "true");
     const first = el.querySelector(".cal-pop-row") || el.querySelector(".cal-popover-title");
     if (first) first.focus();

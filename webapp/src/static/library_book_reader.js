@@ -81,14 +81,27 @@ if (root) {
     fetch("/settings/library/reader", { method: "POST", headers: { "X-Requested-With": "fetch" }, body });
   }
   const panel = root.querySelector("[data-reader-panel]");
-  const appearance = document.querySelector("[data-reader-appearance]");
-  appearance.addEventListener("click", (e) => {
+  // Appearance opens under its button, or beside or above it where there is more room; one floating panel at a time (rule F15).
+  let panelRelease = null, panelButton = null;
+  function closePanel() {
+    if (panelRelease) { const r = panelRelease; panelRelease = null; r(); }
+    panel.hidden = true;
+    if (panelButton) panelButton.setAttribute("aria-expanded", "false");
+    panelButton = null;
+  }
+  document.querySelectorAll("[data-reader-appearance]").forEach((appearance) => appearance.addEventListener("click", (e) => {
     e.stopPropagation();
-    panel.hidden = !panel.hidden;
-    appearance.setAttribute("aria-expanded", String(!panel.hidden));
-  });
+    if (!panel.hidden && panelButton === appearance) { closePanel(); return; }
+    closePanel();
+    panel.hidden = false;
+    panelButton = appearance;
+    window.CCUI.place(panel, { anchor: appearance, align: "end" });
+    panelRelease = window.CCUI.floating.open(closePanel, { panel, anchor: appearance });
+    appearance.setAttribute("aria-expanded", "true");
+  }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) closePanel(); });
   document.addEventListener("click", (e) => {
-    if (!panel.hidden && !panel.contains(e.target) && !e.target.closest("[data-reader-appearance]")) panel.hidden = true;
+    if (!panel.hidden && !panel.contains(e.target) && !e.target.closest("[data-reader-appearance]")) closePanel();
     if (!pop.hidden && !pop.contains(e.target) && !picked) hidePop();
   });
   panel.addEventListener("click", (e) => {
@@ -439,7 +452,9 @@ if (root) {
     const box = root.getBoundingClientRect();
     return { x: f.left - box.left, y: f.top - box.top };
   }
+  let popRelease = null;
   function hidePop() {
+    if (popRelease) { const r = popRelease; popRelease = null; r(); }
     pop.hidden = true;
     pop.querySelector("[data-reader-sources]").hidden = true;
     pop.querySelector("[data-reader-define]").hidden = true;
@@ -456,9 +471,11 @@ if (root) {
     pop.querySelector('[data-act="delete-both"]').hidden = mode !== "existing";
     pop.querySelector("[data-reader-sources]").hidden = true;
     pop.querySelector("[data-reader-define]").hidden = true;
-    const top = off.y + r.top - pop.offsetHeight - 8;
-    pop.style.top = (top < 4 ? off.y + r.bottom + 8 : top) + "px";
-    pop.style.left = Math.max(8, Math.min(off.x + r.left, root.clientWidth - pop.offsetWidth - 8)) + "px";
+    // Above the chosen words, or below them when there is more room (rule F15). The range is measured inside the
+    // book's frame, so it is moved by where that frame sits.
+    const box = root.getBoundingClientRect(), x = box.left + off.x, y = box.top + off.y;
+    window.CCUI.place(pop, { rect: { left: x + r.left, right: x + r.right, top: y + r.top, bottom: y + r.bottom }, side: "above", gap: 8, keepPosition: true });
+    if (!popRelease) popRelease = window.CCUI.floating.open(hidePop, { panel: pop });
   }
   function onSelection(doc, index) {
     const sel = doc.getSelection();

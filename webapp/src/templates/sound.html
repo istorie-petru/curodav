@@ -25,7 +25,8 @@
     <button type="button" class="snd-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="sndSide" aria-label="{{ _("Menu") }}"></button>
     {{ header_bar(scope='Sound', label='Search music', live=true, field={'data-search': true}, filters_attr='data-snd-filters') }}
     <div class="snd-context" data-context></div>
-    <button type="button" class="btn primary snd-add" data-add-song title="{{ _("Add a song") }}" aria-label="{{ _("Add a song") }}">{{ icon('upload', 'icon-sm') }} <span class="snd-add-label">{{ _("Add") }}</span></button>
+    {# The header's one + (canon 2.2: no text in a header bar). #}
+    <button type="button" class="header-add snd-add-btn" data-add-song title="{{ _("Add a song") }}" aria-label="{{ _("Add a song") }}">{{ icon('plus', 'icon-sm') }}</button>
 {% endcall %}
 {# Sound's own sidebar under the Curodav header, as Pineart's and Captures' (rule F14): its places, then the playlists. #}
 <aside class="snd-side" id="sndSide" aria-label="{{ _("Sound") }}">

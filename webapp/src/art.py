@@ -280,8 +280,9 @@ def boards(conn: sqlite3.Connection, shown: list[dict[str, Any]], today: date | 
     return out
 
 
-def library(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Everything around the pictures: keywords and their categories, graph rules, links, the profile and the bin."""
+def library(conn: sqlite3.Connection, sensitive: bool = True) -> dict[str, Any]:
+    """Everything around the pictures: keywords and their categories, graph rules, links, the profile and the bin. `sensitive=False`
+    leaves out the NSFW links, for a phone whose NSFW mode is off."""
     def rows(sql: str) -> list[dict[str, Any]]:
         return [dict(r) for r in conn.execute(sql)]
 
@@ -291,7 +292,7 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
         "keywords": [r | {"sensitive": bool(r["sensitive"])} for r in rows("SELECT name, color, category, sensitive, link_url, icon FROM art_tags ORDER BY name COLLATE NOCASE")],
         "categories": [r | {"links_enabled": bool(r["links_enabled"])} for r in rows("SELECT name, color, icon, links_enabled FROM art_categories ORDER BY position, name COLLATE NOCASE")],
         "rules": rows("SELECT uid, name, from_category, to_category, via_category FROM art_rules ORDER BY name, uid"),
-        "links": [art_links.payload(link) for link in feeds.list_links(conn, keyword=art_links.MARK, by_position=True)],
+        "links": [art_links.payload(link) for link in feeds.list_links(conn, keyword=art_links.MARK, by_position=True, sensitive=sensitive)],
         **user_profile.for_art(conn),
         "trash": rows("SELECT uid, title, deleted_at, substr(hash, 1, 12) AS version, width, height, color FROM art_items "
                       "WHERE deleted_at != '' AND version_of = '' AND crop_target = '' ORDER BY deleted_at DESC, uid"),

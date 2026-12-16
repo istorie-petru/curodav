@@ -5,11 +5,19 @@
   window.ccAllAppsBound = true;
   function panel() { return document.getElementById("all-apps-panel"); }
   function button() { return document.querySelector("[data-all-apps]"); }
+  let release = null;
   function setOpen(open) {
     const p = panel();
     const btn = button();
     if (!p || !btn) return;
+    if (release && !open) { const r = release; release = null; r(); }
     p.hidden = !open;
+    if (window.CCUI) window.CCUI.unplace(p);
+    // Beside its button on the side that has room (rule F15). On a phone it is part of the drawer or spans the screen.
+    if (open && window.CCUI) {
+      if (window.matchMedia("(min-width: 721px)").matches) window.CCUI.place(p, { anchor: btn, side: "right", gap: 8, keepPosition: true });
+      if (!release) release = window.CCUI.floating.open(() => setOpen(false), { panel: p, anchor: btn });
+    }
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     btn.classList.toggle("is-open", open);
   }

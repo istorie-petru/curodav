@@ -184,13 +184,8 @@
     });
     var activeRow = popup.querySelector(".is-active");
     if (activeRow && activeRow.scrollIntoView) activeRow.scrollIntoView({ block: "nearest" });
-    var rect = caretRect(state.node, state.start + (state.open || 1) + state.query.length);
-    var width = popup.offsetWidth, height = popup.offsetHeight;
-    var left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
-    var top = rect.bottom + 6;
-    if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
-    popup.style.left = left + "px";
-    popup.style.top = top + "px";
+    // Below the caret, or above it when there is more room (rule F15).
+    window.CCUI.place(popup, { rect: caretRect(state.node, state.start + (state.open || 1) + state.query.length), gap: 6 });
   }
 
   function chipFor(item) {

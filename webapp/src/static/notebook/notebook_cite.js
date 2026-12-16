@@ -81,13 +81,8 @@
 
     function place() {
       if (!popup || !state) return;
-      var coords = editor.view.coordsAtPos(state.to);
-      var width = popup.offsetWidth, height = popup.offsetHeight;
-      var left = Math.min(Math.max(8, coords.left), window.innerWidth - width - 8);
-      var top = coords.bottom + 6;
-      if (top + height > window.innerHeight - 8) top = Math.max(8, coords.top - height - 6);
-      popup.style.left = left + "px";
-      popup.style.top = top + "px";
+      // Below the caret, or above it when there is more room (rule F15).
+      window.CCUI.place(popup, { rect: editor.view.coordsAtPos(state.to), gap: 6 });
     }
 
     function render() {
@@ -190,9 +185,8 @@
       input.setAttribute("aria-label", t("Page"));
       box.appendChild(input);
       document.body.appendChild(box);
-      var rect = marker.getBoundingClientRect();
-      box.style.left = Math.min(rect.right + 4, window.innerWidth - 140) + "px";
-      box.style.top = (rect.top - 4) + "px";
+      // Beside the marker, on the side that has room (rule F15).
+      window.CCUI.place(box, { anchor: marker, side: "right" });
       var floating = window.NotebookFloating.open(box, function () { box.remove(); });
       input.focus();
       var done = false;

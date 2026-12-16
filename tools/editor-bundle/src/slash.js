@@ -54,7 +54,9 @@ export const SlashMenu = Extension.create({
     const field = () => !!(editor.options.element && editor.options.element.closest && editor.options.element.closest("[data-md-field]"));
     let menu = null;
 
+    let unlist = null;
     const close = () => {
+      if (unlist) { const fn = unlist; unlist = null; fn(); }
       if (menu) menu.remove();
       menu = null;
       shown = null;
@@ -66,10 +68,14 @@ export const SlashMenu = Extension.create({
       shown = { view, spot };
       try {
         const at = view.coordsAtPos(spot.from);
-        menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 248))}px`;
-        const below = at.bottom + 6;
-        const flip = below + menu.offsetHeight > window.innerHeight;
-        menu.style.top = `${flip ? Math.max(8, at.top - menu.offsetHeight - 6) : below}px`;
+        // Below the slash, or above it when there is more room: the app's one positioner (static/ui/menu.js, rule F15).
+        if (window.CCUI && window.CCUI.place) window.CCUI.place(menu, { rect: at, gap: 6 });
+        else {
+          menu.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - 248))}px`;
+          const below = at.bottom + 6;
+          const flip = below + menu.offsetHeight > window.innerHeight;
+          menu.style.top = `${flip ? Math.max(8, at.top - menu.offsetHeight - 6) : below}px`;
+        }
       } catch (err) {
         /* no layout (tests) */
       }
@@ -152,6 +158,8 @@ export const SlashMenu = Extension.create({
                 menu.setAttribute("role", "listbox");
                 menu.setAttribute("aria-label", "Add a block");
                 document.body.appendChild(menu);
+                // One floating element at a time across the app (rule F15).
+                if (window.CCUI && window.CCUI.floating) unlist = window.CCUI.floating.open(close, { panel: menu });
               }
               menu.replaceChildren();
               list.forEach((item, i) => {

@@ -104,3 +104,15 @@ def test_a_link_is_marked_and_unmarked_nsfw_from_its_pineart_group():
     assert art_links.keywords_for(marked, {"group_name": "Shops"}) == ["Shops", "Pineart"]
     from_feeds = ["Art", "NSFW", "Pineart", "prints"]
     assert art_links.keywords_for(from_feeds, {"group_name": art_links.shown_group(from_feeds), "title": "x"}) == from_feeds
+
+
+def test_nsfw_links_stay_out_of_feeds_search_and_the_api_even_when_named():
+    conn = _db(OLD)
+    migrations_feeds.pineart_links(conn)
+    conn.execute("CREATE TABLE art_tags (name TEXT PRIMARY KEY, sensitive INTEGER NOT NULL DEFAULT 0)")
+    conn.execute("INSERT INTO art_tags (name, sensitive) VALUES ('Lewd', 1), ('Shops', 0)")
+    feeds.save_link(conn, fields={"url": "https://other.example/", "title": "Other", "keywords": ["lewd"]})
+    assert {l["uid"] for l in feeds.list_links(conn, sensitive=False)} == {"a", "c"}
+    assert feeds.list_links(conn, q="nsfw", sensitive=False) == [] and feeds.list_links(conn, keyword="NSFW", sensitive=False) == []
+    assert len(feeds.list_links(conn)) == 4  # Pineart's NSFW mode and lookups by uid still see them
+    assert "b" in {l["uid"] for l in feeds.list_links(conn, keyword=art_links.MARK, by_position=True)}

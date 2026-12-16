@@ -101,7 +101,6 @@
          active-state/URL logic to drift. `data-tab` marks the active
          link so app.js can scroll it into view on load without hardcoding
          per-tab knowledge in JS. -->
-    {% set sidebar_explorer_html = self.sidebar_explorer() %}
     {% include "_main_sidebar.html" %}
     {#- A page refreshes in place after a save (static/smart_region.js) unless it says `{% block smart_main %}off{% endblock %}`; a page with
         its own scripts says `on` once they survive the swap. #}
@@ -178,8 +177,8 @@
 {# The compact note editor for long text fields loads its files the first time a field is shown. #}
 {% include "_md_field_script.html" %}
 {% if module_on('library') %}{% include "_music_player.html" %}<script defer src="{{ static_url('ui/slider.js') }}"></script><script defer src="{{ static_url('ui/player.js') }}"></script><script defer src="{{ static_url('music_player.js') }}"></script>{% endif %}
-{# A file opened in the explorer's frame (a note, a book) keeps the explorer's Back, Forward and folder tree. #}
+{# A file opened in the explorer's frame (a note, a book) keeps the explorer's Back and Forward. #}
 {% if explorer_frame is defined and explorer_frame %}<script src="{{ static_url('explorer.js') }}"></script>{% endif %}
-{% block extra_scripts %}{% endblock %}{% if false %}{% block smart_main %}{% endblock %}{% block sidebar_explorer %}{% if explorer_frame is defined and explorer_frame %}{% with tree=explorer_frame.tree, tree_current=explorer_frame.tree_current, tree_open=true, folder=explorer_frame.folder %}{% include '_explorer_sidebar_tree.html' %}{% endwith %}{% endif %}{% endblock %}{% endif %}
+{% block extra_scripts %}{% endblock %}{% if false %}{% block smart_main %}{% endblock %}{% endif %}
 </body>
 </html>

@@ -48,7 +48,9 @@
         .filter(Boolean);
     }
 
+    let release = null;
     function closeMenu() {
+      if (release) { release(); release = null; }
       menu.innerHTML = "";
       menu.classList.remove("is-open");
     }
@@ -90,6 +92,9 @@
         menu.appendChild(item);
       });
       menu.classList.add("is-open");
+      // Below the field, or above it when there is more room (rule F15).
+      window.CCUI.place(menu, { anchor: input, matchWidth: true, gap: 2 });
+      if (!release) release = window.CCUI.floating.open(closeMenu, { panel: menu, anchor: input });
     }
 
     input.addEventListener("input", openMenu);

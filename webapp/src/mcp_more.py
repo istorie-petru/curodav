@@ -81,7 +81,7 @@ def follow_feed(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, Any]:
 def links(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, Any]:
     from . import feeds
 
-    return {"items": feeds.list_links(conn, q=a.get("q", ""), keyword=a.get("keyword", ""))[:max(1, min(int(a.get("limit") or 50), 200))]}
+    return {"items": feeds.list_links(conn, q=a.get("q", ""), keyword=a.get("keyword", ""), sensitive=False)[:max(1, min(int(a.get("limit") or 50), 200))]}
 
 
 def save_link(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, Any]:

@@ -444,11 +444,9 @@
       });
       menu.appendChild(b);
     });
-    var rect = anchor.getBoundingClientRect();
-    menu.style.position = "fixed";
-    menu.style.top = rect.bottom + 4 + "px";
-    menu.style.left = Math.max(8, rect.right - 64) + "px";
     document.body.appendChild(menu);
+    // Right-aligned below its button, or above it when there is more room (rule F15).
+    window.CCUI.place(menu, { anchor: anchor, align: "end" });
     menu._entry = window.NotebookFloating.open(menu, function () { menu.remove(); }, null, anchor);
   }
 

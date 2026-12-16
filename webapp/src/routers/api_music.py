@@ -56,7 +56,19 @@ def tracks(conn=Depends(_ready), token=Read):
     if not found and root is not None and read is not None:  # a phone may ask before anything scanned the folder
         music.scan(conn, root, read)
         found = music_listening.tracks(conn)
-    return {"items": found, "scannable": read is not None, "moved": music.moves(conn)}
+    from .. import music_care
+
+    # Artists with their own picture (artist.jpg in their folder, set on the web), each with the picture's time.
+    owners = {t["albumartist"] or t["artist"] or "Unknown artist" for t in found}
+    return {"items": found, "scannable": read is not None, "moved": music.moves(conn), "artist_pictures": music_care.artist_pictures(owners)}
+
+
+@router.get("/artists/picture")
+def artist_picture(name: str = "", conn=Depends(_ready), token=Read):
+    """An artist's own picture, as the web keeps it; 404 when they have none."""
+    from .. import music_care
+
+    return Response(_run(music_care.artist_picture, name), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
 @router.post("/scan")

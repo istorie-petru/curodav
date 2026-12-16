@@ -177,12 +177,22 @@
     "tagGraph.center_strength": 0.1,
     "tagGraph.show_categories": false
   };
-  function local() {
+  // NSFW mode lives in this tab only (sessionStorage): closing the tab turns it off, and other tabs never inherit it (István 2026-12-16).
+  var NSFW_KEY = "pineart.nsfw";
+  function nsfwOn() {
     try {
-      return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(LOCAL) ?? "{}") };
+      return sessionStorage.getItem(NSFW_KEY) === "1";
     } catch {
-      return { ...DEFAULTS };
+      return false;
     }
+  }
+  function local() {
+    let kept = {};
+    try {
+      kept = JSON.parse(localStorage.getItem(LOCAL) ?? "{}");
+    } catch {
+    }
+    return { ...DEFAULTS, ...kept, "collection.nsfw_mode": nsfwOn() };
   }
   var imageUrl = (key, version = "", size = 0) => `/pineart/image/${at(key)}?size=${size}&v=${version}`;
   function category(raw, name) {
@@ -263,13 +273,13 @@
     };
   }
   // With NSFW mode off, tags marked NSFW stay out of sight everywhere but Settings, Tags (István 2026-12-13): no tag lists,
-  // suggestions (unless typed in full), board tabs, graph nodes or boards searching only for them.
+  // suggestions (unless typed in full), board tabs, graph nodes or boards searching only for them. Pictures follow the mode
+  // strictly: naming a sensitive tag in a search no longer shows its pictures with the mode off (István 2026-12-16).
   function shownTag(name) {
     return Boolean(local()["collection.nsfw_mode"]) || !nsfwTags.has(String(name).toLowerCase());
   }
-  function allowed(r, named = []) {
+  function allowed(r) {
     const sensitive = r.tags.map((t) => t.toLowerCase()).filter((t) => nsfwTags.has(t));
-    if (sensitive.some((t) => named.includes(t))) return true;
     return local()["collection.nsfw_mode"] ? sensitive.length > 0 : sensitive.length === 0;
   }
   function find(raw, n) {
@@ -390,7 +400,7 @@
         const subs = (params.subboard_tag ?? []).map((n) => uid(n));
         list = list.filter((i) => subs.every((s) => i.tags.some((t) => t.toLowerCase() === s)));
       } else {
-        list = raw.items.filter((i) => allowed(i, query.tags));
+        list = raw.items.filter((i) => allowed(i));
       }
       list = list.filter((i) => matches({ ...i, orientation: orientation(i.width, i.height) }, query));
       if (!handOrder) list = ordered(list, sort);
@@ -418,7 +428,7 @@
       const channel = (c, i) => parseInt(c.slice(i, i + 2), 16) || 0;
       const far = (c) => [1, 3, 5].reduce((sum, i) => sum + (channel(c, i) - channel(me.color, i)) ** 2, 0);
       const shared = (i) => i.tags.filter((t) => mine.has(t.toLowerCase())).length;
-      return raw.items.filter((i) => i.uid !== me.uid && allowed(i, [...mine])).sort((a, b) => shared(b) - shared(a) || far(a.color) - far(b.color)).slice(0, 12).map((i) => item(raw, i));
+      return raw.items.filter((i) => i.uid !== me.uid && allowed(i)).sort((a, b) => shared(b) - shared(a) || far(a.color) - far(b.color)).slice(0, 12).map((i) => item(raw, i));
     },
     async upload(file, extra = {}) {
       const made = await send("items", fields({ file, title: extra.title, tags: extra.tags }));
@@ -740,8 +750,15 @@
     async putSettings(values) {
       const profile = {};
       const mine = { ...local() };
+      delete mine["collection.nsfw_mode"];
       for (const [key, value] of Object.entries(values)) {
-        if (key === "profile.display_name") profile.display_name = value;
+        if (key === "collection.nsfw_mode") {
+          try {
+            if (value) sessionStorage.setItem(NSFW_KEY, "1");
+            else sessionStorage.removeItem(NSFW_KEY);
+          } catch {
+          }
+        } else if (key === "profile.display_name") profile.display_name = value;
         else if (key === "profile.description") profile.description = value ?? "";
         else mine[key] = value;
       }
@@ -1182,10 +1199,10 @@
     const box = options.anchor;
     CCUI.menu.open({
       anchor: options.trigger,
-      point: box ? { x: box.left, y: box.bottom + 4 } : void 0,
+      rect: box || void 0,
       entries,
       render: options.renderContent,
-      align: options.align,
+      align: box ? options.align || "left" : options.align,
       matchWidth: options.matchTriggerWidth,
       ariaLabel: options.ariaLabel,
       onClose: options.onClose
@@ -1383,11 +1400,10 @@
      * coordinates, so it tracks the input no matter which clipped/scrolled
      * ancestor it's actually sitting in. */
     positionMenu() {
-      const rect = this.input.getBoundingClientRect();
-      this.menu.style.position = "fixed";
-      this.menu.style.left = `${rect.left}px`;
-      this.menu.style.top = `${rect.bottom + 4}px`;
-      this.menu.style.width = `${rect.width}px`;
+      // Below the field, or above it when there is more room (rule F15).
+      this.menu.style.width = `${this.input.getBoundingClientRect().width}px`;
+      CCUI.place(this.menu, { anchor: this.input });
+      if (!this.release) this.release = CCUI.floating.open(() => this.closeMenu(), { panel: this.menu, anchor: this.input });
     }
     highlight(index) {
       const rows = [...this.menu.children];
@@ -1466,6 +1482,7 @@
       }
     }
     closeMenu() {
+      if (this.release) { const release = this.release; this.release = null; release(); }
       this.menu.classList.remove("open");
       this.menu.replaceChildren();
       this.highlighted = -1;
@@ -3161,12 +3178,22 @@
       container.append(row, this.dropdown);
       this.element = el("div", { class: "filterbar" });
       this.element.append(container);
+      let release = null;
+      const closeDropdown = () => {
+        if (release) { const r = release; release = null; r(); }
+        this.dropdown.classList.remove("open");
+      };
       this.input.addEventListener("focus", () => {
         this.dropdown.classList.add("open");
         this.renderTags();
+        // Under the header's search field like every app's Filters panel, or above it when there is more room (rule F15).
+        const field = document.querySelector(".header-bar [data-header-form]");
+        this.dropdown.style.width = `${Math.min(440, window.innerWidth - 16)}px`;
+        CCUI.place(this.dropdown, { anchor: field && field.getClientRects().length ? field : container, gap: 6 });
+        if (!release) release = CCUI.floating.open(closeDropdown, { panel: this.dropdown, anchor: this.input });
       });
       document.addEventListener("click", (event) => {
-        if (!container.contains(event.target)) this.dropdown.classList.remove("open");
+        if (!container.contains(event.target)) closeDropdown();
       });
       this.tagFilter.addEventListener("input", () => this.renderTags());
       let debounceTimer;
@@ -5077,7 +5104,7 @@
         }
       );
       const nsfwHint = el("p", { class: "hint" });
-      nsfwHint.textContent = window.t("Off hides the tags marked NSFW; on shows only them.");
+      nsfwHint.textContent = window.t("Off hides the tags marked NSFW; on shows only them, until this tab closes.");
       privacy.append(nsfwRow, nsfwHint);
       const cleanup = el("div", { class: "settings-group" }, `<h4>${window.t("Cleanup")}</h4>`);
       const duplicatesRow = el("div", { class: "field-row" });
@@ -5193,7 +5220,7 @@
       const hideInput = hideSwitch.input;
       hideRow.append(hideRowLabel, hideSwitch.element);
       const hideHint = el("p", { class: "hint", style: "margin-top:-4px;" });
-      hideHint.textContent = "Hidden from the Feed and boards by default \u2014 switch on NSFW mode in Collection settings to see it, or search for it by name.";
+      hideHint.textContent = "Hidden from the Feed and boards by default \u2014 switch on NSFW mode in Collection settings to see it.";
       const linkRowWrap = el("div", { class: "field-col", style: "margin-top:10px;" });
       const linkRowLabel2 = el("label");
       linkRowLabel2.textContent = window.t("Link to (existing or new tag)");

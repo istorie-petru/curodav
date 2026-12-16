@@ -1,6 +1,6 @@
 {# The main sidebar and the phone's bottom bar, shared by base.html and the apps with a page of their own (Pineart, Captures;
-   page frame 2026-12-12). Needs `active_tab`, `_add` and add_control (from _quick_add_target.html); `sidebar_explorer_html` is the
-   Explorer's folder tree, which base.html renders from its sidebar_explorer block. #}
+   page frame 2026-12-12). Needs `active_tab`, `_add` and add_control (from _quick_add_target.html).
+   The Explorer's folder tree is never here: it sits in the explorer's right column (István 2026-12-12). #}
 {% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
     {% if not hide_tabbar %}
     <nav class="tabbar" id="mobile-nav-drawer" role="navigation" aria-label="{{ _("Main") }}">
@@ -12,7 +12,6 @@
         {# Pinned apps, plus the app you are in when it is not pinned, so the sidebar always shows where you are. #}
         {% for app in _sb_apps if app.key != 'spaces' and (app.shown or active_tab in app.tabs) %}
         <a href="{{ app.href }}" data-tab="{{ app.key }}" class="tab-btn tab-btn-app {% if active_tab in app.tabs %}active{% endif %}" title="{{ app.name|tr }}" aria-label="{{ app.name|tr }}">{{ icon(app.icon) }}<span>{{ app.name|tr }}</span></a>
-        {% if app.key == 'explorer' %}{{ sidebar_explorer_html|default('') }}{% endif %}
         {% endfor %}
         {% set _sb_groups = sidebar_groups(request) if (_sb_apps | selectattr('key', 'equalto', 'spaces') | selectattr('shown') | list) else [] %}
         {% if _sb_groups %}

@@ -3,6 +3,7 @@
   var URL = "/settings/library/books/job";
   var toast = null;
   var timer = 0;
+  var closed = false;  // the person closed this run's toast: the job goes on quietly (its buttons stay off) until it ends
 
   function fraction(s) {
     return s.total ? s.done / s.total : null;
@@ -11,7 +12,9 @@
   function show(s) {
     var opts = { title: s.label || "Library", message: s.message || "Working…", icon: "refresh-cw", progress: fraction(s) };
     if (toast && toast.isAlive() && toast.set(opts)) return;
-    toast = window.ccToast(Object.assign({ persistent: true, className: "toast-job" }, opts));
+    if (closed) return;
+    var made = window.ccToast(Object.assign({ persistent: true, className: "toast-job", onDismiss: function () { if (toast === made) closed = true; } }, opts));
+    toast = made;
   }
 
   function finish(s) {
@@ -24,6 +27,7 @@
       window.ccToast(Object.assign({ duration: failed ? 15000 : 8000 }, opts));
     }
     toast = null;
+    closed = false;
     setButtons(false);
     // Settings, Library counts the books waiting for review: draw it again once the search is over.
     if (s.job === "find_missing" && document.getElementById("find-pages-form")) setTimeout(function () { (window.ccSmartRefresh ? window.ccSmartRefresh() : Promise.resolve(false)).then(function (done) { if (!done) window.location.reload(); }); }, 2500);

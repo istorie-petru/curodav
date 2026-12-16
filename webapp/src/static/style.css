@@ -4666,7 +4666,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 .header-view.active::after{content:""; position:absolute; left:10px; right:10px; bottom:-11px; height:3px; border-radius:3px 3px 0 0; background:var(--hdr-fg);}
 .header-icon{position:relative; z-index:1; flex:none; width:34px; height:34px; border:0; box-shadow:none; background:var(--hdr-glass); color:var(--hdr-fg);}
 .header-icon:hover{background:var(--hdr-glass-hover);}
-.header-add{position:relative; z-index:1; flex:none; display:inline-grid; place-items:center; width:34px; height:34px; border-radius:var(--radius-md, 8px); background:var(--accent); color:var(--accent-contrast, #fff); text-decoration:none; transition:filter var(--dur-fast) var(--ease-standard);}
+.header-add{position:relative; z-index:1; flex:none; display:inline-grid; place-items:center; width:34px; height:34px; border:0; cursor:pointer; border-radius:var(--radius-md, 8px); background:var(--accent); color:var(--accent-contrast, #fff); text-decoration:none; transition:filter var(--dur-fast) var(--ease-standard);}
 .header-add:hover{filter:brightness(1.08); text-decoration:none;}
 .header-add .icon{stroke-width:2.2;}
 /* Header controls: one look at every width (the phone strip only changes layout, never the buttons). */
@@ -4690,7 +4690,9 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 
 @media (min-width:721px){
   .page-header-region > .page-header-narrow.has-banner::after{background:rgba(0,0,0,.45);}
-  .page-header-narrow:has(.page-header-narrow-actions .btn.primary) .header-add{display:none;}
+  /* A page with its own primary button in the bar drops the +. The Filters panel's Done is not one: counting it hid the + on
+     every page with a header bar (5.6.0 to 5.6.3). */
+  .page-header-narrow:has(.page-header-narrow-actions .btn.primary:not([data-filters-done])) .header-add{display:none;}
   .page-header-region .page-header-narrow-actions{display:contents;}
   .page-header-region .page-header-narrow-actions > *{position:relative; z-index:1;}
   .page-header-region .header-views{order:5; padding:0; gap:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass); align-self:center; overflow:hidden;}
@@ -4709,7 +4711,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .nbtb .nbtb-context{font-size:var(--text-sm);}
 }
 @media (max-width:720px){
-  .header-add, .header-add-menu{display:none;}
+  /* The + stays on a phone's bar too (canon 2.2: search, Add, More, avatar), the folder's New menu as well. */
   .header-view.active::after{bottom:-3px;}
   .header-views{order:3; flex:1 1 100%; justify-content:stretch;}
   .header-view{flex:1; justify-content:center;}
@@ -5911,7 +5913,6 @@ html[data-explorer-size="l"] .explorer-grid.explorer-pictures{columns:280px;}
 .explorer-context .ctx-arrow{margin-left:auto;}
 .ctx-sub > .ctx-sub-panel{display:none; position:absolute; left:100%; right:auto; top:-5px; bottom:auto; min-width:200px; max-height:60vh; overflow-y:auto; padding:var(--space-1); margin:0;}
 .ctx-sub:hover > .ctx-sub-panel, .ctx-sub:focus-within > .ctx-sub-panel{display:block;}
-.explorer-context.flip .ctx-sub-panel{left:auto; right:100%;}
 .explorer-item.is-cut{opacity:.45;}
 /* The explorer's list meets the sidebar and the header bar: no margins and no card around it. */
 main.explorer-page{padding-left:0; padding-right:0;}
@@ -5946,8 +5947,8 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 .explorer-item.selected > .explorer-check{background:var(--accent);}
 @media (hover:none){.explorer-tile > .explorer-check, .explorer-picture > .explorer-check{opacity:1;}}
 .explorer:has(#explorer-selection:not([hidden])) .explorer-list{padding-bottom:calc(var(--music-player-h) + var(--space-6));}
-/* The explorer's New is in the right-click menu; the header keeps its button only where there is no right click. */
-@media (hover:hover) and (pointer:fine){main.explorer-page .header-add, main.explorer-page .header-add-menu{display:none;}}
+/* The explorer's New is in the header's + as well as the right-click menu (canon section 5: a folder offers what it can hold from the
+   header's add button, a right click or a long press). */
 
 /* The profile menu: who you are on top, then roomy rows. */
 .action-menu-panel.profile-menu{min-width:260px; padding:var(--space-2); border-radius:16px; box-shadow:0 18px 48px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.2);}
@@ -5999,13 +6000,13 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 .header-bar-search .search-field input{flex:1; min-width:0; width:auto; height:100%; border:0; background:none; box-shadow:none; padding:0; color:var(--hdr-fg); outline:none;}
 .header-bar-search .search-field > .icon{position:static; flex:none; color:var(--hdr-fg); opacity:.8;}
 .header-bar-search:focus-within{background:var(--hdr-glass-hover);}
-.page-header-narrow:has(.header-bar) > .spacer{display:none;}
-.page-header-narrow-actions:has(> .header-bar){flex:1 1 0; min-width:0; flex-wrap:nowrap;}
+.page-header-narrow:has(.explorer-bar) > .spacer{display:none;}
+.page-header-narrow-actions:has(> .explorer-bar){flex:1 1 0; min-width:0; flex-wrap:nowrap;}
 @media (max-width:600px){.header-bar [data-history-forward]{display:none;}}
-/* With a header bar the page's buttons sit 4px apart like the explorer's, 12px before the avatar; forms that hold only
-   hidden fields take no slot (and so no extra gap). */
-.page-header-narrow:has(.header-bar){gap:var(--space-1);}
-.page-header-narrow:has(.header-bar) > .header-profile{margin-left:var(--space-2);}
+/* Every header's buttons sit 4px apart like the explorer's, 12px before the avatar: with a header bar, the explorer's address
+   bar, or the plain header of a note and of Settings (canon 2.2). Forms that hold only hidden fields take no slot (and so no extra gap). */
+.page-header-narrow:is(:has(.header-bar), :has(.explorer-bar), [data-plain]){gap:var(--space-1);}
+.page-header-narrow:is(:has(.header-bar), :has(.explorer-bar), [data-plain]) > .header-profile{margin-left:var(--space-2);}
 .page-header-narrow:has(.header-bar) .page-header-narrow-actions > form:not(.header-bar-search):not(:has(:not(input[type=hidden]))){display:none;}
 /* István 2026-12-09: no text in a header with a header bar (the calendar's dates, the ledger's month, the journal's week). */
 .page-header-narrow:has(.header-bar) .cal-nav-label{display:none;}
@@ -6203,7 +6204,8 @@ html[data-sidebar-expanded] .all-apps-panel{left:248px;}
 }
 
 /* A minimal phone header (István 2026-12-12): one row with the search field, Add, More (only where the page has buttons of
-   its own) and the avatar; the bell only while something is unread. The app chip, Up and Forward stay on a computer. The
+   its own) and the avatar; the bell only while something is unread. An app's own + (Sound, Pineart, Captures) stays on the bar
+   with the others. The app chip, Up and Forward stay on a computer. The
    page's own buttons open as a row under the bar from More (static/header_bar.js); a page's own ⋯ menu stays on the bar. */
 .header-more-btn{display:none;}
 @media (max-width:720px){
@@ -6216,11 +6218,11 @@ html[data-sidebar-expanded] .all-apps-panel{left:248px;}
   .page-header-narrow .header-bell:has(.header-bell-count[hidden]){display:none;}
   .page-header-narrow .header-more-btn{flex:none; display:inline-grid; place-items:center; width:34px; height:34px; color:var(--hdr-fg);}
   .page-header-narrow.is-more-open .header-more-btn{background:var(--hdr-glass-hover);}
-  .page-header-narrow:not(:has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label))) .header-more-btn{display:none;}
+  .page-header-narrow:not(:has(> .page-header-narrow-actions > :not(.explorer-bar):not(.header-add):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label))) .header-more-btn{display:none;}
   .page-header-narrow > .spacer{order:3; flex:1 1 100%; height:0; display:none;}
   .page-header-narrow.is-more-open > .spacer{display:block;}
-  .page-header-narrow .page-header-narrow-actions > :not(.explorer-bar):not(.action-menu){order:3; margin:2px 0 8px;}
-  .page-header-narrow:not(.is-more-open):not([data-plain]) .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar){display:none !important;}
+  .page-header-narrow .page-header-narrow-actions > :not(.explorer-bar):not(.action-menu):not(.header-add){order:3; margin:2px 0 8px;}
+  .page-header-narrow:not(.is-more-open):not([data-plain]) .page-header-narrow-actions > :not(.explorer-bar):not(.header-add):not(script):not(.action-menu):not(.bulk-actions-bar){display:none !important;}
   .page-header-narrow .page-header-narrow-actions > .bulk-actions-bar{order:3; flex:1 1 100%;}
   .page-header-narrow .header-views{order:4;}
   /* Room to breathe (István 2026-12-12): the bar row sits 10px from the top and, without view tabs, 10px from the bottom; no
@@ -6239,8 +6241,8 @@ html[data-sidebar-expanded] .all-apps-panel{left:248px;}
   .page-header-narrow[data-plain] .header-add, .page-header-narrow[data-plain] .header-add-menu, .page-header-narrow[data-plain] .header-bell,
   .page-header-narrow[data-plain] .header-profile{order:3;}
   /* Where More is there anyway, the page's own ⋯ waits behind it too, so the bar never shows two of them. */
-  .page-header-narrow:has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{order:3; margin:2px 0 8px;}
-  .page-header-narrow:not(.is-more-open):not([data-plain]):has(> .page-header-narrow-actions > :not(.explorer-bar):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{display:none !important;}
+  .page-header-narrow:has(> .page-header-narrow-actions > :not(.explorer-bar):not(.header-add):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{order:3; margin:2px 0 8px;}
+  .page-header-narrow:not(.is-more-open):not([data-plain]):has(> .page-header-narrow-actions > :not(.explorer-bar):not(.header-add):not(script):not(.action-menu):not(.bulk-actions-bar):not(.cal-nav-label)) .page-header-narrow-actions > .action-menu{display:none !important;}
 }
 
 
@@ -6253,7 +6255,7 @@ html[data-sidebar-expanded] .all-apps-panel{left:248px;}
    the header's sidebar button, and Pineart keeps its Add button (its places are in its own bottom bar). */
 @media (max-width:720px){
   .app-header-region.cap-top .page-header-narrow .header-sidebar-btn{display:inline-grid !important; place-items:center; order:0; margin-right:0;}
-  .app-header-region.pa-hdr .page-header-narrow:not(.is-more-open) .page-header-narrow-actions > .pa-add.pa-add.btn{display:inline-flex !important; order:2; margin:0;}
+  .app-header-region.pa-hdr .page-header-narrow:not(.is-more-open) .page-header-narrow-actions > .pa-add.pa-add{display:inline-grid !important; order:2; margin:0;}
 }
 
 /* The Explorer's folder tree in the right column, above the details (István 2026-12-12): no tree in the main sidebar. */

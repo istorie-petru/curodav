@@ -54,8 +54,8 @@ def test_a_process_keeps_one_row_per_run(conn):
 def test_read_ones_and_finished_processes_go_after_thirty_days(conn):
     clock.set_override(datetime(2026, 1, 1, tzinfo=timezone.utc))
     try:
-        notifications.notify(conn, "reminder", "Old", push=False)
-        notifications.notify(conn, "reminder", "Old but unread", push=False)
+        notifications.notify(conn, "problem", "Old", push=False)
+        notifications.notify(conn, "problem", "Old but unread", push=False)
         notifications.mark_read(conn, notifications.latest(conn)[-1]["id"])
         notifications.report(conn, "x", "Old run", "done")
         clock.set_override(datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=notifications.KEEP_DAYS + 1))
@@ -151,3 +151,28 @@ def test_the_quiet_route_keeps_a_toast(client):
     panel = client.get("/notifications/panel").text
     assert "notif-quiet" in panel and "Saved" in panel
     assert client.get("/notifications/summary").json()["unread"] == 0
+
+
+def test_the_bells_bin_empties_the_whole_list_unread_ones_too(client):
+    """István 2026-12-16: the bin left unread problems behind, so the list could never be emptied."""
+    with db.connect(client.app.state.settings.db_path) as c:
+        notifications.problem(c, "Unread problem", "body")
+        notifications.quiet(c, "Saved", "Tasks")
+    assert client.post("/notifications/clear").status_code == 200
+    with db.connect(client.app.state.settings.db_path) as c:
+        assert notifications.latest(c) == []
+
+
+def test_reminders_never_pile_up_unread_and_only_fresh_ones_toast(conn):
+    """István 2026-12-16: 13 unread reminders in every bell, and each new one a toast on every web page."""
+    notifications.notify(conn, "reminder", "Midterm", "It starts now", push=False, read=True)
+    s = notifications.summary(conn)
+    assert s["unread"] == 0 and s["newest"]["title"] == "Midterm"  # told once, at its moment
+    conn.execute("INSERT INTO notifications (kind, title, created_at) VALUES ('reminder', 'Before 5.6.4', '2026-12-01T08:00:00')")
+    notifications.prune(conn)
+    assert notifications.summary(conn)["unread"] == 0
+    clock.set_override(datetime.now(timezone.utc) + timedelta(minutes=notifications.TOAST_MINUTES + 1))
+    try:
+        assert notifications.summary(conn)["newest"] is None  # an old one is never replayed as a toast
+    finally:
+        clock.set_override(None)

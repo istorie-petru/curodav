@@ -34,18 +34,10 @@
     return isNaN(d) ? iso : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   }
 
+  // Centred below the day, or above it when there is more room (rule F15).
   function place(trigger) {
-    const r = trigger.getBoundingClientRect();
-    const box = dialog.getBoundingClientRect();
-    const gap = 8;
-    const vw = document.documentElement.clientWidth;
-    const vh = window.innerHeight;
-    let top = r.bottom + gap;
-    if (top + box.height > vh - gap) top = Math.max(gap, r.top - gap - box.height);
-    const left = Math.min(Math.max(gap, r.left + r.width / 2 - box.width / 2), vw - box.width - gap);
     dialog.classList.add("is-anchored");
-    dialog.style.top = Math.round(top) + "px";
-    dialog.style.left = Math.round(left) + "px";
+    window.CCUI.place(dialog, { anchor: trigger, align: "center", gap: 8 });
   }
 
   function open(trigger) {
@@ -56,6 +48,9 @@
     input.value = trigger.dataset.value || trigger.dataset.target || "";
     dialog.showModal();
     place(trigger);
+    // One floating element at a time (rule F15): anything else that floats closes, and the registry forgets this one on close.
+    const release = window.CCUI.floating.open(() => { if (dialog.open) dialog.close(); }, { panel: dialog, anchor: trigger });
+    dialog.addEventListener("close", release, { once: true });
     input.focus();
     input.select();
   }

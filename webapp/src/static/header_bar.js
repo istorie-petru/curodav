@@ -55,8 +55,10 @@
   });
 
   let openPanel = null;
+  let release = null;
   function close() {
     if (!openPanel) return;
+    if (release) { release(); release = null; }
     openPanel.hidden = true;
     const btn = openPanel.closest(".header-bar").querySelector("[data-header-filters]");
     if (btn) btn.setAttribute("aria-expanded", "false");
@@ -66,17 +68,15 @@
     const bar = btn.closest(".header-bar");
     const panel = bar.querySelector("[data-header-filters-panel]");
     if (!panel) return;
-    if (window.CCActionMenu) window.CCActionMenu.close();
-    document.dispatchEvent(new CustomEvent("cc-floating-open", { detail: panel }));
-    const r = btn.closest("[data-header-form]").getBoundingClientRect();
+    close();
     const width = Math.min(460, window.innerWidth - 16);
     panel.style.width = width + "px";
-    panel.style.top = Math.round(r.bottom + 6) + "px";
-    // Never under the wide sidebar: start right of it when the field begins further left.
+    panel.hidden = false;
+    // Below the search field, or above it when there is more room; never under the wide sidebar (rule F15).
     const rail = document.querySelector(".tabbar");
     const railRight = rail && window.innerWidth > 720 ? rail.getBoundingClientRect().right + 8 : 8;
-    panel.style.left = Math.round(Math.max(railRight, Math.min(r.left, window.innerWidth - width - 8))) + "px";
-    panel.hidden = false;
+    window.CCUI.place(panel, { anchor: btn.closest("[data-header-form]"), gap: 6, minLeft: railRight });
+    release = window.CCUI.floating.open(close, { panel, anchor: btn });
     btn.setAttribute("aria-expanded", "true");
     openPanel = panel;
   }
@@ -153,7 +153,6 @@
     const on = head.classList.toggle("is-more-open");
     more.setAttribute("aria-expanded", on ? "true" : "false");
   });
-  document.addEventListener("cc-floating-open", (e) => { if (openPanel && e.detail !== openPanel) close(); });
   // A real change of width closes the panel; the small resizes while a page settles (a scrollbar appearing) do not.
   let lastWidth = window.innerWidth;
   window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - lastWidth) > 24) close(); lastWidth = window.innerWidth; });
