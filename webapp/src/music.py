@@ -188,6 +188,14 @@ def fold(name: str) -> str:
     return "".join(c for c in plain if c.isalnum())
 
 
+def fold_words(name: str) -> str:
+    """As fold, with the spaces between words kept."""
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", (name or "").casefold().replace("&", " and "))
+    return " ".join("".join(c if c.isalnum() else " " for c in plain if not unicodedata.combining(c)).split())
+
+
 def spellings(conn) -> dict[str, str]:
     row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (SPELLINGS_KEY,)).fetchone()
     try:
@@ -206,6 +214,17 @@ def remember_spelling(conn, kind: str, names, to: str) -> None:
     for name in {*names, to}:
         if fold(name):
             kept[f"{kind}:{fold(name)}"] = to
+    conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                 (SPELLINGS_KEY, json.dumps(kept, ensure_ascii=False)))
+    conn.commit()
+
+
+def forget_spelling(conn, kind: str, names, unless: str = "") -> None:
+    """Drops the kept spelling of every name in `names` that `unless` does not share (a merge undone)."""
+    kept = spellings(conn)
+    for name in names:
+        if fold(name) and fold(name) != fold(unless):
+            kept.pop(f"{kind}:{fold(name)}", None)
     conn.execute("INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                  (SPELLINGS_KEY, json.dumps(kept, ensure_ascii=False)))
     conn.commit()

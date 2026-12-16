@@ -49,9 +49,14 @@ def _escape(s: str) -> str:
     return "".join("\\" + ch if ch in r'\+-!(){}[]^"~*?:/' else ch for ch in s)
 
 
+def _name(ac: dict) -> str:
+    """An artist by their own MusicBrainz name, not as one release credits them: "3 Sud Est" credited as "3rei Sud Est" on one
+    album would otherwise become two artists (István, 2026-12-16). The user's chosen spellings still win (music.spelled)."""
+    return (ac.get("artist") or {}).get("name") or ac.get("name") or ""
+
+
 def _credit(data: dict) -> str:
-    return "".join((ac.get("name") or ac.get("artist", {}).get("name", "")) + (ac.get("joinphrase") or "")
-                   for ac in data.get("artist-credit") or [] if isinstance(ac, dict)).strip()
+    return "".join(_name(ac) + (ac.get("joinphrase") or "") for ac in data.get("artist-credit") or [] if isinstance(ac, dict)).strip()
 
 
 APOSTROPHES = "'’ʼ‘`´"
@@ -146,10 +151,12 @@ def recordings(ids: list[str], album: str = "", limit: int = 12) -> list[dict]:
 def _details(rec: dict, rel: dict) -> dict[str, Any]:
     medium = (rel.get("media") or [{}])[0]
     number = str(((medium.get("track") or [{}])[0]).get("number") or "")
-    names = [ac.get("name") or ac.get("artist", {}).get("name", "") for ac in rec.get("artist-credit") or [] if isinstance(ac, dict)]
+    names = [_name(ac) for ac in rec.get("artist-credit") or [] if isinstance(ac, dict)]
     return {"title": rec.get("title") or "", "artist": _credit(rec), "artists": [n for n in names if n], "albumartist": _credit(rel) or _credit(rec), "album": rel.get("title") or "",
             "tracknumber": number if number.isdigit() else str(medium["track-offset"] + 1) if "track-offset" in medium else "",
-            "discnumber": str(medium.get("position") or ""), "date": rel.get("date") or "", "country": rel.get("country") or ""}
+            "discnumber": str(medium.get("position") or ""), "date": rel.get("date") or "", "country": rel.get("country") or "",
+            "release": rel.get("id") or "", "recording": rec.get("id") or "", "group": (rel.get("release-group") or {}).get("id") or "",
+            "albumartist_id": (((rel.get("artist-credit") or rec.get("artist-credit") or [{}])[0] or {}).get("artist") or {}).get("id", "")}
 
 
 def release(release_id: str) -> dict | None:

@@ -4,6 +4,30 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.6]
+
+One artist, one name: artist spellings and songs MusicBrainz lacks.
+
+Updating from 5.6.5:
+
+- No migrations.
+
+New:
+
+- Library care > Tags > Artists has Merge artists. It joins several names of one artist (such as "3 Sud Est" and "3rei Sud Est") into one, writes the files, and remembers the other names so later matches keep yours. Merged names are listed with Undo. An artist page's menu has Merge with another artist.
+- Review proposes names that are probably one artist written two ways.
+- Library care > Tags > Songs matches songs without a release, such as Unknown album or Unknown artist, on MusicBrainz: by their sound first (with an AcoustID key), then by their title. The original studio album comes first. Only the details change, never the file's place.
+- An album or song MusicBrainz does not have can keep its own details. It is never matched by itself again, and its menu makes it matchable again.
+
+Changed:
+
+- A MusicBrainz match writes the artist's own MusicBrainz name, not how one release credits them.
+- Edit song: when the song's artist changes and the album artist was the old name, Save offers to change the album artist of the whole album too.
+
+Fixed:
+
+- Edit song: an artist typed in the Artists list but not yet added is no longer dropped on Save.
+
 ## [5.6.5]
 
 Faster pages and Guess the song.

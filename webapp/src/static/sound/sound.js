@@ -506,6 +506,7 @@
       const facts = [many(own.length + guest.length, "album"), many(every.length, "song"), heard ? many(heard, "play") : ""].filter(Boolean).join(" · ");
       const more = iconButton("More", "more", (e) => openMenu(e.currentTarget, [["Play next", () => enqueue(every, true)], ["Add to queue", () => enqueue(every, false)],
         ["Add to playlist…", () => window.ccSound.pickPlaylist(every)], null, ["Change picture…", () => artistPicture(name), { icon: "image" }],
+        ...(window.ccSound.mergeArtists ? [["Merge with another artist…", () => window.ccSound.mergeArtists(name), { icon: "git-merge" }]] : []),
         ...((lib.artist_pictures || {})[name] ? [["Remove picture", () => removeArtistPicture(name), { icon: "image-off" }]] : [])]));
       return [h("div", { class: "snd-artist" }, hero(pictureEl, "Artist", h("h1", {}, name), facts)),
         playActions(every, more),

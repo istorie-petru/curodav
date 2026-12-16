@@ -459,3 +459,84 @@ def test_a_chosen_artist_and_album_spelling_stays_through_a_match(client, monkey
     assert {(t["artist"], t["albumartist"], t["album"]) for t in mine} == {("Abba", "Abba", "Gold")}
     assert all(t["artists"] == ["Abba"] for t in mine)
     assert not [s for s in client.get("/sound/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
+
+
+def _scanned(client, count):
+    client.post("/settings/music/scan", headers=ORIGIN)
+    for _ in range(50):
+        if len(_tracks(client)) == count:
+            return
+        time.sleep(0.1)
+
+
+def test_two_names_of_one_artist_are_merged_remembered_and_put_back(client, monkeypatch):
+    """István 2026-12-16: "3 Sud Est" and "3rei Sud Est" split his listings."""
+    root = client.root
+    _song(root / "sud" / "1.mp3", title="One", artist="3 Sud Est", album_artist="3 Sud Est", album="Alb", track="1")
+    _song(root / "sud" / "2.mp3", title="Two", artist="3rei Sud Est feat. Lou", album_artist="3rei Sud Est", album="Alb 2", track="1")
+    _song(root / "sud" / "3.mp3", title="Three", artist="3rei Sud Est", album="Alb 2", track="2")
+    _scanned(client, 6)
+    alike = [s for s in client.get("/sound/care/artists").json()["suggestions"] if s["kind"] == "alike"]
+    assert [(s["from"], s["to"]) for s in alike] == [(["3 Sud Est"], "3rei Sud Est")]  # the name on more songs is offered to keep
+    assert _post(client, "/artists", kind="merge", **{"from": ["3rei Sud Est", "3 Sud Est"]}, to="3 Sud Est")["changed"] == 2
+    mine = {p: t for p, t in _tracks(client).items() if p.startswith("sud/")}
+    assert mine["sud/2.mp3"]["artist"] == "3 Sud Est feat. Lou" and mine["sud/2.mp3"]["albumartist"] == "3 Sud Est"
+    assert {n for t in mine.values() for n in t["artists"] + t["album_artists"]} == {"3 Sud Est", "Lou"}
+    merges = client.get("/sound/care/artists").json()["merges"]
+    assert [(m["from"], m["to"]) for m in merges] == [(["3rei Sud Est"], "3 Sud Est")]
+    # A later match that credits the old name writes the kept one.
+    release = {"id": "r5", "title": "Alb 2", "artist": "3rei Sud Est", "artist_id": "a5", "date": "2000", "group": "g5", "discs": 1,
+               "tracks": [{"disc": 1, "number": n, "title": t, "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n, t in enumerate(["Two", "Three"], 1)]}
+    monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    _post(client, "/match", ids=[mine["sud/2.mp3"]["id"], mine["sud/3.mp3"]["id"]], release="r5")
+    assert {_tracks(client)[p]["albumartist"] for p in ("sud/2.mp3", "sud/3.mp3")} == {"3 Sud Est"}
+    _undo_last(client)
+    assert _post(client, f"/artists/merges/{merges[0]['batch']}/undo")["undone"] == 2
+    assert _tracks(client)["sud/3.mp3"]["artists"] == ["3rei Sud Est"] and not client.get("/sound/care/artists").json()["merges"]
+
+
+def test_an_album_kept_with_its_own_details_is_not_matched_again(client, monkeypatch):
+    monkeypatch.setattr(music_care.music_brainz, "search", lambda *a: (_ for _ in ()).throw(AssertionError("asked")))
+    _post(client, "/albums/own", albums=[["Mira", "Trains"]])
+    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == "own"
+    _post(client, "/match-albums")
+    for _ in range(100):
+        job = client.get("/sound/care/job").json()
+        if not job["running"]:
+            break
+        time.sleep(0.05)
+    assert job["message"].startswith("0 matched, 0 need a choice, 0 not found")
+    _post(client, "/albums/own", albums=[["Mira", "Trains"]], own=False)
+    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == ""
+
+
+def test_a_loose_song_is_matched_by_its_title_and_artist_only_when_sure(client, monkeypatch):
+    root = client.root
+    _song(root / "loose" / "x.mp3", title="Lume", artist="3 Sud Est")
+    _song(root / "loose" / "y.mp3", title="Intro")
+    _scanned(client, 5)
+    row = {"title": "Lume", "artist": "3 Sud Est", "artists": ["3 Sud Est"], "albumartist": "3 Sud Est", "album": "Emotii", "tracknumber": "4",
+           "discnumber": "1", "date": "2001-05-01", "country": "RO", "release": "rel1", "recording": "rec1", "group": "g1", "albumartist_id": "a1"}
+    monkeypatch.setattr(music_care.music_brainz, "songs", lambda title, artist="", album="": [dict(row, title=title)])
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    monkeypatch.setattr(music_care, "_can_listen", lambda conn: False)
+    loose = {s["path"]: s for s in client.get("/sound/care/loose").json()["songs"]}
+    assert loose["loose/y.mp3"]["bare"] and "loose/x.mp3" in loose
+    _post(client, "/match-loose", ids=[loose["loose/x.mp3"]["id"], loose["loose/y.mp3"]["id"]])
+    for _ in range(100):
+        job = client.get("/sound/care/job").json()
+        if not job["running"]:
+            break
+        time.sleep(0.05)
+    assert job["message"] == "1 matched, 1 need a choice, 0 not found"  # "Intro" with no artist waits for a choice
+    got = _tracks(client)["loose/x.mp3"]
+    assert (got["album"], got["albumartist"], got["track"], got["matched"]) == ("Emotii", "3 Sud Est", 4, True)
+    assert _post(client, f"/loose/{loose['loose/y.mp3']['id']}", row=dict(row, title="Intro"))["changed"] == 1
+    assert _tracks(client)["loose/y.mp3"]["album"] == "Emotii"
+    assert all(s["path"] not in ("loose/x.mp3", "loose/y.mp3") for s in client.get("/sound/care/loose").json()["songs"])
+
+
+def test_a_release_writes_the_artists_own_name_not_its_credit():
+    data = {"artist-credit": [{"name": "3rei Sud Est", "artist": {"name": "3 Sud Est"}, "joinphrase": " feat. "}, {"name": "Lou"}]}
+    assert music_brainz._credit(data) == "3 Sud Est feat. Lou"

@@ -154,7 +154,12 @@ def change_songs(body: Body_, conn=Depends(get_db)):
 
 @router.get("/artists")
 def artists(conn=Depends(get_db)):
-    return {"suggestions": _run(music_care.artist_suggestions, conn)}
+    return {"suggestions": _run(music_care.artist_suggestions, conn), "merges": music_care.merges(conn)}
+
+
+@router.post("/artists/merges/{batch}/undo")
+def undo_merge(batch: str, conn=Depends(get_db)):
+    return _run(music_care.undo_merge, conn, batch)
 
 
 @router.post("/artists")
@@ -238,6 +243,51 @@ def match_albums(body: Body_, request: Request, conn=Depends(get_db)):
         raise HTTPException(422, "albums is a list of [artist, album]")
     pairs = None if wanted is None else [tuple(a) for a in wanted]
     return _run(music_care.start, request.app.state.settings.db_path, "Matching albums", lambda c, progress: music_care.match_albums(c, pairs, progress))
+
+
+def _albums(body: dict[str, Any]) -> list[tuple[str, str]]:
+    wanted = body.get("albums")
+    if not (isinstance(wanted, list) and wanted and all(isinstance(a, list) and len(a) == 2 and all(isinstance(x, str) for x in a) for a in wanted)):
+        raise HTTPException(422, "albums is a list of [artist, album]")
+    return [tuple(a) for a in wanted]
+
+
+@router.post("/albums/own")
+def keep_own(body: Body_, conn=Depends(get_db)):
+    """Albums kept with their own details, never matched by themselves again; own false makes them matchable again."""
+    return {"changed": _run(music_care.keep_own, conn, _albums(body), bool(body.get("own", True)))}
+
+
+@router.get("/loose")
+def loose(conn=Depends(get_db)):
+    """Songs not matched on MusicBrainz (Library care, Tags, Songs)."""
+    return {"songs": _run(music_care.loose, conn), "listens": music_care._can_listen(conn)}
+
+
+@router.get("/loose/{track_id}/find")
+def find_loose(track_id: int, sound: bool = False, title: str = "", artist: str = "", album: str = "", conn=Depends(get_db)):
+    _brainz_on(conn)
+    if not sound and not title.strip():
+        raise HTTPException(422, "Type a title first")
+    return _run(music_care.find_song, conn, track_id, sound, title.strip(), artist.strip(), album.strip())
+
+
+@router.post("/loose/{track_id}")
+def apply_loose(track_id: int, body: Body_, conn=Depends(get_db)):
+    _brainz_on(conn)
+    return {"changed": _run(music_care.apply_song, conn, track_id, body.get("row"))}
+
+
+@router.post("/loose-own")
+def keep_own_songs(body: Body_, conn=Depends(get_db)):
+    return {"changed": _run(music_care.keep_own_songs, conn, _ids(body), bool(body.get("own", True)))}
+
+
+@router.post("/match-loose")
+def match_loose(body: Body_, request: Request, conn=Depends(get_db)):
+    _brainz_on(conn)
+    wanted = None if body.get("ids") is None else _ids(body)
+    return _run(music_care.start, request.app.state.settings.db_path, "Matching songs", lambda c, progress: music_care.match_songs(c, wanted, progress))
 
 
 @router.post("/match/pairs")
