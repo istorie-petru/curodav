@@ -1,5 +1,7 @@
 // Touch devices: no row checkboxes. A long press on a row starts selection, then taps toggle rows until
-// the selection is cleared. It drives the existing .row-select checkboxes, so bulk_select.js and
+// the selection is cleared. The press selects when the finger lifts without having moved: a finger that rests on a row
+// and then scrolls selects nothing (István 2026-12-16: rows "sometimes did nothing" after a slow scroll had quietly
+// started a selection, and the next tap was swallowed). It drives the existing .row-select checkboxes, so bulk_select.js and
 // tasks_table.js keep owning the selection, the bar and the actions. Feature notes: features/mobile-touch.md.
 (function () {
   var HOLD_MS = 450;
@@ -7,6 +9,7 @@
   var ROW = "tr, .contact-row-wrap";
   var timer = null;
   var start = null;
+  var armed = null;  // the row's checkbox a long press is holding, selected when the finger lifts still
   var justSelected = false;
   var toggling = false;
 
@@ -31,26 +34,34 @@
     clearTimeout(timer);
     timer = null;
     start = null;
+    armed = null;
   }
 
   document.addEventListener("pointerdown", function (e) {
+    justSelected = false;  // only the click of the press that selected is swallowed, never a later tap
     if (e.pointerType !== "touch" || e.target.closest(".bulk-actions-bar")) return;
     var cb = rowCheckbox(e.target);
     if (!cb) return;
     start = { x: e.clientX, y: e.clientY };
     timer = setTimeout(function () {
       timer = null;
-      if (!cb.checked) toggle(cb);
-      justSelected = true;
+      armed = cb;
       if (navigator.vibrate) navigator.vibrate(10);
-      sync();
     }, HOLD_MS);
   });
 
   document.addEventListener("pointermove", function (e) {
     if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOVE_PX) cancel();
   });
-  ["pointerup", "pointercancel", "scroll"].forEach(function (name) {
+  document.addEventListener("pointerup", function () {
+    var cb = armed;
+    cancel();
+    if (!cb) return;
+    if (!cb.checked) toggle(cb);
+    justSelected = true;
+    sync();
+  }, true);
+  ["pointercancel", "scroll"].forEach(function (name) {
     document.addEventListener(name, cancel, true);
   });
 

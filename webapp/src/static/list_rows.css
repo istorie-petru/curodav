@@ -54,7 +54,9 @@ main.main-shell:has(> .selection-bar){position:relative;}
 #tasks-body, #contacts-body{padding-bottom:88px;}
 @keyframes selection-bar-in{from{opacity:0; transform:translate(-50%, 8px);} to{opacity:1; transform:translate(-50%, 0);}}
 @media (prefers-reduced-motion:reduce){ .selection-bar.bulk-actions-bar{animation:none;} }
-@media (max-width:720px){ .selection-bar.bulk-actions-bar{bottom:calc(var(--space-3) + env(safe-area-inset-bottom, 0px));} }
+/* On a phone the page itself scrolls, so the bar stays in view above the bottom bar wherever the list is scrolled to:
+   a selection is never running unseen (István 2026-12-16). */
+@media (max-width:720px){ .selection-bar.bulk-actions-bar{position:fixed; bottom:calc(64px + var(--space-3) + env(safe-area-inset-bottom, 0px)); z-index:calc(var(--z-mobile-tabbar, 50) + 1);} }
 
 /* Drag and drop between sections (computer only, like the parts in Documents): the task being moved fades, the section
    under the pointer takes a soft tint with a dashed outline. */
