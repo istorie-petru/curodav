@@ -20,6 +20,7 @@ log = get_logger(__name__)
 KINDS = ("reminder", "problem", "quiet")  # quiet: a page's quiet toast, kept in the bell's list already read
 KEEP_DAYS = 30
 LIST_LIMIT = 50
+TOAST_MINUTES = 10
 
 
 def _now() -> str:
@@ -27,11 +28,13 @@ def _now() -> str:
 
 
 def notify(conn: sqlite3.Connection, kind: str, title: str, body: str = "", url: str = "", key: str | None = None,
-           push: bool = True) -> bool:
-    """Stores one notification; False when its key was stored before. `push` also sends it to the subscribed devices."""
+           push: bool = True, read: bool = False) -> bool:
+    """Stores one notification; False when its key was stored before. `push` also sends it to the subscribed devices; `read`
+    keeps it in the list already read (a reminder: it was told at its moment, so it never piles up as unread)."""
+    now = _now()
     cur = conn.execute(
-        "INSERT OR IGNORE INTO notifications (key, kind, title, body, url, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (key, kind, title, body or "", url or "", _now()),
+        "INSERT OR IGNORE INTO notifications (key, kind, title, body, url, created_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (key, kind, title, body or "", url or "", now, now if read else None),
     )
     conn.commit()
     if not cur.rowcount:
@@ -99,6 +102,14 @@ def clear_read(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def clear_all(conn: sqlite3.Connection) -> None:
+    """The bell's bin empties the list, unread ones too (István 2026-12-16: clearing left the unread problems behind, so the
+    list seemed impossible to empty). Keys stay unique only while their row lives, so a cleared problem may come back if its
+    job meets it again."""
+    conn.execute("DELETE FROM notifications")
+    conn.commit()
+
+
 def report(conn: sqlite3.Connection, ref: str, title: str, state: str = "running", done: int = 0, total: int = 0, note: str = "",
            message: str = "", url: str = "", kind: str = "job") -> None:
     """How far a run has come. The first report of a run starts its row; `state` done or failed ends it. `ref` names the job
@@ -147,7 +158,11 @@ def summary(conn: sqlite3.Connection) -> dict[str, Any]:
     """What the bell shows: unread notifications, running processes, and the newest unread for a toast."""
     unread = conn.execute("SELECT COUNT(*) FROM notifications WHERE read_at IS NULL").fetchone()[0]
     running = conn.execute("SELECT COUNT(*) FROM processes WHERE state = 'running'").fetchone()[0]
-    newest = conn.execute("SELECT id, kind, title, body, url FROM notifications WHERE read_at IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+    # The toast is for what just happened (TOAST_MINUTES): a reminder at its moment, a problem as it is met. Older ones only wait
+    # in the list, so a new browser or a page opened later never replays them.
+    fresh = (clock.now() - timedelta(minutes=TOAST_MINUTES)).isoformat(timespec="seconds")
+    newest = conn.execute("SELECT id, kind, title, body, url FROM notifications WHERE kind != 'quiet' AND created_at >= ? "
+                          "AND (read_at IS NULL OR kind = 'reminder') ORDER BY id DESC LIMIT 1", (fresh,)).fetchone()
     ended = conn.execute("SELECT id, title, state, message, finished_at FROM processes WHERE state != 'running' "
                          "ORDER BY finished_at DESC, id DESC LIMIT 1").fetchone()
     if ended:  # a mark that grows with every run that ends, whichever started first
@@ -158,6 +173,8 @@ def summary(conn: sqlite3.Connection) -> dict[str, Any]:
 def prune(conn: sqlite3.Connection) -> None:
     """Read notifications and finished processes older than KEEP_DAYS go; a process left running by a restart is ended."""
     cutoff = (clock.now() - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds")
+    # Reminders stored unread before 5.6.4 piled up in every bell (István 2026-12-16, 13 unread): they count as read.
+    conn.execute("UPDATE notifications SET read_at = created_at WHERE kind = 'reminder' AND read_at IS NULL")
     conn.execute("DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < ?", (cutoff,))
     conn.execute("DELETE FROM processes WHERE state != 'running' AND finished_at < ?", (cutoff,))
     conn.commit()

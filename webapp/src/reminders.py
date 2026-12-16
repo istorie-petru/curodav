@@ -327,7 +327,7 @@ def run_once(conn, now: datetime | None = None, sender=None) -> int:
 
     due_now = due_notifications(conn, now)
     for n in due_now:  # the bell lists every reminder, whether or not a device takes push
-        notifications.notify(conn, "reminder", n.title, n.body, n.url, key="reminder:" + n.key, push=False)
+        notifications.notify(conn, "reminder", n.title, n.body, n.url, key="reminder:" + n.key, push=False, read=True)
     if not db.list_push_subscriptions(conn):
         return 0
     sent = 0

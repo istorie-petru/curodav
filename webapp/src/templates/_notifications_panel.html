@@ -12,7 +12,7 @@
         {% if items %}
         <span class="notif-tools" data-notif-for="notifications"{% if tab != 'notifications' %} hidden{% endif %}>
             <button type="button" class="icon-btn notif-tool" data-notif-action="read" aria-label="{{ _('Mark all read') }}" title="{{ _('Mark all read') }}">{{ icon('check', 'icon-sm') }}</button>
-            <button type="button" class="icon-btn notif-tool" data-notif-action="clear" aria-label="{{ _('Clear read') }}" title="{{ _('Clear read') }}">{{ icon('trash-2', 'icon-sm') }}</button>
+            <button type="button" class="icon-btn notif-tool" data-notif-action="clear" aria-label="{{ _('Clear all') }}" title="{{ _('Clear all') }}">{{ icon('trash-2', 'icon-sm') }}</button>
         </span>
         {% endif %}
         {% if processes %}

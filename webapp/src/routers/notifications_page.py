@@ -6,7 +6,7 @@ from src/notifications.py.
 - GET  /notifications/{id}/open        -> marks it read and goes to its page
 - POST /notifications/quiet            -> keeps a quiet toast in the list (static/toast.js), already read
 - POST /notifications/read             -> all read
-- POST /notifications/clear            -> read ones removed
+- POST /notifications/clear            -> the whole list removed, unread ones too
 - POST /notifications/processes/clear  -> finished processes removed
 """
 
@@ -62,7 +62,7 @@ def read_all(conn=Depends(get_db)):
 
 @router.post("/clear")
 def clear(conn=Depends(get_db)):
-    notifications.clear_read(conn)
+    notifications.clear_all(conn)
     return {"ok": True}
 
 
