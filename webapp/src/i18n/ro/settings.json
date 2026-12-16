@@ -13,6 +13,7 @@
  "24-hour": "24 de ore",
  "A copy is also made at": "O copie se face și la",
  "A copy is also made at %(a)s and %(b)s and at every start, and kept for a week.": "O copie se face și la %(a)s și %(b)s și la fiecare pornire, și se păstrează o săptămână.",
+ "The phone apps use http:// only at home or over Tailscale, so open Curodav at its https:// address, its home network address or its Tailscale address and connect again.": "Aplicațiile de telefon folosesc http:// doar acasă sau prin Tailscale, așa că deschide Curodav la adresa sa https://, la adresa din rețeaua de acasă sau la adresa Tailscale și conectează-te din nou.",
  "A phone cannot reach this address, so open Curodav at the server's network address and connect again.": "Un telefon nu poate ajunge la această adresă, așa că deschide Curodav la adresa de rețea a serverului și conectează-te din nou.",
  "A self-hosted personal organizer for one person. Calendar, tasks, habits, contacts, notes, files, library and more live in one place, tied together by spaces and tags. Your data stays in one file on a machine you control, with no cloud account and no telemetry.": "Un organizator personal găzduit de tine, pentru o singură persoană. Calendar, sarcini, obiceiuri, contacte, notițe, fișiere, bibliotecă și altele stau într-un singur loc, legate prin spații și etichete. Datele tale rămân într-un singur fișier, pe un calculator pe care îl controlezi, fără cont în cloud și fără telemetrie.",
  "AI and other tools": "AI și alte unelte",

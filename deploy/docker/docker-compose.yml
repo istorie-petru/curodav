@@ -8,6 +8,9 @@
 #
 # Build from this checkout instead of pulling the image:  docker compose up -d --build
 # Phones get the calendar and contacts through Curodav Mini; there is no Radicale any more (5.4.1).
+# Phone apps: open Curodav at the address the phone will use (http://192.168.x.x:8000, the Tailscale http://100.x.y.z:8000
+# or http://machine.tailnet.ts.net:8000) before Settings > Connections > Connect all. The apps take plain http:// only for
+# home network and Tailscale addresses; anything reachable from the internet needs https:// in front (a proxy or tunnel).
 #
 # Coming from the Radicale setup (docker-compose.radicale.yml, before 5.4.1)? Once, with the old volume still there:
 #   docker compose run --rm -v docker_radicale_data:/radicale:ro app uv run python -m src.radicale_import /radicale/collections --out /data/backups

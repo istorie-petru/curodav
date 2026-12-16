@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import secrets
 import sqlite3
@@ -282,6 +283,27 @@ def recent_activity(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str,
         "SELECT a.at, a.surface, a.action, a.target, a.token_uid, coalesce(t.name, '') AS token_name FROM api_activity a "
         "LEFT JOIN api_tokens t ON t.uid = a.token_uid ORDER BY a.id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---- Phone app addresses ----
+
+_HOME_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".ts.net", ".localhost")
+
+
+def phone_plain_http_ok(host: str | None) -> bool:
+    """Whether the phone apps accept http:// to this host: a home network or Tailscale address or name, judged as written
+    (the same rule as the Android SDK's ServerAddress.kt). Anywhere else they need https://."""
+    name = (host or "").strip().strip("[]").rstrip(".").lower()
+    if not name:
+        return False
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return "." not in name or name.endswith(_HOME_SUFFIXES)
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip in _TAILSCALE
+
+
+_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 
 
 # ---- OAuth clients ----

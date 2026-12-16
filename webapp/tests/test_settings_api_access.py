@@ -142,3 +142,17 @@ def test_the_backups_page_lists_the_start_backup_and_opens_it(client):
     assert client.get("/settings/backups").headers["location"].startswith("/settings/data-maintenance")
     window = client.get(f"/settings/backups/{name}").text
     assert "Compared with now" in window and "Restore everything" in window
+
+
+def test_phones_use_plain_http_only_at_home_or_over_tailscale():
+    home = ["192.168.1.113", "10.0.0.2", "172.20.0.5", "100.101.102.103", "localhost", "nas", "pc.local", "box.tail1234.ts.net", "[fd7a:115c:a1e0::1]"]
+    away = ["curodav.example", "8.8.8.8", "100.128.0.1", "ts.net.evil.com", "", None]
+    assert all(access_tokens.phone_plain_http_ok(h) for h in home)
+    assert not any(access_tokens.phone_plain_http_ok(h) for h in away)
+
+
+def test_the_code_window_says_when_a_phone_would_refuse_the_address():
+    from src.routers import settings_api_access as page
+    assert page._pairing("http://curodav.example:8000", "cdv_a")["public_http"]
+    assert not page._pairing("http://100.64.3.4:8000", "cdv_a")["public_http"]
+    assert not page._pairing("https://curodav.example", "cdv_a")["public_http"]

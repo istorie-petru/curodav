@@ -6,7 +6,7 @@
 {% if not secret %}
 <p class="modal-sentence">The code is shown only once; connect again for a new one.</p>
 {% elif pairing %}
-<p class="modal-sentence">{% if pairing.local %}{{ _("A phone cannot reach this address, so open Curodav at the server's network address and connect again.") }}{% elif all %}{{ _("In any Curodav app on the phone, choose Scan QR code and point the phone here. The apps already installed connect together, each with its own token.") }}{% else %}{{ _("In") }} {{ app.name|tr }}{{ _(", choose Scan QR code and point the phone here.") }}{% endif %}</p>
+<p class="modal-sentence">{% if pairing.local %}{{ _("A phone cannot reach this address, so open Curodav at the server's network address and connect again.") }}{% elif pairing.public_http %}{{ _("The phone apps use http:// only at home or over Tailscale, so open Curodav at its https:// address, its home network address or its Tailscale address and connect again.") }}{% elif all %}{{ _("In any Curodav app on the phone, choose Scan QR code and point the phone here. The apps already installed connect together, each with its own token.") }}{% else %}{{ _("In") }} {{ app.name|tr }}{{ _(", choose Scan QR code and point the phone here.") }}{% endif %}</p>
 <div class="api-qr pair-qr" role="img" aria-label="{{ _("QR code that connects %(a)s", a=(app.name)) }}">{{ pairing.qr }}</div>
 <div class="pair-actions">
     <a class="btn btn-sm" href="{{ pairing.link }}">{{ icon('smartphone', 'icon-sm') }} {{ _("Open on this phone") }}</a>
