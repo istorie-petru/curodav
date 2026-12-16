@@ -475,8 +475,8 @@ def media_search(request: Request, kind: str, q: str, conn=Depends(get_db), toke
 
 
 @router.get("/media/browse/cover")
-def media_browse_cover(u: str, conn=Depends(get_db), token=Depends(require("read:media"))):
-    return Response(_edit(api_discover.cover, u), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+def media_browse_cover(request: Request, u: str, conn=Depends(get_db), token=Depends(require("read:media"))):
+    return Response(_edit(api_discover.cover, u, api_discover.covers_folder(request.app.state.settings.db_path)), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/media/items", status_code=201)

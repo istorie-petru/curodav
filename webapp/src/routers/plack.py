@@ -87,9 +87,9 @@ def search(kind: str, q: str, conn=Depends(get_db)):
 
 
 @router.get("/data/found-cover")
-def found_cover(u: str):
+def found_cover(request: Request, u: str):
     """A search result's picture, fetched by the server so the browser talks to no one else."""
-    return Response(_run(api_discover.cover, u), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(_run(api_discover.cover, u, api_discover.covers_folder(request.app.state.settings.db_path)), media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/data/add")
