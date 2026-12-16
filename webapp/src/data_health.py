@@ -33,7 +33,10 @@ and these server-side backups.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -294,21 +297,51 @@ def check_integrity(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 INTEGRITY_KEY = "integrity_check_last"
+_SIZES_LOCK = threading.Lock()  # guards the folder size cache and the one background integrity check
 INTEGRITY_EVERY = timedelta(days=1)
+
+
+_integrity_job: threading.Thread | None = None
 
 
 def last_integrity(conn: sqlite3.Connection) -> dict[str, Any]:
     """The last integrity check, run again only when it is a day old: the check reads the whole file, which made every visit to
-    Settings slow on a large database. The Check integrity button still runs it at once."""
+    Settings slow on a large database. A day-old result is shown while the new check runs in the background (the next visit
+    shows it); only a database never checked waits for it. The Check integrity button still runs it at once."""
     from . import db
 
+    last = None
     try:
         last = json.loads(db.get_app_meta(conn, INTEGRITY_KEY) or "null")
         if datetime.now(timezone.utc) - datetime.fromisoformat(last["checked_at"]) < INTEGRITY_EVERY:
             return last
     except (TypeError, KeyError, ValueError):
-        pass
-    return check_integrity(conn)
+        last = None
+    row = conn.execute("PRAGMA database_list").fetchone()
+    if last is None or not (row and row[2]):
+        return check_integrity(conn)
+    _check_in_background(Path(row[2]))
+    return last
+
+
+def _check_in_background(db_path: Path) -> None:
+    global _integrity_job
+    with _SIZES_LOCK:
+        if _integrity_job is not None and _integrity_job.is_alive():
+            return
+
+        def work() -> None:
+            from . import db
+            from .log import get_logger
+
+            try:
+                with db.connect(db_path, reuse_schema=True) as c:
+                    check_integrity(c)
+            except Exception:
+                get_logger(__name__).exception("Integrity check failed")
+
+        _integrity_job = threading.Thread(target=work, daemon=True, name="integrity-check")
+        _integrity_job.start()
 
 
 def compact_and_reindex(conn: sqlite3.Connection, db_path: Path) -> dict[str, Any]:
@@ -339,10 +372,52 @@ def compact_and_reindex(conn: sqlite3.Connection, db_path: Path) -> dict[str, An
 # --------------------------------------------------------------------- #
 
 
+# Folder sizes already added up, by folder: (its mtime, size of its own files, its subfolders). The backups folder holds the
+# picture mirror (tens of thousands of files that are only ever added, never rewritten), and adding it up file by file made
+# every visit to Settings > Data & Maintenance take seconds. A folder whose mtime is unchanged has had no file added, removed
+# or renamed, so its own files are summed again only when it changed, changed just now, or holds few files (those can be
+# rewritten in place).
+_SIZES: dict[str, tuple[int, int, tuple[str, ...]]] = {}
+_FEW_FILES = 64
+
+
 def _dir_size_bytes(path: Path) -> int:
     if not path.exists():
         return 0
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+    with _SIZES_LOCK:
+        return _folder_size(str(path))
+
+
+def _folder_size(folder: str) -> int:
+    try:
+        mtime = os.stat(folder).st_mtime_ns
+    except OSError:
+        _SIZES.pop(folder, None)
+        return 0
+    known = _SIZES.get(folder)
+    if known is not None and known[0] == mtime and known[1] >= 0:
+        own, subfolders = known[1], known[2]
+    else:
+        own, subs, files = 0, [], 0
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            subs.append(entry.path)
+                        elif entry.is_file():
+                            own += entry.stat().st_size
+                            files += 1
+                    except OSError:
+                        continue
+        except OSError:
+            return 0
+        subfolders = tuple(subs)
+        # few files: summed again next time (they can grow in place); many: kept until the folder changes
+        # a folder changed in the last seconds may change again within the same mtime tick: not kept either
+        settled = time.time_ns() - mtime > 2_000_000_000
+        _SIZES[folder] = (mtime, own if files > _FEW_FILES and settled else -1, subfolders)
+    return own + sum(_folder_size(sub) for sub in subfolders)
 
 
 def storage_stats(db_path: Path, backups_dir: Path) -> dict[str, Any]:

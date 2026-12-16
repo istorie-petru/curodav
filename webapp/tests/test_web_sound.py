@@ -10,6 +10,8 @@ def test_the_page_and_its_library_load_and_scan_by_themselves(client):
     assert "data-search" in client.get("/sound").text
     found = client.get("/sound/data/library").json()
     assert sorted(t["title"] for t in found["tracks"]) == ["One", "Two"] and found["playlists"] == []
+    # Guess the song leaves out albums MusicBrainz did not match, so every song says whether its album is.
+    assert all(t["matched"] is False for t in found["tracks"])
     assert client.get(f"/music/track/{found['tracks'][0]['id']}/stream", headers={"Range": "bytes=0-1"}).status_code == 206
 
 

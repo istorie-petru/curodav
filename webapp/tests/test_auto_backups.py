@@ -114,3 +114,16 @@ def test_a_name_that_is_not_a_backup_is_refused(paths):
     with pytest.raises(FileNotFoundError):
         with auto_backups.opened(backups, "../cache.sqlite"):
             pass
+
+
+def test_a_backup_opened_again_is_not_unpacked_again(paths, monkeypatch):
+    db_path, backups = paths
+    _at("2026-11-02T10:00")
+    name = auto_backups.make(db_path, backups, "morning").name
+    unpacked = []
+    real = auto_backups.gzip.open
+    monkeypatch.setattr(auto_backups.gzip, "open", lambda *a, **k: unpacked.append(a[0]) or real(*a, **k))
+    for _ in range(2):
+        with auto_backups.opened(backups, name) as old:
+            assert old.execute("SELECT count(*) FROM notebook_documents").fetchone()[0] >= 0
+    assert len(unpacked) == 1

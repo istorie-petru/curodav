@@ -261,6 +261,7 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
     from .db.citation_library import files_dir
 
     files = files_dir(conn)  # the files attached to entries in Curodav's own store (articles, documents)
+    books = {b["uuid"]: b for b in calibre.books()} if calibre is not None else {}  # read once: a book at a time cost four queries each
     for c in sorted(db.list_citations(conn), key=lambda c: c["uid"]):
         who = _authors(c)
         kind = (c.get("type") or "other").replace("_", " ")
@@ -268,7 +269,7 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
         folder = (f"Collections/Books/{space}" if kind == "book" else "Collections/Articles/" if c.get("type") in ARTICLE_TYPES
                   else "Collections/Library/" + safe_name(kind.capitalize()) + "/") + safe_name(who, "Unknown author")
         name = safe_name(c.get("title") or "")
-        stored = next((calibre.book(e["calibre_uuid"]) for e in editions.get(c["uid"], []) if own and e.get("calibre_uuid")), None)
+        stored = next((books.get(e["calibre_uuid"]) for e in editions.get(c["uid"], []) if own and e.get("calibre_uuid")), None)
         if stored:  # its files are the real ones in its own folder of Books: the card sits beside them
             folder = "Collections/Books/" + stored["path"]
         card = names.take(folder, name, ".centry")
@@ -282,7 +283,7 @@ def _library(conn, names: _Names) -> Iterator[Entry]:
             if real is not None and real.is_file():
                 yield Entry(names.take(folder, name, real.suffix.lower()), "entry-file", c["uid"], target=real)
             if calibre is not None and e.get("calibre_uuid") and not own:
-                book = calibre.book(e["calibre_uuid"]) or {}
+                book = books.get(e["calibre_uuid"]) or {}
                 for f in book.get("formats", []):
                     if f["path"].is_file():
                         yield Entry(names.take(folder, name, f["path"].suffix.lower()), "book-file", c["uid"], target=f["path"])

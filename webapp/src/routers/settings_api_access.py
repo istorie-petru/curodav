@@ -59,7 +59,9 @@ def _pairing(base: str, secret: str = "", secrets: dict[str, str] | None = None)
         link = f"curodav://pair?url={quote(base, safe='')}&token={quote(secret, safe='')}"
     # Black on white in both themes: scanners need the contrast.
     code = segno.make(link, error="m").svg_inline(scale=4, border=4, dark="#000", light="#fff", omitsize=True)
-    return {"link": link, "qr": Markup(code), "local": urlsplit(base).hostname in ("localhost", "127.0.0.1", "::1")}
+    parts = urlsplit(base)
+    return {"link": link, "qr": Markup(code), "local": parts.hostname in ("localhost", "127.0.0.1", "::1"),
+            "public_http": parts.scheme == "http" and not access_tokens.phone_plain_http_ok(parts.hostname)}
 
 
 def _redirect(url: str, **msg) -> RedirectResponse:

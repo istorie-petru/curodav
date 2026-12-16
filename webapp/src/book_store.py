@@ -8,6 +8,7 @@ Feature document: curodav-notes/documentation/features/books-out-of-calibre.md
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
 import uuid
@@ -76,11 +77,12 @@ class Store:
 
     # Reading
 
-    def _row_book(self, r: sqlite3.Row, rowid: int) -> dict[str, Any]:
+    def _row_book(self, r: sqlite3.Row, rowid: int, files: list[sqlite3.Row] | None = None) -> dict[str, Any]:
         d = dict(r)
         for key in LISTS:
             d[key] = json.loads(d[key] or "[]")
-        files = self.conn.execute("SELECT format, file, size FROM book_store_files WHERE uuid = ? ORDER BY format", (d["uuid"],)).fetchall()
+        if files is None:
+            files = self.conn.execute("SELECT format, file, size FROM book_store_files WHERE uuid = ? ORDER BY format", (d["uuid"],)).fetchall()
         return {"id": rowid, "uuid": d["uuid"], "title": d["title"], "pubdate": d["pubdate"], "authors": d["authors"], "author_sorts": d["author_sorts"],
                 "publisher": d["publisher"], "tags": d["tags"], "series": d["series"], "series_index": d["series_index"], "rating": d["rating"],
                 "comments": d["comments"], "isbn": d["isbn"], "doi": d["doi"],
@@ -88,11 +90,29 @@ class Store:
                 "formats": [{"format": f["format"], "name": Path(f["file"]).stem, "size": f["size"], "path": self.folder / d["path"] / f["file"]} for f in files],
                 "cover": (self.folder / d["path"] / "cover.jpg") if d["has_cover"] else None, "path": d["path"], "last_modified": d["last_modified"]}
 
+    def _all_files(self) -> tuple[dict[str, list[sqlite3.Row]], dict[str, set[str]]]:
+        """Every book's files (by uuid, in format order) and the file names each folder's books hold, in two queries."""
+        files: dict[str, list[sqlite3.Row]] = {}
+        for f in self.conn.execute("SELECT uuid, format, file, size FROM book_store_files ORDER BY uuid, format"):
+            files.setdefault(f["uuid"], []).append(f)
+        named: dict[str, set[str]] = {}
+        for path, name in self.conn.execute("SELECT s.path, f.file FROM book_store_files f JOIN book_store s ON s.uuid = f.uuid"):
+            named.setdefault(path, set()).add(name)
+        return files, named
+
     def books(self) -> list[dict[str, Any]]:
+        """Every book. Each book's folder is read once (one listing serves the lost-file and the new-file checks) and the files come in
+        one query, so a big library costs a folder listing per book, not three queries and a look per file."""
         rows = self.conn.execute("SELECT rowid, * FROM book_store ORDER BY rowid").fetchall()
-        if any([self._find_moved(r["uuid"], r["path"]) for r in rows]):  # every book, not up to the first: a list naming lost files hides them
+        files, named = self._all_files()
+        moved = False
+        for r in rows:  # every book, not up to the first: a list naming lost files hides them
+            if self._find_moved(r["uuid"], r["path"], files.get(r["uuid"], []), named):
+                moved = True
+                files, named = self._all_files()  # a moved file renames what later books in the same folder see
+        if moved:
             rows = self.conn.execute("SELECT rowid, * FROM book_store ORDER BY rowid").fetchall()
-        return [self._row_book(r, r["rowid"]) for r in rows]
+        return [self._row_book(r, r["rowid"], files.get(r["uuid"], [])) for r in rows]
 
     def uuids(self) -> set[str]:
         return {r[0] for r in self.conn.execute("SELECT uuid FROM book_store")}
@@ -103,13 +123,30 @@ class Store:
             r = self.conn.execute("SELECT rowid, * FROM book_store WHERE uuid = ?", (book_uuid,)).fetchone()
         return self._row_book(r, r["rowid"]) if r else None
 
-    def _find_moved(self, book_uuid: str, path: str) -> bool:
+    def _listing(self, path: str) -> dict[str, os.DirEntry]:
+        """The entries of a book's folder by name; empty when the folder is gone."""
+        try:
+            with os.scandir(self.folder / path) as entries:
+                return {e.name: e for e in entries}
+        except OSError:
+            return {}
+
+    def _find_moved(self, book_uuid: str, path: str, files: list[sqlite3.Row] | None = None, named: dict[str, set[str]] | None = None) -> bool:
         """A book's files moved or renamed outside Curodav (by Syncthing or a file manager): finds each again by its name and
         size anywhere in the folder, or by its size and kind inside its own folder, and the index follows. True when it moved."""
-        files = self.conn.execute("SELECT format, file, size FROM book_store_files WHERE uuid = ?", (book_uuid,)).fetchall()
-        lost = [f for f in files if not (self.folder / path / f["file"]).is_file()]
+        if files is None:
+            files = self.conn.execute("SELECT format, file, size FROM book_store_files WHERE uuid = ?", (book_uuid,)).fetchall()
+        listing = self._listing(path)
+
+        def there(name: str) -> bool:
+            if "/" in name or "\\" in name:
+                return (self.folder / path / name).is_file()
+            entry = listing.get(name)
+            return entry is not None and entry.is_file()
+
+        lost = [f for f in files if not there(f["file"])]
         if not lost:
-            return self._take_new(book_uuid, path, files)
+            return self._take_new(book_uuid, path, files, listing, None if named is None else named.get(path, set()))
         here, moved = self.folder / path, False
         for f in lost:
             alike = [c for c in self.folder.rglob(f["file"]) if c.is_file() and c.stat().st_size == f["size"]]
@@ -128,24 +165,24 @@ class Store:
             self.conn.commit()
         return moved
 
-    def _take_new(self, book_uuid: str, path: str, files: list[sqlite3.Row]) -> bool:
+    def _take_new(self, book_uuid: str, path: str, files: list[sqlite3.Row], listing: dict[str, os.DirEntry], named: set[str] | None = None) -> bool:
         """A reading file that arrived in the book's own folder (by Syncthing or the explorer) in a format the book lacks joins
         the book, when it is the only one of its format there. True when one did."""
-        here = self.folder / path
-        if not path or not here.is_dir():
+        if not path or not listing:
             return False
         known = {f["format"] for f in files}
-        named = {r[0] for r in self.conn.execute("SELECT f.file FROM book_store_files f JOIN book_store s ON s.uuid = f.uuid WHERE s.path = ?", (path,))}
-        found: dict[str, list[Path]] = {}
-        for c in here.iterdir():
-            fmt = FORMATS.get(c.suffix.lower().lstrip("."), "")
+        if named is None:
+            named = {r[0] for r in self.conn.execute("SELECT f.file FROM book_store_files f JOIN book_store s ON s.uuid = f.uuid WHERE s.path = ?", (path,))}
+        found: dict[str, list[os.DirEntry]] = {}
+        for c in listing.values():
+            fmt = FORMATS.get(Path(c.name).suffix.lower().lstrip("."), "")
             if fmt in READING and fmt not in known and c.name not in named and c.is_file():
                 found.setdefault(fmt, []).append(c)
         taken = False
-        for fmt, paths in found.items():
-            if len(paths) == 1:
+        for fmt, entries in found.items():
+            if len(entries) == 1:
                 self.conn.execute("INSERT OR IGNORE INTO book_store_files (uuid, format, file, size) VALUES (?, ?, ?, ?)",
-                                  (book_uuid, fmt, paths[0].name, paths[0].stat().st_size))
+                                  (book_uuid, fmt, entries[0].name, entries[0].stat().st_size))
                 taken = True
         if taken:
             self.conn.commit()

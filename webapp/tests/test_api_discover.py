@@ -60,3 +60,15 @@ def test_a_book_list_that_does_not_answer_is_left_out(tmp_path, monkeypatch):
     monkeypatch.setattr(media_metadata, "_json", answer)
     with db.connect(tmp_path / "d.db") as conn:
         assert [s["key"] for s in api_discover.browse(conn, "book")["sections"]] == ["daily", "weekly"]
+
+
+def test_a_browse_picture_is_fetched_once(tmp_path, monkeypatch):
+    fetched = []
+    monkeypatch.setattr(media_metadata, "download_cover", lambda url, thumbnail=False: fetched.append(url) or b"webp")
+    for _ in range(2):
+        assert api_discover.cover("https://image.tmdb.org/t/p/w500/x.jpg", tmp_path / "browse_covers") == b"webp"
+    assert fetched == ["https://image.tmdb.org/t/p/w500/x.jpg"]
+    monkeypatch.setattr(api_discover, "COVERS_KEPT", 2)
+    for name in ("a", "b", "c"):
+        api_discover.cover(f"https://image.tmdb.org/t/p/w500/{name}.jpg", tmp_path / "browse_covers")
+    assert len(list((tmp_path / "browse_covers").glob("*.webp"))) == 2

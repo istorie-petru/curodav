@@ -70,7 +70,7 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                     "track": r["tracknumber"], "disc": r["discnumber"], "date": r["date"], "genre": r["genre"], "duration": r["duration"],
                     "added_at": r["added_at"], "has_cover": bool(r["has_cover"]), "version": r["mtime"], "plays": count, "last_played": last,
                     "favourite": rel in favourites, "artists": artists, "album_artists": album_artists,
-                    "country": r["releasecountry"], "language": r["language"]})
+                    "country": r["releasecountry"], "language": r["language"], "matched": bool(r["mb_albumid"])})
     return out
 
 

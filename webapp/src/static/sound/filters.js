@@ -19,7 +19,7 @@
     && (!f.country || song.country === f.country) && (!f.language || song.language === f.language) && (!f.liked || !!song.favourite);
   S.filtersOn = () => Object.keys(f).length > 0;
   // Pages without a list of their own have nothing to filter; Library care keeps its own views.
-  const BARE = ["settings", "stats", "lyrics", "care"];
+  const BARE = ["settings", "stats", "lyrics", "care", "game"];
   const ORDER_OF = { songs: "songs", liked: "songs", genre: "songs", search: "songs", albums: "albums", artists: "artists", genres: "genres", artist: "disco" };
   const ORDER_NAMES = {
     songs: [["title", "Title"], ["artist", "Artist"], ["added", "Newest added"], ["plays", "Most played"]],

@@ -8,11 +8,13 @@ in memory for an hour. Adding goes by the same rules as the library window.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import time
 import urllib.parse
 from datetime import date
+from pathlib import Path
 from typing import Any, Callable
 
 from . import api_library, db, media, media_metadata
@@ -179,12 +181,43 @@ def search(conn: sqlite3.Connection, kind: str, q: str) -> dict[str, Any]:
     return {"items": _marked(conn, [{**r, "type": r["type"] or kind} for r in results]), "note": ""}
 
 
-def cover(url: str) -> bytes:
-    """A result's picture, fetched by the server so the phone talks to no one else."""
+def covers_folder(db_path: Path) -> Path:
+    """Where browse and search pictures are kept: beside the database, outside the backups and the synced folders."""
+    return Path(db_path).parent / "browse_covers"
+
+
+COVERS_KEPT = 3000  # browse and search pictures kept on the server; the oldest go first
+
+
+def cover(url: str, cache: Path | None = None) -> bytes:
+    """A result's picture, fetched by the server so the phone talks to no one else. With `cache` (a folder) a picture is
+    fetched once: scrolling the same lists again asked the picture host for every cover each time."""
+    kept = cache / (hashlib.sha1(url.encode()).hexdigest() + ".webp") if cache is not None else None
+    if kept is not None:
+        try:
+            return kept.read_bytes()
+        except OSError:
+            pass
     data = media_metadata.download_cover(url, thumbnail=True)
     if data is None:
         raise EditError("not_found", "No picture")
+    if kept is not None:
+        _keep(kept, data)
     return data
+
+
+def _keep(path: Path, data: bytes) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        part.write_bytes(data)
+        part.replace(path)
+        files = list(path.parent.glob("*.webp"))
+        if len(files) > COVERS_KEPT:
+            for old in sorted(files, key=lambda f: f.stat().st_mtime)[: len(files) - COVERS_KEPT]:
+                old.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def add(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
