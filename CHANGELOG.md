@@ -22,8 +22,13 @@ Fixed:
 New:
 
 - The phone apps report their crashes and freezes to the server. They show in Settings > Logs.
+- Sound on the phone shows the artists' own pictures.
 - Documents: pick several parts at once and move, duplicate, remove or change them together.
 - Menus open where there is room, one at a time, in every web app.
+
+Changed:
+
+- NSFW links stay in Pineart's NSFW mode. Feeds, search, the Explorer and assistants leave them out, even when a search names the tag. On the web the mode ends when the tab closes, and a phone with the mode off gets no NSFW links.
 
 ## [5.6.3]
 
