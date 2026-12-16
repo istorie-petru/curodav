@@ -4690,7 +4690,8 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 
 @media (min-width:721px){
   .page-header-region > .page-header-narrow.has-banner::after{background:rgba(0,0,0,.45);}
-  .page-header-narrow:has(.page-header-narrow-actions .btn.primary) .header-add{display:none;}
+  /* Only a page's own visible primary button replaces Add; the Filters panel's Done (hidden until opened) never does. */
+  .page-header-narrow:has(.page-header-narrow-actions .btn.primary:not([data-filters-done]):not([hidden] *)) .header-add{display:none;}
   .page-header-region .page-header-narrow-actions{display:contents;}
   .page-header-region .page-header-narrow-actions > *{position:relative; z-index:1;}
   .page-header-region .header-views{order:5; padding:0; gap:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass); align-self:center; overflow:hidden;}
