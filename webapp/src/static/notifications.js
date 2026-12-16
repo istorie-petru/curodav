@@ -44,9 +44,10 @@
           duration: 8000,
         });
       }
-      if (s.ended && s.ended.mark > String(before.p || "")) {
-        const failed = s.ended.state === "failed";
-        window.ccToast({ title: s.ended.title, message: s.ended.message || (failed ? t("Did not finish") : t("Finished")), variant: failed ? "error" : "default" });
+      // Only a run that failed comes to the corner (István 2026-12-16: toasts kept coming on every page). A run that ended
+      // well (a backup, a scan) waits in the Processes tab; the page that started one shows its own toast.
+      if (s.ended && s.ended.mark > String(before.p || "") && s.ended.state === "failed") {
+        window.ccToast({ title: s.ended.title, message: s.ended.message || t("Did not finish"), variant: "error" });
       }
     }
     const lastP = before && typeof before.p === "string" ? before.p : "";
