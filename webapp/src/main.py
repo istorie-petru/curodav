@@ -286,10 +286,11 @@ def create_app() -> FastAPI:
     app.include_router(settings_api_access.router)
     app.include_router(settings_backups.router)
     app.include_router(settings_language.router)
-    from .routers import api_art, api_contacts, api_feeds, api_images, api_music, api_habits, api_notebook, api_notifications, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
+    from .routers import api_art, api_contacts, api_crashes, api_feeds, api_images, api_music, api_habits, api_notebook, api_notifications, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
 
     app.include_router(oauth.router)
     app.include_router(api_v1.router)
+    app.include_router(api_crashes.router)
     app.include_router(api_contacts.router)
     app.include_router(api_feeds.router)
     app.include_router(api_music.router)
