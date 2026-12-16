@@ -320,14 +320,31 @@ def _link(row: sqlite3.Row) -> dict[str, Any]:
             "summary": row["summary"], "created_at": row["created_at"], "updated_at": row["updated_at"], "cover": row["cover"], "position": row["position"]}
 
 
-def list_links(conn: sqlite3.Connection, q: str = "", keyword: str = "", by_position: bool = False) -> list[dict[str, Any]]:
-    """The saved links, newest first (or by `position` then title); `keyword` keeps those that have it, whatever its case."""
+def sensitive_keywords(conn: sqlite3.Connection) -> set[str]:
+    """The keywords that make a link NSFW, lower case: NSFW itself and every Pineart keyword marked sensitive."""
+    words = {"nsfw"}
+    try:
+        words |= {r[0].lower() for r in conn.execute("SELECT name FROM art_tags WHERE sensitive = 1")}
+    except sqlite3.OperationalError:  # no picture library on this server
+        pass
+    return words
+
+
+def list_links(conn: sqlite3.Connection, q: str = "", keyword: str = "", by_position: bool = False, sensitive: bool = True) -> list[dict[str, Any]]:
+    """The saved links, newest first (or by `position` then title); `keyword` keeps those that have it, whatever its case.
+    `sensitive=False` leaves out NSFW links, even when the search names their keyword: they show only in Pineart's NSFW mode."""
     order = "position, title COLLATE NOCASE" if by_position else "created_at DESC"
     rows = conn.execute(f"SELECT * FROM feed_links WHERE deleted_at = '' ORDER BY {order}").fetchall()  # noqa: S608 (the two orders are this function's own)
     words = q.lower().split()
     wanted = keyword.strip().lower()
-    return [_link(r) for r in rows if (not wanted or wanted in (k.lower() for k in r["keywords"].split(",")))
-            and all(w in " ".join((r["title"], r["url"], r["keywords"], r["note"], r["summary"])).lower() for w in words)]
+    hidden = set() if sensitive else sensitive_keywords(conn)
+    out = []
+    for r in rows:
+        mine = [k.lower() for k in r["keywords"].split(",")]
+        if (not wanted or wanted in mine) and not hidden.intersection(mine) \
+                and all(w in " ".join((r["title"], r["url"], r["keywords"], r["note"], r["summary"])).lower() for w in words):
+            out.append(_link(r))
+    return out
 
 
 def _keywords(value: Any) -> str:

@@ -109,7 +109,7 @@ def delete_feed(request: Request, uid: str, conn=Depends(get_db), token=Depends(
 @router.get("/links")
 def list_links(request: Request, q: str = "", conn=Depends(get_db), token=Depends(require("read:feeds"))):
     _log(conn, token, request)
-    return {"items": feeds.list_links(conn, q)}
+    return {"items": feeds.list_links(conn, q, sensitive=False)}
 
 
 @router.post("/links", status_code=201)

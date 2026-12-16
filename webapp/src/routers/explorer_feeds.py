@@ -20,7 +20,7 @@ def new_modal(request: Request, kind: str = "feed", conn=Depends(get_db)):
     if kind == "feed":
         keywords = sorted({s["keyword"] for s in feeds.list_sources(conn) if s["keyword"]}, key=str.lower)
     else:
-        keywords = sorted({k for link in feeds.list_links(conn) for k in link["keywords"]}, key=str.lower)
+        keywords = sorted({k for link in feeds.list_links(conn, sensitive=False) for k in link["keywords"]}, key=str.lower)
     return templates.TemplateResponse("explorer_feeds_modal.html", {"request": request, "kind": kind, "title": _KINDS[kind], "keywords": keywords,
                                                                     "importances": feeds.IMPORTANCE, "importance": defaults["importance"],
                                                                     "keep_choices": feeds.KEEP_CHOICES, "keep_limit": defaults["keep_limit"]})

@@ -22,7 +22,7 @@ _COLOR = {"high": "red", "medium": "orange", "low": "gray"}
 
 def tree(conn: sqlite3.Connection) -> dict[str, Any]:
     sources = conn.execute("SELECT COUNT(*) FROM feed_sources WHERE deleted_at = ''").fetchone()[0]
-    links = conn.execute("SELECT COUNT(*) FROM feed_links WHERE deleted_at = ''").fetchone()[0]
+    links = len(feeds.list_links(conn, sensitive=False))
     counts = {"feeds:sources": sources, "feeds:links": links}
     return {"key": FOLDER, "name": "Feeds", "icon": "rss", "count": sources + links, "children": [{"key": k, "name": n, "icon": i, "count": counts[k]} for k, n, i in TOP]}
 
@@ -46,7 +46,7 @@ def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     if folder == "feeds:sources":
         return [_source(s) for s in feeds.list_sources(conn)]
     if folder == "feeds:links":
-        return [_link(link) for link in feeds.list_links(conn)]
+        return [_link(link) for link in feeds.list_links(conn, sensitive=False)]
     return []  # the top folder holds the two folders
 
 

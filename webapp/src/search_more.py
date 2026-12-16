@@ -57,7 +57,7 @@ def _articles(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str
 def _links(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
     from . import feeds
 
-    return [_hit("link", k["uid"], k["title"] or k["url"], k["note"] or k["url"], k["created_at"], k["url"]) for k in feeds.list_links(conn, q=query)[:limit]]
+    return [_hit("link", k["uid"], k["title"] or k["url"], k["note"] or k["url"], k["created_at"], k["url"]) for k in feeds.list_links(conn, q=query, sensitive=False)[:limit]]
 
 
 def _transactions(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:

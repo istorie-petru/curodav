@@ -24,12 +24,12 @@ def context(conn: sqlite3.Connection, show: str = "unread", source: str = "", q:
     show = show if show in dict((k, n) for k, n, _ in SHOWS) else "unread"
     sources = feeds.list_sources(conn)
     unread = sum(s["unread"] for s in sources)
-    links = feeds.list_links(conn)
+    links = feeds.list_links(conn, sensitive=False)
     counts = {"unread": unread, "all": None, "starred": len(feeds.list_items(conn, state="starred", limit=999)["items"]), "links": len(links)}
     picked = next((s for s in sources if s["uid"] == source), None)
     if show == "links":
         rows = [{"kind": "link", "uid": l["uid"], "title": l["title"] or l["url"], "sub": ", ".join(l["keywords"]) or l["url"], "when": l["created_at"],
-                 "open": f"/explorer/feeds/view/link/{l['uid']}", "read": True} for l in feeds.list_links(conn, q=q)]
+                 "open": f"/explorer/feeds/view/link/{l['uid']}", "read": True} for l in feeds.list_links(conn, q=q, sensitive=False)]
         more = ""
         title = "Links"
     else:
