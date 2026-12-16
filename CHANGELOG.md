@@ -4,6 +4,29 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.5]
+
+Faster pages and Guess the song.
+
+Updating from 5.6.4:
+
+- No migrations.
+
+New:
+
+- Sound has Guess the song in the sidebar. It plays short clips from your library, and you guess the title, artist or album. You choose the clip length, the time to guess, and the genres, languages and countries.
+
+Fixed:
+
+- Settings > Data & Maintenance opens quickly. It no longer adds up every backup file on each visit.
+- The phone library list and the Explorer's background job need far fewer database queries: 10 instead of 6,746, and 47 instead of 9,040.
+- Opening the same backup a second time is quick.
+- Covers in browse and search lists are kept on the server after the first fetch, so scrolling the same list again is quick.
+
+Changed:
+
+- Settings > Connections warns when a phone would refuse the address in the code. Phone apps accept plain http:// only on the home network or over Tailscale. The Docker notes say which address to open before Connect all.
+
 ## [5.6.4]
 
 Updating from 5.6.3:
