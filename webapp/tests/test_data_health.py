@@ -8,6 +8,7 @@ scripts/data_health.py share) plus the Settings routes/page.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import re
@@ -183,7 +184,29 @@ class TestIntegrityAndRepair:
         assert data_health.last_integrity(conn) == first  # not run again: it reads the whole file
         stale = {**first, "checked_at": "2020-01-01T00:00:00+00:00"}
         db.set_app_meta(conn, data_health.INTEGRITY_KEY, json.dumps(stale))
-        assert data_health.last_integrity(conn)["checked_at"] != stale["checked_at"]
+        assert data_health.last_integrity(conn)["checked_at"] == stale["checked_at"]  # shown at once, checked again in the background
+        data_health._integrity_job.join(10)
+        assert json.loads(db.get_app_meta(conn, data_health.INTEGRITY_KEY))["checked_at"] != stale["checked_at"]
+
+    def test_a_database_never_checked_waits_for_the_check(self, conn):
+        assert db.get_app_meta(conn, data_health.INTEGRITY_KEY) is None
+        assert data_health.last_integrity(conn)["ok"] is True
+
+    def test_backup_folder_size_follows_added_and_removed_files(self, tmp_path):
+        folder = tmp_path / "backups"
+        (folder / "files" / "Art").mkdir(parents=True)
+        for i in range(100):
+            (folder / "files" / "Art" / f"{i}.jpg").write_bytes(b"x" * 10)
+        (folder / "one.json").write_bytes(b"x" * 5)
+        for path in (folder, folder / "files", folder / "files" / "Art"):
+            os.utime(path, (1_000_000_000, 1_000_000_000))  # settled long ago, so the big folder's sum is kept
+        assert data_health._dir_size_bytes(folder) == 1005
+        assert data_health._dir_size_bytes(folder) == 1005
+        (folder / "files" / "Art" / "new.jpg").write_bytes(b"x" * 7)
+        (folder / "one.json").write_bytes(b"x" * 50)  # rewritten in place
+        assert data_health._dir_size_bytes(folder) == 1057
+        (folder / "files" / "Art" / "0.jpg").unlink()
+        assert data_health._dir_size_bytes(folder) == 1047
 
     def test_compact_and_reindex_reports_sizes(self, conn, tmp_path):
         db_path = tmp_path / "cache.sqlite"

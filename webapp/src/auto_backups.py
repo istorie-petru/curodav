@@ -11,6 +11,7 @@ A whole restore keeps a "before restoring" copy first; restoring one thing recor
 
 from __future__ import annotations
 
+import atexit
 import gzip
 import json
 import re
@@ -65,7 +66,18 @@ def make(db_path: Path, backup_dir: Path, kind: str) -> Path:
         partial.replace(path)
     prune(backup_dir)
     picture_backups.safely(db_path, backup_dir)
+    _warm_size(backup_dir)
     return path
+
+
+def _warm_size(backup_dir: Path) -> None:
+    """Adds up the backups folder now, in the backup's own thread, so Settings > Data & Maintenance finds it counted."""
+    from . import data_health
+
+    try:
+        data_health._dir_size_bytes(Path(backup_dir))
+    except Exception:
+        logger.exception("Counting the backups folder failed")
 
 
 def _entry(path: Path) -> dict[str, Any] | None:
@@ -173,17 +185,40 @@ def _path(backup_dir: Path, name: str) -> Path:
 @contextmanager
 def opened(backup_dir: Path, name: str) -> Iterator[sqlite3.Connection]:
     """A read-only connection to a backup, unpacked to a temporary file."""
-    path = _path(backup_dir, name)
-    with tempfile.TemporaryDirectory() as tmp:
-        raw = Path(tmp) / "backup.sqlite"
-        with gzip.open(path, "rb") as fin, open(raw, "wb") as fout:
-            shutil.copyfileobj(fin, fout)
-        conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
-        conn.row_factory = sqlite3.Row
-        try:
-            yield conn
-        finally:
-            conn.close()
+    raw = _unpacked(_path(backup_dir, name))
+    conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+# The last backup unpacked stays unpacked: unpacking a large database took about a second each time its window opened, and
+# opening one is usually followed by restoring something from it. A backup never changes once made (a new one gets a new
+# name), so the copy stays right; it is kept while its backup is, one at a time, in a private folder removed at exit.
+_unpack_lock = threading.Lock()
+_unpack_dir: Path | None = None
+
+
+def _unpacked(path: Path) -> Path:
+    global _unpack_dir
+    with _unpack_lock:
+        if _unpack_dir is None or not _unpack_dir.is_dir():
+            _unpack_dir = Path(tempfile.mkdtemp(prefix="curodav-opened-backup-"))
+            atexit.register(shutil.rmtree, _unpack_dir, True)
+        stat = path.stat()
+        raw = _unpack_dir / f"{path.name}-{stat.st_size}-{stat.st_mtime_ns}.sqlite"
+        if raw.is_file():
+            return raw
+        for old in _unpack_dir.iterdir():
+            old.unlink(missing_ok=True)
+        part = raw.with_suffix(".part")
+        with gzip.open(path, "rb") as fin, open(part, "wb") as fout:
+            shutil.copyfileobj(fin, fout, 1 << 20)
+        part.chmod(0o600)
+        part.replace(raw)
+        return raw
 
 
 _AREAS = {
