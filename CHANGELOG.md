@@ -4,6 +4,27 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.6.4]
+
+Updating from 5.6.3:
+
+- No migrations.
+
+Fixed:
+
+- The + button is back on every page, also on Notebook, Tasks, Library and Contacts on a wide screen.
+- Back on a note goes back where you opened it from, for example the Notebook, and no longer jumps to the Explorer.
+- Reminders no longer pop up again as toasts or pile up in the bell. Only new notifications show a toast.
+- The bin in the bell empties the whole list, unread ones too. Finished runs stay quiet, and the library job toast stays closed once closed.
+- On the phone, a long press on a list row selects it only when the finger lifts without moving, the next tap is never lost, and the selection bar stays above the bottom bar.
+- In the Explorer one click opens an item. The tick boxes, Shift and Ctrl select.
+
+New:
+
+- The phone apps report their crashes and freezes to the server. They show in Settings > Logs.
+- Documents: pick several parts at once and move, duplicate, remove or change them together.
+- Menus open where there is room, one at a time, in every web app.
+
 ## [5.6.3]
 
 Updating from 5.6.2:
