@@ -536,20 +536,18 @@ function explorerBoot() {
         return all[index + step];
     }
 
-    const phone = window.matchMedia("(max-width: 760px)");
+    // One click (or tap) opens the item, like a link anywhere else in the app (István 2026-12-16: a single click "had no
+    // function" and only the ⋯ menu worked; it filled the details pane, which sits under the tree or is hidden). The box,
+    // Shift and Ctrl select; while something is picked, a click adds to the selection; the details stay in ⋯ > Properties.
     list.addEventListener("click", (event) => {
         const item = event.target.closest(".explorer-item");
         if (!item) return;
-        // On a phone a tap opens the item, as file managers there do; a long press still brings up the item menu.
-        if (phone.matches && !event.ctrlKey && !event.shiftKey && !picked.size) { open(item); return; }
+        const own = event.target.closest("a[href], button, input, [data-explorer-play]");
+        if (own && item.contains(own)) return;  // a control inside the row does its own thing
         if (event.target.closest("[data-explorer-check]")) select(item, event.shiftKey ? "range" : "toggle");
         else if (event.shiftKey) select(item, "range");
-        else if (event.ctrlKey || event.metaKey) select(item, "toggle");
-        else view(item);
-    });
-    list.addEventListener("dblclick", (event) => {
-        const item = event.target.closest(".explorer-item");
-        if (item && !event.target.closest("[data-explorer-check]")) open(item);
+        else if (event.ctrlKey || event.metaKey || picked.size) select(item, "toggle");
+        else { view(item); open(item); }
     });
     // What was open, picked and scrolled here is kept when the page is left, so the way back (a note's Back) finds it as it was.
     const keyOf = (el) => el.dataset.path || el.dataset.uid || el.dataset.open || "";
