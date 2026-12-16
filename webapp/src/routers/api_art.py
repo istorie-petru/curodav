@@ -40,7 +40,7 @@ def collection(sensitive: bool = False, conn=Depends(_ready), token=Read):
     """Every picture and board, with the keywords, categories, graph rules, links, profile and bin. Pictures with a
     keyword marked sensitive are left out unless asked for."""
     shown = art.items(conn, sensitive)
-    return {"items": shown, "boards": art.boards(conn, shown, clock.today()), **art.library(conn)}
+    return {"items": shown, "boards": art.boards(conn, shown, clock.today()), **art.library(conn, sensitive)}
 
 
 @router.get("/items/{uid}/image")

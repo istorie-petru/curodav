@@ -173,7 +173,7 @@
  "Not saved. Try again.": "Nu s-a salvat. Încearcă din nou.",
  "Nothing changed": "Nimic nu s-a schimbat",
  "Now playing": "Se redă acum",
- "Off hides the tags marked NSFW; on shows only them.": "Oprit ascunde etichetele marcate NSFW; pornit le arată doar pe ele.",
+ "Off hides the tags marked NSFW; on shows only them, until this tab closes.": "Oprit ascunde etichetele marcate NSFW; pornit le arată doar pe ele, până se închide fila.",
  "Open album": "Deschide albumul",
  "Open full size": "Deschide la mărime completă",
  "Order": "Ordine",
