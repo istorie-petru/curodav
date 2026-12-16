@@ -550,17 +550,13 @@ def document_response(request: Request, conn, uid: str, back_to: str = "", back_
     back_to = _safe_return_to(back_to)
     crumbs = [{"url": back_to, "name": back_label or "Notebook"}] if back_to else _NOTEBOOK_HOME_CRUMB
     if not back_to and not document["is_template"]:
-        # The back arrow goes to the folder: the note's own in the explorer (the page swaps in the last folder opened, if any).
-        from .. import explorer_frame
-
-        path = explorer_frame.note_path(conn, uid)
-        if path:
-            folder = explorer_frame.folder_of(path)
-            crumbs = [{"url": "/explorer?" + urlencode({"folder": folder}), "name": folder.rsplit("/", 1)[-1].replace("files:", "") or "Files", "folder": True}]
-        else:
-            kind, name = db.notebook_folder_of(conn, uid)
-            if kind == "space":
-                crumbs = _NOTEBOOK_HOME_CRUMB + [{"url": "/notebook/folder?" + urlencode({"kind": kind, "name": name}), "name": name}]
+        # The back arrow goes back where the note was opened from (page_header_bar.js walks the history when the last page was
+        # one of ours); opened from outside, to the note's space in the Notebook, else the Notebook. Never to the explorer by
+        # itself (István 2026-12-16: Back from a note opened in the Notebook landed in the explorer).
+        kind, name = db.notebook_folder_of(conn, uid)
+        if kind == "space":
+            crumbs = _NOTEBOOK_HOME_CRUMB + [{"url": "/notebook/folder?" + urlencode({"kind": kind, "name": name}), "name": name}]
+        crumbs = crumbs[:-1] + [{**crumbs[-1], "history": True}]
     if document["is_template"] and not back_to:
         crumbs = [{"url": "/notebook/templates", "name": i18n.N_("Templates")}]
     citations = db.list_notebook_citations(conn, uid)

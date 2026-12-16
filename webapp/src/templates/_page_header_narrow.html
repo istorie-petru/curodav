@@ -121,9 +121,9 @@
        above, then the page's own buttons. `bar=false` asks for it; every Settings page has it. #}
     {% if not _own and not _plain %}{% set _body = header_bar() ~ _body %}{% endif %}
     {% set _up = (crumbs[-1].url, crumbs[-1].name) if (crumbs is defined and crumbs) else (('/settings', 'Settings') if request.scope.get('path', '').startswith('/settings/') else none) %}
-    {% set _link %}{% if _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('arrow-up', 'icon-sm') }}</a>{% endif %}{% endset %}{# Nothing above this page: no greyed-out Up (calm by default). #}
+    {% set _link %}{% if _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" title="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}" aria-label="{{ _("Up to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].history %} data-back-history{% endif %}>{{ icon('arrow-up', 'icon-sm') }}</a>{% endif %}{% endset %}{# Nothing above this page: no greyed-out Up (calm by default). #}
     {% set _body = _body.replace('<span data-header-up hidden></span>'|safe, _link) %}
-    {% if _plain and _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" aria-label="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}" title="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].folder %} data-back-folder{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>{% endif %}
+    {% if _plain and _up %}<a class="icon-btn page-header-narrow-back" href="{{ _up[0] }}" aria-label="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}" title="{{ _("Back to %(a)s", a=(_up[1]|tr)) }}"{% if crumbs is defined and crumbs and crumbs[-1].history %} data-back-history{% endif %}>{{ icon('chevron-left', 'icon-sm') }}</a>{% endif %}
     {% if explorer_frame is defined and explorer_frame %}
     {% include "_explorer_frame_bar.html" %}
     {% endif %}
