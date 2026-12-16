@@ -272,7 +272,7 @@ class TestDocumentPageBackButton:
     def test_defaults_to_notebook_home_with_no_params(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")
         resp = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn)
-        assert resp.context["crumbs"] == [{"url": "/notebook", "name": "Notebook"}]
+        assert resp.context["crumbs"] == [{"url": "/notebook", "name": "Notebook", "history": True}]  # Back walks the history first
 
     def test_honors_back_to_and_back_label(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")
@@ -294,7 +294,7 @@ class TestDocumentPageBackButton:
         resp = notebook_router.document_page(
             uid="d1", request=_bare_request("/notebook/d1"), back_to="https://evil.example/", conn=conn,
         )
-        assert resp.context["crumbs"] == [{"url": "/notebook", "name": "Notebook"}]
+        assert resp.context["crumbs"] == [{"url": "/notebook", "name": "Notebook", "history": True}]  # Back walks the history first
 
     def test_self_url_and_title_are_always_this_document(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")

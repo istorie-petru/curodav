@@ -1788,19 +1788,22 @@ try {
     fit();
   }
 
-  // A page's back arrow to a folder (a note's) goes to the last folder opened in the explorer, when there is one.
-  function backToLastFolder() {
-    var link = document.querySelector("a[data-back-folder]");
-    var last = "";
-    try { last = sessionStorage.getItem("cc-explorer-last") || ""; } catch (e) { last = ""; }
-    if (!link || !last || last.indexOf("/explorer") !== 0) return;
-    link.href = last;
-    link.title = t("Back to the folder");
-    link.setAttribute("aria-label", t("Back to the folder"));
+  // A page's back arrow that means "back where I came from" (a note's): when the last page was one of ours, it walks the
+  // history like the browser's Back; opened from outside (a bookmark, a new tab), it follows its own link.
+  function backByHistory() {
+    document.addEventListener("click", function (e) {
+      var link = e.target.closest && e.target.closest("a[data-back-history]");
+      if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var from = null;
+      try { from = document.referrer ? new URL(document.referrer) : null; } catch (err) { from = null; }
+      if (!from || from.origin !== window.location.origin || from.href === window.location.href || window.history.length <= 1) return;
+      e.preventDefault();
+      window.history.back();
+    });
   }
+  backByHistory();
 
   function init() {
-    backToLastFolder();
     var region = document.querySelector(".page-header-region");
     if (region && !region.dataset.headerBar) { region.dataset.headerBar = "1"; setup(region); }
   }
