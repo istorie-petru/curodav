@@ -153,3 +153,16 @@ def test_a_phone_that_kept_an_old_path_reaches_the_renamed_song(library, tmp_pat
     listing = library.get(_url("tracks"), headers=h).json()
     first = next(t for t in listing["items"] if t["path"] == "A/first.flac")
     assert (first["favourite"], first["plays"], listing["moved"]) == (True, 1, {"A/one.flac": "A/first.flac"})
+
+
+def test_an_artist_s_own_picture_reaches_the_phone(library, tmp_path):
+    h = _h(library, "read:media")
+    assert library.get(_url("tracks"), headers=h).json()["artist_pictures"] == {}
+    assert library.get(_url("artists/picture"), params={"name": "Band"}, headers=h).status_code == 404
+    (tmp_path / "Music" / "Band").mkdir()
+    (tmp_path / "Music" / "Band" / "artist.jpg").write_bytes(b"\xff\xd8picture")
+    assert set(library.get(_url("tracks"), headers=h).json()["artist_pictures"]) == {"Band"}
+    got = library.get(_url("artists/picture"), params={"name": "Band"}, headers=h)
+    assert got.status_code == 200 and got.content == b"\xff\xd8picture"
+    assert library.get(_url("artists/picture"), params={"name": "../Band"}, headers=h).status_code in (404, 422)
+    assert library.get(_url("artists/picture"), params={"name": "Band"}, headers=_h(library, "read:notes")).status_code == 403
