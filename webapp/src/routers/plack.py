@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from .. import api_discover, api_media, db, plack_care, plack_web, video, video_library
+from .. import api_discover, api_media, db, plack_care, plack_collections, plack_web, video, video_library
 from ..api_write import EditError
 from ..deps import get_db, templates
 
@@ -74,6 +74,45 @@ def forget_place(uid: str, conn=Depends(get_db)):
 @router.post("/data/item/{uid}/delete")
 def delete(uid: str, conn=Depends(get_db)):
     return _run(plack_web.delete, conn, uid)
+
+
+# ---- Collections (István 2026-12-17): in the sidebar where Series were, hand-picked or filled by rules ----
+@router.post("/data/collections")
+def new_collection(body: Body_, conn=Depends(get_db)):
+    return _run(plack_collections.save, conn, body)
+
+
+@router.put("/data/collections/{uid}")
+def change_collection(uid: str, body: Body_, conn=Depends(get_db)):
+    return _run(plack_collections.save, conn, body, uid)
+
+
+@router.post("/data/collections/{uid}/add")
+def add_to_collection(uid: str, body: Body_, conn=Depends(get_db)):
+    return _run(plack_collections.add, conn, uid, list(body.get("entries") or []))
+
+
+@router.post("/data/collections/{uid}/remove")
+def remove_from_collection(uid: str, body: Body_, conn=Depends(get_db)):
+    return _run(plack_collections.remove, conn, uid, list(body.get("entries") or []))
+
+
+@router.post("/data/collections/{uid}/delete")
+def delete_collection(uid: str, conn=Depends(get_db)):
+    return _run(plack_collections.delete, conn, uid)
+
+
+@router.post("/data/collections/{uid}/picture")
+async def collection_picture(uid: str, file: UploadFile | None = File(None), conn=Depends(get_db)):
+    data = await file.read() if file is not None else b""
+    return _run(plack_collections.set_picture, conn, uid, data)
+
+
+@router.get("/collection/{uid}/picture")
+def collection_picture_file(uid: str, conn=Depends(get_db)):
+    data = _run(plack_collections.picture, conn, uid)
+    return Response(data, media_type="image/webp" if data[:4] == b"RIFF" else "image/png" if data[:4] == b"\x89PNG" else "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 # ---- Library care (István 2026-12-17): lists to look through, proposals reviewed before they are written, one Undo per run ----

@@ -35,8 +35,9 @@
         <a href="#/authors" data-nav="authors">{{ icon('user', 'icon-sm') }}<span>{{ _("Authors") }}</span></a>
         <a href="#/genres" data-nav="genres">{{ icon('tags', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
     </nav>
-    <div class="plk-side-label" data-series-label hidden>{{ _("Series") }}</div>
-    <nav class="plk-nav" aria-label="{{ _("Series") }}" data-side-series></nav>
+    {# Collections where Series were (István 2026-12-17), like Calibre's shelves and Sound's playlists. #}
+    <div class="plk-side-label plk-side-head"><span>{{ _("Collections") }}</span><button type="button" class="icon-btn plk-side-add" data-plk-new-collection title="{{ _("New collection") }}" aria-label="{{ _("New collection") }}">{{ icon('plus', 'icon-sm') }}</button></div>
+    <nav class="plk-nav plk-collections" aria-label="{{ _("Collections") }}" data-side-collections></nav>
     <span class="plk-side-fill"></span>
     <nav class="plk-nav" aria-label="{{ _("More") }}">
         <a href="#/care" data-nav="care">{{ icon('wand-sparkles', 'icon-sm') }}<span>{{ _("Library care") }}</span></a>
@@ -71,6 +72,7 @@
 <script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('search_field.js') }}"></script>
 <script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('avatar_cropper.js') }}"></script>
 <script src="{{ static_url('plack/plack.js') }}"></script>
 </body>
 </html>

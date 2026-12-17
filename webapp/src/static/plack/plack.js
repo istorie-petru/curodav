@@ -8,7 +8,7 @@
   "use strict";
   const view = document.getElementById("view"), panel = document.getElementById("panel");
   const scrim = document.querySelector("[data-scrim]"), drawerButton = document.querySelector("[data-drawer]");
-  const sideSeries = document.querySelector("[data-side-series]"), seriesLabel = document.querySelector("[data-series-label]");
+  const sideCollections = document.querySelector("[data-side-collections]");
   const field = document.querySelector("[data-search]"), filtersButton = document.querySelector("[data-plk-filters]");
   const form = filtersButton && filtersButton.closest(".header-bar").querySelector("[data-header-form]");
   const filtersPanel = filtersButton && filtersButton.closest(".header-bar").querySelector("[data-header-filters-panel]");
@@ -94,7 +94,7 @@
     }
     byUid = new Map(lib.items.map((i) => [i.uid, i]));
     loaded = true;
-    paintSeries();
+    paintCollections();
     render();
     if (open && open.uid) { if (byUid.has(open.uid)) drawItem(open.uid, false); else closePanel(); }
   }
@@ -140,7 +140,8 @@
     const o = opts || {};
     const p = progress(item);
     const art = h("span", { class: "plk-card-art" }, cover(item), o.pill && item.status ? h("span", { class: "plk-pill" }, word(item, item.status)) : null, p ? bar(p.value) : null);
-    return h("button", { type: "button", class: "plk-card", "data-uid": item.uid, onclick: () => openItem(item.uid) },
+    return h("button", { type: "button", class: "plk-card", "data-uid": item.uid, draggable: "true", onclick: () => openItem(item.uid),
+      ondragstart: (e) => { e.dataTransfer.setData("application/x-plack-entry", item.uid); e.dataTransfer.effectAllowed = "copy"; } },
       art, h("span", { class: "plk-card-title" }, item.title), h("span", { class: "plk-card-sub" }, o.sub ? o.sub(item) : sub(item)));
   }
   function foundCard(found, kind) {
@@ -554,6 +555,8 @@
     if (startFiles && startFiles.length) choose(startFiles);
     else label();
   }
+  const newCollection = document.querySelector("[data-plk-new-collection]");
+  if (newCollection) newCollection.addEventListener("click", () => collectionWindow(null));
   const addButton = document.querySelector("[data-plk-add]");
   if (addButton) {
     addButton.addEventListener("click", () => addWindow());
@@ -582,7 +585,7 @@
 
   // ---- Tracking ----
   const ofGenre = (i) => !f.shelf_genre || (i.genres || []).includes(f.shelf_genre);
-  const layoutOf = (page) => (LAYOUTS.some(([k]) => k === f["layout_" + page]) ? f["layout_" + page] : page === "library" ? "grid" : "list");
+  const layoutOf = (page) => (LAYOUTS.some(([k]) => k === f["layout_" + page]) ? f["layout_" + page] : page === "library" || page === "collection" ? "grid" : "list");
   function tracking() {
     const only = STATUSES.includes(f.status) ? f.status : "";
     const items = ofKind(lib.items).filter((i) => i.status && (!only || i.status === only) && ofGenre(i) && matches(i, query));
@@ -642,15 +645,176 @@
     return [head, grid(items, (i) => card(i)),
       h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
   }
-  function seriesNames() {
-    const count = new Map();
-    lib.items.forEach((i) => { if (i.series) count.set(i.series, (count.get(i.series) || 0) + 1); });
-    return [...count].filter(([, n]) => n > 1).sort((a, b) => a[0].localeCompare(b[0])).map(([s]) => s);
+  // ---- Collections (István 2026-12-17): hand-picked in the order they were put there, or filled by rules each time ----
+  const collections = () => lib.collections || [];
+  const ENTRY_DRAG = "application/x-plack-entry";
+  function paintCollections() {
+    sideCollections.replaceChildren(...collections().map((c) => {
+      const a = h("a", { href: "#/collection/" + encodeURIComponent(c.uid), "data-nav": "collection:" + c.uid }, icon(c.rules ? "sparkles" : "layers"), h("span", {}, c.name));
+      if (!c.rules) {  // an entry dragged onto a hand-picked one joins it
+        a.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes(ENTRY_DRAG)) { e.preventDefault(); a.classList.add("is-drop"); } });
+        a.addEventListener("dragleave", () => a.classList.remove("is-drop"));
+        a.addEventListener("drop", (e) => {
+          a.classList.remove("is-drop");
+          const uid = e.dataTransfer.getData(ENTRY_DRAG);
+          if (!uid) return;
+          e.preventDefault();
+          addToCollection(c, [uid]);
+        });
+      }
+      return a;
+    }));
   }
-  function paintSeries() {
-    const names = seriesNames().slice(0, 12);
-    sideSeries.replaceChildren(...names.map((s) => h("a", { href: "#/series/" + encodeURIComponent(s), "data-nav": "series:" + s }, icon("layers"), h("span", {}, s))));
-    seriesLabel.hidden = !names.length;
+  async function addToCollection(c, uids) {
+    try {
+      const done = await send("/plack/data/collections/" + encodeURIComponent(c.uid) + "/add", "POST", { entries: uids });
+      const one = byUid.get(uids[0]);
+      CCUI.toast(done.added ? (uids.length === 1 && one ? t("%(t)s added to %(c)s", { t: one.title, c: c.name }) : t("Added to %(c)s", { c: c.name })) : t("Already in %(c)s", { c: c.name }), { level: "quiet" });
+      await load();
+    } catch (e) { failed(); }
+  }
+  async function removeFromCollection(c, item) {
+    try {
+      await send("/plack/data/collections/" + encodeURIComponent(c.uid) + "/remove", "POST", { entries: [item.uid] });
+      CCUI.toast(t("%(t)s removed from %(c)s", { t: item.title, c: c.name }), { level: "quiet" });
+      await load();
+    } catch (e) { failed(); }
+  }
+  // The ⋯ menu's "Add to collection": the hand-picked ones, then a new one holding the entry.
+  function collectionMenu(anchor, item) {
+    const made = collections().filter((c) => !c.rules);
+    const entries = made.map((c) => ({ label: c.name, icon: "layers", checked: c.entries.includes(item.uid), onSelect: () => (c.entries.includes(item.uid) ? removeFromCollection(c, item) : addToCollection(c, [item.uid])) }));
+    if (entries.length) entries.push(null);
+    entries.push({ label: t("New collection"), icon: "plus", onSelect: () => collectionWindow(null, [item.uid]) });
+    CCUI.menu.open({ anchor, entries, ariaLabel: t("Add to collection") });
+  }
+  const COLLECTION_ORDERS = [["added", "Recently added"], ["recent", "Recently read or watched"], ["title", "Title"], ["year", "Year"], ["rating", "Rating"]];
+  const COLLECTION_VIEWS = [["", "Everything"], ["books", "Books"], ["comics", "Comics"], ["shows", "Shows"]];
+  // One window makes and changes every collection, as Sound's playlist window. With `entries`, the new one holds them.
+  function collectionWindow(c, entries) {
+    const rules = Object.assign({}, (c && c.rules) || {});
+    let byRules = !!(c && c.rules), picture = null, dropPicture = false, sending = false;
+    const m = CCUI.modal.open({ title: c ? t("Edit collection") : t("New collection"), className: "plk-collection-window" });
+    const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
+    const text = (value, numeric) => { const x = h("input", { type: "text", autocomplete: "off", spellcheck: "false", inputmode: numeric ? "numeric" : null }); x.value = value == null ? "" : String(value); return x; };
+    const pick = (label, paintText, list) => {
+      const value = h("span", {});
+      const b = h("button", { type: "button", class: "btn plk-select", "aria-haspopup": "true", "aria-label": label, onclick: () => CCUI.menu.open({ anchor: b, ariaLabel: label, entries: list() }) }, value, icon("chevron-down"));
+      b.paint = () => { value.textContent = paintText(); };
+      b.paint();
+      return b;
+    };
+    const name = text(c ? c.name : ""), about = h("textarea", { rows: 2, maxlength: 2000 });
+    about.value = (c && c.description) || "";
+    const pictureName = h("span", { class: "plk-card-sub" }, c && c.picture ? t("Current picture") : t("Made from its covers"));
+    const chooser = h("input", { type: "file", accept: "image/*", hidden: true });
+    chooser.addEventListener("change", async () => {
+      let file = chooser.files[0];
+      chooser.value = "";
+      if (!file) return;
+      if (window.CCAvatarCropper) file = await window.CCAvatarCropper.crop(file, "square");
+      if (!file) return;
+      picture = file; dropPicture = false;
+      pictureName.textContent = file.name || t("New picture");
+      clearPicture.hidden = false;
+    });
+    const clearPicture = h("button", { type: "button", class: "btn ghost btn-sm", hidden: !(c && c.picture), onclick: () => { picture = null; dropPicture = true; pictureName.textContent = t("Made from its covers"); clearPicture.hidden = true; } }, icon("x"), " " + t("Remove"));
+    const pictureRow = h("div", { class: "field" }, h("span", {}, t("Picture")), h("div", { class: "plk-picture-row" }, pictureName,
+      h("button", { type: "button", class: "btn btn-sm", onclick: () => chooser.click() }, icon("image"), " " + t("Choose")), clearPicture, chooser));
+    const filling = h("input", { type: "checkbox", role: "switch" });
+    filling.checked = byRules;
+    const fillRow = h("label", { class: "plk-switch-row", hidden: !!(c || (entries && entries.length)) }, h("span", {}, t("Fill by rules")), h("span", { class: "switch" }, filling, h("span", { class: "slider" })));
+    const viewBtn = pick(t("Kind"), () => t((COLLECTION_VIEWS.find(([k]) => k === (rules.view || "")) || COLLECTION_VIEWS[0])[1]),
+      () => COLLECTION_VIEWS.map(([k, n]) => ({ label: t(n), checked: (rules.view || "") === k, onSelect: () => { rules.view = k; viewBtn.paint(); } })));
+    const genreBtn = pick(t("Genre"), () => (rules.genre ? t(rules.genre) : t("Any")),
+      () => [{ label: t("Any"), checked: !rules.genre, onSelect: () => { rules.genre = ""; genreBtn.paint(); } }, null, ...(lib.genres || []).map((g) => ({ label: t(g), checked: rules.genre === g, onSelect: () => { rules.genre = g; genreBtn.paint(); } }))]);
+    const statusBtn = pick(t("Status"), () => (rules.status ? (rules.status === "none" ? t("No status") : t(NEUTRAL[rules.status])) : t("Any")),
+      () => [{ label: t("Any"), checked: !rules.status, onSelect: () => { rules.status = ""; statusBtn.paint(); } }, null,
+        ...STATUSES.map((s) => ({ label: t(NEUTRAL[s]), checked: rules.status === s, onSelect: () => { rules.status = s; statusBtn.paint(); } })),
+        { label: t("No status"), checked: rules.status === "none", onSelect: () => { rules.status = "none"; statusBtn.paint(); } }]);
+    const orderBtn = pick(t("Order"), () => t((COLLECTION_ORDERS.find(([k]) => k === (rules.order || "added")) || COLLECTION_ORDERS[0])[1]),
+      () => COLLECTION_ORDERS.map(([k, n]) => ({ label: t(n), checked: (rules.order || "added") === k, onSelect: () => { rules.order = k; orderBtn.paint(); } })));
+    const author = text(rules.author || ""), from = text(rules.year_from || "", true), to = text(rules.year_to || "", true), limit = text(rules.limit || "", true);
+    const ruleBox = h("div", { class: "plk-collection-rules" }, field(t("Kind"), viewBtn), field(t("Genre"), genreBtn), field(t("Status"), statusBtn),
+      field(t("Author"), author), h("div", { class: "plk-two" }, field(t("From year"), from), field(t("To year"), to)), h("div", { class: "plk-two" }, field(t("Order"), orderBtn), field(t("At most"), limit)));
+    const show = () => { byRules = filling.checked; ruleBox.hidden = !byRules; };
+    filling.addEventListener("change", show);
+    show();
+    const go = h("button", { type: "button", class: "btn primary" }, icon("check"), " " + (c ? t("Save") : t("Create")));
+    m.body.append(h("div", { class: "plk-collection-fields" }, field(t("Name"), name), field(t("About"), about), pictureRow, fillRow, ruleBox));
+    m.footer.append(h("span", { class: "spacer" }), go);
+    const ruled = () => {
+      const out = { order: rules.order || "added" };  // never empty: an empty rule set would make it hand-picked
+      for (const k of ["view", "genre", "status"]) if (rules[k]) out[k] = rules[k];
+      if (author.value.trim()) out.author = author.value.trim();
+      for (const [k, x] of [["year_from", from], ["year_to", to], ["limit", limit]]) {
+        const v = x.value.trim();
+        if (v && !/^\d+$/.test(v)) throw new Error(t("Years and At most are whole numbers"));
+        if (v) out[k] = Number(v);
+      }
+      return out;
+    };
+    go.addEventListener("click", async () => {
+      if (sending) return;
+      const body = { name: name.value.trim(), description: about.value };
+      if (!body.name) { CCUI.toast(t("A collection needs a name"), { variant: "error" }); name.focus(); return; }
+      try { if (byRules) body.rules = ruled(); else if (c && c.rules) body.rules = null; } catch (e) { CCUI.toast(e.message, { variant: "error" }); return; }
+      if (!c && entries && entries.length) body.entries = entries;
+      sending = true; go.disabled = true;
+      try {
+        const uid = c ? c.uid : (await send("/plack/data/collections", "POST", body)).uid;
+        if (c) await send("/plack/data/collections/" + encodeURIComponent(uid), "PUT", body);
+        if (picture || dropPicture) {
+          const form = new FormData();
+          if (picture) form.append("file", picture, "picture.png");
+          const resp = await fetch("/plack/data/collections/" + encodeURIComponent(uid) + "/picture", { method: "POST", body: form });
+          if (!resp.ok) throw new Error(String(resp.status));
+        }
+        m.close();
+        await load();
+        if (entries && entries.length) CCUI.toast(t("Added to %(c)s", { c: body.name }), { level: "quiet" });
+        else if (location.hash !== "#/collection/" + encodeURIComponent(uid)) location.hash = "#/collection/" + encodeURIComponent(uid);
+      } catch (e) { failed(); sending = false; go.disabled = false; }
+    });
+    m.body.querySelectorAll('input[type="text"]').forEach((x) => x.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } }));
+    name.focus();
+  }
+  async function deleteCollection(c) {
+    const ok = await CCUI.confirm(t("Delete the collection %(c)s? Its entries stay in your library.", { c: c.name }), { confirmLabel: t("Delete"), danger: true });
+    if (!ok) return;
+    try {
+      await send("/plack/data/collections/" + encodeURIComponent(c.uid) + "/delete", "POST");
+      CCUI.toast(t("%(c)s deleted", { c: c.name }), { level: "quiet" });
+      location.hash = "#/library";
+      await load();
+    } catch (e) { failed(); }
+  }
+  // Its own picture, else up to four covers of its entries in a square.
+  function collectionArt(c, items) {
+    if (c.picture) return h("span", { class: "plk-coll-art" }, h("img", { src: c.picture, alt: "" }));
+    const covers = items.filter((i) => i.cover).slice(0, 4);
+    if (covers.length < 4) return h("span", { class: "plk-coll-art plk-tint-" + (c.name.length % 4) }, icon(c.rules ? "sparkles" : "layers"));
+    return h("span", { class: "plk-coll-art is-mosaic" }, covers.map((i) => cover(i, 180)));
+  }
+  function collection(r) {
+    const c = collections().find((x) => x.uid === r.arg);
+    if (!c) return [CCUI.emptyState(t("This collection is not here any more."))];
+    const all = c.entries.map((u) => byUid.get(u)).filter(Boolean);
+    let items = all.filter((i) => matches(i, query));
+    if (f.status) items = items.filter((i) => (f.status === "none" ? !i.status : i.status === f.status));
+    if (f.collection_order) items = order(items, f.collection_order);
+    const more = h("button", { type: "button", class: "icon-btn", title: t("More"), "aria-label": t("More"), onclick: (e) => CCUI.menu.open({ anchor: e.currentTarget, ariaLabel: t("More"), entries: [
+      { label: t("Edit collection"), icon: "pencil", onSelect: () => collectionWindow(c) },
+      null, { label: t("Delete collection"), icon: "trash-2", danger: true, onSelect: () => deleteCollection(c) }] }) }, icon("ellipsis"));
+    const head = h("div", { class: "plk-person-head plk-coll-head" }, collectionArt(c, all),
+      h("div", { class: "plk-coll-text" }, h("h1", {}, c.name),
+        h("span", { class: "plk-card-sub" }, [tn("%(num)s entry", "%(num)s entries", all.length), c.rules ? t("fills itself") : ""].filter(Boolean).join(" · ")),
+        c.description ? h("p", { class: "plk-note" }, c.description) : null), more);
+    if (!items.length) return [head, CCUI.emptyState(query || f.status ? t("Nothing matches.") : c.rules ? t("No entry fits the rules yet.") : t("Nothing here yet. Add entries from their ⋯ menu, or drag them onto the collection in the sidebar."))];
+    const layout = layoutOf("collection");
+    if (layout === "table") return [head, table(items)];
+    if (layout === "list") return [head, h("div", { class: "plk-list", role: "list" }, items.map(trackRow))];
+    return [head, grid(items, (i) => card(i, { pill: true }))];
   }
   function series(r) {
     const items = lib.items.filter((i) => i.series === r.arg && matches(i, query))
@@ -799,10 +963,10 @@
       r = route();
     }
     document.querySelectorAll(".plk-nav a[data-nav], .plk-tabbar a[data-nav]").forEach((a) => {
-      const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === "series:" + r.arg;
+      const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === r.name + ":" + r.arg;
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const pages = { home, search, tracking, library, series, authors, author, genres, genre, care };
+    const pages = { home, search, tracking, library, series, collection, authors, author, genres, genre, care };
     const draw = pages[r.name] || home;
     document.querySelectorAll(".header-view[data-view]").forEach((a) => {
       const on = a.dataset.view === f.view;
@@ -1016,6 +1180,9 @@
       try { await navigator.clipboard.writeText(item.reference || item.title); CCUI.toast(t("Reference copied")); } catch (e) { failed(); }
     } }];
     const going = (item.read_fraction > 0) || (item.screen && item.screen.next && item.screen.next.position > 0);
+    entries.push({ label: t("Add to collection"), icon: "layers", onSelect: () => setTimeout(() => collectionMenu(anchor, item)) });
+    const r = route(), here = r.name === "collection" && collections().find((c) => c.uid === r.arg && !c.rules && c.entries.includes(item.uid));
+    if (here) entries.push({ label: t("Remove from %(c)s", { c: here.name }), icon: "x", onSelect: () => removeFromCollection(here, item) });
     if (going) entries.push(null, { label: t("Remove reading progress"), icon: "rotate-ccw", onSelect: () => forgetPlace(item) });
     entries.push(null, { label: t("Delete"), icon: "trash-2", danger: true, onSelect: () => deleteItem(item) });
     CCUI.menu.open({ anchor, entries, ariaLabel: t("More") });
@@ -1131,7 +1298,13 @@
       groups.push(group(t("View"), ...LAYOUTS.map(([k, n]) => opt(t(n), layoutOf(page) === k, () => change({ ["layout_" + page]: k })))));
       groups.push(group(t("Sort"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
     }
-    if (page === "library" || page === "series" || page === "tracking") {
+    if (page === "collection") {
+      const c = collections().find((x) => x.uid === route().arg);
+      groups.push(group(t("View"), ...LAYOUTS.map(([k, n]) => opt(t(n), layoutOf(page) === k, () => change({ layout_collection: k })))));
+      groups.push(group(t("Sort"), opt(c && c.rules ? t("By its rules") : t("Your order"), !f.collection_order, () => change({ collection_order: "" })),
+        ...ORDERS.map(([k, n]) => opt(t(n), f.collection_order === k, () => change({ collection_order: k })))));
+    }
+    if (page === "library" || page === "series" || page === "tracking" || page === "collection") {
       groups.push(group(t("Status"), opt(t("Any"), !f.status, () => change({ status: "" })), ...STATUSES.map((s) => opt(t(NEUTRAL[s]), f.status === s, () => change({ status: s }))),
         page === "tracking" ? null : opt(t("No status"), f.status === "none", () => change({ status: "none" }))));
     }
@@ -1161,7 +1334,7 @@
   function activeChips() {
     const page = route().name, chips = [];
     if (VIEW_NAMES[f.view]) chips.push([t(VIEW_NAMES[f.view]), "view"]);
-    if ((page === "library" || page === "series" || (page === "tracking" && f.status !== "none")) && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
+    if ((page === "library" || page === "series" || page === "collection" || (page === "tracking" && f.status !== "none")) && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
     if ((page === "library" || page === "tracking") && f.shelf_genre) chips.push([t(f.shelf_genre), "shelf_genre"]);
     const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
     if (page === "search" && inView().length > 1 && inView().includes(f.find)) chips.push([kindLabel(f.find), "find"]);
@@ -1246,7 +1419,7 @@
   });
   let shownPage = route().name;
   // Another page closes the inspector; a filter or an entry on the same page keeps it.
-  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== shownPage && !panel.hidden) closePanel(); shownPage = route().name; if (!["search", "library", "tracking", "series", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== shownPage && !panel.hidden) closePanel(); shownPage = route().name; if (!["search", "library", "tracking", "series", "collection", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
   // Back from the reader: the place read may have moved on.
   window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });

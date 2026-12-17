@@ -674,6 +674,7 @@ MIGRATIONS: list[Migration] = [
     Migration(175, "Stored notifications and the process list", migrations_notifications.notification_tables),
     Migration(176, "Book format lists follow the files on the disk", migrations_files.book_formats_follow_files),
     Migration(177, "Library entries get up to three broad genres, read from their keywords", migrations_library.plack_genres),
+    Migration(178, "Plack collections, hand-picked or filled by rules", migrations_library.plack_collections),
 ]
 
 

@@ -239,6 +239,10 @@ def delete_citation_media(conn: sqlite3.Connection, citation_uid: str) -> None:
                 (covers_dir(conn) / name).unlink(missing_ok=True)
     conn.execute("DELETE FROM citation_ratings WHERE citation_uid = ?", (citation_uid,))
     conn.execute("DELETE FROM media_progress_log WHERE citation_uid = ?", (citation_uid,))
+    try:
+        conn.execute("DELETE FROM plack_collection_entries WHERE citation_uid = ?", (citation_uid,))  # it leaves its collections
+    except sqlite3.OperationalError:  # before migration 178
+        pass
 
 
 # Covers
@@ -382,3 +386,61 @@ def progress_log(conn: sqlite3.Connection, citation_uid: str, limit: int = 14) -
     rows = conn.execute("SELECT day, delta, progress FROM media_progress_log WHERE citation_uid = ? AND delta != 0 ORDER BY day DESC LIMIT ?",
                         (citation_uid, limit)).fetchall()
     return [dict(r) for r in rows]
+
+
+# Plack collections (István 2026-12-17): named groups of entries, like Sound's playlists; hand-picked keep their order,
+# smart ones (rules_json set) are worked out from the library each time.
+
+def plack_collections(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT uid, name, description, rules_json, picture IS NOT NULL AS has_picture, picture_at, created_at "
+                        "FROM plack_collections ORDER BY name COLLATE NOCASE").fetchall()
+    members: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT collection_uid, citation_uid FROM plack_collection_entries ORDER BY collection_uid, position"):
+        members.setdefault(r[0], []).append(r[1])
+    return [{**dict(r), "entries": members.get(r["uid"], [])} for r in rows]
+
+
+def plack_collection(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
+    return next((c for c in plack_collections(conn) if c["uid"] == uid), None)
+
+
+def save_plack_collection(conn: sqlite3.Connection, uid: str, fields: dict[str, Any]) -> None:
+    """Inserts or changes name, description and rules_json (only the keys given)."""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if conn.execute("SELECT 1 FROM plack_collections WHERE uid = ?", (uid,)).fetchone() is None:
+        conn.execute("INSERT INTO plack_collections (uid, name, description, rules_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                     (uid, fields.get("name", ""), fields.get("description", ""), fields.get("rules_json", ""), now, now))
+    for key in ("name", "description", "rules_json"):
+        if key in fields:
+            conn.execute(f"UPDATE plack_collections SET {key} = ?, updated_at = ? WHERE uid = ?", (fields[key], now, uid))
+    conn.commit()
+
+
+def delete_plack_collection(conn: sqlite3.Connection, uid: str) -> None:
+    conn.execute("DELETE FROM plack_collection_entries WHERE collection_uid = ?", (uid,))
+    conn.execute("DELETE FROM plack_collections WHERE uid = ?", (uid,))
+    conn.commit()
+
+
+def set_plack_collection_entries(conn: sqlite3.Connection, uid: str, entries: list[str]) -> None:
+    conn.execute("DELETE FROM plack_collection_entries WHERE collection_uid = ?", (uid,))
+    conn.executemany("INSERT INTO plack_collection_entries (collection_uid, citation_uid, position) VALUES (?, ?, ?)",
+                     [(uid, e, n) for n, e in enumerate(entries)])
+    conn.commit()
+
+
+def forget_plack_entry(conn: sqlite3.Connection, citation_uid: str) -> None:
+    """A deleted entry leaves every collection."""
+    conn.execute("DELETE FROM plack_collection_entries WHERE citation_uid = ?", (citation_uid,))
+    conn.commit()
+
+
+def set_plack_collection_picture(conn: sqlite3.Connection, uid: str, data: bytes | None) -> None:
+    conn.execute("UPDATE plack_collections SET picture = ?, picture_at = ? WHERE uid = ?",
+                 (data, datetime.now(timezone.utc).isoformat(timespec="seconds") if data else "", uid))
+    conn.commit()
+
+
+def plack_collection_picture(conn: sqlite3.Connection, uid: str) -> bytes | None:
+    row = conn.execute("SELECT picture FROM plack_collections WHERE uid = ?", (uid,)).fetchone()
+    return row[0] if row else None

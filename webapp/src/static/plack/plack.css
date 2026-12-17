@@ -287,3 +287,26 @@ body.plk-playing .toast-stack{z-index:100;}
   .plk-care-tabs.segmented{flex-direction:row; flex-wrap:nowrap; width:auto; max-width:100%; overflow-x:auto; padding:3px; gap:1px; border-radius:20px; background:var(--bg-secondary); scrollbar-width:none;}
   .plk-care-tabs .seg-btn{flex:none; width:auto; white-space:nowrap;}
 }
+
+/* ---- Collections (2026-12-17) ---- */
+.plk-side-head { display: flex; align-items: center; justify-content: space-between; padding-right: 4px; }
+.plk-side-add { width: 26px; height: 26px; }
+.plk-collections a.is-drop { background: var(--hdr-glass-active, var(--surface-2)); outline: 2px dashed var(--accent); outline-offset: -2px; }
+.plk-coll-head { align-items: center; }
+.plk-coll-text { flex: 1; min-width: 0; }
+.plk-coll-text .plk-note { margin: 6px 0 0; }
+.plk-coll-art { width: 120px; height: 120px; flex: none; border-radius: var(--radius-md, 10px); overflow: hidden; display: grid; place-items: center; }
+.plk-coll-art img { width: 100%; height: 100%; object-fit: cover; }
+.plk-coll-art > .icon { width: 36px; height: 36px; opacity: .8; }
+.plk-coll-art.is-mosaic { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.plk-coll-art.is-mosaic .plk-cover { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
+.plk-coll-art.is-mosaic .plk-cover img { width: 100%; height: 100%; object-fit: cover; }
+.plk-collection-window .modal-body { min-width: min(460px, 90vw); }
+.plk-collection-fields, .plk-collection-rules { display: flex; flex-direction: column; gap: 12px; }
+.plk-collection-rules[hidden], .plk-switch-row[hidden] { display: none; }
+.plk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.plk-picture-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plk-picture-row .plk-card-sub { flex: 1; min-width: 0; }
+.plk-picture-row [hidden] { display: none; }
+.plk-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 720px) { .plk-coll-art { width: 84px; height: 84px; } }

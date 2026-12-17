@@ -497,6 +497,14 @@ from .citation_library import (  # noqa: E402
 )
 
 from .media import (  # noqa: E402
+    plack_collections,
+    plack_collection,
+    save_plack_collection,
+    delete_plack_collection,
+    set_plack_collection_entries,
+    forget_plack_entry,
+    set_plack_collection_picture,
+    plack_collection_picture,
     advanced_rating,
     set_advanced_rating,
     auto_covers,

@@ -14,7 +14,7 @@ from typing import Any
 
 import re
 
-from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, media_metadata, plack_genres, video, video_library
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, media_metadata, plack_collections, plack_genres, video, video_library
 
 EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
 # The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
@@ -57,7 +57,8 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
     scale = db.rating_scale(conn)
     label, top, step = media.SCALES.get(scale, media.SCALES[media.DEFAULT_SCALE])
     words = {verb: dict(media.status_options(verb)) for verb in media.VERBS}
-    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}, "genres": plack_genres.genre_list(conn)}
+    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}, "genres": plack_genres.genre_list(conn),
+            "collections": plack_collections.listing(conn, items)}
 
 
 def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:

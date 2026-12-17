@@ -344,3 +344,31 @@ def test_a_file_name_with_the_title_first_is_read_the_right_way_round(client, mo
     sent = _send(client, "The Little Prince - Antoine de Saint-Exupery.pdf", b"%PDF-1.4\n%%EOF\n")
     assert sent["title"] == "The Little Prince" and sent["authors"] == ["Antoine de Saint-Exupery"]
     assert _send(client, "Ursula K. Le Guin - The Dispossessed.epub", b"PK")["title"] == "The Dispossessed"
+
+
+def test_collections_are_hand_picked_in_order_or_filled_by_rules(client):
+    dune = _add(client, type="book", title="Dune", year="1965", status="finished", authors=[{"given": "Frank", "family": "Herbert"}])
+    ion = _add(client, type="book", title="Ion", year="1920")
+    film = _add(client, type="film", title="Stalker", year="1979")
+    made = client.post("/plack/data/collections", json={"name": "  Desert  island ", "entries": [ion, dune]}, headers=ORIGIN).json()["uid"]
+    assert client.post(f"/plack/data/collections/{made}/add", json={"entries": [film, ion]}, headers=ORIGIN).json()["added"] == 1
+    got = {c["uid"]: c for c in client.get("/plack/data/library").json()["collections"]}
+    assert got[made]["name"] == "Desert island" and got[made]["entries"] == [ion, dune, film] and got[made]["rules"] is None
+    client.post(f"/plack/data/collections/{made}/remove", json={"entries": [dune]}, headers=ORIGIN)
+    smart = client.post("/plack/data/collections", json={"name": "Old books", "rules": {"view": "books", "year_to": 1970, "order": "year"}}, headers=ORIGIN).json()["uid"]
+    finished = client.post("/plack/data/collections", json={"name": "Herbert done", "rules": {"author": "herbert", "status": "finished"}}, headers=ORIGIN).json()["uid"]
+    got = {c["uid"]: c for c in client.get("/plack/data/library").json()["collections"]}
+    assert got[made]["entries"] == [ion, film] and got[smart]["entries"] == [ion, dune] and got[finished]["entries"] == [dune]
+    assert client.post(f"/plack/data/collections/{smart}/add", json={"entries": [film]}, headers=ORIGIN).status_code == 422
+    for refused in ({"name": ""}, {"name": "X", "rules": {"view": "games"}}, {"name": "X", "rules": {"colour": "red"}}, {"name": "X", "rules": {"year_to": "soon"}}):
+        assert client.post("/plack/data/collections", json=refused, headers=ORIGIN).status_code == 422
+    client.post(f"/plack/data/item/{film}/delete", headers=ORIGIN)  # a deleted entry leaves its collections
+    client.put(f"/plack/data/collections/{made}", json={"name": "Island"}, headers=ORIGIN)
+    got = {c["uid"]: c for c in client.get("/plack/data/library").json()["collections"]}
+    assert got[made]["name"] == "Island" and got[made]["entries"] == [ion]
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    client.post(f"/plack/data/collections/{made}/picture", files={"file": ("p.png", png, "image/png")}, headers=ORIGIN)
+    url = next(c for c in client.get("/plack/data/library").json()["collections"] if c["uid"] == made)["picture"]
+    assert client.get(url).content == png
+    assert client.post(f"/plack/data/collections/{made}/delete", headers=ORIGIN).json() == {"uid": made}
+    assert _entry(client, ion) is not None and made not in {c["uid"] for c in client.get("/plack/data/library").json()["collections"]}
