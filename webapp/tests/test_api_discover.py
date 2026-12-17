@@ -119,3 +119,4 @@ def test_source_tags_map_onto_the_broad_genres():
     assert plack_genres.from_tags(["Romcom", "Love stories", "Detective and mystery stories"]) == ["Romance", "Comedy", "Mystery"]
     assert plack_genres.from_tags(["Psychological", "Supernatural", "Action", "Drama"]) == ["Thriller", "Horror", "Action"]
     assert plack_genres.from_tags(["History"]) == ["History"] and plack_genres.from_tags(["xyz"]) == []
+    assert plack_genres.from_tags(["Science fiction"]) == ["Sci-Fi"] and plack_genres.from_tags(["Popular science"]) == ["Science"]

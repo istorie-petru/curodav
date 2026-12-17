@@ -40,7 +40,7 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"philosoph|filozof|ethics|metaphysic", ("Philosophy",)),
     (r"politic|government|democracy", ("Politics",)),
     (r"religio|theolog|christian|bible|church|spiritual", ("Religion",)),
-    (r"\bscience\b|physics|biology|chemistry|mathemat|astronomy|nature|știin", ("Science",)),
+    (r"\bscience\b(?![ -]fiction)|physics|biology|chemistry|mathemat|astronomy|nature|știin(?!țifico)", ("Science",)),
     (r"essay|eseu", ("Essays",)),
     (r"children|juvenile|picture book|copii|family", ("Children's",)),
     (r"young adult|\bya\b|teen", ("Young adult",)),

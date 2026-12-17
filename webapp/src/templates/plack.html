@@ -21,7 +21,7 @@
 {# Plack's own sidebar under the Curodav header, as Sound's (rule F14); an entry opens in the right panel (István 2026-12-13). #}
 {% call app_header('plack', side='[data-drawer]', cls='plk-top', views=[{'key': 'books', 'label': 'Books', 'href': '#books'}, {'key': 'comics', 'label': 'Comics', 'href': '#comics'}, {'key': 'shows', 'label': 'Shows', 'href': '#shows'}]) %}
     <button type="button" class="plk-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="plkSide" aria-label="{{ _("Menu") }}"></button>
-    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, filters_attr='data-plk-filters aria-pressed="false"') }}
+    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, view_attr='data-plk-filters') }}
 {% endcall %}
 <aside class="plk-side" id="plkSide" aria-label="{{ _("Plack") }}">
     <nav class="plk-nav" aria-label="{{ _("Places") }}">

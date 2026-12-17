@@ -10,7 +10,7 @@
   const scrim = document.querySelector("[data-scrim]"), drawerButton = document.querySelector("[data-drawer]");
   const sideSeries = document.querySelector("[data-side-series]"), seriesLabel = document.querySelector("[data-series-label]");
   const field = document.querySelector("[data-search]"), filtersButton = document.querySelector("[data-plk-filters]");
-  const form = filtersButton && filtersButton.closest("[data-header-form]");
+  const form = filtersButton && filtersButton.closest(".header-bar").querySelector("[data-header-form]");
   const filtersPanel = filtersButton && filtersButton.closest(".header-bar").querySelector("[data-header-filters-panel]");
   const t = (s, v) => (window.t ? window.t(s, v) : s.replace(/%\((\w+)\)s/g, (_, k) => (v || {})[k]));
   const tn = (one, many, n) => (window.tn ? window.tn(one, many, n) : (n === 1 ? one : many).replace("%(num)s", n));
@@ -913,7 +913,7 @@
     chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change(key === "view" || key === "find" ? { [key]: "", find: "", genre: "", year: "" } : { [key]: "" }); } }, label, icon("x"))));
     filtersButton.classList.toggle("is-on", chips.length > 0);
     let badge = filtersButton.querySelector("span");
-    if (chips.length) { if (!badge) { badge = h("span", {}); filtersButton.append(badge); } badge.textContent = String(chips.length); } else if (badge) badge.remove();
+    if (chips.length) { if (!badge) { badge = h("span", { class: "explorer-view-badge" }); filtersButton.append(badge); } badge.textContent = String(chips.length); } else if (badge) badge.remove();
     const page = route().name;
     field.setAttribute("aria-label", page === "search" ? t("Search your library and the sources") : page === "tracking" ? t("Search what you track") : t("Search your library"));
   }
@@ -928,8 +928,8 @@
     drawFilters();
     filtersPanel.style.width = Math.min(460, window.innerWidth - 16) + "px";
     filtersPanel.hidden = false;
-    // Below the search field, or above it when there is more room (rule F15).
-    CCUI.place(filtersPanel, { anchor: form, gap: 6 });
+    // Below its own button, or above it when there is more room (rule F15).
+    CCUI.place(filtersPanel, { anchor: filtersButton, gap: 6 });
     filtersRelease = CCUI.floating.open(closeFilters, { panel: filtersPanel, anchor: filtersButton });
     filtersButton.setAttribute("aria-expanded", "true");
   }
@@ -979,7 +979,9 @@
     if (document.body.classList.contains("plk-drawer-open")) drawer(false);
     else if (!panel.hidden) closePanel();
   });
-  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (!["search", "library", "tracking", "series", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  let shownPage = route().name;
+  // Another page closes the inspector; a filter or an entry on the same page keeps it.
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== shownPage && !panel.hidden) closePanel(); shownPage = route().name; if (!["search", "library", "tracking", "series", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
   // Back from the reader: the place read may have moved on.
   window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });
