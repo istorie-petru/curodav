@@ -161,10 +161,11 @@ ADD_KINDS = ("book", "manga", "film", "tv", "anime")
 ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",") + list(video.EXTENSIONS)))
 
 
-def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", stream: Any = None, filename: str = "") -> dict[str, Any]:
-    """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search;
-    with one (books and comics only: 1 entry = 1 file) the file goes into the entry's edition."""
-    from . import api_discover, library_add, uploads
+def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", token: str = "") -> dict[str, Any]:
+    """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search.
+    `token` names a file the window sent before (receive): a book or comic goes into the entry's edition (1 entry = 1 file),
+    a film or episode into Videos. The waiting file is gone afterwards."""
+    from . import api_discover, library_add
 
     if kind not in ADD_KINDS:
         raise ValueError("Pick what kind of entry this is")
@@ -176,21 +177,91 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
 
     # Names typed in the window ("Ursula K. Le Guin") become the entry's author records; a source's come as records already.
     chosen = {**chosen, "type": kind, "authors": [media_metadata.split_name(a) if isinstance(a, str) else a for a in chosen.get("authors") or [] if a]}
-    if stream is not None and db.kind_of(conn, kind).screen:
-        return _add_video(conn, chosen, kind, status, stream, filename)
-    if stream is None:
+    if not token:
         return api_discover.add(conn, {**chosen, "status": status})
-    if uploads.size_of(stream) > uploads.max_bytes():
-        raise ValueError(uploads.too_large())
-    uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
+    path, filename = _waiting(conn, token)
+    if db.kind_of(conn, kind).screen:
+        return _add_video(conn, chosen, kind, status, path, filename)
+    if path.suffix.lower() in video.EXTENSIONS:
+        raise ValueError("A video file is added as a film or a series")
+    with open(path, "rb") as stream:
+        uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
     if error:
         raise ValueError(error)
+    _drop_path(path)
     genres = plack_genres.from_tags([str(g) for g in chosen.get("genres") or []], plack_genres.genre_list(conn))
     if genres:
         db.set_citation_genres(conn, uid, genres)
     if status:
         api_library.set_tracking(conn, uid=uid, status=status)
     return {"uid": uid}
+
+
+# A dropped file waits beside the files tree (never inside it, so nothing indexes or syncs it) until Add or the window closes.
+_TOKEN = re.compile(r"^[0-9a-f]{32}$")
+KEEP_HOURS = 24
+
+
+def _room(conn: sqlite3.Connection):
+    from . import files_tree
+
+    root = files_tree.root_for(conn)
+    if root is None:
+        raise ValueError("This server has no files folder")
+    room = root.parent / "PlackIncoming"
+    room.mkdir(parents=True, exist_ok=True)
+    return room
+
+
+def _waiting(conn: sqlite3.Connection, token: str):
+    """The waiting file and the name it was sent with."""
+    if not _TOKEN.match(token or ""):
+        raise KeyError(token)
+    found = sorted(_room(conn).glob(token + "--*"))
+    if not found:
+        raise KeyError(token)
+    return found[0], found[0].name.split("--", 1)[1]
+
+
+def _drop_path(path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def receive(conn: sqlite3.Connection, filename: str, stream: Any) -> dict[str, Any]:
+    """Keeps a dropped file aside (sent once, used again by Add) and returns what it says about itself, with its token."""
+    import time
+    import uuid
+    from pathlib import PurePath
+
+    from . import files_tree, uploads
+
+    if uploads.size_of(stream) > uploads.max_bytes():
+        raise ValueError(uploads.too_large())
+    room = _room(conn)
+    for old in room.iterdir():
+        try:
+            if time.time() - old.stat().st_mtime > KEEP_HOURS * 3600:
+                old.unlink()
+        except OSError:
+            pass
+    token = uuid.uuid4().hex
+    name = files_tree.safe_name(PurePath(filename or "file").name, "file")
+    path = room / f"{token}--{name}"
+    uploads.save(stream, path)
+    with open(path, "rb") as f:
+        found = read_file(f, name)
+    return {**found, "token": token, "name": name}
+
+
+def drop_waiting(conn: sqlite3.Connection, token: str) -> dict[str, Any]:
+    try:
+        _drop_path(_waiting(conn, token)[0])
+    except KeyError:
+        pass
+    return {"token": token}
 
 
 def read_file(stream: Any, filename: str) -> dict[str, Any]:
@@ -226,18 +297,17 @@ def read_file(stream: Any, filename: str) -> dict[str, Any]:
     return {"title": title, "authors": names, "year": str(comic.get("year") or inside.get("year") or "")[:4], "kind": kind}
 
 
-def _add_video(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str, stream: Any, filename: str) -> dict[str, Any]:
+def _add_video(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str, source, filename: str) -> dict[str, Any]:
     """A film or an episode goes into Collections/Videos, where Plack plays it from: a film in "Title (Year)/", an episode in
     "Show/Season N/". Its entry is the one of that title the library holds, else a new one; episodes of one show share it."""
+    import shutil
     from pathlib import PurePath
 
-    from . import api_discover, files_tree, uploads
+    from . import api_discover, files_tree
 
     suffix = PurePath(filename).suffix.lower()
     if suffix not in video.EXTENSIONS:
         raise ValueError("Films and series take a video file: " + ", ".join(e.lstrip(".") for e in video.EXTENSIONS))
-    if uploads.size_of(stream) > uploads.max_bytes():
-        raise ValueError(uploads.too_large())
     root = video.folder(conn)
     if root is None:
         raise ValueError("This server has no Videos folder")
@@ -251,10 +321,7 @@ def _add_video(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, stat
     if target.exists():
         raise ValueError("That file is already in Videos")
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target, "wb") as out:
-        stream.seek(0)
-        while chunk := stream.read(1 << 20):
-            out.write(chunk)
+    shutil.move(str(source), str(target))  # the waiting file moves in whole; a failed move leaves no half file in Videos
     video.scan(conn)
     twin = video_library.entry_for({"kind": "episode" if kind != "film" else "film", "show": name, "title": name, "year": year},
                                    [e for e in video_library._entries(conn) if e["type"] == kind])

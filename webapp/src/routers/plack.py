@@ -11,7 +11,7 @@ import hashlib
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from .. import api_discover, api_media, db, plack_care, plack_web, video, video_library
@@ -190,21 +190,21 @@ def add(body: Body_, conn=Depends(get_db)):
 
 
 @router.post("/data/new")
-def add_new(chosen: str = Form("{}"), kind: str = Form(""), status: str = Form(""), file: UploadFile | None = File(None), conn=Depends(get_db)):
-    """The Add window: a found or typed work of any kind Plack holds, with its one file for books and comics."""
-    try:
-        picked = json.loads(chosen)
-    except ValueError:
-        picked = {}
-    has_file = file is not None and bool(file.filename)
-    return _run(plack_web.add, conn, picked if isinstance(picked, dict) else {}, kind, status, file.file if has_file else None,
-                file.filename if has_file else "")
+def add_new(body: Body_, conn=Depends(get_db)):
+    """The Add window: {"chosen", "kind", "status", "token"}; the token names a file sent to /data/incoming before."""
+    chosen = body.get("chosen") if isinstance(body.get("chosen"), dict) else {}
+    return _run(plack_web.add, conn, chosen, str(body.get("kind") or ""), str(body.get("status") or ""), str(body.get("token") or ""))
 
 
-@router.post("/data/read-file")
-def read_file(file: UploadFile = File(...)):
-    """The Add window reads a dropped file's own details first; nothing is stored until Add."""
-    return _run(plack_web.read_file, file.file, file.filename or "")
+@router.post("/data/incoming")
+def incoming(file: UploadFile = File(...), conn=Depends(get_db)):
+    """A dropped file is sent once and kept aside; the answer is what it says about itself, and its token for Add."""
+    return _run(plack_web.receive, conn, file.filename or "", file.file)
+
+
+@router.post("/data/incoming/{token}/drop")
+def incoming_drop(token: str, conn=Depends(get_db)):
+    return plack_web.drop_waiting(conn, token)
 
 
 @router.get("/cover/{uid}")

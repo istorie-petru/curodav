@@ -282,3 +282,8 @@ body.plk-playing .toast-stack{z-index:100;}
 .plk-drop-card{display:flex; flex-direction:column; align-items:center; gap:var(--space-2); padding:var(--space-6) var(--space-8); border:2px dashed var(--accent); border-radius:var(--radius-lg, 16px); background:var(--bg-elevated); box-shadow:var(--elevation-2);}
 .plk-drop-card .icon{width:32px; height:32px; color:var(--accent);}
 .plk-drop-card span{color:var(--fg-secondary); font-size:var(--text-sm);}
+@media (max-width:720px){
+  /* Library care's tabs stay one row that scrolls on a phone (the shared .segmented stacks there). */
+  .plk-care-tabs.segmented{flex-direction:row; flex-wrap:nowrap; width:auto; max-width:100%; overflow-x:auto; padding:3px; gap:1px; border-radius:20px; background:var(--bg-secondary); scrollbar-width:none;}
+  .plk-care-tabs .seg-btn{flex:none; width:auto; white-space:nowrap;}
+}

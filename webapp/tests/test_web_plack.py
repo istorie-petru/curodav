@@ -3,7 +3,6 @@ work, the films and episodes, the plack.<domain> root and its links in the sideb
 
 from __future__ import annotations
 
-import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -243,40 +242,48 @@ def test_suggested_genres_can_be_dismissed(client):
     assert client.get("/plack/care/review").json()["items"] == [] and _item(client, uid)["genres"] == []
 
 
+def _send(client, name, data):
+    return client.post("/plack/data/incoming", files={"file": (name, data, "application/octet-stream")}, headers=ORIGIN).json()
+
+
+def _new(client, chosen, kind, **more):
+    return client.post("/plack/data/new", json={"chosen": chosen, "kind": kind, **more}, headers=ORIGIN)
+
+
 def test_the_add_window_adds_every_kind_and_a_book_with_its_one_file(client):
     found = {"title": "Mushishi", "type": "anime", "provider": "anilist", "id": "457", "year": "2005", "genres": ["Slice of Life"]}
-    got = client.post("/plack/data/new", data={"chosen": json.dumps(found), "kind": "anime", "status": "planned"}, headers=ORIGIN).json()
-    item = _item(client, got["uid"])
+    item = _item(client, _new(client, found, "anime", status="planned").json()["uid"])
     assert item["type"] == "anime" and item["status"] == "planned" and item["genres"] == ["Slice of Life"]
-    typed = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "authors": ["Arkady Strugatsky"]}), "kind": "film"}, headers=ORIGIN).json()
+    typed = _new(client, {"title": "Stalker", "authors": ["Arkady Strugatsky"]}, "film").json()
     assert _entry(client, typed["uid"])["type"] == "film" and _item(client, typed["uid"])["authors"] == ["Arkady Strugatsky"]
-    book = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "My notes"}), "kind": "book", "status": "current"},
-                       files={"file": ("notes.txt", b"Chapter one.", "text/plain")}, headers=ORIGIN).json()
+    sent = _send(client, "notes.txt", b"Chapter one.")
+    book = _new(client, {"title": "My notes"}, "book", status="current", token=sent["token"]).json()
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
         assert len(db.list_editions(conn, book["uid"])) == 1
     assert _entry(client, book["uid"])["status"] == "current"
-    for refused in ({"kind": "game"}, {"kind": "book", "chosen": "{}"}, {"kind": "book", "status": "soon"}):
-        data = {"chosen": json.dumps({"title": "X"}), **refused}
-        assert client.post("/plack/data/new", data=data, headers=ORIGIN).status_code == 422
-    wrong = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, files={"file": ("s.epub", b"x", "application/epub+zip")}, headers=ORIGIN)
-    assert wrong.status_code == 422
+    assert _new(client, {"title": "Again"}, "book", token=sent["token"]).status_code == 404  # used up
+    for refused in ({"kind": "game"}, {"kind": "book", "chosen": {}}, {"kind": "book", "status": "soon"}, {"kind": "book", "token": "../x"}):
+        assert client.post("/plack/data/new", json={"chosen": {"title": "X"}, **refused}, headers=ORIGIN).status_code in (404, 422)
+    epub = _send(client, "s.epub", b"x")
+    assert _new(client, {"title": "Stalker"}, "film", token=epub["token"]).status_code == 422
 
 
 def test_films_and_episodes_go_into_videos_and_one_show_shares_its_entry(client):
-    show = {"title": "Northern Line", "authors": []}
-    first = client.post("/plack/data/new", data={"chosen": json.dumps(show), "kind": "tv"}, files={"file": ("Northern Line S02E01.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
-    second = client.post("/plack/data/new", data={"chosen": json.dumps(show), "kind": "tv"}, files={"file": ("Northern Line S02E02.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
+    show = {"title": "Northern Line"}
+    first = _new(client, show, "tv", token=_send(client, "Northern Line S02E01.mkv", b"v")["token"]).json()
+    second = _new(client, show, "tv", token=_send(client, "Northern Line S02E02.mkv", b"v")["token"]).json()
     assert first["uid"] == second["uid"] and first["file"] == "Northern Line/Season 2/Northern Line S02E01.mkv"
-    film = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "year": "1979"}), "kind": "film"}, files={"file": ("stalker.mp4", b"v", "video/mp4")}, headers=ORIGIN).json()
+    film = _new(client, {"title": "Stalker", "year": "1979"}, "film", token=_send(client, "stalker.mp4", b"v")["token"]).json()
     assert film["file"] == "Stalker (1979)/stalker.mp4" and _entry(client, film["uid"])["type"] == "film"
-    again = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "year": "1979"}), "kind": "film"}, files={"file": ("stalker.mp4", b"v", "video/mp4")}, headers=ORIGIN)
-    assert again.status_code == 422
-    read = client.post("/plack/data/read-file", files={"file": ("Severance.S01E03.1080p.WEB.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
+    assert _new(client, {"title": "Stalker", "year": "1979"}, "film", token=_send(client, "stalker.mp4", b"v")["token"]).status_code == 422
+    read = _send(client, "Severance.S01E03.1080p.WEB.mkv", b"v")
     assert read["kind"] == "tv" and read["title"] == "Severance" and read["episode"] == 3
 
 
-def test_a_dropped_file_is_read_before_anything_is_stored(client):
-    got = client.post("/plack/data/read-file", files={"file": ("Liviu Rebreanu - Ion.txt", b"Text.", "text/plain")}, headers=ORIGIN).json()
-    assert got["title"] == "Ion" and got["authors"] == ["Liviu Rebreanu"] and got["kind"] == "book"
-    assert client.post("/plack/data/read-file", files={"file": ("Berserk v02.cbz", b"PK", "application/zip")}, headers=ORIGIN).json()["kind"] == "manga"
+def test_a_dropped_file_is_read_and_kept_aside_until_add(client):
+    got = _send(client, "Liviu Rebreanu - Ion.txt", b"Text.")
+    assert got["title"] == "Ion" and got["authors"] == ["Liviu Rebreanu"] and got["kind"] == "book" and len(got["token"]) == 32
+    assert _send(client, "Berserk v02.cbz", b"PK")["kind"] == "manga"
     assert client.get("/plack/data/library").json()["items"] == []
+    client.post(f"/plack/data/incoming/{got['token']}/drop", headers=ORIGIN)
+    assert _new(client, {"title": "Ion"}, "book", token=got["token"]).status_code == 404

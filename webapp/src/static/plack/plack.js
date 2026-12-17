@@ -326,9 +326,9 @@
   const personName = (a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "));
   const SOURCE_KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "total", "url", "subtitle"];
   function addWindow(startFiles) {
-    let kind = ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", status = "planned", genres = [], hit = null;
+    let kind = ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", status = "planned", genres = [], hit = null, genresFromHit = false;
     let pages = [], at = 0, added = [], timer = 0, asked = 0, sending = false;
-    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => finish() });
+    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => { if (!sending) [...waiting].forEach((x) => dropToken(x)); finish(); } });
     const heading = m.dialog.querySelector(".modal-header h1");
     // Left: the file, then the details.
     const fileBox = document.getElementById("plk-add-file").content.cloneNode(true).firstElementChild;
@@ -347,6 +347,7 @@
     const kindBtn = pick(t("Kind"), () => t(ADD_KINDS.find(([k]) => k === kind)[1]), () => ADD_KINDS.map(([k, n]) => ({ label: t(n), checked: k === kind, onSelect: () => setKind(k) })));
     const statusBtn = pick(t("Status"), () => t(NEUTRAL[status]), () => STATUSES.map((s) => ({ label: t(NEUTRAL[s]), checked: s === status, onSelect: () => { status = s; statusBtn.paint(); } })));
     const genreBtn = pick(t("Genres"), () => (genres.length ? genres.map((g) => t(g)).join(", ") : t("None")), () => (lib.genres || []).map((g) => ({ label: t(g), checked: genres.includes(g), onSelect: () => {
+      genresFromHit = false;
       if (genres.includes(g)) genres = genres.filter((x) => x !== g);
       else if (genres.length >= 3) { CCUI.toast(t("An entry has at most three genres")); return; }
       else genres = [...genres, g];
@@ -363,7 +364,7 @@
     const query = h("input", { type: "search", autocomplete: "off", spellcheck: "false" });
     const results = h("div", { class: "plk-add-results", role: "list", "aria-live": "polite" });
     const find = h("div", { class: "plk-add-find" }, field(t("Search the sources"), h("span", { class: "search-field" }, icon("search"), query)), results);
-    const skip = h("button", { type: "button", class: "btn ghost", hidden: true, onclick: () => step(1) }, t("Skip"));
+    const skip = h("button", { type: "button", class: "btn ghost", hidden: true, onclick: () => { (pages[at] ? pages[at].tokens : []).forEach((x) => dropToken(x)); step(1); } }, t("Skip"));
     const go = h("button", { type: "button", class: "btn primary", disabled: true });
     // The window starts as one big drop zone (István 2026-12-17: Add is about dropping new things in); the details come
     // once files are in: books and comics, films and episodes (into Videos). "Add without a file" tracks a work without one.
@@ -395,7 +396,7 @@
       ready();
     }
     function clear() {
-      hit = null; genres = []; title.value = ""; authors.value = ""; year.value = "";
+      hit = null; genres = []; genresFromHit = false; title.value = ""; authors.value = ""; year.value = "";
       paintGenres();
       results.replaceChildren();
     }
@@ -405,7 +406,8 @@
       const names = (found.authors || []).map(personName).filter(Boolean);
       if (names.length) authors.value = names.join(", ");
       if (found.year) year.value = String(found.year).slice(0, 4);
-      if (!genres.length && found.genres && found.genres.length) { genres = (found.genres || []).filter((g) => (lib.genres || []).includes(g)).slice(0, 3); paintGenres(); }
+      // Genres from an earlier pick follow the new one; genres picked by hand stay.
+      if (!genres.length || genresFromHit) { genres = (found.genres || []).filter((g) => (lib.genres || []).includes(g)).slice(0, 3); genresFromHit = true; paintGenres(); }
       results.querySelectorAll(".plk-add-hit").forEach((b) => b.classList.toggle("is-picked", b.ccHit === found));
       ready();
     }
@@ -457,6 +459,7 @@
       const files = [...list].filter((x) => x.size || x.name);
       if (!files.length) return;
       toForm();
+      fileField.hidden = false;
       details.hidden = true;
       find.hidden = true;
       fileBox.hidden = false;
@@ -466,23 +469,26 @@
         const form = new FormData();
         form.append("file", files[i]);
         try {
-          const resp = await fetch("/plack/data/read-file", { method: "POST", body: form, headers: { Accept: "application/json" } });
-          const got = await resp.json();
-          if (!resp.ok) throw new Error(got.detail || String(resp.status));
+          const resp = await fetch("/plack/data/incoming", { method: "POST", body: form, headers: { Accept: "application/json" } });
+          if (resp.redirected || resp.status === 401) { window.location.reload(); return; }
+          const got = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."));
+          waiting.add(got.token);
           reads.push({ file: files[i], read: got });
-        } catch (e) { reads.push({ file: files[i], read: { title: files[i].name.replace(/\.[^.]+$/, ""), authors: [], year: "", kind: "book" } }); }
+        } catch (e) { CCUI.toast(files[i].name + ": " + e.message, { variant: "error" }); }
       }
       state.textContent = "";
+      if (!reads.length) { m.close(); return; }
       const shows = new Map();
       pages = [];
       for (const r of reads) {
         if (r.read.kind === "tv") {
           const key = r.read.title.toLowerCase();
-          if (shows.has(key)) { shows.get(key).files.push(r.file); continue; }
-          const p = { files: [r.file], read: r.read };
+          if (shows.has(key)) { shows.get(key).files.push(r.file); shows.get(key).tokens.push(r.read.token); continue; }
+          const p = { files: [r.file], tokens: [r.read.token], read: r.read };
           shows.set(key, p);
           pages.push(p);
-        } else pages.push({ files: [r.file], read: r.read });
+        } else pages.push({ files: [r.file], tokens: [r.read.token], read: r.read });
       }
       at = 0;
       fileBox.hidden = reads.length > 1;
@@ -490,13 +496,12 @@
       find.hidden = false;
       show();
     }
-    async function upload(chosen, one) {
-      const form = new FormData();
-      form.append("chosen", JSON.stringify(chosen));
-      form.append("kind", kind);
-      form.append("status", status);
-      if (one) form.append("file", one);
-      const resp = await fetch("/plack/data/new", { method: "POST", body: form, headers: { Accept: "application/json" } });
+    // Files waiting on the server (sent once when dropped); dropped there when skipped or the window closes.
+    const waiting = new Set();
+    const dropToken = (token) => { if (waiting.delete(token)) fetch("/plack/data/incoming/" + token + "/drop", { method: "POST" }).catch(() => {}); };
+    async function upload(chosen, token) {
+      const resp = await fetch("/plack/data/new", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ chosen, kind, status, token: token || "" }) });
       if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
       const got = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."));
@@ -505,15 +510,16 @@
     go.addEventListener("click", async () => {
       const name = title.value.trim();
       if (!name) { CCUI.toast(t("The entry needs a title")); return; }
-      const chosen = { title: name, authors: BOOK_KINDS.has(kind) ? authors.value.split(",").map((x) => x.trim()).filter(Boolean) : [], year: year.value.trim(), genres };
+      const chosen = { title: name, authors: BOOK_KINDS.has(kind) ? authors.value.split(",").map((x) => x.trim()).filter(Boolean) : [], year: year.value.trim(), genres: genres.length ? genres : (hit && hit.genres) || [] };
       if (hit) for (const k of SOURCE_KEEP) if (hit[k]) chosen[k] = hit[k];
       const p = page();
       sending = true; ready();
       try {
-        const files = p ? p.files : [null];
-        for (let i = 0; i < files.length; i++) {
-          if (files.length > 1) state.textContent = t("Adding %(n)s of %(total)s…", { n: i + 1, total: files.length });
-          const got = await upload(chosen, files[i]);
+        const tokens = p ? p.tokens.filter((x) => waiting.has(x)) : [""];
+        for (let i = 0; i < tokens.length; i++) {
+          if (tokens.length > 1) state.textContent = t("Adding %(n)s of %(total)s…", { n: i + 1, total: tokens.length });
+          const got = await upload(chosen, tokens[i]);
+          waiting.delete(tokens[i]);
           if (!added.includes(got.uid)) added.push(got.uid);
         }
         state.textContent = "";
@@ -1141,7 +1147,7 @@
     if (!groups.length) groups.push(h("p", { class: "header-filters-none" }, t("This page has no filters of its own.")));
     const foot = h("div", { class: "header-filters-foot" });
     if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ view: "", find: "", status: "", order: "", genre: "", year: "", shelf_genre: "" }); } }, t("Clear all")));
-    foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
+    foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", "data-filters-done": "", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
     filtersPanel.replaceChildren(...groups, foot);
   }
   // Every filter on is a pill in the search field, the header's view (Books, Comics, Shows) first; none on: everything.
@@ -1227,7 +1233,8 @@
   });
   scrim.addEventListener("click", () => drawer(false));
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || player || CCUI.menu.isOpen() || (filtersPanel && !filtersPanel.hidden)) return;
+    if (e.key !== "Escape" || player || CCUI.menu.isOpen() || CCUI.modal.isOpen()) return;
+    if (filtersPanel && !filtersPanel.hidden) { closeFilters(); filtersButton.focus(); return; }  // floating panels close on Esc (rules)
     if (document.body.classList.contains("plk-drawer-open")) drawer(false);
     else if (!panel.hidden) closePanel();
   });

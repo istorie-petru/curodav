@@ -281,5 +281,7 @@
  "Adding %(n)s of %(total)s…": "Se adaugă %(n)s din %(total)s…",
  "That file is already in Videos": "Fișierul e deja în Videoclipuri",
  "This server has no Videos folder": "Serverul nu are un dosar Videoclipuri",
- "Films and series take a video file: ": "Filmele și serialele primesc un fișier video: "
+ "Films and series take a video file: ": "Filmele și serialele primesc un fișier video: ",
+ "A video file is added as a film or a series": "Un fișier video se adaugă ca film sau serial",
+ "This server has no files folder": "Serverul nu are un dosar de fișiere"
 }
