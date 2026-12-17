@@ -6,12 +6,16 @@
 {% block title %}{{ _("Teaching") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
 {% block content %}
-{% call page_header_narrow('Teaching', 'school') %}
-{{ header_bar('/teaching', 'Search classes', q) }}
-{{ action_menu([{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
+{% call page_header_narrow('Teaching', 'school', views=views) %}
+{{ header_bar('/teaching', 'Search programmes' if view == 'programmes' else 'Search classes', q) }}
+{% set _menu = [] %}{% for y in years %}{% set _void = _menu.append({'form_action': '/teaching/years/' ~ y.uid ~ '/use', 'icon': 'check' if y.uid == year.uid else 'calendar', 'label': y.title}) %}{% endfor %}
+{% set _void = _menu.append({'href': '/teaching/years/new', 'modal': true, 'icon': 'plus', 'label': _('New school year')}) %}
+{% set _void = _menu.append({'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}) %}
+{{ action_menu(_menu, 'Teaching actions') }}
 {% endcall %}
 {% include "_flash.html" %}
 <div class="teach-page" id="teach-region" data-smart-region>
+<p class="teach-year-line">{{ icon('calendar', 'icon-sm') }} <b>{{ year.title }}</b>{% if year.start and year.end %} · {{ year.start|short_day }} – {{ year.end|short_day }}{% endif %}{% if year.holidays %} · {{ _("holidays: %(c)s", c=year.holidays) }}{% else %} · <a href="/settings/teaching">{{ _("no holiday calendar") }}</a>{% endif %}</p>
 {% if view == 'courses' %}
     {% if not courses and q %}{{ empty_state('No class found', 'graduation-cap', none) }}
     {% elif not courses %}
@@ -24,7 +28,24 @@
             <div class="teach-line"><span class="teach-k">{{ _("Class") }}</span><span class="teach-v">{{ c.class_name or 'Not named yet' }}</span></div>
             <div class="teach-line"><span class="teach-k">{{ _("Students") }}</span><span class="teach-v">{{ c.students }}</span></div>
             <div class="teach-line"><span class="teach-k">{{ _("Next lesson") }}</span><span class="teach-v">{% if c.next_lesson %}{{ c.next_lesson.date|short_day }}, {{ c.next_lesson.start }}<small>{{ _("%(a)s of %(b)s lessons planned", a=(c.planned), b=(c.lessons)) }}</small>{% else %}{{ _("None") }}{% endif %}</span></div>
+            {% if c.where %}<div class="teach-line"><span class="teach-k">{{ _("Now") }}</span><span class="teach-v">{% if c.where.unit %}{{ _("Unit %(n)s", n=c.where.n) }}, {{ c.where.unit.title|truncate(40) }}{% if c.where.lesson %}<small>{{ _("lesson %(k)s of %(n)s", k=c.where.lesson, n=c.where.of) }}{% if c.where.pace == 'behind' %} <span class="cell-tag cal-orange">{{ _("behind") }}</span>{% elif c.where.pace == 'ahead' %} <span class="cell-tag cal-blue">{{ _("ahead") }}</span>{% endif %}</small>{% endif %}{% else %}{{ c.where.label }}{% endif %}</span></div>
+            <progress class="teach-progress" value="{{ c.where.share }}" max="100" aria-label="{{ _("Lessons taught") }}">{{ c.where.share }}%</progress>{% endif %}
             <div class="teach-line"><span class="teach-k">{{ _("Next exam") }}</span><span class="teach-v">{% if c.next_exam %}{{ c.next_exam.date|short_day }}, {{ c.next_exam.title }}{% else %}{{ _("None") }}{% endif %}</span></div>
+        </a>
+    {% endfor %}
+    </div>
+{% else %}
+    {% if not programmes and q %}{{ empty_state('No programme found', 'layers', none) }}
+    {% elif not programmes %}
+    {% call empty_state('No programme yet', 'layers') %}<form method="post" action="/teaching/new/programme" class="form-inline"><button type="submit" class="btn primary">{{ icon('plus', 'icon-sm') }} {{ _("Add a programme") }}</button></form>{% endcall %}
+    {% endif %}
+    <div class="teach-grid3">
+    {% for p in programmes %}
+        <a class="teach-card" href="{{ p.url }}">
+            <div class="teach-card-title"><span>{{ p.title }}</span>{% if p.tag %}<span class="cell-tag cal-green">{{ p.tag }}</span>{% endif %}</div>
+            <div class="teach-line"><span class="teach-k">{{ _("Level") }}</span><span class="teach-v">{% if p.level == 'any' %}{{ _("Any grade") }}{% elif p.grade %}{{ _("Grade %(g)s", g=p.grade) }}{% else %}{{ _("Grade not set") }}{% endif %}</span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Units") }}</span><span class="teach-v">{{ p.units|length }}<small>{{ _("%(h)s hours", h=p.hours) }}</small></span></div>
+            <div class="teach-line"><span class="teach-k">{{ _("Classes") }}</span><span class="teach-v">{% if p.classes %}{{ p.classes | map(attribute='title') | join(', ') | truncate(60) }}{% else %}{{ _("None this year") }}{% endif %}</span></div>
         </a>
     {% endfor %}
     </div>

@@ -18,8 +18,18 @@
     {{ fr.text_row('type', 'Name', 'title', r.title if r else '', 'Name it, as History91A', open=not r) }}
     {{ fr.text_row('users', 'Class', 'class_name', r.class_name if r else '', 'Add the class, as 9th A') }}
     {{ fr.text_row('route', 'Track', 'track', r.track if r else '', 'Add the track, as Maths and informatics') }}
-    {{ fr.text_row('tag', 'Tag', 'tag', r.tag if r else '', 'Add the tag its notes carry, as History') }}
+    {{ fr.pick_row('layers', 'Programme', 'programme', programme_options, r.programme if r else '', fid, empty='No programme') }}
+    {% if not (r and r.programme) %}{{ fr.text_row('tag', 'Tag', 'tag', r.tag if r else '', 'Add the tag its notes carry, as History') }}{% endif %}
     {{ fr.long_row('align-left', 'Summary', 'summary', r.summary if r else '', 'Add a summary') }}
+{% elif kind == 'programme' %}
+    {{ fr.text_row('type', 'Name', 'title', r.title if r else '', 'Name it, as History 9', open=not r) }}
+    {{ fr.pick_row('layers', 'Level', 'level', levels, r.level if r else 'grade', fid) }}
+    {{ fr.text_row('graduation-cap', 'Grade', 'grade', r.grade if r else '', 'Add the grade, as 9') }}
+    {{ fr.text_row('tag', 'Tag', 'tag', r.tag if r else '', 'Add a broad tag, as History') }}
+    {{ fr.long_row('align-left', 'Description', 'description', r.description if r else '', 'Add a description') }}
+{% elif kind == 'competence' %}
+    {{ fr.text_row('hash', 'Code', 'code', r.code if r else '', 'Add the code, as 1.1', open=not r) }}
+    {{ fr.long_row('align-left', 'Text', 'text', r.text if r else '', 'Add what it says') }}
 {% elif kind == 'slot' %}
     {{ fr.pick_row('calendar', 'Day', 'weekday', weekdays, r.weekday if r else 'Monday', fid) }}
     {{ fr.time_range_row('clock', 'Time', 'start', r.start if r else '', 'end', r.end if r else '', 'Add the hours', open=not r) }}
@@ -27,6 +37,14 @@
     {{ fr.text_row('map-pin', 'Room', 'room', r.room if r else '', 'Add a room') }}
 {% elif kind == 'unit' %}
     {{ fr.text_row('type', 'Unit', 'title', r.title if r else '', 'Name the unit', open=not r) }}
+    {{ fr.text_row('clock', 'Hours', 'hours', ('%g'|format(r.hours)) if r and r.hours else '', 'Add how many hours', number=true) }}
+    {% if competence_options %}
+    {% call(part) vf_row('target', 'Competențe specifice') %}{% if part == 'show' %}{% if r and r.competences %}{% for c in r.competences %}<span class="cell-tag cal-blue">{{ c }}</span> {% endfor %}{% else %}<span class="vi-empty">{{ _("Pick competențe") }}</span>{% endif %}{% else %}
+        {% set ms_mode = 'select' %}{% set ms_form_id = fid %}{% set ms_name = 'competences' %}{% set ms_label = _('Competențe specifice') %}{% set ms_empty = _('Pick competențe') %}
+        {% set ms_items = competence_options %}{% set ms_selected = (r.competences or []) if r else [] %}{% set ms_wide = false %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
+        {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+    {% endif %}
+    {{ fr.long_row('list', 'Conținuturi', 'contents', r.contents if r else '', 'Add the conținuturi') }}
     {{ fr.text_row('key-round', 'Keywords', 'keywords', (r.terms.get('keywords', [])|join(', ')) if r else '', 'Add keywords, separated by commas') }}
     {{ fr.long_row('align-left', 'Description', 'description', r.description if r else '', 'Add a description') }}
 {% elif kind == 'evaluation' %}

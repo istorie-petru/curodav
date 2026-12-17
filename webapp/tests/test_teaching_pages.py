@@ -234,7 +234,7 @@ def test_an_examination_has_type_weight_eliminatory_lesson_plans_and_one_workshe
 
 def test_teaching_settings_live_in_the_settings_hub_and_the_old_address_leads_there(client):
     page = client.get("/settings/teaching")
-    assert page.status_code == 200 and "School year" in page.text
+    assert page.status_code == 200 and "Holidays" in page.text and "Space and tags" in page.text
     assert 'href="/settings/teaching"' in client.get("/settings/modules").text
     moved = client.get("/teaching/settings")
     assert moved.status_code == 307 and moved.headers["location"] == "/settings/teaching"

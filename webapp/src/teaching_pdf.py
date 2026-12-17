@@ -408,3 +408,53 @@ def course_pack(view: dict) -> pw.Document:
             flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.15, 0.8)
             flow.gap(1)
     return flow.finish()
+
+
+def year_plan(course: dict, plan: dict) -> pw.Document:
+    """The planificare calendaristică of a class (teaching_year.year_plan): the usual Romanian columns, a row per unit, the holidays of
+    the year's calendar between them."""
+    year = plan["year"]
+    flow = Flow(course["title"], f"{course['title']}  ·  {_g('year plan')}  ·  {year['title']}")
+    flow.page.text(MARGIN, flow.y + 6, _g("Year plan"), "bold", 18)
+    flow.y += 10
+    sub = ", ".join(x for x in (course["title"], course.get("class_name") or "", year["title"]) if x)
+    flow.lines(sub, "regular", 11, after=1.5, gray=0.35)
+    flow.lines(_g("%(n)s lessons in the year, %(p)s hours planned in units", n=plan["hours"], p=plan["planned"]), "regular", 9.5, after=4, gray=0.35)
+    heads = (_g("Nr."), _g("Unit"), _g("Competențe specifice"), _g("Conținuturi"), _g("Hours"), _g("Weeks"), _g("Observații"))
+    widths = (8, 38, 24, WIDTH - 122, 12, 18, 22)
+    size, step = 9, 9 / pw.PT * LEAD
+
+    def row(cells: list[str], font: str = "regular", gray: float = 0.0) -> None:
+        wrapped = [pw.wrap(c, font, size, w - 2.5) or [""] for c, w in zip(cells, widths)]
+        rows = max(len(w) for w in wrapped)
+        flow.ensure(step * rows + 2)
+        x = MARGIN
+        for lines, w in zip(wrapped, widths):
+            for i, line in enumerate(lines):
+                flow.page.text(x, flow.y + step * (i + 0.8), line, font, size, gray)
+            x += w
+        flow.y += step * rows + 1.5
+        flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.15, 0.8)
+        flow.gap(1)
+
+    row(list(heads), "bold", 0.35)
+    for r in plan["rows"]:
+        if r["kind"] == "holiday":
+            span = _day(r["start"]) + ("" if r["end"] == r["start"] else " – " + _day(r["end"]))
+            wrapped = pw.wrap(f"{r['label']}, {span}", "italic", size, WIDTH - widths[0] - 2.5)
+            flow.ensure(step * len(wrapped) + 2)
+            for i, line in enumerate(wrapped):
+                flow.page.text(MARGIN + widths[0], flow.y + step * (i + 0.8), line, "italic", size, 0.4)
+            flow.y += step * len(wrapped) + 1.5
+            flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.15, 0.8)
+            flow.gap(1)
+            continue
+        u = r["unit"]
+        row([str(r["n"]), u["title"], ", ".join(u.get("competences") or []), _plain(u.get("contents") or ""), str(r["hours"]), r["weeks"], _plain(u.get("description") or "")])
+    if plan["competences"]:
+        flow.gap(4)
+        flow.ensure(16)
+        flow.lines(_g("Competențe specifice"), "bold", 12, after=1.5, keep=True)
+        for c in plan["competences"]:
+            flow.lines(f"{c['code']}  {_plain(c.get('text') or '')}", hang=8, after=1)
+    return flow.finish()

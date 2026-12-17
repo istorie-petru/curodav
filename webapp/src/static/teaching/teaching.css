@@ -175,3 +175,19 @@ input.sheet-h{font-weight:700}
 .sheet-stepper{display:inline-flex;align-items:center;gap:6px}
 .sheet-stepper span{min-width:4.5rem;text-align:center}
 .teach-section-title{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:700;margin:6px 4px -6px}
+/* School years, programmes and the year plan (2026-12-17) */
+.teach-year-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 4px 12px;color:var(--text-secondary);font-size:.9rem}
+.teach-year-line b{color:var(--text)}
+.teach-progress{display:block;width:100%;height:4px;margin-top:8px;border:0;border-radius:2px;background:var(--bg-subtle,var(--border));appearance:none;-webkit-appearance:none;overflow:hidden}
+.teach-progress::-webkit-progress-bar{background:var(--bg-subtle,var(--border))}
+.teach-progress::-webkit-progress-value{background:var(--accent)}
+.teach-progress::-moz-progress-bar{background:var(--accent)}
+.teach-form-h{font-size:.95rem;margin:16px 0 8px}
+.teach-plan td{vertical-align:top}
+.teach-plan .teach-plan-n{width:2.5rem;color:var(--text-secondary)}
+.teach-plan .teach-plan-num{white-space:nowrap;text-align:right}
+.teach-plan tr.is-holiday td{color:var(--text-secondary);font-style:italic;background:var(--bg-subtle,transparent)}
+.teach-plan tr.is-now td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.teach-plan-totals{display:flex;gap:16px;flex-wrap:wrap;margin:0 4px 12px;color:var(--text-secondary);font-size:.9rem}
+.teach-plan-contents{white-space:pre-line}
+.teach-line-link{color:inherit;text-decoration:none}

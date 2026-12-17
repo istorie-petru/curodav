@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
+{% from "_teaching_rows.html" import uline, uadd %}
+{% from "_action_menu.html" import action_menu %}
+{# A programme (István 2026-12-17): what is taught above the classes, at a grade level or for any grade (a club, an optional). Its units
+   carry hours, competențe specifice and conținuturi; a class made from it copies them. Only a programme has a tag, a broad one. #}
+{% block title %}{{ tp.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
+{% block content %}
+{% set edit_url = '/teaching/programmes/' ~ tp.uid ~ '/edit' %}
+{% call page_header_narrow(tp.title, 'layers') %}
+{{ header_bar() }}
+    <a href="{{ edit_url }}" data-modal class="icon-btn" title="{{ _("The programme: name, level, tag") }}" aria-label="{{ _("The programme: name, level, tag") }}">{{ icon('sliders-horizontal', 'icon-sm') }}</a>
+    {{ action_menu([{'form_action': '/teaching/records/' ~ tp.uid ~ '/delete', 'icon': 'trash', 'label': _('Remove programme'), 'danger': true, 'confirm': 'Remove ' ~ tp.title ~ '? Its classes keep their own units.'}], 'Programme actions') }}
+{% endcall %}
+{% include "_flash.html" %}
+<div class="teach-page" id="teach-region" data-smart-region>
+<div class="uni-course">
+<section class="uni-sec">
+    {% call uline('Name', edit_url) %}<b>{{ tp.title }}</b>{% endcall %}
+    {% call uline('Level', edit_url) %}{% if tp.level == 'any' %}{{ _("Any grade (a club, an optional)") }}{% elif tp.grade %}{{ _("Grade %(g)s", g=tp.grade) }}{% else %}<span class="text-muted">{{ _("Add the grade") }}</span>{% endif %}{% endcall %}
+    {% call uline('Tag', edit_url) %}{% if tp.tag %}<span class="cell-tag cal-green">{{ tp.tag }}</span>{% else %}<span class="text-muted">{{ _("Add a broad tag, as History") }}</span>{% endif %}{% endcall %}
+    {% if tp.description %}{% call uline('Description', edit_url) %}<span class="uni-line-text">{{ tp.description }}</span>{% endcall %}{% endif %}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">{{ _("Units") }}{% if pv.units %} <small class="text-muted">{{ _("%(h)s hours", h=(pv.units | map(attribute='hours') | map('int') | sum)) }}</small>{% endif %}</h2>
+    {% for u in pv.units %}
+    {% call uline('Unit ' ~ loop.index, '/teaching/parts/' ~ u.uid, items=[{'href': '/teaching/parts/' ~ u.uid, 'icon': 'edit', 'label': _('Edit'), 'modal': true}, {'form_action': '/teaching/records/' ~ u.uid ~ '/delete', 'icon': 'trash', 'label': _('Remove'), 'danger': true, 'confirm': _('Remove %(what)s?', what=u.title)}]) %}
+        <span class="uni-line-row">{{ u.title }}{% if u.hours %} <span class="cell-tag cal-gray">{{ _("%(h)s h", h=('%g'|format(u.hours))) }}</span>{% endif %}</span>
+        {% if u.competences %}<small class="uni-line-sub">{% for c in u.competences %}<span class="cell-tag cal-blue">{{ c }}</span> {% endfor %}</small>{% endif %}
+        {% if u.contents %}<small class="uni-line-sub">{{ u.contents.split('\n') | map('trim') | select | join(' · ') | truncate(160) }}</small>{% endif %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/programmes/' ~ tp.uid ~ '/parts/unit/new', 'Add a unit') }}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">{{ _("Competențe specifice") }}</h2>
+    {% for c in pv.competences %}
+    {% call uline(c.code, '/teaching/parts/' ~ c.uid, items=[{'href': '/teaching/parts/' ~ c.uid, 'icon': 'edit', 'label': _('Edit'), 'modal': true}, {'form_action': '/teaching/records/' ~ c.uid ~ '/delete', 'icon': 'trash', 'label': _('Remove'), 'danger': true, 'confirm': _('Remove %(what)s?', what=c.code)}]) %}
+        {% if c.text %}<span class="uni-line-text">{{ c.text }}</span>{% else %}<span class="text-muted">{{ _("Add what it says") }}</span>{% endif %}
+    {% endcall %}
+    {% endfor %}
+    {{ uadd('/teaching/programmes/' ~ tp.uid ~ '/parts/competence/new', 'Add a competență') }}
+</section>
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title">{{ _("Classes") }}</h2>
+    {% for c in pv.classes %}
+    <a class="uni-line uni-line-opens teach-line-link" href="{{ c.url }}"><span class="uni-line-label">{{ c.year_title }}</span><span class="uni-line-value">{{ c.title }}{% if c.class_name %}<small class="uni-line-sub">{{ c.class_name }}</small>{% endif %}</span><span class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></span></a>
+    {% else %}
+    <p class="teach-facts">{{ _("No class yet. A new school year makes classes from this programme.") }}</p>
+    {% endfor %}
+</section>
+</div>
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('teaching/teaching.js') }}"></script>{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% from "_date_time_fields.html" import date_field with context %}
+{# The New school year window (István 2026-12-17): a block as a semester is in Academic. Its classes are made from the programmes, how many
+   of each; students do not come along, they are added at the first roll call. Breaks come only from a holiday calendar (Settings > Calendar). #}
+{% block title %}{{ _("New school year") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="New school year", size="medium", form='teaching-year-form', save_label='Make the year', save_icon='calendar') %}
+<form method="post" action="/teaching/years" id="teaching-year-form" autocomplete="off" data-follow-redirect>
+    <div class="field-grid">
+        <div class="field field-wide"><label for="year-title">{{ _("Name") }}</label>{{ text_input({'id': 'year-title', 'name': 'title', 'value': title, 'required': true}) }}</div>
+        <div class="field"><label>{{ _("Starts") }}</label>{{ date_field('start', start, required=true, label='Starts') }}</div>
+        <div class="field"><label>{{ _("Ends") }}</label>{{ date_field('end', end, required=true, label='Ends') }}</div>
+        {% set ms_mode = 'single' %}{% set ms_form_id = 'teaching-year-form' %}{% set ms_name = 'holidays' %}{% set ms_label = _('Holidays') %}{% set ms_wide = true %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
+        {% set ms_items = [{'uid': '', 'name': _('No holidays')}] %}{% for c in calendars %}{% set _void = ms_items.append({'uid': c, 'name': c}) %}{% endfor %}
+        {% set ms_selected = holidays %}
+        {% include '_widget_list_multiselect.html' %}
+    </div>
+    {% if programmes %}
+    <h3 class="teach-form-h">{{ _("Classes from the programmes") }}</h3>
+    <div class="field-grid">
+        {% for p in programmes %}
+        <div class="field field-wide teach-count"><label for="count-{{ p.uid }}">{{ p.title }}{% if p.level == 'grade' and p.grade %} · {{ _("grade %(g)s", g=p.grade) }}{% elif p.level == 'any' %} · {{ _("any grade") }}{% endif %}: {{ _("how many classes") }}</label>{{ text_input({'id': 'count-' ~ p.uid, 'name': 'count:' ~ p.uid, 'value': '', 'inputmode': 'numeric', 'pattern': '[0-9]*', 'aria-label': _('How many classes of %(p)s', p=p.title)}) }}</div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="teach-facts">{{ _("No programme yet: make one under Programmes to fill new years with classes.") }}</p>
+    {% endif %}
+</form>
+{% endcall %}
+{% endblock %}

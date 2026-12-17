@@ -35,8 +35,19 @@ modules.register(modules.Module(MODULE, "Teaching", "/settings/teaching", icon="
 
 F = kit.Field
 COURSE = kit.declare(kit.Kind(MODULE, "course", "Course", (F("title", i18n.N_("Name"), required=True), F("class_name", "Class"), F("track", "Track"), F("summary", "Summary", "longtext"),
-                                                           F("tag", i18n.N_("Tag")), F("space", i18n.N_("Space"), default=SPACE))))
-UNIT = kit.declare(kit.Kind(MODULE, "unit", "Syllabus unit", (F("title", "Unit", required=True), F("description", "Description", "longtext")), term_groups=("keywords",), ordered=True))
+                                                           F("tag", i18n.N_("Tag")), F("space", i18n.N_("Space"), default=SPACE),
+                                                           F("year", "School year", "link"), F("programme", "Programme", "link"))))
+# A unit of a programme or of a class (a class copies its programme's units when it is made, then they are its own: István 2026-12-17).
+# `hours` place it in the year plan; `competences` are codes of the programme's competențe specifice; `contents` its conținuturi.
+UNIT = kit.declare(kit.Kind(MODULE, "unit", "Syllabus unit", (F("title", "Unit", required=True), F("description", "Description", "longtext"),
+                                                              F("hours", "Hours", "number"), F("competences", "Competențe specifice", "list"),
+                                                              F("contents", "Conținuturi", "longtext")), term_groups=("keywords",), ordered=True))
+# A programme (István 2026-12-17): what is taught, above the classes. Grade level (History, grade 9) or any grade (a club, an optional).
+# It holds the units and the competențe once and carries the one tag of its notes (only programmes get tags, and broad ones: History).
+LEVELS = ("grade", "any")
+PROGRAMME = kit.declare(kit.Kind(MODULE, "programme", "Programme", (F("title", i18n.N_("Name"), required=True), F("level", "Level", "choice", LEVELS, default="grade"),
+                                                                   F("grade", "Grade"), F("tag", i18n.N_("Tag")), F("description", "Description", "longtext"))))
+COMPETENCE = kit.declare(kit.Kind(MODULE, "competence", "Competență specifică", (F("code", "Code", required=True), F("text", "Text", "longtext")), title_field="code", ordered=True))
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 WEEKS = ("every week", "odd weeks", "even weeks")
 SLOT = kit.declare(kit.Kind(MODULE, "slot", "Lesson hour", (F("weekday", "Day", "choice", WEEKDAYS, default="Monday"), F("start", "Starts"), F("end", "Ends"), F("room", "Room"),
@@ -49,9 +60,12 @@ EVALUATION = kit.declare(kit.Kind(MODULE, "evaluation", "Examination", (F("title
                                                                         F("description", "Description", "longtext"), F("exam", "Worksheet", "link"), F("plans", "Lesson plans", "links"))))
 READING = kit.declare(kit.Kind(MODULE, "reading", "Reading", (F("title", "Title", required=True), F("author", "Author"), F("locator", i18n.N_("Pages")),
                                                               F("category", "Kind", "choice", ("Compulsory", "Recommended"), default="Compulsory")), ordered=True))
-YEAR = kit.declare(kit.Kind(MODULE, "year", "School year", (F("title", i18n.N_("Name"), required=True), F("start", "Starts", "date"), F("end", "Ends", "date"))))
+# A school year is a block, as a semester in Academic (István 2026-12-17): "Anul școlar 2027–2028", its dates and the holiday calendar
+# (Settings > Calendar > Holidays) its lessons skip. Classes belong to one year; a new year makes its classes from the programmes.
+YEAR = kit.declare(kit.Kind(MODULE, "year", "School year", (F("title", i18n.N_("Name"), required=True), F("start", "Starts", "date"), F("end", "Ends", "date"),
+                                                            F("holidays", "Holidays"))))
 SESSION = kit.declare(kit.Kind(MODULE, "session", "Calendar row", (F("event_uid", "Class", required=True), F("date", "Date", "date"), F("plans", "Lesson plans", "links"),
-                                                                    F("exam", "Worksheet", "link"), F("note", "Note", "longtext")), title_field="event_uid"))
+                                                                    F("exam", "Worksheet", "link"), F("note", "Note", "longtext"), F("unit", "Unit", "link")), title_field="event_uid"))
 STUDENT = kit.declare(kit.Kind(MODULE, "student", "Student", (F("name", i18n.N_("Name"), required=True), F("class_name", "Class"), F("school", "School"), F("phone", "Phone"),
                                                               F("email", "Email"), F("notes", "Notes", "longtext")), title_field="name"))
 # A question or a text is written in a worksheet (`sheet`, teaching_sheet.py) and is the bank's at the same time. `own` are the keywords
@@ -104,26 +118,82 @@ def ensure_tag(conn: sqlite3.Connection, name: str, space: str = SPACE) -> None:
         tags.add_tag(conn, name, space)
 
 
+CURRENT_YEAR_KEY = "teaching_current_year"
+
+
+def year_title(start_year: int) -> str:
+    return f"Anul școlar {start_year}–{start_year + 1}"
+
+
+def years(conn: sqlite3.Connection) -> list[dict]:
+    """Every school year, newest first."""
+    return sorted(_records(conn, "year"), key=lambda y: y.get("start") or "", reverse=True)
+
+
 def school_year(conn: sqlite3.Connection) -> dict:
-    """The school year the timetables run in, with its own settings: made once, from September to mid June, and edited in Teaching's settings."""
-    found = _records(conn, "year")
+    """The school year shown (picked in the Teaching header): the one picked last, else the newest; made once when there is none,
+    from September to mid June."""
+    found = years(conn)
+    picked = db.get_app_meta(conn, CURRENT_YEAR_KEY) or ""
     if found:
-        return found[0]
+        return next((y for y in found if y["uid"] == picked), found[0])
     y = clock.today().year if clock.today().month >= 7 else clock.today().year - 1
-    return create(conn, "year", {"title": f"{y}-{y + 1}", "start": f"{y}-09-01", "end": f"{y + 1}-06-15"})
+    return create(conn, "year", {"title": year_title(y), "start": f"{y}-09-01", "end": f"{y + 1}-06-15"})
+
+
+def use_year(conn: sqlite3.Connection, uid: str) -> None:
+    r = kit.get(conn, uid)
+    if not r or r["kind"] != "year":
+        raise TeachingError("year", "No such school year")
+    db.set_app_meta(conn, CURRENT_YEAR_KEY, uid)
+    conn.commit()
+
+
+def year_of(conn: sqlite3.Connection, course: dict) -> dict:
+    """The school year a class belongs to; a class made before years were blocks belongs to the oldest year."""
+    r = kit.get(conn, course.get("year") or "") if course.get("year") else None
+    if r and r["kind"] == "year":
+        return r
+    found = years(conn)
+    return found[-1] if found else school_year(conn)
+
+
+def holiday_policy(year: dict) -> dict:
+    return {"holiday_calendar": year.get("holidays") or None}
+
+
+def is_holiday(conn: sqlite3.Connection, day: date, year: dict, calendars: dict | None = None) -> bool:
+    from . import recurrence_expand
+
+    if not year.get("holidays"):
+        return False
+    return recurrence_expand.is_excluded_by_policy(day, holiday_policy(year), calendars if calendars is not None else db.list_holidays_by_calendar(conn))
 
 
 def course_for(conn: sqlite3.Connection, title: str) -> dict | None:
     return next((c for c in _records(conn, "course") if c["title"].casefold() == title.casefold()), None)
 
 
-def new_course(conn: sqlite3.Connection, title: str = "New class", class_name: str = "", track: str = "", tag: str = "") -> dict:
+def new_course(conn: sqlite3.Connection, title: str = "New class", class_name: str = "", track: str = "", tag: str = "", *, year: str = "", programme: str = "") -> dict:
+    """A class in a school year (the one shown when none is given). Made from a programme, it takes the programme's tag and a copy of its
+    units, which are then the class's own to change (István 2026-12-17)."""
+    prog = kit.get(conn, programme) if programme else None
+    if prog and prog["kind"] != "programme":
+        raise TeachingError("programme", "No such programme")
+    year = year or school_year(conn)["uid"]
     name, n = (title or "New class").strip(), 1
-    while course_for(conn, name):
+    taken = {c["title"].casefold() for c in _records(conn, "course") if (c.get("year") or "") in (year, "")}
+    while name.casefold() in taken:
         n += 1
         name = f"{title.strip()} {n}"
+    tag = (prog or {}).get("tag") or tag
     ensure_tag(conn, tag)
-    return create(conn, "course", {"title": name, "class_name": class_name, "track": track, "tag": tag})
+    made = create(conn, "course", {"title": name, "class_name": class_name, "track": track, "tag": tag, "year": year, "programme": prog["uid"] if prog else ""})
+    if prog:
+        for u in _records(conn, "unit", parent=prog["uid"]):
+            create(conn, "unit", {k: u.get(k) for k in ("title", "description", "hours", "competences", "contents")}, parent=made["uid"],
+                   terms={"keywords": list(u["terms"].get("keywords", []))})
+    return made
 
 
 def slot_dates(start: date, end: date, slot: dict) -> list[date]:
@@ -153,7 +223,7 @@ def sync_slot_events(conn: sqlite3.Connection, slot: dict, course: dict | None =
     The series is made again whenever the hour, the class or the school year changes; returns the series uid ("" when no lesson falls
     in the year)."""
     course = course or kit.get(conn, slot["parent"])
-    year = year or school_year(conn)
+    year = year or (year_of(conn, course) if course else school_year(conn))
     _drop_series(conn, slot.get("series_uid") or "")
     dates = slot_dates(date.fromisoformat(year["start"]), date.fromisoformat(year["end"]), slot) if year["start"] and year["end"] and slot.get("start") and slot.get("end") else []
     series = ""
@@ -162,7 +232,8 @@ def sync_slot_events(conn: sqlite3.Connection, slot: dict, course: dict | None =
         tag = (course.get("tag") or "").strip()
         row = {"uid": str(uuid.uuid4()), "title": course["title"], "description": "", "start_at": f"{dates[0].isoformat()}T{slot['start']}",
                "end_at": f"{dates[0].isoformat()}T{slot['end']}", "all_day": 0, "location": slot.get("room") or "", "status": "active",
-               "tags": tags.labels_of(conn, [tag], keep_unknown=True) if tag else [], "created_at": now, "updated_at": now}
+               "tags": tags.labels_of(conn, [tag], keep_unknown=True) if tag else [], "created_at": now, "updated_at": now,
+               "holiday_calendar": year.get("holidays") or None}
         db.upsert_event(conn, row)
         if tag:
             tags.record(conn, "event", row["uid"], [tag])
@@ -178,25 +249,41 @@ def sync_slot_events(conn: sqlite3.Connection, slot: dict, course: dict | None =
 
 def sync_course_events(conn: sqlite3.Connection, course_uid: str = "") -> None:
     """Every lesson hour of a class (or of every class) made again as calendar events."""
-    year = school_year(conn)
     for course in [kit.get(conn, course_uid)] if course_uid else _records(conn, "course"):
         if course:
+            year = year_of(conn, course)
             for slot in _records(conn, "slot", parent=course["uid"]):
                 sync_slot_events(conn, slot, course, year)
 
 
+def sync_year_events(conn: sqlite3.Connection, year_uid: str) -> None:
+    """The classes of a school year made again as calendar events, after its dates or its holiday calendar changed."""
+    for course in _records(conn, "course"):
+        if year_of(conn, course)["uid"] == year_uid:
+            sync_course_events(conn, course["uid"])
+
+
 def ensure_slot_events(conn: sqlite3.Connection) -> None:
     """Lesson hours made before their events existed get them; nothing to do once each hour has its series."""
-    year = None
     for slot in _records(conn, "slot"):
         if not slot.get("series_uid"):
-            year = year or school_year(conn)
-            sync_slot_events(conn, slot, None, year)
+            sync_slot_events(conn, slot)
 
 
 def delete_record(conn: sqlite3.Connection, uid: str) -> None:
     """Removes a record with what it holds; the calendar events of its lesson hours go too."""
     r = kit.get(conn, uid)
+    if r and r["kind"] == "year":
+        if len(years(conn)) < 2:
+            raise TeachingError("year", "Teaching needs one school year")
+        if any(c.get("year") == uid for c in _records(conn, "course")):
+            raise TeachingError("year", "This school year has classes: remove them first")
+        if db.get_app_meta(conn, CURRENT_YEAR_KEY) == uid:
+            db.set_app_meta(conn, CURRENT_YEAR_KEY, "")
+    if r and r["kind"] == "programme":  # its classes keep their own copy of the units
+        for c in _records(conn, "course"):
+            if c.get("programme") == uid:
+                kit.update(conn, c["uid"], {"programme": ""})
     if r and r["kind"] in ("slot", "course"):
         for slot in [r] if r["kind"] == "slot" else _records(conn, "slot", parent=uid):
             _drop_series(conn, slot.get("series_uid") or "")
@@ -208,14 +295,18 @@ def delete_record(conn: sqlite3.Connection, uid: str) -> None:
 
 
 def lessons(conn: sqlite3.Connection, course: dict) -> list[dict]:
-    """Every lesson of the class in the school year, from its timetable: a row per date, numbered in order."""
-    year = school_year(conn)
+    """Every lesson of the class in its school year, from its timetable: a row per date, numbered in order. Days in the year's holiday
+    calendar have no lessons."""
+    year = year_of(conn, course)
     if not year["start"] or not year["end"]:
         return []
     start, end = date.fromisoformat(year["start"]), date.fromisoformat(year["end"])
+    calendars = db.list_holidays_by_calendar(conn) if year.get("holidays") else {}
     out = []
     for slot in _records(conn, "slot", parent=course["uid"]):
         for day in slot_dates(start, end, slot):
+            if calendars and is_holiday(conn, day, year, calendars):
+                continue
             out.append({"uid": f"{slot['uid']}:{day.isoformat()}", "kind": "class", "date": day.isoformat(), "start": slot["start"], "end": slot["end"], "room": slot["room"]})
     out.sort(key=lambda r: (r["date"], r["start"]))
     for i, r in enumerate(out, 1):
@@ -223,10 +314,14 @@ def lessons(conn: sqlite3.Connection, course: dict) -> list[dict]:
     return out
 
 
-def courses(conn: sqlite3.Connection) -> list[dict]:
-    """Every class with what a card shows: its class name, lessons planned, the next lesson and the next examination."""
+def courses(conn: sqlite3.Connection, year_uid: str | None = None) -> list[dict]:
+    """Every class of a school year (the one shown by default; "" for every year) with what a card shows: its class name, lessons
+    planned, the next lesson, the next examination and where it is in its year plan."""
+    from . import teaching_year
+
     today = clock.today().isoformat()
-    out = _records(conn, "course")
+    year_uid = school_year(conn)["uid"] if year_uid is None else year_uid
+    out = [c for c in _records(conn, "course") if not year_uid or year_of(conn, c)["uid"] == year_uid]
     for c in out:
         c["students"] = len(_records(conn, "student", parent=c["uid"]))
         c["url"] = f"/teaching/courses/{c['uid']}"
@@ -237,6 +332,7 @@ def courses(conn: sqlite3.Connection) -> list[dict]:
         c["next_lesson"] = next((k for k in rows if k["date"] >= today), None)
         exams = [e for e in _records(conn, "evaluation", parent=c["uid"]) if e["date"] and e["date"] >= today]
         c["next_exam"] = min(exams, key=lambda e: e["date"]) if exams else None
+        c["where"] = teaching_year.where(conn, c, rows)
     return out
 
 
@@ -302,7 +398,11 @@ def unlink_plan(conn: sqlite3.Connection, course_uid: str, event_uid: str, plan_
 
 def set_row_field(conn: sqlite3.Connection, course_uid: str, event_uid: str, field: str, value) -> dict:
     """A calendar row's own note or worksheet; the row is made the first time something is written on it."""
-    if field not in ("note", "exam"):
+    if field == "unit" and value:
+        u = kit.get(conn, str(value))
+        if not u or u["kind"] != "unit" or u["parent"] != course_uid:
+            raise TeachingError("unit", "No such unit in this class")
+    if field not in ("note", "exam", "unit"):
         raise TeachingError(field, "That field cannot be changed here")
     return kit.update(conn, session_for(conn, course_uid, event_uid)["uid"], {field: value})
 
@@ -311,7 +411,7 @@ def course_view(conn: sqlite3.Connection, uid: str, month: str = "") -> dict | N
     course = kit.get(conn, uid)
     if not course or course["kind"] != "course":
         return None
-    year = school_year(conn)
+    year = year_of(conn, course)
     if not month:
         month = clock.today().isoformat()[:7]
         if year["start"] and year["end"]:
@@ -320,20 +420,26 @@ def course_view(conn: sqlite3.Connection, uid: str, month: str = "") -> dict | N
     prev_m, next_m = (f"{y - 1}-12" if m == 1 else f"{y}-{m - 1:02d}"), (f"{y + 1}-01" if m == 12 else f"{y}-{m + 1:02d}")
     from . import teaching_docs  # worksheets and exams are documents (2026-12-12)
 
+    from . import teaching_year
+
     sheets = teaching_docs.documents(conn)
-    return {"course": course, "year": year, "slots": _records(conn, "slot", parent=uid), "units": _records(conn, "unit", parent=uid), "evaluations": _records(conn, "evaluation", parent=uid),
+    units, placed = teaching_year.placed(conn, course)
+    prog = kit.get(conn, course["programme"]) if course.get("programme") else None
+    return {"course": course, "year": year, "programme": prog if prog and prog["kind"] == "programme" else None, "unit_of": {r["uid"]: r["unit"] for r in placed}, "moved": {r["uid"] for r in placed if r["unit_moved"]}, "slots": _records(conn, "slot", parent=uid), "units": units, "evaluations": _records(conn, "evaluation", parent=uid),
             "readings": _records(conn, "reading", parent=uid), "rows": month_rows(conn, course, month), "month": month, "month_label": i18n.strftime(date(y, m, 1), "%B %Y"),
             "worksheet_options": [("", "No worksheet"), *[(w["uid"], w["title"]) for w in sheets]], "prev_month": prev_m, "next_month": next_m,
             "students": _records(conn, "student", parent=uid), "worksheets": sheets, "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
 
 
-PARTS = ("course", "slot", "unit", "evaluation", "reading", "student")
+PARTS = ("course", "slot", "unit", "evaluation", "reading", "student", "programme", "competence")
+TOP = ("course", "programme")  # the parts that stand alone; the others live under a class or a programme
+UNDER = {"unit": ("course", "programme"), "competence": ("programme",)}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
 def _save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, values: dict, keywords: list[str] | None = None) -> dict:
-    """Saves one part of a class from its window: the class itself, a lesson hour, a unit, an examination, a book or a student.
-    A part without a uid is made under the class. Raises TeachingError naming the field."""
+    """Saves one part from its window: a class or a programme, or what lives under one (a lesson hour, a unit, an examination, a book,
+    a student; a programme's units and competențe). A part without a uid is made under its parent. Raises TeachingError naming the field."""
     if kind not in PARTS:
         raise TeachingError("kind", "That cannot be saved here")
     declared = kit.kind_of(MODULE, kind)
@@ -355,20 +461,36 @@ def _save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, v
         clean["weight"] = ""
     if kind == "slot" and clean.get("start") and clean.get("end") and clean["end"] <= clean["start"]:
         raise TeachingError("end", "The lesson must end after it starts")
-    if kind == "course" and "tag" in clean:
+    if kind in ("course", "programme") and "tag" in clean:
         ensure_tag(conn, clean["tag"])
+    if kind == "course" and clean.get("programme"):
+        prog = kit.get(conn, clean["programme"])
+        if not prog or prog["kind"] != "programme":
+            raise TeachingError("programme", "No such programme")
+        if prog.get("tag"):  # a class made from a programme carries its tag
+            clean["tag"] = prog["tag"]
+    if kind == "unit" and clean.get("hours") not in (None, ""):
+        try:
+            hours = float(clean["hours"])
+        except (TypeError, ValueError):
+            raise TeachingError("hours", "Write the hours as a number, as 6") from None
+        if not 0 <= hours <= 500:
+            raise TeachingError("hours", "Write the hours as a number, as 6")
     terms = {"keywords": keywords} if keywords is not None and kind == "unit" else None
     if uid:
         record = kit.get(conn, uid)
-        if not record or record["kind"] != kind or (kind != "course" and record["parent"] != course_uid):
+        if not record or record["kind"] != kind or (kind not in TOP and record["parent"] != course_uid):
             raise TeachingError("uid", "No such record")
         return kit.update(conn, uid, clean, terms=terms)
     if kind == "course":
-        made = new_course(conn, clean.get("title", ""), clean.get("class_name", ""), clean.get("track", ""), clean.get("tag", ""))
+        made = new_course(conn, clean.get("title", ""), clean.get("class_name", ""), clean.get("track", ""), clean.get("tag", ""),
+                          year=clean.get("year", ""), programme=clean.get("programme", ""))
         return kit.update(conn, made["uid"], {k: v for k, v in clean.items() if k == "summary"}) if clean.get("summary") else made
+    if kind == "programme":
+        return create(conn, "programme", clean)
     course = kit.get(conn, course_uid)
-    if not course or course["kind"] != "course":
-        raise TeachingError("course", "No such course")
+    if not course or course["kind"] not in UNDER.get(kind, ("course",)):
+        raise TeachingError("course", "No such class or programme")
     if kind == "student":
         clean.setdefault("class_name", course["class_name"])
     return create(conn, kind, clean, parent=course_uid, terms=terms)
@@ -383,6 +505,11 @@ def save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, va
         saved = kit.get(conn, saved["uid"])
     elif kind == "course" and before and (before.get("title"), before.get("tag")) != (saved.get("title"), saved.get("tag")):
         sync_course_events(conn, saved["uid"])
+    elif kind == "programme" and before and before.get("tag") != saved.get("tag"):  # its classes carry the programme's tag
+        for c in _records(conn, "course"):
+            if c.get("programme") == saved["uid"]:
+                kit.update(conn, c["uid"], {"tag": saved.get("tag") or ""})
+                sync_course_events(conn, c["uid"])
     return saved
 
 
