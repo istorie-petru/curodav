@@ -2,23 +2,19 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% from "_empty_state.html" import empty_state %}
-{% from "_teaching_rows.html" import trow %}
 {% from "_action_menu.html" import action_menu %}
 {% block title %}{{ _("Teaching") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
 {% block content %}
-{% call page_header_narrow('Teaching', 'school', views=views) %}
-{{ header_bar('/teaching', 'Search teaching', q, keep={'view': view}) }}
-{% if filters %}
-<form method="get" action="/teaching" class="filter-bar" id="teach-filters" data-smart-form><input type="hidden" name="view" value="{{ view }}"></form>
-{% for f in filters %}{% set fd_name = f.name %}{% set fd_label = f.label %}{% set fd_items = f['items'] %}{% set fd_selected = f.selected %}{% set fd_mode = 'single' %}{% set fd_form_id = 'teach-filters' %}{% include '_filter_dropdown.html' %}{% endfor %}
-{% endif %}
-{{ action_menu([{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
+{% call page_header_narrow('Teaching', 'school') %}
+{{ header_bar('/teaching', 'Search classes', q) }}
+{{ action_menu(([{'href': plans_folder, 'icon': 'folder', 'label': _('Lesson plans in α')}] if module_on('notebook') else []) + [{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
 {% endcall %}
 {% include "_flash.html" %}
 <div class="teach-page" id="teach-region" data-smart-region>
 {% if view == 'courses' %}
-    {% if not courses %}
+    {% if not courses and q %}{{ empty_state('No class found', 'graduation-cap', none) }}
+    {% elif not courses %}
     {% call empty_state('No class yet', 'graduation-cap') %}<a class="btn primary" href="/teaching/courses/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a class") }}</a>{% endcall %}
     {% endif %}
     <div class="teach-grid3">
@@ -32,36 +28,6 @@
         </a>
     {% endfor %}
     </div>
-{% elif view == 'plans' and not module_on('notebook') %}
-    {% call empty_state('Lesson plans are notes', 'file-text', 'Switch the Notebook on to write them.') %}<a class="btn primary" href="/settings/modules">{{ icon('settings', 'icon-sm') }} {{ _("Settings, Modules") }}</a>{% endcall %}
-{% elif view == 'plans' %}
-    {% if plans %}
-    <div class="card contact-list task-list teach-list">
-    {% for p in plans %}
-        {% set used = usage.get(p.uid, 0) %}
-        {% call trow('file-text', p.title, '/notebook/' ~ p.uid, '/notebook/' ~ p.uid ~ '/window', [
-            {'href': '/notebook/' ~ p.uid, 'icon': 'external-link', 'label': _('Open')},
-            {'form_action': '/teaching/plans/' ~ p.uid ~ '/duplicate', 'icon': 'copy', 'label': _('Duplicate'), 'form_attrs': {'data-teach-local': ''}},
-            {'form_action': '/teaching/plans/' ~ p.uid ~ '/delete', 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete the lesson plan ' ~ p.title ~ '?' ~ (' It is linked to ' ~ used ~ ' lesson' ~ ('' if used == 1 else 's') ~ ' or examination' ~ ('' if used == 1 else 's') ~ '.' if used else ''), 'form_attrs': {'data-teach-local': ''}}]) %}
-            <span class="task-row-date">{% if used %}{{ _("Used") }} {{ used }} {{ _("time") }}{{ '' if used == 1 else 's' }}{% else %}{{ _("Not used yet") }}{% endif %}</span>
-            <span class="task-row-tags">{% for x in p.tags %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in p.keywords %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
-        {% endcall %}
-    {% endfor %}
-    </div>
-    {% else %}{{ empty_state('No lesson plans found' if (tag or keyword or q) else 'No lesson plans yet', 'file-text', none) }}{% endif %}
-{% elif view == 'questions' %}
-    {% if questions %}
-    <div class="card contact-list task-list teach-list">
-    {% for r in questions %}
-        {% set where = doc_titles.get(r.uid, '') %}
-        {% call trow('book-open' if r.type == 'text' else 'circle-question-mark', ((r.text|teach_first_line) if r.type == 'text' else r.text) or 'Empty question', '/teaching/questions/' ~ r.uid, false, [
-            {'href': '/teaching/questions/' ~ r.uid, 'icon': 'file-pen-line', 'label': _('Open in ') ~ (where or _('its document'))}]) %}
-            <span class="task-row-date">{{ type_choices|selectattr(0, 'equalto', r.type)|map(attribute=1)|first }}{% if where %} · {{ where }}{% endif %}</span>
-            <span class="task-row-tags">{% if r.uid in incomplete %}<span class="cell-tag cal-yellow">{{ _("Incomplete") }}</span>{% endif %}{% for x in r.terms.get('tags', []) %}<span class="cell-tag cal-green">{{ x }}</span>{% endfor %}{% for w in r.terms.get('keywords', []) %}<span class="cell-tag cal-gray">{{ w }}</span>{% endfor %}</span>
-        {% endcall %}
-    {% endfor %}
-    </div>
-    {% else %}{{ empty_state('No questions found' if (tag or keyword or qtype or q) else 'No questions yet', 'circle-question-mark', none if (tag or keyword or qtype or q) else 'Questions are written in worksheets in Notebook > Documents; each one joins the bank.') }}{% endif %}
 {% endif %}
 </div>
 {% endblock %}

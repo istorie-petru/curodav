@@ -57,7 +57,13 @@ MODULES = {
 # Blocks inside blocks (István 2026-12-12): a section holds parts; columns hold one list of parts per column. Three levels at most.
 CONTAINERS = ("section", "columns")
 INSIDE = ("text", "notes", "map", "picture", "table", "question", "bank", "quote", "wordbank", "divider", "section", "columns", "pagebreak")
-TEACHING_ONLY = ("bank",)  # offered only while the Teaching module is on
+TEACHING_ONLY = ("bank",)  # offered only while the question bank is (it is retired since 2026-12-17: bank_on)
+
+
+def bank_on() -> bool:
+    """The question bank is retired (István 2026-12-17) until it comes back as an app of its own: no bank parts, no exams from the
+    bank, no bank keywords or self-check questions. Documents that drew on it were written out as plain worksheets (teaching_docs)."""
+    return False
 # Every part's own layout (2026-12-12): its width and alignment, the space around it, and on which print it shows.
 LAYOUT = {"width": ("full", "three", "half", "third"), "align": ("left", "center", "right"), "space": ("normal", "tight", "loose"), "show": ("both", "sheet", "answers")}
 WIDTH_FRACTION = {"three": "0.75", "half": "0.5", "third": "0.33"}
@@ -1091,14 +1097,14 @@ def choices(conn: sqlite3.Connection) -> dict:
     return {"sources": sources.choices(conn, []), "maps": maps, "pictures": pictures,
             "themes": [{"uid": t["key"], "name": t["name"], "colors": t["colors"]} for t in themes.listing(conn)],
             "modules": [{"type": k, "label": v[0], "icon": v[1], "about": v[2], "kinds": [x for x, parts in KIND_PARTS.items() if k in parts]} for k, v in MODULES.items()
-                        if k not in TEACHING_ONLY or app_modules.is_enabled("teaching")],
+                        if k not in TEACHING_ONLY or bank_on()],
             "qtypes": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.QTYPES.items()],
             "bank_types": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.BANK_TYPES.items() if k != "map" or app_modules.is_enabled("atlas")],
             "spaces": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.SPACES.items()],
             "scoring": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.SCORING.items()],
             "overlaps": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.OVERLAPS.items()],
-            "teaching": app_modules.is_enabled("teaching"),
-            "keywords": _bank_keywords(conn) if app_modules.is_enabled("teaching") else [],
+            "teaching": bank_on(),
+            "keywords": _bank_keywords(conn) if bank_on() else [],
             "styles": [{"uid": k, "name": i18n.gettext(v["name"]), "scope": v["scope"], "print": bool(v.get("print")), "preset": v["preset"],
                         "parts": {x: v[x] for x in PART_LAYOUTS}} for k, v in STYLES.items()],
             "scope_kinds": list(CLASSROOM_KINDS),
@@ -1180,9 +1186,7 @@ def resolve_items(conn: sqlite3.Connection, items: list[dict]) -> list[dict]:
 
 def exam_result(conn: sqlite3.Connection, doc: dict):
     """The variants of an exam (teaching_worksheet.Result), or None for a document without questions from the bank or without Teaching."""
-    from .. import modules as app_modules
-
-    if not questions.bank_parts(doc["modules"]) or not app_modules.is_enabled("teaching"):
+    if not questions.bank_parts(doc["modules"]) or not bank_on():
         return None
     from .. import teaching_docs
 
@@ -1489,15 +1493,8 @@ def _chapter_notes(conn: sqlite3.Connection, source: str) -> list[dict]:
 
 
 def _self_check(conn: sqlite3.Connection, word: str, limit: int = 6) -> list[str]:
-    """Questions of the bank that carry this keyword or tag (Teaching), the first few, as plain text."""
-    from .. import modules as app_modules
-
-    if not app_modules.is_enabled("teaching"):
-        return []
-    from .. import teaching_docs
-
-    want = word.casefold()
-    return [r["text"] for r in teaching_docs.bank_rows(conn, word, limit=200) if any(w.casefold() == want for w in r["keywords"]) and r["text"]][:limit]
+    """Questions of the bank that carry this keyword or tag, the first few, as plain text: none while the bank is retired."""
+    return []  # the question bank is retired (bank_on)
 
 
 def chapters_of(conn: sqlite3.Connection, m: dict, lang: str | None) -> list[dict]:

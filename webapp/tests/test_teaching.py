@@ -42,7 +42,7 @@ def test_the_timetable_makes_numbered_lessons_and_a_month_calendar_links_plans_a
     mondays = [r for r in rows if r["start"] == "10:00"]
     assert [r["date"] for r in mondays] == ["2026-09-07", "2026-09-14", "2026-09-21", "2026-09-28"]
     assert [r["date"] for r in rows if r["start"] == "12:00"] == ["2026-09-09", "2026-09-23"] and [r["number"] for r in rows] == list(range(1, 7))
-    plan = t.new_plan(conn, "Cold War overview", tag_names=["History"], keywords=["communism"])
+    plan = t.new_plan(conn, "Cold War overview", tag_names=["History"])
     t.create(conn, "evaluation", {"title": "Test", "date": "2026-09-21", "start": "10:00"}, parent=c["uid"])
     month = t.month_rows(conn, c, "2026-09")
     assert [r["kind"] for r in month].count("exam") == 1 and month[0]["plan_items"] == []
@@ -62,17 +62,42 @@ def test_the_timetable_makes_numbered_lessons_and_a_month_calendar_links_plans_a
     assert t.course_view(conn, c["uid"], "2026-09")["units"][0]["terms"]["keywords"] == ["greece", "rome"]
 
 
-def test_lesson_plans_are_notes_from_a_template_found_by_tag_and_keyword_for_any_course(conn):
-    a = t.new_plan(conn, "Cold War overview", tag_names=["History"], keywords=["communism"])
-    b = t.new_plan(conn, "Debate: the Iron Curtain", tag_names=["Debate"], keywords=["communism", "cold war"])
-    assert [p["title"] for p in t.list_plans(conn, keyword="Communism")] == ["Cold War overview", "Debate: the Iron Curtain"]
-    assert [p["uid"] for p in t.list_plans(conn, tag="debate")] == [b]
-    assert [p["uid"] for p in t.list_plans(conn, q="overview")] == [a]
+def test_a_lesson_plan_is_a_plain_note_from_the_template_and_any_note_of_a_class_can_be_linked(conn):
+    t.new_course(conn, "History91A", "9th A", "", "History")
+    a = t.new_plan(conn, "Cold War overview", tag_names=["History"])
+    other = t.new_plan(conn, "Debate: the Iron Curtain", tag_names=["Debate"])
     doc = db.get_notebook_document(conn, a)
-    assert doc["note_type"] == "Lesson plan" and "Risks" in doc["content_json"] and "Activity" in doc["content_json"]
-    t.set_plan_keywords(conn, a, ["romania"])
-    assert t.list_plans(conn, keyword="romania")[0]["uid"] == a
+    assert doc["note_type"] == "" and "Risks" in doc["content_json"] and "Activity" in doc["content_json"]
+    assert not [p for p in doc.get("properties") or [] if p["key"] == "keywords"]
+    from src import notes_files
+    assert notes_files.path_of(conn, a).startswith("Collections/Notes/Teaching/Lesson plans/")
+    assert {p["uid"] for p in t.list_plans(conn)} == {a, other}  # both sit in α > Teaching
+    assert [p["uid"] for p in t.list_plans(conn, tag="debate")] == [other]
+    assert [p["uid"] for p in t.list_plans(conn, q="overview")] == [a]
     assert conn.execute("SELECT COUNT(*) FROM notebook_documents WHERE is_template = 1 AND title = 'Lesson plan'").fetchone()[0] == 1
+
+
+def test_old_lesson_plans_become_plain_notes_with_their_keywords_as_tags(conn):
+    import json as _json
+    import uuid as _uuid
+    from src import notes_files, tags
+    c = t.new_course(conn, "History91A", "9th A", "", "History")
+    t.ensure_tag(conn, "History")
+    tags.add_tag(conn, "Elsewhere", "Personal") if db.get_group(conn, "Personal") else None
+    uid = str(_uuid.uuid4())
+    db.upsert_notebook_document(conn, {"uid": uid, "title": "Old plan", "content_json": _json.dumps({"blocks": []}), "document_type": "full", "note_type": t.PLAN_TYPE,
+                                       "created_at": "2026-12-01T10:00:00", "updated_at": "2026-12-01T10:00:00", "tags": ["History"],
+                                       "properties": [{"key": "keywords", "value": "communism, cold war"}]})
+    tags.record(conn, "notebook", uid, ["History"])
+    conn.commit()
+    t.create(conn, "evaluation", {"title": "Test", "plans": [uid]}, parent=c["uid"])
+    assert t.plans_to_notes(conn) == 1 and t.plans_to_notes(conn) == 0
+    doc = db.get_notebook_document(conn, uid)
+    assert doc["note_type"] == "" and not [p for p in doc.get("properties") or [] if p["key"] == "keywords"]
+    assert sorted(tags.tags_for_object(conn, "notebook", uid), key=str.casefold) == ["cold war", "communism", "History"]
+    assert {tags.get_tag(conn, w)["space"] for w in ("communism", "cold war")} == {"Teaching"}
+    assert notes_files.path_of(conn, uid) == "Collections/Notes/Teaching/Lesson plans/Old plan.md"
+    assert [p["uid"] for p in t.list_plans(conn)] == [uid]  # still linked by the examination
 
 
 def test_questions_are_checked_by_type(conn):

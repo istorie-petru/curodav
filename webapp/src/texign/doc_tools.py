@@ -6,8 +6,8 @@ keeps, so whatever the AI writes the editor opens as it is. Rules kept here:
 - every write names the revision it read and applies whole or not at all; the file as it was is kept first (the last ten), so a
   step can be taken back with a "restore" step;
 - nothing deletes a document; removing a part inside one is allowed, like deleting text inside a note;
-- a document the AI wrote or changed carries `ai`: its questions stay out of the question bank until István saves it himself in
-  the editor (István's pick, 2026-12-13; teaching_docs.sync).
+- a document the AI wrote or changed carries `ai` (István's pick, 2026-12-13; it kept its questions out of the question bank,
+  retired since 2026-12-17).
 
 Canon: section 16 (Documents) and 20 (API and MCP).
 """
@@ -126,8 +126,8 @@ def problems(conn: sqlite3.Connection, doc: dict) -> list[str]:
         t, mid = m["type"], m["id"]
         if t not in allowed:
             out.append(f"{mid}: a {t} part does not print in a {kind}")
-        if t == "bank" and not app_modules.is_enabled("teaching"):
-            out.append(f"{mid}: questions from the bank need the Teaching module")
+        if t == "bank":
+            out.append(f"{mid}: questions from the bank are retired; write the questions in Exercises parts")
         if t == "text" and not m["heading"] and not m["body"].strip():
             out.append(f"{mid}: empty text")
         if t == "quote" and not m["body"].strip():

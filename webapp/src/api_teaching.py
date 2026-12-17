@@ -1,5 +1,5 @@
 """Reading Teaching over the API and MCP: the classes, one class with its syllabus, timetable, examinations, readings and students,
-the lesson plans and the question bank. Nothing is changed here; Teaching is edited in its own pages. Needs read:teaching.
+and the notes its lessons link (the question bank was retired 2026-12-17). Nothing is changed here; Teaching is edited in its own pages. Needs read:teaching.
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 """
@@ -21,10 +21,10 @@ def _plain(record: dict) -> dict[str, Any]:
 
 
 def overview(conn: sqlite3.Connection) -> dict[str, Any]:
-    """The classes with their next lesson and next examination, and how many lesson plans and bank questions there are."""
+    """The classes with their next lesson and next examination, and how many notes the lessons link."""
     data = teaching.overview(conn)
     return {"year": teaching.school_year(conn), "classes": [{k: c.get(k) for k in _CARD} for c in data["courses"]],
-            "next_lesson": data["next_lesson"], "next_exam": data["next_exam"], "plans": data["plans"], "questions": data["bank"]}
+            "next_lesson": data["next_lesson"], "next_exam": data["next_exam"], "plans": data["plans"]}
 
 
 def course(conn: sqlite3.Connection, uid: str, month: str = "") -> dict[str, Any]:
@@ -40,17 +40,10 @@ def course(conn: sqlite3.Connection, uid: str, month: str = "") -> dict[str, Any
             "students": [_plain(s) for s in view["students"]], "lessons": view["rows"]}
 
 
-def plans(conn: sqlite3.Connection, *, q: str = "", tag: str = "", keyword: str = "") -> list[dict[str, Any]]:
-    """Lesson plans (notes), found by words in the title or keywords, a tag, or a keyword; how many lessons and exams link each."""
+def plans(conn: sqlite3.Connection, *, q: str = "", tag: str = "") -> list[dict[str, Any]]:
+    """The notes lessons can link (teaching.list_plans), found by words in the title or a tag; how many lessons and exams link each."""
     used = teaching.plan_usage(conn)
-    return [{**p, "linked": used.get(p["uid"], 0)} for p in teaching.list_plans(conn, q=q, tag=tag, keyword=keyword)]
-
-
-def questions(conn: sqlite3.Connection, *, q: str = "", qtype: str = "", keywords: list[str] | None = None) -> list[dict[str, Any]]:
-    """The question bank: questions and texts with type, options, answer and keywords. Questions inside a text carry its uid as parent."""
-    if qtype and qtype not in teaching.QUESTION_TYPES:
-        raise EditError("invalid", f"type must be one of {', '.join(teaching.QUESTION_TYPES)}")
-    return [_plain(r) for r in teaching.bank_overview(conn, q=q, qtype=qtype, keywords=[k for k in keywords or [] if k.strip()] or None)]
+    return [{**p, "linked": used.get(p["uid"], 0)} for p in teaching.list_plans(conn, q=q, tag=tag)]
 
 
 def worksheets(conn: sqlite3.Connection) -> list[dict[str, Any]]:

@@ -77,9 +77,9 @@ def _context(conn, view: str, theme: str, q: str = "") -> dict:
 
 
 def _templates() -> list[dict]:
-    """The starts of the Open a document window; an exam from the bank only while the Teaching module is on."""
+    """The starts of the Open a document window; an exam from the bank only while the bank is (retired since 2026-12-17)."""
     return [{"key": k, "name": v[0], "kinds": [designer.MODULES[x] for x in dict.fromkeys(v[1])]} for k, v in designer.TEMPLATES.items()
-            if k != "exam" or teaching_docs.on()]
+            if k != "exam" or designer.bank_on()]
 
 
 @router.get("")
@@ -142,7 +142,7 @@ def edit_document(request: Request, path: str = "", question: str = "", conn=Dep
                                                                   "nb_tabs": notebook_page.app_tabs(conn, "documents"),
                                                                   "ready": notebook_export.texign_ready(conn), "options": settings.allowed(conn),
                                                                   "labels": {"doc_class": notebook_latex_labels()["doc_class"]}, "question": question,
-                                                                  "teaching": teaching_docs.on()})
+                                                                  "teaching": designer.bank_on()})
 
 
 def notebook_latex_labels() -> dict:
@@ -226,25 +226,6 @@ def document_build(data: dict = Body(...), conn=Depends(get_db)):
     except (designer.DocumentError, PermissionError, ValueError) as exc:
         return _doc_error(exc)
     return {"job": job["id"], "printed": doc["printed"]}
-
-
-@router.get("/doc/bank")
-def document_bank(q: str = "", qtype: str = "", conn=Depends(get_db)):
-    """The question bank for the designer's "From the question bank" list (Teaching module)."""
-    if not teaching_docs.on():
-        return {"rows": []}
-    return {"rows": [{**r, "type_name": i18n.gettext(r["type_name"])} for r in teaching_docs.bank_rows(conn, q, qtype)]}
-
-
-@router.post("/doc/bank/summary")
-def document_bank_summary(data: dict = Body(...), conn=Depends(get_db)):
-    """How many questions of the bank fit each bank part, and where the exam's variants run short."""
-    if not teaching_docs.on():
-        return {"parts": {}, "shortages": []}
-    try:
-        return teaching_docs.summaries(conn, designer.normalize(conn, data.get("doc") or {}))
-    except designer.DocumentError as exc:
-        return _doc_error(exc)
 
 
 @router.get("/doc/export")

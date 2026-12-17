@@ -329,89 +329,47 @@ def _bank_doc(docs, n_choice=6, n_short=4):
     return path, docs.post("/documents/doc", json={"path": path, "doc": doc}).json()["doc"]
 
 
-def test_questions_written_in_documents_are_the_question_bank(docs):
+def test_questions_written_in_documents_no_longer_join_the_retired_bank(docs):
     from src import teaching as t
 
     path, doc = _bank_doc(docs)
     with db.connect(docs.app.state.settings.db_path) as conn:
-        bank = [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
-        assert len(bank) == 11 and all("union" in q["terms"]["keywords"] for q in bank)
-        match = next(q for q in bank if q["type"] == "matching")
-        assert match["options"] == [{"text": "a", "match": "1"}, {"text": "b", "match": "2"}] and t.complete(match)
-        assert "easy" in next(q for q in bank if q["origin"].endswith(":c1"))["terms"]["keywords"]
-    rows = docs.get("/documents/doc/bank?q=choice 1").json()["rows"]
-    assert rows and rows[0]["document"] == "Bank sheet" and rows[0]["type_name"] == "Multiple choice"
-    doc["modules"] = [m for m in doc["modules"] if m["type"] != "question" or m["item"]["id"] in ("c0", "c1")]
-    doc["modules"][2]["item"]["q"] = "Changed?"
-    docs.post("/documents/doc", json={"path": path, "doc": doc})
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        bank = [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
-        assert sorted(q["text"] for q in bank) == ["Changed?", "Choice 1?"]
-        from src import teaching_docs
-        assert teaching_docs.where(conn, bank[0]["uid"]).startswith("/documents/edit?path=")
-    copy = docs.post("/documents/doc/duplicate", data={"path": path}, headers={"X-Requested-With": "fetch"}).json()["path"]
-    docs.post("/documents/doc/delete", data={"path": path}, headers={"X-Requested-With": "fetch"})
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        texts = sorted(q["text"] for q in t._records(conn, "question"))
-    assert texts == ["Changed?", "Choice 1?"] and copy  # the copy's questions stay, the deleted document's left
-    with db.connect(docs.app.state.settings.db_path) as conn:  # a document deleted outside Curodav: its questions are hidden, not deleted
-        from src.texign import designer as dz
-        (dz._root(conn) / copy[len(dz.FOLDER) + 1:]).unlink()
-        assert len(t._records(conn, "question")) == 2
-    assert docs.get("/documents/doc/bank?q=choice").json()["rows"] == []
-
-
-def _exam(docs, variants=3):
-    path = _new(docs, "Exam", "exam")
-    doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
-    assert [m["type"] for m in doc["modules"]] == ["title", "bank", "bank"] and doc["look"]["header"][2] == "{variant}"
-    doc["modules"][1].update(qtype="choice", count=2, keywords=["union"], split=[{"keyword": "easy", "percent": 50}, {"keyword": "hard", "percent": 50}], title="Choose")
-    doc["modules"][2].update(qtype="short", count=2, lines=3)
-    doc["exam"] = {"variants": variants, "overlap": "questions", "shuffle": True, "total": 10, "duplex": True}
-    doc["modules"].append({"type": "answers"})
-    doc["design"]["lang"] = "en"
-    return path, docs.post("/documents/doc", json={"path": path, "doc": doc}).json()["doc"]
-
-
-def test_an_exam_draws_different_variants_from_the_bank(docs):
-    _bank_doc(docs)
-    path, doc = _exam(docs)
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        assert any(d["kind"]["key"] == "exam" and d["kind"]["label"] == "Exam · 3" for d in designer.listing(conn))
-        tex, _ = designer.latex(conn, doc, "", None, True)
-        one, _ = designer.latex(conn, doc)
-    assert tex.count(r"\maketitle") == 3 and "Alpaca 1" in tex and "Brazil 2" in tex and "Cobalt 3" in tex and one.count(r"\maketitle") == 1
-    assert r"\ifodd\ReadonlyShipoutCounter" in tex and r"\setcounter{page}{1}" in tex and r"\def\texignvariant{Brazil 2}" in tex and r"\label{texign-v2}" in tex
-    assert tex.count(r"\section*{Answers}") == 0 and tex.count(r"\question[2.5]") == 12
-    page = docs.post("/documents/doc/preview", json={"doc": doc, "variant": 1}).text
-    assert "Brazil 2" in page and 'data-exam-names="Alpaca 1|Brazil 2|Cobalt 3"' in page and "From the bank" in page and "Choice" in page
-    summary = docs.post("/documents/doc/bank/summary", json={"doc": doc}).json()
-    first = summary["parts"][doc["modules"][1]["id"]]
-    assert [r["need"] for r in first["rows"]] == [1, 1] and first["rows"][0]["available"] == 3 and summary["shortages"] == []
-    doc["exam"]["overlap"] = "none"
-    doc["exam"]["variants"] = 5
-    assert docs.post("/documents/doc/bank/summary", json={"doc": doc}).json()["shortages"]
+        assert not [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
+        assert "bank" not in {m["type"] for m in designer.choices(conn)["modules"]} and designer.choices(conn)["teaching"] is False
+    assert docs.get("/documents/doc/bank?q=choice").status_code in (404, 405)
     window = docs.get("/documents/open").text
-    assert 'action="/documents/new"' in window and 'name="template"' not in window  # New is always blank (2026-12-12)
+    assert 'action="/documents/new"' in window and "Exam from the bank" not in window
 
 
-@pytest.mark.skipif(not (shutil.which("lualatex") and shutil.which("biber")), reason="TeX Live is not installed")
-def test_an_exam_prints_every_variant_and_its_answers(docs, monkeypatch):
-    import io
-    import zipfile
+def test_an_exam_from_the_bank_is_written_out_once_as_a_plain_worksheet(docs):
+    from src import teaching as t, teaching_docs
 
-    monkeypatch.setattr(notebook_export, "texign_root", lambda conn: notebook_export.BUNDLED)
-
-    _bank_doc(docs)
-    _, doc = _exam(docs, 2)
     with db.connect(docs.app.state.settings.db_path) as conn:
-        data = designer.exam_zip(conn, doc)
-    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
-    assert names == ["Exam - exams.pdf", "Exam - answers.pdf"]
-    if not shutil.which("pdfinfo"):
-        return
-    pages = subprocess.run(["pdfinfo", "-"], input=zipfile.ZipFile(io.BytesIO(data)).read(names[0]), capture_output=True).stdout.decode()
-    assert "Pages:" in pages and int(pages.split("Pages:")[1].split()[0]) % 2 == 0  # each variant starts on an odd page
+        for k in range(4):
+            t.save_question(conn, {"type": "choice", "text": f"Choice {k}?", "options": [{"text": "yes", "correct": True}, {"text": "no"}]}, terms={"keywords": ["union"]})
+        given = t.save_question(conn, {"type": "short", "text": "Who was Cuza?", "answer": "A prince"})
+        path = designer.create(conn, "Exam", "exam")
+        doc = designer.load(conn, path)
+        assert [m["type"] for m in doc["modules"]] == ["title", "bank", "bank"] and doc["look"]["header"][2] == "{variant}"
+        doc["modules"][1].update(qtype="choice", count=2, keywords=["union"], title="Choose")
+        doc["modules"][2] = {"id": doc["modules"][2]["id"], "type": "question", "item": {"id": "x1", "type": "short", "q": "", "bank": given["uid"], "points": 3}}
+        doc["exam"]["variants"] = 3
+        designer.save(conn, path, doc)
+        db.set_app_meta(conn, teaching_docs.FLATTENED_KEY, "")
+        conn.commit()
+        assert teaching_docs.flatten_exams(conn) == 1 and teaching_docs.flatten_exams(conn) == 0
+        flat = designer.load(conn, path)
+        kinds = [m["type"] for m in designer.walk(flat["modules"])]
+        assert "bank" not in kinds and designer.listing(conn)[0]["kind"]["key"] == "worksheet"
+        written = [m["item"] for m in designer.walk(flat["modules"]) if m["type"] == "question"]
+        assert len([q for q in written if q["q"].startswith("Choice")]) == 2 and all(q.get("fixed") for q in written if q["q"].startswith("Choice"))
+        cuza = next(q for q in written if q["q"] == "Who was Cuza?")
+        assert "bank" not in cuza and cuza["a"] == "A prince" and cuza["points"] == 3
+        assert "{variant}" not in flat["look"]["header"]
+        from src import files_tree
+        kept = list((files_tree.root_for(conn) / "System" / "Teaching bank").rglob("*.json"))
+        assert len(kept) == 1 and '"bank"' in kept[0].read_text()
+        assert len(t._records(conn, "question")) == 5  # the bank's records stay as they were
 
 
 def test_the_answer_grid_has_lozenges_to_mark_and_boxes_to_write_in(docs):

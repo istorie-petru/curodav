@@ -31,8 +31,6 @@ House rules (canon):
 - One idea per part: a question part holds ONE question; a text part holds one heading and its paragraphs.
 - Points sit flush right on the question's last line; the answer key prints only on the answer sheet.
 - Nothing is deleted through tools: you may remove parts inside a document, never a document.
-- With the Teaching module on, questions you write stay out of the question bank until the user saves the document in the
-  editor. Say so when you build a worksheet for the bank.
 """
 
 WORKSHEET = """\
@@ -64,13 +62,8 @@ sensitive area: keep them exam-like, 3 to 5 options, one right answer unless the
 """
 
 EXAM = """\
-Exam from the bank (needs the Teaching module): a worksheet whose "bank" parts draw questions from the question bank, different
-in every variant (Alpaca 1, Brazil 2…).
-- A bank part: qtype, count, keywords (every question drawn has them), split [{keyword, percent}], multi and scoring (partial,
-  all, french) for choice questions, weight, lines and room for the answer space, title.
-- exam (set step or create_document): variants (1–200), overlap (none, questions, blocks, identical), shuffle, total, duplex.
-- print_document what "exam" gives a ZIP: every variant (each starting on an odd page) and the answer sheets.
-- get_document's problems say when the bank runs short; write the missing questions in a worksheet the user saves first.
+The question bank is retired (2026-12-17) until it comes back as an app of its own: there are no exams from the bank and no
+"bank" parts. Write the questions of an exam in a worksheet; its old exams were written out as plain worksheets.
 """
 
 ARTICLE = """\
@@ -112,7 +105,6 @@ Which kind prints which parts: {kind_parts}.
   map: src "/atlas/maps/<name>", caption, labels.
 - table: caption, headings (bool: first row is the header), rows [[cell, …], …] (12 columns, 100 rows at most).
 - question: item (see topic 'questions').
-- bank: see topic 'exam'.
 - wordbank: title, words ("a, b, c"), shuffle. divider: style line|dots|stars|space, size small|normal|large. pagebreak.
 - section: title, numbering none|roman|arabic|letter|auto, points (a fixed total, 0 = the sum), frame none|line|filled,
   color {colors}, keep (keep on one page), newpage, head heading|label, children [...].
@@ -135,7 +127,7 @@ A question part: {{"type": "question", "item": {{...}}}}. The item:
 - cloze: write the blanks in brackets inside q: "The Union of [1859] joined [Moldavia] and Wallachia."
 - short / long: lines (answer lines; short 2, long 8 by default), space lines|grid|box|none,
   criteria [{{"t": "states the cause", "points": 2}}, …] for a barem (the question is worth their sum).
-- points: only to set them by hand (otherwise the worksheet's rule gives them). keywords: [...] for the bank.
+- points: only to set them by hand (otherwise the worksheet's rule gives them). keywords: [...] (kept with the question).
 To change one field of a question: {{"do": "change", "id": "<part id>", "fields": {{"item": {{"a": "…"}}}}}}; choices, pairs,
 order and criteria are replaced whole.
 """

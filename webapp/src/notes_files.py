@@ -594,7 +594,8 @@ def _sync(conn, root: Path) -> dict[str, int]:
 
 
 def place(conn, uid: str, folder: str) -> str:
-    """A note just made in a folder of α (the explorer's New, Note): its file is written there at once, and stays there."""
+    """A note just made in a folder of α (the explorer's New, Note) has its file written there at once, and it stays there. A note
+    that already has a file is moved there (the Teaching move of the old lesson plans)."""
     rel = (folder or "").strip("/")
     root = files_tree.root_for(conn)
     if root is None or not (rel == FOLDER or rel.startswith(FOLDER + "/")) or ".." in rel.split("/") or any(p.startswith(".") for p in rel.split("/")):
@@ -605,8 +606,18 @@ def place(conn, uid: str, folder: str) -> str:
     with _lock:
         _schema(conn)
         names = notebook_markdown_names.from_db(conn)
-        target = _free(root, rel, doc)
+        had = conn.execute("SELECT path FROM note_files WHERE uid = ?", (uid,)).fetchone()
+        if had and had["path"].rpartition("/")[0] == rel and (root / had["path"]).is_file():
+            target = had["path"]
+        else:
+            target = _free(root, rel, doc)
         text, needed = render(conn, doc, Path(target).stem, names)
+        if had and had["path"] != target and (root / had["path"]).is_file():
+            (root / target).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(root / had["path"], root / target)
+            left = (root / had["path"]).parent
+            if left != root / FOLDER and not any(left.iterdir()):  # the folder it left, if that is now empty
+                left.rmdir()
         _write(root / target, text)
         _attach(conn, (root / target).parent, needed)
         try:

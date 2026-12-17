@@ -30,8 +30,8 @@ def main(path):
         soon = (date.today() + timedelta(days=7)).isoformat()
         t.create(conn, "evaluation", {"title": "Test after unit 1", "form": "Written test", "date": soon, "start": "10:00", "description": "20 minutes"}, parent=c["uid"])
         t.create(conn, "reading", {"title": "Manual de istorie, clasa a 9-a", "author": "Editura Didactică", "locator": "pp. 12-40"}, parent=c["uid"])
-        p1 = t.new_plan(conn, "Cold War overview", tag_names=["History"], keywords=["communism", "cold war"])
-        t.new_plan(conn, "Debate: the Iron Curtain", tag_names=["Debate"], keywords=["communism"])
+        p1 = t.new_plan(conn, "Cold War overview", tag_names=["History"])
+        t.new_plan(conn, "Debate: the Iron Curtain", tag_names=["Debate"])
         rows = [r for r in t.lessons(conn, c) if r["date"] >= date.today().isoformat()][:2]
         if rows:
             t.link_plan(conn, c["uid"], rows[0]["uid"], p1)

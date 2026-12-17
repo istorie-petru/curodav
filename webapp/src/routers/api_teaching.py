@@ -1,4 +1,4 @@
-"""Reading Teaching over /api/v1/teaching: the overview, one class, lesson plans, the question bank and worksheet designs. Needs
+"""Reading Teaching over /api/v1/teaching: the overview, one class, the notes its lessons link and worksheet designs. Needs
 read:teaching; answers 404 while the Teaching module is off.
 
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
@@ -6,7 +6,7 @@ Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .. import access_tokens, api_activity, api_teaching, modules, teaching
 from ..api_auth import require
@@ -40,13 +40,8 @@ def course(request: Request, uid: str, month: str = "", conn=Depends(get_db), to
 
 
 @router.get("/plans")
-def plans(request: Request, q: str = "", tag: str = "", keyword: str = "", conn=Depends(get_db), token=Read):
-    return {"items": _run(request, conn, token, api_teaching.plans, q=q, tag=tag, keyword=keyword)}
-
-
-@router.get("/questions")
-def questions(request: Request, q: str = "", type: str = "", keyword: list[str] = Query(default=[]), conn=Depends(get_db), token=Read):
-    return {"items": _run(request, conn, token, api_teaching.questions, q=q, qtype=type, keywords=keyword)}
+def plans(request: Request, q: str = "", tag: str = "", conn=Depends(get_db), token=Read):
+    return {"items": _run(request, conn, token, api_teaching.plans, q=q, tag=tag)}
 
 
 @router.get("/worksheets")

@@ -17,7 +17,10 @@ import sqlite3
 import uuid
 from datetime import date, timedelta
 
-from . import clock, db, event_series, module_kit as kit, modules, tags, teaching_pdf as tpdf, teaching_worksheet as tw
+from . import clock, db, event_series, module_kit as kit, modules, notes_files, tags, teaching_pdf as tpdf, teaching_worksheet as tw, volumes
+from .log import get_logger
+
+logger = get_logger(__name__)
 
 MODULE = "teaching"
 SPACE = "Teaching"
@@ -240,7 +243,7 @@ def courses(conn: sqlite3.Connection) -> list[dict]:
 def overview(conn: sqlite3.Connection) -> dict:
     """The three cards at the top of the Teaching home: the next lesson and the next examination over all classes, and the size of the bank."""
     cards = courses(conn)
-    plan_titles = {p["uid"]: p["title"] for p in list_plans(conn)}
+    plan_titles = note_titles(conn, _linked_notes(conn))
     lessons_next = [(c["next_lesson"]["date"], c["next_lesson"]["start"], c, c["next_lesson"]) for c in cards if c["next_lesson"]]
     exams_next = [(c["next_exam"]["date"], c["next_exam"]["start"], c, c["next_exam"]) for c in cards if c["next_exam"]]
     nxt = min(lessons_next, key=lambda x: x[:2]) if lessons_next else None
@@ -251,13 +254,13 @@ def overview(conn: sqlite3.Connection) -> dict:
         plans = [plan_titles.get(u, "Removed note") for u in (s["plans"] if s else [])]
     return {"courses": cards, "next_lesson": {"course": nxt[2]["title"], "row": nxt[3], "plans": plans} if nxt else None,
             "next_exam": {"course": ex[2]["title"], "row": ex[3], "worksheet": bool(ex[3]["exam"])} if ex else None,
-            "bank": len([q for q in question_bank(conn) if not q["parent"]]), "plans": len(plan_titles), "classes": len(cards)}
+            "plans": len(plan_titles), "classes": len(cards)}
 
 
 def month_rows(conn: sqlite3.Connection, course: dict, month: str) -> list[dict]:
     """The lessons and examinations of one month (YYYY-MM) with the lesson plans linked to each."""
     sessions = {s["event_uid"]: s for s in _records(conn, "session", parent=course["uid"])}
-    plan_titles = {p["uid"]: p["title"] for p in list_plans(conn)}
+    plan_titles = note_titles(conn, (p for s in sessions.values() for p in s.get("plans") or []))
     rows = [r for r in lessons(conn, course) if r["date"].startswith(month)]
     for e in _records(conn, "evaluation", parent=course["uid"]):
         if (e["date"] or "").startswith(month):
@@ -276,8 +279,8 @@ def session_for(conn: sqlite3.Connection, course_uid: str, event_uid: str) -> di
 
 
 def link_plan(conn: sqlite3.Connection, course_uid: str, event_uid: str, plan_uid: str) -> dict:
-    if plan_uid not in {p["uid"] for p in list_plans(conn)}:
-        raise TeachingError("plan", "No such lesson plan")
+    if not conn.execute("SELECT 1 FROM notebook_documents WHERE uid = ? AND is_template = 0", (plan_uid,)).fetchone():
+        raise TeachingError("plan", "No such note")
     s = session_for(conn, course_uid, event_uid)
     return kit.update(conn, s["uid"], {"plans": s["plans"] if plan_uid in s["plans"] else [*s["plans"], plan_uid]})
 
@@ -699,8 +702,12 @@ Books, documents and links used.
 """
 
 
+PLAN_FOLDER = volumes.ROOT + "/Teaching/Lesson plans"  # α > Teaching > Lesson plans: where a new lesson plan starts
+PLANS_MOVED_KEY = "teaching_plans_to_notes"
+
+
 def ensure_plan_template(conn: sqlite3.Connection) -> str:
-    """The notebook template a lesson plan starts from: made once, then the user's to restyle."""
+    """The notebook template a lesson plan starts from: made once, then the user's to restyle. It is a plain note template."""
     row = conn.execute("SELECT uid FROM notebook_documents WHERE is_template = 1 AND title = ? COLLATE NOCASE", (PLAN_TEMPLATE,)).fetchone()
     if row:
         return row["uid"]
@@ -708,13 +715,13 @@ def ensure_plan_template(conn: sqlite3.Connection) -> str:
 
     uid, now = str(uuid.uuid4()), clock.now().isoformat()
     db.upsert_notebook_document(conn, {"uid": uid, "title": PLAN_TEMPLATE, "content_json": json.dumps({"blocks": api_write._blocks_from(PLAN_MARKDOWN)}), "document_type": "full",
-                                       "note_type": PLAN_TYPE, "is_template": 1, "created_at": now, "updated_at": now,
-                                       "properties": [{"key": PLAN_KEYWORDS, "value": ""}]})
+                                       "note_type": "", "is_template": 1, "created_at": now, "updated_at": now})
     return uid
 
 
-def new_plan(conn: sqlite3.Connection, title: str, *, tag_names: list[str] | None = None, keywords: list[str] | None = None) -> str:
-    """A lesson plan: a note from the template, with its tags and keywords. Returns the note's uid."""
+def new_plan(conn: sqlite3.Connection, title: str, *, tag_names: list[str] | None = None) -> str:
+    """A lesson plan is a plain note (István 2026-12-17): from the Lesson plan template, with the class's tag, its file starting in
+    α > Teaching > Lesson plans. Returns the note's uid."""
     title = (title or "").strip()
     if not title:
         raise TeachingError("title", "A lesson plan needs a title")
@@ -722,30 +729,44 @@ def new_plan(conn: sqlite3.Connection, title: str, *, tag_names: list[str] | Non
     uid, now = str(uuid.uuid4()), clock.now().isoformat()
     for t in tag_names or []:
         ensure_tag(conn, t)
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": template["content_json"], "document_type": "full", "note_type": PLAN_TYPE,
-                                       "created_at": now, "updated_at": now, "tags": tags.labels_of(conn, tag_names or []),
-                                       "properties": [{"key": PLAN_KEYWORDS, "value": ", ".join(kit.clean_terms(keywords))}]})
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": template["content_json"], "document_type": "full", "note_type": "",
+                                       "created_at": now, "updated_at": now, "tags": tags.labels_of(conn, tag_names or [])})
     if tag_names:
         tags.record(conn, "notebook", uid, tag_names)
+        tags.sync_space(conn, "notebook", uid)
+        conn.commit()
+    notes_files.place(conn, uid, PLAN_FOLDER)
     return uid
 
 
-def list_plans(conn: sqlite3.Connection, *, q: str = "", tag: str = "", keyword: str = "") -> list[dict]:
-    """Every lesson plan, found by title, tag and keyword. A plan belongs to no course: any course can link it."""
-    rows = conn.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0 AND note_type = ? ORDER BY title COLLATE NOCASE", (PLAN_TYPE,)).fetchall()
-    out = []
-    for r in rows:
-        kw = conn.execute("SELECT value FROM notebook_properties WHERE notebook_uid = ? AND key = ?", (r["uid"], PLAN_KEYWORDS)).fetchone()
-        words = kit.clean_terms((kw["value"] if kw else "").split(","))
-        names = tags.tags_for_object(conn, "notebook", r["uid"])
-        out.append({"uid": r["uid"], "title": r["title"], "updated_at": r["updated_at"], "keywords": words, "tags": names})
-    needle, tag_n, kw_n = q.casefold().strip(), tag.casefold().strip(), kit.norm(keyword)
-    return [p for p in out if (not needle or needle in p["title"].casefold() or any(needle in w.casefold() for w in p["keywords"]))
-            and (not tag_n or tag_n in {t.casefold() for t in p["tags"]}) and (not kw_n or kw_n in {kit.norm(w) for w in p["keywords"]})]
+def _linked_notes(conn: sqlite3.Connection) -> set[str]:
+    return {p for r in _records(conn, "session") + _records(conn, "evaluation") for p in r.get("plans") or []}
+
+
+def list_plans(conn: sqlite3.Connection, *, q: str = "", tag: str = "") -> list[dict]:
+    """The notes a lesson or an examination can link: any note in α > Teaching, any note with a class's tag, and the notes already
+    linked. Lesson plans are no type of their own any more (István 2026-12-17)."""
+    uids = set(notes_files.notes_by_path(conn, volumes.ROOT + "/Teaching").values()) | _linked_notes(conn)
+    course_tags = [c["tag"] for c in _records(conn, "course") if c.get("tag")]
+    for name in course_tags:
+        uids |= {r[0] for r in conn.execute("SELECT object_id FROM object_labels WHERE object_type = ? AND label_name = ? COLLATE NOCASE", (tags._kind("notebook"), name))}
+    rows = conn.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0 ORDER BY title COLLATE NOCASE").fetchall()
+    out = [{"uid": r["uid"], "title": r["title"], "updated_at": r["updated_at"], "tags": tags.tags_for_object(conn, "notebook", r["uid"])} for r in rows if r["uid"] in uids]
+    needle, tag_n = q.casefold().strip(), tag.casefold().strip()
+    return [p for p in out if (not needle or needle in p["title"].casefold()) and (not tag_n or tag_n in {t.casefold() for t in p["tags"]})]
+
+
+def note_titles(conn: sqlite3.Connection, uids) -> dict[str, str]:
+    out = {}
+    for uid in dict.fromkeys(uids):
+        row = conn.execute("SELECT title FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+        if row:
+            out[uid] = row["title"]
+    return out
 
 
 def plan_usage(conn: sqlite3.Connection) -> dict[str, int]:
-    """How many calendar rows and examinations link each lesson plan."""
+    """How many calendar rows and examinations link each note."""
     used: dict[str, int] = {}
     for r in _records(conn, "session") + _records(conn, "evaluation"):
         for p in r.get("plans") or []:
@@ -753,31 +774,46 @@ def plan_usage(conn: sqlite3.Connection) -> dict[str, int]:
     return used
 
 
-def duplicate_plan(conn: sqlite3.Connection, note_uid: str) -> str:
-    """A new lesson plan that starts as a copy of another, for the next class: same text, tags and keywords."""
-    doc = db.get_notebook_document(conn, note_uid)
-    if not doc or doc.get("note_type") != PLAN_TYPE:
-        raise TeachingError("plan", "No such lesson plan")
-    plan = next((p for p in list_plans(conn) if p["uid"] == note_uid), None)
-    uid = new_plan(conn, f"{doc['title']} (copy)", tag_names=plan["tags"] if plan else [], keywords=plan["keywords"] if plan else [])
-    copy = db.get_notebook_document(conn, uid)
-    db.upsert_notebook_document(conn, {k: copy.get(k) for k in ("uid", "title", "document_type", "note_type", "created_at", "updated_at")} | {"content_json": doc["content_json"], "is_template": 0})
-    return uid
-
-
-def delete_plan(conn: sqlite3.Connection, note_uid: str) -> None:
-    doc = db.get_notebook_document(conn, note_uid)
-    if not doc or doc.get("note_type") != PLAN_TYPE:
-        raise TeachingError("plan", "No such lesson plan")
-    db.delete_notebook_document(conn, note_uid)
-
-
-def set_plan_keywords(conn: sqlite3.Connection, note_uid: str, keywords: list[str]) -> None:
-    doc = db.get_notebook_document(conn, note_uid)
-    if not doc or doc.get("note_type") != PLAN_TYPE:
-        raise TeachingError("plan", "No such lesson plan")
-    rest = [p for p in doc.get("properties") or [] if p["key"].lower() != PLAN_KEYWORDS]
-    db.set_notebook_properties(conn, note_uid, [*rest, {"key": PLAN_KEYWORDS, "value": ", ".join(kit.clean_terms(keywords))}])
+def plans_to_notes(conn: sqlite3.Connection) -> int:
+    """Once: the lesson plans of before 2026-12-17 (notes of type "Lesson plan" with a keywords field) become plain notes. Their keywords
+    become tags (made in the space of their tags, else Teaching), their files move into α > Teaching > Lesson plans, and the lessons and
+    examinations that linked them still do (the note keeps its id). Returns how many moved."""
+    if db.get_app_meta(conn, PLANS_MOVED_KEY):
+        return 0
+    rows = conn.execute("SELECT uid, is_template FROM notebook_documents WHERE note_type = ?", (PLAN_TYPE,)).fetchall()
+    moved = 0
+    for r in rows:
+        uid = r["uid"]
+        props = conn.execute("SELECT key, value FROM notebook_properties WHERE notebook_uid = ?", (uid,)).fetchall()
+        words = kit.clean_terms(",".join(p["value"] or "" for p in props if p["key"].lower() == PLAN_KEYWORDS).split(","))
+        conn.execute("DELETE FROM notebook_properties WHERE notebook_uid = ? AND lower(key) = ?", (uid, PLAN_KEYWORDS))
+        conn.execute("UPDATE notebook_documents SET note_type = '' WHERE uid = ?", (uid,))
+        if r["is_template"]:
+            continue
+        have = tags.tags_for_object(conn, "notebook", uid)
+        space = tags.check_space(conn, have) if have else None
+        space = space or SPACE
+        added = []
+        for w in words:
+            found = tags.get_tag(conn, w)
+            if found is None:
+                ensure_tag(conn, w, space)
+                added.append(w)
+            elif {x.lower() for x in tags.spaces_of(conn, [w])} <= {space.lower()}:
+                added.append(w)
+            else:  # a tag of that name lives in another space: a note's tags keep to one space, so this keyword is left out
+                logger.info("Lesson plan %s: keyword %r is a tag of another space and was left out", uid, w)
+        if added:
+            tags.set_object_tags(conn, "notebook", uid, list(dict.fromkeys(have + added)))
+            tags.sync_space(conn, "notebook", uid)
+        conn.commit()
+        notes_files.place(conn, uid, PLAN_FOLDER)
+        moved += 1
+    db.set_app_meta(conn, PLANS_MOVED_KEY, clock.now().isoformat())
+    conn.commit()
+    if moved:
+        logger.info("Moved %s lesson plans into α > Teaching > Lesson plans as plain notes", moved)
+    return moved
 
 
 # ---------------------------------------------------------------- course pack

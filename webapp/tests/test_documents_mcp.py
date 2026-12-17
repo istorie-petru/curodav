@@ -128,25 +128,16 @@ def test_a_book_and_an_article_start_from_their_kind(docs):
     assert copied["title"] == "Essay 2" and copied["uid"] != art["uid"]
 
 
-def test_ai_questions_stay_out_of_the_bank_until_istvan_saves_the_document(docs):
+def test_ai_documents_are_marked_until_istvan_saves_them_and_no_question_joins_the_retired_bank(docs):
     from src import teaching as t
 
     made = _call(docs, "create_document", WORKSHEET)
-
-    def bank():
-        with db.connect(docs.app.state.settings.db_path) as conn:
-            return sorted(q["text"] for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(made["uid"] + ":"))
-
-    assert bank() == []
     doc = docs.get("/documents/doc?path=" + quote(made["path"])).json()["doc"]
     assert doc["ai"] is True
     saved = docs.post("/documents/doc", json={"path": made["path"], "doc": doc}).json()["doc"]
-    assert "ai" not in saved and len(bank()) == 3
-    rev = _call(docs, "get_document", {"document": made["uid"], "show": "outline"})["revision"]
-    _call(docs, "edit_document", {"document": made["uid"], "revision": rev, "steps": [
-        {"do": "change", "id": "q1", "fields": {"item": {"q": "Changed by the AI?"}}},
-        {"do": "add", "part": {"type": "question", "item": {"type": "short", "q": "New AI question?", "a": "x"}}, "into": "s1"}]})
-    assert "Cine a fost ales domn?" in bank() and "Changed by the AI?" not in bank() and "New AI question?" not in bank()
+    assert "ai" not in saved
+    with db.connect(docs.app.state.settings.db_path) as conn:
+        assert t._records(conn, "question") == []
 
 
 def test_printing_queues_a_build_and_nothing_deletes_a_document(docs):

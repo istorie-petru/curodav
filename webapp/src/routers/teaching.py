@@ -1,4 +1,4 @@
-"""Teaching pages and actions: courses, lesson plans, the question bank, worksheet designs and their export.
+"""Teaching pages and actions: the classes, with their timetable, syllabus, examinations, calendar and students.
 
 A page shows; a row edits in place through `POST /teaching/api/{uid}` (one field at a time); a button that adds, moves or removes something is a form that
 redirects back. The rules of teaching are in `src/teaching.py`, the shared record store in `src/module_kit.py`.
@@ -24,9 +24,9 @@ settings_router = APIRouter(tags=["teaching"])
 templates.env.filters["teach_first_line"] = tt.first_line  # a text is listed by its first line, without marks
 templates.env.filters["teach_md"] = tt.blocks  # a worksheet block's Markdown, drawn by _teaching_rows.html md_doc
 
-# Worksheets and exams are made in Notebook > Documents since 2026-12-12 (teaching_docs.py); Teaching keeps its classes, plans and the bank.
-VIEWS = (("courses", "Classes"), ("plans", "Lesson plans"), ("questions", "Questions"))
-TYPE_CHOICES = [(k, v) for k, v in t.QUESTION_TYPES.items()]
+# Worksheets are made in Notebook > Documents since 2026-12-12 (teaching_docs.py). Since 2026-12-17 lesson plans are plain notes in
+# α > Teaching and the question bank is retired (to come back as an app of its own): Teaching's home is its classes.
+PLANS_FOLDER = "/explorer?folder=" + quote("files:" + t.PLAN_FOLDER.rpartition("/")[0])
 
 
 def _fail(field: str, message: str, status: int = 422) -> JSONResponse:
@@ -54,50 +54,22 @@ def _lines(value) -> list[str]:
 
 # ---------------------------------------------------------------- pages
 
-def _page_add(view: str) -> dict:
-    items = {"courses": [("/teaching/courses/new", "graduation-cap", "New class")], "plans": [("plan", "file-text", "New lesson plan")],
-             "questions": [("sheet", "file-pen-line", "New worksheet"), ("exam", "shuffle", "New exam from the bank")]}[view]
-    if view == "plans" and not modules.is_enabled("notebook"):
-        return {}
-    return {"label": "Add", "items": [{"href": k, "modal": True, "icon": i, "label": label} if k.startswith("/") else
-                                      {"form_action": f"/teaching/new/{k}", "icon": i, "label": label} for k, i, label in items]}
-
-
-def _filter(name: str, label: str, values, selected: str, everything: str) -> dict:
-    """One header filter: a single-choice dropdown whose first choice clears it."""
-    return {"name": name, "label": label, "selected": selected, "items": [{"value": "", "name": everything}] + [{"value": v, "name": n} for v, n in values]}
-
-
 @router.get("")
-def teaching_home(request: Request, view: str = "courses", q: str = "", tag: str = "", keyword: str = "", qtype: str = "", stage: str = "", conn=Depends(get_db)):
-    if view == "exams":  # the old Worksheets tab: worksheets and exams are documents now
+def teaching_home(request: Request, view: str = "courses", q: str = "", conn=Depends(get_db)):
+    if view == "exams":  # the old Worksheets tab: worksheets are documents now
         return RedirectResponse("/documents/all", status_code=303)
-    view = view if view in dict(VIEWS) else "courses"
+    if view == "plans":  # lesson plans are notes in α > Teaching
+        return RedirectResponse(PLANS_FOLDER, status_code=303)
+    if view != "courses":
+        return RedirectResponse("/teaching", status_code=303)
     td.migrate(conn)
     t.ensure_slot_events(conn)
-    ctx = {"request": request, "active_tab": "teaching", "view": view, "views": [{"url": f"/teaching?view={k}", "label": label, "active": k == view} for k, label in VIEWS],
-           "page_add": _page_add(view), "q": q, "tag": tag, "keyword": keyword, "qtype": qtype, "stage": stage, "type_choices": TYPE_CHOICES, "filters": []}
-    if view == "courses":
-        ctx["ov"] = t.overview(conn)
-        ctx["courses"] = ctx["ov"]["courses"]
-    elif view == "plans":
-        every = t.list_plans(conn)
-        ctx["plans"] = t.list_plans(conn, q=q, tag=tag, keyword=keyword)
-        ctx["usage"] = t.plan_usage(conn)
-        tags_all = sorted({x for p in every for x in p["tags"]}, key=str.casefold)
-        words = sorted({w for p in every for w in p["keywords"]}, key=str.casefold)
-        ctx["filters"] = [_filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"), _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
-    elif view == "questions":
-        docs = {d["uid"]: d for d in documents.listing(conn) if d["uid"]}
-        titles = {u: d["title"] for u, d in docs.items()}
-        ctx["questions"] = td.present(conn, t.bank_overview(conn, q=q, qtype=qtype, keywords=[keyword] if keyword else None, tag_names=[tag] if tag else None), docs)
-        ctx["incomplete"] = {r["uid"] for r in ctx["questions"] if not t.complete(r)}
-        ctx["doc_titles"] = {r["uid"]: titles.get(str(r.get("origin") or "").split(":")[0], "") for r in ctx["questions"]}
-        words = [w for w, _ in kit.term_counts(conn, "teaching", "question", "keywords")]
-        tags_all = [w for w, _ in kit.term_counts(conn, "teaching", "question", "tags")]
-        ctx["filters"] = [_filter("qtype", "Type", TYPE_CHOICES, qtype, "All types"), _filter("keyword", "Keyword", [(w, w) for w in words], keyword, "All keywords"),
-                          _filter("tag", i18n.N_("Tag"), [(x, x) for x in tags_all], tag, "All tags")]
-    return templates.TemplateResponse("teaching_home.html", ctx)
+    needle = q.casefold().strip()
+    ov = t.overview(conn)
+    courses = [c for c in ov["courses"] if not needle or needle in " ".join(str(c.get(k) or "") for k in ("title", "class_name", "tag")).casefold()]
+    return templates.TemplateResponse("teaching_home.html", {"request": request, "active_tab": "teaching", "view": "courses", "q": q, "ov": ov, "courses": courses,
+                                                             "plans_folder": PLANS_FOLDER,
+                                                             "page_add": {"label": "Add", "items": [{"href": "/teaching/courses/new", "modal": True, "icon": "graduation-cap", "label": "New class"}]}})
 
 
 COURSE_VIEWS = (("course", "Course"), ("calendar", "Calendar"), ("students", "Students"))
@@ -146,35 +118,6 @@ def student_page(uid: str, request: Request, conn=Depends(get_db)):
     return _part_window(request, conn, s["parent"], "student", s)
 
 
-@router.get("/questions/{uid}")
-def question_page(uid: str, conn=Depends(get_db)):
-    """A bank question is edited where it is written: its document, at the question."""
-    _record(conn, uid, "question")
-    td.migrate(conn)
-    where = td.where(conn, uid)
-    if not where:
-        raise HTTPException(404, "This question is not written in any document")
-    return RedirectResponse(where, status_code=303)
-
-
-@router.post("/plans/{uid}/duplicate")
-def plan_duplicate(uid: str, conn=Depends(get_db)):
-    try:
-        t.duplicate_plan(conn, uid)
-    except t.TeachingError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    return _note("/teaching?view=plans", "Duplicated")
-
-
-@router.post("/plans/{uid}/delete")
-def plan_delete(uid: str, conn=Depends(get_db)):
-    try:
-        t.delete_plan(conn, uid)
-    except t.TeachingError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    return _note("/teaching?view=plans", "Lesson plan removed")
-
-
 @router.get("/exams/{uid}")
 @router.get("/exams/{uid}/export")
 @router.get("/sheets/{uid}")
@@ -203,9 +146,9 @@ def new_thing(what: str, conn=Depends(get_db)):
     if what == "course":
         return RedirectResponse(f"/teaching/courses/{t.new_course(conn)['uid']}", status_code=303)
     if what == "plan":
-        return RedirectResponse(f"/notebook/{t.new_plan(conn, 'New lesson plan', tag_names=[])}", status_code=303)
-    if what in ("sheet", "exam"):  # worksheets and exams are documents (teaching_docs.py)
-        path = documents.create(conn, i18n.gettext("New worksheet") if what == "sheet" else i18n.gettext("New exam"), "worksheet" if what == "sheet" else "exam")
+        return RedirectResponse(f"/notebook/{t.new_plan(conn, i18n.gettext('New lesson plan'), tag_names=[])}", status_code=303)
+    if what in ("sheet", "exam"):  # worksheets are documents (teaching_docs.py); exams from the bank are retired
+        path = documents.create(conn, i18n.gettext("New worksheet"), "worksheet")
         return RedirectResponse("/documents/edit?path=" + quote(path), status_code=303)
     raise HTTPException(404, "Not found")
 
@@ -395,14 +338,5 @@ def set_row_field(uid: str, event: str, body: dict, conn=Depends(get_db)):
     try:
         t.set_row_field(conn, uid, event, str(body.get("field", "")), body.get("value"))
     except (kit.KitError, t.TeachingError) as exc:
-        return _fail(exc.field, str(exc))
-    return {"ok": True}
-
-
-@router.post("/api/plans/{uid}/keywords")
-def set_plan_keywords(uid: str, body: dict, conn=Depends(get_db)):
-    try:
-        t.set_plan_keywords(conn, uid, _lines(body.get("value")))
-    except t.TeachingError as exc:
         return _fail(exc.field, str(exc))
     return {"ok": True}
