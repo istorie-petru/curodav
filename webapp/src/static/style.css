@@ -4695,10 +4695,11 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
   .page-header-narrow:has(.page-header-narrow-actions .btn.primary:not([data-filters-done])) .header-add{display:none;}
   .page-header-region .page-header-narrow-actions{display:contents;}
   .page-header-region .page-header-narrow-actions > *{position:relative; z-index:1;}
-  .page-header-region .header-views{order:5; padding:0; gap:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass); align-self:center; overflow:hidden;}
-  .page-header-region .header-view{height:34px; border-radius:0; opacity:1; color:var(--hdr-fg);}
-  .page-header-region .header-view:not(.active){opacity:.85;}
-  .page-header-region .header-view.active{background:var(--hdr-glass-active);}
+  /* One look with Sound's header tabs (.snd-context .segmented, István 2026-12-17): a round glass group, the picked one a raised pill. */
+  .page-header-region .header-views{order:5; padding:3px; gap:1px; border-radius:20px; background:var(--hdr-glass); align-self:center; overflow:hidden;}
+  .page-header-region .header-view{height:28px; padding:0 10px; border-radius:18px; opacity:1; color:var(--hdr-fg); font-weight:var(--font-weight-bold);}
+  .page-header-region .header-view:not(.active):hover{background:var(--hdr-glass-hover, var(--hdr-glass));}
+  .page-header-region .header-view.active{background:var(--bg-elevated); color:var(--fg-primary); box-shadow:var(--elevation-1);}
   .page-header-region .header-view.active::after{display:none;}
   .page-header-region .header-icon{order:8;}
   .page-header-region .page-header-narrow-actions .btn.primary, .page-header-region .header-add{order:9;}

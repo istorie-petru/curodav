@@ -448,12 +448,12 @@
   }
   function care(r) {
     const section = CARE.some(([k]) => k === r.arg) ? r.arg : "review";
-    const tabs = h("div", { class: "plk-care-tabs", role: "tablist" });
+    const tabs = h("nav", { class: "segmented plk-care-tabs", "aria-label": t("Library care") });
     const body = h("div", { class: "plk-care-body" }, h("p", { class: "plk-note" }, t("Loading…")));
     const mark = ++turn;
     Promise.all(CARE.map(([k]) => careList(k, k === section).catch(() => []))).then((lists) => {
       if (mark !== turn) return;
-      tabs.replaceChildren(...CARE.map(([k, n], i) => h("a", { role: "tab", class: "plk-tab", href: "#/care/" + k, "aria-selected": String(k === section) },
+      tabs.replaceChildren(...CARE.map(([k, n], i) => h("a", { class: "seg-btn" + (k === section ? " active" : ""), href: "#/care/" + k, "aria-current": k === section ? "page" : null },
         t(n), k !== "history" && lists[i].length ? h("small", {}, String(lists[i].length)) : null)));
       body.replaceChildren(...careSection(section, lists[CARE.findIndex(([k]) => k === section)]));
     }).catch(() => { if (mark === turn) body.replaceChildren(h("p", { class: "plk-note" }, t("That did not work. Please try again."))); });
