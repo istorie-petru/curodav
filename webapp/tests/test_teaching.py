@@ -70,9 +70,9 @@ def test_a_lesson_plan_is_a_plain_note_from_the_template_and_any_note_of_a_class
     assert doc["note_type"] == "" and "Risks" in doc["content_json"] and "Activity" in doc["content_json"]
     assert not [p for p in doc.get("properties") or [] if p["key"] == "keywords"]
     from src import notes_files
-    assert notes_files.path_of(conn, a).startswith("Collections/Notes/Teaching/Lesson plans/")
-    assert {p["uid"] for p in t.list_plans(conn)} == {a, other}  # both sit in α > Teaching
-    assert [p["uid"] for p in t.list_plans(conn, tag="debate")] == [other]
+    assert not notes_files.path_of(conn, a).startswith("Collections/Notes/Teaching/Lesson plans")  # a note like any other, in no fixed folder
+    assert [p["uid"] for p in t.list_plans(conn)] == [a]  # a class's tag offers it to the class's lessons
+    assert [p["uid"] for p in t.list_plans(conn, tag="debate")] == []
     assert [p["uid"] for p in t.list_plans(conn, q="overview")] == [a]
     assert conn.execute("SELECT COUNT(*) FROM notebook_documents WHERE is_template = 1 AND title = 'Lesson plan'").fetchone()[0] == 1
 
@@ -91,12 +91,18 @@ def test_old_lesson_plans_become_plain_notes_with_their_keywords_as_tags(conn):
     tags.record(conn, "notebook", uid, ["History"])
     conn.commit()
     t.create(conn, "evaluation", {"title": "Test", "plans": [uid]}, parent=c["uid"])
+    notes_files.sync(conn)
+    before = notes_files.path_of(conn, uid)
+    assert before and "keywords" in (notes_files.files_tree.root_for(conn) / before).read_text()
     assert t.plans_to_notes(conn) == 1 and t.plans_to_notes(conn) == 0
     doc = db.get_notebook_document(conn, uid)
     assert doc["note_type"] == "" and not [p for p in doc.get("properties") or [] if p["key"] == "keywords"]
     assert sorted(tags.tags_for_object(conn, "notebook", uid), key=str.casefold) == ["cold war", "communism", "History"]
     assert {tags.get_tag(conn, w)["space"] for w in ("communism", "cold war")} == {"Teaching"}
-    assert notes_files.path_of(conn, uid) == "Collections/Notes/Teaching/Lesson plans/Old plan.md"
+    notes_files.sync(conn)
+    assert notes_files.path_of(conn, uid) == before  # the file stays where it was
+    text = (notes_files.files_tree.root_for(conn) / before).read_text()
+    assert "keywords" not in text and "Lesson plan" not in text.split("---")[1] and "communism" in text
     assert [p["uid"] for p in t.list_plans(conn)] == [uid]  # still linked by the examination
 
 

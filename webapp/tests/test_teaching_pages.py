@@ -34,7 +34,7 @@ def test_every_teaching_view_opens(client):
                 f"/teaching/students/{student['uid']}"):
         assert client.get(url).status_code == 200, url
     assert client.get("/teaching?view=exams").headers["location"] == "/documents/all"
-    assert client.get("/teaching?view=plans").headers["location"] == "/explorer?folder=files%3ACollections/Notes/Teaching"  # lesson plans are notes in α
+    assert client.get("/teaching?view=plans").headers["location"] == "/teaching"  # lesson plans are plain notes
     assert client.get("/teaching?view=questions").headers["location"] == "/teaching"  # the question bank is retired
     page = client.get(f"/teaching/courses/{course['uid']}").text
     assert "Timetable" in page and "Syllabus" in page and "Examination" in page and "Bibliography" in page and "Andrei" not in page
@@ -245,5 +245,5 @@ def test_new_worksheets_open_in_documents_and_no_exam_from_the_bank_is_offered(c
         made = client.post(f"/teaching/new/{what}")
         assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/New%20worksheet")
     page = client.get("/teaching").text
-    assert "Lesson plans in α" in page and "New exam from the bank" not in page and "Questions" not in page
+    assert "Lesson plans in" not in page and "New exam from the bank" not in page and "Questions" not in page
     assert "Exam from the bank" not in client.get("/documents/open").text

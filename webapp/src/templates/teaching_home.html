@@ -8,7 +8,7 @@
 {% block content %}
 {% call page_header_narrow('Teaching', 'school') %}
 {{ header_bar('/teaching', 'Search classes', q) }}
-{{ action_menu(([{'href': plans_folder, 'icon': 'folder', 'label': _('Lesson plans in α')}] if module_on('notebook') else []) + [{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
+{{ action_menu([{'href': '/settings/teaching', 'icon': 'settings', 'label': _('Teaching settings')}], 'Teaching actions') }}
 {% endcall %}
 {% include "_flash.html" %}
 <div class="teach-page" id="teach-region" data-smart-region>

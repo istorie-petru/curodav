@@ -25,8 +25,8 @@ templates.env.filters["teach_first_line"] = tt.first_line  # a text is listed by
 templates.env.filters["teach_md"] = tt.blocks  # a worksheet block's Markdown, drawn by _teaching_rows.html md_doc
 
 # Worksheets are made in Notebook > Documents since 2026-12-12 (teaching_docs.py). Since 2026-12-17 lesson plans are plain notes in
-# α > Teaching and the question bank is retired (to come back as an app of its own): Teaching's home is its classes.
-PLANS_FOLDER = "/explorer?folder=" + quote("files:" + t.PLAN_FOLDER.rpartition("/")[0])
+# the notes (found by search and filters like any note) and the question bank is retired (to come back as an app of its own):
+# Teaching's home is its classes.
 
 
 def _fail(field: str, message: str, status: int = 422) -> JSONResponse:
@@ -58,9 +58,7 @@ def _lines(value) -> list[str]:
 def teaching_home(request: Request, view: str = "courses", q: str = "", conn=Depends(get_db)):
     if view == "exams":  # the old Worksheets tab: worksheets are documents now
         return RedirectResponse("/documents/all", status_code=303)
-    if view == "plans":  # lesson plans are notes in α > Teaching
-        return RedirectResponse(PLANS_FOLDER, status_code=303)
-    if view != "courses":
+    if view != "courses":  # Lesson plans (plain notes now) and Questions (the retired bank) were tabs here
         return RedirectResponse("/teaching", status_code=303)
     td.migrate(conn)
     t.ensure_slot_events(conn)
@@ -68,7 +66,6 @@ def teaching_home(request: Request, view: str = "courses", q: str = "", conn=Dep
     ov = t.overview(conn)
     courses = [c for c in ov["courses"] if not needle or needle in " ".join(str(c.get(k) or "") for k in ("title", "class_name", "tag")).casefold()]
     return templates.TemplateResponse("teaching_home.html", {"request": request, "active_tab": "teaching", "view": "courses", "q": q, "ov": ov, "courses": courses,
-                                                             "plans_folder": PLANS_FOLDER,
                                                              "page_add": {"label": "Add", "items": [{"href": "/teaching/courses/new", "modal": True, "icon": "graduation-cap", "label": "New class"}]}})
 
 

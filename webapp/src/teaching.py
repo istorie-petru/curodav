@@ -17,7 +17,7 @@ import sqlite3
 import uuid
 from datetime import date, timedelta
 
-from . import clock, db, event_series, module_kit as kit, modules, notes_files, tags, teaching_pdf as tpdf, teaching_worksheet as tw, volumes
+from . import clock, db, event_series, module_kit as kit, modules, tags, teaching_pdf as tpdf, teaching_worksheet as tw
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -702,7 +702,6 @@ Books, documents and links used.
 """
 
 
-PLAN_FOLDER = volumes.ROOT + "/Teaching/Lesson plans"  # α > Teaching > Lesson plans: where a new lesson plan starts
 PLANS_MOVED_KEY = "teaching_plans_to_notes"
 
 
@@ -720,8 +719,8 @@ def ensure_plan_template(conn: sqlite3.Connection) -> str:
 
 
 def new_plan(conn: sqlite3.Connection, title: str, *, tag_names: list[str] | None = None) -> str:
-    """A lesson plan is a plain note (István 2026-12-17): from the Lesson plan template, with the class's tag, its file starting in
-    α > Teaching > Lesson plans. Returns the note's uid."""
+    """A lesson plan is a plain note among the others (István 2026-12-17): from the Lesson plan template, with the class's tag,
+    found like any note (search, filters). Its file starts where any new note starts. Returns the note's uid."""
     title = (title or "").strip()
     if not title:
         raise TeachingError("title", "A lesson plan needs a title")
@@ -735,7 +734,6 @@ def new_plan(conn: sqlite3.Connection, title: str, *, tag_names: list[str] | Non
         tags.record(conn, "notebook", uid, tag_names)
         tags.sync_space(conn, "notebook", uid)
         conn.commit()
-    notes_files.place(conn, uid, PLAN_FOLDER)
     return uid
 
 
@@ -744,9 +742,9 @@ def _linked_notes(conn: sqlite3.Connection) -> set[str]:
 
 
 def list_plans(conn: sqlite3.Connection, *, q: str = "", tag: str = "") -> list[dict]:
-    """The notes a lesson or an examination can link: any note in α > Teaching, any note with a class's tag, and the notes already
-    linked. Lesson plans are no type of their own any more (István 2026-12-17)."""
-    uids = set(notes_files.notes_by_path(conn, volumes.ROOT + "/Teaching").values()) | _linked_notes(conn)
+    """The notes a lesson or an examination offers to link: the notes with a class's tag and the notes already linked. Lesson plans
+    are no type of their own any more (István 2026-12-17): any note is one."""
+    uids = _linked_notes(conn)
     course_tags = [c["tag"] for c in _records(conn, "course") if c.get("tag")]
     for name in course_tags:
         uids |= {r[0] for r in conn.execute("SELECT object_id FROM object_labels WHERE object_type = ? AND label_name = ? COLLATE NOCASE", (tags._kind("notebook"), name))}
@@ -776,8 +774,8 @@ def plan_usage(conn: sqlite3.Connection) -> dict[str, int]:
 
 def plans_to_notes(conn: sqlite3.Connection) -> int:
     """Once: the lesson plans of before 2026-12-17 (notes of type "Lesson plan" with a keywords field) become plain notes. Their keywords
-    become tags (made in the space of their tags, else Teaching), their files move into α > Teaching > Lesson plans, and the lessons and
-    examinations that linked them still do (the note keeps its id). Returns how many moved."""
+    become tags (made in the space of their tags, else Teaching); their files stay where they are, and the lessons and examinations
+    that linked them still do (the note keeps its id). Returns how many changed."""
     if db.get_app_meta(conn, PLANS_MOVED_KEY):
         return 0
     rows = conn.execute("SELECT uid, is_template FROM notebook_documents WHERE note_type = ?", (PLAN_TYPE,)).fetchall()
@@ -787,7 +785,7 @@ def plans_to_notes(conn: sqlite3.Connection) -> int:
         props = conn.execute("SELECT key, value FROM notebook_properties WHERE notebook_uid = ?", (uid,)).fetchall()
         words = kit.clean_terms(",".join(p["value"] or "" for p in props if p["key"].lower() == PLAN_KEYWORDS).split(","))
         conn.execute("DELETE FROM notebook_properties WHERE notebook_uid = ? AND lower(key) = ?", (uid, PLAN_KEYWORDS))
-        conn.execute("UPDATE notebook_documents SET note_type = '' WHERE uid = ?", (uid,))
+        conn.execute("UPDATE notebook_documents SET note_type = '', updated_at = ? WHERE uid = ?", (clock.now().isoformat(), uid))
         if r["is_template"]:
             continue
         have = tags.tags_for_object(conn, "notebook", uid)
@@ -807,12 +805,11 @@ def plans_to_notes(conn: sqlite3.Connection) -> int:
             tags.set_object_tags(conn, "notebook", uid, list(dict.fromkeys(have + added)))
             tags.sync_space(conn, "notebook", uid)
         conn.commit()
-        notes_files.place(conn, uid, PLAN_FOLDER)
         moved += 1
     db.set_app_meta(conn, PLANS_MOVED_KEY, clock.now().isoformat())
     conn.commit()
     if moved:
-        logger.info("Moved %s lesson plans into α > Teaching > Lesson plans as plain notes", moved)
+        logger.info("%s lesson plans became plain notes", moved)
     return moved
 
 
