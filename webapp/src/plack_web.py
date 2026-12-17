@@ -158,7 +158,7 @@ def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
 
 # ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----
 ADD_KINDS = ("book", "manga", "film", "tv", "anime")
-ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",")))
+ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",") + list(video.EXTENSIONS)))
 
 
 def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", stream: Any = None, filename: str = "") -> dict[str, Any]:
@@ -176,10 +176,10 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
 
     # Names typed in the window ("Ursula K. Le Guin") become the entry's author records; a source's come as records already.
     chosen = {**chosen, "type": kind, "authors": [media_metadata.split_name(a) if isinstance(a, str) else a for a in chosen.get("authors") or [] if a]}
+    if stream is not None and db.kind_of(conn, kind).screen:
+        return _add_video(conn, chosen, kind, status, stream, filename)
     if stream is None:
         return api_discover.add(conn, {**chosen, "status": status})
-    if db.kind_of(conn, kind).screen:
-        raise ValueError("Films and series play from the files in Videos; add them without a file")
     if uploads.size_of(stream) > uploads.max_bytes():
         raise ValueError(uploads.too_large())
     uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
@@ -200,6 +200,11 @@ def read_file(stream: Any, filename: str) -> dict[str, Any]:
 
     from . import book_convert, comic_info, drops
 
+    if PurePath(filename).suffix.lower() in video.EXTENSIONS:
+        d = video.describe(PurePath(filename).name)
+        episode = d["kind"] == "episode"
+        return {"title": d["show"] if episode else d["title"], "authors": [], "year": d["year"], "kind": "tv" if episode else "film",
+                "season": d["season"], "episode": d["episode"]}
     title, authors = drops._guess(filename)
     names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in authors]
     inside = book_convert.read_metadata(stream, filename)
@@ -219,3 +224,41 @@ def read_file(stream: Any, filename: str) -> dict[str, Any]:
         names = [a.strip() for a in comic["writers"].split(" & ") if a.strip()]
     kind = "manga" if PurePath(filename).suffix.lower() in comic_info.COMICS else "book"
     return {"title": title, "authors": names, "year": str(comic.get("year") or inside.get("year") or "")[:4], "kind": kind}
+
+
+def _add_video(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str, stream: Any, filename: str) -> dict[str, Any]:
+    """A film or an episode goes into Collections/Videos, where Plack plays it from: a film in "Title (Year)/", an episode in
+    "Show/Season N/". Its entry is the one of that title the library holds, else a new one; episodes of one show share it."""
+    from pathlib import PurePath
+
+    from . import api_discover, files_tree, uploads
+
+    suffix = PurePath(filename).suffix.lower()
+    if suffix not in video.EXTENSIONS:
+        raise ValueError("Films and series take a video file: " + ", ".join(e.lstrip(".") for e in video.EXTENSIONS))
+    if uploads.size_of(stream) > uploads.max_bytes():
+        raise ValueError(uploads.too_large())
+    root = video.folder(conn)
+    if root is None:
+        raise ValueError("This server has no Videos folder")
+    name = " ".join(str(chosen.get("title") or "").split())
+    year = str(chosen.get("year") or "")[:4]
+    d = video.describe(PurePath(filename).name)
+    if d["kind"] == "episode" and kind != "film":
+        target = root / files_tree.safe_name(name) / f"Season {d['season']}" / files_tree.safe_name(PurePath(filename).name)
+    else:
+        target = root / files_tree.safe_name(f"{name} ({year})" if year else name) / files_tree.safe_name(PurePath(filename).stem + suffix)
+    if target.exists():
+        raise ValueError("That file is already in Videos")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "wb") as out:
+        stream.seek(0)
+        while chunk := stream.read(1 << 20):
+            out.write(chunk)
+    video.scan(conn)
+    twin = video_library.entry_for({"kind": "episode" if kind != "film" else "film", "show": name, "title": name, "year": year},
+                                   [e for e in video_library._entries(conn) if e["type"] == kind])
+    if twin:
+        return {"uid": twin, "file": target.relative_to(root).as_posix()}
+    made = api_discover.add(conn, {**chosen, "status": status})
+    return {**made, "file": target.relative_to(root).as_posix()}

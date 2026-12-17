@@ -268,5 +268,18 @@
  "Added %(n)s entries": "Au fost adăugate %(n)s intrări",
  "Added to Plack": "Adăugat în Plack",
  "Comic": "Bandă desenată",
- "Skip": "Sari peste"
+ "Skip": "Sari peste",
+ "Drop books, comics, films or episodes here, or choose them": "Trage aici cărți, benzi desenate, filme sau episoade, sau alege-le",
+ "Choose or drop files": "Alege sau trage fișiere",
+ "Add without a file": "Adaugă fără fișier",
+ "Drop to add to Plack": "Lasă aici ca să adaugi în Plack",
+ "Books, comics, films and episodes": "Cărți, benzi desenate, filme și episoade",
+ "Add %(n)s episodes": "Adaugă %(n)s episoade",
+ "Add %(n)s episodes, next": "Adaugă %(n)s episoade, apoi următorul",
+ "Add a series · %(n)s episodes": "Adaugă un serial · %(n)s episoade",
+ "%(n)s episodes": "%(n)s episoade",
+ "Adding %(n)s of %(total)s…": "Se adaugă %(n)s din %(total)s…",
+ "That file is already in Videos": "Fișierul e deja în Videoclipuri",
+ "This server has no Videos folder": "Serverul nu are un dosar Videoclipuri",
+ "Films and series take a video file: ": "Filmele și serialele primesc un fișier video: "
 }

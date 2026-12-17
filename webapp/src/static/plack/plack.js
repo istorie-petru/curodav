@@ -316,17 +316,18 @@
     } catch (e) { failed(); }
   }
 
-  // ---- Add (István 2026-12-17), as Sound's Add: files picked or dropped go one after another in the same window (Next on
-  // each, Done on the last, Skip between; 1 entry = 1 file). Left the file and the entry's details, read from the file
-  // itself; right a search of the sources whose pick fills them. Films, series and anime, which play from Videos, are
-  // added without a file: type or search, pick, Done. ----
+  // ---- Add (István 2026-12-17), as Sound's Add and built on dropping things in: the window opens on one big drop zone, and
+  // dragging files over any Plack page shows where to drop them. Files are read first and go one page after another (Next,
+  // Skip, Done; 1 entry = 1 file); the episodes of one show share a page and an entry. Left the file and the details, right
+  // a search of the sources whose pick fills them. Books and comics keep their file; films and episodes go into Videos.
+  // "Add without a file" tracks a work that has none. ----
   const ADD_KINDS = [["book", "Book"], ["manga", "Comic"], ["film", "Film"], ["tv", "Series"], ["anime", "Anime"]];
-  const FILE_KINDS = new Set(["book", "manga"]);
+  const BOOK_KINDS = new Set(["book", "manga"]);
   const personName = (a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "));
   const SOURCE_KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "total", "url", "subtitle"];
   function addWindow(startFiles) {
     let kind = ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", status = "planned", genres = [], hit = null;
-    let files = [], at = 0, added = [], timer = 0, asked = 0, sending = false;
+    let pages = [], at = 0, added = [], timer = 0, asked = 0, sending = false;
     const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => finish() });
     const heading = m.dialog.querySelector(".modal-header h1");
     // Left: the file, then the details.
@@ -364,24 +365,33 @@
     const find = h("div", { class: "plk-add-find" }, field(t("Search the sources"), h("span", { class: "search-field" }, icon("search"), query)), results);
     const skip = h("button", { type: "button", class: "btn ghost", hidden: true, onclick: () => step(1) }, t("Skip"));
     const go = h("button", { type: "button", class: "btn primary", disabled: true });
-    m.body.append(h("div", { class: "plk-add" }, h("div", { class: "plk-add-inputs" }, fileField, details), find));
-    m.footer.append(skip, h("span", { class: "spacer" }), go);
+    // The window starts as one big drop zone (István 2026-12-17: Add is about dropping new things in); the details come
+    // once files are in: books and comics, films and episodes (into Videos). "Add without a file" tracks a work without one.
+    const drop = document.getElementById("plk-add-drop").content.cloneNode(true).firstElementChild;
+    const dropInput = drop.querySelector('input[type="file"]');
+    const dropPage = h("div", { class: "plk-add-drop" }, drop);
+    const formPage = h("div", { class: "plk-add", hidden: true }, h("div", { class: "plk-add-inputs" }, fileField, details), find);
+    const bare = h("button", { type: "button", class: "btn ghost", onclick: () => { fileField.hidden = true; toForm(); label(); title.focus(); } }, icon("plus"), " " + t("Add without a file"));
+    m.body.append(dropPage, formPage);
+    m.footer.append(bare, skip, h("span", { class: "spacer" }), go);
+    const toForm = () => { dropPage.hidden = true; formPage.hidden = false; bare.hidden = true; go.hidden = false; };
+    go.hidden = true;
 
-    const file = () => files[at] || null;
+    // Pages: one per file, except the episodes of one show, which share a page and an entry.
+    const page = () => pages[at] || null;
     const ready = () => { go.disabled = sending || !title.value.trim(); };
     const paintGenres = () => { genreRow.hidden = !genres.length; more.hidden = !!genres.length; genreBtn.paint(); };
     function setKind(k) {
       kind = k;
       kindBtn.paint();
-      fileField.hidden = !FILE_KINDS.has(kind) && !files.length;
-      authorsRow.hidden = !FILE_KINDS.has(kind);  // films, series and anime have no authors here
+      authorsRow.hidden = !BOOK_KINDS.has(kind);  // films, series and anime have no authors here
       if (query.value.trim()) look();
     }
     function label() {
-      const last = at >= files.length - 1;
-      go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (last ? t("Done") : t("Next")));
-      heading.textContent = files.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: files.length }) : t("Add to Plack");
-      skip.hidden = files.length < 2 || last;
+      const last = at >= pages.length - 1, p = page(), n = p ? p.files.length : 0;
+      go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (n > 1 ? t(last ? "Add %(n)s episodes" : "Add %(n)s episodes, next", { n }) : last ? t("Done") : t("Next")));
+      heading.textContent = n > 1 ? t("Add a series · %(n)s episodes", { n }) : pages.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: pages.length }) : t("Add to Plack");
+      skip.hidden = pages.length < 2 || last;
       ready();
     }
     function clear() {
@@ -420,65 +430,96 @@
     query.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); look(); } });
     query.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 500); });
     title.addEventListener("input", ready);
-    // A file's own details first; then the sources are asked by its title.
-    async function show() {
+    // A page shows what its file says about itself; then the sources are asked by that title.
+    function show() {
       clear();
       label();
-      const one = file();
-      if (!one) { title.focus(); return; }
-      if (fileName) setTimeout(() => { fileName.textContent = one.name; });
-      state.textContent = t("Reading %(name)s…", { name: one.name });
-      const form = new FormData();
-      form.append("file", one);
-      try {
-        const resp = await fetch("/plack/data/read-file", { method: "POST", body: form, headers: { Accept: "application/json" } });
-        const got = await resp.json();
-        if (!resp.ok) throw new Error(got.detail || String(resp.status));
-        if (file() !== one) return;
-        setKind(got.kind);
-        title.value = got.title || "";
-        authors.value = (got.authors || []).join(", ");
-        year.value = got.year || "";
-        query.value = [got.title, (got.authors || [])[0]].filter(Boolean).join(" ");
-        state.textContent = "";
-        look();
-      } catch (e) { state.textContent = ""; title.value = one.name.replace(/\.[^.]+$/, ""); }
+      const p = page();
+      if (!p) { title.focus(); return; }
+      const got = p.read;
+      if (fileName) setTimeout(() => { fileName.textContent = p.files.length > 1 ? t("%(n)s episodes", { n: p.files.length }) : p.files[0].name; });
+      setKind(got.kind);
+      title.value = got.title || "";
+      authors.value = (got.authors || []).join(", ");
+      year.value = got.year || "";
+      query.value = [got.title, (got.authors || [])[0]].filter(Boolean).join(" ");
+      look();
       ready();
       title.focus();
     }
     function step(by) {
       at += by;
-      if (at >= files.length) { m.close(); return; }
+      if (at >= pages.length) { m.close(); return; }
       show();
     }
-    function choose(list) {
-      files = [...list].filter((x) => x.size || x.name);
+    // Every file is read first, so the episodes of one show can share a page (as Sound's songs of one album).
+    async function choose(list) {
+      const files = [...list].filter((x) => x.size || x.name);
+      if (!files.length) return;
+      toForm();
+      details.hidden = true;
+      find.hidden = true;
+      fileBox.hidden = false;
+      const reads = [];
+      for (let i = 0; i < files.length; i++) {
+        state.textContent = files.length > 1 ? t("Reading %(n)s of %(total)s…", { n: i + 1, total: files.length }) : t("Reading %(name)s…", { name: files[i].name });
+        const form = new FormData();
+        form.append("file", files[i]);
+        try {
+          const resp = await fetch("/plack/data/read-file", { method: "POST", body: form, headers: { Accept: "application/json" } });
+          const got = await resp.json();
+          if (!resp.ok) throw new Error(got.detail || String(resp.status));
+          reads.push({ file: files[i], read: got });
+        } catch (e) { reads.push({ file: files[i], read: { title: files[i].name.replace(/\.[^.]+$/, ""), authors: [], year: "", kind: "book" } }); }
+      }
+      state.textContent = "";
+      const shows = new Map();
+      pages = [];
+      for (const r of reads) {
+        if (r.read.kind === "tv") {
+          const key = r.read.title.toLowerCase();
+          if (shows.has(key)) { shows.get(key).files.push(r.file); continue; }
+          const p = { files: [r.file], read: r.read };
+          shows.set(key, p);
+          pages.push(p);
+        } else pages.push({ files: [r.file], read: r.read });
+      }
       at = 0;
-      if (files.length) setKind(files.some((x) => /\.(cb[zrt7]|cbz)$/i.test(x.name)) ? "manga" : "book");
-      fileBox.hidden = files.length > 1;
+      fileBox.hidden = reads.length > 1;
+      details.hidden = false;
+      find.hidden = false;
       show();
     }
-    go.addEventListener("click", async () => {
-      const name = title.value.trim();
-      if (!name) { CCUI.toast(t("The entry needs a title")); return; }
-      const chosen = { title: name, authors: authors.value.split(",").map((x) => x.trim()).filter(Boolean), year: year.value.trim(), genres };
-      if (hit) for (const k of SOURCE_KEEP) if (hit[k]) chosen[k] = hit[k];
+    async function upload(chosen, one) {
       const form = new FormData();
       form.append("chosen", JSON.stringify(chosen));
       form.append("kind", kind);
       form.append("status", status);
-      const one = file();
-      if (one && FILE_KINDS.has(kind)) form.append("file", one);
+      if (one) form.append("file", one);
+      const resp = await fetch("/plack/data/new", { method: "POST", body: form, headers: { Accept: "application/json" } });
+      if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
+      const got = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."));
+      return got;
+    }
+    go.addEventListener("click", async () => {
+      const name = title.value.trim();
+      if (!name) { CCUI.toast(t("The entry needs a title")); return; }
+      const chosen = { title: name, authors: BOOK_KINDS.has(kind) ? authors.value.split(",").map((x) => x.trim()).filter(Boolean) : [], year: year.value.trim(), genres };
+      if (hit) for (const k of SOURCE_KEEP) if (hit[k]) chosen[k] = hit[k];
+      const p = page();
       sending = true; ready();
       try {
-        const resp = await fetch("/plack/data/new", { method: "POST", body: form, headers: { Accept: "application/json" } });
-        if (resp.redirected || resp.status === 401) { window.location.reload(); return; }
-        const got = await resp.json().catch(() => ({}));
-        if (!resp.ok) { CCUI.toast(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."), { variant: "error" }); return; }
-        added.push(got.uid);
-        if (at < files.length - 1) step(1);
+        const files = p ? p.files : [null];
+        for (let i = 0; i < files.length; i++) {
+          if (files.length > 1) state.textContent = t("Adding %(n)s of %(total)s…", { n: i + 1, total: files.length });
+          const got = await upload(chosen, files[i]);
+          if (!added.includes(got.uid)) added.push(got.uid);
+        }
+        state.textContent = "";
+        if (at < pages.length - 1) step(1);
         else m.close();
-      } catch (e) { failed(); }
+      } catch (e) { state.textContent = ""; CCUI.toast(e.message, { variant: "error" }); }
       finally { sending = false; ready(); }
     });
     // Entries already added stay added when the window is closed half way through.
@@ -491,6 +532,7 @@
       else { CCUI.toast(t("Added to Plack")); openItem(added[0]); }
     }
     fileInput.addEventListener("change", () => choose(fileInput.files));
+    dropInput.addEventListener("change", () => choose(dropInput.files));
     m.dialog.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
     m.dialog.addEventListener("drop", (e) => {
       if (!e.dataTransfer.files.length || e.target.closest("[data-upload-zone]")) return;
@@ -500,7 +542,7 @@
     setKind(kind);
     paintGenres();
     if (startFiles && startFiles.length) choose(startFiles);
-    else { label(); title.focus(); }
+    else label();
   }
   const addButton = document.querySelector("[data-plk-add]");
   if (addButton) {
@@ -509,9 +551,18 @@
     const views = document.querySelector(".plk-top .header-views");
     if (views && window.matchMedia("(min-width: 721px)").matches) views.after(addButton);
   }
-  // Books and comics dropped on Plack's page open the window with them, one after another.
-  document.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files") && !document.querySelector(".plk-add-window")) e.preventDefault(); });
+  // Files dragged over any Plack page show a drop overlay; dropped, they open the window with them.
+  const overlay = h("div", { class: "plk-drop-overlay", hidden: true, "aria-hidden": "true" },
+    h("div", { class: "plk-drop-card" }, icon("upload"), h("strong", {}, t("Drop to add to Plack")), h("span", {}, t("Books, comics, films and episodes"))));
+  document.body.append(overlay);
+  let dragDepth = 0;
+  const dragging = (e) => e.dataTransfer && e.dataTransfer.types.includes("Files") && !document.querySelector(".plk-add-window");
+  document.addEventListener("dragenter", (e) => { if (!dragging(e)) return; dragDepth++; overlay.hidden = false; });
+  document.addEventListener("dragleave", () => { if (dragDepth && --dragDepth === 0) overlay.hidden = true; });
+  document.addEventListener("dragover", (e) => { if (dragging(e)) e.preventDefault(); });
   document.addEventListener("drop", (e) => {
+    dragDepth = 0;
+    overlay.hidden = true;
     if (!e.dataTransfer.files.length || document.querySelector(".plk-add-window") || e.target.closest("[data-upload-zone]")) return;
     e.preventDefault();
     addWindow(e.dataTransfer.files);

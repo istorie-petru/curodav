@@ -258,8 +258,21 @@ def test_the_add_window_adds_every_kind_and_a_book_with_its_one_file(client):
     for refused in ({"kind": "game"}, {"kind": "book", "chosen": "{}"}, {"kind": "book", "status": "soon"}):
         data = {"chosen": json.dumps({"title": "X"}), **refused}
         assert client.post("/plack/data/new", data=data, headers=ORIGIN).status_code == 422
-    film_file = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, files={"file": ("s.mp4", b"x", "video/mp4")}, headers=ORIGIN)
-    assert film_file.status_code == 422
+    wrong = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, files={"file": ("s.epub", b"x", "application/epub+zip")}, headers=ORIGIN)
+    assert wrong.status_code == 422
+
+
+def test_films_and_episodes_go_into_videos_and_one_show_shares_its_entry(client):
+    show = {"title": "Northern Line", "authors": []}
+    first = client.post("/plack/data/new", data={"chosen": json.dumps(show), "kind": "tv"}, files={"file": ("Northern Line S02E01.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
+    second = client.post("/plack/data/new", data={"chosen": json.dumps(show), "kind": "tv"}, files={"file": ("Northern Line S02E02.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
+    assert first["uid"] == second["uid"] and first["file"] == "Northern Line/Season 2/Northern Line S02E01.mkv"
+    film = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "year": "1979"}), "kind": "film"}, files={"file": ("stalker.mp4", b"v", "video/mp4")}, headers=ORIGIN).json()
+    assert film["file"] == "Stalker (1979)/stalker.mp4" and _entry(client, film["uid"])["type"] == "film"
+    again = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "year": "1979"}), "kind": "film"}, files={"file": ("stalker.mp4", b"v", "video/mp4")}, headers=ORIGIN)
+    assert again.status_code == 422
+    read = client.post("/plack/data/read-file", files={"file": ("Severance.S01E03.1080p.WEB.mkv", b"v", "video/x-matroska")}, headers=ORIGIN).json()
+    assert read["kind"] == "tv" and read["title"] == "Severance" and read["episode"] == 3
 
 
 def test_a_dropped_file_is_read_before_anything_is_stored(client):

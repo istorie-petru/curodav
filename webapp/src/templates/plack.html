@@ -54,7 +54,8 @@
     <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
     <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
 </nav>
-<template id="plk-add-file"><div class="field is-wide"><span>{{ _("File") }}</span>{{ upload_input('file', accept=add_accept, label='Choose or drop books and comics', multiple=True) }}</div></template>
+<template id="plk-add-drop">{{ upload_input('files', accept=add_accept, label='Drop books, comics, films or episodes here, or choose them', multiple=True, large=True, formats='EPUB, PDF, MOBI, CBZ, CBR, MP4, MKV, WEBM') }}</template>
+<template id="plk-add-file"><div class="field is-wide"><span>{{ _("File") }}</span>{{ upload_input('file', accept=add_accept, label='Choose or drop files', multiple=True) }}</div></template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}
 <script src="{{ static_url('i18n.js') }}"></script>

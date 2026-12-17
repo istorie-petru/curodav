@@ -258,7 +258,8 @@ body.plk-playing .toast-stack{z-index:100;}
 .plk-add{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--space-5); align-items:start;}
 .plk-add-inputs, .plk-add-details, .plk-add-find, .plk-add-filebox{display:flex; flex-direction:column; gap:var(--space-3); min-width:0;}
 .plk-add .field{margin:0;}
-.plk-add .field[hidden], .plk-add-filebox[hidden], .plk-add-window .btn[hidden]{display:none;}
+.plk-add .field[hidden], .plk-add-filebox[hidden], .plk-add-window .btn[hidden], .plk-add[hidden], .plk-add-drop[hidden]{display:none;}
+.plk-add-drop .upload-zone{min-height:300px; justify-content:center;}
 .plk-add input[type="text"], .plk-add .plk-select{width:100%; min-width:0; box-sizing:border-box;}
 .plk-select{justify-content:space-between;}
 .plk-add-state{margin:calc(-1 * var(--space-2)) 0 0;}
@@ -275,3 +276,9 @@ body.plk-playing .toast-stack{z-index:100;}
 .plk-add-hit-text{display:flex; flex-direction:column; gap:2px; min-width:0;}
 .plk-add-hit-title{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 @media (max-width:720px){ .plk-add{grid-template-columns:minmax(0,1fr);} }
+/* Files dragged over the page: one calm card in the middle; it never takes the pointer (the drop reaches the page). */
+.plk-drop-overlay{position:fixed; inset:0; z-index:90; display:grid; place-items:center; background:color-mix(in srgb, var(--bg-primary) 72%, transparent); pointer-events:none;}
+.plk-drop-overlay[hidden]{display:none;}
+.plk-drop-card{display:flex; flex-direction:column; align-items:center; gap:var(--space-2); padding:var(--space-6) var(--space-8); border:2px dashed var(--accent); border-radius:var(--radius-lg, 16px); background:var(--bg-elevated); box-shadow:var(--elevation-2);}
+.plk-drop-card .icon{width:32px; height:32px; color:var(--accent);}
+.plk-drop-card span{color:var(--fg-secondary); font-size:var(--text-sm);}
