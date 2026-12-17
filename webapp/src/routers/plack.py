@@ -60,6 +60,22 @@ def library(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
     return Response(body, media_type="application/json", headers=headers)
 
 
+@router.put("/data/item/{uid}/details")
+def details(uid: str, body: Body_, conn=Depends(get_db)):
+    """Details edited in the inspector: title, authors, year, series, volume, publisher, isbn, summary, keywords, started_on, finished_on."""
+    return _run(plack_web.edit, conn, uid, body)
+
+
+@router.post("/data/item/{uid}/forget-place")
+def forget_place(uid: str, conn=Depends(get_db)):
+    return _run(plack_web.forget_place, conn, uid)
+
+
+@router.post("/data/item/{uid}/delete")
+def delete(uid: str, conn=Depends(get_db)):
+    return _run(plack_web.delete, conn, uid)
+
+
 @router.get("/data/year")
 def year(conn=Depends(get_db)):
     return plack_web.year(conn)

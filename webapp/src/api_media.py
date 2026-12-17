@@ -67,6 +67,7 @@ def catalogue(conn: sqlite3.Connection) -> dict[str, Any]:
             "status": media.normal_status(c.get("status") or "") or "", "progress": c.get("progress") or 0,
             "progress_total": c.get("progress_total") or 0, "score": c.get("score"), "cover": cover,
             "added_at": c.get("created_at") or "", "updated_at": c.get("updated_at") or "",
+            "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
             "files": files.get(c["uid"], []),
             "read_fraction": place["fraction"] if place else None, "read_at": place["updated_at"] if place else None,
         })

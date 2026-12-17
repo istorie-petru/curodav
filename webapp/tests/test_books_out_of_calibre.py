@@ -152,3 +152,17 @@ def test_the_migration_writes_the_format_lists_again(setup):
     conn.commit()
     migrations_files.book_formats_follow_files(conn)
     assert db.get_edition(conn, edition["uid"])["calibre_formats"] == "EPUB,PDF"
+
+
+def test_plack_delete_puts_the_book_folder_in_the_bin(setup):
+    """Deleting in Plack (István 2026-12-17): the entry goes, its Author/Title folder goes to the bin, where it can be put back."""
+    from src import explorer_files, plack_web
+
+    conn, tmp_path, uid, edition = setup
+    migrations_files.books_leave_calibre(conn)
+    folder = media_books.file_for(conn, edition["uid"], "PDF")[0].parent
+    assert folder.is_dir()
+    assert plack_web.delete(conn, uid)["binned"] == 1
+    assert db.get_citation_raw(conn, uid) is None and not folder.exists()
+    binned = [p for p in explorer_files.bin_dir(conn).rglob("*.pdf")]
+    assert [p.name for p in binned] == ["The Dispossessed.pdf"]

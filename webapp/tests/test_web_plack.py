@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from src import api_discover, db, main, sidebar_apps, web_apps
+from src import api_discover, book_reader, db, main, sidebar_apps, web_apps
 from src.routers import plack as plack_router
 
 ORIGIN = {"Origin": "http://testserver"}
@@ -148,3 +148,26 @@ def test_search_over_every_kind_and_the_starter_shelves(client, monkeypatch, tmp
     assert [s["key"] for s in got["sections"]] == ["book", "anime"]
     monkeypatch.setattr(api_discover, "starter", lambda conn, path: {"sections": [{"key": "book", "items": []}], "stale": False, "note": ""})
     assert client.get("/plack/data/starter").json() == {"sections": [{"key": "book", "items": []}], "note": ""}
+
+
+def test_details_dates_and_the_description_edit_in_place(client):
+    uid = _add(client, type="book", title="Orb", status="current")
+    got = client.put(f"/plack/data/item/{uid}/details", json={"title": "Orb: On the Movements", "authors": ["Uoto"], "year": "2020",
+                     "series": "Orb", "volume": "1", "publisher": "Shogakukan", "summary": "Heliocentrism, forbidden.", "keywords": ["History", "History", " Science "],
+                     "started_on": "2026-12-01", "finished_on": ""}, headers=ORIGIN).json()
+    assert got["title"] == "Orb: On the Movements" and got["authors"] == ["Uoto"] and got["series"] == "Orb" and got["publisher"] == "Shogakukan"
+    assert got["keywords"] == ["History", "Science"] and got["summary"] == "Heliocentrism, forbidden." and got["started_on"] == "2026-12-01"
+    for refused in ({"progress": 3}, {"started_on": "yesterday"}, {"title": " "}):
+        assert client.put(f"/plack/data/item/{uid}/details", json=refused, headers=ORIGIN).status_code == 422
+
+
+def test_removing_reading_progress_and_deleting(client):
+    uid = _add(client, type="book", title="Orb", status="current")
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        book_reader.save_position(conn, uid, "epubcfi(/6/4)", 0.4)
+    assert _item(client, uid)["read_fraction"] == 0.4
+    assert client.post(f"/plack/data/item/{uid}/forget-place", headers=ORIGIN).status_code == 200
+    assert _item(client, uid)["read_fraction"] is None and _entry(client, uid)["status"] == "current"
+    assert client.post(f"/plack/data/item/{uid}/delete", headers=ORIGIN).json()["binned"] == 0
+    assert _entry(client, uid) is None
+    assert client.post(f"/plack/data/item/{uid}/delete", headers=ORIGIN).status_code == 404

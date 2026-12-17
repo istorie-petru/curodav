@@ -16,7 +16,7 @@ from . import api_service, clock, db, media
 from .api_write import EditError
 
 EDITION_DETAILS = ("doi", "url", "publisher", "place", "edition", "isbn")
-TEXT_FIELDS = ("title", "subtitle", "year", "container_title", "publisher", "place", "edition", "volume", "issue", "pages",
+TEXT_FIELDS = ("title", "subtitle", "year", "container_title", "publisher", "place", "edition", "series", "volume", "issue", "pages",
                "doi", "isbn", "issn", "url", "accessed", "institution", "degree", "editors", "note", "summary")
 
 

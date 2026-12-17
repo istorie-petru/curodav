@@ -183,5 +183,15 @@
  "Highest rated": "Cele mai apreciate",
  "Most popular": "Cele mai populare",
  "All-time favourites": "Preferatele dintotdeauna",
- "Popular this season": "Populare în acest sezon"
+ "Popular this season": "Populare în acest sezon",
+ "View, sort and filter": "Vizualizare, ordine și filtre",
+ "Grid": "Grilă",
+ "Authors": "Autori",
+ "Remove reading progress": "Șterge progresul lecturii",
+ "Progress removed from %(t)s": "Progresul pentru %(t)s a fost șters",
+ "Delete %(t)s? Its files go to the bin, where you can put them back.": "Ștergi %(t)s? Fișierele merg în coș, de unde le poți pune la loc.",
+ "Delete %(t)s?": "Ștergi %(t)s?",
+ "%(t)s deleted": "%(t)s a fost șters",
+ "Last opened": "Deschise recent",
+ "Newest added": "Adăugate recent"
 }

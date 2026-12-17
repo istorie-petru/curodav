@@ -20,7 +20,9 @@
   // The kinds the tabs offer, in this order, when the library holds any; Search asks the sources for these five.
   const KINDS = [["book", "Books"], ["manga", "Manga"], ["comic", "Comics"], ["tv", "Series"], ["anime", "Anime"], ["film", "Films"], ["game", "Games"]];
   const FIND_KINDS = [["book", "Books"], ["manga", "Manga"], ["anime", "Anime"], ["tv", "Series"], ["film", "Films"]];
-  const ORDERS = [["added", "Newest added"], ["title", "Title"], ["year", "Year"], ["rating", "Rating"], ["recent", "Last opened"]];
+  const ORDERS = [["recent", "Last opened"], ["added", "Newest added"], ["title", "Title"], ["author", "Author"], ["year", "Year"], ["rating", "Rating"], ["started", "Started"], ["finished", "Finished"]];
+  // Tracking and Library show as a list, a table or a grid, picked in the header's View, sort and filter panel (István 2026-12-17).
+  const LAYOUTS = [["list", "List"], ["table", "Table"], ["grid", "Grid"]];
   const SCREEN = new Set(["film", "tv", "anime"]);
   // The header's three views (István 2026-12-13): Books, Comics and Shows; none picked shows everything, games included.
   const VIEWS = { books: (type) => !["manga", "comic", "film", "tv", "anime", "game"].includes(type), comics: (type) => type === "manga" || type === "comic", shows: (type) => SCREEN.has(type) };
@@ -180,7 +182,10 @@
       rating: (a, b) => (b.score ?? -1) - (a.score ?? -1),
       recent: (a, b) => String(b.read_at || (b.screen && b.screen.played_at) || "").localeCompare(String(a.read_at || (a.screen && a.screen.played_at) || "")),
       added: (a, b) => String(b.added_at).localeCompare(String(a.added_at)),
-    }[how || "added"];
+      author: (a, b) => String(a.authors[0] || "\uffff").localeCompare(String(b.authors[0] || "\uffff")) || a.title.localeCompare(b.title),
+      started: (a, b) => String(b.started_on || "").localeCompare(String(a.started_on || "")),
+      finished: (a, b) => String(b.finished_on || "").localeCompare(String(a.finished_on || "")),
+    }[how] || ((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
     return items.slice().sort(by);
   }
 
@@ -312,39 +317,49 @@
   }
 
   // ---- Tracking ----
-  function tracking(r) {
-    const only = r.params.status && STATUSES.includes(r.params.status) ? r.params.status : "";
-    const items = ofKind(lib.items).filter((i) => i.status && matches(i, query));
-    const tabs = h("div", { class: "plk-tabs", role: "tablist" });
-    [["", t("All")]].concat(STATUSES.map((s) => [s, t(NEUTRAL[s])])).forEach(([s, n]) => {
-      const count = s ? items.filter((i) => i.status === s).length : items.length;
-      tabs.append(h("a", { role: "tab", class: "plk-tab", href: "#/tracking" + (s ? "?status=" + s : ""), "aria-selected": String(s === only) }, n, count ? h("small", {}, String(count)) : null));
-    });
-    const table = h("div", { class: "plk-list", role: "list" });
-    let any = false;
+  const layoutOf = (page) => (LAYOUTS.some(([k]) => k === f["layout_" + page]) ? f["layout_" + page] : page === "library" ? "grid" : "list");
+  function tracking() {
+    const only = STATUSES.includes(f.status) ? f.status : "";
+    const items = ofKind(lib.items).filter((i) => i.status && (!only || i.status === only) && matches(i, query));
+    if (!items.length) return [CCUI.emptyState(query || only ? t("Nothing matches.") : t("Nothing tracked yet. Give an entry a status and it shows here."))];
+    const how = f.order || "recent", layout = layoutOf("tracking");
+    if (layout === "table") return [table(order(items, how))];
+    if (layout === "grid") return [grid(order(items, how), (i) => card(i, { pill: true })), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
+    const list = h("div", { class: "plk-list", role: "list" });
     for (const s of STATUSES) {
-      if (only && s !== only) continue;
-      let list = order(items.filter((i) => i.status === s), f.order || (s === "finished" ? "recent" : "recent"));
-      if (!list.length) continue;
-      any = true;
-      const cut = !only && !query && s === "finished" && list.length > 10;
-      if (!only) table.append(h("div", { class: "plk-list-head" }, h("span", {}, t(HEADINGS[s])), h("small", {}, String(list.length))));
-      if (cut) list = list.slice(0, 10);
-      list.forEach((i) => table.append(trackRow(i)));
-      if (cut) table.append(h("a", { class: "plk-list-more", href: "#/tracking?status=finished" }, t("See all finished")));
+      let some = order(items.filter((i) => i.status === s), how);
+      if (!some.length) continue;
+      const cut = !only && !query && s === "finished" && some.length > 10;
+      if (!only) list.append(h("div", { class: "plk-list-head" }, h("span", {}, t(HEADINGS[s])), h("small", {}, String(some.length))));
+      if (cut) some = some.slice(0, 10);
+      some.forEach((i) => list.append(trackRow(i)));
+      if (cut) list.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-list-more", onclick: () => change({ status: "finished" }) }, t("See all finished")));
     }
-    return [tabs, any ? table : CCUI.emptyState(query ? t("Nothing matches.") : t("Nothing tracked yet. Give an entry a status and it shows here."))];
+    return [list];
   }
+  const statusPill = (item) => h("button", { type: "button", class: "plk-status", "aria-haspopup": "menu", title: t("Change the status"),
+    onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, item); } }, item.status ? word(item, item.status) : t("No status"), icon("chevron-down"));
   function trackRow(item) {
     const p = progress(item);
-    const pill = h("button", { type: "button", class: "plk-status", "aria-haspopup": "menu", title: t("Change the status"),
-      onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, item); } }, word(item, item.status), icon("chevron-down"));
     return h("div", { class: "plk-line", role: "listitem", tabindex: "0", onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
       cover(item, 120),
       h("span", { class: "plk-line-text" }, h("strong", {}, item.title), h("span", { class: "plk-card-sub" }, [kindName(item.type), item.year, item.authors.slice(0, 2).join(", ")].filter(Boolean).join(" · "))),
       h("span", { class: "plk-line-rating" }, stars(rated(item))),
       h("span", { class: "plk-line-progress" }, p ? p.text : ""),
-      pill);
+      statusPill(item));
+  }
+  // The compact view: one row per entry, a column per detail, the status changed in place.
+  function table(items) {
+    const cell = (...kids) => h("td", {}, ...kids);
+    const body = h("tbody", {}, items.map((item) => {
+      const p = progress(item);
+      return h("tr", { tabindex: "0", onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
+        h("td", { class: "plk-td-cover" }, cover(item, 80)), h("td", { class: "plk-td-title" }, item.title), cell(item.authors.slice(0, 2).join(", ")),
+        cell(kindName(item.type)), cell(item.year || ""), h("td", { class: "plk-td-progress" }, p ? [bar(p.value), h("small", {}, p.text)] : ""),
+        h("td", { class: "plk-line-rating" }, stars(rated(item))), cell(item.started_on ? day(item.started_on) : ""), cell(item.finished_on ? day(item.finished_on) : ""), cell(statusPill(item)));
+    }));
+    const head = h("thead", {}, h("tr", {}, ["", t("Title"), t("Author"), t("Kind"), t("Year"), t("Progress"), t("Rating"), t("Started"), t("Finished"), t("Status")].map((n) => h("th", {}, n))));
+    return h("div", { class: "plk-table-box" }, h("table", { class: "plk-table" }, head, body), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length)));
   }
 
   // ---- Library and series ----
@@ -355,6 +370,9 @@
     items = order(items, f.order || "added");
     const head = r.params.tag ? heading(r.params.tag, h("a", { class: "btn btn-ghost btn-sm", href: "#/library" }, icon("x"), t("All entries"))) : null;
     if (!items.length) return [head, CCUI.emptyState(query || f.status || r.params.tag ? t("Nothing matches.") : t("Nothing here yet."))];
+    const layout = layoutOf("library");
+    if (layout === "table") return [head, table(items)];
+    if (layout === "list") return [head, h("div", { class: "plk-list", role: "list" }, items.map(trackRow)), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
     return [head, grid(items, (i) => card(i)),
       h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
   }
@@ -378,7 +396,14 @@
   // ---- render ----
   function render() {
     if (!loaded) return;
-    const r = route();
+    let r = route();
+    // Home's "See all" links name a status: it becomes the Status filter, a pill like any other.
+    if (r.name === "tracking" && STATUSES.includes(r.params.status)) {
+      f.status = r.params.status;
+      try { sessionStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* storage blocked */ }
+      history.replaceState(null, "", "#/tracking");
+      r = route();
+    }
     document.querySelectorAll(".plk-nav a[data-nav], .plk-tabbar a[data-nav]").forEach((a) => {
       const on = a.dataset.nav === r.name || a.dataset.nav === "series:" + r.arg;
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -429,6 +454,7 @@
     const primary = a ? h("button", { type: "button", class: "btn primary", onclick: a.run }, icon(a.icon), a.label) : h("button", { type: "button", class: "btn primary", onclick: closePanel }, t("Done"));
     panelFrame(head, [rows, more], [menuBtn, h("span", { class: "spacer" }), primary]);
     if (fresh) panel.scrollTop = 0;
+    rows.append(h("div", { class: "plk-group-head" }, t("Tracking")));
     rows.append(row(t("Status"), item.status ? word(item, item.status) : t("No status"), (e) => statusMenu(e.currentTarget, item)));
     const p = progress(item);
     if (p) rows.append(row(item.readable ? t("Read") : t("Watched"), h("span", { class: "plk-row-progress" }, p.text, bar(p.value))));
@@ -438,17 +464,18 @@
     const rating = detail.rating;
     rows.append(row(t("Rating"), rating.overall == null ? t("Not rated") : stars(rating.overall), (e) => rateMenu(e.currentTarget, item, rating, "")));
     rating.criteria.forEach((c) => rows.append(row(c.name, c.value == null ? "—" : stars(c.value), (e) => rateMenu(e.currentTarget, item, rating, c.name))));
-    if (detail.started_on) rows.append(row(t("Started"), day(detail.started_on)));
-    if (detail.finished_on) rows.append(row(t("Finished"), day(detail.finished_on)));
-    if (item.series) rows.append(h("a", { class: "plk-row-field is-button", href: "#/series/" + encodeURIComponent(item.series) }, h("span", { class: "plk-row-label" }, t("Series")), h("span", { class: "plk-row-value" }, item.series + (item.volume ? " · " + item.volume : ""))));
-    if (detail.summary) {
-      const text = h("p", { class: "plk-summary" }, detail.summary);
-      more.append(text);
-      if (detail.summary.length > 360) {
-        text.classList.add("is-short");
-        more.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-summary-more", onclick: (e) => { text.classList.remove("is-short"); e.currentTarget.remove(); } }, t("Show more")));
-      }
-    }
+    rows.append(editRow(uid, detail, "started_on"), editRow(uid, detail, "finished_on"));
+    rows.append(h("div", { class: "plk-group-head" }, t("About")));
+    const about = ["title", "authors", "year", "series", "volume", "publisher", "isbn", "keywords"];
+    about.filter((k) => filled(detail[k]) || k === "title").forEach((k) => rows.append(editRow(uid, detail, k)));
+    const empty = about.filter((k) => !filled(detail[k]) && k !== "title").concat(detail.summary ? [] : ["summary"]);
+    if (empty.length) rows.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-add-detail", "aria-haspopup": "menu",
+      onclick: (e) => CCUI.menu.open({ anchor: e.currentTarget, ariaLabel: t("Add a detail"), entries: empty.map((k) => ({ label: t(FIELDS[k]), onSelect: () => {
+        if (k === "summary") { more.prepend(summaryEditor(uid, detail, true)); return; }
+        const r = editRow(uid, detail, k); e.target.closest(".plk-add-detail").before(r); r.click();
+      } })) }) }, icon("plus"), t("Add a detail")));
+    if (detail.summary) more.append(summaryEditor(uid, detail, false));
+    item.reference = detail.reference;
     if (detail.videos.length > 1) {
       more.append(h("h3", { class: "plk-sub-head" }, t("Episodes")));
       detail.videos.forEach((v) => {
@@ -458,8 +485,87 @@
           icon(v.watched ? "check" : "play"), h("span", { class: "plk-ep-name" }, name), h("span", { class: "plk-card-sub" }, state)));
       });
     }
-    if (item.tags.length) more.append(h("div", { class: "plk-tags" }, item.tags.map((tg) => h("a", { class: "plk-tag", href: "#/library?tag=" + encodeURIComponent(tg) }, tg))));
-    item.reference = detail.reference;
+  }
+  // ---- editing in the inspector: every detail in place, one field per row (István 2026-12-17) ----
+  const FIELDS = { title: "Title", authors: "Authors", year: "Year", series: "Series", volume: "Volume", publisher: "Publisher", isbn: "ISBN",
+    keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
+  const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!String(v || "").trim());
+  async function saveDetail(uid, fields) {
+    try {
+      const after = await send("/plack/data/item/" + encodeURIComponent(uid) + "/details", "PUT", fields);
+      await load();
+      return after;
+    } catch (e) { failed(); return null; }
+  }
+  function shown(detail, k) {
+    const v = detail[k];
+    if (k === "started_on" || k === "finished_on") return v ? day(v) : h("span", { class: "plk-row-empty" }, t("Add a date"));
+    if (k === "authors") return v.length ? h("span", { class: "plk-row-links" }, v.map((n) => h("a", { href: "#/author/" + encodeURIComponent(n), onclick: (e) => e.stopPropagation() }, n))) : "";
+    if (k === "series" && v) return h("a", { href: "#/series/" + encodeURIComponent(v), onclick: (e) => e.stopPropagation() }, v);
+    if (k === "keywords") return h("span", { class: "plk-row-chips" }, v.map((w) => h("span", { class: "plk-chip" }, w)));
+    return String(v || "");
+  }
+  function editRow(uid, detail, k) {
+    const value = h("span", { class: "plk-row-value" }, shown(detail, k));
+    const r = h("div", { class: "plk-row-field is-button", role: "button", tabindex: "0", title: t("Click to edit") }, h("span", { class: "plk-row-label" }, t(FIELDS[k])), value);
+    const start = () => {
+      if (r.classList.contains("is-editing")) return;
+      r.classList.add("is-editing");
+      const before = k === "authors" ? detail.authors.join("; ") : k === "keywords" ? detail.keywords.join(", ") : String(detail[k] || "");
+      const input = h("input", { class: "input plk-row-input", type: k.endsWith("_on") ? "date" : "text", value: before, "aria-label": t(FIELDS[k]) });
+      let done = false;
+      const finish = async (keep) => {
+        if (done) return;
+        done = true;
+        const now = input.value.trim();
+        if (!keep || now === before) { r.classList.remove("is-editing"); value.replaceChildren(shown(detail, k)); return; }
+        const sent = k === "authors" ? now.split(";").map((x) => x.trim()).filter(Boolean) : k === "keywords" ? now.split(",").map((x) => x.trim()).filter(Boolean) : now;
+        const after = await saveDetail(uid, { [k]: sent });
+        if (after) Object.assign(detail, after);
+        r.classList.remove("is-editing");
+        value.replaceChildren(shown(detail, k));
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
+      input.addEventListener("blur", () => finish(true));
+      value.replaceChildren(input);
+      input.focus();
+      if (input.select && input.type === "text") input.select();
+    };
+    r.addEventListener("click", start);
+    r.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === r) { e.preventDefault(); start(); } });
+    return r;
+  }
+  // The description: shortened when long, edited in place as a text box.
+  function summaryEditor(uid, detail, startEditing) {
+    const box = h("div", { class: "plk-summary-box" });
+    const paint = () => {
+      const text = h("p", { class: "plk-summary", tabindex: "0", role: "button", title: t("Click to edit") }, detail.summary);
+      text.addEventListener("click", edit);
+      text.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); edit(); } });
+      box.replaceChildren(h("div", { class: "plk-group-head" }, t("Description")), text);
+      if (detail.summary.length > 360) {
+        text.classList.add("is-short");
+        box.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-summary-more", onclick: (e) => { text.classList.remove("is-short"); e.currentTarget.remove(); } }, t("Show more")));
+      }
+    };
+    function edit() {
+      const area = h("textarea", { class: "input plk-summary-input", rows: "8", "aria-label": t("Description") });
+      area.value = detail.summary || "";
+      let done = false;
+      const finish = async (keep) => {
+        if (done) return;
+        done = true;
+        const now = area.value.trim();
+        if (keep && now !== (detail.summary || "")) { const after = await saveDetail(uid, { summary: now }); if (after) Object.assign(detail, after); }
+        if (detail.summary) paint(); else box.remove();
+      };
+      area.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
+      area.addEventListener("blur", () => finish(true));
+      box.replaceChildren(h("div", { class: "plk-group-head" }, t("Description")), area);
+      area.focus();
+    }
+    if (startEditing) edit(); else paint();
+    return box;
   }
   function openFound(found, kind) {
     open = { found };
@@ -497,11 +603,32 @@
     await load();
   }
   function moreMenu(anchor, item) {
-    const entries = [{ label: t("Open in the Library"), icon: "square-pen", href: "/library/" + encodeURIComponent(item.uid) }];
-    entries.push({ label: t("Copy the reference"), icon: "copy", onSelect: async () => {
+    const entries = [{ label: t("Copy the reference"), icon: "copy", onSelect: async () => {
       try { await navigator.clipboard.writeText(item.reference || item.title); CCUI.toast(t("Reference copied")); } catch (e) { failed(); }
-    } });
+    } }];
+    const going = (item.read_fraction > 0) || (item.screen && item.screen.next && item.screen.next.position > 0);
+    if (going) entries.push(null, { label: t("Remove reading progress"), icon: "rotate-ccw", onSelect: () => forgetPlace(item) });
+    entries.push(null, { label: t("Delete"), icon: "trash-2", danger: true, onSelect: () => deleteItem(item) });
     CCUI.menu.open({ anchor, entries, ariaLabel: t("More") });
+  }
+  async function forgetPlace(item) {
+    try {
+      await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/forget-place", "POST");
+      CCUI.toast(t("Progress removed from %(t)s", { t: item.title }), { level: "quiet" });
+      await load();
+    } catch (e) { failed(); }
+  }
+  async function deleteItem(item) {
+    const withFile = item.files && item.files.length;
+    const ok = await CCUI.confirm(withFile ? t("Delete %(t)s? Its files go to the bin, where you can put them back.", { t: item.title }) : t("Delete %(t)s?", { t: item.title }),
+      { confirmLabel: t("Delete"), danger: true });
+    if (!ok) return;
+    try {
+      await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/delete", "POST");
+      closePanel();
+      CCUI.toast(t("%(t)s deleted", { t: item.title }));
+      await load();
+    } catch (e) { failed(); }
   }
 
   // ---- the player: films and episodes from the server, full screen ----
@@ -591,10 +718,14 @@
   const group = (label, ...options) => h("div", { class: "header-filters-group" }, h("div", { class: "header-filters-label" }, label), h("div", { class: "header-filters-options" }, ...options));
   function drawFilters() {
     const page = route().name, groups = [];
-    if (page === "library" || page === "series") {
-      groups.push(group(t("Status"), opt(t("Any"), !f.status, () => change({ status: "" })), ...STATUSES.map((s) => opt(t(NEUTRAL[s]), f.status === s, () => change({ status: s }))), opt(t("No status"), f.status === "none", () => change({ status: "none" }))));
+    if (page === "library" || page === "tracking") {
+      groups.push(group(t("View"), ...LAYOUTS.map(([k, n]) => opt(t(n), layoutOf(page) === k, () => change({ ["layout_" + page]: k })))));
+      groups.push(group(t("Sort"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
     }
-    if (page === "library" || page === "tracking") groups.push(group(t("Order"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
+    if (page === "library" || page === "series" || page === "tracking") {
+      groups.push(group(t("Status"), opt(t("Any"), !f.status, () => change({ status: "" })), ...STATUSES.map((s) => opt(t(NEUTRAL[s]), f.status === s, () => change({ status: s }))),
+        page === "tracking" ? null : opt(t("No status"), f.status === "none", () => change({ status: "none" }))));
+    }
     if (page === "search") {
       const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "", offered = FIND_KINDS.filter(([k]) => inView().includes(k));
       if (offered.length > 1) groups.push(group(t("Look for"), opt(t("All"), !inView().includes(f.find), () => change({ find: "", genre: "", year: "" })),
@@ -617,7 +748,7 @@
   function activeChips() {
     const page = route().name, chips = [];
     if (VIEW_NAMES[f.view]) chips.push([t(VIEW_NAMES[f.view]), "view"]);
-    if ((page === "library" || page === "series") && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
+    if ((page === "library" || page === "series" || (page === "tracking" && f.status !== "none")) && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
     const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
     if (page === "search" && inView().length > 1 && inView().includes(f.find)) chips.push([kindLabel(f.find), "find"]);
     if (page === "search" && f.genre && ["anime", "manga"].includes(kind)) chips.push([t(f.genre), "genre"]);
@@ -654,6 +785,8 @@
   }
   if (filtersButton) {
     filtersButton.setAttribute("aria-haspopup", "dialog");
+    filtersButton.setAttribute("aria-label", t("View, sort and filter"));
+    filtersButton.setAttribute("title", t("View, sort and filter"));
     filtersButton.setAttribute("aria-expanded", "false");
     filtersButton.addEventListener("click", (e) => { e.stopPropagation(); if (filtersPanel.hidden) openFilters(); else closeFilters(); });
     document.addEventListener("click", (e) => { if (!filtersPanel.hidden && !filtersPanel.contains(e.target) && !e.target.closest(".action-menu-panel, [role=menu]")) closeFilters(); });

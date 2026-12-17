@@ -259,6 +259,13 @@ def set_watched(conn: sqlite3.Connection, video_id: int, watched: bool) -> None:
     conn.commit()
 
 
+def forget_place(conn: sqlite3.Connection, video_id: int) -> None:
+    """Where an unwatched video stopped is forgotten, so it leaves Continue watching; watched ones stay watched."""
+    row = file_of(conn, video_id)[0]
+    conn.execute("UPDATE video_places SET position = 0, updated_at = '' WHERE path = ? AND watched = 0", (row["path"],))
+    conn.commit()
+
+
 # ---------------------------------------------------------------- the cache: repackaged films, subtitles, posters
 
 _jobs: dict[str, str] = {}  # cache name -> "running" or why it failed

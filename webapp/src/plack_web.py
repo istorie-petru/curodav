@@ -11,9 +11,14 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from . import api_media, api_service, book_convert, book_reader, citation_formats, db, media, video, video_library
+import re
 
-EDITABLE = ("status", "rating", "criteria")  # the only tracking the web changes
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, video, video_library
+
+EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
+# The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
+DETAILS = ("title", "authors", "year", "series", "volume", "publisher", "isbn", "summary", "keywords")
+DATES = ("started_on", "finished_on")
 
 
 def _videos(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -59,7 +64,11 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     if c is None:
         raise KeyError(uid)
     videos = [v for v in _videos(conn) if v["entry"] == uid]
-    return {"uid": uid, "summary": c.get("summary") or c.get("abstract") or "", "publisher": c.get("publisher") or "",
+    full = db.get_citation(conn, uid) or c  # with the details its editions hold (publisher, ISBN)
+    names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in c.get("authors") or []]
+    return {"uid": uid, "summary": c.get("summary") or c.get("abstract") or "", "publisher": full.get("publisher") or "",
+            "title": c.get("title") or "", "authors": names, "year": full.get("year") or "", "series": c.get("series") or "",
+            "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
             "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c)}
 
@@ -80,3 +89,64 @@ def year(conn: sqlite3.Connection) -> dict[str, Any]:
     found = api_service.reading_stats(conn, "year")
     finished = found.get("finished") or {}
     return {"seconds": int(found.get("seconds") or 0), "finished": int(finished.get("total") if isinstance(finished, dict) else finished or 0)}
+
+
+def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """One or more details from the inspector, each saved as typed; a book's files follow (media_books.push). Dates are
+    YYYY-MM-DD or empty. Anything else is refused, typed counts included."""
+    unknown = [k for k in body if k not in DETAILS + DATES]
+    if unknown:
+        raise ValueError(f"Plack does not change {', '.join(unknown)} here")
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    for name in DATES:
+        if name in body and body[name] and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(body[name])):
+            raise ValueError(f"{name} must be a date like 2026-12-17")
+    entry = {k: v for k, v in body.items() if k in DETAILS}
+    if "title" in entry and not str(entry["title"] or "").strip():
+        raise ValueError("An entry needs a title")
+    if "authors" in entry:
+        entry["authors"] = [str(a) for a in entry["authors"] or [] if str(a).strip()][:20]
+    if "keywords" in entry:
+        entry["keywords"] = list(dict.fromkeys(str(k).strip() for k in entry["keywords"] or [] if str(k).strip()))[:30]
+    if entry:
+        api_library.save_entry(conn, entry=entry, uid=uid, allow_duplicate=True)
+    dates = {k: str(body[k] or "") for k in DATES if k in body}
+    if dates:
+        api_library.set_tracking(conn, uid=uid, **dates)
+    return item(conn, uid)
+
+
+def forget_place(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """Remove reading progress (István 2026-12-17): the place read or played is forgotten, so the entry leaves Continue
+    reading or watching. Its status, dates and the episodes already watched stay."""
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    book_reader.forget_position(conn, uid)
+    for v in _videos(conn):
+        if v["entry"] == uid and not v["watched"]:
+            video.forget_place(conn, v["id"])
+    return {"uid": uid}
+
+
+def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """Deletes the entry. A book kept in Collections/Books goes to the bin folder by folder, so it can be put back from
+    the Explorer's bin; a book in a Calibre library goes as the Library deletes it."""
+    from . import book_store, explorer_files, files_tree
+
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    lib = media_books.library(conn)
+    root = files_tree.root_for(conn)
+    binned = 0
+    for e in db.list_editions(conn, uid):
+        book = e.get("calibre_uuid") or ""
+        if isinstance(lib, book_store.Store) and book and lib.book(book) and root is not None:
+            rel = (lib.folder / lib._path(book)).relative_to(root).as_posix()
+            if explorer_files.to_bin(conn, rel):
+                binned += 1
+            lib.delete_book(book)  # its rows; the folder is in the bin already
+        else:
+            media_books.delete_edition(conn, e["uid"])
+    db.delete_citation(conn, uid)
+    return {"uid": uid, "binned": binned}
