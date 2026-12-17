@@ -139,7 +139,10 @@ def forget_place(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
 
 def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     """Deletes the entry; its book goes to the Explorer's Bin first, so it can be put back from there: the book's folder in
-    Collections/Books (or a Calibre library), or the file kept in Curodav's own store. When there is no Bin, nothing is deleted."""
+    Collections/Books (or a Calibre library), and any file kept in Curodav's own store. All or nothing: when a move fails,
+    what was already moved goes back and the entry stays. Without a Bin nothing is deleted."""
+    import shutil
+
     from . import explorer_files, files_tree
 
     if db.get_citation_raw(conn, uid) is None:
@@ -148,22 +151,37 @@ def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
         raise ValueError("This server has no Bin folder")
     lib = media_books.library(conn)
     root = files_tree.root_for(conn)
-    binned = 0
+    moves: list[tuple[Path, str]] = []  # what goes to the Bin, with where it can be put back
+    books: list[str] = []
     for e in db.list_editions(conn, uid):
         book = (lib.book(e["calibre_uuid"]) if lib is not None and e.get("calibre_uuid") else None) or {}
         if book.get("path"):
             folder = lib.folder / book["path"]
-            origin = folder.relative_to(root).as_posix() if root is not None and folder.is_relative_to(root) else "Collections/Books/" + book["path"]
-            binned += explorer_files.move_to_bin(conn, folder, origin)
-            lib.delete_book(e["calibre_uuid"])  # its records; the folder is in the Bin already
-            continue
+            if folder.exists():
+                moves.append((folder, folder.relative_to(root).as_posix() if root is not None and folder.is_relative_to(root) else "Collections/Books/" + book["path"]))
+            books.append(e["calibre_uuid"])
         real = db.edition_file_path(conn, e["uid"])
         if real is not None:
             label = files_tree.safe_name(Path(e.get("file_label") or real.name).stem) + real.suffix.lower()
-            binned += explorer_files.move_to_bin(conn, real, "Collections/Books/" + label)
+            moves.append((real, "Collections/Books/" + label))
+    done: list[tuple[Path, Path]] = []
+    try:
+        for path, origin in moves:
+            place = explorer_files.move_to_bin(conn, path, origin)
+            if place is None:
+                raise OSError(f"{path.name} could not go to the Bin")
+            done.append((path, place))
+    except OSError as exc:
+        for path, place in reversed(done):  # put back what already moved; the entry stays as it was
+            place_dir = place.parent
+            shutil.move(str(place), str(path))
+            shutil.rmtree(place_dir, ignore_errors=True)
+        raise ValueError("The entry's files could not go to the Bin, so nothing was deleted") from exc
+    for book in books:
+        lib.delete_book(book)  # its records; the folder is in the Bin already
     db.delete_citation(conn, uid)
     files_tree.kick(conn)  # the entry's card and copies in Collections leave with the next look
-    return {"uid": uid, "binned": binned}
+    return {"uid": uid, "binned": len(done)}
 
 
 # ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----

@@ -734,7 +734,7 @@
   // One window makes and changes every collection, as Sound's playlist window. With `entries`, the new one holds them.
   function collectionWindow(c, entries) {
     const rules = Object.assign({}, (c && c.rules) || {});
-    let byRules = !!(c && c.rules), picture = null, dropPicture = false, sending = false;
+    let byRules = !!(c && c.rules), picture = null, dropPicture = false, sending = false, madeUid = "";
     const m = CCUI.modal.open({ title: c ? t("Edit collection") : t("New collection"), className: "plk-collection-window" });
     const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
     const text = (value, numeric) => { const x = h("input", { type: "text", autocomplete: "off", spellcheck: "false", inputmode: numeric ? "numeric" : null }); x.value = value == null ? "" : String(value); return x; };
@@ -810,8 +810,10 @@
       if (!c && entries && entries.length) body.entries = entries;
       sending = true; go.disabled = true;
       try {
-        const uid = c ? c.uid : (await send("/plack/data/collections", "POST", body)).uid;
-        if (c) await send("/plack/data/collections/" + encodeURIComponent(uid), "PUT", body);
+        // Made once: a retry after a failed cover upload changes the one already made instead of making another.
+        if (!c && !madeUid) madeUid = (await send("/plack/data/collections", "POST", body)).uid;
+        else await send("/plack/data/collections/" + encodeURIComponent(c ? c.uid : madeUid), "PUT", { name: body.name, description: body.description, icon: body.icon, ...("rules" in body ? { rules: body.rules } : {}) });
+        const uid = c ? c.uid : madeUid;
         if (picture || dropPicture) {
           const form = new FormData();
           if (picture) form.append("file", picture, "picture.png");

@@ -83,8 +83,9 @@ def _guess(filename: str):
     stem = PurePath(filename).stem.replace("_", " ").strip()
     if " - " in stem:
         author, _, title = (x.strip() for x in stem.partition(" - "))
-        if title and _name_like(title) and (not _name_like(author) or (len(author.split()) == 1 < len(title.split()))):
-            # "The Little Prince - Antoine de Saint-Exupery", "Dune - Frank Herbert": the title came first
+        if title and len(title.split()) >= 2 and _name_like(title) and not _name_like(author):
+            # "The Little Prince - Antoine de Saint-Exupery": the title came first. Otherwise "Author - Title" holds, as Calibre
+            # names files ("Orwell - Animal Farm"); a one-word title before a name ("Dune - Frank Herbert") stays unsure, so it too.
             author, title = title, author
         return title or stem, [media_metadata.split_name(author)]
     m = re.match(r"^(.*?)\s*\(([^()]+)\)$", stem)

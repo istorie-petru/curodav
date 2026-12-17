@@ -344,6 +344,20 @@ def test_a_file_name_with_the_title_first_is_read_the_right_way_round(client, mo
     sent = _send(client, "The Little Prince - Antoine de Saint-Exupery.pdf", b"%PDF-1.4\n%%EOF\n")
     assert sent["title"] == "The Little Prince" and sent["authors"] == ["Antoine de Saint-Exupery"]
     assert _send(client, "Ursula K. Le Guin - The Dispossessed.epub", b"PK")["title"] == "The Dispossessed"
+    for name, title in (("Orwell - Animal Farm.pdf", "Animal Farm"), ("Herbert - Dune Messiah.epub", "Dune Messiah"), ("Mircea Eliade - Maitreyi.epub", "Maitreyi")):
+        assert _send(client, name, b"%PDF-1.4\n%%EOF\n")["title"] == title, name
+
+
+def test_delete_puts_everything_back_when_the_bin_refuses(client, tmp_path, monkeypatch):
+    from src import explorer_files
+
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        db.set_app_meta(conn, "books_store", "own")
+    book = _new(client, {"title": "Kept Book", "authors": ["Ann Bee"]}, "book", token=_send(client, "x.pdf", b"%PDF-1.4\n%%EOF\n")["token"]).json()
+    monkeypatch.setattr(explorer_files, "move_to_bin", lambda conn, path, origin: None)
+    assert client.post(f"/plack/data/item/{book['uid']}/delete", headers=ORIGIN).status_code == 422
+    assert _entry(client, book["uid"]) is not None
+    assert (tmp_path / "files" / "Collections" / "Books" / "Ann Bee" / "Kept Book" / "Kept Book.pdf").is_file()
 
 
 def test_collections_are_hand_picked_in_order_or_filled_by_rules(client):
@@ -362,6 +376,8 @@ def test_collections_are_hand_picked_in_order_or_filled_by_rules(client):
     assert client.post(f"/plack/data/collections/{smart}/add", json={"entries": [film]}, headers=ORIGIN).status_code == 422
     for refused in ({"name": ""}, {"name": "X", "rules": {"view": "games"}}, {"name": "X", "rules": {"colour": "red"}}, {"name": "X", "rules": {"year_to": "soon"}}):
         assert client.post("/plack/data/collections", json=refused, headers=ORIGIN).status_code == 422
+    assert client.post("/plack/data/collections", json={"name": "Ghost", "entries": ["no-such-entry"]}, headers=ORIGIN).status_code == 404
+    assert "Ghost" not in {c["name"] for c in client.get("/plack/data/library").json()["collections"]}  # nothing half made
     client.post(f"/plack/data/item/{film}/delete", headers=ORIGIN)  # a deleted entry leaves its collections
     client.put(f"/plack/data/collections/{made}", json={"name": "Island", "icon": "palm-tree"}, headers=ORIGIN)
     got = {c["uid"]: c for c in client.get("/plack/data/library").json()["collections"]}
@@ -370,6 +386,22 @@ def test_collections_are_hand_picked_in_order_or_filled_by_rules(client):
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
     client.post(f"/plack/data/collections/{made}/picture", files={"file": ("p.png", png, "image/png")}, headers=ORIGIN)
     url = next(c for c in client.get("/plack/data/library").json()["collections"] if c["uid"] == made)["picture"]
-    assert client.get(url).content == png
+    picture = client.get(url)
+    assert picture.content == png and picture.headers["content-type"] == "image/png" and "nosniff" in picture.headers["x-content-type-options"]
+    assert client.post(f"/plack/data/collections/{made}/picture", files={"file": ("p.png", b"<html>", "image/png")}, headers=ORIGIN).status_code == 422
     assert client.post(f"/plack/data/collections/{made}/delete", headers=ORIGIN).json() == {"uid": made}
     assert _entry(client, ion) is not None and made not in {c["uid"] for c in client.get("/plack/data/library").json()["collections"]}
+
+
+def test_migrations_178_and_179_make_the_collection_tables_safely_twice(tmp_path):
+    import sqlite3
+
+    from src import migrations_library
+
+    conn = sqlite3.connect(tmp_path / "m.sqlite")
+    for _ in range(2):
+        migrations_library.plack_collections(conn)
+        migrations_library.plack_collection_icons(conn)
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(plack_collections)")}
+    assert {"uid", "name", "description", "rules_json", "picture", "icon"} <= columns
+    assert {r[1] for r in conn.execute("PRAGMA table_info(plack_collection_entries)")} == {"collection_uid", "citation_uid", "position"}

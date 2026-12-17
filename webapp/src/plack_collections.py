@@ -125,12 +125,14 @@ def save(conn: sqlite3.Connection, body: dict[str, Any], uid: str = "") -> dict[
         fields["icon"] = icon[:60]
     if "rules" in body:
         fields["rules_json"] = _rules(body["rules"])
-    uid = uid or str(uuid.uuid4())
-    db.save_plack_collection(conn, uid, fields)
-    if "entries" in body:
+    entries = None
+    if "entries" in body:  # checked before anything is written, so a refused list leaves no half-made collection
         if (fields["rules_json"] if "rules" in body else smart_now):
             raise ValueError("A collection that fills itself takes no entries by hand")
         entries = _entries(conn, body["entries"])
+    uid = uid or str(uuid.uuid4())
+    db.save_plack_collection(conn, uid, fields)
+    if entries is not None:
         db.set_plack_collection_entries(conn, uid, entries)
     return {"uid": uid}
 
@@ -174,6 +176,8 @@ def set_picture(conn: sqlite3.Connection, uid: str, data: bytes | None) -> dict[
     _live(conn, uid)
     if data and len(data) > 10 * 1024 * 1024:
         raise ValueError(uploads.too_large())
+    if data and picture_type(data) is None:
+        raise ValueError("The cover must be a PNG, JPEG, WebP or GIF picture")
     db.set_plack_collection_picture(conn, uid, data or None)
     return {"uid": uid}
 
@@ -183,3 +187,16 @@ def picture(conn: sqlite3.Connection, uid: str) -> bytes:
     if not data:
         raise KeyError(uid)
     return data
+
+
+def picture_type(data: bytes) -> str | None:
+    """The picture's type by its first bytes; None for anything else (it is never served as a picture then)."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    return None

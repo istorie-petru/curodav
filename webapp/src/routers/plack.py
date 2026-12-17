@@ -111,8 +111,10 @@ async def collection_picture(uid: str, file: UploadFile | None = File(None), con
 @router.get("/collection/{uid}/picture")
 def collection_picture_file(uid: str, conn=Depends(get_db)):
     data = _run(plack_collections.picture, conn, uid)
-    return Response(data, media_type="image/webp" if data[:4] == b"RIFF" else "image/png" if data[:4] == b"\x89PNG" else "image/jpeg",
-                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
+    kind = plack_collections.picture_type(data)
+    if kind is None:
+        raise HTTPException(404, "Not found")
+    return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
 
 # ---- Library care (István 2026-12-17): lists to look through, proposals reviewed before they are written, one Undo per run ----

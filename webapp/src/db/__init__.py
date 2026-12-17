@@ -502,7 +502,6 @@ from .media import (  # noqa: E402
     save_plack_collection,
     delete_plack_collection,
     set_plack_collection_entries,
-    forget_plack_entry,
     set_plack_collection_picture,
     plack_collection_picture,
     advanced_rating,

@@ -325,5 +325,11 @@
  "Smart collection": "Colecție inteligentă",
  "Collection": "Colecție",
  "None": "Niciuna",
- "Nothing here yet. Add entries from their ⋯ menu.": "Nimic aici încă. Adaugă intrări din meniul lor ⋯."
+ "Nothing here yet. Add entries from their ⋯ menu.": "Nimic aici încă. Adaugă intrări din meniul lor ⋯.",
+ "The entry's files could not go to the Bin, so nothing was deleted": "Fișierele intrării nu au putut merge în Coș, așa că nu s-a șters nimic",
+ "The cover must be a PNG, JPEG, WebP or GIF picture": "Coperta trebuie să fie o imagine PNG, JPEG, WebP sau GIF",
+ "A collection that fills itself takes no entries by hand": "O colecție care se umple singură nu primește intrări de mână",
+ "Pick an icon from the list": "Alege o pictogramă din listă",
+ "Pick Books, Comics or Shows": "Alege Cărți, Benzi desenate sau Seriale",
+ "Unknown order": "Ordine necunoscută"
 }

@@ -429,12 +429,6 @@ def set_plack_collection_entries(conn: sqlite3.Connection, uid: str, entries: li
     conn.commit()
 
 
-def forget_plack_entry(conn: sqlite3.Connection, citation_uid: str) -> None:
-    """A deleted entry leaves every collection."""
-    conn.execute("DELETE FROM plack_collection_entries WHERE citation_uid = ?", (citation_uid,))
-    conn.commit()
-
-
 def set_plack_collection_picture(conn: sqlite3.Connection, uid: str, data: bytes | None) -> None:
     conn.execute("UPDATE plack_collections SET picture = ?, picture_at = ? WHERE uid = ?",
                  (data, datetime.now(timezone.utc).isoformat(timespec="seconds") if data else "", uid))
