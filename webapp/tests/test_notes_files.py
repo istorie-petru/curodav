@@ -97,18 +97,57 @@ def test_renaming_the_file_renames_the_note_and_links_to_it_follow(client):
     assert "[[Platon]]" in (client.notes / "Work" / "Reading list.md").read_text()
 
 
-def test_moving_the_file_changes_tag_and_space(client):
+def test_moving_the_file_changes_neither_tags_nor_space(client):
     _note(client, "n1", "Plato", space="Work", tag="Greeks")
     _note(client, "n0", "Other", space="Work", tag="Romans")
     greeks = client.notes / "Work" / "Greeks" / "Plato.md"
     greeks.rename(client.notes / "Work" / "Romans" / "Plato.md")
     _sync(client)
-    assert _doc(client, "n1")["tags"] == ["Romans"]
+    assert _doc(client, "n1")["tags"] == ["Greeks"]
     (client.notes / "Hobby").mkdir()
     (client.notes / "Work" / "Romans" / "Plato.md").rename(client.notes / "Hobby" / "Plato.md")
     _sync(client)
     doc = _doc(client, "n1")
-    assert doc["space"] == "Hobby" and doc["tags"] == [] and _sync(client)["written"] == 0
+    assert doc["space"] == "Work" and doc["tags"] == ["Greeks"] and _sync(client)["written"] == 0
+    assert (client.notes / "Hobby" / "Plato.md").is_file()  # the file stays where it was put
+
+
+def test_a_note_without_tags_keeps_its_space_in_the_header(client):
+    _note(client, "n1", "Loose", space="Work")
+    text = (client.notes / "Work" / "Loose.md").read_text()
+    assert "space: Work" in text
+    (client.notes / "Work" / "Loose.md").rename(client.notes / "Loose.md")
+    _sync(client)
+    assert _doc(client, "n1")["space"] == "Work"
+
+
+def test_a_tagged_note_has_no_space_line(client):
+    _note(client, "n1", "Plato", space="Work", tag="Greeks")
+    assert "space:" not in (client.notes / "Work" / "Greeks" / "Plato.md").read_text()
+
+
+def test_a_changed_tag_keeps_the_file_where_it_is(client):
+    _note(client, "n1", "Plato", space="Work", tag="Greeks")
+    _note(client, "n0", "Other", space="Work", tag="Romans")
+    with db.connect(client.db) as conn:
+        from src import tags as tags_mod
+
+        tags_mod.set_object_tags(conn, "notebook", "n1", ["Romans"])
+        conn.execute("UPDATE notebook_documents SET updated_at = '2030-01-01T00:00:00' WHERE uid = 'n1'")
+        conn.commit()
+    _sync(client)
+    path = client.notes / "Work" / "Greeks" / "Plato.md"
+    assert path.is_file() and "tags: [Romans]" in path.read_text()
+
+
+def test_a_note_placed_in_a_folder_starts_there(client):
+    _note(client, "n1", "Plato", space="Work", tag="Greeks", sync=False)
+    (client.notes / "Teaching" / "History 9").mkdir(parents=True)
+    with db.connect(client.db) as conn:
+        rel = notes_files.place(conn, "n1", "Collections/Notes/Teaching/History 9")
+    assert rel == "Collections/Notes/Teaching/History 9/Plato.md"
+    _sync(client)
+    assert (client.notes / "Teaching" / "History 9" / "Plato.md").is_file() and not (client.notes / "Work").exists()
 
 
 def test_a_moved_and_edited_file_is_still_the_same_note(client):
@@ -204,7 +243,8 @@ def test_the_explorer_opens_a_note_file_in_the_notebook_and_takes_new_ones(clien
     assert saved.status_code in (200, 303)
     with db.connect(client.db) as conn:
         uid = conn.execute("SELECT uid FROM notebook_documents WHERE title = 'Idea'").fetchone()[0]
-    assert _doc(client, uid)["space"] == "Work"
+    assert _doc(client, uid)["space"] in ("", None)  # the folder says nothing about the note
+    assert (client.notes / "Work" / "Idea.md").is_file()
 
 
 def test_the_migration_replaces_the_old_copies_and_runs_twice_the_same(client):

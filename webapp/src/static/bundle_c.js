@@ -2763,6 +2763,17 @@ try {
     var input = zone.querySelector('input[type="file"]');
     var files = e.dataTransfer && e.dataTransfer.files;
     if (!input || !files || !files.length) return;
+    // A box that takes folders (upload_input with `folders`) opens them and takes the files inside (ui/drop.js).
+    if (zone.hasAttribute("data-upload-folders") && window.CCUI && window.CCUI.dropped) {
+      window.CCUI.dropped(e.dataTransfer, zone.ccWanted || function () { return true; }).then(function (got) {
+        var dt = new DataTransfer();
+        got.files.forEach(function (f) { dt.items.add(f); });
+        input.files = dt.files;
+        input.ccFiles = got.files; // the dropped files themselves, with where each sat (ccPath)
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      return;
+    }
     input.files = files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });

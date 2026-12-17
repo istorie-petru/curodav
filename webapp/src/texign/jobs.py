@@ -1,5 +1,5 @@
 """The module's registration, its queue of builds (`texign_jobs`) and what one build does: make the PDF and keep it in Files
-beside the spec that made it, under Home/Documents/Exports."""
+beside the spec that made it, under α/Documents/Exports."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from ..log import get_logger
 logger = get_logger(__name__)
 
 MODULE = "texign"
-FOLDER = ("Home/Documents", "Exports")
+FOLDER = ("Collections/Notes/Documents", "Exports")  # in α (volumes.ROOT), where Home/Documents went in 2026-12
 KEPT = 100
 
 modules.register(modules.Module(MODULE, "Documents", "/settings/pdf-engine/documents", icon="file-text",

@@ -232,15 +232,18 @@ def add(body: Body_, conn=Depends(get_db)):
 
 @router.post("/data/new")
 def add_new(body: Body_, conn=Depends(get_db)):
-    """The Add window: {"chosen", "kind", "status", "token"}; the token names a file sent to /data/incoming before."""
+    """The Add window: {"chosen", "kind", "status", "token"}; the token names a file sent to /data/incoming before. A manga
+    folder comes as "folder" (plack_web.add_manga) instead of a token."""
     chosen = body.get("chosen") if isinstance(body.get("chosen"), dict) else {}
-    return _run(plack_web.add, conn, chosen, str(body.get("kind") or ""), str(body.get("status") or ""), str(body.get("token") or ""))
+    folder = body.get("folder") if isinstance(body.get("folder"), dict) else None
+    return _run(plack_web.add, conn, chosen, str(body.get("kind") or ""), str(body.get("status") or ""), str(body.get("token") or ""), folder)
 
 
 @router.post("/data/incoming")
-def incoming(file: UploadFile = File(...), conn=Depends(get_db)):
-    """A dropped file is sent once and kept aside; the answer is what it says about itself, and its token for Add."""
-    return _run(plack_web.receive, conn, file.filename or "", file.file)
+def incoming(file: UploadFile = File(...), part: bool = False, conn=Depends(get_db)):
+    """A dropped file is sent once and kept aside; the answer is what it says about itself, and its token for Add. `part`:
+    one file of a manga folder, only kept until Add joins them."""
+    return _run(plack_web.receive, conn, file.filename or "", file.file, part)
 
 
 @router.post("/data/incoming/{token}/drop")

@@ -271,12 +271,12 @@ def test_the_root_lists_the_volumes_and_the_bin(client):
     with _conn(client) as conn:
         files_tree.sync(conn)
         names = [f["name"] for f in explorer_files.subfolders(conn, "files")]
-        assert names == ["C:", "D: Home", "Bin"]  # Curodav's own volume shows only its letter
-        volumes.set_style(conn, "greek")
-        assert [f["name"] for f in explorer_files.subfolders(conn, "files")][:2] == ["α", "β Home"]
+        assert names == ["α", "Bin"]  # α, the user's own volume, shows only its letter; Home went into it
+        volumes.set_style(conn, "c")
+        assert [f["name"] for f in explorer_files.subfolders(conn, "files")] == ["C:", "Bin"]
         volumes.set_style(conn, "a")
-        assert explorer_files.path_crumbs("files:Collections/Music", conn)[1:] == [{"name": "A:", "href": "/explorer?folder=files%3ACollections"},
-                                                                                    {"name": "Music", "href": ""}]
+        assert explorer_files.path_crumbs("files:Collections/Notes/Work", conn)[1:] == [{"name": "A:", "href": "/explorer?folder=files%3ACollections%2FNotes"},
+                                                                                         {"name": "Work", "href": ""}]
 
 
 def test_no_application_has_subfolders(client):

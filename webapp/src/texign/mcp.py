@@ -32,7 +32,7 @@ _SPEC = {"type": "object", "description": (
     "bibliography, theme, cover (none, plain, modern), colophon (1 or 0). Anything left out comes from the defaults. See document_options.")}
 
 
-_DOC = _s("The document: its uid, its path in Files (Home/Documents/….document.json) or its exact title.")
+_DOC = _s("The document: its uid, its path in Files (α/Documents/….document.json) or its exact title.")
 _PARTS = {"type": "array", "items": {"type": "object"}, "description": (
     "Parts in reading order, each an object with a type and its fields; sections hold 'children', columns hold 'cols' (a list per "
     "column). document_guide topics 'parts' and 'questions' give every field.")}
@@ -63,7 +63,7 @@ def tools(tool) -> list:
              "parts, questions, look, values (every allowed value as JSON).",
              {"topic": _s("start, worksheet, exam, article, book, parts, questions, look or values.")}, (),
              lambda c, a, _t: doc_guide.guide(c, a.get("topic") or "start"), scope="read:files"),
-        tool("list_documents", "List documents", "Designed documents in Home > Documents, newest change first: uid, title, kind, parts.",
+        tool("list_documents", "List documents", "Designed documents in α > Documents, newest change first: uid, title, kind, parts.",
              {"q": _s("Words in the title."), "kind": _s("worksheet, article, book or exam.")}, (),
              lambda c, a, _t: doc_tools.listing(c, a.get("q") or "", a.get("kind") or ""), scope="read:files"),
         tool("get_document", "Read a document",
@@ -73,7 +73,7 @@ def tools(tool) -> list:
              {"document": _DOC, "show": _s("full, outline or markdown.")}, ("document",),
              lambda c, a, _t: doc_tools.get(c, a["document"], a.get("show") or "full"), scope="read:files"),
         tool("create_document", "Create a document",
-             "Creates a worksheet, article or book in Home > Documents with all its parts in one go and returns its outline and "
+             "Creates a worksheet, article or book in α > Documents with all its parts in one go and returns its outline and "
              "problems. Read document_guide first. A Title part is added at the top when none is given.",
              {"title": _s("The title; also the file's name."), "parts": _PARTS, **_SETUP}, ("title",),
              lambda c, a, _t: doc_tools.create(c, a), scope="write:files"),
@@ -94,7 +94,7 @@ def tools(tool) -> list:
         tool("build_document", "Build a PDF",
              "Queues a Texign PDF of notes and Markdown files and returns the build; follow it with get_build. Give spec, or text "
              "such as '--article a.md, Some note --tag university --cite chicago', or a saved recipe (spec then changes it). The PDF "
-             "is saved in Files under Home/Documents/Exports.",
+             "is saved in Files under α/Documents/Exports.",
              {"spec": _SPEC, "text": _s("The short text form."), "recipe": _s("A saved recipe's name.")}, (),
              _writes(lambda c, a: service.build(c, {**(a.get("spec") or {}), **({"text": a["text"]} if a.get("text") else {})}, a.get("recipe") or "", "mcp")),
              scope="write:files"),

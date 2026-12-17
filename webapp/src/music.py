@@ -152,6 +152,32 @@ def _country_language_schema(conn) -> None:
 modules.migration("music", "007_country_language", _country_language_schema)
 
 
+def _fill_schema(conn) -> None:
+    """What Sound fills in by itself (music_fill.py, István 2026-12-17): a song's language guessed from its lyrics or title,
+    the artists' countries from MusicBrainz, release languages, and readings in Latin letters (music_latin.py). Kept in
+    the database only: the music files are never changed for it."""
+    have = {r[1] for r in conn.execute("PRAGMA table_info(music_tracks)")}
+    for name, kind in (("guess_language", "TEXT NOT NULL DEFAULT ''"), ("auto_language", "TEXT NOT NULL DEFAULT ''"),
+                       ("filled_mtime", "INTEGER NOT NULL DEFAULT 0")):
+        if name not in have:
+            conn.execute(f"ALTER TABLE music_tracks ADD COLUMN {name} {kind}")
+    conn.execute("""CREATE TABLE IF NOT EXISTS music_origins (
+        artist TEXT PRIMARY KEY,
+        country TEXT NOT NULL DEFAULT '',
+        mbid TEXT NOT NULL DEFAULT '',
+        state TEXT NOT NULL DEFAULT 'found',
+        at TEXT NOT NULL DEFAULT '')""")
+    conn.execute("CREATE TABLE IF NOT EXISTS music_release_languages (release TEXT PRIMARY KEY, language TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '')")
+    conn.execute("""CREATE TABLE IF NOT EXISTS music_latin (
+        text TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        latin TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (text, kind))""")
+
+
+modules.migration("music", "008_fill", _fill_schema)
+
+
 SEP = "\x1f"
 # A guest marker or ";" always separates two names; "&", "," and "x" only when one side is known as an artist by itself.
 GUEST = re.compile(r"\s*(?:;|[(\[]?\s*\b(?:feat\.?|ft\.?|featuring)\s)\s*", re.IGNORECASE)
@@ -353,7 +379,12 @@ def _from_path(root: Path, path: Path) -> dict:
 def scan(conn, root: Path, read: Reader, progress: "Callable[[int, int], None] | None" = None) -> dict:
     """Brings the index in line with the folder: new and changed files are read, rows of files that are gone are dropped."""
     with _scanning:
-        return _scan(conn, root, read, progress)
+        result = _scan(conn, root, read, progress)
+    if result["added"] or result["changed"] or result["moved"]:
+        from . import music_fill
+
+        music_fill.nudge(conn)
+    return result
 
 
 def _scan(conn, root: Path, read: Reader, progress) -> dict:
@@ -514,18 +545,44 @@ def cover(path: Path) -> tuple[bytes, str] | Path | None:
 
 
 def cover_jpeg(found: tuple[bytes, str] | Path, size: int) -> bytes | None:
-    """A cover scaled to fit `size` pixels (64 to 1200) as a JPEG; None when it cannot be read, so the original is sent."""
+    """A cover scaled to fit `size` pixels (64 to 1200) as a JPEG; None when it cannot be read, so the original is sent.
+    A JPEG is decoded at a reduced scale (draft), which makes a large embedded picture several times cheaper to shrink."""
+    size = max(64, min(size, 1200))
     try:
-        with images.open_oriented(found[0] if isinstance(found, tuple) else found) as img:
-            return images.encode(images.fit(img, max(64, min(size, 1200))), "jpeg", 82)
+        with images.open_oriented(found[0] if isinstance(found, tuple) else found, size * 2) as img:
+            return images.encode(images.fit(img, size), "jpeg", 82)
     except Exception:
         return None
 
 
+# Covers are made two at a time (2026-12-17: a page of 400 songs asked for all of theirs at once, each decoding a large
+# picture, so the server ran out of time and memory and the last covers never came). Ready covers are read beside them.
+_COVER_MAKING = threading.BoundedSemaphore(2)
+_cover_limiter = None
+
+
+def cover_limiter():
+    """The threads cover requests run on, apart from the ones every other page shares, so a long list of covers never
+    keeps the library, a song or a page waiting behind it."""
+    global _cover_limiter
+    if _cover_limiter is None:
+        import anyio
+
+        _cover_limiter = anyio.CapacityLimiter(4)
+    return _cover_limiter
+
+
+def _write_atomic(target: Path, data: bytes) -> None:
+    part = target.with_name(target.name + ".part")
+    part.write_bytes(data)
+    part.replace(target)
+
+
 def cover_scaled(path: Path, size: int) -> bytes | None:
-    """The track's cover scaled to `size` as a JPEG, made once for each version of the file and kept in
-    libraries/MusicCache (beside the music folder, never inside it, so nothing syncs it): a page of albums then costs a
-    file read per cover instead of decoding and scaling every picture again. None when there is no cover to scale."""
+    """The track's cover scaled to `size` as a JPEG, kept in libraries/MusicCache (beside the music folder, never inside
+    it, so nothing syncs it). Each version of a file points (key.ref) at its picture's own fingerprint, and the scaled
+    picture is kept once per fingerprint: the songs of an album share one cover, so it is decoded once, not per song.
+    None when there is no cover to scale."""
     import hashlib
 
     size = max(64, min(size, 1200))
@@ -534,27 +591,60 @@ def cover_scaled(path: Path, size: int) -> bytes | None:
     except OSError:
         return None
     key = hashlib.sha1(f"{path}|{stat.st_mtime_ns}|{stat.st_size}|{folder_stat.st_mtime_ns}".encode()).hexdigest()
-    cache = place().parent / "MusicCache" / "covers" / key[:2]
-    target, none = cache / f"{key}-{size}.jpg", cache / f"{key}.none"
+    root = place().parent / "MusicCache" / "covers"
+    cache = root / key[:2]
+    old, none, ref = cache / f"{key}-{size}.jpg", cache / f"{key}.none", cache / f"{key}.ref"
+
+    def shared(digest: str) -> Path:
+        return root / digest[:2] / f"{digest}-{size}.jpg"
+
     try:
-        return target.read_bytes()
+        return shared(ref.read_text().strip()).read_bytes()
+    except (OSError, ValueError):
+        pass
+    try:
+        return old.read_bytes()  # made before covers were shared (5.6.5 to 5.7.0)
     except OSError:
         pass
     if none.exists():
         return None
-    found = cover(path)
-    data = cover_jpeg(found, size) if found is not None else None
-    try:
-        cache.mkdir(parents=True, exist_ok=True)
+    with _COVER_MAKING:
+        found = cover(path)
         if found is None:
-            none.touch()
-        elif data:
-            part = target.with_suffix(".part")
-            part.write_bytes(data)
-            part.replace(target)
-    except OSError:
-        pass  # a read-only cache only costs speed
-    return data
+            try:
+                cache.mkdir(parents=True, exist_ok=True)
+                none.touch()
+            except OSError:
+                pass
+            return None
+        try:
+            raw = found[0] if isinstance(found, tuple) else found.read_bytes()
+        except OSError:
+            return None
+        digest = hashlib.sha1(raw).hexdigest()
+        target = shared(digest)
+        try:
+            data = target.read_bytes()  # another song of the album made it already
+        except OSError:
+            data = cover_jpeg((raw, ""), size)
+        try:
+            cache.mkdir(parents=True, exist_ok=True)
+            if data:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if not target.exists():
+                    _write_atomic(target, data)
+            _write_atomic(ref, digest.encode())
+        except OSError:
+            pass  # a read-only cache only costs speed
+        return data
+
+
+def cover_answer(path: Path, size: int) -> tuple[bytes, str] | Path | None:
+    """What a cover request sends: the scaled JPEG when a size is asked and it can be made, else the picture as it is."""
+    small = cover_scaled(path, size) if size else None
+    if small:
+        return small, "image/jpeg"
+    return cover(path)
 
 
 def write_tags(conn, track_id: int, changes: dict[str, str]) -> dict:

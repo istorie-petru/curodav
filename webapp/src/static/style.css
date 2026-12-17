@@ -965,6 +965,7 @@ tbody td{padding:10px 8px; vertical-align:middle;}
   display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:var(--radius-sm);
   font-size:var(--text-base); cursor:pointer; white-space:nowrap;
 }
+.multiselect-option .ms-option-sub{margin-left:auto; padding-left:12px; color:var(--fg-secondary); font-size:12px;}
 .multiselect-option:hover{background:var(--bg-secondary);}
 .multiselect-option input:is([type="radio"], [type="checkbox"]){accent-color:var(--accent);}
 .multiselect-option[hidden]{display:none;}

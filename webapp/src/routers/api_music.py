@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
+import anyio
+
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import book_stats, clock, modules, music, music_listening, music_lyrics
+from .. import book_stats, clock, modules, music, music_fill, music_latin, music_listening, music_lyrics
 from ..api_auth import require
 from ..deps import get_db
 
@@ -59,8 +61,15 @@ def tracks(conn=Depends(_ready), token=Read):
     from .. import music_care
 
     # Artists with their own picture (artist.jpg in their folder, set on the web), each with the picture's time.
-    owners = {t["albumartist"] or t["artist"] or "Unknown artist" for t in found}
-    return {"items": found, "scannable": read is not None, "moved": music.moves(conn), "artist_pictures": music_care.artist_pictures(owners)}
+    owner = lambda t: t["albumartist"] or t["artist"] or "Unknown artist"  # noqa: E731
+    pictures = music_care.artist_pictures({owner(t) for t in found})
+    if music_latin.shown(conn):  # titles and names in Latin letters; a picture follows its artist's shown name
+        shown = music_listening.in_latin(found)
+        for before, after in zip(found, shown):
+            if owner(before) in pictures:
+                pictures.setdefault(owner(after), pictures[owner(before)])
+        found = shown
+    return {"items": found, "scannable": read is not None, "moved": music.moves(conn), "artist_pictures": pictures}
 
 
 @router.get("/artists/picture")
@@ -68,6 +77,7 @@ def artist_picture(name: str = "", conn=Depends(_ready), token=Read):
     """An artist's own picture, as the web keeps it; 404 when they have none."""
     from .. import music_care
 
+    name = music_latin.original(conn, name)
     return Response(_run(music_care.artist_picture, name), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
@@ -86,15 +96,12 @@ def stream(track_id: int, conn=Depends(_ready), token=Read):
 
 
 @router.get("/tracks/{track_id}/cover")
-def cover(track_id: int, size: int = 0, conn=Depends(_ready), token=Read):
+async def cover(track_id: int, size: int = 0, conn=Depends(_ready), token=Read):
     path = _file(conn, track_id)[1]
-    headers = {"Cache-Control": "private, max-age=86400"}
-    small = music.cover_scaled(path, size) if size else None
-    if small:
-        return Response(small, media_type="image/jpeg", headers=headers)
-    found = music.cover(path)
+    found = await anyio.to_thread.run_sync(music.cover_answer, path, size, limiter=music.cover_limiter())  # the covers' own threads
     if found is None:
         raise _fail(404, "not_found", "This track has no cover.")
+    headers = {"Cache-Control": "private, max-age=86400"}
     return Response(found[0], media_type=found[1], headers=headers) if isinstance(found, tuple) else FileResponse(found, headers=headers)
 
 
@@ -102,7 +109,13 @@ def cover(track_id: int, size: int = 0, conn=Depends(_ready), token=Read):
 def lyrics(track_id: int, again: bool = False, conn=Depends(_ready), token=Read):
     t, path = _file(conn, track_id)
     rel = music_listening.relative(music.folder(), t["path"])
-    return {**music_lyrics.find(conn, rel, path, t, again), "online": music_lyrics.online(conn)}
+    found = music_lyrics.find(conn, rel, path, t, again)
+    if music_latin.shown(conn):  # Japanese, Korean, Chinese and Cyrillic words in Latin letters, the originals beside them
+        latin = music_fill.lyrics_in_latin(conn, t, found)
+        if latin["synced"] or latin["plain"]:
+            found = {**found, "original": {"synced": found["synced"], "plain": found["plain"]},
+                     "synced": latin["synced"] or found["synced"], "plain": latin["plain"] or found["plain"]}
+    return {**found, "online": music_lyrics.online(conn)}
 
 
 @router.get("/lyrics-online")

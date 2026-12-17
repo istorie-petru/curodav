@@ -106,8 +106,8 @@ def test_old_worksheets_move_into_documents_with_their_questions_and_links(clien
         designer.save(conn, docs["Dacia"]["path"], moved)
         assert len([x for x in t._records(conn, "question") if x["text"] == "Who was Decebal?"]) == 1  # the question kept its bank record
     opened = client.get(f"/teaching/sheets/{sheet['uid']}")
-    assert opened.status_code == 303 and opened.headers["location"].startswith("/documents/edit?path=Home/Documents/Dacia")
-    assert client.get(f"/teaching/exams/{exam['uid']}").headers["location"].startswith("/documents/edit?path=Home/Documents/Paper")
+    assert opened.status_code == 303 and opened.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/Dacia")
+    assert client.get(f"/teaching/exams/{exam['uid']}").headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/Paper")
     found = client.get(f"/teaching/questions/{q['uid']}")
     assert found.status_code == 303 and found.headers["location"].endswith("&question=" + item["id"])
     page = client.get(f"/teaching/courses/{course['uid']}?view=calendar&month=2026-09").text
@@ -142,7 +142,7 @@ def test_a_calendar_row_links_and_unlinks_a_plan_and_picks_a_worksheet(client):
         s = t.session_for(conn, course["uid"], row)
         assert s["plans"] == [] and s["exam"] == ""
     made = client.post(base + "/worksheet/new", data={"month": "2026-09"})
-    assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Home/Documents/History91A")
+    assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/History91A")
     with _conn(client) as conn:
         assert t.session_for(conn, course["uid"], row)["exam"]
 
@@ -264,6 +264,6 @@ def test_a_lesson_plans_keywords_show_on_its_property_line_and_save_from_it(clie
 def test_new_worksheets_and_exams_open_in_documents(client):
     for what, kind in (("sheet", "Worksheet"), ("exam", "Exam")):
         made = client.post(f"/teaching/new/{what}")
-        assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Home/Documents/New")
+        assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/New")
     page = client.get("/teaching?view=questions").text
     assert "New worksheet" in page and "New exam from the bank" in page

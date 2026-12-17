@@ -652,6 +652,9 @@ function explorerBoot() {
             rename: single && !binned && (["note", "entry"].includes(type) || !!path), delete: !binned && (type !== "folder" || !!path),
             "bin-purge": binned, properties: single,
         };
+        // A book, song or photo in α goes to its app from here (explorer_files.send_to_app).
+        const sends = single && item.dataset.send ? item.dataset.send.split(",") : [];
+        ["Plack", "Sound", "Photos"].forEach((app) => { shows["send-" + app] = sends.includes(app); });
         menu.querySelectorAll("[data-explorer-cmd]").forEach((b) => { b.hidden = !shows[b.dataset.explorerCmd]; });
         fillNew(item, single && type === "folder");
         menu.querySelectorAll(".action-menu-section:not([data-explorer-new])").forEach((s) => { s.hidden = !Array.from(s.children).some((c) => !c.hidden); });
@@ -738,6 +741,13 @@ function explorerBoot() {
         else if (cmd === "download") download(item);
         else if (cmd === "read") window.location.href = item.dataset.read;
         else if (cmd === "play") open(item);
+        else if (cmd.startsWith("send-") && item) {
+            try {
+                const done = await post("/explorer/files/send", { path: pathOf(item), app: cmd.slice(5) });
+                toast(done.message || "Added");
+                explorerNavigate(window.location.href, false);
+            } catch (err) { toast(err.message, "error"); }
+        }
         else if (cmd === "find-online") openModal("/explorer/books/find?uids=" + encodeURIComponent(item.dataset.uid));
         else if (cmd === "open") open(item);
         else if (cmd === "rename") rename();

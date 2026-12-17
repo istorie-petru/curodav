@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+import anyio
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 
@@ -46,17 +48,16 @@ def stream(track_id: int, conn=Depends(get_db)):
 
 
 @router.get("/track/{track_id}/cover")
-def cover(track_id: int, size: int = 0, conn=Depends(get_db)):
+async def cover(track_id: int, size: int = 0, conn=Depends(get_db)):
     path = _file(conn, track_id)
-    small = music.cover_scaled(path, size) if size else None
-    if small:
-        return Response(small, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
-    found = music.cover(path)
+    # Run on the covers' own threads: a page of hundreds of songs never keeps the rest of the app waiting.
+    found = await anyio.to_thread.run_sync(music.cover_answer, path, size, limiter=music.cover_limiter())
     if found is None:
         raise HTTPException(404, "Not found")
+    headers = {"Cache-Control": "private, max-age=86400"}
     if isinstance(found, tuple):
-        return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400"})
-    return FileResponse(found, headers={"Cache-Control": "private, max-age=86400"})
+        return Response(found[0], media_type=found[1], headers=headers)
+    return FileResponse(found, headers=headers)
 
 
 def _album(conn, folder: str) -> list[dict]:

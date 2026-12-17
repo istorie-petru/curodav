@@ -28,7 +28,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from .. import modules, note_templates, notebook_page, notebook_panel, notebook_props, notes_files, tags as tag_store
+from .. import modules, note_templates, notebook_page, notebook_panel, notebook_props, notes_files, tags as tag_store, volumes
 from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
@@ -227,6 +227,7 @@ def create_document(
     template_uid: str = Form(""),
     title: str = Form(""),
     open_note: str = Form(""),
+    folder: str = Form(""),
     note_type: str | None = Form(None),
     note_type_new: str = Form(""),
     tags_labels: list[str] = Form([]),
@@ -274,6 +275,8 @@ def create_document(
     })
     if item_tags_field == "1":
         tag_store.record(conn, "notebook", uid, item_tags)
+    if (folder := _s(folder)) and volumes.in_alpha(folder):  # made in a folder of α: its file starts there
+        notes_files.place(conn, uid, folder)
     if open_note == "1":
         return RedirectResponse(url=f"/notebook/{uid}", status_code=303)
     return respond(x_requested_with, f"/notebook/{uid}", status_code=201, uid=uid)
@@ -374,8 +377,11 @@ def new_note_context(request: Request, conn, label: str = "", template_uid: str 
 
 
 @router.get("/new")
-def new_note_modal(request: Request, label: str = "", template: str = "", tag: str = "", conn=Depends(get_db)):
-    return templates.TemplateResponse("notebook_new_modal.html", {"nn": new_note_context(request, conn, label, template, tag), "request": request})
+def new_note_modal(request: Request, label: str = "", template: str = "", tag: str = "", folder: str = "", conn=Depends(get_db)):
+    """The New note window; `folder` is the folder of α the explorer made it in, where its file starts."""
+    nn = new_note_context(request, conn, label, template, tag)
+    nn["folder"] = folder.strip("/") if volumes.in_alpha(folder) else ""
+    return templates.TemplateResponse("notebook_new_modal.html", {"nn": nn, "request": request})
 
 
 @router.get("/new/fields")

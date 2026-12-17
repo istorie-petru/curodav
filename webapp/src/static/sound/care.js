@@ -7,8 +7,9 @@
   if (!S) return;
   const { h, icon, views, toast, empty, many, clock } = S;
   const SECTIONS = { "": ["Review", "eye"], genres: ["Genres", "tags"], artists: ["Artists", "user"], albums: ["Albums", "disc-3"], songs: ["Songs", "music"], lyrics: ["Lyrics", "mic"],
+    origins: ["Country and language", "globe"],
     duplicates: ["Duplicates", "copy"], names: ["File names", "folder-tree"], changes: ["History", "rotate-ccw"] };
-  const TABS = [["Review", [""]], ["Tags", ["genres", "artists", "albums", "songs", "lyrics"]], ["Files", ["duplicates", "names"]], ["History", ["changes"]]];
+  const TABS = [["Review", [""]], ["Tags", ["genres", "artists", "albums", "songs", "lyrics", "origins"]], ["Files", ["duplicates", "names"]], ["History", ["changes"]]];
   const q = (s) => "“" + s + "”";
 
   async function fetched(url, body) {
@@ -21,7 +22,7 @@
   }
   // The lists behind the views are kept (in memory and the browser's Cache API), so a view opens at once with what it
   // showed last and is drawn again only when the server's answer differs (István, 2026-12-13). Any change forgets them.
-  const KEPT = /^\/(duplicates|genres|artists|lyrics|albums|loose|names|changes)(\?|$)/, BOX = "cc-sound-care";
+  const KEPT = /^\/(duplicates|genres|artists|lyrics|albums|loose|names|changes|wrong-matches|origins)(\?|$)/, BOX = "cc-sound-care";
   const kept = new Map();  // url -> { data, fresh }
   let generation = 0, redrawSoon = 0;
   const box = () => (window.caches ? caches.open(BOX) : Promise.reject(new Error("no cache")));
@@ -474,14 +475,35 @@
       for (const c of codes2) if (c.field.value() && c.field.value() !== c.was) out[c.key] = c.field.value();
       return out;
     };
-    const dirty = () => Object.keys(changes()).length > 0 || renamed();
+    // One cover for all of them (István, 2026-12-17): the same picture choice and square crop as one song's cover. The
+    // cover shows when every song has the same one (one album); nothing chosen leaves each song's own.
+    const sameArt = songs.every((s) => s.has_cover) && shared((s) => s.album + "\u001f" + s.albumartist) !== null;
+    const art = S.art(sameArt ? songs[0] : {}, 160);
+    const coverInput = h("input", { type: "file", accept: "image/*", hidden: true, "aria-label": window.t("Cover") });
+    const coverBtn = h("button", { type: "button", class: "snd-add-cover", title: window.t("Change the cover"), "aria-label": window.t("Change the cover"),
+      onclick: () => coverInput.click() }, art);
+    let cover = null;
+    coverInput.addEventListener("change", async () => {
+      const file = coverInput.files[0];
+      coverInput.value = "";
+      if (!file) return;
+      const cropped = window.CCAvatarCropper ? await window.CCAvatarCropper.crop(file, "square") : file;
+      if (!cropped) return;  // Cancel in the crop editor keeps what was there
+      cover = cropped;
+      const reader = new FileReader();  // as a data: address: the page's rules allow no blob: pictures
+      reader.onload = () => { art.querySelector("img")?.remove(); art.append(h("img", { alt: "", src: String(reader.result) })); };
+      reader.readAsDataURL(cropped);
+    });
+    const coverField = h("div", { class: "field" }, h("span", {}, named("Cover", sameArt || songs.every((s) => !s.has_cover) ? "" : null)), h("div", {}, coverBtn, coverInput));
+    const dirty = () => Object.keys(changes()).length > 0 || renamed() || !!cover;
     const w = win({ title: "Edit " + many(songs.length, "song"), dirty, onClose: people.shut,
       body: [hint("Only what you change is written, into every chosen song. Empty fields stay as each song has them."),
-        h("div", { class: "snd-song-fields" }, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genres"), genre.el),
+        h("div", { class: "snd-song-fields" }, coverField, people.el, ...inputs.map((x) => x.el), h("label", { class: "field" }, h("span", {}, "Genres"), genre.el),
           ...codes2.map((c) => h("label", { class: "field" }, h("span", {}, c.name), c.field.el)))],
       primary: { label: window.t("Save"), work: async () => {
         if (!dirty()) return true;
-        const got = await changing("Writing the songs", () => ask("/bulk", { ids: songs.map((s) => s.id), changes: changes(), artists: renamed() ? people.value() : null }));
+        const picture = cover ? await base64(cover) : null;
+        const got = await changing("Writing the songs", () => ask("/bulk", { ids: songs.map((s) => s.id), changes: changes(), artists: renamed() ? people.value() : null, cover: picture }));
         w.close(true);
         S.clearSelection();
         await applied(got.changed === songs.length ? many(got.changed, "song") + " changed" : got.changed + " of " + many(songs.length, "song") + " changed");
@@ -641,6 +663,10 @@
       title: s.kind === "guests" ? "Keep " + q(s.to) + " as the artist of " + q(s.from[0]) : "Write " + s.from.map(q).join(", ") + " as " + q(s.to),
       hint: (s.kind === "guests" ? "The guests move to the ARTISTS tag" : s.kind === "alike" ? "Probably one artist, written two ways" : "One artist, spelled differently") + " · " + many(s.ids.length, "song"),
       label: window.t("Apply"), work: () => setArtist(s, s.to) }),
+    wrong: (list) => ({ key: "wrong:" + list.map((w) => w.change).join(","), icon: "rotate-ccw",
+      title: "Put back " + many(list.length, "song") + " matched to another song or album",
+      hint: "A MusicBrainz match changed " + (list.length === 1 ? q(list[0].was.title) + " into " + q(list[0].title) + " on " + q(list[0].album) : "their title or album to ones they are not") + " · they get their own details back",
+      label: window.t("Review"), work: () => wrongWindow(list) }),
     duplicate: (g) => ({ key: "dup:" + g.map((s) => s.id).sort().join(","), icon: "copy", title: g[0].title + " · " + g[0].artist,
       hint: g.length + " copies: " + g.map((s) => s.format).join(", ") + " · keep one, the others go to the bin", label: window.t("Review"), work: () => duplicateWindow(g) }),
   };
@@ -677,16 +703,19 @@
 
   // ---------------------------------------------------------------- to review
   async function review(body) {
-    const [dup, gen, art, lyr, alb, loose] = await Promise.all([ask("/duplicates"), ask("/genres"), ask("/artists"), ask("/lyrics"), ask("/albums"), ask("/loose")]);
+    const [dup, gen, art, lyr, alb, loose, wrong, orig] = await Promise.all([ask("/duplicates"), ask("/genres"), ask("/artists"), ask("/lyrics"), ask("/albums"), ask("/loose"),
+      ask("/wrong-matches").catch(() => ({ songs: [] })), ask("/origins").catch(() => ({ artists: [], albums: [] }))]);
     const bare = loose.songs.filter((x) => x.bare && x.state !== "own").length;
-    const items = [...dup.groups.map(proposals.duplicate), ...gen.suggestions.map(proposals.genre), ...art.suggestions.map(proposals.artist)];
+    const items = [...(wrong.songs.length ? [proposals.wrong(wrong.songs)] : []), ...dup.groups.map(proposals.duplicate), ...gen.suggestions.map(proposals.genre), ...art.suggestions.map(proposals.artist)];
     const hidden = items.filter((p) => skipped().has(p.key)).length;
     const total = lyr.songs.length || 1, share = (n) => Math.round((n / total) * 100) + "%", matched = alb.albums.filter((a) => a.matched || a.state === "own").length;
     const tile = (label, figure, sub, href) => h("a", { class: "snd-figure", href: "#/care/" + href }, h("span", { class: "snd-sub" }, label), h("strong", {}, String(figure)), h("span", { class: "snd-sub" }, sub));
     const { linkRow, group } = S.look;
     const later = [lyr.counts.none ? linkRow("mic", many(lyr.counts.none, "song") + " without lyrics", "Find them online or write them by hand", "#/care/lyrics") : null,
       alb.albums.length - matched ? linkRow("disc-3", many(alb.albums.length - matched, "album") + " not matched", "Match them on MusicBrainz for full tags and covers", "#/care/albums") : null,
-      bare ? linkRow("music", many(bare, "song") + " missing an artist or album", "Find them on MusicBrainz by their sound or title", "#/care/songs") : null].filter(Boolean);
+      bare ? linkRow("music", many(bare, "song") + " missing an artist or album", "Find them on MusicBrainz by their sound or title", "#/care/songs") : null,
+      orig.artists.length ? linkRow("globe", many(orig.artists.length, "artist") + " without a country", "Sound could not find where they come from", "#/care/origins") : null,
+      orig.albums.length ? linkRow("languages", many(orig.albums.length, "album") + " without a language", "No lyrics or title told it", "#/care/origins") : null].filter(Boolean);
     const cards = proposalCard(items, "To review");
     body.replaceChildren(...[
       h("div", { class: "snd-figures" }, tile("Duplicates", dup.groups.length, dup.groups.length === 1 ? "song with copies" : "songs with copies", "duplicates"),
@@ -700,6 +729,33 @@
     body.ccFilter = (words) => card && [...card.children].forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(words.trim().toLowerCase()); });
   }
 
+  // ---------------------------------------------------------------- country and language
+  // Sound fills in each artist's country and each song's language by itself (music_fill.py, István 2026-12-17). What it
+  // found nothing for waits here: one pick per artist or per album, kept at once.
+  function pickButton(kind, label, done) {
+    return h("button", { type: "button", class: "btn ghost btn-sm snd-select", "aria-haspopup": "true", "aria-label": label, onclick: (e) => {
+      const list = codes(kind).map((c) => [c, codeName(kind, c)]).sort((a, b) => a[1].localeCompare(b[1]));
+      S.openMenu(e.currentTarget, list.map(([c, name]) => [name, () => done(c, name), { icon: kind === "country" ? "globe" : "languages" }]),
+        undefined, undefined, kind === "country" ? "Search countries" : "Search languages");
+    } }, h("span", {}, "Choose"), icon("chevron-down"));
+  }
+  async function origins(body) {
+    const found = await ask("/origins");
+    const people = table({ rows: found.artists, text: (a) => a.name, none: "Every artist has a country", cols: [["Artist"], ["Songs", "100px"], ["Country", "150px"]],
+      cells: (a) => [a.name, many(a.songs, "song"), pickButton("country", "Country of " + a.name, async (c, name) => {
+        try { await ask("/origins/artist", { name: a.name, country: c }); await redraw(); toast(window.t("%(who)s is from %(where)s", { who: a.name, where: name })); } catch (e) { failed(e); }
+      })] });
+    const records = table({ rows: found.albums, text: (a) => a.album + " " + a.artist, none: "Every album has a language", cols: [["Album"], ["Songs", "100px"], ["Language", "150px"]],
+      cells: (a) => [(a.album || window.t("No album")) + " · " + a.artist, many(a.ids.length, "song"), pickButton("language", "Language of " + (a.album || a.artist), async (c, name) => {
+        try {
+          const got = await changing("Writing the songs", () => ask("/origins/album", { ids: a.ids, language: c }));
+          await applied(window.t("%(what)s in %(language)s", { what: many(got.changed, "song"), language: name }));
+        } catch (e) { failed(e); }
+      })] });
+    body.replaceChildren(h("h2", {}, "Artists without a country"), people.el, h("h2", {}, "Albums without a language"), records.el);
+    body.ccFilter = (words) => { people.filter(words); records.filter(words); };
+  }
+
   // ---------------------------------------------------------------- duplicates
   let match = { artist: true, title: true, duration: true };
   const binOthers = async (groups) => {
@@ -707,6 +763,25 @@
     await S.each("Moving copies to the bin", groups, async (g) => { moved += (await ask("/trash", { ids: g.ids, keep: g.keep })).removed; });
     await applied(many(moved, "file") + " moved to the bin");
   };
+  // Songs a match made into other songs (István, 2026-12-17): each ticked one gets the details it had back.
+  function wrongWindow(list) {
+    const back = new Set(list.map((w) => w.change));
+    const said = (d) => d.title + " · " + d.artist + (d.album ? " · " + d.album : "");
+    const t = table({ rows: list, cols: [["Had"], ["Has now"], ["Put back", "72px"]],
+      cells: (w) => {
+        const box = h("input", { type: "checkbox", "aria-label": "Put back " + w.was.title });
+        box.checked = back.has(w.change);
+        box.addEventListener("change", () => { if (box.checked) back.add(w.change); else back.delete(w.change); });
+        return [said(w.was), said(w), box];
+      } });
+    win({ title: window.t("Songs matched to the wrong album"), wide: true,
+      body: [hint("A MusicBrainz match wrote another song's or album's details into these files. Putting them back restores their own title, artist, album, numbers and cover, and can be undone."), t.el],
+      primary: { label: window.t("Put back"), icon: "rotate-ccw", work: async () => {
+        if (!back.size) { toast("Tick a song first"); return false; }
+        const got = await changing("Putting songs back", () => ask("/wrong-matches/put-back", { changes: [...back] }));
+        await applied(many(got.changed, "song") + " put back");
+      } } });
+  }
   function duplicateWindow(group) {
     let keep = group[0].id;
     const name = "keep-" + Math.random().toString(36).slice(2);
@@ -1097,7 +1172,7 @@
       }) } : null;
   }
 
-  const DRAW = { "": review, duplicates, genres, artists, lyrics, albums, songs, names, changes };
+  const DRAW = { "": review, duplicates, genres, artists, lyrics, albums, songs, origins, names, changes };
   // per section: the element on screen, the markup it was last drawn as, what was typed, and its bar's buttons
   const pages = new Map(), lastIn = {};
   const outdated = () => forget() || pages.forEach((page, key) => { page.mark = null; if (!location.hash.endsWith("/care" + (key ? "/" + key : ""))) pages.delete(key); });

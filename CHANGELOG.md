@@ -4,6 +4,38 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.7.1]
+
+Manga folders and romaji: your notes and own files in one volume, manga folders as one entry, and Sound in Latin letters.
+
+Updating from 5.7.0:
+
+- Back up the database and the Files folder first. On the first start, Home moves into α (Collections/Notes on disk) once: its files and folders keep their paths inside α, a file whose name is already taken gets " (Home)", and every move is listed in System/alpha-move-<time>.json. Nothing is deleted. If Home is shared with Syncthing, that share is paused during the move and then points at α, so the phones see the same files.
+- One migration, music 008, adds the tables for Sound's country, language and Latin readings. It cannot be undone.
+- New Python packages for Sound's Latin letters (cutlet, fugashi, unidic-lite, koroman, pypinyin). `sudo curodav-ctl update` installs them; the Japanese dictionary alone is about 250 MB.
+
+New:
+
+- α, the first volume of the explorer: your notes and any file of your own, in folders of your own. Templates shows inside it. Volumes are named with Greek letters by default (Settings, Appearance, Volume names still offers C: and A:).
+- A book, song, photo or film in α goes to its app with a right click, Add to Plack, Sound or Photos.
+- Plack Add takes a manga folder as one entry: its chapter .cbz files are joined into one .cbz, details.json fills the title, authors, summary and genres, and cover.png is the cover. Volumes come from ComicInfo, file names or volume folders. Chapters added later join the same file. Loose chapter files that differ only by their number ("Ember Road - Chapter 1", "Chapter 2") also join as one manga.
+- MangaDex places chapters that name no volume (exact title only; a source in Settings, Library, that can be switched off). The reader's contents list volumes, then chapters.
+- Sound fills in country (the artist's own, from MusicBrainz) and language (from the release, the lyrics, the title's script, the album or the artist) by itself in the background, only into empty fields and never into the music files. What it cannot work out waits in Library care > Country and language.
+- Sound shows Japanese, Korean, Chinese and Cyrillic titles, names and lyrics in Latin letters; search still finds the originals. On by default, with a switch in Sound's settings that also covers the phone; lyrics have their own switch.
+- Sound Edit details for several songs can change their cover at once, with the same square crop as one song's cover; Undo puts every cover back.
+- Sound Library care > Review lists songs that earlier MusicBrainz matches turned into other songs or albums, with Put back (one change, undoable).
+
+Changed:
+
+- The apps' own folders (Books, Music, Photos, Pictures, Videos...) are no longer listed in the explorer; they stay on disk where they are and open in Plack, Sound, Pineart and Photos. The setting that hid them is gone.
+- A note's space follows its tags, and its file stays in the folder you put it in.
+
+Fixed:
+
+- A MusicBrainz match never turns a song into another one: a release with as many tracks as the folder no longer hands its leftover tracks to files with their own titles, an album with a song the release lacks waits for a choice, and a song is matched by itself only when the row keeps its own title, artist and album.
+- Sound covers load fast in long lists: songs of an album share one scaled cover, and songs without a cover ask for none.
+- Plack's collection icon picker follows dark themes and is never cut off by the window.
+
 ## [5.7.0]
 
 Plack stands on its own: a reading and watching app with its own editing, Library care, Add and collections, like Sound.

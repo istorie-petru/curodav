@@ -21,28 +21,28 @@ def test_a_search_finds_files_and_folders_in_every_folder_below(monkeypatch, tmp
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        docs = tmp_path / "files" / "Home" / "Documents"
+        docs = tmp_path / "files" / "Collections" / "Notes" / "Documents"
         (docs / "Rome" / "Empire").mkdir(parents=True)
         (docs / "Rome" / "Empire" / "lecture on rome.txt").write_text("x")
         (docs / "Rome" / ".hidden rome.txt").write_text("x")
         (docs / "Greece.txt").write_text("x")
         found = client.get("/explorer", params={"folder": "files", "q": "rome lecture"}).text
         assert _titles(found) == ["lecture on rome.txt"]
-        assert "Home/Documents/Rome/Empire" in found  # where it is shows beside it
-        folders = _titles(client.get("/explorer", params={"folder": "files:Home", "q": "rome"}).text)
+        assert "Collections/Notes/Documents/Rome/Empire" in found  # where it is shows beside it
+        folders = _titles(client.get("/explorer", params={"folder": "files:Collections/Notes", "q": "rome"}).text)
         assert folders == ["Rome", "lecture on rome.txt"]
-        assert _titles(client.get("/explorer", params={"folder": "files:Home/Documents/Rome", "q": "greece"}).text) == []
+        assert _titles(client.get("/explorer", params={"folder": "files:Collections/Notes/Documents/Rome", "q": "greece"}).text) == []
 
 
 def test_a_folder_has_its_own_information_pane(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        (tmp_path / "files" / "Home" / "Documents" / "a.txt").write_text("x")
-        pane = client.get("/explorer/info", params={"type": "file", "uid": "Home/Documents"})
+        (tmp_path / "files" / "Collections" / "Notes" / "Documents" / "a.txt").write_text("x")
+        pane = client.get("/explorer/info", params={"type": "file", "uid": "Collections/Notes/Documents"})
         assert pane.status_code == 200
-        assert "Documents" in pane.text and "Your folder" in pane.text and "Home/Documents" in pane.text
-        assert client.get("/explorer/info", params={"type": "file", "uid": "Home/Nowhere"}).status_code == 404
+        assert "Documents" in pane.text and "Your folder" in pane.text and "Collections/Notes/Documents" in pane.text
+        assert client.get("/explorer/info", params={"type": "file", "uid": "Collections/Notes/Nowhere"}).status_code == 404
 
 
 def test_a_note_file_shows_the_note_in_the_pane(monkeypatch, tmp_path):
@@ -59,11 +59,11 @@ def test_names_sort_by_their_numbers(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        docs = tmp_path / "files" / "Home" / "Documents"
+        docs = tmp_path / "files" / "Collections" / "Notes" / "Documents"
         for n in (10, 2, 1):
             (docs / f"report-{n}.txt").write_text("x")
-        assert _titles(client.get("/explorer", params={"folder": "files:Home/Documents"}).text) == ["report-1.txt", "report-2.txt", "report-10.txt"]
-        by_name = client.get("/explorer", params={"folder": "files:Home/Documents", "sort": "title"}).text
+        assert _titles(client.get("/explorer", params={"folder": "files:Collections/Notes/Documents"}).text) == ["report-1.txt", "report-2.txt", "report-10.txt"]
+        by_name = client.get("/explorer", params={"folder": "files:Collections/Notes/Documents", "sort": "title"}).text
         assert _titles(by_name) == ["report-1.txt", "report-2.txt", "report-10.txt"]
         assert "By first tag" not in by_name  # files have no tags to sort by
 

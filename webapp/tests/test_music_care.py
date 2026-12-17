@@ -135,14 +135,15 @@ def test_a_musicbrainz_release_is_written_with_its_cover_and_undone(client, monk
     out = io.BytesIO()
     Image.new("RGB", (8, 8), "red").save(out, "JPEG")
     release = {"id": "r1", "title": "Night Trains (Deluxe)", "artist": "Mira Vale", "artist_id": "a1", "date": "2021-03-01", "group": "g1", "discs": 1,
-               "tracks": [{"disc": 1, "number": n, "title": f"New {n}", "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n in (1, 2, 3)]}
+               "tracks": [{"disc": 1, "number": n, "title": title, "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n, title in ((1, "ARIA"), (2, "Bay!"), (3, "Aria"))]}
     monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
     monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: out.getvalue())
     album = client.get("/sound/care/albums").json()["albums"][0]
     before = _tracks(client)
     assert _post(client, "/match", ids=album["ids"], release="r1") == {"changed": 3}
     after = _tracks(client)
-    assert sorted(t["title"] for t in after.values()) == ["New 1", "New 2", "New 3"] and all(t["has_cover"] for t in after.values())
+    assert sorted(t["title"] for t in after.values()) == ["ARIA", "Aria", "Bay!"] and all(t["has_cover"] for t in after.values())
+    assert {t["album"] for t in after.values()} == {"Night Trains (Deluxe)"}
     assert client.get("/sound/care/albums").json()["albums"][0]["matched"]
     assert _undo_last(client) == {"undone": 3, "failed": 0}
     undone = _tracks(client)
@@ -281,6 +282,21 @@ def test_several_songs_take_the_same_details_and_are_put_back_together(client):
     _undo_last(client)
     assert {t["album"] for t in _tracks(client).values()} == {"Trains"}
     assert client.post("/sound/care/bulk", json={"ids": ids, "changes": {}}, headers=ORIGIN).status_code == 422
+
+
+def test_several_songs_take_one_cover_and_lose_it_together_on_undo(client):
+    import base64
+    import io
+
+    from PIL import Image
+
+    ids = [t["id"] for t in _tracks(client).values()]
+    png = io.BytesIO()
+    Image.new("RGB", (4, 4), "blue").save(png, format="PNG")
+    assert _post(client, "/bulk", ids=ids, changes={}, cover=base64.b64encode(png.getvalue()).decode()) == {"changed": len(ids)}
+    assert all(client.get(f"/sound/care/songs/{i}").json()["cover"] for i in ids)
+    _undo_last(client)
+    assert not any(client.get(f"/sound/care/songs/{i}").json()["cover"] for i in ids)
 
 
 def test_a_release_with_more_tracks_pairs_by_title_and_leaves_the_rest(client, monkeypatch):
@@ -544,3 +560,21 @@ def test_a_loose_song_is_matched_by_its_title_and_artist_only_when_sure(client, 
 def test_a_release_writes_the_artists_own_name_not_its_credit():
     data = {"artist-credit": [{"name": "3rei Sud Est", "artist": {"name": "3 Sud Est"}, "joinphrase": " feat. "}, {"name": "Lou"}]}
     assert music_brainz._credit(data) == "3 Sud Est feat. Lou"
+
+
+def test_a_song_a_match_made_into_another_is_found_and_put_back(client, monkeypatch):
+    monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
+    aria = _tracks(client)["in/a.mp3"]
+    wrong = {"title": "Ploaia", "artist": "Holograf", "artists": ["Holograf"], "albumartist": "Holograf", "album": "Stand By", "tracknumber": "7",
+             "discnumber": "1", "date": "1990", "country": "RO", "release": "rel9", "recording": "rec9", "group": "g9", "albumartist_id": "a9"}
+    _post(client, f"/loose/{aria['id']}", row=wrong)
+    bay = _tracks(client)["in/b.mp3"]
+    _post(client, f"/loose/{bay['id']}", row=dict(wrong, title="Bay", artist="Mira", albumartist="Mira", artists=["Mira"], album="Trains (Deluxe)"))
+    found = client.get("/sound/care/wrong-matches").json()["songs"]
+    assert [(w["title"], w["was"]["title"], w["was"]["album"]) for w in found] == [("Ploaia", "Aria", "Trains")]  # Bay kept its own song and album
+    assert _post(client, "/wrong-matches/put-back", changes=[found[0]["change"]]) == {"changed": 1}
+    got = _tracks(client)["in/a.mp3"]
+    assert (got["title"], got["artist"], got["album"], got["matched"]) == ("Aria", "Mira", "Trains", False)
+    assert client.get("/sound/care/wrong-matches").json()["songs"] == []
+    _undo_last(client)  # putting back is itself one change that can be undone
+    assert _tracks(client)["in/a.mp3"]["title"] == "Ploaia"

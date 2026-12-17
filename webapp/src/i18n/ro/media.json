@@ -360,5 +360,11 @@
  "A playlist": "O listă de redare",
  "Playlist": "Listă de redare",
  "Choose a playlist": "Alege o listă de redare",
- "This playlist is empty": "Această listă de redare e goală"
+ "This playlist is empty": "Această listă de redare e goală",
+ "Put back": "Pune la loc",
+ "Songs matched to the wrong album": "Melodii potrivite cu albumul greșit",
+ "Tick a song first": "Bifează mai întâi o melodie",
+ "%(what)s in %(language)s": "%(what)s în %(language)s",
+ "%(who)s is from %(where)s": "%(who)s este din %(where)s",
+ "No album": "Fără album"
 }

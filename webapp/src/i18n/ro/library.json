@@ -331,5 +331,17 @@
  "A collection that fills itself takes no entries by hand": "O colecție care se umple singură nu primește intrări de mână",
  "Pick an icon from the list": "Alege o pictogramă din listă",
  "Pick Books, Comics or Shows": "Alege Cărți, Benzi desenate sau Seriale",
- "Unknown order": "Ordine necunoscută"
+ "Unknown order": "Ordine necunoscută",
+ "Chapters for %(title)s · %(n)s": "Capitole pentru %(title)s · %(n)s",
+ "Add a manga · %(n)s chapters": "Adaugă o manga · %(n)s capitole",
+ "%(n)s chapters": "%(n)s capitole",
+ "Sending %(title)s: chapter %(n)s of %(total)s…": "Se trimite %(title)s: capitolul %(n)s din %(total)s…",
+ "Joining %(n)s chapters into one file…": "Se unesc %(n)s capitole într-un singur fișier…",
+ "%(n)s new chapters in %(title)s": "%(n)s capitole noi în %(title)s",
+ "Chapter %(n)s": "Capitolul %(n)s",
+ "Not in a volume yet": "Încă fără volum",
+ "The folder holds no chapters": "Dosarul nu are capitole",
+ "That manga has no comic file to add chapters to": "Manga aceasta nu are un fișier la care să se adauge capitole",
+ "MangaDex placed %(n)s chapters in their volumes": "MangaDex a pus %(n)s capitole în volumele lor",
+ "Which volume holds each chapter of a manga added from a folder": "În ce volum stă fiecare capitol al unei manga adăugate dintr-un dosar"
 }

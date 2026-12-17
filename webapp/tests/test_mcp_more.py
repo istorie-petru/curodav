@@ -64,16 +64,16 @@ def test_a_habit_day_is_logged_for_today(app_client):
 def test_text_files_are_read_and_other_files_refused(app_client):
     with _conn(app_client) as conn:
         root = files_tree.root_for(conn)
-        (root / "Home" / "Notes").mkdir(parents=True, exist_ok=True)
-        (root / "Home" / "Notes" / "plan.md").write_text("# Plan\n\nRead Hobsbawm.")
-        (root / "Home" / "Notes" / "photo.jpg").write_bytes(b"\xff\xd8")
-        names = [i["name"] for i in _call(conn, "list_folder", {"path": "Home/Notes"}, "read:files")["structuredContent"]["items"]]
+        (root / "Collections" / "Notes" / "Notes").mkdir(parents=True, exist_ok=True)
+        (root / "Collections" / "Notes" / "Notes" / "plan.md").write_text("# Plan\n\nRead Hobsbawm.")
+        (root / "Collections" / "Notes" / "Notes" / "photo.jpg").write_bytes(b"\xff\xd8")
+        names = [i["name"] for i in _call(conn, "list_folder", {"path": "Collections/Notes/Notes"}, "read:files")["structuredContent"]["items"]]
         assert sorted(names) == ["photo.jpg", "plan.md"]
-        assert "Hobsbawm" in _call(conn, "read_text_file", {"path": "Home/Notes/plan.md"}, "read:files")["structuredContent"]["text"]
-        assert _call(conn, "read_text_file", {"path": "Home/Notes/photo.jpg"}, "read:files")["isError"]
+        assert "Hobsbawm" in _call(conn, "read_text_file", {"path": "Collections/Notes/Notes/plan.md"}, "read:files")["structuredContent"]["text"]
+        assert _call(conn, "read_text_file", {"path": "Collections/Notes/Notes/photo.jpg"}, "read:files")["isError"]
         assert _call(conn, "read_text_file", {"path": "../../etc/passwd"}, "read:files")["isError"]
         hits = api_service.search(conn, "plan", api_service.kinds_for({"scopes": "read:files"}))
-        assert [(h["kind"], h["uid"]) for h in hits] == [("file", "Home/Notes/plan.md")]
+        assert [(h["kind"], h["uid"]) for h in hits] == [("file", "Collections/Notes/Notes/plan.md")]
 
 
 def test_pictures_and_music_answer_even_when_empty(app_client):

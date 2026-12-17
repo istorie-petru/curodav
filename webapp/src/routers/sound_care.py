@@ -11,7 +11,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from .. import db, music_acoustid, music_add, music_care, music_lyrics
+from .. import db, music_acoustid, music_add, music_care, music_fill, music_lyrics
 from ..deps import get_db
 from ..media_metadata import LookupError_
 
@@ -88,6 +88,28 @@ def identify(track_id: int, conn=Depends(get_db)):
     return _run(music_acoustid.identify, conn, track_id)
 
 
+@router.get("/origins")
+def origins(conn=Depends(get_db)):
+    """What Sound could not fill in by itself: artists without a country, albums without a language (music_fill.py)."""
+    return music_fill.review(conn)
+
+
+@router.post("/origins/artist")
+def origin_artist(body: Body_, conn=Depends(get_db)):
+    """Body: {"name": "...", "country": "RO"}. The artist's country, chosen by the user."""
+    _run(music_fill.set_country, conn, str(body.get("name") or ""), str(body.get("country") or ""))
+    return {"kept": True}
+
+
+@router.post("/origins/album")
+def origin_album(body: Body_, conn=Depends(get_db)):
+    """Body: {"ids": [...], "language": "jpn"}. Written into the album's files, as a song's Language row does."""
+    language = str(body.get("language") or "").strip()
+    if not language:
+        raise HTTPException(422, "Choose a language")
+    return {"changed": _run(music_care.edit_many, conn, _ids(body), {"language": language})}
+
+
 @router.get("/songs/{track_id}")
 def song(track_id: int, conn=Depends(get_db)):
     return _run(music_care.details, conn, track_id)
@@ -149,7 +171,7 @@ def change_songs(body: Body_, conn=Depends(get_db)):
     changes, artists = body.get("changes"), body.get("artists")
     if not isinstance(changes, dict) or artists is not None and not isinstance(artists, list):
         raise HTTPException(422, "changes is a set of fields, artists a list of names")
-    return {"changed": _run(music_care.edit_many, conn, _ids(body), changes, artists)}
+    return {"changed": _run(music_care.edit_many, conn, _ids(body), changes, artists, _cover(body.get("cover")))}
 
 
 @router.get("/artists")
@@ -300,6 +322,20 @@ def match_pairs(body: Body_, conn=Depends(get_db)):
 def apply_match(body: Body_, conn=Depends(get_db)):
     _brainz_on(conn)
     return {"changed": _run(music_care.apply_release, conn, _ids(body), str(body.get("release") or ""))}
+
+
+@router.get("/wrong-matches")
+def wrong_matches(conn=Depends(get_db)):
+    """Songs a match made into other songs, with the details they had (Library care, Review)."""
+    return {"songs": _run(music_care.wrong_matches, conn)}
+
+
+@router.post("/wrong-matches/put-back")
+def put_back(body: Body_, conn=Depends(get_db)):
+    changes = body.get("changes")
+    if not isinstance(changes, list) or not changes or not all(isinstance(c, int) for c in changes):
+        raise HTTPException(422, "changes is a list of matches")
+    return {"changed": _run(music_care.put_back, conn, changes)}
 
 
 @router.get("/names")

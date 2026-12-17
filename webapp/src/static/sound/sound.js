@@ -85,8 +85,23 @@
   const LIB_URL = "/sound/data/library";
   let libTag = "", readingTimer = 0;
   const libBox = () => (window.caches ? caches.open(KEY) : Promise.reject(new Error("no cache")));
+  // Japanese, Korean, Chinese and Cyrillic titles and names show in Latin letters (István, 2026-12-17): the server sends
+  // each song's readings under "latin" while that setting is on; the originals stay in t.original, so search finds both.
+  function inLatin(found) {
+    const pics = found.artist_pictures || (found.artist_pictures = {});
+    for (const t of found.tracks || []) {
+      if (!t.latin) continue;
+      t.original = {};
+      for (const [key, value] of Object.entries(t.latin)) { t.original[key] = t[key]; t[key] = value; }
+      const was = (k) => (Array.isArray(t.original[k]) ? t.original[k] : k in t.original ? [t.original[k]] : []);
+      const now = (k) => (Array.isArray(t[k]) ? t[k] : [t[k]]);
+      for (const key of ["artists", "album_artists", "albumartist", "artist"]) was(key).forEach((n, i) => { const shown = now(key)[i]; if (pics[n] && shown && !pics[shown]) pics[shown] = pics[n]; });
+      delete t.latin;
+    }
+    return found;
+  }
   function take(found) {
-    lib = found;
+    lib = inLatin(found);
     byPath = new Map(lib.tracks.map((t) => [t.path, t]));
     // The queue takes the songs' new details.
     P.queue = P.queue.map((t) => byPath.get(t.path) || t);
@@ -145,12 +160,18 @@
 
   function art(t, size) {
     const box = h("span", { class: "snd-art" }, icon("music"));
-    if (t && t.has_cover !== undefined) {
-      const img = h("img", { alt: "", loading: "lazy", src: cover(t, size) });
-      img.addEventListener("error", () => img.remove());
-      box.append(img);
-    }
+    if (t && t.has_cover) box.append(coverImg(t, size));
     return box;
+  }
+  // A cover that did not come (the server busy, the connection dropped) is asked for once more before the icon stays.
+  function coverImg(t, size) {
+    const img = h("img", { alt: "", loading: "lazy", decoding: "async", src: cover(t, size) });
+    let tries = 0;
+    img.addEventListener("error", () => {
+      if (tries++) { img.remove(); return; }
+      setTimeout(() => { if (img.isConnected) img.src = cover(t, size) + "&again=1"; }, 1500);
+    });
+    return img;
   }
   // A mix's cover (István, 2026-12-12): four of its albums' covers in a grid; the Top mixes always, and a mix with fewer
   // than four albums that have a cover, get an abstract picture made from the mix's name: three palette colours blended
@@ -167,13 +188,7 @@
       four.push(t);
       if (four.length === 4) break;
     }
-    if (four.length === 4) {
-      return h("span", { class: "snd-art snd-mix-grid" }, ...four.map((t) => {
-        const img = h("img", { alt: "", loading: "lazy", src: cover(t, Math.ceil(size / 2)) });
-        img.addEventListener("error", () => img.remove());
-        return img;
-      }));
-    }
+    if (four.length === 4) return h("span", { class: "snd-art snd-mix-grid" }, ...four.map((t) => coverImg(t, Math.ceil(size / 2))));
     let n = 7;
     for (const ch of key + (name || "")) n = (Math.imul(n, 31) + ch.codePointAt(0)) >>> 0;
     n = Math.imul(n ^ (n >>> 16), 0x45d9f3b) >>> 0;  // spread it, so close names look apart
@@ -848,11 +863,14 @@
   // Files may be plain LRC, LRC with word times (<mm:ss.xx>) and [offset:], or Apple's TTML with words, duets and
   // background vocals. The sung line follows the song frame by frame; long pauses show as breathing dots.
   const lyricBoxes = () => [...all("[data-page-lyrics]"), ...(full.hidden || !fullLyrics ? [] : [full.querySelector("[data-full-lyrics]")])];
-  const LY_SIZE = KEY + "-lyrics-size", LY_ADJUST = KEY + "-lyrics-adjust", GAP = 6;
+  const LY_SIZE = KEY + "-lyrics-size", LY_ADJUST = KEY + "-lyrics-adjust", LY_LATIN = KEY + "-lyrics-latin", GAP = 6;
   const store = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
   const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } };
   let following = true, resumeFollow = 0, lyricFrame = 0;
   const adjust = () => (lyrics ? store(LY_ADJUST, {})[lyrics.path] || 0 : 0);
+  // Lyrics in Latin letters: the switch in the lyrics settings, else Sound's setting (Settings > Latin letters).
+  const lyricsLatin = () => { const own = store(LY_LATIN, null); return own === null ? lib.letters !== false : !!own; };
+  const lyricsLatinReset = () => { try { localStorage.removeItem(LY_LATIN); } catch (e) { /* storage blocked */ } lyrics = null; paintLyrics(); };
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const stamp = (m, s) => +m * 60 + parseFloat(String(s).replace(":", "."));
   function ttmlTime(value) {
@@ -935,11 +953,19 @@
             onclick: () => { const a2 = store(LY_ADJUST, {}); delete a2[lyrics.path]; keep(LY_ADJUST, a2); paintTools(); followLyrics(true); } },
             (shift > 0 ? "+" : "") + shift.toFixed(2) + " s"),
           tool("Lyrics earlier", "plus", nudge(0.25)))) : null,
+      lyrics && lyrics.hasLatin ? h("div", { class: "snd-ly-row" }, h("span", { class: "snd-ly-label" }, "Latin letters"), latinSwitch()) : null,
       h("div", { class: "snd-ly-row" }, h("span", { class: "snd-ly-label" }, "Text size"),
         h("span", { class: "snd-ly-group", role: "group", "aria-label": "Text size" }, ...[["s", "Small text"], ["m", "Medium text"], ["l", "Large text"]].map(([k, label]) =>
           h("button", { type: "button", class: "snd-ly-size" + (size === k ? " active" : ""), "data-size": k, title: label, "aria-label": label, "aria-pressed": String(size === k),
             onclick: () => { keep(LY_SIZE, k); lyricBoxes().forEach((b) => { b.dataset.size = k; }); paintTools(); followLyrics(true); } }, "A")))),
     ];
+  }
+  function latinSwitch() {
+    const node = document.getElementById("switch").content.firstElementChild.cloneNode(true), input = node.querySelector("input");
+    input.checked = lyricsLatin();
+    input.setAttribute("aria-label", "Latin letters");
+    input.addEventListener("change", () => { keep(LY_LATIN, input.checked); lyrics = null; paintLyrics(); });
+    return node;
   }
   function closeTools(refocus) {
     if (!toolsPanel) return;
@@ -1003,10 +1029,13 @@
       paintTools();
       try {
         const found = await (await fetch("/sound/data/lyrics/" + t.id)).json();
-        mine.plain = found.plain || "";
+        const latin = found.latin || {};
+        mine.hasLatin = !!(latin.synced || latin.plain);
+        const read = mine.hasLatin && lyricsLatin() ? { synced: latin.synced || found.synced, plain: latin.plain || found.plain } : found;
+        mine.plain = read.plain || "";
         mine.source = found.source || "";
-        mine.lines = parseLyrics(found.synced, audio.duration || t.duration);
-        if (!mine.lines.length && found.synced && !mine.plain) mine.plain = found.synced.replace(/<[^>]*>/g, " ").replace(/\[[^\]]*\]/g, "").trim();
+        mine.lines = parseLyrics(read.synced, audio.duration || t.duration);
+        if (!mine.lines.length && read.synced && !mine.plain) mine.plain = read.synced.replace(/<[^>]*>/g, " ").replace(/\[[^\]]*\]/g, "").trim();
       } catch (e) { /* shown as none */ }
       mine.loading = false;
       if (lyrics !== mine) return;
@@ -1089,7 +1118,7 @@
 
   // The other scripts (films, extras, selection) add their views and actions to these.
   window.ccSound = { genreList, hasGenre, hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
-    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); },
+    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); }, lyricsLatinReset,
     library: () => lib, table: () => table, pick, sorts, words: () => pageWords, chosen, current: () => P.current(), player: P };
 
   // ---------------------------------------------------------------- start

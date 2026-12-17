@@ -39,3 +39,15 @@ def test_a_new_cover_in_the_folder_is_picked_up(tmp_path, monkeypatch):
     Image.new("RGB", (600, 600), "blue").save(picture, "JPEG")
     (song.parent / "cover.jpg").write_bytes(picture.getvalue())
     assert music.cover_scaled(song, 96) is not None
+
+
+def test_songs_of_an_album_share_one_scaled_cover(tmp_path, monkeypatch):
+    song = _song(tmp_path, monkeypatch)
+    other = song.parent / "two.mp3"
+    other.write_bytes(b"z" * 12)
+    first = music.cover_scaled(song, 200)
+    made = []
+    real = music.cover_jpeg
+    monkeypatch.setattr(music, "cover_jpeg", lambda found, size: made.append(size) or real(found, size))
+    assert music.cover_scaled(other, 200) == first and made == []  # the album's picture was not decoded again
+    assert len(list((tmp_path / "libraries" / "MusicCache").rglob("*.jpg"))) == 1

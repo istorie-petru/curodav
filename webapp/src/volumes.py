@@ -1,12 +1,14 @@
-"""The explorer's volumes (features/files-explorer.md). The root of the explorer holds volumes, not folders: the first is Curodav's own,
-the `Collections` folder of the file tree, managed throughout; the others are the Syncthing folders the user made volumes of
-(Settings, Connections), the `Volumes/<name>` folders, where any file may go.
+"""The explorer's volumes (canon.md, Explorer). The root of the explorer holds volumes, not folders: the first is α, Curodav's own,
+always there, never deleted or renamed and fully writable: the user's notes and their own files in folders of their own (on disk
+`Collections/Notes`, where the notes always were; István 2026-12-17). The others are the Syncthing folders the user made volumes of
+(Settings, Connections), the `Volumes/<name>` folders. Templates shows inside α.
+
+Books, articles, songs, films, pictures, photos and maps are not in the explorer: they open in Plack, Sound, Pineart, Photos and
+Atlas, and stay on disk where they are (Collections/Books, Music...). A file of that kind put in α is an ordinary file until
+"Add to ..." sends it to its app (`send_targets`).
 
 The first volume shows only its letter; the others show their letter and name. Settings, Appearance, Volume names picks the
-lettering: from C: like Windows (the default), from A:, or Greek letters.
-
-In the first volume every folder takes only its own kind of file (`accepted`): books in Books, articles in Articles, Markdown in Notes,
-songs in Music, and so on. Folders the user makes inside one of them take the same kinds.
+lettering: Greek letters (the default), from C: like Windows, or from A:.
 """
 
 from __future__ import annotations
@@ -18,9 +20,10 @@ from typing import Any
 from . import db
 
 KEY = "volume_names"
-STYLES = (("c", "From C:, like Windows"), ("a", "From A:"), ("greek", "Greek letters"))
-DEFAULT = "c"
-ROOT = "Collections"
+STYLES = (("greek", "Greek letters"), ("c", "From C:, like Windows"), ("a", "From A:"))
+DEFAULT = "greek"
+ROOT = "Collections/Notes"  # α on disk
+APPS_ROOT = "Collections"  # where the apps keep their files: not shown in the explorer
 GREEK = ("α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι", "κ", "λ", "μ", "ν", "ξ", "ο", "π", "ρ", "σ", "τ", "υ", "φ", "χ", "ψ", "ω")
 
 BOOKS = (".epub", ".pdf", ".mobi", ".azw3", ".fb2", ".cbz", ".cbr", ".cb7", ".djvu", ".txt", ".docx", ".odt", ".rtf")
@@ -59,28 +62,13 @@ def set_style(conn: sqlite3.Connection, value: str) -> None:
     db.set_app_meta(conn, KEY, "" if value == DEFAULT else value)
 
 
-HIDE_KEY = "explorer_hide_app_folders"
-# Folders of the first volume another app shows: Sound (Music), Photos, Pineart (Pictures), and Plack, which takes over the
-# Library (Books, Articles, the Library's own folder, Videos). Notes and Maps stay: the Notebook and Atlas work on their files.
-APP_OWNED = ("Music", "Photos", "Pictures", "Books", "Articles", "Library", "Videos")
-
-
-def hide_app_folders(conn: sqlite3.Connection) -> bool:
-    """Settings, Appearance, Explorer: the explorer leaves out the folders other apps show (APP_OWNED). Off by default."""
-    return db.get_app_meta(conn, HIDE_KEY) == "1"
-
-
-def set_hide_app_folders(conn: sqlite3.Connection, on: bool) -> None:
-    db.set_app_meta(conn, HIDE_KEY, "1" if on else "")
-
-
 def hidden(conn: sqlite3.Connection) -> frozenset[str]:
-    """The paths the explorer leaves out of its lists, its tree and its search."""
-    return frozenset(ROOT + "/" + name for name in APP_OWNED) if hide_app_folders(conn) else frozenset()
+    """The paths the explorer leaves out of its lists, its tree and its search: none since α holds only the user's own files."""
+    return frozenset()
 
 
 def letter(index: int, how: str) -> str:
-    """The mark of the volume at `index` (0 is Curodav's own): C:, D: ... or A:, B: ... or α, β ..."""
+    """The mark of the volume at `index` (0 is Curodav's own): α, β ... or C:, D: ... or A:, B: ..."""
     if how == "greek":
         return GREEK[index] if index < len(GREEK) else f"ω{index - len(GREEK) + 2}"
     start = ord("A") if how == "a" else ord("C")
@@ -109,22 +97,26 @@ def label(conn: sqlite3.Connection, rel: str, custom: list[str]) -> str:
 
 
 def kind_of(rel: str) -> str:
-    """The managed folder of the first volume a path is in (Books, Music...), or ""."""
+    """The app folder (Books, Music...) a path is in, or "": these are kept by their apps, not by the explorer."""
     parts = (rel or "").strip("/").split("/")
-    return parts[1] if len(parts) >= 2 and parts[0] == ROOT and parts[1] in KINDS else ""
+    return parts[1] if len(parts) >= 2 and parts[0] == APPS_ROOT and parts[1] in KINDS and parts[1] != "Notes" else ""
 
 
-TEMPLATES = "Templates"  # shown inside the first volume, kept at the top of the tree; any file goes, as in 5.4.0
+TEMPLATES = "Templates"  # shown inside α, kept at the top of the tree on disk; any file goes
+
+
+def in_alpha(rel: str) -> bool:
+    rel = (rel or "").strip("/")
+    return rel == ROOT or rel.startswith(ROOT + "/")
 
 
 def managed(rel: str) -> bool:
-    """Inside Curodav's own volume, where only the kinds of each folder go."""
-    return (rel or "").strip("/").split("/")[0] == ROOT
+    """Kept by an app (Books, Music... under Collections), where the explorer puts nothing."""
+    return (rel or "").strip("/").split("/")[0] == APPS_ROOT and not in_alpha(rel)
 
 
 def accepted(rel: str) -> tuple[str, ...] | None:
-    """The extensions a folder takes: those of its managed folder in the first volume, () for the volume itself (nothing loose),
-    None (anything) in a custom volume."""
+    """The extensions a folder takes: anything (None) in α, a volume or Templates; in an app's folder only its own kind."""
     if not managed(rel):
         return None
     kind = kind_of(rel)
@@ -137,7 +129,21 @@ def refusal(rel: str, filename: str) -> str:
     ext = PurePosixPath(filename).suffix.lower()
     if wanted is None or ext in wanted:
         return ""
-    home = next((name for name, (_, exts) in KINDS.items() if ext in exts), "")
+    home = next((name for name, (_, exts) in KINDS.items() if ext in exts and name != "Notes"), "")
     kind = kind_of(rel)
-    here = f"{kind} takes only {KINDS[kind][0]}" if kind else "Files go in one of the folders of this volume"
-    return f"{here}. {filename} belongs in {home}." if home else f"{here}. Files like {filename} go in a volume of your own (Settings, Connections, Syncthing)."
+    here = f"{kind} takes only {KINDS[kind][0]}" if kind else "Files go in α or a volume of your own"
+    return f"{here}. {filename} belongs in {home}." if home else f"{here}. Put {filename} in α."
+
+
+# A file in α that an app keeps: right click, Add to ... moves it there (explorer_files.send_to_app). Kind -> (app, folder).
+SEND = (("Plack", "Books", BOOKS), ("Sound", "Music", MUSIC), ("Photos", "Photos", PHOTOS), ("Plack", "Videos", VIDEOS))
+
+
+def send_targets(filename: str) -> list[tuple[str, str]]:
+    """The apps a file of this kind can be added to, as (app, folder under Collections); the first match per app."""
+    ext = PurePosixPath(filename).suffix.lower()
+    out: list[tuple[str, str]] = []
+    for app, folder, exts in SEND:
+        if ext in exts and all(a != app for a, _ in out):
+            out.append((app, folder))
+    return out

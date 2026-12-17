@@ -19,16 +19,16 @@ def test_sync_writes_read_only_copies_and_removes_only_its_own(monkeypatch, tmp_
             assert root == tmp_path / "files"
             first = files_tree.sync(conn)
             assert sorted(p.name for p in root.iterdir()) == sorted(n for n, _ in files_tree.TOP)
-            mine = root / "Home" / "Documents" / "mine.txt"
+            mine = root / "Collections" / "Notes" / "Documents" / "mine.txt"
             mine.write_text("kept")
-            loose = root / "Home" / "loose.txt"
-            loose.write_text("was put straight into Home")
+            loose = root / "Collections" / "Notes" / "loose.txt"
+            loose.write_text("was put straight into α")
             stray = root / "Collections" / "Notes" / "not-from-sync.md"
             stray.write_text("kept too")
             again = files_tree.sync(conn)
             assert again["written"] == 0 and again["kept"] == first["written"]
             assert mine.read_text() == "kept" and stray.read_text() == "kept too"
-            assert loose.read_text() == "was put straight into Home"  # Home is the user's: whatever they put in it stays
+            assert loose.read_text() == "was put straight into α"  # α is the user's: whatever they put in it stays
         assert client.get("/settings/data-maintenance").status_code == 200
         assert client.post("/settings/data-health/file-tree", follow_redirects=False).status_code == 303
 
@@ -64,7 +64,7 @@ def test_notes_and_books_group_by_space_and_tag(monkeypatch, tmp_path):
             tags.set_object_tags(conn, "notebook", "n1", [])
             conn.commit()
             files_tree.sync(conn)
-            assert (notes / "Work" / "Thesis plan.md").is_file() and not (notes / "Work" / "Dissertation").exists()
+            assert (notes / "Work" / "Dissertation" / "Thesis plan.md").is_file()  # a note's file stays where it is (α, 2026-12-17)
 
 
 def test_real_files_are_linked_locally_and_copied_on_a_server(monkeypatch, tmp_path):
@@ -87,9 +87,9 @@ def test_real_files_are_linked_locally_and_copied_on_a_server(monkeypatch, tmp_p
 
 def test_paths_cannot_leave_the_root(tmp_path):
     assert files_tree.safe_join(tmp_path, "../etc/passwd") is None
-    assert files_tree.safe_join(tmp_path, "Home/a/../../..") is None
-    assert files_tree.safe_join(tmp_path, "Home/x.txt") == tmp_path / "Home" / "x.txt"
-    assert files_tree.kind_of("System/Vault/a") == files_tree.PROTECTED and files_tree.kind_of("Home/b") == files_tree.OWN
+    assert files_tree.safe_join(tmp_path, "Collections/Notes/a/../../..") is None
+    assert files_tree.safe_join(tmp_path, "Collections/Notes/x.txt") == tmp_path / "Collections" / "Notes" / "x.txt"
+    assert files_tree.kind_of("System/Vault/a") == files_tree.PROTECTED and files_tree.kind_of("Collections/Notes/b") == files_tree.OWN
 
 
 def test_the_explorer_shows_the_tree_and_own_folders_take_files(monkeypatch, tmp_path):
@@ -98,23 +98,23 @@ def test_the_explorer_shows_the_tree_and_own_folders_take_files(monkeypatch, tmp
             files_tree.sync(conn)
         root = tmp_path / "files"
         page = client.get("/explorer?folder=files").text
-        assert "Home" in page and "System" in page and "Applications" not in page and not (root / "Applications").exists()
+        assert "α" in page and "Applications" not in page and not (root / "Applications").exists()
         for where in ("Collections", "Collections/Library"):  # only the arranged collections take folders
             refused_here = client.post("/explorer/files/new-folder", data={"path": where, "name": "Nope"}, follow_redirects=False)
             assert "error" in refused_here.headers["location"] and not (root / where / "Nope").exists()
-        assert client.post("/explorer/files/new-folder", data={"path": "Home/Documents", "name": "Work"}, follow_redirects=False).status_code == 303
-        assert client.post("/explorer/files/new-folder", data={"path": "Home/Documents/Work", "name": "Drafts"}, follow_redirects=False).status_code == 303
-        assert (root / "Home" / "Documents" / "Work" / "Drafts").is_dir()
-        client.post("/explorer/files/upload", data={"path": "Home/Documents/Work/Drafts"}, files={"files": ("plan.txt", b"step one", "text/plain")})
-        assert (root / "Home" / "Documents" / "Work" / "Drafts" / "plan.txt").read_bytes() == b"step one"
-        listing = client.get("/explorer?folder=files:Home/Documents/Work/Drafts").text
+        assert client.post("/explorer/files/new-folder", data={"path": "Collections/Notes/Documents", "name": "Work"}, follow_redirects=False).status_code == 303
+        assert client.post("/explorer/files/new-folder", data={"path": "Collections/Notes/Documents/Work", "name": "Drafts"}, follow_redirects=False).status_code == 303
+        assert (root / "Collections" / "Notes" / "Documents" / "Work" / "Drafts").is_dir()
+        client.post("/explorer/files/upload", data={"path": "Collections/Notes/Documents/Work/Drafts"}, files={"files": ("plan.txt", b"step one", "text/plain")})
+        assert (root / "Collections" / "Notes" / "Documents" / "Work" / "Drafts" / "plan.txt").read_bytes() == b"step one"
+        listing = client.get("/explorer?folder=files:Collections/Notes/Documents/Work/Drafts").text
         assert "plan.txt" in listing and "Upload files" in listing
-        opened = client.get("/explorer/files/open", params={"path": "Home/Documents/Work/Drafts/plan.txt"})
+        opened = client.get("/explorer/files/open", params={"path": "Collections/Notes/Documents/Work/Drafts/plan.txt"})
         assert opened.text == "step one" and opened.headers["x-content-type-options"] == "nosniff" and opened.headers["content-security-policy"].startswith("sandbox")
-        client.post("/explorer/files/rename", data={"path": "Home/Documents/Work/Drafts/plan.txt", "name": "plan v2.txt"})
-        assert (root / "Home" / "Documents" / "Work" / "Drafts" / "plan v2.txt").is_file()
-        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Home/Documents/Work/Drafts/plan v2.txt"}]}).json()["deleted"] == 1
-        assert not (root / "Home" / "Documents" / "Work" / "Drafts" / "plan v2.txt").exists() and any((root / "System" / "Bin").rglob("plan v2.txt"))
+        client.post("/explorer/files/rename", data={"path": "Collections/Notes/Documents/Work/Drafts/plan.txt", "name": "plan v2.txt"})
+        assert (root / "Collections" / "Notes" / "Documents" / "Work" / "Drafts" / "plan v2.txt").is_file()
+        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Notes/Documents/Work/Drafts/plan v2.txt"}]}).json()["deleted"] == 1
+        assert not (root / "Collections" / "Notes" / "Documents" / "Work" / "Drafts" / "plan v2.txt").exists() and any((root / "System" / "Bin").rglob("plan v2.txt"))
         refused = client.post("/explorer/files/new-folder", data={"path": "System", "name": "x"}, follow_redirects=False)
         assert "error" in refused.headers["location"] and not (root / "System" / "x").exists()
         assert client.get("/explorer/files/open", params={"path": "../c.sqlite"}).status_code == 404
@@ -130,48 +130,48 @@ def test_the_tree_has_the_disk_root_and_home_takes_dropped_files(monkeypatch, tm
             files_tree.sync(conn)
         page = client.get("/explorer?folder=files").text
         assert "data-tree-nodes" in page and "folder=files%3AApplications" not in page and "folder=spaces" not in page
-        assert all(f"folder=files%3AHome%2F{n}" in page for n in ("Documents", "Downloads"))  # Home is a volume: its folders are filled in
-        assert "data-upload-path" not in client.get("/explorer?space=Work").text  # spaces show data by space and tag; files live in Home
-        home = client.get("/explorer?folder=files:Home/Downloads").text
-        assert 'data-upload-path="Home/Downloads"' in home and "explorer-dropzone" in home
-        done = client.post("/explorer/files/upload", data={"path": "Home/Downloads"}, files=[("files", ("a.txt", b"A", "text/plain")), ("files", ("b.txt", b"B", "text/plain"))],
+        assert "folder=files%3ACollections%2FNotes%2FDocuments" in page  # α is a volume: its folders are filled in
+        assert "data-upload-path" not in client.get("/explorer?space=Work").text  # spaces show data by space and tag; files live in α
+        home = client.get("/explorer?folder=files:Collections/Notes").text
+        assert 'data-upload-path="Collections/Notes"' in home and "explorer-dropzone" in home
+        done = client.post("/explorer/files/upload", data={"path": "Collections/Notes"}, files=[("files", ("a.txt", b"A", "text/plain")), ("files", ("b.txt", b"B", "text/plain"))],
                            headers={"X-Requested-With": "fetch"})
-        assert done.json() == {"ok": True, "saved": ["Home/Downloads/a.txt", "Home/Downloads/b.txt"]}
-        client.post("/explorer/files/new-folder", data={"path": "Home/Documents", "name": "Old"})
-        assert 'data-upload="Home/Documents/Old"' in client.get("/explorer?folder=files:Home/Documents").text
-        moved = client.post("/explorer/files/move", json={"paths": ["Home/Downloads/a.txt"], "to": "Home/Documents/Old"}).json()
-        assert moved["moved"] == 1 and (tmp_path / "files" / "Home" / "Documents" / "Old" / "a.txt").is_file()
-        assert client.post("/explorer/files/move", json={"paths": ["Home/Downloads/b.txt"], "to": "Applications"}).status_code == 400
-        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Home/Documents"}]}).json()["deleted"] == 0  # base folders stay
+        assert done.json() == {"ok": True, "saved": ["Collections/Notes/a.txt", "Collections/Notes/b.txt"]}
+        client.post("/explorer/files/new-folder", data={"path": "Collections/Notes/Documents", "name": "Old"})
+        assert 'data-upload="Collections/Notes/Documents/Old"' in client.get("/explorer?folder=files:Collections/Notes/Documents").text
+        moved = client.post("/explorer/files/move", json={"paths": ["Collections/Notes/a.txt"], "to": "Collections/Notes/Documents/Old"}).json()
+        assert moved["moved"] == 1 and (tmp_path / "files" / "Collections" / "Notes" / "Documents" / "Old" / "a.txt").is_file()
+        assert client.post("/explorer/files/move", json={"paths": ["Collections/Notes/b.txt"], "to": "Applications"}).status_code == 400
+        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Notes"}]}).json()["deleted"] == 0  # α itself stays
 
 
 def test_viewers_open_by_kind_and_save_only_own_files(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        own = tmp_path / "files" / "Home" / "Documents" / "Work"
+        own = tmp_path / "files" / "Collections" / "Notes" / "Documents" / "Work"
         own.mkdir(parents=True, exist_ok=True)
         (own / "a.md").write_text("# Title\n")
         (own / "p.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 20)
         (own / "v.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
         (own / "t.tex").write_text("\\section{A}\n")
         (tmp_path / "files" / "System" / "x.txt").write_text("locked")
-        text = client.get("/explorer/files/view", params={"path": "Home/Documents/Work/a.md"}).text
+        text = client.get("/explorer/files/view", params={"path": "Collections/Notes/Documents/Work/a.md"}).text
         assert "data-md-file" in text and 'data-md="file"' in text and "data-ce-save" in text and "data-code-editor" not in text
-        code = client.get("/explorer/files/view", params={"path": "Home/Documents/Work/t.tex"}).text
+        code = client.get("/explorer/files/view", params={"path": "Collections/Notes/Documents/Work/t.tex"}).text
         assert "data-code-editor" in code and 'data-lang="latex"' in code and "codemirror.bundle.js" in code
-        assert "data-image-viewer" in client.get("/explorer/files/view", params={"path": "Home/Documents/Work/p.png"}).text
-        assert "data-video-viewer" in client.get("/explorer/files/view", params={"path": "Home/Documents/Work/v.mp4"}).text
+        assert "data-image-viewer" in client.get("/explorer/files/view", params={"path": "Collections/Notes/Documents/Work/p.png"}).text
+        assert "data-video-viewer" in client.get("/explorer/files/view", params={"path": "Collections/Notes/Documents/Work/v.mp4"}).text
         locked = client.get("/explorer/files/view", params={"path": "System/x.txt"}).text
         assert "data-readonly" in locked and "data-ce-save" not in locked
-        assert client.post("/explorer/files/save-text", json={"path": "Home/Documents/Work/a.md", "text": "# New\n"}).json() == {"ok": True}
+        assert client.post("/explorer/files/save-text", json={"path": "Collections/Notes/Documents/Work/a.md", "text": "# New\n"}).json() == {"ok": True}
         assert (own / "a.md").read_text() == "# New\n"
         assert client.post("/explorer/files/save-text", json={"path": "System/x.txt", "text": "no"}).status_code == 400
         png = b"\x89PNG\r\n\x1a\n" + b"\x01" * 30
-        saved = client.post("/explorer/files/save-image", data={"path": "Home/Documents/Work/p.png", "mode": "copy"}, files={"file": ("picture", png, "image/png")}).json()
-        assert saved["path"] == "Home/Documents/Work/p (edited).png" and (own / "p (edited).png").read_bytes() == png
-        assert client.post("/explorer/files/save-image", data={"path": "Home/Documents/Work/p.png", "mode": "replace"}, files={"file": ("picture", b"<svg/>", "image/svg+xml")}).status_code == 400
-        listing = client.get("/explorer?folder=files:Home/Documents/Work").text
+        saved = client.post("/explorer/files/save-image", data={"path": "Collections/Notes/Documents/Work/p.png", "mode": "copy"}, files={"file": ("picture", png, "image/png")}).json()
+        assert saved["path"] == "Collections/Notes/Documents/Work/p (edited).png" and (own / "p (edited).png").read_bytes() == png
+        assert client.post("/explorer/files/save-image", data={"path": "Collections/Notes/Documents/Work/p.png", "mode": "replace"}, files={"file": ("picture", b"<svg/>", "image/svg+xml")}).status_code == 400
+        listing = client.get("/explorer?folder=files:Collections/Notes/Documents/Work").text
         assert 'data-viewer="text"' in listing and 'data-viewer="image"' in listing
 
 
@@ -179,34 +179,34 @@ def test_books_and_pdfs_open_in_the_one_reader_inside_the_explorer(monkeypatch, 
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        own = tmp_path / "files" / "Home" / "Documents" / "Work"
+        own = tmp_path / "files" / "Collections" / "Notes" / "Documents" / "Work"
         own.mkdir(parents=True, exist_ok=True)
         (own / "b.epub").write_bytes(b"PK\x03\x04")
         (own / "d.pdf").write_bytes(b"%PDF-1.4")
-        moved = client.get("/explorer/files/view", params={"path": "Home/Documents/Work/b.epub"}, follow_redirects=False)
-        assert moved.status_code == 303 and moved.headers["location"] == "/explorer/open/Home/Documents/Work/b.epub"
-        assert client.get("/explorer/files/read", params={"path": "Home/Documents/Work/d.pdf"}, follow_redirects=False).headers["location"] == "/explorer/open/Home/Documents/Work/d.pdf"
-        page = client.get("/explorer/open/Home/Documents/Work/d.pdf")
+        moved = client.get("/explorer/files/view", params={"path": "Collections/Notes/Documents/Work/b.epub"}, follow_redirects=False)
+        assert moved.status_code == 303 and moved.headers["location"] == "/explorer/open/Collections/Notes/Documents/Work/b.epub"
+        assert client.get("/explorer/files/read", params={"path": "Collections/Notes/Documents/Work/d.pdf"}, follow_redirects=False).headers["location"] == "/explorer/open/Collections/Notes/Documents/Work/d.pdf"
+        page = client.get("/explorer/open/Collections/Notes/Documents/Work/d.pdf")
         assert "data-book-reader" in page.text and "data-file-only" in page.text and 'data-kind="pdf"' in page.text
         assert "data-explorer-frame" in page.text and 'aria-current="page">d.pdf' in page.text and "sidebar-explorer-tree" in page.text
         assert "blob:" in page.headers["content-security-policy"] and page.headers["x-frame-options"] == "DENY"
         assert "data-reader-bookmark title" not in page.text and "reader-pop-colors" not in page.text
         assert client.get("/explorer").headers["x-frame-options"] == "DENY"
-        assert client.get("/explorer/files/read", params={"path": "Home/Documents/Work/../../../c.sqlite"}).status_code == 404
-        assert client.get("/explorer/open/Home/Documents/Work/nothing.pdf").status_code == 404
+        assert client.get("/explorer/files/read", params={"path": "Collections/Notes/Documents/Work/../../../c.sqlite"}).status_code == 404
+        assert client.get("/explorer/open/Collections/Notes/Documents/Work/nothing.pdf").status_code == 404
 
 
 def test_pictures_and_text_open_in_their_viewer_over_the_folder(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        own = tmp_path / "files" / "Home" / "Documents" / "Work"
+        own = tmp_path / "files" / "Collections" / "Notes" / "Documents" / "Work"
         own.mkdir(parents=True, exist_ok=True)
         (own / "t.txt").write_text("hi")
         (own / "x.bin").write_bytes(b"\x00")
-        page = client.get("/explorer/open/Home/Documents/Work/t.txt").text
-        assert 'data-opened="Home/Documents/Work/t.txt"' in page and 'id="explorer"' in page and "folder=files%3AHome%2FDocuments%2FWork" in page
-        other = client.get("/explorer/open/Home/Documents/Work/x.bin", follow_redirects=False)
+        page = client.get("/explorer/open/Collections/Notes/Documents/Work/t.txt").text
+        assert 'data-opened="Collections/Notes/Documents/Work/t.txt"' in page and 'id="explorer"' in page and "folder=files%3ACollections%2FNotes%2FDocuments%2FWork" in page
+        other = client.get("/explorer/open/Collections/Notes/Documents/Work/x.bin", follow_redirects=False)
         assert other.status_code == 303 and "download=1" in other.headers["location"]
 
 
@@ -215,17 +215,17 @@ def test_the_bin_folder_restores_and_deletes_for_good(monkeypatch, tmp_path):
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
         root = tmp_path / "files"
-        (root / "Home" / "Documents" / "Work").mkdir(exist_ok=True)
+        (root / "Collections" / "Notes" / "Documents" / "Work").mkdir(exist_ok=True)
         for name in ("keep.txt", "gone.txt"):
-            client.post("/explorer/files/upload", data={"path": "Home/Documents/Work"}, files={"files": (name, b"x", "text/plain")})
-            client.post("/explorer/delete", json={"items": [{"type": "file", "uid": f"Home/Documents/Work/{name}"}]})
+            client.post("/explorer/files/upload", data={"path": "Collections/Notes/Documents/Work"}, files={"files": (name, b"x", "text/plain")})
+            client.post("/explorer/delete", json={"items": [{"type": "file", "uid": f"Collections/Notes/Documents/Work/{name}"}]})
         # The Bin is reached from the folder tree only (no second Bin button since the 2026-12-11 layout audit).
         assert 'data-title="Bin"' in client.get("/explorer?folder=files:System").text
         window = client.get("/explorer/files/bin").text
-        assert "keep.txt" in window and "gone.txt" in window and "Home/Documents/Work" in window
+        assert "keep.txt" in window and "gone.txt" in window and "Collections/Notes/Documents/Work" in window
         ids = {p.name: p.parent.name for p in (root / "System" / "Bin").rglob("*.txt")}
         assert "Restored" in client.post(f"/explorer/files/bin/{ids['keep.txt']}/restore", follow_redirects=False).headers["location"]
-        assert (root / "Home" / "Documents" / "Work" / "keep.txt").is_file()
+        assert (root / "Collections" / "Notes" / "Documents" / "Work" / "keep.txt").is_file()
         client.post(f"/explorer/files/bin/{ids['gone.txt']}/purge")
         assert not any((root / "System" / "Bin").rglob("gone.txt")) and 'data-type="binned"' not in client.get("/explorer/files/bin").text
         assert "error" in client.post("/explorer/files/bin/.x/purge", follow_redirects=False).headers["location"]
@@ -241,10 +241,10 @@ def test_pictures_show_as_small_thumbnails_in_the_list(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        (tmp_path / "files" / "Home" / "Documents" / "Work").mkdir(exist_ok=True)
-        client.post("/explorer/files/upload", data={"path": "Home/Documents/Work"}, files={"files": ("red.png", png.getvalue(), "image/png")})
-        listing = client.get("/explorer?folder=files:Home/Documents/Work").text
-        assert "/explorer/files/thumbnail?path=Home%2FDocuments%2FWork%2Fred.png" in listing
-        small = client.get("/explorer/files/thumbnail", params={"path": "Home/Documents/Work/red.png", "size": 128})
+        (tmp_path / "files" / "Collections" / "Notes" / "Documents" / "Work").mkdir(exist_ok=True)
+        client.post("/explorer/files/upload", data={"path": "Collections/Notes/Documents/Work"}, files={"files": ("red.png", png.getvalue(), "image/png")})
+        listing = client.get("/explorer?folder=files:Collections/Notes/Documents/Work").text
+        assert "/explorer/files/thumbnail?path=Collections%2FNotes%2FDocuments%2FWork%2Fred.png" in listing
+        small = client.get("/explorer/files/thumbnail", params={"path": "Collections/Notes/Documents/Work/red.png", "size": 128})
         assert small.status_code == 200 and max(Image.open(io.BytesIO(small.content)).size) == 128
         assert client.get("/explorer/files/thumbnail", params={"path": "../c.sqlite"}).status_code == 404

@@ -14,7 +14,7 @@ from typing import Any
 
 import re
 
-from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, media_metadata, plack_collections, plack_genres, video, video_library
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, log, media, media_books, media_metadata, plack_collections, plack_genres, video, video_library
 
 EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
 # The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
@@ -189,12 +189,15 @@ ADD_KINDS = ("book", "manga", "film", "tv", "anime")
 ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",") + list(video.EXTENSIONS)))
 
 
-def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", token: str = "") -> dict[str, Any]:
+def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", token: str = "",
+        folder: dict[str, Any] | None = None) -> dict[str, Any]:
     """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search.
     `token` names a file the window sent before (receive): a book or comic goes into the entry's edition (1 entry = 1 file),
-    a film or episode into Videos. The waiting file is gone afterwards."""
+    a film or episode into Videos. `folder` is one manga's folder (add_manga). The waiting files are gone afterwards."""
     from . import api_discover, library_add
 
+    if folder:
+        return add_manga(conn, chosen, status, folder)
     if kind not in ADD_KINDS:
         raise ValueError("Pick what kind of entry this is")
     if not " ".join(str(chosen.get("title") or "").split()):
@@ -222,6 +225,97 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
     if status:
         api_library.set_tracking(conn, uid=uid, status=status)
     return {"uid": uid}
+
+
+# ---- One manga from a folder (István 2026-12-17): its chapter files joined into one .cbz, so 1 entry = 1 file still holds ----
+
+def add_manga(conn: sqlite3.Connection, chosen: dict[str, Any], status: str, folder: dict[str, Any]) -> dict[str, Any]:
+    """`folder` = {"chapters": [{"token", "folders"}], "details": token, "cover": token, "into": uid}. The chapters (sent before,
+    one by one) are joined into one .cbz (manga_folder.join) for a new manga entry, or added to the file of `into`, a manga
+    the library holds, keeping its chapters and the reading place. details.json fills what the window left empty; the
+    cover image becomes the entry's own cover."""
+    import uuid
+
+    from . import library_add, manga_folder
+
+    chapters = [c for c in folder.get("chapters") or [] if isinstance(c, dict)]
+    if not chapters:
+        raise ValueError("The folder holds no chapters")
+    if status and status not in {k for k, _ in media.NEUTRAL_STATUSES if k != "none"}:
+        raise ValueError("Unknown status")
+    files = []
+    for c in chapters:
+        path, name = _waiting(conn, str(c.get("token") or ""))
+        files.append((path, name, [str(f)[:200] for f in c.get("folders") or [] if isinstance(f, str)][:6]))
+    details: dict[str, Any] = {}
+    if folder.get("details"):
+        path, _ = _waiting(conn, str(folder["details"]))
+        details = manga_folder.read_details(path.read_bytes()[: 512 * 1024 + 1])
+    cover = _waiting(conn, str(folder["cover"]))[0] if folder.get("cover") else None
+    title = " ".join(str(chosen.get("title") or details.get("title") or "").split())
+    if not title:
+        raise ValueError("The entry needs a title")
+    names = [a if isinstance(a, str) else " ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in chosen.get("authors") or []]
+    about = {**details, "authors": [n for n in names if n] or details.get("authors", [])}
+
+    into = str(folder.get("into") or "")
+    edition_uid, existing = "", None
+    if into:
+        entry = db.get_citation_raw(conn, into)
+        if entry is None or entry.get("type") != "manga":
+            raise KeyError(into)
+        editions = db.list_editions(conn, into)
+        found = media_books.file_for(conn, editions[0]["uid"], "cbz") if editions else None
+        if found is None or found[0].suffix.lower() != ".cbz":
+            raise ValueError("That manga has no comic file to add chapters to")
+        if not manga_folder.contents(found[0])["chapters"]:
+            raise ValueError(f"{entry.get('title')} already has a file that is not made of chapters. Give this one another title to add it as its own entry")
+        edition_uid, existing = editions[0]["uid"], found[0]
+    joined = _room(conn) / f"{uuid.uuid4().hex}--joined.cbz"
+    try:
+        counts = manga_folder.join(files, joined, title, about, existing, None if "mangadex" in db.sources_off(conn) else _ask_mangadex)
+        with open(joined, "rb") as stream:
+            if into:
+                uid = into
+                store = media_books.store_file if media_books.uses_calibre(conn, "manga") else db.set_edition_file
+                error = store(conn, edition_uid, stream, f"{title}.cbz")
+            else:
+                made = {**chosen, "title": title, "authors": [media_metadata.split_name(n) for n in about["authors"]],
+                        "summary": chosen.get("summary") or details.get("summary", "")}
+                uid, error = library_add.create(conn, made, "manga", "", stream, f"{title}.cbz")
+        if error:
+            raise ValueError(error)
+    finally:
+        _drop_path(joined)
+    if cover is not None:
+        webp = media_metadata.to_webp(cover.read_bytes()[: 20 * 1024 * 1024])
+        if webp:
+            db.set_cover(conn, uid, webp, "custom")
+            media_books.push(conn, uid)
+    if not into:
+        tags = [str(g) for g in chosen.get("genres") or details.get("genres") or []]
+        genres = plack_genres.from_tags(tags, plack_genres.genre_list(conn))
+        if genres:
+            db.set_citation_genres(conn, uid, genres)
+    if status:
+        api_library.set_tracking(conn, uid=uid, status=status)
+    for path, _, _ in files:
+        _drop_path(path)
+    for key in ("details", "cover"):
+        if folder.get(key):
+            drop_waiting(conn, str(folder[key]))
+    return {"uid": uid, **counts}
+
+
+def _ask_mangadex(title: str, known_id: str) -> tuple[str, dict[str, str]]:
+    """manga_folder.mangadex_volumes over the network; MangaDex out of reach places nothing and the Add goes on."""
+    from . import manga_folder
+
+    try:
+        return manga_folder.mangadex_volumes(title, known_id, media_metadata._json)
+    except (media_metadata.LookupError_, ValueError, TypeError, AttributeError) as exc:
+        log.get_logger(__name__).info("MangaDex could not place the chapters of %s: %s", title, exc)
+        return known_id, {}
 
 
 # A dropped file waits beside the files tree (never inside it, so nothing indexes or syncs it) until Add or the window closes.
@@ -257,8 +351,9 @@ def _drop_path(path) -> None:
         pass
 
 
-def receive(conn: sqlite3.Connection, filename: str, stream: Any) -> dict[str, Any]:
-    """Keeps a dropped file aside (sent once, used again by Add) and returns what it says about itself, with its token."""
+def receive(conn: sqlite3.Connection, filename: str, stream: Any, part: bool = False) -> dict[str, Any]:
+    """Keeps a dropped file aside (sent once, used again by Add) and returns what it says about itself, with its token. A
+    `part` of a manga folder (a chapter, details.json, the cover) is only kept: add_manga reads them all together."""
     import time
     import uuid
     from pathlib import PurePath
@@ -278,6 +373,8 @@ def receive(conn: sqlite3.Connection, filename: str, stream: Any) -> dict[str, A
     name = files_tree.safe_name(PurePath(filename or "file").name, "file")
     path = room / f"{token}--{name}"
     uploads.save(stream, path)
+    if part:
+        return {"token": token, "name": name}
     with open(path, "rb") as f:
         found = read_file(f, name)
     return {**found, "token": token, "name": name}

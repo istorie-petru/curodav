@@ -1,4 +1,4 @@
-export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
+export const makeComicBook = async ({ entries, loadText, loadBlob, getSize }, file) => {
     const cache = new Map()
     const urls = new Map()
     const load = async name => {
@@ -32,7 +32,7 @@ export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
         unload: () => unload(name),
         size: getSize(name),
     }))
-    book.toc = files.map(name => ({ label: name, href: name }))
+    book.toc = (await chaptersToc(entries, loadText, files)) ?? files.map(name => ({ label: name, href: name }))
     book.rendition = { layout: 'pre-paginated' }
     book.resolveHref = href => ({ index: book.sections.findIndex(s => s.id === href) })
     book.splitTOCHref = href => [href, null]
@@ -42,4 +42,29 @@ export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
             for (const url of arr) URL.revokeObjectURL(url)
     }
     return book
+}
+
+// Curodav: a manga joined from its chapter files (src/manga_folder.py) names its chapters in curodav-contents.json, each a
+// folder of pages; the contents list them under their volumes, the chapters no volume holds yet at the end.
+const chaptersToc = async (entries, loadText, files) => {
+    if (!loadText || !entries.some(entry => entry.filename === 'curodav-contents.json')) return null
+    let rows
+    try { rows = JSON.parse(await loadText('curodav-contents.json')).chapters } catch { return null }
+    if (!Array.isArray(rows) || !rows.length) return null
+    const t = (text, values) => (globalThis.t ? globalThis.t(text, values) : text.replace(/%\((\w+)\)s/g, (_, k) => values?.[k] ?? ''))
+    const chapters = rows.map(row => {
+        const href = files.find(name => name.startsWith(row.dir + '/'))
+        if (!href) return null
+        const head = row.number ? t('Chapter %(n)s', { n: row.number }) : t('Chapter')
+        return { label: row.title ? `${head} · ${row.title}` : head, href, volume: row.volume || '' }
+    }).filter(Boolean)
+    if (!chapters.some(c => c.volume)) return chapters.map(({ label, href }) => ({ label, href }))
+    const groups = []
+    for (const c of chapters) {
+        const label = c.volume ? t('Volume %(n)s', { n: c.volume }) : t('Not in a volume yet')
+        let group = groups.find(g => g.label === label)
+        if (!group) groups.push(group = { label, href: c.href, subitems: [] })
+        group.subitems.push({ label: c.label, href: c.href })
+    }
+    return groups
 }

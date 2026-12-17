@@ -15,3 +15,8 @@ names), made by `webapp/scripts/build_captures_places.py`. Place names from GeoN
 Reads HEIC and HEIF pictures for Curodav Captures (`src/captures_heic.py`; the app runs without it). BSD-3-Clause. Its wheels bundle
 libheif (LGPL-3.0), libde265 (LGPL-3.0) and x265 (GPL-2.0-or-later); their sources and licences are listed at
 https://github.com/bigcat88/pillow_heif and in each wheel's `licenses` folder.
+
+## Latin letters for Sound
+
+`src/music_latin.py` reads Japanese with cutlet (MIT) and fugashi (MIT, BSD-3-Clause) over the UniDic dictionary in unidic-lite
+(dictionary BSD, by the UniDic Consortium), Korean with koroman (MIT) and Chinese with pypinyin (MIT).

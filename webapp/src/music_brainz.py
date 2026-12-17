@@ -175,6 +175,45 @@ def release(release_id: str) -> dict | None:
             "discs": len(data.get("media") or [])}
 
 
+def _country(artist: dict) -> str:
+    """An artist's country: MusicBrainz's own field, else the country code of their area."""
+    code = artist.get("country") or next(iter((artist.get("area") or {}).get("iso-3166-1-codes") or []), "")
+    return str(code or "").upper()[:2]
+
+
+def release_language(release_id: str) -> str:
+    """The language a release's words are in, as MusicBrainz has it (ISO 639-3); "" for none, several or no words."""
+    rel = _get(f"/release/{quote(release_id)}", {})
+    language = str((rel.get("text-representation") or {}).get("language") or "")
+    return "" if language in ("mul", "zxx", "und") else language
+
+
+def artist_origin(name: str, release_id: str = "") -> dict[str, str] | None:
+    """Where an artist comes from, and the language of one of their releases: {"country", "mbid", "language"}.
+    A matched release names the very artist; otherwise the name is searched and only an answer every artist of exactly
+    that name agrees on counts. None when nothing sure was found (the artist waits in Library care)."""
+    language = ""
+    if release_id:
+        rel = _get(f"/release/{quote(release_id)}", {"inc": "artist-credits"})
+        language = str((rel.get("text-representation") or {}).get("language") or "")
+        language = "" if language in ("mul", "zxx", "und") else language
+        artist_id = ((rel.get("artist-credit") or [{}])[0].get("artist") or {}).get("id", "")
+        if artist_id:
+            found = _get(f"/artist/{quote(artist_id)}", {})
+            if _country(found):
+                return {"country": _country(found), "mbid": artist_id, "language": language}
+    wanted = music.fold(name)
+    if not wanted:
+        return None
+    data = _get("/artist", {"query": f'artist:"{_escape(name)}"', "limit": "10"})
+    same = [a for a in data.get("artists") or [] if isinstance(a, dict) and int(a.get("score") or 0) >= 80
+            and (music.fold(a.get("name") or "") == wanted or any(music.fold(al.get("name") or "") == wanted for al in a.get("aliases") or []))]
+    countries = {_country(a) for a in same}
+    if len(countries) != 1 or "" in countries:
+        return {"country": "", "mbid": "", "language": language} if language else None
+    return {"country": countries.pop(), "mbid": same[0].get("id") or "", "language": language}
+
+
 def cover(release_id: str) -> bytes | None:
     try:
         data = media_metadata._fetch(f"{COVERS}/{quote(release_id)}/front-500", headers=AGENT, timeout=30)

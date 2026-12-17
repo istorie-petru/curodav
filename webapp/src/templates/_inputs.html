@@ -26,11 +26,11 @@
    dropped file and shows its name with a clear button. `current` is the stored file's name; with `remove_name` the
    clear button marks it for removal on Save. `large` is the drop zone that fills an upload or import modal.
    static/upload_zone.js does the drop, the name and the clear button. #}
-{% macro upload_input(name, accept=None, form=None, label='Choose', current=None, current_url=None, remove_name=None, multiple=False, large=False, formats=None, attrs=None) -%}{% set label = label|tr %}
+{% macro upload_input(name, accept=None, form=None, label='Choose', current=None, current_url=None, remove_name=None, multiple=False, large=False, formats=None, attrs=None, folders=False) -%}{% set label = label|tr %}
 {%- set _a = {'name': name, 'accept': accept, 'form': form, 'multiple': multiple, 'aria-label': label} -%}
 {%- if attrs %}{% set _void = _a.update(attrs) %}{% endif -%}
 <div class="upload-input{% if large %} upload-input-large{% endif %}" data-upload-input{% if current %} data-upload-stored{% endif %}>
-<label class="{{ 'upload-zone' if large else 'upload-input-box' }}" data-upload-zone>
+<label class="{{ 'upload-zone' if large else 'upload-input-box' }}" data-upload-zone{% if folders %} data-upload-folders{% endif %}>
 {{ icon('upload') if large else icon('upload', 'icon-sm') }}
 <span class="upload-input-value{% if large %} upload-zone-label{% endif %}" data-upload-value data-empty="{{ label|tr }}">{{ current or label }}</span>
 {% if large and formats %}<span class="upload-zone-formats">{{ formats }}</span>{% endif %}

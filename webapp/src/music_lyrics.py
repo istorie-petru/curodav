@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from . import db, media_metadata, music_brainz
+from . import db, media_metadata, music, music_brainz
 from .log import get_logger
 
 log = get_logger("media")
@@ -168,4 +168,7 @@ def keep(conn: sqlite3.Connection, rel: str, synced: str, plain: str) -> None:
     """Remembers an answer; two empty texts mean the service had nothing."""
     conn.execute("INSERT OR REPLACE INTO music_lyrics (path, synced, plain, source, at) VALUES (?, ?, ?, ?, ?)",
                  (rel, synced, plain, "LRCLIB" if synced or plain else "", datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    if synced or plain:  # new words may tell the song's language
+        root = music.folder() or music.place()
+        conn.execute("UPDATE music_tracks SET filled_mtime = 0 WHERE path = ?", (str(root / rel),))
     conn.commit()

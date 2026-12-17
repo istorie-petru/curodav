@@ -15,7 +15,12 @@
     const progress = folder ? window.CCUI.toast("", { title: "Reading the folder", message: "Looking for files…", persistent: true, icon: "folder", progress: null }) : null;
     let seen = 0;
     const walk = async (entry) => {
-      if (entry.isFile) take(await new Promise((resolve) => entry.file(resolve, () => resolve(null))));
+      if (entry.isFile) {
+        const file = await new Promise((resolve) => entry.file(resolve, () => resolve(null)));
+        // Where it sat in the drop ("/Frieren/Volume 1/c001.cbz"), for pages that group the files of one folder.
+        if (file) file.ccPath = entry.fullPath || "";
+        take(file);
+      }
       else if (entry.isDirectory) {
         const reader = entry.createReader();
         // A directory reader hands back its entries in batches until it returns an empty one.

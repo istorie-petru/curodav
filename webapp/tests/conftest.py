@@ -64,3 +64,11 @@ def _no_timing_flusher(monkeypatch):
     from src import perf
 
     monkeypatch.setattr(perf, "start_flusher", lambda _db_path: threading.Event())
+
+
+@pytest.fixture(autouse=True)
+def _no_music_fill_thread(monkeypatch):
+    """Sound fills in country, language and Latin letters in a background thread that asks MusicBrainz; tests run it by hand."""
+    from src import music_fill
+
+    monkeypatch.setattr(music_fill, "AUTO", False)

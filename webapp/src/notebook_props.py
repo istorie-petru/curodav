@@ -45,7 +45,8 @@ def context(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     schema = _schema(conn)
     space = "" if doc["is_template"] else (tags.item_space(conn, "notebook", uid) or "")
     styles = tags.tag_styles(conn)
-    on = [t for t in tags.tags_for_object(conn, "notebook", uid) if not space or t in {x["name"] for x in tags.list_tags(conn, space)}]
+    on = tags.tags_for_object(conn, "notebook", uid)  # tags are labels from any space; the space follows them (István 2026-12-17)
+    given = bool(tags.spaces_of(conn, on))
     props = []
     for p in doc["properties"]:
         field = schema.get(p["key"].lower())
@@ -65,7 +66,8 @@ def context(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
         "doc": doc, "space": space, "spaces": [("", "No space")] + [(s, s) for s in library_edit.space_names(conn)],
         "space_look": tags.space_look(conn, space) if space else None,
         "tags": [{"name": t, "color": styles.get(t, {}).get("color", "gray")} for t in on],
-        "tag_options": [{"name": t["name"], "color": t["color"] or "gray"} for t in tags.list_tags(conn, space)] if space else [],
+        "space_given": given,
+        "tag_options": [{"name": t["name"], "color": t["color"] or "gray", "space": t.get("space") or ""} for t in tags.list_tags(conn)],
         "kinds": kinds, "kind": kind, "kind_label": next((label for k, label in kinds if k == kind), kind or "Note"),
         "edited": doc.get("updated_at") or doc.get("created_at") or "",
         "props": props, "addable": [{"name": k} for k in sorted(dict.fromkeys(addable), key=str.lower)],
@@ -105,17 +107,22 @@ def set_field(conn: sqlite3.Connection, uid: str, field: str, value: Any) -> Non
             raise ValueError("A template has no space")
         if text and text not in library_edit.space_names(conn):
             raise ValueError("No space of that name")
-        keep = [t for t in tags.tags_for_object(conn, "notebook", uid) if text and t in {x["name"] for x in tags.list_tags(conn, text)}]
-        tags.set_object_tags(conn, "notebook", uid, keep)
+        if tags.spaces_of(conn, tags.tags_for_object(conn, "notebook", uid)):
+            raise ValueError("The note's tags give it its space")
         tags.set_item_space(conn, "notebook", uid, text or None)
         _touch(conn, uid)
     elif field == "tags":
         names = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
-        space = tags.item_space(conn, "notebook", uid) or ""
-        allowed = {t["name"] for t in tags.list_tags(conn, space)} if space else set()
+        allowed = {t["name"] for t in tags.list_tags(conn)}
         if any(n not in allowed for n in names):
-            raise ValueError("Those tags are not in the note's space")
+            raise ValueError("No tag of that name")
+        try:
+            tags.check_space(conn, names)
+        except tags.SpaceConflict:
+            raise ValueError("Those tags are in different spaces") from None
         tags.set_object_tags(conn, "notebook", uid, names)
+        tags.sync_space(conn, "notebook", uid)
+        conn.commit()
         _touch(conn, uid)
     elif field.startswith("prop:"):
         key = field[5:].strip()

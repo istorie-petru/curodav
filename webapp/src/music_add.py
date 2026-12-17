@@ -14,7 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from . import music, music_care, music_listening, uploads
+from . import music, music_care, music_fill, music_listening, uploads
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -153,6 +153,8 @@ def add(conn, token: str, changes: dict[str, Any], artists: list[str] | None = N
     shutil.move(str(path), str(target))
     music_care.rescan(conn)
     found = conn.execute("SELECT id FROM music_tracks WHERE path = ?", (str(target),)).fetchone()
+    if found and clean.get("releasecountry"):  # the country picked is the artist's (music_fill.py)
+        music_fill.set_country_of(conn, [found["id"]], clean["releasecountry"])
     added = target.relative_to(root).as_posix()
     if playlist:
         have = [r["path"] for r in conn.execute("SELECT path FROM music_playlist_tracks WHERE playlist_uid = ? ORDER BY position", (playlist,))]

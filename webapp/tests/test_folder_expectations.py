@@ -78,7 +78,7 @@ def test_music_opens_sound_and_its_folder_takes_songs(monkeypatch, tmp_path):
         page = client.get("/explorer", params={"folder": "files:Collections/Music"}).text
         assert 'data-upload-path="Collections/Music"' in page and 'id="explorer-dropzone"' in page
         wrong = _upload(client, "Collections/Music", "cat.png", _png(), "image/png")
-        assert wrong.status_code == 400 and "Music takes only songs" in wrong.json()["error"] and "Pictures" in wrong.json()["error"]
+        assert wrong.status_code == 400 and "Music takes only songs" in wrong.json()["error"] and "belongs in Pictures" in wrong.json()["error"]
 
 
 def test_files_dropped_into_filled_folders_are_imported(monkeypatch, tmp_path):
@@ -102,14 +102,14 @@ def test_home_is_the_users_and_collections_is_managed(monkeypatch, tmp_path):
             root = files_tree.root_for(conn)
         assert _upload(client, "Home", "loose.txt", b"x").status_code == 200  # Home takes files itself, and any folder
         assert client.post("/explorer/files/new-folder", data={"path": "Home", "name": "Conferinta"}, follow_redirects=False).status_code == 303
-        assert (root / "Home" / "Conferinta").is_dir() and (root / "Home" / "loose.txt").is_file()
+        assert (root / "Collections" / "Notes" / "Conferinta").is_dir() and (root / "Collections" / "Notes" / "loose.txt").is_file()
         assert sorted(p.name for p in (root / "Collections").iterdir()) == sorted(files_tree.COLLECTIONS_MADE)
         for managed in ("Collections", "Collections/Library", "System"):
             r = client.post("/explorer/files/new-folder", data={"path": managed, "name": "Mine"}, follow_redirects=False)
             assert "error" in r.headers["location"]
         gone = client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Videos"}]}).json()
         assert gone["deleted"] == 0 and "standard folders" in gone["reason"]
-        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Home/Documents"}]}).json()["deleted"] == 0
+        assert client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Notes"}]}).json()["deleted"] == 0  # α itself stays
         assert _upload(client, "Collections/Videos", "clip.mp4", b"x").status_code == 200  # videos are the user's own files
 
 
@@ -120,7 +120,7 @@ def test_the_videos_of_an_earlier_layout_move_into_collections(monkeypatch, tmp_
             (root / "Home" / "Videos").mkdir(parents=True)
             (root / "Home" / "Videos" / "film.mp4").write_bytes(b"v")
             files_tree.sync(conn)
-        assert (root / "Collections" / "Videos" / "film.mp4").is_file() and not (root / "Home" / "Videos").exists()
+        assert (root / "Collections" / "Videos" / "film.mp4").is_file() and not (root / "Collections" / "Notes" / "Videos").exists()
 
 
 def test_refusals_say_why(monkeypatch, tmp_path):
@@ -130,7 +130,7 @@ def test_refusals_say_why(monkeypatch, tmp_path):
         gone = client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Library"}]}).json()
         assert gone["deleted"] == 0 and "Library" in gone["reason"]
         renamed = client.post("/explorer/files/rename", data={"path": "Collections/Notes", "name": "Notite"}, follow_redirects=False)
-        assert "standard folders" in renamed.headers["location"].replace("+", " ")
+        assert "always there" in renamed.headers["location"].replace("+", " ")
 
 
 def test_music_takes_songs_and_folders_but_keeps_its_name(monkeypatch, tmp_path):
@@ -147,7 +147,7 @@ def test_the_header_add_button_belongs_to_the_folder(monkeypatch, tmp_path):
             files_tree.sync(conn)
         assert 'class="header-add"' not in client.get("/explorer").text and "header-add-menu" not in client.get("/explorer").text  # nothing is universal
         assert 'title="Add to the library"' in client.get("/explorer", params={"folder": "files:Collections/Books"}).text or 'title="New"' in client.get("/explorer", params={"folder": "files:Collections/Books"}).text
-        downloads = client.get("/explorer", params={"folder": "files:Home/Downloads"}).text
+        downloads = client.get("/explorer", params={"folder": "files:Collections/Notes/Documents"}).text
         assert "header-add-menu" in downloads and "Upload files" in downloads  # a folder that takes folders and files has a small menu of its own
         assert client.get("/explorer", params={"folder": "contacts"}, follow_redirects=False).headers["location"] == "/contacts"  # an app of its own
 
@@ -164,7 +164,7 @@ def test_an_existing_tree_is_rewritten_once_when_the_layout_changes(monkeypatch,
             files_tree.sync(conn)
             root = files_tree.root_for(conn)
             db.set_app_meta(conn, "file_tree_signature", files_tree._signature(conn).replace(files_tree.LAYOUT, "old-layout"))
-            (root / "Home" / "Videos").mkdir()
+            (root / "Home" / "Videos").mkdir(parents=True)
             (root / "Home" / "Videos" / "film.mp4").write_bytes(b"v")
             (root / "Spaces" / "University").mkdir(parents=True)
             assert files_tree.sync_if_changed(conn) is not None  # the data did not change, the layout did

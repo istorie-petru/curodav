@@ -11,9 +11,12 @@
   // The country and language as the page names them (care.js), so country:romania and language:romanian work too.
   const named = (kind, code) => (code && window.ccSound && window.ccSound.codeName ? window.ccSound.codeName(kind, code) : "");
   const fold = (s) => String(s == null ? "" : s).normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+  // A song shown in Latin letters keeps its original names (t.original): both are searched.
+  const O = (t) => t.original || {};
   const TEXT = {
-    title: (t) => [t.title], artist: (t) => [t.artist, ...(t.artists || [])], albumartist: (t) => [t.albumartist, ...(t.album_artists || [])],
-    album: (t) => [t.album], genre: (t) => [t.genre], folder: (t) => [t.path], path: (t) => [t.path], added: (t) => [t.added_at],
+    title: (t) => [t.title, O(t).title], artist: (t) => [t.artist, ...(t.artists || []), O(t).artist, ...(O(t).artists || [])],
+    albumartist: (t) => [t.albumartist, ...(t.album_artists || []), O(t).albumartist, ...(O(t).album_artists || [])],
+    album: (t) => [t.album, O(t).album], genre: (t) => [t.genre], folder: (t) => [t.path], path: (t) => [t.path], added: (t) => [t.added_at],
     country: (t) => [t.country, named("country", t.country)], language: (t) => [t.language, named("language", t.language)],
   };
   const NUMBER = { year: (t) => parseInt((t.date || "").slice(0, 4), 10), plays: (t) => t.plays || 0, length: (t) => (t.duration || 0) / 60 };
@@ -21,7 +24,7 @@
     "is:liked": (t) => !!t.favourite, "is:favourite": (t) => !!t.favourite, "is:played": (t) => (t.plays || 0) > 0,
     "is:unplayed": (t) => !(t.plays || 0), "has:cover": (t) => !!t.has_cover,
   };
-  const PLAIN = (t) => [t.title, t.artist, t.albumartist, t.album, t.genre, ...(t.artists || [])];
+  const PLAIN = (t) => [t.title, t.artist, t.albumartist, t.album, t.genre, ...(t.artists || []), O(t).title, O(t).artist, O(t).albumartist, O(t).album, ...(O(t).artists || [])];
 
   function tokens(text) {
     const out = [];

@@ -1,5 +1,5 @@
 """Documents made in the designer (features/texign.md, István 2026-12-10): a document is a stack of modules kept as one file,
-`<name>.document.json`, in C: > Home > Documents. Each module is a part of the printed document: a cover, the title, contents, notes,
+`<name>.document.json`, in C: > α > Documents. Each module is a part of the printed document: a cover, the title, contents, notes,
 a map, a picture, a table, exercises and their answers, a glossary, the bibliography, a colophon, plain text, an appendix or a
 page break. The designer shows it as paper (preview), and Texign prints it (latex, built in the background by jobs.py).
 """
@@ -21,7 +21,7 @@ from ..db import notebook as db_notebook
 from . import cover_rules, questions, settings, sources, themes
 
 SUFFIX = ".document.json"
-FOLDER = "Home/Documents"
+FOLDER = "Collections/Notes/Documents"  # α > Documents (α > Documents before 2026-12-17)
 VERSION = 1
 MAX_BYTES = 1_000_000
 MAX_MODULES = 200
@@ -923,14 +923,14 @@ def _root(conn: sqlite3.Connection):
 
 
 def _check_path(path: str) -> str:
-    path = (path or "").strip("/")
+    path = explorer_files.alias(path)
     if not path.startswith(FOLDER + "/") or not path.endswith(SUFFIX) or ".." in PurePosixPath(path).parts:
-        raise DocumentError("A document is a .document.json file in Home > Documents")
+        raise DocumentError("A document is a .document.json file in α > Documents")
     return path
 
 
 def listing(conn: sqlite3.Connection) -> list[dict]:
-    """Every document in Home > Documents and its folders, the newest change first."""
+    """Every document in α > Documents and its folders, the newest change first."""
     try:
         root = _root(conn)
     except DocumentError:
@@ -1069,7 +1069,7 @@ def find(conn: sqlite3.Connection, uid: str) -> str:
 # --------------------------------------------------------------------------- what a module can be made of
 
 def choices(conn: sqlite3.Connection) -> dict:
-    """What the pickers offer: notes, tags and Markdown files; Atlas maps; pictures in Home and Pictures; the themes."""
+    """What the pickers offer: notes, tags and Markdown files; Atlas maps; pictures in α and Pictures; the themes."""
     from .. import modules as app_modules
 
     maps = []
@@ -1079,7 +1079,7 @@ def choices(conn: sqlite3.Connection) -> dict:
         maps = [{"uid": f"/atlas/maps/{m['name']}", "name": m["title"] if m["built"] else i18n.gettext("%(a)s (not built yet)", a=m["title"])}
                 for m in atlas_maps.listing(conn)]
     pictures = []
-    for top in ("Home", "Collections/Pictures"):
+    for top in (FOLDER.split("/Documents")[0], "Collections/Pictures"):
         root = explorer_files.resolve(conn, top)
         if root is None or not root.is_dir():
             continue

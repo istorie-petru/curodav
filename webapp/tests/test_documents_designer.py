@@ -1,4 +1,4 @@
-"""Documents made in the designer: a stack of parts kept as a file in Home > Documents, shown as pages, printed by Texign."""
+"""Documents made in the designer: a stack of parts kept as a file in α > Documents, shown as pages, printed by Texign."""
 
 import json
 import shutil
@@ -26,7 +26,7 @@ def _new(c, title="Rivers", template="worksheet"):
 
 def test_a_new_document_is_a_file_in_home_documents_with_the_template_parts(docs):
     path = _new(docs)
-    assert path == "Home/Documents/Rivers.document.json"
+    assert path == "Collections/Notes/Documents/Rivers.document.json"
     doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
     assert [m["type"] for m in doc["modules"]] == ["title", "text", "question", "pagebreak", "answers"]
     assert "Rivers" in docs.get("/documents").text

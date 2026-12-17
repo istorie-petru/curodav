@@ -13,7 +13,7 @@ def conn(client, tmp_path, monkeypatch):
     from src import files_tree
 
     root = tmp_path / "files"
-    (root / "Home" / "Documents").mkdir(parents=True)
+    (root / "Collections" / "Notes" / "Documents").mkdir(parents=True)
     monkeypatch.setattr(files_tree, "root_for", lambda c: root)
     monkeypatch.setattr(modules, "is_enabled", lambda key: True)
     monkeypatch.setattr(module_workers, "start", lambda key: False)
@@ -37,7 +37,7 @@ def test_a_queued_build_is_kept_in_files_beside_its_spec(conn):
     assert queued["state"] == "queued"
     assert jobs.run_next(conn) and not jobs.run_next(conn)
     done = service.job(conn, queued["id"])
-    assert (done["state"], done["file"]) == ("done", "Home/Documents/Exports/Essay.pdf")
+    assert (done["state"], done["file"]) == ("done", "Collections/Notes/Documents/Exports/Essay.pdf")
     assert [r["name"] for r in service.recipes(conn)["recipes"]] == ["Essay"]
 
 

@@ -71,6 +71,30 @@ def test_a_file_without_a_fitting_track_keeps_its_tags_unless_the_counts_are_equ
     assert music_care.pair([{"title": "Track 01"}, {"title": "Gamma"}, {"title": "Track 03"}], tracks) == [0, 2, 1]
 
 
+def test_a_file_with_its_own_title_never_takes_a_track_left_over():
+    tracks = [_track(1, "Alpha"), _track(2, "Beta"), _track(3, "Gamma")]
+    assert music_care.pair([{"title": "Beta"}, {"title": "Nothing Alike"}, {"title": ""}], tracks) == [1, None, 0]
+
+
+def test_a_row_is_written_by_itself_only_when_it_keeps_the_songs_own_title_artist_and_album():
+    row = {"title": "Lume", "artist": "3 Sud Est", "artists": ["3 Sud Est"], "albumartist": "3 Sud Est", "album": "Emotii"}
+    assert music_care.agrees({"title": "Lume", "artist": "3rei Sud Est", "album": "Emoții"}, row)
+    assert music_care.agrees({"title": "Track 05", "artist": "Unknown artist", "album": ""}, row)  # it only fills what is missing
+    assert not music_care.agrees({"title": "Lume", "artist": "3 Sud Est", "album": "Amintiri"}, row)  # another album
+    assert not music_care.agrees({"title": "Ploaia", "artist": "", "album": ""}, row)  # another song
+    assert not music_care.agrees({"title": "Lume", "artist": "Holograf", "album": ""}, row)  # another artist
+
+
+def test_a_folder_with_a_song_the_release_lacks_waits_for_a_choice(conn, monkeypatch):
+    files = {0: {"title": "Alpha"}, 1: {"title": "Somebody Else's Song"}}
+    monkeypatch.setattr(music_care, "albums", lambda c: [{"artist": "A", "album": "B", "ids": [0, 1], "matched": False}])
+    monkeypatch.setattr(music_care.music, "track", lambda c, i: files[i])
+    monkeypatch.setattr(music_brainz, "search", lambda artist, album, tracks: [{"id": "r", "score": 100, "tracks": 2, "group": "g"}])
+    monkeypatch.setattr(music_brainz, "release", lambda rid: {"id": "r", "tracks": [_track(1, "Alpha"), _track(2, "Beta")]})
+    monkeypatch.setattr(music_care, "_write_release", lambda *a: (_ for _ in ()).throw(AssertionError("written")))
+    assert music_care.match_albums(conn, None, lambda *a: None) == "0 matched, 1 need a choice, 0 not found"
+
+
 @pytest.fixture
 def conn(monkeypatch):
     db = sqlite3.connect(":memory:")

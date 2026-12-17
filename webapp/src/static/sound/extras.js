@@ -318,7 +318,14 @@
   views.settings = () => {
     const appearance = group("Appearance",
       row("palette", "Theme and mode", "Set once in Curodav, the same in every app", h("a", { class: "btn", href: "/settings/appearance" }, "Change in Curodav")),
-      linkRow("settings", "Sound in Curodav's settings", "Address, music folder, lyrics online, songs recognised by sound", "/settings/web-apps/sound"));
+      linkRow("settings", "Sound in Curodav's settings", "Address, music folder, lyrics online, songs recognised by sound", "/settings/web-apps/sound"),
+      // Kept on the server, so the phone follows it too (István, 2026-12-17). Turning it over also resets the lyrics' own switch.
+      toggleSwitch("Latin letters", S.library().letters !== false, (on) => attempt(async () => {
+        await send("/sound/data/letters", { on });
+        await S.load();
+        S.lyricsLatinReset();
+        S.render();
+      }, "The setting could not be saved"), "Japanese, Korean, Chinese and Cyrillic titles, names and lyrics in Latin letters, here and on the phone", "languages"));
     return [h("h1", {}, "Settings"), h("div", { class: "snd-settings settings-stack" }, ...appearance,
       ...group("Playing", toggleSwitch("Even loudness", sound.loudness, (on) => { sound.loudness = on; store(); loudnessOf(S.current()); }, "Turns loud tracks down, when the files carry ReplayGain", "volume-2")),
       ...equaliser(),

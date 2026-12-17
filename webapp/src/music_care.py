@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from . import db, media_metadata, modules, music, music_brainz, music_lyrics, music_listening
+from . import db, media_metadata, modules, music, music_brainz, music_fill, music_lyrics, music_listening
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -209,9 +209,12 @@ def details(conn, track_id: int) -> dict[str, Any]:
     _, path, rel = _file(conn, track_id)
     audio = _audio(path)
     have = audio.get_tags()
-    names = next((t["artists"] for t in music_listening.tracks(conn) if t["id"] == int(track_id)), [])
-    return {"path": rel, "tags": {k: str(have.get(k, "") or "") for k in music.EDITABLE}, "cover": bool(audio.get_cover()), "artists": names,
-            "genres": music.genres(conn)}
+    shown = next((t for t in music_listening.tracks(conn) if t["id"] == int(track_id)), {})
+    tags = {k: str(have.get(k, "") or "") for k in music.EDITABLE}
+    # The country and language Sound filled in show as the song's own until the user picks others (music_fill.py).
+    tags["releasecountry"] = shown.get("country") or tags["releasecountry"]
+    tags["language"] = tags["language"] or shown.get("language") or ""
+    return {"path": rel, "tags": tags, "cover": bool(audio.get_cover()), "artists": shown.get("artists") or [], "genres": music.genres(conn)}
 
 
 def _picture(data: bytes) -> bytes:
@@ -262,6 +265,8 @@ def edit(conn, track_id: int, changes: dict[str, Any], lyrics: str | None = None
         if lyrics is not None:
             done = int(set_lyrics(conn, track_id, lyrics, batch))
         rescan(conn)
+    if "releasecountry" in clean:  # a song's country is its artist's: the choice is theirs from now on
+        music_fill.set_country_of(conn, [int(track_id)], clean["releasecountry"])
     return done
 
 
@@ -283,13 +288,15 @@ def _remember_fixes(conn, rows: list[dict], clean: dict[str, str], artists: list
                 music.remember_spelling(conn, kind, [old], new)
 
 
-def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] | None = None) -> int:
-    """The same details written into several songs, undone together. A field not given, or empty, is left as each song has it."""
+def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] | None = None, cover: bytes | None = None) -> int:
+    """The same details written into several songs, undone together. A field not given, or empty, is left as each song has it.
+    A given cover is written into every song (None leaves each song's own)."""
+    art = _picture(cover) if cover else None
     clean = {k: str(v).strip()[:300] for k, v in changes.items() if k in SHARED and str(v or "").strip()}
     names = list(dict.fromkeys(n for n in (str(a).strip()[:300] for a in artists or []) if n))
     if names:
         clean["artist"] = _credit(names)
-    if not clean:
+    if not clean and art is None:
         raise ValueError("Nothing to change")
     if clean.get("discnumber") and not clean["discnumber"].isdigit():
         raise ValueError("A track or disc number is a whole number")
@@ -299,8 +306,10 @@ def edit_many(conn, ids: list[int], changes: dict[str, Any], artists: list[str] 
     _remember_fixes(conn, [music.track(conn, i) or {} for i in ids], clean, names or None)
     with _changing:
         for track_id in _each("Writing the songs", ids):
-            done += _try(lambda: _write(conn, batch, track_id, clean, label, artists=names or None))
+            done += _try(lambda: _write(conn, batch, track_id, clean, label, artists=names or None, art=art))
         rescan(conn)
+    if "releasecountry" in clean:
+        music_fill.set_country_of(conn, ids, clean["releasecountry"])
     return done
 
 
@@ -798,10 +807,31 @@ def _title(text: str) -> str:
     return _fold(music_lyrics._plain_title(text or ""))
 
 
+PLACEHOLDER = re.compile(r"(track|piste|pista|titel|faixa|untitled|unknown|audiotrack)?\d*")
+
+
+def _placeholder(title: str) -> bool:
+    """A title that names no song: empty, "Track 03", "07", "Untitled"."""
+    return bool(PLACEHOLDER.fullmatch(_title(title)))
+
+
+def _fits(a: str, b: str) -> bool:
+    """Two titles (or album names) are one, once case, marks and release extras are gone, a near spelling allowed."""
+    a, b = _title(a), _title(b)
+    return bool(a and b) and (a == b or difflib.SequenceMatcher(None, a, b).ratio() >= ALIKE)
+
+
+def _same_album(a: str, b: str) -> bool:
+    """Two album names are one album: alike, or one is the other with an edition added ("Trains", "Trains (Deluxe)")."""
+    x, y = _title(a), _title(b)
+    return _fits(a, b) or bool(x and y) and min(len(x), len(y)) >= 3 and (x.startswith(y) or y.startswith(x))
+
+
 def pair(files: list[dict], tracks: list[dict]) -> list[int | None]:
     """Which release track each file is: by title (case, marks and release extras ignored, a near spelling allowed), the
-    same disc and number deciding between equals. When the counts are equal, files left over take the tracks left over in
-    order; otherwise a file without a fitting track gets None and keeps its tags."""
+    same disc and number deciding between equals. When the counts are equal, files whose title names no song ("Track 03")
+    take the tracks left over in order. A file with a real title and no fitting track gets None and keeps its tags: a
+    release with the same number of tracks is no reason to write another song's details into it (István, 2026-12-17)."""
     offers = []
     for i, f in enumerate(files):
         for j, t in enumerate(tracks):
@@ -818,7 +848,7 @@ def pair(files: list[dict], tracks: list[dict]) -> list[int | None]:
             taken.add(j)
     if len(files) == len(tracks):
         rest = iter(j for j in range(len(tracks)) if j not in taken)
-        out = [j if j is not None else next(rest) for j in out]
+        out = [next(rest) if j is None and _placeholder(f.get("title") or "") else j for f, j in zip(files, out)]
     return out
 
 
@@ -916,6 +946,8 @@ def match_albums(conn, wanted: list[tuple[str, str]] | None, progress: Callable[
             release = _release(sure["id"]) if sure else None
             if release and len(release["tracks"]) != len(a["ids"]):
                 release = None
+            if release and None in pair([music.track(conn, i) or {"title": ""} for i in a["ids"]], release["tracks"]):
+                release = None  # a song of the folder is not on it: the user chooses (István, 2026-12-17)
         except media_metadata.LookupError_ as exc:
             if exc.status not in (400, 404):
                 failed += 1
@@ -1018,14 +1050,32 @@ def song_candidates(conn, track_id: int, by_sound: bool = True) -> tuple[list[di
             if sure_ids:
                 rows = music_brainz.recordings(sure_ids, album)
                 if rows and len({_title(r["title"]) for r in rows}) == 1:  # every sure recording is the same song
-                    return rows, True
+                    return rows, agrees(t, rows[0])
     title, artist = t["title"], _known(t["artist"])
     if not title:
         return [], False
     rows = find_songs(title, artist, album)["songs"]
     best = rows[0] if rows else None
-    sure = bool(best and artist and _title(best["title"]) == _title(title) and music.fold(best["artist"]) == music.fold(artist))
+    sure = bool(best and artist and _title(best["title"]) == _title(title) and agrees(t, best))
     return rows, sure
+
+
+def _same_artist(have: str, row: dict) -> bool:
+    names = [row.get("artist") or "", row.get("albumartist") or "", *(row.get("artists") or [])]
+    return any(music.fold(have) == music.fold(n) or difflib.SequenceMatcher(None, music.fold(have), music.fold(n)).ratio() >= ALIKE_NAMES
+               for n in names if music.fold(n))
+
+
+def agrees(have: dict, row: dict) -> bool:
+    """Whether a MusicBrainz row can be written into a song without asking: it may fill what the song lacks, never turn it
+    into another song, another artist's or another album's. A song with its own title, artist or album keeps them, near
+    spellings allowed (István, 2026-12-17: songs were moved onto albums they are not on, with all their details changed)."""
+    title, artist, album = have.get("title") or "", _known(have.get("artist") or ""), _known(have.get("album") or "")
+    if not _placeholder(title) and not _fits(title, row.get("title") or ""):
+        return False
+    if artist and not _same_artist(artist, row):
+        return False
+    return not album or _same_album(album, row.get("album") or "")
 
 
 def find_song(conn, track_id: int, by_sound: bool, title: str = "", artist: str = "", album: str = "") -> dict[str, Any]:
@@ -1363,3 +1413,65 @@ def set_artist_picture(name: str, data: bytes) -> bool:
     part.replace(path)
     return True
 
+
+
+# ---------------------------------------------------------------- matches that made a song another one
+# Before 2026-12-17 a match could write another song's details into a file: a release with as many tracks as the folder
+# took its files in order, and a song took the first release of a recording heard or named alike (István: songs ended up
+# on albums they are not on, with everything changed). Such changes are found in the list of changes and put back.
+
+def _strayed(old: dict, new: dict) -> bool:
+    """A match that changed a song's own title or album into one that is not it."""
+    for key in ("title", "album"):
+        was, now = str(old.get(key) or ""), str(new.get(key) or "")
+        alike = _fits if key == "title" else _same_album
+        if key in new and _known(was) and not (key == "title" and _placeholder(was)) and now and not alike(was, now):
+            return True
+    return False
+
+
+def _followed(rel: str, after: int, moves: list) -> str:
+    """Where a file is now, after the renames made since a change."""
+    for move in moves:
+        if move["id"] > after and move["path"] == rel:
+            rel = json.loads(move["data"]).get("to") or rel
+    return rel
+
+
+def wrong_matches(conn) -> list[dict[str, Any]]:
+    """Every match still in a file that made the song another one, with the details it had and has. A file changed by
+    hand since keeps the change and is left out."""
+    root = _root()
+    now = {music_listening.relative(root, r["path"]): r for r in conn.execute("SELECT id, path, title, artist, album FROM music_tracks")}
+    moves = conn.execute("SELECT id, path, data FROM music_changes WHERE kind = 'move' AND undone_at = '' ORDER BY id").fetchall()
+    out = []
+    for row in conn.execute("SELECT id, path, data FROM music_changes WHERE kind = 'tags' AND undone_at = '' AND summary LIKE 'Matched %' ORDER BY id"):
+        data = json.loads(row["data"])
+        old, new = data.get("old") or {}, data.get("new") or {}
+        if not _strayed(old, new):
+            continue
+        t = now.get(_followed(row["path"], row["id"], moves))
+        if t is None or any(k in new and str(t[k] or "") != str(new[k] or "") for k in ("title", "album")):
+            continue
+        out.append({"change": row["id"], "id": t["id"], "title": t["title"], "artist": t["artist"], "album": t["album"],
+                    "was": {k: str(old.get(k, t[k]) or "") for k in ("title", "artist", "album")}})
+    return out
+
+
+def put_back(conn, changes: list[int] | None = None) -> int:
+    """Gives the songs of wrong_matches (or the ones asked) their own details, cover and artists back, as one change that
+    can itself be undone."""
+    wanted = None if changes is None else {int(c) for c in changes}
+    found = [w for w in wrong_matches(conn) if wanted is None or w["change"] in wanted]
+    batch, done = uuid.uuid4().hex, 0
+    with _changing:
+        for w in found:
+            row = conn.execute("SELECT data, picture FROM music_changes WHERE id = ?", (w["change"],)).fetchone()
+            data = json.loads(row["data"])
+            art = (bytes(row["picture"]) if row["picture"] else b"") if data.get("cover") else None
+            done += _try(lambda: _write(conn, batch, w["id"], data["old"], f"Put back {w['was']['title']}", artists=data.get("artists"), art=art))
+        conn.execute("UPDATE music_changes SET summary = ? WHERE batch = ?", (f"Put back {done} wrongly matched songs", batch))
+        conn.commit()
+        if done:
+            rescan(conn)
+    return done

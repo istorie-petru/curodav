@@ -12,7 +12,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 
-from .. import book_stats, clock, db, modules, music, music_care, music_listening, music_lyrics, music_m3u, video, web_apps, web_themes
+from .. import book_stats, clock, db, modules, music, music_care, music_fill, music_latin, music_listening, music_lyrics, music_m3u, video, web_apps, web_themes
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/sound", tags=["sound"])
@@ -72,7 +72,8 @@ def _track(conn, track_id: int):
 @router.get("/data/lyrics/{track_id}")
 def lyrics(track_id: int, again: bool = False, conn=Depends(get_db)):
     t, path = _track(conn, track_id)
-    return music_lyrics.find(conn, music_listening.relative(music.folder(), t["path"]), path, t, again)
+    found = music_lyrics.find(conn, music_listening.relative(music.folder(), t["path"]), path, t, again)
+    return {**found, "latin": music_fill.lyrics_in_latin(conn, t, found)}
 
 
 @router.get("/data/lyrics-online")
@@ -84,6 +85,13 @@ def lyrics_online_state(conn=Depends(get_db)):
 def lyrics_online(body: Body_, conn=Depends(get_db)):
     music_lyrics.set_online(conn, bool(body.get("on")))
     return {"online": music_lyrics.online(conn)}
+
+
+@router.post("/data/letters")
+def letters(body: Body_, conn=Depends(get_db)):
+    """Body: {"on": false}. Whether Japanese, Korean, Chinese and Cyrillic show in Latin letters (web and phone)."""
+    music_latin.set_shown(conn, bool(body.get("on")))
+    return {"on": music_latin.shown(conn)}
 
 
 @router.get("/data/genres")
@@ -98,13 +106,15 @@ def set_genre_list(body: Body_, conn=Depends(get_db)):
 
 
 @router.get("/data/artist-picture")
-def artist_picture(name: str = ""):
+def artist_picture(name: str = "", conn=Depends(get_db)):
+    name = music_latin.original(conn, name)  # an artist shown in Latin letters keeps their picture under their own name
     return Response(_run(music_care.artist_picture, name), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"})
 
 
 @router.post("/data/artist-picture")
-async def set_artist_picture(name: str = Form(""), file: UploadFile | None = File(None)):
+async def set_artist_picture(name: str = Form(""), file: UploadFile | None = File(None), conn=Depends(get_db)):
     """The artist's own picture, kept as artist.jpg in their folder; without a file it is removed."""
+    name = music_latin.original(conn, name)
     data = await file.read(MAX_PICTURE + 1) if file is not None else b""
     if len(data) > MAX_PICTURE:
         raise HTTPException(422, "The picture is too large.")

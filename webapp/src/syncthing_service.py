@@ -33,7 +33,7 @@ IGNORES = ["(?d).DS_Store", "(?d)Thumbs.db", "(?d)desktop.ini", "(?d)*.tmp", "(?
 NOTES_OPTIONS = {"fsWatcherDelayS": 30, "order": "newestFirst"}  # the Notes folder: wait for typing to pause, newest note first
 VOLUMES_META = "syncthing_volumes"  # {folder id: {"name": shown name}}; a volume's files live in libraries/Volumes/<folder id>
 RECEIVE_ONLY = {"pineart", "photos"}  # folders Curodav only reads from the computer: Pineart's own data, and the pictures a computer sends to Photos
-HOME_ID = "curodav-home"  # Home, the user's own volume on the server, offered by Curodav to the devices the user picks
+HOME_ID = "curodav-home"  # α, the user's own volume on the server (Home before 2026-12-17), offered by Curodav to the devices the user picks
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
 VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": "30"}}  # what a sync deletes or replaces on the server is kept 30 days
@@ -270,7 +270,7 @@ def status(conn, db_path: str | Path) -> dict:
             total, need = state.get("globalBytes", 0), state.get("needBytes", 0)
             out["folders"].append({"id": f["id"], "label": f.get("label") or f["id"], "kind": kind, "path": f["path"], "state": state.get("state", ""),
                                    "files": state.get("localFiles", 0), "done": 100 if not total else round(100 * (total - need) / total),
-                                   "error": state.get("error", ""), "name": i18n.N_("Home") if f["id"] == HOME_ID else shared.get(f["id"], {}).get("name", ""), "home": f["id"] == HOME_ID,
+                                   "error": state.get("error", ""), "name": "α" if f["id"] == HOME_ID else shared.get(f["id"], {}).get("name", ""), "home": f["id"] == HOME_ID,
                                    "receive_only": f.get("type") == "receiveonly", "devices": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", []) if d["deviceID"] != me],
                                    "device_ids": [d["deviceID"] for d in f.get("devices", [])]})
         out["volumes"] = [f for f in out["folders"] if f["kind"] == "volume"]
@@ -319,7 +319,7 @@ def scan_notes(conn, rels: list[str] = ()) -> None:
 
 
 def remove_folder(conn, folder_id: str, db_path: str | Path | None = None) -> str:
-    """Stops syncing a folder; the files already on the server stay. A volume's files move into Home, under its name; returns where."""
+    """Stops syncing a folder; the files already on the server stay. A volume's files move into α, under its name; returns where."""
     _call(conn, "DELETE", "/rest/config/folders/" + urllib.request.quote(folder_id, safe=""))
     shared = volumes(conn)
     if folder_id not in shared or db_path is None:
@@ -332,14 +332,14 @@ def remove_folder(conn, folder_id: str, db_path: str | Path | None = None) -> st
     root = files_tree.root_for(conn)
     if not path.is_dir() or root is None:
         return ""
-    home = root / "Home"
+    home = root / files_tree.ALPHA
     home.mkdir(parents=True, exist_ok=True)
     dest, n = home / name, 1
     while dest.exists():
         n += 1
         dest = home / f"{name} ({n})"
     shutil.move(str(path), str(dest))
-    return "Home/" + dest.name
+    return files_tree.ALPHA + "/" + dest.name
 
 
 def _folder_url(folder_id: str) -> str:
@@ -364,29 +364,70 @@ def accept_volume(conn, db_path: str | Path, folder_id: str, device_id: str, nam
 
 
 def home_path(conn) -> Path | None:
+    """α on disk: the folder Curodav offers as the user's own volume."""
     from . import files_tree
 
     root = files_tree.root_for(conn)
-    return root / "Home" if root is not None else None
+    return root / files_tree.ALPHA if root is not None else None
+
+
+def _alpha_folder(conn, path: Path) -> dict | None:
+    """The Syncthing folder that already syncs α (the Home folder pointed there, or the Notes folder), if any."""
+    real = path.resolve()
+    return next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == real), None)
+
+
+def home_folder(conn) -> dict | None:
+    """Syncthing's folder for Home (before it moved into α), when Curodav's Syncthing has one. Raises SyncthingError when
+    Syncthing should run but does not answer; None when it is off or has no such folder."""
+    if not wanted(conn):
+        return None
+    return next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == HOME_ID), None)
+
+
+def pause_folder(conn, folder_id: str, paused: bool) -> None:
+    try:
+        _call(conn, "PATCH", _folder_url(folder_id), {"paused": paused})
+    except SyncthingError:
+        logger.warning("Syncthing folder %s could not be %s", folder_id, "paused" if paused else "resumed")
+
+
+def home_to_alpha(conn, folder: dict, alpha: Path) -> None:
+    """After Home moved into α: the Home folder syncs α, with the same files at the same places inside it. When another folder
+    syncs α already (Notes), Home's devices join that one and the Home folder goes (the devices keep their copies)."""
+    try:
+        (alpha / ".stfolder").mkdir(parents=True, exist_ok=True)  # without its marker Syncthing stops the folder
+        other = _alpha_folder(conn, alpha)
+        if other is not None and other["id"] != folder["id"]:
+            for device in folder.get("devices") or []:
+                add_volume_device(conn, other["id"], device["deviceID"])
+            _call(conn, "DELETE", _folder_url(folder["id"]))
+            return
+        _call(conn, "PATCH", _folder_url(folder["id"]), {"path": str(alpha), "label": "α", "paused": False})
+    except SyncthingError:
+        logger.exception("Syncthing's Home folder could not be pointed at α")
+        pause_folder(conn, folder["id"], False)
 
 
 def share_home(conn, device_id: str) -> None:
-    """Curodav offers Home, the user's own volume, to a paired device by itself; the device accepts it where it likes. Shared
-    already, the device is added to it."""
+    """Curodav offers α, the user's own volume, to a paired device by itself; the device accepts it where it likes. Shared
+    already (by this folder or the Notes folder), the device is added to it."""
     if not any(d["deviceID"] == device_id for d in _call(conn, "GET", "/rest/config/devices") or []):
         raise SyncthingError("That device is not paired")
     path = home_path(conn)
     if path is None:
         raise SyncthingError("The file tree is off")
-    existing = next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == HOME_ID), None)
+    existing = _alpha_folder(conn, path) if path.exists() else None
+    existing = existing or next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == HOME_ID), None)
     if existing is not None:
-        add_volume_device(conn, HOME_ID, device_id)
+        add_volume_device(conn, existing["id"], device_id)
         return
     path.mkdir(parents=True, exist_ok=True)
+    (path / ".stfolder").mkdir(exist_ok=True)
     _call(conn, "PUT", _folder_url(HOME_ID), {
-        "id": HOME_ID, "label": i18n.N_("Home"), "path": str(path), "type": "sendreceive", "devices": [{"deviceID": device_id}],
-        "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS})
-    _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(HOME_ID, safe=""), {"ignore": IGNORES[:8]})
+        "id": HOME_ID, "label": "α", "path": str(path), "type": "sendreceive", "devices": [{"deviceID": device_id}],
+        "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS, **NOTES_OPTIONS})
+    _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(HOME_ID, safe=""), {"ignore": IGNORES})
 
 
 def rename_volume(conn, folder_id: str, name: str) -> str:

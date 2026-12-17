@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import modules, music
+from . import modules, music, music_fill, music_latin
 
 MAX_TRACKS = 5000
 RULES = ("artist", "genre", "year_from", "year_to", "favourite", "min_plays", "added_days", "order", "limit")
@@ -63,14 +63,44 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     favourites = {r[0] for r in conn.execute("SELECT path FROM music_favourites")}
     out = []
     rows = conn.execute("SELECT * FROM music_tracks ORDER BY albumartist, artist, album, discnumber, tracknumber, title").fetchall()
-    for r, (artists, album_artists) in zip(rows, music.artist_lists(rows, music.spellings(conn))):
+    kept, letters = music_fill.origins(conn), music_latin.shown(conn)
+    lists = music.artist_lists(rows, music.spellings(conn))
+    owners = [(album or song or [""])[0] or r["albumartist"] or r["artist"] for r, (song, album) in zip(rows, lists)]
+    places = [music_fill.country(kept.get(music.fold(name)), r["releasecountry"]) for r, name in zip(rows, owners)]
+    hints = [music_latin.chinese_hint(r["language"] or r["auto_language"], c) for r, c in zip(rows, places)]
+    readings = music_latin.kept(conn, [(text, hint) for r, (song, album), hint in zip(rows, lists, hints)
+                                       for text in (r["title"], r["album"], r["artist"], r["albumartist"], *song, *album)]) if letters else {}
+    for r, (artists, album_artists), place, hint in zip(rows, lists, places, hints):
         rel = relative(root, r["path"])
         count, last = plays.get(rel, (0, ""))
         out.append({"id": r["id"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
                     "track": r["tracknumber"], "disc": r["discnumber"], "date": r["date"], "genre": r["genre"], "duration": r["duration"],
                     "added_at": r["added_at"], "has_cover": bool(r["has_cover"]), "version": r["mtime"], "plays": count, "last_played": last,
                     "favourite": rel in favourites, "artists": artists, "album_artists": album_artists,
-                    "country": r["releasecountry"], "language": r["language"], "matched": bool(r["mb_albumid"])})
+                    "country": place, "language": r["language"] or r["auto_language"], "matched": bool(r["mb_albumid"])})
+        if readings:
+            latin = {key: readings[(r[field], hint)] for key, field in (("title", "title"), ("album", "album"), ("artist", "artist"),
+                                                                        ("albumartist", "albumartist")) if (r[field], hint) in readings}
+            for key, names in (("artists", artists), ("album_artists", album_artists)):
+                if any((n, hint) in readings for n in names):
+                    latin[key] = [readings.get((n, hint), n) for n in names]
+            if latin:
+                out[-1]["latin"] = latin
+    return out
+
+
+def in_latin(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The songs as the phone shows them: readings in Latin letters in place of the originals, which stay under "original"."""
+    out = []
+    for t in found:
+        latin = t.get("latin")
+        if not latin:
+            out.append(t)
+            continue
+        t = {k: v for k, v in t.items() if k != "latin"}
+        t["original"] = {k: t[k] for k in latin}
+        t.update(latin)
+        out.append(t)
     return out
 
 
@@ -344,6 +374,7 @@ def library(conn: sqlite3.Connection, today: date | None = None) -> dict[str, An
     from . import music_care
 
     names = {n for t in found for n in (*t["artists"], *t["album_artists"])}
+    music_fill.nudge(conn, now=False)  # country, language and Latin letters, filled in the background
     return {"tracks": found, "playlists": playlists(conn, found), "collections": collections(conn, today), "reading": reading,
-            "artist_pictures": music_care.artist_pictures(names)}
+            "artist_pictures": music_care.artist_pictures(names), "letters": music_latin.shown(conn)}
 

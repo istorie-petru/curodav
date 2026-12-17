@@ -1,8 +1,10 @@
 """The Files folder of the explorer: the file tree (files_tree.py) as it is on disk (plan-next-2026-11-26/file-tree.md).
 
-Folder keys are `files` and `files:<path>`. Every folder can be opened. Home, a volume, Templates and the folders inside Books,
-Music, Pictures, Photos and Videos take new folders, renames, moves and deletes; a delete moves the file to System/Bin. A kept file
-opens the item it comes from. Paths never leave the root, except into the real folders sync linked in.
+Folder keys are `files` and `files:<path>`. The root holds the volumes: α (Collections/Notes on disk: notes and any file of the
+user's, in folders of their own; Templates shows inside it), then the Syncthing volumes, then the Bin. α, a volume and Templates take
+new folders, renames, moves and deletes; a delete moves the file to System/Bin. The apps' folders (Books, Music, Photos...) are not
+listed. A kept file opens the item it comes from. Paths never leave the root, except into the real folders sync linked in. Paths
+under Home, where the user's files were before α (2026-12-17), are read as α's.
 Feature document: curodav-notes/documentation/features/files-explorer.md
 """
 
@@ -44,6 +46,17 @@ THUMBS = ("jpg", "jpeg", "png", "webp", "gif")  # pictures the list and grid sho
 OPEN = {"note": "/notebook/{uid}", "entry": "/library/{uid}", "contact": "/contacts/{uid}", "book-file": "/library/{uid}/read", "entry-file": "/library/{uid}/read"}
 
 
+HOME = "Home"  # the user's volume before α: its files moved into α, and paths kept elsewhere (documents, the Bin) still name it
+
+
+def alias(rel: str) -> str:
+    """A path as it is now: one under Home (from before α) is the same path in α."""
+    rel = (rel or "").strip("/")
+    if rel == HOME or rel.startswith(HOME + "/"):
+        return (volumes.ROOT + rel[len(HOME):]).rstrip("/")
+    return rel
+
+
 def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
     """The path for a relative path in the tree, when it stays inside the root or inside a real folder or file sync linked in
     at that path or above it."""
@@ -51,6 +64,8 @@ def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
     if root is None:
         return None
     rel = (rel or "").strip("/")
+    if (rel == HOME or rel.startswith(HOME + "/")) and not (root / HOME).is_dir():
+        rel = alias(rel)
     if "\0" in rel or any(p in ("..", "") for p in rel.split("/") if rel) or rel.split("/")[0] == ".bin" or rel.startswith(BIN + "/"):
         return None  # the Bin's own folders are listed by the Bin, never opened
     path = root / rel if rel else root
@@ -75,7 +90,7 @@ def resolve(conn: sqlite3.Connection, rel: str) -> Path | None:
     return None
 
 
-STANDARD = ("Home/Documents", "Home/Downloads")  # Home's own folders: they stay and keep their names
+STANDARD: tuple[str, ...] = ()  # folders that keep their names: none in α
 OWN_COLLECTIONS = ("Music", "Videos", "Photos")  # the managed folders that hold the user's real files (songs, videos, pictures you took)
 ARRANGED = ("Notes",) + OWN_COLLECTIONS + files_tree.MOVABLE  # the collections the user arranges in folders of their own
 
@@ -85,8 +100,8 @@ def _parts(rel: str) -> list[str]:
 
 
 def writable(rel: str) -> bool:
-    """Files may be added here: anywhere in Home, Templates and a volume, and in Notes, Books, Music, Pictures, Photos and Videos."""
-    parts = _parts(rel)
+    """Files may be added here: anywhere in α, Templates and a volume, and in the apps' own folders that take files."""
+    parts = _parts(alias(rel))
     if any(p.startswith(".") for p in parts):
         return False
     return parts[0] in ("Home", i18n.N_("Templates")) or (parts[0] == "Volumes" and len(parts) >= 2) or (parts[0] == "Collections" and len(parts) >= 2 and parts[1] in ARRANGED)
@@ -104,12 +119,14 @@ def accepts(rel: str) -> bool:
 
 
 def custom_area(rel: str) -> bool:
-    """Folders may be made, renamed, moved and deleted here: Home, a volume, Templates, the arranged collections and the folders inside them."""
-    return writable(rel) and (_parts(rel)[0] in ("Home", "Volumes", "Templates") or _collection(rel) in ARRANGED)
+    """Folders may be made, renamed, moved and deleted here: α, a volume, Templates, the arranged collections and the folders inside them."""
+    rel = alias(rel)
+    return writable(rel) and (_parts(rel)[0] in ("Volumes", "Templates") or _collection(rel) in ARRANGED)
 
 
 def custom_folder(rel: str) -> bool:
-    """A folder the user made: not Home's standard folders, a volume itself or a collection itself."""
+    """A folder the user made: not a volume itself or a collection itself."""
+    rel = alias(rel)
     return custom_area(rel) and len(_parts(rel)) >= (3 if _parts(rel)[0] in ("Volumes", "Collections") else 2) and (rel or "").strip("/") not in STANDARD
 
 
@@ -257,9 +274,9 @@ def search(conn: sqlite3.Connection, folder: str, query: str) -> tuple[list[dict
 
 
 def custom_volumes(conn: sqlite3.Connection) -> list[str]:
-    """The folders shown as volumes after Curodav's own: Home (the user's files from before volumes), then each Syncthing volume."""
+    """The folders shown as volumes after α: each Syncthing volume (Home went into α, 2026-12-17)."""
     root = files_tree.root_for(conn)
-    out = ["Home"] if root is not None and (root / "Home").is_dir() else []
+    out: list[str] = []
     if root is not None and (root / "Volumes").is_dir():
         out += ["Volumes/" + p.name for p in _entries(root / "Volumes") if p.is_dir()]
     return out
@@ -279,7 +296,7 @@ def volume_list(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def _root_rows(conn) -> list[dict[str, Any]]:
-    """The explorer's root: the volumes, then the Bin. Templates shows inside C: (subfolders); System is managed in Settings."""
+    """The explorer's root: the volumes, then the Bin. Templates shows inside α (subfolders); System is managed in Settings."""
     out = []
     for v in volume_list(conn):
         path = resolve(conn, v["rel"])
@@ -288,7 +305,7 @@ def _root_rows(conn) -> list[dict[str, Any]]:
         hidden = volumes.hidden(conn) if v["managed"] else frozenset()
         count = _count(path, v["rel"], hidden) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
         out.append({"name": v["label"], "href": _href(v["rel"]), "count": count, "color": "", "icon": "hard-drive",
-                    "drop_space": "", "drop_tag": "", "sub": i18n.N_("Managed volume") if v["managed"] else "Your volume", "cover": "",
+                    "drop_space": "", "drop_tag": "", "sub": i18n.N_("Your notes and files") if v["managed"] else i18n.N_("Synced volume"), "cover": "",
                     "upload": v["rel"] if accepts(v["rel"]) else "", "path": v["rel"], "draggable": False, "volume": True})
     out.append({"name": i18n.N_("Bin"), "href": _href(BIN_FOLDER), "count": _bin_count(conn), "color": "", "icon": "trash-2", "drop_space": "", "drop_tag": "",
                 "sub": "", "cover": "", "upload": "", "path": BIN_FOLDER, "draggable": False})
@@ -306,7 +323,7 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
     if path is None or not path.is_dir():
         return []
     out = _folder_rows(conn, rel, _split(path)[0])
-    if rel == volumes.ROOT:  # Templates shows inside C:, as in 5.4.0, though it is kept at the top of the tree
+    if rel == volumes.ROOT:  # Templates shows inside α, though it is kept at the top of the tree
         out += _templates_row(conn)
     return out
 
@@ -439,7 +456,7 @@ def binned_item(conn: sqlite3.Connection, trash_id: str, row: dict | None = None
     if row is None:
         return None
     ext = row["name"].rsplit(".", 1)[-1].lower() if "." in row["name"] else ""
-    origin = row["origin"].rsplit("/", 1)[0] if "/" in row["origin"] else "Home"
+    origin = alias(row["origin"]).rsplit("/", 1)[0] if "/" in row["origin"] else volumes.ROOT
     return {"type": "binned", "uid": row["id"], "title": row["name"], "icon": "folder" if row["type"] == "folder" else ICONS.get(ext, "file"),
             "color": "gray", "tags": [], "space": "", "sub": "From " + origin, "updated": row["deleted"][:16], "cover": "", "progress": "",
             "open_url": "", "type_name": "Binned", "viewer": "", "src": "", "app": True, "writable": False,
@@ -505,6 +522,7 @@ def _file_rows(conn, rel: str, files: list[Path]) -> list[dict[str, Any]]:
 
         made.update({path: ("book-file", uid) for path, uid in book_store.files_by_path(conn, rel).items()})
     out = []
+    alpha = volumes.in_alpha(rel)
     for p in files:
         child = here + p.name
         try:
@@ -515,24 +533,26 @@ def _file_rows(conn, rel: str, files: list[Path]) -> list[dict[str, Any]]:
         source, uid = made.get(child, ("", ""))
         open_url = OPEN[source].format(uid=uid) if source in OPEN else "/explorer/files/open?" + urlencode({"path": child})
         note = source == "note"  # a note's file is listed as the note: its title, not the file name and size
+        send = [app for app, _ in volumes.send_targets(p.name)] if alpha and not note else []
         out.append({"type": "file", "uid": child, "title": p.stem if note else p.name, "icon": "notebook" if note else ICONS.get(ext, "file"), "color": "gray", "tags": [], "space": "",
                     "sub": "Note" if note else (ext.upper() + " · " if ext else "") + _size(st.st_size), "updated": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat()[:16],
                     "cover": ("/explorer/files/thumbnail?" + urlencode({"path": child, "size": 256})) if ext in THUMBS and st.st_size <= 40 * 1024 * 1024 else "",
                     "progress": "", "open_url": open_url, "source": source, "type_name": "File",
                     "inline": ext in INLINE, "note_like": source == "note", "viewer": "" if source in OPEN else VIEWERS.get(ext, ""),
-                    "src": "/explorer/files/open?" + urlencode({"path": child}), "ref": (source, uid)})
+                    "src": "/explorer/files/open?" + urlencode({"path": child}), "ref": (source, uid), "send": send})
     return out
 
 
 def _shown(conn, rel: str) -> list[tuple[str, str]]:
-    """The parts of a path as the explorer names them, each with its own path: the volume first (C:, D: Home...), then the folders."""
+    """The parts of a path as the explorer names them, each with its own path: the volume first (α, β Laptop...), then the folders."""
     rel = (rel or "").strip("/")
     if not rel:
         return []
     if rel == BIN_FOLDER or rel.startswith(BIN_FOLDER + "/"):
         return [(i18n.N_("Bin"), BIN_FOLDER)] + [(p, BIN_FOLDER + "/" + p) for p in rel[len(BIN_FOLDER) + 1:].split("/") if p]
     listed = volume_list(conn) if conn is not None else []
-    if listed and (rel == volumes.TEMPLATES or rel.startswith(volumes.TEMPLATES + "/")):  # shown inside C:
+    rel = alias(rel) if listed else rel
+    if listed and (rel == volumes.TEMPLATES or rel.startswith(volumes.TEMPLATES + "/")):  # shown inside α
         return [(listed[0]["label"], listed[0]["rel"])] + [(p, "/".join(rel.split("/")[: i + 1])) for i, p in enumerate(rel.split("/"))]
     for v in listed:
         if rel == v["rel"] or rel.startswith(v["rel"] + "/"):
@@ -557,8 +577,8 @@ def parent(folder: str) -> str:
     if not rel:
         return ""
     if rel == volumes.TEMPLATES:
-        return _href(volumes.ROOT)  # Templates shows inside C:
-    if "/" not in rel or (rel.startswith("Volumes/") and rel.count("/") == 1):
+        return _href(volumes.ROOT)  # Templates shows inside α
+    if "/" not in rel or rel == volumes.ROOT or (rel.startswith("Volumes/") and rel.count("/") == 1):
         return _href("")  # a volume's parent is the root
     up = rel.rsplit("/", 1)[0]
     return _href(up)
@@ -623,7 +643,7 @@ def _clean(name: str) -> str:
 def make_folder(conn, rel: str, name: str) -> str:
     target = resolve(conn, rel)
     if target is None or not target.is_dir() or not custom_area(rel):
-        raise PermissionError("Folders can be made in Home, a volume, Templates, and in Books, Music, Pictures, Photos and Videos")
+        raise PermissionError("Folders can be made in α, a volume and Templates")
     new = target / _clean(name)
     if new.exists():
         raise ValueError("That name is taken")
@@ -652,7 +672,7 @@ def make_file(conn, rel: str, template: str, name: str) -> str:
     """A new file in a folder of the user's, copied from a template. The template's extension is kept unless the name
     has one of its own; a taken name gets a number."""
     if not writable(rel):
-        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Your own files go in Home or a volume; Collections is looked after by Curodav")
+        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Your own files go in α or a volume")
     listed = next((t for t in templates(conn) if t["path"] == template), None)
     if listed is None:
         raise ValueError("That template is gone")
@@ -675,7 +695,7 @@ def save_upload(conn, rel: str, name: str, stream, conflict: str = "keep_both") 
         return drops.handle(conn, rel, name, stream)  # a filled folder: the app that owns it takes the file in
     target = resolve(conn, rel)
     if target is None or not target.is_dir() or not writable(rel):
-        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Your own files go in Home or a volume; Collections is looked after by Curodav")
+        raise PermissionError(drops.reason(rel, "added to") if drops.owner(rel) else "Your own files go in α or a volume")
     clean = _clean(Path(name).name)
     stem, ext = Path(clean).stem, Path(clean).suffix
     dest, n = target / clean, 1
@@ -751,7 +771,9 @@ def why_not(conn, rel: str) -> str:
     parts = _parts(rel)
     if parts[0] == "Collections" and _collection(rel) not in ARRANGED and drops.owner(rel):
         return drops.reason(rel, "change")
-    if rel in STANDARD or rel in ("Home", "Collections", "Templates", "System") or (parts[0] == "Collections" and len(parts) == 2):
+    if rel == volumes.ROOT:
+        return "α is always there and keeps its name"
+    if rel in STANDARD or rel in ("Collections", "Templates", "System") or (parts[0] == "Collections" and len(parts) == 2):
         return f"{rel.rsplit('/', 1)[-1]} is one of the standard folders and keeps its name"
     if parts[0] == "Volumes" and len(parts) <= 2:
         return "A volume is renamed or stopped in Settings, Connections, Syncthing"
@@ -824,6 +846,34 @@ def move(conn, rel: str, dest_rel: str) -> str:
     files_tree.follow(conn, rel, moved)
     _notify(conn, rel, dest_rel)
     return moved
+
+
+def send_to_app(conn, rel: str, app: str) -> str:
+    """A book, song, photo or film in α goes to its app (István 2026-12-17): a book or article is added to the Library as one entry
+    with this one file; a song, photo or film moves into the app's folder, where Sound, Photos or Plack find it. The file leaves α
+    (a book's copy in α goes to the Bin, so it can be put back). Returns what to tell the user."""
+    rel = alias(rel)
+    path = resolve(conn, rel)
+    if path is None or not path.is_file() or not volumes.in_alpha(rel) or not changeable(conn, rel):
+        raise PermissionError("Only a file of your own in α can be added to an app")
+    folder = next((f for a, f in volumes.send_targets(path.name) if a == app), "")
+    if not folder:
+        raise ValueError(f"{app or 'That app'} does not take files like {path.name}")
+    if folder == "Books":
+        with open(path, "rb") as stream:
+            drops.handle(conn, "Collections/Books", path.name, stream)
+        to_bin(conn, rel)
+        return f"Added to Plack: {path.name}"
+    root = files_tree.root_for(conn)
+    dest_dir = root / "Collections" / folder
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest, n = dest_dir / path.name, 1
+    while dest.exists():
+        n += 1
+        dest = dest_dir / f"{path.stem} ({n}){path.suffix}"
+    shutil.move(str(path), str(dest))
+    _notify(conn, rel, f"Collections/{folder}")
+    return f"Added to {app}"
 
 
 def read_text(conn, rel: str) -> tuple[str, bool]:

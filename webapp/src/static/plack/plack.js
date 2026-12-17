@@ -391,6 +391,13 @@
     }
     function label() {
       const last = at >= pages.length - 1, p = page(), n = p ? p.files.length : 0;
+      if (p && p.folder) {
+        go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (last ? t("Done") : t("Next")));
+        heading.textContent = p.into ? t("Chapters for %(title)s · %(n)s", { title: p.into.title, n }) : t("Add a manga · %(n)s chapters", { n });
+        skip.hidden = pages.length < 2 || last;
+        ready();
+        return;
+      }
       go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (n > 1 ? t(last ? "Add %(n)s episodes" : "Add %(n)s episodes, next", { n }) : last ? t("Done") : t("Next")));
       heading.textContent = n > 1 ? t("Add a series · %(n)s episodes", { n })
         : pages.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: pages.length }) : t("Add to Plack");
@@ -441,13 +448,14 @@
       const p = page();
       if (!p) { title.focus(); return; }
       const got = p.read;
-      if (fileName) setTimeout(() => { fileName.textContent = p.files.length > 1 ? t("%(n)s episodes", { n: p.files.length }) : p.files[0].name; });
+      if (fileName) setTimeout(() => { fileName.textContent = p.folder ? t("%(n)s chapters", { n: p.files.length }) : p.files.length > 1 ? t("%(n)s episodes", { n: p.files.length }) : p.files[0].name; });
       // Episodes of a show already in the library join its entry, anime or series: the window takes its kind and says so.
       const twin = got.kind === "tv" ? (lib.items || []).find((i) => (i.type === "tv" || i.type === "anime") && fold(i.title) === fold(got.title || "")) : null;
       setKind(twin ? twin.type : got.kind);
       if (twin) heading.textContent = t("Episodes for %(title)s · %(n)s", { title: twin.title, n: p.files.length });
       title.value = got.title || "";
       authors.value = (got.authors || []).join(", ");
+      if (got.genres) { genres = got.genres.filter((g) => (lib.genres || []).includes(g)).slice(0, 3); genresFromHit = true; paintGenres(); }
       year.value = got.year || "";
       query.value = [got.title, (got.authors || [])[0]].filter(Boolean).join(" ");
       look();
@@ -461,14 +469,19 @@
     }
     // Every file is read first, so the episodes of one show can share a page (as Sound's songs of one album).
     async function choose(list) {
-      const files = [...list].filter((x) => x.size || x.name);
-      if (!files.length) return;
+      const all = [...list].filter((x) => x.size || x.name);
+      if (!all.length) return;
+      const { mangas, rest: files } = mangaFolders(all);
       toForm();
       fileField.hidden = false;
       details.hidden = true;
       find.hidden = true;
       fileBox.hidden = false;
-      const reads = [];
+      const reads = [], mangaPages = [];
+      for (const folder of mangas) {
+        const p = await sendManga(folder);
+        if (p) mangaPages.push(p);
+      }
       for (let i = 0; i < files.length; i++) {
         state.textContent = files.length > 1 ? t("Reading %(n)s of %(total)s…", { n: i + 1, total: files.length }) : t("Reading %(name)s…", { name: files[i].name });
         const form = new FormData();
@@ -483,9 +496,9 @@
         } catch (e) { CCUI.toast(files[i].name + ": " + e.message, { variant: "error" }); }
       }
       state.textContent = "";
-      if (!reads.length) { m.close(); return; }
+      if (!reads.length && !mangaPages.length) { m.close(); return; }
       const shows = new Map();
-      pages = [];
+      pages = [...mangaPages];
       for (const r of reads) {
         if (r.read.kind === "tv") {
           const key = r.read.title.toLowerCase();
@@ -496,17 +509,108 @@
         } else pages.push({ files: [r.file], tokens: [r.read.token], read: r.read });
       }
       at = 0;
-      fileBox.hidden = reads.length > 1;
+      fileBox.hidden = reads.length + mangaPages.length > 1;
       details.hidden = false;
       find.hidden = false;
       show();
     }
+    // One manga from a folder (István 2026-12-17): its chapter files, details.json and cover share one page and become one
+    // entry; the server joins the chapters into one .cbz (1 entry = 1 file). A folder is a manga when it holds a
+    // details.json, or two or more .cbz files; chapters in volume folders ("Volume 2/") belong to the folder above.
+    // Loose chapter files, chosen or dropped without a folder, are one manga when two or more share a name apart from their
+    // chapter number ("Frieren Chapter 1", "Frieren Chapter 2"); files named only by volume stay entries of their own.
+    function mangaFolders(all) {
+      const parts = (file) => String(file.ccPath || file.webkitRelativePath || "").replace(/^\/+/, "").split("/").slice(0, -1);
+      const lower = (file) => file.name.toLowerCase();
+      const isVolume = (name) => /^(?:volume|vol|tome|v)[\s._-]*\d{1,3}\b/i.test(name.replace(/\[[^\]]*\]/g, "").trim());
+      const roots = new Map(); // folder path -> {chapters, details, cover}
+      const at = (key) => { if (!roots.has(key)) roots.set(key, { key, chapters: [], details: null, cover: null }); return roots.get(key); };
+      all.filter((file) => lower(file) === "details.json").forEach((file) => { at(parts(file).join("/")).details = file; });
+      const homeOf = (file) => {
+        const p = parts(file);
+        for (let n = p.length; n >= 0; n--) if (roots.has(p.slice(0, n).join("/")) && roots.get(p.slice(0, n).join("/")).details) return p.slice(0, n);
+        return p.length && isVolume(p[p.length - 1]) ? p.slice(0, -1) : p;
+      };
+      const comics = all.filter((file) => /\.cbz$/i.test(file.name));
+      const count = new Map();
+      comics.forEach((file) => { const k = homeOf(file).join("/"); count.set(k, (count.get(k) || 0) + 1); });
+      const taken = new Set();
+      comics.forEach((file) => {
+        const home = homeOf(file), k = home.join("/");
+        const known = roots.has(k) && roots.get(k).details;
+        if (!known && (!k || count.get(k) < 2)) return; // a loose comic stays a comic of its own
+        at(k).chapters.push({ file, folders: parts(file).slice(home.length) });
+        taken.add(file);
+      });
+      all.filter((file) => /^cover\.(png|jpe?g|webp)$/i.test(file.name)).forEach((file) => {
+        const k = parts(file).join("/");
+        if (roots.has(k)) { roots.get(k).cover = file; taken.add(file); }
+      });
+      const CHAPTER = /(?:^|[^a-z])(?:chapter|chap|ch|c)[\s.#:_-]*\d{1,4}(?:\.\d{1,2})?(?!\d)/i;
+      const series = new Map();
+      comics.filter((file) => !taken.has(file) && CHAPTER.test(file.name.replace(/_/g, " "))).forEach((file) => {
+        const plain = file.name.replace(/\.cbz$/i, "").replace(/_/g, " ").replace(/\[[^\]]*\]|\{[^}]*\}/g, " ");
+        const stem = plain.split(CHAPTER)[0].replace(/(?:^|[^a-z])(?:volume|vol|tome|v)[\s.#:-]*\d{1,3}(?!\d)/gi, " ").replace(/[\s\-–_.,:]+$/, "").replace(/^[\s\-–_.,:]+/, "").trim();
+        const k = fold(stem);
+        if (!series.has(k)) series.set(k, { title: stem, files: [] });
+        series.get(k).files.push(file);
+      });
+      for (const [k, group] of series) {
+        if (group.files.length < 2) continue;
+        const r = at("name:" + k);
+        r.title = group.title;
+        group.files.forEach((file) => { r.chapters.push({ file, folders: [] }); taken.add(file); });
+      }
+      const mangas = [...roots.values()].filter((r) => r.chapters.length);
+      mangas.forEach((r) => { if (r.details) taken.add(r.details); });
+      // details.json and cover images that belong to no manga are left out; everything else goes as before.
+      const rest = all.filter((file) => !taken.has(file) && lower(file) !== "details.json" && !/^cover\.(png|jpe?g|webp)$/i.test(file.name));
+      return { mangas, rest };
+    }
+    async function sendPart(file) {
+      const form = new FormData();
+      form.append("file", file);
+      const resp = await fetch("/plack/data/incoming?part=1", { method: "POST", body: form, headers: { Accept: "application/json" } });
+      if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
+      const got = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."));
+      waiting.add(got.token);
+      return got.token;
+    }
+    async function sendManga(r) {
+      const name = r.title !== undefined ? r.title : r.key.split("/").filter(Boolean).pop() || "";
+      let about = {};
+      if (r.details) { try { about = JSON.parse(await r.details.text()) || {}; } catch (e) { about = {}; } }
+      const read = { kind: "manga", year: "", title: String(about.title || name).trim(),
+        authors: [...new Set([about.author, about.artist].flatMap((x) => String(x || "").split(/\s*[,;&]\s*/)).filter((x) => x && !/^(unknown|n\/a)$/i.test(x)))],
+        genres: Array.isArray(about.genre) ? about.genre.map(String) : typeof about.genre === "string" ? about.genre.split(/\s*,\s*/) : [] };
+      const tokens = [], chapters = [];
+      try {
+        for (let i = 0; i < r.chapters.length; i++) {
+          state.textContent = t("Sending %(title)s: chapter %(n)s of %(total)s…", { title: read.title || name, n: i + 1, total: r.chapters.length });
+          const token = await sendPart(r.chapters[i].file);
+          tokens.push(token);
+          chapters.push({ token, folders: r.chapters[i].folders });
+        }
+        const folder = { chapters };
+        if (r.details) tokens.push(folder.details = await sendPart(r.details));
+        if (r.cover) tokens.push(folder.cover = await sendPart(r.cover));
+        // A manga of that title already joined from chapters takes the new ones into its file.
+        const into = (lib.items || []).find((i) => i.type === "manga" && fold(i.title) === fold(read.title)) || null;
+        if (into) folder.into = into.uid;
+        return { files: r.chapters.map((c) => c.file), tokens, read, folder, into };
+      } catch (e) {
+        tokens.forEach((x) => dropToken(x));
+        CCUI.toast((read.title || name) + ": " + e.message, { variant: "error" });
+        return null;
+      }
+    }
     // Files waiting on the server (sent once when dropped); dropped there when skipped or the window closes.
     const waiting = new Set();
     const dropToken = (token) => { if (waiting.delete(token)) fetch("/plack/data/incoming/" + token + "/drop", { method: "POST" }).catch(() => {}); };
-    async function upload(chosen, token) {
+    async function upload(chosen, token, folder) {
       const resp = await fetch("/plack/data/new", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({ chosen, kind, status, token: token || "" }) });
+        body: JSON.stringify({ chosen, kind, status, token: token || "", folder: folder || null }) });
       if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
       const got = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."));
@@ -520,6 +624,18 @@
       const p = page();
       sending = true; ready();
       try {
+        if (p && p.folder) {
+          state.textContent = t("Joining %(n)s chapters into one file…", { n: p.files.length });
+          const got = await upload(chosen, "", p.folder);
+          p.tokens.forEach((x) => waiting.delete(x));
+          if (!added.includes(got.uid)) added.push(got.uid);
+          if (p.into) CCUI.toast(t("%(n)s new chapters in %(title)s", { n: got.added, title: p.into.title }));
+          if (got.placed) CCUI.toast(t("MangaDex placed %(n)s chapters in their volumes", { n: got.placed }), { level: "quiet" });
+          state.textContent = "";
+          if (at < pages.length - 1) step(1);
+          else m.close();
+          return;
+        }
         const tokens = p ? p.tokens.filter((x) => waiting.has(x)) : [""];
         for (let i = 0; i < tokens.length; i++) {
           if (tokens.length > 1) state.textContent = t("Adding %(n)s of %(total)s…", { n: i + 1, total: tokens.length });
@@ -542,13 +658,15 @@
       if (added.length > 1) CCUI.toast(t("Added %(n)s entries", { n: added.length }));
       else { CCUI.toast(t("Added to Plack")); openItem(added[0]); }
     }
-    fileInput.addEventListener("change", () => choose(fileInput.files));
-    dropInput.addEventListener("change", () => choose(dropInput.files));
+    fileInput.addEventListener("change", () => choose(picked(fileInput)));
+    // A dropped folder comes with where each file sat (ui/drop.js), which the input's own list forgets.
+    const picked = (input) => { const kept = input.ccFiles; input.ccFiles = null; return kept && kept.length === input.files.length ? kept : input.files; };
+    dropInput.addEventListener("change", () => choose(picked(dropInput)));
     m.dialog.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
     m.dialog.addEventListener("drop", (e) => {
       if (!e.dataTransfer.files.length || e.target.closest("[data-upload-zone]")) return;
       e.preventDefault();
-      choose(e.dataTransfer.files);
+      droppedFiles(e.dataTransfer).then(choose);
     });
     setKind(kind);
     paintGenres();
@@ -564,6 +682,8 @@
     const views = document.querySelector(".plk-top .header-views");
     if (views && window.matchMedia("(min-width: 721px)").matches) views.after(addButton);
   }
+  // The files of a drop, with the files inside dropped folders (a manga folder) and where each sat (ui/drop.js).
+  const droppedFiles = (transfer) => window.CCUI.dropped ? window.CCUI.dropped(transfer, () => true).then((r) => r.files) : Promise.resolve([...transfer.files]);
   // Files dragged over any Plack page show a drop overlay; dropped, they open the window with them.
   const overlay = h("div", { class: "plk-drop-overlay", hidden: true, "aria-hidden": "true" },
     h("div", { class: "plk-drop-card" }, icon("upload"), h("strong", {}, t("Drop to add to Plack")), h("span", {}, t("Books, comics, films and episodes"))));
@@ -580,7 +700,7 @@
     overlay.hidden = true;
     if (!hasFiles(e) || e.target.closest("[data-upload-zone]")) return;
     e.preventDefault();
-    if (e.dataTransfer.files.length && !document.querySelector(".plk-add-window")) addWindow(e.dataTransfer.files);
+    if (e.dataTransfer.files.length && !document.querySelector(".plk-add-window")) droppedFiles(e.dataTransfer).then((files) => { if (files.length) addWindow(files); });
   });
 
   // ---- Tracking ----
@@ -651,8 +771,8 @@
   // A small icon picker for the collection window: well-fitting icons first, any Lucide icon by searching its name.
   const COLLECTION_ICONS = ["layers", "sparkles", "star", "heart", "bookmark", "book", "book-open", "library", "notebook-pen", "scroll", "feather",
     "film", "tv", "clapperboard", "popcorn", "drama", "ghost", "skull", "sword", "swords", "shield", "crown", "castle", "landmark", "flame",
-    "moon", "sun", "snowflake", "leaf", "flower", "trees", "mountain", "waves", "globe", "compass", "map", "rocket", "orbit", "atom", "brain",
-    "graduation-cap", "hourglass", "coffee", "cat", "dog", "music", "palette", "gem", "trophy", "zap", "smile", "baby", "plane", "train-front"];
+    "moon", "sun", "snowflake", "leaf", "flower", "trees", "mountain", "globe", "compass", "map", "rocket", "orbit", "atom", "brain",
+    "graduation-cap", "hourglass", "coffee", "cat", "dog", "music", "palette", "gem", "trophy", "zap", "baby", "plane", "train-front"];
   let allIcons = null;
   const iconNames = () => (allIcons || (allIcons = fetch("/static/icons/lucide-categories.json").then((r) => r.json())
     .then((d) => [...new Set(d.categories.flatMap((c) => c.icons))]).catch(() => [])));
@@ -662,29 +782,26 @@
     const paint = () => shown.replaceChildren(icon(value || "layers"), h("span", {}, value ? value.replace(/-/g, " ") : t("Default")));
     paint();
     const button = h("button", { type: "button", class: "btn plk-select", "aria-haspopup": "true", "aria-label": t("Icon") }, shown, icon("chevron-down"));
-    let panel = null, release = null;
-    const close = () => { if (release) { release(); release = null; } if (panel) { panel.remove(); panel = null; } button.setAttribute("aria-expanded", "false"); };
+    let menu = null;
+    const close = () => { if (menu) { menu.close(); menu = null; } };
+    // Curodav's own floating menu (ui/menu.js): on the page's top, placed where it fits, closed by Esc or a click outside.
     button.addEventListener("click", () => {
-      if (panel) { close(); return; }
-      const search = h("input", { type: "search", autocomplete: "off", spellcheck: "false", "aria-label": t("Search icons") });
-      const grid = h("div", { class: "plk-icon-grid", role: "listbox", "aria-label": t("Icon") });
-      const fill = (names) => grid.replaceChildren(...[["", "layers"], ...names.map((n) => [n, n])].slice(0, 120).map(([v, n]) =>
-        h("button", { type: "button", class: "plk-icon-pick" + (v === value ? " is-on" : ""), role: "option", "aria-selected": v === value ? "true" : "false",
-          title: v ? v.replace(/-/g, " ") : t("Default"), onclick: () => { value = v; paint(); chosen(v); close(); button.focus(); } }, icon(n))));
-      fill(COLLECTION_ICONS);
-      search.addEventListener("input", async () => {
-        const q = search.value.trim().toLowerCase();
-        if (!q) { fill(COLLECTION_ICONS); return; }
-        const names = await iconNames();
-        fill(names.filter((n) => n.includes(q)));
-      });
-      search.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); button.focus(); } });
-      panel = h("div", { class: "plk-icon-panel" }, h("span", { class: "search-field" }, icon("search"), search), grid);
-      (button.closest("dialog, .modal") || document.body).append(panel);
-      CCUI.place(panel, { anchor: button, gap: 6 });
-      release = CCUI.floating.open(close, { panel, anchor: button });
-      button.setAttribute("aria-expanded", "true");
-      search.focus();
+      menu = CCUI.menu.open({ anchor: button, ariaLabel: t("Icon"), className: "plk-icon-menu", align: "left", render: (panel) => {
+        const search = h("input", { type: "search", autocomplete: "off", spellcheck: "false", "aria-label": t("Search icons") });
+        const grid = h("div", { class: "plk-icon-grid", role: "listbox", "aria-label": t("Icon") });
+        const fill = (names) => grid.replaceChildren(...[["", "layers"], ...names.map((n) => [n, n])].slice(0, 120).map(([v, n]) =>
+          h("button", { type: "button", class: "plk-icon-pick" + (v === value ? " is-on" : ""), role: "option", "aria-selected": v === value ? "true" : "false",
+            title: v ? v.replace(/-/g, " ") : t("Default"), onclick: (e) => { e.stopPropagation(); value = v; paint(); chosen(v); close(); button.focus(); } }, icon(n))));
+        fill(COLLECTION_ICONS);
+        search.addEventListener("input", async () => {
+          const q = search.value.trim().toLowerCase();
+          if (!q) { fill(COLLECTION_ICONS); return; }
+          const names = await iconNames();
+          if (search.value.trim().toLowerCase() === q) fill(names.filter((n) => n.includes(q)));
+        });
+        panel.append(h("span", { class: "search-field" }, icon("search"), search), grid);
+        setTimeout(() => search.focus({ preventScroll: true }));
+      } });
     });
     return { el: button, value: () => value, close };
   }

@@ -62,7 +62,7 @@ def test_a_worksheet_is_built_in_one_call_and_opens_in_the_editor(docs):
     made = _call(docs, "create_document", WORKSHEET)
     assert "error" not in made, made
     assert made["kind"] == "worksheet" and made["theme"] == "classroom" and made["style"] == "compact" and made["lang"] == "ro"
-    assert made["path"] == "Home/Documents/Unirea din 1859.document.json" and made["made_by_ai"]
+    assert made["path"] == "Collections/Notes/Documents/Unirea din 1859.document.json" and made["made_by_ai"]
     rows = {r["id"]: r for r in made["outline"]}
     assert rows["q1"]["in"] == "s1" and rows["q1"]["depth"] == 1 and rows["q3"]["about"].startswith("[long]")
     assert made["total_points"] == 1 + 1 + 4  # choice 1, a blank 1, criteria 2 + 2
