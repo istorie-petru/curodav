@@ -229,5 +229,29 @@
   "%(num)s în biblioteca ta",
   "%(num)s în biblioteca ta",
   "%(num)s în biblioteca ta"
- ]
+ ],
+ "%(n)s picked": "%(n)s alese",
+ "Apply the ticked": "Aplică ce e bifat",
+ "Details written to %(num)s entry": [
+  "Detalii scrise la %(num)s intrare",
+  "Detalii scrise la %(num)s intrări",
+  "Detalii scrise la %(num)s de intrări"
+ ],
+ "Dismiss all": "Renunță la toate",
+ "Duplicates": "Dubluri",
+ "Entries of one kind with the same title. Open one to keep its details, and delete the other from its ⋯ menu.": "Intrări de același tip cu același titlu. Deschide-o pe una ca să-i păstrezi detaliile și șterge-o pe cealaltă din meniul ⋯.",
+ "Every author is spelled one way.": "Fiecare autor e scris într-un singur fel.",
+ "Every entry has an author, a year, a cover and genres.": "Fiecare intrare are autor, an, copertă și genuri.",
+ "Genres suggested for %(n)s. They wait in Review.": "Genuri sugerate pentru %(n)s. Așteaptă în Revizuire.",
+ "Loading…": "Se încarcă…",
+ "Looked up %(a)s, found details for %(b)s. They wait in Review.": "Am căutat %(a)s, am găsit detalii pentru %(b)s. Așteaptă în Revizuire.",
+ "Merged into %(a)s": "Unit în %(a)s",
+ "Missing details": "Detalii lipsă",
+ "No entries look doubled.": "Nicio intrare nu pare dublată.",
+ "Nothing changed here in the last week.": "Nimic nu s-a schimbat aici în ultima săptămână.",
+ "Nothing waits for review. Find details from Missing details.": "Nimic nu așteaptă revizuirea. Caută detalii din Detalii lipsă.",
+ "Pick all": "Alege tot",
+ "Suggest genres": "Sugerează genuri",
+ "These names look like one author spelled more than one way. Pick the spelling to keep and merge; Undo is in History.": "Aceste nume par același autor scris în mai multe feluri. Alege forma de păstrat și unește; Anularea e în Istoric.",
+ "Tick entries and find their details online (25 at a time), or suggest genres from their keywords. Nothing is written until you approve it in Review.": "Bifează intrări și caută-le detaliile online (câte 25), sau sugerează genuri din cuvintele lor cheie. Nimic nu se scrie până nu aprobi în Revizuire."
 }

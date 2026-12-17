@@ -439,6 +439,90 @@
     return [heading(t(r.arg), h("span", { class: "plk-card-sub" }, tn("%(num)s entry", "%(num)s entries", items.length))), grid(items, (i) => card(i, { pill: true }))];
   }
 
+  // ---- Library care, as Sound's: lists to look through; what the sources find waits in Review; one Undo per run ----
+  const CARE = [["review", "Review"], ["missing", "Missing details"], ["authors", "Authors"], ["duplicates", "Duplicates"], ["history", "History"]];
+  const careKept = new Map();
+  async function careList(section, fresh) {
+    if (fresh || !careKept.has(section)) careKept.set(section, (await get("/plack/care/" + section)).items);
+    return careKept.get(section);
+  }
+  function care(r) {
+    const section = CARE.some(([k]) => k === r.arg) ? r.arg : "review";
+    const tabs = h("div", { class: "plk-care-tabs", role: "tablist" });
+    const body = h("div", { class: "plk-care-body" }, h("p", { class: "plk-note" }, t("Loading…")));
+    const mark = ++turn;
+    Promise.all(CARE.map(([k]) => careList(k, k === section).catch(() => []))).then((lists) => {
+      if (mark !== turn) return;
+      tabs.replaceChildren(...CARE.map(([k, n], i) => h("a", { role: "tab", class: "plk-tab", href: "#/care/" + k, "aria-selected": String(k === section) },
+        t(n), k !== "history" && lists[i].length ? h("small", {}, String(lists[i].length)) : null)));
+      body.replaceChildren(...careSection(section, lists[CARE.findIndex(([k]) => k === section)]));
+    }).catch(() => { if (mark === turn) body.replaceChildren(h("p", { class: "plk-note" }, t("That did not work. Please try again."))); });
+    return [tabs, body];
+  }
+  const again = () => { careKept.clear(); load().then(render); };
+  async function careDo(url, body, done) {
+    try { const got = await send(url, "POST", body); if (done) done(got); again(); } catch (e) { failed(); }
+  }
+  function ticks(rows) {
+    const picked = new Set();
+    const all = h("input", { type: "checkbox", "aria-label": t("Pick all"), onclick: (e) => { e.stopPropagation(); rows.forEach((x) => (e.target.checked ? picked.add(x.uid) : picked.delete(x.uid))); document.querySelectorAll("[data-tick]").forEach((b) => { b.checked = e.target.checked; }); paint(); } });
+    const bar = h("div", { class: "plk-care-bar", hidden: true });
+    const paint = () => { bar.hidden = !picked.size; bar.firstChild && (bar.firstChild.textContent = t("%(n)s picked", { n: picked.size })); };
+    const box = (uid) => h("input", { type: "checkbox", "data-tick": "", "aria-label": t("Pick"), onclick: (e) => { e.stopPropagation(); if (e.target.checked) picked.add(uid); else picked.delete(uid); paint(); } });
+    return { picked, all, bar, box, paint };
+  }
+  function careSection(section, items) {
+    const none = (text) => [CCUI.emptyState(text)];
+    if (section === "missing") {
+      if (!items.length) return none(t("Every entry has an author, a year, a cover and genres."));
+      const tk = ticks(items);
+      tk.bar.append(h("span", {}), h("button", { type: "button", class: "btn btn-sm primary", onclick: () => careDo("/plack/care/find", { uids: [...tk.picked] }, (g) => {
+        CCUI.toast(t("Looked up %(a)s, found details for %(b)s. They wait in Review.", { a: g.looked, b: g.found })); location.hash = "#/care/review"; }) }, icon("search"), t("Find details online")),
+      h("button", { type: "button", class: "btn btn-sm", onclick: () => careDo("/plack/care/suggest-genres", { uids: [...tk.picked] }, (g) => {
+        CCUI.toast(t("Genres suggested for %(n)s. They wait in Review.", { n: g.found })); location.hash = "#/care/review"; }) }, icon("tags"), t("Suggest genres")));
+      const rows = items.map((x) => h("tr", { tabindex: "0", onclick: () => openItem(x.uid) }, h("td", {}, tk.box(x.uid)), h("td", { class: "plk-td-title" }, x.title),
+        h("td", {}, x.authors.join(", ")), h("td", {}, kindName(x.type)), h("td", {}, x.year), h("td", {}, x.genres.map((g) => t(g)).join(", ")),
+        h("td", {}, h("span", { class: "plk-lack" }, x.lacks.map((l) => t(l)).join(", ")))));
+      return [h("p", { class: "plk-note" }, t("Tick entries and find their details online (25 at a time), or suggest genres from their keywords. Nothing is written until you approve it in Review.")),
+        h("div", { class: "plk-table-box" }, h("table", { class: "plk-table" }, h("thead", {}, h("tr", {}, h("th", {}, tk.all), ...[t("Title"), t("Author"), t("Kind"), t("Year"), t("Genres"), t("Missing")].map((n) => h("th", {}, n)))), h("tbody", {}, rows))), tk.bar];
+    }
+    if (section === "review") {
+      if (!items.length) return none(t("Nothing waits for review. Find details from Missing details."));
+      const chosen = new Map(items.map((p) => [p.uid, new Set(Object.keys(p.fields))]));
+      const show = (k, v) => (k === "cover_url" ? h("img", { class: "plk-review-cover", src: "/plack/data/found-cover?u=" + encodeURIComponent(v), alt: "" }) : Array.isArray(v) ? v.map((x) => (k === "genres" ? t(x) : x)).join(", ") : String(v).slice(0, 220));
+      const label = { authors: "Authors", year: "Year", publisher: "Publisher", isbn: "ISBN", summary: "Description", genres: "Genres", cover_url: "Cover" };
+      const cards = items.map((p) => h("div", { class: "plk-review" }, h("div", { class: "plk-review-head" }, h("button", { type: "button", class: "plk-review-title", onclick: () => openItem(p.uid) }, p.title),
+        h("span", { class: "plk-card-sub" }, [p.source, p.match && p.match !== p.title ? "“" + p.match + "”" : ""].filter(Boolean).join(" · "))),
+        Object.entries(p.fields).map(([k, v]) => h("label", { class: "plk-review-field" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { if (e.target.checked) chosen.get(p.uid).add(k); else chosen.get(p.uid).delete(k); } }),
+          h("span", { class: "plk-row-label" }, t(label[k] || k)), h("span", { class: "plk-review-value" }, show(k, v))))));
+      const bar = h("div", { class: "plk-care-bar" }, h("span", {}, tn("%(num)s entry", "%(num)s entries", items.length)),
+        h("button", { type: "button", class: "btn btn-sm primary", onclick: () => careDo("/plack/care/apply", { picks: items.map((p) => ({ uid: p.uid, fields: [...chosen.get(p.uid)] })) },
+          (g) => CCUI.toast(tn("Details written to %(num)s entry", "Details written to %(num)s entries", g.applied), { actionLabel: g.change ? t("Undo") : undefined, onAction: g.change ? () => careDo("/plack/care/undo/" + g.change, {}) : undefined })) }, icon("check"), t("Apply the ticked")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: () => careDo("/plack/care/dismiss", { uids: items.map((p) => p.uid) }) }, t("Dismiss all")));
+      return [h("div", { class: "plk-reviews" }, cards), bar];
+    }
+    if (section === "authors") {
+      if (!items.length) return none(t("Every author is spelled one way."));
+      return [h("p", { class: "plk-note" }, t("These names look like one author spelled more than one way. Pick the spelling to keep and merge; Undo is in History.")),
+        h("div", { class: "plk-list" }, items.map((g) => {
+          let keep = g.names[0].name;
+          const name = "keep-" + Math.random().toString(36).slice(2);
+          return h("div", { class: "plk-merge" }, g.names.map((n, i) => h("label", { class: "plk-merge-name" }, h("input", { type: "radio", name, checked: i === 0, onchange: () => { keep = n.name; } }), n.name, h("small", {}, tn("%(num)s entry", "%(num)s entries", n.entries)))),
+            h("button", { type: "button", class: "btn btn-sm", onclick: () => careDo("/plack/care/merge-authors", { names: g.names.map((n) => n.name), into: keep },
+              (got) => CCUI.toast(t("Merged into %(a)s", { a: keep }), { actionLabel: t("Undo"), onAction: () => careDo("/plack/care/undo/" + got.change, {}) })) }, t("Merge")));
+        }))];
+    }
+    if (section === "duplicates") {
+      if (!items.length) return none(t("No entries look doubled."));
+      return [h("p", { class: "plk-note" }, t("Entries of one kind with the same title. Open one to keep its details, and delete the other from its ⋯ menu.")),
+        h("div", { class: "plk-list" }, items.map((g) => h("div", { class: "plk-merge" }, g.entries.map((e) => h("button", { type: "button", class: "plk-dup", onclick: () => openItem(e.uid) },
+          h("strong", {}, e.title), h("span", { class: "plk-card-sub" }, [kindName(e.type), e.year, e.authors.join(", "), e.status ? t(NEUTRAL[e.status] || e.status) : "", e.files ? tn("%(num)s file", "%(num)s files", e.files) : ""].filter(Boolean).join(" · ")))))))];
+    }
+    if (!items.length) return none(t("Nothing changed here in the last week."));
+    return [h("div", { class: "plk-list" }, items.map((c) => h("div", { class: "plk-hist" }, h("span", {}, h("strong", {}, c.summary), h("span", { class: "plk-card-sub" }, day(c.at) + (c.undone_at ? " · " + t("Undone") : ""))),
+      !c.undone_at && !c.undoes ? h("button", { type: "button", class: "btn btn-sm", onclick: () => careDo("/plack/care/undo/" + c.uid, {}, () => CCUI.toast(t("Undone"))) }, icon("rotate-ccw"), t("Undo")) : null)))];
+  }
+
   // ---- render ----
   function render() {
     if (!loaded) return;
@@ -454,7 +538,7 @@
       const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === "series:" + r.arg;
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const pages = { home, search, tracking, library, series, authors, author, genres, genre };
+    const pages = { home, search, tracking, library, series, authors, author, genres, genre, care };
     const draw = pages[r.name] || home;
     document.querySelectorAll(".header-view[data-view]").forEach((a) => {
       const on = a.dataset.view === f.view;
@@ -895,7 +979,7 @@
     if (document.body.classList.contains("plk-drawer-open")) drawer(false);
     else if (!panel.hidden) closePanel();
   });
-  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (!["search", "library", "tracking", "series", "authors", "genres"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (!["search", "library", "tracking", "series", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
   // Back from the reader: the place read may have moved on.
   window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });

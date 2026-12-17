@@ -188,3 +188,54 @@ def test_an_author_page_asks_open_library_for_more(client, monkeypatch):
     monkeypatch.setattr(media_metadata, "_json", lambda url, *a, **k: asked.append(url) or {"docs": [{"key": "/works/1", "title": "Baudolino", "author_name": ["Umberto Eco"], "subject": ["Historical fiction"]}]})
     got = client.get("/plack/data/author", params={"name": "Umberto Eco"}).json()
     assert got["items"][0]["title"] == "Baudolino" and "author=Umberto+Eco" in asked[0]
+
+
+def test_library_care_lists_what_is_missing_and_merges_authors_with_one_undo(client):
+    eco = _add(client, type="book", title="Baudolino", authors=[{"given": "Umberto.", "family": "Eco"}], year="2000")
+    rose = _add(client, type="book", title="The Name of the Rose", authors=[{"given": "Umberto", "family": "Eco"}], year="1980")
+    bare = _add(client, type="book", title="Ion")
+    missing = {m["uid"]: m["lacks"] for m in client.get("/plack/care/missing").json()["items"]}
+    assert "Author" in missing[bare] and "Year" in missing[bare] and "Author" not in missing.get(eco, [])
+    groups = client.get("/plack/care/authors").json()["items"]
+    assert len(groups) == 1 and {n["name"] for n in groups[0]["names"]} == {"Umberto. Eco", "Umberto Eco"}
+    got = client.post("/plack/care/merge-authors", json={"names": [n["name"] for n in groups[0]["names"]], "into": "Umberto Eco"}, headers=ORIGIN).json()
+    assert _item(client, eco)["authors"] == _item(client, rose)["authors"] == ["Umberto Eco"]
+    assert client.get("/plack/care/authors").json()["items"] == []
+    assert client.post(f"/plack/care/undo/{got['change']}", headers=ORIGIN).status_code == 200
+    assert _item(client, eco)["authors"] == ["Umberto. Eco"]
+
+
+def test_library_care_shows_duplicates_of_one_kind(client):
+    one = _add(client, type="book", title="Wolf Hall")
+    two = _add(client, type="book", title="Wolf hall")
+    _add(client, type="film", title="Wolf Hall")
+    groups = client.get("/plack/care/duplicates").json()["items"]
+    assert len(groups) == 1 and {e["uid"] for e in groups[0]["entries"]} == {one, two}
+
+
+def test_details_found_online_wait_for_review_and_fill_only_empty_fields(client, monkeypatch):
+    from src import media_metadata
+
+    uid = _add(client, type="book", title="Ion", year="1920")
+    other = _add(client, type="book", title="Night")
+    found = [{"title": "Ion", "authors": ["Liviu Rebreanu"], "year": "1921", "publisher": "Minerva", "genres": ["Historical fiction"], "provider": "openlibrary"}]
+    monkeypatch.setattr(media_metadata, "search", lambda kind, q, *a, **k: found if q.startswith("Ion") else [{"title": "Nightfall"}])
+    got = client.post("/plack/care/find", json={"uids": [uid, other]}, headers=ORIGIN).json()
+    assert got == {"found": 1, "looked": 2, "failed": 0}
+    assert _entry(client, uid)["publisher"] in ("", None)  # nothing written before Review
+    proposal = client.get("/plack/care/review").json()["items"][0]
+    assert "year" not in proposal["fields"] and proposal["fields"]["publisher"] == "Minerva" and proposal["fields"]["genres"] == ["History"]
+    done = client.post("/plack/care/apply", json={"picks": [{"uid": uid, "fields": ["authors", "publisher"]}]}, headers=ORIGIN).json()
+    item = _item(client, uid)
+    assert done["applied"] == 1 and item["authors"] == ["Liviu Rebreanu"] and item["genres"] == [] and item["year"] == "1920"
+    assert client.get("/plack/care/review").json()["items"] == []
+    client.post(f"/plack/care/undo/{done['change']}", headers=ORIGIN)
+    assert _item(client, uid)["authors"] == []
+
+
+def test_suggested_genres_can_be_dismissed(client):
+    uid = _add(client, type="book", title="Orb", keywords=["romance novels"])
+    assert client.post("/plack/care/suggest-genres", json={"uids": [uid]}, headers=ORIGIN).json()["found"] == 1
+    assert client.get("/plack/care/review").json()["items"][0]["fields"]["genres"] == ["Romance"]
+    client.post("/plack/care/dismiss", json={"uids": [uid]}, headers=ORIGIN)
+    assert client.get("/plack/care/review").json()["items"] == [] and _item(client, uid)["genres"] == []

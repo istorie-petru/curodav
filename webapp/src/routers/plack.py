@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from .. import api_discover, api_media, db, plack_web, video, video_library
+from .. import api_discover, api_media, db, plack_care, plack_web, video, video_library
 from ..api_write import EditError
 from ..deps import get_db, templates
 
@@ -74,6 +74,49 @@ def forget_place(uid: str, conn=Depends(get_db)):
 @router.post("/data/item/{uid}/delete")
 def delete(uid: str, conn=Depends(get_db)):
     return _run(plack_web.delete, conn, uid)
+
+
+# ---- Library care (István 2026-12-17): lists to look through, proposals reviewed before they are written, one Undo per run ----
+@router.get("/care/{section}")
+def care(section: str, conn=Depends(get_db)):
+    lists = {"missing": plack_care.missing, "authors": plack_care.author_groups, "duplicates": plack_care.duplicates,
+             "review": plack_care.review, "history": plack_care.history}
+    if section not in lists:
+        raise HTTPException(404, "Not found")
+    return {"items": lists[section](conn)}
+
+
+@router.post("/care/find")
+def care_find(body: Body_, conn=Depends(get_db)):
+    """{"uids": [...]}: looked up online (at most 25 a run); what a sure match would fill waits in Review."""
+    return _run(plack_care.find, conn, [str(u) for u in body.get("uids") or []])
+
+
+@router.post("/care/suggest-genres")
+def care_suggest(body: Body_, conn=Depends(get_db)):
+    return _run(plack_care.suggest_genres, conn, [str(u) for u in body.get("uids") or []])
+
+
+@router.post("/care/apply")
+def care_apply(body: Body_, conn=Depends(get_db)):
+    """{"picks": [{"uid", "fields": [names]}]}: writes the ticked proposals as one run."""
+    return _run(plack_care.apply, conn, list(body.get("picks") or []))
+
+
+@router.post("/care/dismiss")
+def care_dismiss(body: Body_, conn=Depends(get_db)):
+    return _run(plack_care.dismiss, conn, [str(u) for u in body.get("uids") or []])
+
+
+@router.post("/care/merge-authors")
+def care_merge(body: Body_, conn=Depends(get_db)):
+    """{"names": [...], "into": name}."""
+    return _run(plack_care.merge_authors, conn, list(body.get("names") or []), str(body.get("into") or ""))
+
+
+@router.post("/care/undo/{change}")
+def care_undo(change: str, conn=Depends(get_db)):
+    return {"change": _run(plack_care.undo, conn, change)}
 
 
 @router.get("/data/year")
