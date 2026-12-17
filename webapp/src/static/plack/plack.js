@@ -758,7 +758,7 @@
       if (window.CCAvatarCropper) file = await window.CCAvatarCropper.crop(file, "square");
       if (!file) return;
       picture = file; dropPicture = false;
-      pictureName.textContent = file.name || t("New cover");
+      pictureName.textContent = t("New cover");
       clearPicture.hidden = false;
     });
     const clearPicture = h("button", { type: "button", class: "btn ghost btn-sm", hidden: !(c && c.picture), onclick: () => { picture = null; dropPicture = true; pictureName.textContent = t("None"); clearPicture.hidden = true; } }, icon("x"));
@@ -857,7 +857,7 @@
         h("div", { class: "plk-coll-title" }, h("h1", {}, c.name), more),
         h("span", { class: "plk-card-sub" }, [tn("%(num)s entry", "%(num)s entries", all.length), c.rules ? t("fills itself") : ""].filter(Boolean).join(" · ")),
         c.description ? h("p", { class: "plk-coll-about" }, c.description) : null));
-    if (!items.length) return [head, CCUI.emptyState(query || f.status ? t("Nothing matches.") : c.rules ? t("No entry fits the rules yet.") : t("Nothing here yet. Add entries from their ⋯ menu, or drag them onto the collection in the sidebar."))];
+    if (!items.length) return [head, CCUI.emptyState(query || f.status ? t("Nothing matches.") : c.rules ? t("No entry fits the rules yet.") : (window.matchMedia("(max-width: 720px)").matches ? t("Nothing here yet. Add entries from their ⋯ menu.") : t("Nothing here yet. Add entries from their ⋯ menu, or drag them onto the collection in the sidebar.")))];
     const layout = layoutOf("collection");
     if (layout === "table") return [head, table(items)];
     if (layout === "list") return [head, h("div", { class: "plk-list", role: "list" }, items.map(trackRow))];
