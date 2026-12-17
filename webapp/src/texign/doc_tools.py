@@ -1,7 +1,7 @@
 """Documents for assistants (István 2026-12-13): the AI reads, writes and prints designed documents (worksheets, articles, books)
 through MCP, with every part, question type and look the designer has.
 
-A document is a `.document.json` file in Home > Documents (designer.py). These functions take and return the same JSON the designer
+A document is a `.document.json` file in α > Documents (designer.py). These functions take and return the same JSON the designer
 keeps, so whatever the AI writes the editor opens as it is. Rules kept here:
 - every write names the revision it read and applies whole or not at all; the file as it was is kept first (the last ten), so a
   step can be taken back with a "restore" step;
@@ -487,7 +487,7 @@ def create(conn: sqlite3.Connection, args: dict) -> dict:
         kind = str(args.get("kind") or "article")
         if kind not in designer.KINDS:
             raise EditError("invalid", f"kind is one of {', '.join(designer.KINDS)}")
-        designer._root(conn)  # Home > Documents exists before the first file goes in
+        designer._root(conn)  # α > Documents exists before the first file goes in
         doc = designer.blank(conn, title, "blank", kind)
         doc["modules"] = []
         doc = _setup(conn, doc, {**args, "kind": kind}, True)
@@ -545,6 +545,6 @@ def print_document(conn: sqlite3.Connection, ref: str, what: str = "sheet") -> d
             spec["exam"] = "1"
         job = jobs.add(conn, spec, "mcp")
         return {"build": job["id"], "state": job["state"], "printed": doc["printed"].get("count", 0),
-                "next": "call get_build with this id until it is done; the PDF lands in Files under Home/Documents/Exports"}
+                "next": "call get_build with this id until it is done; the PDF lands in Files under α/Documents/Exports"}
 
     return _guard(run)

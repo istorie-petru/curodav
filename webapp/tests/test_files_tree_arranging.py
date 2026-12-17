@@ -41,7 +41,7 @@ def test_an_old_hidden_bin_moves_into_system_bin_once(tmp_path):
     old = tmp_path / ".bin" / "20261201-101010-abcdef"
     old.mkdir(parents=True)
     (old / "a.txt").write_text("x")
-    (old / ".origin").write_text("Home/a.txt")
+    (old / ".origin").write_text("Collections/Notes/a.txt")
     files_tree.migrate_bin(tmp_path)
     files_tree.migrate_bin(tmp_path)
     assert (tmp_path / "System" / "Bin" / "20261201-101010-abcdef" / "a.txt").read_text() == "x" and not (tmp_path / ".bin").exists()
@@ -77,8 +77,8 @@ def test_the_spaces_folder_marks_no_folder_of_the_tree_as_current(client):
 
 
 def test_the_bin_is_a_real_folder_in_system(client):
-    (client.root / "Home" / "old.txt").write_text("x")
-    client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Home/old.txt"}]}, headers=ORIGIN)
+    (client.root / "Collections" / "Notes" / "old.txt").write_text("x")
+    client.post("/explorer/delete", json={"items": [{"type": "file", "uid": "Collections/Notes/old.txt"}]}, headers=ORIGIN)
     assert any((client.root / "System" / "Bin").rglob("old.txt"))
     system = client.get("/explorer", params={"folder": "files:System"}).text
     assert 'data-title="Bin"' in system and system.count('data-title="Bin"') == 1
@@ -119,8 +119,8 @@ def test_a_book_put_in_the_bin_is_not_written_again(client):
 
 
 def test_a_file_from_home_is_not_moved_into_books(client):
-    (client.root / "Home" / "notes.txt").write_text("x")
-    got = client.post("/explorer/files/move", json={"paths": ["Home/notes.txt"], "to": "Collections/Books"}, headers=ORIGIN)
+    (client.root / "Collections" / "Notes" / "notes.txt").write_text("x")
+    got = client.post("/explorer/files/move", json={"paths": ["Collections/Notes/notes.txt"], "to": "Collections/Books"}, headers=ORIGIN)
     assert got.status_code == 400 and "Upload" in got.json()["error"]
 
 

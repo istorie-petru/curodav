@@ -52,11 +52,11 @@ def test_volume_letters():
 def test_each_folder_of_curodavs_volume_takes_only_its_kind():
     assert volumes.refusal("Collections/Books/Seminar", "Arendt.pdf") == ""
     assert "Pictures" in volumes.refusal("Collections/Music", "cat.jpg")
-    assert "Books" in volumes.refusal("Collections/Notes/Uni", "paper.pdf")
+    assert volumes.refusal("Collections/Notes/Uni", "paper.pdf") == ""  # α takes any file
     assert volumes.refusal("Collections/Notes", "Idea.md") == ""
     assert volumes.refusal("Collections", "loose.txt")  # nothing loose in the volume itself
-    assert volumes.refusal("Volumes/Laptop", "anything.xyz") == "" and volumes.refusal("Home", "a.exe") == ""  # a volume of your own takes anything
-    assert "volume of your own" in volumes.refusal("Collections/Videos", "setup.exe")
+    assert volumes.refusal("Volumes/Laptop", "anything.xyz") == "" and volumes.refusal("Collections/Notes", "a.exe") == ""  # a volume of your own takes anything
+    assert "in α" in volumes.refusal("Collections/Videos", "setup.exe")
 
 
 def test_the_volume_names_setting(client):
@@ -72,13 +72,12 @@ def test_a_moved_file_keeps_to_the_kinds(client):
     with _conn(client) as conn:
         files_tree.sync(conn)
         root = files_tree.root_for(conn)
-        (root / "Home" / "Downloads" / "song.mp3").write_bytes(b"ID3")
-        (root / "Home" / "Downloads" / "cat.png").write_bytes(b"x")
-        assert explorer_files.move(conn, "Home/Downloads/song.mp3", "Collections/Music") == "Collections/Music/song.mp3"
+        (root / "Collections" / "Notes" / "song.mp3").write_bytes(b"ID3")
+        (root / "Collections" / "Notes" / "cat.png").write_bytes(b"x")
+        assert explorer_files.move(conn, "Collections/Notes/song.mp3", "Collections/Music") == "Collections/Music/song.mp3"
         with pytest.raises(PermissionError, match="Music takes only songs"):
-            explorer_files.move(conn, "Home/Downloads/cat.png", "Collections/Music")
-        with pytest.raises(PermissionError):
-            explorer_files.copy(conn, "Home/Downloads/cat.png", "Collections/Notes")
+            explorer_files.move(conn, "Collections/Notes/cat.png", "Collections/Music")
+        assert explorer_files.copy(conn, "Collections/Notes/cat.png", "Collections/Notes/Documents") == "Collections/Notes/Documents/cat.png"  # α takes any file
 
 
 def test_the_feeds_page_and_an_article_window(client):
@@ -125,18 +124,18 @@ def test_articles_have_their_own_folder_and_take_article_files(client):
         files_tree.sync(conn)
         root = files_tree.root_for(conn)
         assert any(p.suffix == ".pdf" for p in (root / "Collections" / "Articles").rglob("*"))  # the article's file is in Articles
-    names = [f["name"] for f in client.get("/explorer/tree.json?path=Collections").json()["nodes"]]
-    assert "Articles" in names and "Books" in names and "Templates" in names and "Lectures" not in names
+    names = [f["name"] for f in client.get("/explorer/tree.json?path=Collections/Notes").json()["nodes"]]
+    assert "Templates" in names and "Articles" not in names and "Books" not in names  # α: the apps' folders are not in it
 
 
-def test_templates_show_inside_c(client):
+def test_templates_show_inside_alpha(client):
     page = client.get("/explorer?folder=files:Templates").text
     assert "Templates" in page
     from src import explorer_files
 
-    assert explorer_files.parent("files:Templates").endswith("Collections")
+    assert explorer_files.parent("files:Templates").endswith("Collections%2FNotes")
     with _conn(client) as conn:
-        assert [name for name, _ in explorer_files._shown(conn, "Templates/Notes")] == ["C:", "Templates", "Notes"]
+        assert [name for name, _ in explorer_files._shown(conn, "Templates/Notes")] == ["α", "Templates", "Notes"]
     assert volumes.refusal("Templates", "anything.xyz") == ""  # any file, as in 5.4.0
 
 
@@ -159,7 +158,7 @@ def test_curodav_offers_home_to_a_device_by_itself(client, monkeypatch):
     with _conn(client) as conn:
         st.share_home(conn, "PHONE")
         put = next(c for c in calls if c[0] == "PUT")
-        assert put[2]["label"] == "Home" and put[2]["path"].endswith("Home") and put[2]["devices"] == [{"deviceID": "PHONE"}]
+        assert put[2]["label"] == "α" and put[2]["path"].endswith("Collections/Notes") and put[2]["devices"] == [{"deviceID": "PHONE"}]
         with pytest.raises(st.SyncthingError):
             st.share_home(conn, "STRANGER")  # only a paired device
 

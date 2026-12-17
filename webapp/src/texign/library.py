@@ -6,7 +6,7 @@ import io
 import json
 import sqlite3
 
-from .. import explorer_files
+from .. import explorer_files, volumes
 from . import jobs, spec as specs
 
 SUFFIX = ".texign.json"
@@ -32,7 +32,7 @@ def write_recipe(conn: sqlite3.Connection, name: str, spec: dict) -> str:
 
 
 def recipes(conn: sqlite3.Connection) -> list[dict]:
-    root = explorer_files.resolve(conn, "Home")
+    root = explorer_files.resolve(conn, volumes.ROOT)
     out = []
     if root is None or not root.is_dir():
         return out
@@ -43,7 +43,7 @@ def recipes(conn: sqlite3.Connection) -> list[dict]:
             spec = json.loads(path.read_text(encoding="utf-8"))
         except (ValueError, OSError):
             continue
-        out.append({"name": path.name[: -len(SUFFIX)], "path": "Home/" + path.relative_to(root).as_posix(), "spec": spec})
+        out.append({"name": path.name[: -len(SUFFIX)], "path": volumes.ROOT + "/" + path.relative_to(root).as_posix(), "spec": spec})
     return out[:200]
 
 

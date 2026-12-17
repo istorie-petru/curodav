@@ -176,6 +176,17 @@ async def move(request: Request, conn=Depends(get_db)):
     return JSONResponse({"ok": True, "moved": moved})
 
 
+@router.post("/send")
+async def send(request: Request, conn=Depends(get_db)):
+    """Right click, Add to Plack, Sound or Photos: a file of α goes into that app's library."""
+    payload = await request.json()
+    try:
+        message = explorer_files.send_to_app(conn, str(payload.get("path") or ""), str(payload.get("app") or ""))
+    except (PermissionError, ValueError, OSError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True, "message": message})
+
+
 @router.get("/bin")
 def bin_folder():
     return _back(explorer_files.BIN_FOLDER)

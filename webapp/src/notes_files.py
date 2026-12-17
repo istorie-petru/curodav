@@ -1,10 +1,13 @@
-"""Notes are Markdown files in Collections/Notes: <space>/<tag>/<title>.md, a note with no tag in its space's folder, one with
-no space in Unfiled, a journal entry in Journal/<year>.
+"""Notes are Markdown files in α (Collections/Notes on disk), in folders of the user's own (István 2026-12-17): any .md file
+in α is a note, wherever it is; Templates is outside α on disk and holds no notes. A new note made in the Notebook starts in
+<space>/<tag>/, one with no space in Unfiled, a journal entry in Journal/<year>; one made in a folder of the explorer starts
+there (`place`). After that the file stays where the user puts it: the folder says nothing about the note.
 
 The file holds no id. The note's type, tags, journal week, pin, creation time and fields are a short header; the title is the
-file name (the header names it only when the name cannot hold it). Curodav knows which note a file is by its path, then its
-inode, then its content, then its name, so a renamed or moved file stays the same note with its history. Moving a file
-changes the note's space and tag, renaming it changes its title (links to it follow); a new .md file is a new note. When the
+file name (the header names it only when the name cannot hold it). Tags are labels: the note's space follows them, as a task's
+does; a note with no tags keeps the space it has, written in the header (`space:`) only then. Curodav knows which note a file is
+by its path, then its inode, then its content, then its name, so a renamed or moved file stays the same note with its history.
+Moving a file changes nothing but where it is, renaming it changes its title (links to it follow); a new .md file is a new note. When the
 file and the note both changed, the later one wins and the other is kept as a version; a Syncthing conflict copy becomes a
 version and is removed. Pictures sit in a hidden .attachments folder beside the note. The database keeps the note as the
 app works on it; this module keeps the two in line, in the background and shortly after a save.
@@ -64,10 +67,12 @@ def _note_row(conn, uid: str) -> dict[str, Any] | None:
     row = conn.execute("SELECT space FROM object_spaces WHERE object_type = 'notebook' AND object_id = ?", (uid,)).fetchone()
     doc["space"] = row["space"] if row else ""
     doc["tags"] = [t if isinstance(t, str) else t.get("name", "") for t in doc.get("tags") or []]
-    if not doc["space"] and doc["tags"]:  # a note whose tags give it a space sits in that space
-        from . import tags as tags_mod
+    from . import tags as tags_mod
 
-        doc["space"] = (tags_mod.spaces_of(conn, doc["tags"]) or [""])[0]
+    given = tags_mod.spaces_of(conn, doc["tags"]) if doc["tags"] else []
+    if not doc["space"] and given:  # a note whose tags give it a space is in that space
+        doc["space"] = given[0]
+    doc["space_from_tags"] = bool(given) and given[0].lower() == (doc["space"] or "").lower()
     return doc
 
 
@@ -140,6 +145,8 @@ def render(conn, doc: dict, stem: str, names=None) -> tuple[str, dict[str, str]]
         head["type"] = doc["note_type"]
     if doc.get("tags"):
         head["tags"] = list(doc["tags"])
+    if doc.get("space") and not doc.get("space_from_tags"):
+        head["space"] = doc["space"]
     if doc.get("journal_week"):
         head["journal"] = doc["journal_week"]
     if doc.get("pinned"):
@@ -173,7 +180,7 @@ def parse(text: str, stem: str, names=None) -> dict[str, Any]:
     tags = tags if isinstance(tags, list) else [tags] if tags else []
     properties = [{"key": k, "value": _text(v)} for k, v in meta.items() if k.lower() not in notebook_markdown.RESERVED]
     created = str(meta.get("created") or "")
-    return {"title": str(title), "note_type": _text(meta.get("type") or ""), "tags": [str(t) for t in tags if str(t).strip()],
+    return {"title": str(title), "note_type": _text(meta.get("type") or ""), "tags": [str(t) for t in tags if str(t).strip()], "space": str(meta.get("space") or "").strip(),
             "journal_week": journal, "pinned": 1 if notebook_markdown._bool(meta.get("pinned")) else 0,
             "created_at": created, "properties": properties, "body": body, "blocks": notebook_markdown.markdown_to_blocks(body, names, cite_notes=True)}
 
@@ -190,40 +197,16 @@ def resolve(conn, note: dict, names=None) -> list[dict]:
     return blocks
 
 
-# Folders: space, tag, journal
-
-def _space_folders(conn) -> dict[str, str]:
-    return {files_tree.safe_name(r["name"]).lower(): r["name"] for r in conn.execute("SELECT name FROM label_groups")}
-
-
-def where(rel: str) -> tuple[str, str, bool]:
-    """(space folder, tag folder, in the journal) for a path in the tree."""
-    parts = rel[len(FOLDER) + 1:].split("/")[:-1]
-    if not parts or parts[0] == UNFILED:
-        return "", "", False
-    if parts[0] == JOURNAL:
-        return "", "", True
-    return parts[0], parts[1] if len(parts) > 1 else "", False
-
+# Where a new note's file starts
 
 def home(doc: dict) -> str:
-    """The folder a note's file belongs in."""
+    """The folder a new note's file starts in (it is never moved there afterwards)."""
     if doc.get("journal_week"):
         return f"{FOLDER}/{JOURNAL}/{doc['journal_week'][:4]}"
     if not doc.get("space"):
         return f"{FOLDER}/{UNFILED}"
     folder = f"{FOLDER}/{files_tree.safe_name(doc['space'])}"
     return folder + (f"/{files_tree.safe_name(sorted(doc['tags'], key=str.lower)[0])}" if doc.get("tags") else "")
-
-
-def fits(rel: str, doc: dict) -> bool:
-    """The file may stay where it is: its folder says what the note is (a tag folder of any of its tags will do)."""
-    space, tag, journal = where(rel)
-    if journal or doc.get("journal_week"):
-        return journal and bool(doc.get("journal_week")) and rel.startswith(home(doc) + "/")
-    if (space or "").lower() != files_tree.safe_name(doc.get("space") or "", "").lower():
-        return False
-    return not tag or tag.lower() in {files_tree.safe_name(t).lower() for t in doc.get("tags") or []}
 
 
 def _name(doc: dict) -> str:
@@ -244,32 +227,6 @@ def _free(root: Path, folder: str, doc: dict, mine: str = "") -> str:
     return rel
 
 
-def _space_named(conn, folder: str) -> str:
-    """The space a folder stands for; a folder of the user's own makes a space of that name."""
-    if not folder:
-        return ""
-    found = _space_folders(conn).get(folder.lower())
-    if found:
-        return found
-    conn.execute("INSERT OR IGNORE INTO label_groups (name, color, created_at) VALUES (?, 'gray', datetime('now'))", (folder,))
-    return folder
-
-
-def _tag_named(conn, space: str, folder: str) -> str:
-    """The tag a folder inside a space stands for; one of the user's own becomes a tag there, unless the name is taken elsewhere."""
-    from . import tags as tags_mod
-
-    if not (space and folder):
-        return ""
-    for r in conn.execute("SELECT name FROM label_config WHERE COALESCE(label_group, '') = ? COLLATE NOCASE", (space,)):
-        if files_tree.safe_name(r["name"]).lower() == folder.lower():
-            return r["name"]
-    if tags_mod.get_tag(conn, folder):
-        return ""
-    tags_mod.add_tag(conn, folder, space=space)
-    return folder
-
-
 # Database side
 
 def _keep_version(conn, uid: str, title: str, blocks: list[dict], summary: str) -> None:
@@ -281,36 +238,25 @@ def _keep_version(conn, uid: str, title: str, blocks: list[dict], summary: str) 
 
 
 def _apply(conn, uid: str, rel: str, note: dict, moved_from: str, mtime: float, folder: Path | None = None) -> None:
-    """Writes what the file says into the note; a move or rename is read from the path."""
+    """Writes what the file says into the note. Where the file is says nothing: a move changes no tag and no space."""
     from . import db, note_versions
     from . import tags as tags_mod
 
     old = _note_row(conn, uid)
-    space_folder, tag_folder, journal = where(rel)
-    space = _space_named(conn, space_folder)
-    folder_tag = _tag_named(conn, space, tag_folder) if space else ""
-    wanted = list(note["tags"])
-    if old is not None and moved_from and where(moved_from) != (space_folder, tag_folder, journal):
-        _, old_tag, was_journal = where(moved_from)
-        wanted = [t for t in wanted if files_tree.safe_name(t).lower() != (old_tag or "").lower()]
-        if was_journal and not journal:
-            note["journal_week"] = ""
-        if (old.get("space") or "").lower() != space.lower():
-            wanted = [t for t in wanted if (tags_mod.get_tag(conn, t) or {}).get("space", "").lower() == space.lower()]
-    if folder_tag and folder_tag.lower() not in {t.lower() for t in wanted}:
-        wanted.append(folder_tag)
+    given = note.get("space") or (old or {}).get("space") or ""
     known = []
-    for name in wanted:
+    for name in note["tags"]:
         tag = tags_mod.get_tag(conn, name)
-        if tag is None and space:
-            tags_mod.add_tag(conn, name, space=space)
+        if tag is None and given:  # a tag first written in a file: made in the note's space
+            tags_mod.add_tag(conn, name, space=given)
             tag = tags_mod.get_tag(conn, name)
         if tag is not None:
             known.append(tag["name"])
     try:
-        tags_mod.check_space(conn, known)
-    except tags_mod.SpaceConflict:
-        known = [t for t in known if (tags_mod.get_tag(conn, t) or {}).get("space", "").lower() == space.lower()]
+        space = tags_mod.check_space(conn, known) or given
+    except tags_mod.SpaceConflict as conflict:  # tags of two spaces: those of the first stay
+        space = conflict.args[0][0] if conflict.args and conflict.args[0] else given
+        known = [t for t in known if (tags_mod.get_tag(conn, t) or {}).get("space", "").lower() in ("", space.lower())]
     blocks = resolve(conn, note)
     _from_files(conn, blocks, folder)
     content = {"blocks": blocks}
@@ -325,9 +271,10 @@ def _apply(conn, uid: str, rel: str, note: dict, moved_from: str, mtime: float, 
         "journal_week": note["journal_week"], "pinned": note["pinned"], "properties": note["properties"], "tags": known})
     db.set_notebook_document_content(conn, uid, content)
     conn.execute("UPDATE notebook_documents SET updated_at = ? WHERE uid = ?", (stamp, uid))
-    target = space or tags_mod.check_space(conn, known) or ""
+    if space and db.get_group(conn, space) is None:  # a space first named in a file's header
+        conn.execute("INSERT OR IGNORE INTO label_groups (name, color, created_at) VALUES (?, 'gray', datetime('now'))", (space,))
     try:
-        tags_mod.set_item_space(conn, "notebook", uid, target)
+        tags_mod.set_item_space(conn, "notebook", uid, space or None)
     except tags_mod.SpaceConflict:
         tags_mod.sync_space(conn, "notebook", uid)
     conn.commit()
@@ -558,11 +505,6 @@ def _sync(conn, root: Path) -> dict[str, int]:
             return
         _apply(conn, uid, rel, parse(text, Path(rel).stem, names), moved_from, files[rel].st_mtime, (root / rel).parent)
         doc = _note_row(conn, uid)
-        if doc is not None and not fits(rel, doc):  # the header puts it elsewhere (a tag of another space): the file follows
-            new = _free(root, home(doc), doc)
-            (root / new).parent.mkdir(parents=True, exist_ok=True)
-            os.replace(root / rel, root / new)
-            rel = new
         record(uid, rel, text, _digest(render(conn, doc, Path(rel).stem, names)[0] if doc else text))
         counts["read"] += 1
 
@@ -604,8 +546,8 @@ def _sync(conn, root: Path) -> dict[str, int]:
             read(uid, rel, rec["path"] if moved else "")
         elif doc_changed:
             doc = note(uid)
-            if not fits(rel, doc) or not _stem_fits(rel, doc):
-                new = _free(root, home(doc) if not fits(rel, doc) else Path(rel).parent.as_posix(), doc, rel)
+            if not _stem_fits(rel, doc):  # a new title renames the file, in the folder it is in
+                new = _free(root, Path(rel).parent.as_posix(), doc, rel)
                 if new != rel:
                     (root / new).parent.mkdir(parents=True, exist_ok=True)
                     os.replace(root / rel, root / new)
@@ -649,6 +591,33 @@ def _sync(conn, root: Path) -> dict[str, int]:
     elif counts["written"]:  # the app's own saves reaching their files: every typing pause has one, so not an info line
         logger.debug("Notes and files: %s", counts)
     return counts
+
+
+def place(conn, uid: str, folder: str) -> str:
+    """A note just made in a folder of α (the explorer's New, Note): its file is written there at once, and stays there."""
+    rel = (folder or "").strip("/")
+    root = files_tree.root_for(conn)
+    if root is None or not (rel == FOLDER or rel.startswith(FOLDER + "/")) or ".." in rel.split("/") or any(p.startswith(".") for p in rel.split("/")):
+        return ""
+    doc = _note_row(conn, uid)
+    if doc is None:
+        return ""
+    with _lock:
+        _schema(conn)
+        names = notebook_markdown_names.from_db(conn)
+        target = _free(root, rel, doc)
+        text, needed = render(conn, doc, Path(target).stem, names)
+        _write(root / target, text)
+        _attach(conn, (root / target).parent, needed)
+        try:
+            inode = (root / target).stat().st_ino
+        except OSError:
+            inode = 0
+        conn.execute("INSERT INTO note_files (uid, path, inode, file_digest, doc_digest) VALUES (?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET "
+                     "path = excluded.path, inode = excluded.inode, file_digest = excluded.file_digest, doc_digest = excluded.doc_digest",
+                     (uid, target, inode, _digest(text), _digest(text)))
+        conn.commit()
+    return target
 
 
 def path_of(conn, uid: str) -> str:

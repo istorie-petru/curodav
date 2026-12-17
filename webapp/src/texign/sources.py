@@ -14,7 +14,7 @@ from ..api_write import EditError
 from ..db import notebook as db_notebook
 
 MARKDOWN = (".md", ".markdown")
-FILE_ROOT = "Home"
+FILE_ROOT = "Collections/Notes"  # α (volumes.ROOT); a source written as Home/... still finds its file (explorer_files.alias)
 MAX_BYTES = 2_000_000
 
 
@@ -34,7 +34,7 @@ def _file(conn: sqlite3.Connection, rel: str) -> dict:
     if not rel.lower().endswith(MARKDOWN):
         raise SourceError(f"{rel} is not a Markdown file")
     path = None
-    for candidate in (rel, f"{FILE_ROOT}/{rel}", f"{FILE_ROOT}/Documents/{rel}"):
+    for candidate in (explorer_files.alias(rel), f"{FILE_ROOT}/{rel}", f"{FILE_ROOT}/Documents/{rel}"):
         try:
             path = api_files.file_path(conn, candidate)
             break
@@ -89,7 +89,7 @@ def resolve(conn: sqlite3.Connection, sources: list[str]) -> list[dict]:
 
 
 def markdown_files(conn: sqlite3.Connection, limit: int = 500) -> list[str]:
-    """The Markdown files under Home, as Files paths."""
+    """The Markdown files in α, as Files paths."""
     root = explorer_files.resolve(conn, FILE_ROOT)
     if root is None or not root.is_dir():
         return []

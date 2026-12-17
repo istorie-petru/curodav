@@ -1,9 +1,8 @@
 """What the Explorer's New menus offer to make, decided in one place.
 
-Every folder holds one kind of thing, and its New entries are only that kind: songs go into Music, contacts into Contacts,
-notes into Notes. Plain file entries (a new folder, an uploaded file, a Markdown or text file) belong only where plain files
-belong: Home, a volume and the Templates folder. Collections offers the kinds its folders hold, a folder inside Books, Music,
-Pictures, Photos or Videos also offers a new folder, and the Files root offers nothing. A right click on a folder row offers what the folder offers.
+In α, a volume and the Templates folder: a note (in α, made in that very folder), a folder, an upload and a file from each
+template. The apps' own folders (Books, Music...) offer what their app takes, and the Files root offers nothing. A right click on
+a folder row offers what the folder offers.
 Feature document: curodav-notes/documentation/features/files-explorer.md
 """
 
@@ -12,7 +11,7 @@ from . import i18n
 
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import explorer, explorer_files, modules
+from . import explorer, explorer_files, modules, volumes
 
 
 def _on(module: str) -> bool:
@@ -64,13 +63,13 @@ def _folder(rel: str) -> dict:
     return {"href": "/explorer/files/new-folder?" + urlencode({"path": rel}), "label": i18n.N_("Folder"), "icon": "folder-plus"}
 
 
+def _note_here(rel: str) -> dict:
+    """A note made in this folder of α: its file starts here (notes_files.place)."""
+    return {"href": "/notebook/new?" + urlencode({"folder": rel.strip("/")}), "label": "Note", "icon": "notebook"}
+
+
 def _collection(name: str, rel: str) -> list[dict]:
     """The Collections folder `name`, at any depth inside it (`rel` is the folder)."""
-    if name == "Notes":  # a note made in a space's or a tag's folder is filed there
-        from . import notes_files
-
-        space, tag, _journal = notes_files.where(rel.strip("/") + "/x.md")
-        return [_note(space, tag), _upload(rel, "Upload a note file")]
     if name == "Books":
         return [BOOKS, _upload(rel, "Upload book files")]
     if name == "Pictures":
@@ -104,6 +103,8 @@ def offers(folder: str, space: str, tag: str, kind: str, rel: str, writable: boo
         parts = [p for p in rel.strip("/").split("/") if p]
         if not parts:
             return []
+        if volumes.in_alpha(rel):
+            return ([_note_here(rel)] if _on("notebook") else []) + _plain_files(rel, folders, templates)
         if parts[0] == "Collections":
             return _collections_root() if len(parts) == 1 else ([_folder(rel)] if folders else []) + _collection(parts[1], rel)
         return _plain_files(rel, folders, templates) if writable else []

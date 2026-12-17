@@ -785,7 +785,6 @@ def settings_appearance(request: Request, conn=Depends(get_db)):
             "sidebar_layout": sidebar_apps.layout(conn, modules.is_enabled),
             "volume_items": [{"uid": k, "name": n} for k, n in volumes.STYLES],
             "current_volume_names": volumes.style(conn),
-            "hide_app_folders": volumes.hide_app_folders(conn),
         },
     )
 

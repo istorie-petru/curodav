@@ -138,7 +138,7 @@ def test_a_shared_folder_becomes_a_volume_in_the_explorer_and_is_managed_from_se
         from src import files_tree
         files_tree.sync(conn)
     root = client.get("/explorer?folder=files").text
-    assert "folder=files%3AVolumes%2FLaptop+documents" in root and '"name": "E: Laptop documents"' in root  # a volume of its own at the root
+    assert "folder=files%3AVolumes%2FLaptop+documents" in root and ('"name": "β Laptop documents"' in root or '\\u03b2 Laptop documents' in root)  # a volume of its own at the root, after α
     inside = client.get("/explorer", params={"folder": "files:Volumes/Laptop documents"}).text
     assert "thesis.txt" in inside and "Upload files" in inside
     assert client.post("/explorer/files/new-folder", data={"path": "Volumes/Laptop documents", "name": "Drafts"}, follow_redirects=False).status_code == 303
@@ -156,11 +156,11 @@ def test_a_shared_folder_becomes_a_volume_in_the_explorer_and_is_managed_from_se
         files_tree.sync(conn)
         assert (files_tree.root_for(conn) / "Volumes" / "Thesis" / "thesis.txt").is_file()
     stopped = client.post("/settings/libraries/volume", data={"folder": "pc-docs", "action": "stop"}, follow_redirects=False)
-    assert "Home%2FThesis" in stopped.headers["location"] or "Home/Thesis" in stopped.headers["location"].replace("%2F", "/")
+    assert "Collections/Notes/Thesis" in stopped.headers["location"].replace("%2F", "/")
     with db.connect(tmp_path / "c.sqlite") as conn:
         files_tree.sync(conn)
         root_dir = files_tree.root_for(conn)
-        assert (root_dir / "Home" / "Thesis" / "thesis.txt").read_text() == "draft" and not (root_dir / "Volumes").exists()
+        assert (root_dir / "Collections" / "Notes" / "Thesis" / "thesis.txt").read_text() == "draft" and not (root_dir / "Volumes").exists()
     assert fake.folders == []
 
 

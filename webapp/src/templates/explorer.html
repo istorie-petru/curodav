@@ -129,7 +129,7 @@
             </div>
             {% endfor %}
             {% for g in groups %}{% if g.name %}<div class="explorer-group-head" role="presentation"><span>{{ g.name }}</span><span class="explorer-group-count">{{ g.rows|length }}</span>{% if g.total %}<span class="explorer-group-total">{{ g.total }}</span>{% endif %}</div>{% endif %}{% for i in g.rows %}
-            <div class="explorer-item explorer-tile" draggable="true" tabindex="0" role="option" aria-selected="false" data-type="{{ i.type }}" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}{% if i.type == 'track' %} data-art="{{ i.art }}" data-sub="{{ i.sub }}"{% endif %}{% if i.viewer %} data-viewer="{{ i.viewer }}" data-src="{{ i.src }}"{% endif %}{% if i.pinned is defined %} data-pinned="{{ 1 if i.pinned else 0 }}"{% endif %}>
+            <div class="explorer-item explorer-tile" draggable="true" tabindex="0" role="option" aria-selected="false" data-type="{{ i.type }}" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}{% if i.type == 'track' %} data-art="{{ i.art }}" data-sub="{{ i.sub }}"{% endif %}{% if i.viewer %} data-viewer="{{ i.viewer }}" data-src="{{ i.src }}"{% endif %}{% if i.pinned is defined %} data-pinned="{{ 1 if i.pinned else 0 }}"{% endif %}{% if i.send %} data-send="{{ i.send | join(',') }}"{% endif %}>
                 <span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>
                 <span class="explorer-tile-art">{% if i.person %}{{ avatar(i.person, 'explorer-avatar-lg', true) }}{% elif i.cover %}<img src="{{ i.cover }}" alt="" loading="lazy">{% else %}{{ icon(i.icon, 'icon-lg cal-' ~ i.color) }}{% endif %}</span>
                 <span class="explorer-item-title">{{ i.title }}</span>
@@ -150,7 +150,7 @@
             </div>
             {% endfor %}
             {% for g in groups %}{% if g.name %}<div class="explorer-group-head" role="presentation"><span>{{ g.name }}</span><span class="explorer-group-count">{{ g.rows|length }}</span>{% if g.total %}<span class="explorer-group-total">{{ g.total }}</span>{% endif %}</div>{% endif %}{% for i in g.rows %}
-            <div class="explorer-item explorer-tr" draggable="true" tabindex="0" role="option" aria-selected="false" data-type="{{ i.type }}" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}{% if i.type == 'track' %} data-art="{{ i.art }}" data-sub="{{ i.sub }}"{% endif %}{% if i.viewer %} data-viewer="{{ i.viewer }}" data-src="{{ i.src }}"{% endif %}{% if i.pinned is defined %} data-pinned="{{ 1 if i.pinned else 0 }}"{% endif %}>
+            <div class="explorer-item explorer-tr" draggable="true" tabindex="0" role="option" aria-selected="false" data-type="{{ i.type }}" data-uid="{{ i.uid }}" data-open="{{ i.open_url }}" data-title="{{ i.title }}"{% if i.read %} data-read="{{ i.read }}"{% endif %}{% if i.type == 'track' %} data-art="{{ i.art }}" data-sub="{{ i.sub }}"{% endif %}{% if i.viewer %} data-viewer="{{ i.viewer }}" data-src="{{ i.src }}"{% endif %}{% if i.pinned is defined %} data-pinned="{{ 1 if i.pinned else 0 }}"{% endif %}{% if i.send %} data-send="{{ i.send | join(',') }}"{% endif %}>
                 <span class="explorer-name"><span class="explorer-check" data-explorer-check role="presentation">{{ icon('check', 'icon-sm') }}</span>{% if i.person %}{{ avatar(i.person, 'explorer-avatar-sm', true) }}{% elif i.cover %}<img class="explorer-thumb" src="{{ i.cover }}" alt="" loading="lazy">{% else %}{{ icon(i.icon, 'icon-sm cal-' ~ i.color) }}{% endif %}<span class="explorer-item-title"{% if book_table %} data-cell="title" data-label="{{ _("Title") }}"{% endif %}>{{ i.title }}</span></span>
                 <span class="explorer-cell">{{ i.kind_name if book_table else i.sub }}</span>
                 <span class="explorer-cell">{% for t in i.tags[:3] %}<span class="cell-tag cal-gray">{{ t }}</span> {% endfor %}{% if i.progress and not book_table %}<span class="cell-tag tag-blue">{{ i.progress }}</span>{% endif %}</span>
@@ -216,6 +216,9 @@
         </div>
         <div class="action-menu-section">
             {{ _item('find-online', 'search', 'Find details online') }}
+            {{ _item('send-Plack', 'library', 'Add to Plack') }}
+            {{ _item('send-Sound', 'music', 'Add to Sound') }}
+            {{ _item('send-Photos', 'camera', 'Add to Photos') }}
             {{ _item('pin', 'pin', 'Pin or unpin', attrs='data-only="note"') }}
             {{ _item('export', 'download', 'Export…', attrs='data-only="note"') }}
             {{ _item('bin-restore', 'rotate-ccw', 'Restore') }}

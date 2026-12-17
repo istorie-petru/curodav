@@ -18,6 +18,8 @@
  "Add the %(a)s": "Adaugă %(a)s",
  "Agenda and pinned": "Agendă și fixate",
  "All folders": "Toate dosarele",
+ "All spaces": "Toate spațiile",
+ "All tags": "Toate etichetele",
  "All types": "Toate tipurile",
  "Attach entries found in this note": "Atașează intrările găsite în această notiță",
  "Attach the entries found in this note": "Atașează intrările găsite în această notiță",
@@ -90,6 +92,7 @@
  "Search or add a property": "Caută sau adaugă o proprietate",
  "Search the library": "Caută în bibliotecă",
  "Sort by": "Sortează după",
+ "Space, from the tags": "Spațiul, după etichete",
  "Subtitle": "Subtitlu",
  "Sync to Calibre": "Sincronizează cu Calibre",
  "Table of contents": "Cuprins",
@@ -109,7 +112,5 @@
  "in": "în",
  "match": "potrivire",
  "more, narrow the search to see them": "mai multe, restrânge căutarea ca să le vezi",
- "week": "săptămână",
- "All spaces": "Toate spațiile",
- "All tags": "Toate etichetele"
+ "week": "săptămână"
 }

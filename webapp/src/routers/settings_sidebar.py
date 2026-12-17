@@ -37,8 +37,3 @@ def set_volume_names(names: str = Form(volumes.DEFAULT), x_requested_with: str |
         return JSONResponse({"error": str(exc)}, status_code=400)
     return respond(x_requested_with, "/settings/appearance")
 
-
-@router.post("/hide-app-folders")
-def set_hide_app_folders(hide: str = Form(""), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    volumes.set_hide_app_folders(conn, hide == "1")
-    return respond(x_requested_with, "/settings/appearance")

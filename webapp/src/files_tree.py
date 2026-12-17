@@ -1,8 +1,9 @@
 """One file tree for everything Curodav shows (plan-next-2026-11-26/file-tree.md).
 
-The root is `files/` next to the database, or `CC_FILES_DIR`: Collections, Home, Templates and System, the folders on disk
-(features/files-explorer.md). The collections keep their names; inside Notes, Books, Music, Pictures, Photos and Videos the user
-makes, renames, moves and deletes folders and files. Notes are the Markdown files themselves (notes_files.py). Home is the user's. System holds the Bin, backups, logs and the vault file. Apps open
+The root is `files/` next to the database, or `CC_FILES_DIR`: Collections, Templates and System, the folders on disk
+(canon.md, Explorer). Collections/Notes is α, the user's own volume: notes (the Markdown files themselves, notes_files.py) and any
+file of theirs, in folders of their own. The other collections are the apps' (Books, Music, Pictures, Photos, Videos, Maps); the
+explorer does not show them. Home, the user's folder before α, moves into α once (`migrate_home`, 2026-12-17). System holds the Bin, backups, logs and the vault file. Apps open
 from the sidebar, not from the tree. Sync writes the files kept from database items and links (local build) or copies (server)
 real files kept elsewhere. `file_tree` records what sync wrote and where it is now: a book or picture the user moved stays where
 they put it, one they deleted is not written again, and sync only ever removes its own files.
@@ -21,8 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 OWN, GENERATED, PROTECTED, MANAGED = "own", "generated", "protected", "managed"
-TOP = (("Collections", MANAGED), ("Home", OWN), ("Templates", OWN), ("System", PROTECTED))
-HOME = ("Documents", "Downloads")  # made on every pass, never removed or renamed
+TOP = (("Collections", MANAGED), ("Templates", OWN), ("System", PROTECTED))
+ALPHA = "Collections/Notes"  # α on disk (volumes.ROOT)
 COLLECTIONS = ("Notes", "Books", "Articles", "Library", "Music", "Pictures", "Photos", "Videos", "Maps")  # the managed folders; Maps appears with Atlas
 COLLECTIONS_MADE = ("Notes", "Books", "Articles", "Music", "Pictures", "Videos")  # always there; Library appears with its first item
 MOVABLE = ("Books", "Articles", "Pictures")  # collections whose kept files the user may rename and move inside the collection; file_tree follows
@@ -88,6 +89,83 @@ def migrate_layout(root: Path) -> None:
         old.rmdir()
     except OSError:
         pass
+
+
+def _merge(source: Path, dest: Path, moves: list[tuple[str, str]], root: Path) -> None:
+    """Moves everything in `source` into `dest`: a folder of the same name is merged, a file of the same name gets " (Home)"."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for item in sorted(source.iterdir(), key=lambda p: p.name):
+        target = dest / item.name
+        if target.exists() and target.is_dir() and item.is_dir() and not item.is_symlink() and not target.is_symlink():
+            _merge(item, target, moves, root)
+            try:
+                item.rmdir()
+            except OSError:
+                pass
+            continue
+        n = 1
+        while target.exists() or target.is_symlink():
+            n += 1
+            label = " (Home)" if n == 2 else f" (Home {n - 1})"
+            target = dest / (f"{item.name}{label}" if item.is_dir() else f"{item.stem}{label}{item.suffix}")
+        os.replace(item, target)
+        moves.append((item.relative_to(root).as_posix(), target.relative_to(root).as_posix()))
+
+
+def migrate_home(conn: sqlite3.Connection, root: Path) -> list[tuple[str, str]]:
+    """Home goes into α (István 2026-12-17): its files and folders move into Collections/Notes, keeping their paths inside it, so a
+    device that synced Home with Syncthing sees the same files and nothing deleted. Syncthing's Home folder is paused while they
+    move and then points at α (or its devices join the folder that already syncs α). When Curodav's Syncthing should run but does
+    not answer, the move waits for a later pass. Every move is written to System/alpha-move-<time>.json; nothing is deleted."""
+    import json
+
+    from .log import get_logger
+    from . import syncthing_service
+
+    home = root / "Home"
+    if not home.is_dir() or home.is_symlink():
+        return []
+    log = get_logger(__name__)
+    try:
+        shared = syncthing_service.home_folder(conn)
+    except syncthing_service.SyncthingError:
+        log.info("Home waits to move into α until Syncthing answers")
+        return []
+    alpha = root / ALPHA
+    moves: list[tuple[str, str]] = []
+    if shared is not None:
+        syncthing_service.pause_folder(conn, shared["id"], True)
+    try:
+        _merge(home, alpha, moves, root)
+        try:
+            home.rmdir()
+        except OSError:
+            log.warning("Home still holds files that could not move into α")
+    finally:
+        if moves:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+            (root / "System").mkdir(parents=True, exist_ok=True)
+            (root / "System" / f"alpha-move-{stamp}.json").write_text(json.dumps([{"from": a, "to": b} for a, b in moves], indent=1), encoding="utf-8")
+        if shared is not None:
+            syncthing_service.home_to_alpha(conn, shared, alpha)
+    if moves:
+        log.info("Home moved into α: %d items", len(moves))
+    return moves
+
+
+ALPHA_STARTERS = ("Documents",)  # made in α once: Documents keeps the designed documents and their exports (texign)
+
+
+def _alpha_starters(conn: sqlite3.Connection, root: Path) -> None:
+    """α's first folders, made once: removed or renamed, they stay that way."""
+    from . import db
+
+    done = set((db.get_app_meta(conn, "alpha_starters") or "").split("|"))
+    new = [name for name in ALPHA_STARTERS if name not in done]
+    for name in new:
+        (root / ALPHA / name).mkdir(parents=True, exist_ok=True)
+    if new:
+        db.set_app_meta(conn, "alpha_starters", "|".join(sorted((done | set(new)) - {""})))
 
 
 def migrate_bin(root: Path) -> Path:
@@ -404,7 +482,7 @@ def _remove(path: Path) -> None:
 
 def _prune(root: Path, rel: str) -> None:
     folder = (root / rel).parent
-    keep = {root / "Collections" / sub for sub in COLLECTIONS} | {root / "Home" / sub for sub in HOME} | {root / name for name, _ in TOP} | {root / BIN}
+    keep = {root / "Collections" / sub for sub in COLLECTIONS} | {root / name for name, _ in TOP} | {root / BIN}
     while folder != root and folder not in keep and folder.is_dir():
         try:
             folder.rmdir()
@@ -475,8 +553,8 @@ def sync(conn: sqlite3.Connection) -> dict:
             (root / name).mkdir(exist_ok=True)
     migrate_layout(root)
     migrate_bin(root)
-    for sub in HOME:
-        (root / "Home" / sub).mkdir(parents=True, exist_ok=True)
+    migrate_home(conn, root)
+    _alpha_starters(conn, root)
     for sub in COLLECTIONS_MADE:
         if not (root / "Collections" / sub).is_symlink():
             (root / "Collections" / sub).mkdir(parents=True, exist_ok=True)

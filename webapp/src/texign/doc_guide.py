@@ -10,7 +10,7 @@ from .. import i18n
 from . import designer, questions, settings
 
 START = """\
-Documents prints designed documents through Texign (LaTeX). A document is a stack of parts saved as a file in Home > Documents;
+Documents prints designed documents through Texign (LaTeX). A document is a stack of parts saved as a file in α > Documents;
 the editor opens whatever you write exactly as it is.
 
 How to work:
@@ -78,7 +78,7 @@ Article (kind "article"): papers, course notes, debate articles, handouts for ad
 papers), style normal.
 - Title part, then Text parts with a heading each (the heading prints as a numbered section unless look h1 is "plain"), Quote
   parts for sources, Picture/Map/Table parts with captions, then a Bibliography part when anything is cited.
-- A Notes part prints the user's own notes: sources like "note:<uid or exact title>", "tag:<name>", "file:Home/…/x.md".
+- A Notes part prints the user's own notes: sources like "note:<uid or exact title>", "tag:<name>", "file:Documents/…/x.md".
   Prefer pointing at existing notes over copying their text.
 - Text bodies are Curodav Markdown: **bold**, *italic*, lists, [[Note title]] links, citations [@handle, page] (cf. and apud
   forms) from the user's library; a single newline is a line break. Never invent citation handles: look them up with

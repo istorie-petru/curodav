@@ -21,12 +21,12 @@ def test_a_big_folder_comes_in_pages_folders_first(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        big = tmp_path / "files" / "Home" / "Big"
+        big = tmp_path / "files" / "Collections" / "Notes" / "Big"
         for i in range(3):
             (big / f"folder {i}").mkdir(parents=True)
         for i in range(explorer.PAGE + 10):
             (big / f"file {i}.txt").write_text("x")
-        params = {"folder": "files:Home/Big", "view": "list"}
+        params = {"folder": "files:Collections/Notes/Big", "view": "list"}
         first = client.get("/explorer", params=params).text
         titles = _titles(first)
         assert len(titles) == explorer.PAGE and titles[:4] == ["folder 0", "folder 1", "folder 2", "file 0.txt"]
@@ -47,26 +47,16 @@ def test_a_later_page_of_notes_leaves_out_the_rows_shown(monkeypatch, tmp_path):
         assert len(later) == 5 and not set(first) & set(later)
 
 
-def test_app_folders_can_be_hidden_from_the_explorer(monkeypatch, tmp_path):
+def test_the_apps_folders_are_not_in_the_explorer(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
         for name in ("Music", "Photos", "Pictures", "Books", "Videos"):
             (tmp_path / "files" / "Collections" / name).mkdir(parents=True, exist_ok=True)
-            (tmp_path / "files" / "Collections" / name / f"{name.lower()} sample.txt").write_text("x")
-        shown = _titles(client.get("/explorer", params={"folder": "files:Collections", "view": "list"}).text)
-        assert {"Music", "Photos", "Pictures", "Books", "Articles", "Videos", "Notes"} <= set(shown)
-        page = client.get("/settings/appearance").text
-        assert 'action="/settings/appearance/hide-app-folders"' in page
-        client.post("/settings/appearance/hide-app-folders", data={"hide": "1"})
-        shown = _titles(client.get("/explorer", params={"folder": "files:Collections", "view": "list"}).text)
-        assert not {"Music", "Photos", "Pictures", "Books", "Articles", "Videos"} & set(shown) and "Notes" in shown
-        nodes = client.get("/explorer/tree.json", params={"path": "Collections"}).json()["nodes"]
-        assert not {"Music", "Books"} & {n["name"] for n in nodes} and "Notes" in {n["name"] for n in nodes}
-        assert _titles(client.get("/explorer", params={"folder": "files:Collections", "q": "sample"}).text) == []
-        client.post("/settings/appearance/hide-app-folders", data={})
-        assert "Music" in _titles(client.get("/explorer", params={"folder": "files:Collections", "view": "list"}).text)
-
+        root = _titles(client.get("/explorer", params={"folder": "files", "view": "list"}).text)
+        alpha = _titles(client.get("/explorer", params={"folder": "files:Collections/Notes", "view": "list"}).text)
+        assert not {"Music", "Photos", "Pictures", "Books", "Videos"} & (set(root) | set(alpha))  # they open in Sound, Photos, Pineart and Plack
+        assert "hide-app-folders" not in client.get("/settings/appearance").text
 
 def test_folder_rows_read_the_kept_files_once_and_agree_with_changeable(monkeypatch, tmp_path):
     from src import api_files, explorer_files
@@ -76,11 +66,11 @@ def test_folder_rows_read_the_kept_files_once_and_agree_with_changeable(monkeypa
             files_tree.sync(conn)
             root = tmp_path / "files"
             for rel in ("Collections/Books/Author A/Title", "Collections/Books/Author B", "Collections/Notes/Kept", "Collections/Notes/Free",
-                        "Home/Documents/Mine"):
+                        "Collections/Notes/Documents/Mine"):
                 (root / rel).mkdir(parents=True, exist_ok=True)
             conn.execute("INSERT INTO file_tree VALUES ('Collections/Books/Author A/Title/book.epub', 'book-file', 'u1', 'x')")
             conn.execute("INSERT INTO file_tree VALUES ('Collections/Notes/Kept/a.md', 'note', 'n1', 'x')")
-            for rel in ("Collections/Books", "Collections/Notes", "Home/Documents"):
+            for rel in ("Collections/Books", "Collections/Notes", "Collections/Notes/Documents"):
                 rows = explorer_files.subfolders(conn, "files:" + rel)
                 assert rows and all(r["draggable"] == explorer_files.changeable(conn, r["path"]) for r in rows), rel
             notes = {r["name"]: r["draggable"] for r in explorer_files.subfolders(conn, "files:Collections/Notes")}
