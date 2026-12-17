@@ -37,11 +37,13 @@ body.snd.snd-side-hidden{--snd-side:0px;}
 /* The page's part of the header keeps its own size. The app's phone styles stack segmented controls; here they stay a row. */
 .snd-context{display:flex; align-items:center; gap:6px; flex:0 0 auto; min-width:0;}
 .snd-context:empty{display:none;}
-.snd .snd-context .segmented{display:inline-flex; flex:none; flex-direction:row; flex-wrap:nowrap; width:auto; gap:1px; padding:3px; border-radius:20px; background:var(--hdr-glass, var(--bg-secondary));}
-.snd .snd-context .seg-btn{display:inline-block; width:auto; padding:4px 10px; border:0; border-radius:18px; white-space:nowrap;}
-.snd .snd-context .seg-btn:not(.active){background:transparent; box-shadow:none; color:var(--hdr-fg, var(--fg-primary));}
-.snd .snd-context .seg-btn:not(.active):hover{background:var(--hdr-glass-hover, var(--bg-tertiary));}
-.snd .snd-context .seg-btn.active{background:var(--bg-elevated); box-shadow:var(--elevation-1);}
+.snd .snd-context .segmented{display:inline-flex; flex:none; flex-direction:row; flex-wrap:nowrap; width:auto; gap:0; padding:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass, var(--bg-secondary)); overflow:hidden;}
+/* The same look as the header views (Plack's Books, Comics, Shows; István 2026-12-17): flat glass segments, the picked one a lighter glass. */
+.snd .snd-context .seg-btn{display:inline-flex; align-items:center; width:auto; height:34px; padding:0 12px; border:0; border-radius:0; white-space:nowrap; background:transparent; box-shadow:none;
+  color:var(--hdr-fg, var(--fg-primary)); font-size:var(--text-sm); font-weight:var(--font-weight-medium, 500);}
+.snd .snd-context .seg-btn:not(.active){opacity:.85;}
+.snd .snd-context .seg-btn:not(.active):hover{background:var(--hdr-glass-hover, var(--bg-tertiary)); opacity:1;}
+.snd .snd-context .seg-btn.active{background:var(--hdr-glass-active, var(--bg-tertiary)); box-shadow:none; color:var(--hdr-fg, var(--fg-primary)); font-weight:var(--font-weight-bold);}
 .snd-context > .btn{display:inline-flex; align-items:center; gap:4px; flex:none; white-space:nowrap;}
 .snd .snd-context .snd-pick-all{display:none;}
 .snd .header-profile{flex:none; z-index:30;}
