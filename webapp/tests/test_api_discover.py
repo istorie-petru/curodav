@@ -120,3 +120,22 @@ def test_source_tags_map_onto_the_broad_genres():
     assert plack_genres.from_tags(["Psychological", "Supernatural", "Action", "Drama"]) == ["Thriller", "Horror", "Action"]
     assert plack_genres.from_tags(["History"]) == ["History"] and plack_genres.from_tags(["xyz"]) == []
     assert plack_genres.from_tags(["Science fiction"]) == ["Sci-Fi"] and plack_genres.from_tags(["Popular science"]) == ["Science"]
+    # whole words only: no Young adult in "nineteenth", no Poetry in "universe", no Sports in "transportation"
+    for tag in ("Nineteenth century", "The universe", "Transportation", "Graphic novels", "Roman Empire", "Tumors", "Mechanics"):
+        assert plack_genres.from_tags([tag]) == [], tag
+    assert plack_genres.from_tags(["Teenagers"]) == ["Young adult"] and plack_genres.from_tags(["Humorous stories"]) == ["Comedy"]
+
+
+def test_migration_177_fills_genres_from_keywords_by_whole_words(tmp_path):
+    import json
+
+    from src import db, migrations_library
+
+    with db.connect(tmp_path / "c.sqlite") as conn:
+        love = db.upsert_citation(conn, {"title": "A", "type": "book", "keywords": ["Love stories", "Nineteenth century"]})
+        space = db.upsert_citation(conn, {"title": "B", "type": "book", "keywords": ["The universe", "Transportation"]})
+        conn.execute("UPDATE citations SET genres_json = '[]'")
+        migrations_library.plack_genres(conn)
+        migrations_library.plack_genres(conn)  # safe twice
+        got = {uid: json.loads(g) for uid, g in conn.execute("SELECT uid, genres_json FROM citations")}
+    assert got[love] == ["Romance"] and got[space] == []

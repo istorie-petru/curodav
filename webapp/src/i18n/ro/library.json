@@ -283,5 +283,8 @@
  "This server has no Videos folder": "Serverul nu are un dosar Videoclipuri",
  "Films and series take a video file: ": "Filmele și serialele primesc un fișier video: ",
  "A video file is added as a film or a series": "Un fișier video se adaugă ca film sau serial",
- "This server has no files folder": "Serverul nu are un dosar de fișiere"
+ "This server has no files folder": "Serverul nu are un dosar de fișiere",
+ "This server has no Bin folder": "Serverul nu are un Coș",
+ "An entry needs a title": "O intrare are nevoie de un titlu",
+ "Pick the names and the one to keep": "Alege numele și pe cel care rămâne"
 }

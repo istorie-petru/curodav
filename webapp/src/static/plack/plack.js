@@ -565,13 +565,15 @@
   const dragging = (e) => e.dataTransfer && e.dataTransfer.types.includes("Files") && !document.querySelector(".plk-add-window");
   document.addEventListener("dragenter", (e) => { if (!dragging(e)) return; dragDepth++; overlay.hidden = false; });
   document.addEventListener("dragleave", () => { if (dragDepth && --dragDepth === 0) overlay.hidden = true; });
-  document.addEventListener("dragover", (e) => { if (dragging(e)) e.preventDefault(); });
+  // Files are never opened by the browser itself, also when dropped beside an open window (it would leave Plack).
+  const hasFiles = (e) => e.dataTransfer && e.dataTransfer.types.includes("Files");
+  document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
   document.addEventListener("drop", (e) => {
     dragDepth = 0;
     overlay.hidden = true;
-    if (!e.dataTransfer.files.length || document.querySelector(".plk-add-window") || e.target.closest("[data-upload-zone]")) return;
+    if (!hasFiles(e) || e.target.closest("[data-upload-zone]")) return;
     e.preventDefault();
-    addWindow(e.dataTransfer.files);
+    if (e.dataTransfer.files.length && !document.querySelector(".plk-add-window")) addWindow(e.dataTransfer.files);
   });
 
   // ---- Tracking ----

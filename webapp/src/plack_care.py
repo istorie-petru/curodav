@@ -224,6 +224,13 @@ def review(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [p for p in kept if isinstance(p, dict) and db.get_citation_raw(conn, p.get("uid", "")) is not None]
 
 
+def _filled(entry: dict[str, Any], name: str) -> bool:
+    if name == "cover_url":
+        return bool(entry.get("cover_custom") or entry.get("cover_fetched"))
+    value = entry.get(name)
+    return bool(value.strip() if isinstance(value, str) else value)
+
+
 def apply(conn: sqlite3.Connection, picks: list[dict[str, Any]]) -> dict[str, Any]:
     """Writes the ticked proposals ({uid, fields: [names]}): only what is still empty, one run with one Undo. Applied and
     dismissed ones leave Review."""
@@ -235,8 +242,13 @@ def apply(conn: sqlite3.Connection, picks: list[dict[str, Any]]) -> dict[str, An
         from . import api_library
 
         for p, names in chosen:
-            values = {n: p["fields"][n] for n in names if n in p["fields"]}
+            now = db.get_citation(conn, p["uid"])
+            if now is None:
+                continue
+            values = {n: p["fields"][n] for n in names if n in p["fields"] and not _filled(now, n)}  # typed since Find: kept
             entry = {k: v for k, v in values.items() if k in ("authors", "year", "publisher", "isbn", "summary")}
+            if "authors" in entry:
+                entry["authors"] = [a if isinstance(a, dict) else media_metadata.split_name(str(a)) for a in entry["authors"]]
             if entry:
                 api_library.save_entry(conn, entry=entry, uid=p["uid"], allow_duplicate=True)
             if "genres" in values:

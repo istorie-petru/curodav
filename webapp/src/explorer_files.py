@@ -718,6 +718,18 @@ def bin_dir(conn) -> Path | None:
     return files_tree.migrate_bin(root) if root is not None else None
 
 
+def move_to_bin(conn, path: Path, origin: str) -> bool:
+    """Puts a file or folder Curodav itself looks after (a deleted entry's book) in the Bin, to be put back at `origin`."""
+    place_dir = bin_dir(conn)
+    if place_dir is None or not path.exists():
+        return False
+    place = place_dir / (datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6])
+    place.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(path), str(place / path.name))
+    (place / ORIGIN).write_text(origin.strip("/"), encoding="utf-8")
+    return True
+
+
 def to_bin(conn, rel: str) -> bool:
     path = resolve(conn, rel)
     if path is None or not changeable(conn, rel):

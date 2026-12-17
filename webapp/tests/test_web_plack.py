@@ -180,6 +180,16 @@ def test_genres_come_from_one_list_at_most_three(client):
     assert _item(client, uid)["genres"] == ["History", "Science"] and "Romance" in client.get("/plack/data/library").json()["genres"]
     for refused in (["Romcom"], ["History", "Science", "War", "Drama"]):
         assert client.put(f"/plack/data/item/{uid}/details", json={"genres": refused}, headers=ORIGIN).status_code == 422
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        db.set_app_meta(conn, "plack_genres", '["History", "War"]')  # Science taken off the list later
+    assert client.put(f"/plack/data/item/{uid}/details", json={"genres": ["Science"]}, headers=ORIGIN).json()["genres"] == ["Science"]
+    assert client.put(f"/plack/data/item/{uid}/details", json={"genres": []}, headers=ORIGIN).json()["genres"] == []
+
+
+def test_typed_author_names_keep_their_particles(client):
+    uid = _add(client, type="book", title="The Dispossessed")
+    client.put(f"/plack/data/item/{uid}/details", json={"authors": ["Ursula K. Le Guin"]}, headers=ORIGIN)
+    assert _entry(client, uid)["authors"] == [{"family": "Le Guin", "given": "Ursula K."}]
 
 
 def test_an_author_page_asks_open_library_for_more(client, monkeypatch):
@@ -226,9 +236,11 @@ def test_details_found_online_wait_for_review_and_fill_only_empty_fields(client,
     assert _entry(client, uid)["publisher"] in ("", None)  # nothing written before Review
     proposal = client.get("/plack/care/review").json()["items"][0]
     assert "year" not in proposal["fields"] and proposal["fields"]["publisher"] == "Minerva" and proposal["fields"]["genres"] == ["History"]
+    client.put(f"/plack/data/item/{other}/details", json={"publisher": "Polirom"}, headers=ORIGIN)
     done = client.post("/plack/care/apply", json={"picks": [{"uid": uid, "fields": ["authors", "publisher"]}]}, headers=ORIGIN).json()
     item = _item(client, uid)
     assert done["applied"] == 1 and item["authors"] == ["Liviu Rebreanu"] and item["genres"] == [] and item["year"] == "1920"
+    assert _entry(client, uid)["authors"] == [{"family": "Rebreanu", "given": "Liviu"}]
     assert client.get("/plack/care/review").json()["items"] == []
     client.post(f"/plack/care/undo/{done['change']}", headers=ORIGIN)
     assert _item(client, uid)["authors"] == []
@@ -274,7 +286,7 @@ def test_films_and_episodes_go_into_videos_and_one_show_shares_its_entry(client)
     second = _new(client, show, "tv", token=_send(client, "Northern Line S02E02.mkv", b"v")["token"]).json()
     assert first["uid"] == second["uid"] and first["file"] == "Northern Line/Season 2/Northern Line S02E01.mkv"
     film = _new(client, {"title": "Stalker", "year": "1979"}, "film", token=_send(client, "stalker.mp4", b"v")["token"]).json()
-    assert film["file"] == "Stalker (1979)/stalker.mp4" and _entry(client, film["uid"])["type"] == "film"
+    assert film["file"] == "Stalker (1979)/Stalker (1979).mp4" and _entry(client, film["uid"])["type"] == "film"
     assert _new(client, {"title": "Stalker", "year": "1979"}, "film", token=_send(client, "stalker.mp4", b"v")["token"]).status_code == 422
     read = _send(client, "Severance.S01E03.1080p.WEB.mkv", b"v")
     assert read["kind"] == "tv" and read["title"] == "Severance" and read["episode"] == 3
@@ -287,3 +299,41 @@ def test_a_dropped_file_is_read_and_kept_aside_until_add(client):
     assert client.get("/plack/data/library").json()["items"] == []
     client.post(f"/plack/data/incoming/{got['token']}/drop", headers=ORIGIN)
     assert _new(client, {"title": "Ion"}, "book", token=got["token"]).status_code == 404
+
+
+def test_delete_puts_the_book_in_the_bin(client, tmp_path):
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        db.set_app_meta(conn, "books_store", "own")  # Collections/Books, as on a server since the books left Calibre
+    book = _new(client, {"title": "Some Book", "authors": ["Ann Bee"]}, "book", token=_send(client, "x.pdf", b"%PDF-1.4\n%%EOF\n")["token"]).json()
+    assert (tmp_path / "files" / "Collections" / "Books" / "Ann Bee" / "Some Book" / "Some Book.pdf").is_file()
+    assert client.post(f"/plack/data/item/{book['uid']}/delete", headers=ORIGIN).json()["binned"] == 1
+    assert not (tmp_path / "files" / "Collections" / "Books" / "Ann Bee" / "Some Book").exists()
+    assert list((tmp_path / "files" / "System" / "Bin").glob("*/Some Book/Some Book.pdf"))
+
+
+def test_delete_bins_a_file_kept_in_curodavs_own_store(client, tmp_path):
+    book = _new(client, {"title": "My notes"}, "book", token=_send(client, "notes.txt", b"Chapter one.")["token"]).json()
+    assert client.post(f"/plack/data/item/{book['uid']}/delete", headers=ORIGIN).json()["binned"] == 1
+    binned = list((tmp_path / "files" / "System" / "Bin").glob("*/*.txt"))
+    assert len(binned) == 1 and binned[0].read_bytes() == b"Chapter one."
+
+
+def test_episodes_join_the_show_whatever_its_kind_and_take_its_name(client):
+    anime = _new(client, {"title": "Mushishi"}, "anime").json()["uid"]
+    one = _new(client, {"title": "Mushishi"}, "tv", token=_send(client, "Mushi-shi S01E01.mp4", b"v")["token"]).json()
+    two = _new(client, {"title": "Mushishi"}, "tv", token=_send(client, "Mushi-shi S01E02 The Green Seat.mp4", b"v")["token"]).json()
+    assert one["uid"] == two["uid"] == anime and one["file"] == "Mushishi/Season 1/Mushishi S01E01.mp4"
+    assert two["file"] == "Mushishi/Season 1/Mushishi S01E02 - The Green Seat.mp4"
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        from src import video_library
+
+        assert {v["entry"] for v in video_library.listing(conn) if v["show"] == "Mushishi"} == {anime}
+        assert len([c for c in db.list_citations(conn) if c["title"] == "Mushishi"]) == 1
+    long = _new(client, {"title": "A" * 200, "year": "2001"}, "film", token=_send(client, "long.mkv", b"v")["token"]).json()
+    assert long["file"].endswith(".mkv")
+
+
+def test_a_file_name_with_the_title_first_is_read_the_right_way_round(client):
+    sent = _send(client, "The Little Prince - Antoine de Saint-Exupery.pdf", b"%PDF-1.4\n%%EOF\n")
+    assert sent["title"] == "The Little Prince" and sent["authors"] == ["Antoine de Saint-Exupery"]
+    assert _send(client, "Ursula K. Le Guin - The Dispossessed.epub", b"PK")["title"] == "The Dispossessed"

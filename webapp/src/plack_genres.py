@@ -11,6 +11,8 @@ import json
 import re
 import sqlite3
 
+from . import db
+
 MOST = 3
 GENRES = (
     "Action", "Adventure", "Biography", "Children's", "Classics", "Comedy", "Crime", "Drama", "Essays", "Fantasy", "History",
@@ -19,46 +21,48 @@ GENRES = (
 )
 GENRES_KEY = "plack_genres"
 
-# Words in a source's subject or a keyword, and the genres they mean. Checked as whole words, lower case, accents kept.
+# Words in a source's subject or a keyword, and the genres they mean, lower case, accents kept. Each alternative must start a
+# word (so "teen" is not found in "nineteenth", nor "verse" in "universe"); one that must also end a word says so with \b,
+# the rest are stems ("histor" finds "history" and "historical"). Never put "|" inside a group: alternatives are split on it.
 RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"rom-?com|romantic comed", ("Romance", "Comedy")),
     (r"romance|romantic|love stor|dragoste", ("Romance",)),
-    (r"science fiction|sci-?fi|space opera|cyberpunk|dystopi|mecha|sf\b|science-fiction|științifico", ("Sci-Fi",)),
+    (r"science fiction|sci-?fi|space opera|cyberpunk|dystopi|mecha\b|sf\b|science-fiction|științifico", ("Sci-Fi",)),
     (r"fantasy|fantastic|magic|dragons|sword and sorcery|mahou|fantezie", ("Fantasy",)),
-    (r"detective|mystery|mysteries|whodunit|mister|poliți", ("Mystery",)),
-    (r"crime|criminal|noir|gangster|mafia", ("Crime",)),
-    (r"thriller|suspense|psychological|espionage|spy", ("Thriller",)),
+    (r"detective|mystery|mysteries|whodunit|mister\b|poliți", ("Mystery",)),
+    (r"crime|criminal|noir\b|gangster|mafia", ("Crime",)),
+    (r"thriller|suspense|psychological\b|espionage|spy\b|spies\b", ("Thriller",)),
     (r"horror|ghost|vampire|zombie|supernatural|groază", ("Horror",)),
-    (r"humou?r|comedy|comic novel|satire|funny|parody|umor", ("Comedy",)),
+    (r"humou?r\b|humorous|comedy|comic novel|satire|satiric|funny|parody|umor\b|umoristic", ("Comedy",)),
     (r"adventure|aventur", ("Adventure",)),
-    (r"\baction\b", ("Action",)),
-    (r"drama|plays|theatre|theater|tragedy|dramă", ("Drama",)),
-    (r"biograph|memoir|autobiograph|diaries|letters|memorii", ("Biography",)),
+    (r"action\b", ("Action",)),
+    (r"drama\b|dramas\b|dramatic\b|plays\b|theatre|theater|tragedy|tragedies|dramă", ("Drama",)),
+    (r"biograph|memoir|autobiograph|diaries|letters\b|memorii", ("Biography",)),
     (r"histor|istori|ancient|medieval|world war|holocaust|communism", ("History",)),
-    (r"\bwar\b|military|warfare|război", ("War",)),
-    (r"poetry|poems|poezi|verse", ("Poetry",)),
+    (r"war\b|wars\b|military|warfare|război", ("War",)),
+    (r"poetry|poems|poem\b|poezi|verse\b", ("Poetry",)),
     (r"philosoph|filozof|ethics|metaphysic", ("Philosophy",)),
     (r"politic|government|democracy", ("Politics",)),
     (r"religio|theolog|christian|bible|church|spiritual", ("Religion",)),
-    (r"\bscience\b(?![ -]fiction)|physics|biology|chemistry|mathemat|astronomy|nature|știin(?!țifico)", ("Science",)),
+    (r"science\b(?![ -]fiction)|sciences\b|physics|biology|chemistry|mathemat|astronomy|știin(?!țifico)", ("Science",)),
     (r"essay|eseu", ("Essays",)),
-    (r"children|juvenile|picture book|copii|family", ("Children's",)),
-    (r"young adult|\bya\b|teen", ("Young adult",)),
+    (r"children|juvenile|picture book|copii\b", ("Children's",)),
+    (r"young adult|ya\b|teen\b|teens\b|teenage", ("Young adult",)),
     (r"classic|clasic", ("Classics",)),
-    (r"literary|literature|fiction in|novel\b|roman\b", ("Literary fiction",)),
+    (r"literary|literatur|fiction in|(?<!graphic )novel\b|romane?\b(?! empire)(?! history)(?! law)(?! republic)", ("Literary fiction",)),
     (r"slice of life", ("Slice of Life",)),
-    (r"sport|football|soccer|baseball|basketball", ("Sports",)),
-    (r"non-?fiction|documentary|essays and|reference|self-help", ("Non-fiction",)),
+    (r"sports?\b|football|soccer|baseball|basketball", ("Sports",)),
+    (r"non-?fiction|documentary|essays and|reference\b|self-help", ("Non-fiction",)),
 )
-_COMPILED = tuple((re.compile(pattern), names) for pattern, names in RULES)
+_COMPILED = tuple((re.compile("|".join(rf"(?<!\w){alt}" for alt in pattern.split("|"))), names) for pattern, names in RULES)
 
 
 def genre_list(conn: sqlite3.Connection) -> list[str]:
     """The list entries pick from: the user's own, else GENRES, in its order."""
-    row = conn.execute("SELECT value FROM app_meta WHERE key = ?", (GENRES_KEY,)).fetchone()
-    if row and row[0]:
+    stored = db.get_app_meta(conn, GENRES_KEY)
+    if stored:
         try:
-            names = [str(n).strip() for n in json.loads(row[0]) if str(n).strip()]
+            names = [str(n).strip() for n in json.loads(stored) if str(n).strip()]
             if names:
                 return list(dict.fromkeys(names))
         except ValueError:
@@ -83,9 +87,10 @@ def from_tags(tags: list[str], known: list[str] | None = None) -> list[str]:
     return sorted(count, key=lambda g: (-count[g], first[g]))[:MOST]
 
 
-def clean(conn: sqlite3.Connection, names: list[str]) -> list[str]:
-    """Genres as picked, each from the list, no doubles, at most MOST; anything else is refused."""
-    known = {g.lower(): g for g in genre_list(conn)}
+def clean(conn: sqlite3.Connection, names: list[str], keep: list[str] | None = None) -> list[str]:
+    """Genres as picked, each from the list, no doubles, at most MOST; anything else is refused. `keep` are the entry's own
+    genres: one taken off the list later still stays (and can be removed) rather than making the entry un-editable."""
+    known = {g.lower(): g for g in list(keep or []) + genre_list(conn)}
     out = []
     for n in names or []:
         g = known.get(str(n).strip().lower())
