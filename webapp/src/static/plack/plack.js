@@ -662,35 +662,26 @@
     const paint = () => shown.replaceChildren(icon(value || "layers"), h("span", {}, value ? value.replace(/-/g, " ") : t("Default")));
     paint();
     const button = h("button", { type: "button", class: "btn plk-select", "aria-haspopup": "true", "aria-label": t("Icon") }, shown, icon("chevron-down"));
-    let panel = null, release = null;
-    const close = () => { if (release) { release(); release = null; } if (panel) { panel.remove(); panel = null; } button.setAttribute("aria-expanded", "false"); };
+    let menu = null;
+    const close = () => { if (menu) { menu.close(); menu = null; } };
+    // Curodav's own floating menu (ui/menu.js): on the page's top, placed where it fits, closed by Esc or a click outside.
     button.addEventListener("click", () => {
-      if (panel) { close(); return; }
-      const search = h("input", { type: "search", autocomplete: "off", spellcheck: "false", "aria-label": t("Search icons") });
-      const grid = h("div", { class: "plk-icon-grid", role: "listbox", "aria-label": t("Icon") });
-      const fill = (names) => grid.replaceChildren(...[["", "layers"], ...names.map((n) => [n, n])].slice(0, 120).map(([v, n]) =>
-        h("button", { type: "button", class: "plk-icon-pick" + (v === value ? " is-on" : ""), role: "option", "aria-selected": v === value ? "true" : "false",
-          title: v ? v.replace(/-/g, " ") : t("Default"), onclick: () => { value = v; paint(); chosen(v); close(); button.focus(); } }, icon(n))));
-      fill(COLLECTION_ICONS);
-      search.addEventListener("input", async () => {
-        const q = search.value.trim().toLowerCase();
-        if (!q) { fill(COLLECTION_ICONS); return; }
-        const names = await iconNames();
-        fill(names.filter((n) => n.includes(q)));
-      });
-      search.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); button.focus(); } });
-      panel = h("div", { class: "plk-icon-panel", popover: "manual" }, h("span", { class: "search-field" }, icon("search"), search), grid);
-      // In the top layer (a popover), so the window's edges never cut it off.
-      (button.closest("dialog, .modal") || document.body).append(panel);
-      if (panel.showPopover) panel.showPopover();
-      // Placed by the viewport (the top layer ignores the window's own box): under the button, or above it when there is no room.
-      const r = button.getBoundingClientRect(), high = panel.offsetHeight, wide = panel.offsetWidth;
-      const below = r.bottom + 6 + high <= window.innerHeight - 8;
-      panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - wide - 8)) + "px";
-      panel.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 6 - high)) + "px";
-      release = CCUI.floating.open(close, { panel, anchor: button });
-      button.setAttribute("aria-expanded", "true");
-      search.focus();
+      menu = CCUI.menu.open({ anchor: button, ariaLabel: t("Icon"), className: "plk-icon-menu", align: "left", render: (panel) => {
+        const search = h("input", { type: "search", autocomplete: "off", spellcheck: "false", "aria-label": t("Search icons") });
+        const grid = h("div", { class: "plk-icon-grid", role: "listbox", "aria-label": t("Icon") });
+        const fill = (names) => grid.replaceChildren(...[["", "layers"], ...names.map((n) => [n, n])].slice(0, 120).map(([v, n]) =>
+          h("button", { type: "button", class: "plk-icon-pick" + (v === value ? " is-on" : ""), role: "option", "aria-selected": v === value ? "true" : "false",
+            title: v ? v.replace(/-/g, " ") : t("Default"), onclick: (e) => { e.stopPropagation(); value = v; paint(); chosen(v); close(); button.focus(); } }, icon(n))));
+        fill(COLLECTION_ICONS);
+        search.addEventListener("input", async () => {
+          const q = search.value.trim().toLowerCase();
+          if (!q) { fill(COLLECTION_ICONS); return; }
+          const names = await iconNames();
+          if (search.value.trim().toLowerCase() === q) fill(names.filter((n) => n.includes(q)));
+        });
+        panel.append(h("span", { class: "search-field" }, icon("search"), search), grid);
+        setTimeout(() => search.focus({ preventScroll: true }));
+      } });
     });
     return { el: button, value: () => value, close };
   }
