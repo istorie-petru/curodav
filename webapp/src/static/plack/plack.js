@@ -317,10 +317,11 @@
   }
 
   // ---- Tracking ----
+  const ofGenre = (i) => !f.shelf_genre || (i.genres || []).includes(f.shelf_genre);
   const layoutOf = (page) => (LAYOUTS.some(([k]) => k === f["layout_" + page]) ? f["layout_" + page] : page === "library" ? "grid" : "list");
   function tracking() {
     const only = STATUSES.includes(f.status) ? f.status : "";
-    const items = ofKind(lib.items).filter((i) => i.status && (!only || i.status === only) && matches(i, query));
+    const items = ofKind(lib.items).filter((i) => i.status && (!only || i.status === only) && ofGenre(i) && matches(i, query));
     if (!items.length) return [CCUI.emptyState(query || only ? t("Nothing matches.") : t("Nothing tracked yet. Give an entry a status and it shows here."))];
     const how = f.order || "recent", layout = layoutOf("tracking");
     if (layout === "table") return [table(order(items, how))];
@@ -367,6 +368,7 @@
     let items = ofKind(lib.items).filter((i) => matches(i, query));
     if (r.params.tag) items = items.filter((i) => i.tags.includes(r.params.tag));
     if (f.status) items = items.filter((i) => (f.status === "none" ? !i.status : i.status === f.status));
+    items = items.filter(ofGenre);
     items = order(items, f.order || "added");
     const head = r.params.tag ? heading(r.params.tag, h("a", { class: "btn btn-ghost btn-sm", href: "#/library" }, icon("x"), t("All entries"))) : null;
     if (!items.length) return [head, CCUI.emptyState(query || f.status || r.params.tag ? t("Nothing matches.") : t("Nothing here yet."))];
@@ -393,6 +395,50 @@
       grid(items, (i) => card(i, { sub: (x) => (progress(x) ? progress(x).text : x.volume ? t("Volume %(n)s", { n: x.volume }) : x.year) }))];
   }
 
+  // ---- Authors and Genres: pages of their own, as Sound's Artists and Genres (István 2026-12-17) ----
+  const initial = (name) => (name.trim()[0] || "?").toUpperCase();
+  const tintOf = (name) => "plk-tint-" + ([...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 4);
+  function counted(key) {
+    const count = new Map();
+    ofKind(lib.items).forEach((i) => (i[key] || []).forEach((n) => count.set(n, (count.get(n) || 0) + 1)));
+    return [...count].filter(([n]) => !query || fold(n).includes(fold(query.trim()))).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
+  function authors() {
+    const all = counted("authors");
+    if (!all.length) return [CCUI.emptyState(query ? t("Nothing matches.") : t("No authors yet. They come with the entries you add."))];
+    return [h("div", { class: "plk-people" }, all.map(([n, c]) => h("a", { class: "plk-person", href: "#/author/" + encodeURIComponent(n) },
+      h("span", { class: "plk-avatar " + tintOf(n), "aria-hidden": "true" }, initial(n)), h("span", { class: "plk-person-name" }, n), h("small", {}, tn("%(num)s entry", "%(num)s entries", c)))))];
+  }
+  function author(r) {
+    const name = r.arg;
+    const mine = order(lib.items.filter((i) => i.authors.includes(name) && matches(i, query)), "year");
+    const done = mine.filter((i) => i.status === "finished").length;
+    const genres = counted("genres").length ? [...new Set(mine.flatMap((i) => i.genres || []))].slice(0, 4) : [];
+    const head = h("div", { class: "plk-person-head" }, h("span", { class: "plk-avatar is-big " + tintOf(name), "aria-hidden": "true" }, initial(name)),
+      h("div", {}, h("h1", {}, name), h("span", { class: "plk-card-sub" }, [tn("%(num)s in your library", "%(num)s in your library", mine.length), done ? t("%(n)s finished", { n: done }) : "", genres.join(", ")].filter(Boolean).join(" · "))));
+    const parts = [head, h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("In your library"))), grid(mine, (i) => card(i, { pill: true })))];
+    if (mine.some((i) => VIEWS.books(i.type))) {
+      const out = h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("More by %(a)s", { a: name }))), h("p", { class: "plk-note" }, t("Searching…")));
+      parts.push(out);
+      const mark = ++turn;
+      get("/plack/data/author?name=" + encodeURIComponent(name)).then((found) => {
+        if (mark !== turn) return;
+        const more = found.items.filter((x) => !x.in_library);
+        out.replaceChildren(out.firstChild, more.length ? h("div", { class: "plk-row" }, more.map((x) => foundCard(x, "book"))) : h("p", { class: "plk-note" }, found.note ? t(found.note) : t("Nothing more found.")));
+      }).catch(() => { if (mark === turn) out.replaceChildren(out.firstChild, h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); });
+    }
+    return parts;
+  }
+  function genres() {
+    const all = counted("genres");
+    if (!all.length) return [CCUI.emptyState(query ? t("Nothing matches.") : t("No genres yet. Give an entry up to three in its details."))];
+    return [h("div", { class: "plk-words" }, all.map(([g, c], n) => h("a", { class: "plk-word plk-tint-" + (n % 4), href: "#/genre/" + encodeURIComponent(g) }, h("span", {}, t(g)), h("small", {}, String(c)))))];
+  }
+  function genre(r) {
+    const items = order(ofKind(lib.items).filter((i) => (i.genres || []).includes(r.arg) && matches(i, query)), f.order || "added");
+    return [heading(t(r.arg), h("span", { class: "plk-card-sub" }, tn("%(num)s entry", "%(num)s entries", items.length))), grid(items, (i) => card(i, { pill: true }))];
+  }
+
   // ---- render ----
   function render() {
     if (!loaded) return;
@@ -405,10 +451,10 @@
       r = route();
     }
     document.querySelectorAll(".plk-nav a[data-nav], .plk-tabbar a[data-nav]").forEach((a) => {
-      const on = a.dataset.nav === r.name || a.dataset.nav === "series:" + r.arg;
+      const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === "series:" + r.arg;
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const pages = { home, search, tracking, library, series };
+    const pages = { home, search, tracking, library, series, authors, author, genres, genre };
     const draw = pages[r.name] || home;
     document.querySelectorAll(".header-view[data-view]").forEach((a) => {
       const on = a.dataset.view === f.view;
@@ -466,7 +512,7 @@
     rating.criteria.forEach((c) => rows.append(row(c.name, c.value == null ? "—" : stars(c.value), (e) => rateMenu(e.currentTarget, item, rating, c.name))));
     rows.append(editRow(uid, detail, "started_on"), editRow(uid, detail, "finished_on"));
     rows.append(h("div", { class: "plk-group-head" }, t("About")));
-    const about = ["title", "authors", "year", "series", "volume", "publisher", "isbn", "keywords"];
+    const about = ["title", "authors", "genres", "year", "series", "volume", "publisher", "isbn", "keywords"];
     about.filter((k) => filled(detail[k]) || k === "title").forEach((k) => rows.append(editRow(uid, detail, k)));
     const empty = about.filter((k) => !filled(detail[k]) && k !== "title").concat(detail.summary ? [] : ["summary"]);
     if (empty.length) rows.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-add-detail", "aria-haspopup": "menu",
@@ -488,7 +534,7 @@
   }
   // ---- editing in the inspector: every detail in place, one field per row (István 2026-12-17) ----
   const FIELDS = { title: "Title", authors: "Authors", year: "Year", series: "Series", volume: "Volume", publisher: "Publisher", isbn: "ISBN",
-    keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
+    genres: "Genres", keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
   const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!String(v || "").trim());
   async function saveDetail(uid, fields) {
     try {
@@ -503,12 +549,14 @@
     if (k === "authors") return v.length ? h("span", { class: "plk-row-links" }, v.map((n) => h("a", { href: "#/author/" + encodeURIComponent(n), onclick: (e) => e.stopPropagation() }, n))) : "";
     if (k === "series" && v) return h("a", { href: "#/series/" + encodeURIComponent(v), onclick: (e) => e.stopPropagation() }, v);
     if (k === "keywords") return h("span", { class: "plk-row-chips" }, v.map((w) => h("span", { class: "plk-chip" }, w)));
+    if (k === "genres") return h("span", { class: "plk-row-chips" }, v.map((g) => h("a", { class: "plk-chip is-genre", href: "#/genre/" + encodeURIComponent(g), onclick: (e) => e.stopPropagation() }, t(g))));
     return String(v || "");
   }
   function editRow(uid, detail, k) {
     const value = h("span", { class: "plk-row-value" }, shown(detail, k));
     const r = h("div", { class: "plk-row-field is-button", role: "button", tabindex: "0", title: t("Click to edit") }, h("span", { class: "plk-row-label" }, t(FIELDS[k])), value);
     const start = () => {
+      if (k === "genres") { genreMenu(r, uid, detail, () => value.replaceChildren(shown(detail, k))); return; }
       if (r.classList.contains("is-editing")) return;
       r.classList.add("is-editing");
       const before = k === "authors" ? detail.authors.join("; ") : k === "keywords" ? detail.keywords.join(", ") : String(detail[k] || "");
@@ -534,6 +582,19 @@
     r.addEventListener("click", start);
     r.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === r) { e.preventDefault(); start(); } });
     return r;
+  }
+  // Up to three genres from the one list; the menu stays open while picking.
+  function genreMenu(anchor, uid, detail, repaint) {
+    const picked = new Set(detail.genres || []);
+    const entries = () => (lib.genres || []).map((g) => ({ label: t(g), checked: picked.has(g), onSelect: () => toggle(g) }));
+    async function toggle(g) {
+      if (picked.has(g)) picked.delete(g);
+      else if (picked.size >= 3) { CCUI.toast(t("An entry has at most three genres")); return; }
+      else picked.add(g);
+      const after = await saveDetail(uid, { genres: [...picked] });
+      if (after) { Object.assign(detail, after); repaint(); }
+    }
+    CCUI.menu.open({ anchor, ariaLabel: t("Genres"), entries: entries() });
   }
   // The description: shortened when long, edited in place as a text box.
   function summaryEditor(uid, detail, startEditing) {
@@ -726,6 +787,10 @@
       groups.push(group(t("Status"), opt(t("Any"), !f.status, () => change({ status: "" })), ...STATUSES.map((s) => opt(t(NEUTRAL[s]), f.status === s, () => change({ status: s }))),
         page === "tracking" ? null : opt(t("No status"), f.status === "none", () => change({ status: "none" }))));
     }
+    if (page === "library" || page === "tracking") {
+      const have = counted("genres").map(([g]) => g);
+      if (have.length) groups.push(group(t("Genre"), opt(t("Any"), !f.shelf_genre, () => change({ shelf_genre: "" })), ...have.map((g) => opt(t(g), f.shelf_genre === g, () => change({ shelf_genre: g })))));
+    }
     if (page === "search") {
       const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "", offered = FIND_KINDS.filter(([k]) => inView().includes(k));
       if (offered.length > 1) groups.push(group(t("Look for"), opt(t("All"), !inView().includes(f.find), () => change({ find: "", genre: "", year: "" })),
@@ -739,7 +804,7 @@
     }
     if (!groups.length) groups.push(h("p", { class: "header-filters-none" }, t("This page has no filters of its own.")));
     const foot = h("div", { class: "header-filters-foot" });
-    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ view: "", find: "", status: "", order: "", genre: "", year: "" }); } }, t("Clear all")));
+    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ view: "", find: "", status: "", order: "", genre: "", year: "", shelf_genre: "" }); } }, t("Clear all")));
     foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
     filtersPanel.replaceChildren(...groups, foot);
   }
@@ -749,6 +814,7 @@
     const page = route().name, chips = [];
     if (VIEW_NAMES[f.view]) chips.push([t(VIEW_NAMES[f.view]), "view"]);
     if ((page === "library" || page === "series" || (page === "tracking" && f.status !== "none")) && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
+    if ((page === "library" || page === "tracking") && f.shelf_genre) chips.push([t(f.shelf_genre), "shelf_genre"]);
     const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
     if (page === "search" && inView().length > 1 && inView().includes(f.find)) chips.push([kindLabel(f.find), "find"]);
     if (page === "search" && f.genre && ["anime", "manga"].includes(kind)) chips.push([t(f.genre), "genre"]);
@@ -829,7 +895,7 @@
     if (document.body.classList.contains("plk-drawer-open")) drawer(false);
     else if (!panel.hidden) closePanel();
   });
-  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== "search" && route().name !== "library" && route().name !== "tracking" && route().name !== "series") { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (!["search", "library", "tracking", "series", "authors", "genres"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
   // Back from the reader: the place read may have moved on.
   window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });

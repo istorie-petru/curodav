@@ -673,6 +673,7 @@ MIGRATIONS: list[Migration] = [
     Migration(174, "Custom library kinds become the built-in kind their name says; unclear ones stay", migrations_library.custom_kinds_to_builtin, destructive=True),
     Migration(175, "Stored notifications and the process list", migrations_notifications.notification_tables),
     Migration(176, "Book format lists follow the files on the disk", migrations_files.book_formats_follow_files),
+    Migration(177, "Library entries get up to three broad genres, read from their keywords", migrations_library.plack_genres),
 ]
 
 

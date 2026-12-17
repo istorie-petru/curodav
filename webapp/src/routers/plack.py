@@ -107,6 +107,11 @@ def search(kind: str, q: str, conn=Depends(get_db)):
     return _run(api_discover.search_many, conn, kinds, q)
 
 
+@router.get("/data/author")
+def author(name: str, conn=Depends(get_db)):
+    return _run(api_discover.by_author, conn, name)
+
+
 @router.get("/data/starter")
 def starter(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
     """The shelves Search shows before anything is typed, kept on disk so they show at once; old ones are fetched again after."""

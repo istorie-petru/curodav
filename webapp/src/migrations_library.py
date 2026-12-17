@@ -151,3 +151,22 @@ def custom_kinds_to_builtin(conn: sqlite3.Connection) -> None:
                          "FROM json_each(rating_criteria.kinds_json))) WHERE kinds_json LIKE ?", (old, target, f"%{old}%"))
         conn.execute("DELETE FROM media_kinds WHERE uid = ?", (uid,))
         log.info("Library kind %r became %s", name, target)
+
+
+def plack_genres(conn: sqlite3.Connection) -> None:
+    """Each entry gets a genres list of its own (Plack, 2026-12-17), first filled from what its keywords say; keywords stay."""
+    import json
+
+    from . import migrations, plack_genres as pg
+
+    if "genres_json" not in migrations._columns(conn, "citations"):
+        conn.execute("ALTER TABLE citations ADD COLUMN genres_json TEXT NOT NULL DEFAULT '[]'")
+    rows = conn.execute("SELECT uid, keywords_json FROM citations WHERE genres_json = '[]' AND keywords_json NOT IN ('', '[]')").fetchall()
+    for uid, keywords in rows:
+        try:
+            found = pg.from_tags(json.loads(keywords or "[]"))
+        except ValueError:
+            continue
+        if found:
+            conn.execute("UPDATE citations SET genres_json = ? WHERE uid = ?", (json.dumps(found, ensure_ascii=False), uid))
+    conn.commit()

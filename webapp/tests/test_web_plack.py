@@ -171,3 +171,20 @@ def test_removing_reading_progress_and_deleting(client):
     assert client.post(f"/plack/data/item/{uid}/delete", headers=ORIGIN).json()["binned"] == 0
     assert _entry(client, uid) is None
     assert client.post(f"/plack/data/item/{uid}/delete", headers=ORIGIN).status_code == 404
+
+
+def test_genres_come_from_one_list_at_most_three(client):
+    uid = _add(client, type="book", title="Orb")
+    assert client.put(f"/plack/data/item/{uid}/details", json={"genres": ["history", "Science"]}, headers=ORIGIN).json()["genres"] == ["History", "Science"]
+    assert _item(client, uid)["genres"] == ["History", "Science"] and "Romance" in client.get("/plack/data/library").json()["genres"]
+    for refused in (["Romcom"], ["History", "Science", "War", "Drama"]):
+        assert client.put(f"/plack/data/item/{uid}/details", json={"genres": refused}, headers=ORIGIN).status_code == 422
+
+
+def test_an_author_page_asks_open_library_for_more(client, monkeypatch):
+    from src import media_metadata
+
+    asked = []
+    monkeypatch.setattr(media_metadata, "_json", lambda url, *a, **k: asked.append(url) or {"docs": [{"key": "/works/1", "title": "Baudolino", "author_name": ["Umberto Eco"], "subject": ["Historical fiction"]}]})
+    got = client.get("/plack/data/author", params={"name": "Umberto Eco"}).json()
+    assert got["items"][0]["title"] == "Baudolino" and "author=Umberto+Eco" in asked[0]

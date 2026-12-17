@@ -81,6 +81,18 @@
 .plk-word:hover{color:#fff; text-decoration:none; filter:brightness(1.08);}
 .plk-word small{font-weight:var(--font-weight-regular); opacity:.8;}
 
+.plk-people{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:var(--space-4) var(--space-3);}
+.plk-person{display:flex; flex-direction:column; align-items:center; gap:6px; padding:var(--space-2); border-radius:var(--radius-lg); color:var(--fg-primary); text-align:center; text-decoration:none;}
+.plk-person:hover{background:var(--row-hover); color:var(--fg-primary); text-decoration:none;}
+.plk-person small{color:var(--fg-tertiary); font-size:var(--text-xs);}
+.plk-person-name{font-size:var(--text-sm); font-weight:var(--font-weight-bold);}
+.plk-avatar{display:flex; align-items:center; justify-content:center; width:72px; height:72px; border-radius:50%; color:#fff; font-size:28px; font-weight:var(--font-weight-bold);}
+.plk-avatar.is-big{width:96px; height:96px; font-size:40px; flex:none;}
+.plk-person-head{display:flex; align-items:center; gap:var(--space-4); margin-bottom:var(--space-4);}
+.plk-person-head h1{margin:0 0 4px; font-size:var(--text-2xl, 26px);}
+.plk-chip.is-genre{text-decoration:none; color:var(--fg-primary);}
+.plk-chip.is-genre:hover{filter:brightness(.95);}
+
 /* Tracking: the list */
 .plk-list{display:flex; flex-direction:column; max-width:1100px;}
 .plk-list-head{display:flex; align-items:baseline; gap:var(--space-2); margin:var(--space-4) 0 var(--space-1); font-weight:var(--font-weight-bold);}

@@ -326,6 +326,7 @@ from .notebook import (
     group_entries_by_kind,
     get_citation_format,
     get_citation_raw,
+    set_citation_genres,
     set_citation_format,
     detach_notebook_glossary_term,
     list_document_entry_names,

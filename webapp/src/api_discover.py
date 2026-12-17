@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from . import api_library, db, log, media, media_metadata
+from . import api_library, db, log, media, media_metadata, plack_genres
 from .db import media as media_db
 from .api_write import EditError
 
@@ -215,6 +215,34 @@ def search_many(conn: sqlite3.Connection, kinds: list[str], q: str) -> dict[str,
 
 
 _starter_lock = threading.Lock()
+def by_author(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
+    """An author page's "More by them": their best-known works from Open Library, each marked when the library holds it."""
+    name = " ".join((name or "").split())[:120]
+    if not name:
+        raise EditError("invalid", "an author's name is needed")
+    if "openlibrary" in db.sources_off(conn):
+        return {"items": [], "note": "Open Library is switched off in Settings, Library."}
+
+    def ask() -> list[dict[str, Any]]:
+        params = {"author": name, "limit": "24", "sort": "editions", "fields": "key,title,author_name,first_publish_year,cover_i,subject"}
+        data = media_metadata._json("https://openlibrary.org/search.json?" + urllib.parse.urlencode(params))
+        out = []
+        for d in data.get("docs", [])[:24]:
+            found = media_metadata._candidate(
+                provider="openlibrary", id=d.get("key", ""), type="book", title=d.get("title", ""),
+                authors=[media_metadata.split_name(a) for a in d.get("author_name", [])[:4]], year=str(d.get("first_publish_year") or ""),
+                cover_url=f"https://covers.openlibrary.org/b/id/{d['cover_i']}-L.jpg" if d.get("cover_i") else "")
+            found["genres"] = [str(x) for x in (d.get("subject") or [])[:12]]
+            out.append(found)
+        return out
+
+    try:
+        items = _held(("author", name.lower()), ask)
+    except media_metadata.LookupError_:
+        return {"items": [], "note": "Open Library could not be reached. Try again in a moment."}
+    return {"items": _marked(conn, items), "note": ""}
+
+
 STARTER_SHOWN = 12
 STARTER_FRESH = 12 * 3600  # older starter shelves are still shown at once, and fetched again behind them
 
@@ -344,6 +372,9 @@ def add(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
     total = media.parse_count(body.get("total"))
     if kind == "tv" and provider == "tvmaze" and not total:
         total = media_metadata.tvmaze_episode_count(source_id)
+    genres = plack_genres.from_tags([str(g) for g in body.get("genres") or []], plack_genres.genre_list(conn))
+    if genres:
+        db.set_citation_genres(conn, saved, genres)
     status = str(body.get("status") or "")
     stars = body.get("stars")  # one to five, whatever scale the library rates in
     rating = media.to_scale(media.from_scale(stars, "stars5"), media_db.rating_scale(conn)) if stars else body.get("rating")

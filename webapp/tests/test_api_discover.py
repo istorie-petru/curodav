@@ -111,3 +111,11 @@ def test_starter_shelves_are_kept_on_disk_and_shown_when_the_sources_fail(tmp_pa
         assert [s["key"] for s in again["sections"]] == ["book", "manga", "anime"]
         api_discover.starter_refresh(conn, path)  # nothing answers: the file keeps what it had
         assert [s["key"] for s in api_discover.starter(conn, path)["sections"]] == ["book", "manga", "anime"]
+
+
+def test_source_tags_map_onto_the_broad_genres():
+    from src import plack_genres
+
+    assert plack_genres.from_tags(["Romcom", "Love stories", "Detective and mystery stories"]) == ["Romance", "Comedy", "Mystery"]
+    assert plack_genres.from_tags(["Psychological", "Supernatural", "Action", "Drama"]) == ["Thriller", "Horror", "Action"]
+    assert plack_genres.from_tags(["History"]) == ["History"] and plack_genres.from_tags(["xyz"]) == []

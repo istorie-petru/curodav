@@ -13,11 +13,12 @@ from typing import Any
 
 import re
 
-from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, video, video_library
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, plack_genres, video, video_library
 
 EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
 # The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
 DETAILS = ("title", "authors", "year", "series", "volume", "publisher", "isbn", "summary", "keywords")
+GENRES = ("genres",)  # up to three from plack_genres' list
 DATES = ("started_on", "finished_on")
 
 
@@ -55,7 +56,7 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
     scale = db.rating_scale(conn)
     label, top, step = media.SCALES.get(scale, media.SCALES[media.DEFAULT_SCALE])
     words = {verb: dict(media.status_options(verb)) for verb in media.VERBS}
-    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}}
+    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}, "genres": plack_genres.genre_list(conn)}
 
 
 def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
@@ -68,7 +69,7 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in c.get("authors") or []]
     return {"uid": uid, "summary": c.get("summary") or c.get("abstract") or "", "publisher": full.get("publisher") or "",
             "title": c.get("title") or "", "authors": names, "year": full.get("year") or "", "series": c.get("series") or "",
-            "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [],
+            "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [], "genres": c.get("genres") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
             "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c)}
 
@@ -94,7 +95,7 @@ def year(conn: sqlite3.Connection) -> dict[str, Any]:
 def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
     """One or more details from the inspector, each saved as typed; a book's files follow (media_books.push). Dates are
     YYYY-MM-DD or empty. Anything else is refused, typed counts included."""
-    unknown = [k for k in body if k not in DETAILS + DATES]
+    unknown = [k for k in body if k not in DETAILS + DATES + GENRES]
     if unknown:
         raise ValueError(f"Plack does not change {', '.join(unknown)} here")
     if db.get_citation_raw(conn, uid) is None:
@@ -102,6 +103,7 @@ def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, 
     for name in DATES:
         if name in body and body[name] and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(body[name])):
             raise ValueError(f"{name} must be a date like 2026-12-17")
+    genres = plack_genres.clean(conn, body["genres"]) if "genres" in body else None
     entry = {k: v for k, v in body.items() if k in DETAILS}
     if "title" in entry and not str(entry["title"] or "").strip():
         raise ValueError("An entry needs a title")
@@ -111,6 +113,8 @@ def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, 
         entry["keywords"] = list(dict.fromkeys(str(k).strip() for k in entry["keywords"] or [] if str(k).strip()))[:30]
     if entry:
         api_library.save_entry(conn, entry=entry, uid=uid, allow_duplicate=True)
+    if genres is not None:
+        db.set_citation_genres(conn, uid, genres)
     dates = {k: str(body[k] or "") for k in DATES if k in body}
     if dates:
         api_library.set_tracking(conn, uid=uid, **dates)

@@ -63,7 +63,7 @@ def catalogue(conn: sqlite3.Connection) -> dict[str, Any]:
         items.append({
             "uid": c["uid"], "type": c["type"], "kind_name": kind.name, "verb": kind.verb, "unit": kind.unit, "title": c["title"],
             "authors": [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in c["authors"]],
-            "year": c.get("year") or "", "series": c.get("series") or "", "volume": c.get("volume") or "", "tags": c["keywords"],
+            "year": c.get("year") or "", "series": c.get("series") or "", "volume": c.get("volume") or "", "tags": c["keywords"], "genres": c.get("genres") or [],
             "status": media.normal_status(c.get("status") or "") or "", "progress": c.get("progress") or 0,
             "progress_total": c.get("progress_total") or 0, "score": c.get("score"), "cover": cover,
             "added_at": c.get("created_at") or "", "updated_at": c.get("updated_at") or "",
