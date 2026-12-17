@@ -163,8 +163,55 @@ def year_plan(conn: sqlite3.Connection, course: dict) -> dict:
     for h in holidays_in(conn, year):
         out.append({"kind": "holiday", "label": h["label"], "start": h["start"], "end": h["end"], "first": h["start"]})
     out.sort(key=lambda r: (r["first"], 0 if r["kind"] == "holiday" else 1))
-    return {"year": year, "rows": out, "hours": len(rows), "planned": sum(int(u.get("hours") or 0) for u in units),
+    return {"year": year, "rows": out, "months": _by_month(units, rows, holidays_in(conn, year), today), "hours": len(rows), "planned": sum(int(u.get("hours") or 0) for u in units),
             "unplaced": len([r for r in rows if not r["unit"]]), "competences": competences_of(conn, course)}
+
+
+def _by_month(units: list[dict], rows: list[dict], holidays: list[dict], today: str) -> list[dict]:
+    """The year plan by calendar month (István 2026-12-17: months, not week numbers): each month lists the units taught in it, with
+    their first and last lesson that month and the hours that month (a unit going on from the month before is marked `continued`),
+    and the holidays that start in it."""
+    order = {u["uid"]: n for n, u in enumerate(units, 1)}
+    months: dict[str, list[dict]] = {}
+    first: dict[str, str] = {}
+    for r in rows:
+        if r["unit"]:
+            first.setdefault(r["unit"], r["date"])
+    for r in rows:
+        if not r["unit"]:
+            continue
+        key = r["date"][:7]
+        bucket = months.setdefault(key, [])
+        row = next((x for x in bucket if x.get("uid") == r["unit"]), None)
+        if row is None:
+            u = next(u for u in units if u["uid"] == r["unit"])
+            row = {"kind": "unit", "uid": u["uid"], "n": order[u["uid"]], "unit": u, "from": r["date"], "to": r["date"], "hours": 0, "done": 0,
+                   "continued": first[u["uid"]][:7] < key}
+            bucket.append(row)
+        row["to"] = r["date"]
+        row["hours"] += 1
+        row["done"] += 1 if r["date"] < today else 0
+    for bucket in months.values():
+        for row in bucket:
+            row["status"] = "done" if row["done"] == row["hours"] else ("now" if row["done"] else "planned")
+    for h in holidays:
+        months.setdefault(h["start"][:7], []).append({"kind": "holiday", "label": h["label"], "from": h["start"], "to": h["end"]})
+    for bucket in months.values():
+        for x in bucket:
+            x["dates"] = _span(x["from"], x["to"])
+    out = []
+    for key in sorted(months):
+        items = sorted(months[key], key=lambda x: (x["from"], 0 if x["kind"] == "holiday" else 1))
+        out.append({"key": key, "label": i18n.strftime(date(int(key[:4]), int(key[5:]), 1), "%B %Y").capitalize(), "rows": items,
+                    "hours": sum(x["hours"] for x in items if x["kind"] == "unit")})
+    return out
+
+
+def _span(a: str, b: str) -> str:
+    """"7 Sep – 28 Sep", "20 Dec – 7 Jan": the month plan's dates, never with a year (the month heading has it)."""
+    da, db_ = date.fromisoformat(a), date.fromisoformat(b)
+    one = lambda d: f"{d.day} {i18n.strftime(d, '%b')}"  # noqa: E731
+    return one(da) if a == b else f"{one(da)} – {one(db_)}"
 
 
 def where(conn: sqlite3.Connection, course: dict, rows: list[dict] | None = None) -> dict | None:

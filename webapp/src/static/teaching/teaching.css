@@ -183,11 +183,16 @@ input.sheet-h{font-weight:700}
 .teach-progress::-webkit-progress-value{background:var(--accent)}
 .teach-progress::-moz-progress-bar{background:var(--accent)}
 .teach-form-h{font-size:.95rem;margin:16px 0 8px}
-.teach-plan td{vertical-align:top}
-.teach-plan .teach-plan-n{width:2.5rem;color:var(--text-secondary)}
-.teach-plan .teach-plan-num{white-space:nowrap;text-align:right}
-.teach-plan tr.is-holiday td{color:var(--text-secondary);font-style:italic;background:var(--bg-subtle,transparent)}
+.teach-line-link{color:inherit;text-decoration:none}
+.teach-plan{table-layout:fixed;width:100%}
+.teach-plan .tp-n{width:2.5rem}.teach-plan .tp-unit{width:22%}.teach-plan .tp-comp{width:11%}.teach-plan .tp-dates{width:10rem}.teach-plan .tp-hours{width:5rem}.teach-plan .tp-status{width:8.5rem}
+.teach-plan td,.teach-plan th{height:40px;padding-top:0;padding-bottom:0;vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teach-plan-cell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;text-decoration:none}
+.teach-plan .teach-plan-n{color:var(--text-secondary)}
+.teach-plan .teach-plan-num{text-align:right;padding-right:14px}
+.teach-plan tr.teach-plan-month th{height:34px;padding-top:14px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);text-align:left;border-bottom:1px solid var(--border)}
+.teach-plan tr.teach-plan-month th.teach-plan-num{text-align:right;text-transform:none;letter-spacing:0}
+.teach-plan tr.is-holiday td{color:var(--text-secondary);font-style:italic}
+.teach-plan tr.is-continued .teach-plan-n{opacity:.5}
 .teach-plan tr.is-now td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .teach-plan-totals{display:flex;gap:16px;flex-wrap:wrap;margin:0 4px 12px;color:var(--text-secondary);font-size:.9rem}
-.teach-plan-contents{white-space:pre-line}
-.teach-line-link{color:inherit;text-decoration:none}

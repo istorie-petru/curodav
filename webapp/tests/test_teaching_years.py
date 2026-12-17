@@ -65,6 +65,10 @@ def test_lessons_skip_the_holidays_and_the_year_plan_lays_the_units_over_them(co
     plan = ty.year_plan(conn, c)
     units = [r for r in plan["rows"] if r["kind"] == "unit"]
     assert [(u["lessons"], u["status"], u["weeks"]) for u in units] == [(3, "done", "S1–S3"), (2, "now", "S4–S5")]
+    sept = plan["months"][0]
+    assert sept["key"] == "2026-09" and [(r["n"], r["from"], r["to"], r["hours"], r["continued"]) for r in sept["rows"]] == [(1, "2026-09-07", "2026-09-21", 3, False), (2, "2026-09-28", "2026-09-28", 1, False)]
+    octo = plan["months"][1]
+    assert [(r["kind"], r.get("continued")) for r in octo["rows"]] == [("unit", True), ("holiday", None)] and octo["hours"] == 1
     assert [r["label"] for r in plan["rows"] if r["kind"] == "holiday"] == ["Vacanța de toamnă"]
     assert plan["hours"] == 12 and plan["planned"] == 5 and plan["unplaced"] == 7 and [x["code"] for x in plan["competences"]] == ["1.1", "2.1"]
     where = ty.where(conn, c)
