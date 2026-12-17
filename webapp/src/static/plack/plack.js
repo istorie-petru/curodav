@@ -651,8 +651,8 @@
   // A small icon picker for the collection window: well-fitting icons first, any Lucide icon by searching its name.
   const COLLECTION_ICONS = ["layers", "sparkles", "star", "heart", "bookmark", "book", "book-open", "library", "notebook-pen", "scroll", "feather",
     "film", "tv", "clapperboard", "popcorn", "drama", "ghost", "skull", "sword", "swords", "shield", "crown", "castle", "landmark", "flame",
-    "moon", "sun", "snowflake", "leaf", "flower", "trees", "mountain", "waves", "globe", "compass", "map", "rocket", "orbit", "atom", "brain",
-    "graduation-cap", "hourglass", "coffee", "cat", "dog", "music", "palette", "gem", "trophy", "zap", "smile", "baby", "plane", "train-front"];
+    "moon", "sun", "snowflake", "leaf", "flower", "trees", "mountain", "globe", "compass", "map", "rocket", "orbit", "atom", "brain",
+    "graduation-cap", "hourglass", "coffee", "cat", "dog", "music", "palette", "gem", "trophy", "zap", "baby", "plane", "train-front"];
   let allIcons = null;
   const iconNames = () => (allIcons || (allIcons = fetch("/static/icons/lucide-categories.json").then((r) => r.json())
     .then((d) => [...new Set(d.categories.flatMap((c) => c.icons))]).catch(() => [])));
@@ -679,9 +679,15 @@
         fill(names.filter((n) => n.includes(q)));
       });
       search.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); button.focus(); } });
-      panel = h("div", { class: "plk-icon-panel" }, h("span", { class: "search-field" }, icon("search"), search), grid);
+      panel = h("div", { class: "plk-icon-panel", popover: "manual" }, h("span", { class: "search-field" }, icon("search"), search), grid);
+      // In the top layer (a popover), so the window's edges never cut it off.
       (button.closest("dialog, .modal") || document.body).append(panel);
-      CCUI.place(panel, { anchor: button, gap: 6 });
+      if (panel.showPopover) panel.showPopover();
+      // Placed by the viewport (the top layer ignores the window's own box): under the button, or above it when there is no room.
+      const r = button.getBoundingClientRect(), high = panel.offsetHeight, wide = panel.offsetWidth;
+      const below = r.bottom + 6 + high <= window.innerHeight - 8;
+      panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - wide - 8)) + "px";
+      panel.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 6 - high)) + "px";
       release = CCUI.floating.open(close, { panel, anchor: button });
       button.setAttribute("aria-expanded", "true");
       search.focus();
