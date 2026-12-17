@@ -22,6 +22,8 @@
 {% call app_header('plack', side='[data-drawer]', cls='plk-top', views=[{'key': 'books', 'label': 'Books', 'href': '#books'}, {'key': 'comics', 'label': 'Comics', 'href': '#comics'}, {'key': 'shows', 'label': 'Shows', 'href': '#shows'}]) %}
     <button type="button" class="plk-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="plkSide" aria-label="{{ _("Menu") }}"></button>
     {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, view_attr='data-plk-filters') }}
+    {# The header's one + (canon 2.2: no text in a header bar): every kind Plack holds. #}
+    <button type="button" class="header-add plk-add-btn" data-plk-add title="{{ _("Add") }}" aria-label="{{ _("Add to Plack") }}">{{ icon('plus', 'icon-sm') }}</button>
 {% endcall %}
 <aside class="plk-side" id="plkSide" aria-label="{{ _("Plack") }}">
     <nav class="plk-nav" aria-label="{{ _("Places") }}">

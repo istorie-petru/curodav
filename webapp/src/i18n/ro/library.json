@@ -253,5 +253,13 @@
  "Pick all": "Alege tot",
  "Suggest genres": "Sugerează genuri",
  "These names look like one author spelled more than one way. Pick the spelling to keep and merge; Undo is in History.": "Aceste nume par același autor scris în mai multe feluri. Alege forma de păstrat și unește; Anularea e în Istoric.",
- "Tick entries and find their details online (25 at a time), or suggest genres from their keywords. Nothing is written until you approve it in Review.": "Bifează intrări și caută-le detaliile online (câte 25), sau sugerează genuri din cuvintele lor cheie. Nimic nu se scrie până nu aprobi în Revizuire."
+ "Tick entries and find their details online (25 at a time), or suggest genres from their keywords. Nothing is written until you approve it in Review.": "Bifează intrări și caută-le detaliile online (câte 25), sau sugerează genuri din cuvintele lor cheie. Nimic nu se scrie până nu aprobi în Revizuire.",
+ "Add to Plack": "Adaugă în Plack",
+ "Title, author or ISBN": "Titlu, autor sau ISBN",
+ "Type a title to look it up, or add it as you typed it.": "Scrie un titlu ca să-l cauți, sau adaugă-l așa cum l-ai scris.",
+ "Nothing found. Add adds it as you typed it.": "N-am găsit nimic. Adaugă îl pune așa cum l-ai scris.",
+ "Pick what kind of entry this is": "Alege ce tip de intrare este",
+ "The entry needs a title": "Intrarea are nevoie de un titlu",
+ "Films and series play from the files in Videos; add them without a file": "Filmele și serialele rulează din fișierele din Videoclipuri; adaugă-le fără fișier",
+ "Unknown status": "Stare necunoscută"
 }

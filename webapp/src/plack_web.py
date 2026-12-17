@@ -154,3 +154,36 @@ def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
             media_books.delete_edition(conn, e["uid"])
     db.delete_citation(conn, uid)
     return {"uid": uid, "binned": binned}
+
+
+# ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----
+ADD_KINDS = ("book", "manga", "film", "tv", "anime")
+
+
+def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", stream: Any = None, filename: str = "") -> dict[str, Any]:
+    """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search;
+    with one (books and comics only: 1 entry = 1 file) the file goes into the entry's edition."""
+    from . import api_discover, library_add, uploads
+
+    if kind not in ADD_KINDS:
+        raise ValueError("Pick what kind of entry this is")
+    if not " ".join(str(chosen.get("title") or "").split()):
+        raise ValueError("The entry needs a title")
+    if status and status not in {k for k, _ in media.NEUTRAL_STATUSES if k != "none"}:
+        raise ValueError("Unknown status")
+    chosen = {**chosen, "type": kind}
+    if stream is None:
+        return api_discover.add(conn, {**chosen, "status": status})
+    if db.kind_of(conn, kind).screen:
+        raise ValueError("Films and series play from the files in Videos; add them without a file")
+    if uploads.size_of(stream) > uploads.max_bytes():
+        raise ValueError(uploads.too_large())
+    uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
+    if error:
+        raise ValueError(error)
+    genres = plack_genres.from_tags([str(g) for g in chosen.get("genres") or []], plack_genres.genre_list(conn))
+    if genres:
+        db.set_citation_genres(conn, uid, genres)
+    if status:
+        api_library.set_tracking(conn, uid=uid, status=status)
+    return {"uid": uid}

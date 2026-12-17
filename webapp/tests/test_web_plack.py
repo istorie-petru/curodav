@@ -3,6 +3,8 @@ work, the films and episodes, the plack.<domain> root and its links in the sideb
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -239,3 +241,22 @@ def test_suggested_genres_can_be_dismissed(client):
     assert client.get("/plack/care/review").json()["items"][0]["fields"]["genres"] == ["Romance"]
     client.post("/plack/care/dismiss", json={"uids": [uid]}, headers=ORIGIN)
     assert client.get("/plack/care/review").json()["items"] == [] and _item(client, uid)["genres"] == []
+
+
+def test_the_add_window_adds_every_kind_and_a_book_with_its_one_file(client):
+    found = {"title": "Mushishi", "type": "anime", "provider": "anilist", "id": "457", "year": "2005", "genres": ["Slice of Life"]}
+    got = client.post("/plack/data/new", data={"chosen": json.dumps(found), "kind": "anime", "status": "planned"}, headers=ORIGIN).json()
+    item = _item(client, got["uid"])
+    assert item["type"] == "anime" and item["status"] == "planned" and item["genres"] == ["Slice of Life"]
+    typed = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, headers=ORIGIN).json()
+    assert _entry(client, typed["uid"])["type"] == "film"
+    book = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "My notes"}), "kind": "book", "status": "current"},
+                       files={"file": ("notes.txt", b"Chapter one.", "text/plain")}, headers=ORIGIN).json()
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        assert len(db.list_editions(conn, book["uid"])) == 1
+    assert _entry(client, book["uid"])["status"] == "current"
+    for refused in ({"kind": "game"}, {"kind": "book", "chosen": "{}"}, {"kind": "book", "status": "soon"}):
+        data = {"chosen": json.dumps({"title": "X"}), **refused}
+        assert client.post("/plack/data/new", data=data, headers=ORIGIN).status_code == 422
+    film_file = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, files={"file": ("s.mp4", b"x", "video/mp4")}, headers=ORIGIN)
+    assert film_file.status_code == 422

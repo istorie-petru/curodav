@@ -11,7 +11,7 @@ import hashlib
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from .. import api_discover, api_media, db, plack_care, plack_web, video, video_library
@@ -187,6 +187,18 @@ def add(body: Body_, conn=Depends(get_db)):
     """Adds a search or browse result as an entry without a file (a Cited work), with its status."""
     body = {k: v for k, v in body.items() if k not in ("progress", "progress_total")}
     return _run(api_discover.add, conn, body)
+
+
+@router.post("/data/new")
+def add_new(chosen: str = Form("{}"), kind: str = Form(""), status: str = Form(""), file: UploadFile | None = File(None), conn=Depends(get_db)):
+    """The Add window: a found or typed work of any kind Plack holds, with its one file for books and comics."""
+    try:
+        picked = json.loads(chosen)
+    except ValueError:
+        picked = {}
+    has_file = file is not None and bool(file.filename)
+    return _run(plack_web.add, conn, picked if isinstance(picked, dict) else {}, kind, status, file.file if has_file else None,
+                file.filename if has_file else "")
 
 
 @router.get("/cover/{uid}")
