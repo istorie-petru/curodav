@@ -172,5 +172,16 @@
  "p. %(n)s": "p. %(n)s",
  "read": "citit",
  "Back to Plack": "Înapoi la Plack",
- "Contents and highlights": "Cuprins și evidențieri"
+ "Contents and highlights": "Cuprins și evidențieri",
+ "Not reached: %(what)s. Try again in a moment.": "Nu au răspuns: %(what)s. Încearcă din nou peste puțin timp.",
+ "Loading more…": "Se încarcă mai multe…",
+ "Trending today": "În tendințe azi",
+ "Trending this week": "În tendințe săptămâna aceasta",
+ "Trending this year": "În tendințe anul acesta",
+ "Trending now": "În tendințe acum",
+ "Popular": "Populare",
+ "Highest rated": "Cele mai apreciate",
+ "Most popular": "Cele mai populare",
+ "All-time favourites": "Preferatele dintotdeauna",
+ "Popular this season": "Populare în acest sezon"
 }

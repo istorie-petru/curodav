@@ -230,51 +230,82 @@
   }
 
   // ---- Search: your library and the sources ----
+  // With no kind picked every kind in view is asked at once, a shelf each (István 2026-12-17). Before anything is typed the
+  // server's kept starter shelves show at once, so Search is never empty; one kind picked browses that kind's lists.
+  let starterKept = null;
+  const starterShelves = () => (starterKept = starterKept || get("/plack/data/starter").catch(() => { starterKept = null; return { sections: [] }; }));
+  const kindLabel = (k) => t((FIND_KINDS.find(([x]) => x === k) || [k, k])[1]);
+  function foundShelf(title, sub, items, kind, more) {
+    return h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("span", { class: "plk-sec-title" }, h("h2", {}, title), sub ? h("span", { class: "plk-card-sub" }, sub) : null),
+      more ? h("a", { href: "#/search", onclick: (e) => { e.preventDefault(); more(); } }, t("See all")) : null),
+    h("div", { class: "plk-row" }, items.map((x) => foundCard(x, x.type || kind))));
+  }
   function search(r) {
-    const kind = findKind();
+    const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
     const q = query.trim();
     const box = h("div", { class: "plk-found" });
     const parts = [box];
     const mine = q ? ofKind(lib.items).filter((i) => matches(i, q)) : [];
     if (mine.length) box.append(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("In your library")), h("span", { class: "plk-card-sub" }, String(mine.length))),
       grid(order(mine, "title").slice(0, 21), (i) => card(i, { pill: true }))));
-    const out = h("section", { class: "plk-shelf" }, h("p", { class: "plk-note" }, t("Searching…")));
+    const out = h("div", { class: "plk-found-out" }, h("p", { class: "plk-note" }, t("Searching…")));
     box.append(out);
     const mark = ++turn;
-    if (q) {
+    const unreachable = () => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); };
+    if (q && kind) {
       get(`/plack/data/search?kind=${encodeURIComponent(kind)}&q=${encodeURIComponent(q)}`).then((found) => {
         if (mark !== turn) return;
-        out.replaceChildren(h("div", { class: "plk-sec" }, h("h2", {}, t("Everywhere")), h("span", { class: "plk-card-sub" }, found.note || "")),
-          found.items.length ? grid(found.items, (x) => foundCard(x, kind)) : h("p", { class: "plk-note" }, t("Nothing found.")));
-      }).catch(() => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); });
+        out.replaceChildren(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("Everywhere")), h("span", { class: "plk-card-sub" }, found.note || "")),
+          found.items.length ? grid(found.items, (x) => foundCard(x, kind)) : h("p", { class: "plk-note" }, t("Nothing found."))));
+      }).catch(unreachable);
+    } else if (q) {
+      get(`/plack/data/search?kind=${encodeURIComponent(kinds.join(","))}&q=${encodeURIComponent(q)}`).then((found) => {
+        if (mark !== turn) return;
+        const shelves = found.sections.map((s) => foundShelf(kindLabel(s.key), String(s.items.length), s.items, s.key, () => change({ find: s.key, genre: "", year: "" })));
+        if (found.failed.length) shelves.push(h("p", { class: "plk-note" }, t("Not reached: %(what)s. Try again in a moment.", { what: found.failed.map(kindLabel).join(", ") })));
+        out.replaceChildren(...(shelves.length ? shelves : [h("p", { class: "plk-note" }, t("Nothing found."))]));
+      }).catch(unreachable);
+    } else if (!kind) {
+      starterShelves().then((found) => {
+        if (mark !== turn) return;
+        const shelves = found.sections.filter((s) => kinds.includes(s.key))
+          .map((s) => foundShelf(kindLabel(s.key), t(s.list || ""), s.items, s.key, () => change({ find: s.key, genre: "", year: "" })));
+        out.replaceChildren(...(shelves.length ? shelves : [h("p", { class: "plk-note" }, t(found.note || "Nothing to show."))]));
+      });
     } else {
       const key = kind + "|" + (f.genre || "") + "|" + (f.year || "");
       const draw = (lists) => {
         if (mark !== turn) return;
-        const sections = lists.sections.map((s) => h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, s.title)), h("div", { class: "plk-row" }, s.items.map((x) => foundCard(x, kind)))));
+        const sections = lists.sections.map((s) => foundShelf(t(s.title), "", s.items, kind));
         out.replaceChildren(...(sections.length ? sections : [h("p", { class: "plk-note" }, lists.note || t("Nothing to show."))]));
       };
       if (browseKept.has(key)) draw(browseKept.get(key));
       else {
+        // The kept starter shelf of this kind shows while its lists come.
+        if (!f.genre && !f.year) starterShelves().then((found) => {
+          const s = found.sections.find((x) => x.key === kind);
+          if (s && mark === turn && !browseKept.has(key)) out.replaceChildren(foundShelf(t(s.list || ""), "", s.items, kind), h("p", { class: "plk-note" }, t("Loading more…")));
+        });
         const p = new URLSearchParams({ kind });
         if (f.genre && (kind === "anime" || kind === "manga")) p.set("genre", f.genre);
         if (f.year && (kind === "anime" || kind === "manga")) p.set("year", f.year);
-        get("/plack/data/browse?" + p).then((lists) => { browseKept.set(key, lists); draw(lists); })
-          .catch(() => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); });
+        get("/plack/data/browse?" + p).then((lists) => { browseKept.set(key, lists); draw(lists); }).catch(unreachable);
       }
     }
     return parts;
   }
-  // What the sources are asked for: the view's kind, or the one picked in Filters among the view's (Shows: anime, series, films).
-  function findKind() {
-    const offered = VIEW_FIND[f.view] || FIND_KINDS.map(([k]) => k);
-    return offered.includes(f.find) ? f.find : offered[0];
+  // The kinds the sources are asked for: the one picked in Filters, else every kind of the view (none picked: all five).
+  const inView = () => VIEW_FIND[f.view] || FIND_KINDS.map(([k]) => k);
+  function findKinds() {
+    const offered = inView();
+    return offered.includes(f.find) ? [f.find] : offered;
   }
   async function addFound(found, kind, status) {
     try {
       const made = await send("/plack/data/add", "POST", { ...found, type: found.type || kind, status });
       CCUI.toast(t("Added %(t)s", { t: found.title }));
       browseKept.clear();
+      starterKept = null;
       await load();
       openItem(made.uid);
     } catch (e) { failed(); }
@@ -565,8 +596,9 @@
     }
     if (page === "library" || page === "tracking") groups.push(group(t("Order"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
     if (page === "search") {
-      const kind = findKind(), offered = FIND_KINDS.filter(([k]) => (VIEW_FIND[f.view] || [k]).includes(k));
-      if (offered.length > 1) groups.push(group(t("Look for"), ...offered.map(([k, n]) => opt(t(n), kind === k, () => change({ find: k })))));
+      const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "", offered = FIND_KINDS.filter(([k]) => inView().includes(k));
+      if (offered.length > 1) groups.push(group(t("Look for"), opt(t("All"), !inView().includes(f.find), () => change({ find: "", genre: "", year: "" })),
+        ...offered.map(([k, n]) => opt(t(n), f.find === k, () => change({ find: k, genre: "", year: "" })))));
       if (kind === "anime" || kind === "manga") {
         const genres = (browseKept.get(kind + "||") || {}).genres || ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Thriller"];
         groups.push(group(t("Genre"), opt(t("Any"), !f.genre, () => change({ genre: "" })), ...genres.map((g) => opt(t(g), f.genre === g, () => change({ genre: g })))));
@@ -576,16 +608,20 @@
     }
     if (!groups.length) groups.push(h("p", { class: "header-filters-none" }, t("This page has no filters of its own.")));
     const foot = h("div", { class: "header-filters-foot" });
-    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ status: "", order: "", genre: "", year: "" }); } }, t("Clear all")));
+    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ view: "", find: "", status: "", order: "", genre: "", year: "" }); } }, t("Clear all")));
     foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
     filtersPanel.replaceChildren(...groups, foot);
   }
+  // Every filter on is a pill in the search field, the header's view (Books, Comics, Shows) first; none on: everything.
+  const VIEW_NAMES = { books: "Books", comics: "Comics", shows: "Shows" };
   function activeChips() {
     const page = route().name, chips = [];
+    if (VIEW_NAMES[f.view]) chips.push([t(VIEW_NAMES[f.view]), "view"]);
     if ((page === "library" || page === "series") && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
-    if (page === "search" && (VIEW_FIND[f.view] || []).length !== 1) chips.push([t((FIND_KINDS.find(([k]) => k === findKind()) || ["", ""])[1]), "find"]);
-    if (page === "search" && f.genre && ["anime", "manga"].includes(findKind())) chips.push([t(f.genre), "genre"]);
-    if (page === "search" && f.year && ["anime", "manga"].includes(findKind())) chips.push([String(f.year), "year"]);
+    const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
+    if (page === "search" && inView().length > 1 && inView().includes(f.find)) chips.push([kindLabel(f.find), "find"]);
+    if (page === "search" && f.genre && ["anime", "manga"].includes(kind)) chips.push([t(f.genre), "genre"]);
+    if (page === "search" && f.year && ["anime", "manga"].includes(kind)) chips.push([String(f.year), "year"]);
     return chips;
   }
   function paintFilters() {
@@ -593,7 +629,7 @@
     form.querySelectorAll(".plk-field-chip").forEach((el) => el.remove());
     const at = field.closest(".search-field, .cc-search-field") || field;
     const chips = activeChips();
-    chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change({ [key]: "" }); } }, label, icon("x"))));
+    chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change(key === "view" || key === "find" ? { [key]: "", find: "", genre: "", year: "" } : { [key]: "" }); } }, label, icon("x"))));
     filtersButton.classList.toggle("is-on", chips.length > 0);
     let badge = filtersButton.querySelector("span");
     if (chips.length) { if (!badge) { badge = h("span", {}); filtersButton.append(badge); } badge.textContent = String(chips.length); } else if (badge) badge.remove();
@@ -626,7 +662,7 @@
   // A view applies on every page; picking the one that is on shows everything again.
   document.querySelectorAll(".header-view[data-view]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
-    change({ view: f.view === a.dataset.view ? "" : a.dataset.view });
+    change({ view: f.view === a.dataset.view ? "" : a.dataset.view, find: "", genre: "", year: "" });
   }));
   // Typing searches the list in view; on Home it goes to Search, which also asks the sources.
   if (field) {

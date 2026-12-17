@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import api_discover, db, main, sidebar_apps, web_apps
+from src.routers import plack as plack_router
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -18,6 +19,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("CC_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("CC_SKIP_AUTH", "1")
     monkeypatch.setenv("CC_MODULES", "library")
+    monkeypatch.setattr(plack_router, "_warm_starter", lambda db_path: None)  # the starter shelves ask the sources
     folder = tmp_path / "files" / "Collections" / "Videos"
     (folder / "Northern Line" / "Season 1").mkdir(parents=True)
     for n in (1, 2):
@@ -138,3 +140,11 @@ def test_read_shows_only_for_files_the_reader_opens(client, monkeypatch):
     assert _item(client, uid)["readable"] is False  # a text file opens only once Calibre converts it
     monkeypatch.setattr(book_convert, "tools_available", lambda: True)
     assert _item(client, uid)["readable"] is True
+
+
+def test_search_over_every_kind_and_the_starter_shelves(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(api_discover, "search_many", lambda conn, kinds, q: {"sections": [{"key": k, "items": []} for k in kinds], "failed": []})
+    got = client.get("/plack/data/search", params={"kind": "book,anime", "q": "Dune"}).json()
+    assert [s["key"] for s in got["sections"]] == ["book", "anime"]
+    monkeypatch.setattr(api_discover, "starter", lambda conn, path: {"sections": [{"key": "book", "items": []}], "stale": False, "note": ""})
+    assert client.get("/plack/data/starter").json() == {"sections": [{"key": "book", "items": []}], "note": ""}

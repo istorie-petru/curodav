@@ -11,13 +11,15 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
-from . import api_library, db, media, media_metadata
+from . import api_library, db, log, media, media_metadata
 from .db import media as media_db
 from .api_write import EditError
 
@@ -132,6 +134,17 @@ def _held(key: tuple[Any, ...], make: Callable[[], Any]) -> Any:
     return made
 
 
+def _lists(kind: str, key: str, genre: str = "", year: int = 0) -> list[tuple[str, str, list[dict[str, Any]]]]:
+    """A kind's browse lists, kept in memory for an hour. Asks no database, so it can run beside the other kinds."""
+    if kind in ("anime", "manga"):
+        return _held((kind, genre, year), lambda: _anilist_lists(kind, genre, year))
+    if kind == "tv":
+        return _held((kind,), _shows)
+    if kind == "film":
+        return _held((kind, key), lambda: _films(key))
+    return _held((kind,), _book_lists)
+
+
 def _marked(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each result with the uid of the entry the library already holds for it, "" when it holds none."""
     out = []
@@ -157,14 +170,7 @@ def browse(conn: sqlite3.Connection, kind: str, genre: str = "", year: int = 0) 
     if kind == "film" and source != "tmdb":
         return {**answer, "note": "Add a TMDB key in Settings, Library to browse films. Search works without it."}
     try:
-        if kind in ("anime", "manga"):
-            lists = _held((kind, genre, year), lambda: _anilist_lists(kind, genre, year))
-        elif kind == "tv":
-            lists = _held((kind,), _shows)
-        elif kind == "film":
-            lists = _held((kind, key), lambda: _films(key))
-        else:
-            lists = _held((kind,), _book_lists)
+        lists = _lists(kind, key, genre, year)
     except media_metadata.LookupError_:
         return {**answer, "note": f"{media_metadata.PROVIDERS[source]} could not be reached. Try again in a moment."}
     answer["sections"] = [{"key": k, "title": t, "items": _marked(conn, items)} for k, t, items in lists if items]
@@ -179,6 +185,109 @@ def search(conn: sqlite3.Connection, kind: str, q: str) -> dict[str, Any]:
     except media_metadata.LookupError_:
         return {"items": [], "note": "The source could not be reached. Try again in a moment."}
     return {"items": _marked(conn, [{**r, "type": r["type"] or kind} for r in results]), "note": ""}
+
+
+NAMES = {"book": "Books", "manga": "Manga", "anime": "Anime", "tv": "Series", "film": "Films"}
+
+
+def search_many(conn: sqlite3.Connection, kinds: list[str], q: str) -> dict[str, Any]:
+    """One search over several kinds at once (Plack's Search with no kind picked), each source asked side by side.
+    Answers a section per kind that found something, in the order asked; `failed` the kinds whose source did not answer."""
+    for kind in kinds:
+        _check(kind)
+    key, off = db.tmdb_key(conn), db.sources_off(conn)
+
+    def one(kind: str) -> list[dict[str, Any]] | None:
+        try:
+            return media_metadata.search(kind, q, key, off)
+        except media_metadata.LookupError_:
+            return None
+
+    with ThreadPoolExecutor(max_workers=len(kinds) or 1) as pool:
+        answers = list(pool.map(one, kinds))
+    sections, failed = [], []
+    for kind, results in zip(kinds, answers):
+        if results is None:
+            failed.append(kind)
+        elif results:
+            sections.append({"key": kind, "title": NAMES[kind], "items": _marked(conn, [{**r, "type": r["type"] or kind} for r in results])})
+    return {"sections": sections, "failed": failed}
+
+
+_starter_lock = threading.Lock()
+STARTER_SHOWN = 12
+STARTER_FRESH = 12 * 3600  # older starter shelves are still shown at once, and fetched again behind them
+
+
+def starter_file(db_path: Path) -> Path:
+    """Plack's starter shelves, kept beside the database so Search is never empty, even right after a restart."""
+    return Path(db_path).parent / "plack_starter.json"
+
+
+def _starter_read(path: Path) -> dict[str, Any] | None:
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        return kept if isinstance(kept, dict) and isinstance(kept.get("sections"), list) else None
+    except (OSError, ValueError):
+        return None
+
+
+def starter_refresh(conn: sqlite3.Connection, path: Path) -> dict[str, Any]:
+    """Asks every source for its first list side by side and keeps a dozen of each kind. A kind whose source is off or does
+    not answer keeps what the file held for it before; nothing is written when no source answered at all."""
+    with _starter_lock:
+        return _starter_make(conn, path)
+
+
+def _starter_make(conn: sqlite3.Connection, path: Path) -> dict[str, Any]:
+    key, off = db.tmdb_key(conn), db.sources_off(conn)
+    before = {s.get("key"): s for s in (_starter_read(path) or {}).get("sections", [])}
+
+    def one(kind: str) -> tuple[str, list[dict[str, Any]]] | None:
+        source = media_metadata.provider_for(kind, key, off)
+        if not source or source in off or (kind == "film" and source != "tmdb"):
+            return None
+        try:
+            lists = _lists(kind, key)
+        except media_metadata.LookupError_:
+            return None
+        return next(((title, items[:STARTER_SHOWN]) for _, title, items in lists if items), None)
+
+    with ThreadPoolExecutor(max_workers=len(NAMES)) as pool:
+        answers = list(pool.map(one, NAMES))
+    sections, fresh = [], 0
+    for kind, got in zip(NAMES, answers):
+        if got:
+            fresh += 1
+            sections.append({"key": kind, "title": NAMES[kind], "list": got[0], "items": got[1]})
+        elif kind in before and (media_metadata.provider_for(kind, key, off) not in ("", *off)):
+            sections.append(before[kind])
+    made = {"at": time.time(), "sections": sections}
+    if fresh:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            part = path.with_suffix(".part")
+            part.write_text(json.dumps(made, ensure_ascii=False), encoding="utf-8")
+            part.replace(path)
+        except OSError as exc:
+            log.get_logger(__name__).warning("Plack starter shelves not kept: %s", exc)
+    return made
+
+
+def starter(conn: sqlite3.Connection, path: Path) -> dict[str, Any]:
+    """The shelves Search shows before anything is typed: a few trending books, manga, anime, series and films. Answers what
+    the file keeps at once; `stale` says it should be fetched again behind the page. With no file yet it is made now."""
+    kept = _starter_read(path)
+    if kept is None:
+        kept, stale = starter_refresh(conn, path), False
+    else:
+        stale = time.time() - float(kept.get("at") or 0) > STARTER_FRESH
+    off = db.sources_off(conn)
+    key = db.tmdb_key(conn)
+    sections = [{**s, "items": _marked(conn, s["items"])} for s in kept["sections"]
+                if s.get("key") in NAMES and media_metadata.provider_for(s["key"], key, off) not in ("", *off) and s.get("items")]
+    note = "" if sections else "The sources could not be reached. Try again in a moment."
+    return {"sections": sections, "stale": stale, "note": note}
 
 
 def covers_folder(db_path: Path) -> Path:

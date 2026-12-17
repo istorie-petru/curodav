@@ -14,7 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from .. import api_discover, api_media, plack_web, video, video_library
+from .. import api_discover, api_media, db, plack_web, video, video_library
 from ..api_write import EditError
 from ..deps import get_db, templates
 
@@ -51,6 +51,7 @@ def library(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
     """Sent with an ETag, so an unchanged library is a short 304."""
     found = plack_web.library(conn)
     tasks.add_task(video.probe_pending, request.app.state.settings.db_path)
+    tasks.add_task(_warm_starter, request.app.state.settings.db_path)
     body = json.dumps(found, ensure_ascii=False, separators=(",", ":")).encode()
     tag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
     headers = {"ETag": tag, "Cache-Control": "private, no-cache"}
@@ -83,7 +84,32 @@ def browse(kind: str, genre: str = "", year: int = 0, conn=Depends(get_db)):
 
 @router.get("/data/search")
 def search(kind: str, q: str, conn=Depends(get_db)):
-    return _run(api_discover.search, conn, kind, q)
+    """`kind` is one kind, or several joined by commas (no kind picked): those answer a section per kind."""
+    kinds = [k for k in kind.split(",") if k]
+    if len(kinds) == 1:
+        return _run(api_discover.search, conn, kinds[0], q)
+    return _run(api_discover.search_many, conn, kinds, q)
+
+
+@router.get("/data/starter")
+def starter(request: Request, tasks: BackgroundTasks, conn=Depends(get_db)):
+    """The shelves Search shows before anything is typed, kept on disk so they show at once; old ones are fetched again after."""
+    db_path = request.app.state.settings.db_path
+    found = _run(api_discover.starter, conn, api_discover.starter_file(db_path))
+    if found.pop("stale"):
+        tasks.add_task(_refresh_starter, db_path)
+    return found
+
+
+def _refresh_starter(db_path):
+    with db.connect(db_path) as conn:
+        api_discover.starter_refresh(conn, api_discover.starter_file(db_path))
+
+
+def _warm_starter(db_path):
+    """Opening Plack makes the starter shelves once, so the first visit to Search finds them ready."""
+    if not api_discover.starter_file(db_path).exists():
+        _refresh_starter(db_path)
 
 
 @router.get("/data/found-cover")
