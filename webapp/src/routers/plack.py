@@ -36,7 +36,7 @@ def _run(call, *args):
 
 @router.get("")
 def page(request: Request):
-    return templates.TemplateResponse("plack.html", {"request": request})
+    return templates.TemplateResponse("plack.html", {"request": request, "add_accept": plack_web.ADD_ACCEPT})
 
 
 @router.get("/read/{uid}")
@@ -199,6 +199,12 @@ def add_new(chosen: str = Form("{}"), kind: str = Form(""), status: str = Form("
     has_file = file is not None and bool(file.filename)
     return _run(plack_web.add, conn, picked if isinstance(picked, dict) else {}, kind, status, file.file if has_file else None,
                 file.filename if has_file else "")
+
+
+@router.post("/data/read-file")
+def read_file(file: UploadFile = File(...)):
+    """The Add window reads a dropped file's own details first; nothing is stored until Add."""
+    return _run(plack_web.read_file, file.file, file.filename or "")
 
 
 @router.get("/cover/{uid}")

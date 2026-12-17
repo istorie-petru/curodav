@@ -261,5 +261,12 @@
  "Pick what kind of entry this is": "Alege ce tip de intrare este",
  "The entry needs a title": "Intrarea are nevoie de un titlu",
  "Films and series play from the files in Videos; add them without a file": "Filmele și serialele rulează din fișierele din Videoclipuri; adaugă-le fără fișier",
- "Unknown status": "Stare necunoscută"
+ "Unknown status": "Stare necunoscută",
+ "Choose or drop books and comics": "Alege sau trage cărți și benzi desenate",
+ "Search the sources": "Caută în surse",
+ "The sources know no such title": "Sursele nu cunosc acest titlu",
+ "Added %(n)s entries": "Au fost adăugate %(n)s intrări",
+ "Added to Plack": "Adăugat în Plack",
+ "Comic": "Bandă desenată",
+ "Skip": "Sari peste"
 }

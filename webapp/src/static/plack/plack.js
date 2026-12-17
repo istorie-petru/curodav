@@ -316,90 +316,206 @@
     } catch (e) { failed(); }
   }
 
-  // ---- Add (István 2026-12-17): the header's +, for every kind Plack holds. Left the few inputs (Kind, Status, one File for
-  // books and comics), right the sources' search; Add in the footer. Nothing picked adds the typed title alone. ----
-  const ADD_KINDS = [["book", "Books"], ["manga", "Comics"], ["film", "Films"], ["tv", "Series"], ["anime", "Anime"]];
+  // ---- Add (István 2026-12-17), as Sound's Add: files picked or dropped go one after another in the same window (Next on
+  // each, Done on the last, Skip between; 1 entry = 1 file). Left the file and the entry's details, read from the file
+  // itself; right a search of the sources whose pick fills them. Films, series and anime, which play from Videos, are
+  // added without a file: type or search, pick, Done. ----
+  const ADD_KINDS = [["book", "Book"], ["manga", "Comic"], ["film", "Film"], ["tv", "Series"], ["anime", "Anime"]];
   const FILE_KINDS = new Set(["book", "manga"]);
   const personName = (a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "));
-  function addWindow() {
-    const viewKind = { books: "book", comics: "manga", shows: "film" }[f.view] || "book";
-    let kind = viewKind, status = "planned", picked = null, timer = 0, asked = 0;
-    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-modal", maxWidth: "880px" });
-    const kinds = h("div", { class: "segmented", role: "group", "aria-label": t("Kind") });
-    const file = h("input", { type: "file", class: "input", "aria-label": t("File") });
-    const fileRow = h("label", { class: "plk-add-field" }, h("span", { class: "plk-add-label" }, t("File")), file);
-    const statusBtn = h("button", { type: "button", class: "btn plk-add-status" });
-    const query = h("input", { type: "search", class: "input", autocomplete: "off", spellcheck: "false", "aria-label": t("Title, author or ISBN") });
-    const results = h("div", { class: "plk-add-results" });
-    const addBtn = h("button", { type: "button", class: "btn primary", disabled: true }, icon("plus"), t("Add"));
-    const paintKinds = () => kinds.replaceChildren(...ADD_KINDS.map(([k, n]) => h("button", { type: "button", class: "seg-btn" + (k === kind ? " active" : ""), "aria-pressed": String(k === kind),
-      onclick: () => { if (k === kind) return; kind = k; paintKinds(); fileRow.hidden = !FILE_KINDS.has(kind); if (fileRow.hidden) file.value = ""; look(); } }, t(n))));
-    const paintStatus = () => statusBtn.replaceChildren(t(NEUTRAL[status]), icon("chevron-down"));
-    statusBtn.addEventListener("click", () => CCUI.menu.open({ anchor: statusBtn, ariaLabel: t("Status"), entries: STATUSES.map((s) => ({ label: t(NEUTRAL[s]), checked: s === status, onSelect: () => { status = s; paintStatus(); } })) }));
-    const ready = () => { addBtn.disabled = !(picked || query.value.trim()); };
-    function row(found) {
-      const owned = found.in_library && byUid.get(found.in_library);
-      const who = (found.authors || []).map(personName).filter(Boolean).slice(0, 2).join(", ");
-      const b = h("button", { type: "button", class: "plk-add-result" + (picked === found ? " is-picked" : ""), "aria-pressed": String(picked === found), disabled: !!owned,
-        onclick: () => { picked = picked === found ? null : found; results.querySelectorAll(".plk-add-result").forEach((el) => { el.classList.toggle("is-picked", el === b && !!picked); el.setAttribute("aria-pressed", String(el === b && !!picked)); }); ready(); } },
-        foundCover(found), h("span", { class: "plk-add-result-text" }, h("strong", {}, found.title), h("span", { class: "plk-card-sub" }, [who, found.year, owned ? t("In your library") : ""].filter(Boolean).join(" · "))),
-        icon("check"));
+  const SOURCE_KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "total", "url", "subtitle"];
+  function addWindow(startFiles) {
+    let kind = ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", status = "planned", genres = [], hit = null;
+    let files = [], at = 0, added = [], timer = 0, asked = 0, sending = false;
+    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => finish() });
+    const heading = m.dialog.querySelector(".modal-header h1");
+    // Left: the file, then the details.
+    const fileBox = document.getElementById("plk-add-file").content.cloneNode(true).firstElementChild;
+    const fileInput = fileBox.querySelector('input[type="file"]'), fileName = fileBox.querySelector("[data-upload-value]");
+    const state = h("p", { class: "plk-card-sub plk-add-state", role: "status" });
+    const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
+    const text = (name, numeric) => h("input", { type: "text", name, autocomplete: "off", spellcheck: "false", inputmode: numeric ? "numeric" : null });
+    const title = text("title"), authors = text("authors"), year = text("year", true);
+    const pick = (label, paintText, entries) => {
+      const value = h("span", {});
+      const b = h("button", { type: "button", class: "btn plk-select", "aria-haspopup": "true", "aria-label": label, onclick: () => CCUI.menu.open({ anchor: b, ariaLabel: label, entries: entries() }) }, value, icon("chevron-down"));
+      b.paint = () => { value.textContent = paintText(); };
+      b.paint();
       return b;
+    };
+    const kindBtn = pick(t("Kind"), () => t(ADD_KINDS.find(([k]) => k === kind)[1]), () => ADD_KINDS.map(([k, n]) => ({ label: t(n), checked: k === kind, onSelect: () => setKind(k) })));
+    const statusBtn = pick(t("Status"), () => t(NEUTRAL[status]), () => STATUSES.map((s) => ({ label: t(NEUTRAL[s]), checked: s === status, onSelect: () => { status = s; statusBtn.paint(); } })));
+    const genreBtn = pick(t("Genres"), () => (genres.length ? genres.map((g) => t(g)).join(", ") : t("None")), () => (lib.genres || []).map((g) => ({ label: t(g), checked: genres.includes(g), onSelect: () => {
+      if (genres.includes(g)) genres = genres.filter((x) => x !== g);
+      else if (genres.length >= 3) { CCUI.toast(t("An entry has at most three genres")); return; }
+      else genres = [...genres, g];
+      genreBtn.paint();
+    } })));
+    const fileField = h("div", { class: "plk-add-filebox" }, fileBox, state);
+    const genreRow = field(t("Genres"), genreBtn);
+    const more = h("button", { type: "button", class: "btn ghost btn-sm plk-add-more" }, icon("plus"), " " + t("Add a detail"));
+    more.addEventListener("click", () => { genreRow.hidden = false; more.hidden = true; genreBtn.focus(); });
+    const authorsRow = field(t("Authors"), authors);
+    const details = h("div", { class: "plk-add-details" }, field(t("Kind"), kindBtn), field(t("Title"), title), authorsRow, field(t("Year"), year),
+      field(t("Status"), statusBtn), genreRow, more);
+    // Right: the sources, for the kind on the left.
+    const query = h("input", { type: "search", autocomplete: "off", spellcheck: "false" });
+    const results = h("div", { class: "plk-add-results", role: "list", "aria-live": "polite" });
+    const find = h("div", { class: "plk-add-find" }, field(t("Search the sources"), h("span", { class: "search-field" }, icon("search"), query)), results);
+    const skip = h("button", { type: "button", class: "btn ghost", hidden: true, onclick: () => step(1) }, t("Skip"));
+    const go = h("button", { type: "button", class: "btn primary", disabled: true });
+    m.body.append(h("div", { class: "plk-add" }, h("div", { class: "plk-add-inputs" }, fileField, details), find));
+    m.footer.append(skip, h("span", { class: "spacer" }), go);
+
+    const file = () => files[at] || null;
+    const ready = () => { go.disabled = sending || !title.value.trim(); };
+    const paintGenres = () => { genreRow.hidden = !genres.length; more.hidden = !!genres.length; genreBtn.paint(); };
+    function setKind(k) {
+      kind = k;
+      kindBtn.paint();
+      fileField.hidden = !FILE_KINDS.has(kind) && !files.length;
+      authorsRow.hidden = !FILE_KINDS.has(kind);  // films, series and anime have no authors here
+      if (query.value.trim()) look();
+    }
+    function label() {
+      const last = at >= files.length - 1;
+      go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (last ? t("Done") : t("Next")));
+      heading.textContent = files.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: files.length }) : t("Add to Plack");
+      skip.hidden = files.length < 2 || last;
+      ready();
+    }
+    function clear() {
+      hit = null; genres = []; title.value = ""; authors.value = ""; year.value = "";
+      paintGenres();
+      results.replaceChildren();
+    }
+    function fill(found) {
+      hit = found;
+      title.value = found.title || title.value;
+      const names = (found.authors || []).map(personName).filter(Boolean);
+      if (names.length) authors.value = names.join(", ");
+      if (found.year) year.value = String(found.year).slice(0, 4);
+      if (!genres.length && found.genres && found.genres.length) { genres = (found.genres || []).filter((g) => (lib.genres || []).includes(g)).slice(0, 3); paintGenres(); }
+      results.querySelectorAll(".plk-add-hit").forEach((b) => b.classList.toggle("is-picked", b.ccHit === found));
+      ready();
     }
     async function look() {
       const q = query.value.trim(), mark = ++asked;
-      picked = null; ready();
-      if (q.length < 2) { results.replaceChildren(h("p", { class: "plk-note" }, t("Type a title to look it up, or add it as you typed it."))); return; }
+      if (!q) { results.replaceChildren(); return; }
       results.replaceChildren(h("p", { class: "plk-note" }, t("Loading…")));
       try {
         const got = await get("/plack/data/search?" + new URLSearchParams({ kind, q }));
         if (mark !== asked) return;
-        const items = got.items || [];
-        results.replaceChildren(...(items.length ? items.map(row) : [h("p", { class: "plk-note" }, got.note ? t(got.note) : t("Nothing found. Add adds it as you typed it."))]));
+        const items = (got.items || []).slice(0, 12);
+        if (!items.length) { results.replaceChildren(h("p", { class: "plk-note" }, got.note ? t(got.note) : t("The sources know no such title"))); return; }
+        results.replaceChildren(...items.map((r) => {
+          const owned = r.in_library && byUid.get(r.in_library);
+          const who = (r.authors || []).map(personName).filter(Boolean).slice(0, 2).join(", ");
+          return Object.assign(h("button", { type: "button", class: "plk-add-hit", role: "listitem", onclick: () => fill(r) },
+            foundCover(r), h("span", { class: "plk-add-hit-text" }, h("span", { class: "plk-add-hit-title" }, r.title),
+              h("span", { class: "plk-card-sub" }, [who, r.year, owned ? t("In your library") : ""].filter(Boolean).join(" · ")))), { ccHit: r });
+        }));
       } catch (e) { if (mark === asked) results.replaceChildren(h("p", { class: "plk-note" }, t("That did not work. Please try again."))); }
     }
-    query.addEventListener("input", () => { ready(); clearTimeout(timer); timer = setTimeout(look, 400); });
-    query.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); look(); } });
-    addBtn.addEventListener("click", async () => {
+    query.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); look(); } });
+    query.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 500); });
+    title.addEventListener("input", ready);
+    // A file's own details first; then the sources are asked by its title.
+    async function show() {
+      clear();
+      label();
+      const one = file();
+      if (!one) { title.focus(); return; }
+      if (fileName) setTimeout(() => { fileName.textContent = one.name; });
+      state.textContent = t("Reading %(name)s…", { name: one.name });
       const form = new FormData();
-      form.append("chosen", JSON.stringify(picked || { title: query.value.trim() }));
+      form.append("file", one);
+      try {
+        const resp = await fetch("/plack/data/read-file", { method: "POST", body: form, headers: { Accept: "application/json" } });
+        const got = await resp.json();
+        if (!resp.ok) throw new Error(got.detail || String(resp.status));
+        if (file() !== one) return;
+        setKind(got.kind);
+        title.value = got.title || "";
+        authors.value = (got.authors || []).join(", ");
+        year.value = got.year || "";
+        query.value = [got.title, (got.authors || [])[0]].filter(Boolean).join(" ");
+        state.textContent = "";
+        look();
+      } catch (e) { state.textContent = ""; title.value = one.name.replace(/\.[^.]+$/, ""); }
+      ready();
+      title.focus();
+    }
+    function step(by) {
+      at += by;
+      if (at >= files.length) { m.close(); return; }
+      show();
+    }
+    function choose(list) {
+      files = [...list].filter((x) => x.size || x.name);
+      at = 0;
+      if (files.length) setKind(files.some((x) => /\.(cb[zrt7]|cbz)$/i.test(x.name)) ? "manga" : "book");
+      fileBox.hidden = files.length > 1;
+      show();
+    }
+    go.addEventListener("click", async () => {
+      const name = title.value.trim();
+      if (!name) { CCUI.toast(t("The entry needs a title")); return; }
+      const chosen = { title: name, authors: authors.value.split(",").map((x) => x.trim()).filter(Boolean), year: year.value.trim(), genres };
+      if (hit) for (const k of SOURCE_KEEP) if (hit[k]) chosen[k] = hit[k];
+      const form = new FormData();
+      form.append("chosen", JSON.stringify(chosen));
       form.append("kind", kind);
       form.append("status", status);
-      if (!fileRow.hidden && file.files[0]) form.append("file", file.files[0]);
-      addBtn.disabled = true;
+      const one = file();
+      if (one && FILE_KINDS.has(kind)) form.append("file", one);
+      sending = true; ready();
       try {
         const resp = await fetch("/plack/data/new", { method: "POST", body: form, headers: { Accept: "application/json" } });
         if (resp.redirected || resp.status === 401) { window.location.reload(); return; }
         const got = await resp.json().catch(() => ({}));
-        if (!resp.ok) { CCUI.toast(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."), { variant: "error" }); ready(); return; }
-        m.close();
-        CCUI.toast(t("Added %(t)s", { t: (picked || {}).title || query.value.trim() }));
-        browseKept.clear();
-        starterKept = null;
-        await load();
-        openItem(got.uid);
-      } catch (e) { failed(); ready(); }
+        if (!resp.ok) { CCUI.toast(got.detail ? t(String(got.detail)) : t("That did not work. Please try again."), { variant: "error" }); return; }
+        added.push(got.uid);
+        if (at < files.length - 1) step(1);
+        else m.close();
+      } catch (e) { failed(); }
+      finally { sending = false; ready(); }
     });
-    paintKinds();
-    paintStatus();
-    fileRow.hidden = !FILE_KINDS.has(kind);
-    m.body.append(h("div", { class: "plk-add" },
-      h("div", { class: "plk-add-side" },
-        h("div", { class: "plk-add-field" }, h("span", { class: "plk-add-label" }, t("Kind")), kinds),
-        h("div", { class: "plk-add-field" }, h("span", { class: "plk-add-label" }, t("Status")), statusBtn),
-        fileRow),
-      h("div", { class: "plk-add-find" }, h("label", { class: "plk-add-field" }, h("span", { class: "plk-add-label" }, t("Title, author or ISBN")), query), results)));
-    m.footer.append(h("span", { class: "spacer" }), addBtn);
-    look();
-    query.focus();
+    // Entries already added stay added when the window is closed half way through.
+    async function finish() {
+      if (!added.length) return;
+      browseKept.clear();
+      starterKept = null;
+      await load();
+      if (added.length > 1) CCUI.toast(t("Added %(n)s entries", { n: added.length }));
+      else { CCUI.toast(t("Added to Plack")); openItem(added[0]); }
+    }
+    fileInput.addEventListener("change", () => choose(fileInput.files));
+    m.dialog.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+    m.dialog.addEventListener("drop", (e) => {
+      if (!e.dataTransfer.files.length || e.target.closest("[data-upload-zone]")) return;
+      e.preventDefault();
+      choose(e.dataTransfer.files);
+    });
+    setKind(kind);
+    paintGenres();
+    if (startFiles && startFiles.length) choose(startFiles);
+    else { label(); title.focus(); }
   }
   const addButton = document.querySelector("[data-plk-add]");
   if (addButton) {
-    addButton.addEventListener("click", addWindow);
+    addButton.addEventListener("click", () => addWindow());
     // Right of the views, as Sound's + sits right of its tabs.
     const views = document.querySelector(".plk-top .header-views");
     if (views && window.matchMedia("(min-width: 721px)").matches) views.after(addButton);
   }
+  // Books and comics dropped on Plack's page open the window with them, one after another.
+  document.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files") && !document.querySelector(".plk-add-window")) e.preventDefault(); });
+  document.addEventListener("drop", (e) => {
+    if (!e.dataTransfer.files.length || document.querySelector(".plk-add-window") || e.target.closest("[data-upload-zone]")) return;
+    e.preventDefault();
+    addWindow(e.dataTransfer.files);
+  });
 
   // ---- Tracking ----
   const ofGenre = (i) => !f.shelf_genre || (i.genres || []).includes(f.shelf_genre);

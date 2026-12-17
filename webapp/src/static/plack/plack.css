@@ -253,22 +253,25 @@ body.plk-playing .toast-stack{z-index:100;}
 .plk-hist{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-2) 4px; border-bottom:1px solid var(--separator); font-size:var(--text-sm);}
 .plk-hist > span{display:flex; flex-direction:column;}
 
-/* Add window: the few inputs left, the sources' search right (as the Library's Add, canon 7). */
-.plk-add{display:grid; grid-template-columns:minmax(220px, 280px) 1fr; gap:var(--space-5); min-height:420px;}
-.plk-add-side{display:flex; flex-direction:column; gap:var(--space-4);}
-.plk-add-field{display:flex; flex-direction:column; gap:6px;}
-.plk-add-field[hidden]{display:none;}
-.plk-add-label{font-size:var(--text-sm); color:var(--fg-secondary);}
-.plk-add-status{justify-content:space-between; width:100%;}
-.plk-add-find{display:flex; flex-direction:column; gap:var(--space-3); min-width:0;}
-.plk-add-results{display:flex; flex-direction:column; gap:2px; max-height:420px; overflow-y:auto;}
-.plk-add-result{display:grid; grid-template-columns:40px 1fr 16px; align-items:center; gap:var(--space-3); padding:6px 8px; border:0; border-radius:var(--radius-md, 8px); background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
-.plk-add-result:hover:not(:disabled){background:var(--row-hover);}
-.plk-add-result:disabled{opacity:.55; cursor:default;}
-.plk-add-result .plk-cover{width:40px; aspect-ratio:2/3; border-radius:4px; font-size:8px;}
-.plk-add-result-text{display:flex; flex-direction:column; min-width:0;}
-.plk-add-result-text strong{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--font-weight-medium, 500);}
-.plk-add-result > .icon{visibility:hidden; color:var(--accent);}
-.plk-add-result.is-picked{background:var(--accent-subtle, var(--row-hover));}
-.plk-add-result.is-picked > .icon{visibility:visible;}
-@media (max-width:720px){ .plk-add{grid-template-columns:1fr; min-height:0;} }
+/* Add window, as Sound's (sound.css .snd-add): the file and details left, the sources right. */
+.plk-add-window{width:min(960px, calc(100vw - 32px)); max-width:none;}
+.plk-add{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--space-5); align-items:start;}
+.plk-add-inputs, .plk-add-details, .plk-add-find, .plk-add-filebox{display:flex; flex-direction:column; gap:var(--space-3); min-width:0;}
+.plk-add .field{margin:0;}
+.plk-add .field[hidden], .plk-add-filebox[hidden], .plk-add-window .btn[hidden]{display:none;}
+.plk-add input[type="text"], .plk-add .plk-select{width:100%; min-width:0; box-sizing:border-box;}
+.plk-select{justify-content:space-between;}
+.plk-add-state{margin:calc(-1 * var(--space-2)) 0 0;}
+.plk-add-state:empty{display:none;}
+.plk-add-more{align-self:flex-start;}
+.plk-add-find .search-field{display:flex;}
+.plk-add-find .search-field input{width:100%;}
+.plk-add-results{display:flex; flex-direction:column; gap:2px; max-height:52vh; overflow-y:auto;}
+.plk-add-hit{display:grid; grid-template-columns:36px minmax(0,1fr); align-items:center; gap:var(--space-3); width:100%; padding:var(--space-2); border:0; border-radius:var(--radius-sm); background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
+.plk-add-hit:hover{background:var(--row-hover);}
+.plk-add-hit.is-picked{background:var(--accent-neutral-subtle-strong);}
+.plk-add-hit .plk-cover{width:36px; border-radius:4px;}
+.plk-add-hit .plk-cover-title{display:none;}
+.plk-add-hit-text{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.plk-add-hit-title{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+@media (max-width:720px){ .plk-add{grid-template-columns:minmax(0,1fr);} }

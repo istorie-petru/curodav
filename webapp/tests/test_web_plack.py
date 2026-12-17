@@ -248,8 +248,8 @@ def test_the_add_window_adds_every_kind_and_a_book_with_its_one_file(client):
     got = client.post("/plack/data/new", data={"chosen": json.dumps(found), "kind": "anime", "status": "planned"}, headers=ORIGIN).json()
     item = _item(client, got["uid"])
     assert item["type"] == "anime" and item["status"] == "planned" and item["genres"] == ["Slice of Life"]
-    typed = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, headers=ORIGIN).json()
-    assert _entry(client, typed["uid"])["type"] == "film"
+    typed = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker", "authors": ["Arkady Strugatsky"]}), "kind": "film"}, headers=ORIGIN).json()
+    assert _entry(client, typed["uid"])["type"] == "film" and _item(client, typed["uid"])["authors"] == ["Arkady Strugatsky"]
     book = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "My notes"}), "kind": "book", "status": "current"},
                        files={"file": ("notes.txt", b"Chapter one.", "text/plain")}, headers=ORIGIN).json()
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
@@ -260,3 +260,10 @@ def test_the_add_window_adds_every_kind_and_a_book_with_its_one_file(client):
         assert client.post("/plack/data/new", data=data, headers=ORIGIN).status_code == 422
     film_file = client.post("/plack/data/new", data={"chosen": json.dumps({"title": "Stalker"}), "kind": "film"}, files={"file": ("s.mp4", b"x", "video/mp4")}, headers=ORIGIN)
     assert film_file.status_code == 422
+
+
+def test_a_dropped_file_is_read_before_anything_is_stored(client):
+    got = client.post("/plack/data/read-file", files={"file": ("Liviu Rebreanu - Ion.txt", b"Text.", "text/plain")}, headers=ORIGIN).json()
+    assert got["title"] == "Ion" and got["authors"] == ["Liviu Rebreanu"] and got["kind"] == "book"
+    assert client.post("/plack/data/read-file", files={"file": ("Berserk v02.cbz", b"PK", "application/zip")}, headers=ORIGIN).json()["kind"] == "manga"
+    assert client.get("/plack/data/library").json()["items"] == []

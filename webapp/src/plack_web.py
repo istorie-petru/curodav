@@ -158,6 +158,7 @@ def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
 
 # ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----
 ADD_KINDS = ("book", "manga", "film", "tv", "anime")
+ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",")))
 
 
 def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", stream: Any = None, filename: str = "") -> dict[str, Any]:
@@ -171,7 +172,10 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
         raise ValueError("The entry needs a title")
     if status and status not in {k for k, _ in media.NEUTRAL_STATUSES if k != "none"}:
         raise ValueError("Unknown status")
-    chosen = {**chosen, "type": kind}
+    from . import media_metadata
+
+    # Names typed in the window ("Ursula K. Le Guin") become the entry's author records; a source's come as records already.
+    chosen = {**chosen, "type": kind, "authors": [media_metadata.split_name(a) if isinstance(a, str) else a for a in chosen.get("authors") or [] if a]}
     if stream is None:
         return api_discover.add(conn, {**chosen, "status": status})
     if db.kind_of(conn, kind).screen:
@@ -187,3 +191,31 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
     if status:
         api_library.set_tracking(conn, uid=uid, status=status)
     return {"uid": uid}
+
+
+def read_file(stream: Any, filename: str) -> dict[str, Any]:
+    """What a book or comic file says about itself, for the Add window to fill in before anything is stored: title, author
+    names, year, and whether it is a comic. Nothing is written."""
+    from pathlib import PurePath
+
+    from . import book_convert, comic_info, drops
+
+    title, authors = drops._guess(filename)
+    names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in authors]
+    inside = book_convert.read_metadata(stream, filename)
+    if hasattr(stream, "seek"):
+        stream.seek(0)
+    if inside.get("title") and inside["title"].lower() not in ("unknown", filename.lower()):
+        title = inside["title"]
+        if inside.get("authors"):
+            names = [a.strip() for a in inside["authors"].split(" & ") if a.strip()]
+    comic = comic_info.details(stream, filename)
+    if hasattr(stream, "seek"):
+        stream.seek(0)
+    if comic.get("series"):
+        title = f"{comic['series']} Vol. {comic['volume']}" if comic.get("volume") else comic["series"]
+        names = []
+    if comic.get("writers"):
+        names = [a.strip() for a in comic["writers"].split(" & ") if a.strip()]
+    kind = "manga" if PurePath(filename).suffix.lower() in comic_info.COMICS else "book"
+    return {"title": title, "authors": names, "year": str(comic.get("year") or inside.get("year") or "")[:4], "kind": kind}
