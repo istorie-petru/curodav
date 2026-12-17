@@ -1,6 +1,7 @@
 {% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
+{% from "_inputs.html" import upload_input %}
 <!DOCTYPE html>
 <html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
 <head>
@@ -21,7 +22,9 @@
 {# Plack's own sidebar under the Curodav header, as Sound's (rule F14); an entry opens in the right panel (István 2026-12-13). #}
 {% call app_header('plack', side='[data-drawer]', cls='plk-top', views=[{'key': 'books', 'label': 'Books', 'href': '#books'}, {'key': 'comics', 'label': 'Comics', 'href': '#comics'}, {'key': 'shows', 'label': 'Shows', 'href': '#shows'}]) %}
     <button type="button" class="plk-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="plkSide" aria-label="{{ _("Menu") }}"></button>
-    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, filters_attr='data-plk-filters aria-pressed="false"') }}
+    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, view_attr='data-plk-filters') }}
+    {# The header's one + (canon 2.2: no text in a header bar): every kind Plack holds. #}
+    <button type="button" class="header-add plk-add-btn" data-plk-add title="{{ _("Add") }}" aria-label="{{ _("Add to Plack") }}">{{ icon('plus', 'icon-sm') }}</button>
 {% endcall %}
 <aside class="plk-side" id="plkSide" aria-label="{{ _("Plack") }}">
     <nav class="plk-nav" aria-label="{{ _("Places") }}">
@@ -29,12 +32,15 @@
         <a href="#/search" data-nav="search">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
         <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
         <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
+        <a href="#/authors" data-nav="authors">{{ icon('user', 'icon-sm') }}<span>{{ _("Authors") }}</span></a>
+        <a href="#/genres" data-nav="genres">{{ icon('tags', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
     </nav>
-    <div class="plk-side-label" data-series-label hidden>{{ _("Series") }}</div>
-    <nav class="plk-nav" aria-label="{{ _("Series") }}" data-side-series></nav>
+    {# Collections where Series were (István 2026-12-17), like Calibre's shelves and Sound's playlists. #}
+    <div class="plk-side-label plk-side-head"><span>{{ _("Collections") }}</span><button type="button" class="icon-btn plk-side-add" data-plk-new-collection title="{{ _("New collection") }}" aria-label="{{ _("New collection") }}">{{ icon('plus', 'icon-sm') }}</button></div>
+    <nav class="plk-nav plk-collections" aria-label="{{ _("Collections") }}" data-side-collections></nav>
     <span class="plk-side-fill"></span>
     <nav class="plk-nav" aria-label="{{ _("More") }}">
-        <a href="/library">{{ icon('square-pen', 'icon-sm') }}<span>{{ _("Edit in the Library") }}</span></a>
+        <a href="#/care" data-nav="care">{{ icon('wand-sparkles', 'icon-sm') }}<span>{{ _("Library care") }}</span></a>
         {{ all_apps_button() }}
     </nav>
 </aside>
@@ -49,6 +55,8 @@
     <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
     <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
 </nav>
+<template id="plk-add-drop">{{ upload_input('files', accept=add_accept, label='Drop books, comics, films or episodes here, or choose them', multiple=True, large=True, formats='EPUB, PDF, MOBI, CBZ, CBR, MP4, MKV, WEBM') }}</template>
+<template id="plk-add-file"><div class="field is-wide"><span>{{ _("File") }}</span>{{ upload_input('file', accept=add_accept, label='Choose or drop files', multiple=True) }}</div></template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}
 <script src="{{ static_url('i18n.js') }}"></script>
@@ -63,6 +71,8 @@
 <script src="{{ static_url('ui/profile_menu.js') }}"></script>
 <script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('search_field.js') }}"></script>
+<script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('avatar_cropper.js') }}"></script>
 <script src="{{ static_url('plack/plack.js') }}"></script>
 </body>
 </html>

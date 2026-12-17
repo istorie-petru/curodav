@@ -9,6 +9,11 @@ finished processes are cleared after `KEEP_DAYS`.
 from __future__ import annotations
 
 import sqlite3
+import subprocess
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -21,6 +26,69 @@ KINDS = ("reminder", "problem", "quiet")  # quiet: a page's quiet toast, kept in
 KEEP_DAYS = 30
 LIST_LIMIT = 50
 TOAST_MINUTES = 10
+STOPPED = "Stopped. What was done so far is kept"
+
+
+class Stopped(Exception):
+    """A run the user stopped with the bell's Stop button; the job ends as state `stopped`, not as a failure."""
+
+
+# The runs in this server process that can be stopped, by ref (István 2026-12-17: some take very long). A job opens
+# `stoppable(ref)` around its work and calls `check(ref)` between steps (its progress callback is the natural place);
+# a command it waits on goes through `run`, which ends the command at once.
+_stops: dict[str, threading.Event] = {}
+
+
+@contextmanager
+def stoppable(ref: str) -> Iterator[threading.Event]:
+    event = threading.Event()
+    _stops[ref] = event
+    try:
+        yield event
+    finally:
+        if _stops.get(ref) is event:
+            del _stops[ref]
+
+
+def check(ref: str) -> None:
+    """Raises Stopped once the user asked this run to stop."""
+    event = _stops.get(ref)
+    if event is not None and event.is_set():
+        raise Stopped(ref)
+
+
+def run(ref: str, cmd: list[str], timeout: float, check_exit: bool = False, **kwargs: Any) -> subprocess.CompletedProcess:
+    """subprocess.run with captured output that the bell's Stop can end: the command is killed and Stopped raised."""
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs) as proc:
+        while True:
+            try:
+                out, err = proc.communicate(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                event = _stops.get(ref)
+                if (event is not None and event.is_set()) or time.monotonic() > deadline:
+                    proc.kill()
+                    proc.communicate()
+                    if event is not None and event.is_set():
+                        raise Stopped(ref) from None
+                    raise subprocess.TimeoutExpired(cmd, timeout) from None
+    if check_exit and proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, out, err)
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+def stop(conn: sqlite3.Connection, ident: int) -> bool:
+    """Asks a running run to stop; False when it is not running or cannot be stopped. Its row says "Stopping" until the job
+    notices, at its next step."""
+    row = process(conn, ident)
+    event = _stops.get(row["ref"]) if row and row["state"] == "running" else None
+    if event is None:
+        return False
+    event.set()
+    conn.execute("UPDATE processes SET note = 'Stopping' WHERE id = ?", (ident,))
+    conn.commit()
+    return True
 
 
 def _now() -> str:
@@ -144,9 +212,27 @@ def forget(conn: sqlite3.Connection, ref: str) -> None:
 
 
 def processes(conn: sqlite3.Connection, limit: int = LIST_LIMIT) -> list[dict[str, Any]]:
-    """Running ones first, then the latest finished."""
-    return [dict(r) for r in conn.execute(
+    """Running ones first, then the latest finished; `stoppable` when the bell may offer Stop."""
+    return [_with_stop(dict(r)) for r in conn.execute(
         "SELECT * FROM processes ORDER BY state = 'running' DESC, id DESC LIMIT ?", (limit,))]
+
+
+def _with_stop(row: dict[str, Any]) -> dict[str, Any]:
+    event = _stops.get(row["ref"])
+    row["stoppable"] = row["state"] == "running" and event is not None and not event.is_set()
+    return row
+
+
+def process(conn: sqlite3.Connection, ident: int) -> dict[str, Any] | None:
+    """One run, for the corner toast that follows it (static/notifications.js)."""
+    row = conn.execute("SELECT * FROM processes WHERE id = ?", (ident,)).fetchone()
+    return _with_stop(dict(row)) if row else None
+
+
+def clear_process(conn: sqlite3.Connection, ident: int) -> None:
+    """One finished run off the list (a click on it in the bell); a running one stays."""
+    conn.execute("DELETE FROM processes WHERE id = ? AND state != 'running'", (ident,))
+    conn.commit()
 
 
 def clear_finished(conn: sqlite3.Connection) -> None:

@@ -10,12 +10,13 @@
    The apps with their own page (_app_header.html) search as you type: `live` keeps the field from leaving the page while the
    chip is on, `field` adds the app's own attributes to it, `field_html` replaces it (Captures keeps its suggestions), `mirror`
    names an app field the typing is copied into, and `filters_attr` hands the Filters button to the app's own filters. `more` ({href,
-   label, count}) adds a link at the panel's foot to a page's fuller filter window (the Library's), so there is one Filters button. #}
+   label, count}) adds a link at the panel's foot to a page's fuller filter window (the Library's), so there is one Filters button. `view_attr` adds
+   a separate View, sort and filter button after the field, as Explorer's (Plack); the field then has no Filters button. #}
 {% from "_inputs.html" import search_input %}
 {% set _APPS = {'/tasks': 'Tasks', '/notebook': 'Notebook', '/notebook/glossary': 'Glossary', '/notebook/citations': 'Citations',
                 '/library': 'Library', '/contacts': 'Contacts', '/feeds': 'Feeds', '/accounts': 'Accounts', '/atlas': 'Atlas',
                 '/finance/transactions': 'Finance', '/teaching': 'Teaching'} %}
-{% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none, scope=none, filters=none, live=false, field=none, field_html=none, mirror=none, filters_attr=none, more=none) %}{% set label = label|tr %}
+{% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none, scope=none, filters=none, live=false, field=none, field_html=none, mirror=none, filters_attr=none, more=none, view_attr=none) %}{% set label = label|tr %}
 {% set _scope = scope or (none if action == '/search' else (_APPS.get(action) or ('Documents' if action.startswith('/documents') else action.strip('/').split('/')[0]|capitalize))) %}
 {% set _filters = filters or [] %}
 {% set _fnames = _filters | map(attribute='name') | list %}
@@ -38,9 +39,10 @@
         <button type="button" class="header-filter-chip" data-filter-clear="{{ f.name }}" title="{{ _("Remove this filter") }}">{% for o in f.options if ((o.get('value', o.get('key')) if o is mapping else o[0])) == f.value %}{{ ((o.get('name') if o is mapping else o[1]))|tr }}{% endfor %}{{ icon('x', 'icon-sm') }}</button>{% endfor %}
         {% if field_html %}{{ field_html }}{% else %}{% set _fattrs = {'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true, 'data-everything-label': _("Search everything")} %}{% if field %}{% set _done = _fattrs.update(field) %}{% endif %}
         {{ search_input(_fattrs) }}{% endif %}
-        {% if filters_attr %}<button type="button" class="header-filters-btn" {{ filters_attr }} title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}</button>{% else %}
+        {% if view_attr %}{% elif filters_attr %}<button type="button" class="header-filters-btn" {{ filters_attr }} title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}</button>{% else %}
         <button type="button" class="header-filters-btn{% if _active or (more and more.get('count')) %} is-on{% endif %}" data-header-filters aria-haspopup="dialog" aria-expanded="false" title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}{% set _n = _active|length + ((more.get('count') or 0) if more else 0) %}{% if _n %}<span>{{ _n }}</span>{% endif %}</button>{% endif %}
     </form>
+    {% if view_attr %}<button type="button" class="icon-btn explorer-view-trigger" {{ view_attr }} title="{{ _("View, sort and filter") }}" aria-label="{{ _("View, sort and filter") }}">{{ icon('sliders-horizontal', 'icon-sm') }}</button>{% endif %}
     <div class="header-filters-panel" role="dialog" aria-label="{{ _("Filters") }}" data-header-filters-panel hidden>
         {% for f in _filters %}
         <div class="header-filters-group">

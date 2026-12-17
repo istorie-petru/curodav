@@ -406,6 +406,10 @@ def test_a_song_takes_up_to_three_genres_kept_as_separate_values_in_the_file(cli
     # Merging one genre changes only that one; the song keeps the others.
     assert _post(client, "/genres", **{"from": ["Pop"], "to": "Funk"}) == {"changed": 1}
     assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Funk; Soul"
+    # One genre can become two; a song keeps its first three.
+    assert _post(client, "/genres", **{"from": ["Funk"], "to": "Rock; Pop"}) == {"changed": 1}
+    assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Rock; Pop"
+    assert client.post("/sound/care/genres", json={"from": ["Jazz"], "to": "Rock; Pop; Soul; Funk"}, headers=ORIGIN).status_code == 422
 
 
 def test_genre_checks_and_smart_playlists_see_each_of_a_songs_genres(client):

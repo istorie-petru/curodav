@@ -4,10 +4,14 @@ from src/notifications.py.
 - GET  /notifications/summary          -> unread count, running count, the newest unread and the last finished process
 - GET  /notifications/panel            -> the panel's HTML (Notifications and Processes tabs)
 - GET  /notifications/{id}/open        -> marks it read and goes to its page
+- POST /notifications/{id}/read        -> marks one read (a click opens its card in the panel)
 - POST /notifications/quiet            -> keeps a quiet toast in the list (static/toast.js), already read
 - POST /notifications/read             -> all read
 - POST /notifications/clear            -> the whole list removed, unread ones too
 - POST /notifications/processes/clear  -> finished processes removed
+- GET  /notifications/processes/{id}   -> one run, for the corner toast that follows it
+- POST /notifications/processes/{id}/clear -> one finished run removed
+- POST /notifications/processes/{id}/stop  -> asks a running run to stop (ok false when it cannot be stopped)
 """
 
 from __future__ import annotations
@@ -42,6 +46,12 @@ def open_one(ident: int, conn=Depends(get_db)):
     return RedirectResponse(url if url.startswith("/") and not url.startswith("//") else "/", status_code=303)
 
 
+@router.post("/{ident}/read")
+def read_one(ident: int, conn=Depends(get_db)):
+    notifications.mark_read(conn, ident)
+    return {"ok": True}
+
+
 @router.post("/quiet")
 async def keep_quiet(request: Request, conn=Depends(get_db)):
     try:
@@ -70,3 +80,20 @@ def clear(conn=Depends(get_db)):
 def clear_processes(conn=Depends(get_db)):
     notifications.clear_finished(conn)
     return {"ok": True}
+
+
+@router.get("/processes/{ident}")
+def one_process(ident: int, conn=Depends(get_db)):
+    row = notifications.process(conn, ident)
+    return JSONResponse(row or {"gone": True}, status_code=200 if row else 404, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/processes/{ident}/clear")
+def clear_one_process(ident: int, conn=Depends(get_db)):
+    notifications.clear_process(conn, ident)
+    return {"ok": True}
+
+
+@router.post("/processes/{ident}/stop")
+def stop_process(ident: int, conn=Depends(get_db)):
+    return {"ok": notifications.stop(conn, ident)}

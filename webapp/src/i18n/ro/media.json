@@ -355,5 +355,10 @@
  "Use this song": "Folosește această piesă",
  "the album %(album)s": "albumul %(album)s",
  "this song": "această piesă",
- "%(names)s is now %(to)s": "%(names)s este acum %(to)s"
+ "%(names)s is now %(to)s": "%(names)s este acum %(to)s",
+ "Songs from": "Piese din",
+ "A playlist": "O listă de redare",
+ "Playlist": "Listă de redare",
+ "Choose a playlist": "Alege o listă de redare",
+ "This playlist is empty": "Această listă de redare e goală"
 }

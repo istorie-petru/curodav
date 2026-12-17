@@ -1021,6 +1021,10 @@ def _attach_citation_authors(row: dict[str, Any]) -> dict[str, Any]:
         row["keywords"] = [str(k) for k in json.loads(row.pop("keywords_json", "[]") or "[]")]
     except (json.JSONDecodeError, TypeError):
         row["keywords"] = []
+    try:
+        row["genres"] = [str(k) for k in json.loads(row.pop("genres_json", "[]") or "[]")]
+    except (json.JSONDecodeError, TypeError):
+        row["genres"] = []
     return row
 
 
@@ -1063,6 +1067,13 @@ def format_citation_display(c: dict[str, Any]) -> str:
 def list_citations(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT * FROM citations ORDER BY title COLLATE NOCASE ASC").fetchall()
     return [_attach_citation_authors(dict(r)) for r in rows]
+
+
+def set_citation_genres(conn: sqlite3.Connection, uid: str, genres: list[str]) -> None:
+    """An entry's broad genres (plack_genres), as checked by the caller."""
+    conn.execute("UPDATE citations SET genres_json = ?, updated_at = ? WHERE uid = ?",
+                 (json.dumps(list(genres), ensure_ascii=False), datetime.now(timezone.utc).isoformat(), uid))
+    conn.commit()
 
 
 def get_citation_raw(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:

@@ -72,3 +72,70 @@ def test_a_browse_picture_is_fetched_once(tmp_path, monkeypatch):
     for name in ("a", "b", "c"):
         api_discover.cover(f"https://image.tmdb.org/t/p/w500/{name}.jpg", tmp_path / "browse_covers")
     assert len(list((tmp_path / "browse_covers").glob("*.webp"))) == 2
+
+
+def test_search_over_several_kinds_answers_a_shelf_each(tmp_path, monkeypatch):
+    def found(kind, q, *rest, **more):
+        if kind == "tv":
+            raise media_metadata.LookupError_("timed out")
+        return [] if kind == "film" else [{**media_metadata._candidate(provider="x", id="1", type=kind, title=f"{q} {kind}"), "type": kind}]
+
+    monkeypatch.setattr(media_metadata, "search", found)
+    with db.connect(tmp_path / "d.db") as conn:
+        answer = api_discover.search_many(conn, ["book", "anime", "tv", "film"], "Dune")
+    assert [s["key"] for s in answer["sections"]] == ["book", "anime"]  # nothing found leaves a kind out
+    assert answer["sections"][0]["items"][0]["title"] == "Dune book" and answer["failed"] == ["tv"]
+
+
+def test_starter_shelves_are_kept_on_disk_and_shown_when_the_sources_fail(tmp_path, monkeypatch):
+    api_discover._kept.clear()
+
+    def answer(url, data=None, headers=None):
+        if "anilist" in url:
+            return {"data": {key: {"media": [_page(id=n) for n in range(20)]} for key in ("trending", "season", "popular", "top")}}
+        if "openlibrary" in url:
+            return {"works": [{"key": "/works/1", "title": "Dune", "author_name": ["Frank Herbert"]}]}
+        raise media_metadata.LookupError_("offline")
+
+    monkeypatch.setattr(media_metadata, "_json", answer)
+    path = api_discover.starter_file(tmp_path / "d.db")
+    with db.connect(tmp_path / "d.db") as conn:
+        first = api_discover.starter(conn, path)  # no file yet: made now
+        assert [s["key"] for s in first["sections"]] == ["book", "manga", "anime"] and first["stale"] is False
+        assert len(first["sections"][1]["items"]) == api_discover.STARTER_SHOWN and first["sections"][0]["list"] == "Trending today"
+        assert path.exists()
+
+        api_discover._kept.clear()
+        monkeypatch.setattr(media_metadata, "_json", lambda *a, **k: (_ for _ in ()).throw(media_metadata.LookupError_("offline")))
+        again = api_discover.starter(conn, path)  # read from the file, the sources not asked
+        assert [s["key"] for s in again["sections"]] == ["book", "manga", "anime"]
+        api_discover.starter_refresh(conn, path)  # nothing answers: the file keeps what it had
+        assert [s["key"] for s in api_discover.starter(conn, path)["sections"]] == ["book", "manga", "anime"]
+
+
+def test_source_tags_map_onto_the_broad_genres():
+    from src import plack_genres
+
+    assert plack_genres.from_tags(["Romcom", "Love stories", "Detective and mystery stories"]) == ["Romance", "Comedy", "Mystery"]
+    assert plack_genres.from_tags(["Psychological", "Supernatural", "Action", "Drama"]) == ["Thriller", "Horror", "Action"]
+    assert plack_genres.from_tags(["History"]) == ["History"] and plack_genres.from_tags(["xyz"]) == []
+    assert plack_genres.from_tags(["Science fiction"]) == ["Sci-Fi"] and plack_genres.from_tags(["Popular science"]) == ["Science"]
+    # whole words only: no Young adult in "nineteenth", no Poetry in "universe", no Sports in "transportation"
+    for tag in ("Nineteenth century", "The universe", "Transportation", "Graphic novels", "Roman Empire", "Tumors", "Mechanics"):
+        assert plack_genres.from_tags([tag]) == [], tag
+    assert plack_genres.from_tags(["Teenagers"]) == ["Young adult"] and plack_genres.from_tags(["Humorous stories"]) == ["Comedy"]
+
+
+def test_migration_177_fills_genres_from_keywords_by_whole_words(tmp_path):
+    import json
+
+    from src import db, migrations_library
+
+    with db.connect(tmp_path / "c.sqlite") as conn:
+        love = db.upsert_citation(conn, {"title": "A", "type": "book", "keywords": ["Love stories", "Nineteenth century"]})
+        space = db.upsert_citation(conn, {"title": "B", "type": "book", "keywords": ["The universe", "Transportation"]})
+        conn.execute("UPDATE citations SET genres_json = '[]'")
+        migrations_library.plack_genres(conn)
+        migrations_library.plack_genres(conn)  # safe twice
+        got = {uid: json.loads(g) for uid, g in conn.execute("SELECT uid, genres_json FROM citations")}
+    assert got[love] == ["Romance"] and got[space] == []

@@ -494,5 +494,7 @@
  "Opens at %(a)s": "Se deschide la %(a)s",
  "Used %(a)s": "Folosit %(a)s",
  "Sound in Curodav's settings": "Sound în setările Curodav",
- "Address, music folder, lyrics online, songs recognised by sound": "Adresa, dosarul de muzică, versuri online, melodii recunoscute după sunet"
+ "Address, music folder, lyrics online, songs recognised by sound": "Adresa, dosarul de muzică, versuri online, melodii recunoscute după sunet",
+ "Stopping": "Se oprește",
+ "Stopped. What was done so far is kept": "Oprit. Ce s-a făcut până acum rămâne"
 }

@@ -171,18 +171,19 @@ def _genre_suggestions(counts: Counter, allowed: list[str]) -> list[dict[str, An
 
 def set_genre(conn, names: list[str], to: str) -> int:
     """Renames or merges: in every song that has one of `names`, that genre becomes `to` (its other genres stay); an empty `to`
-    removes it."""
-    to, wanted = to.strip()[:200], set(names)
+    removes it. `to` may be up to three genres ("Rock; Pop", István 2026-12-17: one genre off the list can become two); a
+    song keeps at most three, its first ones."""
+    to, wanted = music.join_genres(music.split_genres(to.strip()[:200])), set(names)
     if not wanted or "" in wanted:
         raise ValueError("Choose a genre")
-    if len(music.split_genres(to)) > 1:
-        raise ValueError("Choose one genre")
     music.check_genre(conn, to)
+    new = music.split_genres(to)
     batch, done = uuid.uuid4().hex, 0
     label = ", ".join(sorted(wanted)) + (f" → {to}" if to else " removed")
 
     def changed(text: str) -> str:
-        return music.join_genres(to if g in wanted else g for g in music.split_genres(text))
+        kept = [n for g in music.split_genres(text) for n in (new if g in wanted else [g])]
+        return music.join_genres(list(dict.fromkeys(kept))[:music.MAX_GENRES])
 
     with _changing:
         rows = [r for r in conn.execute("SELECT id, genre FROM music_tracks").fetchall() if wanted & set(music.split_genres(r["genre"]))]
@@ -1283,6 +1284,7 @@ def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int,
         with db.connect(Path(db_path), reuse_schema=True) as conn:
 
             def progress(done: int, total: int, note: str = "") -> None:
+                notifications.check("sound-care")  # the bell's Stop ends the work here, between two songs
                 _job.update(done=done, total=total, note=note)
                 now = time.monotonic()
                 if now - seen["at"] > 2 or done == total:  # the process list follows, without a write per song
@@ -1291,8 +1293,12 @@ def start(db_path, name: str, work: Callable[[sqlite3.Connection, Callable[[int,
 
             notifications.report(conn, "sound-care", name, kind="sound", url="/sound#/care")
             try:
-                _job["message"] = work(conn, progress)
+                with notifications.stoppable("sound-care"):
+                    _job["message"] = work(conn, progress)
                 state = "done"
+            except notifications.Stopped:
+                state = "stopped"
+                _job["message"] = notifications.STOPPED
             except Exception:
                 logger.exception("%s failed", name)
                 _job["message"] = f"{name} failed; see Settings, Logs"

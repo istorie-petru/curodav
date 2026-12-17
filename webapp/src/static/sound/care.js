@@ -628,7 +628,7 @@
   };
   const setGenre = async (from, to) => {
     const got = await changing("Changing the genre", () => ask("/genres", { from, to }));
-    await applied(to ? many(got.changed, "song") + " now " + q(to) : "Genre removed from " + many(got.changed, "song"));
+    await applied(to ? many(got.changed, "song") + " now " + S.genreList({ genre: to }).map(q).join(", ") : "Genre removed from " + many(got.changed, "song"));
   };
   const setArtist = async (s, to) => {
     const got = await changing("Changing the artist", () => ask("/artists", { kind: s.kind, from: s.from, to }));
@@ -749,7 +749,8 @@
   // ---------------------------------------------------------------- genres
   function pickGenre(title, current, allowed, label) {
     return new Promise((resolve) => {
-      const field = genreField(allowed.includes(current) ? current : "", allowed);
+      // Up to three: one genre off the list can become two on it (István, 2026-12-17).
+      const field = genreField(allowed.includes(current) ? current : "", allowed, null, "No genre", 3);
       let answer = null;
       win({ title, body: [h("label", { class: "field" }, h("span", {}, "Genre"), field.el)],
         primary: { label, work: () => { answer = field.value(); if (!answer) { toast("Choose a genre"); return false; } } }, onClose: () => resolve(answer) });

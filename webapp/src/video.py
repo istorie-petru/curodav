@@ -259,6 +259,13 @@ def set_watched(conn: sqlite3.Connection, video_id: int, watched: bool) -> None:
     conn.commit()
 
 
+def forget_place(conn: sqlite3.Connection, video_id: int) -> None:
+    """Where an unwatched video stopped is forgotten, so it leaves Continue watching; watched ones stay watched."""
+    row = file_of(conn, video_id)[0]
+    conn.execute("UPDATE video_places SET position = 0, updated_at = '' WHERE path = ? AND watched = 0", (row["path"],))
+    conn.commit()
+
+
 # ---------------------------------------------------------------- the cache: repackaged films, subtitles, posters
 
 _jobs: dict[str, str] = {}  # cache name -> "running" or why it failed
@@ -333,13 +340,19 @@ def prepare(conn: sqlite3.Connection, video_id: int) -> str:
     def work() -> None:
         part = target.with_suffix(".part")
         tell("running")
-        with _one_at_a_time:
-            try:
-                subprocess.run(repack_command(tool, source, part, found), capture_output=True, timeout=3600, check=True)
+        from . import notifications
+
+        with _one_at_a_time, notifications.stoppable("video:" + target.name):
+            try:  # the bell's Stop kills ffmpeg
+                notifications.run("video:" + target.name, repack_command(tool, source, part, found), timeout=3600, check_exit=True)
                 part.replace(target)
                 _jobs.pop(target.name, None)
                 _prune(target.parent, target)
                 tell("done", "Ready to play")
+            except notifications.Stopped:
+                part.unlink(missing_ok=True)
+                _jobs.pop(target.name, None)
+                tell("stopped", "Stopped")
             except (subprocess.SubprocessError, OSError) as exc:
                 logger.warning("Could not repackage %s: %s", source.name, getattr(exc, "stderr", exc))
                 part.unlink(missing_ok=True)

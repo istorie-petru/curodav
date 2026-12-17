@@ -326,6 +326,7 @@ from .notebook import (
     group_entries_by_kind,
     get_citation_format,
     get_citation_raw,
+    set_citation_genres,
     set_citation_format,
     detach_notebook_glossary_term,
     list_document_entry_names,
@@ -496,6 +497,13 @@ from .citation_library import (  # noqa: E402
 )
 
 from .media import (  # noqa: E402
+    plack_collections,
+    plack_collection,
+    save_plack_collection,
+    delete_plack_collection,
+    set_plack_collection_entries,
+    set_plack_collection_picture,
+    plack_collection_picture,
     advanced_rating,
     set_advanced_rating,
     auto_covers,

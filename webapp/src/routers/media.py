@@ -218,9 +218,13 @@ def ocr_start(euid: str, conn=Depends(get_db)):
 
             notifications.report(c, key, "Making a PDF searchable", kind="library")
             try:
-                book_convert.ocr_pdf(c, path)
+                with notifications.stoppable(key):
+                    book_convert.ocr_pdf(c, path, key)
                 db.set_app_meta(c, key, json.dumps({"state": "done", "message": "Searchable copy ready"}))
                 notifications.report(c, key, "Making a PDF searchable", "done", message="Searchable copy ready")
+            except notifications.Stopped:
+                db.set_app_meta(c, key, json.dumps({"state": "failed", "message": "Stopped"}))
+                notifications.report(c, key, "Making a PDF searchable", "stopped", message="Stopped")
             except Exception as exc:  # noqa: BLE001  reported to the reader, not raised
                 db.set_app_meta(c, key, json.dumps({"state": "failed", "message": str(exc)}))
                 notifications.report(c, key, "Making a PDF searchable", "failed", message=str(exc))

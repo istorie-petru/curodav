@@ -9,11 +9,18 @@ rating, never typed page, episode or season counts.
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 from typing import Any
 
-from . import api_media, api_service, book_convert, book_reader, citation_formats, db, media, video, video_library
+import re
 
-EDITABLE = ("status", "rating", "criteria")  # the only tracking the web changes
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, media, media_books, media_metadata, plack_collections, plack_genres, video, video_library
+
+EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
+# The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
+DETAILS = ("title", "authors", "year", "series", "volume", "publisher", "isbn", "summary", "keywords")
+GENRES = ("genres",)  # up to three from plack_genres' list
+DATES = ("started_on", "finished_on")
 
 
 def _videos(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -50,7 +57,8 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
     scale = db.rating_scale(conn)
     label, top, step = media.SCALES.get(scale, media.SCALES[media.DEFAULT_SCALE])
     words = {verb: dict(media.status_options(verb)) for verb in media.VERBS}
-    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}}
+    return {"items": items, "words": words, "scale": {"key": scale, "label": label, "top": top, "step": step}, "genres": plack_genres.genre_list(conn),
+            "collections": plack_collections.listing(conn, items)}
 
 
 def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
@@ -59,7 +67,11 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     if c is None:
         raise KeyError(uid)
     videos = [v for v in _videos(conn) if v["entry"] == uid]
-    return {"uid": uid, "summary": c.get("summary") or c.get("abstract") or "", "publisher": c.get("publisher") or "",
+    full = db.get_citation(conn, uid) or c  # with the details its editions hold (publisher, ISBN)
+    names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in c.get("authors") or []]
+    return {"uid": uid, "summary": c.get("summary") or c.get("abstract") or "", "publisher": full.get("publisher") or "",
+            "title": c.get("title") or "", "authors": names, "year": full.get("year") or "", "series": c.get("series") or "",
+            "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [], "genres": c.get("genres") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
             "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c)}
 
@@ -80,3 +92,271 @@ def year(conn: sqlite3.Connection) -> dict[str, Any]:
     found = api_service.reading_stats(conn, "year")
     finished = found.get("finished") or {}
     return {"seconds": int(found.get("seconds") or 0), "finished": int(finished.get("total") if isinstance(finished, dict) else finished or 0)}
+
+
+def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
+    """One or more details from the inspector, each saved as typed; a book's files follow (media_books.push). Dates are
+    YYYY-MM-DD or empty. Anything else is refused, typed counts included."""
+    unknown = [k for k in body if k not in DETAILS + DATES + GENRES]
+    if unknown:
+        raise ValueError(f"Plack does not change {', '.join(unknown)} here")
+    for name in DATES:
+        if name in body and body[name] and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(body[name])):
+            raise ValueError(f"{name} must be a date like 2026-12-17")
+    current = db.get_citation_raw(conn, uid)
+    if current is None:
+        raise KeyError(uid)
+    genres = plack_genres.clean(conn, body["genres"], keep=current.get("genres") or []) if "genres" in body else None
+    entry = {k: v for k, v in body.items() if k in DETAILS}
+    if "title" in entry and not str(entry["title"] or "").strip():
+        raise ValueError("An entry needs a title")
+    if "authors" in entry:
+        entry["authors"] = [a if isinstance(a, dict) else media_metadata.split_name(str(a)) for a in entry["authors"] or []
+                            if (a if isinstance(a, dict) else str(a).strip())][:20]  # "Ursula K. Le Guin": family "Le Guin"
+    if "keywords" in entry:
+        entry["keywords"] = list(dict.fromkeys(str(k).strip() for k in entry["keywords"] or [] if str(k).strip()))[:30]
+    if entry:
+        api_library.save_entry(conn, entry=entry, uid=uid, allow_duplicate=True)
+    if genres is not None:
+        db.set_citation_genres(conn, uid, genres)
+    dates = {k: str(body[k] or "") for k in DATES if k in body}
+    if dates:
+        api_library.set_tracking(conn, uid=uid, **dates)
+    return item(conn, uid)
+
+
+def forget_place(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """Remove reading progress (István 2026-12-17): the place read or played is forgotten, so the entry leaves Continue
+    reading or watching. Its status, dates and the episodes already watched stay."""
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    book_reader.forget_position(conn, uid)
+    for v in _videos(conn):
+        if v["entry"] == uid and not v["watched"]:
+            video.forget_place(conn, v["id"])
+    return {"uid": uid}
+
+
+def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """Deletes the entry; its book goes to the Explorer's Bin first, so it can be put back from there: the book's folder in
+    Collections/Books (or a Calibre library), and any file kept in Curodav's own store. All or nothing: when a move fails,
+    what was already moved goes back and the entry stays. Without a Bin nothing is deleted."""
+    import shutil
+
+    from . import explorer_files, files_tree
+
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    if explorer_files.bin_dir(conn) is None:
+        raise ValueError("This server has no Bin folder")
+    lib = media_books.library(conn)
+    root = files_tree.root_for(conn)
+    moves: list[tuple[Path, str]] = []  # what goes to the Bin, with where it can be put back
+    books: list[str] = []
+    for e in db.list_editions(conn, uid):
+        book = (lib.book(e["calibre_uuid"]) if lib is not None and e.get("calibre_uuid") else None) or {}
+        if book.get("path"):
+            folder = lib.folder / book["path"]
+            if folder.exists():
+                moves.append((folder, folder.relative_to(root).as_posix() if root is not None and folder.is_relative_to(root) else "Collections/Books/" + book["path"]))
+            books.append(e["calibre_uuid"])
+        real = db.edition_file_path(conn, e["uid"])
+        if real is not None:
+            label = files_tree.safe_name(Path(e.get("file_label") or real.name).stem) + real.suffix.lower()
+            moves.append((real, "Collections/Books/" + label))
+    done: list[tuple[Path, Path]] = []
+    try:
+        for path, origin in moves:
+            place = explorer_files.move_to_bin(conn, path, origin)
+            if place is None:
+                raise OSError(f"{path.name} could not go to the Bin")
+            done.append((path, place))
+    except OSError as exc:
+        for path, place in reversed(done):  # put back what already moved; the entry stays as it was
+            place_dir = place.parent
+            shutil.move(str(place), str(path))
+            shutil.rmtree(place_dir, ignore_errors=True)
+        raise ValueError("The entry's files could not go to the Bin, so nothing was deleted") from exc
+    for book in books:
+        lib.delete_book(book)  # its records; the folder is in the Bin already
+    db.delete_citation(conn, uid)
+    files_tree.kick(conn)  # the entry's card and copies in Collections leave with the next look
+    return {"uid": uid, "binned": len(done)}
+
+
+# ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----
+ADD_KINDS = ("book", "manga", "film", "tv", "anime")
+ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",") + list(video.EXTENSIONS)))
+
+
+def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str = "", token: str = "") -> dict[str, Any]:
+    """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search.
+    `token` names a file the window sent before (receive): a book or comic goes into the entry's edition (1 entry = 1 file),
+    a film or episode into Videos. The waiting file is gone afterwards."""
+    from . import api_discover, library_add
+
+    if kind not in ADD_KINDS:
+        raise ValueError("Pick what kind of entry this is")
+    if not " ".join(str(chosen.get("title") or "").split()):
+        raise ValueError("The entry needs a title")
+    if status and status not in {k for k, _ in media.NEUTRAL_STATUSES if k != "none"}:
+        raise ValueError("Unknown status")
+
+    # Names typed in the window ("Ursula K. Le Guin") become the entry's author records; a source's come as records already.
+    chosen = {**chosen, "type": kind, "authors": [media_metadata.split_name(a) if isinstance(a, str) else a for a in chosen.get("authors") or [] if a]}
+    if not token:
+        return api_discover.add(conn, {**chosen, "status": status})
+    path, filename = _waiting(conn, token)
+    if db.kind_of(conn, kind).screen:
+        return _add_video(conn, chosen, kind, status, path, filename)
+    if path.suffix.lower() in video.EXTENSIONS:
+        raise ValueError("A video file is added as a film or a series")
+    with open(path, "rb") as stream:
+        uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
+    if error:
+        raise ValueError(error)
+    _drop_path(path)
+    genres = plack_genres.from_tags([str(g) for g in chosen.get("genres") or []], plack_genres.genre_list(conn))
+    if genres:
+        db.set_citation_genres(conn, uid, genres)
+    if status:
+        api_library.set_tracking(conn, uid=uid, status=status)
+    return {"uid": uid}
+
+
+# A dropped file waits beside the files tree (never inside it, so nothing indexes or syncs it) until Add or the window closes.
+_TOKEN = re.compile(r"^[0-9a-f]{32}$")
+KEEP_HOURS = 24
+
+
+def _room(conn: sqlite3.Connection):
+    from . import files_tree
+
+    root = files_tree.root_for(conn)
+    if root is None:
+        raise ValueError("This server has no files folder")
+    room = root.parent / "PlackIncoming"
+    room.mkdir(parents=True, exist_ok=True)
+    return room
+
+
+def _waiting(conn: sqlite3.Connection, token: str):
+    """The waiting file and the name it was sent with."""
+    if not _TOKEN.match(token or ""):
+        raise KeyError(token)
+    found = sorted(_room(conn).glob(token + "--*"))
+    if not found:
+        raise KeyError(token)
+    return found[0], found[0].name.split("--", 1)[1]
+
+
+def _drop_path(path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
+
+
+def receive(conn: sqlite3.Connection, filename: str, stream: Any) -> dict[str, Any]:
+    """Keeps a dropped file aside (sent once, used again by Add) and returns what it says about itself, with its token."""
+    import time
+    import uuid
+    from pathlib import PurePath
+
+    from . import files_tree, uploads
+
+    if uploads.size_of(stream) > uploads.max_bytes():
+        raise ValueError(uploads.too_large())
+    room = _room(conn)
+    for old in room.iterdir():
+        try:
+            if time.time() - old.stat().st_mtime > KEEP_HOURS * 3600:
+                old.unlink()
+        except OSError:
+            pass
+    token = uuid.uuid4().hex
+    name = files_tree.safe_name(PurePath(filename or "file").name, "file")
+    path = room / f"{token}--{name}"
+    uploads.save(stream, path)
+    with open(path, "rb") as f:
+        found = read_file(f, name)
+    return {**found, "token": token, "name": name}
+
+
+def drop_waiting(conn: sqlite3.Connection, token: str) -> dict[str, Any]:
+    try:
+        _drop_path(_waiting(conn, token)[0])
+    except KeyError:
+        pass
+    return {"token": token}
+
+
+def read_file(stream: Any, filename: str) -> dict[str, Any]:
+    """What a book or comic file says about itself, for the Add window to fill in before anything is stored: title, author
+    names, year, and whether it is a comic. Nothing is written."""
+    from pathlib import PurePath
+
+    from . import book_convert, comic_info, drops
+
+    if PurePath(filename).suffix.lower() in video.EXTENSIONS:
+        d = video.describe(PurePath(filename).name)
+        episode = d["kind"] == "episode"
+        return {"title": d["show"] if episode else d["title"], "authors": [], "year": d["year"], "kind": "tv" if episode else "film",
+                "season": d["season"], "episode": d["episode"]}
+    title, authors = drops._guess(filename)
+    names = [" ".join(x for x in (a.get("given", ""), a.get("family", "")) if x) for a in authors]
+    inside = book_convert.read_metadata(stream, filename)
+    if hasattr(stream, "seek"):
+        stream.seek(0)
+    if inside.get("title") and inside["title"].lower() not in ("unknown", filename.lower()):
+        title = inside["title"]
+        if inside.get("authors"):
+            names = [a.strip() for a in inside["authors"].split(" & ") if a.strip()]
+    comic = comic_info.details(stream, filename)
+    if hasattr(stream, "seek"):
+        stream.seek(0)
+    if comic.get("series"):
+        title = f"{comic['series']} Vol. {comic['volume']}" if comic.get("volume") else comic["series"]
+        names = []
+    if comic.get("writers"):
+        names = [a.strip() for a in comic["writers"].split(" & ") if a.strip()]
+    kind = "manga" if PurePath(filename).suffix.lower() in comic_info.COMICS else "book"
+    return {"title": title, "authors": names, "year": str(comic.get("year") or inside.get("year") or "")[:4], "kind": kind}
+
+
+def _add_video(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str, source, filename: str) -> dict[str, Any]:
+    """A film or an episode goes into Collections/Videos, where Plack plays it from: a film in "Title (Year)/", an episode in
+    "Show/Season N/". Its entry is the one of that title the library holds, else a new one; episodes of one show share it."""
+    import shutil
+    from pathlib import PurePath
+
+    from . import api_discover, files_tree
+
+    suffix = PurePath(filename).suffix.lower()
+    if suffix not in video.EXTENSIONS:
+        raise ValueError("Films and series take a video file: " + ", ".join(e.lstrip(".") for e in video.EXTENSIONS))
+    root = video.folder(conn)
+    if root is None:
+        raise ValueError("This server has no Videos folder")
+    name = " ".join(str(chosen.get("title") or "").split())
+    year = str(chosen.get("year") or "")[:4]
+    d = video.describe(PurePath(filename).name)
+    # Named after the title picked, not the file's own spelling, so the video finds its entry ("Mushi-shi S01E01" of Mushishi)
+    if d["kind"] == "episode" and kind != "film":
+        label = f"{name} S{d['season']:02d}E{d['episode']:02d}" + (f" - {d['title']}" if d["title"] else "")
+        target = root / files_tree.safe_name(name) / f"Season {d['season']}" / (files_tree.safe_name(label) + suffix)
+    else:
+        label = f"{name} ({year})" if year else name
+        target = root / files_tree.safe_name(label) / (files_tree.safe_name(label) + suffix)
+    if target.exists():
+        raise ValueError("That file is already in Videos")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(source), str(target))  # the waiting file moves in whole; a failed move leaves no half file in Videos
+    video.scan(conn)
+    # the show's entry whatever its kind: an anime Mushishi takes episodes added as a series
+    twin = video_library.entry_for({"kind": "episode" if kind != "film" else "film", "show": name, "title": name, "year": year},
+                                   video_library._entries(conn))
+    if twin:
+        return {"uid": twin, "file": target.relative_to(root).as_posix()}
+    made = api_discover.add(conn, {**chosen, "status": status})
+    return {**made, "file": target.relative_to(root).as_posix()}

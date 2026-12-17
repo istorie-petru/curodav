@@ -4,6 +4,38 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.7.0]
+
+Plack stands on its own: a reading and watching app with its own editing, Library care, Add and collections, like Sound.
+
+Updating from 5.6.6:
+
+- Three migrations, run once on the first start: 177 gives every library entry up to three broad genres read from its keywords, 178 makes the tables for Plack collections, 179 gives collections an icon. Back up the database first; they cannot be undone.
+
+New:
+
+- Plack collections, in the sidebar: hand-picked (drag an entry onto one, or ⋯ > Add to collection), or filled by rules (kind, genre, status, author, year) like Sound's smart playlists. Each has its own icon (searchable) and cover (with the crop editor).
+- Plack Add (+ in the header) is built on dropping files, as Sound's: drop books, comics, films or episodes anywhere in Plack; each file is read first, then one step per file with Next, Skip and Done, and the sources' pick fills the details. Films and episodes go into Videos; episodes of one show share its page and entry. Films, series and anime can also be added without a file.
+- Plack Library care: missing details, author spellings, duplicates, each change reviewed before it is written, one Undo per run.
+- Plack Authors and Genres pages. Genres are broad (romance, not romcom): up to three per entry from one list, mapped from the sources and the keywords by whole words.
+- Plack inspector: every detail edits in place, including the started and finished dates, the description and the genres. Its ⋯ menu has Remove reading progress (also out of Continue reading) and Delete, which puts the entry's files in the Bin, all or nothing.
+- Plack View, sort and filter is its own header button, with list, table and grid.
+- Plack search shows starter shelves before you type, searches every kind at once, and shows every filter as a pill; no filter is needed.
+- Bell: notifications and processes are cards. A click opens a notification, brings a running process back to the corner, or removes a finished one. Long runs (library jobs, music scan, Sound care, PDF OCR, video repack) have Stop; a stopped run keeps what it did and ends as Stopped.
+- Guess the song: songs can come from one playlist or Liked songs instead of the filters.
+
+Changed:
+
+- Plack's header stays at the top of the screen. Collections take the sidebar place Series had.
+- Sound's header tabs look like the header views (Plack's Books, Comics, Shows).
+- Library care > Tags > Genres: Change to and Merge into take up to three genres, so one genre off the list can become two on it.
+- Toasts are at least 320px wide, so short and long ones line up.
+
+Fixed:
+
+- Books dropped as "Title - Author" files read right, as do "Author - Title" ones, and typed author names keep their particles ("Le Guin").
+- A book with no title inside is no longer called "book" where Calibre reads it.
+
 ## [5.6.6]
 
 One artist, one name: artist spellings and songs MusicBrainz lacks.

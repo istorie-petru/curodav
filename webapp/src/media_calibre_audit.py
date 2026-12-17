@@ -297,6 +297,9 @@ def _reporter(conn: sqlite3.Connection, job: str):
     seen = {"n": -1}
 
     def report(done: int, total: int) -> None:
+        from . import notifications
+
+        notifications.check("library:" + job)  # the bell's Stop ends the job here, between two items
         if done == total or done - seen["n"] >= max(1, total // 100):
             seen["n"] = done
             _set_job(conn, job, "running", f"{done} of {total}", done, total)
@@ -350,19 +353,25 @@ def _run(conn: sqlite3.Connection, job: str) -> str:
 
 
 def run_job(conn: sqlite3.Connection, job: str) -> None:
+    from . import notifications
+
     _active.add(job)
     try:
-        _set_job(conn, job, "running")
-        if job in ("music_scan", "find_missing"):  # these do not read the Calibre library throughout, so page loads still may
-            message = _run(conn, job)
-        else:
-            with mb._lock:
+        with notifications.stoppable("library:" + job):
+            _set_job(conn, job, "running")
+            if job in ("music_scan", "find_missing"):  # these do not read the Calibre library throughout, so page loads still may
                 message = _run(conn, job)
+            else:
+                with mb._lock:
+                    message = _run(conn, job)
         total = job_state(conn).get("total", 0)
         if message == QUIET and job in BACKGROUND:
             _set_job(conn, job, "done", message, total, total, quiet=True)
         else:
             _set_job(conn, job, "done", message, total, total)
+    except notifications.Stopped:
+        state = job_state(conn)
+        _set_job(conn, job, "stopped", notifications.STOPPED, state.get("done", 0), state.get("total", 0))
     except Exception as exc:  # noqa: BLE001  a failed job is reported on the settings page, not raised
         mb.log.exception("Job %s failed", job)
         _set_job(conn, job, "failed", str(exc))

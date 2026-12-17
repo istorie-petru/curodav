@@ -108,6 +108,28 @@ def test_the_bell_and_its_panel(client):
     assert client.post("/notifications/processes/clear").status_code == 200
 
 
+def test_a_card_click_reads_one_follows_a_run_or_removes_a_finished_one(client):
+    with db.connect(client.app.state.settings.db_path) as c:
+        notifications.problem(c, "Feed failed", "Timed out", "/feeds")
+        notifications.problem(c, "Scan failed", "Disk full", "/library")
+        notifications.report(c, "library:scan", "Scanning music", done=2, total=4)
+        notifications.report(c, "backup", "Backing up", "done", message="Saved")
+        running, ended = notifications.processes(c)
+        first = notifications.latest(c)[-1]["id"]
+    panel = client.get("/notifications/panel").text
+    assert "data-notif-expand" in panel and f'href="/notifications/{first}/open"' in panel
+    assert f'data-proc-id="{running["id"]}" data-proc-state="running"' in panel
+    assert client.post(f"/notifications/{first}/read").json() == {"ok": True}
+    assert client.get("/notifications/summary").json()["unread"] == 1
+    one = client.get(f"/notifications/processes/{running['id']}").json()
+    assert (one["state"], one["done"], one["total"]) == ("running", 2, 4)
+    assert client.get("/notifications/processes/999999").status_code == 404
+    client.post(f"/notifications/processes/{running['id']}/clear")  # a running one stays
+    client.post(f"/notifications/processes/{ended['id']}/clear")
+    with db.connect(client.app.state.settings.db_path) as c:
+        assert [p["title"] for p in notifications.processes(c)] == ["Scanning music"]
+
+
 from tests.test_api_access import app_client  # noqa: E402,F401
 from tests.test_api_art import _h, client as api_client  # noqa: E402,F401
 
@@ -176,3 +198,28 @@ def test_reminders_never_pile_up_unread_and_only_fresh_ones_toast(conn):
         assert notifications.summary(conn)["newest"] is None  # an old one is never replayed as a toast
     finally:
         clock.set_override(None)
+
+
+def test_stop_ends_a_run_at_its_next_step_and_kills_its_command(client):
+    import sys
+    import pytest
+
+    db_path = client.app.state.settings.db_path
+    with db.connect(db_path) as c:
+        notifications.report(c, "library:music_scan", "Scanning music", done=1, total=9)
+        notifications.report(c, "backup:daily", "Daily backup")  # nothing listens for its Stop
+        scan, backup = sorted(notifications.processes(c), key=lambda p: p["id"])
+    with notifications.stoppable("library:music_scan"):
+        panel = client.get("/notifications/panel?tab=processes").text
+        assert f'data-proc-stop="{scan["id"]}"' in panel and f'data-proc-stop="{backup["id"]}"' not in panel
+        assert client.post(f"/notifications/processes/{backup['id']}/stop").json() == {"ok": False}
+        notifications.check("library:music_scan")  # not asked yet
+        assert client.post(f"/notifications/processes/{scan['id']}/stop").json() == {"ok": True}
+        assert client.get(f"/notifications/processes/{scan['id']}").json()["note"] == "Stopping"
+        with pytest.raises(notifications.Stopped):
+            notifications.check("library:music_scan")
+        with pytest.raises(notifications.Stopped):
+            notifications.run("library:music_scan", [sys.executable, "-c", "import time; time.sleep(30)"], timeout=60)
+    notifications.check("library:music_scan")  # the run is over: nothing left to stop
+    done = notifications.run("", [sys.executable, "-c", "print('hi')"], timeout=30)
+    assert done.returncode == 0 and done.stdout.strip() == b"hi"

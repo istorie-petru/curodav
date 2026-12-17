@@ -9,7 +9,7 @@
   const t = (s, vars) => window.t(s, vars);
   const KEY = "cc-sound-game", ROUNDS = 10, LONGEST = 300, STEP = 5;
   const CLIPS = [10, 20, 30], LIMITS = [15, 30, 60, 0], ASKS = [["title", "Title"], ["artist", "Artist"], ["album", "Album"]];
-  const DEFAULTS = { from: 40, to: 80, clip: 20, limit: 30, ask: "title", genres: [], languages: [], countries: [], unmatched: false };
+  const DEFAULTS = { from: 40, to: 80, clip: 20, limit: 30, ask: "title", genres: [], languages: [], countries: [], unmatched: false, source: "filters", playlist: "" };
   let o = { ...DEFAULTS };
   try { o = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY)) || {}) }; } catch (e) { /* nothing kept */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage blocked */ } };
@@ -22,7 +22,14 @@
   const fits = (x) => (!o.genres.length || S.genreList(x).some((g) => o.genres.includes(g)))
     && (!o.languages.length || o.languages.includes(x.language)) && (!o.countries.length || o.countries.includes(x.country))
     && (o.unmatched || x.matched !== false) && answers(x).length > 0;
-  const pool = () => S.library().tracks.filter(fits);
+  // István, 2026-12-17: the songs can come from one playlist (or Liked songs) instead of the filters.
+  const playlists = () => [["liked", t("Liked songs")], ...S.library().playlists.map((p) => [p.uid, p.name])];
+  const playlistSongs = () => {
+    if (o.playlist === "liked") return S.library().tracks.filter((x) => x.favourite);
+    const p = S.library().playlists.find((x) => x.uid === o.playlist);
+    return p ? S.tracksOf(p.tracks) : [];
+  };
+  const pool = () => (o.source === "playlist" ? playlistSongs().filter((x) => answers(x).length > 0) : S.library().tracks.filter(fits));
 
   // Ten songs, a different answer each, so one artist or album never comes twice.
   function draw() {
@@ -238,11 +245,17 @@
     return node;
   };
 
+  function playlistPick() {
+    const list = playlists(), name = (list.find(([v]) => v === o.playlist) || [, ""])[1] || t("Choose a playlist");
+    return h("button", { type: "button", class: "btn snd-select snd-game-pick", "data-key": "playlist", "aria-haspopup": "true", title: name,
+      onclick: (e) => S.openMenu(e.currentTarget, list.map(([v, text]) => [text, () => save({ playlist: v }), { checked: v === o.playlist }]), undefined, undefined, list.length > 7 ? t("Search") : undefined) },
+      h("span", {}, name), icon("chevron-down"));
+  }
   function setup() {
     const n = pool().length;
     const codeName = (kind) => (c) => (S.codeName ? S.codeName(kind, c) : c);
     return [h("h1", {}, t("Guess the song")),
-      h("p", { class: "snd-sub snd-game-count" }, n ? t("%(songs)s fit · %(rounds)s rounds", { songs: S.many(n, "song"), rounds: Math.min(ROUNDS, n) }) : t("No songs fit these settings")),
+      h("p", { class: "snd-sub snd-game-count" }, n ? t("%(songs)s fit · %(rounds)s rounds", { songs: S.many(n, "song"), rounds: Math.min(ROUNDS, n) }) : t(o.source === "playlist" && !playlistSongs().length ? (o.playlist ? "This playlist is empty" : "Choose a playlist") : "No songs fit these settings")),
       h("div", { class: "snd-settings settings-stack snd-game-setup" },
         ...group(t("Clip"),
           row("audio-lines", t("Play from"), null, rangeBar()),
@@ -250,10 +263,12 @@
           row("hourglass", t("Time to guess"), null, segmented("Time to guess", LIMITS.map((s) => [s, s ? s + " s" : t("No limit")]), o.limit, (s) => save({ limit: s }))),
           row("circle-question-mark", t("Guess the"), null, segmented("Guess the", ASKS.map(([v, text]) => [v, t(text)]), o.ask, (v) => save({ ask: v })))),
         ...group(t("Songs"),
+          row("list-music", t("Songs from"), null, segmented("Songs from", [["filters", t("Filters")], ["playlist", t("A playlist")]], o.source, (v) => save({ source: v }))),
+          ...(o.source === "playlist" ? [row("list", t("Playlist"), null, playlistPick())] : [
           row("tag", t("Genre"), null, several("Genre", "genres", distinct(S.genreList))),
           row("languages", t("Language"), null, several("Language", "languages", distinct((x) => [x.language], codeName("language")))),
           row("flag", t("Country"), null, several("Country", "countries", distinct((x) => [x.country], codeName("country")))),
-          row("disc-3", t("Albums not matched on MusicBrainz"), null, toggleSwitch(t("Albums not matched on MusicBrainz"), o.unmatched, (on) => save({ unmatched: on })))),
+          row("disc-3", t("Albums not matched on MusicBrainz"), null, toggleSwitch(t("Albums not matched on MusicBrainz"), o.unmatched, (on) => save({ unmatched: on })))])),
         h("div", { class: "snd-game-foot" }, h("span", { class: "spacer" }),
           h("button", { type: "button", class: "btn primary", disabled: !n, onclick: begin }, icon("play"), " " + t("Start game"))))];
   }
@@ -330,7 +345,8 @@
   function result() {
     const right = game.rounds.filter((r) => r.right).length, songs = game.rounds.map((r) => r.song);
     const named = (kind, list) => list.map((c) => (S.codeName ? S.codeName(kind, c) : c)).join(", ");
-    const settings = [o.genres.join(", "), named("language", o.languages), named("country", o.countries), t("%(clip)s s from %(from)s to %(to)s", { clip: o.clip, from: clock(o.from), to: clock(o.to) }), o.limit ? t("%(time)s s to guess", { time: o.limit }) : ""].filter(Boolean).join(" · ");
+    const from = o.source === "playlist" ? [(playlists().find(([v]) => v === o.playlist) || [, ""])[1]] : [o.genres.join(", "), named("language", o.languages), named("country", o.countries)];
+    const settings = [...from, t("%(clip)s s from %(from)s to %(to)s", { clip: o.clip, from: clock(o.from), to: clock(o.to) }), o.limit ? t("%(time)s s to guess", { time: o.limit }) : ""].filter(Boolean).join(" · ");
     const rows = game.rounds.map((r, i) => h("div", { class: "snd-game-row", "data-path": r.song.path },
       h("button", { type: "button", class: "snd-game-play", title: t("Play %(song)s", { song: S.title(r.song) }), "aria-label": t("Play %(song)s", { song: S.title(r.song) }), onclick: () => S.play(songs, i) },
         h("span", { class: "snd-game-thumb" }, art(r.song, 96)), icon("play")),

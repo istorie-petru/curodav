@@ -1,7 +1,9 @@
 // The header's bell (templates/_header_bell.html): the count of unread notifications, a dot while a process runs, and a
 // panel with the Notifications and Processes tabs (templates/_notifications_panel.html). It asks the server once a minute
 // while the page is visible; a notification or a finished process that is new since the last look shows as a toast once,
-// across every open page. Feature document: curodav-notes/documentation/plan-notifications-2026-12-10.md
+// across every open page. Each line is a card (István 2026-12-17): a click opens a notification to its whole text (and marks it
+// read), brings a running process back to the corner as a toast that follows it, and removes a finished one; a run that can be
+// stopped has a Stop button on its card and on its toast. Feature document: curodav-notes/documentation/plan-notifications-2026-12-10.md
 (function () {
   "use strict";
   if (window.ccBell) return;
@@ -83,6 +85,91 @@
     if (!fresh) return;
     if (current && window.ccApi && window.ccApi.swap) await window.ccApi.swap(current, fresh, true);
     else openPop.replaceChildren(fresh);
+    reopen();
+  }
+
+  // Opened cards stay open while the panel refreshes (a running process redraws it every few seconds).
+  const opened = new Set();
+  function reopen() {
+    if (!openPop) return;
+    openPop.querySelectorAll("[data-notif-id]").forEach((li) => {
+      const on = opened.has(li.dataset.notifId);
+      li.classList.toggle("is-open", on);
+      const btn = li.querySelector("[data-notif-expand]");
+      if (btn) btn.setAttribute("aria-expanded", String(on));
+    });
+  }
+
+  function toggle(li) {
+    const id = li.dataset.notifId;
+    if (opened.has(id)) opened.delete(id); else opened.add(id);
+    reopen();
+    if (opened.has(id) && li.classList.contains("is-unread")) {
+      li.classList.remove("is-unread");
+      fetch("/notifications/" + id + "/read", { method: "POST", headers: { "X-Requested-With": "fetch" } })
+        .then(() => poll()).catch(() => {});
+    }
+  }
+
+  // A running process back in the corner: one toast per run, which follows it until it ends.
+  const following = new Map();
+  function amount(p) {
+    const parts = [];
+    if (p.total) parts.push(Number(p.done || 0).toLocaleString() + " / " + Number(p.total).toLocaleString());
+    if (p.note) parts.push(p.note);
+    return parts.join(" · ");
+  }
+  function follow(id, title, canStop) {
+    const live = following.get(id);
+    if (live && live.isAlive()) return;
+    if (!window.ccToast) return;
+    let stopping = false;
+    const toast = window.ccToast({ title, message: "", icon: "clock", progress: null, persistent: true,
+      actions: canStop ? [{ label: t("Stop"), onAction: () => { stopping = true; stopRun(id); } }] : undefined });
+    following.set(id, toast);
+    async function step() {
+      if (!toast.isAlive() && !stopping) { following.delete(id); return; }
+      const resp = await fetch("/notifications/processes/" + id, { headers: { "X-Requested-With": "fetch" } }).catch(() => null);
+      if (resp && resp.status === 404) { toast.dismiss(); following.delete(id); return; }
+      const p = resp && resp.ok ? await resp.json().catch(() => null) : null;
+      if (p && p.state === "running") {
+        toast.set({ title: p.title, message: amount(p), icon: "clock", progress: p.total ? p.done / p.total : null });
+      } else if (p) {
+        // The end gets a toast of its own: the running one carried a Stop button that means nothing any more.
+        const failed = p.state === "failed";
+        toast.dismiss();
+        following.delete(id);
+        window.ccToast({ title: p.title, message: p.message || (failed ? t("Did not finish") : ""),
+          icon: failed ? "alert-circle" : (p.state === "stopped" ? "stop-circle" : "check-circle"), variant: failed ? "error" : "default",
+          duration: failed ? 8000 : 4500, level: "corner" });
+        poll();
+        return;
+      }
+      setTimeout(step, 2000);
+    }
+    step();
+  }
+
+  async function stopRun(id) {
+    const resp = await fetch("/notifications/processes/" + id + "/stop", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => null);
+    const ok = resp && resp.ok ? (await resp.json().catch(() => ({}))).ok : false;
+    if (!ok && window.ccToast) window.ccToast({ message: t("Not saved. Try again."), variant: "error" });
+    if (openPop) refreshPanel();
+  }
+
+  async function removeProcess(li, id) {
+    li.classList.add("is-leaving");
+    const resp = await fetch("/notifications/processes/" + id + "/clear", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => null);
+    if (!resp || !resp.ok) {
+      li.classList.remove("is-leaving");
+      if (window.ccToast) window.ccToast({ message: t("Not saved. Try again."), variant: "error" });
+      return;
+    }
+    setTimeout(() => {
+      const list = li.parentElement;
+      li.remove();
+      if (list && !list.children.length) refreshPanel();
+    }, 180);
   }
 
   // Right-aligned below the bell, flipped when the other side has more room (rule F15).
@@ -143,7 +230,16 @@
       return;
     }
     const action = e.target.closest("[data-notif-action]");
-    if (action) act(action.dataset.notifAction);
+    if (action) { act(action.dataset.notifAction); return; }
+    const card = e.target.closest("[data-notif-expand]");
+    if (card) { toggle(card.closest("[data-notif-id]")); return; }
+    const stopBtn = e.target.closest("[data-proc-stop]");
+    if (stopBtn) { stopBtn.disabled = true; stopRun(stopBtn.dataset.procStop); return; }
+    const proc = e.target.closest("[data-proc-id]");
+    if (proc) {
+      if (proc.dataset.procState === "running") { follow(proc.dataset.procId, proc.dataset.procTitle || "", "procStoppable" in proc.dataset); close(); }
+      else removeProcess(proc.closest(".notif-item"), proc.dataset.procId);
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && openPop) {

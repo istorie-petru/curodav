@@ -2298,7 +2298,7 @@ main.main-shell > h1.sr-only, main.main-shell > .page-header-region, main.main-s
   pointer-events:auto; position:relative; overflow:hidden; display:flex; align-items:flex-start; gap:var(--space-3);
   background:var(--bg-elevated); color:var(--fg-primary); border:1px solid var(--border);
   padding:var(--space-3); border-radius:var(--radius-md); box-shadow:var(--elevation-3);
-  max-width:420px; opacity:0; transform:translateY(8px) scale(.98);
+  min-width:min(320px, calc(100vw - 2 * var(--space-4))); max-width:420px; opacity:0; transform:translateY(8px) scale(.98);  /* one width for short and long ones (István 2026-12-17) */
   transition:opacity var(--dur-normal) var(--ease-standard), transform var(--dur-normal) var(--ease-standard);
 }
 .toast.is-in{opacity:1; transform:translateY(0) scale(1);}
@@ -6047,18 +6047,42 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 .notif-tools[hidden]{display:none;}
 .notif-tool{width:30px; height:30px; border-radius:var(--radius-md, 8px); color:var(--fg-secondary);}
 .notif-tool:hover{background:var(--bg-hover); color:var(--fg-primary);}
-.notif-list{list-style:none; margin:0; padding:var(--space-1) 0;}
-.notif-link{display:flex; gap:var(--space-3); padding:var(--space-2) var(--space-3); color:inherit; text-decoration:none;}
-a.notif-link:hover{background:var(--bg-hover); text-decoration:none;}
+/* Each notification and process is a card (István 2026-12-17): a click opens a notification to its whole text, brings a running
+   process back to the corner, removes a finished one (static/notifications.js). */
+.notif-list{list-style:none; margin:0; padding:var(--space-2); display:flex; flex-direction:column; gap:var(--space-2);}
+.notif-item{position:relative; background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm);
+  box-shadow:var(--elevation-1); overflow:hidden; transition:border-color var(--dur-fast, .15s) var(--ease-standard), box-shadow var(--dur-fast, .15s) var(--ease-standard);}
+.notif-item:hover{border-color:var(--border-strong); box-shadow:var(--elevation-2);}
+.notif-item.is-unread{box-shadow:inset 3px 0 0 var(--accent), var(--elevation-1);}
+.notif-item.is-unread:hover{box-shadow:inset 3px 0 0 var(--accent), var(--elevation-2);}
+.notif-link{display:flex; align-items:flex-start; gap:var(--space-3); width:100%; padding:var(--space-3); margin:0; border:0; background:none;
+  color:inherit; font:inherit; text-align:left; cursor:pointer; text-decoration:none;}
+.notif-link:focus-visible{outline:2px solid var(--accent); outline-offset:-2px; border-radius:var(--radius-sm);}
 .notif-icon{flex:none; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; background:var(--bg-hover); color:var(--fg-secondary);}
 .notif-problem .notif-icon, .proc-failed .notif-icon{background:var(--tag-red-bg); color:var(--tag-red-fg);}
 .proc-done .notif-icon{color:var(--accent);}
 .notif-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
-.notif-title{font-size:var(--text-sm); color:var(--fg-primary);}
+.notif-title{font-size:var(--text-sm); color:var(--fg-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .notif-item.is-unread .notif-title{font-weight:var(--font-weight-bold);}
-.notif-item.is-unread .notif-link{box-shadow:inset 3px 0 0 var(--accent);}
-.notif-body{font-size:var(--text-sm); color:var(--fg-secondary); line-height:1.35; overflow-wrap:anywhere;}
+.notif-body{font-size:var(--text-sm); color:var(--fg-secondary); line-height:1.35; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;}
 .notif-when{font-size:11px; color:var(--fg-tertiary, var(--fg-secondary));}
+.notif-chevron{flex:none; display:inline-flex; align-self:center; color:var(--fg-tertiary, var(--fg-secondary)); opacity:.6;
+  transition:transform var(--dur-fast, .15s) var(--ease-standard), opacity var(--dur-fast, .15s) var(--ease-standard);}
+.notif-item:hover .notif-chevron{opacity:1;}
+.proc-remove{opacity:0;}
+.notif-item:hover .proc-remove, .notif-link:focus-visible .proc-remove{opacity:1;}
+.notif-more{display:none; justify-content:flex-end; padding:0 var(--space-3) var(--space-2);}
+.notif-item.is-open .notif-title{white-space:normal; overflow-wrap:anywhere;}
+.notif-item.is-open .notif-body{display:block; -webkit-line-clamp:unset; white-space:pre-line;}
+.notif-item.is-open .notif-more{display:flex;}
+.notif-item.is-open .notif-chevron{transform:rotate(180deg); opacity:1;}
+.notif-item.has-stop .notif-link{padding-right:52px;}
+.proc-stop{position:absolute; top:50%; right:var(--space-3); transform:translateY(-50%); width:30px; height:30px; border-radius:var(--radius-sm);
+  color:var(--fg-secondary);}
+.proc-stop:hover{background:var(--tag-red-bg); color:var(--tag-red-fg);}
+.proc-stopped .notif-icon{color:var(--fg-secondary);}
+.notif-item.is-leaving{opacity:0; transform:translateX(12px); transition:opacity .18s var(--ease-standard), transform .18s var(--ease-standard);}
 .proc-bar{position:relative; display:block; height:4px; margin:4px 0 2px; border-radius:2px; background:var(--bg-hover); overflow:hidden;}
 .proc-fill{display:block; height:100%; width:0; background:var(--accent); transition:width .4s var(--ease-standard);}
 .proc-bar.is-indeterminate .proc-fill{width:30%;}

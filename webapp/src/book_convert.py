@@ -117,7 +117,7 @@ def ocr_path(conn: sqlite3.Connection, source: Path) -> Path | None:
     return out if out.is_file() else None
 
 
-def ocr_pdf(conn: sqlite3.Connection, source: Path) -> Path:
+def ocr_pdf(conn: sqlite3.Connection, source: Path, ref: str = "") -> Path:
     """A copy of the PDF with a text layer, from ocrmypdf and tesseract (languages from CC_OCR_LANGS, English by default).
     The original is not changed; the copy is kept beside the converted books."""
     tool = shutil.which("ocrmypdf")
@@ -129,12 +129,17 @@ def ocr_pdf(conn: sqlite3.Connection, source: Path) -> Path:
         return out
     work = out.with_suffix(".part")
     langs = os.environ.get("CC_OCR_LANGS", "eng")
-    try:
-        run = subprocess.run([tool, "--skip-text", "--rotate-pages", "-l", langs, "--output-type", "pdf", str(source), str(work)],
-                             capture_output=True, timeout=OCR_SECONDS, check=False, env=_ENV)
+    from . import notifications
+
+    try:  # `ref` names the run in the bell, whose Stop kills ocrmypdf
+        run = notifications.run(ref, [tool, "--skip-text", "--rotate-pages", "-l", langs, "--output-type", "pdf", str(source), str(work)],
+                                timeout=OCR_SECONDS, env=_ENV)
     except subprocess.TimeoutExpired:
         work.unlink(missing_ok=True)
         raise BookError("Reading that PDF took too long") from None
+    except notifications.Stopped:
+        work.unlink(missing_ok=True)
+        raise
     if run.returncode == 6 and not work.is_file():  # it already had text everywhere
         shutil.copy(source, out)
         return out
@@ -165,7 +170,8 @@ def read_metadata(data: bytes | BinaryIO, filename: str) -> dict[str, str]:
         if not value or value.lower() in ("unknown", "none"):
             continue
         if key == "title":
-            out["title"] = value
+            if value.lower() != path.stem.lower():  # Calibre names a book without a title after the file: our temporary "book"
+                out["title"] = value
         elif key.startswith("author"):
             out["authors"] = " & ".join(part.split("[")[0].strip() for part in value.split(" & "))
         elif key == "published":

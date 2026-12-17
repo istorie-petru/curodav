@@ -60,6 +60,12 @@ def save_position(conn: sqlite3.Connection, citation_uid: str, cfi: str, fractio
     conn.commit()
 
 
+def forget_position(conn: sqlite3.Connection, citation_uid: str) -> None:
+    """The place read is forgotten: the book opens at its start again and leaves Continue reading."""
+    conn.execute("DELETE FROM book_reading_state WHERE citation_uid = ?", (citation_uid,))
+    conn.commit()
+
+
 def position(conn: sqlite3.Connection, citation_uid: str) -> dict[str, Any]:
     row = conn.execute("SELECT cfi, fraction FROM book_reading_state WHERE citation_uid = ?", (citation_uid,)).fetchone()
     return {"cfi": row["cfi"], "fraction": row["fraction"]} if row else {"cfi": "", "fraction": 0.0}

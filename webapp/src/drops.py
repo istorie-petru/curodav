@@ -60,13 +60,34 @@ def reason(rel: str, what: str = "change") -> str:
     return f"{info[0]} is filled from {info[1]}, so it cannot be {what}d here. {info[2]}."
 
 
+_PARTICLES = {"de", "da", "di", "du", "del", "der", "van", "von", "la", "le", "y", "bin", "ibn"}
+_TITLE_WORDS = {"the", "a", "an", "of", "and", "in", "on", "to", "for", "with", "at", "from", "my", "your", "how", "why", "what"}
+
+
+def _name_like(text: str) -> bool:
+    """A person's name: one to five capitalised words, initials or particles ("Ursula K. Le Guin"), none of a title's small words."""
+    words = text.split()
+    if not 1 <= len(words) <= 5 or any(ch.isdigit() for ch in text):
+        return False
+    for w in words:
+        if w.lower() in _TITLE_WORDS:
+            return False
+        if w.lower() not in _PARTICLES and not w[:1].isupper():
+            return False
+    return True
+
+
 def _guess(filename: str):
     from . import media_metadata
 
     stem = PurePath(filename).stem.replace("_", " ").strip()
     if " - " in stem:
-        author, _, title = stem.partition(" - ")
-        return title.strip() or stem, [media_metadata.split_name(author)]
+        author, _, title = (x.strip() for x in stem.partition(" - "))
+        if title and len(title.split()) >= 2 and _name_like(title) and not _name_like(author):
+            # "The Little Prince - Antoine de Saint-Exupery": the title came first. Otherwise "Author - Title" holds, as Calibre
+            # names files ("Orwell - Animal Farm"); a one-word title before a name ("Dune - Frank Herbert") stays unsure, so it too.
+            author, title = title, author
+        return title or stem, [media_metadata.split_name(author)]
     m = re.match(r"^(.*?)\s*\(([^()]+)\)$", stem)
     if m and m.group(1):
         return m.group(1).strip(), [media_metadata.split_name(m.group(2))]

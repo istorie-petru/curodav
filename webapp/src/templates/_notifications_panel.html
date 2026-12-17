@@ -25,15 +25,22 @@
         {% if items %}
         <ul class="notif-list">
             {% for n in items %}
-            <li class="notif-item{% if not n.read_at %} is-unread{% endif %} notif-{{ n.kind }}" data-uid="n{{ n.id }}">
-                <a class="notif-link" href="/notifications/{{ n.id }}/open">
+            {# A card: a click opens it to its whole text (and marks it read); Open goes to its page (István 2026-12-17). #}
+            <li class="notif-item{% if not n.read_at %} is-unread{% endif %} notif-{{ n.kind }}" data-uid="n{{ n.id }}" data-notif-id="{{ n.id }}">
+                <button type="button" class="notif-link" data-notif-expand aria-expanded="false">
                     <span class="notif-icon">{{ icon('alert-circle' if n.kind == 'problem' else ('check-circle' if n.kind == 'quiet' else 'bell'), 'icon-sm') }}</span>
                     <span class="notif-text">
                         <span class="notif-title">{{ n.title|phrase }}</span>
                         {% if n.body %}<span class="notif-body">{{ n.body|phrase }}</span>{% endif %}
                         <span class="notif-when">{{ n.created_at|fmt_dt }}</span>
                     </span>
-                </a>
+                    <span class="notif-chevron" aria-hidden="true">{{ icon('chevron-down', 'icon-sm') }}</span>
+                </button>
+                {% if n.url %}
+                <div class="notif-more">
+                    <a class="btn ghost btn-sm" href="/notifications/{{ n.id }}/open">{{ _("Open") }}</a>
+                </div>
+                {% endif %}
             </li>
             {% endfor %}
         </ul>
@@ -45,20 +52,26 @@
         {% if processes %}
         <ul class="notif-list">
             {% for p in processes %}
-            <li class="notif-item proc-{{ p.state }}" data-uid="p{{ p.id }}">
-                <{{ 'a href="' ~ p.url ~ '"' if p.url else 'div' }} class="notif-link">
-                    <span class="notif-icon">{{ icon('clock' if p.state == 'running' else ('alert-circle' if p.state == 'failed' else 'check-circle'), 'icon-sm') }}</span>
+            {# A card: a click on a running one brings it back to the corner as a toast; on a finished one removes it. A run that
+               can be stopped has a Stop button beside it (István 2026-12-17). #}
+            <li class="notif-item proc-{{ p.state }}{% if p.stoppable %} has-stop{% endif %}" data-uid="p{{ p.id }}">
+                <button type="button" class="notif-link" data-proc-id="{{ p.id }}" data-proc-state="{{ 'running' if p.state == 'running' else 'ended' }}" data-proc-title="{{ p.title|phrase }}"{% if p.stoppable %} data-proc-stoppable{% endif %}>
+                    <span class="notif-icon">{{ icon('clock' if p.state == 'running' else ('alert-circle' if p.state == 'failed' else ('stop-circle' if p.state == 'stopped' else 'check-circle')), 'icon-sm') }}</span>
                     <span class="notif-text">
                         <span class="notif-title">{{ p.title|phrase }}</span>
                         {% if p.state == 'running' %}
                         <span class="proc-bar{% if not p.total %} is-indeterminate{% endif %}" role="progressbar"{% if p.total %} aria-valuenow="{{ (100 * p.done / p.total)|round|int }}"{% endif %}><span class="proc-fill"{% if p.total %} data-style="width: {{ (100 * p.done / p.total)|round(1) }}%"{% endif %}></span></span>
-                        <span class="notif-body">{% if p.total %}{{ p.done|num }} / {{ p.total|num }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span>
+                        <span class="notif-body">{% if p.total %}{{ p.done|num }} / {{ p.total|num }}{% endif %}{% if p.note %} · {{ p.note|phrase }}{% endif %}</span>
                         {% else %}
                         {% if p.message %}<span class="notif-body">{{ p.message|phrase }}</span>{% endif %}
                         {% endif %}
                         <span class="notif-when">{{ (p.finished_at or p.started_at)|fmt_dt }}</span>
                     </span>
-                </{{ 'a' if p.url else 'div' }}>
+                    {% if p.state != 'running' %}<span class="notif-chevron proc-remove" aria-hidden="true">{{ icon('x', 'icon-sm') }}</span>{% endif %}
+                </button>
+                {% if p.stoppable %}
+                <button type="button" class="icon-btn proc-stop" data-proc-stop="{{ p.id }}" aria-label="{{ _('Stop') }}" title="{{ _('Stop') }}">{{ icon('stop-circle', 'icon-sm') }}</button>
+                {% endif %}
             </li>
             {% endfor %}
         </ul>

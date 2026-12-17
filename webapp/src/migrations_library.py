@@ -151,3 +151,41 @@ def custom_kinds_to_builtin(conn: sqlite3.Connection) -> None:
                          "FROM json_each(rating_criteria.kinds_json))) WHERE kinds_json LIKE ?", (old, target, f"%{old}%"))
         conn.execute("DELETE FROM media_kinds WHERE uid = ?", (uid,))
         log.info("Library kind %r became %s", name, target)
+
+
+def plack_genres(conn: sqlite3.Connection) -> None:
+    """Each entry gets a genres list of its own (Plack, 2026-12-17), first filled from what its keywords say; keywords stay."""
+    import json
+
+    from . import migrations, plack_genres as pg
+
+    if "genres_json" not in migrations._columns(conn, "citations"):
+        conn.execute("ALTER TABLE citations ADD COLUMN genres_json TEXT NOT NULL DEFAULT '[]'")
+    rows = conn.execute("SELECT uid, keywords_json FROM citations WHERE genres_json = '[]' AND keywords_json NOT IN ('', '[]')").fetchall()
+    for uid, keywords in rows:
+        try:
+            found = pg.from_tags(json.loads(keywords or "[]"))
+        except ValueError:
+            continue
+        if found:
+            conn.execute("UPDATE citations SET genres_json = ? WHERE uid = ?", (json.dumps(found, ensure_ascii=False), uid))
+    conn.commit()
+
+
+def plack_collections(conn: sqlite3.Connection) -> None:
+    """Plack's collections (2026-12-17), like Sound's playlists: hand-picked in order, or filled by rules (rules_json)."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS plack_collections (uid TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+        rules_json TEXT NOT NULL DEFAULT '', picture BLOB, picture_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS plack_collection_entries (collection_uid TEXT NOT NULL, citation_uid TEXT NOT NULL,
+        position INTEGER NOT NULL, PRIMARY KEY (collection_uid, citation_uid))""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_plack_collection_entries_citation ON plack_collection_entries(citation_uid)")
+    conn.commit()
+
+
+def plack_collection_icons(conn: sqlite3.Connection) -> None:
+    """A collection's own Lucide icon (István 2026-12-17), shown in the sidebar and on its page when it has no cover."""
+    from . import migrations
+
+    if "icon" not in migrations._columns(conn, "plack_collections"):
+        conn.execute("ALTER TABLE plack_collections ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+    conn.commit()
