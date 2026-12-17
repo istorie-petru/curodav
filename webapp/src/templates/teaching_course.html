@@ -81,36 +81,22 @@
 </div>
 {% elif view == 'plan' %}
 {% set pl = tv.plan %}
-<div class="uni-sec">
-    <h2 class="uni-sec-title">{{ _("Year plan") }} <small class="text-muted">{{ pl.year.title }}</small></h2>
-    <div class="teach-plan-totals"><span>{{ _("%(n)s lessons in the year", n=pl.hours) }}</span><span>{{ _("%(n)s hours planned in units", n=pl.planned) }}</span>{% if pl.unplaced %}<span class="cell-tag cal-orange">{{ _("%(n)s lessons past the planned units", n=pl.unplaced) }}</span>{% elif pl.planned > pl.hours %}<span class="cell-tag cal-orange">{{ _("%(n)s planned hours do not fit", n=(pl.planned - pl.hours)) }}</span>{% endif %}{% if not tv.year.holidays %}<a href="/settings/teaching">{{ _("No holiday calendar: lessons run through the breaks") }}</a>{% endif %}</div>
-    <table class="teach-table teach-plan">
-        <colgroup><col class="tp-n"><col class="tp-unit"><col class="tp-comp"><col class="tp-cont"><col class="tp-dates"><col class="tp-hours"><col class="tp-status"></colgroup>
-        <thead><tr><th>{{ _("Nr.") }}</th><th>{{ _("Unit") }}</th><th title="{{ _("Competențe specifice") }}">{{ _("Competențe") }}</th><th>{{ _("Conținuturi") }}</th><th>{{ _("Dates") }}</th><th class="teach-plan-num">{{ _("Hours") }}</th><th>{{ _("Observații") }}</th></tr></thead>
-        {% for m in pl.months %}
-        <tbody>
-        <tr class="teach-plan-month"><th colspan="5">{{ m.label }}</th><th class="teach-plan-num">{% if m.hours %}{{ _("%(h)s h", h=m.hours) }}{% endif %}</th><th></th></tr>
+<div class="teach-plan">
+    {% if pl.unplaced or not tv.year.holidays %}<p class="teach-plan-note">{% if pl.unplaced %}{{ _("%(n)s lessons past the planned units", n=pl.unplaced) }}{% endif %}{% if pl.unplaced and not tv.year.holidays %} · {% endif %}{% if not tv.year.holidays %}<a href="/settings/teaching">{{ _("No holiday calendar") }}</a>{% endif %}</p>{% endif %}
+    {% for m in pl.months %}
+    <section class="teach-plan-month">
+        <h2 class="teach-plan-mh"><span>{{ m.label }}</span>{% if m.hours %}<span>{{ _("%(h)s h", h=m.hours) }}</span>{% endif %}</h2>
         {% for row in m.rows %}
         {% if row.kind == 'holiday' %}
-        <tr class="is-holiday"><td></td><td colspan="3"><span class="teach-plan-cell">{{ icon('sun', 'icon-sm') }} {{ row.label }}</span></td><td><span class="teach-plan-cell">{{ row.dates }}</span></td><td></td><td></td></tr>
+        <div class="teach-plan-row is-holiday"><span class="teach-plan-title">{{ row.label }}</span><span class="teach-plan-dates">{{ row.dates }}</span><span class="teach-plan-h"></span></div>
         {% else %}
-        {% set _cont = row.unit.contents.split('\n') | map('trim') | select | join(' · ') if row.unit.contents else '' %}
-        <tr class="{{ 'is-now' if row.status == 'now' else '' }}{{ ' is-continued' if row.continued else '' }}">
-            <td class="teach-plan-n">{{ row.n }}</td>
-            <td><a class="teach-plan-cell" href="/teaching/parts/{{ row.unit.uid }}" data-modal title="{{ row.unit.title }}">{{ row.unit.title }}{% if row.continued %} <span class="text-muted">{{ _("(continued)") }}</span>{% endif %}</a></td>
-            <td><span class="teach-plan-cell" title="{{ (row.unit.competences or [])|join(', ') }}">{{ (row.unit.competences or [])|join(', ') }}</span></td>
-            <td><span class="teach-plan-cell" title="{{ _cont }}">{{ _cont }}</span></td>
-            <td><span class="teach-plan-cell">{{ row.dates }}</span></td>
-            <td class="teach-plan-num">{{ row.hours }}</td>
-            <td>{% if row.status == 'done' %}<span class="cell-tag cal-green">{{ _("Done") }}</span>{% elif row.status == 'now' %}<span class="cell-tag cal-blue">{{ _("%(a)s of %(b)s taught", a=row.done, b=row.hours) }}</span>{% endif %}</td>
-        </tr>
+        <a class="teach-plan-row is-{{ row.status }}{{ ' is-continued' if row.continued else '' }}" href="/teaching/parts/{{ row.unit.uid }}" data-modal><span class="teach-plan-title"><span class="teach-plan-n">{{ row.n }}</span>{{ row.unit.title }}</span><span class="teach-plan-dates">{{ row.dates }}</span><span class="teach-plan-h">{{ row.hours }}</span></a>
         {% endif %}
         {% endfor %}
-        </tbody>
-        {% else %}
-        <tbody><tr><td colspan="7" class="teach-facts">{{ _("No units yet:") }} <a href="/teaching/courses/{{ tc.uid }}/parts/unit/new" data-modal>{{ _("add a unit with its hours") }}</a>.</td></tr></tbody>
-        {% endfor %}
-    </table>
+    </section>
+    {% else %}
+    <p class="teach-facts">{{ _("No units yet:") }} <a href="/teaching/courses/{{ tc.uid }}/parts/unit/new" data-modal>{{ _("add a unit with its hours") }}</a>.</p>
+    {% endfor %}
 </div>
 {% elif view == 'calendar' %}
 <div class="uni-sec">
