@@ -7,6 +7,7 @@ it is shown, so it never needs looking after. An entry can be in many collection
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from typing import Any
@@ -90,7 +91,7 @@ def listing(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> list[dict[
     for c in db.plack_collections(conn):
         rules = json.loads(c["rules_json"]) if c["rules_json"] else None
         entries = matching(items, rules) if rules else [u for u in c["entries"] if u in known]
-        out.append({"uid": c["uid"], "name": c["name"], "description": c["description"], "rules": rules, "entries": entries,
+        out.append({"uid": c["uid"], "name": c["name"], "description": c["description"], "icon": c.get("icon") or "", "rules": rules, "entries": entries,
                     "picture": f"/plack/collection/{c['uid']}/picture?v={c['picture_at']}" if c["has_picture"] else ""})
     return out
 
@@ -105,7 +106,7 @@ def _live(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
 def save(conn: sqlite3.Connection, body: dict[str, Any], uid: str = "") -> dict[str, Any]:
     """Makes a collection (no uid) or changes the fields given: name, description, rules ({} or null: hand-picked again),
     entries (a hand-picked one's whole list, in order)."""
-    unknown = [k for k in body if k not in ("name", "description", "rules", "entries")]
+    unknown = [k for k in body if k not in ("name", "description", "icon", "rules", "entries")]
     if unknown:
         raise ValueError(f"A collection has no {', '.join(unknown)}")
     smart_now = bool(_live(conn, uid)["rules_json"]) if uid else False
@@ -117,6 +118,11 @@ def save(conn: sqlite3.Connection, body: dict[str, Any], uid: str = "") -> dict[
         fields["name"] = name
     if "description" in body:
         fields["description"] = str(body["description"] or "").strip()[:2000]
+    if "icon" in body:
+        icon = str(body["icon"] or "").strip()
+        if icon and not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", icon[:60]):
+            raise ValueError("Pick an icon from the list")
+        fields["icon"] = icon[:60]
     if "rules" in body:
         fields["rules_json"] = _rules(body["rules"])
     uid = uid or str(uuid.uuid4())

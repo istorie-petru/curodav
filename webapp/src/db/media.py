@@ -392,7 +392,7 @@ def progress_log(conn: sqlite3.Connection, citation_uid: str, limit: int = 14) -
 # smart ones (rules_json set) are worked out from the library each time.
 
 def plack_collections(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT uid, name, description, rules_json, picture IS NOT NULL AS has_picture, picture_at, created_at "
+    rows = conn.execute("SELECT uid, name, description, icon, rules_json, picture IS NOT NULL AS has_picture, picture_at, created_at "
                         "FROM plack_collections ORDER BY name COLLATE NOCASE").fetchall()
     members: dict[str, list[str]] = {}
     for r in conn.execute("SELECT collection_uid, citation_uid FROM plack_collection_entries ORDER BY collection_uid, position"):
@@ -405,12 +405,12 @@ def plack_collection(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | Non
 
 
 def save_plack_collection(conn: sqlite3.Connection, uid: str, fields: dict[str, Any]) -> None:
-    """Inserts or changes name, description and rules_json (only the keys given)."""
+    """Inserts or changes name, description, icon and rules_json (only the keys given)."""
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if conn.execute("SELECT 1 FROM plack_collections WHERE uid = ?", (uid,)).fetchone() is None:
         conn.execute("INSERT INTO plack_collections (uid, name, description, rules_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                      (uid, fields.get("name", ""), fields.get("description", ""), fields.get("rules_json", ""), now, now))
-    for key in ("name", "description", "rules_json"):
+    for key in ("name", "description", "icon", "rules_json"):
         if key in fields:
             conn.execute(f"UPDATE plack_collections SET {key} = ?, updated_at = ? WHERE uid = ?", (fields[key], now, uid))
     conn.commit()

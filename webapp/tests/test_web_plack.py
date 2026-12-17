@@ -363,9 +363,10 @@ def test_collections_are_hand_picked_in_order_or_filled_by_rules(client):
     for refused in ({"name": ""}, {"name": "X", "rules": {"view": "games"}}, {"name": "X", "rules": {"colour": "red"}}, {"name": "X", "rules": {"year_to": "soon"}}):
         assert client.post("/plack/data/collections", json=refused, headers=ORIGIN).status_code == 422
     client.post(f"/plack/data/item/{film}/delete", headers=ORIGIN)  # a deleted entry leaves its collections
-    client.put(f"/plack/data/collections/{made}", json={"name": "Island"}, headers=ORIGIN)
+    client.put(f"/plack/data/collections/{made}", json={"name": "Island", "icon": "palm-tree"}, headers=ORIGIN)
     got = {c["uid"]: c for c in client.get("/plack/data/library").json()["collections"]}
-    assert got[made]["name"] == "Island" and got[made]["entries"] == [ion]
+    assert got[made]["name"] == "Island" and got[made]["entries"] == [ion] and got[made]["icon"] == "palm-tree"
+    assert client.put(f"/plack/data/collections/{made}", json={"icon": "<svg>"}, headers=ORIGIN).status_code == 422
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
     client.post(f"/plack/data/collections/{made}/picture", files={"file": ("p.png", png, "image/png")}, headers=ORIGIN)
     url = next(c for c in client.get("/plack/data/library").json()["collections"] if c["uid"] == made)["picture"]

@@ -314,5 +314,15 @@
  "Collections": "Colecții",
  "Fill by rules": "Umple după reguli",
  "Everything": "Tot",
- "Current picture": "Imaginea actuală"
+ "Current picture": "Imaginea actuală",
+ "Current cover": "Coperta actuală",
+ "New cover": "Copertă nouă",
+ "Remove the cover": "Scoate coperta",
+ "Cover": "Copertă",
+ "Icon": "Pictogramă",
+ "Default": "Implicită",
+ "Search icons": "Caută pictograme",
+ "Smart collection": "Colecție inteligentă",
+ "Collection": "Colecție",
+ "None": "Niciuna"
 }

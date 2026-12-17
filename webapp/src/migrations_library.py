@@ -180,3 +180,12 @@ def plack_collections(conn: sqlite3.Connection) -> None:
         position INTEGER NOT NULL, PRIMARY KEY (collection_uid, citation_uid))""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_plack_collection_entries_citation ON plack_collection_entries(citation_uid)")
     conn.commit()
+
+
+def plack_collection_icons(conn: sqlite3.Connection) -> None:
+    """A collection's own Lucide icon (István 2026-12-17), shown in the sidebar and on its page when it has no cover."""
+    from . import migrations
+
+    if "icon" not in migrations._columns(conn, "plack_collections"):
+        conn.execute("ALTER TABLE plack_collections ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+    conn.commit()
