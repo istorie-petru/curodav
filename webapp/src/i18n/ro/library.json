@@ -286,5 +286,6 @@
  "This server has no files folder": "Serverul nu are un dosar de fișiere",
  "This server has no Bin folder": "Serverul nu are un Coș",
  "An entry needs a title": "O intrare are nevoie de un titlu",
- "Pick the names and the one to keep": "Alege numele și pe cel care rămâne"
+ "Pick the names and the one to keep": "Alege numele și pe cel care rămâne",
+ "Episodes for %(title)s · %(n)s": "Episoade pentru %(title)s · %(n)s"
 }

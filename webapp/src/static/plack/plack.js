@@ -391,7 +391,8 @@
     function label() {
       const last = at >= pages.length - 1, p = page(), n = p ? p.files.length : 0;
       go.replaceChildren(icon(last ? "check" : "arrow-right"), " " + (n > 1 ? t(last ? "Add %(n)s episodes" : "Add %(n)s episodes, next", { n }) : last ? t("Done") : t("Next")));
-      heading.textContent = n > 1 ? t("Add a series · %(n)s episodes", { n }) : pages.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: pages.length }) : t("Add to Plack");
+      heading.textContent = n > 1 ? t("Add a series · %(n)s episodes", { n })
+        : pages.length > 1 ? t("%(n)s of %(total)s", { n: at + 1, total: pages.length }) : t("Add to Plack");
       skip.hidden = pages.length < 2 || last;
       ready();
     }
@@ -440,7 +441,10 @@
       if (!p) { title.focus(); return; }
       const got = p.read;
       if (fileName) setTimeout(() => { fileName.textContent = p.files.length > 1 ? t("%(n)s episodes", { n: p.files.length }) : p.files[0].name; });
-      setKind(got.kind);
+      // Episodes of a show already in the library join its entry, anime or series: the window takes its kind and says so.
+      const twin = got.kind === "tv" ? (lib.items || []).find((i) => (i.type === "tv" || i.type === "anime") && fold(i.title) === fold(got.title || "")) : null;
+      setKind(twin ? twin.type : got.kind);
+      if (twin) heading.textContent = t("Episodes for %(title)s · %(n)s", { title: twin.title, n: p.files.length });
       title.value = got.title || "";
       authors.value = (got.authors || []).join(", ");
       year.value = got.year || "";

@@ -165,7 +165,8 @@ def read_metadata(data: bytes | BinaryIO, filename: str) -> dict[str, str]:
         if not value or value.lower() in ("unknown", "none"):
             continue
         if key == "title":
-            out["title"] = value
+            if value.lower() != path.stem.lower():  # Calibre names a book without a title after the file: our temporary "book"
+                out["title"] = value
         elif key.startswith("author"):
             out["authors"] = " & ".join(part.split("[")[0].strip() for part in value.split(" & "))
         elif key == "published":

@@ -333,7 +333,14 @@ def test_episodes_join_the_show_whatever_its_kind_and_take_its_name(client):
     assert long["file"].endswith(".mkv")
 
 
-def test_a_file_name_with_the_title_first_is_read_the_right_way_round(client):
+def test_a_file_name_with_the_title_first_is_read_the_right_way_round(client, monkeypatch):
+    import subprocess
+
+    from src import book_convert
+
+    # with Calibre installed, a PDF with no title inside is named after the temporary copy: that name is not the title
+    monkeypatch.setattr(book_convert.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(book_convert.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "Title               : book\nAuthor(s)           : Unknown\n", ""))
     sent = _send(client, "The Little Prince - Antoine de Saint-Exupery.pdf", b"%PDF-1.4\n%%EOF\n")
     assert sent["title"] == "The Little Prince" and sent["authors"] == ["Antoine de Saint-Exupery"]
     assert _send(client, "Ursula K. Le Guin - The Dispossessed.epub", b"PK")["title"] == "The Dispossessed"
