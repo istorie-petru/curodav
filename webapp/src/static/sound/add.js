@@ -8,6 +8,7 @@
   if (!S) return;
   const { h, icon, toast, empty, many } = S;
   const failed = (e) => toast(e.message, { variant: "error" });
+  const stem = (name) => String(name || "").replace(/\.[^.]+$/, "").trim();
   async function ask(url, body) {
     const resp = await fetch("/sound/care" + url, body === undefined ? { headers: { Accept: "application/json" } }
       : body instanceof FormData ? { method: "POST", body } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -124,7 +125,7 @@
         } else {
           if (!read) { toast("Choose a song first"); return false; }
           const tags = changes();
-          if (!tags.title) { toast("A song needs a title"); return false; }
+          if (!tags.title) tags.title = stem(read.name);  // nothing is required (István, 2026-12-20)
           const body = { tags, artists: people.value(), playlist };
           if (cover.files[0]) body.cover = await base64(cover.files[0]);
           await send(read.token, body);
@@ -328,14 +329,13 @@
       async function add() {
         const keep = lines.filter((x) => !x.out);
         if (!keep.length) { toast("Every song is left out"); throw new Error("Every song is left out"); }
-        if (keep.some((x) => !x.title.value.trim())) { toast("Each song needs a title"); throw new Error("Each song needs a title"); }
         const picked = coverInput.files[0] || releaseCover;
         const art64 = picked ? await base64(picked) : null;
         const shared = { album: fields.album.input.value.trim(), albumartist: fields.albumartist.input.value.trim(), date: fields.date.input.value.trim(),
           genre: g.value(), releasecountry: c.value(), language: l.value() };
         await S.each("Adding the album", keep, async (x) => {
           const artists = x.readArtists();
-          const body = { tags: { ...shared, title: x.title.value.trim(), tracknumber: x.track, discnumber: x.disc }, artists: artists.length ? artists : [shared.albumartist].filter(Boolean), playlist };
+          const body = { tags: { ...shared, title: x.title.value.trim() || stem(x.read.name), tracknumber: x.track, discnumber: x.disc }, artists: artists.length ? artists : [shared.albumartist].filter(Boolean), playlist };
           if (art64) body.cover = art64;
           await send(x.read.token, body);
         });

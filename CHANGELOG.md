@@ -4,6 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.7.2]
+
+Add any song: Sound's Add a song no longer refuses a song over a missing or unknown detail.
+
+Fixed:
+
+- Sound Add a song has no required fields. A file's own genres are kept even when they are not on the genre list (at most three), an empty title becomes the file name, and a track number like "3/12" is read as 3 instead of stopping the add.
+
 ## [5.7.1]
 
 Manga folders and romaji: your notes and own files in one volume, manga folders as one entry, and Sound in Latin letters.

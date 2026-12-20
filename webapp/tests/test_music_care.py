@@ -361,12 +361,22 @@ def test_a_song_is_added_with_its_details_into_its_place_and_a_playlist(client, 
 def test_adding_tells_a_song_already_there_and_refuses_what_is_not_a_song(client, tmp_path):
     read = _send(client, tmp_path, "again.mp3", title="Aria", artist="Mira")
     assert read["same"]["title"] == "Aria"
-    assert client.post(f"/sound/care/incoming/{read['token']}", json={"tags": {"title": "Aria", "genre": "Not a genre"}}, headers=ORIGIN).status_code == 422
     added = _post(client, f"/incoming/{read['token']}", tags={"title": "Aria", "album": "Trains", "tracknumber": "1"}, artists=["Mira"])
     assert added["path"] == "Mira/Trains/01 - Aria.mp3" and len([t for t in _tracks(client).values() if t["title"] == "Aria"]) == 3
     bad = client.post("/sound/care/incoming", files={"file": ("notes.txt", b"words", "text/plain")}, headers=ORIGIN)
     assert bad.status_code == 422
     assert client.post("/sound/care/incoming/nothex/drop", headers=ORIGIN).status_code == 204
+
+
+def test_adding_needs_nothing_filled_in(client, tmp_path):
+    # István, 2026-12-20: no hard requirements in Add a song, not even a genre from the list or a title.
+    read = _send(client, tmp_path, "own.mp3", title="Own", artist="Lou")
+    added = _post(client, f"/incoming/{read['token']}", tags={"title": "Own", "genre": "Synthwave; Pop; Rock; Jazz", "tracknumber": "3/12"})
+    song = _tracks(client)[added["path"]]
+    assert song["genre"] == "Synthwave; Pop; Rock" and added["path"].endswith("/03 - Own.mp3")
+    bare = _send(client, tmp_path, "bare.mp3", title="Bare")
+    added = _post(client, f"/incoming/{bare['token']}", tags={"title": "", "tracknumber": "one"})
+    assert _tracks(client)[added["path"]]["title"] == "Untitled"
 
 
 def test_the_genre_list_is_the_users_own_and_goes_back_to_the_built_in_one(client):

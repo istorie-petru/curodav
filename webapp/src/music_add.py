@@ -123,12 +123,15 @@ def add(conn, token: str, changes: dict[str, Any], artists: list[str] | None = N
     names = list(dict.fromkeys(n for n in (str(a).strip()[:300] for a in (artists or [])) if n))
     if names:
         clean["artist"] = music_care.credit(names)
+    # Nothing is required when adding (István, 2026-12-20): a missing title becomes "Untitled" (the window sends the
+    # file name first), an unclear track number is left out, and the genres are the file's or the window's, off the list
+    # too, at most three.
     if not clean.get("title"):
-        raise ValueError("A song needs a title")
+        clean["title"] = "Untitled"
     for key in ("tracknumber", "discnumber"):
-        if clean.get(key) and not clean[key].isdigit():
-            raise ValueError("A track or disc number is a whole number")
-    music.check_genre(conn, clean.get("genre", ""))
+        digits = re.match(r"\s*(\d+)", clean.get(key, ""))
+        clean[key] = digits.group(1) if digits else ""
+    clean["genre"] = music.join_genres(music.split_genres(clean.get("genre", ""))[:music.MAX_GENRES])
     art = music_care.picture(cover) if cover else None
     try:
         audio = music_tags.AudioFile(path)
