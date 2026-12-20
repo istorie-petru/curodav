@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set page_add = {'href': '/contacts/new?kind=org', 'label': _('New organization')} if view == 'org' else none %}
 {% block title %}{{ _("Contacts") }}{% endblock %}
 {% block main_class %}main-shell{% endblock %}
 {# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
@@ -12,10 +13,10 @@
      own comment: the narrow header's title is a <h2>, and this page's old
      toolbar row was its only h1, so it's restored standalone here. -->
 <h1 class="sr-only">{{ _("Contacts") }}</h1>
-{% call page_header_narrow("Contacts", "address-book") %}
+{% call page_header_narrow("Contacts", "address-book", views=views) %}
 {# Group by and Show live in the header's filter panel (calm by default); the tag choice, which picks several, stays a dropdown. #}
 {{ header_bar('/contacts', 'Search contacts', q or '', keep=request.query_params.multi_items() | rejectattr(0, 'equalto', 'q') | list, filters=[
-    {'name': 'group', 'label': 'Group by', 'value': group or '', 'default': '', 'options': [('', 'A to Z'), ('space', 'Space'), ('tag', 'Tag'), ('org', 'Organization')]},
+    {'name': 'group', 'label': 'Group by', 'value': group or '', 'default': '', 'options': [('', 'A to Z'), ('space', 'Space'), ('tag', 'Tag')] + ([] if view == 'org' else [('org', 'Organization')])},
     {'name': 'show', 'label': 'Show', 'value': show or '', 'default': '', 'options': [('', 'Active'), ('archived', 'Archived'), ('all', 'All')]}]) }}
 <form method="get" action="/contacts" class="filter-bar" id="contacts-filters-form">
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
@@ -27,7 +28,7 @@
        the Archived-excluded default) apart from "no ?tag= params because
        the user unchecked everything" (respect that literally). #}
     <input type="hidden" name="contacts_filtered" value="1">
-    {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
 </form>
 {% if contact_tags %}
 {% set fd_name = 'tag' %}

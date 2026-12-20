@@ -393,6 +393,7 @@ cmd_update() {
     esac
   done
   require_root
+  refuse_during_preview
   take_lock
   trap cleanup_update EXIT
 
@@ -467,7 +468,7 @@ cmd_update() {
       && curl -fsS -o /dev/null --max-time 10 "http://127.0.0.1:${TARGET_PORT}${HEALTH_PATH}"; then
     log "Already on the latest release ($(release_version "$CURRENT_LINK"), ${hash}) and healthy; nothing redeployed (--force to do it anyway)."
     refresh_texign
-    refresh_atlas
+    atlas_cleanup_later
     adopt_once
     radicale_retire
     return 0
@@ -523,7 +524,7 @@ cmd_update() {
     prune_releases
     log "Deploy complete: $(release_version "$release_dir") (${release_name})"
     refresh_texign
-    refresh_atlas
+    atlas_cleanup_later
     adopt_once
     radicale_retire
   else
@@ -586,6 +587,7 @@ cmd_revert() {
     esac
   done
   take_lock
+  refuse_during_preview
   if [ ! -L "$PREVIOUS_LINK" ]; then
     err "No ${PREVIOUS_LINK} symlink -- nothing to revert to (only one deploy has happened, or 'remove' was already run)."
     exit 1
@@ -706,4 +708,53 @@ cmd_login() {
     token) cmd_login_token "${2:-}" ;;
     *) err "Usage: curodav-ctl login reset | login token [--new]"; exit 2 ;;
   esac
+}
+
+
+# 'backup rehearse | status | copy | disk MOUNT_POINT | disk --off' (roadmap SV-1): the app's own backups, checked by
+# restoring the newest into a throw-away copy, and copied to a second disk. The work is src/backup_watch.py, run as the app.
+backup_usage() {
+  err "Usage: curodav-ctl backup rehearse | status | copy | disk MOUNT_POINT | disk --off"
+  exit 2
+}
+
+backup_python() {
+  [ -L "$CURRENT_LINK" ] || { err "Nothing is deployed yet."; exit 1; }
+  runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.backup_watch "${@:3}"' \
+    _ "$ENV_FILE" "$CURRENT_LINK" "$@"
+}
+
+cmd_backup() {
+  local action="${1:-}"
+  [ $# -gt 0 ] && shift
+  case "$action" in
+    rehearse | status | copy) [ $# -eq 0 ] || backup_usage; require_root; backup_python "$action" ;;
+    disk) [ $# -eq 1 ] || backup_usage; require_root; backup_disk "$1" ;;
+    *) backup_usage ;;
+  esac
+}
+
+# The second disk: a mounted disk that is not the data's. Its folder curodav-backups/ holds a marker, so the app writes nothing
+# when the disk is not mounted (the folder would then be on the system disk).
+backup_disk() {
+  local mount target
+  if [ "$1" = --off ]; then
+    backup_python disk --off
+    return
+  fi
+  mount="$(realpath -e "$1" 2>/dev/null)" || { err "${1} does not exist."; exit 1; }
+  if ! mountpoint -q "$mount"; then
+    err "${mount} is not a mount point. Mount the second disk there first, and add it to /etc/fstab with the 'nofail' option"
+    err "so the server still starts without it."
+    exit 1
+  fi
+  if [ "$(stat -c %d "$mount")" = "$(stat -c %d "$DATA_DIR")" ]; then
+    err "${mount} is on the same disk as ${DATA_DIR}: a copy there would be lost with the data."
+    exit 1
+  fi
+  target="${mount}/curodav-backups"
+  install -d -m 0700 "$target"
+  touch "${target}/.curodav-backup-disk"
+  chown -R "${APP_USER}:" "$target"
+  backup_python disk "$target"
 }

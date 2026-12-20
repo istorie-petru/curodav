@@ -9,7 +9,7 @@ marks module-level constants with `N_("...")` so the extractor finds them, scrip
 fed by the generated static/i18n/<lang>.js).
 
 The interface language is one choice per account (Settings > General > Language). Each output that leaves Curodav as a
-document (Texign PDFs, Atlas maps, citations, exports) has its own choice, "Same as interface" by default.
+document (Texign PDFs, citations, exports) has its own choice, "Same as interface" by default.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ REGION_KEY = "region_format"
 # Outputs whose language can differ from the interface's. Their app_meta key is "language_<feature>"; "" = same as interface.
 FEATURES = {
     "documents": "Documents (Texign PDFs)",
-    "atlas": "Atlas maps",
     "citations": "Citations and bibliographies",
     "exports": "Exports and printouts",
 }

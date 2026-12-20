@@ -22,16 +22,27 @@ from typing import Any
 from .. import media
 from .core import _HTML_TAG_RE, _WIKILINK_TARGET_RE, _collect_block_text, get_app_meta, set_app_meta
 from .labels import _attach_tags, _attach_tags_bulk, set_object_labels
+from .note_body import _has_json_column, _markdown_and_refs, _save_note_refs, _store_body, markdown_blocks, note_names
 
 
 def upsert_notebook_document(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    """Creates or updates a note. Its body is given as `blocks` (the editor's block list) and stored as Curodav Markdown;
+    without `blocks` the body is left as it is (a new note starts empty)."""
     data = dict(row)
     tags = data.pop("tags", None)
     properties = data.pop("properties", None)
-    cols = ["uid", "title", "content_json", "document_type", "note_type", "is_template", "created_at", "updated_at"]
-    if data.get("content_json") is not None:
+    blocks = data.pop("blocks", None)
+    data.pop("content_md", None)  # a whole row given back: its body is only changed through `blocks`
+    cols = ["uid", "title", "document_type", "note_type", "is_template", "created_at", "updated_at"]
+    content = None
+    refs: list[tuple[str, str, str]] = []
+    if blocks is not None:
+        content = {"blocks": blocks}
         cols.append("content_md")
-        data["content_md"] = content_markdown(conn, data["content_json"])
+        data["content_md"], refs = _markdown_and_refs(conn, content)
+        if _has_json_column(conn):
+            cols.append("content_json")
+            data["content_json"] = json.dumps(content)
     if "journal_week" in data:
         cols.append("journal_week")
         data["journal_week"] = data["journal_week"] or ""
@@ -53,12 +64,9 @@ def upsert_notebook_document(conn: sqlite3.Connection, row: dict[str, Any]) -> N
         set_object_labels(conn, "notebook", data["uid"], tags)
     if properties is not None:
         set_notebook_properties(conn, data["uid"], properties)
-    content_json = data.get("content_json")
-    if content_json is not None:
-        try:
-            _rebuild_notebook_links(conn, data["uid"], json.loads(content_json))
-        except (json.JSONDecodeError, TypeError):
-            pass
+    if content is not None:
+        _save_note_refs(conn, data["uid"], refs)
+        _rebuild_notebook_links(conn, data["uid"], content)
     conn.commit()
     if data.get("note_type"):
         ensure_notebook_note_type_option(conn, data["note_type"])
@@ -226,11 +234,11 @@ def create_journal_entry(conn: sqlite3.Connection, week: str, template_uid: str 
     if existing:
         return existing
     template = get_notebook_document(conn, template_uid) if template_uid else None
-    content = template["content_json"] if template and template["is_template"] else json.dumps({"blocks": []})
+    blocks = (get_notebook_document_content(conn, template_uid) or {}).get("blocks", []) if template and template["is_template"] else []
     now = datetime.now(timezone.utc).isoformat()
     uid = str(uuid.uuid4())
     upsert_notebook_document(conn, {
-        "uid": uid, "title": week, "content_json": content, "document_type": "full",
+        "uid": uid, "title": week, "blocks": blocks, "document_type": "full",
         "note_type": template["note_type"] if template else "", "created_at": now, "updated_at": now,
         "journal_week": week, "tags": [],
         "properties": [{"key": p["key"], "value": p["value"]} for p in template["properties"]] if template else [],
@@ -258,7 +266,7 @@ def list_pinned_notebook_documents(conn: sqlite3.Connection) -> list[dict[str, A
     rows = sorted((r for r in _folder_rows(conn) if r["pinned"]), key=lambda r: r["updated_at"] or "", reverse=True)
     looks = notebook_note_type_looks(conn)
     for row in rows:
-        content = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = ?", (row["uid"],)).fetchone()
+        content = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (row["uid"],)).fetchone()
         row["subtitle"] = _first_line(content[0]) if content else ""
         look = looks.get(row["note_type"] or "", dict(NOTEBOOK_TYPE_LOOK_FALLBACK))
         row["type_icon"], row["type_color"] = look["icon"], look["color"]
@@ -357,16 +365,18 @@ def list_notebook_folder_documents(
     total = len(rows)
     page = rows[offset: offset + limit]
     for row in page:
-        content = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = ?", (row["uid"],)).fetchone()
+        content = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (row["uid"],)).fetchone()
         row["subtitle"] = _first_line(content[0]) if content else ""
     return page, total
 
 
-def _first_line(content_json: str, limit: int = 110) -> str:
+def _first_line(content_md: str, limit: int = 110) -> str:
     """The first line of a note's body text, for the list's subtitle: the first paragraph, quote or list item."""
+    from .. import notebook_markdown
+
     try:
-        blocks = json.loads(content_json or "{}").get("blocks") or []
-    except (json.JSONDecodeError, TypeError, AttributeError):
+        blocks = notebook_markdown.markdown_to_blocks(content_md or "")
+    except Exception:  # noqa: BLE001 -- a list row never fails over one note's text
         return ""
     for block in blocks:
         data = block.get("data") or {}
@@ -407,6 +417,7 @@ def delete_notebook_document(conn: sqlite3.Connection, uid: str) -> None:
     conn.execute("DELETE FROM notebook_properties WHERE notebook_uid = ?", (uid,))
     conn.execute("DELETE FROM glossary_term_references WHERE ref_type = 'notebook' AND ref_uid = ?", (uid,))
     conn.execute("DELETE FROM notebook_glossary_excluded_terms WHERE notebook_uid = ?", (uid,))
+    conn.execute("DELETE FROM note_refs WHERE note_uid = ?", (uid,))
     conn.commit()
 
 
@@ -671,21 +682,24 @@ def notebook_note_type_look(conn: sqlite3.Connection, note_type: str) -> dict[st
     return notebook_note_type_looks(conn).get(note_type, dict(NOTEBOOK_TYPE_LOOK_FALLBACK))
 
 
-def get_notebook_document_content(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
-    """Raw Editor.js OutputData for the one JSON-in/JSON-out endpoint pair
-    (GET/PUT /notebook/{uid}/content) -- see the `notebook_documents`
-    schema comment for why this bypasses the normal HTML-fragment
-    convention. Returns None only when the document itself doesn't exist;
-    a document that somehow has unparseable `content_json` gets an empty
-    document back rather than a 500, since Editor.js can always render and
-    resave an empty block list."""
-    row = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+def get_notebook_document_content(conn: sqlite3.Connection, uid: str, names=None) -> dict[str, Any] | None:
+    """The note's body as the editor's block list, read from its Markdown: {"blocks": [...]}. None only when the note does not
+    exist. Links, mentions and citations find what they pointed at when the note was saved (`note_refs`), even after a rename;
+    citation notes are written again from the library. `names` (notebook_markdown_names.from_db) saves reading every name when
+    many notes are read at once."""
+    if _has_json_column(conn):  # before migration 182 the blocks are still the note (an earlier migration reading it)
+        old = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+        if old is None:
+            return None
+        try:
+            return {"blocks": json.loads(old[0] or "{}").get("blocks") or []}
+        except (ValueError, AttributeError):
+            return {"blocks": []}
+    row = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
     if row is None:
         return None
-    try:
-        return json.loads(row["content_json"])
-    except (json.JSONDecodeError, TypeError):
-        return {"blocks": []}
+    return {"blocks": markdown_blocks(conn, row["content_md"] or "", note_names(conn, uid, names))}
+
 
 
 # ---- Figure pictures: stored once by content hash, referenced from notes by URL ----
@@ -770,44 +784,36 @@ def _rebuild_notebook_image_refs(conn: sqlite3.Connection, uid: str, content: di
 
 def migrate_document_images(conn: sqlite3.Connection, uid: str) -> None:
     """Moves a note's embedded pictures into the store the first time it is opened after the update."""
-    row = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
-    if row is None or "data:image" not in (row["content_json"] or ""):
+    row = conn.execute("SELECT content_md, updated_at FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+    if row is None or "data:image" not in (row["content_md"] or ""):
         return
     content = get_notebook_document_content(conn, uid)
     if content is not None and externalize_content_images(conn, content):
-        updated = conn.execute("SELECT updated_at FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()["updated_at"]
-        conn.execute("UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
-                     (json.dumps(content), content_markdown(conn, content), updated, uid))
+        _store_body(conn, uid, content, row["updated_at"])
         _rebuild_notebook_image_refs(conn, uid, content)
         conn.commit()
 
 
 def content_markdown(conn: sqlite3.Connection, content: dict[str, Any] | str) -> str:
-    """The note body as Curodav Markdown, written beside `content_json` on every save (features/notebook-markdown.md)."""
-    from .. import notebook_markdown, notebook_markdown_names
-
+    """The note body as Curodav Markdown, the one form a note is stored in (canon.md, Curodav Markdown)."""
     if isinstance(content, str):
         try:
             content = json.loads(content or "{}")
         except ValueError:
             return ""
-    blocks = (content or {}).get("blocks") or []
-    return notebook_markdown.blocks_to_markdown(blocks, notebook_markdown_names.for_content(conn, content))
+    return _markdown_and_refs(conn, content or {})[0]
 
 
 def set_notebook_document_content(conn: sqlite3.Connection, uid: str, content: dict[str, Any]) -> bool:
     externalize_content_images(conn, content)
-    cur = conn.execute(
-        "UPDATE notebook_documents SET content_json = ?, content_md = ?, updated_at = ? WHERE uid = ?",
-        (json.dumps(content), content_markdown(conn, content), datetime.now(timezone.utc).isoformat(), uid),
-    )
-    if cur.rowcount > 0:
+    changed = _store_body(conn, uid, content, datetime.now(timezone.utc).isoformat())
+    if changed > 0:
         _rebuild_notebook_links(conn, uid, content)
         _rebuild_notebook_glossary_terms(conn, uid, content)
         _rebuild_notebook_bibliography_from_footnotes(conn, uid, content)
         _rebuild_notebook_image_refs(conn, uid, content)
     conn.commit()
-    return cur.rowcount > 0
+    return changed > 0
 
 
 def _extract_wikilink_target_uids(content: dict[str, Any]) -> list[str]:
@@ -1011,8 +1017,7 @@ CITATION_TYPES = [
 def _attach_citation_authors(row: dict[str, Any]) -> dict[str, Any]:
     """Parses `authors_json` into the list of {family, given} dicts every
     caller actually wants -- same "store JSON text, hand back a real list"
-    contract `get_notebook_document_content` uses for `content_json`, just
-    without that function's own need to tolerate a raw Editor.js shape."""
+    contract the other JSON columns use."""
     try:
         row["authors"] = json.loads(row.pop("authors_json") or "[]")
     except (json.JSONDecodeError, TypeError):
@@ -1246,7 +1251,7 @@ def add_notebook_citation_if_missing(conn: sqlite3.Connection, notebook_uid: str
 
 
 # Matches a footnote marker's `data-footnote-data` attribute inside
-# content_json's own JSON-serialized text (static/notebook/
+# the block list's own JSON-serialized text (static/notebook/
 # notebook_footnotes.js stamps this onto each `.cdx-footnote-ref` span via
 # `setAttribute("data-footnote-data", JSON.stringify(data))` -- the browser
 # HTML-entity-escapes the JSON's own quotes to `&quot;` when it lands in
@@ -1800,7 +1805,7 @@ _NOTEBOOK_TEXT_SKIP_BLOCK_TYPES = {"code"}
 
 
 def _extract_notebook_plain_text(content: dict[str, Any]) -> str:
-    """Flattens content_json's blocks into one lowercase plain-text blob
+    """Flattens a note's blocks into one lowercase plain-text blob
     for glossary term-occurrence scanning (`_rebuild_notebook_glossary_
     terms` below). Unlike `_extract_wikilink_target_uids`'s flat regex over
     the *whole* serialized dict (safe there because it only looks for one
@@ -2068,8 +2073,8 @@ def attach_glossary_term_reference(conn: sqlite3.Connection, term_uid: str, ref_
 
 
 def list_notebook_content_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """uid, title and raw content of every note (templates excluded), by title, for find and replace."""
-    rows = conn.execute("SELECT uid, title, content_json FROM notebook_documents WHERE is_template = 0 ORDER BY title COLLATE NOCASE")
+    """uid, title and Markdown of every note (templates excluded), by title, for find and replace."""
+    rows = conn.execute("SELECT uid, title, content_md FROM notebook_documents WHERE is_template = 0 ORDER BY title COLLATE NOCASE")
     return [dict(r) for r in rows]
 
 

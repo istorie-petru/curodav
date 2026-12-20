@@ -10,6 +10,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from src import auth, main
+from tests.route_walk import every_route
 
 ROUTERS = Path(__file__).resolve().parents[2] / "src" / "routers"
 PUBLIC_ROUTE_PREFIXES = ("/static", "/public/")
@@ -56,14 +57,13 @@ def locked_client(tmp_path_factory):
 
 def test_every_route_requires_a_session_unless_allow_listed(locked_client):
     open_routes = []
-    for route in locked_client.app.routes:
-        path = getattr(route, "path", "")
-        methods = getattr(route, "methods", None) or {"GET"}
-        if not path or "{" in path or path in PUBLIC_ROUTES or path in OAUTH_PUBLIC_ROUTES or path.startswith(PUBLIC_ROUTE_PREFIXES):
+    walked = every_route(locked_client.app)
+    assert len(walked) > 500, "the walk reaches the routes inside included routers"
+    for method, path in walked:
+        if "{" in path or path in PUBLIC_ROUTES or path in OAUTH_PUBLIC_ROUTES or path.startswith(PUBLIC_ROUTE_PREFIXES):
             continue
-        method = "GET" if "GET" in methods else sorted(methods)[0]
         response = locked_client.request(method, path)
-        if response.status_code not in (302, 303, 401, 403) or (
+        if response.status_code not in (302, 303, 401, 403, 404) or (  # 404: a module that is off hides its routes
             response.status_code in (302, 303) and "/login" not in response.headers.get("location", "")
             and "/setup" not in response.headers.get("location", "")
         ):
@@ -107,6 +107,7 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 # without the same review.
 F_STRING_SQL_FILES = {
     "db/citation_library.py", "db/contacts.py", "db/core.py", "db/events.py", "db/labels.py", "db/notebook.py", "db/pages.py", "db/sync.py", "db/tasks.py", "api_activity.py", "api_history.py", "auto_backups.py", "api_service.py", "finance.py", "migrations.py", "migrations_citations.py", "migrations_library.py", "migrations_media.py", "db/media.py", "calibre_library.py", "offline_sync.py", "search_index.py", "secret_store.py", "citation_handles.py",
+    "db/organisations.py",  # reviewed 2026-12-18: placeholder lists and a fixed CASE fragment only
     "study_page.py", "tags.py", "tags_legacy.py", "university_plan.py", "book_annotations.py",
     "music.py", "explorer_music.py", "files_tree.py", "explorer_files.py",  # reviewed 2026-11-28: fixed table/column lists and code-side WHERE fragments only
     "feeds.py",  # reviewed 2026-12-06: column names come from a fixed tuple and WHERE fragments are literals joined in code, every value is bound

@@ -15,18 +15,19 @@ def notes_become_files(conn: sqlite3.Connection) -> None:
     if root is None or migrations.DRY_RUN:
         return
     files_tree._schema(conn)
-    for (rel,) in conn.execute("SELECT path FROM file_tree WHERE source = 'note'").fetchall():
-        path = files_tree.safe_join(root, rel)
-        if path is not None and (path.is_file() or path.is_symlink()):
-            files_tree._remove(path)
-            files_tree._prune(root, rel)
-        conn.execute("DELETE FROM file_tree WHERE path = ?", (rel,))
-    conn.execute("DELETE FROM app_meta WHERE key = 'file_tree_signature'")
-    conn.commit()
-    from . import modules, notes_files
+    from . import modules, notes_files, syncthing_hold
 
-    modules.load_stored(conn)  # migrations run before the app has read which modules are on
-    notes_files.sync(conn)
+    with syncthing_hold.hold(conn, [root / "Collections" / "Notes"], "Notes become Markdown files"):  # the copies go and come back as files
+        for (rel,) in conn.execute("SELECT path FROM file_tree WHERE source = 'note'").fetchall():
+            path = files_tree.safe_join(root, rel)
+            if path is not None and (path.is_file() or path.is_symlink()):
+                files_tree._remove(path)
+                files_tree._prune(root, rel)
+            conn.execute("DELETE FROM file_tree WHERE path = ?", (rel,))
+        conn.execute("DELETE FROM app_meta WHERE key = 'file_tree_signature'")
+        conn.commit()
+        modules.load_stored(conn)  # migrations run before the app has read which modules are on
+        notes_files.sync(conn)
 
 
 CALIBRE_ONLY = ("metadata.db", "metadata.db-wal", "metadata.db-shm", "metadata_db_prefs_backup.json")
@@ -41,7 +42,7 @@ def books_leave_calibre(conn: sqlite3.Connection) -> dict[str, int]:
     import shutil
     from datetime import datetime, timezone
 
-    from . import book_convert, book_store, calibre_library as cl, explorer_files, media_books, migrations
+    from . import book_convert, book_store, calibre_library as cl, explorer_files, media_books, migrations, syncthing_hold
 
     counts = {"books": 0, "files": 0, "editions": 0, "covers": 0, "tree_copies_removed": 0, "leftovers": 0, "not_linked": 0}
     root = files_tree.root_for(conn)
@@ -53,7 +54,8 @@ def books_leave_calibre(conn: sqlite3.Connection) -> dict[str, int]:
         return counts  # no Calibre library: books stay as they are kept now
     store = book_store.Store(conn, folder)
     moved: dict[str, list[int]] = {}  # calibre uuid -> sizes of the files it brought
-    if True:
+    with syncthing_hold.hold(conn, [source, folder], "Books leave the Calibre library") as held:
+        held.moved(source, folder)  # a Syncthing folder that synced the Calibre library syncs Collections/Books, so no device sees deletions
         lib = cl.Library(source)
         for b in lib.books():
             if b["uuid"] in store.uuids():

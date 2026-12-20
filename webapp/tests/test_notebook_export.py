@@ -1,7 +1,6 @@
 """Note export: the Texign source a note becomes, the export window, and the formats that need no Texign install."""
 
 import io
-import json
 import zipfile
 
 import pytest
@@ -36,6 +35,23 @@ def test_several_notes_become_chapters_of_a_book():
     assert r"\title{Collected}" in tex and r"\printnotes" in tex
 
 
+def test_one_long_note_as_a_book_keeps_its_parts_and_chapters_and_the_note_choices():
+    """NB-2: a thesis written in one note restarts its notes at each Chapter heading; where endnotes go and the numbering are book choices."""
+    blocks = [{"type": "header", "data": {"text": "Partea I", "level": 1}}, {"type": "header", "data": {"text": "Izvoarele", "level": 2}},
+              {"type": "header", "data": {"text": "Arhive", "level": 3}}, {"type": "paragraph", "data": {"text": "Text"}}]
+    options = notebook_latex.Options.from_form({"doc_class": "book", "notes": "end", "endnotes": "book", "notenumbers": "run"})
+    tex, _ = notebook_latex.document([{"title": "Teza", "blocks": blocks, "date": ""}], options)
+    assert "notes=end,citations=chicago,endnotes=book,notenumbers=run]{texign-book}" in tex
+    assert r"\part{Partea I}" in tex and r"\chapter{Izvoarele}" in tex and r"\section{Arhive}" in tex
+    assert r"\chapter{Teza}" not in tex and r"\title{Teza}" in tex
+    # without Part or Chapter headings the note stays one chapter; an article never takes the book choices
+    tex, _ = notebook_latex.document([{"title": "Teza", "blocks": blocks[2:], "date": ""}], options)
+    assert r"\chapter{Teza}" in tex and r"\section{Arhive}" in tex
+    tex, _ = notebook_latex.document([{"title": "Teza", "blocks": blocks, "date": ""}], notebook_latex.Options(endnotes="book", notenumbers="run"))
+    assert "endnotes" not in tex.split("\n")[0] and r"\subsection{Izvoarele}" in tex
+    assert notebook_latex.Options.from_form({"endnotes": "nope"}).endnotes == "chapter"
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "t.db"))
@@ -48,7 +64,7 @@ def client(tmp_path, monkeypatch):
     with TestClient(create_app(), base_url="http://localhost", client=("127.0.0.1", 50000)) as c:
         with db.connect(c.app.state.settings.db_path) as conn:
             for uid, title in (("n1", "Cave"), ("n2", "Sun")):
-                db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps({"blocks": BLOCKS}), "document_type": "simple",
+                db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": BLOCKS, "document_type": "simple",
                                                    "note_type": "", "is_template": 0, "created_at": "2026-11-01", "updated_at": "2026-11-02"})
         yield c
 

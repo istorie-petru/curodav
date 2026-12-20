@@ -26,3 +26,12 @@
 .md-field:is(.md-note, .md-file){--nb-font:16px; --nb-line:1.7; --nb-align:justify; --nb-min-height:40vh;}  /* the note page's reading type */
 .md-field:is(.md-note, .md-file) .tiptap.tiptap, .md-field:is(.md-note, .md-file) .md-raw .cm-editor{border:0; box-shadow:none; background:transparent; padding:0; max-height:none;}
 .md-field:is(.md-note, .md-file){max-width:70ch; margin-inline:auto;}  /* a reading width, as on the note page */
+/* A document's text (Documents): a small row of tools above the field, joined to its frame. */
+.md-field .md-tools{display:flex; align-items:center; flex-wrap:wrap; gap:2px; padding:3px 4px; border:1.5px solid var(--control-border); border-bottom:0; border-radius:var(--radius-control) var(--radius-control) 0 0; background:var(--bg-secondary);}
+.md-field .md-tools .md-tool[aria-pressed="true"]{background:var(--accent-neutral-subtle); color:var(--fg-primary);}
+.md-field .md-tools-gap{width:1px; height:16px; margin:0 4px; background:var(--border-default);}
+.md-field .md-tools-link{display:flex; gap:4px; padding:4px; border:1.5px solid var(--control-border); border-bottom:0; background:var(--bg-secondary);}
+.md-field .md-tools-link input{flex:1; min-width:0;}
+.md-field.has-tools .tiptap.tiptap, :is(#notebook-editor, .md-field).md-field.has-tools:not(.md-note, .md-file) .tiptap.tiptap{border-top-left-radius:0; border-top-right-radius:0;}
+.md-field .md-tools .md-tool{width:28px; height:28px;}
+.md-field .md-tools-gap{margin:0 2px;}

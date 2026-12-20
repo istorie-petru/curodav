@@ -1,19 +1,7 @@
-/* Documents (templates/documents_list.html) and the designer (documents_designer.html, _document_preview.html, designer.js). */
+/* The Documents designer (documents_designer.html, _document_preview.html, designer.js). */
 
-/* the list */
-.dl{max-width:1100px; margin:0 auto; padding:var(--space-4) var(--space-4) var(--space-6);}
-.dl-heading, .dd-heading{margin:var(--space-4) 0 var(--space-2); font-size:var(--text-xs); font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--fg-tertiary);}
-.dl-warn, .dd-warn{display:flex; gap:var(--space-2); align-items:center; padding:var(--space-2) var(--space-3); border-radius:var(--radius-md); background:var(--pill-orange-bg); font-size:var(--text-sm);}
-.dl-grid{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 200px)); gap:var(--space-4);}
-.dl-card{position:relative;}
-.dl-card-link{display:flex; flex-direction:column; gap:4px; color:inherit; text-decoration:none;}
-.dl-card-sheet{display:flex; flex-direction:column; justify-content:center; gap:6px; aspect-ratio:210 / 297; padding:16px; border-radius:4px; background:#fff; box-shadow:var(--elevation-1); border-top:6px solid var(--accent);}
-.dl-card-link:hover .dl-card-sheet{box-shadow:var(--elevation-2);}
-.dl-card-title{font-family:Georgia, serif; font-size:17px; color:#1f2328; line-height:1.2;}
-.dl-card-sub{font-size:11px; color:#6a737d;}
-.dl-card-name{font-weight:600; font-size:var(--text-sm); margin-top:var(--space-1);}
-.dl-card-meta{margin-top:var(--space-2); font-size:var(--text-xs); color:var(--fg-tertiary);}
-.dl-card .action-menu{position:absolute; top:6px; right:6px;}
+.dd-heading{margin:var(--space-4) 0 var(--space-2); font-size:var(--text-xs); font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--fg-tertiary);}
+.dd-warn{display:flex; gap:var(--space-2); align-items:center; padding:var(--space-2) var(--space-3); border-radius:var(--radius-md); background:var(--pill-orange-bg); font-size:var(--text-sm);}
 
 /* the designer */
 .dd-main{padding:0;}
@@ -36,7 +24,7 @@
 .dd-module-btn{flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-2); padding:6px 4px; border:0; background:none; color:var(--fg-primary); font:inherit; text-align:left; cursor:pointer;}
 .dd-module-icon{display:flex; align-items:center; justify-content:center; width:28px; height:28px; flex:none; border-radius:var(--radius-md); background:var(--bg-secondary); color:var(--accent);}
 .dd-module-words{display:flex; flex-direction:column; min-width:0;}
-.dd-module-name{font-size:var(--text-sm); font-weight:600;}
+.dd-module-name{font-size:var(--text-sm); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .dd-module-sum{font-size:var(--text-xs); color:var(--fg-tertiary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .dd-module-more{flex:none; width:28px; height:28px;}
 .dd-window .field textarea{resize:vertical; font-family:inherit;}
@@ -65,6 +53,13 @@
 .dd-paper-bar{display:flex; align-items:center; gap:4px; padding:4px var(--space-3); border-bottom:1px solid var(--separator); background:var(--bg-primary);}
 .dd-saved{font-size:var(--text-xs); color:var(--fg-tertiary);}
 .dd-pages{flex:1; overflow:auto; padding:var(--space-5) var(--space-4);}
+/* Worksheet | Answer sheet: two tabs over the pages (István 2026-12-20) */
+.dd-sheet-tabs{display:flex; gap:var(--space-4); padding:0 var(--space-4); border-bottom:1px solid var(--separator); background:var(--bg-primary);}
+.dd-sheet-tabs[hidden]{display:none;}
+.dd-sheet-tab{border:0; background:none; font:inherit; font-size:var(--text-sm); color:var(--fg-secondary); padding:10px 2px 8px; border-bottom:2px solid transparent; margin-bottom:-1px; cursor:pointer;}
+.dd-sheet-tab:hover{color:var(--fg-primary);}
+.dd-sheet-tab.is-on{color:var(--fg-primary); font-weight:600; border-bottom-color:var(--accent);}
+.dd-sheet-tab:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
 .dd-paper-note{margin:0; padding:4px var(--space-3); font-size:var(--text-xs); color:var(--fg-tertiary); border-top:1px solid var(--separator); background:var(--bg-primary);}
 
 /* the paper (_document_preview.html): always light, like paper */
@@ -90,21 +85,14 @@
 .dp-figure figcaption, .dp-body figcaption, .dp-caption{font-size:.88em; color:var(--dp-muted); font-style:italic; text-align:center; margin-top:.3em;}
 .dp-placeholder{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; height:calc(220px * var(--dp-zoom)); border:1.5px dashed var(--dp-rule); border-radius:4px; color:var(--dp-muted); font-family:var(--dp-sans); font-size:.9em;}
 .dp-empty{color:var(--dp-muted); font-style:italic; font-family:var(--dp-sans); font-size:.9em;}
+.dp-moved{display:flex; align-items:center; gap:.4em; color:var(--dp-muted); font-family:var(--dp-sans); font-size:.85em;}
+.dp-moved a{color:inherit; text-decoration:underline;}
 .dp-error{color:#b42318; font-family:var(--dp-sans);}
 .dp-title{text-align:left; margin:.4em 0 1.4em; padding-bottom:.8em; border-bottom:1px solid var(--dp-rule);}
 .dp-title-main{font-size:2em; font-weight:600; line-height:1.15;}
 .dp-title-sub{font-size:1.15em; color:var(--dp-muted); margin-top:.3em;}
 .dp-title-meta{font-family:var(--dp-sans); font-size:.85em; color:var(--dp-muted); margin-top:.6em;}
 .dp-cover{position:relative; display:flex; flex-direction:column; padding:0; overflow:hidden;}
-.dp-cover-band{flex:0 0 calc(290px * var(--dp-zoom)); background:var(--dp-accent);}
-.dp-cover.is-plain .dp-cover-band{flex-basis:calc(8px * var(--dp-zoom));}
-.dp-cover-text{flex:1; display:flex; flex-direction:column; gap:.5em; padding:2.5em 3.5em;}
-.dp-cover.is-plain .dp-cover-text{justify-content:center; text-align:center;}
-.dp-cover-org{font-family:var(--dp-sans); font-size:.8em; letter-spacing:.1em; text-transform:uppercase; color:var(--dp-muted);}
-.dp-cover-title{font-size:2.6em; font-weight:600; line-height:1.1; color:var(--dp-ink);}
-.dp-cover-sub{font-size:1.25em; color:var(--dp-muted);}
-.dp-cover-author{margin-top:auto; font-size:1.1em;}
-.dp-cover-foot{display:flex; gap:1.5em; padding:1em 3.5em 2em; font-family:var(--dp-sans); font-size:.75em; color:var(--dp-muted);}
 .dp-toc{list-style:none; padding:0; margin:0;}
 .dp-toc li{display:flex; align-items:baseline; gap:.4em; padding:.25em 0;}
 .dp-toc-dots{flex:1; border-bottom:1px dotted var(--dp-rule);}
@@ -204,16 +192,6 @@
 .dd-inspector .settings-field-hint{font-size:var(--text-xs);}
 .dd-inspector .section-row-title{font-size:var(--text-xs); font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--fg-tertiary);}
 /* The Open a document window: small template tiles, then the documents as sheets. */
-.dl-open{padding:0; max-width:none;}
-.dl-open .dl-heading:first-child{margin-top:0;}
-.dl-open .dl-grid{grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));}
-.dl-grid-start form{margin:0;}
-.dl-card-new{width:100%; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;}
-.dl-card-sheet-new{aspect-ratio:auto; height:72px; align-items:center; justify-content:center; border:1px dashed var(--border); border-top:1px dashed var(--border); box-shadow:none; background:var(--bg-secondary); color:var(--accent);}
-.dl-card-new:hover .dl-card-sheet-new{border-color:var(--accent);}
-.dl-card-new .dl-card-meta{margin-top:2px;}
-.dl-card.is-current .dl-card-sheet{outline:2px solid var(--accent); outline-offset:2px;}
-.dl-none{color:var(--fg-tertiary); font-size:var(--text-sm);}
 
 /* the parts tree: sections and columns hold their parts, indented under them (2026-12-12) */
 .dd-children{margin:2px 0 4px 18px; padding-left:6px; border-left:1px solid var(--separator); gap:4px;}
@@ -433,11 +411,11 @@
 .dp-numbers-ink .dp-h1 .dp-num, .dp-numbers-ink .dp-h2 .dp-num{color:var(--dp-ink);}
 .dp-numbers-accent .dp-h1 .dp-num, .dp-numbers-accent .dp-h2 .dp-num{color:var(--dp-accent); font-weight:600;}
 .dp-callouts-lines .dp-quote.is-source{border:0; padding:.2em 1.6em;}
-.dp-chap-centred .dp-h1:has(.dp-chapter){text-align:center; padding-bottom:.5em; background:linear-gradient(var(--dp-accent), var(--dp-accent)) center bottom / 18% 1px no-repeat;}
+.dp-chap-centred .dp-h1:has(.dp-chapter){text-align:center; padding-bottom:.5em;}
 .dp-chap-centred .dp-chapter{color:var(--dp-accent);}
 .dp-chap-big .dp-chapter{font-size:2.4em; letter-spacing:0; color:var(--dp-accent); font-weight:400;}
 .dp-chap-big .dp-chapter-word{display:none;}
-.dp-title.is-academic{text-align:center; border-bottom:0; background:linear-gradient(var(--dp-accent), var(--dp-accent)) center bottom / 18% 1px no-repeat;}
+.dp-title.is-academic{text-align:center; border-bottom:0;}  /* no short rule under it (István 2026-12-20) */
 .dp-toc.is-leaders .dp-toc-dots{border-bottom:1.5px dotted var(--dp-ink);}
 .dp-toc.is-chapters li{font-family:var(--dp-sans); font-weight:600; font-size:1.1em; padding:.45em 0;}
 .dp-toc.is-chapters .dp-toc-dots{border:0;}
@@ -512,6 +490,18 @@
 /* papers and books breathe, worksheets stay compact (2026-12-12) */
 .dp.is-airy .dp-body p{margin-bottom:.95em;}
 .dp.is-airy .dp-part{margin-bottom:1em;}
+/* the Spacing really shows (István 2026-12-20): the gap in lines as \texigngap — Compact 0.45, Normal 0.95, Loose 1.5 (--gapf feeds the
+   paged preview's own spacing rules) */
+.dp.dp-density-compact[data-paged], .dp.dp-density-compact{--gapf:.45;}
+.dp.dp-density-loose.is-airy[data-paged], .dp.dp-density-loose.is-airy{--gapf:1.5;}
+.dp.dp-density-loose.is-airy .dp-body p{margin-bottom:1.5em;}
+.dp.dp-density-loose.is-airy .dp-part{margin-bottom:1.5em;}
+.dp.dp-density-compact .dp-part{padding-top:1px; padding-bottom:1px;}
+.dp.dp-density-compact .dp-exercise{margin-top:.25em; margin-bottom:.15em;}
+.dp.dp-density-compact .dp-title-sub{margin-top:.15em;} .dp.dp-density-compact .dp-title-meta{margin-top:.3em;}
+.dp.dp-density-normal .dp-title-sub{margin-top:.4em;} .dp.dp-density-normal .dp-title-meta{margin-top:.65em;}
+.dp.dp-density-loose .dp-title-sub{margin-top:.6em;} .dp.dp-density-loose .dp-title-meta{margin-top:1em;}
+.dp.dp-density-loose .dp-title{margin-bottom:2.2em;}
 /* an exercise printed as a section (2026-12-12): its rule on the heading line, questions 1. 2. 3., no points of their own */
 .dp-exercise.is-section{border:0; padding:0;}
 h2.dp-ex-section{display:flex; align-items:baseline; gap:1em;}
@@ -547,10 +537,41 @@ h2.dp-ex-section{display:flex; align-items:baseline; gap:1em;}
 /* parts the kind does not print: kept, greyed */
 .dd-module.is-off .dd-module-icon, .dd-module.is-off .dd-module-name{opacity:.45;}
 .dd-module.is-off .dd-module-sum{font-style:italic;}
-/* Add a part: All apps' grouped panel, opened above its button */
-.all-apps-panel.dd-add-panel{left:var(--dd-add-left, 60px); bottom:var(--dd-add-bottom, 12px); z-index:1000;}
-.dd-add-panel .all-apps-link{width:100%; border:0; background:none; font:inherit; cursor:pointer; text-align:left;}
-.all-apps-panel.dd-add-panel{width:min(540px, calc(100vw - 40px));}
+/* All parts: a window of its own with a search, grouped, each part with what it is (István 2026-12-20) */
+.modal.dd-parts-window{max-width:760px; width:100%; min-height:min(86vh, 760px);}  /* keeps its size while searching, so it does not jump */
+.dd-parts-findbox{display:flex; align-items:center; gap:var(--space-2); padding:0 var(--space-3); height:38px; border:1.5px solid var(--control-border); border-radius:var(--radius-control, 8px); color:var(--fg-tertiary); margin-bottom:var(--space-3);}
+.dd-parts-findbox:focus-within{border-color:var(--accent);}
+.dd-parts-find{flex:1; border:0 !important; outline:0; background:none; font:inherit; color:var(--fg-primary); padding:0 !important; box-shadow:none !important;}
+.dd-parts-list{display:flex; flex-direction:column; gap:var(--space-3);}
+.dd-parts-group[hidden], .dd-parts-tile[hidden], .dd-parts-none[hidden]{display:none;}
+.dd-parts-title{font-size:var(--text-xs, 12px); font-weight:600; text-transform:none; color:var(--fg-tertiary); margin:0 0 var(--space-1);}
+.dd-parts-grid{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:2px var(--space-2);}
+.dd-parts-tile{display:flex; align-items:flex-start; gap:var(--space-2); padding:8px; border:0; border-radius:var(--radius-md, 8px); background:none; font:inherit; text-align:left; cursor:pointer; color:var(--fg-primary);}
+.dd-parts-tile:hover, .dd-parts-tile:focus-visible{background:var(--surface-container-high); outline:0;}
+.dd-parts-icon{display:inline-flex; flex:none; margin-top:2px; color:var(--fg-secondary);}
+.dd-parts-words{display:flex; flex-direction:column; min-width:0;}
+.dd-parts-name{font-size:var(--text-sm); font-weight:500;}
+.dd-parts-about{font-size:var(--text-xs, 12px); color:var(--fg-tertiary); line-height:1.35;}
+.dd-parts-none{color:var(--fg-tertiary); font-size:var(--text-sm);}
+@media (max-width: 640px){ .dd-parts-grid{grid-template-columns:1fr;} }
+/* the Look: themes as small tiles, each with a sample in its own face (István 2026-12-20) */
+.dd-themes{display:grid; grid-template-columns:repeat(auto-fill, minmax(84px, 1fr)); gap:6px;}
+.dd-theme{display:flex; flex-direction:column; align-items:stretch; gap:4px; padding:6px; border:1.5px solid var(--control-border); border-radius:var(--radius-md, 8px);
+  background:var(--bg-elevated, #fff); font:inherit; color:var(--fg-secondary); cursor:pointer; text-align:left;}
+.dd-theme:hover{box-shadow:var(--elevation-1);}
+.dd-theme.is-on{border-color:var(--accent); color:var(--fg-primary);}
+.dd-theme:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+.dd-theme-sample{display:flex; flex-direction:column; gap:3px; padding:4px 6px 6px; border-radius:4px; background:var(--surface-container, rgba(0,0,0,.04));}
+.dd-theme-aa{font-size:18px; line-height:1.1; color:var(--fg-primary); font-family:"IBM Plex Sans", "Inter", system-ui, sans-serif;}
+.dd-theme.is-serif .dd-theme-aa{font-family:"IBM Plex Serif", "Literata", Georgia, serif;}
+.dd-theme.is-bold .dd-theme-aa{font-weight:800;}
+.dd-theme.is-ceremony .dd-theme-aa{font-style:italic;}
+.dd-theme-bar{display:block; height:3px; width:60%; border-radius:2px; background:color-mix(in srgb, var(--fg-tertiary) 50%, transparent);}
+.dd-theme.is-classroom .dd-theme-bar, .dd-theme.is-bold .dd-theme-bar{background:var(--accent); height:5px;}
+.dd-theme-name{font-size:var(--text-xs, 12px); line-height:1.2;}
+.dd-doc-top > .dd-sec{border-top:0;}
+.dd-doc-top > .dd-sec .dd-sec-head{font-weight:400; font-size:var(--text-sm); color:var(--fg-secondary); padding:4px 0;}
+.dd-sec-body > .dd-sec .dd-sec-head{font-weight:500;}
 
 /* side panels fold with their chevrons (István 2026-12-12); a folded panel keeps only its chevron, turned around */
 .dd.is-left-folded{--dd-l:44px;} .dd.is-right-folded{--dd-r:44px;}
@@ -625,3 +646,395 @@ h2.dp-ex-section{display:flex; align-items:baseline; gap:1em;}
 .dd-selbar:not([hidden]){display:flex;}
 .dd-paper .selection-bar.bulk-actions-bar{bottom:calc(44px + var(--space-3));}
 .dd-module.is-picked > .dd-module-head{background:color-mix(in srgb, var(--accent) 8%, transparent);}
+
+/* documents made from zero (István 2026-12-17): slides, and the parts of letters, forms, posters, plans and CVs (texign/parts.py) */
+.dp-paper-slides .dp-sheet{width:calc(792px * var(--dp-zoom)); min-height:calc(446px * var(--dp-zoom)); height:calc(446px * var(--dp-zoom)); overflow:hidden;}
+.dp-paper-slides .dp-break{width:calc(792px * var(--dp-zoom));}
+.dp-callout{margin:.5em 0; padding:.35em .9em; border-left:1px solid color-mix(in srgb, var(--dp-ink) 55%, transparent);}
+.dp-callout.is-box{border:.5px solid color-mix(in srgb, var(--dp-ink) 55%, transparent); border-radius:4px;}
+.dp-callout-label{font-family:var(--dp-sans); font-weight:600; margin-bottom:.2em;}
+.dp-sign{display:flex; justify-content:space-between; align-items:flex-start; gap:1.5em; margin-top:1.4em; font-family:var(--dp-sans); font-size:.9em;}
+.dp-sign.is-right{flex-direction:column; align-items:flex-end;}
+.dp-sign.is-left{flex-direction:column; align-items:flex-start;}
+.dp-sign-who{text-align:center; display:flex; flex-direction:column; align-items:center;}
+.dp-sign-role{color:var(--dp-muted); font-size:.92em;}
+.dp-sign-room{height:3.2em; display:flex; align-items:flex-end;}
+.dp-sign-room img{max-height:3.2em;}
+.dp-sign-line{width:11em; border-bottom:.5px solid #8C939A;}
+.dp-sign small{color:var(--dp-muted);}
+.dp-sign-stamp{margin-top:.4em;}
+.dp-sign-blank{display:inline-block; width:7em; border-bottom:.5px solid #8C939A;}
+.dp-fields{display:grid; gap:.55em 1.6em; font-family:var(--dp-sans); font-size:.92em;}
+.dp-fields.is-cols2{grid-template-columns:repeat(2, minmax(0, 1fr));}
+.dp-field{display:flex; flex-wrap:wrap; align-items:flex-end; gap:.3em .6em;}
+.dp-field.is-lines, .dp-field.is-box{flex-direction:column; align-items:stretch;}
+.dp-field-line{flex:1; min-width:4em; border-bottom:.5px solid #8C939A; height:1.2em;}
+.dp-field-line.is-full{height:1.7em;}
+.dp-field-box{height:calc(var(--n, 2) * 1.6em); border:.5px solid #8C939A; border-radius:2px;}
+.dp-tick{display:inline-flex; align-items:center; gap:.3em; margin-right:.6em;}
+.dp-tick b, .dp-digits b{display:inline-block; width:.85em; height:.85em; border:.5px solid var(--dp-ink);}
+.dp-digits{display:inline-flex;}
+.dp-digits b{width:1em; height:1.1em; margin-right:-.5px;}
+.dp-addresses{font-family:var(--dp-sans); font-size:.9em; margin-bottom:1.2em;}
+.dp-addr-top{display:flex; justify-content:space-between; gap:1em;}
+.dp-addr-no i{display:inline-block; width:3.5em; border-bottom:.5px solid #8C939A;}
+.dp-addr-no i.is-long{width:5em;}
+.dp-addr-to{margin-top:1.4em;}
+.dp-addr-to.is-right{text-align:right;}
+.dp-logo img{display:block; object-fit:contain;}
+.dp-logo.is-small img{width:calc(68px * var(--dp-zoom)); height:calc(68px * var(--dp-zoom));}
+.dp-logo.is-medium img{width:calc(113px * var(--dp-zoom)); height:calc(113px * var(--dp-zoom));}
+.dp-logo.is-large img{width:calc(189px * var(--dp-zoom)); height:calc(189px * var(--dp-zoom));}
+.dp-al-center .dp-logo img{margin:0 auto;}
+.dp-al-right .dp-logo img{margin-left:auto;}
+.dp-logo .dp-placeholder{height:calc(90px * var(--dp-zoom));}
+.dp-big{font-family:var(--dp-sans); line-height:1.12; margin:.2em 0 .4em;}
+.dp-big.is-bold{font-weight:600;}
+.dp-big.is-large{font-size:calc(32px * var(--dp-zoom));}
+.dp-big.is-huge{font-size:calc(48px * var(--dp-zoom));}
+.dp-big.is-giant{font-size:calc(72px * var(--dp-zoom));}
+.dp-dated-row{display:grid; grid-template-columns:calc(106px * var(--dp-zoom)) minmax(0, 1fr); gap:.2em 1em; margin-bottom:.6em;}
+.dp-dated-when{font-family:var(--dp-sans); font-size:.88em; color:var(--dp-muted);}
+.dp-dated .dp-body{font-size:.92em;}
+/* Rows of a part typed in the panel (form fields, terms, a dated list; István 2026-12-17): each row a small card. */
+.dd-rows-list{display:flex; flex-direction:column; gap:8px;}
+.dd-row-card{display:flex; flex-direction:column; gap:4px; padding:6px 8px 8px; border:1px solid var(--border-default); border-radius:var(--radius-control); background:var(--bg-primary);}
+.dd-row-card-head{display:flex; align-items:center; gap:2px;}
+.dd-row-card-n{font-size:var(--text-xs); color:var(--fg-tertiary); font-variant-numeric:tabular-nums;}
+.dd-rows-add{align-self:flex-start; margin-top:6px;}
+.dd-editor .md-field{margin-top:2px;}
+
+/* Documents v2 (István 2026-12-17 21:16): pages true to their paper, split where the parts run over, or every page's parts fitted
+   to it; each theme's Print and Screen faces; Ceremony and Bold; columns that line up their parts; a signature is one person. */
+.dp[data-paged] .dp-sheet{width:calc(var(--dp-pw) * 1px * var(--dp-zoom)); height:calc(var(--dp-ph) * 1px * var(--dp-zoom)); min-height:0;
+  background:var(--dp-paper, #fff); overflow:hidden; font-size:calc(10.4px * var(--dp-zoom)); line-height:1.42;}
+.dp[data-paged] .dp-sheet:not(.dp-cover){padding:calc(var(--dp-mt) * 1px * var(--dp-zoom)) calc(var(--dp-mx) * 1px * var(--dp-zoom)) calc(var(--dp-mb) * 1px * var(--dp-zoom));}
+.dp[data-paged].dp-size-small .dp-sheet{font-size:calc(9.2px * var(--dp-zoom));}
+.dp[data-paged].dp-size-large .dp-sheet{font-size:calc(12.2px * var(--dp-zoom));}
+.dp[data-paged].dp-size-larger .dp-sheet{font-size:calc(13.2px * var(--dp-zoom));}
+.dp[data-paged] .dp-sheet.is-long{height:auto; min-height:calc(var(--dp-ph) * 1px * var(--dp-zoom)); overflow:visible;}
+.dp[data-paged] .dp-sheet.is-long::before{content:attr(data-long); position:absolute; right:calc(8px * var(--dp-zoom)); bottom:calc(6px * var(--dp-zoom));
+  font:600 calc(9px * var(--dp-zoom)) system-ui, sans-serif; color:var(--warning, #b0781f);}
+.dp[data-paged] .dp-break, .dp[data-paged] .dp-sheet ~ .dp-break{width:calc(var(--dp-pw) * 1px * var(--dp-zoom));}
+.dp[data-paged] .dp-section .dp-break, .dp[data-paged] .dp-col .dp-break{width:auto;}
+/* header and footer sit in the page's margins, as they print */
+.dp[data-paged] .dp-sheet > .dp-head, .dp[data-paged] .dp-sheet > .dp-foot{position:absolute; left:calc(var(--dp-mx) * 1px * var(--dp-zoom)); right:calc(var(--dp-mx) * 1px * var(--dp-zoom)); margin:0; padding:0;}
+.dp[data-paged] .dp-sheet > .dp-head{top:calc(var(--dp-mt) * .45px * var(--dp-zoom));}
+.dp[data-paged] .dp-sheet > .dp-foot{bottom:calc(var(--dp-mb) * .45px * var(--dp-zoom));}
+.dp[data-paged] .dp-sheet:has(> .dp-foot){display:block;}
+/* Fit on one page: the parts of each page in one box that grows or shrinks to fill it, centred; its size shows in the corner */
+.dp[data-fit] .dp-sheet:not(.dp-cover){overflow:hidden;}
+.dp-fit{position:absolute; left:calc(var(--dp-mx) * 1px * var(--dp-zoom)); top:calc(var(--dp-mt) * 1px * var(--dp-zoom)); width:var(--dp-fit-w, auto);
+  transform:translate(var(--dp-fit-x, 0px), var(--dp-fit-y, 0px)) scale(var(--dp-fit-s, 1)); transform-origin:0 0;}
+.dp-fit-badge{position:absolute; right:calc(8px * var(--dp-zoom)); bottom:calc(6px * var(--dp-zoom)); padding:1px 6px; border-radius:999px; font:500 10px system-ui, sans-serif;
+  background:color-mix(in srgb, var(--dp-paper, #fff) 70%, var(--dp-ink) 12%); color:var(--dp-muted); pointer-events:none;}
+/* Made for Screen: the theme's own coloured page */
+.dp-made-screen .dp-sheet{box-shadow:0 1px 3px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.16);}
+.dp-made-screen .dp-section.is-line{border-color:var(--dp-accent);}
+.dp-made-screen .dp-placeholder{background:color-mix(in srgb, var(--dp-ink) 8%, transparent); color:var(--dp-muted);}
+.dp-made-screen .dp-h1, .dp-made-screen .dp-title-main{color:var(--dp-accent);}
+/* read on a screen (István 2026-12-20): tinted, roomier blocks, accent numbers and links, a coloured first page (PDF: face_latex) */
+.dp-made-screen{--dp-tint:color-mix(in srgb, var(--dp-accent) 12%, var(--dp-paper, #fff));}
+.dp-made-screen .dp-callout, .dp-made-screen .dp-quote.is-source, .dp-made-screen .dp-quote{border:0; background:var(--dp-tint); border-radius:calc(4px * var(--dp-zoom)); padding:.7em 1em; margin:1.1em 0;}
+.dp-made-screen .dp-body a{color:var(--dp-accent);}
+.dp-made-screen .dp-h1 .dp-num, .dp-made-screen .dp-h2 .dp-num{color:var(--dp-accent);}
+.dp-title.is-screen{margin:calc(-1 * var(--dp-mt, 60) * 1px * var(--dp-zoom)) calc(-1 * var(--dp-mx, 64) * 1px * var(--dp-zoom)) 1.6em;
+  padding:calc(var(--dp-mt, 60) * 1px * var(--dp-zoom)) calc(var(--dp-mx, 64) * 1px * var(--dp-zoom)) 2em; background:color-mix(in srgb, var(--dp-accent) 9%, var(--dp-paper, #fff)); text-align:left;}
+.dp-title.is-screen .dp-title-main{color:var(--dp-ink); font-family:var(--dp-sans); font-size:2.2em; font-weight:600; line-height:1.15;}
+.dp-title.is-screen .dp-title-sub, .dp-title.is-screen .dp-title-meta{color:var(--dp-muted); font-style:normal; font-family:var(--dp-sans); text-align:left;}
+.dp-bandpage.is-screen .dp-bandpage-band{background:color-mix(in srgb, var(--dp-accent) 9%, var(--dp-paper, #fff)); color:var(--dp-ink); min-height:55%; padding-top:4em; border:0; margin:0;}
+.dp-bandpage.is-screen .dp-bandpage-title{font-size:3.1em;}
+.dp-bandpage.is-screen .dp-bandpage-sub{color:var(--dp-muted);}
+/* the Photo cover (István 2026-12-20, "picture first, strong type", type and fades set from the picture; PDF: texign-cover.sty) */
+.dp-cover-pic{position:absolute; inset:0; overflow:hidden; background:color-mix(in srgb, var(--dp-ink) 88%, var(--dp-accent));}
+.dp-cover-pic img{width:100%; height:100%; object-fit:cover; display:block;}
+.dp-cover.has-levels .dp-cover-pic img{filter:contrast(1.15);}
+.dp-cover.is-photo{--fade:0,0,0; --type:#fff;}
+.dp-cover.is-type-dark{--fade:255,255,255; --type:rgba(0,0,0,.88);}
+.dp-cover-pic::after{content:""; position:absolute; inset:0;
+  background:linear-gradient(to bottom, rgba(var(--fade), var(--fade-top, .55)) 0, rgba(var(--fade), var(--fade-top, .55)) 30%, rgba(var(--fade), 0) 62%, rgba(var(--fade), 0) 78%, rgba(var(--fade), var(--fade-foot, .5)));}
+.dp-cover-text{position:relative; display:flex; flex-direction:column; font-family:var(--dp-sans); height:100%; align-items:center; text-align:center; color:var(--type);
+  padding:calc(28 * var(--cm) / 10) calc(18 * var(--cm) / 10) calc(16 * var(--cm) / 10); box-sizing:border-box;}
+.dp-cover.is-photo .dp-cover-author{font-size:calc(10 * .94 * var(--cpt)); letter-spacing:.16em; text-transform:uppercase;}
+.dp-cover.is-photo .dp-cover-title{margin-top:calc(12 * var(--cpt)); font-weight:700; font-size:calc(44 * .86 * var(--cpt)); line-height:calc(46 * var(--cpt)); color:inherit;}
+.dp-cover.is-photo .dp-cover-sub{margin-top:calc(18 * var(--cpt)); max-width:70%; font-size:calc(14.4 * .94 * var(--cpt)); color:inherit;}
+.dp-cover.is-photo .dp-cover-orgline{margin-top:auto; font-size:calc(9 * .94 * var(--cpt));}
+
+/* Ceremony: a double frame round every page, centred serif titles */
+.dp.has-frame .dp-sheet::before{content:""; position:absolute; inset:calc(24px * var(--dp-zoom)); border:calc(3.7px * var(--dp-zoom)) solid var(--dp-accent); pointer-events:none;
+  box-shadow:inset 0 0 0 calc(3px * var(--dp-zoom)) var(--dp-paper, #fff), inset 0 0 0 calc(4px * var(--dp-zoom)) var(--dp-accent);}
+.dp-style-ceremony .dp-title, .dp-style-ceremony .dp-h1{text-align:center;}
+.dp-style-ceremony .dp-big{font-family:var(--dp-serif, serif); letter-spacing:.02em; color:var(--dp-accent);}
+/* Bold: large heavy headings */
+.dp.is-heavy .dp-h1{font-size:1.9em; font-weight:800; letter-spacing:-.01em;}
+.dp.is-heavy .dp-h2{font-size:1.35em; font-weight:800;}
+.dp.is-heavy .dp-big{font-weight:800; letter-spacing:-.02em;}
+.dp.is-heavy .dp-title-main{font-size:2.4em; font-weight:800;}
+/* lines to write on take the page's own colour */
+.dp-sign-line, .dp-sign-blank, .dp-field-line, .dp-addr-no i, .dp-field-box{border-color:var(--dp-write, #8C939A);}
+/* columns: lined up at the top, middle or bottom; each column its own alignment */
+.dp-columns.is-side.is-bottom{align-items:end;}
+.dp-col-al-center{text-align:center;} .dp-col-al-right{text-align:right;}
+.dp-columns.is-side > .dp-col .dp-body p{text-align:inherit;} /* side by side, text is ragged as in print (\raggedright in each cell) */
+.dp-col-al-center .dp-logo img{margin:0 auto;} .dp-col-al-right .dp-logo img{margin-left:auto;}
+.dp-col-al-center .dp-body, .dp-col-al-right .dp-body{text-align:inherit;}
+/* a signature is one person: its block centred on itself, placed by the part's Align or by its column */
+.dp-sign{display:inline-flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:0; text-align:center; margin-top:1em;}
+.dp-part.dp-al-center, .dp-part.dp-al-right{text-align:inherit;}
+.dp-part.dp-al-center:has(> .dp-sign, > .dp-placedate, > .dp-big){text-align:center;}
+.dp-part.dp-al-right:has(> .dp-sign, > .dp-placedate, > .dp-big){text-align:right;}
+.dp-placedate{font-family:var(--dp-sans); font-size:.9em; margin-top:.8em;}
+.dp-al-center .dp-body p, .dp-al-right .dp-body p, .dp-col-al-center .dp-body p, .dp-col-al-right .dp-body p{text-align:inherit;}
+.dp-al-right:not([class*="dp-w-"]) .dp-body{text-align:right;}
+/* "New page" is a real new sheet on paged pages; the marker itself is not drawn */
+.dp[data-paged] .dp-break.is-soft{display:none;}
+
+/* Print-true pages (István 2026-12-20: "is the fast render accurate?"): on paged sheets every size and gap is the PDF's own, in
+   points (1 pt = 0.9408 preview px at 100 %): KOMA 10 pt text with IBM Plex scaled 0.94, a 12 pt baseline times the Spacing's
+   \linespread, and one gap between paragraphs and parts (\texigngap: 0.6 baseline, 0.95 on airy papers). The edit outline of a
+   part is drawn outside it, so it adds no room the print does not have. */
+.dp[data-paged]{--pt:calc(var(--dp-zoom) * 0.9408px); --fs:10; --lsp:1; --gapf:.6; --bl:calc(var(--fs) * 1.2 * var(--lsp) * var(--pt)); --gap:calc(var(--gapf) * var(--bl));}
+.dp[data-paged].is-airy{--gapf:.95;}
+.dp[data-paged].dp-size-small{--fs:9.5;} .dp[data-paged].dp-size-large{--fs:13;} .dp[data-paged].dp-size-larger{--fs:14;}
+.dp[data-paged].dp-spacing-relaxed{--lsp:1.15;} .dp[data-paged].dp-spacing-onehalf{--lsp:1.3;} .dp[data-paged].dp-spacing-double{--lsp:1.45;}
+.dp[data-paged] .dp-sheet, .dp[data-paged].dp-size-small .dp-sheet, .dp[data-paged].dp-size-large .dp-sheet, .dp[data-paged].dp-size-larger .dp-sheet{font-size:calc(var(--fs) * .94 * var(--pt)); line-height:var(--bl);}
+.dp[data-paged] .dp-part{padding-top:0; padding-bottom:0; margin-top:0; margin-bottom:0; outline-offset:calc(3px * var(--dp-zoom));}
+.dp[data-paged] :is(.dp-part, .dp-section, .dp-columns) + :is(.dp-part, .dp-section, .dp-columns){margin-top:var(--gap);}
+.dp[data-paged] .dp-body p{margin:0;}
+.dp[data-paged].dp .dp-body > * + *{margin-top:var(--gap);}
+.dp[data-paged] .dp-body :is(ul, ol){margin-bottom:0; padding-left:1.6em;}
+.dp[data-paged] .dp-body li + li{margin-top:0;}
+/* questions as they print: an exercise adds no room of its own; one-question exercises follow each other a hair apart (the list's
+   topsep is 0); choices sit 1 pt under their question, on lines of the text's own height */
+.dp[data-paged] .dp-exercise, .dp[data-paged] .dp-room-none .dp-exercise{margin:0;}
+.dp[data-paged] .dp-part:has(> .dp-exercise) + .dp-part:has(> .dp-exercise):not(.dp-qnext){margin-top:0;}
+.dp[data-paged] .dp-q{margin:0;}
+.dp[data-paged] .dp-q + .dp-q{margin-top:var(--gap);}
+.dp[data-paged] .dp-choices{margin-top:var(--pt); line-height:var(--bl); row-gap:0;}
+.dp[data-paged] .dp-choices > li{line-height:var(--bl);}
+.dp[data-paged] .dp-choices > li, .dp[data-paged] .dp-match li, .dp[data-paged] .dp-order li{margin:0;}
+/* title area as it prints: name line \small + \bigskip, band title 17/21pt, subtitle \small after 2pt */
+.dp[data-paged] .dp-nameline{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--pt)); margin:0;}
+.dp[data-paged] .dp-nameline + :is(.dp-title, .dp-band){margin-top:calc(12 * var(--pt) + var(--gap));}
+.dp[data-paged] .dp-band, .dp[data-paged] .dp-band.is-bandline{margin-bottom:0; padding:0 0 calc(4 * var(--pt) + 1mm * var(--dp-zoom) * 2.6667);}
+.dp[data-paged] .dp-band-title{font-size:calc(17 * .94 * var(--pt)); line-height:calc(21 * var(--pt));}
+.dp[data-paged] .dp-band-sub{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--pt)); margin-top:calc(2 * var(--pt));}
+.dp[data-paged] .dp-band-sub{margin-top:calc(-5 * var(--pt));}
+.dp[data-paged] .dp-band, .dp[data-paged] .dp-band.is-bandline{padding-bottom:calc(5.2 * var(--pt)); margin-bottom:0;}
+.dp[data-paged] .dp-wordbank{margin:calc(-2.1 * var(--pt)) 0 calc(-2.8 * var(--pt));}
+.dp[data-paged] .dp-wordbank-title{padding:calc(1.5 * var(--pt)) calc(6 * var(--pt)) calc(3.5 * var(--pt));}
+.dp[data-paged] .dp-wordbank-words{padding:calc(6.7 * var(--pt)) calc(8 * var(--pt)) calc(4.7 * var(--pt));}
+.dp[data-paged] .dp-section-head{margin-bottom:calc(-1.3 * var(--pt));}
+.dp[data-paged] .dp-section{padding-top:0; padding-bottom:0; margin-bottom:0;}
+.dp[data-paged] .dp-wordbank{margin-bottom:0;}
+/* the title block as it prints: title 18/22pt, subtitle after 3pt, author and date \small after 4pt, then 8pt + 4pt */
+.dp[data-paged] .dp-title{margin:0; padding:0 0 calc(12 * var(--pt));}
+.dp[data-paged] .dp-title-main{font-size:calc(18 * .94 * var(--pt)); line-height:calc(22 * var(--pt));}
+.dp[data-paged] .dp-title-sub{font-size:calc(var(--fs) * .94 * var(--pt)); line-height:calc(12 * var(--pt)); margin-top:calc(3 * var(--pt));}
+.dp[data-paged] .dp-title-meta{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--pt)); margin-top:calc(4 * var(--pt));}
+/* tables as they print: \small, \arraystretch 1.35, no cell padding above or below */
+.dp[data-paged] .dp-body table{margin:0; font-size:calc(var(--fs) * .9 * .94 * var(--pt));}
+.dp[data-paged] .dp-body :is(th, td){padding-top:0; padding-bottom:0; line-height:calc(var(--fs) * 1.1 * 1.35 * var(--pt));}
+/* \parskip is \texigngap, so every paragraph in the title block adds one gap */
+.dp[data-paged] .dp-title-meta{margin-top:calc(1.6 * var(--gap));}
+.dp[data-paged] .dp-title-sub{margin-top:calc(1.5 * var(--gap) - 1.5 * var(--pt));}
+.dp[data-paged] .dp-title{padding-bottom:calc(2.2 * var(--gap) + 7.1 * var(--pt));}
+.dp[data-paged] .dp-body :is(th, td){line-height:calc(14.3 * var(--pt));}
+/* place and date, signature: \medskip inside flushright, whose top space comes once before a run of them */
+.dp[data-paged] .dp-part:has(> :is(.dp-placedate, .dp-sign)){padding-top:calc(6 * var(--pt));}
+.dp[data-paged] .dp-part:not(.dp-al-right, .dp-al-center) + .dp-part:is(.dp-al-right, .dp-al-center):has(> :is(.dp-placedate, .dp-sign)){padding-top:calc(18 * var(--pt));}
+.dp[data-paged] .dp-body table{table-layout:fixed; width:100%;}
+.dp[data-paged] .dp-sign{margin-top:0; font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--pt));}
+.dp[data-paged] .dp-sign-role{font-size:inherit;}
+.dp[data-paged] .dp-sign-room{height:calc(46 * var(--pt));}
+.dp[data-paged] .dp-sign-line{width:calc(45 * 2.6667px * var(--dp-zoom));}
+.dp[data-paged] .dp-sign small{font-size:calc(var(--fs) * .8 * .94 * var(--pt)); line-height:calc(var(--fs) * .95 * var(--pt));}
+.dp[data-paged] .dp-body :is(th, td){line-height:calc(var(--fs) * 1.1 * var(--pt)); padding-top:calc(2.7 * var(--pt)); padding-bottom:calc(.5 * var(--pt));}
+.dp[data-paged] .dp-part:has(> .dp-sign){padding-top:calc(13.5 * var(--pt));}
+.dp[data-paged] .dp-part:not(.dp-al-right, .dp-al-center) + .dp-part:is(.dp-al-right, .dp-al-center):has(> :is(.dp-placedate, .dp-sign)){padding-top:calc(12 * var(--pt));}
+.dp[data-paged] .dp-sign-room{height:calc(49 * var(--pt));}
+/* headings as they print: section \large (12/14pt), subsection \normalsize; the space under one heading is a paragraph gap */
+.dp[data-paged] .dp-h1{margin:0 0 calc(var(--gap) + 1.6 * var(--pt)); line-height:calc(var(--fs) * 1.4 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-h2{margin:0 0 var(--gap); line-height:var(--bl);}
+/* the centred (academic) title: 18/23pt, subtitle \large italic after 4pt, author \small after 8pt, a short rule, 14pt */
+.dp[data-paged] .dp-title.is-academic .dp-title-main{line-height:calc(23 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-title.is-academic .dp-title-sub{font-size:calc(var(--fs) * 1.2 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.4 * var(--lsp) * var(--pt)); margin-top:calc(4 * var(--pt) + var(--gap));}
+.dp[data-paged] .dp-title.is-academic .dp-title-meta{line-height:calc(var(--fs) * 1.1 * var(--lsp) * var(--pt)); margin-top:calc(8 * var(--pt) + var(--gap));}
+.dp[data-paged] .dp-title.is-academic{padding-bottom:calc(1.6 * var(--gap) - .5 * var(--pt));}
+/* contents: one line per entry, 4pt between */
+.dp[data-paged] .dp-toc li{padding:0; line-height:var(--bl);}
+.dp[data-paged] .dp-toc li + li{margin-top:calc(4 * var(--pt));}
+.dp[data-paged] .dp-title.is-academic .dp-title-sub{margin-top:calc(1.5 * var(--gap) - 4 * var(--pt));}
+.dp[data-paged] .dp-title.is-academic .dp-title-meta{margin-top:calc(1.6 * var(--gap) - 1.4 * var(--pt));}
+.dp[data-paged] .dp-contents .dp-h1{margin-bottom:calc(var(--gap) - 1 * var(--pt));}
+.dp[data-paged] .dp-body :is(th, td){line-height:calc(var(--fs) * 1.1 * var(--lsp) * var(--pt)); padding-top:calc(2.7 * var(--lsp) * var(--pt)); padding-bottom:calc(.5 * var(--lsp) * var(--pt));}
+/* a table's caption: \topsep above, \small italic, a paragraph gap to its table */
+.dp[data-paged] .dp-caption{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--lsp) * var(--pt)); margin:0 0 var(--gap); padding-top:calc(8 * var(--pt));}
+.dp-toc .dp-num{display:inline-block; min-width:1.5em; margin-right:.4em;}
+/* the centred running head (Academic): title in small italic on top, the page number in small text-face figures at the foot */
+.dp-head.is-runhead, .dp-foot.is-runhead{font-family:inherit; font-size:calc(9 * .94 * 0.9408px * var(--dp-zoom));}
+.dp-head.is-runhead{font-style:italic;}
+.dp-foot.is-runhead{color:var(--dp-ink);}
+.dp[data-paged] .dp-sheet > .dp-foot.is-runhead{bottom:calc(var(--dp-mb) * .45px * var(--dp-zoom) - 6 * var(--pt));}
+/* columns as the print sets them: a short column as wide as its text, the long ones share the rest */
+.dp[data-paged] .dp-body table{table-layout:auto;}
+.dp-body :is(th, td).is-n{white-space:nowrap; width:1%;}
+/* numbered headings inside written text (an article's or a book's notes), counted with the sections the parts head */
+.dp[data-paged]{counter-reset:dp-s dp-ss;}
+.dp[data-paged] .dp-h1:has(> .dp-num){counter-increment:dp-s; counter-set:dp-ss;}
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-body h3{counter-increment:dp-s; counter-set:dp-ss;}
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-body h4{counter-increment:dp-ss;}
+.dp[data-paged]:not(.dp-kind-worksheet):is(.dp-h1-number, .dp-h1-number_line) .dp-body h3::before{content:counter(dp-s); margin-right:.6em;}
+.dp[data-paged]:not(.dp-kind-worksheet):is(.dp-h2-number, .dp-h2-number_line) .dp-body h4::before{content:counter(dp-s) "." counter(dp-ss); margin-right:.6em;}
+/* body headings at their printed size: section \large, subsection \normalsize, both bold */
+.dp[data-paged] .dp-body h3{font-size:calc(var(--fs) * 1.2 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.4 * var(--lsp) * var(--pt)); margin-bottom:calc(var(--gap) + 1.6 * var(--pt));}
+.dp[data-paged] .dp-body h4{font-size:calc(var(--fs) * .94 * var(--pt)); line-height:var(--bl); margin-bottom:var(--gap);}
+/* a note under its own numbered title: its headings sit one level lower, as in print */
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-part:has(> .dp-h1 > .dp-num) .dp-body h3{counter-increment:dp-ss; counter-set:none; font-size:calc(var(--fs) * .94 * var(--pt)); line-height:var(--bl); margin-bottom:var(--gap);}
+.dp[data-paged]:not(.dp-kind-worksheet):is(.dp-h1-number, .dp-h1-number_line) .dp-part:has(> .dp-h1 > .dp-num) .dp-body h3::before{content:counter(dp-s) "." counter(dp-ss);}
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-part:has(> .dp-h1 > .dp-num) .dp-body h4{counter-increment:none;}
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-part:has(> .dp-h1 > .dp-num) .dp-body h4::before{content:none;}
+/* footnotes at the foot of their page: \footnotesize under a short rule */
+.dp-fn{font-size:.7em; line-height:0; vertical-align:super;}
+.dp[data-paged] .dp-sheet{position:relative;}
+.dp[data-paged] .dp-fnbox{position:absolute; left:calc(var(--dp-mx) * 1px * var(--dp-zoom)); right:calc(var(--dp-mx) * 1px * var(--dp-zoom)); bottom:calc(var(--dp-mb) * 1px * var(--dp-zoom));
+  margin-top:calc(9 * var(--pt)); padding-top:calc(3 * var(--pt)); font-size:calc(var(--fs) * .8 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.05 * var(--pt)); text-align:left;}
+.dp[data-paged] .dp-fnbox::before{content:""; position:absolute; top:0; left:0; width:33%; border-top:.5px solid var(--dp-ink);}
+.dp[data-paged] .dp-fnbox p{margin:0; padding-left:1.2em; text-indent:-1.2em;}
+.dp[data-paged] .dp-fnbox sup{font-size:.75em;}
+.dp-body p.is-cont{text-indent:0;}
+/* a timeline as texign-structures prints it: dates right-aligned in a 21mm accent column, a dot per event joined by a line, text beside */
+.dp-timeline{font-size:.9em;}
+.dp-tl-row{display:grid; grid-template-columns:calc(21 * 2.6667px * var(--dp-zoom)) calc(4 * 0.9408px * var(--dp-zoom)) minmax(0, 1fr); column-gap:calc(3.5 * 2.6667px * var(--dp-zoom)); position:relative;}
+.dp-tl-row + .dp-tl-row{margin-top:calc(7 * 0.9408px * var(--dp-zoom));}
+.dp-tl-date{text-align:right; font-family:var(--dp-sans); font-weight:600; color:var(--dp-accent);}
+.dp-tl-dot{position:relative;}
+.dp-tl-dot::before{content:""; position:absolute; left:0; top:.55em; width:calc(4 * 0.9408px * var(--dp-zoom)); height:calc(4 * 0.9408px * var(--dp-zoom)); border-radius:50%; background:var(--dp-accent);}
+.dp-tl-row:not(:last-child) .dp-tl-dot::after{content:""; position:absolute; left:calc(1.7 * 0.9408px * var(--dp-zoom)); top:.55em; height:calc(100% + 7 * 0.9408px * var(--dp-zoom)); border-left:calc(.6 * 0.9408px * var(--dp-zoom)) solid var(--dp-accent);}
+.dp-tl-text b{display:block; font-family:var(--dp-sans);}
+.dp-tl-text b + div{margin-top:calc(1 * 0.9408px * var(--dp-zoom));}
+.dp[data-paged] .dp-timeline{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * 1.1 * var(--lsp) * var(--pt)); padding:calc(8 * var(--pt)) 0;}
+/* headings in text: sans bold, no space above but the paragraph gap */
+.dp[data-paged] .dp-body :is(h3, h4){font-family:var(--dp-sans); font-weight:700; margin-top:0;}
+/* a boxed section (tcolorbox: 3mm and 2mm inside, 0.6pt accent frame, 8pt around), its title a \subsection* */
+.dp[data-paged] .dp-section.is-line{padding:calc(2 * 2.6667px * var(--dp-zoom)) calc(3 * 2.6667px * var(--dp-zoom)); border-width:calc(.6 * var(--pt)); border-radius:calc(1.5 * 2.6667px * var(--dp-zoom)); margin:calc(8 * var(--pt)) 0;}
+.dp[data-paged] .dp-section.is-line .dp-section-head{font-size:calc(var(--fs) * .94 * var(--pt)); line-height:var(--bl); margin:0 0 calc(3 * var(--pt));}
+.dp[data-paged] .dp-section.is-line{margin-bottom:0;}
+.dp[data-paged] .dp-section.is-line .dp-section-head{margin-bottom:0;}
+.dp[data-paged] .dp-body h3{margin-bottom:calc(var(--gap) - 1.7 * var(--pt));}
+/* tcolorbox's 8pt before and after stand in for the paragraph gap around it */
+.dp[data-paged] .dp-section.is-line{margin-top:calc(8 * var(--pt) - var(--gap)); margin-bottom:calc(-1 * var(--pt) - var(--gap));}
+/* inside the box: tcolorbox's 2mm/3mm plus its 1mm boxsep, no paragraph gap (tcolorbox sets \parskip to 0), parts flush with its text */
+.dp[data-paged] .dp-section.is-line{padding:calc(3 * 2.6667px * var(--dp-zoom)) calc(4 * 2.6667px * var(--dp-zoom) - .6 * var(--pt));}
+.dp[data-paged] .dp-section .dp-part{padding-left:0; padding-right:0;}
+.dp[data-paged] .dp-section.is-line > *{--gap:0px;}
+.dp-quad{display:inline-block; width:1em;}
+/* covers as texign-cover draws them; 1cm = 26.667px at zoom 1, sizes in pt as printed */
+.dp-cover{--cm:calc(26.6667px * var(--dp-zoom)); --cpt:calc(.9408px * var(--dp-zoom)); font-family:var(--dp-sans); color:var(--dp-ink);}
+.dp-cover > i{position:absolute; display:block;}
+.dp-cover-band{inset:0; background:var(--dp-accent); clip-path:polygon(0 0, 100% 0, 100% 52%, 0 63%);}
+.dp-cover-c1{width:48%; aspect-ratio:1; right:calc(8% - 24%); bottom:calc(30% - 17%); border-radius:50%; background:color-mix(in srgb, var(--dp-accent) 9%, #fff);}
+.dp-cover-c2{width:36%; aspect-ratio:1; right:calc(-4% - 18%); top:calc(4% - 12.7%); border-radius:50%; background:color-mix(in srgb, var(--dp-accent) 55%, #fff); opacity:.55;}
+.dp-cover-strip{left:0; right:0; bottom:0; height:4.8%; background:var(--dp-accent);}
+.dp-cover.is-modern .dp-cover-org{position:absolute; top:calc(2.2 * var(--cm)); right:calc(2.4 * var(--cm)); width:36%; text-align:right; color:#fff; opacity:.88; font-size:calc(9 * .94 * var(--cpt)); line-height:1.25;}
+.dp-cover-org small{font-size:.85em;}
+.dp-cover.is-modern .dp-cover-head{position:absolute; top:calc(4.6 * var(--cm)); left:calc(3 * var(--cm)); width:72%; color:#fff;}
+.dp-cover.is-modern .dp-cover-title{font-weight:700; font-size:calc(30 * .94 * var(--cpt)); line-height:calc(36 * var(--cpt));}
+.dp-cover.is-modern .dp-cover-sub{margin-top:calc(1.2 * var(--cm)); font-size:calc(12 * .94 * var(--cpt)); font-style:italic; opacity:.85;}
+.dp-cover.is-modern .dp-cover-people{position:absolute; top:69%; left:calc(3 * var(--cm)); width:54%; display:flex; flex-direction:column; gap:calc(4 * var(--cpt)); font-size:calc(10 * .94 * var(--cpt));}
+.dp-cover-people span, .dp-cover-people code{font-size:.9em; color:var(--dp-muted);}
+.dp-cover.is-modern .dp-cover-line{position:absolute; left:calc(3 * var(--cm)); bottom:1.2%; color:#fff; opacity:.9; font-size:calc(8 * .94 * var(--cpt));}
+/* plain: type only, inside the text area */
+.dp-cover.is-plain{display:flex; flex-direction:column; padding:calc(var(--dp-mt, 70) * 1px * var(--dp-zoom)) calc(var(--dp-mx, 70) * 1px * var(--dp-zoom)) calc(var(--dp-mb, 70) * 1px * var(--dp-zoom));}
+.dp-cover.is-plain .dp-cover-org{text-align:right; font-size:calc(9 * .94 * var(--cpt)); color:var(--dp-muted);}
+.dp-cover.is-plain .dp-cover-head{margin-top:calc(2.8 * var(--cm));}
+.dp-cover.is-plain .dp-cover-title{font-weight:700; color:var(--dp-accent); font-size:calc(24.88 * .94 * var(--cpt)); line-height:1.2;}
+.dp-cover.is-plain .dp-cover-sub{margin-top:.5em; font-size:calc(12 * .94 * var(--cpt)); color:var(--dp-muted);}
+.dp-cover.is-plain .dp-cover-people{margin-top:auto; display:grid; gap:0; font-size:calc(10 * .94 * var(--cpt));}
+.dp-cover.is-plain .dp-cover-people small{font-size:calc(7 * .94 * var(--cpt)); font-weight:700; color:var(--dp-muted);}
+.dp-cover.is-plain .dp-cover-people small:not(:first-child){margin-top:calc(6 * var(--cpt));}
+.dp-cover.is-plain .dp-cover-line{margin-top:calc(6 * var(--cpt)); font-size:calc(9 * .94 * var(--cpt)); color:var(--dp-muted);}
+/* a book's page-opening heading (contents, chapters; Texign chapter look): lower on the page, 18/22pt, an accent rule under it */
+.dp[data-paged].dp-kind-book.dp-chap-texign .dp-sheet > .dp-h1:first-child, .dp[data-paged].dp-kind-book.dp-chap-texign .dp-sheet > .dp-part:first-child > .dp-h1:first-child{
+  margin:calc(65.5 * var(--pt)) 0 calc(26 * var(--pt)); font-size:calc(18 * .94 * var(--pt)); line-height:calc(22 * var(--pt)); padding-bottom:calc(37.6 * var(--pt)); border-bottom:calc(.6 * var(--pt)) solid var(--dp-accent);}
+.dp[data-paged].dp-kind-book.dp-size-normal{--fs:10.5;}
+/* the colophon: at the foot of the page it ends up on, 1.5cm above the margin, in a column of 82% */
+.dp[data-paged] .dp-colophon-foot{position:absolute; left:calc(var(--dp-mx) * 1px * var(--dp-zoom)); width:calc((100% - 2 * var(--dp-mx) * 1px * var(--dp-zoom)) * .82); bottom:calc(var(--dp-mb) * 1px * var(--dp-zoom) + 1.5 * 26.6667px * var(--dp-zoom));
+  font-family:var(--dp-sans); font-size:calc(var(--fs) * .8 * .94 * var(--pt)); line-height:calc(var(--fs) * .95 * var(--pt));}
+.dp-colophon-foot p{margin:0;}
+.dp-colophon-foot .is-title{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); font-weight:700;}
+.dp-colophon-foot .is-sub{font-size:calc(var(--fs) * .9 * .94 * var(--pt)); font-style:italic;}
+.dp-colophon-foot .is-gap{margin-top:calc(.4 * 26.6667px * var(--dp-zoom));}
+.dp-colophon-foot code{font-size:1em;}
+/* Fit on one page sets the parts in a minipage, where LaTeX keeps no paragraph gap */
+.dp[data-paged][data-fit] .dp-fit{--gap:0px;}
+/* big text as it prints: 24/29, 36/42, 54/60pt, then \medskip */
+.dp[data-paged] .dp-big{margin:0 0 calc(6 * var(--pt));}
+.dp[data-paged] .dp-big.is-large{font-size:calc(24 * .94 * var(--pt)); line-height:calc(29 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-big.is-huge{font-size:calc(36 * .94 * var(--pt)); line-height:calc(42 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-big.is-giant{font-size:calc(54 * .94 * var(--pt)); line-height:calc(60 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-big.is-bold{font-weight:700;}
+/* a Screen face prints titles and headings in its ink, as on paper (only numbers and big text take the accent) */
+.dp[data-paged].dp-made-screen :is(.dp-h1, .dp-title-main){color:var(--dp-ink);}
+.dp[data-paged].dp.dp-density-loose.is-airy :is(.dp-body p, .dp-part){margin-bottom:0;}
+.dp[data-paged].dp.dp-density-compact .dp-part{padding-top:0; padding-bottom:0;}
+.dp[data-paged].dp.dp-density-compact .dp-exercise{margin:0;}
+/* a picture not chosen yet prints nothing: on the pages it keeps only a slim bar to click, so the pages stay as printed */
+.dp[data-paged] .dp-figure:has(> .dp-placeholder){margin:0;}
+.dp[data-paged] .dp-figure > .dp-placeholder, .dp[data-paged] .dp-col .dp-figure > .dp-placeholder{flex-direction:row; height:calc(var(--bl) * 1.6); gap:.5em;}
+.dp[data-paged] .dp-figure > .dp-placeholder .icon-lg{width:1.2em; height:1.2em;}
+/* the running head's page number prints in the text colour; an article's contents (leaders) print their sections bold,
+   page numbers in the link colour (as hyperref colours them) */
+.dp-foot.is-runhead .dp-pg{color:inherit;}
+.dp[data-paged]:not(.dp-kind-book) .dp-toc.is-leaders li{font-weight:700;}
+.dp[data-paged] .dp-toc.is-leaders .dp-toc-pg{color:var(--dp-accent);}
+/* each event of a timeline is a paragraph of its own in print: the paragraph gap comes on top of its 7pt (Compact has none) */
+.dp[data-paged] .dp-tl-row + .dp-tl-row{margin-top:calc(var(--gap) + 7 * var(--pt));}
+.dp[data-paged].dp-density-compact .dp-tl-row + .dp-tl-row{margin-top:calc(7 * var(--pt));}
+.dp[data-paged] .dp-tl-row:not(:last-child) .dp-tl-dot::after{height:calc(100% + var(--gap) + 7 * var(--pt));}
+.dp[data-paged].dp-density-compact .dp-tl-row:not(:last-child) .dp-tl-dot::after{height:calc(100% + 7 * var(--pt));}
+/* a section without a frame still prints as a (blank) box: no padding, its parts close together, 8pt before and after */
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-section:not(.is-line){padding:0; border:0; margin-top:calc(8 * var(--pt) - var(--gap)); margin-bottom:calc(-1 * var(--pt) - var(--gap));}
+.dp[data-paged] .dp-section.is-filled{padding:calc(3 * 2.6667px * var(--dp-zoom)) calc(4 * 2.6667px * var(--dp-zoom));}
+/* inside the box paragraphs have no gap (tcolorbox sets \parskip to 0); questions keep theirs (\texigngap itself) */
+.dp[data-paged].dp .dp-section:not(.is-line) .dp-body > * + *{margin-top:0;}
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-section:not(.is-line) .dp-section-head{font-size:calc(var(--fs) * .94 * var(--pt)); line-height:var(--bl); margin:0;}
+/* after a box of text the document's gap between blocks follows (at least 8pt), as in print (István 2026-12-20) */
+.dp[data-paged]:not(.dp-kind-worksheet) .dp-section:not(:has(.dp-questions, .dp-exercise)){margin-bottom:calc(max(8 * var(--pt), var(--gap)) - 9 * var(--pt) - var(--gap));}
+/* the rule over the notes: light, and a little apart from them */
+.dp[data-paged] .dp-fnbox{margin-top:calc(13 * var(--pt)); padding-top:calc(6.5 * var(--pt));}
+.dp[data-paged] .dp-fnbox::before{border-top:calc(.5 * var(--pt)) solid var(--dp-rule);}
+/* the Name line as a part of its own (István 2026-12-20): what follows it keeps the print's \bigskip */
+.dp[data-paged] .dp-part:has(> .dp-nameline) + *{margin-top:calc(12 * var(--pt) + var(--gap));}
+/* more title layouts (István 2026-12-20): Title only leaves out the author and date; Split sets them on the right, level with the
+   title's last line (\texign@splittitle) */
+.dp-title.is-plain .dp-title-meta{display:none;}
+.dp-title.is-split{display:flex; align-items:flex-end; justify-content:space-between; gap:1.5em;}
+.dp-title.is-split .dp-title-head{flex:0 1 64%;}
+.dp-title.is-split .dp-title-meta{flex:0 0 32%; text-align:right; margin-top:0;}
+.dp-title.is-split .dp-title-meta .dp-quad{display:block; width:0; height:0;}
+.dp[data-paged] .dp-title.is-split .dp-title-meta{margin-top:0; line-height:calc(var(--fs) * .9 * 1.2 * var(--lsp) * var(--pt));}
+.dp[data-paged] :is(.dp-title.is-plain, .dp-title.is-split){padding-bottom:calc(1.2 * var(--gap));}
+/* the details line under a title is a paragraph of its own in print: a gap above it, a \medskip under it */
+.dp[data-paged] :is(.dp-title:not(.is-texign), .dp-band) + .dp-title-details{margin-top:var(--gap);}
+.dp[data-paged] :is(.dp-title, .dp-band) + .dp-title-details{margin-bottom:calc(6 * var(--pt)); font-size:calc(var(--fs) * .9 * .94 * var(--pt)); line-height:calc(var(--fs) * .9 * 1.2 * var(--lsp) * var(--pt));}
+.dp[data-paged] .dp-title.is-exam{padding-bottom:calc(16 * var(--pt));}
+/* Band: a soft tint of the accent behind the title (István 2026-12-20; \texign@bandbox f), the print-friendly one stays plain */
+.dp-band:not(.is-bandline){background:color-mix(in srgb, var(--dp-accent) 9%, var(--dp-paper, #fff)); color:var(--dp-ink); padding:.8em 1em;}
+.dp[data-paged] .dp-band:not(.is-bandline){padding:calc(3 * 2.6667px * var(--dp-zoom)) calc(4 * 2.6667px * var(--dp-zoom)); margin-bottom:calc(5.2 * var(--pt));}
+.dp[data-paged] .dp-band:not(.is-bandline) .dp-band-sub{margin-top:calc(2 * var(--pt));}
+/* Between questions: more room above a question that follows a question, as \vspace{0.5 or 1\baselineskip} in the PDF */
+.dp .dp-part.dp-qgap-more{padding-top:.6em;}
+.dp .dp-part.dp-qgap-most{padding-top:1.2em;}
+.dp[data-paged].dp .dp-part.dp-qgap-more{padding-top:calc(.5 * var(--fs) * 1.2 * var(--lsp) * var(--pt));}
+.dp[data-paged].dp .dp-part.dp-qgap-most{padding-top:calc(var(--fs) * 1.2 * var(--lsp) * var(--pt));}
+/* the answer grid is a sheet of its own, as it prints: name line, title in the middle (\large), one small line on how to fill it in */
+.dp-grid-title{text-align:center;}
+.dp-grid-how{text-align:center; font-size:.85em; margin:.2em 0 1em;}
+.dp[data-paged] .dp-grid-title{font-size:calc(var(--fs) * 1.2 * var(--pt)); margin:calc(28 * var(--pt)) 0 0;}
+.dp[data-paged] .dp-grid-how{font-family:var(--dp-serif, inherit); font-size:calc(var(--fs) * .9 * var(--pt)); margin:calc(3 * var(--pt)) 0 calc(22 * var(--pt));}
+.dp[data-paged] .dp-grid-row{min-height:calc(18.4 * var(--pt)); margin:0;}  /* \rule{0pt}{6.5mm}: every row the same height, as printed */
+/* one gap between two questions (\vspace{\texigngap} in print), so a question's choices sit nearer to it than to the next question */
+.dp[data-paged].dp .dp-part.dp-qnext{margin-top:var(--gap);}
+/* a worksheet section's heading sits right on its first question, as printed */
+.dp[data-paged].dp-kind-worksheet .dp-section:not(.is-line) > .dp-section-head.dp-h2{margin-bottom:0;}

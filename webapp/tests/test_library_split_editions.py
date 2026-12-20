@@ -23,8 +23,8 @@ def _work_with_two_editions(conn):
     conn.execute("INSERT INTO citation_editions (uid, citation_uid, year, publisher, created_at) VALUES ('e1', 'w1', '1976', 'Penguin', '2026-01-01')")
     conn.execute("INSERT INTO citation_editions (uid, citation_uid, year, publisher, created_at) VALUES ('e2', 'w1', '1990', 'Vintage', '2026-01-02')")
     conn.execute("INSERT INTO citation_handles (handle, citation_uid, edition_uid, created_at) VALUES ('marx1990', 'w1', 'e2', '2026-01-03')")
-    conn.execute("INSERT INTO notebook_documents (uid, title, content_json) VALUES ('n1', 'Note', ?)",
-                 (json.dumps({"blocks": [{"type": "paragraph", "data": {"text": '<sup data-footnote-data="{&quot;citation&quot;:{&quot;uid&quot;:&quot;w1@e2&quot;}}">1</sup>'}}]}),))
+    conn.execute("INSERT INTO notebook_documents (uid, title, content_md) VALUES ('n1', 'Note', ?)",
+                 ('<sup data-footnote-data="{&quot;citation&quot;:{&quot;uid&quot;:&quot;w1@e2&quot;}}">1</sup>',))
     conn.execute("INSERT INTO notebook_citations (notebook_uid, citation_uid, edition_uid, position, created_at) VALUES ('n1', 'w1', 'e2', 0, '2026-01-03')")
     conn.commit()
 
@@ -39,7 +39,7 @@ def test_the_second_edition_becomes_its_own_entry_and_its_citations_follow(conn)
     assert tuple(copy) == ("Capital", json.dumps([{"family": "Marx", "given": "Karl"}]), "1867")
     assert conn.execute("SELECT citation_uid FROM citation_handles WHERE handle = 'marx1990'").fetchone()[0] == new
     assert conn.execute("SELECT citation_uid FROM notebook_citations WHERE notebook_uid = 'n1'").fetchone()[0] == new
-    body = conn.execute("SELECT content_json FROM notebook_documents WHERE uid = 'n1'").fetchone()[0]
+    body = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = 'n1'").fetchone()[0]
     assert f"{new}@e2" in body and "w1@e2" not in body
 
 

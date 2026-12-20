@@ -880,16 +880,7 @@ def _object_contacts(request: Request, object_type: str, object_id: str) -> list
         return []
 
 
-def _contact_objects(request: Request, contact_uid: str) -> dict:
-    try:
-        with _request_conn(request) as conn:
-            return db.list_contact_objects(conn, contact_uid)
-    except Exception:
-        return {"tasks": [], "events": []}
-
-
 templates.env.globals["object_contacts"] = _object_contacts
-templates.env.globals["contact_objects"] = _contact_objects
 templates.env.globals["contact_items"] = _contact_items
 templates.env.globals["object_contact_uids"] = _object_contact_uids
 

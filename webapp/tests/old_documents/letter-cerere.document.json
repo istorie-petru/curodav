@@ -1,0 +1,63 @@
+{
+ "title": "Cerere",
+ "subtitle": "",
+ "kind": "letter",
+ "modules": [
+  {
+   "id": "e1",
+   "type": "addresses",
+   "sender": "",
+   "recipient": "Doamnei Director\nȘcoala Gimnazială nr. 1",
+   "number": true,
+   "recipient_align": "left"
+  },
+  {
+   "id": "e2",
+   "type": "title",
+   "layout": "exam"
+  },
+  {
+   "id": "e3",
+   "type": "text",
+   "heading": "",
+   "body": "Subsemnatul, [numele], profesor de istorie la [școala], vă rog să îmi aprobați participarea la cursul de formare *Predarea istoriei recente*, care va avea loc între 12 și 14 februarie 2027.\n\nVă mulțumesc."
+  },
+  {
+   "id": "e4c",
+   "type": "columns",
+   "mode": "side",
+   "widths": "1:1",
+   "gap": "normal",
+   "rule": false,
+   "align": "bottom",
+   "cell_align": [
+    "left",
+    "right"
+   ],
+   "cols": [
+    [
+     {
+      "id": "e4d",
+      "type": "placedate",
+      "place": "",
+      "date_mode": "today"
+     }
+    ],
+    [
+     {
+      "id": "e4",
+      "type": "signature",
+      "who": "me",
+      "name": "",
+      "role": "",
+      "picture": false,
+      "stamp": false
+     }
+    ]
+   ]
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

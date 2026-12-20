@@ -6,8 +6,8 @@ keeps, so whatever the AI writes the editor opens as it is. Rules kept here:
 - every write names the revision it read and applies whole or not at all; the file as it was is kept first (the last ten), so a
   step can be taken back with a "restore" step;
 - nothing deletes a document; removing a part inside one is allowed, like deleting text inside a note;
-- a document the AI wrote or changed carries `ai`: its questions stay out of the question bank until István saves it himself in
-  the editor (István's pick, 2026-12-13; teaching_docs.sync).
+- a document the AI wrote or changed carries `ai` (István's pick, 2026-12-13; it kept its questions out of the question bank,
+  retired since 2026-12-17).
 
 Canon: section 16 (Documents) and 20 (API and MCP).
 """
@@ -81,8 +81,16 @@ def _summary(m: dict, look: dict) -> str:
         return (m["heading"] + " · " if m["heading"] else "") + " ".join(m["body"].split())[:80]
     if kind == "quote":
         return " ".join(m["body"].split())[:70] + (f" — {m['author']}" if m["author"] else "")
-    if kind in ("notes", "appendix", "chapters"):
+    if kind in ("notes", "chapters"):
         return ", ".join(m.get("sources") or []) or "(no sources)"
+    if kind in ("appendix", "callout"):
+        return (m.get("heading") or m.get("label") or "") + " · " + " ".join(str(m.get("body") or "").split())[:70]
+    if kind in ("terms", "dated", "fields"):
+        return f"{m.get('title') or ''} · {len(m.get('rows') or [])} rows"
+    if kind == "bigtext":
+        return " ".join(m["text"].split())[:80]
+    if kind in ("signature", "addresses", "logo"):
+        return ", ".join(f"{k} {v}" for k, v in m.items() if k not in ("id", "type") and v not in ("", False, None))[:90] or "(from My details)"
     if kind in ("picture", "map"):
         return f"{m['src'] or '(none)'} · {m['caption']}"
     if kind == "table":
@@ -124,17 +132,19 @@ def problems(conn: sqlite3.Connection, doc: dict) -> list[str]:
     out = []
     for m in parts:
         t, mid = m["type"], m["id"]
-        if t not in allowed:
+        if t in designer.REMOVED_PARTS:
+            out.append(f"{mid}: a map part prints as one line since Atlas moved to Cphy; use a picture part with the map's file")
+        elif t not in allowed:
             out.append(f"{mid}: a {t} part does not print in a {kind}")
-        if t == "bank" and not app_modules.is_enabled("teaching"):
-            out.append(f"{mid}: questions from the bank need the Teaching module")
+        if t == "bank":
+            out.append(f"{mid}: questions from the bank are retired; write the questions in Exercises parts")
         if t == "text" and not m["heading"] and not m["body"].strip():
             out.append(f"{mid}: empty text")
         if t == "quote" and not m["body"].strip():
             out.append(f"{mid}: empty quote")
-        if t in ("picture", "map") and not m["src"]:
+        if t == "picture" and not m["src"]:
             out.append(f"{mid}: no {t} chosen")
-        if t in ("notes", "appendix", "chapters") and not m.get("sources"):
+        if t in ("notes", "chapters") and not m.get("sources"):
             out.append(f"{mid}: no sources")
         if t == "section" and not m["children"]:
             out.append(f"{mid}: empty section")
@@ -250,6 +260,11 @@ def _keep(conn: sqlite3.Connection, doc: dict) -> str:
     return name
 
 
+def keep_version(conn: sqlite3.Connection, doc: dict) -> str:
+    """Keeps the document as it is now among its versions (the last ten), before something changes it for the user."""
+    return _keep(conn, doc)
+
+
 def _version(conn: sqlite3.Connection, uid: str, name: str) -> dict:
     name = re.sub(r"[^A-Za-z0-9-]", "", name)
     found = _versions_dir(conn, uid) / f"{name}.json"
@@ -283,8 +298,8 @@ def _setup(conn: sqlite3.Connection, doc: dict, args: dict, new: bool) -> dict:
             raise EditError("invalid", f"{key} cannot be {value!r}; allowed: {', '.join(allowed[key])}")
     doc["design"] = design
     kind = str(args.get("kind") or "") or designer.kind_of_doc(doc)
-    if kind not in designer.KINDS:
-        raise EditError("invalid", f"kind is one of {', '.join(designer.KINDS)}")
+    if kind not in designer.KINDS or (args.get("kind") and kind not in designer.NEW_KINDS and kind != designer.kind_of_doc(doc)):
+        raise EditError("invalid", f"kind is one of {', '.join(designer.NEW_KINDS)}")
     theme, density = args.get("theme"), args.get("style")
     if theme and (str(theme) not in designer.STYLES or str(theme).endswith("-print")):
         raise EditError("invalid", "theme is one of texign, academic, classroom")
@@ -327,6 +342,8 @@ def _new_ids(parts: list, taken: set, counter: list) -> list:
             raise EditError("invalid", "a part is an object with a type")
         if p.get("type") not in designer.MODULES or p.get("type") == "exercises":
             raise EditError("invalid", f"unknown part type {p.get('type')!r}; document_guide topic 'parts' lists them")
+        if p.get("type") in designer.REMOVED_PARTS:
+            raise EditError("invalid", "map parts left with Atlas (moved to Cphy); use a picture part with the map's file")
         p = copy.deepcopy(p)
         pid = _ID.sub("", str(p.get("id") or ""))[:20]
         if not pid or pid in taken:
@@ -485,8 +502,8 @@ def create(conn: sqlite3.Connection, args: dict) -> dict:
         if not title:
             raise EditError("invalid", "a document needs a title")
         kind = str(args.get("kind") or "article")
-        if kind not in designer.KINDS:
-            raise EditError("invalid", f"kind is one of {', '.join(designer.KINDS)}")
+        if kind not in designer.NEW_KINDS:
+            raise EditError("invalid", f"kind is one of {', '.join(designer.NEW_KINDS)}")
         designer._root(conn)  # α > Documents exists before the first file goes in
         doc = designer.blank(conn, title, "blank", kind)
         doc["modules"] = []

@@ -28,7 +28,7 @@ def test_a_new_document_is_a_file_in_home_documents_with_the_template_parts(docs
     path = _new(docs)
     assert path == "Collections/Notes/Documents/Rivers.document.json"
     doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
-    assert [m["type"] for m in doc["modules"]] == ["title", "text", "question", "pagebreak", "answers"]
+    assert [m["type"] for m in doc["modules"]] == ["nameline", "title", "text", "question", "pagebreak", "answers"]
     assert "Rivers" in docs.get("/documents").text
     assert "Worksheet" in docs.get("/documents/new").text
     assert 'data-designer' in docs.get("/documents/edit?path=" + quote(path)).text
@@ -36,16 +36,29 @@ def test_a_new_document_is_a_file_in_home_documents_with_the_template_parts(docs
     assert opened.status_code == 303 and opened.headers["location"].startswith("/documents/edit?path=")
 
 
-def test_the_documents_tab_is_a_workshop_on_the_last_document_with_an_open_window(docs):
+def test_the_documents_tab_is_a_list_and_new_asks_for_a_title_first(docs):
+    """István 2026-12-18: the tab lists the documents (kind's icon, title, subtitle, kind), narrowed by Recent or a kind at the right;
+    New is a window with Title and Start from; the designer goes Up to the list and has no Open window."""
     first = _new(docs, "Rivers")
-    second = _new(docs, "Seas", "handout")
-    opened = docs.get("/documents", follow_redirects=False)
-    assert opened.status_code == 303 and opened.headers["location"] == "/documents/edit?path=" + quote(second)
-    page = docs.get("/documents/edit?path=" + quote(first)).text
-    assert "data-dd-inspector" in page and "data-dd-notes" not in page and 'href="/documents/open?current=' in page
-    window = docs.get("/documents/open?current=" + quote(first)).text
-    assert 'action="/documents/new"' in window and "Seas" in window and 'aria-current="page"' in window
-    assert "Rivers" in docs.get("/documents/all").text
+    _new(docs, "Seas", "handout")
+    page = docs.get("/documents", follow_redirects=False)
+    assert page.status_code == 200 and "Rivers" in page.text and "Seas" in page.text and "/documents/edit?path=" in page.text
+    assert 'href="/documents/new" data-modal' in page.text and "dl-card" not in page.text
+    assert "Rivers" in docs.get("/documents?kind=worksheet").text and "Rivers" not in docs.get("/documents?q=seas").text
+    assert docs.get("/documents/all", follow_redirects=False).headers["location"] == "/documents"
+    assert docs.get("/documents/open", follow_redirects=False).headers["location"] == "/documents"
+    window = docs.get("/documents/new?start=kind%3Aplan").text
+    assert 'name="title"' in window and 'value="kind:plan"' in window and "Or start from a template or an example" in window and "doc-kind-card" in window
+    made = docs.post("/documents/new", data={"title": "Cerere de concediu", "start": "kind:plan", "open": "1"}, follow_redirects=False)
+    assert made.status_code == 303 and made.headers["location"] == "/documents/edit?path=" + quote("Collections/Notes/Documents/Cerere de concediu.document.json") + "&new=1"
+    from src.texign import starts
+
+    key = starts.examples()[0]["key"]
+    copied = docs.post("/documents/new", data={"title": "My example", "start": "example:" + key}, headers={"X-Requested-With": "fetch"}).json()["path"]
+    assert docs.get("/documents/doc?path=" + quote(copied)).json()["doc"]["title"] == "My example"
+    designer_page = docs.get("/documents/edit?path=" + quote(first)).text
+    assert "data-dd-inspector" in designer_page and "/documents/open" not in designer_page and "data-dd-new" not in designer_page
+    assert 'href="/documents" title="Up to Documents"' in designer_page
 
 
 def test_saving_keeps_only_known_parts_and_design_choices_that_exist(docs):
@@ -64,10 +77,10 @@ def test_saving_keeps_only_known_parts_and_design_choices_that_exist(docs):
 def test_the_pages_show_each_part_and_the_latex_prints_them(docs):
     path = _new(docs)
     doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
-    text, ex = doc["modules"][1], doc["modules"][2]
+    text, ex = doc["modules"][2], doc["modules"][3]
     text.update(heading="Before cities", body="Between the **Tigris** & the rivers.\n\n- canals")
     ex["item"] = {"q": "Name a river.", "a": "Tigris", "lines": 2}
-    doc["modules"].insert(2, {"id": "n", "type": "notes", "sources": ["note:n1"]})
+    doc["modules"].insert(3, {"id": "n", "type": "notes", "sources": ["note:n1"]})
     page = docs.post("/documents/doc/preview", json={"doc": doc}).text
     assert "Before cities" in page and "<strong>Tigris</strong>" in page and "Cave" in page and "Name a river." in page and "dp-break" in page
     with db.connect(docs.app.state.settings.db_path) as conn:
@@ -85,7 +98,7 @@ def test_a_document_moves_to_the_bin_and_a_copy_keeps_its_parts(docs):
     assert copy != path and copy.endswith(".document.json")
     docs.post("/documents/doc/delete", data={"path": path}, headers={"X-Requested-With": "fetch"})
     assert docs.get("/documents/doc?path=" + quote(path)).status_code == 422
-    assert len(docs.get("/documents/doc?path=" + quote(copy)).json()["doc"]["modules"]) == 5
+    assert len(docs.get("/documents/doc?path=" + quote(copy)).json()["doc"]["modules"]) == 6
 
 
 @pytest.mark.skipif(not (shutil.which("lualatex") and shutil.which("biber")), reason="TeX Live is not installed")
@@ -176,7 +189,7 @@ def test_sections_and_columns_print(docs, tmp_path):
 
 
 LOOK = {"paper": "a5", "orientation": "landscape", "margins": "narrow", "font": "atkinson", "size": "large", "spacing": "relaxed", "accent": "#1D4ED8",
-        "bw": True, "watermark": "Draft", "nameline": True, "first": True, "header": ["{title}", "", "{date}"], "footer": ["", "Page {page} of {pages}", "{name}"]}
+        "bw": True, "watermark": "Draft", "first": True, "header": ["{title}", "", "{date}"], "footer": ["", "Page {page} of {pages}", "{name}"]}
 
 
 def test_a_documents_look_reaches_the_pages_and_the_latex(docs):
@@ -190,6 +203,8 @@ def test_a_documents_look_reaches_the_pages_and_the_latex(docs):
         inter, _ = designer.latex(conn, designer.normalize(conn, {"title": "x", "look": {"font": "inter"}, "modules": [{"type": "title"}]}))
         assert r"\setmainfont{Inter}[Extension=.ttf," in inter
         doc["look"] = designer.clean_look(LOOK)
+        doc["kind"] = "worksheet"  # the name line is a worksheet part
+        doc["modules"].insert(0, designer.normalize(conn, {"title": "x", "kind": "worksheet", "modules": [{"type": "nameline"}]})["modules"][0])
         tex, _ = designer.latex(conn, doc)
         plain, _ = designer.latex(conn, designer.normalize(conn, {"title": "Union", "modules": [{"type": "title"}]}))
     for line in (r"\geometry{a5paper,landscape,hmargin=16mm", r"\KOMAoptions{fontsize=13pt}", r"\linespread{1.15}", r"\setmainfont{Atkinson-Hyperlegible}",
@@ -329,89 +344,47 @@ def _bank_doc(docs, n_choice=6, n_short=4):
     return path, docs.post("/documents/doc", json={"path": path, "doc": doc}).json()["doc"]
 
 
-def test_questions_written_in_documents_are_the_question_bank(docs):
+def test_questions_written_in_documents_no_longer_join_the_retired_bank(docs):
     from src import teaching as t
 
     path, doc = _bank_doc(docs)
     with db.connect(docs.app.state.settings.db_path) as conn:
-        bank = [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
-        assert len(bank) == 11 and all("union" in q["terms"]["keywords"] for q in bank)
-        match = next(q for q in bank if q["type"] == "matching")
-        assert match["options"] == [{"text": "a", "match": "1"}, {"text": "b", "match": "2"}] and t.complete(match)
-        assert "easy" in next(q for q in bank if q["origin"].endswith(":c1"))["terms"]["keywords"]
-    rows = docs.get("/documents/doc/bank?q=choice 1").json()["rows"]
-    assert rows and rows[0]["document"] == "Bank sheet" and rows[0]["type_name"] == "Multiple choice"
-    doc["modules"] = [m for m in doc["modules"] if m["type"] != "question" or m["item"]["id"] in ("c0", "c1")]
-    doc["modules"][2]["item"]["q"] = "Changed?"
-    docs.post("/documents/doc", json={"path": path, "doc": doc})
+        assert not [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
+        assert "bank" not in {m["type"] for m in designer.choices(conn)["modules"]} and designer.choices(conn)["teaching"] is False
+    assert docs.get("/documents/doc/bank?q=choice").status_code in (404, 405)
+    window = docs.get("/documents/new").text
+    assert 'name="start"' in window and 'value="kind:worksheet"' in window and "Exam from the bank" not in window
+
+
+def test_an_exam_from_the_bank_is_written_out_once_as_a_plain_worksheet(docs):
+    from src import teaching as t, teaching_docs
+
     with db.connect(docs.app.state.settings.db_path) as conn:
-        bank = [q for q in t._records(conn, "question") if str(q.get("origin") or "").startswith(doc["uid"] + ":")]
-        assert sorted(q["text"] for q in bank) == ["Changed?", "Choice 1?"]
-        from src import teaching_docs
-        assert teaching_docs.where(conn, bank[0]["uid"]).startswith("/documents/edit?path=")
-    copy = docs.post("/documents/doc/duplicate", data={"path": path}, headers={"X-Requested-With": "fetch"}).json()["path"]
-    docs.post("/documents/doc/delete", data={"path": path}, headers={"X-Requested-With": "fetch"})
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        texts = sorted(q["text"] for q in t._records(conn, "question"))
-    assert texts == ["Changed?", "Choice 1?"] and copy  # the copy's questions stay, the deleted document's left
-    with db.connect(docs.app.state.settings.db_path) as conn:  # a document deleted outside Curodav: its questions are hidden, not deleted
-        from src.texign import designer as dz
-        (dz._root(conn) / copy[len(dz.FOLDER) + 1:]).unlink()
-        assert len(t._records(conn, "question")) == 2
-    assert docs.get("/documents/doc/bank?q=choice").json()["rows"] == []
-
-
-def _exam(docs, variants=3):
-    path = _new(docs, "Exam", "exam")
-    doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
-    assert [m["type"] for m in doc["modules"]] == ["title", "bank", "bank"] and doc["look"]["header"][2] == "{variant}"
-    doc["modules"][1].update(qtype="choice", count=2, keywords=["union"], split=[{"keyword": "easy", "percent": 50}, {"keyword": "hard", "percent": 50}], title="Choose")
-    doc["modules"][2].update(qtype="short", count=2, lines=3)
-    doc["exam"] = {"variants": variants, "overlap": "questions", "shuffle": True, "total": 10, "duplex": True}
-    doc["modules"].append({"type": "answers"})
-    doc["design"]["lang"] = "en"
-    return path, docs.post("/documents/doc", json={"path": path, "doc": doc}).json()["doc"]
-
-
-def test_an_exam_draws_different_variants_from_the_bank(docs):
-    _bank_doc(docs)
-    path, doc = _exam(docs)
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        assert any(d["kind"]["key"] == "exam" and d["kind"]["label"] == "Exam · 3" for d in designer.listing(conn))
-        tex, _ = designer.latex(conn, doc, "", None, True)
-        one, _ = designer.latex(conn, doc)
-    assert tex.count(r"\maketitle") == 3 and "Alpaca 1" in tex and "Brazil 2" in tex and "Cobalt 3" in tex and one.count(r"\maketitle") == 1
-    assert r"\ifodd\ReadonlyShipoutCounter" in tex and r"\setcounter{page}{1}" in tex and r"\def\texignvariant{Brazil 2}" in tex and r"\label{texign-v2}" in tex
-    assert tex.count(r"\section*{Answers}") == 0 and tex.count(r"\question[2.5]") == 12
-    page = docs.post("/documents/doc/preview", json={"doc": doc, "variant": 1}).text
-    assert "Brazil 2" in page and 'data-exam-names="Alpaca 1|Brazil 2|Cobalt 3"' in page and "From the bank" in page and "Choice" in page
-    summary = docs.post("/documents/doc/bank/summary", json={"doc": doc}).json()
-    first = summary["parts"][doc["modules"][1]["id"]]
-    assert [r["need"] for r in first["rows"]] == [1, 1] and first["rows"][0]["available"] == 3 and summary["shortages"] == []
-    doc["exam"]["overlap"] = "none"
-    doc["exam"]["variants"] = 5
-    assert docs.post("/documents/doc/bank/summary", json={"doc": doc}).json()["shortages"]
-    window = docs.get("/documents/open").text
-    assert 'action="/documents/new"' in window and 'name="template"' not in window  # New is always blank (2026-12-12)
-
-
-@pytest.mark.skipif(not (shutil.which("lualatex") and shutil.which("biber")), reason="TeX Live is not installed")
-def test_an_exam_prints_every_variant_and_its_answers(docs, monkeypatch):
-    import io
-    import zipfile
-
-    monkeypatch.setattr(notebook_export, "texign_root", lambda conn: notebook_export.BUNDLED)
-
-    _bank_doc(docs)
-    _, doc = _exam(docs, 2)
-    with db.connect(docs.app.state.settings.db_path) as conn:
-        data = designer.exam_zip(conn, doc)
-    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
-    assert names == ["Exam - exams.pdf", "Exam - answers.pdf"]
-    if not shutil.which("pdfinfo"):
-        return
-    pages = subprocess.run(["pdfinfo", "-"], input=zipfile.ZipFile(io.BytesIO(data)).read(names[0]), capture_output=True).stdout.decode()
-    assert "Pages:" in pages and int(pages.split("Pages:")[1].split()[0]) % 2 == 0  # each variant starts on an odd page
+        for k in range(4):
+            t.save_question(conn, {"type": "choice", "text": f"Choice {k}?", "options": [{"text": "yes", "correct": True}, {"text": "no"}]}, terms={"keywords": ["union"]})
+        given = t.save_question(conn, {"type": "short", "text": "Who was Cuza?", "answer": "A prince"})
+        path = designer.create(conn, "Exam", "exam")
+        doc = designer.load(conn, path)
+        assert [m["type"] for m in doc["modules"]] == ["nameline", "title", "bank", "bank"] and doc["look"]["header"][2] == "{variant}"
+        doc["modules"][2].update(qtype="choice", count=2, keywords=["union"], title="Choose")
+        doc["modules"][3] = {"id": doc["modules"][3]["id"], "type": "question", "item": {"id": "x1", "type": "short", "q": "", "bank": given["uid"], "points": 3}}
+        doc["exam"]["variants"] = 3
+        designer.save(conn, path, doc)
+        db.set_app_meta(conn, teaching_docs.FLATTENED_KEY, "")
+        conn.commit()
+        assert teaching_docs.flatten_exams(conn) == 1 and teaching_docs.flatten_exams(conn) == 0
+        flat = designer.load(conn, path)
+        kinds = [m["type"] for m in designer.walk(flat["modules"])]
+        assert "bank" not in kinds and designer.listing(conn)[0]["kind"]["key"] == "worksheet"
+        written = [m["item"] for m in designer.walk(flat["modules"]) if m["type"] == "question"]
+        assert len([q for q in written if q["q"].startswith("Choice")]) == 2 and all(q.get("fixed") for q in written if q["q"].startswith("Choice"))
+        cuza = next(q for q in written if q["q"] == "Who was Cuza?")
+        assert "bank" not in cuza and cuza["a"] == "A prince" and cuza["points"] == 3
+        assert "{variant}" not in flat["look"]["header"]
+        from src import files_tree
+        kept = list((files_tree.root_for(conn) / "System" / "Teaching bank").rglob("*.json"))
+        assert len(kept) == 1 and '"bank"' in kept[0].read_text()
+        assert len(t._records(conn, "question")) == 5  # the bank's records stay as they were
 
 
 def test_the_answer_grid_has_lozenges_to_mark_and_boxes_to_write_in(docs):
@@ -449,8 +422,7 @@ def test_an_exercise_as_a_section_carries_the_points_rule(docs):
 def test_the_paper_preview_speaks_the_documents_language(docs):
     path = _new(docs)
     doc = docs.get("/documents/doc?path=" + quote(path)).json()["doc"]
-    doc["look"]["nameline"] = True
-    doc["modules"][2]["item"] = {"type": "truefalse", "q": "Rome fell in 476.", "a": "true"}
+    doc["modules"][3]["item"] = {"type": "truefalse", "q": "Rome fell in 476.", "a": "true"}
     doc["design"]["lang"] = "ro"
     page = docs.post("/documents/doc/preview", json={"doc": doc}).text
     assert "Nume" in page and "Adevărat" in page
@@ -514,20 +486,24 @@ def test_a_worksheets_points_follow_its_rule_and_its_questions_restart_in_each_s
     assert "II.1." in page and "Points from the start" in page
 
 
-def test_a_worksheet_title_has_its_details_name_line_fields_grade_box_and_instructions(docs):
+def test_a_worksheet_title_has_its_details_and_instructions_and_an_old_name_line_becomes_its_own_part(docs):
     title = {"type": "title", "layout": "table", "school": "Colegiul Mihai Viteazul", "subject": "Istorie", "cls": "a IX-a B", "teacher": "Prof. X",
              "total": True, "name_fields": ["name", "group", "nowhere"], "grade": True, "name_pos": "below", "instructions": "Toate subiectele sunt **obligatorii**."}
     doc = {"title": "Test", "kind": "worksheet", "design": {"lang": "en"}, "look": {"nameline": True, "pts_rule": "each", "pts_each": 5},
            "modules": [title, {"type": "question", "item": {"type": "short", "q": "Why?"}}]}
     with db.connect(docs.app.state.settings.db_path) as conn:
         clean = designer.normalize(conn, doc)
-        assert clean["modules"][0]["name_fields"] == ["name", "group"]
+        assert [m["type"] for m in clean["modules"]] == ["title", "nameline", "question"] and "nameline" not in clean["look"]
+        assert clean["modules"][1]["fields"] == ["name", "group"] and clean["modules"][1]["grade"] is True and "name_fields" not in clean["modules"][0]
         tex, _ = designer.latex(conn, clean)
     assert r"\begin{tabular*}" in tex and "Colegiul Mihai Viteazul & a IX-a B" in tex and r"Istorie & Prof. X" in tex and "5 points" in tex
     assert tex.index(r"\maketitle") < tex.index("Group") and "Class" not in tex.split(r"\maketitle")[1].split("Why?")[0] and r"\fbox" in tex
     assert r"\textbf{obligatorii}" in tex or "obligatorii" in tex
-    page = docs.post("/documents/doc/preview", json={"doc": doc}).text
+    page = docs.post("/documents/doc/preview", json={"doc": clean}).text
     assert "dp-headtable" in page and "dp-grade" in page and "Group" in page and "<strong>obligatorii</strong>" in page
+    with db.connect(docs.app.state.settings.db_path) as conn:
+        above = designer.normalize(conn, {**doc, "modules": [{**title, "name_pos": "above"}]})
+    assert [m["type"] for m in above["modules"]] == ["nameline", "title"]
 
 
 def test_the_answer_key_runs_on_one_line_and_splits_by_section(docs):
@@ -550,3 +526,35 @@ def test_the_answer_key_runs_on_one_line_and_splits_by_section(docs):
     clean["modules"][-1].update(flow="lines", by_section=False)
     page = docs.post("/documents/doc/preview", json={"doc": clean, "answers": True}).text
     assert "dp-key-group" not in page and "dp-key-flow" not in page and "Cuza" in page
+
+
+def test_between_questions_gives_more_room_only_between_two_questions(docs):
+    q = lambda n: {"type": "question", "item": {"type": "short", "q": f"Q{n}?"}}  # noqa: E731
+    doc = {"title": "Room", "kind": "worksheet", "design": {"lang": "en"}, "look": {"qspace": "most"},
+           "modules": [{"type": "title"}, q(1), q(2), {"type": "text", "body": "Then"}, q(3), q(4)]}
+    with db.connect(docs.app.state.settings.db_path) as conn:
+        clean = designer.normalize(conn, doc)
+        tex, _ = designer.latex(conn, clean)
+        assert tex.count(r"\vspace{1.0\baselineskip}") == 2 and tex.count(r"\vspace{\texigngap}") == 2  # and one gap, as in a list
+        assert designer.normalize(conn, {**doc, "look": {}})["look"]["qspace"] == "normal"
+        assert r"\vspace{1.0\baselineskip}" not in designer.latex(conn, designer.normalize(conn, {**doc, "look": {}}))[0]
+    page = docs.post("/documents/doc/preview", json={"doc": clean}).text
+    assert page.count("dp-qgap-most") == 2 and page.count("dp-qnext") == 2
+
+
+def test_a_print_tells_each_step_of_the_build_as_it_starts(docs, tmp_path):
+    from src.texign import building
+
+    steps = [building.step(x) for x in ("\x1b[1m  1. LuaLaTeX — first pass\x1b[0m   ", "  2. Biber — bibliography   not needed",
+                                                 "  2. Biber — bibliography   ", "  3. bib2gls — glossary", "  3. upmendex — index",
+                                                 "  4. LuaLaTeX — pass 3 (references, margin)", "texign build doc.tex")]
+    assert steps == ["pass:1", "", "biber", "glossary", "index", "pass:3", ""]
+    seen = []
+    code, log = building.run(["bash", "-c", "printf '  1. LuaLaTeX — first pass  '; sleep 0.2; echo ok; printf '  4. LuaLaTeX — pass 2 (x)'; echo ok"], tmp_path, seen.append)
+    assert code == 0 and seen == ["pass:1", "pass:2"] and "first pass" in log
+    from src.texign import jobs
+    with db.connect(docs.app.state.settings.db_path) as conn:
+        job = jobs.add(conn, {"document": "x", "title": "x", "doc_class": "article"})
+        jobs.set_stage(conn, job["id"], "pass:2")
+    got = docs.get(f"/documents/jobs/{job['id']}").json()
+    assert got["stage"] == "pass:2" and got["state"] in ("queued", "running", "failed")

@@ -146,19 +146,17 @@
         });
     }
 
-    const phone = window.matchMedia("(max-width: 760px)");
-    let armed = null, pending = 0;
-    document.addEventListener("pointerdown", (event) => {
-        const cell = event.target.closest && event.target.closest(".explorer-books [data-cell]");
-        armed = cell && cell.closest(".explorer-item").classList.contains("is-current") ? cell : null;
+    // A cell is edited from F2 or the menu only: a slow second click no longer starts it (audit 2026-12-16, M5),
+    // since one click on a row opens it.
+    document.addEventListener("keydown", (event) => {
+        if (event.key !== "F2" || event.ctrlKey || event.metaKey || event.altKey) return;
+        const row = event.target.closest && event.target.closest(".explorer-books .explorer-item");
+        const cell = row && (event.target.closest("[data-cell]") || row.querySelector("[data-cell]"));
+        if (!cell || event.target.matches("input")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        edit(cell);
     }, true);
-    document.addEventListener("click", (event) => {
-        clearTimeout(pending);
-        if (event.shiftKey || event.ctrlKey || event.metaKey || phone.matches || event.detail !== 1) return;
-        const cell = event.target.closest && event.target.closest(".explorer-books [data-cell]");
-        if (cell && cell === armed) pending = setTimeout(() => edit(cell), 450);
-    });
-    document.addEventListener("dblclick", () => clearTimeout(pending));
 
     document.addEventListener("keydown", (event) => {
         if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;

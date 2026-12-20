@@ -14,7 +14,7 @@
    a separate View, sort and filter button after the field, as Explorer's (Plack); the field then has no Filters button. #}
 {% from "_inputs.html" import search_input %}
 {% set _APPS = {'/tasks': 'Tasks', '/notebook': 'Notebook', '/notebook/glossary': 'Glossary', '/notebook/citations': 'Citations',
-                '/library': 'Library', '/contacts': 'Contacts', '/feeds': 'Feeds', '/accounts': 'Accounts', '/atlas': 'Atlas',
+                '/library': 'Library', '/contacts': 'Contacts', '/feeds': 'Feeds', '/accounts': 'Accounts',
                 '/finance/transactions': 'Finance', '/teaching': 'Teaching'} %}
 {% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none, scope=none, filters=none, live=false, field=none, field_html=none, mirror=none, filters_attr=none, more=none, view_attr=none) %}{% set label = label|tr %}
 {% set _scope = scope or (none if action == '/search' else (_APPS.get(action) or ('Documents' if action.startswith('/documents') else action.strip('/').split('/')[0]|capitalize))) %}
@@ -32,12 +32,13 @@
     <button type="button" class="icon-btn" data-history-forward title="{{ _("Forward") }}" aria-label="{{ _("Forward") }}">{{ icon('chevron-right', 'icon-sm') }}</button>
     {% endif %}
     <span data-header-up hidden></span>
-    <form class="explorer-address header-bar-search" method="get" action="{{ action }}" role="search" data-header-form{% if live %} data-header-live{% endif %}{% if mirror %} data-header-mirror="{{ mirror }}"{% endif %}>
-        {% if _scope %}<button type="button" class="header-scope" data-header-scope title="{{ _("Search everything instead") }}" aria-label="{{ _("Searching %(app)s; search everything instead", app=(_scope|tr)) }}">{{ _scope|tr }}{{ icon('x', 'icon-sm') }}</button>{% endif %}
+    <form class="explorer-address header-bar-search" method="get" action="{{ action }}" role="search" data-header-form{% if _scope %} data-header-scoped{% endif %}{% if live %} data-header-live{% endif %}{% if mirror %} data-header-mirror="{{ mirror }}"{% endif %}>
+        {# The page searched is named in the empty field, not as a removable chip (audit 2026-12-16, M2); "Search everything
+           instead" stays in the Filters panel's foot. #}
         {% for k, v in ((keep.items() if keep is mapping else keep) if keep else []) if v and k not in _fnames %}<input type="hidden" name="{{ k }}" value="{{ v }}" data-header-keep>{% endfor %}
         {% for f in _active %}<input type="hidden" name="{{ f.name }}" value="{{ f.value }}" data-header-filter-input>
         <button type="button" class="header-filter-chip" data-filter-clear="{{ f.name }}" title="{{ _("Remove this filter") }}">{% for o in f.options if ((o.get('value', o.get('key')) if o is mapping else o[0])) == f.value %}{{ ((o.get('name') if o is mapping else o[1]))|tr }}{% endfor %}{{ icon('x', 'icon-sm') }}</button>{% endfor %}
-        {% if field_html %}{{ field_html }}{% else %}{% set _fattrs = {'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true, 'data-everything-label': _("Search everything")} %}{% if field %}{% set _done = _fattrs.update(field) %}{% endif %}
+        {% if field_html %}{{ field_html }}{% else %}{% set _fattrs = {'name': 'q', 'value': value, 'aria-label': label, 'title': label ~ ' (/)', 'autocomplete': 'off', 'data-header-search': true, 'data-everything-label': _("Search everything")} %}{% if _scope %}{% set _done = _fattrs.update({'placeholder': _("Search in %(app)s", app=(_scope|tr))}) %}{% endif %}{% if field %}{% set _done = _fattrs.update(field) %}{% endif %}
         {{ search_input(_fattrs) }}{% endif %}
         {% if view_attr %}{% elif filters_attr %}<button type="button" class="header-filters-btn" {{ filters_attr }} title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}</button>{% else %}
         <button type="button" class="header-filters-btn{% if _active or (more and more.get('count')) %} is-on{% endif %}" data-header-filters aria-haspopup="dialog" aria-expanded="false" title="{{ _("Filters") }}" aria-label="{{ _("Filters") }}">{{ icon('filter', 'icon-sm') }}{% set _n = _active|length + ((more.get('count') or 0) if more else 0) %}{% if _n %}<span>{{ _n }}</span>{% endif %}</button>{% endif %}

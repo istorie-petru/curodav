@@ -40,7 +40,7 @@ def _term(conn, uid="t1", term="Feudalism", **overrides):
 def _document(conn, uid="d1", title="My Document", **overrides):
     import datetime as _dt
     row = {
-        "uid": uid, "title": title, "content_json": '{"blocks": []}',
+        "uid": uid, "title": title, "blocks": [],
         "document_type": "full", "note_type": "notes",
         "created_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "updated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),

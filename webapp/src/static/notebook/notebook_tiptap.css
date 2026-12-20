@@ -193,13 +193,9 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{padding:var(--space-4) va
 .nbslash-item{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); padding:var(--space-1) var(--space-2); border-radius:var(--radius-md); color:var(--fg-primary); cursor:pointer;}
 .nbslash-item.is-active,.nbslash-item:hover{background:var(--bg-secondary);}
 .nbslash-hint{color:var(--fg-tertiary); font-size:var(--text-sm); font-family:var(--font-mono, ui-monospace, monospace);}
-/* Figure: pictures or a map from Atlas (notebook_atlas.js), in the slash menu's look. */
-.nb-atlas-menu{width:300px;}
-.nb-atlas-item{width:100%; border:0; background:none; font:inherit; text-align:left;}
-.nb-atlas-text{display:flex; flex-direction:column; min-width:0;}
-.nb-atlas-text > span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.nb-atlas-sub{font-family:inherit; font-size:var(--text-xs);}
-.nb-atlas-head{margin:var(--space-2) var(--space-2) var(--space-1); color:var(--fg-tertiary); font-size:var(--text-xs); letter-spacing:.06em; text-transform:uppercase;}
+/* A figure's picture of an Atlas map, removed with it (AT-22): one quiet line (tools/editor-bundle/src/nodes.js). */
+.nbfig-tile.nbfig-moved{display:flex; align-items:center; padding:var(--space-2) var(--space-3); color:var(--fg-tertiary); font-size:var(--text-sm);}
+.nbfig-tile.nbfig-moved a{color:inherit; text-decoration:underline;}
 
 .nbtb-dot.nb-color-swatch{width:14px; height:14px; min-width:14px; min-height:14px; margin:0; border:0; border-radius:50%; background:var(--nb-color-fg, transparent); box-shadow:inset 0 0 0 2px var(--nb-color-fg, var(--fg-tertiary)); flex:none; display:inline-block;}
 .nbtb-dot.is-none{background:transparent; box-shadow:inset 0 0 0 2px var(--fg-tertiary);}

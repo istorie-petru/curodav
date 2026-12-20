@@ -262,6 +262,9 @@ def status(conn, db_path: str | Path) -> dict:
                                                "device_name": next((d["name"] for d in out["devices"] if d["id"] == device_id), device_id[:7]),
                                                "joins": folder_id if folder_id in volumes(conn) else ""})  # the same folder from a second device joins its volume
         shared = volumes(conn)
+        from . import syncthing_hold
+
+        held = syncthing_hold.held_folders(conn)
         names = {d["id"]: d["name"] for d in out["devices"]}
         for f in _call(conn, "GET", "/rest/config/folders") or []:
             kind = next((k for k in TARGETS if Path(f["path"]).resolve() == target(db_path, k).resolve()), "")
@@ -271,7 +274,7 @@ def status(conn, db_path: str | Path) -> dict:
             out["folders"].append({"id": f["id"], "label": f.get("label") or f["id"], "kind": kind, "path": f["path"], "state": state.get("state", ""),
                                    "files": state.get("localFiles", 0), "done": 100 if not total else round(100 * (total - need) / total),
                                    "error": state.get("error", ""), "name": "α" if f["id"] == HOME_ID else shared.get(f["id"], {}).get("name", ""), "home": f["id"] == HOME_ID,
-                                   "receive_only": f.get("type") == "receiveonly", "devices": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", []) if d["deviceID"] != me],
+                                   "receive_only": f.get("type") == "receiveonly", "paused": bool(f.get("paused")), "held": f["id"] in held, "devices": [names.get(d["deviceID"], d["deviceID"][:7]) for d in f.get("devices", []) if d["deviceID"] != me],
                                    "device_ids": [d["deviceID"] for d in f.get("devices", [])]})
         out["volumes"] = [f for f in out["folders"] if f["kind"] == "volume"]
         out["home_shared"] = any(f["home"] for f in out["volumes"])
@@ -510,6 +513,9 @@ def start_scheduler(db_path) -> threading.Event:
     def loop():
         try:
             with db.connect(db_path) as conn:
+                from . import syncthing_hold
+
+                syncthing_hold.recover(conn)  # folders a move left paused when Curodav stopped half way stay paused, and the user is told
                 if wanted(conn) and binary():
                     start(conn, db_path)
         except Exception:

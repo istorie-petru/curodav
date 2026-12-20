@@ -6,6 +6,11 @@
 %   \begin{imagegrid}[cols]{caption} \gridimage{file}{caption} ... \end{imagegrid}
 %   \printnotes                       endnotes (notes=end)
 %
+% Books: note numbers restart with every chapter (notenumbers=chapter, the
+% Romanian academic norm) or run through the book (notenumbers=run).
+% Endnotes print at the end of each chapter (endnotes=chapter) or as one
+% list at the end of the book, under a heading per chapter (endnotes=book).
+%
 % notes=margin: notes and auto images are stacked from the top of the margin
 % column of the page they belong to. Some margin items are anchored to a
 % vertical position (quotation attributions); the stack flows around them.
@@ -236,6 +241,7 @@
             \int_gincr:N \g__texign_note_int
             \int_gincr:N \g__texign_note_id_int
             \__texign_note_mark:n { \int_use:N \g__texign_note_int }
+            \bool_if:NT \g__texign_endgroup_bool { \__texign_endgroup: }
             % typeset now (citations and counters as in the text), print later
             \box_new:c { g__texign_end_ \int_use:N \g__texign_note_id_int _box }
             \vbox_gset:cn { g__texign_end_ \int_use:N \g__texign_note_id_int _box }
@@ -252,16 +258,52 @@
           { \__texign_note_font: \__texign_note_label:n { \int_use:N \g__texign_note_int } #1 }
       }
   }
-% books: numbering restarts with each chapter; endnotes are printed at the
-% end of the chapter they belong to
+% books: numbering restarts with each chapter unless notenumbers=run;
+% endnotes print at the end of the chapter they belong to, or (endnotes=book)
+% wait for the end of the book, where the first note of each chapter adds a
+% heading naming it
+\bool_new:N \g__texign_endgroup_bool
 \cs_if_exist:NT \chapter
   {
     \AddToHook { cmd/chapter/before }
       {
-        \str_if_eq:VnT \g_texign_notes_tl { end } { \printnotes }
-        \int_gzero:N \g__texign_note_int
+        \str_if_eq:VnT \g_texign_notes_tl { end }
+          {
+            \str_if_eq:VnTF \g_texign_endnotes_tl { book }
+              { \bool_gset_true:N \g__texign_endgroup_bool }
+              { \printnotes }
+          }
+        \str_if_eq:VnT \g_texign_notenumbers_tl { chapter } { \int_gzero:N \g__texign_note_int }
+      }
+    % footnotes: the class restarts them with each chapter; run keeps counting
+    \AtBeginDocument
+      { \str_if_eq:VnT \g_texign_notenumbers_tl { run } { \counterwithout { footnote } { chapter } } }
+  }
+% the heading of a chapter's notes in the book's list: "Capitolul 2. Title"
+% in the main matter, the title alone elsewhere (a preface, an appendix)
+\tl_new:N \l__texign_endgroup_tl
+\cs_new_protected:Npn \__texign_endgroup:
+  {
+    \bool_gset_false:N \g__texign_endgroup_bool
+    \tl_clear:N \l__texign_endgroup_tl
+    \legacy_if:nT { @mainmatter }
+      { \tl_set:Ne \l__texign_endgroup_tl { \texign_string:n { chapter } \nobreakspace \thechapter } }
+    \cs_if_exist:cT { @currentlabelname }
+      {
+        \tl_if_empty:cF { @currentlabelname }
+          {
+            \tl_if_empty:NF \l__texign_endgroup_tl { \tl_put_right:Nn \l__texign_endgroup_tl { .~ } }
+            \tl_put_right:Nv \l__texign_endgroup_tl { @currentlabelname }
+          }
+      }
+    \tl_if_empty:NF \l__texign_endgroup_tl
+      {
+        \tl_gput_right:Ne \g__texign_endnotes_tl
+          { \exp_not:N \__texign_endgroup_heading:n { \exp_not:V \l__texign_endgroup_tl } }
       }
   }
+\cs_new_protected:Npn \__texign_endgroup_heading:n #1
+  { \par \addvspace { 6pt } \noindent { \sffamily \bfseries #1 } \par \nopagebreak \vspace { 3pt } }
 \cs_new_protected:Npn \__texign_endnote_use:n #1
   { \par \noindent \box_use_drop:c { g__texign_end_#1_box } \par }
 \cs_new_protected:Npn \__texign_endnote:nn #1#2
@@ -273,7 +315,15 @@
   {
     \tl_if_empty:NF \g__texign_endnotes_tl
       {
-        \section* { \texign_string:n { notes } }
+        % a book's single list is a chapter of its own, in the contents
+        \bool_lazy_and:nnTF
+          { \cs_if_exist_p:N \chapter }
+          { \str_if_eq_p:Vn \g_texign_endnotes_tl { book } }
+          {
+            \chapter* { \texign_string:n { notes } }
+            \addcontentsline { toc } { chapter } { \texign_string:n { notes } }
+          }
+          { \section* { \texign_string:n { notes } } }
         { \small \g__texign_endnotes_tl }
         \tl_gclear:N \g__texign_endnotes_tl
       }
@@ -291,7 +341,7 @@
     \IfFileExists {#1}
       { \includegraphics [ width = \linewidth , height = \l__texign_img_maxh_dim , keepaspectratio ] {#1} }
       {
-        \fcolorbox{rule}{rule!35}
+        \fcolorbox{rule}{rule!35!paper}
           {
             \parbox[c][ \dim_min:nn { 0.62\linewidth } { 55mm } ][c]
               { \dim_eval:n { \linewidth - 2\fboxsep - 2\fboxrule } }

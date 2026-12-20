@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% block title %}{{ _("Backup codes") }}{% endblock %}
+{% block content %}
+{% call modal(kind="view", title="Backup codes", size="small", done_url='/settings/your-profile') %}
+{% if codes %}
+<p class="modal-sentence">{{ _("Each code signs you in once if your phone is not at hand. Keep them somewhere safe; they are not shown again.") }}</p>
+<ul class="two-step-codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+<div class="pair-actions">
+    <button type="button" class="btn ghost btn-sm" data-copy="{{ codes|join('\n') }}">{{ icon('clipboard', 'icon-sm') }} {{ _("Copy codes") }}</button>
+</div>
+{% else %}
+<p class="modal-sentence">{{ _("Backup codes are shown only once; make new ones from the Sign-in menu.") }}</p>
+{% endif %}
+{% endcall %}
+{% endblock %}

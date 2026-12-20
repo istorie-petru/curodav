@@ -22,7 +22,8 @@ def _job(conn, job_id: str) -> dict:
 @router.get("/jobs/{job_id}")
 def job_state(job_id: str, conn=Depends(get_db)):
     job = _job(conn, job_id)
-    return {"state": job["state"], "error": job["error"], "file": job["file"], "checks": job.get("checks")}
+    return {"state": job["state"], "error": job["error"], "file": job["file"], "checks": job.get("checks"), "stage": job.get("stage") or "",
+            "ahead": jobs.ahead(conn, job)}
 
 
 @router.get("/jobs/{job_id}/file")

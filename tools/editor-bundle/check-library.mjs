@@ -32,8 +32,14 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const copy = runPython(["prepare", dbPath, dir]).trim().split("\n").pop();
 const names = new Names(JSON.parse(runPython(["names", copy])));
 
-const db = new DatabaseSync(copy, { readOnly: true });
-const rows = db.prepare("SELECT uid, title, content_json FROM notebook_documents ORDER BY title").all();
+// Notes are Markdown only since migration 182: an older database is read as it was (its block column), a newer one through
+// the server, which reads each note's Markdown into blocks.
+const source = new DatabaseSync(dbPath, { readOnly: true });
+const oldColumn = source.prepare("PRAGMA table_info(notebook_documents)").all().some((c) => c.name === "content_json");
+const rows = oldColumn
+  ? source.prepare("SELECT uid, title, content_json FROM notebook_documents ORDER BY title").all()
+  : JSON.parse(runPython(["blocks", copy])).map((n) => ({ uid: n.uid, title: n.title, content_json: JSON.stringify({ blocks: n.blocks }) }));
+source.close();
 const notes = [];
 const legacy = [];
 for (const row of rows) {

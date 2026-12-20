@@ -194,13 +194,26 @@ def _social_profile_list(types: list[str], values: list[str]) -> list[dict]:
     ]
 
 
+def _views(view: str) -> list[dict]:
+    """Contacts' header views: people and organisations."""
+    return [
+        {"label": "People", "url": "/contacts", "active": view != "org"},
+        {"label": "Organizations", "url": "/contacts?view=org", "active": view == "org"},
+    ]
+
+
 def _contacts_list_context(
-    conn, request: Request, q: str | None, tags: list[str], filtered: bool, show: str = "", group: str = ""
+    conn, request: Request, q: str | None, tags: list[str], filtered: bool, show: str = "", group: str = "", view: str = ""
 ) -> dict:
+    view = "org" if view == "org" else ""
     show = show if show in ("archived", "all") else ""
-    group = group if group in ("space", "tag", "org") else ""
+    group = group if group in ("space", "tag", "org") and not (view and group == "org") else ""
     show_archived = bool(show)
-    contacts = [_attach_photo_url(c) for c in db.list_contacts(conn, q=q, include_archived=show_archived)]
+    contacts = [_attach_photo_url(c) for c in db.list_contacts(conn, q=q, include_archived=show_archived, kind="org" if view else "person")]
+    if view:
+        summaries = db.organisation_summaries(conn, clock.local_now().isoformat(timespec="minutes"))
+        for c in contacts:
+            c["summary"] = summaries.get(c["uid"], {"people": 0, "next": None, "last": None})
     if show == "archived":
         contacts = [c for c in contacts if c.get("archived_at")]
     total_before_filtering = len(contacts)
@@ -238,6 +251,9 @@ def _contacts_list_context(
         # empty state reads "No contacts match" (not "No contacts yet")
         # whenever that's the real reason the list is empty.
         "contacts_filter_active": bool(q) or filtered or len(contacts) != total_before_filtering,
+        "view": view,
+        "views": _views(view),
+        "unlinked_org_names": db.unlinked_organisation_names(conn) if view and not q else [],
     }
 
 
@@ -283,12 +299,13 @@ def list_contacts(
     archived: str = "",
     show: str = "",
     group: str = "",
+    view: str = "",
     conn=Depends(get_db),
 ):
     filtered = "contacts_filtered" in request.query_params
     return templates.TemplateResponse(
         "contacts_list.html",
-        _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group),
+        _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view),
     )
 
 
@@ -321,7 +338,8 @@ def bulk_edit(
         row = db.get_contact(conn, uid)
         if row is None:
             continue
-        if org.strip():
+        if org.strip() and row.get("kind") != "org":
+            db.ensure_organisation(conn, org.strip())
             row["org"] = org.strip()
         if add_tag or remove_tag:  # a contact has one tag: the new one replaces it
             row["tags"] = sorted(tag_store.bulk_change(conn, "contact", uid, row.get("tags") or [], [add_tag], [remove_tag], single=True))
@@ -363,6 +381,7 @@ def contacts_regions(
     archived: str = "",
     show: str = "",
     group: str = "",
+    view: str = "",
     conn=Depends(get_db),
 ):
     """Async-CRUD region fragment (features/async-crud.md): renders the
@@ -373,9 +392,16 @@ def contacts_regions(
     if region != "list":
         return JSONResponse({"error": f"unknown region '{region}'"}, status_code=400)
     filtered = "contacts_filtered" in request.query_params
-    ctx = _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group)
+    ctx = _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view)
     html = templates.env.get_template("_contacts_body.html").render(ctx)
     return HTMLResponse(html)
+
+
+@router.post("/organisations/from-names")
+def organisations_from_names(x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """Turns the organisation names typed on people into organisations and links the people to them."""
+    made = db.make_organisations_from_names(conn)
+    return respond(x_requested_with, "/contacts?view=org", count=made)
 
 
 @router.post("/{uid}/archive")
@@ -397,10 +423,10 @@ def unarchive_contact(uid: str, x_requested_with: str | None = Header(default=No
 
 
 @router.get("/new")
-def new_contact_form(request: Request, conn=Depends(get_db)):
+def new_contact_form(request: Request, kind: str = "", conn=Depends(get_db)):
     """A new contact is a buffer contact from the start, opened in its view; its first save with a name makes it real, and
-    closing the view before that deletes it."""
-    draft_uid = db.create_contact_draft(conn)
+    closing the view before that deletes it. `kind=org` makes an organisation."""
+    draft_uid = db.create_contact_draft(conn, kind="org" if kind == "org" else "person")
     return contact_detail(draft_uid, request, conn=conn)
 
 
@@ -419,6 +445,33 @@ def _contact_edit_context(conn, contact: dict | None) -> dict:
     }
 
 
+def _contact_links_context(conn, contact: dict) -> dict:
+    """What a contact's view shows beside its rows: an organisation's people, and Next and History."""
+    now = clock.local_now().isoformat(timespec="minutes")
+    people = []
+    if contact.get("kind") == "org":
+        people = db.list_organisation_people(conn, contact["uid"])
+    return {
+        "people": people,
+        "timeline": db.split_next_history(db.list_contact_objects(conn, contact["uid"], now), now),
+        "organisation_items": _organisation_items(conn, contact.get("org")),
+    }
+
+
+def _organisation_items(conn, current: str | None) -> list[dict]:
+    """The Organization picker's choices: every organisation, and a name typed before it existed."""
+    names = [c["full_name"] for c in db.list_contacts(conn, kind="org")]
+    if current and current not in names:
+        names.append(current)
+    return [{"uid": n, "name": n} for n in sorted(names, key=str.lower)]
+
+
+def _picked_org(org, org_new) -> str:
+    """The Organization picker sends the picked name as `org` and a typed new one as `org_new`; a typed one wins."""
+    typed = org_new.strip() if isinstance(org_new, str) else ""
+    return typed or (org if isinstance(org, str) else "")
+
+
 def _clean_optional(value: str) -> str | None:
     """Blank and the literal "None"/"Nothing" a form can echo back become no value."""
     return value if value and value.strip().lower() not in ("none", "nothing") else None
@@ -431,6 +484,7 @@ async def create_contact(
     title: str = Form(""),
     role: str = Form(""),
     org: str = Form(""),
+    org_new: str = Form(""),
     phone_type: list[str] = Form([]),
     phone_value: list[str] = Form([]),
     email_type: list[str] = Form([]),
@@ -459,9 +513,14 @@ async def create_contact(
     notes: str = Form(""),
     photo: UploadFile | None = File(None),
     draft_uid: str = Form(""),
+    kind: str = Form(""),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
+    kind = "org" if kind == "org" else "person"
+    org = _picked_org(org, org_new)
+    if kind == "person" and org:
+        db.ensure_organisation(conn, _clean_optional(org))
     if item_tags_field == "1":
         tags_labels = tag_store.labels_of(conn, item_tags[:1])
     resolved_tags = _with_contact_project(conn, _resolve_contact_label(tags, tags_labels, tags_labels_new), project, project_field)
@@ -481,6 +540,7 @@ async def create_contact(
     now = clock.now().isoformat()
     row = {
         "uid": uid,
+        "kind": kind,
         "full_name": full_name,
         "pseudonym": _clean_optional(pseudonym),
         "title": _clean_optional(title),
@@ -521,6 +581,7 @@ def contact_detail(uid: str, request: Request, conn=Depends(get_db)):
             "contact": contact,
             "banner": db.banner_for_object(conn, "contact", contact) if contact else None,
             **(_contact_edit_context(conn, contact) if contact else {}),
+            **(_contact_links_context(conn, contact) if contact else {}),
         },
     )
 
@@ -581,6 +642,7 @@ async def update_contact(
     title: str = Form(""),
     role: str = Form(""),
     org: str = Form(""),
+    org_new: str = Form(""),
     phone_type: list[str] = Form([]),
     phone_value: list[str] = Form([]),
     email_type: list[str] = Form([]),
@@ -618,6 +680,9 @@ async def update_contact(
     birthday_value = _parse_birthday_field(birthday, birthday_yearless if isinstance(birthday_yearless, str) else "")
     existing = db.get_contact(conn, uid) or {}
     is_draft = bool(existing.get("is_draft"))
+    org = _picked_org(org, org_new)
+    if existing.get("kind") != "org" and org:
+        db.ensure_organisation(conn, _clean_optional(org))
     row = dict(existing)
     row.update(
         {

@@ -8,7 +8,6 @@ from . import i18n
 
 from . import art, book_find, captures, module_kit, modules, music, teaching, teaching_docs, music_care, music_listening, video  # noqa: F401  they register their module and schemas
 from .texign import jobs as texign_jobs  # noqa: F401  registers the Texign module, its table and its worker
-from .atlas import jobs as atlas_jobs  # noqa: F401  registers the Atlas module, its table and its worker
 
 
 def _r(path: str, name: str):
@@ -42,10 +41,9 @@ modules.route("notebook", _r(".routers.notebook", "frontmatter_settings_router")
 modules.route("texign", _r(".texign.router", "router"))
 modules.route("texign", _r(".texign.api", "router"))
 modules.route("texign", _r(".texign.page", "router"))
-modules.route("texign", _r(".routers.settings_apps", "pdf_router"), guard=False)  # before Texign's /{view}; open while Documents or Atlas is on
+modules.route("texign", _r(".routers.settings_apps", "pdf_router"), guard=False)  # before Texign's /{view}
 modules.route("texign", _r(".routers.settings_apps", "moved_router"), guard=False)
 modules.route("texign", _r(".texign.page", "settings_router"))
-modules.route("atlas", _r(".atlas.page", "router"))
 modules.route("texign", _r(".routers.settings_apps", "documents_router"))
 modules.route("notebook", _r(".routers.settings_apps", "feeds_router"), guard=False)
 modules.route("finance", _r(".routers.finance", "router"))

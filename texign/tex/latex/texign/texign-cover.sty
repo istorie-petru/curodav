@@ -6,6 +6,9 @@
 %     copyright=2026, docid=...}
 %   \texigncover            plain: the title block on an otherwise quiet page
 %   \texigncover[modern]    a diagonal accent band with the title in white
+%   \texigncover[photo]     a picture over the whole page, the type over it;
+%                           picture=file.jpg, tone=light|dark (the type),
+%                           shadetop, shadefoot (0-1: the fades behind it)
 %   \texigncolophon         one page: title, copyright, document id, version,
 %                           institution
 % Title, subtitle, author and date are the document's own (\title, \subtitle,
@@ -16,11 +19,11 @@
 \RequirePackage{graphicx}
 \RequirePackage{tikz}
 \ExplSyntaxOff
-\usetikzlibrary{calc}
+\usetikzlibrary{calc,fadings}
 \ExplSyntaxOn
 
 \prg_generate_conditional_variant:Nnn \tl_if_blank:n { v } { p , T , F , TF }
-\clist_map_inline:nn { organization , department , role , contact , logo , version , status , location , copyright , docid }
+\clist_map_inline:nn { organization , department , role , contact , logo , version , status , location , copyright , docid , picture , tone , shadetop , shadefoot }
   { \tl_new:c { l__texign_cover_#1_tl } }
 \tl_new:N \l__texign_cover_logowidth_tl
 \keys_define:nn { texign / cover }
@@ -36,6 +39,10 @@
     location     .tl_set:N = \l__texign_cover_location_tl ,
     copyright    .tl_set:N = \l__texign_cover_copyright_tl ,
     docid        .tl_set:N = \l__texign_cover_docid_tl ,
+    picture      .tl_set:N = \l__texign_cover_picture_tl ,
+    tone         .tl_set:N = \l__texign_cover_tone_tl ,
+    shadetop     .tl_set:N = \l__texign_cover_shadetop_tl ,
+    shadefoot    .tl_set:N = \l__texign_cover_shadefoot_tl ,
   }
 \NewDocumentCommand \texigncoverset { m } { \keys_set:nn { texign / cover } {#1} }
 
@@ -143,13 +150,69 @@
     \clearpage
   }
 
+% what the cover designs below (written in LaTeX2e) need from the fields
+\cs_new_protected:Npn \texign@cvtitle { \__texign_cover_title: }
+\cs_new_protected:Npn \texign@cvifsub #1 { \__texign_cover_if_subtitle:T {#1} }
+\cs_new_protected:Npn \texign@cvsub { \__texign_cover_subtitle: }
+\cs_new_protected:Npn \texign@cvifauthor #1 { \__texign_cover_if_author:T {#1} }
+\cs_new_protected:Npn \texign@cvauthor { \__texign_cover_author: }
+\cs_new_protected:Npn \texign@cvorg
+  {
+    \__texign_cover_get:n { organization }
+    \bool_lazy_and:nnT { \__texign_cover_if_p:n { organization } } { \__texign_cover_if_p:n { department } } { \enspace\textperiodcentered\enspace }
+    \__texign_cover_get:n { department }
+  }
+\cs_new_protected:Npn \texign@cvline { \__texign_cover_line: }
+\cs_new_protected:Npn \texign@cvifpic #1#2 { \__texign_cover_if:nTF { picture } {#1} {#2} }
+% the Photo cover's type and fades as Documents read them from the picture (dark type on a light picture); 0.55 and 0.5 otherwise
+\cs_new_protected:Npn \texign@cvtone
+  {
+    \str_if_eq:VnTF \l__texign_cover_tone_tl { dark }
+      { \colorlet{texigncvtype}{black!88} \colorlet{texigncvfade}{white} }
+      { \colorlet{texigncvtype}{white} \colorlet{texigncvfade}{black} }
+    \edef\texign@cvtop { \tl_if_blank:VTF \l__texign_cover_shadetop_tl { 0.55 } { \l__texign_cover_shadetop_tl } }
+    \edef\texign@cvfoot { \tl_if_blank:VTF \l__texign_cover_shadefoot_tl { 0.5 } { \l__texign_cover_shadefoot_tl } }
+  }
+% the cover picture in \texign@cvbox, at least #1 wide and #2 high (cropped by the shape it is drawn in, never stretched)
+\box_new:N \texign@cvbox
+\cs_new_protected:Npn \texign@cvfill #1#2
+  {
+    \hbox_set:Nn \texign@cvbox { \includegraphics [ height = #2 ] { \__texign_cover_get:n { picture } } }
+    \dim_compare:nNnT { \box_wd:N \texign@cvbox } < {#1}
+      { \hbox_set:Nn \texign@cvbox { \includegraphics [ width = #1 ] { \__texign_cover_get:n { picture } } } }
+  }
+\ExplSyntaxOff
+% Photo (after the book covers István liked; the one he kept, 2026-12-20): the picture over the whole page, faded at the top and
+% the foot so the type reads, white on a dark fade or dark on a light one as Documents read the picture; the author spaced out
+% above a very large title, the subtitle under it; without a picture a deep ink
+\newcommand\texign@cover@photo{%
+  \thispagestyle{empty}\null\texign@cvtone
+  \texign@cvifpic{\texign@cvfill{\paperwidth}{\paperheight}}{}%
+  \begin{tikzpicture}[remember picture,overlay]
+    \begin{scope}
+      \clip(current page.south west)rectangle(current page.north east);
+      \texign@cvifpic{\node at(current page.center){\box\texign@cvbox};}{\fill[ink!88!accent](current page.south west)rectangle(current page.north east);}
+      \fill[texigncvfade,opacity=\texign@cvtop](current page.north west)rectangle([yshift=-0.3\paperheight]current page.north east);
+      \fill[texigncvfade,opacity=\texign@cvtop,path fading=south]([yshift=-0.3\paperheight]current page.north west)rectangle([yshift=-0.62\paperheight]current page.north east);
+      \fill[texigncvfade,opacity=\texign@cvfoot,path fading=north](current page.south west)rectangle([yshift=0.22\paperheight]current page.south east);
+    \end{scope}
+    \node[anchor=north,text=texigncvtype,font=\sffamily\normalsize,align=center,text width=\paperwidth-40mm]at([yshift=-28mm]current page.north)
+      {\addfontfeatures{LetterSpace=16}\texigncaps{\texign@cvauthor}};
+    \node[anchor=north,text=texigncvtype,align=center,text width=\paperwidth-36mm,font=\sffamily\bfseries\fontsize{44}{48}\selectfont](t)
+      at([yshift=-44mm]current page.north){\texign@cvtitle};
+    \texign@cvifsub{\node[anchor=north,text=texigncvtype,align=center,text width=0.7\paperwidth,font=\sffamily\Large]
+      at([yshift=-7mm]t.south){\texign@cvsub};}
+    \node[anchor=south,text=texigncvtype,font=\sffamily\small,align=center]at([yshift=16mm]current page.south){\texign@cvorg};
+  \end{tikzpicture}\clearpage}
+\ExplSyntaxOn
 \NewDocumentCommand \texigncover { O{plain} }
   {
     \str_case:nnF {#1}
-      { { plain } { \__texign_cover_plain: } { modern } { \__texign_cover_modern: } }
+      { { plain } { \__texign_cover_plain: } { modern } { \__texign_cover_modern: }
+        { photo } { \texign@cover@photo } }
       { \msg_error:nnn { texign } { unknown-cover } {#1} }
   }
-\msg_new:nnn { texign } { unknown-cover } { Unknown~cover~style~'#1';~use~plain~or~modern. }
+\msg_new:nnn { texign } { unknown-cover } { Unknown~cover~style~'#1';~use~plain,~modern~or~photo. }
 
 \NewDocumentCommand \texigncolophon { }
   {

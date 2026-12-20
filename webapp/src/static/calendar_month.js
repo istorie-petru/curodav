@@ -73,6 +73,7 @@
     });
   }
 
+  let lastTap = null;
   init();
   window.CCMonthGridCreate = { init };
 
@@ -99,6 +100,14 @@
     // forward direction.
     const [from, to] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
     anchorCell = null;
+    // One click on an empty day does nothing; a double click or a drag across days makes an event
+    // (audit 2026-12-16, M3: a stray click no longer opens "New event"), as in Apple Calendar.
+    if (from === to) {
+      const now = Date.now();
+      const again = lastTap && lastTap.date === from && now - lastTap.at < 450;
+      lastTap = again ? null : { date: from, at: now };
+      if (!again) return;
+    }
 
     const params = new URLSearchParams({ date: from, end_date: to });
     const url = `/events/new?${params.toString()}`;

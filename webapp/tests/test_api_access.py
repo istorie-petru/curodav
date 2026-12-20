@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -41,8 +40,8 @@ def _personal_token(client, scopes="read"):
 
 def _note(client, uid="n1", title="Kant lecture"):
     with _conn(client) as conn:
-        db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps({"blocks": [
-            {"id": "b1", "type": "paragraph", "data": {"text": "The categorical imperative"}}]}), "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": [
+            {"id": "b1", "type": "paragraph", "data": {"text": "The categorical imperative"}}], "document_type": "full",
             "note_type": "", "created_at": "2026-10-01T10:00:00+00:00", "updated_at": "2026-10-01T10:00:00+00:00"})
 
 
@@ -244,9 +243,9 @@ def test_media_and_university_routes_answer_with_a_token(app_client):
 
 def _blocks_note(client):
     with _conn(client) as conn:
-        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Kant", "content_json": json.dumps({"blocks": [
+        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Kant", "blocks": [
             {"id": "p1", "type": "paragraph", "data": {"text": "First"}},
-            {"id": "c1", "type": "paragraph", "data": {"text": "Keep me"}}]}), "document_type": "full", "note_type": "",
+            {"id": "c1", "type": "paragraph", "data": {"text": "Keep me"}}], "document_type": "full", "note_type": "",
             "created_at": "2026-10-01T10:00:00+00:00", "updated_at": "2026-10-01T10:00:00+00:00"})
 
 

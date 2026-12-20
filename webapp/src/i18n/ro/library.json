@@ -343,5 +343,57 @@
  "The folder holds no chapters": "Dosarul nu are capitole",
  "That manga has no comic file to add chapters to": "Manga aceasta nu are un fișier la care să se adauge capitole",
  "MangaDex placed %(n)s chapters in their volumes": "MangaDex a pus %(n)s capitole în volumele lor",
- "Which volume holds each chapter of a manga added from a folder": "În ce volum stă fiecare capitol al unei manga adăugate dintr-un dosar"
+ "Which volume holds each chapter of a manga added from a folder": "În ce volum stă fiecare capitol al unei manga adăugate dintr-un dosar",
+ "%(num)s book": [
+  "%(num)s carte",
+  "%(num)s cărți",
+  "%(num)s de cărți"
+ ],
+ "%(num)s entry kept without a file": [
+  "%(num)s intrare păstrată fără fișier",
+  "%(num)s intrări păstrate fără fișier",
+  "%(num)s de intrări păstrate fără fișier"
+ ],
+ "%(num)s folder renamed": [
+  "%(num)s dosar redenumit",
+  "%(num)s dosare redenumite",
+  "%(num)s de dosare redenumite"
+ ],
+ "%(num)s genre in the list": [
+  "%(num)s gen în listă",
+  "%(num)s genuri în listă",
+  "%(num)s de genuri în listă"
+ ],
+ "%(num)s genre in the list entries pick from": [
+  "%(num)s gen în lista din care aleg intrările",
+  "%(num)s genuri în lista din care aleg intrările",
+  "%(num)s de genuri în lista din care aleg intrările"
+ ],
+ "A folder you moved stays where you put it. Tick the ones to move to Author/Title; Undo is in History.": "Un dosar mutat de tine rămâne unde l-ai pus. Bifează-le pe cele de mutat în Autor/Titlu; Anularea e în Istoric.",
+ "Add them": "Adaugă-le",
+ "Adding the books in the background, it can take a few minutes": "Cărțile se adaugă în fundal, poate dura câteva minute",
+ "Address, keys for the sources, the reader, word look-ups, rating criteria": "Adresa, cheile surselor, cititorul, căutarea cuvintelor, criteriile de notare",
+ "Books without an entry": "Cărți fără intrare",
+ "Cover changed": "Coperta a fost schimbată",
+ "Details found. Look them over in Review before they are written.": "Detalii găsite. Verifică-le în Revizuire înainte să fie scrise.",
+ "Entries whose file is gone": "Intrări al căror fișier lipsește",
+ "Every book has an entry, every entry's file is there, and every folder is named after its book.": "Fiecare carte are o intrare, fișierul fiecărei intrări există și fiecare dosar poartă numele cărții sale.",
+ "Files in Collections/Books that Plack does not list yet.": "Fișiere din Collections/Books pe care Plack nu le arată încă.",
+ "Folders not named after their book": "Dosare care nu poartă numele cărții lor",
+ "Genres, one per line": "Genuri, câte unul pe rând",
+ "Genres, one per line. An entry keeps a genre that leaves the list.": "Genuri, câte unul pe rând. O intrare își păstrează genul scos din listă.",
+ "How ratings are given and shown, in Plack and the Library": "Cum se dau și se arată notele, în Plack și în Bibliotecă",
+ "Keep these entries without a file? Their details, tracking and highlights stay; nothing on disk changes.": "Păstrezi aceste intrări fără fișier? Detaliile, urmărirea și evidențierile rămân; nimic de pe disc nu se schimbă.",
+ "Keep without a file": "Păstrează fără fișier",
+ "Missing details, authors, duplicates, files": "Detalii lipsă, autori, dubluri, fișiere",
+ "Name after the details": "Denumește după detalii",
+ "Needs a key, set in Curodav": "Are nevoie de o cheie, setată în Curodav",
+ "Plack in Curodav's settings": "Plack în setările Curodav",
+ "Put the file back in its folder, or keep the entry without one. Open an entry to delete it instead.": "Pune fișierul înapoi în dosarul lui sau păstrează intrarea fără el. Deschide o intrare ca s-o ștergi.",
+ "Remove your cover": "Scoate coperta ta",
+ "Set once in Curodav, the same in every app": "Setată o dată în Curodav, la fel în fiecare aplicație",
+ "The sources found nothing sure for %(t)s.": "Sursele nu au găsit nimic sigur pentru %(t)s.",
+ "Theme and mode": "Temă și mod",
+ "Use the built-in list": "Folosește lista inclusă",
+ "Your cover removed": "Coperta ta a fost scoasă"
 }

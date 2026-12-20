@@ -219,7 +219,7 @@ def settings_items() -> list[tuple[str, str]]:
     return [(m.title, m.settings_url) for m in MODULES.values() if m.key in enabled_keys() and not m.settings_url.startswith(OWN_SETTINGS)]
 
 
-# Settings pages of their own on the Settings home, not tabs under Modules (István 2026-12-12: Documents and Atlas = PDF engine)
+# Settings pages of their own on the Settings home, not tabs under Modules (István 2026-12-12: Documents = PDF engine)
 OWN_SETTINGS = ("/settings/pdf-engine", "/settings/web-apps")  # Settings > Web apps holds Plack (the Library) and Captures (2026-12-13)
 
 

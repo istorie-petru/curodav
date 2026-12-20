@@ -26,7 +26,7 @@ def _request(path="/notebook"):
 
 def _doc(conn, uid, title=None, **overrides):
     now = datetime.now(timezone.utc).isoformat()
-    row = {"uid": uid, "title": title or uid, "content_json": '{"blocks": []}', "document_type": "full",
+    row = {"uid": uid, "title": title or uid, "blocks": [], "document_type": "full",
            "note_type": "", "created_at": now, "updated_at": now, "tags": []}
     row.update(overrides)
     for name in row["tags"]:  # each tag sits in a space of the same name
@@ -167,7 +167,7 @@ class TestPinned:
         _doc(conn, "a", tags=["Uni"])
         notebook_router.pin_document("a", pinned="1", x_requested_with=None, conn=conn)
         doc = db.get_notebook_document(conn, "a")
-        db.upsert_notebook_document(conn, {k: doc[k] for k in ("uid", "title", "content_json", "document_type", "note_type", "created_at", "updated_at")})
+        db.upsert_notebook_document(conn, {k: doc[k] for k in ("uid", "title", "document_type", "note_type", "created_at", "updated_at")})
         assert db.get_notebook_document(conn, "a")["pinned"] == 1
 
     def test_a_pinned_note_still_lives_in_its_folder(self, conn):

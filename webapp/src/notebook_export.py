@@ -15,7 +15,6 @@ import zipfile
 from pathlib import Path
 
 from . import module_workers, notebook_latex, notebook_markdown
-from .atlas import maps as atlas_maps
 from .texign import citations, settings as texign_settings, sources, themes
 
 TEXIGN_TOOLS = ("lualatex", "biber")
@@ -49,8 +48,7 @@ def _name(title: str) -> str:
 
 def _texign_pdf(conn, root: Path, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
     source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn),
-                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn),
-                                                maps=atlas_maps.for_print(conn))
+                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn))
     with tempfile.TemporaryDirectory(prefix="curodav-texign-") as tmp:
         folder = Path(tmp)
         (folder / "note.tex").write_text(source, encoding="utf-8")
@@ -66,8 +64,7 @@ def _texign_pdf(conn, root: Path, notes: list[dict], options: notebook_latex.Opt
 
 def _tex_zip(conn, notes: list[dict], options: notebook_latex.Options, title: str) -> bytes:
     source, collected = notebook_latex.document(notes, options, title, citer=citations.Citer(conn),
-                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn),
-                                                maps=atlas_maps.for_print(conn))
+                                                palette=themes.palette(conn, options.theme), front=texign_settings.front(conn))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(_name(title or notes[0]["title"]) + ".tex", source)

@@ -1,12 +1,12 @@
-{# View-modal Relations: the tasks and events a contact is involved in, as compact rows; a repeating event is one row per series. #}
+{# View-modal Next and History of a contact: the tasks and events it is involved in, as compact rows; a repeating event is
+   one row per series. #}
 {% from "_view_rows.html" import vi_link %}
-{% macro relation_rows(items) -%}
-{% set _today = view_today() %}
+{% macro timeline_rows(items, past=false) -%}
 <div class="vi-links">
-    {% for t in items.tasks %}{{ vi_link('check-square', t.title, '/tasks/' ~ t.uid, '', t.status in ('done', 'archived')) }}{% endfor %}
-    {% for e in items.events %}
-    {% if e.series %}{{ vi_link('repeat', e.title, '/events/' ~ e.uid, (e.rule | recurrence_text or 'Repeats') ~ (' · ended ' if e.is_past else ' · next ') ~ (e.start_at[:10] | holiday_date), e.is_past) }}
-    {% else %}{{ vi_link('calendar', e.title, '/events/' ~ e.uid, (e.start_at | relative_date) if e.start_at else '', e.is_past or (e.start_at and e.start_at[:10] < _today)) }}{% endif %}
+    {% for i in items %}
+    {% if i.kind == 'task' %}{{ vi_link('check-square', i.title, '/tasks/' ~ i.uid, (i.at | relative_date) if i.at else '', past) }}
+    {% elif i.kind == 'series' %}{{ vi_link('repeat', i.title, '/events/' ~ i.uid, (i.rule | recurrence_text or 'Repeats') ~ (' · ended ' if i.is_past else ' · next ') ~ (i.start_at[:10] | holiday_date), past) }}
+    {% else %}{{ vi_link('calendar', i.title, '/events/' ~ i.uid, (i.at | relative_date) if i.at else '', past) }}{% endif %}
     {% endfor %}
 </div>
 {%- endmacro %}

@@ -17,7 +17,6 @@ def language_rows(conn) -> list[dict]:
     rows = [{"feature": "interface", "label": i18n.N_("Interface"), "hint": i18n.N_("Menus, pages, messages, dates and numbers"),
              "items": [{"uid": k, "name": v} for k, v in i18n.LANGS.items()], "selected": i18n.interface_language(conn)}]
     hints = {"documents": i18n.N_("Headings, captions and dates that Texign writes into a PDF; a document can still choose its own"),
-             "atlas": i18n.N_("Place names, legends and titles on maps"),
              "citations": i18n.N_("Words like edited by, translated by, page and accessed in footnotes and bibliographies"),
              "exports": i18n.N_("Course packs, worksheets, year in review and other PDFs and printouts")}
     own = db.get_app_meta(conn, i18n.REGION_KEY) or ""

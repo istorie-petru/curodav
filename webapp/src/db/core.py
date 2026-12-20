@@ -464,7 +464,7 @@ def purge_all_data(conn: sqlite3.Connection) -> None:
         "notebook_glossary_excluded_terms",
         "notebook_links", "notebook_images", "notebook_image_refs", "glossary_section_refs",
         # Personal finance (Phase P) -- same "purge wipes everything".
-        "finance_accounts", "finance_transactions", "finance_scheduled", "object_spaces", "legacy_label_tags", "legacy_object_tags",
+        "finance_accounts", "finance_transactions", "finance_scheduled", "finance_limits", "object_spaces", "legacy_label_tags", "legacy_object_tags",
     ]
     for table in tables:
         conn.execute(f"DELETE FROM {table}")
@@ -503,14 +503,14 @@ def list_templates_using_field(conn: sqlite3.Connection, key: str) -> list[dict[
 
 
 # Matches a wikilink marker's `data-target-uid` attribute inside
-# content_json's own JSON-serialized text (static/notebook/
+# the block list's own JSON-serialized text (static/notebook/
 # notebook_wikilinks.js stamps this onto each `.cdx-wikilink` span at
 # link-creation time). A plain regex over the whole serialized dict, not a
 # recursive walk of blocks/data/items/cells, finds every marker regardless
 # of which block type (paragraph, list item, table cell, quote caption...)
 # it ended up inside, without this needing to know Editor.js's own
 # per-tool data shape. The optional `\\?` either side covers both an
-# escaped quote (content_json's own on-disk JSON text) and a plain one (a
+# escaped quote (the blocks serialized as JSON) and a plain one (a
 # caller that passed an already-parsed dict straight through, e.g. a test).
 _WIKILINK_TARGET_RE = re.compile(r'data-target-uid=\\?"([0-9a-fA-F-]+)\\?"')
 _HTML_TAG_RE = re.compile(r"<[^>]+>")

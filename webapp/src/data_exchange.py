@@ -7,12 +7,11 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import re
 import uuid
 from datetime import datetime, timezone
 
-from . import db, finance, finance_stats, notebook_markdown
+from . import db, finance, finance_stats, notebook_markdown, notebook_markdown_names
 
 ACCOUNT_COLUMNS = ["name", "type", "currency", "opening_balance", "opening_date"]
 CITATION_COLUMNS = ["uid", "type", "title", "authors", "year", "container title", "doi", "url"]
@@ -42,13 +41,14 @@ def _safe_name(title: str) -> str:
 def notes_files(conn) -> list[tuple[str, bytes]]:
     """One .md file per note (templates in their own folder), named by title."""
     files, used = [], set()
+    names = notebook_markdown_names.from_db(conn)
     for doc in db.list_notebook_documents(conn, scope="all"):
         folder = "Templates" if doc["is_template"] else "Notes"
         name = f"{folder}/{_safe_name(doc['title'])}.md"
         if name.lower() in used:
             name = f"{folder}/{_safe_name(doc['title'])} ({doc['uid'][:6]}).md"
         used.add(name.lower())
-        blocks = db.inline_content_images(conn, db.get_notebook_document_content(conn, doc["uid"]) or {}).get("blocks", [])
+        blocks = db.inline_content_images(conn, db.get_notebook_document_content(conn, doc["uid"], names) or {}).get("blocks", [])
         files.append((name, notebook_markdown.note_to_markdown(doc, blocks).encode("utf-8")))
     return files
 
@@ -85,8 +85,6 @@ def glossary_csv(conn) -> bytes:
 
 def import_note(conn, text: str, filename: str, skip_existing: bool) -> bool:
     """A Markdown note; an exported file names no id, so a note with the same title counts as the same note."""
-    from . import notebook_markdown_names
-
     note = notebook_markdown.parse_note(text, filename, notebook_markdown_names.from_db(conn))
     same = next((d["uid"] for d in db.list_notebook_documents(conn, scope="all") if d["title"] == note["title"] and d["is_template"] == note["is_template"]), "")
     uid = note["uid"] or same or str(uuid.uuid4())
@@ -94,7 +92,7 @@ def import_note(conn, text: str, filename: str, skip_existing: bool) -> bool:
         return False
     now = datetime.now(timezone.utc).isoformat()
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": note["title"], "content_json": json.dumps({"blocks": note["blocks"]}),
+        "uid": uid, "title": note["title"], "blocks": note["blocks"],
         "document_type": "full", "note_type": note["note_type"], "is_template": note["is_template"],
         "created_at": now, "updated_at": now, "tags": note["tags"], "properties": note["properties"],
     })
@@ -229,6 +227,12 @@ def notebook_glossary_excluded_rows(conn) -> list[dict[str, Any]]:
         "SELECT notebook_uid, term_uid, created_at FROM notebook_glossary_excluded_terms"
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def note_ref_rows(conn) -> list[dict[str, Any]]:
+    """What each name in each note's Markdown points at (db/schema.py, note_refs), so a restored note's links find the same
+    targets even where two have the same name."""
+    return [dict(r) for r in conn.execute("SELECT note_uid, kind, name, target FROM note_refs ORDER BY note_uid, kind, name")]
 
 
 def glossary_reference_rows(conn) -> list[dict[str, Any]]:

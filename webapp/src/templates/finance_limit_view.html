@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{# A monthly limit for one tag in one currency (roadmap FN-1): the month page shows what the tag spent against it, with a dot
+   once it is over. It never blocks or warns. #}
+{% block title %}{{ _("Monthly limit") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title=("Monthly limit" if not lim else lim.tag), size="small", form='finance-limit-form', save_label=('Add' if not lim else 'Save'),
+              retire=([{'action': 'delete', 'url': '/finance/limits/delete?tag=' ~ (lim.tag|urlencode) ~ '&currency=' ~ lim.currency, 'mode': 'confirm', 'label': 'Remove this limit?', 'redirect': none, 'change': 'finance'}] if lim else none)) %}
+<form method="post" action="/finance/limits" id="finance-limit-form" data-cc-change="finance">
+    {% if lim %}<input type="hidden" name="old_tag" value="{{ lim.tag }}"><input type="hidden" name="old_currency" value="{{ lim.currency }}">{% endif %}
+    <div class="field-grid">
+        <div class="field field-wide">{% set st_name = 'tag' %}{% set st_label = _('Tag') %}{% set st_items = tag_items %}{% set st_selected = lim.tag if lim else '' %}{% set st_form_id = 'finance-limit-form' %}{% include "_status_type_row.html" %}</div>
+        <div class="field"><label for="limit-amount">{{ _("Each month") }}</label>{{ text_input({'id': 'limit-amount', 'name': 'amount', 'value': amount_text, 'inputmode': 'decimal', 'required': true}) }}</div>
+        <div class="field">{% set st_name = 'currency' %}{% set st_label = _('Currency') %}{% set st_items = currency_items %}{% set st_selected = currency %}{% set st_form_id = 'finance-limit-form' %}{% include "_status_type_row.html" %}</div>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

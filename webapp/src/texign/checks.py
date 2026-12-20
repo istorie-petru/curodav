@@ -68,19 +68,17 @@ def _note_problems(note: dict) -> list[dict]:
     return found
 
 
-def _map_problems(conn: sqlite3.Connection, notes: list[dict]) -> list[dict]:
-    """A figure showing an Atlas map that is gone or not built: the PDF would leave it out."""
-    from ..atlas import maps
+def _map_problems(notes: list[dict]) -> list[dict]:
+    """A figure showing an Atlas map: Atlas moved to Cphy (AT-22), so the PDF prints one line in its place."""
+    from .. import map_figures
 
     found = []
     for note in notes:
         for block in note.get("blocks") or []:
             if block.get("type") != "image":
                 continue
-            for image in (block.get("data") or {}).get("images") or []:
-                name = maps.name_from_src(image.get("src", "") if isinstance(image, dict) else "")
-                if name and maps.file_for(conn, name, "print") is None:
-                    found.append({"kind": "map", "note": note["title"], "message": f"The map {name} in {note['title']} is not in C: > Maps or not built yet; it is left out"})
+            if any(isinstance(i, dict) and map_figures.is_old(i.get("src", "")) for i in (block.get("data") or {}).get("images") or []):
+                found.append({"kind": "map", "note": note["title"], "message": f"A map figure in {note['title']} prints as one line: Atlas moved to Cphy"})
     return found
 
 
@@ -96,7 +94,7 @@ def run(conn: sqlite3.Connection, spec: dict) -> dict:
     except sources.SourceError as exc:
         return {"problems": [{"kind": "source", "note": "", "message": str(exc)}], **stats([])}
     problems = [p for n in notes for p in _note_problems(n)]
-    problems += _map_problems(conn, notes)
+    problems += _map_problems(notes)
     citer = citations.Citer(conn)
     notebook_latex.document(notes, notebook_latex.Options(), citer=citer)
     written = [h for n in notes for b in n.get("blocks") or [] for t in _block_texts(b)

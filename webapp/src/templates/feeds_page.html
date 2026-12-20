@@ -6,6 +6,7 @@
 {% from "_empty_state.html" import empty_state %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar with context %}
+{% from "_action_menu.html" import action_menu with context %}
 {% block title %}{{ _("Feeds") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
 {% block main_class %}main-full-width nbp-main{% endblock %}
@@ -30,12 +31,19 @@
         {% if rows %}
         <ul class="nbp-list">
             {% for r in rows %}
-            <li><a class="nbp-row{% if r.read %} is-read{% endif %}" href="{{ r.open }}" data-modal data-feed-row>
+            {# An article opens (and is marked read) only on a click: no fetch ahead on hover. #}
+            <li><a class="nbp-row{% if r.read %} is-read{% endif %}" href="{{ r.open }}" data-modal data-feed-row{% if r.kind == 'article' %} data-no-prefetch{% endif %}>
                 {% if r.kind == 'article' %}<span class="nbp-dot" aria-hidden="true"></span>{% else %}<span class="nbp-row-icon">{{ icon('bookmark', 'icon-sm') }}</span>{% endif %}
                 <span class="nbp-row-text"><span class="nbp-row-title">{{ r.title }}</span><span class="nbp-row-sub">{{ r.sub }}</span></span>
                 {% if r.starred %}<span class="nbp-pin" title="{{ _("Saved") }}">{{ icon('star', 'icon-sm') }}</span>{% endif %}
                 <span class="nbp-row-when">{{ r.when | relative_date if r.when else '' }}</span>
-            </a></li>
+            </a>{# The row's menu: the ⋯ shows on hover, a right click or a long press opens it (audit 2026-12-16, 4A). #}
+            {% set _back = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+            {% if r.kind == 'article' %}{{ action_menu([
+                {'label': _('Unsave') if r.starred else 'Save', 'icon': 'star', 'form_action': '/feeds/article/' ~ r.uid, 'fields': {'starred': '0' if r.starred else '1', 'back': _back}},
+                {'label': _('Keep unread') if r.read else 'Mark as read', 'icon': 'circle-dot' if r.read else 'check', 'form_action': '/feeds/article/' ~ r.uid, 'fields': {'read': '0' if r.read else '1', 'back': _back}},
+            ] + ([{'label': _('Read on the site'), 'icon': 'external-link', 'href': r.link, 'new_tab': true}] if r.link else []), aria_label='More actions for ' ~ r.title) }}
+            {% elif r.link %}{{ action_menu([{'label': _('Open the site'), 'icon': 'external-link', 'href': r.link, 'new_tab': true}], aria_label='More actions for ' ~ r.title) }}{% endif %}</li>
             {% endfor %}
         </ul>
         {% if more %}<a class="btn ghost nbp-more" href="{{ more }}">{{ _("Older articles") }}</a>{% endif %}

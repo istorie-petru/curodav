@@ -104,21 +104,15 @@
   }
 
   // ---------------------------------------------------------------- a window, as Curodav's
+  // Sound's windows are Curodav's shared window (CCUI.modal): same overlay, close button, phone sheet, Escape and Tab.
   function win({ title, body, primary, secondary = [], wide, onClose, dirty }) {
-    let closed = false;
-    const close = (sure) => {
-      if (closed) return;
+    const keys = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && go) { e.preventDefault(); go.click(); } };
+    const left = () => close(true);
+    const m = window.CCUI.modal.open({ title, className: wide ? "is-wide" : "", overlayClass: "snd-care-window",
       // Typed changes are not thrown away without asking.
-      if (sure !== true && dirty && dirty()) { window.CCUI.confirm("Discard your changes?", { confirmLabel: window.t("Discard") }).then((yes) => yes && close(true)); return; }
-      closed = true;
-      overlay.remove();
-      document.removeEventListener("keydown", keys, true);
-      if (onClose) onClose();
-    };
-    const keys = (e) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && go) { e.preventDefault(); go.click(); }
-      else if (e.key === "Escape" && !document.querySelector(".snd-menu") && !window.CCUI.confirmOpen()) { e.stopPropagation(); close(); }
-    };
+      canClose: dirty ? () => !dirty() || window.CCUI.confirm("Discard your changes?", { confirmLabel: window.t("Discard") }) : null,
+      onClose: () => { m.dialog.removeEventListener("keydown", keys); window.removeEventListener("hashchange", left); if (onClose) onClose(); } });
+    const close = (sure) => m.close(sure === true);
     const go = primary ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
@@ -128,17 +122,12 @@
       h("button", { type: "button", class: "action-menu-trigger btn primary btn-split-trigger", "aria-label": "More actions", "aria-haspopup": "true",
         onclick: (e) => { e.stopPropagation(); S.openMenu(e.currentTarget, primary.more); } }, icon("chevron-down")))) : go;
     if (split !== go) go.classList.add("btn-split-main");
-    const box = h("div", { class: "modal-body" }, ...body.filter(Boolean));
-    const overlay = h("div", { class: "modal-overlay is-open snd-care-window", onclick: (e) => { if (e.target === overlay) close(); } },
-      h("div", { class: "modal" + (wide ? " is-wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
-        h("div", { class: "modal-header" }, h("h1", {}, title)),
-        h("button", { type: "button", class: "icon-btn snd-care-close", title: window.t("Close"), "aria-label": "Close", onclick: () => close() }, icon("x")),
-        box,
-        h("div", { class: "modal-footer" }, ...secondary, spacer(), h("button", { type: "button", class: "btn ghost", onclick: () => close() }, primary ? "Cancel" : "Close"), split)));
-    document.addEventListener("keydown", keys, true);
-    window.addEventListener("hashchange", () => close(true), { once: true });
-    document.body.append(overlay);
-    return { close, body: box, go };
+    m.body.append(...body.filter(Boolean));
+    m.footer.append(...secondary, spacer(), h("button", { type: "button", class: "btn ghost", onclick: () => close() }, primary ? "Cancel" : "Close"));
+    if (split) m.footer.append(split);
+    m.dialog.addEventListener("keydown", keys);
+    window.addEventListener("hashchange", left);
+    return { close, body: m.body, go };
   }
   function prompt(title, label, value, ok) {
     return new Promise((resolve) => {
@@ -324,123 +313,40 @@
     return { value: () => [...chosen], set: (values) => { shut(); typed = ""; chosen = [...values]; paint(); }, shut, settle, typed: () => typed,
       el: h("label", { class: "field" }, h("span", {}, label), trigger) };
   }
-  const DETAILS = [["title", "Title"], ["album", "Album"], ["albumartist", "Album artist"],
-    ["tracknumber", "Track"], ["discnumber", "Disc"], ["date", "Date"]];
-  S.editSong = async (song) => {
-    // The window opens over the page, so the full-screen player is left first.
-    const full = document.getElementById("full");
-    if (!full.hidden) full.querySelector('[data-do="close-full"]').click();
-    let have, words;
-    try { [have, words] = await Promise.all([ask("/songs/" + song.id), ask("/lyrics/" + song.id)]); } catch (e) { failed(e); return; }
-    const inputs = DETAILS.map(([key, name]) => {
-      const input = h("input", { type: "text", name: key, autocomplete: "off", spellcheck: "false", inputmode: key.endsWith("number") ? "numeric" : false });
-      input.value = have.tags[key];
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) w.go.click(); });
-      return { key, input, el: h("label", { class: "field" }, h("span", {}, name), input) };
-    });
-    const genre = genreField(have.tags.genre, have.genres, null, "No genre", 3);
-    const country = codeField("country", have.tags.releasecountry), language = codeField("language", have.tags.language);
-    const people = artistPicker(have.artists);
-    const before = JSON.stringify(people.value());
-    const renamed = () => JSON.stringify(people.value()) !== before;
-    const changes = () => {
-      const out = {};
-      for (const { key, input } of inputs) if (input.value.trim() !== have.tags[key]) out[key] = input.value.trim();
-      if (genre.value() !== S.genreList({ genre: have.tags.genre }).join("; ")) out.genre = genre.value();
-      if (country.value() !== have.tags.releasecountry) out.releasecountry = country.value();
-      if (language.value() !== have.tags.language) out.language = language.value();
-      return out;
+  // MusicBrainz's candidates for one song, searched by words or recognised from its sound (AcoustID). Picking one calls
+  // use(result) and closes the window; nothing is written by the window itself.
+  function findSong(song, now, bySound, use) {
+    const found = h("div", {});
+    const show = (got, none) => {
+      const pick = (r) => { w.close(true); use(r); };
+      const t = table({ rows: got.songs, none, cols: [["Title"], ["Artist"], ["Album"], ["Date", "96px"], ["Track", "56px"]],
+        cells: (r) => [r.title, r.artist, r.album, r.date, r.tracknumber], open: pick, menu: (r) => [["Use these details", () => pick(r), { icon: "check" }]] });
+      found.replaceChildren(...[instead(got, got.songs.length), t.el].filter(Boolean));
     };
-    const media = document.getElementById("song-media").content.cloneNode(true);
-    const field = (name) => media.querySelector('[name="' + name + '"]');
-    const cover = field("cover"), removeCover = field("remove_cover"), lyrics = field("lyrics"), upload = media.querySelector("[data-upload-input]");
-    if (have.cover) {
-      upload.setAttribute("data-upload-stored", "");
-      upload.querySelector("[data-upload-value]").textContent = window.t("Current cover");
-      upload.querySelector("[data-upload-clear]").hidden = false;
-    }
-    lyrics.value = words.synced || words.plain;
-    const wordsBefore = lyrics.value;
-    // The file's place sits beside the cover, above the lyrics.
-    media.querySelector(".field").after(h("label", { class: "field" }, h("span", {}, "File"), h("span", { class: "snd-sub snd-song-file" }, have.path)));
-    const dirty = () => Object.keys(changes()).length > 0 || renamed() || !!people.typed() || lyrics.value !== wordsBefore || cover.files.length > 0 || !!removeCover.value;
-    const remove = () => confirm("Move " + (song.title || "this song") + " to the bin?", "Move to bin", async () => {
-      await ask("/trash", { ids: [song.id] });
-      w.close(true);
-      await applied("Song moved to the bin");
-    });
-    // MusicBrainz's candidates, searched by the user's own words or recognised from the song's sound (AcoustID); one fills
-    // the fields, and nothing is written until Save.
-    let finder = null;
-    const fill = (bySound) => {
-      if (finder) { if (bySound) finder.listen().catch(failed); else finder.title.input.focus(); return; }
-      const now = Object.fromEntries(inputs.map(({ key, input }) => [key, input.value.trim()]));
-      const found = h("div", {});
-      const use = (r) => {
-        for (const { key, input } of inputs) if (r[key]) input.value = r[key];
-        if (r.artists && r.artists.length) people.set(r.artists);
-        toast(window.t("Filled from %(album)s. Check, then Save.", { album: r.album + (r.date ? " (" + r.date.slice(0, 4) + ")" : "") }));
-      };
-      const show = (got, none) => {
-        const t = table({ rows: got.songs, none, cols: [["Title"], ["Artist"], ["Album"], ["Date", "96px"], ["Track", "56px"]],
-          cells: (r) => [r.title, r.artist, r.album, r.date, r.tracknumber], open: use, menu: (r) => [["Use these details", () => use(r), { icon: "check" }]] });
-        found.replaceChildren(...[instead(got, got.songs.length), t.el].filter(Boolean));
-      };
-      const search = async () => {
-        const words = { title: finder.title.value(), artist: finder.artist.value(), album: finder.album.value() };
-        if (!words.title) { toast("Type a title first"); return; }
-        found.replaceChildren(empty("Asking MusicBrainz…"));
-        let got;
-        try { got = await ask("/match-songs?" + new URLSearchParams(words)); } catch (e) { found.replaceChildren(empty(e.message)); return; }
-        show(got, "MusicBrainz knows no such song");
-      };
-      const listen = async () => {
-        found.replaceChildren(empty("Listening to the song…"));
-        let got;
-        try { got = await ask("/identify/" + song.id); } catch (e) { found.replaceChildren(empty(e.message)); return; }
-        show(got, "AcoustID does not know this sound");
-      };
-      finder = { title: textField("Title", now.title, () => search().catch(failed)), artist: textField("Artist", people.value()[0] || "", () => search().catch(failed)),
-        album: textField("Album", now.album, () => search().catch(failed)), listen };
-      const section = h("div", { class: "snd-care-finder" }, h("div", { class: "section-row" }, h("span", { class: "section-row-title" }, "MusicBrainz")),
-        h("div", { class: "snd-care-search" }, finder.title.el, finder.artist.el, finder.album.el, btn("Search", "search", search),
-          btn("By sound", "audio-lines", () => listen().catch(failed), "btn ghost")), found);
-      w.body.append(section);
-      section.scrollIntoView({ block: "start", behavior: "smooth" });
-      (bySound ? listen() : search()).catch(failed);
+    const search = async () => {
+      const words = { title: finder.title.value(), artist: finder.artist.value(), album: finder.album.value() };
+      if (!words.title) { toast("Type a title first"); return; }
+      found.replaceChildren(empty("Asking MusicBrainz…"));
+      let got;
+      try { got = await ask("/match-songs?" + new URLSearchParams(words)); } catch (e) { found.replaceChildren(empty(e.message)); return; }
+      show(got, "MusicBrainz knows no such song");
     };
-    const w = win({ title: window.t("Edit song"), dirty, onClose: people.shut,
-      body: [h("div", { class: "snd-song-fields" }, inputs[0].el, inputs[1].el, people.el, ...inputs.slice(2).map((x) => x.el),
-        h("label", { class: "field" }, h("span", {}, "Genres"), genre.el), h("label", { class: "field" }, h("span", {}, "Country"), country.el),
-        h("label", { class: "field" }, h("span", {}, "Language"), language.el), media)],
-      secondary: [btn("Delete track", "trash", remove, "btn ghost danger")],
-      primary: { label: window.t("Save"), more: [["Fill from MusicBrainz", () => fill(false), { icon: "search" }], ["Recognise by its sound", () => fill(true), { icon: "audio-lines" }]], work: async () => {
-        people.settle();
-        if (!dirty()) return true;
-        const out = changes();
-        if (renamed()) out.artists = people.value();
-        // Albums and artist pages follow the album artist: when it was one of the names taken away, the whole album may follow.
-        const oldBoss = have.tags.albumartist, album = have.tags.album;
-        let others = [];
-        if (renamed() && !("albumartist" in out) && oldBoss && JSON.parse(before).includes(oldBoss) && !people.value().includes(oldBoss)) {
-          const to = people.value()[0];
-          const mates = S.library().tracks.filter((t) => t.id !== song.id && (t.albumartist || t.artist) === oldBoss && (t.album || "") === album);
-          const what = album ? window.t("the album %(album)s", { album: q(album) }) + (mates.length ? " (" + many(mates.length + 1, "song") + ")" : "") : window.t("this song");
-          if (to && await window.CCUI.confirm(window.t("Change the album artist of %(what)s from %(old)s to %(new)s too? Albums and artist pages follow the album artist.",
-            { what, old: q(oldBoss), new: q(to) }), { confirmLabel: window.t("Change it too") })) {
-            out.albumartist = to;
-            others = mates.map((t) => t.id);
-          }
-        }
-        if (lyrics.value !== wordsBefore) out.lyrics = lyrics.value;
-        if (cover.files[0]) out.cover = await base64(cover.files[0]);
-        else if (removeCover.value) out.cover = "";
-        await ask("/songs/" + song.id, out);
-        if (others.length) await changing("Writing the songs", () => ask("/bulk", { ids: others, changes: { albumartist: out.albumartist } }));
-        await applied("Song saved into the file");
-      } } });
-    inputs[0].input.focus();
-  };
+    const listen = async () => {
+      found.replaceChildren(empty("Listening to the song…"));
+      let got;
+      try { got = await ask("/identify/" + song.id); } catch (e) { found.replaceChildren(empty(e.message)); return; }
+      show(got, "AcoustID does not know this sound");
+    };
+    const finder = { title: textField("Title", now.title, () => search().catch(failed)), artist: textField("Artist", now.artist, () => search().catch(failed)),
+      album: textField("Album", now.album, () => search().catch(failed)) };
+    const w = win({ title: window.t(bySound ? "Recognise by its sound" : "Fill from MusicBrainz"), wide: true,
+      body: [h("div", { class: "snd-care-search" }, finder.title.el, finder.artist.el, finder.album.el, btn("Search", "search", search),
+        btn("By sound", "audio-lines", () => listen().catch(failed), "btn ghost")), found] });
+    (bySound ? listen() : search()).catch(failed);
+  }
+  // One song's details live in Sound's right panel (sound/details.js); these are the parts it borrows from care.
+  S.care = { ask, redraw, applied, confirm, failed, win, base64, codes, codeName, findSong, many, q, changing };
+  S.editSong = (song) => S.showSong(song);
 
   // ---------------------------------------------------------------- the same details for several songs
   const SHARED = [["albumartist", "Album artist", "albumartist"], ["album", "Album", "album"], ["date", "Date", "date"], ["discnumber", "Disc", "disc"]];
@@ -480,8 +386,8 @@
     const sameArt = songs.every((s) => s.has_cover) && shared((s) => s.album + "\u001f" + s.albumartist) !== null;
     const art = S.art(sameArt ? songs[0] : {}, 160);
     const coverInput = h("input", { type: "file", accept: "image/*", hidden: true, "aria-label": window.t("Cover") });
-    const coverBtn = h("button", { type: "button", class: "snd-add-cover", title: window.t("Change the cover"), "aria-label": window.t("Change the cover"),
-      onclick: () => coverInput.click() }, art);
+    const coverBtn = h("button", { type: "button", class: "snd-details-cover", title: window.t("Change the cover"), "aria-label": window.t("Change the cover"),
+      onclick: () => S.choosePicture(coverInput, coverBtn) }, art);
     let cover = null;
     coverInput.addEventListener("change", async () => {
       const file = coverInput.files[0];

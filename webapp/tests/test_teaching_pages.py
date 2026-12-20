@@ -28,13 +28,14 @@ def test_every_teaching_view_opens(client):
         t.create(conn, "evaluation", {"title": "Test"}, parent=course["uid"])
         t.create(conn, "reading", {"title": "Manual"}, parent=course["uid"])
         student = t.add_student(conn, course["uid"], "Andrei")
-        q = t.save_question(conn, {"type": "choice", "text": "Capital?", "options": [{"text": "Roma", "correct": True}, {"text": "Atena"}]}, terms={"keywords": ["rome"]})
-        t.new_plan(conn, "Cold War", tag_names=["History"], keywords=["communism"])
-    for url in ("/teaching", "/teaching?view=plans", "/teaching?view=plans&keyword=communism", "/teaching?view=questions", "/settings/teaching",
+        t.new_plan(conn, "Cold War", tag_names=["History"])
+    for url in ("/teaching", "/teaching?q=hist", "/settings/teaching",
                 f"/teaching/courses/{course['uid']}", f"/teaching/courses/{course['uid']}?view=calendar&month=2027-01", f"/teaching/courses/{course['uid']}?view=students",
                 f"/teaching/students/{student['uid']}"):
         assert client.get(url).status_code == 200, url
-    assert client.get("/teaching?view=exams").headers["location"] == "/documents/all"
+    assert client.get("/teaching?view=exams").headers["location"] == "/documents"
+    assert client.get("/teaching?view=plans").headers["location"] == "/teaching"  # lesson plans are plain notes
+    assert client.get("/teaching?view=questions").headers["location"] == "/teaching"  # the question bank is retired
     page = client.get(f"/teaching/courses/{course['uid']}").text
     assert "Timetable" in page and "Syllabus" in page and "Examination" in page and "Bibliography" in page and "Andrei" not in page
     assert "Andrei" in client.get(f"/teaching/courses/{course['uid']}?view=students").text and "Calendar" in client.get(f"/teaching/courses/{course['uid']}?view=calendar").text
@@ -89,17 +90,19 @@ def test_old_worksheets_move_into_documents_with_their_questions_and_links(clien
         row = f"{slot['uid']}:2026-09-07"
         t.set_row_field(conn, course["uid"], row, "exam", exam["uid"])
         loose = t.save_question(conn, {"type": "short", "text": "Where is Sarmizegetusa?"})
-    assert client.get("/teaching?view=questions").status_code == 200  # opening Teaching moves them
+    assert client.get("/teaching").status_code == 200  # opening Teaching moves them
     with _conn(client) as conn:
         docs = {d["title"]: d for d in designer.listing(conn)}
-        assert docs["Dacia"]["kind"]["key"] == "worksheet" and docs["Paper"]["kind"]["label"] == "Exam · 4"
+        assert docs["Dacia"]["kind"]["key"] == "worksheet" and docs["Paper"]["kind"]["key"] == "worksheet"  # the exam was written out
         moved = designer.load(conn, docs["Dacia"]["path"])
         first = moved["modules"][1]  # its questions are Question parts, in a section when there were several
         item = (first["item"] if first["type"] == "question" else first["children"][0]["item"])
         assert item["q"] == "Who was Decebal?" and moved["keywords"] == ["dacia"] and moved["modules"][2]["type"] == "section"
         assert kit.get(conn, q["uid"])["origin"] == f"{moved['uid']}:{item['id']}"
         paper = designer.load(conn, docs["Paper"]["path"])
-        assert [m["type"] for m in paper["modules"]] == ["title", "text", "bank"] and paper["exam"]["variants"] == 4
+        assert [m["type"] for m in paper["modules"]] == ["nameline", "title", "text", "section"]  # its first variant, drawn from the bank, as Question parts
+        assert {c["type"] for c in paper["modules"][3]["children"]} == {"question"} and all(not c["item"].get("bank") for c in paper["modules"][3]["children"])
+        assert list((client.app.state.settings.db_path.parent / "files" / "System" / "Teaching bank").rglob("Paper*.json"))  # kept as it was
         assert t.session_for(conn, course["uid"], row)["exam"] == paper["uid"]
         assert teaching_docs.migrate(conn) == 0
         assert kit.get(conn, loose["uid"])["origin"].startswith(designer.load(conn, docs["Loose questions"]["path"])["uid"] + ":")
@@ -108,8 +111,7 @@ def test_old_worksheets_move_into_documents_with_their_questions_and_links(clien
     opened = client.get(f"/teaching/sheets/{sheet['uid']}")
     assert opened.status_code == 303 and opened.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/Dacia")
     assert client.get(f"/teaching/exams/{exam['uid']}").headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/Paper")
-    found = client.get(f"/teaching/questions/{q['uid']}")
-    assert found.status_code == 303 and found.headers["location"].endswith("&question=" + item["id"])
+    assert client.get(f"/teaching/questions/{q['uid']}").status_code == 404  # the question bank is retired
     page = client.get(f"/teaching/courses/{course['uid']}?view=calendar&month=2026-09").text
     assert "Paper" in page and "/documents/edit?path=" in page
 
@@ -230,40 +232,18 @@ def test_an_examination_has_type_weight_eliminatory_lesson_plans_and_one_workshe
     assert client.get(f"/teaching/courses/{course['uid']}/pack.pdf").content.startswith(b"%PDF")
 
 
-def test_lists_filter_from_the_header_and_lesson_plans_duplicate_and_delete(client):
-    with _conn(client) as conn:
-        p = t.new_plan(conn, "Cold War", tag_names=["History"], keywords=["communism"])
-        t.new_plan(conn, "Dacia", keywords=["dacia"])
-    page = client.get("/teaching?view=plans&keyword=communism").text
-    assert "Cold War" in page and "Dacia</a>" not in page and 'id="teach-filters"' in page and "Not used yet" in page
-    assert client.post(f"/teaching/plans/{p}/duplicate").status_code == 303
-    assert "Cold War (copy)" in client.get("/teaching?view=plans").text
-    assert client.post(f"/teaching/plans/{p}/delete").status_code == 303
-    assert "Cold War</a>" not in client.get("/teaching?view=plans").text
-
-
 def test_teaching_settings_live_in_the_settings_hub_and_the_old_address_leads_there(client):
     page = client.get("/settings/teaching")
-    assert page.status_code == 200 and "School year" in page.text
+    assert page.status_code == 200 and "Holidays" in page.text and "Space and tags" in page.text
     assert 'href="/settings/teaching"' in client.get("/settings/modules").text
     moved = client.get("/teaching/settings")
     assert moved.status_code == 307 and moved.headers["location"] == "/settings/teaching"
 
 
-def test_a_lesson_plans_keywords_show_on_its_property_line_and_save_from_it(client):
-    with _conn(client) as conn:
-        plan = t.new_plan(conn, "Cold War", tag_names=["History"], keywords=["communism"])
-    page = client.get(f"/notebook/{plan}").text
-    assert 'data-vi-field="prop:keywords"' in page and "communism" in page
-    saved = client.post(f"/notebook/{plan}/field", json={"field": "prop:keywords", "value": "communism, iron curtain"})
-    assert saved.status_code == 200
-    with _conn(client) as conn:
-        assert t.list_plans(conn, keyword="iron curtain")[0]["uid"] == plan
-
-
-def test_new_worksheets_and_exams_open_in_documents(client):
-    for what, kind in (("sheet", "Worksheet"), ("exam", "Exam")):
+def test_new_worksheets_open_in_documents_and_no_exam_from_the_bank_is_offered(client):
+    for what in ("sheet", "exam"):
         made = client.post(f"/teaching/new/{what}")
-        assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/New")
-    page = client.get("/teaching?view=questions").text
-    assert "New worksheet" in page and "New exam from the bank" in page
+        assert made.status_code == 303 and made.headers["location"].startswith("/documents/edit?path=Collections/Notes/Documents/New%20worksheet")
+    page = client.get("/teaching").text
+    assert "Lesson plans in" not in page and "New exam from the bank" not in page and "Questions" not in page
+    assert "Exam from the bank" not in client.get("/documents/new").text

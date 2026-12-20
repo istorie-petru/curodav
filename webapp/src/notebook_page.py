@@ -29,13 +29,13 @@ def _open(item: dict[str, Any]) -> str:
     return item["open_url"] + "/window" if item["type"] == "note" else item["open_url"]
 
 
-# Documents and Atlas are views of the Notebook (István 2026-12-12): tabs after the notes' own, shown while their module is on.
-APP_VIEWS = (("documents", i18n.N_("Documents"), "/documents", "texign"), ("atlas", i18n.N_("Atlas"), "/atlas", "atlas"))
+# Documents is a view of the Notebook (István 2026-12-12): a tab after the notes' own, shown while its module is on.
+APP_VIEWS = (("documents", i18n.N_("Documents"), "/documents", "texign"),)
 
 
 def tabs(views: list[dict[str, Any]], active: str = "", space: str = "") -> list[dict[str, Any]]:
-    """The Notebook's header tabs (István 2026-12-12: fewer views): Notes, Entries, then Documents and Atlas. `active` names the app
-    view a Documents or Atlas page is on; on the Notebook page Entries is lit on its own view and Notes on every other (All, Pinned,
+    """The Notebook's header tabs (István 2026-12-12: fewer views): Notes, Entries, then Documents. `active` names the app
+    view a Documents page is on; on the Notebook page Entries is lit on its own view and Notes on every other (All, Pinned,
     Recent, Journal, Templates and the spaces are in the folder tree at the right)."""
     on = next((v["key"] for v in views if v["on"]), "all")
     out = [{"url": href(), "label": i18n.N_("Notes"), "active": not active and on != "terms"},
@@ -44,7 +44,7 @@ def tabs(views: list[dict[str, Any]], active: str = "", space: str = "") -> list
 
 
 def note_views(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The note views with their counts, for the tabs of the Documents and Atlas pages."""
+    """The note views with their counts, for the tabs of the Documents pages."""
     tree = explorer.tree(conn)
     counts = {"all": tree["notes"], **{s["key"]: s["count"] for s in tree["special"]}, **{n["key"]: n["count"] for n in tree["notebook"]}}
     return [{"key": k, "name": n, "count": counts.get(k, 0), "href": href(view="" if k == "all" else k), "on": False} for k, n, _ in VIEWS]

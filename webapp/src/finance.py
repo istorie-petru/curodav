@@ -14,6 +14,7 @@ from typing import Any
 from . import db, finance_stats, tags
 
 DEFAULT_CURRENCY_KEY = "finance_default_currency"
+DECIMALS_KEY = "finance_decimals"
 ABBREVIATION_MAX = 8
 
 SCHEMA_SQL = """
@@ -54,7 +55,7 @@ CREATE TABLE IF NOT EXISTS finance_scheduled (
 );
 CREATE INDEX IF NOT EXISTS idx_finance_scheduled_task ON finance_scheduled(task_uid);
 """
-TABLES = ["finance_accounts", "finance_transactions", "finance_scheduled"]
+TABLES = ["finance_accounts", "finance_transactions", "finance_scheduled", "finance_limits"]
 SORTS = {"date": "t.date", "description": "t.description COLLATE NOCASE", "amount": "t.amount",
          "account": "a.name COLLATE NOCASE"}
 
@@ -72,10 +73,26 @@ def add_look_columns(conn: sqlite3.Connection) -> None:
         db._ensure_column(conn, table, column, coldef)
 
 
+def add_rework_columns(conn: sqlite3.Connection) -> None:
+    """The December 2026 rework: an account's colour, closing date, savings goal and credit limit; the amount a transfer
+    between two currencies arrives as; and a monthly limit per tag."""
+    for column, coldef in [("color", "TEXT NOT NULL DEFAULT ''"), ("closed_at", "TEXT"), ("goal", "INTEGER"), ("credit_limit", "INTEGER")]:
+        db._ensure_column(conn, "finance_accounts", column, coldef)
+    db._ensure_column(conn, "finance_transactions", "to_amount", "INTEGER")
+    conn.execute("CREATE TABLE IF NOT EXISTS finance_limits (tag TEXT NOT NULL, currency TEXT NOT NULL, amount INTEGER NOT NULL, "
+                 "created_at TEXT, PRIMARY KEY (tag, currency))")
+
+
 def default_currency(conn: sqlite3.Connection) -> str:
     """The currency chosen in Settings, or '' when none was chosen."""
     value = db.get_app_meta(conn, DEFAULT_CURRENCY_KEY)
     return value if value in finance_stats.CURRENCIES else ""
+
+
+def decimals(conn: sqlite3.Connection) -> str:
+    """How amounts show their cents: "always" (default), "needed" (no .00) or "never" (rounded)."""
+    value = db.get_app_meta(conn, DECIMALS_KEY)
+    return value if value in finance_stats.DECIMALS else "always"
 
 
 def _now() -> str:
@@ -93,16 +110,28 @@ def get_account(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def list_accounts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Every account with its derived balance and transaction count."""
+def list_accounts(conn: sqlite3.Connection, open_only: bool = False) -> list[dict[str, Any]]:
+    """Every account (or every open one) with its derived balance, transaction count and dot colour."""
     accounts = [dict(r) for r in conn.execute("SELECT * FROM finance_accounts ORDER BY name COLLATE NOCASE")]
     txns = [dict(r) for r in conn.execute("SELECT * FROM finance_transactions")]
+    taken = {a["color"] for a in accounts if a.get("color")}
+    free = [c for c in finance_stats.ACCOUNT_COLORS if c not in taken] or finance_stats.ACCOUNT_COLORS
+    palette = iter(free * (len(accounts) // len(free) + 1))
     for a in accounts:
         mine = [t for t in txns if t["account_uid"] == a["uid"] or t["to_account_uid"] == a["uid"]]
         a["short"] = a["abbreviation"] or a["name"]
         a["balance"] = finance_stats.balance_on(a, mine)
         a["transaction_count"] = len(mine)
-    return accounts
+        a["dot"] = a.get("color") or next(palette)  # one no other account has, while there are some
+        a["closed"] = bool(a.get("closed_at"))
+        a["txns"] = mine
+    return [a for a in accounts if not (open_only and a["closed"])]
+
+
+def set_closed(conn: sqlite3.Connection, uid: str, day: str | None) -> None:
+    """Closes an account on `day` (it leaves the lists and pickers, its history stays) or opens it again with None."""
+    conn.execute("UPDATE finance_accounts SET closed_at = ? WHERE uid = ?", (day, uid))
+    conn.commit()
 
 
 def validate_account(conn: sqlite3.Connection, data: dict, uid: str | None = None) -> tuple[dict, dict | None]:
@@ -131,17 +160,38 @@ def validate_account(conn: sqlite3.Connection, data: dict, uid: str | None = Non
         if existing and existing["currency"] != currency and transactions_exist(conn, uid):
             return {}, _error("currency", "The currency cannot change once the account has transactions")
     abbreviation = (data.get("abbreviation") or "").strip()[:ABBREVIATION_MAX]
-    return {"name": name, "abbreviation": abbreviation, "type": kind, "currency": currency,
-            "opening_balance": opening, "opening_date": opening_date}, None
+    existing = get_account(conn, uid) if uid else None
+    clean = {"name": name, "abbreviation": abbreviation, "type": kind, "currency": currency,
+             "opening_balance": opening, "opening_date": opening_date}
+    # Colour, goal and limit are kept as they were when the form does not send them.
+    color = data.get("color")
+    clean["color"] = ((existing or {}).get("color") or "") if color is None else color.strip()
+    if clean["color"] and clean["color"] not in finance_stats.TAG_COLORS:
+        return {}, _error("color", "Choose a colour")
+    for field, label in (("goal", "Goal"), ("credit_limit", "Limit")):
+        text = data.get(field)
+        if text is None:
+            clean[field] = (existing or {}).get(field)
+            continue
+        if not text.strip():
+            clean[field] = None
+            continue
+        value = finance_stats.parse_amount(text)
+        if value is None or value <= 0:
+            return {}, _error(field, f"{label} must be an amount above zero")
+        clean[field] = value
+    return clean, None
 
 
 def save_account(conn: sqlite3.Connection, clean: dict, uid: str | None = None) -> str:
     uid = uid or str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO finance_accounts (uid, name, abbreviation, type, currency, opening_balance, opening_date, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name, abbreviation=excluded.abbreviation, "
-        "type=excluded.type, currency=excluded.currency, opening_balance=excluded.opening_balance, opening_date=excluded.opening_date",
-        (uid, clean["name"], clean.get("abbreviation") or "", clean["type"], clean["currency"], clean["opening_balance"], clean["opening_date"], _now()),
+        "INSERT INTO finance_accounts (uid, name, abbreviation, type, currency, opening_balance, opening_date, color, goal, credit_limit, closed_at, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name, abbreviation=excluded.abbreviation, "
+        "type=excluded.type, currency=excluded.currency, opening_balance=excluded.opening_balance, opening_date=excluded.opening_date, "
+        "color=excluded.color, goal=excluded.goal, credit_limit=excluded.credit_limit, closed_at=excluded.closed_at",
+        (uid, clean["name"], clean.get("abbreviation") or "", clean["type"], clean["currency"], clean["opening_balance"], clean["opening_date"],
+         clean.get("color") or "", clean.get("goal"), clean.get("credit_limit"), clean.get("closed_at", (get_account(conn, uid) or {}).get("closed_at")), _now()),
     )
     conn.commit()
     return uid
@@ -200,7 +250,7 @@ def _attach(conn: sqlite3.Connection, rows: list[dict]) -> list[dict]:
 
 _ABBR = "COALESCE(NULLIF({x}.abbreviation, ''), {x}.name) AS {n}"
 _SELECT = (
-    "SELECT t.*, a.name AS account_name, " + _ABBR.format(x="a", n="account_abbr") + ", a.currency AS currency, b.name AS to_account_name, "
+    "SELECT t.*, a.name AS account_name, " + _ABBR.format(x="a", n="account_abbr") + ", a.currency AS currency, b.currency AS to_currency, b.name AS to_account_name, "
     + _ABBR.format(x="b", n="to_account_abbr") + " "
     "FROM finance_transactions t JOIN finance_accounts a ON a.uid = t.account_uid "
     "LEFT JOIN finance_accounts b ON b.uid = t.to_account_uid"
@@ -253,18 +303,19 @@ def validate_transaction(conn: sqlite3.Connection, data: dict) -> tuple[dict, di
     except ValueError:
         return {}, _error("date", "Date must be a date like 2026-10-31")
     kind = data.get("type")
-    if kind not in dict(finance_stats.TRANSACTION_TYPES):
+    if kind not in dict(finance_stats.ALL_TYPES):
         return {}, _error("type", "Type must be income, expense or transfer")
     amount = finance_stats.parse_amount(data.get("amount") or "")
     if amount is None or amount == 0:
         return {}, _error("amount", "Amount must be a number above zero")
-    amount = abs(amount)
+    if kind != "adjustment":  # a balance correction keeps its sign
+        amount = abs(amount)
     account = get_account(conn, data.get("account_uid") or "")
     if account is None:
         return {}, _error("account_uid", "Choose an account")
     if day < account["opening_date"]:
         return {}, _error("date", f"The account starts on {account['opening_date']}")
-    clean = {"date": day, "type": kind, "amount": amount, "account_uid": account["uid"], "to_account_uid": None,
+    clean = {"date": day, "type": kind, "amount": amount, "account_uid": account["uid"], "to_account_uid": None, "to_amount": None,
              "description": (data.get("description") or "").strip(), "tags": []}
     if kind == "transfer":
         target = get_account(conn, data.get("to_account_uid") or "")
@@ -272,11 +323,16 @@ def validate_transaction(conn: sqlite3.Connection, data: dict) -> tuple[dict, di
             return {}, _error("to_account_uid", "Choose the account the money goes to")
         if target["uid"] == account["uid"]:
             return {}, _error("to_account_uid", "A transfer needs two different accounts")
-        if target["currency"] != account["currency"]:
-            return {}, _error("to_account_uid", "Both accounts need the same currency")
         if day < target["opening_date"]:
             return {}, _error("date", f"The account {target['name']} starts on {target['opening_date']}")
+        if target["currency"] != account["currency"]:
+            arrives = finance_stats.parse_amount(data.get("to_amount") or "")
+            if arrives is None or arrives == 0:
+                return {}, _error("to_amount", f"Say how much arrives in {target['currency']}")
+            clean["to_amount"] = abs(arrives)
         clean["to_account_uid"] = target["uid"]
+    elif kind == "adjustment":
+        pass
     else:
         clean["tags"] = [t.strip() for t in (data.get("tags") or []) if t and t.strip()]
     return clean, None
@@ -285,10 +341,10 @@ def validate_transaction(conn: sqlite3.Connection, data: dict) -> tuple[dict, di
 def save_transaction(conn: sqlite3.Connection, clean: dict, uid: str | None = None) -> str:
     uid = uid or str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO finance_transactions (uid, date, description, account_uid, to_account_uid, type, amount, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET date=excluded.date, description=excluded.description, "
-        "account_uid=excluded.account_uid, to_account_uid=excluded.to_account_uid, type=excluded.type, amount=excluded.amount",
-        (uid, clean["date"], clean["description"], clean["account_uid"], clean["to_account_uid"], clean["type"], clean["amount"], _now()),
+        "INSERT INTO finance_transactions (uid, date, description, account_uid, to_account_uid, type, amount, to_amount, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET date=excluded.date, description=excluded.description, "
+        "account_uid=excluded.account_uid, to_account_uid=excluded.to_account_uid, type=excluded.type, amount=excluded.amount, to_amount=excluded.to_amount",
+        (uid, clean["date"], clean["description"], clean["account_uid"], clean["to_account_uid"], clean["type"], clean["amount"], clean.get("to_amount"), _now()),
     )
     tags.record(conn, "transaction", uid, list(dict.fromkeys(clean["tags"])))
     conn.commit()
@@ -307,7 +363,7 @@ def import_rows(conn: sqlite3.Connection, rows: list[dict]) -> tuple[int, list[s
             continue
         clean, error = validate_transaction(conn, {
             "date": row["date"], "type": row["type"], "amount": finance_stats.amount_input(row["amount"]),
-            "account_uid": account, "to_account_uid": target, "description": row["description"],
+            "account_uid": account, "to_account_uid": target, "description": row["description"], "to_amount": row.get("to_amount") or "",
             "tags": [t for t in row["tags"].split(";") if t.strip()],
         })
         if error:
@@ -329,6 +385,7 @@ def backup_rows(conn: sqlite3.Connection) -> dict[str, list[dict]]:
     return {
         "finance_scheduled": list_scheduled(conn),
         "finance_accounts": [dict(r) for r in conn.execute("SELECT * FROM finance_accounts")],
+        "finance_limits": list_limits(conn),
         "finance_transactions": list_transactions(conn),
         "finance_tags": [dict(r) for r in conn.execute(
             "SELECT name, color, icon FROM label_config WHERE name IN (SELECT label_name FROM object_labels WHERE object_type IN ('transaction', 'scheduled'))")],
@@ -341,12 +398,16 @@ def restore_rows(conn: sqlite3.Connection, payload: dict) -> int:
         tags.add_tag(conn, row["name"], "Personal", row.get("color") or "gray", row.get("icon") or "")
     for row in payload.get("finance_accounts", []):
         clean = {k: row[k] for k in ("name", "type", "currency", "opening_balance", "opening_date")} | {"abbreviation": row.get("abbreviation") or ""}
+        clean |= {k: row.get(k) for k in ("color", "goal", "credit_limit", "closed_at")}
         save_account(conn, clean, row["uid"])
         count += 1
     for row in payload.get("finance_transactions", []):
-        clean = {k: row.get(k) for k in ("date", "description", "account_uid", "to_account_uid", "type", "amount")}
+        clean = {k: row.get(k) for k in ("date", "description", "account_uid", "to_account_uid", "type", "amount", "to_amount")}
         clean.update(tags=row.get("tags") or [])
         save_transaction(conn, clean, row["uid"])
+        count += 1
+    for row in payload.get("finance_limits", []):
+        save_limit(conn, row["tag"], row["currency"], row["amount"])
         count += 1
     for row in payload.get("finance_scheduled", []):
         save_scheduled(conn, {k: row.get(k) for k in ("date", "description", "account_uid", "to_account_uid", "type", "amount",
@@ -354,6 +415,74 @@ def restore_rows(conn: sqlite3.Connection, payload: dict) -> int:
         count += 1
     conn.commit()
     return count
+
+
+# Balance corrections and limits
+
+def set_balance(conn: sqlite3.Connection, uid: str, data: dict) -> tuple[str | None, dict | None]:
+    """"Set balance": records the difference between the account's balance on the day and the amount given as a balance
+    correction. Returns the new row's uid (None when the balance was already right) or an error."""
+    account = get_account(conn, uid)
+    if account is None:
+        return None, _error("amount", "There is no such account")
+    target = finance_stats.parse_amount(data.get("amount") or "")
+    if target is None:
+        return None, _error("amount", "The balance must be a number")
+    day = (data.get("date") or "").strip()
+    try:
+        datetime.strptime(day, "%Y-%m-%d")
+    except ValueError:
+        return None, _error("date", "Date must be a date like 2026-10-31")
+    if day < account["opening_date"]:
+        return None, _error("date", f"The account starts on {account['opening_date']}")
+    mine = [dict(r) for r in conn.execute("SELECT * FROM finance_transactions WHERE account_uid = ? OR to_account_uid = ?", (uid, uid))]
+    difference = target - finance_stats.balance_on(account, mine, day)
+    if difference == 0:
+        return None, None
+    return save_transaction(conn, {"date": day, "type": "adjustment", "amount": difference, "account_uid": uid, "to_account_uid": None,
+                                   "to_amount": None, "description": "Balance correction", "tags": []}), None
+
+
+def list_limits(conn: sqlite3.Connection) -> list[dict]:
+    return [dict(r) for r in conn.execute("SELECT tag, currency, amount FROM finance_limits ORDER BY tag COLLATE NOCASE, currency")]
+
+
+def get_limit(conn: sqlite3.Connection, tag: str, currency: str) -> dict | None:
+    row = conn.execute("SELECT tag, currency, amount FROM finance_limits WHERE tag = ? AND currency = ?", (tag, currency)).fetchone()
+    return dict(row) if row else None
+
+
+def validate_limit(data: dict) -> tuple[dict, dict | None]:
+    tag = (data.get("tag") or "").strip()
+    if not tag:
+        return {}, _error("tag", "Choose a tag")
+    currency = data.get("currency")
+    if currency not in finance_stats.CURRENCIES:
+        return {}, _error("currency", "Choose a currency")
+    amount = finance_stats.parse_amount(data.get("amount") or "")
+    if amount is None or amount <= 0:
+        return {}, _error("amount", "The limit must be an amount above zero")
+    return {"tag": tag, "currency": currency, "amount": amount}, None
+
+
+def save_limit(conn: sqlite3.Connection, tag: str, currency: str, amount: int, old: tuple[str, str] | None = None) -> None:
+    if old and old != (tag, currency):
+        conn.execute("DELETE FROM finance_limits WHERE tag = ? AND currency = ?", old)
+    conn.execute("INSERT INTO finance_limits (tag, currency, amount, created_at) VALUES (?, ?, ?, ?) "
+                 "ON CONFLICT(tag, currency) DO UPDATE SET amount = excluded.amount", (tag, currency, amount, _now()))
+    conn.commit()
+
+
+def delete_limit(conn: sqlite3.Connection, tag: str, currency: str) -> None:
+    conn.execute("DELETE FROM finance_limits WHERE tag = ? AND currency = ?", (tag, currency))
+    conn.commit()
+
+
+def used_tags(conn: sqlite3.Connection) -> list[str]:
+    """Tags already on money, the most used first: the ones a limit is most likely for."""
+    return [r["label_name"] for r in conn.execute(
+        "SELECT label_name, COUNT(*) AS n FROM object_labels WHERE object_type = 'transaction' GROUP BY label_name "
+        "ORDER BY n DESC, label_name COLLATE NOCASE")]
 
 
 # Scheduled transactions: one model for a pending one-off and a recurring transaction.

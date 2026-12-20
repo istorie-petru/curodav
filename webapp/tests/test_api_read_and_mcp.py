@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from src import api_service, db, mcp_server, search_index
+from src import api_service, db, mcp_server, notebook_markdown_check as check, search_index
 
 CUSTOM_BLOCKS = [
-    {"id": "b1", "type": "header", "data": {"text": "Duty", "level": 2}},
-    {"id": "b2", "type": "paragraph", "data": {"text": "The <b>categorical</b> imperative &amp; its maxims"}},
-    {"id": "b3", "type": "callout", "data": {"kind": "warning", "text": "Read the Groundwork first"}},
-    {"id": "b4", "type": "timeline", "data": {"items": [{"date": "1785", "text": "Groundwork published"}]}},
+    {"type": "header", "data": {"text": "Duty", "level": 2}},
+    {"type": "paragraph", "data": {"text": "The <b>categorical</b> imperative &amp; its maxims"}},
+    {"type": "callout", "data": {"type": "warning", "title": "", "message": "Read the Groundwork first"}},
+    {"type": "timeline", "data": {"items": [{"date": "1785", "title": "Groundwork published", "description": ""}]}},
 ]
 
 
@@ -23,7 +23,7 @@ def conn(tmp_path):
 
 
 def _note(conn, uid, title, blocks, updated="2026-10-01T10:00:00+00:00", **extra):
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps({"blocks": blocks}),
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": blocks,
                                        "document_type": "full", "note_type": extra.pop("note_type", ""),
                                        "created_at": updated, "updated_at": updated, **extra})
 
@@ -82,7 +82,7 @@ def test_get_note_gives_markdown_and_keeps_every_custom_block_when_asked(conn):
     _note(conn, "n1", "Kant lecture", CUSTOM_BLOCKS)
     note = api_service.get_note(conn, "n1", include_blocks=True)
     assert "## Duty" in note["markdown"]
-    assert note["blocks"] == CUSTOM_BLOCKS
+    assert check.comparable(note["blocks"]) == check.comparable(CUSTOM_BLOCKS)
     assert note["revision"] == "2026-10-01T10:00:00+00:00"
 
 

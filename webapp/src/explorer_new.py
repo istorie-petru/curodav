@@ -36,7 +36,7 @@ FEED = {"href": "/explorer/feeds/new?kind=feed", "label": "Feed", "icon": "rss"}
 LINK = {"href": "/explorer/feeds/new?kind=link", "label": "Link", "icon": "bookmark"}
 VAULT_ENTRY = {"href": "/accounts/entry/new", "label": "Vault entry", "icon": "key-round"}
 GLOSSARY = {"href": "/notebook/glossary/new?return_to=/explorer", "label": "Glossary entry", "icon": "tag"}
-FINANCE_ACCOUNT = {"href": "/settings/finance/new", "label": "Finance account", "icon": "wallet"}
+FINANCE_ACCOUNT = {"href": "/finance/accounts/new", "label": "Finance account", "icon": "wallet"}
 
 
 def _transaction(account: str = "") -> dict:

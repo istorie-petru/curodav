@@ -5,7 +5,7 @@
    Data comes from /captures/data/…, pictures from /captures/image/…, files from /captures/file/…. */
 (function () {
   "use strict";
-  const view = document.getElementById("view"), scrub = document.getElementById("scrub"), input = document.getElementById("capInput");
+  const view = document.getElementById("view"), scrub = document.getElementById("scrub");
   const sideAlbums = document.querySelector("[data-side-albums]"), scrim = document.querySelector("[data-scrim]"), drawerButton = document.querySelector("[data-drawer]");
   const HEIGHTS = [96, 130, 180, 240, 320], SIZE_KEY = "cc-captures-size", CHUNK = 4 * 1024 * 1024, HASH_LIMIT = 500 * 1024 * 1024;
   let items = [], next = "", summary = { months: [], places: [] }, loading = false, viewer = null, turn = 0, album = null;
@@ -61,7 +61,7 @@
   }
   const post = async (url, body) => {
     const resp = await call(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-    if (!resp.ok) throw new Error(resp.status);
+    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || window.t("The server answered %(n)s", { n: resp.status }));
     return resp.json();
   };
 
@@ -460,9 +460,9 @@
     const bin = button("Delete", "trash", () => remove());
     const toAlbum = button("Add to album", "image-plus", () => Albums.addTo([items[viewer.index].uid], toAlbum, helpers, (a, added) => { if (album && a.uid === album.uid && !added) leave(); }));
     toAlbum.hidden = route().name === "bin";
-    const more = button("More", "ellipsis", () => {
+    const moreButton = button("More", "ellipsis", () => {
       const item = items[viewer.index];
-      CCUI.menu.open({ anchor: more, ariaLabel: window.t("More"), entries: [
+      CCUI.menu.open({ anchor: moreButton, ariaLabel: window.t("More"), entries: [
         { label: window.t("Download"), icon: "download", onSelect: () => h("a", { href: "/captures/file/" + item.uid + "?download=true", download: true }).click() },
         { label: window.t("Change date"), icon: "calendar-clock", hidden: route().name === "bin", onSelect: () => Dates.open([item], { h, many, send: Albums.send }, () => { close(); render(); }) },
         { label: "Use as album cover", icon: "image", hidden: !album, onSelect: () => Albums.send("/captures/albums/" + album.uid, { cover: item.uid }).then(() => CCUI.toast("Cover set")).catch(() => {}) },
@@ -470,11 +470,39 @@
       ].filter((e) => !e.hidden) });
     });
     const box = h("div", { class: "cap-view", role: "dialog", "aria-modal": "true", "aria-label": "Viewer" },
-      h("header", {}, back, when, fav, toAlbum, info, archive, bin, more), h("div", { class: "cap-body" }, stage, panel));
+      h("header", {}, back, when, fav, toAlbum, info, archive, bin, moreButton), h("div", { class: "cap-body" }, stage, panel));
     let scale = 1, x = 0, y = 0, drag = null, pointers = new Map(), startSpread = 0, startScale = 1;
     const media = () => stage.querySelector("img");
     const apply = () => { const m = media(); if (m) m.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")"; stage.classList.toggle("zoomed", scale > 1); };
     const zoom = (to) => { scale = Math.max(1, Math.min(5, to)); if (scale === 1) { x = 0; y = 0; } apply(); };
+
+    // Curodav's view rows (ui/inspector.js): the day and the time are edited in place with Curodav's own day picker and
+    // saved at once (Saving, then Saved); the rest is what the file tells.
+    function infoRows(item) {
+      const rows = CCUI.inspector();
+      const moveTo = async (day, time) => {
+        await post("/captures/items/date", { uids: [item.uid], day, time });
+        item.taken_day = day;
+        item.taken_at = day + "T" + time + item.taken_at.slice(16);
+        viewer.moved = true; // the grid is drawn again when the viewer closes: the item may sit on another day now
+        when.firstChild.textContent = dayName(day);
+        const small = when.querySelector("small");
+        if (small) small.textContent = [time, item.place].filter(Boolean).join(" · ");
+      };
+      rows.add({ key: "day", icon: "calendar", label: "Date", value: item.taken_day, show: (v) => dayName(v), edit: "date",
+        save: async (day) => { if (!day) throw new Error(window.t("Choose a date")); await moveTo(day, item.taken_at.slice(11, 16)); return day; } });
+      rows.add({ key: "time", icon: "clock", label: "Time", value: item.taken_at.slice(11, 16), edit: "text",
+        save: async (time) => {
+          if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error(window.t("Write the time as hours and minutes, like 14:30"));
+          const hhmm = time.padStart(5, "0");
+          await moveTo(item.taken_day, hhmm);
+          return hhmm;
+        } });
+      for (const [key, iconName, label, value] of [["place", "map-pin", "Place", item.place], ["camera", "camera", "Camera", item.camera], ["name", "file", "File", item.name],
+        ["size", "hard-drive", "Size", bytes(item.filesize)], ["dims", "ruler", "Dimensions", item.width ? item.width + " × " + item.height : ""],
+        ["length", "timer", "Length", item.duration ? clock(item.duration) : ""]]) if (value) rows.add({ key, icon: iconName, label, value });
+      return rows;
+    }
 
     function show(i) {
       if (i < 0 || i >= items.length) return;
@@ -496,9 +524,7 @@
       bin.title = route().name === "bin" ? window.t("Restore") : "Delete";
       bin.setAttribute("aria-label", bin.title);
       bin.replaceChildren(CCUI.icon(route().name === "bin" ? "rotate-ccw" : "trash"));
-      const rows = [["Date", dayName(item.taken_day) + ", " + item.taken_at.slice(11, 16)], ["Place", item.place], ["Camera", item.camera], ["File", item.name],
-        ["Size", bytes(item.filesize)], ["Dimensions", item.width ? item.width + " × " + item.height : ""], ["Length", item.duration ? clock(item.duration) : ""]];
-      panel.replaceChildren(h("h2", {}, "Information"), h("dl", {}, rows.filter(([, v]) => v).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));
+      panel.replaceChildren(h("h2", {}, "Information"), infoRows(item).el);
       for (const j of [i + 1, i - 1]) if (items[j] && items[j].kind === "photo") new Image().src = "/captures/image/" + items[j].uid + "?w=1600";
       if (i > items.length - 8) more(turn);
     }
@@ -609,9 +635,16 @@
     else if (!item.favourite && mark) mark.remove();
   }
 
-  function close() { if (viewer) { viewer.box.remove(); viewer = null; document.body.classList.remove("cap-viewing"); } }
+  function close() {
+    if (!viewer) return;
+    const moved = viewer.moved;
+    viewer.box.remove(); viewer = null; document.body.classList.remove("cap-viewing");
+    if (moved) render();
+  }
   document.addEventListener("keydown", (e) => {
     if (CCUI.menu.isOpen() || CCUI.confirmOpen() || CCUI.modal.isOpen()) return;
+    // Typing in a detail row, or the day picker, keeps its keys.
+    if (e.target.closest && e.target.closest("input, textarea, .dtf-panel, .dtf-popover")) return;
     if (!viewer) {
       if (e.key === "Escape" && document.body.classList.contains("cap-drawer-open")) drawer(false);
       else if (e.key === "Escape" && (selecting || picking)) endSelect();
@@ -769,28 +802,18 @@
     if (!files.length) { CCUI.toast("No pictures or videos found there", { variant: "error" }); return; }
     send(files);
   }
+  // Curodav's upload window and page drop (ui/fields.js): folders are opened, only pictures and videos are taken.
   function addWindow() {
     const modal = CCUI.modal.open({ title: window.t("Add pictures and videos"), maxWidth: "460px" });
-    const zone = h("div", { class: "upload-zone", role: "button", tabindex: "0", onclick: () => input.click(), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } } },
-      CCUI.icon("upload"), h("span", { class: "upload-zone-label" }, "Drop pictures, videos or folders here, or click to choose"),
-      h("span", { class: "upload-zone-formats" }, "JPEG, PNG, HEIC, RAW, MP4, MOV and more"));
-    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("is-dragover"); });
-    zone.addEventListener("dragleave", () => zone.classList.remove("is-dragover"));
-    zone.addEventListener("drop", (e) => {
-      e.preventDefault(); e.stopPropagation(); modal.close();
-      CCUI.dropped(e.dataTransfer, accepted).then(({ files, skipped }) => offer(files, skipped));
-    });
-    modal.body.append(zone);
+    const box = CCUI.upload({ large: true, multiple: true, folders: true, wanted: accepted, accept: "image/*,video/*",
+      label: window.t("Drop pictures, videos or folders here, or click to choose"), formats: "JPEG, PNG, HEIC, RAW, MP4, MOV and more",
+      onFiles: (files, skipped) => { modal.close(); offer(files, skipped); } });
+    modal.body.append(box.el);
     modal.footer.append(h("div", { class: "spacer" }), h("button", { type: "button", class: "btn outlined", onclick: () => modal.close() }, "Cancel"));
-    input.onchange = () => { const files = Array.from(input.files || []); input.value = ""; modal.close(); offer(files.filter(accepted), files.length - files.filter(accepted).length); };
   }
   document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", addWindow));
-  document.addEventListener("dragover", (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
-  document.addEventListener("drop", (e) => {
-    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
-    e.preventDefault();
-    CCUI.dropped(e.dataTransfer, accepted).then(({ files, skipped }) => offer(files, skipped));
-  });
+  CCUI.pageDrop({ title: window.t("Drop to add to Captures"), note: window.t("Pictures, videos or folders"), folders: true, wanted: accepted,
+    when: () => !CCUI.modal.isOpen(), onFiles: offer });
 
   render().catch(() => view.replaceChildren(CCUI.emptyState("Your pictures could not be loaded")));
 })();

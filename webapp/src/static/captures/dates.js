@@ -20,10 +20,10 @@
     const how = seg("how", [["set", "New date", "calendar"], ["move", "Move", "clock"]]);
     const way = seg("way", [["later", "Later", "arrow-right"], ["earlier", "Earlier", "arrow-left"]]);
     const first = items[0].taken_at;
-    const hidden = C.h("input", { type: "hidden", class: "dtf-value" });
-    const dateField = C.h("div", { class: "dtf dtf-date", "data-dtf": "date", "data-dtf-short": true, "data-dtf-week-start": "1" },
-      C.h("input", { type: "text", class: "dtf-input", id: id + "-day", autocomplete: "off", spellcheck: "false" }),
-      C.h("button", { type: "button", class: "dtf-btn", tabindex: "-1", "aria-label": "Choose the date", "aria-haspopup": "dialog" }, CCUI.icon("chevron-down")), hidden);
+    // Curodav's own day field (ui/fields.js).
+    const day = CCUI.dateField({ label: "Date", value: first.slice(0, 10) });
+    const hidden = day.input, dateField = day.el;
+    dateField.querySelector(".dtf-input").id = id + "-day";
     const number = (key, label) => {
       const input = C.h("input", { type: "text", inputmode: "numeric", id: id + "-" + key, autocomplete: "off", value: "0" });
       return [input, C.h("div", { class: "field" }, C.h("label", { for: input.id }, label), input)];
@@ -41,7 +41,6 @@
     }
     modal.body.append(C.h("div", { class: "field" }, C.h("label", { id: id + "-how-label" }, "Change"), how), setPart, movePart);
     paint();
-    if (window.CCDateField) window.CCDateField.set(hidden, first.slice(0, 10));
 
     const whole = (input, label) => {
       const text = input.value.trim() || "0";

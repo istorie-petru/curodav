@@ -147,7 +147,7 @@ def test_the_form_saves_the_new_fields(conn):
 
 def test_the_bibliography_on_a_document_page_uses_the_chosen_format(conn):
     uid = _book(conn)
-    db.upsert_notebook_document(conn, {"uid": "d1", "title": "D", "document_type": "full", "note_type": "", "content_json": "{}",
+    db.upsert_notebook_document(conn, {"uid": "d1", "title": "D", "document_type": "full", "note_type": "", "blocks": [],
                                        "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     db.attach_notebook_citation(conn, "d1", uid)
     request = Request({"type": "http", "method": "GET", "path": "/notebook/d1", "query_string": b"", "scheme": "http",

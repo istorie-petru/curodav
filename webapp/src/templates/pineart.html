@@ -3,7 +3,7 @@
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,6 +55,12 @@
 <script src="{{ static_url('ui/profile_menu.js') }}"></script>
 <script src="{{ static_url('ui/all_apps.js') }}"></script>
 <script src="{{ static_url('ui/drop.js') }}"></script>
+<script src="{{ static_url('ui/slider.js') }}"></script>
+<script src="{{ static_url('avatar_cropper.js') }}"></script>
+<script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('date_time_fields.js') }}"></script>
+<script src="{{ static_url('ui/fields.js') }}"></script>
+<script src="{{ static_url('ui/inspector.js') }}"></script>
 <script src="{{ static_url('pineart/pineart.js') }}"></script>
 </body>
 </html>

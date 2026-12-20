@@ -78,9 +78,14 @@
       const box = $("[data-dd-pages]");
       const top = box.scrollTop;
       box.innerHTML = html;
+      applyZoom();
+      markSingleWords(box);  // before the pages are laid out: binding a short word to the next can carry a line over
+      await picturesIn(box);
+      if (document.fonts) await document.fonts.ready;  // and with the paper's own fonts, or lines measure short
+      if (mine !== drawSeq) return;
+      layOut(box);
       box.scrollTop = top;
       furnish(box);
-      markSingleWords(box);
       drawStrip(box);
       if (pendingQuestion) { const q = $(`[data-question="${pendingQuestion}"]`, box); if (q) q.scrollIntoView({ block: "center" }); }
       $$("[data-part]", box).forEach((p) => {
@@ -91,22 +96,237 @@
       applyZoom();
     } catch (e) { toast(e.message); }
   }
+  // Pages true to their paper (István 2026-12-17 21:16): a sheet is as large as its page; parts that run over go on to the next sheet,
+  // split between their own pieces (a section's parts, a text's paragraphs, a list's questions) where one part is longer than a page.
+  // With Fit on one page each page's parts grow or shrink together to fill it instead, as they print.
+  async function picturesIn(box) {
+    const imgs = $$("img", box);
+    imgs.forEach((i) => { i.loading = "eager"; });
+    await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((ok) => { i.addEventListener("load", ok, { once: true }); i.addEventListener("error", ok, { once: true }); setTimeout(ok, 2500); }))));
+  }
+  const FIXED = ".dp-cover, .dp-thesis, .dp-bandpage";
+  const HEADS = "h1, h2, h3, h4, h5, h6, .dp-caption, caption, figcaption";
+  const SPLITS = ".dp-part, .dp-section, .dp-body, .dp-exercise, ol, ul, .dp-col, .dp-dated, .dp-fields, .dp-glossary, .dp-timeline";
+  // Footnotes print at the foot of the page that holds their mark, numbered through the document: each sheet keeps a box of
+  // its own notes at its foot, and its text stops above it.
+  function footnotes(sheet) {
+    const refs = $$(".dp-fn", sheet).filter((r) => !r.closest(".dp-fnbox"));
+    let box = sheet.querySelector(":scope > .dp-fnbox");
+    if (!refs.length) { if (box) box.remove(); return null; }
+    if (!box) { box = el("div", "dp-fnbox"); sheet.append(box); }
+    box.replaceChildren(...refs.map((r) => { const n = el("p"); n.append(el("sup", "", r.textContent)); n.insertAdjacentHTML("beforeend", " " + (r.dataset.note || "")); return n; }));
+    return box;
+  }
+  function pageBottom(sheet) {
+    const box = footnotes(sheet), cs = getComputedStyle(sheet);
+    return sheet.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom || 0) - (box ? box.offsetHeight + parseFloat(getComputedStyle(box).marginTop || 0) : 0);
+  }
+  const lastPiece = (sheet) => [...sheet.children].filter((k) => !k.matches(".dp-fnbox, .dp-colophon-foot")).pop();
+  // TeX fills a page to its last baseline and lets that line's depth hang up to \maxdepth (5pt) below: a line box may too.
+  // And every gap between blocks may shrink by a twentieth of a line when a page is a little too full, so a page holds
+  // that much more before it breaks.
+  // a part that prints nothing yet: only its hint for the editor (a picture or map not chosen, text not written)
+  const unprinted = (k) => {
+    if (k.matches(".dp-part[data-unprinted]")) return true;
+    // a part shown only for the other sheet (the answer key on the worksheet) is greyed here and prints nothing on this one
+    if (k.matches(".dp-part.dp-show-answers") && !k.closest(".is-answers")) return true;
+    if (k.matches(".dp-part.dp-show-sheet") && k.closest(".is-answers")) return true;
+    if (!k.matches(".dp-part") || !k.querySelector(".dp-empty, :scope > .dp-figure > .dp-placeholder")) return false;
+    const c = k.cloneNode(true);
+    $$(".dp-empty, .dp-placeholder, figcaption, .dp-only", c).forEach((x) => x.remove());
+    return !c.textContent.trim() && !c.querySelector("img, svg:not(.icon), table, hr, .dp-line, i");
+  };
+  const hang = (sheet) => {
+    const gaps = $$(":scope > .dp-part, :scope > * > .dp-part, .dp-body > * + *", sheet).length;
+    // a picture or map not chosen yet prints nothing (not even its caption): its bar does not count against the page
+    const unprintedHeight = $$(":scope > .dp-part", sheet).filter(unprinted)
+      .reduce((n, k) => n + k.getBoundingClientRect().height + parseFloat(getComputedStyle(k).marginTop || 0), 0);
+    return 5 * 0.9408 * zoom + 0.05 * (parseFloat(getComputedStyle(sheet).lineHeight) || 0) * gaps + unprintedHeight;
+  };
+  // \needspace{5\baselineskip} before every exercise (texign-exercises): a question that starts with less than five lines of room
+  // left on the page begins the next page instead
+  const needsRoom = (k, sheet) => {
+    if (!k || !k.matches(".dp-part") || !k.querySelector(":scope > .dp-exercise")) return false;
+    const line = parseFloat(getComputedStyle(sheet).lineHeight) || 0, room = pageBottom(sheet) - k.getBoundingClientRect().top;
+    return room > 0 && room < 5 * line - 1;
+  };
+  function overflows(sheet) { const last = lastPiece(sheet); return !!last && last.getBoundingClientRect().bottom > pageBottom(sheet) + hang(sheet); }
+  // A paragraph running over the foot breaks between two lines, as in print: at least three lines stay and three go over (\clubpenalties, \widowpenalties in texign-layout)
+  // (otherwise it goes whole). The lines that go over become a paragraph of their own, marked as the same one going on.
+  function splitPara(p, sheet) {
+    const limit = pageBottom(sheet) + hang(sheet), starts = [], walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const n = walk.currentNode;
+      for (let i = 0; i < n.data.length; i++) if (n.data[i] !== " " && (i === 0 || n.data[i - 1] === " ")) starts.push([n, i]);
+    }
+    const r = document.createRange(), box = ([n, i]) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+    const lines = [];
+    starts.forEach((w) => { const b = box(w); if (!lines.length || b.top > lines[lines.length - 1].top + 2) lines.push({ top: b.top, bottom: b.bottom, at: w }); });
+    let cut = lines.findIndex((l) => l.bottom > limit);
+    if (cut < 0) return null;
+    if (lines.length - cut < 3) cut = lines.length - 3;
+    if (cut < 3) return null;
+    const rest = document.createRange();
+    rest.setStart(lines[cut].at[0], lines[cut].at[1]); rest.setEndAfter(p.lastChild);
+    const twin = p.cloneNode(false);
+    twin.classList.add("is-cont");
+    twin.append(rest.extractContents());
+    return twin;
+  }
+  function newSheet(after, like) {
+    const next = like.cloneNode(false); next.removeAttribute("data-part"); next.removeAttribute("data-opens"); next.classList.remove("is-on", "is-long");
+    after.after(next);
+    return next;
+  }
+  // `node` is the last thing on `sheet` and runs over: its last pieces move to a twin of it (for the next sheet) until it fits; when
+  // its one piece left is still too long, that piece is split in turn. Returns the twin, or null when nothing could move.
+  function split(node, sheet) {
+    if (node.matches(".dp-body > p")) return splitPara(node, sheet);
+    if (!node.matches(SPLITS) || node.matches(".dp-columns")) return null;
+    const pieces = () => [...node.children].filter((k) => !k.matches(".dp-only"));
+    if (!pieces().length) return null;
+    const twin = node.cloneNode(false);
+    const straddles = (k) => k.matches(".dp-body > p, " + SPLITS) && !k.matches(".dp-columns") && k.getBoundingClientRect().top < pageBottom(sheet);
+    for (let guard = 0; guard < 200; guard++) {
+      while (overflows(sheet) && pieces().length > 1 && !straddles(node.lastElementChild)) twin.prepend(node.lastElementChild);
+      while (pieces().length > 1 && needsRoom(node.lastElementChild, sheet)) twin.prepend(node.lastElementChild);
+      if (!overflows(sheet)) break;
+      const inner = split(node.lastElementChild, sheet);  // the piece at the foot breaks in its turn (a paragraph between lines)
+      if (inner) twin.prepend(inner);
+      if (!overflows(sheet) || pieces().length < 2) break;
+      twin.prepend(node.lastElementChild);  // it could not break: it goes over whole
+    }
+    if (!twin.children.length) return null;
+    // a heading never stays alone at the foot of a page: it goes over with its text (as LaTeX keeps a heading with what follows),
+    // unless it already stands at the top of this page
+    // (a piece whose words all went over, such as a question that left only its hidden number behind, does not count)
+    const kept = pieces().filter((k) => k.innerText.trim());
+    const first = sheet.firstElementChild;
+    if (kept.length && kept.every((k) => k.matches(HEADS)) && first && kept[0].getBoundingClientRect().top - first.getBoundingClientRect().top > 4) {
+      pieces().filter((k) => !kept.includes(k)).forEach((k) => k.remove());
+      twin.prepend(...kept);
+      node.remove();
+    }
+    if (node.tagName === "OL") twin.start = (node.start || 1) + node.children.length;
+    return twin;
+  }
+  function paginate(dp) {
+    $$(".dp-sheet", dp).filter((x) => !x.matches(FIXED)).forEach((first) => {
+      const startsPage = (p) => p.matches(".dp-break.is-soft") || !!p.querySelector(":scope > .dp-break.is-soft");
+      const soft = [...first.children].slice(1).some(startsPage);
+      if (!overflows(first) && !soft) return;
+      const pieces = [...first.children];
+      first.replaceChildren();
+      let cur = first;
+      pieces.forEach((p) => {
+        if (startsPage(p)) {  // a section that starts on a new page (Start on a new page) begins a new sheet
+          if (cur.children.length) cur = newSheet(cur, first);
+          if (p.matches(".dp-break")) return;
+        }
+        cur.append(p);
+        if (cur.children.length > 1 && needsRoom(p, cur)) { p.remove(); cur = newSheet(cur, first); cur.append(p); }
+        let guard = 0;
+        while (overflows(cur) && guard++ < 80) {
+          const twin = split(p, cur);
+          if (twin) { cur = newSheet(cur, first); cur.append(twin); p = twin; continue; }
+          if (cur.children.length > 1) { p.remove(); cur = newSheet(cur, first); cur.append(p); continue; }  // it goes whole on to the next page
+          cur.classList.add("is-long"); cur.dataset.long = t("Longer than a page");
+          break;
+        }
+      });
+    });
+  }
+  function fitSheets(dp) {
+    $$(".dp-sheet", dp).filter((x) => !x.matches(FIXED)).forEach((sheet) => {
+      let box = sheet.querySelector(":scope > .dp-fit");
+      if (!box) { box = el("div", "dp-fit"); box.append(...[...sheet.childNodes]); sheet.append(box); }
+      ["--dp-fit-w", "--dp-fit-s", "--dp-fit-x", "--dp-fit-y"].forEach((k) => box.style.removeProperty(k));
+      const cs = getComputedStyle(sheet);
+      const W = sheet.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const H = sheet.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      // as in print (pages.FIT_LATEX): the largest scale at which the parts, set at the width W / scale, fit the page
+      const at = (scale) => { box.style.setProperty("--dp-fit-w", W / scale + "px"); return box.offsetHeight || 1; };
+      const room = H - 4 * (parseFloat(cs.lineHeight) || 0);  // \textheight - 4\baselineskip, as the print leaves
+      let hi = Math.min(2.5, Math.max(0.35, room / at(1)));
+      let lo = Math.min(hi, room / at(hi));
+      for (let k = 0; k < 5; k++) {
+        const mid = (lo + hi) / 2;
+        if (mid * at(mid) <= room) lo = mid; else hi = mid;
+      }
+      const f = lo, h2 = at(f);
+      box.style.setProperty("--dp-fit-s", String(f));
+      box.style.setProperty("--dp-fit-x", "0px");
+      box.style.setProperty("--dp-fit-y", Math.max(0, (H - h2 * f) / 2) + "px");
+      let badge = sheet.querySelector(":scope > .dp-fit-badge");
+      if (!badge) { badge = el("span", "dp-fit-badge"); sheet.append(badge); }
+      badge.textContent = t("Fitted to the page") + " · " + Math.round(f * 100) + " %";
+    });
+  }
+  function layOut(box) {
+    const dp = $(".dp", box);
+    if (!dp || !dp.hasAttribute("data-paged")) return;
+    $$(".dp-fn", dp).forEach((r, k) => { r.textContent = String(k + 1); });
+    $$(".dp-sheet", dp).forEach((s) => { s.dataset.opens = "1"; });  // each page the document itself starts (a chapter, the contents...)
+    // a part still empty prints nothing, so in a book it opens no page of its own either: it joins the page before
+    $$(".dp-sheet", dp).forEach((s) => {
+      const prev = s.previousElementSibling, kids = [...s.children];
+      if (!prev || !prev.matches(".dp-sheet") || prev.matches(FIXED) || !kids.length || !kids.every(unprinted)) return;
+      prev.append(...kids); s.remove();
+    });
+    if (dp.hasAttribute("data-fit")) fitSheets(dp); else paginate(dp);
+    // the colophon prints at the foot of the page it comes to (\null\vfill), not on a page of its own, when there is room left
+    $$(".dp-sheet.dp-colophon", dp).forEach((c) => {
+      const prev = c.previousElementSibling, foot = c.firstElementChild, last = prev && lastPiece(prev);
+      if (!foot || !prev || !prev.matches(".dp-sheet") || prev.matches(FIXED) || prev.matches(".dp-colophon") || !last) return;
+      prev.append(foot);
+      if (last.getBoundingClientRect().bottom > foot.getBoundingClientRect().top) { c.append(foot); return; }
+      c.remove();
+    });
+    // a book printed on both sides opens its title page, contents and chapters on a right-hand page: a blank page before when needed
+    if (dp.classList.contains("is-twoside")) {
+      let page = 0;
+      $$(".dp-sheet", dp).forEach((s) => {
+        page += 1;
+        if (page % 2 === 0 && s.dataset.opens && !s.matches(".dp-cover, .dp-colophon")) { s.before(el("div", "dp-sheet dp-blank")); page += 1; }
+      });
+    }
+    $$(".dp-sheet", dp).forEach(footnotes);
+  }
   // Header and footer on every sheet but the cover (and the first, unless asked), each with its page number.
   function furnish(box) {
     const tpl = box.querySelector("template[data-dp-furniture]");
     const mark = ($(".dp", box) || {}).dataset ? $(".dp", box).dataset.watermark : "";
     const sheets = $$(".dp-sheet", box).filter((x) => !x.classList.contains("dp-cover"));
+    const label = (h) => { const c = h.cloneNode(true); $$(".dp-num, .dp-chapter", c).forEach((x) => x.remove()); return c.textContent.trim(); };
     sheets.forEach((sheet, k) => {
       sheet.dataset.page = String(k + 1);
       if (mark) sheet.dataset.watermark = mark;
-      if (!tpl) return;
+      if (!tpl || sheet.classList.contains("dp-blank")) return;  // a blank left-hand page prints nothing
       const [head, foot] = tpl.content.cloneNode(true).children;
       [head, foot].forEach((bar) => {
         if (k === 0 && bar.classList.contains("skip-first")) return;
         $$(".dp-pg", bar).forEach((x) => { x.textContent = String(k + 1); });
         $$(".dp-pgs", bar).forEach((x) => { x.textContent = String(sheets.length); });
+        // a book's running head names the chapter in force on that page (the last one begun on it or before)
+        $$(".dp-chap-mark", bar).forEach((x) => {
+          const before = $$(".dp-h1", box).filter((h) => !h.closest(".dp-contents") && sheets.indexOf(h.closest(".dp-sheet")) > -1 && sheets.indexOf(h.closest(".dp-sheet")) <= k);
+          const h = before[before.length - 1];
+          x.textContent = h ? label(h) : "";
+        });
         if (bar === head) sheet.prepend(bar); else sheet.append(bar);
       });
+    });
+    // Contents: each entry shows the page its heading landed on, as the printed contents does.
+    const heads = $$(".dp-h1", box).filter((h) => !h.closest(".dp-contents"));
+    let from = 0;
+    $$(".dp-toc li", box).forEach((li) => {
+      const name = label(li.firstElementChild || li), pg = li.querySelector(".dp-toc-pg");
+      const k = heads.findIndex((h, j) => j >= from && label(h) === name);
+      if (k < 0 || !pg) return;
+      from = k + 1;
+      const sheet = heads[k].closest(".dp-sheet"), num = heads[k].querySelector(".dp-num");
+      if (sheet && sheet.dataset.page) pg.textContent = sheet.dataset.page;
+      if (num && getComputedStyle(num).display !== "none" && !li.querySelector(".dp-num")) li.firstElementChild.prepend(el("span", "dp-num", num.textContent));
     });
   }
   function drawUndo() {
@@ -136,6 +356,7 @@
   function applyZoom() {
     const dp = $(".dp");
     if (dp) dp.style.setProperty("--dp-zoom", zoom);
+    if (dp && dp.hasAttribute("data-fit")) fitSheets(dp);
   }
   $$("[data-dd-zoom]").forEach((b) => b.addEventListener("click", () => {
     zoom = Math.min(1.6, Math.max(0.5, zoom + (b.dataset.ddZoom === "1" ? 0.1 : -0.1)));
@@ -195,6 +416,13 @@
     i.addEventListener("input", () => { onInput(i.value); changed(false); });
     return i;
   }
+  // A document's own text (István 2026-12-17, "a rich editor in the right panel"): the note editor in its larger size with a
+  // small row of tools (static/md_field.js); it keeps Markdown, so the file and the print are as before.
+  function rich(value, label, onInput, rows) {
+    const i = text(value, label, onInput, rows || 8);
+    i.dataset.md = "block"; i.dataset.mdTools = "";
+    return i;
+  }
   function picker(label, list, current, onPick) {
     const b = el("button", "dd-pick");
     const txt = el("span", "", (list.find((x) => x.uid === current) || {}).name || t("Choose"));
@@ -212,10 +440,9 @@
   function summary(m) {
     const name = (uid, list) => (list.find((x) => x.uid === uid) || {}).name || uid.replace(/^[a-z]+:/, "");
     switch (m.type) {
-      case "notes": return m.sources.length ? m.sources.map((s) => name(s, choices.sources)).join(", ") : t("No notes chosen yet");
-      case "appendix": return plain(m.heading) || (m.sources.length ? m.sources.map((s) => name(s, choices.sources)).join(", ") : t("Empty"));
-      case "text": return m.heading || plain(m.body).slice(0, 60) || t("Empty");
-      case "map": return m.src ? name(m.src, choices.maps) : t("No map chosen yet");
+      case "appendix": return plain(m.heading) || plain(m.body).slice(0, 60) || t("Empty");
+      case "text": return m.heading || m.from || plain(m.body).slice(0, 60) || t("Empty");
+      case "map": return t("Map (Atlas moved to Cphy)");
       case "picture": return m.src ? m.src.split("/").pop() : t("No picture chosen yet");
       case "table": return t("%(a)s rows", { a: m.rows.length });
       case "question": return plain(m.item.q).slice(0, 60) || typeName(m.item.type);
@@ -230,14 +457,24 @@
       case "divider": return { line: t("A line"), dots: t("Dots"), stars: t("Three stars"), space: t("Some space") }[m.style] || "";
       case "section": return [m.title, m.points ? t("%(a)s points", { a: m.points }) : "", t("%(a)s parts", { a: m.children.length })].filter(Boolean).join(" · ");
       case "columns": return (m.mode === "flow" ? t("Flowing") : t("Side by side")) + " · " + m.widths.replace(/:/g, " : ");
-      case "chapters": return m.sources.length ? m.sources.map((s) => s.replace(/^[a-z]+:/, "")).join(", ") : t("No tags chosen yet");
-      default: return m.title || info(m.type).about;
+      default: return window.DDParts && window.DDParts.TYPES.includes(m.type) ? window.DDParts.summary(m) : m.title || info(m.type).about;
     }
+  }
+
+  // What you wrote in a part, when its summary is your own words (a heading, a question, a first line), not a count or a placeholder.
+  const OWN_WORDS = ["title", "text", "appendix", "question", "quote", "wordbank", "section", "callout", "bigtext", "terms", "dated"];
+  function ownWords(m) {
+    if (!OWN_WORDS.includes(m.type)) return "";
+    if (m.type === "section") return plain(m.title);
+    if (m.type === "title") return plain(doc.title);
+    const s = summary(m), kindName = m.type === "question" && m.item ? typeName(m.item.type) : info(m.type).label;
+    return s && s !== t("Empty") && s !== kindName ? s : "";
   }
 
   // ------------------------------------------------------------------ the tree: sections and columns hold parts (2026-12-12)
 
-  const INSIDE = ["text", "notes", "map", "picture", "table", "question", "bank", "quote", "wordbank", "divider", "section", "columns", "pagebreak"];
+  const INSIDE = ["text", "map", "picture", "table", "question", "bank", "quote", "wordbank", "divider", "section", "columns", "pagebreak",
+    "callout", "signature", "placedate", "fields", "addresses", "logo", "terms", "bigtext", "dated", "nameline"];
   const NO_LAYOUT = ["cover", "contents", "colophon", "pagebreak", "grid", "title", "section", "columns", "bibliography", "glossary", "chapters"];
   const MAX_DEPTH = 3;
   const collapsed = new Set();
@@ -305,9 +542,11 @@
     const btn = el("button", "dd-module-btn");
     btn.type = "button";
     const ic = el("span", "dd-module-icon"); ic.append(icon(m.type === "question" && m.item ? (QICONS[m.item.type] || info(m.type).icon) : info(m.type).icon));
-    const words = el("span", "dd-module-words");
-    words.append(el("span", "dd-module-name", m.type === "question" && m.item ? typeName(m.item.type) : info(m.type).label), el("span", "dd-module-sum",
-      off ? t(NOT_PRINTED[kindOf()]) : summary(m)));
+    // Your words first (István 2026-12-20): the part's heading or first line as its name, what kind of part it is under it; a part
+    // with nothing written yet shows its kind as its name and "Empty" under it.
+    const words = el("span", "dd-module-words"), kindName = m.type === "question" && m.item ? typeName(m.item.type) : info(m.type).label;
+    const said = off ? "" : ownWords(m);
+    words.append(el("span", "dd-module-name", said || kindName), el("span", "dd-module-sum", off ? t(NOT_PRINTED[kindOf()]) : said ? kindName : summary(m)));
     btn.append(ic, words);
     btn.addEventListener("click", (e) => pick(m.id, e));
     if (picked.has(m.id)) btn.setAttribute("aria-pressed", "true");
@@ -437,7 +676,8 @@
   }
   // a copy's parts get fresh ids, none of them used twice (the copy is not in the document yet, so newId cannot see them)
   function renumber(m, taken) { taken = taken || new Set(); m.id = newId(taken); taken.add(m.id); kids(m).forEach((k) => k.forEach((x, i) => { k[i] = renumber(x, taken); })); return m; }
-  function openPart(id) {
+  // `ready`: the cursor goes into its first box to write in (a part just added, a document just made)
+  function openPart(id, ready) {
     const m = (locate(id) || {}).m;
     if (!m) return showDocument();
     anchor = id;
@@ -448,6 +688,10 @@
     if (page) page.scrollIntoView({ block: "nearest", behavior: "smooth" });
     const at = locate(id);
     inspect(info(m.type).label, at.parent ? t("Inside %(a)s", { a: info(at.parent.type).label + (at.parent.title ? " · " + at.parent.title : "") }) : info(m.type).about, [editor(m)], partMenu(m));
+    if (ready) setTimeout(() => {
+      const box = insp.body.querySelector("textarea, input[type=text], input:not([type]), [contenteditable=true]");
+      if (box) box.focus({ preventScroll: true });
+    }, 60);
   }
   // ------------------------------------------------------------------ several parts picked together (István 2026-12-13)
 
@@ -621,8 +865,12 @@
   $("[data-dd-pages]").addEventListener("click", (e) => { if (!e.target.closest("[data-part]")) showDocument(); });
   function refreshSummary(m) {
     if (!m.id) return;
-    const s = $(`.dd-module[data-id="${m.id}"] .dd-module-sum`);
-    if (s) s.textContent = summary(m);
+    const row = $(`.dd-module[data-id="${m.id}"]`);
+    if (!row) return;
+    const kindName = m.type === "question" && m.item ? typeName(m.item.type) : info(m.type).label, said = ownWords(m);
+    const n = $(".dd-module-name", row), s = $(".dd-module-sum", row);
+    if (n) n.textContent = said || kindName;
+    if (s) s.textContent = said ? kindName : summary(m);
   }
 
   function newId(taken) {
@@ -632,14 +880,14 @@
     return "m" + n;
   }
   const BLANK = {
-    notes: () => ({ sources: [] }), appendix: () => ({ sources: [], heading: "", body: "" }), text: () => ({ heading: "", body: "" }),
+    ...((window.DDParts || {}).BLANK || {}),
+    appendix: () => ({ sources: [], heading: "", body: "" }), text: () => ({ heading: "", body: "" }),
     map: () => ({ src: "", caption: "" }), picture: () => ({ src: "", caption: "" }),
-    table: () => ({ caption: "", headings: true, rows: [["", ""], ["", ""]] }), exercises: () => ({ title: "", items: [newQuestion("short")] }),
+    table: () => ({ caption: "", headings: true, long: false, rows: [["", ""], ["", ""]] }), exercises: () => ({ title: "", items: [newQuestion("short")] }),
     bank: () => ({ title: "", qtype: "choice", count: 5, multi: false, scoring: "partial", weight: null, keywords: [], split: [], lines: 2, room: "lines", map: "" }),
     quote: () => ({ body: "", author: "", ref: "" }), wordbank: () => ({ title: "", words: "", shuffle: false }), divider: () => ({ style: "line", size: "normal" }),
     section: () => ({ title: "", numbering: kindOf() === "worksheet" ? "auto" : "none", points: 0, frame: "line", color: "accent", keep: false, newpage: false, head: "heading", children: [] }),
-    columns: () => ({ mode: "side", widths: "1:1", gap: "normal", rule: false, align: "top", cols: [[], []] }),
-    chapters: () => ({ sources: [], intro: true, terms: true, check: true }),
+    columns: () => ({ mode: "side", widths: "1:1", gap: "normal", rule: false, align: "top", cell_align: ["left", "left"], cols: [[], []] }),
     title: () => ({ layout: "" }), contents: () => ({ title: "", layout: "" }), bibliography: () => ({ title: "", layout: "" }),
   };
   // Add: inside the picked section or columns (its first column), else after the picked part, else at the end.
@@ -651,44 +899,98 @@
     return { list: doc.modules, index: doc.modules.length };
   }
   // Add a part (István 2026-12-12): a panel grouped like All apps, offering only the parts this kind prints and that fit where they go.
-  let addPanel = null;
-  function closeAdd() { if (!addPanel) return; addPanel.remove(); addPanel = null; $("[data-dd-add]").setAttribute("aria-expanded", "false"); }
+  const EVERYDAY = {
+    worksheet: ["text", "section", "q:choice", "q:truefalse", "q:matching", "q:cloze", "q:short", "q:long", "picture"],
+    article: ["text", "notes", "quote", "picture", "table", "callout"],
+    book: ["text", "notes", "quote", "picture", "table", "callout", "pagebreak"],
+    plan: ["table", "text", "dated", "section"],
+    slides: ["block:slide", "text", "bigtext", "picture", "table"],
+  };
+  // + opens the All parts window straight away (István 2026-12-20), the kind's everyday parts first
   $("[data-dd-add]").addEventListener("click", (e) => {
-    if (addPanel) { closeAdd(); return; }
     const btn = e.currentTarget, where = addTarget(), kind = kindOf();
     const usable = choices.modules.filter((m) => (m.kinds || []).includes(kind) && fits({ type: m.type }, where.list));
-    addPanel = el("div", "all-apps-panel dd-add-panel"); addPanel.setAttribute("role", "dialog"); addPanel.setAttribute("aria-label", t("Add a part"));
-    (choices.groups || []).forEach((g) => {
-      const items = g.types.map((ty) => usable.find((m) => m.type === ty)).filter(Boolean).flatMap((m) => m.type !== "question" ? [m]
-        : (choices.qtypes || []).filter((q) => q.uid !== "text").map((q) => ({ ...m, label: q.name, icon: QICONS[q.uid] || m.icon, about: m.about, qtype: q.uid })));
-      if (!items.length) return;
-      const grp = el("div", "all-apps-group"), grid = el("div", "all-apps-grid");
-      grp.append(el("div", "all-apps-title", g.name), grid);
-      items.forEach((m) => {
-        const tile = el("div", "all-apps-tile"), b = el("button", "all-apps-link"); b.type = "button"; b.title = m.about;
-        const ic = el("span", "all-apps-icon"); ic.append(icon(m.icon));
-        b.append(ic, el("span", "all-apps-name", m.label));
-        b.addEventListener("click", () => {
-          closeAdd();
-          const part = { id: newId(), type: m.type, ...((BLANK[m.type] || (() => ({})))()) };
-          if (m.qtype) part.item = newQuestion(m.qtype);
-          where.list.splice(where.index, 0, part);
-          changed(true);
-          openPart(part.id);
-        });
-        tile.append(b); grid.append(tile);
-      });
-      addPanel.append(grp);
-    });
-    document.body.append(addPanel);
-    const r = btn.getBoundingClientRect();
-    addPanel.style.setProperty("--dd-add-left", Math.round(r.left) + "px");
-    addPanel.style.setProperty("--dd-add-bottom", Math.round(window.innerHeight - r.top + 6) + "px");
-    btn.setAttribute("aria-expanded", "true");
-    const first = addPanel.querySelector("button"); if (first) first.focus();
+    const blocks = (choices.blocks || []).filter((b) => (b.kinds || []).includes(kind) && b.parts.every((p) => fits(p, where.list)));
+    // what adding one does: a part, a question of one type, or a block (ready-made parts, István 2026-12-17 21:16: adding one
+    // simply adds its parts)
+    const addIt = (m) => {
+      if (m.parts) {
+        const taken = new Set(), made = m.parts.map((p) => renumber(clone(p), taken));
+        where.list.splice(where.index, 0, ...made);
+        changed(true); openPart(made[0].id, true); return;
+      }
+      if (m.type === "notes") { fromNote(btn, where); return; }
+      const part = { id: newId(), type: m.type, ...((BLANK[m.type] || (() => ({})))()) };
+      if (m.qtype) part.item = newQuestion(m.qtype);
+      if (m.type === "cover") doc.modules.unshift(part); // a cover is the first page, wherever it was added from
+      else where.list.splice(where.index, 0, part);
+      changed(true);
+      openPart(part.id, true);
+    };
+    const asQuestion = (m, q) => ({ ...m, label: q.name, icon: QICONS[q.uid] || m.icon, qtype: q.uid, about: QABOUT[q.uid] ? t(QABOUT[q.uid]) : m.about });
+    // Everyday parts first (István 2026-12-20, "friendly and simple"): the few a kind is mostly made of; every part is in the
+    // All parts window (István 2026-12-20: "if there are that many, a modal, not a menu").
+    const everyday = (EVERYDAY[kind] || []).map((key) => {
+      if (key.startsWith("q:")) { const m = usable.find((x) => x.type === "question"), q = (choices.qtypes || []).find((x) => x.uid === key.slice(2)); return m && q ? asQuestion(m, q) : null; }
+      if (key.startsWith("block:")) return blocks.find((x) => x.key === key.slice(6)) || null;
+      return usable.find((x) => x.type === key) || null;
+    }).filter(Boolean);
+    const groups = [[t("Ready-made"), blocks]].concat((choices.groups || []).map((g) => [g.name,
+      g.types.map((ty) => usable.find((m) => m.type === ty)).filter(Boolean).flatMap((m) => m.type !== "question" ? [m]
+        : (choices.qtypes || []).filter((q) => q.uid !== "text").map((q) => asQuestion(m, q)))])).filter(([, items]) => items.length);
+    allParts((everyday.length ? [[t("Most used"), everyday]] : []).concat(groups), addIt);
   });
-  document.addEventListener("pointerdown", (e) => { if (addPanel && !addPanel.contains(e.target) && !e.target.closest("[data-dd-add]")) closeAdd(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && addPanel) { closeAdd(); $("[data-dd-add]").focus(); } });
+
+  // All parts (István 2026-12-20): every part this kind prints, in a window of its own with a search, grouped, each with what it is.
+  function allParts(groups, addIt) {
+    const m = window.CCUI.modal.open({ title: t("Add a part"), className: "dd-parts-window" });
+    const find = el("input", "dd-parts-find"); find.type = "search"; find.autocomplete = "off"; find.setAttribute("aria-label", t("Find a part"));
+    const findBox = el("label", "dd-parts-findbox"); findBox.append(icon("search"), find);
+    const list = el("div", "dd-parts-list");
+    const none = el("p", "dd-parts-none", t("No part is called that.")); none.hidden = true;
+    const tiles = [];
+    groups.forEach(([name, items]) => {
+      const grp = el("section", "dd-parts-group" + (name === t("Most used") ? " is-most" : "")), grid = el("div", "dd-parts-grid");
+      grp.append(el("h2", "dd-parts-title", name), grid);
+      items.forEach((x) => {
+        const b = el("button", "dd-parts-tile"); b.type = "button";
+        const ic = el("span", "dd-parts-icon"); ic.append(icon(x.icon));
+        const words = el("span", "dd-parts-words");
+        words.append(el("span", "dd-parts-name", x.label || x.name), el("span", "dd-parts-about", x.about || ""));
+        b.append(ic, words);
+        b.addEventListener("click", () => { m.close(true); addIt(x); });
+        grid.append(b); tiles.push([b, ((x.label || x.name) + " " + (x.about || "")).toLowerCase(), grp]);
+      });
+      list.append(grp);
+    });
+    find.addEventListener("input", () => {
+      const q = find.value.trim().toLowerCase();
+      tiles.forEach(([b, words]) => { b.hidden = !!q && !words.includes(q); });
+      // a search shows each part once: the Most used group repeats parts of the others
+      list.querySelectorAll(".dd-parts-group").forEach((g) => { g.hidden = (!!q && g.classList.contains("is-most")) || ![...g.querySelectorAll(".dd-parts-tile")].some((b) => !b.hidden); });
+      none.hidden = tiles.some(([b, , g]) => !b.hidden && !g.hidden);
+    });
+    m.body.append(findBox, list, none);
+    setTimeout(() => find.focus(), 60);
+  }
+
+  // From a note (István 2026-12-17: notes are copied in, never linked): a note, a tag's notes or a Markdown file becomes Text
+  // parts at once, one a note, and is the document's own text from then on.
+  function fromNote(anchorEl, where) {
+    window.CCUI.menu.open({ anchor: anchorEl, find: t("Find"), ariaLabel: t("From a note"),
+      entries: (choices.sources || []).map((x) => ({ label: x.name, onSelect: async () => {
+        let got;
+        try { got = await (await api("/documents/doc/note?src=" + encodeURIComponent(x.uid))).json(); } catch (e) { toast(e.message); return; }
+        const taken = new Set();
+        // the note's title is not made a heading (István 2026-12-20): it is kept, and the part offers it with one switch
+        const made = (got.notes || []).map((n) => { const id = newId(taken); taken.add(id); return { id, type: "text", heading: "", from: n.title || "", body: n.body || "" }; });
+        if (!made.length) return;
+        where.list.splice(where.index, 0, ...made);
+        changed(true);
+        openPart(made[0].id);
+        toast(made.length === 1 ? t("Copied in: it is this document's own text now.") : t("%(a)s notes copied in: they are this document's own text now.", { a: made.length }));
+      } })) });
+  }
 
   // Every part's layout, under its own fields: width, alignment, the space around it, on which print it shows.
   function layoutFields(m, outer) {
@@ -750,54 +1052,50 @@
     const list = ((choices.layouts || {})[m.type] || []).map((x) => (x.uid ? x : { uid: "", name: t("As the style") }));
     return field(t("Layout"), picker(t("Layout"), list, m.layout || "", (v) => { m.layout = v; changed(false); if (after) after(); }));
   }
+  // designer.js's own controls, for the parts drawn in designer_parts.js
+  const helpers = { el, icon, field, text, rich, picker, switchInput, number: (v, l, on, max) => numberInput(v, l, on, max),
+    changed: (r) => changed(r), refreshSummary: (m) => refreshSummary(m), openPart: (id) => openPart(id), choices: () => choices };
   function editor(m) {
     const box = el("div", "field-grid dd-editor");
-    const sourcesList = (label, only) => {
-      const wrap = el("div", "dd-sources");
-      wrap.setAttribute("aria-label", t("Notes"));
-      const draw = () => {
-        wrap.replaceChildren();
-        m.sources.forEach((s, k) => {
-          const chip = el("span", "dd-chip");
-          chip.append(el("span", "", (choices.sources.find((x) => x.uid === s) || {}).name || s));
-          const x = el("button", "dd-chip-x"); x.type = "button"; x.setAttribute("aria-label", t("Remove")); x.append(icon("x"));
-          x.addEventListener("click", () => { m.sources.splice(k, 1); draw(); refreshSummary(m); changed(false); });
-          chip.append(x);
-          wrap.append(chip);
-        });
-        const add = el("button", "btn btn-sm"); add.type = "button"; add.append(icon("plus"), el("span", "", label));
-        add.addEventListener("click", () => window.CCUI.menu.open({ anchor: add, find: t("Find"), ariaLabel: label,
-          entries: choices.sources.filter((x) => !m.sources.includes(x.uid) && (!only || only.test(x.uid))).map((x) => ({ label: x.name, onSelect: () => { m.sources.push(x.uid); draw(); refreshSummary(m); changed(false); } })) }));
-        wrap.append(add);
-      };
-      draw();
-      return wrap;
-    };
     switch (m.type) {
-      case "notes":
-        box.append(field(t("Notes"), sourcesList(t("Add notes"))));
-        break;
       case "appendix":
         box.append(field(t("Heading"), text(m.heading, t("Heading"), (v) => { m.heading = v; refreshSummary(m); })));
-        box.append(field(t("Text"), text(m.body, t("Text"), (v) => { m.body = v; }, 4)));
-        box.append(field(t("Notes"), sourcesList(t("Add notes"))));
+        box.append(field(t("Text"), rich(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); })));
         break;
-      case "text":
+      case "text": {
         box.append(field(t("Heading"), text(m.heading, t("Heading"), (v) => { m.heading = v; refreshSummary(m); })));
-        box.append(field(t("Text"), text(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 10)));
+        if (m.from) {  // copied from a note: its title is the heading only when asked for
+          const sw = el("div", "field field-wide dd-switch-field");
+          sw.append(el("label", "", t("The note's title as the heading")), switchInput(!!m.heading && m.heading === m.from, t("The note's title as the heading"),
+            (v) => { m.heading = v ? m.from : ""; refreshSummary(m); changed(false); openPart(m.id); }));
+          box.append(sw);
+        }
+        box.append(field(t("Text"), rich(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 12)));
+        // heading normalisation (István 2026-12-20): the text's own headings fitted under where the part sits, or as written
+        if (m.headings || /^#{1,6} /m.test(m.body || "")) box.append(field(t("Headings in the text"), picker(t("Headings in the text"),
+          [{ uid: "", name: t("Fit under this place") }, { uid: "keep", name: t("As written") }], m.headings || "", (v) => { m.headings = v || undefined; changed(false); })));
         break;
-      case "map":
-        box.append(field(t("Map"), picker(t("Map"), choices.maps, m.src, (v) => { m.src = v; refreshSummary(m); changed(false); })));
-        if (!choices.maps.length) box.append(el("p", "modal-sentence", t("No built maps yet: make one in Atlas.")));
-        box.append(field(t("Caption"), text(m.caption, t("Caption"), (v) => { m.caption = v; })));
+      }
+      case "map":  // removed with Atlas (AT-22): an older part prints one line
+        box.append(el("p", "modal-sentence", t("Atlas moved to Cphy, so this map prints as one line. Remove the part, or add a Picture part with the map's file from C: > Maps.")));
         break;
+      case "cover": { // its design is the document's (Photo holds a picture); the words are the document's own
+        const d = doc.design, list = ((choices.design || {}).cover || []).filter((x) => x.uid !== "none");
+        const now = d.cover && d.cover !== "none" ? d.cover : "modern";
+        box.append(field(t("Design"), picker(t("Design"), list, now, (v) => { d.cover = v; changed(false); openPart(m.id); })));
+        if (now === "photo") {
+          box.append(field(t("Picture"), picker(t("Picture"), [{ uid: "", name: t("No picture") }, ...choices.pictures], m.src || "", (v) => { m.src = v; changed(false); })));
+        }
+        box.append(el("p", "dd-hint", t("The title, author and cover details come from the document.")));
+        break;
+      }
       case "picture":
         box.append(field(t("Picture"), picker(t("Picture"), choices.pictures, m.src, (v) => { m.src = v; refreshSummary(m); changed(false); openPart(m.id); })));
         box.append(field(t("Caption"), text(m.caption, t("Caption"), (v) => { m.caption = v; })));
         if (m.src) { m.labels = m.labels || []; box.append(...labelsField(m)); }
         break;
       case "quote":
-        box.append(field(t("Text"), text(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 6)));
+        box.append(field(t("Text"), rich(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 6)));
         box.append(field(t("Author"), text(m.author, t("Author"), (v) => { m.author = v; refreshSummary(m); })));
         box.append(field(t("Source"), text(m.ref, t("Source"), (v) => { m.ref = v; refreshSummary(m); })));
         box.append(el("p", "dd-hint", t("With a source it prints as a primary source; without, as a quotation.")));
@@ -821,7 +1119,9 @@
         box.append(field(t("Caption"), text(m.caption, t("Caption"), (v) => { m.caption = v; })));
         const sw = el("div", "field field-wide dd-switch-field");
         sw.append(el("label", "", t("The first row is the headings")), switchInput(m.headings, t("The first row is the headings"), (v) => { m.headings = v; changed(false); }));
-        box.append(sw);
+        const run = el("div", "field field-wide dd-switch-field");
+        run.append(el("label", "", t("Runs over pages")), switchInput(!!m.long, t("Runs over pages"), (v) => { m.long = v; changed(false); }));
+        box.append(sw, run);
         const grid = el("div", "dd-grid");
         const draw = () => {
           grid.replaceChildren();
@@ -878,12 +1178,20 @@
           const n = v.split(":").length;
           while (m.cols.length < n) m.cols.push([]);
           if (m.cols.length > n) { const extra = m.cols.splice(n).flat(); m.cols[n - 1].push(...extra); }
+          m.cell_align = (m.cell_align || []).concat(Array(n).fill("left")).slice(0, n);
           m.widths = v; changed(true); openPart(m.id);
         })));
         box.append(field(t("Gap"), picker(t("Gap"), opts([["narrow", t("Narrow")], ["normal", t("Normal")], ["wide", t("Wide")]]), m.gap, (v) => { m.gap = v; changed(false); })));
         const r = el("div", "field field-wide dd-switch-field"); r.append(el("label", "", t("A line between")), switchInput(m.rule, t("A line between"), (v) => { m.rule = v; changed(false); }));
         box.append(r);
-        if (m.mode === "side") box.append(field(t("Align"), picker(t("Align"), opts([["top", t("Top")], ["middle", t("Middle")]]), m.align, (v) => { m.align = v; changed(false); })));
+        if (m.mode === "side") {
+          box.append(field(t("Line up"), picker(t("Line up"), opts([["top", t("At the top")], ["middle", t("In the middle")], ["bottom", t("At the bottom")]]), m.align, (v) => { m.align = v; changed(false); })));
+          // each column's own alignment (István 2026-12-17: logos left, centre and right; a signature centred under its column)
+          const n = m.widths.split(":").length;
+          m.cell_align = (m.cell_align || []).concat(Array(n).fill("left")).slice(0, n);
+          const sides = opts([["left", t("Left")], ["center", t("Centre")], ["right", t("Right")]]);
+          m.cell_align.forEach((a, k) => box.append(field(t("Column %(a)s", { a: k + 1 }), picker(t("Column %(a)s", { a: k + 1 }), sides, a, (v) => { m.cell_align[k] = v; changed(false); }))));
+        }
         break;
       }
       case "answers": case "grid": case "glossary": case "bibliography": case "contents":
@@ -897,7 +1205,7 @@
         break;
       case "title": {
         box.append(layoutPicker(m, () => openPart(m.id)));
-        box.append(field(t("Title"), text(doc.title, t("Title"), (v) => { doc.title = v; })));
+        box.append(field(t("Title"), text(doc.title, t("Title"), (v) => { doc.title = v; refreshSummary(m); })));
         box.append(field(t("Subtitle"), text(doc.subtitle, t("Subtitle"), (v) => { doc.subtitle = v; })));
         // the details line under the title, or the header table above it (István 2026-12-12: titles far more customisable)
         const detail = (k, label) => field(label, text(m[k] || "", label, (v) => { m[k] = v; }));
@@ -906,21 +1214,7 @@
           detail("school", t("School")), detail("subject", t("Subject")), detail("cls", t("Class")), detail("teacher", t("Teacher")), detail("time", t("Time allowed")),
           swRow(t("The total points"), m.total, (v) => { m.total = v; }),
         ]));
-        if (kindOf() === "worksheet") {
-          doc.look = doc.look || {};
-          m.name_fields = m.name_fields || ["name", "cls", "date"];
-          const nameRow = (key, label) => swRow(label, m.name_fields.includes(key), (v) => {
-            const order = ["name", "cls", "group", "date"];
-            m.name_fields = order.filter((k) => (k === key ? v : m.name_fields.includes(k)));
-          });
-          box.append(fold("title-name", t("Name line"), [
-            swRow(t("Show the name line"), doc.look.nameline, (v) => { doc.look.nameline = v; openPart(m.id); }),
-            ...(doc.look.nameline ? [nameRow("name", t("Name")), nameRow("cls", t("Class")), nameRow("group", t("Group")), nameRow("date", t("Date")),
-              swRow(t("A box for the grade"), m.grade, (v) => { m.grade = v; }),
-              field(t("Where"), picker(t("Where"), [{ uid: "above", name: t("Above the title") }, { uid: "below", name: t("Under the title") }], m.name_pos || "above", (v) => { m.name_pos = v; changed(false); }))] : []),
-          ]));
-        }
-        box.append(field(t("Instructions"), text(m.instructions || "", t("Instructions"), (v) => { m.instructions = v; }, 3)));
+        box.append(field(t("Instructions"), rich(m.instructions || "", t("Instructions"), (v) => { m.instructions = v; }, 3)));
         // a thesis title page (Academic in a book, 2026-12-12): the institution, the supervisor, the place; the year is the document's
         if (doc.design.doc_class === "book" && partLayout(m) === "academic") {
           [["institution", t("Institution")], ["faculty", t("Faculty")], ["programme", t("Programme")], ["kind", t("Kind of work")],
@@ -928,15 +1222,8 @@
         }
         break;
       }
-      case "chapters": {
-        box.append(field(t("Chapters"), sourcesList(t("Add a tag"), /^(tag|space):/)));
-        box.append(el("p", "dd-hint", t("Each tag is a chapter, in this order; its notes are the sections.")));
-        const sw = (label, key) => { const r = el("div", "field field-wide dd-switch-field"); r.append(el("label", "", label), switchInput(m[key], label, (v) => { m[key] = v; changed(false); })); return r; };
-        box.append(sw(t("In this chapter"), "intro"), sw(t("Key terms"), "terms"));
-        if (choices.teaching) box.append(sw(t("Check yourself"), "check"));
-        break;
-      }
       default:
+        if (window.DDParts) window.DDParts.editor(m, box, helpers);
         break;
     }
     if (!NO_LAYOUT.includes(m.type)) layoutFields(m, box);
@@ -946,6 +1233,8 @@
   // ------------------------------------------------------------------ questions (2026-12-12): seven types, the answer, the space, points
 
   const LINES = { short: 2, long: 8 };
+  const QABOUT = { short: "A few lines to answer", long: "Room for a longer answer", choice: "Pick the right option", truefalse: "Say whether it is true",
+    cloze: "Write the missing words", matching: "Pair the items of two lists", ordering: "Put things in the right order" };
   const QICONS = { short: "pen-line", long: "align-left", choice: "list-checks", truefalse: "toggle-left", cloze: "text-cursor-input", matching: "link-2", ordering: "list-ordered" };
   function newQuestion(type) {
     const q = { id: "q" + Math.random().toString(36).slice(2, 9), type, q: "", a: "", lines: LINES[type] || 0, space: "lines", points: 0, keywords: [] };
@@ -1193,12 +1482,10 @@
     const opts = (pairs) => pairs.map(([uid, name]) => ({ uid, name }));
     box.append(field(t("Title"), text(m.title, t("Title"), (v) => { m.title = v; refreshSummary(m); })));
     box.append(field(t("Type"), picker(t("Type"), choices.bank_types || [], m.qtype, (v) => { m.qtype = v; m.lines = LINES[v] || m.lines; changed(false); refreshSummary(m); openPart(m.id); })));
-    box.append(field(m.qtype === "map" ? t("Places to name") : t("How many"), numberInput(m.count, t("How many"), (v) => { m.count = Math.round(v); refreshSummary(m); fetchBank(); }, 100)));
-    if (m.qtype === "map") {
-      const maps = (choices.maps || []).map((x) => ({ uid: x.uid.replace(/^\/atlas\/maps\//, ""), name: x.name }));
-      box.append(field(t("Map"), picker(t("Map"), maps, m.map, (v) => { m.map = v; changed(false); fetchBank(); })));
-      box.append(el("p", "dd-hint", t("Each variant numbers other places of the map's blank map (made in Atlas).")));
+    if (m.qtype === "map") {  // an old blank map, removed with Atlas (AT-22): the sheet prints without it
+      box.append(el("p", "dd-hint", t("Blank maps left with Atlas (moved to Cphy): the sheet prints without this one. Pick another type or remove the part.")));
     } else {
+      box.append(field(t("How many"), numberInput(m.count, t("How many"), (v) => { m.count = Math.round(v); refreshSummary(m); fetchBank(); }, 100)));
       box.append(field(t("Keywords"), wordsInput(m.keywords, t("Keywords"), (v) => { m.keywords = v; fetchBankSoon(); })));
       box.append(el("p", "dd-hint", t("Only questions with all these keywords are drawn.")));
       const shares = text((m.split || []).map((x) => `${x.keyword} ${x.percent}`).join("\n"), t("Shares"), (v) => {
@@ -1260,7 +1547,7 @@
       || (x.type === "table" && (x.rows || []).some((r) => r.some((c) => String(c).startsWith("=")))));
     bar.replaceChildren();
     bar.hidden = !has;
-    if (!has) return;
+    if (!has) { drawTabs(false); return; }
     const names = dp && dp.dataset.examNames ? dp.dataset.examNames.split("|") : [];
     if (names.length > 1) {
       const prev = el("button", "icon-btn"); prev.type = "button"; prev.title = t("Previous variant"); prev.setAttribute("aria-label", t("Previous variant")); prev.append(icon("chevron-left"));
@@ -1272,9 +1559,22 @@
       which.classList.add("dd-variant");
       bar.append(prev, which, next);
     }
-    const sw = el("label", "dd-strip-switch");
-    sw.append(switchInput(answers, t("Answer sheet"), (v) => { answers = v; drawPages(); }), el("span", "", t("Answer sheet")));
-    bar.append(sw);
+    if (!bar.childElementCount) bar.hidden = true;
+    drawTabs(has);
+  }
+  // Worksheet | Answer sheet over the pages (István 2026-12-20: "a different tab for the same document"), in place of a switch.
+  function drawTabs(has) {
+    const tabs = $("[data-dd-tabs]");
+    if (!tabs) return;
+    tabs.replaceChildren(); tabs.hidden = !has;
+    if (!has) { if (answers) { answers = false; drawPages(); } return; }
+    const kind = kindOf(), exam = choices.teaching && walk().some((x) => x.type === "bank");
+    [[false, exam ? t("Exam") : kind === "worksheet" ? t("Worksheet") : t("The document")], [true, t("Answer sheet")]].forEach(([on, name]) => {
+      const b = el("button", "dd-sheet-tab" + (answers === on ? " is-on" : ""), name); b.type = "button";
+      b.setAttribute("role", "tab"); b.setAttribute("aria-selected", answers === on ? "true" : "false");
+      b.addEventListener("click", () => { if (answers !== on) { answers = on; drawPages(); } });
+      tabs.append(b);
+    });
   }
 
   // From the question bank (Teaching): questions written in other documents, dropped into an Exercises part as they are.
@@ -1306,12 +1606,17 @@
     });
     return box;
   }
-  const NOT_PRINTED = { worksheet: "Not printed in a worksheet", article: "Not printed in an article", book: "Not printed in a book" };
-  const USE_AS = { worksheet: "Use as the defaults for every worksheet", article: "Use as the defaults for every article", book: "Use as the defaults for every book" };
-  const OWN = { worksheet: "Texign's own defaults for worksheets", article: "Texign's own defaults for articles", book: "Texign's own defaults for books" };
+  // the kinds' own words; the kinds of 2026-12-17 (letter, form, poster, plan, CV, slides) share the general ones
+  const NOT_PRINTED = new Proxy({ worksheet: "Not printed in a worksheet", article: "Not printed in an article", book: "Not printed in a book" },
+    { get: (o, k) => o[k] || "Not printed in this kind of document" });
+  const USE_AS = new Proxy({ worksheet: "Use as the defaults for every worksheet", article: "Use as the defaults for every article", book: "Use as the defaults for every book" },
+    { get: (o, k) => o[k] || "Use as the defaults for this kind" });
+  const OWN = new Proxy({ worksheet: "Texign's own defaults for worksheets", article: "Texign's own defaults for articles", book: "Texign's own defaults for books" },
+    { get: (o, k) => o[k] || "Texign's own defaults for this kind" });
   function redrawPanel() { const sc = insp.body.parentElement.scrollTop; showDocument(); insp.body.parentElement.scrollTop = sc; }
   // a closed section; `keys` are the look choices it holds, counted when they differ from the defaults
-  function section(key, title, rows, keys) {
+  // `extra`: changes counted inside it (More settings counts what its sections hold, and leaves Back to the defaults to them)
+  function section(key, title, rows, keys, extra) {
     rows = rows.filter(Boolean);
     if (!rows.length) return null;
     const d = defaultsNow(), L = doc.look || {};
@@ -1319,7 +1624,7 @@
     const designKeys = (keys || []).filter((k) => k.startsWith("design."));
     const diff = (keys || []).filter((k) => !k.startsWith("design.") && k in d && !same(L[k], d[k]));
     const designDiff = designKeys.map((k) => k.slice(7)).filter((k) => k in dd && D[k] !== dd[k]);
-    const count = diff.length + designDiff.length;
+    const count = diff.length + designDiff.length + (extra || 0);
     const isOpen = openSections.has(key);
     const box = el("div", "dd-sec" + (isOpen ? " is-open" : ""));
     const head = el("button", "dd-sec-head"); head.type = "button"; head.setAttribute("aria-expanded", isOpen ? "true" : "false");
@@ -1328,7 +1633,7 @@
     head.append(icon(isOpen ? "chevron-down" : "chevron-right"));
     const body = el("div", "dd-sec-body"); body.hidden = !isOpen;
     body.append(...rows);
-    if (count) {
+    if (count && !extra) {
       const back = el("button", "btn btn-sm dd-sec-reset", t("Back to the defaults")); back.type = "button";
       back.addEventListener("click", () => { diff.forEach((k) => { L[k] = clone(d[k]); }); designDiff.forEach((k) => { D[k] = dd[k]; }); changed(false); redrawPanel(); });
       body.append(back);
@@ -1382,18 +1687,12 @@
     return row;
   }
   function worksheetKeys(parts) {
-    const rule = doc.look.pts_rule || "manual";
-    return ["pts_rule", "pts_show", "points", "pts_start", "secnum", "qnumbers", "room", "truefalse"]
-      .concat(rule === "each" ? ["pts_each"] : rule === "total" ? ["pts_total"] : rule === "type" ? PT_TYPES.map(([k]) => "pt_" + k) : [])
+    return ["pts_show", "points", "pts_start", "secnum", "qnumbers", "room", "truefalse"]
       .concat(parts.some((x) => x.type === "bank") ? ["exercise", "questions"] : []);
   }
   function worksheetRows(parts) {
-    const rule = doc.look.pts_rule || "manual", bank = parts.some((x) => x.type === "bank");
+    const bank = parts.some((x) => x.type === "bank");
     return [
-      lookRow("pts_rule", t("Points")),
-      rule === "each" && lookNumber("pts_each", t("Points for each question")),
-      rule === "total" && lookNumber("pts_total", t("Total to split")),
-      ...(rule === "type" ? PT_TYPES.map(([k, label]) => lookNumber("pt_" + k, t(label))) : []),
       lookNumber("pts_start", t("Points from the start")),
       lookRow("pts_show", t("Show points")),
       lookRow("points", t("Points written as")),
@@ -1423,63 +1722,108 @@
     if (L.accent && !accents.some((a) => a.uid === L.accent)) accents.push({ uid: L.accent, name: L.accent });
     const top = el("div", "dd-doc-top");
     const shelf = (label, control) => { const f = el("div", "dd-top-field"); f.append(el("span", "dd-top-label", label), control); return f; };
+    const kindRow = settingRow(t("Kind"), picker(t("Kind"), (choices.kinds || []).filter((k) => !k.old || k.uid === kind), kind, (v) => {
+      // kinds New no longer offers (letter, form, poster, CV; István 2026-12-20) show only on a document that already is one;
+      // the theme and style follow the new kind's when they were the old kind's own; picked ones stay
+      const was = (choices.starts || {})[kind] || {}, will = (choices.starts || {})[v] || {};
+      const moveTheme = styleOf() === was.style, moveDensity = densityOf() === was.density;
+      const before = defaultsNow(); doc.kind = v; d.doc_class = v === "book" ? "book" : "article";
+      if (moveTheme && will.style) L.style = will.style;
+      L.density = moveDensity && will.density ? will.density : densityOf();
+      follow(before); changed(true); redrawPanel();
+    }));
+    // On top only what a document is mostly decided by (István 2026-12-20, "friendly and simple"): its title, its look (theme tiles
+    // and spacing), paper or screen, and a worksheet's points. Everything else waits under More settings.
     top.append(...[
-      shelf(t("Kind"), segmented(t("Kind"), choices.kinds || [], kind, (v) => {
-        // the theme and style follow the new kind's when they were the old kind's own; picked ones stay
-        const was = (choices.starts || {})[kind] || {}, will = (choices.starts || {})[v] || {};
-        const moveTheme = styleOf() === was.style, moveDensity = densityOf() === was.density;
-        const before = defaultsNow(); doc.kind = v; d.doc_class = v === "book" ? "book" : "article";
-        if (moveTheme && will.style) L.style = will.style;
-        L.density = moveDensity && will.density ? will.density : densityOf();
-        follow(before); changed(true); redrawPanel();
-      })),
-      shelf(t("Style"), segmented(t("Style"), choices.densities || [], densityOf(), (v) => { const before = defaultsNow(); L.density = v; follow(before); changed(false); redrawPanel(); })),
-      settingRow(t("Theme"), picker(t("Theme"), choices.themes_look || [], styleOf(), (v) => { const before = defaultsNow(); L.style = v; follow(before); changed(false); redrawPanel(); })),
-      opt.lang && designRow("lang", t("Language"), opt.lang),
+      settingRow(t("Title"), textBox(doc.title, t("Title"), (v) => { doc.title = v; walk().filter((x) => x.type === "title").forEach(refreshSummary); })),
+      shelf(t("Look"), themeTiles((v) => { const before = defaultsNow(); L.style = v; follow(before); changed(false); redrawPanel(); })),
+      shelf(t("Spacing"), segmented(t("Spacing"), choices.densities || [], densityOf(), (v) => { const before = defaultsNow(); L.density = v; follow(before); changed(false); redrawPanel(); })),
+      // what the document is made for (István 2026-12-17 21:16): each theme has a face for paper and one for screens
+      shelf(t("For"), segmented(t("For"), (choices.look.face || []), L.face || "print", (v) => { L.face = v; changed(false); redrawPanel(); })),
+      // room between questions (István 2026-12-20: "sometimes it's too crowded"), on top of the Spacing
+      kind === "worksheet" && shelf(t("Between questions"), segmented(t("Between questions"), (choices.look.qspace || []), L.qspace || "normal", (v) => { L.qspace = v; changed(false); redrawPanel(); })),
+      ...(kind === "worksheet" ? pointsRows() : []),
     ].filter(Boolean));
     const chapters = ((choices.layouts || {}).chapter || []).map((x) => (x.uid ? x : { uid: "", name: t("As the theme") }));
-    return [
-      top,
-      section("title", t("Title"), [
-        settingRow(t("Title"), textBox(doc.title, t("Title"), (v) => { doc.title = v; })),
+    const inner = [
+      section("title", t("Title page"), [
         settingRow(t("Subtitle"), textBox(doc.subtitle, t("Subtitle"), (v) => { doc.subtitle = v; })),
         settingRow(t("Author"), cover("author", doc.author, t("Author"), (v) => { doc.author = v; }, choices.front.author || "")),
         settingRow(t("Date"), cover("date", doc.date, t("Date"), (v) => { doc.date = v; }, null, true)),
       ], []),
-      kind === "worksheet" && section("worksheet", t("Worksheet"), worksheetRows(parts), worksheetKeys(parts)),
-      book && hasQuestions && section("questions", t("Questions"), [
+      kind === "worksheet" && [section("worksheet", t("Worksheet"), worksheetRows(parts), worksheetKeys(parts)), worksheetKeys(parts)],
+      book && hasQuestions && [section("questions", t("Questions"), [
         lookRow("points", t("Points written as")), lookRow("room", t("Room to answer")), lookRow("truefalse", t("True or false")),
-      ], ["points", "room", "truefalse"]),
-      kind === "worksheet" && choices.teaching && parts.some((x) => x.type === "bank") && section("exam", t("Exam variants"), examRows(), []),
-      section("page", t("Page"), [lookRow("paper", t("Paper")), lookRow("orientation", t("Orientation")), lookRow("margins", t("Margins")),
-        book && opt.sides && designRow("sides", t("Sides"), opt.sides)], ["paper", "orientation", "margins"].concat(book ? ["design.sides"] : [])),
-      section("type", t("Font and spacing"), [lookRow("font", t("Font")), lookRow("size", t("Size")), lookRow("spacing", t("Line spacing")), lookRow("emphasis", t("What stands out"))],
-        ["font", "size", "spacing", "emphasis"]),
-      section("headings", t("Headings"), [lookRow("h1", t("Headings")), lookRow("h2", t("Subheadings")), lookRow("h3", t("Small headings")),
-        book && lookRow("chapter", t("Chapter openings"), chapters)], ["h1", "h2", "h3", "chapter"]),
-      kind !== "worksheet" && section("notes", t("Notes and citations"), [
+      ], ["points", "room", "truefalse"]), ["points", "room", "truefalse"]],
+      [section("page", t("Page"), [lookRow("paper", t("Paper")), lookRow("orientation", t("Orientation")), lookRow("margins", t("Margins")),
+        lookSwitch("fit", t("Fit on one page")),
+        book && opt.sides && designRow("sides", t("Sides"), opt.sides)], ["paper", "orientation", "margins", "fit"].concat(book ? ["design.sides"] : [])),
+        ["paper", "orientation", "margins", "fit"].concat(book ? ["design.sides"] : [])],
+      [section("type", t("Font and spacing"), [lookRow("font", t("Font")), lookRow("size", t("Size")), lookRow("spacing", t("Line spacing")), lookRow("emphasis", t("Emphasis"))],
+        ["font", "size", "spacing", "emphasis"]), ["font", "size", "spacing", "emphasis"]],
+      [section("headings", t("Headings"), [lookRow("h1", t("Headings")), lookRow("h2", t("Subheadings")), lookRow("h3", t("Small headings")),
+        book && lookRow("chapter", t("Chapter openings"), chapters)], ["h1", "h2", "h3", "chapter"]), ["h1", "h2", "h3", "chapter"]],
+      kind !== "worksheet" && [section("notes", t("Notes and citations"), [
         opt.notes && designRow("notes", t("Notes as"), opt.notes),
         opt.citations && designRow("citations", t("Citations"), opt.citations),
-      ], ["design.notes", "design.citations"]),
-      section("furniture", t("Header and footer"), [
+      ], ["design.notes", "design.citations"]), ["design.notes", "design.citations"]],
+      [section("furniture", t("Header and footer"), [
         slot("header", 0, t("Header, left")), slot("header", 1, t("Header, centre")), slot("header", 2, t("Header, right")),
         slot("footer", 0, t("Footer, left")), slot("footer", 1, t("Footer, centre")), slot("footer", 2, t("Footer, right")),
         lookSwitch("first", t("On the first page too")),
         el("p", "dd-hint", t("Write {page}, {pages}, {title}, {author}, {date}, {total} for the points, or {name} for a line to write on.")),
-      ], ["header", "footer", "first"]),
-      section("colour", t("Colour"), [
+      ], ["header", "footer", "first"]), ["header", "footer", "first"]],
+      [section("colour", t("Colour"), [
         designRow("theme", t("Colours"), themeList()),
         lookRow("accent", t("Accent"), accents),
-        lookSwitch("print", t("Print friendly")),
+        (L.face || "print") === "print" && lookSwitch("print", t("Ink only")),
         settingRow(t("Watermark"), textBox(L.watermark, t("Watermark"), (v) => { L.watermark = v; })),
-      ], ["design.theme", "accent", "print", "watermark"]),
-      book && section("cover", t("Cover and colophon"), [
+      ], ["design.theme", "accent", "print", "watermark", "face"]), ["design.theme", "accent", "print", "watermark"]],
+      book && section("cover", t("Cover and last page"), [
         opt.cover && settingRow(t("Cover"), picker(t("Cover"), opt.cover.filter((x) => x.uid !== "none"), d.cover === "none" ? "modern" : d.cover, set("cover"))),
         ...choices.details.filter((f) => f.key !== "author").map((f) =>
           settingRow(t(f.label), cover(f.key, (doc.details || {})[f.key], t(f.label), (v) => { doc.details = doc.details || {}; if (v) doc.details[f.key] = v; else delete doc.details[f.key]; },
             ruleName(f.key, choices.front[f.key])))),
       ], []),
     ].filter(Boolean);
+    const sections = inner.map((x) => (Array.isArray(x) ? x[0] : x)).filter(Boolean);
+    const moreChanged = inner.filter(Array.isArray).reduce((n, x) => n + changedCount(x[1]), 0);
+    return [
+      top,
+      kind === "worksheet" && choices.teaching && parts.some((x) => x.type === "bank") && section("exam", t("Exam variants"), examRows(), []),
+      section("more", t("More settings"), [kindRow, opt.lang && designRow("lang", t("Language"), opt.lang), ...sections], [], moreChanged),
+    ].filter(Boolean);
+  }
+  // How many of these look (or "design.") choices differ from the defaults of this kind, theme and style.
+  function changedCount(keys) {
+    const d = defaultsNow(), L = doc.look || {}, dd = choices.design_defaults || {}, D = doc.design || {};
+    return (keys || []).filter((k) => (k.startsWith("design.") ? (k.slice(7) in dd && D[k.slice(7)] !== dd[k.slice(7)]) : (k in d && !same(L[k], d[k])))).length;
+  }
+  // The Look (István 2026-12-20): the themes as small tiles, each with a sample in its own face, instead of a dropdown.
+  function themeTiles(onPick) {
+    const box = el("div", "dd-themes"), now = styleOf().replace(/-print$/, "");
+    box.setAttribute("role", "radiogroup"); box.setAttribute("aria-label", t("Look"));
+    (choices.themes_look || []).forEach((th) => {
+      const st = (choices.styles || []).find((x) => x.uid === th.uid) || {};
+      const b = el("button", "dd-theme" + (th.uid === now ? " is-on" : "") + " is-" + (st.face || "sans") + " is-" + th.uid);
+      b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", th.uid === now ? "true" : "false");
+      const sample = el("span", "dd-theme-sample"); sample.append(el("span", "dd-theme-aa", "Aa"), el("span", "dd-theme-bar"));
+      b.append(sample, el("span", "dd-theme-name", th.name));
+      b.addEventListener("click", () => { if (th.uid !== now) onPick(th.uid + (styleOf().endsWith("-print") ? "-print" : "")); });
+      box.append(b);
+    });
+    return box;
+  }
+  // A worksheet's points in one row (István 2026-12-20): one each, by question type, or a total to split; the numbers for each
+  // type fold under the row, closed until wanted.
+  function pointsRows() {
+    const rule = doc.look.pts_rule || "manual";
+    return [
+      lookRow("pts_rule", t("Points")),
+      rule === "each" && lookNumber("pts_each", t("Points for each question")),
+      rule === "total" && lookNumber("pts_total", t("Total to split")),
+      rule === "type" && section("pts_types", t("Points for each type"), PT_TYPES.map(([k, label]) => lookNumber("pt_" + k, t(label))), PT_TYPES.map(([k]) => "pt_" + k)),
+    ];
   }
 
   // ------------------------------------------------------------------ parts dragged on the pages (István 2026-12-12)
@@ -1525,39 +1869,140 @@
 
   // ------------------------------------------------------------------ export
 
+  // Export and Print show the work as it goes in a corner toast (István 2026-12-20: "a process showing, not in the background", then
+  // "why not a toast?"): the step it is on, a bar and the seconds; when it ends, a toast with Open or Download. The page stays usable.
+  const FORMATS = { md: t("Markdown"), docx: t("Word (.docx)"), tex: t("LaTeX source (ZIP)") };
+  function exportWindow(title, name) {
+    const started = Date.now(), secs = () => Math.max(1, Math.round((Date.now() - started) / 1000));
+    let label = "", pct = 0;
+    const head = title;
+    const tst = window.ccToast({ title: head, message: " ", icon: "printer", persistent: true, progress: 0 });
+    const show = () => tst.set({ title: head, message: label + " · " + t("%(a)s s", { a: secs() }), icon: "printer", progress: pct / 100 });
+    const w = {
+      get open() { return tst.isAlive(); },
+      close: () => tst.dismiss(),
+      step(key, text) { label = text; show(); },
+      progress(p) { pct = p; show(); },
+      tick() { show(); },
+      done(text, buttons) {
+        tst.dismiss();
+        window.ccToast({ title: name, message: text + " · " + t("%(a)s s", { a: secs() }), duration: 15000,
+          actions: buttons.filter(([, kind]) => kind !== "ghost").map(([l, , act]) => ({ label: l, onAction: act })) });
+      },
+      failed(text, buttons) {
+        tst.dismiss();
+        window.ccToast({ message: text, variant: "error", duration: 15000,
+          actions: buttons.filter(([, kind]) => kind !== "ghost").map(([l, , act]) => ({ label: l, onAction: act })) });
+      },
+    };
+    return w;
+  }
+  const download = (href, name) => { const a = document.createElement("a"); a.href = href; a.download = name || ""; document.body.append(a); a.click(); a.remove(); };
+
   document.querySelectorAll("[data-dd-export]").forEach((a) => a.addEventListener("click", async (e) => {
     e.preventDefault();
-    clearTimeout(saveTimer);
-    await save();
-    location.href = `/documents/doc/export?format=${a.dataset.ddExport}&path=${encodeURIComponent(path)}`;
+    const format = a.dataset.ddExport, label = FORMATS[format] || format;
+    const w = exportWindow(t("Exporting %(a)s", { a: doc.title + " · " + label }), doc.title + " · " + label);
+    w.step("save", t("Save the document")); w.progress(10); w.tick();
+    const timer = setInterval(() => w.open && w.tick(), 1000);
+    try {
+      clearTimeout(saveTimer);
+      await save();
+      w.step("make", format === "docx" ? t("Make the Word file with pandoc") : format === "md" ? t("Write the Markdown") : t("Gather the LaTeX source and pictures"));
+      w.progress(45);
+      const r = await fetch(`/documents/doc/export?format=${format}&path=${encodeURIComponent(path)}`);
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || j.error || "HTTP " + r.status); }
+      const blob = await r.blob(), got = (r.headers.get("content-disposition") || "").match(/filename\*=UTF-8''([^;]+)/);
+      const file = got ? decodeURIComponent(got[1]) : "document." + format, href = URL.createObjectURL(blob);
+      clearInterval(timer);
+      download(href, file);
+      setTimeout(() => URL.revokeObjectURL(href), 120000);
+      if (!w.open) return toast(t("Exported %(file)s", { file }));
+      w.done(t("Downloaded %(file)s", { file }), [[t("Download again"), "", () => download(href, file)]]);
+    } catch (err) {
+      clearInterval(timer);
+      if (!w.open) return toast(err.message);
+      w.failed(err.message, []);
+    }
   }));
+  // ⋯ > Save as template: this document as it is now, for New (files in α/Templates/Documents)
+  document.querySelectorAll("[data-dd-template]").forEach((b) => b.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try {
+      const j = await (await api("/documents/doc/template", { doc })).json();
+      choices.templates = j.templates || choices.templates;
+      toast(t("Saved as a template: New offers it now."));
+    } catch (err) { toast(err.message); }
+  }));
+  // A build's steps as texign-build tells them (jobs.py keeps the one it is on): the label and how far along it is
+  function buildStep(stage, exam) {
+    const [sheet, step, n] = exam ? stage.split(":") : [""].concat(stage.split(":"));
+    const half = sheet === "answers" ? 50 : 0, scale = exam ? 0.5 : 1;
+    const names = { biber: t("Bibliography"), glossary: t("Glossary"), index: t("Index") };
+    let label, pct;
+    if (step === "pass" && n === "1") { label = t("Lay out the pages"); pct = 30; }
+    else if (step === "pass") { label = t("Check page numbers and references (pass %(a)s)", { a: n }); pct = Math.min(88, 55 + 10 * (+n - 2)); }
+    else { label = names[step] || step; pct = 45; }
+    if (exam) label = (sheet === "answers" ? t("Answers") : t("Exams")) + ": " + label;
+    return { key: stage, label, pct: (exam ? 5 : 0) + half + pct * scale };
+  }
   async function print(what) {
     if (!root.dataset.ready) { if (window.ccToast) window.ccToast({ message: t("TeX Live is not installed on the server, so the document cannot be printed yet."), variant: "error" }); return; }
     clearTimeout(saveTimer);
     if (what !== "answers") what = choices.teaching && walk().some((x) => x.type === "bank") ? "exam" : "";
+    const exam = what === "exam";
+    const name = doc.title + (what === "answers" ? " · " + t("answer sheet") : exam ? " · " + t("every variant") : "");
+    const w = exportWindow(t("Printing %(a)s", { a: name }), name);
+    w.step("save", t("Save the document")); w.progress(4); w.tick();
+    const timer = setInterval(() => w.open && w.tick(), 1000);
+    const stop = () => clearInterval(timer);
     let job;
     try {
       const out = await (await api("/documents/doc/build", { path, doc, what })).json();
       job = out.job; doc.printed = out.printed;
-    } catch (e) { return toast(e.message); }
-    // Printing tells its progress in toasts (István 2026-12-12), never in the page.
-    const name = doc.title + (what === "answers" ? " · " + t("answer sheet") : what === "exam" ? " · " + t("every variant") : "");
-    toast(t("Printing %(a)s: it takes a few seconds.", { a: name }));
-    for (let i = 0; i < 200; i++) {
-      await new Promise((r) => setTimeout(r, 1500 + i * 100));
+    } catch (e) {
+      stop();
+      if (!w.open) return toast(e.message);
+      return w.failed(e.message, []);
+    }
+    w.step("queue", t("Send it to the printer")); w.progress(8);
+    let seen = "";
+    for (let i = 0; i < 1200; i++) {
+      await new Promise((r) => setTimeout(r, w.open ? 600 : 1500 + Math.min(i, 60) * 100));
       let j;
       try { j = await (await fetch(`/documents/jobs/${job}`)).json(); } catch (e) { continue; }
+      if (j.state === "queued" && j.ahead) w.step("queue", t("Wait for the printer: %(a)s before this one", { a: j.ahead }));
+      if (j.stage && j.stage !== seen && j.state === "running") {
+        seen = j.stage;
+        if (j.stage === "keep") { w.step("keep", exam ? t("Keep the ZIP in Files") : t("Keep the PDF in Files")); w.progress(95); }
+        else { const s = buildStep(j.stage, exam); w.step(s.key, s.label); w.progress(s.pct); }
+      } else if (j.state === "running" && !seen) { const s = buildStep(exam ? "exams:pass:1" : "pass:1", exam); w.step(s.key, s.label); w.progress(s.pct); seen = s.key; }
       if (j.state === "done") {
-        const file = `/documents/jobs/${job}/file`;
-        if (window.ccToast) window.ccToast({ message: t("%(a)s is printed.", { a: name }), duration: 12000,
-          actionLabel: what === "exam" ? t("Download the ZIP") : t("Open the PDF"), onAction: () => window.open(file, "_blank", "noopener") });
-        return;
+        stop();
+        const file = `/documents/jobs/${job}/file`, where = j.file || "";
+        if (!w.open) {
+          if (window.ccToast) window.ccToast({ message: t("%(a)s is printed.", { a: name }), duration: 12000,
+            actionLabel: exam ? t("Download the ZIP") : t("Open the PDF"), onAction: () => window.open(file, "_blank", "noopener") });
+          return;
+        }
+        w.step("keep", exam ? t("Keep the ZIP in Files") : t("Keep the PDF in Files"));
+        const saved = t("Kept in Files: %(file)s", { file: where.split("/").pop() || where });
+        return w.done(saved, exam
+          ? [[t("Close"), "ghost", w.close], [t("Download the ZIP"), "primary", () => download(file)]]
+          : [[t("Close"), "ghost", w.close], [t("Download"), "", () => download(file)], [t("Open the PDF"), "primary", () => window.open(file, "_blank", "noopener")]]);
       }
       if (j.state === "failed") {
-        if (window.ccToast) window.ccToast({ message: t("%(a)s could not be printed: %(b)s", { a: name, b: j.error || t("see Builds") }), variant: "error", duration: 12000 });
-        return;
+        stop();
+        const why = j.error || t("see Builds");
+        if (!w.open) {
+          if (window.ccToast) window.ccToast({ message: t("%(a)s could not be printed: %(b)s", { a: name, b: why }), variant: "error", duration: 12000 });
+          return;
+        }
+        return w.failed(t("%(a)s could not be printed: %(b)s", { a: name, b: why }),
+          [[t("Try again"), "primary", () => print(what)]]);
       }
     }
+    stop();
   }
   document.querySelectorAll("[data-dd-print]").forEach((b) => b.addEventListener("click", () => print(b.dataset.ddPrint)));
 
@@ -1597,6 +2042,13 @@
       if (holder) open = holder.id;
     }
     drawAll();
+    // A document just made in the New window opens ready to type (István 2026-12-20): its first part to write in is picked.
+    const url = new URL(location.href);
+    if (url.searchParams.get("new")) {
+      url.searchParams.delete("new"); window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      const first = walk().find((x) => ["text", "question", "bigtext", "callout", "quote", "table", "dated"].includes(x.type)) || walk().find((x) => x.type === "title");
+      if (first) openPart(first.id, true);
+    }
     fetchBank();
     drawUndo();
     if (pendingQuestion) setTimeout(() => { pendingQuestion = ""; }, 400);

@@ -10,10 +10,15 @@ from . import themes
 
 KEY = "notebook_export_defaults"
 DEFAULTS = {"format": "texign", "together": "1", "doc_class": "article", "lang": "ro", "notes": "foot", "citations": "chicago", "sides": "two",
-            "bibliography": "1", "theme": themes.PLAIN, "cover": "none", "colophon": "0"}
-COVERS = {"none": "No cover", "plain": "Plain cover", "modern": "Modern cover"}
+            "bibliography": "1", "theme": themes.PLAIN, "cover": "none", "colophon": "0",
+            "endnotes": "chapter", "notenumbers": "chapter"}
+COVERS = {"none": "No cover", "plain": "Plain cover", "modern": "Modern cover", "photo": "Photo cover"}  # Photo: István 2026-12-20, "picture first, strong type"
 FRONT_KEY = "texign_front"
-FRONT = ("author", "organization", "department", "role", "contact", "version", "status", "location", "copyright", "docid")  # cover and colophon details
+COVER = ("author", "organization", "department", "role", "contact", "version", "status", "location", "copyright", "docid")  # cover and colophon details
+# My details (István 2026-12-17): who makes the documents, typed once; letters, signatures, logos and titles take them when a part
+# leaves them empty. Name, role, organisation and place are the cover's own.
+ME = ("author", "role", "organization", "address", "location", "phone", "email", "logo", "signature")
+FRONT = COVER + ("address", "phone", "email", "logo", "signature")
 
 
 def get(conn: sqlite3.Connection) -> dict[str, str]:
@@ -50,7 +55,8 @@ def follow_language_card(conn: sqlite3.Connection) -> None:
 def allowed(conn: sqlite3.Connection) -> dict[str, list[str]]:
     return {"format": ["texign", "print", "tex", "markdown"], "together": ["1", "0"], "doc_class": list(notebook_latex.CLASSES), "lang": list(notebook_latex.LANGS),
             "notes": list(notebook_latex.NOTES), "citations": list(notebook_latex.CITATIONS), "sides": ["two", "one"], "bibliography": ["1", "0"],
-            "theme": list(themes.names(conn)), "cover": list(COVERS), "colophon": ["1", "0"]}
+            "theme": list(themes.names(conn)), "cover": list(COVERS), "colophon": ["1", "0"],
+            "endnotes": list(notebook_latex.ENDNOTES), "notenumbers": list(notebook_latex.NOTENUMBERS)}
 
 
 def update(conn: sqlite3.Connection, changes: dict) -> dict[str, str]:
@@ -81,10 +87,16 @@ def front(conn: sqlite3.Connection) -> dict[str, str]:
     return {k: str(stored.get(k) or "") for k in FRONT}
 
 
+def _address(value) -> str:
+    """An address keeps its lines (four at most)."""
+    rows = [" ".join(r.split())[:200] for r in str(value or "").replace("\r", "").split("\n")]
+    return "\n".join([r for r in rows if r][:4])
+
+
 def update_front(conn: sqlite3.Connection, changes: dict) -> dict[str, str]:
     unknown = set(changes) - set(FRONT)
     if unknown:
         raise ValueError(f"Unknown cover detail {sorted(unknown)[0]}; the details are {', '.join(FRONT)}")
-    chosen = {**front(conn), **{k: " ".join(str(v or "").split())[:200] for k, v in changes.items()}}
+    chosen = {**front(conn), **{k: (_address(v) if k == "address" else " ".join(str(v or "").split())[:300]) for k, v in changes.items()}}
     db.set_app_meta(conn, FRONT_KEY, json.dumps(chosen))
     return chosen

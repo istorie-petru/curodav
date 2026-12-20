@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% from "_date_time_fields.html" import date_field with context %}
+{# Set balance (canon 13): the balance the bank or the wallet shows on a day; the difference becomes one balance correction,
+   which moves the account and never counts as income or spending. #}
+{% block title %}{{ _("Set balance") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Set balance", size="small", form='finance-balance-form', save_label='Set') %}
+<form method="post" action="/finance/accounts/{{ a.uid }}/balance" id="finance-balance-form" data-cc-change="finance">
+    <div class="field-grid">
+        <div class="field field-wide"><label for="balance-amount">{{ _("%(a)s balance, in %(c)s", a=a.name, c=a.currency) }}</label>{{ text_input({'id': 'balance-amount', 'name': 'amount', 'inputmode': 'decimal', 'required': true, 'autofocus': true}) }}</div>
+        <div class="field field-wide"><label>{{ _("On") }}</label>{{ date_field('date', today, required=true, label='On') }}</div>
+    </div>
+</form>
+<p class="modal-sentence">{{ _("The difference is recorded as a balance correction.") }}</p>
+{% endcall %}
+{% endblock %}

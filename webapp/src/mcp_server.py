@@ -320,11 +320,13 @@ TOOLS = [
     Tool("get_contact", "Read a contact", "One contact with every field.", {"uid": _s("The contact's uid.")}, ("uid",),
          lambda c, a, _t: api_contacts.get_contact(c, a["uid"]), scope="read:contacts"),
     Tool("save_contact", "Save a contact",
-         "Adds a contact, or changes the one with uid; fields left out keep their value and lists replace whole. Plain fields: full_name, "
-         "pseudonym, title, org, role, notes, birthday (YYYY-MM-DD), phones and emails ({type, value}), websites ({type, url}), addresses. "
+         "Adds a contact or an organization (kind org), or changes the one with uid; fields left out keep their value and lists replace "
+         "whole. Plain fields: full_name, pseudonym, title, org (links the person to the organization of that name), role, notes, "
+         "birthday (YYYY-MM-DD), phones and emails ({type, value}), websites ({type, url}), addresses. "
          "Contacts cannot be deleted here.",
          {"uid": _s("The contact to change; left out, a new one is added."), "full_name": _s("The name; needed for a new contact."),
           "pseudonym": _s("Another name."), "title": _s("Honorary title, such as Dr."), "org": _s("Organisation."), "role": _s("Role there."),
+          "kind": {"type": "string", "enum": ["person", "org"], "description": "person (the default) or org, for a new contact."},
           "notes": _s("Notes."), "birthday": _s("YYYY-MM-DD."),
           "phones": {"type": "array", "items": {"type": "object"}, "description": "Each {type, value}."},
           "emails": {"type": "array", "items": {"type": "object"}, "description": "Each {type, value}."},
@@ -332,22 +334,16 @@ TOOLS = [
           "addresses": {"type": "array", "items": {"type": "object"}, "description": "Each {type, street, city, region, postal_code, country}."}}, (),
          lambda c, a, _t: api_contacts.save_contact(c, uid=a.get("uid", ""), fields={k: v for k, v in a.items() if k != "uid"}), scope="write:contacts"),
     Tool("teaching_overview", "Teaching overview",
-         "The school year, every class with its next lesson and next examination, and how many lesson plans and bank questions there are.",
+         "The school year, every class with its next lesson and next examination, and how many notes the lessons link.",
          {}, (), lambda c, a, _t: api_teaching.overview(c), scope="read:teaching"),
     Tool("get_course", "Read a class",
          "One class: its sheet, timetable, syllabus units, examinations, readings, students, and the lessons of one month with their lesson plans.",
          {"uid": _s("The class uid, from teaching_overview."), "month": _s("YYYY-MM; this month when left out.")}, ("uid",),
          lambda c, a, _t: api_teaching.course(c, a["uid"], a.get("month", "")), scope="read:teaching"),
     Tool("list_lesson_plans", "List lesson plans",
-         "Lesson plans (notes; read one with get_note) with tags, keywords and how many lessons link them.",
-         {"q": _s("Words in the title or keywords."), "tag": _s("A tag name."), "keyword": _s("One keyword.")}, (),
-         lambda c, a, _t: {"items": api_teaching.plans(c, q=a.get("q", ""), tag=a.get("tag", ""), keyword=a.get("keyword", ""))}, scope="read:teaching"),
-    Tool("list_questions", "List bank questions",
-         "The question bank: questions and texts with type, options, answer and keywords.",
-         {"q": _s("Words to look for."), "type": _s("A question type, such as choice or short."),
-          "keywords": {"type": "array", "items": {"type": "string"}, "description": "Keywords every question must have."}}, (),
-         lambda c, a, _t: {"items": api_teaching.questions(c, q=a.get("q", ""), qtype=a.get("type", ""), keywords=a.get("keywords") or [])},
-         scope="read:teaching"),
+         "Lesson plans: plain notes (read one with get_note) in α > Teaching, with a class's tag, or linked to a lesson; with tags and how many lessons link them.",
+         {"q": _s("Words in the title."), "tag": _s("A tag name.")}, (),
+         lambda c, a, _t: {"items": api_teaching.plans(c, q=a.get("q", ""), tag=a.get("tag", ""))}, scope="read:teaching"),
 ]
 _AREA = {"search": "read", "list_organisation": "read", "list_tasks": "read:calendar", "get_task": "read:calendar",
          "list_events": "read:calendar", "get_event": "read:calendar", "academic_overview": "read:university",
@@ -357,7 +353,7 @@ _TEXIGN = texign_mcp.tools(Tool)
 TOOLS += _TEXIGN
 _MORE = mcp_more.tools(Tool, _s)
 TOOLS += _MORE
-_MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN} | {n: "teaching" for n in ("teaching_overview", "get_course", "list_lesson_plans", "list_questions")}
+_MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN} | {n: "teaching" for n in ("teaching_overview", "get_course", "list_lesson_plans")}
 _MODULE_OF |= {n: "finance" for n in ("finance_overview", "list_transactions", "save_transaction")}
 _MODULE_OF |= {n: "library" for n in ("list_playlists", "listening_stats", "add_to_playlist", "list_pictures", "list_picture_albums")}
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}

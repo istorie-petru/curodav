@@ -28,6 +28,7 @@
 </div>
 {% call section_row('') %}{{ _("Details") }}{% endcall %}
 <div class="card">
+    {{ link_row('/settings/pdf-engine/documents/me', 'My details', d.me_filled ~ ' of ' ~ d.me_total ~ ' filled in', icon_name='user') }}
     {{ link_row('/settings/pdf-engine/documents/cover', 'Cover details', d.front_filled ~ ' of ' ~ d.front_total ~ ' filled in', icon_name='book-image') }}
     {{ link_row('/settings/pdf-engine/documents/recipes', 'Recipes', d.recipes ~ (' saved recipe' if d.recipes == 1 else ' saved recipes'), icon_name='file-cog') }}
 </div>

@@ -1,7 +1,13 @@
-"""Automatic backups: a complete copy of the database at 10:00 and 18:00 and at every server start, kept a week, and the
-ways back from one: the whole database, or only one note or one discipline.
+"""Automatic backups: a complete copy of the database at 10:00 and 18:00 and at every server start, kept in tiers (all of the
+last two days, then one a day for two weeks, one a week for two months, one a month for a year), and the ways back from one:
+the whole database, or only one note or one discipline.
 
-Feature document: curodav-notes/documentation/features/api-and-mcp.md (Backups)
+Feature document: curodav-notes/documentation/canon.md (21. Server, backups)
+
+An automatic copy whose data is the same as the newest backup's is not kept: the day's slot counts as made ("unchanged").
+The data is compared by a fingerprint of every table but the derived and passing ones (search indexes, sessions, the bell,
+timings). When backups grow past SPACE_SHARE of the disk or the disk has less than SPACE_FREE left, the oldest are thinned
+first (never the last two days) and the bell says so.
 
 A copy is made with SQLite's online backup API and stored gzipped in `<backup_dir>/snapshots`, named
 `curodav-<YYYYMMDD-HHMM>-<kind>.sqlite.gz` in the user's time. A daily copy that was missed because the server was off is
@@ -13,6 +19,7 @@ from __future__ import annotations
 
 import atexit
 import gzip
+import hashlib
 import json
 import re
 import shutil
@@ -24,17 +31,63 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import clock, picture_backups
+from . import backup_watch, clock, picture_backups
 from .log import get_logger
 
 logger = get_logger(__name__)
 
 DAILY = {"morning": "10:00", "evening": "18:00"}
 KINDS = {"morning": "Morning", "evening": "Evening", "start": "Server start", "restore": "Before restoring", "manual": "Made by hand"}
-KEEP_DAYS = 7
+KEEP_DAYS = 7  # what the Settings timeline and the second disk's "all of the last week" mean by recent
 KEEP_START = 5
+# (age limit, one per period): everything younger than the first; then the newest of each period up to its age limit
+TIERS = ((timedelta(days=2), ""), (timedelta(days=14), "day"), (timedelta(days=61), "week"), (timedelta(days=365), "month"))
+SPACE_SHARE = 0.10
+SPACE_FREE = 5 * 1024 ** 3
+FINGERPRINTS = "fingerprints.json"
+UNCHANGED = "unchanged.json"
+VOLATILE = ("perf_daily", "notifications", "processes", "login_sessions", "api_activity", "module_activity",
+            "file_tree", "note_files")  # passing, or an index of files on disk that is made again
+_PASSING_META = re.compile(r"(_last|_signature|_checked|_checked_at|_seen|_run_at)$")  # app_meta keys that only note when a job ran
 _NAME = re.compile(r"^curodav-(\d{8})-(\d{4})-(morning|evening|start|restore|manual)\.sqlite\.gz$")
 _lock = threading.Lock()
+
+
+class BackupError(RuntimeError):
+    pass
+
+
+class Unchanged(Exception):
+    """Nothing changed since the newest backup, which stands for this one: args[0] is its path."""
+
+
+def fingerprint(conn: sqlite3.Connection) -> str:
+    """The data, row by row, of every table but the derived (search indexes) and passing ones (VOLATILE)."""
+    digest = hashlib.sha256()
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+    for table in tables:
+        if table.startswith("sqlite_") or "_fts" in table or table in VOLATILE:
+            continue
+        digest.update(table.encode())
+        for row in conn.execute(f'SELECT * FROM "{table}"'):
+            if table == "app_meta" and _PASSING_META.search(str(row[0])):
+                continue
+            digest.update(repr(row).encode())
+    return digest.hexdigest()
+
+
+def _read(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(path: Path, data: dict[str, Any]) -> None:
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(path)
 
 
 def folder(backup_dir: Path) -> Path:
@@ -45,8 +98,9 @@ def _local_now() -> datetime:
     return clock.now().astimezone()
 
 
-def make(db_path: Path, backup_dir: Path, kind: str) -> Path:
-    """Copies the live database into a new compressed backup and prunes old ones."""
+def make(db_path: Path, backup_dir: Path, kind: str, skip_unchanged: bool = False) -> Path:
+    """Copies the live database into a new compressed backup and prunes old ones. With `skip_unchanged` (the scheduler's
+    copies), raises Unchanged instead when the data is the same as the newest backup's."""
     target_dir = folder(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
     stamp = _local_now().strftime("%Y%m%d-%H%M")
@@ -56,9 +110,24 @@ def make(db_path: Path, backup_dir: Path, kind: str) -> Path:
         source, copy = sqlite3.connect(db_path), sqlite3.connect(raw)
         try:
             source.backup(copy)
+            check = [r[0] for r in copy.execute("PRAGMA quick_check").fetchall()]
+            mark = fingerprint(copy) if check == ["ok"] else ""
         finally:
             copy.close()
             source.close()
+        if check != ["ok"]:  # a damaged copy is never kept as a backup: the failure reaches the bell instead
+            raise BackupError("The copy failed its check: " + "; ".join(check[:3]))
+        marks = _read(target_dir / FINGERPRINTS)
+        newest = next((e for e in list_backups(backup_dir)), None)
+        if skip_unchanged and newest is not None and marks.get(newest["name"]) == mark:
+            day = _local_now().date().isoformat()
+            made = _read(target_dir / UNCHANGED)
+            made = {d: v for d, v in made.items() if d >= (_local_now().date() - timedelta(days=KEEP_DAYS)).isoformat()}
+            made.setdefault(day, {})[kind] = newest["name"]
+            _write(target_dir / UNCHANGED, made)
+            raise Unchanged(target_dir / newest["name"])
+        marks[path.name] = mark
+        _write(target_dir / FINGERPRINTS, marks)
         partial = path.with_suffix(".gz.part")
         with open(raw, "rb") as fin, gzip.open(partial, "wb", compresslevel=6) as fout:
             shutil.copyfileobj(fin, fout)
@@ -109,26 +178,97 @@ def timeline(backup_dir: Path) -> list[dict[str, Any]]:
     return [{"day": d, "backups": sorted(by_day[d], key=lambda e: e["at"])} for d in days]
 
 
+def keep(entries: list[dict[str, Any]], now: datetime, tiers=TIERS) -> set[str]:
+    """The names the tiers keep: everything younger than the first tier's age, then the newest of each day, week or month up
+    to that tier's age. Start backups beyond the newest KEEP_START among the recent ones are not kept."""
+    kept: set[str] = set()
+    taken: set[tuple[str, str]] = set()
+    starts = 0
+    for e in sorted(entries, key=lambda e: (e["at"], e["name"]), reverse=True):
+        age = now - e["at"]
+        if age < tiers[0][0]:
+            if e["kind"] == "start":
+                starts += 1
+                if starts > KEEP_START:
+                    continue
+            kept.add(e["name"])
+            continue
+        for limit, period in tiers[1:]:
+            if age >= limit:
+                continue
+            key = (period, _period(e["at"], period))
+            if key not in taken:
+                taken.add(key)
+                kept.add(e["name"])
+            break
+    return kept
+
+
+def _period(at: datetime, period: str) -> str:
+    if period == "day":
+        return at.date().isoformat()
+    if period == "week":
+        year, week, _ = at.isocalendar()
+        return f"{year}-W{week:02d}"
+    return at.strftime("%Y-%m")
+
+
 def prune(backup_dir: Path) -> int:
-    """Removes backups older than KEEP_DAYS, and start backups beyond the last KEEP_START."""
-    cutoff = (_local_now() - timedelta(days=KEEP_DAYS)).replace(tzinfo=None)
-    removed, starts = 0, 0
-    for e in list_backups(backup_dir):
-        old = e["at"] < cutoff
-        if e["kind"] == "start":
-            starts += 1
-            old = old or starts > KEEP_START
-        if old:
+    """Removes the backups the tiers no longer keep, then thins the oldest while backups take too much of the disk."""
+    entries = list_backups(backup_dir)
+    kept = keep(entries, _local_now().replace(tzinfo=None))
+    removed = 0
+    for e in entries:
+        if e["name"] not in kept:
             (folder(backup_dir) / e["name"]).unlink(missing_ok=True)
             removed += 1
+    removed += len(thin_for_space(backup_dir))
+    marks_path = folder(backup_dir) / FINGERPRINTS
+    marks = _read(marks_path)
+    names = {e["name"] for e in list_backups(backup_dir)}
+    if marks and set(marks) - names:
+        _write(marks_path, {k: v for k, v in marks.items() if k in names})
     return removed
+
+
+def space(backup_dir: Path) -> dict[str, int]:
+    """The disk the backups are on, and what the database copies take of it."""
+    target = folder(backup_dir)
+    usage = shutil.disk_usage(target if target.exists() else Path(backup_dir).parent)
+    used = sum(e["size"] for e in list_backups(backup_dir))
+    return {"total": usage.total, "free": usage.free, "backups": used}
+
+
+def too_big(room: dict[str, int]) -> bool:
+    return room["backups"] > room["total"] * SPACE_SHARE or room["free"] < SPACE_FREE
+
+
+def thin_for_space(backup_dir: Path) -> list[str]:
+    """While backups take too much room, the oldest go, one at a time; the last two days always stay. When only the disk's
+    free room is short and the old backups together are smaller than what is missing, none go (the bell still warns)."""
+    removed: list[str] = []
+    recent = _local_now().replace(tzinfo=None) - TIERS[0][0]
+    while True:
+        room = space(backup_dir)
+        if not too_big(room):
+            return removed
+        old = [e for e in list_backups(backup_dir) if e["at"] < recent]
+        if not old:
+            return removed
+        if room["backups"] <= room["total"] * SPACE_SHARE and sum(e["size"] for e in old) < SPACE_FREE - room["free"]:
+            return removed  # the disk is full of other things: removing every old backup would not give the room back
+        oldest = old[-1]
+        (folder(backup_dir) / oldest["name"]).unlink(missing_ok=True)
+        removed.append(oldest["name"])
+        logger.warning("Backups take too much room: removed the oldest, %s", oldest["name"])
+        backup_watch.note_thinned(backup_dir, oldest["name"])
 
 
 def due(backup_dir: Path) -> list[str]:
     """The daily backups whose time has come today and that are not made yet."""
     now = _local_now()
     today = now.date().isoformat()
-    made = {e["kind"] for e in list_backups(backup_dir) if e["day"] == today}
+    made = {e["kind"] for e in list_backups(backup_dir) if e["day"] == today} | set(_read(folder(backup_dir) / UNCHANGED).get(today, {}))
     return [kind for kind, at in DAILY.items() if now.strftime("%H:%M") >= at and kind not in made]
 
 
@@ -141,9 +281,14 @@ def run_due(db_path: Path, backup_dir: Path) -> list[Path]:
         try:
             with db.connect(db_path, reuse_schema=True) as conn:
                 notifications.report(conn, "backup:" + kind, title, kind="backup", url="/settings/backups")
-            out.append(make(db_path, backup_dir, kind))
+            try:
+                out.append(make(db_path, backup_dir, kind, skip_unchanged=True))
+                message = "Saved"
+            except Unchanged as same:
+                message = f"Nothing changed since the backup of {_entry(same.args[0])['time']}, so it stands for this one"
             with db.connect(db_path, reuse_schema=True) as conn:
-                notifications.report(conn, "backup:" + kind, title, "done", message="Saved")
+                notifications.report(conn, "backup:" + kind, title, "done", message=message)
+            backup_watch.after_backup(db_path, backup_dir, kind)
         except Exception as exc:
             logger.exception("Automatic %s backup failed", kind)
             try:
@@ -156,17 +301,33 @@ def run_due(db_path: Path, backup_dir: Path) -> list[Path]:
     return out
 
 
+def _problem(db_path: Path, title: str, body: str, kind: str) -> None:
+    from . import db, notifications
+
+    try:
+        with db.connect(db_path, reuse_schema=True) as conn:
+            notifications.problem(conn, title, body, "/settings/data-maintenance#backups", key=f"backup:{kind}:{_local_now().date().isoformat()}")
+    except Exception:  # noqa: BLE001  the log line is the record
+        pass
+
+
 def start_scheduler(db_path: Path, backup_dir: Path) -> threading.Event:
     """Makes the server-start backup, then checks once a minute for a daily one that is due."""
     stop = threading.Event()
 
     def loop() -> None:
         try:
-            make(db_path, backup_dir, "start")
-        except Exception:
+            try:
+                make(db_path, backup_dir, "start", skip_unchanged=True)
+            except Unchanged:
+                pass
+            backup_watch.after_backup(db_path, backup_dir, "start")
+        except Exception as exc:
             logger.exception("Server start backup failed")
+            _problem(db_path, "The server start backup failed", str(exc), "start")
         while not stop.is_set():
             run_due(db_path, backup_dir)
+            backup_watch.tick(db_path, backup_dir)
             stop.wait(60)
 
     threading.Thread(target=loop, daemon=True, name="auto-backups").start()
@@ -282,12 +443,13 @@ def _same(a: Any, b: Any) -> bool:
 def restore_all(db_path: Path, backup_dir: Path, name: str) -> Path:
     """Replaces the whole database with a backup, keeping the current one as a "before restoring" backup first. The
     pages are copied into the live file, so open connections see the restored data; migrations then bring an older
-    backup up to date."""
-    from . import db
+    backup up to date. The notes' files then take the restored notes (left alone, the newer files would win and write
+    today's text back over them, and a note deleted since would be deleted again); a note made since stays, as a note."""
+    from . import db, notes_files
 
     path = _path(backup_dir, name)
     safety = make(db_path, backup_dir, "restore")
-    with _lock, tempfile.TemporaryDirectory() as tmp:
+    with notes_files._lock, _lock, tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "restore.sqlite"
         with gzip.open(path, "rb") as fin, open(raw, "wb") as fout:
             shutil.copyfileobj(fin, fout)
@@ -297,8 +459,8 @@ def restore_all(db_path: Path, backup_dir: Path, name: str) -> Path:
         finally:
             source.close()
             live.close()
-    with db.connect(db_path):
-        pass
+        with db.connect(db_path) as conn:
+            notes_files.sync(conn, restored=True)
     return safety
 
 

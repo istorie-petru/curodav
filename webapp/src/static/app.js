@@ -317,6 +317,16 @@ document.addEventListener("submit", (event) => {
       const span = row.querySelector("span:last-child");
       row.hidden = !fuzzyMatch(query, span ? span.textContent : "");
     });
+    // A group's name (and the line above it) shows only while one of its options does.
+    panel.querySelectorAll(".multiselect-group").forEach((head) => {
+      let any = false;
+      for (let el = head.nextElementSibling; el && !el.classList.contains("multiselect-group"); el = el.nextElementSibling) {
+        if (el.classList.contains("multiselect-option") && !el.hidden) { any = true; break; }
+      }
+      head.hidden = !any;
+      const line = head.previousElementSibling;
+      if (line && line.classList.contains("multiselect-option-divider")) line.hidden = !any;
+    });
   }
 
   function openPanelFor(trigger, panel) {
@@ -1168,6 +1178,7 @@ document.addEventListener("submit", (event) => {
     const { panel, trigger } = activeMenu;
     if (activeMenu.release) activeMenu.release();
     panel.classList.remove("is-open");
+    panel.querySelectorAll("[data-cc-temp]").forEach((el) => el.remove()); // a phone's "Select", added for this opening only
     // Return the panel to where the template put it.
     if (panel.__ccHome && panel.__ccHome.parent && panel.__ccHome.parent.isConnected) {
       panel.__ccHome.parent.insertBefore(panel, panel.__ccHome.next);
@@ -1176,7 +1187,7 @@ document.addEventListener("submit", (event) => {
     activeMenu = null;
   }
 
-  function showMenu(menu) {
+  function showMenu(menu, point) {
     closeMenu();
     const { trigger, panel } = menu;
     if (!panel.__ccHome) {
@@ -1184,8 +1195,9 @@ document.addEventListener("submit", (event) => {
     }
     document.body.appendChild(panel);
     panel.classList.add("is-open");
-    // Right-aligned below its button, flipped above or to the other edge when that has more room (rule F15).
-    window.CCUI.place(panel, { anchor: trigger, align: "end" });
+    // Right-aligned below its button, flipped above or to the other edge when that has more room (rule F15);
+    // a right click puts it at the pointer instead.
+    window.CCUI.place(panel, point ? { anchor: trigger, point } : { anchor: trigger, align: "end" });
     trigger.setAttribute("aria-expanded", "true");
     menu.release = window.CCUI.floating.open(closeMenu, { panel, anchor: trigger });
     activeMenu = menu;
@@ -1233,7 +1245,7 @@ document.addEventListener("submit", (event) => {
 
   function initActionMenus() {
     document.querySelectorAll(".action-menu").forEach((root) => {
-      if (root.dataset.menuBound) return; // idempotent across pagereveal
+      if (root.__ccMenu) return; // idempotent across pagereveal (a copied data-menu-bound attribute carries no handlers)
       root.dataset.menuBound = "1";
       const trigger = root.querySelector(".action-menu-trigger");
       const panel = root.querySelector(".action-menu-panel");
@@ -1243,6 +1255,7 @@ document.addEventListener("submit", (event) => {
       trigger.setAttribute("aria-expanded", "false");
 
       const menu = { trigger, panel }; // ONE stable identity -- the toggle
+      root.__ccMenu = menu; // a right click on the row opens this same menu (below)
       // below compares object identity, so a per-click literal would never
       // match activeMenu and the menu could open but never close.
       trigger.addEventListener("click", (e) => {
@@ -1276,6 +1289,130 @@ document.addEventListener("submit", (event) => {
       });
     });
   }
+
+  // A right click on a row opens the row's own ⋯ menu at the pointer, on every page (audit 2026-12-16, 4A), as
+  // Drive and Finder do. Pages with their own right-click menu (Explorer, Sound, Pineart) take the event first.
+  // Text fields, links' chosen text, Shift and the header keep the browser's menu. A long press on a phone opens the
+  // same menu; on rows that can be selected it starts with Select, which begins picking rows (touch_select.js).
+  function rowMenuAt(target) {
+    const main = target.closest("main");
+    if (!main || target.closest("#modal-overlay, .header-bar, header, .action-menu-panel, input, textarea, select, [contenteditable], video, audio")) return null;
+    for (let el = target; el && el !== main; el = el.parentElement) {
+      if (el.matches(".card, .contact-list, ul, ol, table, tbody, section, [data-region]")) return null; // a list, not a row
+      const menus = el.querySelectorAll(".action-menu");
+      if (menus.length > 1) return null; // above the row: a list of rows
+      if (menus.length === 1) {
+        if (!menus[0].__ccMenu) initActionMenus(); // a list redrawn by its page's own script binds its menus late
+        return menus[0].__ccMenu ? { row: el, menu: menus[0].__ccMenu } : null;
+      }
+    }
+    return null;
+  }
+
+  // An event or a task that has no ⋯ of its own (the calendar's events, Home's rows) shows its window's ⋯ menu,
+  // fetched as a hover fetches the window ahead, with Open first. Its forms are sent in the background; the page
+  // then refreshes the part that changed, or reloads.
+  const BORROW = 'a[data-modal][href^="/events/"], a[data-modal][href^="/tasks/"]';
+  let borrowSeq = 0;
+  function borrowLink(target) {
+    const link = target.closest(BORROW);
+    if (!link || !link.closest("main") || link.closest("#modal-overlay, .header-bar, header, .action-menu-panel, .action-menu")) return null;
+    return link;
+  }
+  function menuItem(tag, iconName, label) {
+    const item = document.createElement(tag);
+    item.className = "action-menu-item";
+    item.setAttribute("role", "menuitem");
+    item.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + iconName + '"></use></svg> ';
+    item.appendChild(document.createTextNode(label));
+    return item;
+  }
+  async function showBorrowed(link, point) {
+    const url = link.getAttribute("href");
+    const seq = ++borrowSeq;
+    let html = "";
+    try {
+      html = await (window.ccPrefetch ? window.ccPrefetch.text(url) : fetch(url).then((resp) => resp.text()));
+    } catch (err) {
+      return;
+    }
+    if (seq !== borrowSeq) return; // another right click came first
+    document.querySelectorAll("[data-cc-borrowed]").forEach((el) => el.remove());
+    const source = new DOMParser().parseFromString(html, "text/html").querySelector(".modal-view-menu .action-menu-panel");
+    const root = document.createElement("div");
+    root.className = "action-menu";
+    root.hidden = true;
+    root.setAttribute("data-cc-borrowed", "");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "action-menu-trigger";
+    trigger.tabIndex = -1;
+    const panel = document.createElement("div");
+    panel.className = "action-menu-panel";
+    panel.setAttribute("role", "menu");
+    const first = document.createElement("div");
+    first.className = "action-menu-section";
+    const open = menuItem("a", "external-link", window.t("Open"));
+    open.href = url;
+    open.setAttribute("data-modal", "");
+    first.appendChild(open);
+    panel.appendChild(first);
+    if (source) {
+      source.querySelectorAll(".action-menu-section").forEach((section) => {
+        // Buttons that only the window's own script knows what to do with stay behind.
+        section.querySelectorAll('button.action-menu-item:not([type="submit"])').forEach((b) => b.remove());
+        if (section.querySelector(".action-menu-item")) panel.appendChild(document.importNode(section, true));
+      });
+    }
+    root.append(trigger, panel);
+    document.body.appendChild(root);
+    const menu = { trigger, panel };
+    root.__ccMenu = menu;
+    panel.addEventListener("click", () => closeMenu());
+    panel.addEventListener("keydown", (e) => handleKeydown(e, menu));
+    panel.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-modal-follow") || form.hasAttribute("data-confirm-sheet")) return; // the page's own handlers
+      e.preventDefault();
+      e.stopPropagation();
+      fetch(form.action, { method: "POST", headers: { "X-Requested-With": "fetch" }, body: new FormData(form) })
+        .then((resp) => {
+          if (!resp.ok) throw new Error("not ok");
+          const type = form.getAttribute("data-cc-change");
+          const action = /\/delete/.test(form.action) ? "delete" : "edit";
+          if (!(type && window.ccApi && window.ccApi.dispatchChange && window.ccApi.dispatchChange({ type, action }))) window.location.reload();
+        })
+        .catch(() => window.ccToast({ message: window.t("Not saved. Try again."), variant: "error" }));
+    }, true);
+    showMenu(menu, point);
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented || e.shiftKey || String(window.getSelection() || "").trim()) return;
+    const found = e.target.closest ? rowMenuAt(e.target) : null;
+    if (!found) {
+      const link = e.target.closest ? borrowLink(e.target) : null;
+      if (!link) return;
+      e.preventDefault();
+      showBorrowed(link, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    e.preventDefault();
+    closeMenu();
+    const touch = e.pointerType ? e.pointerType === "touch" : window.matchMedia("(hover: none)").matches;
+    const box = touch ? found.row.querySelector(".row-select") : null;
+    if (box && !box.checked && window.ccTouchSelect) {
+      const section = document.createElement("div");
+      section.className = "action-menu-section";
+      section.setAttribute("data-cc-temp", "");
+      const pick = menuItem("button", "check-square", window.t("Select"));
+      pick.type = "button";
+      pick.addEventListener("click", () => window.ccTouchSelect.toggle(box));
+      section.appendChild(pick);
+      found.menu.panel.prepend(section);
+    }
+    showMenu(found.menu, { x: e.clientX, y: e.clientY });
+  });
 
   document.addEventListener("DOMContentLoaded", initActionMenus);
   // Cross-document view transitions swap page content without a reload --

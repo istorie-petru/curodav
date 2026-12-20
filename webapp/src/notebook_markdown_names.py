@@ -5,6 +5,7 @@ plan-next-2026-11-26/curodav-markdown/1-principles.md, "Names instead of ids".
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import sqlite3
@@ -28,6 +29,25 @@ class Names:
         self.events = events or {}
         self.handles = handles or {}
         self._back: dict[str, dict[str, str]] = {}
+        self.pinned: dict[tuple[str, str], str] = {}  # (kind, folded name) -> id: what a name pointed at when the note was saved
+        self.used: list[tuple[str, str, str]] | None = None  # set to a list to record (kind, name, id) for every name written
+
+    def with_pins(self, refs) -> "Names":
+        """These names, with the note's own references first: a name that pointed at something when the note was saved keeps
+        pointing at it after that thing is renamed, or when another one takes the name. The maps are shared, not copied."""
+        pinned = copy.copy(self)
+        pinned.pinned = {(kind, _fold(name)): uid for kind, name, uid in refs}
+        pinned.used = None
+        return pinned
+
+    def _pin(self, kind: str, name: str, table: dict) -> str:
+        uid = self.pinned.get((kind, _fold(name)), "")
+        return uid if uid and uid in table else ""
+
+    def _used(self, kind: str, name: str, uid: str) -> str:
+        if self.used is not None and uid:
+            self.used.append((kind, name, uid))
+        return name
 
     def _reverse(self, kind: str) -> dict[str, str]:
         if kind not in self._back:
@@ -41,13 +61,19 @@ class Names:
         return self._back[kind]
 
     def note_title(self, uid: str, fallback: str) -> str:
-        return (self.notes.get(uid) or {}).get("title") or fallback
+        return self._used("note", (self.notes.get(uid) or {}).get("title") or fallback, uid)
 
     def entry_term(self, uid: str, fallback: str) -> str:
-        return self.entries.get(uid) or fallback
+        return self._used("entry", self.entries.get(uid) or fallback, uid)
 
     def link_target(self, title: str) -> tuple[str, str, dict]:
         """("doc", uid, info) for a note title, ("entry", uid, {}) for a glossary term, ("doc", "", {}) when nothing has it."""
+        uid = self._pin("note", title, self.notes)
+        if uid:
+            return "doc", uid, self.notes[uid]
+        uid = self._pin("entry", title, self.entries)
+        if uid:
+            return "entry", uid, {}
         uid = self._reverse("notes").get(_fold(title))
         if uid:
             return "doc", uid, self.notes[uid]
@@ -58,25 +84,27 @@ class Names:
 
     def label(self, kind: str, uid: str, fallback: str) -> str:
         if kind == "contact":
-            return self.contacts.get(uid) or fallback
+            return self._used(kind, self.contacts.get(uid) or fallback, uid)
         if kind == "task":
-            return self.tasks.get(uid) or fallback
+            return self._used(kind, self.tasks.get(uid) or fallback, uid)
         if kind == "event":
             title, date = self.events.get(uid) or (fallback, "")
-            return f"{title}, {date}" if date else title
+            return self._used(kind, f"{title}, {date}" if date else title, uid)
         if kind == "entry":
-            return self.entries.get(uid) or fallback
+            return self._used(kind, self.entries.get(uid) or fallback, uid)
         return fallback
 
     def find(self, kind: str, label: str) -> str:
         table = {"contact": "contacts", "task": "tasks", "event": "events", "entry": "entries"}.get(kind)
-        return self._reverse(table).get(_fold(label), "") if table else ""
+        if not table:
+            return ""
+        return self._pin(kind, label, getattr(self, table)) or self._reverse(table).get(_fold(label), "")
 
     def handle(self, ref: str) -> str:
-        return self.handles.get(ref) or ref
+        return self._used("handle", self.handles.get(ref) or ref, ref)
 
     def ref(self, handle: str) -> str:
-        return self._reverse("handles").get(_fold(handle), handle)
+        return self._pin("handle", handle, self.handles) or self._reverse("handles").get(_fold(handle), handle)
 
 
 def _rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:

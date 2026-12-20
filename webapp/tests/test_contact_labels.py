@@ -168,8 +168,8 @@ class TestNoSpecialArchivedState:
     contact's real category label). See test_contacts_tag_filter.py's
     TestArchivedDefaultExclusion for the default-hidden behavior's own
     tests, and test_contacts_archive_column.py for the new column/routes
-    themselves -- this class only still covers the "no `view` query param"
-    checks, unrelated to any of the above and still true today."""
+    themselves -- this class also covers what the `view` query param may
+    do, unrelated to any of the above."""
 
     def test_archive_endpoints_exist_and_are_column_backed(self, conn):
         # The inverse of this class's old-named check -- see the class
@@ -186,17 +186,12 @@ class TestNoSpecialArchivedState:
         contacts_router.unarchive_contact(uid, conn=conn)
         assert db.get_contact(conn, uid)["archived_at"] is None
 
-    def test_list_contacts_has_no_view_param(self):
-        import inspect
-
-        assert "view" not in inspect.signature(contacts_router.list_contacts).parameters
-
-    def test_context_has_no_view_key(self, conn):
+    def test_the_only_view_is_people_or_organisations(self, conn):
+        """`view` picks People or Organizations (canon 12); it never shows archived contacts."""
         _make_contact(conn, uid="c1")
-        resp = contacts_router.list_contacts(
-            request=_fake_request(), q=None, tag=[], conn=conn,
-        )
-        assert "view" not in resp.context
+        db.archive_contact(conn, "c1")
+        resp = contacts_router.list_contacts(request=_fake_request(), q=None, tag=[], view="archived", conn=conn)
+        assert resp.context["view"] == "" and resp.context["contacts"] == []
 
 
 

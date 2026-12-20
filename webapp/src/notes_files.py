@@ -155,9 +155,10 @@ def render(conn, doc: dict, stem: str, names=None) -> tuple[str, dict[str, str]]
         head["created"] = str(doc["created_at"])
     for prop in doc.get("properties") or []:
         head[prop["key"]] = _value(prop["value"])
-    blocks = (db.get_notebook_document_content(conn, doc["uid"]) or {}).get("blocks", [])
+    names = names or notebook_markdown_names.from_db(conn)
+    blocks = (db.get_notebook_document_content(conn, doc["uid"], names) or {}).get("blocks", [])
     blocks, needed = _to_files(conn, blocks)
-    body = notebook_markdown.blocks_to_markdown(blocks, names or notebook_markdown_names.from_db(conn))
+    body = notebook_markdown.blocks_to_markdown(blocks, names)
     front = "\n".join(f"{k}: {notebook_markdown._yaml(v)}" for k, v in head.items())
     return (f"---\n{front}\n---\n\n" if front else "") + body, needed
 
@@ -230,11 +231,11 @@ def _free(root: Path, folder: str, doc: dict, mine: str = "") -> str:
 # Database side
 
 def _keep_version(conn, uid: str, title: str, blocks: list[dict], summary: str) -> None:
-    from . import clock, note_versions
+    from . import db, note_versions
 
     note_versions.ensure_schema(conn)
-    conn.execute("INSERT INTO note_versions (uid, note_uid, title, content_json, revision, source, token_uid, summary, created_at) "
-                 "VALUES (?, ?, ?, ?, '', 'file', '', ?, ?)", (str(uuid.uuid4()), uid, title, json.dumps({"blocks": blocks}), summary[:200], clock.now().isoformat()))
+    text, refs = db.note_body._markdown_and_refs(conn, {"blocks": blocks})
+    note_versions.add(conn, uid, title, text, [list(r) for r in refs], source="file", summary=summary)
 
 
 def _apply(conn, uid: str, rel: str, note: dict, moved_from: str, mtime: float, folder: Path | None = None) -> None:
@@ -257,6 +258,8 @@ def _apply(conn, uid: str, rel: str, note: dict, moved_from: str, mtime: float, 
     except tags_mod.SpaceConflict as conflict:  # tags of two spaces: those of the first stay
         space = conflict.args[0][0] if conflict.args and conflict.args[0] else given
         known = [t for t in known if (tags_mod.get_tag(conn, t) or {}).get("space", "").lower() in ("", space.lower())]
+    if old is not None:  # names in the file mean what they meant when the note was last saved, even if renamed since
+        note = {**note, "blocks": notebook_markdown.markdown_to_blocks(note["body"], db.note_names(conn, uid), cite_notes=True)}
     blocks = resolve(conn, note)
     _from_files(conn, blocks, folder)
     content = {"blocks": blocks}
@@ -266,7 +269,7 @@ def _apply(conn, uid: str, rel: str, note: dict, moved_from: str, mtime: float, 
             note_versions.save(conn, uid, source="file", summary="Before a change made in its file")
     stamp = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": note["title"], "content_json": json.dumps(content), "document_type": "full", "note_type": note["note_type"],
+        "uid": uid, "title": note["title"], "blocks": blocks, "document_type": "full", "note_type": note["note_type"],
         "is_template": 0, "created_at": note["created_at"] or (old or {}).get("created_at") or stamp, "updated_at": stamp,
         "journal_week": note["journal_week"], "pinned": note["pinned"], "properties": note["properties"], "tags": known})
     db.set_notebook_document_content(conn, uid, content)
@@ -397,8 +400,9 @@ def warm(conn: sqlite3.Connection, root: Path | None = None) -> None:
                 cache[uid] = (inputs[uid], stem, _digest(render(conn, doc, stem, names)[0]))
 
 
-def sync(conn: sqlite3.Connection, root: Path | None = None) -> dict[str, int]:
-    """Brings the files and the notes in line; cheap when neither changed, never raises."""
+def sync(conn: sqlite3.Connection, root: Path | None = None, restored: bool = False) -> dict[str, int]:
+    """Brings the files and the notes in line; cheap when neither changed, never raises. `restored`: the database was just
+    replaced by a backup, so for this pass the notes win over their files, and a note whose file is gone is written again."""
     from . import modules
 
     root = root or files_tree.root_for(conn)
@@ -407,7 +411,7 @@ def sync(conn: sqlite3.Connection, root: Path | None = None) -> dict[str, int]:
     with _lock:
         try:
             written.clear()
-            counts = _sync(conn, root)
+            counts = _sync(conn, root, restored)
             if counts["read"] or counts["new"]:  # a title read from a file changes how other notes link to it
                 again = _sync(conn, root)
                 counts = {k: counts[k] + again[k] for k in counts}
@@ -418,7 +422,7 @@ def sync(conn: sqlite3.Connection, root: Path | None = None) -> dict[str, int]:
             return {}
 
 
-def _sync(conn, root: Path) -> dict[str, int]:
+def _sync(conn, root: Path, restored: bool = False) -> dict[str, int]:
     _schema(conn)
     (root / FOLDER).mkdir(parents=True, exist_ok=True)
     counts = {"written": 0, "read": 0, "new": 0, "removed": 0, "binned": 0, "conflicts": 0}
@@ -478,7 +482,7 @@ def _sync(conn, root: Path) -> dict[str, int]:
                 found[uid] = rel
                 free.discard(rel)
     lost = [uid for uid in records if uid not in found]
-    folder_lost = len(lost) > 5 and len(lost) * 2 > len(records)  # a folder gone at once (a sync gone wrong) is written again, not read as deletions
+    folder_lost = restored or len(lost) > 5 and len(lost) * 2 > len(records)  # a folder gone at once (a sync gone wrong) is written again, not read as deletions
 
     def record(uid: str, rel: str, file_text: str, doc_hash: str) -> None:
         try:
@@ -535,6 +539,8 @@ def _sync(conn, root: Path) -> dict[str, int]:
         file_changed = current != rec["file_digest"]
         now = doc_digest(uid, Path(rel).stem)
         doc_changed = now != rec["doc_digest"]
+        if restored and (file_changed or moved):  # the restored note is written into its file, where the file is now
+            file_changed, moved, doc_changed = False, False, True
         if file_changed and doc_changed:  # both: the later save wins, the other is kept as a version
             if files[rel].st_mtime >= _when(note(uid)):
                 doc_changed = False
@@ -594,7 +600,8 @@ def _sync(conn, root: Path) -> dict[str, int]:
 
 
 def place(conn, uid: str, folder: str) -> str:
-    """A note just made in a folder of α (the explorer's New, Note): its file is written there at once, and stays there."""
+    """A note just made in a folder of α (the explorer's New, Note) has its file written there at once, and it stays there. A note
+    that already has a file is moved there (the Teaching move of the old lesson plans)."""
     rel = (folder or "").strip("/")
     root = files_tree.root_for(conn)
     if root is None or not (rel == FOLDER or rel.startswith(FOLDER + "/")) or ".." in rel.split("/") or any(p.startswith(".") for p in rel.split("/")):
@@ -605,8 +612,18 @@ def place(conn, uid: str, folder: str) -> str:
     with _lock:
         _schema(conn)
         names = notebook_markdown_names.from_db(conn)
-        target = _free(root, rel, doc)
+        had = conn.execute("SELECT path FROM note_files WHERE uid = ?", (uid,)).fetchone()
+        if had and had["path"].rpartition("/")[0] == rel and (root / had["path"]).is_file():
+            target = had["path"]
+        else:
+            target = _free(root, rel, doc)
         text, needed = render(conn, doc, Path(target).stem, names)
+        if had and had["path"] != target and (root / had["path"]).is_file():
+            (root / target).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(root / had["path"], root / target)
+            left = (root / had["path"]).parent
+            if left != root / FOLDER and not any(left.iterdir()):  # the folder it left, if that is now empty
+                left.rmdir()
         _write(root / target, text)
         _attach(conn, (root / target).parent, needed)
         try:

@@ -36,6 +36,8 @@
             {% endset %}
             {% if _merged %}{{ _new_row }}<div class="multiselect-divider"></div>{% elif ms_items | length > 7 or ms_search_always or ms_remote | default('') %}{% set _ms_search_label = ms_label|lower %}{% include "_ms_search_row.html" %}{% endif %}
             {% for it in ms_items %}
+            {# Items may come in groups (`group`): each group starts with its quiet name (New document's Start from, István 2026-12-18). #}
+            {% if it.group is defined and it.group and loop.changed(it.group) %}{% if not loop.first %}<div class="multiselect-option-divider"></div>{% endif %}<div class="multiselect-group">{{ it.group|tr }}</div>{% endif %}
             <label class="multiselect-option">
                 <input type="{{ 'radio' if _single else 'checkbox' }}" name="{{ it.field or ms_name }}" value="{{ it.uid }}"
                        {% if it.id %}id="{{ it.id }}" {% endif %}{% if ms_form_id %}form="{{ ms_form_id }}"{% endif %}

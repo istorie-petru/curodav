@@ -104,7 +104,7 @@ def test_the_feeds_page_and_an_article_window(client):
 def test_the_notebook_page_opens_notes_in_their_window(client):
     with _conn(client) as conn:
         now = "2026-12-09T10:00:00"
-        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Thesis outline", "content_json": '{"blocks": []}', "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Thesis outline", "blocks": [], "document_type": "full",
                                            "note_type": "", "created_at": now, "updated_at": now, "tags": [], "properties": []})
     page = client.get("/notebook").text
     assert 'href="/notebook/n1/window" data-modal' in page and 'data-tab="notebook" class="tab-btn tab-btn-app active"' in page

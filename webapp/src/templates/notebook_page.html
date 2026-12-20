@@ -7,12 +7,13 @@
 {% from "_label_pill.html" import label_pill with context %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar with context %}
+{% from "_action_menu.html" import action_menu with context %}
 {% block title %}{{ _("Notebook") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
 {% block main_class %}main-full-width nbp-main{% endblock %}
 {% block content %}
 <h1 class="sr-only">{{ _("Notebook") }}</h1>
-{# One frame (2026-12-12, option A): the views are the header's tabs (Documents and Atlas after the notes' own, notebook_page.tabs), spaces and tags are in its Filters panel; no second column. #}
+{# One frame (2026-12-12, option A): the views are the header's tabs (Documents after the notes' own, notebook_page.tabs), spaces and tags are in its Filters panel; no second column. #}
 {# Spaces and tags are in the folder tree at the right; the Filters panel keeps the sort. #}
 {# Entries keep one order (type, then name), so they have no sort to pick. #}
 {% set _filters = [] if view == 'terms' and not space else [{'name': 'sort', 'label': 'Sort', 'value': sort, 'default': 'updated', 'options': sorts}] %}
@@ -91,7 +92,12 @@
                 {% if n.pinned %}<span class="nbp-pin" title="{{ _("Pinned") }}">{{ icon('pin', 'icon-sm') }}</span>{% endif %}
                 <span class="nbp-row-tags">{% if n.space and not space %}<span class="cell-tag cal-gray">{{ n.space }}</span>{% endif %}{% for t in n.tags[:3] %}{{ label_pill(t) }}{% endfor %}</span>
                 <span class="nbp-row-when">{{ n.updated | relative_date if n.updated else n.sub }}</span>
-            </a></li>
+            </a>{% if n.type == 'note' and n.uid %}{# The row's menu: the ⋯ shows on hover, a right click opens it at the pointer (audit 2026-12-16, 4A). #}
+            {{ action_menu([
+                {'label': _('Open page'), 'icon': 'external-link', 'href': '/notebook/' ~ n.uid},
+                {'label': _('Unpin') if n.pinned else 'Pin to the top', 'icon': 'pin', 'form_action': '/notebook/' ~ n.uid ~ '/pin', 'fields': {'pinned': '0' if n.pinned else '1'}, 'change': 'notebook'},
+                {'label': _('Delete document'), 'icon': 'trash', 'danger': true, 'form_action': '/notebook/' ~ n.uid ~ '/delete', 'undo': n.title or 'Untitled', 'change': 'notebook'},
+            ], aria_label='More actions for ' ~ (n.title or 'Untitled')) }}{% endif %}</li>
             {% endif %}
             {% endfor %}
         </ul>

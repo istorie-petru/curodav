@@ -70,6 +70,22 @@ def genre_list(conn: sqlite3.Connection) -> list[str]:
     return list(GENRES)
 
 
+def set_genre_list(conn: sqlite3.Connection, names: list[str] | None) -> list[str]:
+    """Keeps the user's list (Plack settings); None, an empty list or the built-in list itself goes back to GENRES. Entries keep the
+    genres they have when one leaves the list (clean() keeps them editable), as Sound's songs do."""
+    if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
+        raise ValueError("genres is a list of names")
+    kept = list(dict.fromkeys(n.strip()[:60] for n in names or [] if n.strip()))
+    if len(kept) > 200:
+        raise ValueError("At most 200 genres")
+    if kept and kept != list(GENRES):
+        db.set_app_meta(conn, GENRES_KEY, json.dumps(kept, ensure_ascii=False))
+    else:
+        conn.execute("DELETE FROM app_meta WHERE key = ?", (GENRES_KEY,))
+        conn.commit()
+    return genre_list(conn)
+
+
 def from_tags(tags: list[str], known: list[str] | None = None) -> list[str]:
     """The genres a set of subjects or keywords means, most mentioned first, at most MOST. A tag that is a genre's own name
     counts first; the rules come after."""

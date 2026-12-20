@@ -28,7 +28,7 @@
         {% set _g_active = request.url.path == group_href and not ns.child_active %}
         <div class="sidebar-tree-item {% if has_children %}has-children{% endif %}" data-space-name="{{ g.name|tr }}">
           <div class="sidebar-tree-row">
-            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}"><span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon or 'layers') }}</span><span>{{ g.name|tr }}</span></a>
+            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}">{% if g.icon and g.icon != 'layers' %}<span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon) }}</span>{% else %}{# A space without its own icon shows its first letter in its colour, so folded spaces can be told apart (audit 2026-12-16, M6). #}<span class="sidebar-group-glyph sidebar-group-initial cal-{{ g.color or ['blue', 'green', 'orange', 'purple', 'teal', 'red', 'indigo', 'magenta', 'yellow'][loop.index0 % 9] }}" aria-hidden="true">{{ (g.name|tr)[:1]|upper }}</span>{% endif %}<span>{{ g.name|tr }}</span></a>
             {% if has_children %}
             <button type="button" class="sidebar-tree-toggle" aria-expanded="{{ 'true' if ns.child_active else 'false' }}" aria-label="{{ _("Toggle %(a)s tags", a=(g.name)) }}">{{ icon('chevron-right', 'sidebar-tree-chevron') }}</button>
             {% endif %}

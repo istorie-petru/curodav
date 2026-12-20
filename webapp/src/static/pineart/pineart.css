@@ -296,48 +296,7 @@ input[type=radio]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 38px;
-  height: 22px;
-  flex: none;
-  vertical-align: middle;
-}
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-  position: absolute;
-}
-.switch .slider {
-  position: absolute;
-  inset: 0;
-  cursor: pointer;
-  border-radius: var(--radius-pill);
-  background: var(--color-border);
-  transition: background var(--transition-fast);
-}
-.switch .slider::before {
-  content: "";
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  left: 3px;
-  top: 3px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform var(--transition-fast), background var(--transition-fast);
-}
-.switch input:checked + .slider {
-  background: var(--color-accent);
-}
-.switch input:checked + .slider::before {
-  transform: translateX(16px);
-}
-.switch input:focus-visible + .slider {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
-}
+/* The switch is Curodav's own (style.css .switch; ui/fields.js CCUI.switchBox). */
 .switch input:disabled + .slider {
   opacity: 0.5;
   cursor: not-allowed;
@@ -841,7 +800,6 @@ p.view-desc {
 }
 .simple-modal-body,
 .link-modal-body,
-.crop-modal-body,
 .duplicates-modal-body {
   overflow-y: auto;
   flex: 1;
@@ -1036,19 +994,16 @@ p.view-desc {
   font-style: italic;
 }
 .link-modal-body,
-.crop-modal-body,
 .simple-modal-body {
   padding: 22px;
   width: 100%;
 }
 .link-modal-body h3,
-.crop-modal-body h3,
 .simple-modal-body h3 {
   margin: 0 0 16px;
   font-size: 15px;
 }
 .link-modal-body label,
-.crop-modal-body label,
 .simple-modal-body label {
   display: block;
   font-size: 12px;
@@ -1121,43 +1076,6 @@ p.view-desc {
 .icon-swatch-option.selected {
   background: var(--color-accent);
   color: var(--color-on-accent);
-}
-.crop-stage-wrap {
-  display: flex;
-  justify-content: center;
-  max-height: 46vh;
-  overflow: hidden;
-}
-.crop-stage-wrap img {
-  max-width: 100%;
-  max-height: 46vh;
-  display: block;
-}
-.crop-frame {
-  position: relative;
-  display: inline-block;
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-}
-.crop-box {
-  position: absolute;
-  box-sizing: border-box;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.5);
-  cursor: move;
-}
-.crop-round .crop-box {
-  border-radius: 50%;
-}
-.crop-handle {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 22px;
-  height: 22px;
-  background: var(--color-accent);
-  cursor: nwse-resize;
 }
 .crop-size {
   flex: 1;
@@ -1874,94 +1792,7 @@ p.view-desc {
   margin: 0;
   max-width: 440px;
 }
-.version-block {
-  margin: 14px 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-}
-.version-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.version-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.version-strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  margin-top: 8px;
-}
-.version-cell {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  align-items: center;
-  flex-shrink: 0;
-  width: 108px;
-  padding: 6px;
-  border-radius: 10px;
-  border: 1px solid var(--color-border);
-}
-.version-cell.canonical {
-  border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-}
-.version-cell.selectable {
-  cursor: pointer;
-  transition: var(--transition-fast);
-}
-.version-cell.selectable:hover {
-  border-color: var(--color-accent);
-  background: var(--color-surface);
-}
-.version-cell img {
-  width: 100%;
-  height: 64px;
-  object-fit: cover;
-  border-radius: 6px;
-}
-.version-caption {
-  font-size: 10px;
-  color: var(--color-text-muted);
-  text-align: center;
-  line-height: 1.3;
-}
-.version-name {
-  margin: 0;
-  width: 100%;
-  font-size: 11px;
-  text-align: center;
-  line-height: 1.3;
-  overflow-wrap: break-word;
-  cursor: pointer;
-}
-.version-name.placeholder {
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-.version-name input {
-  width: 100%;
-  font-size: 11px;
-  text-align: center;
-}
-.version-badge {
-  font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-.version-badge.role {
-  background: var(--color-text-muted);
-}
+
 .tag-input-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2693,4 +2524,300 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
 }
 .bin-head .view-title {
   margin: 0;
+}
+
+/* Pineart's switches under Curodav's crop editor (avatar_cropper.js). */
+.cropper-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.cropper-switch[hidden] {
+  display: none;
+}
+
+/* The picture window (pineart.js openItemModal, István 2026-12-17): a dark stage with the picture, arrows and a count,
+   the variants strip under it; on the right a Curodav panel (heading, view rows, More like this); one footer. */
+/* The window takes the picture's own shape: as wide and tall as the picture shown at its size, within the screen
+   (40px margin, 380px of details, the footer); the details scroll beside a short picture. */
+.modal.item-modal.pin-window {
+  --pin-side: 380px;
+  --pin-pad: 24px;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+}
+.modal.item-modal.pin-window .item-modal-content {
+  flex: 0 1 auto;
+}
+.pin-window > .modal-close {
+  display: none;
+}
+.pin-stage-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+.modal.item-modal .img-pane.pin-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--pin-pad) var(--pin-pad) 28px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.modal.item-modal .pin-stage img {
+  width: auto;
+  height: auto;
+  min-width: 240px;
+  min-height: 240px;
+  max-width: calc(100vw - 40px - var(--pin-side) - 2 * var(--pin-pad));
+  max-height: calc(100vh - 40px - 64px - var(--pin-pad) - 28px);
+  object-fit: contain;
+  border-radius: 12px;
+}
+.pin-window .pin-stage-col:has(.pin-variants:not([hidden])) .pin-stage img {
+  max-height: calc(100vh - 40px - 64px - var(--pin-pad) - 28px - 62px);
+}
+.modal.item-modal .pin-stage:fullscreen img,
+.modal.item-modal .pin-stage.is-zoomed img {
+  border-radius: 0;
+}
+.pin-stage:fullscreen {
+  background: var(--color-bg);
+  padding: 0;
+}
+.pin-stage.is-zoomed {
+  overflow: auto;
+  display: block;
+  cursor: zoom-out;
+}
+.modal.item-modal .pin-stage.is-zoomed img {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  object-fit: none;
+  margin: auto;
+}
+.pin-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast), background var(--transition-fast);
+}
+.pin-stage:hover .pin-nav:not(:disabled),
+.pin-nav:focus-visible {
+  opacity: 1;
+}
+.pin-nav:hover {
+  background: var(--color-surface);
+}
+.pin-nav:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.pin-nav.prev {
+  left: 40px;
+}
+.pin-nav.next {
+  right: 40px;
+}
+.pin-count {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.pin-variants {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 28px 16px;
+  overflow-x: auto;
+  flex: none;
+}
+.pin-variants[hidden] {
+  display: none;
+}
+.pin-variant {
+  position: relative;
+  flex: none;
+  height: 40px;
+  min-width: 32px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--color-surface);
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity var(--transition-fast);
+}
+.pin-variant:hover,
+.pin-variant.is-on {
+  opacity: 1;
+}
+.pin-variant img {
+  height: 100%;
+  width: auto;
+  display: block;
+}
+.pin-variant.is-on {
+  border-color: var(--color-accent);
+}
+.pin-variant-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.pin-variant-add {
+  width: 40px;
+  color: var(--color-text-muted);
+  display: grid;
+  place-items: center;
+}
+.pin-variant-name {
+  flex: none;
+  width: 160px;
+}
+.modal.item-modal.pin-window {
+  background: var(--color-bg);
+}
+.modal.item-modal.pin-window .item-modal-right {
+  flex: 0 0 var(--pin-side);
+  width: var(--pin-side);
+  min-height: 420px;
+  max-height: calc(100vh - 40px - 64px);
+}
+.modal.item-modal.pin-window .info-pane {
+  overflow-y: auto;
+}
+.modal.item-modal.pin-window .modal-footer {
+  border-top: none;
+  background: var(--color-bg);
+}
+.pin-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 16px 4px 20px;
+  position: relative;
+}
+.pin-title {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+.pin-title:hover {
+  background: var(--color-surface);
+}
+.pin-title.is-empty {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.pin-title-input {
+  flex: 1;
+  font-size: 20px;
+  font-weight: 600;
+}
+.pin-head > .vi-state {
+  position: absolute;
+  right: 56px;
+  top: 24px;
+}
+.modal.item-modal.pin-window .info-pane {
+  padding: 4px 20px 20px;
+}
+.pin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pin-chips .tag-chip {
+  margin: 0;
+  padding: 4px 10px;
+}
+.pin-board-chip {
+  cursor: pointer;
+}
+.pin-add-tag {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.modal .info-pane h3.pin-section {
+  margin: 22px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pin-more {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.pin-more-tile {
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+.pin-more-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--transition-fast);
+}
+.pin-more-tile:hover img {
+  transform: scale(1.04);
+}
+@media (max-width: 720px) {
+  .modal.item-modal.pin-window .item-modal-right {
+    flex: 1;
+    border-left: none;
+  }
+  .pin-stage-col {
+    flex: none;
+  }
+  .modal.item-modal .img-pane.pin-stage {
+    padding: 0;
+    max-height: 55vh;
+  }
 }

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from . import i18n, pdf_writer as pw, teaching_text as tt
-from .teaching_worksheet import MAP, MODES, SHEET_TYPES
+from .teaching_worksheet import MODES, SHEET_TYPES
 
 _g = i18n.gettext  # words printed on a PDF, in the language of i18n.using() set by the caller (Settings > General > Language > Exports)
 
@@ -132,63 +132,8 @@ def _long_text(flow: Flow, item: dict) -> None:
     flow.y += 1.5
 
 
-MAP_MAX_HEIGHT = 150.0  # mm: a portrait map leaves room for its answer lines
-BADGE = 2.4  # mm, the radius of a number's circle
-OFFSETS = ((4.2, -4.2), (-4.2, -4.2), (4.2, 4.2), (-4.2, 4.2), (6.5, 0), (-6.5, 0), (0, -6.5), (0, 6.5))
-
-
-def _badges(places: list[dict], x0: float, y0: float, w: float, h: float) -> list[tuple[dict, tuple[float, float], tuple[float, float]]]:
-    """Where each number goes: beside its place (the place's own dot stays visible), on the first side that keeps clear of the numbers
-    already set and inside the map."""
-    out, taken = [], []
-    for m in places:
-        dx, dy = x0 + m["x"] * w, y0 + m["y"] * h
-        spots = [(dx + ox, dy + oy) for ox, oy in OFFSETS]
-        inside = [p for p in spots if x0 + BADGE <= p[0] <= x0 + w - BADGE and y0 + BADGE <= p[1] <= y0 + h - BADGE] or spots
-        clear = [p for p in inside if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > (2 * BADGE + 0.6) ** 2 for q in taken)]
-        spot = (clear or inside)[0]
-        taken.append(spot)
-        out.append((m, (dx, dy), spot))
-    return out
-
-
-def _map_item(flow: Flow, item: dict, pts: str, picture: tuple[bytes, int, int] | None) -> None:
-    """A blank map with its places numbered in circles, then one answer line for each number."""
-    w = WIDTH
-    h = w * item["aspect"]
-    if h > MAP_MAX_HEIGHT:
-        w, h = MAP_MAX_HEIGHT / item["aspect"], MAP_MAX_HEIGHT
-    flow.ensure(h + 18)
-    flow.lines(f"{item['number']}. {_plain(item['text'])}{pts}", "regular", 10.5, hang=6, after=1.5)
-    x0, y0 = MARGIN + (WIDTH - w) / 2, flow.y
-    if picture:
-        flow.page.image(x0, y0, w, h, flow.doc.add_image(*picture))
-    flow.page.rect(x0, y0, w, h, 0.3)
-    bold = pw.Font.get("bold")
-    for m, (dx, dy), (cx, cy) in _badges(item["places"], x0, y0, w, h):
-        flow.page.line(dx, dy, cx, cy, 0.3)
-        flow.page.circle(cx, cy, BADGE, 0.35, fill=1.0)
-        label = str(m["mark"])
-        flow.page.text(cx - bold.width(label, 7.5) / 2, cy + 1.0, label, "bold", 7.5)
-    flow.y += h + 4
-    per_row = 3
-    col = WIDTH / per_row
-    for i, m in enumerate(item["places"]):
-        if i % per_row == 0:
-            flow.ensure(8)
-            if i:
-                flow.y += 8
-        x = MARGIN + (i % per_row) * col
-        flow.page.text(x, flow.y + 5, f"{m['mark']}.", "bold", 10)
-        flow.page.line(x + 7, flow.y + 5.5, x + col - 5, flow.y + 5.5, 0.2, 0.6)
-    flow.y += 10
-
-
-def _item(flow: Flow, item: dict, lines: int = 0, show_points: bool = True, pictures: dict | None = None) -> None:
+def _item(flow: Flow, item: dict, lines: int = 0, show_points: bool = True) -> None:
     pts = f"  ({_points(item['points'])})" if show_points else ""
-    if item["type"] == MAP:
-        _map_item(flow, item, pts, (pictures or {}).get(item["map"]))
-        return
     if item["type"] == "text":
         _long_text(flow, item)
         for c in item["children"]:
@@ -235,7 +180,7 @@ def worksheet(variant: dict, title: str, subtitle: str = "", options: dict | Non
             flow.lines(_plain(ob["block"]["instruction"]), "italic", 9.5, after=2, gray=0.35)
         lines = ob["block"].get("lines")
         for item in ob["items"]:
-            _item(flow, item, ANSWER_LINES.get(item["type"], 0) if lines in (None, "") else int(lines), options.get("show_points", True), options.get("maps"))
+            _item(flow, item, ANSWER_LINES.get(item["type"], 0) if lines in (None, "") else int(lines), options.get("show_points", True))
         flow.gap(2)
     return flow
 
@@ -408,3 +353,65 @@ def course_pack(view: dict) -> pw.Document:
             flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.15, 0.8)
             flow.gap(1)
     return flow.finish()
+
+
+def year_plan(course: dict, plan: dict) -> pw.Document:
+    """The planificare calendaristică of a class (teaching_year.year_plan) by calendar month: under each month a one-line row per unit
+    taught in it (competențe, conținuturi, its dates and hours that month) and the holidays that start in it."""
+    year = plan["year"]
+    flow = Flow(course["title"], f"{course['title']}  ·  {_g('year plan')}  ·  {year['title']}")
+    flow.page.text(MARGIN, flow.y + 6, _g("Year plan"), "bold", 18)
+    flow.y += 10
+    sub = ", ".join(x for x in (course["title"], course.get("class_name") or "", year["title"]) if x)
+    flow.lines(sub, "regular", 11, after=1.5, gray=0.35)
+    flow.lines(_g("%(n)s lessons in the year, %(p)s hours planned in units", n=plan["hours"], p=plan["planned"]), "regular", 9.5, after=4, gray=0.35)
+    widths = (8, 44, 22, WIDTH - 120, 34, 12)
+    size, height = 9, 6.4
+
+    def one_line(text: str, font: str, w: float) -> str:
+        lines = pw.wrap(text, font, size, w - 2.5) or [""]
+        if len(lines) == 1:
+            return lines[0]
+        cut = lines[0]
+        while cut and pw.Font.get(font).width(cut + "…", size) > w - 2.5:
+            cut = cut[:-1]
+        return cut.rstrip() + "…"
+
+    def row(cells: list[str], font: str = "regular", gray: float = 0.0, right: tuple[int, ...] = (5,)) -> None:
+        flow.ensure(height)
+        x = MARGIN
+        for i, (c, w) in enumerate(zip(cells, widths)):
+            text = one_line(c, font, w)
+            tx = x + w - 2.5 - pw.Font.get(font).width(text, size) if i in right else x
+            flow.page.text(tx, flow.y + 4.3, text, font, size, gray)
+            x += w
+        flow.y += height
+        flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.15, 0.85)
+
+    row([_g("Nr."), _g("Unit"), _g("Competențe"), _g("Conținuturi"), _g("Dates"), _g("Hours")], "bold", 0.35)
+    for m in plan["months"]:
+        flow.ensure(height * 2 + 3)
+        flow.gap(3)
+        flow.ensure(height)
+        flow.page.text(MARGIN, flow.y + 4.3, m["label"].upper(), "bold", size, 0.3)
+        label = _g("%(h)s h", h=m["hours"]) if m["hours"] else ""
+        flow.page.text(pw.A4[0] - MARGIN - 2.5 - pw.Font.get("bold").width(label, size), flow.y + 4.3, label, "bold", size, 0.3)
+        flow.y += height
+        flow.page.line(MARGIN, flow.y, pw.A4[0] - MARGIN, flow.y, 0.25, 0.6)
+        for r in m["rows"]:
+            dates = r["dates"]
+            if r["kind"] == "holiday":
+                row(["", r["label"], "", "", dates, ""], "italic", 0.4)
+                continue
+            u = r["unit"]
+            contents = " · ".join(x.strip() for x in (u.get("contents") or "").split("\n") if x.strip())
+            title = u["title"] + (f" ({_g('continued')})" if r["continued"] else "")
+            row([str(r["n"]), title, ", ".join(u.get("competences") or []), contents, dates, str(r["hours"])])
+    if plan["competences"]:
+        flow.gap(6)
+        flow.ensure(16)
+        flow.lines(_g("Competențe specifice"), "bold", 12, after=1.5, keep=True)
+        for c in plan["competences"]:
+            flow.lines(f"{c['code']}  {_plain(c.get('text') or '')}", hang=8, after=1)
+    return flow.finish()
+

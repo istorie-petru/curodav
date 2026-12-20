@@ -1,6 +1,5 @@
 """A note carries any number of tags of its one space; folders are the spaces, with the tags as sub-folders."""
 
-import json
 
 import pytest
 
@@ -17,7 +16,7 @@ def conn(tmp_path):
 
 
 def _note(conn, uid, tags, **extra):
-    db.upsert_notebook_document(conn, {"uid": uid, "title": uid, "content_json": "{}", "document_type": "full", "note_type": "", "tags": tags,
+    db.upsert_notebook_document(conn, {"uid": uid, "title": uid, "blocks": [], "document_type": "full", "note_type": "", "tags": tags,
                                        "created_at": "2026-10-01", "updated_at": "2026-10-01", **extra})
 
 
@@ -37,7 +36,7 @@ def test_a_note_with_no_space_is_unfiled_and_folders_list_spaces_first(conn):
 def test_a_folder_pages_its_notes_and_shows_the_first_line_as_subtitle(conn):
     for i in range(5):
         db.upsert_notebook_document(conn, {"uid": f"n{i}", "title": f"Note {i}", "document_type": "full", "note_type": "",
-            "content_json": json.dumps({"blocks": [{"type": "header", "data": {"text": "Head", "level": 2}}, {"type": "paragraph", "data": {"text": "First <b>line</b> here"}}]}),
+            "blocks": [{"type": "header", "data": {"text": "Head", "level": 2}}, {"type": "paragraph", "data": {"text": "First <b>line</b> here"}}],
             "tags": ["Reading"], "created_at": f"2026-10-0{5 - i}", "updated_at": f"2026-10-0{i + 1}"})
     page, total = db.list_notebook_folder_documents(conn, "space", "Reading", limit=2, offset=0)
     assert total == 5 and [r["title"] for r in page] == ["Note 0", "Note 1"]  # newest created first

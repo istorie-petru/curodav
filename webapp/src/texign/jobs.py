@@ -35,8 +35,15 @@ def _checks_column(conn) -> None:
         conn.execute("ALTER TABLE texign_jobs ADD COLUMN checks TEXT NOT NULL DEFAULT ''")
 
 
+def _stage_column(conn) -> None:
+    """The step a running build is on ("pass:1", "biber", "glossary", "index", "pass:3"; "exams:pass:2" in an exam's zip), for the Export window."""
+    if "stage" not in {r[1] for r in conn.execute("PRAGMA table_info(texign_jobs)")}:
+        conn.execute("ALTER TABLE texign_jobs ADD COLUMN stage TEXT NOT NULL DEFAULT ''")
+
+
 modules.migration(MODULE, "001_jobs", _schema)
 modules.migration(MODULE, "002_checks", _checks_column)
+modules.migration(MODULE, "003_stage", _stage_column)
 modules.register_worker(modules.Worker(MODULE, (sys.executable, "-m", f"{__package__}.worker"), cwd=str(Path(__file__).resolve().parents[2])))
 
 
@@ -92,6 +99,18 @@ def _claim(conn: sqlite3.Connection) -> dict | None:
     return get(conn, row[0]) if taken else None
 
 
+def set_stage(conn: sqlite3.Connection, job_id: str, stage: str) -> None:
+    conn.execute("UPDATE texign_jobs SET stage = ? WHERE id = ?", (stage, job_id))
+    conn.commit()
+
+
+def ahead(conn: sqlite3.Connection, job: dict) -> int:
+    """How many builds go before a queued one (a running build counts too)."""
+    if job["state"] != "queued":
+        return 0
+    return conn.execute("SELECT COUNT(*) FROM texign_jobs WHERE state = 'running' OR (state = 'queued' AND created_at < ?)", (job["created_at"],)).fetchone()[0]
+
+
 def _finish(conn: sqlite3.Connection, job_id: str, state: str, file: str = "", error: str = "") -> None:
     conn.execute("UPDATE texign_jobs SET state = ?, file = ?, error = ?, finished_at = ? WHERE id = ?", (state, file, error, _now(), job_id))
     conn.commit()
@@ -111,12 +130,19 @@ def run_next(conn: sqlite3.Connection) -> bool:
             from . import designer
 
             doc = designer.load(conn, spec["document"])
+            stage = lambda step: set_stage(conn, job["id"], step)  # the Export window shows each step
             if spec.get("exam"):  # every variant of an exam from the bank, and their answers, in a zip
-                saved = library.keep(conn, designer.file_name(doc) + ".zip", io.BytesIO(designer.exam_zip(conn, doc)))
+                data = designer.exam_zip(conn, doc, on_stage=stage)
+                stage("keep")
+                saved = library.keep(conn, designer.file_name(doc) + ".zip", io.BytesIO(data))
             elif spec.get("variant") == "answers":
-                saved = library.keep(conn, designer.file_name(doc) + " - " + i18n.gettext("answer sheet") + ".pdf", io.BytesIO(designer.pdf(conn, doc, "answers")))
+                data = designer.pdf(conn, doc, "answers", on_stage=stage)
+                stage("keep")
+                saved = library.keep(conn, designer.file_name(doc) + " - " + i18n.gettext("answer sheet") + ".pdf", io.BytesIO(data))
             else:
-                saved = library.keep(conn, designer.file_name(doc) + ".pdf", io.BytesIO(designer.pdf(conn, doc)))
+                data = designer.pdf(conn, doc, on_stage=stage)
+                stage("keep")
+                saved = library.keep(conn, designer.file_name(doc) + ".pdf", io.BytesIO(data))
             _finish(conn, job["id"], "done", file=saved)
             return True
         data, name, _ = notebook_export.export(conn, spec["sources"], "texign", spec["together"] != "0", specs.latex_options(spec), spec["title"])

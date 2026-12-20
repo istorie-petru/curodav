@@ -16,9 +16,11 @@ from datetime import date
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
-from .. import db, explorer_files, i18n, notebook_latex, notebook_markdown
+from .. import db, explorer_files, i18n, map_figures, notebook_latex, notebook_markdown
 from ..db import notebook as db_notebook
-from . import cover_rules, questions, settings, sources, themes
+from . import building, cover_rules, pages, questions, settings, sources, themes
+from . import notes_copy
+from . import parts as made
 
 SUFFIX = ".document.json"
 FOLDER = "Collections/Notes/Documents"  # α > Documents (α > Documents before 2026-12-17)
@@ -34,8 +36,9 @@ MODULES = {
     "contents": (i18n.N_("Contents"), "list", i18n.N_("The table of contents")),
     "chapters": (i18n.N_("Chapters from tags"), "library-big", i18n.N_("One chapter per tag, its notes as sections, with key terms and a self-check")),
     "text": (i18n.N_("Text"), "align-left", i18n.N_("A heading and text written here, in Markdown")),
-    "notes": (i18n.N_("Notes"), "notebook", i18n.N_("Notes, Markdown files or every note with a tag, as sections or chapters")),
-    "map": (i18n.N_("Map"), "map", i18n.N_("A map from Atlas, with its sources in the bibliography")),
+    # a note is copied in as text, never linked (István 2026-12-17): "notes" is only the Add a part tile and what older files held
+    "notes": (i18n.N_("From a note"), "notebook", i18n.N_("A note's text copied into the document, to change here as you like")),
+    "map": (i18n.N_("Map"), "map", i18n.N_("A map from Atlas, which moved to Cphy: one line in older documents")),
     "picture": (i18n.N_("Picture"), "image", i18n.N_("A picture from Files, with a caption")),
     "table": (i18n.N_("Table"), "table", i18n.N_("A table typed here")),
     "exercises": (i18n.N_("Exercises"), "pencil", i18n.N_("Questions with room to answer")),
@@ -45,7 +48,7 @@ MODULES = {
     "glossary": (i18n.N_("Glossary"), "book-open", i18n.N_("The entries of the notes in this document, with their definitions")),
     "bibliography": (i18n.N_("Bibliography"), "library", i18n.N_("The works cited, and the sources of the maps")),
     "appendix": (i18n.N_("Appendix"), "paperclip", i18n.N_("Notes printed after the main text, lettered A, B, C")),
-    "colophon": (i18n.N_("Colophon"), "info", i18n.N_("A last page with the cover details")),
+    "colophon": (i18n.N_("Last page"), "info", i18n.N_("A last page with the cover details")),
     "pagebreak": (i18n.N_("Page break"), "scissors", i18n.N_("The next part starts on a new page")),
     "quote": (i18n.N_("Quote or source"), "quote", i18n.N_("A quotation or a primary source, with its author and reference")),
     "wordbank": (i18n.N_("Word bank"), "type", i18n.N_("A box of words to choose from")),
@@ -53,11 +56,18 @@ MODULES = {
     "section": (i18n.N_("Section"), "square", i18n.N_("A box that holds other parts: a title, points, a frame")),
     "columns": (i18n.N_("Columns"), "columns", i18n.N_("Parts side by side, or text flowing over two or more columns")),
     "bank": (i18n.N_("Questions from the bank"), "shuffle", i18n.N_("Questions of one type drawn from the question bank, different in every variant")),
+    **made.MODULES,
 }
 # Blocks inside blocks (István 2026-12-12): a section holds parts; columns hold one list of parts per column. Three levels at most.
 CONTAINERS = ("section", "columns")
-INSIDE = ("text", "notes", "map", "picture", "table", "question", "bank", "quote", "wordbank", "divider", "section", "columns", "pagebreak")
-TEACHING_ONLY = ("bank",)  # offered only while the Teaching module is on
+INSIDE = ("text", "notes", "map", "picture", "table", "question", "bank", "quote", "wordbank", "divider", "section", "columns", "pagebreak", *made.MODULES)
+TEACHING_ONLY = ("bank",)  # offered only while the question bank is (it is retired since 2026-12-17: bank_on)
+
+
+def bank_on() -> bool:
+    """The question bank is retired (István 2026-12-17) until it comes back as an app of its own: no bank parts, no exams from the
+    bank, no bank keywords or self-check questions. Documents that drew on it were written out as plain worksheets (teaching_docs)."""
+    return False
 # Every part's own layout (2026-12-12): its width and alignment, the space around it, and on which print it shows.
 LAYOUT = {"width": ("full", "three", "half", "third"), "align": ("left", "center", "right"), "space": ("normal", "tight", "loose"), "show": ("both", "sheet", "answers")}
 WIDTH_FRACTION = {"three": "0.75", "half": "0.5", "third": "0.33"}
@@ -71,6 +81,7 @@ BOX_COLORS = {"gray": "6B7280", "green": "15803D", "blue": "1D4ED8", "teal": "0F
 WIDTHS = {"1:1": (1, 1), "2:1": (2, 1), "1:2": (1, 2), "3:1": (3, 1), "1:3": (1, 3), "1:1:1": (1, 1, 1), "2:1:1": (2, 1, 1), "1:2:1": (1, 2, 1),
           "1:1:1:1": (1, 1, 1, 1)}
 GAPS = {"narrow": "4mm", "normal": "7mm", "wide": "11mm"}
+COL_ALIGN = ("top", "middle", "bottom")
 
 
 # Styles (István 2026-12-12): a style sets the conventional parts of a document in one go (title, contents, chapter openings,
@@ -85,53 +96,83 @@ STYLES = {
     "classroom": {"name": i18n.N_("Classroom"), "scope": "classroom", "title": "band", "contents": "chapters", "chapter": "big", "bibliography": "texign",
                   "face": "sans", "callouts": "bar", "runhead": "texign", "numbers": "accent", "preset": {"h1": "number", "h2": "number", "h3": "plain"}},
 }
-_PRINT_NAMES = {"texign": i18n.N_("Texign, print friendly"), "academic": i18n.N_("Academic style, print friendly"), "classroom": i18n.N_("Classroom, print friendly")}
+# Ceremony and Bold (István 2026-12-17 21:16): diplomas, invitations and programmes; posters and slides that shout.
+STYLES["ceremony"] = {"name": i18n.N_("Ceremony"), "scope": "papers", "title": "exam", "contents": "leaders", "chapter": "centred", "bibliography": "academic",
+                      "face": "serif", "callouts": "lines", "runhead": "centred", "numbers": "ink", "preset": {"h1": "plain", "h2": "plain", "h3": "plain"}, "frame": True}
+STYLES["bold"] = {"name": i18n.N_("Bold look"), "scope": "papers", "title": "band", "contents": "chapters", "chapter": "big", "bibliography": "texign",
+                  "face": "sans", "callouts": "bar", "runhead": "texign", "numbers": "accent", "preset": {"h1": "number_line", "h2": "number", "h3": "plain"}, "heavy": True}
+_PRINT_NAMES = {"texign": i18n.N_("Texign, print friendly"), "academic": i18n.N_("Academic style, print friendly"), "classroom": i18n.N_("Classroom, print friendly"),
+                "ceremony": i18n.N_("Ceremony, print friendly"), "bold": i18n.N_("Bold look, print friendly")}
 STYLES = {k: v for key, style in STYLES.items() for k, v in ((key, style), (f"{key}-print", {**style, "name": _PRINT_NAMES[key], "print": True}))}
 SCOPES = {"papers": i18n.N_("Papers and books"), "classroom": i18n.N_("Classroom")}
 CLASSROOM_KINDS = ("exercises", "question", "bank", "answers", "grid", "wordbank", "chapters")
 # what the Layout row of a conventional part offers; "" follows the style
-PART_LAYOUTS = {
-    "title": {"": i18n.N_("As the style"), "texign": i18n.N_("Texign"), "academic": i18n.N_("Academic (a thesis title page in a book)"), "band": i18n.N_("Band"), "exam": i18n.N_("Exam: centred and large, nothing else"),
-              "table": i18n.N_("Header table: school and subject left, class and teacher right")},
-    "contents": {"": i18n.N_("As the style"), "texign": i18n.N_("Texign"), "leaders": i18n.N_("Dot leaders"), "chapters": i18n.N_("Chapters only, large")},
-    "bibliography": {"": i18n.N_("As the style"), "texign": i18n.N_("Primary sources, then the rest"), "academic": i18n.N_("Academic: sources and works"), "single": i18n.N_("One list")},
+PART_LAYOUTS = {  # plain names (István 2026-12-20: "more layout variations, renamed"); the keys stay, files keep them
+    "title": {"": i18n.N_("As the style"), "texign": i18n.N_("Classic: left, with the author and date"), "centred": i18n.N_("Centred, with the author and date"),
+              "exam": i18n.N_("Centred, without the author"), "plain": i18n.N_("Title only"), "split": i18n.N_("Split: title left, author and date right"),
+              "band": i18n.N_("Band: a soft coloured band behind it"), "table": i18n.N_("School header: school and subject left, class and teacher right"),
+              "academic": i18n.N_("Title page (a page of its own in a book)")},
+    "contents": {"": i18n.N_("As the style"), "texign": i18n.N_("Numbers on the right"), "leaders": i18n.N_("Dot leaders"), "chapters": i18n.N_("Chapters only, large")},
+    "bibliography": {"": i18n.N_("As the style"), "texign": i18n.N_("Primary sources, then the rest"), "academic": i18n.N_("Sources and works, apart"), "single": i18n.N_("One list")},
 }
-CHAPTER_LAYOUTS = {"": i18n.N_("As the style"), "texign": i18n.N_("Texign"), "centred": i18n.N_("Centred"), "big": i18n.N_("Large number")}
+CHAPTER_LAYOUTS = {"": i18n.N_("As the style"), "texign": i18n.N_("Number on top, left"), "centred": i18n.N_("Centred"), "big": i18n.N_("Large number")}
 # The Title part's own details (István 2026-12-12: titles far more customisable, worksheets above all): a line of details under the
 # title (or a header table above it), the name line's fields, a grade box and where the line goes, and a few lines of instructions.
 TITLE_DETAILS = ("school", "subject", "cls", "teacher", "time")
-NAME_FIELDS = ("name", "cls", "group", "date")
-NAME_WORDS = {"name": i18n.N_("Name"), "cls": i18n.N_("Class"), "group": i18n.N_("Group"), "date": i18n.N_("Date")}
-NAME_WIDTH = {"cls": "22mm", "group": "18mm", "date": "25mm"}
 THESIS = ("institution", "faculty", "programme", "kind", "supervisor", "place")  # the Title part's details for a thesis title page
 
 
 # Kind, Style and Theme (István 2026-12-12, rework plan documents-builder/rework-plan-2026-12-12.md): the Kind says what a document
 # is and which parts it has; the Style (look "density") how dense its pages are; the Theme (look "style", a key of STYLES) how it looks.
 # Print friendly is one switch (look "print") that picks the theme's print-friendly twin.
-KINDS = {"worksheet": i18n.N_("Worksheet"), "article": i18n.N_("Article"), "book": i18n.N_("Book")}
+KINDS = {"worksheet": i18n.N_("Worksheet"), "article": i18n.N_("Article"), "book": i18n.N_("Book"),
+         # documents made from zero (István 2026-12-17): a letter or request, a form to fill in, a poster (flyer, diploma, programme), a plan
+         # (landscape tables over pages), a CV and slides
+         "letter": i18n.N_("Letter"), "form": i18n.N_("Form"), "poster": i18n.N_("Poster"), "plan": i18n.N_("Plan"), "cv": i18n.N_("CV"), "slides": i18n.N_("Slides")}
+# What New offers (István 2026-12-20, from the "features worth it" audit): worksheets, articles, books, plans and slides (plain,
+# LaTeX-presentation slides, kept by István's wish). Letters, forms, posters (diplomas, invitations) and CVs are better made in free
+# tools (Canva for Education, LibreOffice, Europass), so they are no longer offered; their kinds stay in KINDS so documents made
+# before still open, print and keep their parts.
+NEW_KINDS = ("worksheet", "article", "book", "plan", "slides")
 KIND_SETUP = {  # LaTeX class, theme and style a kind starts from, and the look it sets beside them
-    "worksheet": {"doc_class": "article", "theme": "classroom", "density": "compact", "look": {"nameline": True, "pts_rule": "type"}},
+    "worksheet": {"doc_class": "article", "theme": "classroom", "density": "compact", "look": {"pts_rule": "type"}},
     "article": {"doc_class": "article", "theme": "texign", "density": "normal", "look": {}},
     "book": {"doc_class": "book", "theme": "texign", "density": "normal", "look": {}},
+    "letter": {"doc_class": "article", "theme": "texign", "density": "normal", "look": {"h1": "plain", "h2": "plain", "h3": "plain"}},
+    "form": {"doc_class": "article", "theme": "classroom", "density": "compact", "look": {"h1": "plain", "h2": "plain", "h3": "plain"}},
+    "poster": {"doc_class": "article", "theme": "ceremony", "density": "normal", "look": {"h1": "plain", "h2": "plain", "h3": "plain", "orientation": "landscape", "fit": True}},
+    "plan": {"doc_class": "article", "theme": "texign", "density": "compact", "look": {"orientation": "landscape", "margins": "narrow", "h1": "plain", "h2": "plain", "h3": "plain"}},
+    "cv": {"doc_class": "article", "theme": "texign", "density": "compact", "look": {"h1": "line", "h2": "plain", "h3": "plain"}},
+    "slides": {"doc_class": "article", "theme": "texign", "density": "normal", "look": {"paper": "slides", "margins": "narrow", "size": "larger", "h1": "plain", "h2": "plain", "h3": "plain", "face": "screen", "fit": True}},
 }
-_COMMON = ("title", "text", "quote", "notes", "table", "picture", "map", "section", "columns", "divider", "pagebreak")
+# a dated list is a CV's work and studies, an invitation's programme, a timeline on a slide (2026-12-18: not only in a CV)
+_COMMON = ("title", "text", "quote", "table", "picture", "section", "columns", "divider", "pagebreak", "callout", "terms", "logo", "dated")
 KIND_PARTS = {  # an article has no exercises; a book has exercises only as a self-check (no answer sheet, grid or bank)
-    "worksheet": _COMMON + ("question", "wordbank", "answers", "grid", "bank"),
-    "article": _COMMON + ("contents", "bibliography", "appendix"),
-    "book": _COMMON + ("contents", "bibliography", "appendix", "cover", "chapters", "glossary", "colophon", "question"),
+    "worksheet": _COMMON + ("nameline", "question", "wordbank", "answers", "grid", "bank", "fields"),
+    "article": _COMMON + ("contents", "bibliography", "appendix", "signature", "placedate", "cover"),
+    "book": _COMMON + ("contents", "bibliography", "appendix", "cover", "colophon", "question"),
+    "letter": _COMMON + ("addresses", "signature", "placedate", "fields"),
+    "form": _COMMON + ("fields", "signature", "placedate", "addresses"),
+    "poster": _COMMON + ("bigtext", "signature", "placedate"),
+    "plan": _COMMON + ("signature", "placedate", "fields"),
+    "cv": _COMMON + ("signature", "placedate"),
+    "slides": _COMMON + ("bigtext",),
 }
+OLD_PARTS = ("chapters", "glossary")  # still read in older files (copied into text and terms when one opens), never offered
+# Removed with Atlas (moved to Cphy, AT-22, 2026-12-20): kept in older files, shown and printed as one quiet line, never offered or added.
+REMOVED_PARTS = ("map",)
 PART_GROUPS = {  # how Add a part groups them (like All apps)
-    "write": (i18n.N_("Write"), ("text", "quote", "notes", "table")),
-    "pictures": (i18n.N_("Pictures"), ("picture", "map")),
+    "write": (i18n.N_("Write"), ("text", "notes", "quote", "callout", "table", "terms", "bigtext", "dated")),
+    "pictures": (i18n.N_("Pictures"), ("picture", "logo")),
+    "letters": (i18n.N_("Sign and fill in"), ("addresses", "fields", "signature", "placedate")),
     "questions": (i18n.N_("Questions"), ("question", "wordbank", "grid", "answers", "bank")),
-    "frame": (i18n.N_("Front and back"), ("cover", "title", "contents", "chapters", "glossary", "bibliography", "appendix", "colophon")),
+    "frame": (i18n.N_("Front and back"), ("cover", "title", "nameline", "contents", "bibliography", "appendix", "colophon")),
     "arrange": (i18n.N_("Arrange"), ("section", "columns", "divider", "pagebreak")),
 }
 DENSITY = {  # the Style: what each sets; Normal and Loose give papers room between blocks (\texignairy)
-    "compact": {"name": i18n.N_("Compact"), "look": {"size": "normal", "spacing": "single", "margins": "normal"}, "airy": False},
-    "normal": {"name": i18n.N_("Normal"), "look": {"size": "normal", "spacing": "relaxed", "margins": "normal"}, "airy": True},
-    "loose": {"name": i18n.N_("Loose"), "look": {"size": "large", "spacing": "onehalf", "margins": "wide"}, "airy": True},
+    "compact": {"name": i18n.N_("Compact"), "look": {"size": "normal", "spacing": "single", "margins": "normal"}, "airy": False, "gap": "0.45"},
+    "normal": {"name": i18n.N_("Normal"), "look": {"size": "normal", "spacing": "relaxed", "margins": "normal"}, "airy": True, "gap": "0.95"},
+    "loose": {"name": i18n.N_("Loose"), "look": {"size": "large", "spacing": "onehalf", "margins": "wide"}, "airy": True, "gap": "1.5"},
 }
 THEME_KEYS = ("h1", "h2", "h3")  # what a theme sets in the look beside its own layouts
 
@@ -162,12 +203,38 @@ def style_of(doc: dict) -> str:
     look = doc.get("look") or {}
     key = str(look.get("style") or "")
     base = key.removesuffix("-print") if key.removesuffix("-print") in STYLES else KIND_SETUP[kind_of_doc(doc)]["theme"]
+    if look.get("face") == "screen":  # Ink only is a print choice; a screen face keeps its colours
+        return base
     return f"{base}-print" if look.get("print") or key.endswith("-print") else base
 
 
+def screen_title(doc: dict, m: dict | None) -> bool:
+    """A Screen face's article or book opens on a coloured first page (István 2026-12-20), unless its Title part picks a layout
+    or a Cover part comes first."""
+    return (face_of(doc) == "screen" and kind_of_doc(doc) in ("article", "book") and not (m or {}).get("layout")
+            and not any(x["type"] == "cover" for x in walk(doc["modules"])))
+
+
+PICTURE_COVERS = ("photo",)  # the covers built on a picture
+
+
+def cover_of(design: dict) -> str:
+    """The Cover part's design: one of Settings' covers, Modern where none is picked."""
+    return design.get("cover") if design.get("cover") in settings.COVERS and design.get("cover") != "none" else "modern"
+
+
+def face_of(doc: dict) -> str:
+    return "screen" if (doc.get("look") or {}).get("face") == "screen" else "print"
+
+
+def face_colors(doc: dict) -> dict | None:
+    """The colours the theme's face sets (FACES), or None where the colour theme stays."""
+    return FACES[style_of(doc).removesuffix("-print")][face_of(doc)]
+
+
 def printed_parts(doc: dict) -> dict:
-    """The document as it prints: parts its kind does not have are kept in the file but left out."""
-    allowed = KIND_PARTS[kind_of_doc(doc)]
+    """The document as it prints: parts its kind does not have are kept in the file but left out (a removed part prints its line)."""
+    allowed = KIND_PARTS[kind_of_doc(doc)] + REMOVED_PARTS
 
     def keep(items):
         out = []
@@ -182,17 +249,24 @@ def printed_parts(doc: dict) -> dict:
         return out
 
     modules = keep(doc["modules"])
+    if kind_of_doc(doc) == "slides":  # every top-level section is a slide of its own
+        tops = [k for k, m in enumerate(modules) if m["type"] == "section"]
+        modules = [{**m, "newpage": True} if k in tops[1:] or (k in tops[:1] and k > 0) else m for k, m in enumerate(modules)]
     look = {**clean_look({}), **(doc.get("look") or {})}
     worksheet = kind_of_doc(doc) == "worksheet"
     if worksheet:
         modules = _with_points(modules, look, (doc.get("design") or {}).get("lang") or "")
     numerals = [0]
 
+    qgap = look.get("qspace") if worksheet and look.get("qspace") in QSPACE else ""
+
     def unfold(items, depth):
         out = []
         for m in items:
             if m["type"] == "question":
-                m = {**{k: m[k] for k in LAYOUT if k in m}, "id": m["id"], "type": "exercises", "title": "", "items": [m["item"]], "question": True}
+                after = bool(out) and bool(out[-1].get("question"))  # more room only between questions, not under a heading
+                m = {**{k: m[k] for k in LAYOUT if k in m}, "id": m["id"], "type": "exercises", "title": "", "items": [m["item"]], "question": True,
+                     **({"qnext": True} if after else {}), **({"qgap": qgap} if qgap and after else {})}
             elif m["type"] == "section":
                 numbering = m["numbering"]
                 if numbering == "auto":
@@ -215,7 +289,7 @@ def printed_parts(doc: dict) -> dict:
 # has marking criteria; where the points show on the sheet is one choice, and the answer sheet's barem always has them.
 PTS_NUMBERS = {"pts_each": 1, "pts_total": 100, "pts_start": 0, "pt_choice": 1, "pt_truefalse": 1, "pt_matching": 1, "pt_ordering": 1,
                "pt_cloze": 1, "pt_short": 2, "pt_long": 5}
-WORKSHEET_KEYS = ("pts_rule", "pts_show", "qnumbers", "secnum", *PTS_NUMBERS)
+WORKSHEET_KEYS = ("pts_rule", "pts_show", "qnumbers", "secnum", "qspace", *PTS_NUMBERS)
 
 
 def automatic(it: dict, look: dict) -> bool:
@@ -342,8 +416,9 @@ def _font_line(cmd: str, fam: tuple) -> str:
 
 
 LOOK_CHOICES = {
-    "paper": {"a4": "A4", "a5": "A5", "letter": "Letter"},
+    "paper": {"a4": "A4", "a5": "A5", "letter": "Letter", "slides": i18n.N_("Slides (16:9)")},
     "orientation": {"portrait": i18n.N_("Portrait"), "landscape": i18n.N_("Landscape")},
+    "face": {"print": i18n.N_("Paper"), "screen": i18n.N_("Screen")},  # what the document is made for (István 2026-12-17)
     "margins": {"normal": i18n.N_("Normal"), "narrow": i18n.N_("Narrow"), "wide": i18n.N_("Wide")},
     "font": {k: v[0] for k, v in FONTS.items()},
     "size": {"normal": i18n.N_("Normal"), "small": i18n.N_("Small"), "large": i18n.N_("Large"), "larger": i18n.N_("Large print")},
@@ -368,10 +443,13 @@ LOOK_CHOICES = {
     "pts_show": {"beside": i18n.N_("Beside each question"), "section": i18n.N_("On each section heading"), "none": i18n.N_("Nowhere on the sheet")},
     "qnumbers": {"section": i18n.N_("Start again in each section"), "run": i18n.N_("Run through the sheet")},
     "secnum": {"roman": "I, II, III", "arabic": "1, 2, 3", "letter": "A, B, C", "none": i18n.N_("None")},
+    # room between one question and the next (István 2026-12-20: "sometimes it's too crowded"), on top of the Spacing
+    "qspace": {"normal": i18n.N_("Usual"), "more": i18n.N_("More"), "most": i18n.N_("Most")},
 }
+QSPACE = {"more": 0.5, "most": 1.0}  # extra room above a question that follows a question, in lines
 HEADING_LEVELS = {"h1": "section", "h2": "subsection", "h3": "subsubsection"}
-LOOK_DEFAULT = {"style": "", "density": "", "print": False, "chapter": "", "questions": "letters", "exercise": "number", "points": "words", "room": "sheet", "truefalse": "show", "sections": "arabic", "emphasis": "weight", "pts_rule": "manual", "pts_show": "beside", "qnumbers": "section", "secnum": "roman", "h1": "number", "h2": "number", "h3": "number", "paper": "a4", "orientation": "portrait", "margins": "normal", "font": "texign", "size": "normal", "spacing": "single", "accent": "",
-                "bw": False, "watermark": "", "nameline": False, "first": False, "header": ["", "", ""], "footer": ["", "", ""]}
+LOOK_DEFAULT = {"style": "", "density": "", "print": False, "chapter": "", "questions": "letters", "exercise": "number", "points": "words", "room": "sheet", "truefalse": "show", "sections": "arabic", "emphasis": "weight", "pts_rule": "manual", "pts_show": "beside", "qnumbers": "section", "secnum": "roman", "qspace": "normal", "h1": "number", "h2": "number", "h3": "number", "paper": "a4", "orientation": "portrait", "face": "print", "fit": False, "margins": "normal", "font": "texign", "size": "normal", "spacing": "single", "accent": "",
+                "bw": False, "watermark": "", "first": False, "header": ["", "", ""], "footer": ["", "", ""]}
 SIZES = {"small": "9.5pt", "normal": "", "large": "13pt", "larger": "14pt"}
 SPACING = {"single": "", "relaxed": "1.15", "onehalf": "1.3", "double": "1.45"}
 MARGINS = {"narrow": "hmargin=16mm,top=16mm,bottom=20mm", "wide": "hmargin=38mm,top=30mm,bottom=32mm", "normal": ""}
@@ -395,7 +473,8 @@ def clean_look(data) -> dict:
             out[key] = round(max(0.0, min(1000.0, float(data.get(key, default)))), 2)
         except (TypeError, ValueError):
             out[key] = default
-    out.update(bw=False, nameline=bool(data.get("nameline")), first=bool(data.get("first")), watermark=_line(data.get("watermark"))[:40])
+    out.update(bw=False, first=bool(data.get("first")), watermark=_line(data.get("watermark"))[:40],
+               fit=bool(data.get("fit")))  # Fit on one page: each page's parts grow or shrink to fill it (a diploma, a poster, a slide)
     for key in ("header", "footer"):
         three = data.get(key) if isinstance(data.get(key), list) else []
         out[key] = [_line(x)[:120] for x in (three + ["", "", ""])[:3]]
@@ -458,8 +537,8 @@ def _furniture(text: str, doc: dict) -> str:
 def look_latex(look: dict, doc: dict, palette_names: list[str]) -> list[str]:
     """The preamble lines that give a document its look; nothing for the choices left at Texign's own."""
     out = []
-    geo = [] if look["paper"] == "a4" else [look["paper"] + "paper"]
-    if look["orientation"] == "landscape":
+    geo = [] if look["paper"] == "a4" else ["papersize={254mm,142.875mm}"] if look["paper"] == "slides" else [look["paper"] + "paper"]
+    if look["orientation"] == "landscape" and look["paper"] != "slides":  # slides are wide already
         geo.append("landscape")
     if MARGINS[look["margins"]]:
         geo.append(MARGINS[look["margins"]])
@@ -515,6 +594,18 @@ def look_latex(look: dict, doc: dict, palette_names: list[str]) -> list[str]:
     return out
 
 
+def face_latex(doc: dict, look: dict) -> list[str]:
+    return pages.face_latex(STYLES[style_of(doc)], face_colors(doc) or {}, look, face_of(doc) == "screen")
+
+
+NAME_WORDS, name_line, _grid_latex = made.NAME_WORDS, made.name_line, made.grid_latex  # the name line and the answer grid live in parts.py
+FACES, BLOCKS, PX_PER_MM, fit_pages, _recipe_types, photo_look = pages.FACES, pages.BLOCKS, pages.PX_PER_MM, pages.fit_pages, pages.recipe_types, pages.photo_look
+
+
+def page_box(doc: dict) -> dict:
+    return pages.page_box({**clean_look({}), **(doc.get("look") or {})}, (doc.get("design") or {}).get("doc_class") or "article")
+
+
 def question_labels(look: dict, items: list[dict] | None = None, title: str = ""):
     """The labels of an exercise's questions, as the look numbers them: a) b) c) or 1. 2. 3.; none for an exercise of one question;
     1. 2. 3. in an exercise printed as a section."""
@@ -535,8 +626,10 @@ def style_latex(doc: dict, look: dict) -> list[str]:
     style = STYLES[style_of(doc)]
     first = lambda kind: next((m for m in walk(doc["modules"]) if m["type"] == kind), None)  # noqa: E731
     out = [r"\usepackage{texign-styles}"]
-    if DENSITY[density_of(doc)]["airy"]:
-        out.append(r"\texignairy")  # Normal and Loose give room between blocks; Compact (a worksheet's) stays tight
+    # the Spacing (István 2026-12-20, "make spacing a thing"): the gap between blocks, the title block's included, in lines: Compact
+    # 0.45, Normal 0.95, Loose 1.5; Normal and Loose also put it between paragraphs
+    dens = DENSITY[density_of(doc)]
+    out.append((r"\texignairy[" if dens["airy"] else r"\texigngapsize{") + dens["gap"] + ("]" if dens["airy"] else "}"))
     if style["face"] == "serif":
         out.append(r"\texignface{serif}")
     if style["numbers"] == "accent":
@@ -546,6 +639,8 @@ def style_latex(doc: dict, look: dict) -> list[str]:
     if style["runhead"] == "centred":
         out.append(r"\texignrunhead{centred}")
     title, contents, bib = layout_of(doc, first("title"), "title"), layout_of(doc, first("contents"), "contents"), layout_of(doc, first("bibliography"), "bibliography")
+    if screen_title(doc, first("title")):
+        title = "screen"
     if title != "texign":
         out.append(r"\texigntitle{" + title + "}")
     if contents != "texign":
@@ -567,18 +662,6 @@ def total_points(doc: dict) -> float:
     return start + sum(float(it.get("key_points", it.get("points")) or 0) for m in walk(doc["modules"]) if m["type"] == "exercises" for it in m.get("items") or [])
 
 
-def name_line(lang: str, fields: list[str] | tuple = ("name", "cls", "date"), grade: bool = False) -> str:
-    """The line a pupil fills in at the top of a worksheet: name, class and date by default, the fields the Title part picks, in
-    its order, and a box for the grade at the end."""
-    tr = lambda w: notebook_latex.escape(i18n.translate(w, lang or None))  # noqa: E731
-    bits = [tr(NAME_WORDS[f]) + (r" \hrulefill" if f == "name" else rf" \rule[-1pt]{{{NAME_WIDTH[f]}}}{{0.4pt}}") for f in fields if f in NAME_WORDS]
-    if grade:
-        bits.append(r"\hfill\fbox{\begin{minipage}[c][8mm][t]{20mm}\scriptsize " + tr("Grade") + r"\end{minipage}}")
-    if not bits:
-        return ""
-    return r"\par\noindent{\sffamily\small " + r"\quad ".join(bits) + r"}\par\bigskip"
-
-
 def header_sides(m: dict, details: list[str]) -> tuple[list[str], list[str]]:
     """A header table: the school and the subject at the left, the class, the teacher, the time and the points at the right."""
     left = [m[k] for k in ("school", "subject") if m.get(k)]
@@ -595,54 +678,6 @@ def title_details(m: dict, doc: dict, lang: str = "") -> list[str]:
     return out
 
 
-def _grid_latex(m: dict, grid: list, answers: bool, look: dict, lang: str) -> str:
-    """The answer grid (Cambridge style, István 2026-12-12): a sheet of its own, as plain as it can be: the name line, one line
-    to say how, then every row the same height with its lozenges at the same places (A always under A), in up to three columns,
-    so a punched template laid over it shows the right answers."""
-    esc = notebook_latex.escape
-    tr = lambda w: esc(i18n.translate(w, lang or None))  # noqa: E731
-    exercises = [(label, rows) for label, rows in grid if rows]
-    if not exercises:
-        return ""
-    flat = []
-    for label, rows in exercises:
-        for r in rows:
-            if len(exercises) == 1:
-                flat.append((esc(r["label"]) or r"\ref{" + label + "}", r))
-            else:  # "I.3", or the section's number alone for a section of one question
-                flat.append((r"\ref{" + label + "}" + (("." + esc(r["label"])) if r["label"] else ""), r))
-    cols = min(3, -(-len(flat) // 15))
-    per = -(-len(flat) // cols)
-    how = tr("Mark one lozenge on each line.")
-    if any(r.get("tf") for _, r in flat):
-        t, f = (i18n.translate(w, lang or None) for w in ("True", "False"))
-        how += " " + esc(f"{t[:1].upper()} = {t}, {f[:1].upper()} = {f}.")
-    if any(r["kind"] == "box" for _, r in flat):
-        how += " " + tr("Write words and numbers in the boxes.")
-    title = m["title"] or i18n.translate("Answer grid", lang or None)
-    if answers:  # the same sheet filled in is the marking key ("Answer sheet · Answer key")
-        title += " · " + i18n.translate("Answer key", lang or None)
-    out = [r"\clearpage", "" if answers else name_line(lang), r"\begin{center}\sffamily\large\texignstrongfont " + esc(title)
-           + ("" if answers else r"\par\smallskip\normalfont\small " + how) + r"\end{center}\medskip", r"\begingroup\setlength\parskip{0pt}\noindent"]
-    for c in range(cols):
-        if c:
-            out.append(r"\hfill")
-        out.append(rf"\begin{{minipage}}[t]{{{0.98 / cols:.3f}\linewidth}}")
-        for label, r in flat[c * per:(c + 1) * per]:
-            if r["kind"] == "bubbles":
-                cells = "".join(r"\makebox[8.5mm][l]{" + (r"\texignbubble*{" if answers and o in r["right"] else r"\texignbubble{") + esc(o) + "}}" for o in r["options"])
-            else:
-                cells = r"\texignwritebox{" + str(min(r["width"], 50 if cols > 1 else 70)) + "}{" + (esc(r["answer"]) if answers else "") + "}"
-            pts = (r"\hfill{\sffamily\footnotesize\qpts{" + f"{r['points']:g}" + "}}") if answers and r.get("points") else ""
-            out.append(r"\noindent\rule{0pt}{6.5mm}\makebox[2.6em][r]{\sffamily\small " + label + r"}\hspace{3mm}" + cells + pts + r"\par")
-        out.append(r"\end{minipage}")
-    out.append(r"\par\endgroup")
-    total = sum(r.get("points") or 0 for _, r in flat)
-    if answers and total:  # the filled grid is the marking key: its total under it
-        out.append(r"\par\bigskip\noindent\hfill{\sffamily\small\texignstrongfont " + tr("Total") + r"\enspace\qpts{" + f"{total:g}" + r"}}\par")
-    return "\n".join(out)
-
-
 def walk(modules: list) -> list[dict]:
     """Every part of a document, the ones inside sections and columns too, in reading order."""
     out = []
@@ -657,13 +692,13 @@ def walk(modules: list) -> list[dict]:
 DESIGN = ("doc_class", "theme", "notes", "citations", "sides", "lang", "cover")
 DETAILS = settings.FRONT
 TEMPLATES = {
-    "article": (i18n.N_("Article"), ["title", "notes", "bibliography"], "article"),
-    "book": (i18n.N_("Book"), ["cover", "contents", "notes", "glossary", "bibliography", "colophon"], "book"),
-    "worksheet": (i18n.N_("Worksheet"), ["title", "text", "question", "pagebreak", "answers"], "article"),
-    "exam": (i18n.N_("Exam from the bank"), ["title", "bank", "bank"], "article"),
-    "handout": (i18n.N_("Handout"), ["title", "text", "picture", "table"], "article"),
-    "thesis": (i18n.N_("Thesis"), ["title", "contents", "text", "notes", "text", "bibliography", "appendix"], "book"),
-    "recap": (i18n.N_("Recap book"), ["title", "contents", "chapters", "glossary", "bibliography"], "book"),
+    "article": (i18n.N_("Article"), ["title", "text"], "article"),
+    "book": (i18n.N_("Book"), ["cover", "contents", "text", "terms", "colophon"], "book"),
+    "worksheet": (i18n.N_("Worksheet"), ["nameline", "title", "text", "question", "pagebreak", "answers"], "article"),
+    "exam": (i18n.N_("Exam from the bank"), ["nameline", "title", "bank", "bank"], "article"),
+    "handout": (i18n.N_("Handout"), ["nameline", "title", "text", "picture", "table"], "article"),
+    "thesis": (i18n.N_("Thesis"), ["title", "contents", "text", "text", "text", "bibliography", "appendix"], "book"),
+    "recap": (i18n.N_("Recap book"), ["title", "contents", "text", "terms"], "book"),
     "blank": (i18n.N_("Blank"), ["title"], "article"),
 }
 
@@ -671,6 +706,50 @@ TEMPLATES = {
 TEMPLATE_STYLE = {"thesis": "academic", "recap": "classroom", "worksheet": "classroom", "exam": "classroom", "handout": "classroom"}
 TEMPLATE_KIND = {"worksheet": "worksheet", "exam": "worksheet", "handout": "worksheet", "book": "book", "thesis": "book", "recap": "book"}  # else article
 TEMPLATE_HEADINGS = {"thesis": {3: i18n.N_("Introduction"), 5: i18n.N_("Conclusions")}}  # the Text parts a template names
+# What New gives each kind (István 2026-12-17: New is a menu of kinds): the parts a blank one starts with, each with its own settings.
+KIND_START = {
+    "worksheet": [("nameline", {}), ("title", {}), ("question", {})],  # a new worksheet opens on its first question, ready to type (István 2026-12-20)
+    "article": [("title", {}), ("text", {})],
+    "book": [("title", {}), ("contents", {}), ("text", {})],
+    "letter": [("addresses", {"number": True}), ("title", {"layout": "exam"}), ("text", {}), "placesign"],
+    "form": [("title", {"layout": "exam"}), ("text", {}), ("fields", {"rows": [{"label": i18n.N_("Name"), "kind": "line", "options": "", "n": 1},
+                                                                              {"label": i18n.N_("Date"), "kind": "date", "options": "", "n": 1}]}), "placesign_blank"],
+    "poster": ["diploma"],
+    "plan": [("title", {}), ("table", {"long": True, "headings": True, "rows": [["", "", "", ""], ["", "", "", ""]]}), "placesign"],
+    "cv": [("title", {}), ("text", {}), ("dated", {"title": i18n.N_("Experience")}), ("dated", {"title": i18n.N_("Education")}), ("terms", {"title": i18n.N_("Skills")})],
+    "slides": [("title", {}), ("section", {"frame": "none", "numbering": "none", "children": [("bigtext", {"size": "large"}), ("text", {})]}),
+               ("section", {"frame": "none", "numbering": "none", "children": [("bigtext", {"size": "large"}), ("text", {})]})],
+}
+
+
+def build_parts(recipe: list, lang: str, count: list | None = None) -> list[dict]:
+    """Parts made from a recipe of (type, settings), a block's key standing for its parts; words in the document's language."""
+    count = count if count is not None else [0]
+    tr = lambda w: i18n.translate(w, lang if lang in i18n.LANGS else None)  # noqa: E731
+
+    def make(kind_, extra) -> dict:
+        count[0] += 1
+        m = _new_module(kind_, count[0])
+        for key, value in extra.items():
+            if key == "children":
+                m["children"] = build_parts(value, lang, count)
+            elif key == "cols":
+                m["cols"] = [build_parts(c, lang, count) for c in value]
+            elif key == "rows" and kind_ == "fields":
+                m["rows"] = [{**r, "label": tr(r["label"])} for r in value]
+            elif key in ("title", "role", "text"):
+                m[key] = tr(value)
+            else:
+                m[key] = value
+        return m
+
+    out = []
+    for step in recipe:
+        if isinstance(step, str):
+            out += build_parts(BLOCKS[step][3], lang, count)
+        else:
+            out.append(make(*step))
+    return out
 
 
 class DocumentError(ValueError):
@@ -687,6 +766,8 @@ def _new_module(kind: str, n: int) -> dict:
         out.update(heading="", body="")
     elif kind in ("map", "picture"):
         out.update(src="", caption="")
+    elif kind == "cover":
+        out["src"] = ""  # a picture for the covers that hold one (Waves, Window, Poster)
     elif kind == "table":
         out.update(caption="", headings=True, rows=[["", ""], ["", ""]])
     elif kind == "question":
@@ -702,11 +783,13 @@ def _new_module(kind: str, n: int) -> dict:
     elif kind == "section":
         out.update(title="", numbering="auto", points=0, frame="line", color="accent", keep=False, newpage=False, children=[])
     elif kind == "columns":
-        out.update(mode="side", widths="1:1", gap="normal", rule=False, align="top", cols=[[], []])
+        out.update(mode="side", widths="1:1", gap="normal", rule=False, align="top", cell_align=["left", "left"], cols=[[], []])
     elif kind == "chapters":
         out.update(sources=[], intro=True, terms=True, check=True)
     elif kind in PART_LAYOUTS:
         out["layout"] = ""
+    elif kind in made.MODULES:
+        out.update(made.new(kind))
     return out
 
 
@@ -727,7 +810,12 @@ def blank(conn: sqlite3.Connection, title: str, template: str = "article", kind:
         look["header"] = ["", "", "{variant}"]
     return {"version": VERSION, "uid": new_uid(), "exam": questions.clean_exam({}), "keywords": [], "title": title.strip() or "Untitled", "subtitle": "", "author": settings.front(conn).get("author", ""),
             "date": date.today().isoformat(), "created": date.today().isoformat(), "printed": {"count": 0}, "design": design, "look": look,
-            "details": {}, "kind": kind, "modules": _template_parts(conn, template, kinds, design["lang"])}
+            "details": {}, "kind": kind, "modules": kind_start(kind, design["lang"]) if template == "blank" else _template_parts(conn, template, kinds, design["lang"])}
+
+
+def kind_start(kind: str, lang: str) -> list[dict]:
+    """The parts a blank document of this kind starts with (KIND_START), their words in the document's language."""
+    return build_parts(KIND_START.get(kind, KIND_START["article"]), lang)
 
 
 def _template_parts(conn: sqlite3.Connection, template: str, kinds: list[str], lang: str) -> list[dict]:
@@ -742,10 +830,33 @@ def _template_parts(conn: sqlite3.Connection, template: str, kinds: list[str], l
     return parts
 
 
-def normalize(conn: sqlite3.Connection, data: dict) -> dict:
-    """A document as saved: known fields only, design choices that exist, at most MAX_MODULES modules of known types."""
+def name_line_apart(data: dict) -> dict:
+    """The name line is a part of its own (István 2026-12-20: "the Name, class, date thing should be separate"). A document from
+    before, whose look switched it on for its Title part, gets a Name line part where the line printed: above the title or under it."""
+    look = data.get("look") if isinstance(data.get("look"), dict) else {}
+    if not look.get("nameline"):
+        return data
+    modules = [m for m in (data.get("modules") or []) if isinstance(m, dict)]
+    data = {**data, "look": {k: v for k, v in look.items() if k != "nameline"}, "modules": modules}
+    at = next((k for k, m in enumerate(modules) if m.get("type") == "title"), None)
+    if at is None or any(m.get("type") == "nameline" for m in modules):
+        return data
+    title = modules[at]
+    fields = title.get("name_fields") if isinstance(title.get("name_fields"), list) else ["name", "cls", "date"]
+    part = {"id": f"{title.get('id') or 'm'}n", "type": "nameline", "fields": fields, "grade": bool(title.get("grade"))}
+    modules.insert(at + 1 if title.get("name_pos") == "below" else at, part)
+    return data
+
+
+def normalize(conn: sqlite3.Connection, data: dict, copy_notes: bool = True) -> dict:
+    """A document as saved: known fields only, design choices that exist, at most MAX_MODULES modules of known types. Notes
+    linked the way older documents did are copied in as text (`copy_notes` False keeps them, for the version kept before)."""
     if not isinstance(data, dict):
         raise DocumentError("A document is an object")
+    if copy_notes and notes_copy.linked_notes(data.get("modules")):
+        lang = str(((data.get("design") or {}) if isinstance(data.get("design"), dict) else {}).get("lang") or "")
+        data = {**data, "modules": notes_copy.copy_notes_in(conn, data["modules"], lang)}
+    data = name_line_apart(data)
     allowed = settings.allowed(conn)
     chosen = settings.get(conn)
     design = data.get("design") if isinstance(data.get("design"), dict) else {}
@@ -754,7 +865,7 @@ def normalize(conn: sqlite3.Connection, data: dict) -> dict:
         value = str(design.get(key, chosen.get(key, "")))
         clean_design[key] = value if value in allowed[key] else chosen[key]
     details = data.get("details") if isinstance(data.get("details"), dict) else {}
-    modules = _clean_list(_unfold_exercises(data.get("modules"), 0), 0, set(), [0, set()])
+    modules = _clean_list(made.split_signatures(_unfold_exercises(data.get("modules"), 0)), 0, set(), [0, set()])
     kind = kind_of_doc({**data, "design": design, "modules": modules})
     clean_design["doc_class"] = KIND_SETUP[kind]["doc_class"]  # the Kind decides the class: a book is a book
     return {"version": VERSION, "title": _line(data.get("title")) or "Untitled", "subtitle": _line(data.get("subtitle")),
@@ -855,6 +966,13 @@ def _clean_module(m: dict) -> dict:
     if kind in ("text", "appendix"):
         out["heading"] = _line(m.get("heading"))
         out["body"] = str(m.get("body") or "")[:200_000]
+    if kind == "text":
+        if m.get("headings") == "keep":  # the text's headings as written, not fitted under the part's place
+            out["headings"] = "keep"
+        if m.get("from"):  # the note it was copied from, by title: offered as its heading, never printed on its own
+            out["from"] = _line(m.get("from"))
+    if kind == "cover":
+        out["src"] = str(m.get("src") or "")[:300]
     if kind in ("map", "picture"):
         out["src"] = str(m.get("src") or "")[:300]
         out["caption"] = _line(m.get("caption"))
@@ -893,9 +1011,7 @@ def _clean_module(m: dict) -> dict:
     if kind == "title":
         out.update({k: _line(m.get(k))[:200] for k in THESIS})
         out.update({k: _line(m.get(k))[:120] for k in TITLE_DETAILS})
-        fields = m.get("name_fields") if isinstance(m.get("name_fields"), list) else ["name", "cls", "date"]
-        out.update(total=bool(m.get("total")), grade=bool(m.get("grade")), name_pos=_pick(m.get("name_pos"), ("above", "below"), "above"),
-                   name_fields=[f for f in dict.fromkeys(str(x) for x in fields) if f in NAME_FIELDS], instructions=str(m.get("instructions") or "")[:4000])
+        out.update(total=bool(m.get("total")), instructions=str(m.get("instructions") or "")[:4000])
     if kind == "chapters":
         out.update(sources=[str(x)[:300] for x in (m.get("sources") or []) if isinstance(x, str) and x.startswith(("tag:", "space:"))][:60],
                    intro=bool(m.get("intro", True)), terms=bool(m.get("terms", True)), check=bool(m.get("check", True)))
@@ -910,7 +1026,14 @@ def _clean_module(m: dict) -> dict:
                    head=_pick(m.get("head"), ("heading", "label"), "heading"))
     if kind == "columns":
         out.update(mode=_pick(m.get("mode"), ("side", "flow"), "side"), widths=_pick(m.get("widths"), WIDTHS, "1:1"),
-                   gap=_pick(m.get("gap"), GAPS, "normal"), rule=bool(m.get("rule")), align=_pick(m.get("align"), ("top", "middle"), "top"))
+                   gap=_pick(m.get("gap"), GAPS, "normal"), rule=bool(m.get("rule")), align=_pick(m.get("align"), COL_ALIGN, "top"))
+        cells = m.get("cell_align") if isinstance(m.get("cell_align"), list) else []
+        n = len(WIDTHS[out["widths"]])
+        out["cell_align"] = [_pick(x, LAYOUT["align"], "left") for x in (cells + ["left"] * n)[:n]]  # each column's own alignment
+    if kind == "table":
+        out["long"] = bool(m.get("long"))  # runs over pages, its header row on each (a Plan's tables start so)
+    if kind in made.MODULES:
+        out.update(made.clean(m))
     return out
 
 
@@ -963,7 +1086,12 @@ def kind_of(kinds: list, data: dict) -> dict:
         return {"key": "worksheet", "label": i18n.gettext("Worksheet"), "color": "green"}
     if kind == "book":
         return {"key": "book", "label": i18n.gettext("Book"), "color": "blue"}
+    if kind in KIND_COLORS:
+        return {"key": kind, "label": i18n.gettext(KINDS[kind]), "color": KIND_COLORS[kind]}
     return {"key": "article", "label": i18n.gettext("Article"), "color": "gray"}
+
+
+KIND_COLORS = {"letter": "teal", "form": "orange", "poster": "pink", "plan": "yellow", "cv": "purple", "slides": "red"}
 
 
 def load(conn: sqlite3.Connection, path: str) -> dict:
@@ -975,10 +1103,15 @@ def load(conn: sqlite3.Connection, path: str) -> dict:
         raise DocumentError("That document is no longer there")
     try:
         raw = json.loads(found.read_text(encoding="utf-8"))
+        copied = isinstance(raw, dict) and notes_copy.linked_notes(raw.get("modules"))
+        if copied:  # the document as it was, linked notes and all, is kept as a version before its notes are copied in
+            from . import doc_tools
+
+            doc_tools.keep_version(conn, normalize(conn, raw, copy_notes=False))
         doc = normalize(conn, raw)
     except ValueError as exc:
         raise DocumentError(f"The file is not a document: {exc}") from exc
-    if isinstance(raw, dict) and (raw.get("uid") != doc["uid"] or _ids(raw.get("modules")) != _ids(doc["modules"])):
+    if isinstance(raw, dict) and (copied or raw.get("uid") != doc["uid"] or _ids(raw.get("modules")) != _ids(doc["modules"])):
         try:
             explorer_files.write_text(conn, path, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
         except (PermissionError, OSError):
@@ -1068,16 +1201,8 @@ def find(conn: sqlite3.Connection, uid: str) -> str:
 
 # --------------------------------------------------------------------------- what a module can be made of
 
-def choices(conn: sqlite3.Connection) -> dict:
-    """What the pickers offer: notes, tags and Markdown files; Atlas maps; pictures in α and Pictures; the themes."""
-    from .. import modules as app_modules
-
-    maps = []
-    if app_modules.is_enabled("atlas"):
-        from ..atlas import maps as atlas_maps
-
-        maps = [{"uid": f"/atlas/maps/{m['name']}", "name": m["title"] if m["built"] else i18n.gettext("%(a)s (not built yet)", a=m["title"])}
-                for m in atlas_maps.listing(conn)]
+def picture_choices(conn: sqlite3.Connection) -> list[dict]:
+    """The pictures a part (or My details) can show: in α and Pictures, 400 at most."""
     pictures = []
     for top in (FOLDER.split("/Documents")[0], "Collections/Pictures"):
         root = explorer_files.resolve(conn, top)
@@ -1088,24 +1213,33 @@ def choices(conn: sqlite3.Connection) -> dict:
                 pictures.append({"uid": f"{top}/{p.relative_to(root).as_posix()}", "name": p.name})
             if len(pictures) >= 400:
                 break
-    return {"sources": sources.choices(conn, []), "maps": maps, "pictures": pictures,
+    return pictures
+
+
+def choices(conn: sqlite3.Connection) -> dict:
+    """What the pickers offer: notes, tags and Markdown files; pictures in α and Pictures; the themes."""
+    pictures = picture_choices(conn)
+    return {"sources": sources.choices(conn, []), "pictures": pictures,
             "themes": [{"uid": t["key"], "name": t["name"], "colors": t["colors"]} for t in themes.listing(conn)],
-            "modules": [{"type": k, "label": v[0], "icon": v[1], "about": v[2], "kinds": [x for x, parts in KIND_PARTS.items() if k in parts]} for k, v in MODULES.items()
-                        if k not in TEACHING_ONLY or app_modules.is_enabled("teaching")],
+            "modules": [{"type": k, "label": v[0], "icon": v[1], "about": v[2], "kinds": list(KINDS) if k == "notes" else [x for x, offered in KIND_PARTS.items() if k in offered]}
+                        for k, v in MODULES.items() if k not in OLD_PARTS + REMOVED_PARTS and (k not in TEACHING_ONLY or bank_on())],
             "qtypes": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.QTYPES.items()],
-            "bank_types": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.BANK_TYPES.items() if k != "map" or app_modules.is_enabled("atlas")],
+            "bank_types": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.OFFERED_BANK_TYPES.items()],
             "spaces": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.SPACES.items()],
             "scoring": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.SCORING.items()],
             "overlaps": [{"uid": k, "name": i18n.gettext(v)} for k, v in questions.OVERLAPS.items()],
-            "teaching": app_modules.is_enabled("teaching"),
-            "keywords": _bank_keywords(conn) if app_modules.is_enabled("teaching") else [],
-            "styles": [{"uid": k, "name": i18n.gettext(v["name"]), "scope": v["scope"], "print": bool(v.get("print")), "preset": v["preset"],
+            "teaching": bank_on(),
+            "keywords": _bank_keywords(conn) if bank_on() else [],
+            "styles": [{"uid": k, "name": i18n.gettext(v["name"]), "scope": v["scope"], "print": bool(v.get("print")), "preset": v["preset"], "face": v["face"],
                         "parts": {x: v[x] for x in PART_LAYOUTS}} for k, v in STYLES.items()],
             "scope_kinds": list(CLASSROOM_KINDS),
-            "kinds": [{"uid": k, "name": i18n.gettext(v)} for k, v in KINDS.items()],
+            "kinds": [{"uid": k, "name": i18n.gettext(v), "old": k not in NEW_KINDS} for k, v in KINDS.items()],
             "densities": [{"uid": k, "name": i18n.gettext(v["name"])} for k, v in DENSITY.items()],
             "themes_look": [{"uid": k, "name": i18n.gettext(v["name"])} for k, v in STYLES.items() if not v.get("print")],
             "groups": [{"key": k, "name": i18n.gettext(v[0]), "types": list(v[1])} for k, v in PART_GROUPS.items()],
+            "blocks": [{"key": key, "name": i18n.gettext(name), "icon": ic, "about": i18n.gettext(about), "parts": build_parts(recipe, i18n.current()),
+                        "kinds": [k for k, offered in KIND_PARTS.items() if _recipe_types(recipe) <= set(offered)]}
+                       for key, (name, ic, about, recipe) in BLOCKS.items() if not key.endswith("_blank")],
             "defaults": defaults_table(conn),
             "design_defaults": {k: v for k, v in settings.get(conn).items() if k in DESIGN},
             "starts": {k: {"style": v["style"], "density": v["density"]} for k, v in ((k, default_look(conn, k)) for k in KINDS)},
@@ -1144,13 +1278,6 @@ def _picture(conn: sqlite3.Connection, src: str) -> tuple[bytes, str] | None:
     return path.read_bytes(), "jpg" if path.suffix.lower() in (".jpg", ".jpeg") else "png"
 
 
-def _map_built(conn: sqlite3.Connection, src: str) -> bool:
-    from ..atlas import maps as atlas_maps
-
-    found = atlas_maps.get(conn, src.removeprefix("/atlas/maps/").strip("/"))
-    return bool(found and found["built"])
-
-
 def _all_notes(conn: sqlite3.Connection, doc: dict) -> list[dict]:
     seen, out = set(), []
     for m in walk(doc["modules"]):
@@ -1180,9 +1307,7 @@ def resolve_items(conn: sqlite3.Connection, items: list[dict]) -> list[dict]:
 
 def exam_result(conn: sqlite3.Connection, doc: dict):
     """The variants of an exam (teaching_worksheet.Result), or None for a document without questions from the bank or without Teaching."""
-    from .. import modules as app_modules
-
-    if not questions.bank_parts(doc["modules"]) or not app_modules.is_enabled("teaching"):
+    if not questions.bank_parts(doc["modules"]) or not bank_on():
         return None
     from .. import teaching_docs
 
@@ -1190,14 +1315,9 @@ def exam_result(conn: sqlite3.Connection, doc: dict):
 
 
 def _bank_items(variant: dict | None, m: dict) -> list[dict]:
-    """The questions one variant drew for a bank part (blank maps aside)."""
+    """The questions one variant drew for a bank part."""
     ob = next((b for b in (variant or {}).get("blocks", []) if b["block"]["id"] == m["id"]), None)
-    return [questions.generated(i, m) for i in (ob or {}).get("items", []) if i["type"] != "map"]
-
-
-def _bank_maps(variant: dict | None, m: dict) -> list[dict]:
-    ob = next((b for b in (variant or {}).get("blocks", []) if b["block"]["id"] == m["id"]), None)
-    return [i for i in (ob or {}).get("items", []) if i["type"] == "map"]
+    return [questions.generated(i, m) for i in (ob or {}).get("items", [])]
 
 
 def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, every: bool = False) -> tuple[str, notebook_latex.Collected]:
@@ -1205,14 +1325,13 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
     `variant` "answers" prints the answer sheet: answers filled in, parts marked "answer sheet only" shown, "sheet only" left out.
     An exam from the bank prints its first variant, or with `every` all of them one after the other, each from page 1 (and on an odd
     page when printed on both sides)."""
-    from ..atlas import maps as atlas_maps
     from . import citations
 
     esc = notebook_latex.escape
     doc = printed_parts(doc)
     d = doc["design"]
     citer = citations.Citer(conn)
-    collected = notebook_latex.Collected(maps=atlas_maps.for_print(conn))
+    collected = notebook_latex.Collected()
     kinds = [m["type"] for m in walk(doc["modules"])]
     book = d["doc_class"] == "book"
     sides = ",sides=one" if d["sides"] == "one" and book else ""
@@ -1223,6 +1342,8 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
         if answers:
             head.append(r"\ExplSyntaxOn \tl_gset:Nn \g_texign_answers_tl { show } \ExplSyntaxOff")
     head.append(r"\usepackage{footnotehyper}")
+    if any(m["type"] == "table" and m.get("long") for m in walk(doc["modules"])) and not (doc.get("look") or {}).get("fit"):
+        head.append(r"\usepackage{xltabular}")
     head.append(r"\providecommand\texignvariant{}")
     head.append(r"\providecommand\texigntotalpoints{}")
     if "bank" in kinds and exam is None:
@@ -1238,10 +1359,12 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
         if line:
             head.append(line)
     palette = themes.palette(conn, d["theme"])
-    head[1:1] = [rf"\definecolor{{{name}}}{{HTML}}{{{value.lstrip('#').upper()}}}" for name, value in (palette or {}).items()]
     look = doc.get("look") or clean_look({})
+    faced = face_colors(doc) or {}  # the theme's Print or Screen face sets its own colours over the colour theme
+    head[1:1] = [rf"\definecolor{{{name}}}{{HTML}}{{{value.lstrip('#').upper()}}}" for name, value in {**(palette or {}), **faced}.items()]
     head += style_latex(doc, look)
     head += look_latex(look, doc, list(themes.TOKENS))
+    head += face_latex(doc, look)
     head.append(r"\begin{document}")
 
     body: list[str] = []
@@ -1280,7 +1403,13 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
             mark = len(out)
             level = (r"\chapter" if book else r"\section") if depth == 0 else (r"\section*" if book else r"\subsection*")
             if kind == "cover":
-                out.append(rf"\texigncover[{d['cover'] if d['cover'] in ('plain', 'modern') else 'modern'}]")
+                got = _picture(conn, m["src"]) if m.get("src") and d["cover"] in PICTURE_COVERS else None
+                if got:  # the picture as the cover reads it: its levels, and type and fades to suit it
+                    fixed, tone = photo_look(got[0])
+                    name = f"{prefix}-cover." + ("jpg" if fixed else got[1])
+                    collected.images[name] = fixed or got[0]
+                    out.append(rf"\texigncoverset{{picture={name},tone={tone['tone']},shadetop={tone['top']},shadefoot={tone['foot']}}}")
+                out.append(rf"\texigncover[{cover_of(d)}]")
             elif kind == "title":
                 if state["variant"]:
                     sub = " · ".join(x for x in (doc["subtitle"], state["variant"]["name"]) if x)
@@ -1291,9 +1420,6 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                     fields = {k: m.get(k, "") for k in THESIS}
                     fields.update(year=year, supervisorlabel=i18n.translate("Supervisor:", lang or None), authorlabel=i18n.translate("Author:", lang or None))
                     out.append(r"\texignthesis{" + ",".join(f"{k}={{{esc(v)}}}" for k, v in fields.items()) + "}")
-                line = name_line(d["lang"], m.get("name_fields", ("name", "cls", "date")), m.get("grade", False)) if look["nameline"] else ""
-                if line and m.get("name_pos", "above") == "above":  # name, class and date at the very top of the first page (István 2026-12-12)
-                    out.append(line)
                 details = title_details(m, doc, lang)
                 if layout_of(doc, m, "title") == "table" and details:  # the details in a header table above the title
                     left, right = header_sides(m, details)
@@ -1303,8 +1429,6 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                 out.append(r"\maketitle")
                 if details:
                     out.append(r"\par\noindent{\sffamily\small\color{muted}" + esc(" · ".join(details)) + r"}\par\medskip")
-                if line and m.get("name_pos") == "below":
-                    out.append(line)
                 if m.get("instructions"):
                     out.append(notebook_latex.blocks_to_latex(notebook_markdown.markdown_to_blocks(m["instructions"]), collected, prefix, 1))
             elif kind == "contents":
@@ -1316,7 +1440,8 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
             elif kind == "text":
                 if m["heading"]:
                     out.append(rf"{level}{{{esc(m['heading'])}}}")
-                out.append(notebook_latex.blocks_to_latex(notebook_markdown.markdown_to_blocks(m["body"]), collected, prefix, 1 if m["heading"] else 0))
+                blocks = notebook_markdown.markdown_to_blocks(m["body"])
+                out.append(notebook_latex.blocks_to_latex(blocks, collected, prefix, body_offset(m, depth, book, blocks)))
             elif kind in ("notes", "appendix"):
                 if kind == "appendix" and not appendix_started[0]:
                     out.append(r"\appendix")
@@ -1330,9 +1455,8 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                     out.append(notebook_latex.blocks_to_latex(note["blocks"], collected, f"{prefix}n{k}", 1))
             elif kind == "chapters":
                 out += _chapters_latex(conn, m, collected, prefix, book, lang)
-            elif kind == "map":
-                if m["src"]:
-                    out.append(notebook_latex._keep_notes(notebook_latex._figure({"images": [{"src": m["src"]}], "caption": m["caption"]}, collected, prefix)))
+            elif kind == "map":  # removed with Atlas: one quiet line
+                out.append(rf"\par\noindent\textit{{{esc(i18n.translate(map_figures.LINE, lang or None))}}}\par")
             elif kind == "picture":
                 got = _picture(conn, m["src"])
                 if got:
@@ -1352,8 +1476,8 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
             elif kind == "wordbank":
                 words = _bank_words(m)
                 if words:
-                    title = f",title={{{esc(m['title'])}}},fonttitle=\\sffamily\\bfseries\\small,coltitle=ink,colbacktitle=rule!40" if m["title"] else ""
-                    out.append(r"\begin{tcolorbox}[enhanced,colframe=rule,colback=white,boxrule=0.5pt,arc=1mm,halign=center" + title + "]\n"
+                    title = f",title={{{esc(m['title'])}}},fonttitle=\\sffamily\\bfseries\\small,coltitle=ink,colbacktitle=rule!40!paper" if m["title"] else ""
+                    out.append(r"\begin{tcolorbox}[enhanced,colframe=rule,colback=paper,coltext=ink,boxrule=0.5pt,arc=1mm,halign=center" + title + "]\n"
                                + r"\quad{}".join(r"\mbox{" + esc(w) + "}" for w in words) + "\n\\end{tcolorbox}")
             elif kind == "divider":
                 gap = {"small": "4pt", "normal": "10pt", "large": "22pt"}[m["size"]]
@@ -1363,20 +1487,17 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                             "space": {"small": r"\par\vspace{8pt}", "normal": r"\par\vspace{20pt}", "large": r"\par\vspace{44pt}"}[m["size"]]}[m["style"]])
             elif kind == "table":
                 if m["caption"]:
-                    out.append(r"\begin{center}\small\textit{" + notebook_latex.inline(m["caption"]) + r"}\end{center}")
+                    # the caption stays with its table: no page break between them (center's own end invites one)
+                    out.append(r"\par\addvspace{\topsep}{\centering\small\textit{" + notebook_latex.inline(m["caption"]) + r"}\par}\nopagebreak")
                 rows = [[(("<b>" + c[1:].strip() + "</b>") if answers else "\u2002" * 10) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in m["rows"]]
-                out.append(notebook_latex._keep_notes(notebook_latex._table({"content": rows, "withHeadings": m["headings"]})))
+                if m.get("long") and not look.get("fit"):  # a page fitted to one page holds no table running over pages
+                    out.append(notebook_latex._keep_notes(made.long_table(rows, m["headings"])))
+                else:
+                    out.append(notebook_latex._keep_notes(notebook_latex._table({"content": rows, "withHeadings": m["headings"]})))
             elif kind == "exercises":
                 out.append(exercise(m["title"], resolve_items(conn, m["items"])))
             elif kind == "bank":
                 out.append(exercise(m["title"], _bank_items(state["variant"], m)))
-                for k, item in enumerate(_bank_maps(state["variant"], m)):
-                    path = atlas_maps.file_for(conn, item["map"], "quiz")
-                    if path is not None:
-                        name = f"{prefix}-quiz{k}.png"
-                        collected.images[name] = path.read_bytes()
-                        labels = [{"x": p["x"] * 100, "y": p["y"] * 100, "a": p["name"]} for p in item["places"]]
-                        out.append(_labelled_picture(name, {"labels": labels, "caption": "", "label_lines": True}, answers))
             elif kind == "answers":
                 # with an answer grid, the filled grid is the key of what it holds: only the rest is listed here
                 gridded = any(x["type"] == "grid" for x in walk(doc["modules"]))
@@ -1441,6 +1562,8 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                     out.append(rf"{level}*{{{esc(title)}}}" + "\n" + r"\begin{description}" + "\n" + items + "\n" + r"\end{description}")
             elif kind == "bibliography":
                 out.append("%%BIBLIOGRAPHY%%")
+            elif kind in made.MODULES:
+                out.append(made.latex(m, front, lang, collected, prefix, lambda src: _picture(conn, src)))
             if kind not in NO_LAYOUT and len(out) > mark:
                 out[mark:] = [_layout_latex(m, "\n\n".join(x for x in out[mark:] if x))]
             if kind == "section":
@@ -1462,7 +1585,11 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                             + r"\setcounter{page}{1}\setcounter{exercise}{0}\setcounter{footnote}{0}")
             if run:
                 body.append(rf"\def\texignvariant{{{esc(run['name'])}}}" + (rf"\def\texignlast{{texign-v{k}}}" if every else ""))
-            body += render(doc["modules"], 0)
+            if look.get("fit"):  # each page's parts fitted to it, growing or shrinking (a diploma, a poster, every slide)
+                pages = fit_pages(doc["modules"])
+                body += [(r"\clearpage" + "\n" if k else "") + r"\texignfit{" + "\n\n".join(x for x in render(page, 0) if x) + "}" for k, page in enumerate(pages)]
+            else:
+                body += render(doc["modules"], 0)
             if run and every:
                 body.append(rf"\label{{texign-v{k}}}")
         if every and len(runs) > 1 and doc["exam"]["duplex"]:  # the stack ends on an even page too, so each copy is whole sheets
@@ -1471,14 +1598,16 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
         notebook_latex._CITER.reset(token)
     tail = [r"\printnotes"] if d["notes"] == "end" else []
     bib = citer.bib()
-    if collected.map_sources:
-        bib = (bib.rstrip() + "\n\n" if bib else "") + "\n".join(e.strip() + "\n" for e in collected.map_sources.values())
-        tail.append(r"\nocite{" + ",".join(collected.map_sources) + "}")
     if bib:
         collected.images["sources.bib"] = bib.encode("utf-8")
         head.insert(1, r"\addbibresource{sources.bib}")
     body = [(r"\printsources" if bib else "") if b == "%%BIBLIOGRAPHY%%" else b for b in body]
     return "\n".join(head) + "\n\n" + "\n\n".join(b for b in body if b) + "\n\n" + "\n".join(tail + [r"\end{document}"]) + "\n", collected
+
+
+def _cites_anything(modules: list) -> bool:
+    """Whether the parts cite a work (`[@handle]` in their text)."""
+    return "[@" in json.dumps(modules, ensure_ascii=False)
 
 
 def _chapter_notes(conn: sqlite3.Connection, source: str) -> list[dict]:
@@ -1489,15 +1618,8 @@ def _chapter_notes(conn: sqlite3.Connection, source: str) -> list[dict]:
 
 
 def _self_check(conn: sqlite3.Connection, word: str, limit: int = 6) -> list[str]:
-    """Questions of the bank that carry this keyword or tag (Teaching), the first few, as plain text."""
-    from .. import modules as app_modules
-
-    if not app_modules.is_enabled("teaching"):
-        return []
-    from .. import teaching_docs
-
-    want = word.casefold()
-    return [r["text"] for r in teaching_docs.bank_rows(conn, word, limit=200) if any(w.casefold() == want for w in r["keywords"]) and r["text"]][:limit]
+    """Questions of the bank that carry this keyword or tag, the first few, as plain text: none while the bank is retired."""
+    return []  # the question bank is retired (bank_on)
 
 
 def chapters_of(conn: sqlite3.Connection, m: dict, lang: str | None) -> list[dict]:
@@ -1564,9 +1686,13 @@ def _layout_latex(m: dict, inner: str) -> str:
         lead = {"left": r"\par\noindent", "center": r"\par\noindent\hfill", "right": r"\par\noindent\hfill"}[m.get("align", "left")]
         tail = r"\hfill\null\par" if m.get("align") == "center" else r"\par"
         inner = lead + box + tail
-    elif m.get("align") in ("center", "right") and m["type"] in ("text", "quote", "notes"):
+    elif m.get("align") in ("center", "right") and m["type"] in ("text", "quote", "notes", "bigtext", "logo", "callout", "terms", "signature", "placedate"):
         env = "center" if m["align"] == "center" else "flushright"
         inner = rf"\begin{{{env}}}" + "\n" + inner + "\n" + rf"\end{{{env}}}"
+    if m.get("qgap") in QSPACE:
+        inner = rf"\vspace{{{QSPACE[m['qgap']]}\baselineskip}}" + "\n" + inner
+    if m.get("qnext"):  # one gap between two questions, as between the questions of one list (itemsep); a list's own \parskip is 0
+        inner = r"\vspace{\texigngap}" + "\n" + inner
     space = m.get("space", "normal")
     if space == "tight":
         inner = r"\vspace{-6pt}" + "\n" + inner
@@ -1607,13 +1733,17 @@ def _section_latex(m: dict, inner: list[str], siblings: list[dict], design: dict
     color = "accent" if m["color"] == "accent" or not BOX_COLORS.get(m["color"]) else f"texign-box-{m['color']}"
     define = "" if color == "accent" else rf"\definecolor{{{color}}}{{HTML}}{{{BOX_COLORS[m['color']]}}}" + "\n"
     title = section_label(m, siblings, design.get("lang", ""))
-    opts = ["enhanced", "breakable" if not m["keep"] else "", "before skip=8pt", "after skip=8pt", "left=3mm", "right=3mm", "top=2mm", "bottom=2mm"]
+    # what follows a box of text keeps the document's gap between blocks (István 2026-12-20: the abstract touched the next heading);
+    # questions keep their tight 8pt, as worksheets were laid out
+    asks = any(c.get("type") in ("question", "bank", "exercise") for c in m.get("children") or [])
+    after = "8pt" if asks else r"{\ifdim\texigngap>8pt \texigngap\else 8pt\fi}"
+    opts = ["enhanced", "breakable" if not m["keep"] else "", "before skip=8pt", f"after skip={after}", "left=3mm", "right=3mm", "top=2mm", "bottom=2mm"]
     if m["frame"] == "none":
         opts += ["blank", "left=0mm", "right=0mm"]
     elif m["frame"] == "line":
-        opts += [f"colframe={color}", "colback=white", "boxrule=0.6pt", "arc=1.5mm"]
+        opts += [f"colframe={color}", "colback=paper", "boxrule=0.6pt", "arc=1.5mm"]
     else:
-        opts += ["frame hidden", f"colback={color}!8", "arc=1.5mm"]
+        opts += ["frame hidden", f"colback={color}!8!paper", "arc=1.5mm"]
     body = "\n\n".join(x for x in inner if x) or "~"
     if title and m.get("head", "heading") == "heading":  # a heading one level under the document's own (István 2026-12-12)
         body = r"\subsection*{" + notebook_latex.escape(title) + "}\n" + body
@@ -1621,6 +1751,7 @@ def _section_latex(m: dict, inner: list[str], siblings: list[dict], design: dict
         opts += ["fonttitle=\\sffamily\\bfseries", f"coltitle={color}", "attach title to upper", "after title={\\par\\smallskip}"]
         opts.append("title={" + notebook_latex.escape(title) + "}")
     start = "\\clearpage\n" if m["newpage"] else ""
+    opts.append("coltext=ink")  # a box inside another forgets the preamble's \tcbset{coltext=ink}: dark text on a Screen face's dark page
     return start + define + "\\begin{tcolorbox}[" + ",".join(o for o in opts if o) + "]\n\\texignboxed\n" + body + "\n\\end{tcolorbox}"
 
 
@@ -1635,14 +1766,17 @@ def _columns_latex(m: dict, cols: list[list[str]]) -> str:
                 + "\n" + rf"\begin{{multicols}}{{{len(texts)}}}" + "\n\\texignboxed\n" + inner + "\n" + r"\end{multicols}}")
     weights = WIDTHS[m["widths"]]
     total = sum(weights)
-    pos = "t" if m["align"] == "top" else "c"
+    pos = {"top": "t", "middle": "c", "bottom": "b"}[m.get("align", "top")]
     n = len(weights)
+    cells = (m.get("cell_align") or []) + ["left"] * n
+    lead = {"left": r"\raggedright", "center": r"\centering", "right": r"\raggedleft"}
     out = ["\\par\\medskip\\noindent"]
     for k, (w, t) in enumerate(zip(weights, texts)):
         if k:
             out.append(r"\hfill{\color{rule}\vrule}\hfill" if m["rule"] else r"\hfill")
         width = rf"\dimexpr {w / total:.4f}\linewidth - {(n - 1) / n:.4f}\dimexpr {gap}\relax\relax"
-        out.append(rf"\begin{{minipage}}[{pos}]{{{width}}}" + "\n\\texignboxed\n" + (t or "~") + "\n" + r"\end{minipage}")
+        # each column keeps its own alignment: logos left, centre and right; two signatures each centred under its own column
+        out.append(rf"\begin{{minipage}}[{pos}]{{{width}}}" + "\n\\texignboxed" + lead[cells[k]] + "\n" + (t or "~") + "\n" + r"\end{minipage}")
     out.append("\\par\\medskip")
     return "\n".join(out)
 
@@ -1650,6 +1784,8 @@ def _columns_latex(m: dict, cols: list[list[str]]) -> str:
 def markdown(conn: sqlite3.Connection, doc: dict) -> str:
     """The document as one Markdown file: its text, notes, tables and exercises; what only prints (cover, contents) is left out."""
     out = [f"# {doc['title']}"] + ([f"*{doc['subtitle']}*"] if doc["subtitle"] else [])
+    me = {**settings.front(conn), **doc.get("details", {})}
+    lang = doc["design"].get("lang") or ""
     exam = exam_result(conn, doc)
     first = exam.variants[0] if exam and exam.variants else None
     doc = printed_parts(doc)
@@ -1660,8 +1796,10 @@ def markdown(conn: sqlite3.Connection, doc: dict) -> str:
         elif kind in ("notes", "appendix"):
             for note in _notes(conn, m["sources"]):
                 out += [f"## {note['title']}", notebook_markdown.blocks_to_markdown(note["blocks"])]
-        elif kind in ("map", "picture") and m["src"]:
+        elif kind == "picture" and m["src"]:
             out.append(f"![{m['caption']}]({m['src']})")
+        elif kind == "map":
+            out.append(f"*{i18n.gettext(map_figures.LINE)}*")
         elif kind == "table" and m["rows"]:
             rows = m["rows"]
             width = max(len(r) for r in rows)
@@ -1670,6 +1808,8 @@ def markdown(conn: sqlite3.Connection, doc: dict) -> str:
         elif kind in ("exercises", "bank"):
             items = resolve_items(conn, m["items"]) if kind == "exercises" else _bank_items(first, m)
             out += ([f"## {m['title']}"] if m["title"] else []) + questions.markdown(items)
+        elif kind in made.MODULES:
+            out += made.markdown(m, me, lang)
         elif kind == "answers":
             ex = [it for x in walk(doc["modules"]) if x["type"] in ("exercises", "bank")
                   for it in (resolve_items(conn, x["items"]) if x["type"] == "exercises" else _bank_items(first, x))]
@@ -1690,7 +1830,11 @@ class _Clean(HTMLParser):
         self.out: list[str] = []
 
     def handle_starttag(self, tag, attrs):
-        if tag in _KEEP:
+        a = dict(attrs)
+        if tag == "sup" and "cdx-footnote-ref" in (a.get("class") or "") and a.get("data-note"):
+            # a footnote: its mark here, its text for the foot of the page the preview puts it on (as notes=foot prints)
+            self.out.append(f'<sup class="dp-fn" data-note="{html.escape(clean(a["data-note"]))}">')
+        elif tag in _KEEP:
             self.out.append(f"<{tag}>")
 
     def handle_endtag(self, tag):
@@ -1718,15 +1862,26 @@ def _items_html(items: list, ordered: bool) -> str:
     return f"<{tag}>{''.join(parts)}</{tag}>"
 
 
+def body_offset(m: dict, depth: int, book: bool, blocks: list[dict]) -> int:
+    """Where a Text part's highest heading prints, 0 being a section (István 2026-12-20, heading normalisation): fitted just under
+    the part's own place (its heading, the section or columns that hold it, a book's chapter), or as written (# a section)."""
+    if m.get("headings") == "keep":
+        used = [int((b.get("data") or {}).get("level") or 2) for b in blocks or [] if b.get("type") == "header"]
+        return max(0, min(used, default=1) - 1)
+    place = (-1 if book else 0) if depth == 0 else (0 if book else 1)  # the level its own heading prints at
+    return max(0, place + (1 if m.get("heading") else 0))
+
+
 def blocks_html(blocks: list[dict], level: int = 2) -> str:
     """A note's blocks as plain HTML for the paper preview (figures by their source, no scripts)."""
     out = []
+    top = min((int((b.get("data") or {}).get("level") or 2) for b in blocks or [] if b.get("type") == "header"), default=1)
     for b in blocks or []:
         data, kind = b.get("data") or {}, b.get("type")
         if kind == "paragraph":
             out.append(f"<p>{clean(data.get('text', ''))}</p>")
         elif kind == "header":
-            h = max(level + 1, min(6, level + int(data.get("level") or 2) - 1))
+            h = min(6, level + 1 + max(0, int(data.get("level") or 2) - top))  # as the print: the note's highest heading is a section
             out.append(f"<h{h}>{clean(data.get('text', ''))}</h{h}>")
         elif kind == "list":
             out.append(_items_html(data.get("items") or [], data.get("style") == "ordered"))
@@ -1740,25 +1895,38 @@ def blocks_html(blocks: list[dict], level: int = 2) -> str:
             out.append("<p class=\"dp-delim\">* * *</p>")
         elif kind == "table":
             out.append(_table_html(data.get("content") or [], bool(data.get("withHeadings"))))
+        elif kind == "timeline":  # as texign-structures' timeline prints it: dates in a column, a dot per event on a line, the text beside
+            rows = "".join(f'<div class="dp-tl-row"><span class="dp-tl-date">{html.escape(str(it.get("date") or ""))}</span><span class="dp-tl-dot"></span>'
+                           f'<div class="dp-tl-text">{f"<b>{clean(it.get("title") or "")}</b>" if it.get("title") else ""}'
+                           f'{f"<div>{clean(it.get("description") or "")}</div>" if it.get("description") else ""}</div></div>'
+                           for it in data.get("items") or [] if isinstance(it, dict))
+            out.append(f'<div class="dp-timeline">{rows}</div>')
         elif kind == "image":
             for img in data.get("images") or ([{"src": data["url"]}] if data.get("url") else []):
                 src = img.get("src") or ""
-                if src.startswith(("data:image/", "/atlas/maps/")):
-                    out.append(f"<figure><img src=\"{html.escape(src + ('?file=view' if src.startswith('/atlas/') else ''))}\" alt=\"\">"
+                if map_figures.is_old(src):
+                    out.append(f"<p class=\"dp-moved\">{html.escape(i18n.gettext(map_figures.LINE))}</p>")
+                elif src.startswith("data:image/"):
+                    out.append(f"<figure><img src=\"{html.escape(src)}\" alt=\"\">"
                                f"<figcaption>{clean(data.get('caption') or '')}</figcaption></figure>")
     return "\n".join(out)
 
 
-def _table_html(rows: list, headings: bool) -> str:
+def _table_html(rows: list, headings: bool, every_wraps: bool = False) -> str:
+    """The preview's table, with the print's column widths: as in notebook_latex._table a short column keeps its text's width
+    (class is-n) and the long ones share the rest of the line equally (is-x); a long table (`every_wraps`) shares it all."""
     rows = [r for r in rows if r]
     if not rows:
         return ""
     width = max(len(r) for r in rows)
+    longest = [max((len(r[c]) if c < len(r) and isinstance(r[c], str) else 0) for r in rows) for c in range(width)]
+    wraps = [every_wraps or n > notebook_latex.TABLE_SHORT for n in longest]
+    share = f' data-style="width: {100 / sum(wraps):.2f}%"' if any(wraps) else ""
     out = []
     for i, r in enumerate(rows):
         cells = [(f'<span class="dp-answer-cell">{clean(c[1:])}</span>' if isinstance(c, str) and c.startswith("\x00") else clean(c if isinstance(c, str) else "")) for c in r] + [""] * (width - len(r))
         tag = "th" if headings and i == 0 else "td"
-        out.append("<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>")
+        out.append("<tr>" + "".join(f'<{tag} class="is-{"x" if wraps[c] else "n"}"{share if wraps[c] and i == 0 else ""}>{x}</{tag}>' for c, x in enumerate(cells)) + "</tr>")
     return "<table>" + "".join(out) + "</table>"
 
 
@@ -1767,7 +1935,7 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
     shows the answer sheet; an exam from the bank shows one of its variants."""
     doc = printed_parts(doc)
     d = doc["design"]
-    colors = themes.palette(conn, d["theme"]) or themes.BORDO
+    colors = {**themes.BORDO, "paper": "#ffffff", "write": "#8c939a", **(themes.palette(conn, d["theme"]) or {}), **(face_colors(doc) or {})}
     doc, front = resolved(conn, doc)
     outline, key, grid = [], [], []
     state = {"numbered": 0, "exercise": 0, "prefix": "", "section": ""}
@@ -1798,17 +1966,19 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                         "points": sum(float(it.get("key_points", it.get("points")) or 0) for x, it in rows), "section": state["section"]})
             grid.append({"number": number, "short": inline, "rows": [r for x, it in rows for r in questions.grid_rows(it, x, lang)]})
 
-    def one(m: dict, siblings: list[dict]) -> dict:
-        part = {"id": m["id"], "type": m["type"], "label": MODULES[m["type"]][0], **{k: m[k] for k in LAYOUT if k in m}}
+    book = d["doc_class"] == "book"
+
+    def one(m: dict, siblings: list[dict], depth: int = 0) -> dict:
+        part = {"id": m["id"], "type": m["type"], "label": MODULES[m["type"]][0], **{k: m[k] for k in LAYOUT if k in m}, **{k: m[k] for k in ("qgap", "qnext") if m.get(k)}}
         if m["type"] in PART_LAYOUTS:
             part["layout"] = layout_of(doc, m, m["type"])
+            if m["type"] == "title" and screen_title(doc, m):
+                part["layout"] = "screen"
         if m["type"] == "title":
             part["thesis"] = {k: m.get(k, "") for k in THESIS}
             part["details"] = title_details(m, doc, lang)
             part["sides"] = header_sides(m, part["details"])
-            part["names"] = [(f, i18n.translate(NAME_WORDS[f], lang or None)) for f in m.get("name_fields", ("name", "cls", "date"))]
-            part.update(grade=m.get("grade", False), name_pos=m.get("name_pos", "above"),
-                        instructions=blocks_html(notebook_markdown.markdown_to_blocks(m["instructions"])) if m.get("instructions") else "")
+            part.update(instructions=blocks_html(notebook_markdown.markdown_to_blocks(m["instructions"])) if m.get("instructions") else "")
         kind = m["type"]
         try:
             if kind in ("notes", "appendix"):
@@ -1826,11 +1996,15 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                 part["heading"] = m["heading"]
                 if m["heading"]:
                     outline.append(m["heading"])
-                part["html"] = blocks_html(notebook_markdown.markdown_to_blocks(m["body"]))
+                blocks = notebook_markdown.markdown_to_blocks(m["body"])
+                part["html"] = blocks_html(blocks, 2 + body_offset(m, depth, book, blocks))  # body h3 = a section, as the print
             elif kind == "map":
-                part["src"] = m["src"] + "?file=view" if m["src"] and _map_built(conn, m["src"]) else ""
-                part["unbuilt"] = bool(m["src"]) and not part["src"]
-                part["caption"] = m["caption"]
+                part["moved"], part["href"] = map_figures.LINE, map_figures.link(conn, m["src"])
+            elif kind == "cover":
+                part["design"] = cover_of(doc["design"])
+                part["src"] = "/explorer/files/open?path=" + html.escape(m["src"]) if m.get("src") and part["design"] in PICTURE_COVERS else ""
+                got = _picture(conn, m["src"]) if part["src"] else None
+                part["tone"] = photo_look(got[0])[1] if got else {"tone": "light", "top": 0.55, "foot": 0.5, "levels": False}
             elif kind == "picture":
                 part["src"] = "/explorer/files/open?path=" + html.escape(m["src"]) if m["src"] else ""
                 part["caption"] = m["caption"]
@@ -1843,18 +2017,21 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                 part.update(style=m["style"], size=m["size"])
             elif kind == "table":
                 part["caption"] = m["caption"]
-                part["html"] = _table_html([[("\x00" + c[1:].strip()) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in m["rows"]], m["headings"])
+                part["html"] = _table_html([[("\x00" + c[1:].strip()) if isinstance(c, str) and c.startswith("=") else c for c in r] for r in m["rows"]], m["headings"], bool(m.get("long")))
             elif kind == "exercises":
                 part["title"] = m["title"]
                 questions_part(part, resolve_items(conn, m["items"]))
             elif kind == "bank":
                 part.update(title=m["title"], bank=True, qtype=m["qtype"], count=m["count"], teaching=exam is not None)
                 questions_part(part, _bank_items(shown, m))
-                part["maps"] = [{"src": f"/atlas/maps/{x['map']}?file=quiz", "marks": [{"x": p["x"] * 100, "y": p["y"] * 100, "mark": p["mark"], "name": p["name"]} for p in x["places"]]}
-                                for x in _bank_maps(shown, m)]
+                if m["qtype"] == "map":  # an old blank map, removed with Atlas
+                    part["moved"], part["href"] = map_figures.LINE, map_figures.link(conn, "/atlas/maps/" + m["map"]) if m["map"] else ""
                 part["short"] = short.get(m["id"], 0)
             elif kind == "grid":
-                part.update(title=m["title"], grid=[g for g in grid if g["rows"]])
+                filled = [g for g in grid if g["rows"]]
+                # a sheet of its own, as it prints: the name line, the title in the middle, the one line that says how
+                part.update(title=m["title"], grid=filled, how=made.grid_how([r for g in filled for r in g["rows"]], lang) if filled else "",
+                            names=[(f, i18n.translate(made.NAME_WORDS[f], lang or None)) for f in ("name", "cls", "date")])
             elif kind == "answers":
                 start = float((doc.get("look") or {}).get("pts_start") or 0) if kind_of_doc(doc) == "worksheet" else 0
                 groups: list[dict] = []  # the key under each top-level section's heading, when the part splits it (István 2026-12-12)
@@ -1868,20 +2045,24 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                 part["terms"] = _glossary(conn, [n["uid"] for n in _all_notes(conn, doc) if n.get("uid")])
             elif kind in ("bibliography", "contents"):
                 part["title"] = m["title"]
+                if kind == "bibliography":  # it prints only when a note cites a work or a map has a source (István 2026-12-20)
+                    part["cited"] = _cites_anything(doc["modules"])
             elif kind == "chapters":
                 part.update(intro=m["intro"], chapters=[])
                 for chapter in chapters_of(conn, m, lang or None):
                     outline.append(chapter["name"])
                     part["chapters"].append({"name": chapter["name"], "terms": chapter["terms"], "check": chapter["check"],
                                              "notes": [{"title": n["title"] or "Untitled", "html": blocks_html(n["blocks"])} for n in chapter["notes"]]})
+            elif kind in made.MODULES:
+                part.update(made.preview(m, front, lang, blocks_html))
             elif kind == "section":
                 if m.get("restart"):
                     state.update(exercise=0, prefix=m["restart"] + ".")
                 part.update(title=m["title"], label=section_label(m, siblings, d.get("lang", "")), frame=m["frame"], color=m["color"],
-                            keep=m["keep"], newpage=m["newpage"], head=m.get("head", "heading"), children=[one(x, [y for y in m["children"] if y["type"] == "section" and y["numbering"] != "none"]) for x in m["children"]])
+                            keep=m["keep"], newpage=m["newpage"], head=m.get("head", "heading"), children=[one(x, [y for y in m["children"] if y["type"] == "section" and y["numbering"] != "none"], depth + 1) for x in m["children"]])
             elif kind == "columns":
-                part.update(mode=m["mode"], widths=list(WIDTHS[m["widths"]]), gap=m["gap"], rule=m["rule"], align=m["align"],
-                            cols=[[one(x, [y for y in c if y["type"] == "section" and y["numbering"] != "none"]) for x in c] for c in m["cols"]])
+                part.update(mode=m["mode"], widths=list(WIDTHS[m["widths"]]), gap=m["gap"], rule=m["rule"], align=m["align"], cell_align=m.get("cell_align") or [],
+                            cols=[[one(x, [y for y in c if y["type"] == "section" and y["numbering"] != "none"], depth + 1) for x in c] for c in m["cols"]])
         except DocumentError as exc:
             part["error"] = str(exc)
         return part
@@ -1898,14 +2079,20 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
     furniture = None
     if any(look["header"] + look["footer"]):
         furniture = {k: [_pieces(x, doc) for x in look[k]] for k in ("header", "footer")}
+    elif STYLES[style_of(doc)]["runhead"] == "centred" and kind_of_doc(doc) != "slides":
+        # \texignrunhead{centred}: the article's title (a book's chapter) centred on top, the page number at the foot
+        top = [{"k": "chapter"}] if doc["design"]["doc_class"] == "book" else [{"t": doc["title"]}]
+        furniture = {"header": [[], top, []], "footer": [[], [{"k": "page"}], []], "runhead": True}
     info = None
     if exam:
         info = {"names": [v["name"] for v in exam.variants], "index": exam.variants.index(shown) if shown else 0,
                 "short": sum(s.missing for s in exam.shortages)}
     key = style_of(doc)
     style = {"key": key.removesuffix("-print"), "print": bool(STYLES[key].get("print")), "face": STYLES[key]["face"], "scope": "classroom" if kind_of_doc(doc) == "worksheet" else "papers", "kind": kind_of_doc(doc), "density": density_of(doc), "numbers": STYLES[key]["numbers"],
-             "callouts": STYLES[key]["callouts"], "chapter": layout_of(doc, None, "chapter"), "points": total_points(doc), "year": (doc.get("date") or "")[:4]}
-    return {"parts": parts, "colors": colors, "front": front, "doc": {**doc, "look": look}, "furniture": furniture, "answers": answers, "exam": info, "style": style,
+             "callouts": STYLES[key]["callouts"], "chapter": layout_of(doc, None, "chapter"), "points": total_points(doc), "year": (doc.get("date") or "")[:4],
+             "made": face_of(doc), "frame": bool(STYLES[key].get("frame")), "heavy": bool(STYLES[key].get("heavy")), "page": page_box(doc)}
+    written = notebook_latex._doc_date(doc.get("date") or "", (doc.get("design") or {}).get("lang") or "")  # as \date prints it
+    return {"parts": parts, "colors": colors, "front": front, "doc": {**doc, "look": look, "written_date": written}, "furniture": furniture, "answers": answers, "exam": info, "style": style,
             "variant_name": shown["name"] if shown else ""}
 
 
@@ -1928,9 +2115,9 @@ def picture_data(conn: sqlite3.Connection, src: str) -> str:
     return f"data:image/{'jpeg' if got[1] == 'jpg' else 'png'};base64," + base64.b64encode(got[0]).decode() if got else ""
 
 
-def pdf(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, every: bool = False) -> bytes:
+def pdf(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, every: bool = False, on_stage=None) -> bytes:
     """The PDF Texign prints from the document (a build takes some seconds: jobs.py runs it in the background); `variant` "answers"
-    prints the answer sheet, `every` all the variants of an exam."""
+    prints the answer sheet, `every` all the variants of an exam. `on_stage` hears each step of the build as it starts."""
     import tempfile
     from pathlib import Path
 
@@ -1945,7 +2132,11 @@ def pdf(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, every
         (folder / "document.tex").write_text(source, encoding="utf-8")
         for name, data in collected.images.items():
             (folder / name).write_bytes(data)
-        code, log = module_workers.run_limited(["bash", str(root / "tools" / "texign-build"), str(folder / "document.tex")], cwd=folder, timeout=600)
+        command = ["bash", str(root / "tools" / "texign-build"), str(folder / "document.tex")]
+        if on_stage:
+            code, log = building.run(command, folder, on_stage)
+        else:
+            code, log = module_workers.run_limited(command, cwd=folder, timeout=600)
         out = folder / "document.pdf"
         if code != 0 or not out.is_file():
             lines = [line.strip() for line in log.splitlines() if line.strip()]
@@ -1953,7 +2144,7 @@ def pdf(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, every
         return out.read_bytes()
 
 
-def exam_zip(conn: sqlite3.Connection, doc: dict) -> bytes:
+def exam_zip(conn: sqlite3.Connection, doc: dict, on_stage=None) -> bytes:
     """An exam's print: every variant one after the other (each from page 1, on an odd page when printed on both sides) and the same
     with the answers filled in, each followed by its answer key when the exam has one."""
     import zipfile
@@ -1964,8 +2155,9 @@ def exam_zip(conn: sqlite3.Connection, doc: dict) -> bytes:
     name = file_name(doc)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(f"{name} - " + i18n.gettext("exams") + ".pdf", pdf(conn, doc, "", exam, True))
-        z.writestr(f"{name} - " + i18n.gettext("answers") + ".pdf", pdf(conn, doc, "answers", exam, True))
+        part = lambda sheet: (lambda step: on_stage(f"{sheet}:{step}")) if on_stage else None  # "exams:pass:2"
+        z.writestr(f"{name} - " + i18n.gettext("exams") + ".pdf", pdf(conn, doc, "", exam, True, on_stage=part("exams")))
+        z.writestr(f"{name} - " + i18n.gettext("answers") + ".pdf", pdf(conn, doc, "answers", exam, True, on_stage=part("answers")))
     return buffer.getvalue()
 
 

@@ -27,7 +27,7 @@ def _seed(client):
         conn.execute("INSERT OR IGNORE INTO label_config (name, label_group, color) VALUES ('Greek', 'Study', 'teal')")
         conn.commit()
         for uid, title in (("n1", "Plato notes"), ("n2", "Loose thought")):
-            db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": "{}", "document_type": "simple", "note_type": "", "is_template": 0,
+            db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": [], "document_type": "simple", "note_type": "", "is_template": 0,
                                                "created_at": "2026-11-01T10:00:00", "updated_at": "2026-11-02T10:00:00"})
         from src import tags
 

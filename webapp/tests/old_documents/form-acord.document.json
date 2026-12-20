@@ -1,0 +1,98 @@
+{
+ "title": "Acordul părinților",
+ "subtitle": "Excursie de studiu, 12 mai 2027",
+ "kind": "form",
+ "modules": [
+  {
+   "id": "e5",
+   "type": "title",
+   "layout": "exam"
+  },
+  {
+   "id": "e6",
+   "type": "text",
+   "heading": "",
+   "body": "Vă rugăm să completați și să returnați acest formular dirigintelui până la **5 mai 2027**."
+  },
+  {
+   "id": "e7",
+   "type": "fields",
+   "cols": 1,
+   "rows": [
+    {
+     "label": "Numele elevului",
+     "kind": "line",
+     "options": "",
+     "n": 1
+    },
+    {
+     "label": "Clasa",
+     "kind": "digits",
+     "options": "",
+     "n": 4
+    },
+    {
+     "label": "Data nașterii",
+     "kind": "date",
+     "options": "",
+     "n": 1
+    },
+    {
+     "label": "Telefonul unui părinte",
+     "kind": "line",
+     "options": "",
+     "n": 1
+    },
+    {
+     "label": "Sunteți de acord ca elevul să participe?",
+     "kind": "ticks",
+     "options": "Da, Nu",
+     "n": 1
+    },
+    {
+     "label": "Alergii sau tratamente de știut",
+     "kind": "lines",
+     "options": "",
+     "n": 3
+    }
+   ]
+  },
+  {
+   "id": "e8c",
+   "type": "columns",
+   "mode": "side",
+   "widths": "1:1",
+   "gap": "normal",
+   "rule": false,
+   "align": "bottom",
+   "cell_align": [
+    "left",
+    "right"
+   ],
+   "cols": [
+    [
+     {
+      "id": "e8d",
+      "type": "placedate",
+      "place": "",
+      "date_mode": "blank"
+     }
+    ],
+    [
+     {
+      "id": "e8",
+      "type": "signature",
+      "who": "me",
+      "name": "Semnătura părintelui",
+      "role": "",
+      "picture": false,
+      "stamp": false
+     }
+    ]
+   ]
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

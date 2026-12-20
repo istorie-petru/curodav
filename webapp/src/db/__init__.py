@@ -180,6 +180,16 @@ from .events import (
     upsert_event_occurrence_override,
     upsert_holiday,
 )
+from .organisations import (
+    ensure_organisation,
+    find_organisation,
+    list_organisation_people,
+    make_organisations_from_names,
+    organisation_name,
+    organisation_summaries,
+    split_next_history,
+    unlinked_organisation_names,
+)
 from .contacts import (
     set_contact_notes,
     CONTACT_ADDRESS_TYPES,
@@ -296,6 +306,7 @@ from .tasks import (
     work_allocation_task_uids,
     work_allocation_task_uid,
 )
+from .note_body import markdown_blocks, note_names, refresh_renamed_references, restore_note_body
 from .notebook import (
     CITATION_EXTRA_FIELDS,
     content_markdown,

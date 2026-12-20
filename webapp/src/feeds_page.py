@@ -29,14 +29,14 @@ def context(conn: sqlite3.Connection, show: str = "unread", source: str = "", q:
     picked = next((s for s in sources if s["uid"] == source), None)
     if show == "links":
         rows = [{"kind": "link", "uid": l["uid"], "title": l["title"] or l["url"], "sub": ", ".join(l["keywords"]) or l["url"], "when": l["created_at"],
-                 "open": f"/explorer/feeds/view/link/{l['uid']}", "read": True} for l in feeds.list_links(conn, q=q, sensitive=False)]
+                 "open": f"/explorer/feeds/view/link/{l['uid']}", "read": True, "link": l["url"]} for l in feeds.list_links(conn, q=q, sensitive=False)]
         more = ""
         title = "Links"
     else:
         state = "all" if picked else show
         page = feeds.list_items(conn, source=picked["uid"] if picked else "", state=state, q=q, before=before, limit=PAGE)
         rows = [{"kind": "article", "uid": i["uid"], "title": i["title"] or "Untitled", "sub": i["source_title"], "when": i["published"],
-                 "open": f"/feeds/article/{i['uid']}", "read": i["read"], "starred": i["starred"]} for i in page["items"]]
+                 "open": f"/feeds/article/{i['uid']}", "read": i["read"], "starred": i["starred"], "link": i["link"]} for i in page["items"]]
         more = href(show=show if show != "unread" else "", source=source, q=q, before=page["next"]) if page["next"] else ""
         title = picked["title"] if picked else dict((k, n) for k, n, _ in SHOWS)[show]
     return {"shows": [{"key": k, "name": n, "icon": i, "count": counts[k], "href": href(show="" if k == "unread" else k), "on": not picked and show == k}

@@ -235,8 +235,8 @@ def prepare(source: str, folder: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    """`prepare DB FOLDER` prints the path of a migrated copy; `names DB` prints the name lookups as JSON; `check DB FILE`
-    checks the notes in FILE (JSON from check-library.mjs)."""
+    """`prepare DB FOLDER` prints the path of a migrated copy; `names DB` prints the name lookups as JSON; `blocks DB` prints every
+    note's blocks as read from its Markdown; `check DB FILE` checks the notes in FILE (JSON from check-library.mjs)."""
     command, path = argv[0], argv[1]
     if command == "prepare":
         sys.stdout.write(prepare(path, argv[2]) + "\n")
@@ -244,6 +244,13 @@ def main(argv: list[str]) -> int:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     names = notebook_markdown_names.from_db(conn)
+    if command == "blocks":
+        from . import db
+
+        rows = conn.execute("SELECT uid, title FROM notebook_documents ORDER BY title").fetchall()
+        json.dump([{"uid": r["uid"], "title": r["title"], "blocks": (db.get_notebook_document_content(conn, r["uid"], names) or {}).get("blocks", [])}
+                   for r in rows], sys.stdout, ensure_ascii=False)
+        return 0
     if command == "names":
         json.dump({"notes": names.notes, "entries": names.entries, "contacts": names.contacts, "tasks": names.tasks,
                    "events": names.events, "handles": names.handles}, sys.stdout, ensure_ascii=False)

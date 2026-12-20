@@ -63,7 +63,8 @@ def _note(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
         return None
     return {"doc": dict(doc), "properties": _rows(conn, "SELECT * FROM notebook_properties WHERE notebook_uid = ? ORDER BY uid", (uid,)),
             "labels": _rows(conn, "SELECT * FROM object_labels WHERE object_type = 'notebook' AND object_id = ? ORDER BY label_name", (uid,)),
-            "space": _rows(conn, "SELECT * FROM object_spaces WHERE object_type = 'notebook' AND object_id = ?", (uid,))}
+            "space": _rows(conn, "SELECT * FROM object_spaces WHERE object_type = 'notebook' AND object_id = ?", (uid,)),
+            "refs": _rows(conn, "SELECT kind, name, target FROM note_refs WHERE note_uid = ? ORDER BY kind, name", (uid,))}
 
 
 def _library(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
@@ -135,7 +136,19 @@ def _restore_note(conn: sqlite3.Connection, uid: str, snap: dict[str, Any] | Non
     if snap is None:
         db.delete_notebook_document(conn, uid)
         return
-    content = json.loads(snap["doc"]["content_json"] or '{"blocks": []}')
+    from . import notebook_markdown_names
+
+    doc = dict(snap["doc"])
+    old_blocks = doc.pop("content_json", None)  # a change kept before notes became Markdown only (migration 182)
+    if old_blocks is not None and not doc.get("content_md"):
+        try:
+            content = {"blocks": json.loads(old_blocks or "{}").get("blocks") or []}
+        except (ValueError, AttributeError):
+            content = {"blocks": []}
+    else:
+        names = notebook_markdown_names.from_db(conn).with_pins([(r["kind"], r["name"], r["target"]) for r in snap.get("refs", [])])
+        content = {"blocks": db.markdown_blocks(conn, doc.get("content_md") or "", names)}
+    snap = {**snap, "doc": doc}
     conn.execute("DELETE FROM notebook_properties WHERE notebook_uid = ?", (uid,))
     conn.execute("DELETE FROM object_labels WHERE object_type = 'notebook' AND object_id = ?", (uid,))
     conn.execute("DELETE FROM object_spaces WHERE object_type = 'notebook' AND object_id = ?", (uid,))

@@ -190,8 +190,9 @@ class TestDatabasesFeatureRemoved:
 class TestRoutesNotRegistered:
     def _registered_paths(self):
         from src.main import app
+        from tests.route_walk import every_route
 
-        return {getattr(r, "path", None) for r in app.routes}
+        return {path for _method, path in every_route(app)}  # also inside included routers
 
     def test_databases_routes_are_gone(self):
         paths = self._registered_paths()

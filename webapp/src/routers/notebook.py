@@ -19,7 +19,6 @@ present below) for that widget to work.
 from __future__ import annotations
 from .. import i18n
 
-import json
 import re
 import uuid
 from datetime import datetime, timezone
@@ -29,7 +28,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from .. import modules, note_templates, notebook_page, notebook_panel, notebook_props, notes_files, tags as tag_store, volumes
-from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_mentions
+from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_markdown_names, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
 from . import defaults
@@ -269,7 +268,7 @@ def create_document(
     kind = _resolve_note_type(note_type, _s(note_type_new)) if isinstance(note_type, str) else (template["note_type"] if template else "")
     db.upsert_notebook_document(conn, {
         "uid": uid, "title": _s(title) or "Untitled",
-        "content_json": template["content_json"] if template is not None else '{"blocks": []}',
+        "blocks": (db.get_notebook_document_content(conn, template["uid"]) or {}).get("blocks", []) if template is not None else [],
         "document_type": "full", "note_type": kind, "created_at": now, "updated_at": now,
         "tags": tags, "properties": properties,
     })
@@ -287,11 +286,9 @@ FIND_TOAST_THRESHOLD = 5
 
 def _find_hits(conn, q: str, case: bool, whole: bool) -> list[dict]:
     hits = []
+    names = notebook_markdown_names.from_db(conn)
     for row in db.list_notebook_content_rows(conn):
-        try:
-            blocks = json.loads(row["content_json"] or "{}").get("blocks", [])
-        except (ValueError, AttributeError):
-            continue
+        blocks = db.markdown_blocks(conn, row["content_md"] or "", db.note_names(conn, row["uid"], names))
         report = notebook_find.find(blocks, q, case=case, whole=whole)
         if report.count:
             hits.append({"uid": row["uid"], "title": row["title"], "count": report.count, "snippets": report.snippets})
@@ -329,7 +326,7 @@ def create_template(x_requested_with: str | None = Header(default=None), conn=De
     now = clock.now().isoformat()
     uid = str(uuid.uuid4())
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": "Untitled template", "content_json": '{"blocks": []}', "document_type": "full",
+        "uid": uid, "title": "Untitled template", "blocks": [], "document_type": "full",
         "note_type": "", "is_template": 1, "created_at": now, "updated_at": now,
     })
     return respond(x_requested_with, f"/notebook/{uid}", status_code=201, uid=uid)
@@ -424,15 +421,11 @@ def find_replace(
         document = db.get_notebook_document(conn, uid)
         if document is None:
             continue
-        try:
-            content = json.loads(document["content_json"] or "{}")
-        except ValueError:
-            continue
+        content = db.get_notebook_document_content(conn, uid) or {"blocks": []}
         blocks, count = notebook_find.replace(content.get("blocks", []), q, replacement, case=case, whole=whole)
         if not count:
             continue
-        content["blocks"] = blocks
-        document["content_json"] = json.dumps(content)
+        document["blocks"] = blocks
         document["updated_at"] = clock.now().isoformat()
         db.upsert_notebook_document(conn, document)
         documents += 1

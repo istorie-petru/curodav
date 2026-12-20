@@ -7,6 +7,7 @@ import json
 import pytest
 
 from src import api_write, db, log, note_versions
+from src import notebook_markdown_check as check
 
 BLOCKS = [
     {"id": "h1", "type": "header", "data": {"text": "Duty", "level": 2}},
@@ -20,7 +21,7 @@ BLOCKS = [
 @pytest.fixture()
 def conn(tmp_path):
     with db.connect(tmp_path / "cache.sqlite") as c:
-        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant", "content_json": json.dumps({"blocks": BLOCKS}),
+        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant", "blocks": BLOCKS,
                                         "document_type": "full", "note_type": "", "created_at": "2026-10-01T10:00:00+00:00",
                                         "updated_at": "2026-10-01T10:00:00+00:00"})
         yield c
@@ -30,7 +31,8 @@ REV = "2026-10-01T10:00:00+00:00"
 
 
 def _blocks(conn):
-    return db.get_notebook_document_content(conn, "n1")["blocks"]
+    """The note's blocks without the old editor's block ids, which Markdown does not keep."""
+    return [{k: v for k, v in b.items() if k != "id"} for b in db.get_notebook_document_content(conn, "n1")["blocks"]]
 
 
 def _md(conn):
@@ -94,21 +96,17 @@ def test_headings_in_code_are_not_headings(conn):
     assert "Fine" in _md(conn)
 
 
-def test_a_note_its_markdown_cannot_hold_is_refused_untouched(conn):
+def test_a_block_markdown_cannot_hold_is_not_kept_and_the_rest_is(conn):
     odd = BLOCKS + [{"id": "x1", "type": "embed", "data": {"source": "https://example.org/video"}}]
     db.set_notebook_document_content(conn, "n1", {"blocks": odd})
-    rev = db.get_notebook_document(conn, "n1")["updated_at"]
-    with pytest.raises(api_write.EditError) as err:
-        api_write.edit_note(conn, "n1", rev, [{"op": "append", "markdown": "x"}], source="mcp")
-    assert err.value.code == "invalid" and "save it in the app" in str(err.value)
-    assert _blocks(conn) == odd
+    assert check.comparable(_blocks(conn)) == check.comparable(BLOCKS)
 
 
 def test_pictures_are_not_removed_here(conn):
     with pytest.raises(api_write.EditError) as err:
         api_write.edit_note(conn, "n1", REV, [{"op": "delete_section", "heading": "Duty"}], source="mcp")
     assert err.value.code == "invalid" and "picture" in str(err.value)
-    assert _blocks(conn) == BLOCKS
+    assert check.comparable(_blocks(conn)) == check.comparable(BLOCKS)
 
 
 def test_a_stale_revision_is_refused(conn):
@@ -124,7 +122,7 @@ def test_a_bad_operation_changes_nothing(conn):
         api_write.edit_note(conn, "n1", REV, [{"op": "append", "markdown": "Kept?"}, {"op": "delete", "find": "missing"}],
                             source="mcp")
     assert "operation 2" in str(err.value)
-    assert _blocks(conn) == BLOCKS
+    assert check.comparable(_blocks(conn)) == check.comparable(BLOCKS)
     assert note_versions.list_versions(conn, "n1") == []
 
 
@@ -148,7 +146,7 @@ def test_an_edit_keeps_a_version_that_restores_the_note(conn):
     assert versions[0]["source"] == "mcp" and versions[0]["summary"] == "Drop the end"
     assert "Last paragraph" in api_write.get_version(conn, result["version"])["markdown"]
     api_write.restore_version(conn, result["version"], source="web")
-    assert _blocks(conn) == BLOCKS
+    assert check.comparable(_blocks(conn)) == check.comparable(BLOCKS)
     assert len(note_versions.list_versions(conn, "n1")) == 2
 
 
@@ -177,7 +175,7 @@ def _web_client(tmp_path, monkeypatch):
     client = TestClient(main.create_app(), base_url="http://testserver")
     client.__enter__()
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as c:
-        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant", "content_json": json.dumps({"blocks": BLOCKS}),
+        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant", "blocks": BLOCKS,
                                         "document_type": "full", "note_type": "", "created_at": REV, "updated_at": REV})
     return client
 
@@ -193,7 +191,7 @@ def test_the_editor_save_always_goes_through_and_keeps_what_it_replaces(tmp_path
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as c:
         assert len(db.get_notebook_document_content(c, "n1")["blocks"]) == 1
         kept = [note_versions.get_version(c, v["uid"]) for v in note_versions.list_versions(c, "n1")]
-        assert any("From Claude" in (v["content_json"] or "") for v in kept)
+        assert any("From Claude" in (v["content_md"] or "") for v in kept)
     client.__exit__(None, None, None)
 
 
@@ -222,7 +220,7 @@ def test_editor_saves_keep_a_version_now_and_then_and_after_an_ai_edit(tmp_path,
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as c:
         versions = note_versions.list_versions(c, "n1")
         assert [v["source"] for v in versions] == ["web", "mcp", "web"]
-        assert "From Claude" in note_versions.get_version(c, versions[0]["uid"])["content_json"]
+        assert "From Claude" in note_versions.get_version(c, versions[0]["uid"])["content_md"]
     client.__exit__(None, None, None)
 
 

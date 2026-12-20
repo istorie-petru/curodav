@@ -73,7 +73,7 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
             "title": c.get("title") or "", "authors": names, "year": full.get("year") or "", "series": c.get("series") or "",
             "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [], "genres": c.get("genres") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
-            "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c)}
+            "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c), "own_cover": bool(c.get("cover_custom"))}
 
 
 def track(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -122,6 +122,30 @@ def edit(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, 
     dates = {k: str(body[k] or "") for k in DATES if k in body}
     if dates:
         api_library.set_tracking(conn, uid=uid, **dates)
+    return item(conn, uid)
+
+
+COVER_MOST = 6 * 1024 * 1024  # a cropped cover, as the Library's upload takes
+
+
+def set_cover(conn: sqlite3.Connection, uid: str, data: bytes) -> dict[str, Any]:
+    """The entry's own cover, cropped 2:3 in the browser; a book's folder gets it as cover.jpg (media_books.push)."""
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    webp = media_metadata.to_webp(data) if data and len(data) <= COVER_MOST else None
+    if webp is None:
+        raise ValueError("That file is not a picture Curodav can read")
+    db.set_cover(conn, uid, webp, "custom")
+    media_books.push(conn, uid)
+    return item(conn, uid)
+
+
+def clear_cover(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """Drops the entry's own cover; a fetched one shows again."""
+    if db.get_citation_raw(conn, uid) is None:
+        raise KeyError(uid)
+    db.clear_cover(conn, uid, "custom")
+    media_books.push(conn, uid)
     return item(conn, uid)
 
 
@@ -182,6 +206,39 @@ def delete(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     db.delete_citation(conn, uid)
     files_tree.kick(conn)  # the entry's card and copies in Collections leave with the next look
     return {"uid": uid, "binned": len(done)}
+
+
+# ---- Plack settings (István 2026-12-17, plan step 8): the genre list, the rating scale and the lookup sources, in the app ----
+PLACK_SOURCES = ("openlibrary", "googlebooks", "anilist", "tvmaze", "tmdb", "itunes", "mangadex")
+
+
+def settings(conn: sqlite3.Connection) -> dict[str, Any]:
+    """What Plack's own Settings page shows. Keys for the sources that need one stay in Settings > Web apps > Plack."""
+    off = db.sources_off(conn)
+    keyed = {"tmdb": bool(db.tmdb_key(conn))}
+    return {"genres": plack_genres.genre_list(conn), "built_in": list(plack_genres.GENRES), "scale": db.rating_scale(conn),
+            "scales": [{"key": k, "label": v[0]} for k, v in media.SCALES.items()],
+            "sources": [{"key": k, "name": media_metadata.PROVIDERS[k], "used_for": media_metadata.SOURCES[k]["used_for"], "on": k not in off,
+                         "needs_key": media_metadata.SOURCES[k]["keyed"] and not keyed.get(k, False)} for k in PLACK_SOURCES]}
+
+
+def save_settings(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    """One or more of {"genres": [...] or null, "scale": key, "source": {"key", "on"}}; anything else is refused."""
+    unknown = [k for k in body if k not in ("genres", "scale", "source")]
+    if unknown:
+        raise ValueError(f"Plack settings do not hold {', '.join(unknown)}")
+    if "genres" in body:
+        plack_genres.set_genre_list(conn, body["genres"])
+    if "scale" in body:
+        if body["scale"] not in media.SCALES:
+            raise ValueError("That is not a rating scale")
+        db.set_rating_scale(conn, body["scale"])
+    if "source" in body:
+        source = body["source"] or {}
+        if source.get("key") not in PLACK_SOURCES:
+            raise ValueError("That is not one of Plack's sources")
+        db.set_source_off(conn, source["key"], not source.get("on"))
+    return settings(conn)
 
 
 # ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----

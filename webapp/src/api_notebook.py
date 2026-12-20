@@ -11,7 +11,6 @@ sides keeps both texts.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from typing import Any
 
@@ -42,11 +41,11 @@ def index(conn: sqlite3.Connection) -> dict[str, Any]:
             "citation_style": db.get_citation_format(conn)}
 
 
-def _body(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
+def _body(conn: sqlite3.Connection, uid: str, names=None) -> dict[str, Any] | None:
     doc = db.get_notebook_document(conn, uid)
     if doc is None:
         return None
-    content = db.get_notebook_document_content(conn, uid) or {"blocks": []}
+    content = db.get_notebook_document_content(conn, uid, names) or {"blocks": []}
     row = conn.execute("SELECT content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
     markdown = (row["content_md"] if row else None) or db.content_markdown(conn, content)
     return {"uid": uid, "revision": doc.get("updated_at") or "", "blocks": content.get("blocks") or [], "markdown": markdown,
@@ -57,7 +56,8 @@ def _body(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
 def bodies(conn: sqlite3.Connection, uids: Any) -> dict[str, Any]:
     if not isinstance(uids, list) or len(uids) > MAX_BODIES:
         raise EditError("invalid", f"uids must be a list of at most {MAX_BODIES}")
-    return {"notes": [b for b in (_body(conn, str(u)) for u in uids) if b]}
+    names = notebook_markdown_names.from_db(conn)
+    return {"notes": [b for b in (_body(conn, str(u), names) for u in uids) if b]}
 
 
 def _uid(value: str) -> str:
@@ -117,7 +117,7 @@ def save_note(conn: sqlite3.Connection, uid: str, body: dict[str, Any], *, token
     try:
         if doc is None:
             db.upsert_notebook_document(conn, {
-                "uid": uid, "title": str(body.get("title") or "").strip() or "Untitled", "content_json": json.dumps({"blocks": []}), "document_type": "full",
+                "uid": uid, "title": str(body.get("title") or "").strip() or "Untitled", "blocks": [], "document_type": "full",
                 "note_type": str(body.get("note_type") or "").strip(), "is_template": 0, "created_at": now, "updated_at": now,
                 "journal_week": week, "tags": wanted_tags or []})
         else:

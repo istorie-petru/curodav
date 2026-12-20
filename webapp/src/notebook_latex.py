@@ -17,6 +17,9 @@ from html.parser import HTMLParser
 CLASSES = {"article": "Article", "book": "Book"}
 LANGS = {"ro": "Romanian", "en": "English", "fr": "French"}
 NOTES = {"foot": "Footnotes", "margin": "Margin notes", "end": "Endnotes"}
+# books only (NB-2, István 2026-12-19): where endnotes print, and whether note numbers restart with each chapter (the Romanian norm)
+ENDNOTES = {"chapter": "End of each chapter", "book": "End of the book"}
+NOTENUMBERS = {"chapter": "Restart each chapter", "run": "Run through the book"}
 CITATIONS = {"academia": "Academia Română", "chicago": "Chicago notes", "chicago-authordate": "Chicago author-date", "authordate": "Author-date", "numeric": "Numeric"}
 COVERS = {"none": "No cover", "plain": "Plain cover", "modern": "Modern cover"}
 CALLOUT_BOX = {"note": "remark", "tip": "example", "important": "concept", "warning": "warning", "danger": "warning"}
@@ -39,41 +42,21 @@ class Options:
     theme: str = "texign"
     cover: str = "none"  # none, plain or modern (texign-cover.sty)
     colophon: bool = False
+    endnotes: str = "chapter"
+    notenumbers: str = "chapter"
 
     @classmethod
     def from_form(cls, values: dict) -> "Options":
         pick = lambda key, allowed, default: values.get(key) if values.get(key) in allowed else default  # noqa: E731
         return cls(pick("doc_class", CLASSES, "article"), pick("lang", LANGS, "ro"), pick("notes", NOTES, "foot"),
                    pick("citations", CITATIONS, "chicago"), values.get("sides") == "one", values.get("bibliography") != "0", values.get("theme") or "texign",
-                   pick("cover", COVERS, "none"), values.get("colophon") == "1")
+                   pick("cover", COVERS, "none"), values.get("colophon") == "1", pick("endnotes", ENDNOTES, "chapter"),
+                   pick("notenumbers", NOTENUMBERS, "chapter"))
 
 
 @dataclass
 class Collected:
     images: dict[str, bytes] = field(default_factory=dict)  # file name -> bytes
-    maps: Callable[[str], tuple[bytes, str, str] | None] | None = None  # Atlas map name -> (file, extension, sources.bib)
-    map_sources: dict[str, str] = field(default_factory=dict)  # bib key -> entry, of the maps placed
-
-
-_ATLAS_SRC = re.compile(r"^/atlas/maps/([a-z0-9][a-z0-9-]{0,59}(?:/[a-z0-9][a-z0-9-]{0,59})?)/?$")
-_BIB_KEY = re.compile(r"@(\w+)\{([^,\s]+),")
-
-
-def _map_image(src: str, collected: Collected, prefix: str) -> str:
-    """A map from Atlas: its PDF (or picture) beside the source, its sources kept for the bibliography (keys made `atlas-...`)."""
-    m = _ATLAS_SRC.match(src or "")
-    got = collected.maps(m.group(1)) if m and collected.maps else None
-    if not got:
-        return ""
-    data, ext, bib = got
-    name = f"{prefix}-map{len(collected.images) + 1}.{ext}"
-    collected.images[name] = data
-    for entry in re.split(r"\n(?=@)", bib or ""):
-        key = _BIB_KEY.search(entry)
-        if key:
-            new = "atlas-" + key.group(2)
-            collected.map_sources.setdefault(new, entry[:key.start()] + f"@{key.group(1)}{{{new}," + entry[key.end():])
-    return name
 
 
 _CITER: ContextVar[Callable[[dict], str | None] | None] = ContextVar("citer", default=None)
@@ -189,15 +172,16 @@ def _table(data: dict) -> str:
 
 
 def _figure(data: dict, collected: Collected, prefix: str) -> str:
+    from . import i18n, map_figures
+
     images = data.get("images") or ([{"src": data["url"]}] if data.get("url") else [])
     caption = inline(" ".join(t for t in (data.get("caption") or "", data.get("credit") or "") if t))
     out = []
     for img in images:
         m = re.match(r"^data:image/(png|jpe?g);base64,(.*)$", img.get("src") or "", re.S)
         if not m:
-            name = _map_image(img.get("src") or "", collected, prefix)
-            if name:
-                out.append(rf"\image[body]{{{name}}}{{{caption}}}")
+            if map_figures.is_old(img.get("src") or ""):  # an Atlas map: a removed feature, printed as one quiet line
+                out.append(rf"\par\noindent\textit{{{escape(i18n.gettext(map_figures.LINE))}}}\par")
             continue
         name = f"{prefix}-img{len(collected.images) + 1}.{'jpg' if m.group(1).startswith('j') else 'png'}"
         collected.images[name] = base64.b64decode(m.group(2))
@@ -205,11 +189,21 @@ def _figure(data: dict, collected: Collected, prefix: str) -> str:
     return "\n".join(out)
 
 
-def blocks_to_latex(blocks: list[dict], collected: Collected, prefix: str = "n", heading_offset: int = 0) -> str:
-    """The note body. `heading_offset` 1 moves headings one level down, for a note that is a section of a document holding several notes."""
-    levels = [r"\section", r"\subsection", r"\subsubsection", r"\paragraph", r"\subparagraph"]
+BOOK_LEVELS = [r"\part", r"\chapter", r"\section", r"\subsection", r"\subsubsection"]  # the editor's Outline: Part, Chapter, Section, ...
+
+
+def has_chapters(blocks: list[dict]) -> bool:
+    """Whether a note has Part or Chapter headings (levels 1 and 2), so that alone it can be a whole book."""
+    return any(b.get("type") == "header" and int((b.get("data") or {}).get("level") or 2) <= 2 for b in blocks or [])
+
+
+def blocks_to_latex(blocks: list[dict], collected: Collected, prefix: str = "n", heading_offset: int = 0, book: bool = False) -> str:
+    """The note body. `heading_offset` 1 moves headings one level down, for a note that is a section of a document holding several notes.
+    `book` keeps the Outline's meaning instead: Part and Chapter headings become the book's own parts and chapters (NB-2), so note
+    numbers restart and endnotes gather by chapter as in a book made of several notes."""
+    levels = BOOK_LEVELS if book else [r"\section", r"\subsection", r"\subsubsection", r"\paragraph", r"\subparagraph"]
     used = [int((b.get("data") or {}).get("level") or 2) for b in blocks or [] if b.get("type") == "header"]
-    top = min(used) if used else 1  # the note's highest heading becomes a section, whatever level it was typed at
+    top = 1 if book else min(used) if used else 1  # otherwise the note's highest heading becomes a section, whatever level it was typed at
     parts = []
     for block in blocks or []:
         data = block.get("data") or {}
@@ -253,7 +247,7 @@ def _keep_notes(latex: str) -> str:
 
 def _front(details: dict) -> str:
     """The cover and colophon details as one \\texigncoverset; a logo is not taken from here."""
-    pairs = [f"{key}={{{escape(value)}}}" for key, value in details.items() if value and key not in ("author", "logo")]
+    pairs = [f"{key}={{{escape(value)}}}" for key, value in details.items() if value and key not in ("author", "logo", "address", "phone", "email", "signature")]
     return r"\texigncoverset{" + ", ".join(pairs) + "}" if pairs else ""
 
 
@@ -270,14 +264,16 @@ def _doc_date(iso: str, lang: str) -> str:
 
 
 def document(notes: list[dict], options: Options, title: str = "", author: str = "", citer=None, palette: dict | None = None,
-             front: dict | None = None, maps: Callable[[str], tuple[bytes, str, str] | None] | None = None) -> tuple[str, Collected]:
+             front: dict | None = None) -> tuple[str, Collected]:
     """A whole Texign document. `notes` are {title, blocks, date}: one note is an article (or a one-chapter book); several are
     sections of an article or chapters of a book. With a `citer` (texign/citations.py), library citations become `\\cite` and the
     cited sources are collected as `sources.bib` and printed at the end. A cover (`options.cover`) takes the place of the title block;
-    `front` holds what it and the colophon print (texign/settings.FRONT). `maps` gives the file and sources of an Atlas map a figure
-    points at (atlas/maps.py); the map is printed as a figure and its sources join the bibliography."""
-    collected = Collected(maps=maps)
+    `front` holds what it and the colophon print (texign/settings.FRONT). A figure of an Atlas map prints as one quiet line
+    (map_figures.py)."""
+    collected = Collected()
     sides = ",sides=one" if options.one_sided and options.doc_class == "book" else ""
+    if options.doc_class == "book":  # the class defaults are chapter and chapter, so only a change is written
+        sides += (",endnotes=book" if options.endnotes == "book" else "") + (",notenumbers=run" if options.notenumbers == "run" else "")
     head = [rf"\documentclass[lang={options.lang},notes={options.notes},citations={options.citations}{sides}]{{texign-{options.doc_class}}}"]
     single = len(notes) == 1
     doc_title = title or (notes[0]["title"] if single else "")
@@ -297,7 +293,9 @@ def document(notes: list[dict], options: Options, title: str = "", author: str =
     body = []
     token = _CITER.set(citer)
     for n, note in enumerate(notes, start=1):
-        if options.doc_class == "book":
+        if options.doc_class == "book" and single and has_chapters(note["blocks"]):  # one long note: its own chapters, its title on the title page
+            body.append(blocks_to_latex(note["blocks"], collected, f"n{n}", book=True))
+        elif options.doc_class == "book":
             body.append(rf"\chapter{{{escape(note['title'] or 'Untitled')}}}")
             body.append(blocks_to_latex(note["blocks"], collected, f"n{n}"))
         elif single:
@@ -310,9 +308,6 @@ def document(notes: list[dict], options: Options, title: str = "", author: str =
     if any("\\begin{savenotes}" in part for part in body):
         head.insert(1, r"\usepackage{footnotehyper}")
     bib = citer.bib() if citer else ""
-    if collected.map_sources:
-        bib = (bib.rstrip() + "\n\n" if bib else "") + "\n".join(e.strip() + "\n" for e in collected.map_sources.values())
-        tail.append(r"\nocite{" + ",".join(collected.map_sources) + "}")
     if bib:
         collected.images["sources.bib"] = bib.encode("utf-8")
         head.insert(1, r"\addbibresource{sources.bib}")

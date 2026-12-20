@@ -281,9 +281,10 @@ def create_app() -> FastAPI:
         return {"status": "ok", "version": release.VERSION}
 
     app.include_router(auth.router)
-    from .routers import settings_api_access, settings_backups, settings_language, settings_web_apps
+    from .routers import settings_api_access, settings_backups, settings_language, settings_two_step, settings_web_apps
 
     app.include_router(settings_api_access.router)
+    app.include_router(settings_two_step.router)
     app.include_router(settings_backups.router)
     app.include_router(settings_language.router)
     from .routers import api_art, api_contacts, api_crashes, api_feeds, api_images, api_music, api_habits, api_notebook, api_notifications, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth

@@ -41,7 +41,7 @@ def _now() -> str:
 def _document(conn, uid="d1", title="My Document", content=None, **overrides):
     row = {
         "uid": uid, "title": title,
-        "content_json": json.dumps(content if content is not None else {"blocks": []}),
+        "blocks": (content if content is not None else {"blocks": []})["blocks"],
         "document_type": "full", "note_type": overrides.pop("note_type", "notes"),
         "created_at": _now(), "updated_at": _now(),
     }
@@ -157,7 +157,7 @@ class TestSearchRoute:
 class TestBackupRoundTrip:
     def test_links_are_rebuilt_from_restored_content_not_backed_up_directly(self, conn, tmp_path):
         """notebook_links is a derived cache (db.py's own schema comment) --
-        it rides along for free via each restored document's content_json,
+        it rides along for free via each restored document's body,
         never as its own backup key."""
         _document(conn, uid="d1")
         _document(conn, uid="d2")

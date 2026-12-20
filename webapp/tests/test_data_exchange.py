@@ -31,7 +31,7 @@ def _import(conn, name, body, merge="1"):
 
 def _note(conn, uid, title, blocks, **extra):
     now = datetime.now(timezone.utc).isoformat()
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": '{"blocks": []}', "document_type": "full",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": [], "document_type": "full",
                                        "note_type": "", "created_at": now, "updated_at": now, **extra})
     db.set_notebook_document_content(conn, uid, {"blocks": blocks})
 

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_inputs.html" import text_input %}
+{% block title %}{{ _("Turn off two-step sign-in") }}{% endblock %}
+{% block content %}
+{% call modal(kind="form", title="Turn off two-step sign-in", size="small", form='two-step-off-form', save_label='Turn off', save_icon='shield-off') %}
+<form method="post" id="two-step-off-form" action="/settings/two-step/off" data-follow-redirect>
+    <div class="field-grid">
+        <div class="field field-wide">
+            <label for="two-step-off-code">{{ _("Code") }}</label>
+            {{ text_input({'name': 'code', 'id': 'two-step-off-code', 'autocomplete': 'one-time-code', 'maxlength': 12, 'required': true, 'autofocus': true}) }}
+        </div>
+    </div>
+    <p class="text-muted">{{ _("A code from your authenticator app, or a backup code. After this, your password alone signs you in.") }}</p>
+</form>
+{% endcall %}
+{% endblock %}

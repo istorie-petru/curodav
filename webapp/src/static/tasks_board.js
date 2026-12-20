@@ -153,8 +153,10 @@
       card.style.touchAction = "pan-y";
     });
 
-    card.addEventListener("dblclick", (e) => {
-      if (e.target.closest("[data-modal]")) return; // title's own two real clicks already opened it
+    // One click anywhere on the card opens it, as the list's rows do (audit 2026-12-16, G4); a drag only moves it
+    // (the click after a drag is swallowed above). Links, buttons and pills inside keep their own click.
+    card.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.target.closest("a, button, input, [data-modal]")) return;
       const link = card.querySelector(".kanban-card-title");
       if (!link) return;
       e.preventDefault();

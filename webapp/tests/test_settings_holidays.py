@@ -64,14 +64,14 @@ class TestSettingsHolidaysPage:
         assert 'href="/settings/holidays/new"' in body
 
     def test_lists_existing_holidays_as_rows_with_edit_buttons(self, conn):
-        db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "University", "label": "Winter break", "date_from": "2026-12-20", "date_to": "2027-01-05"})
+        db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "University", "label": "Winter break", "date_from": "2035-12-20", "date_to": "2036-01-05"})  # far from today: a date of today shows as Today
         resp = taxonomy_router.manage_calendar(_request(), view="holidays", conn=conn)
         body = resp.body.decode()
         assert 'id="taxonomy-table" data-view="holidays"' in body
         assert "Winter break" in body
         assert "University" in body
         assert "20 Dec" in body
-        assert "5 Jan 2027" in body
+        assert "5 Jan 2036" in body
         # A genuine multi-day range still shows the arrow between two
         # different dates (only a same-day holiday collapses it away --
         # see TestHolidayDateRangeDisplay below).

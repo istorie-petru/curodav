@@ -81,7 +81,7 @@ PBKDF2_ITERATIONS = 600_000
 # docstring).
 SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
-PUBLIC_PATHS = {"/login", "/health"}
+PUBLIC_PATHS = {"/login", "/login/code", "/health"}
 
 # Paths that bring their own credentials (a bearer token, or the OAuth flow itself) and must never accept the session
 # cookie; see api_auth.py. The consent page /oauth/authorize is not among them: it needs the normal login.
@@ -176,7 +176,7 @@ def regenerate_recovery_token(conn) -> str:
 
 def reset_credentials_with_token(settings, conn, token: str, username: str, password: str) -> str:
     """Sets a new username and password when `token` is the install's recovery
-    token, then rotates the token and the session secret (every session is
+    token, turns two-step sign-in off, then rotates the token and the session secret (every session is
     logged out). Returns the new token; raises ValueError for a wrong token
     or an empty username/password."""
     stored = get_recovery_token(conn)
@@ -188,6 +188,9 @@ def reset_credentials_with_token(settings, conn, token: str, username: str, pass
         raise ValueError(f"The password must be at least {MIN_PASSWORD_LENGTH} characters.")
     set_persisted_credentials(conn, username.strip(), password)
     rotate_session_secret(settings, conn)
+    from . import two_step
+
+    two_step.turn_off(conn)  # the recovery path is also the way back in after losing the phone
     return regenerate_recovery_token(conn)
 
 

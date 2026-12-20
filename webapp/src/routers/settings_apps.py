@@ -1,4 +1,4 @@
-"""The settings pages of the PDF engine (Documents and Atlas together) and of Feeds (Settings > Core); Captures moved to Settings > Web apps. The values come from
+"""The settings pages of the PDF engine (Documents) and of Feeds (Settings > Core); Captures moved to Settings > Web apps. The values come from
 settings_apps.py; the choices of a new document are saved by texign.settings, the ones of a new feed by feeds.new_defaults."""
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ from ..texign import settings as texign_settings
 
 PDF = "/settings/pdf-engine"
 DOCS = PDF + "/documents"
-pdf_router = APIRouter(prefix=PDF, tags=["settings"])  # the page and its builds: open while Documents or Atlas is on
+pdf_router = APIRouter(prefix=PDF, tags=["settings"])  # the page and its builds: open while Documents is on
 documents_router = APIRouter(prefix=PDF, tags=["settings"])  # what only Texign saves
-moved_router = APIRouter(tags=["settings"])  # the old Settings > Documents and Settings > Atlas addresses
+moved_router = APIRouter(tags=["settings"])  # the old Settings > Documents addresses
 feeds_router = APIRouter(prefix="/settings/feeds", tags=["settings"])
 
 _CRUMBS = [{"url": "/settings", "name": "Settings"}]
@@ -34,7 +34,7 @@ def _back(url: str, note: str = "", error: str = "") -> RedirectResponse:
 def _engine_on() -> None:
     from .. import modules
 
-    if not (modules.is_enabled("texign") or modules.is_enabled("atlas")):
+    if not modules.is_enabled("texign"):
         raise HTTPException(404, "Not found")
 
 
@@ -42,71 +42,26 @@ def _view(request: Request, template: str, **values):
     return templates.TemplateResponse(template, {"request": request, "active_tab": "settings_pdf_engine", "crumbs": _CRUMBS, **values})
 
 
-def _atlas_on() -> None:
-    from .. import modules
-
-    if not modules.is_enabled("atlas"):
-        raise HTTPException(404, "Not found")
-
-
 @pdf_router.get("")
 def pdf_engine_page(request: Request, conn=Depends(get_db)):
-    """Settings > PDF engine (István 2026-12-12): its own page on the Settings home, in views: Engines (this one), Documents, Themes,
-    Maps, Place database and Builds."""
+    """Settings > PDF engine (István 2026-12-12): its own page on the Settings home, in views: Engines (this one), Documents, Themes
+    and Builds."""
     _engine_on()
     return _view(request, "settings_pdf_engine.html", s=settings_apps.pdf_engine(conn))
 
 
 @pdf_router.get("/builds")
 def pdf_builds_page(request: Request, conn=Depends(get_db)):
-    """Every PDF printed and every map built, newest first, with what went wrong."""
+    """Every PDF printed, newest first, with what went wrong."""
     _engine_on()
     from .. import modules
 
-    docs = maps = None
+    docs = None
     if modules.is_enabled("texign"):
         from ..texign import page as texign_page
 
         docs = texign_page.build_rows(conn)
-    if modules.is_enabled("atlas"):
-        from ..atlas import page as atlas_page
-
-        maps = atlas_page.build_rows(conn)
-    return _view(request, "settings_pdf_engine_view.html", view="builds", title="Builds", docs=docs, maps=maps)
-
-
-@pdf_router.get("/maps")
-def pdf_maps_page(request: Request, conn=Depends(get_db)):
-    _atlas_on()
-    return _view(request, "settings_pdf_engine_maps.html", a=settings_apps.atlas(conn))
-
-
-@pdf_router.post("/maps/defaults")
-async def save_map_defaults(request: Request, conn=Depends(get_db)):
-    """One map default from Settings > PDF engine > Maps: a choice (key, value) or a switch (key, on)."""
-    _atlas_on()
-    from ..atlas import defaults
-
-    form = await request.form()
-    key = str(form.get("key") or "")
-    current = defaults.load(conn)
-    if key not in defaults.BUILT_IN:
-        return _back(PDF + "/maps", error="Unknown map default")
-    if isinstance(defaults.BUILT_IN[key], bool):
-        current[key] = form.get("on") == "1"
-    else:
-        current[key] = str(form.get("value") or "")
-    defaults.save(conn, current)
-    return _back(PDF + "/maps")
-
-
-@pdf_router.get("/places")
-def pdf_places_page(request: Request):
-    """The place database as a Curodav page (István 2026-12-12); static/atlas/places.js talks to the engine's /api/db calls."""
-    _atlas_on()
-    from ..atlas import engine
-
-    return _view(request, "settings_pdf_engine_places.html", ready=engine.ready(), mount=engine.MOUNT, install=settings_apps.ATLAS_INSTALL)
+    return _view(request, "settings_pdf_engine_view.html", view="builds", title="Builds", docs=docs)
 
 
 @documents_router.get("/documents")
@@ -118,9 +73,8 @@ MOVED = {"themes": "/themes", "cover": "/documents/cover", "recipes": "/document
 
 
 @moved_router.get("/settings/documents")
-@moved_router.get("/settings/atlas")
 def moved_page(request: Request):
-    return RedirectResponse(PDF + ("/maps" if request.url.path.endswith("atlas") else "/documents"), status_code=303)
+    return RedirectResponse(PDF + "/documents", status_code=303)
 
 
 @moved_router.get("/settings/documents/{view}")
@@ -145,7 +99,7 @@ async def save_kind_default(request: Request, conn=Depends(get_db)):
 
     form = await request.form()
     kind = str(form.get("kind") or "")
-    if kind not in designer.KINDS:
+    if kind not in designer.NEW_KINDS:
         return _back(DOCS, error="Unknown kind")
     if form.get("reset"):
         designer.reset_default_look(conn, kind)

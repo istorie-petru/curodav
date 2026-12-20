@@ -20,9 +20,10 @@
   // The field searches everything from now on: the app's own keep values and filters no longer apply.
   function everything(form, go) {
     form.action = "/search";
-    form.querySelectorAll("[data-header-keep], [data-header-filter-input], .header-scope, .header-filter-chip").forEach((el) => el.remove());
+    form.querySelectorAll("[data-header-keep], [data-header-filter-input], .header-filter-chip").forEach((el) => el.remove());
+    form.removeAttribute("data-header-scoped");
     const field = form.querySelector("[data-header-search]");
-    if (field.dataset.everythingLabel) { field.setAttribute("aria-label", field.dataset.everythingLabel); field.title = field.dataset.everythingLabel + " (/)"; }
+    if (field.dataset.everythingLabel) { field.setAttribute("aria-label", field.dataset.everythingLabel); field.title = field.dataset.everythingLabel + " (/)"; field.removeAttribute("placeholder"); }
     if (go && field.value.trim()) submit(form); else field.focus();
   }
 
@@ -43,11 +44,11 @@
   }
   document.addEventListener("submit", (e) => {
     const form = e.target.closest && e.target.closest("[data-header-live]");
-    if (form && form.querySelector("[data-header-scope]")) e.preventDefault();
+    if (form && form.hasAttribute("data-header-scoped")) e.preventDefault();
   }, true);
   document.addEventListener("input", (e) => {
     const form = e.target.closest && e.target.closest("[data-header-mirror]");
-    if (!form || !form.querySelector("[data-header-scope]") || !e.target.matches("[data-header-search]")) return;
+    if (!form || !form.hasAttribute("data-header-scoped") || !e.target.matches("[data-header-search]")) return;
     const to = mirrorTarget(form);
     if (!to || to === e.target) return;
     to.value = e.target.value;
@@ -100,8 +101,6 @@
     const mirrorFilters = t.closest("[data-header-mirror-filters]");
     if (mirrorFilters) { const to = mirrorTarget(formOf(mirrorFilters)); if (to) setTimeout(() => to.focus(), 0); return; }
     if (t.closest("[data-history-forward]")) { window.history.forward(); return; }
-    const scope = t.closest("[data-header-scope]");
-    if (scope) { everything(formOf(scope), true); return; }
     const filtersBtn = t.closest("[data-header-filters]");
     if (filtersBtn) {
       const panel = filtersBtn.closest(".header-bar").querySelector("[data-header-filters-panel]");

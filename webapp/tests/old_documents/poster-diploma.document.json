@@ -1,0 +1,115 @@
+{
+ "title": "Diplomă",
+ "subtitle": "",
+ "kind": "poster",
+ "look": {
+  "orientation": "landscape",
+  "style": "ceremony",
+  "fit": true
+ },
+ "modules": [
+  {
+   "id": "e1",
+   "type": "columns",
+   "mode": "side",
+   "widths": "1:1:1",
+   "gap": "normal",
+   "rule": false,
+   "align": "middle",
+   "cell_align": [
+    "left",
+    "center",
+    "right"
+   ],
+   "cols": [
+    [
+     {
+      "id": "e2",
+      "type": "logo",
+      "src": "",
+      "size": "small"
+     }
+    ],
+    [
+     {
+      "id": "e3",
+      "type": "logo",
+      "src": "",
+      "size": "small"
+     }
+    ],
+    [
+     {
+      "id": "e4",
+      "type": "logo",
+      "src": "",
+      "size": "small"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "e10",
+   "type": "bigtext",
+   "text": "Diplomă",
+   "size": "giant",
+   "bold": true,
+   "align": "center"
+  },
+  {
+   "id": "e11",
+   "type": "text",
+   "heading": "",
+   "body": "se acordă elevului\n\n**[Numele elevului]**\n\npentru locul I la Olimpiada de Istorie, etapa locală, 2027",
+   "align": "center"
+  },
+  {
+   "id": "e12",
+   "type": "columns",
+   "mode": "side",
+   "widths": "1:1",
+   "gap": "normal",
+   "rule": false,
+   "align": "bottom",
+   "cell_align": [
+    "center",
+    "center"
+   ],
+   "cols": [
+    [
+     {
+      "id": "e13",
+      "type": "signature",
+      "who": "other",
+      "name": "",
+      "role": "Director",
+      "picture": false,
+      "stamp": true
+     }
+    ],
+    [
+     {
+      "id": "e14",
+      "type": "signature",
+      "who": "me",
+      "name": "",
+      "role": "Profesor coordonator",
+      "picture": true,
+      "stamp": false
+     }
+    ]
+   ]
+  },
+  {
+   "id": "e15",
+   "type": "placedate",
+   "place": "",
+   "date_mode": "today",
+   "date": "",
+   "align": "center"
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

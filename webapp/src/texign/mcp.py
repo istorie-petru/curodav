@@ -29,7 +29,8 @@ def _s(description: str) -> dict[str, Any]:
 _SPEC = {"type": "object", "description": (
     "What to build: sources (list of 'note:<uid or title>', 'tag:<name>', 'space:<name>', 'file:<path.md>'), title, doc_class "
     "(article or book), lang (ro, en, fr), notes (foot, margin, end), citations (chicago, academia, ...), sides, together, "
-    "bibliography, theme, cover (none, plain, modern), colophon (1 or 0). Anything left out comes from the defaults. See document_options.")}
+    "bibliography, theme, cover (none, plain, modern), colophon (1 or 0), and for books notenumbers (chapter: restart each chapter, "
+    "or run) and endnotes (chapter: end of each chapter, or book: one list at the end under a heading per chapter). Anything left out comes from the defaults. See document_options.")}
 
 
 _DOC = _s("The document: its uid, its path in Files (α/Documents/….document.json) or its exact title.")
@@ -43,7 +44,7 @@ _STEPS = {"type": "array", "items": {"type": "object"}, "description": (
     "change {id, fields:{…}} (a question's fields go in fields.item); move {id, after|before|into(+column)}; remove {id} (a part, "
     "never the document); restore {version} (a version get_document lists, kept before each edit).")}
 _SETUP = {
-    "kind": _s("worksheet, article or book."), "theme": _s("texign, academic or classroom; the kind's own when left out."),
+    "kind": _s("worksheet, article, book, plan or slides."), "theme": _s("texign, academic or classroom; the kind's own when left out."),
     "style": _s("compact, normal or loose; the kind's own when left out."), "lang": _s("The document's language, such as ro or en."),
     "subtitle": _s("A subtitle."), "author": _s("The author; the cover details' when left out."),
     "keywords": {"type": "array", "items": {"type": "string"}, "description": "Keywords of the whole document (the bank's, for worksheets)."},
@@ -58,13 +59,14 @@ def tools(tool) -> list:
     """The Tool records, built with mcp_server's own class."""
     return [
         tool("document_guide", "How to build a good document",
-             "Read this before creating or changing a document: how a good worksheet, exam, article or book is built in Curodav, the "
-             "house rules, and every part, question type and look choice. topic: start (the default), worksheet, exam, article, book, "
-             "parts, questions, look, values (every allowed value as JSON).",
-             {"topic": _s("start, worksheet, exam, article, book, parts, questions, look or values.")}, (),
+             "Read this before creating or changing a document: how a good worksheet, exam, article, book, plan or slides is built in "
+             "Curodav, the house rules, and every part, question type and look choice. topic: start (the "
+             "default), worksheet, exam, article, book, maker (plan, slides), parts, questions, look, values "
+             "(every allowed value as JSON).",
+             {"topic": _s("start, worksheet, exam, article, book, maker, parts, questions, look or values.")}, (),
              lambda c, a, _t: doc_guide.guide(c, a.get("topic") or "start"), scope="read:files"),
         tool("list_documents", "List documents", "Designed documents in α > Documents, newest change first: uid, title, kind, parts.",
-             {"q": _s("Words in the title."), "kind": _s("worksheet, article, book or exam.")}, (),
+             {"q": _s("Words in the title."), "kind": _s("worksheet, article, book, letter, form, poster, plan, cv, slides or exam.")}, (),
              lambda c, a, _t: doc_tools.listing(c, a.get("q") or "", a.get("kind") or ""), scope="read:files"),
         tool("get_document", "Read a document",
              "A document's outline (every part's id, type, depth and one line), its revision (edit_document needs it), total points, "

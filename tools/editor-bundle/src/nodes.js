@@ -551,6 +551,8 @@ export const TextColor = Mark.create({
   renderHTML: ({ HTMLAttributes }) => ["mark", HTMLAttributes, 0],
 });
 
+const OLD_MAP = /^\/atlas\/maps\//;  // a picture of an Atlas map (map_figures.py)
+
 export const Figure = Node.create({
   name: "figure",
   group: "block",
@@ -628,7 +630,23 @@ export const Figure = Node.create({
           list.forEach((image, index) => {
             const tile = document.createElement("div");
             tile.className = "nbfig-tile";
-            if (image.src) {
+            if (OLD_MAP.test(image.src || "")) {
+              // A map from Atlas, which moved to Cphy (AT-22): one quiet line, linked to its built file in C: > Maps while it is there.
+              tile.classList.add("nbfig-moved");
+              const say = typeof window.t === "function" ? window.t : (s) => s;
+              const line = document.createElement("span");
+              line.textContent = say("Map (Atlas moved to Cphy)");
+              tile.appendChild(line);
+              fetch("/explorer/old-map?src=" + encodeURIComponent(image.src), { headers: { "X-Requested-With": "fetch" } })
+                .then((r) => (r.ok ? r.json() : {}))
+                .then((body) => {
+                  if (!body.href) return;
+                  const a = document.createElement("a");
+                  a.href = body.href;
+                  a.textContent = say("Open the file");
+                  line.after(" · ", a);
+                }, () => {});
+            } else if (image.src) {
               const img = document.createElement("img");
               img.src = image.src;
               img.alt = image.alt || "";

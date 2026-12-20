@@ -3,7 +3,6 @@ path, inode, content or name rather than by an id in the file."""
 
 import base64
 import io
-import json
 import os
 import time
 
@@ -36,7 +35,7 @@ def _note(client, uid, title, text="Words.", space="", tag="", link="", sync=Tru
             tags.add_tag(conn, tag, space=space)
         elif space:
             conn.execute("INSERT OR IGNORE INTO label_groups (name, color, created_at) VALUES (?, 'gray', datetime('now'))", (space,))
-        db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps({"blocks": blocks}), "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": blocks, "document_type": "full",
                                            "note_type": "", "is_template": 0, "created_at": "2026-12-01T10:00:00+00:00",
                                            "updated_at": "2026-12-01T10:00:00+00:00", "tags": [tag] if tag else []})
         if space:
@@ -196,7 +195,7 @@ def test_both_changed_the_later_wins_and_the_other_is_a_version(client):
     assert doc["blocks"][0]["data"]["text"] == "From the file." and doc["versions"] == 1
     with db.connect(client.db) as conn:
         version = note_versions.get_version(conn, note_versions.list_versions(conn, "n1")[0]["uid"])
-    assert "From the app." in version["content_json"]
+    assert "From the app." in version["content_md"]
 
 
 def test_a_sync_conflict_copy_becomes_a_version_and_temp_files_are_ignored(client):
@@ -219,7 +218,7 @@ def test_pictures_sit_in_a_hidden_attachments_folder_beside_the_note(client):
         image = db.store_notebook_image(conn, PNG, "image/png")
     blocks = [{"type": "image", "data": {"images": [{"src": db.IMAGE_URL_PREFIX + image, "alt": "dot"}], "caption": "", "width": 100}}]
     with db.connect(client.db) as conn:
-        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Pic", "content_json": json.dumps({"blocks": blocks}), "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Pic", "blocks": blocks, "document_type": "full",
                                            "note_type": "", "is_template": 0, "created_at": "2026-12-01", "updated_at": "2026-12-01"})
         notes_files.sync(conn)
     text = (client.notes / "Unfiled" / "Pic.md").read_text()

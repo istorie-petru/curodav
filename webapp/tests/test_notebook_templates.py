@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 
 import pytest
@@ -27,7 +26,7 @@ def _request(path="/notebook/templates"):
 def _note(conn, uid, title="Note", template=False, **extra):
     now = datetime.now(timezone.utc).isoformat()
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": title, "content_json": '{"blocks": []}', "document_type": "full", "note_type": "",
+        "uid": uid, "title": title, "blocks": [], "document_type": "full", "note_type": "",
         "is_template": 1 if template else 0, "created_at": now, "updated_at": now, **extra})
 
 
@@ -69,8 +68,8 @@ def test_templates_do_not_count_in_the_folders(conn):
 
 
 def test_search_contents_skips_templates(conn):
-    _note(conn, "n", content_json=json.dumps({"blocks": [{"type": "paragraph", "data": {"text": "needle"}}]}))
-    _note(conn, "t", template=True, content_json=json.dumps({"blocks": [{"type": "paragraph", "data": {"text": "needle"}}]}))
+    _note(conn, "n", blocks=[{"type": "paragraph", "data": {"text": "needle"}}])
+    _note(conn, "t", template=True, blocks=[{"type": "paragraph", "data": {"text": "needle"}}])
     assert [h["uid"] for h in router._find_hits(conn, "needle", False, False)] == ["n"]
 
 
@@ -123,7 +122,7 @@ def _uid(resp):
 def _person_template(conn):
     db.upsert_notebook_field_config(conn, {"key": "year_ab12", "label": "Year", "type": "number"})
     _note(conn, "t", "Person", template=True, note_type="person",
-          content_json='{"blocks": [{"type": "paragraph", "data": {"text": "Born:"}}]}',
+          blocks=[{"type": "paragraph", "data": {"text": "Born:"}}],
           properties=[{"key": "year_ab12", "value": "1900"}, {"key": "Source", "value": "Wikipedia"}])
 
 
@@ -137,7 +136,7 @@ def test_a_note_from_a_template_gets_its_body_type_and_edited_values(conn):
     doc = db.get_notebook_document(conn, _uid(_create(
         conn, template_uid="t", title="Ada", typed={"field__year_ab12": ["1815"]})))
     assert doc["title"] == "Ada" and doc["note_type"] == "person" and not doc["is_template"]
-    assert "Born:" in doc["content_json"]
+    assert "Born:" in doc["content_md"]
     assert {p["key"]: p["value"] for p in doc["properties"]} == {"year_ab12": "1815", "Source": "Wikipedia"}
 
 

@@ -152,7 +152,7 @@ try {
 
   function target(el) {
     const trigger = el && el.closest ? el.closest("[data-modal]") : null;
-    if (!trigger) return null;
+    if (!trigger || trigger.hasAttribute("data-no-prefetch")) return null; // opening it changes something (a feed article is marked read)
     return trigger.getAttribute("data-modal") || trigger.getAttribute("href");
   }
 
@@ -705,14 +705,48 @@ try {
     return svg;
   }
 
-  window.CCUI = Object.assign(window.CCUI || {}, { icon, emptyState: (text) => window.ccEmptyState(text), toast, confirm, confirmOpen: () => window.ccConfirmOpen() });
+
+  // The quiet save sign of a row edited in place (ui/inspector.js and view_inline.js): a spinner while the server answers,
+  // then a small tick and "Saved" for a moment. Returns {done(), failed()}.
+  function savingSign(host) {
+    let sign = host.querySelector(":scope > .vi-state");
+    if (!sign) {
+      sign = document.createElement("span");
+      sign.className = "vi-state";
+      sign.setAttribute("aria-live", "polite");
+      host.append(sign);
+    }
+    clearTimeout(host.ccSavedTimer);
+    host.classList.remove("is-saved");
+    host.classList.add("is-saving");
+    const spin = document.createElement("span");
+    spin.className = "vi-spinner";
+    spin.setAttribute("aria-hidden", "true");
+    sign.replaceChildren(spin);
+    return {
+      done() {
+        host.classList.remove("is-saving");
+        host.classList.add("is-saved");
+        const word = document.createElement("span");
+        word.textContent = window.t ? window.t("Saved") : "Saved";
+        sign.replaceChildren(icon("check"), word);
+        host.ccSavedTimer = setTimeout(() => { host.classList.remove("is-saved"); sign.replaceChildren(); }, 1400);
+      },
+      failed() {
+        host.classList.remove("is-saving");
+        sign.replaceChildren();
+      },
+    };
+  }
+
+  window.CCUI = Object.assign(window.CCUI || {}, { savingSign, icon, emptyState: (text) => window.ccEmptyState(text), toast, confirm, confirmOpen: () => window.ccConfirmOpen() });
 })();
 
 } catch (err) { console.error('ui/feedback.js', err); }
 /* ui/menu.js */
 try {
 // Shared floating menu for every web app: opens at an anchor or a point, same look as the action menu.
-// Entries: {label, icon, checked, danger, key, dot, hidden, href, iconOnly, onSelect}, or null to start a new group.
+// Entries: {label, icon, checked, danger, key, dot, hidden, href, iconOnly, stay, onSelect}, or null to start a new group.
 // Consecutive iconOnly entries share one row. `render(panel)` fills a panel that is not a list (a swatch grid, a checkbox list).
 // Rule F15 (rules/frontend-conventions.md): every floating menu in every web app is placed by CCUI.place and registers
 // with CCUI.floating, so it stays on screen beside its button and only one is ever visible.
@@ -887,7 +921,7 @@ try {
     if (entry.href) button.href = entry.href;
     else button.type = "button";
     button.className = "action-menu-item" + (entry.danger ? " danger" : "");
-    button.setAttribute("role", checkable ? "menuitemradio" : "menuitem");
+    button.setAttribute("role", checkable ? (entry.stay ? "menuitemcheckbox" : "menuitemradio") : "menuitem");
     if (checkable) button.setAttribute("aria-checked", String(!!entry.checked));
     if (entry.hidden) button.hidden = true;
     let lead;
@@ -918,6 +952,11 @@ try {
     button.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!entry.href) e.preventDefault();
+      // `stay`: a tick in a list of several choices keeps the menu open; onSelect answers whether it is now ticked.
+      if (entry.stay) {
+        Promise.resolve(entry.onSelect && entry.onSelect()).then((on) => { if (on !== undefined) button.setAttribute("aria-checked", String(!!on)); });
+        return;
+      }
       close();
       if (entry.onSelect) entry.onSelect();
     });
@@ -1075,11 +1114,12 @@ try {
 
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-  // options: {title, header (an empty custom header to fill), className (dialog), bodyClass, maxWidth, bare, onClose}
+  // options: {title, header (an empty custom header to fill), className (dialog), overlayClass, bodyClass, maxWidth, bare, onClose, canClose}
+  // canClose() runs before a close that was not forced; returning false (or a promise of false) keeps the window open.
   // `bare` leaves out header, body and footer so the caller lays the dialog out itself.
   function open(options) {
-    const { title, header: wantsHeader, className, bodyClass, maxWidth, bare, onClose } = options || {};
-    const overlay = make("div", "modal-overlay");
+    const { title, header: wantsHeader, className, overlayClass, bodyClass, maxWidth, bare, onClose, canClose } = options || {};
+    const overlay = make("div", "modal-overlay" + (overlayClass ? " " + overlayClass : ""));
     const dialog = make("div", "modal" + (className ? " " + className : ""), { role: "dialog", "aria-modal": "true", tabindex: "-1" });
     overlay.style.zIndex = String(100 + stack.length * 2);
     if (maxWidth) dialog.style.maxWidth = maxWidth;
@@ -1131,8 +1171,15 @@ try {
     const returnTo = document.activeElement;
     let closed = false;
     const entry = { overlay, dialog };
-    function close() {
-      if (closed) return;
+    let asking = false;
+    async function close(force) {
+      if (closed || asking) return;
+      if (force !== true && canClose) {
+        asking = true;
+        let ok = true;
+        try { ok = (await canClose()) !== false; } finally { asking = false; }
+        if (!ok || closed) return;
+      }
       closed = true;
       stack.splice(stack.indexOf(entry), 1);
       if (!stack.length) document.body.classList.remove("modal-open");
@@ -1148,7 +1195,7 @@ try {
     let downOnOverlay = false;
     overlay.addEventListener("mousedown", (e) => { downOnOverlay = e.target === overlay; });
     overlay.addEventListener("click", (e) => { if (e.target === overlay && downOnOverlay) close(); });
-    closeButton.addEventListener("click", close);
+    closeButton.addEventListener("click", () => close());
 
     // Drag the handle down to dismiss, below the mobile breakpoint.
     let pointer = null;
@@ -1171,7 +1218,7 @@ try {
       dialog.style.transition = "";
       if (e.type === "pointerup" && moved > dialog.getBoundingClientRect().height * 0.25) {
         dialog.style.transform = "translateY(100%)";
-        setTimeout(close, 180);
+        setTimeout(() => close(true), 180);
       } else dialog.style.transform = "";
     };
     handle.addEventListener("pointerup", endDrag);
@@ -1186,6 +1233,8 @@ try {
     const top = stack[stack.length - 1];
     if (!top) return;
     if (e.key === "Escape") {
+      // A confirm or a floating menu above the window takes Escape first.
+      if ((window.CCUI.confirmOpen && window.CCUI.confirmOpen()) || document.querySelector(".cc-menu.is-open, .action-menu-panel.is-open")) return;
       top.close();
       return;
     }
@@ -1602,6 +1651,16 @@ document.addEventListener("submit", (event) => {
       if (input && input.disabled) return;
       const span = row.querySelector("span:last-child");
       row.hidden = !fuzzyMatch(query, span ? span.textContent : "");
+    });
+    // A group's name (and the line above it) shows only while one of its options does.
+    panel.querySelectorAll(".multiselect-group").forEach((head) => {
+      let any = false;
+      for (let el = head.nextElementSibling; el && !el.classList.contains("multiselect-group"); el = el.nextElementSibling) {
+        if (el.classList.contains("multiselect-option") && !el.hidden) { any = true; break; }
+      }
+      head.hidden = !any;
+      const line = head.previousElementSibling;
+      if (line && line.classList.contains("multiselect-option-divider")) line.hidden = !any;
     });
   }
 
@@ -2454,6 +2513,7 @@ document.addEventListener("submit", (event) => {
     const { panel, trigger } = activeMenu;
     if (activeMenu.release) activeMenu.release();
     panel.classList.remove("is-open");
+    panel.querySelectorAll("[data-cc-temp]").forEach((el) => el.remove()); // a phone's "Select", added for this opening only
     // Return the panel to where the template put it.
     if (panel.__ccHome && panel.__ccHome.parent && panel.__ccHome.parent.isConnected) {
       panel.__ccHome.parent.insertBefore(panel, panel.__ccHome.next);
@@ -2462,7 +2522,7 @@ document.addEventListener("submit", (event) => {
     activeMenu = null;
   }
 
-  function showMenu(menu) {
+  function showMenu(menu, point) {
     closeMenu();
     const { trigger, panel } = menu;
     if (!panel.__ccHome) {
@@ -2470,8 +2530,9 @@ document.addEventListener("submit", (event) => {
     }
     document.body.appendChild(panel);
     panel.classList.add("is-open");
-    // Right-aligned below its button, flipped above or to the other edge when that has more room (rule F15).
-    window.CCUI.place(panel, { anchor: trigger, align: "end" });
+    // Right-aligned below its button, flipped above or to the other edge when that has more room (rule F15);
+    // a right click puts it at the pointer instead.
+    window.CCUI.place(panel, point ? { anchor: trigger, point } : { anchor: trigger, align: "end" });
     trigger.setAttribute("aria-expanded", "true");
     menu.release = window.CCUI.floating.open(closeMenu, { panel, anchor: trigger });
     activeMenu = menu;
@@ -2519,7 +2580,7 @@ document.addEventListener("submit", (event) => {
 
   function initActionMenus() {
     document.querySelectorAll(".action-menu").forEach((root) => {
-      if (root.dataset.menuBound) return; // idempotent across pagereveal
+      if (root.__ccMenu) return; // idempotent across pagereveal (a copied data-menu-bound attribute carries no handlers)
       root.dataset.menuBound = "1";
       const trigger = root.querySelector(".action-menu-trigger");
       const panel = root.querySelector(".action-menu-panel");
@@ -2529,6 +2590,7 @@ document.addEventListener("submit", (event) => {
       trigger.setAttribute("aria-expanded", "false");
 
       const menu = { trigger, panel }; // ONE stable identity -- the toggle
+      root.__ccMenu = menu; // a right click on the row opens this same menu (below)
       // below compares object identity, so a per-click literal would never
       // match activeMenu and the menu could open but never close.
       trigger.addEventListener("click", (e) => {
@@ -2562,6 +2624,130 @@ document.addEventListener("submit", (event) => {
       });
     });
   }
+
+  // A right click on a row opens the row's own ⋯ menu at the pointer, on every page (audit 2026-12-16, 4A), as
+  // Drive and Finder do. Pages with their own right-click menu (Explorer, Sound, Pineart) take the event first.
+  // Text fields, links' chosen text, Shift and the header keep the browser's menu. A long press on a phone opens the
+  // same menu; on rows that can be selected it starts with Select, which begins picking rows (touch_select.js).
+  function rowMenuAt(target) {
+    const main = target.closest("main");
+    if (!main || target.closest("#modal-overlay, .header-bar, header, .action-menu-panel, input, textarea, select, [contenteditable], video, audio")) return null;
+    for (let el = target; el && el !== main; el = el.parentElement) {
+      if (el.matches(".card, .contact-list, ul, ol, table, tbody, section, [data-region]")) return null; // a list, not a row
+      const menus = el.querySelectorAll(".action-menu");
+      if (menus.length > 1) return null; // above the row: a list of rows
+      if (menus.length === 1) {
+        if (!menus[0].__ccMenu) initActionMenus(); // a list redrawn by its page's own script binds its menus late
+        return menus[0].__ccMenu ? { row: el, menu: menus[0].__ccMenu } : null;
+      }
+    }
+    return null;
+  }
+
+  // An event or a task that has no ⋯ of its own (the calendar's events, Home's rows) shows its window's ⋯ menu,
+  // fetched as a hover fetches the window ahead, with Open first. Its forms are sent in the background; the page
+  // then refreshes the part that changed, or reloads.
+  const BORROW = 'a[data-modal][href^="/events/"], a[data-modal][href^="/tasks/"]';
+  let borrowSeq = 0;
+  function borrowLink(target) {
+    const link = target.closest(BORROW);
+    if (!link || !link.closest("main") || link.closest("#modal-overlay, .header-bar, header, .action-menu-panel, .action-menu")) return null;
+    return link;
+  }
+  function menuItem(tag, iconName, label) {
+    const item = document.createElement(tag);
+    item.className = "action-menu-item";
+    item.setAttribute("role", "menuitem");
+    item.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + iconName + '"></use></svg> ';
+    item.appendChild(document.createTextNode(label));
+    return item;
+  }
+  async function showBorrowed(link, point) {
+    const url = link.getAttribute("href");
+    const seq = ++borrowSeq;
+    let html = "";
+    try {
+      html = await (window.ccPrefetch ? window.ccPrefetch.text(url) : fetch(url).then((resp) => resp.text()));
+    } catch (err) {
+      return;
+    }
+    if (seq !== borrowSeq) return; // another right click came first
+    document.querySelectorAll("[data-cc-borrowed]").forEach((el) => el.remove());
+    const source = new DOMParser().parseFromString(html, "text/html").querySelector(".modal-view-menu .action-menu-panel");
+    const root = document.createElement("div");
+    root.className = "action-menu";
+    root.hidden = true;
+    root.setAttribute("data-cc-borrowed", "");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "action-menu-trigger";
+    trigger.tabIndex = -1;
+    const panel = document.createElement("div");
+    panel.className = "action-menu-panel";
+    panel.setAttribute("role", "menu");
+    const first = document.createElement("div");
+    first.className = "action-menu-section";
+    const open = menuItem("a", "external-link", window.t("Open"));
+    open.href = url;
+    open.setAttribute("data-modal", "");
+    first.appendChild(open);
+    panel.appendChild(first);
+    if (source) {
+      source.querySelectorAll(".action-menu-section").forEach((section) => {
+        // Buttons that only the window's own script knows what to do with stay behind.
+        section.querySelectorAll('button.action-menu-item:not([type="submit"])').forEach((b) => b.remove());
+        if (section.querySelector(".action-menu-item")) panel.appendChild(document.importNode(section, true));
+      });
+    }
+    root.append(trigger, panel);
+    document.body.appendChild(root);
+    const menu = { trigger, panel };
+    root.__ccMenu = menu;
+    panel.addEventListener("click", () => closeMenu());
+    panel.addEventListener("keydown", (e) => handleKeydown(e, menu));
+    panel.addEventListener("submit", (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || form.hasAttribute("data-modal-follow") || form.hasAttribute("data-confirm-sheet")) return; // the page's own handlers
+      e.preventDefault();
+      e.stopPropagation();
+      fetch(form.action, { method: "POST", headers: { "X-Requested-With": "fetch" }, body: new FormData(form) })
+        .then((resp) => {
+          if (!resp.ok) throw new Error("not ok");
+          const type = form.getAttribute("data-cc-change");
+          const action = /\/delete/.test(form.action) ? "delete" : "edit";
+          if (!(type && window.ccApi && window.ccApi.dispatchChange && window.ccApi.dispatchChange({ type, action }))) window.location.reload();
+        })
+        .catch(() => window.ccToast({ message: window.t("Not saved. Try again."), variant: "error" }));
+    }, true);
+    showMenu(menu, point);
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented || e.shiftKey || String(window.getSelection() || "").trim()) return;
+    const found = e.target.closest ? rowMenuAt(e.target) : null;
+    if (!found) {
+      const link = e.target.closest ? borrowLink(e.target) : null;
+      if (!link) return;
+      e.preventDefault();
+      showBorrowed(link, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    e.preventDefault();
+    closeMenu();
+    const touch = e.pointerType ? e.pointerType === "touch" : window.matchMedia("(hover: none)").matches;
+    const box = touch ? found.row.querySelector(".row-select") : null;
+    if (box && !box.checked && window.ccTouchSelect) {
+      const section = document.createElement("div");
+      section.className = "action-menu-section";
+      section.setAttribute("data-cc-temp", "");
+      const pick = menuItem("button", "check-square", window.t("Select"));
+      pick.type = "button";
+      pick.addEventListener("click", () => window.ccTouchSelect.toggle(box));
+      section.appendChild(pick);
+      found.menu.panel.prepend(section);
+    }
+    showMenu(found.menu, { x: e.clientX, y: e.clientY });
+  });
 
   document.addEventListener("DOMContentLoaded", initActionMenus);
   // Cross-document view transitions swap page content without a reload --

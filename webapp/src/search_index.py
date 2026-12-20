@@ -10,7 +10,6 @@ indexes the queue before every note search.
 from __future__ import annotations
 
 import html
-import json
 import re
 import sqlite3
 from typing import Any
@@ -33,6 +32,10 @@ SOURCES = {
 _TAG = re.compile(r"<[^>]+>")
 
 
+NOTES_UPDATE_TRIGGER = "CREATE TRIGGER IF NOT EXISTS notes_fts_update AFTER UPDATE OF title, {body} ON notebook_documents BEGIN {queue}; END"
+NOTES_QUEUE = "INSERT INTO notes_fts_pending(uid) SELECT new.uid WHERE NOT EXISTS (SELECT 1 FROM notes_fts_pending WHERE uid = new.uid)"
+
+
 def install(conn: sqlite3.Connection) -> None:
     """Creates every index table and trigger and fills them from the current rows. Safe to run twice."""
     for kind, (table, fts, title, body) in SOURCES.items():
@@ -50,9 +53,9 @@ def install(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS notes_fts_pending (uid TEXT PRIMARY KEY)")
     # A trigger's own OR IGNORE gives way to the firing statement's conflict policy (an upsert), so the queue insert
     # checks for the uid itself.
-    queue = "INSERT INTO notes_fts_pending(uid) SELECT new.uid WHERE NOT EXISTS (SELECT 1 FROM notes_fts_pending WHERE uid = new.uid)"
+    queue = NOTES_QUEUE
     conn.execute(f"CREATE TRIGGER IF NOT EXISTS notes_fts_insert AFTER INSERT ON notebook_documents BEGIN {queue}; END")
-    conn.execute(f"CREATE TRIGGER IF NOT EXISTS notes_fts_update AFTER UPDATE OF title, content_json ON notebook_documents BEGIN {queue}; END")
+    conn.execute(NOTES_UPDATE_TRIGGER.format(body=body_column(conn), queue=queue))
     conn.execute("CREATE TRIGGER IF NOT EXISTS notes_fts_delete AFTER DELETE ON notebook_documents BEGIN "
                  "DELETE FROM notes_fts WHERE uid = old.uid; DELETE FROM notes_fts_pending WHERE uid = old.uid; END")
     conn.execute("DELETE FROM notes_fts")
@@ -71,11 +74,19 @@ def _strings(value: Any, out: list[str]) -> None:
             _strings(v, out)
 
 
-def note_plain_text(content_json: str) -> str:
+def body_column(conn: sqlite3.Connection) -> str:
+    """Where a note's body is: content_md, or content_json in a database migration 182 has not reached yet."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(notebook_documents)")}
+    return "content_md" if "content_md" in columns else "content_json"
+
+
+def note_plain_text(content_md: str) -> str:
     """The prose of a note: every string in its blocks' data, with inline markup removed."""
+    from . import notebook_markdown
+
     try:
-        blocks = json.loads(content_json or "{}").get("blocks") or []
-    except (json.JSONDecodeError, TypeError, AttributeError):
+        blocks = notebook_markdown.markdown_to_blocks(content_md or "")
+    except Exception:  # noqa: BLE001 -- one note's text never stops the index
         return ""
     out: list[str] = []
     for block in blocks:
@@ -89,7 +100,7 @@ def refresh_notes(conn: sqlite3.Connection) -> int:
     uids = [r[0] for r in conn.execute("SELECT uid FROM notes_fts_pending").fetchall()]
     for uid in uids:
         conn.execute("DELETE FROM notes_fts WHERE uid = ?", (uid,))
-        row = conn.execute("SELECT title, content_json FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
+        row = conn.execute("SELECT title, content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
         if row is not None:
             conn.execute("INSERT INTO notes_fts(uid, title, body) VALUES (?, ?, ?)", (uid, row[0] or "", note_plain_text(row[1])))
         conn.execute("DELETE FROM notes_fts_pending WHERE uid = ?", (uid,))

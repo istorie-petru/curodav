@@ -3,8 +3,9 @@ always there, never deleted or renamed and fully writable: the user's notes and 
 `Collections/Notes`, where the notes always were; István 2026-12-17). The others are the Syncthing folders the user made volumes of
 (Settings, Connections), the `Volumes/<name>` folders. Templates shows inside α.
 
-Books, articles, songs, films, pictures, photos and maps are not in the explorer: they open in Plack, Sound, Pineart, Photos and
-Atlas, and stay on disk where they are (Collections/Books, Music...). A file of that kind put in α is an ordinary file until
+Books, articles, songs, films, pictures and photos are not in the explorer: they open in Plack, Sound, Pineart and Photos, and stay
+on disk where they are (Collections/Books, Music...). Maps (Collections/Maps, built by Atlas before it left Curodav) show inside α as
+ordinary files. A file of that kind put in α is an ordinary file until
 "Add to ..." sends it to its app (`send_targets`).
 
 The first volume shows only its letter; the others show their letter and name. Settings, Appearance, Volume names picks the
@@ -32,7 +33,7 @@ MUSIC = (".mp3", ".flac", ".wav", ".ogg", ".opus", ".m4a", ".aac", ".lrc")
 VIDEOS = (".mp4", ".mkv", ".webm", ".mov", ".srt", ".vtt")
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".svg")
 PHOTOS = PICTURES + (".heic", ".heif", ".mp4", ".mov", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf")
-MAPS = (".yaml", ".json", ".svg", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bib")  # Atlas: a map maker's folder or a finished map
+MAPS = (".yaml", ".json", ".svg", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bib")  # a map's folder as Atlas left it, or a finished map
 ARTICLES = (".pdf", ".epub", ".html", ".htm", ".docx", ".doc", ".odt", ".rtf", ".txt", ".djvu")
 # folder of the first volume -> (what it holds, the extensions it takes)
 KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -43,7 +44,7 @@ KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "Videos": ("films and videos", VIDEOS),
     "Pictures": ("pictures", PICTURES),
     "Photos": ("photos and phone videos", PHOTOS),
-    "Maps": ("maps (Atlas)", MAPS),
+    "Maps": ("maps (PDF, PNG, SVG)", MAPS),
 }
 
 

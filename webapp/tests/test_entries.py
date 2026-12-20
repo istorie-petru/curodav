@@ -42,7 +42,6 @@ def test_the_list_can_be_narrowed_by_kind_and_found_by_an_alternate_name(conn):
 
 
 def test_an_alternate_name_in_a_note_attaches_the_entry(conn):
-    import json
 
     uid = db.upsert_glossary_term(conn, {"term": "Karl Marx", "definition": "x", "aliases": ["Marx"]})
     content = {"blocks": [{"type": "paragraph", "data": {"text": "Marx argued otherwise"}}]}
@@ -64,7 +63,7 @@ def test_migration_turns_old_terms_into_terms_of_kind_term(tmp_path):
 
 def test_mentions_list_the_notes_an_entry_is_attached_to(conn):
     uid = db.upsert_glossary_term(conn, {"term": "Entropy", "definition": "x"})
-    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Physics", "document_type": "full", "note_type": "", "content_json": "{}", "created_at": "2026-10-01", "updated_at": "2026-10-01"})
+    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Physics", "document_type": "full", "note_type": "", "blocks": [], "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     db.attach_notebook_glossary_term(conn, "n1", uid)
     assert [m["title"] for m in db.list_entry_mentions(conn, uid)] == ["Physics"]
 
@@ -97,8 +96,8 @@ def test_creating_an_entry_saves_kind_alternate_names_and_wiki_note(conn):
 def test_the_view_modal_shows_where_an_entry_is_mentioned_and_its_wiki_note(conn):
     from src.routers import notebook as router
 
-    db.upsert_notebook_document(conn, {"uid": "w1", "title": "Marx wiki", "document_type": "full", "note_type": "", "content_json": "{}", "created_at": "2026-10-01", "updated_at": "2026-10-01"})
-    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Lecture", "document_type": "full", "note_type": "", "content_json": "{}", "created_at": "2026-10-01", "updated_at": "2026-10-01"})
+    db.upsert_notebook_document(conn, {"uid": "w1", "title": "Marx wiki", "document_type": "full", "note_type": "", "blocks": [], "created_at": "2026-10-01", "updated_at": "2026-10-01"})
+    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Lecture", "document_type": "full", "note_type": "", "blocks": [], "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     uid = db.upsert_glossary_term(conn, {"term": "Karl Marx", "definition": "x", "wiki_uid": "w1"})
     db.attach_notebook_glossary_term(conn, "n1", uid)
     body = router.entry_view_modal(uid, _request(), conn=conn).body.decode()
@@ -122,7 +121,7 @@ def test_a_kind_typed_in_the_form_creates_that_kind(conn):
 
 
 def _note(conn, uid, title, tags=(), note_type=""):
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "document_type": "full", "note_type": note_type, "content_json": "{}",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "document_type": "full", "note_type": note_type, "blocks": [],
                                        "tags": list(tags), "created_at": "2026-10-01", "updated_at": "2026-10-01"})
 
 
@@ -226,7 +225,7 @@ def test_the_entry_edit_modal_offers_the_fields_of_each_type(conn):
 def test_the_sidebar_groups_a_notes_entries_by_type(conn):
     from src.routers import notebook as router
 
-    db.upsert_notebook_document(conn, {"uid": "d", "title": "D", "document_type": "full", "note_type": "", "content_json": "{}", "created_at": "2026-10-01", "updated_at": "2026-10-01"})
+    db.upsert_notebook_document(conn, {"uid": "d", "title": "D", "document_type": "full", "note_type": "", "blocks": [], "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     for term, kind in (("Berlin", "Place"), ("Entropy", "Term"), ("Ada", "Person")):
         db.attach_notebook_glossary_term(conn, "d", db.upsert_glossary_term(conn, {"term": term, "definition": "", "kind": kind}))
     body = router.document_entries_list("d", _request(), conn=conn).body.decode()

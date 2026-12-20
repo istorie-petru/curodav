@@ -89,10 +89,7 @@ def get_version(conn: sqlite3.Connection, version_uid: str) -> dict[str, Any]:
     v = note_versions.get_version(conn, version_uid)
     if v is None:
         raise EditError("not_found", f"No version {version_uid}")
-    try:
-        content = json.loads(v["content_json"])
-    except (json.JSONDecodeError, TypeError):
-        raise EditError("invalid", "That version cannot be read") from None
+    content = {"blocks": note_versions.blocks(conn, v)}
     keep = ("uid", "note_uid", "title", "revision", "source", "summary", "created_at")
     return {k: v.get(k) for k in keep} | {"markdown": note_markdown(conn, content)}
 
@@ -102,10 +99,7 @@ def restore_version(conn: sqlite3.Connection, version_uid: str, *, source: str, 
     v = note_versions.get_version(conn, version_uid)
     if v is None:
         raise EditError("not_found", f"No version {version_uid}")
-    try:
-        content = json.loads(v["content_json"])
-    except (json.JSONDecodeError, TypeError):
-        raise EditError("invalid", "That version cannot be read") from None
+    content = {"blocks": note_versions.blocks(conn, v)}
     kept = note_versions.save(conn, v["note_uid"], source=source, token_uid=token_uid, summary="Before restoring a version")
     if kept is None:
         raise EditError("not_found", f"No note with uid {v['note_uid']}")
@@ -168,11 +162,11 @@ def create_note(conn: sqlite3.Connection, *, title: str, note_type: str = "", ta
         raise EditError("invalid", "give markdown or a template, not both")
     new_blocks = _blocks_from(markdown) if markdown else []
     _resolve_citations(conn, new_blocks)
-    content = template["content_json"] if template else json.dumps({"blocks": new_blocks})
+    blocks = (db.get_notebook_document_content(conn, template_uid) or {}).get("blocks", []) if template else new_blocks
     labels = _tag_labels(conn, tag)
     uid, now = str(uuid.uuid4()), clock.now().isoformat()
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": (title or "").strip() or "Untitled", "content_json": content, "document_type": "full",
+        "uid": uid, "title": (title or "").strip() or "Untitled", "blocks": blocks, "document_type": "full",
         "note_type": (note_type or "").strip() or (template["note_type"] if template else ""), "created_at": now, "updated_at": now,
         "tags": labels})
     if tag:

@@ -4,6 +4,7 @@
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
+{% from "_action_menu.html" import action_menu %}
 {{ page_header_narrow("Your Profile", "user-check") }}
 <div id="modal-target">
 
@@ -100,6 +101,22 @@
                 <button type="submit" class="btn tonal">{{ icon('check-circle', 'icon-sm') }} {{ ('Save' if has_account else 'Create account')|tr }}</button>
             </div>
         </form>
+        {% endif %}
+        {% if has_account %}
+        <div class="settings-field-row">
+            <span class="settings-field-label">{{ _("Two-step sign-in") }}
+                <span class="settings-field-hint">{% if two_step_on %}{{ _("On · %(n)s backup codes left", n=backup_codes_left) }}{% else %}{{ _("Off · a code from your phone after the password") }}{% endif %}</span>
+            </span>
+            <span class="spacer"></span>
+            {% if two_step_on %}
+            {{ action_menu([
+                {'label': _('New backup codes'), 'icon': 'key-round', 'form_action': '/settings/two-step/backup-codes', 'modal_follow': true, 'confirm': _('Make new backup codes? The old ones stop working.')},
+                {'label': _('Turn off'), 'icon': 'shield-off', 'href': '/settings/two-step/off', 'modal': true, 'danger': true},
+            ], _('Two-step sign-in actions')) }}
+            {% else %}
+            <a class="btn tonal" href="/settings/two-step/on" data-modal>{{ icon('shield', 'icon-sm') }} {{ _("Turn on") }}</a>
+            {% endif %}
+        </div>
         {% endif %}
     </div>
 </div>

@@ -1,0 +1,81 @@
+{
+ "title": "Planificare calendaristică",
+ "subtitle": "Istorie · clasa a IX-a · 2026–2027",
+ "kind": "plan",
+ "modules": [
+  {
+   "id": "e13",
+   "type": "title"
+  },
+  {
+   "id": "e14",
+   "type": "table",
+   "caption": "",
+   "headings": true,
+   "long": true,
+   "rows": [
+    [
+     "Unitatea de învățare",
+     "Competențe specifice",
+     "Conținuturi",
+     "Nr. ore",
+     "Săptămâna",
+     "Observații"
+    ],
+    [
+     "Antichitatea",
+     "1.1, 2.3",
+     "Polis-ul grec: Atena și Sparta",
+     "4",
+     "S1–S4",
+     ""
+    ],
+    [
+     "Roma antică",
+     "1.2, 3.1",
+     "Republica și Imperiul",
+     "5",
+     "S5–S9",
+     ""
+    ],
+    [
+     "Evul Mediu",
+     "2.1, 4.2",
+     "Societatea feudală",
+     "6",
+     "S10–S15",
+     ""
+    ],
+    [
+     "Recapitulare",
+     "1.1–4.2",
+     "Evaluare semestrială",
+     "2",
+     "S16–S17",
+     ""
+    ]
+   ]
+  },
+  {
+   "id": "e15d",
+   "type": "placedate",
+   "place": "",
+   "date_mode": "typed",
+   "date": "",
+   "align": "right"
+  },
+  {
+   "id": "e15",
+   "type": "signature",
+   "who": "me",
+   "name": "",
+   "role": "Profesor",
+   "picture": false,
+   "stamp": false,
+   "align": "right"
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

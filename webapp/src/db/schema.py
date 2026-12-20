@@ -910,14 +910,12 @@ CREATE TABLE IF NOT EXISTS label_aliases (
 -- Notebook (curodav-notes/documentation/plans/STATE.md +
 -- architecture-notes-module-2026-09-29.md, 2026-09-29) -- a block-based
 -- note-taking module, MVP schema only (Phase 0 of the 0-to-MVP roadmap).
--- `content_json` holds Editor.js's own OutputData JSON verbatim -- no
--- markdown translation layer, no custom serialization -- viable only
--- because this module deliberately dropped live Obsidian/markdown
--- compatibility (see STATE.md's "no live Obsidian compatibility"
--- decision); it's read/written as raw JSON by exactly one pair of routes
--- (GET/PUT /notebook/{uid}/content), the one deliberate exception to this
--- app's "never fetch JSON directly" rule, since there's no HTML fragment
--- that represents live rich-block-editor state.
+-- The body is Curodav Markdown (`content_md`, canon.md "Curodav Markdown"):
+-- the one form a note is stored in, also its .md file's text. The editor
+-- gets and sends blocks through GET/PUT /notebook/{uid}/content; the server
+-- turns them into Markdown and back. Until migration 182 runs, an older
+-- database still has the earlier `content_json` block column, which that
+-- migration removes; a new database gets it here and loses it there too.
 -- `document_type` ('full' | 'simple') is app-set, not user-facing: 'full'
 -- for a document someone deliberately sat down to write, 'simple' for a
 -- lightweight note the app creates as a byproduct of something else
@@ -945,6 +943,19 @@ CREATE TABLE IF NOT EXISTS notebook_documents (
     journal_week TEXT NOT NULL DEFAULT '',
     pinned INTEGER NOT NULL DEFAULT 0
 );
+
+-- What each name in a note's Markdown stood for when the note was saved
+-- (kind: note, entry, contact, task, event or handle), so a link still
+-- finds its target after the target is renamed, and the note's text can be
+-- written again with the new name (db.refresh_renamed_references).
+CREATE TABLE IF NOT EXISTS note_refs (
+    note_uid TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    target TEXT NOT NULL,
+    PRIMARY KEY (note_uid, kind, name)
+);
+CREATE INDEX IF NOT EXISTS idx_note_refs_target ON note_refs(kind, target);
 
 -- Custom document properties (2026-10-02, curodav-notes/documentation/
 -- plans/architecture-notes-module-2026-09-29.md §4 + STATE.md) -- arbitrary
@@ -1206,7 +1217,7 @@ CREATE TABLE IF NOT EXISTS glossary_section_refs (
 
 -- Wikilinks & relationships (2026-10-03, roadmap-mvp-to-full-product-
 -- checklist's "Wikilinks & relationships" section) -- a derived cache,
--- fully rebuilt from a document's own content_json every time it's saved
+-- fully rebuilt from a document's own blocks every time it's saved
 -- (_rebuild_notebook_links below), never written to directly by a route
 -- the way notebook_citations/notebook_glossary_terms are. Powers the
 -- Relationships sidebar tab's "Linked from" (backlink) query -- the

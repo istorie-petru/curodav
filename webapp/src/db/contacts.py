@@ -15,6 +15,7 @@ from .core import ENTITY_SYNC_FIELDS, _BIRTHDAY_FULL_RE, _BIRTHDAY_MONTHS, _BIRT
 from .. import tags as tag_store
 from .labels import _attach_tags, _attach_tags_bulk, list_object_label_names, set_object_labels
 from .events import _birthday_event_uid, delete_event, get_event, upsert_event
+from .organisations import find_organisation, organisation_name, rename_organisation_people, unlink_organisation
 
 
 def migrate_legacy_contact_phone_email(conn: sqlite3.Connection) -> None:
@@ -273,11 +274,18 @@ def upsert_contact(
     addresses = data.pop("addresses", None)
     social_profiles = data.pop("social_profiles", None)
     data["photo_version"] = hashlib.md5(data["photo_b64"].encode("ascii")).hexdigest()[:12] if data.get("photo_b64") else None
+    stored = conn.execute("SELECT archived_at, kind, org_uid, full_name FROM contacts WHERE uid = ?", (data.get("uid"),)).fetchone()
     if "archived_at" not in data:
-        existing_row = conn.execute("SELECT archived_at FROM contacts WHERE uid = ?", (data.get("uid"),)).fetchone()
-        data["archived_at"] = existing_row["archived_at"] if existing_row else None
+        data["archived_at"] = stored["archived_at"] if stored else None
+    data["kind"] = data.get("kind") or (stored["kind"] if stored else None) or "person"
+    if data["kind"] == "org":
+        data["org"], data["org_uid"] = None, None
+    else:
+        data["kind"] = "person"
+        data["org_uid"] = find_organisation(conn, data.get("org"), data.get("org_uid") or (stored["org_uid"] if stored else None))
+        data["org"] = organisation_name(conn, data["org_uid"]) or (data.get("org") or "").strip() or None
     cols = [
-        "uid", "full_name", "pseudonym", "title", "role", "org",
+        "uid", "kind", "full_name", "pseudonym", "title", "role", "org", "org_uid",
         "phone", "email", "address", "birthday", "notes",
         "photo_b64", "photo_type", "photo_version", "archived_at", "created_at", "updated_at",
     ]
@@ -311,18 +319,20 @@ def upsert_contact(
             previous,
             _row_columns(conn, "contacts", data["uid"], _CONTACT_SYNC_COLUMNS),
         )
+    if data["kind"] == "org" and stored and stored["full_name"] != data.get("full_name"):
+        rename_organisation_people(conn, data["uid"], data.get("full_name") or "", data.get("updated_at") or datetime.now(timezone.utc).isoformat())
     conn.commit()
     sync_contact_birthday_event(conn, data["uid"], data.get("full_name"), data.get("birthday"))
 
 
-def create_contact_draft(conn: sqlite3.Connection) -> str:
-    """A buffer contact for a new-contact form. Not synced, not listed."""
+def create_contact_draft(conn: sqlite3.Connection, kind: str = "person") -> str:
+    """A buffer contact (or organisation) for a new-contact form. Not synced, not listed."""
     purge_contact_drafts(conn)
     uid = str(uuid.uuid4())
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(
-        "INSERT INTO contacts (uid, full_name, is_draft, created_at, updated_at) VALUES (?, '', 1, ?, ?)",
-        (uid, now, now),
+        "INSERT INTO contacts (uid, kind, full_name, is_draft, created_at, updated_at) VALUES (?, ?, '', 1, ?, ?)",
+        (uid, "org" if kind == "org" else "person", now, now),
     )
     conn.commit()
     return uid
@@ -342,6 +352,7 @@ def delete_contact(
     if record_server_write:
         record_server_delete(conn, "contact", uid)
     conn.execute("DELETE FROM contacts WHERE uid = ?", (uid,))
+    unlink_organisation(conn, uid)
     conn.execute("DELETE FROM object_labels WHERE object_type = 'contact' AND object_id = ?", (uid,))
     conn.execute("DELETE FROM object_contacts WHERE contact_uid = ?", (uid,))
     # Same cascade-cleanup reasoning as delete_checklist_items_for_task --
@@ -450,8 +461,9 @@ def list_contacts(
     conn: sqlite3.Connection,
     q: str | None = None,
     include_archived: bool = False,
+    kind: str | None = None,
 ) -> list[dict[str, Any]]:
-    """`include_archived` defaults False -- same "excluded unless
+    """`kind` ("person" or "org") keeps one kind; none keeps both. `include_archived` defaults False -- same "excluded unless
         a caller explicitly opts in" shape `list_tasks`'s own
         `include_habit_tasks` already established. This is the ONE fetcher
         both the Contacts page (routers/contacts.py) and Published Lists'
@@ -466,6 +478,9 @@ def list_contacts(
     clauses = ["is_draft = 0"]
     if not include_archived:
         clauses.append("archived_at IS NULL")
+    if kind in ("person", "org"):
+        clauses.append("kind = ?")
+        params.append(kind)
     if q:
         # Matches name, org, title, or any phone/email -- both the legacy
         # flat columns (harmless redundancy; a pre-migration value can only
@@ -828,23 +843,26 @@ def list_object_contacts(conn: sqlite3.Connection, object_type: str, object_id: 
 
 
 def list_contact_objects(conn: sqlite3.Connection, contact_uid: str, now_iso: str | None = None) -> dict[str, list[dict[str, Any]]]:
-    """The tasks and events that involve a contact, for the contact's page.
+    """The tasks and events that involve a contact, for the contact's page; an organisation's include its people's.
     The occurrences of a repeating event come back as one entry per series:
     `series` is true, `uid` is the next upcoming occurrence (or the last one),
     with the rule, the count and the next few dates."""
     from .. import clock
 
     now_iso = now_iso or clock.local_now().isoformat(timespec="minutes")
+    who = [contact_uid] + [r["uid"] for r in conn.execute(
+        "SELECT uid FROM contacts WHERE org_uid = ? AND kind = 'person' AND is_draft = 0", (contact_uid,)).fetchall()]
+    marks = ", ".join("?" for _ in who)
     tasks = conn.execute(
-        "SELECT t.uid, t.title FROM object_contacts oc JOIN tasks t ON t.uid = oc.object_id "
-        "WHERE oc.object_type = 'task' AND oc.contact_uid = ? ORDER BY t.title",
-        (contact_uid,),
+        "SELECT DISTINCT t.uid, t.title, t.status, t.due_at, t.completed_at FROM object_contacts oc JOIN tasks t ON t.uid = oc.object_id "
+        f"WHERE oc.object_type = 'task' AND oc.contact_uid IN ({marks}) ORDER BY t.title",
+        who,
     ).fetchall()
     rows = conn.execute(
-        "SELECT e.uid, e.title, e.start_at, e.series_uid, s.rule FROM object_contacts oc "
+        "SELECT DISTINCT e.uid, e.title, e.start_at, e.series_uid, s.rule FROM object_contacts oc "
         "JOIN events e ON e.uid = oc.object_id LEFT JOIN event_series s ON s.uid = e.series_uid "
-        "WHERE oc.object_type = 'event' AND oc.contact_uid = ? ORDER BY e.start_at, e.title",
-        (contact_uid,),
+        f"WHERE oc.object_type = 'event' AND oc.contact_uid IN ({marks}) ORDER BY e.start_at, e.title",
+        who,
     ).fetchall()
     events: list[dict[str, Any]] = []
     series: dict[str, dict[str, Any]] = {}

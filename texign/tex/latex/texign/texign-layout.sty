@@ -62,8 +62,24 @@
 \RequirePackage{needspace}
 % (a heading directly under another heading never asks for a new page: the
 % space was already reserved by the first one)
+% needspace's own break spot came with stretch, so on a page that cannot be
+% filled to the exact foot it was the cheapest break and pages ended at the
+% last section start, half empty (2026-12-20). Here a heading only moves on
+% when it truly has no room: a neutral break (which also brings \pagetotal up
+% to date), then a forced one if less than #1 lines are left. (Nothing left
+% or less than nothing means the page is already full and about to be shipped:
+% the break was just taken, so no forced one.)
 \cs_new_protected:Npn \__texign_need:n #1
-  { \legacy_if:nF { @nobreak } { \needspace { #1 \baselineskip } } }
+  {
+    \legacy_if:nF { @nobreak }
+      {
+        \par \penalty 0
+        \bool_lazy_and:nnT
+          { \dim_compare_p:nNn { \pagegoal - \pagetotal } < { #1 \baselineskip } }
+          { \dim_compare_p:nNn { \pagegoal - \pagetotal } > { 0pt } }
+          { \vfil \penalty -10000 }
+      }
+  }
 \AddToHook { cmd/section/before } { \__texign_need:n { 9 } }
 \AddToHook { cmd/subsection/before } { \__texign_need:n { 6 } }
 \AddToHook { cmd/subsubsection/before } { \__texign_need:n { 5 } }
@@ -124,7 +140,7 @@
       { \bool_lazy_and:nnTF { \g_texign_case_bool } { \str_if_eq_p:nn {#1} { section } }
           { \texign_caps:n {#4} } {#4} }
     \__texign_head_if:nnT \g__texign_head_line_prop {#1}
-      { \par \nobreak \vspace { 4pt } \nobreak \group_begin: \color{ink!55} \hrule height 0.4pt \group_end: \nobreak }
+      { \par \nobreak \vspace { 4pt } \nobreak \group_begin: \color{ink!55!paper} \hrule height 0.4pt \group_end: \nobreak }
   }
 
 % \texignsectionnumbers{roman}: sections I, II, III (and exercises numbered again from 1 in each)
@@ -144,6 +160,9 @@
 % ---- lists: description labels in sans semibold on their own line ------------
 \RequirePackage{enumitem}
 \setlist { itemsep = 1pt , parsep = 0pt , topsep = 0pt , partopsep = 0pt }
+% a list right under a heading keeps the gap a paragraph gets there (the heading adds nothing; lists have no topsep)
+\AddToHook { env/itemize/before } { \legacy_if:nT { @nobreak } { \par \vspace { \parskip } } }
+\AddToHook { env/enumerate/before } { \legacy_if:nT { @nobreak } { \par \vspace { \parskip } } }
 \setlist [ description ]
   { style = nextline , leftmargin = 1.5em , font = \sffamily \bfseries \color{ink} }
 
@@ -197,6 +216,18 @@
 \setkomafont { footnote } { \sffamily \footnotesize \color{muted} }
 \deffootnote { 1.2em } { 0pt } { \textsf { \color{accent} \thefootnotemark } \enspace }
 \deffootnotemark { \textsuperscript { \sffamily \color{accent} \thefootnotemark } }
+% the rule over the notes: light (the rule colour) and a little apart from them (István 2026-12-20: too close, too dark);
+% the kerns add up to nothing, so the page's room is counted as before, the text keeping its distance through \skip\footins
+\AtBeginDocument
+  {
+    \cs_set:Npn \footnoterule
+      {
+        \normalsize \kern -7pt
+        \ifx \@textbottom \relax \else \vskip 0pt plus .05fil \fi  % as KOMA: the notes stay at the page foot
+        { \color{rule} \hrule width 0.33 \columnwidth height 0.5pt } \kern 6.5pt
+      }
+    \setlength { \skip \footins } { 13pt plus 4pt minus 2pt }
+  }
 
 % ---- title block --------------------------------------------------------------
 % \subject{...} (label), \title, \subtitle, \author, \date; \begin{abstract}
@@ -211,13 +242,14 @@
       }
     \noindent { \sffamily \texignstrongfont \fontsize{18}{22} \selectfont \raggedright \@title \par }
     \tl_if_empty:NF \@subtitle
-      { \vspace{3pt} \noindent { \sffamily \normalsize \color{muted} \raggedright \@subtitle \par } }
+      { \vspace{0.5\texigngap} \noindent { \sffamily \normalsize \color{muted} \raggedright \@subtitle \par } }
+    % the title block breathes with the Spacing (István 2026-12-20): its gaps follow \texigngap
     \bool_lazy_and:nnTF { \tl_if_blank_p:V \@author } { \tl_if_blank_p:V \@date }
-      { \vspace{6pt} }
+      { \vspace{\texigngap} }
       {
-        \vspace{4pt}
+        \vspace{0.6\texigngap}
         \noindent { \sffamily \small \color{muted} \@author \tl_if_empty:NF \@date { \quad \color{muted} \@date } \par }
-        \vspace{8pt}
+        \vspace{1.2\texigngap}
       }
     \texignmarginbarrier
     \vspace{4pt}

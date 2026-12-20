@@ -46,7 +46,7 @@
 
   function target(el) {
     const trigger = el && el.closest ? el.closest("[data-modal]") : null;
-    if (!trigger) return null;
+    if (!trigger || trigger.hasAttribute("data-no-prefetch")) return null; // opening it changes something (a feed article is marked read)
     return trigger.getAttribute("data-modal") || trigger.getAttribute("href");
   }
 

@@ -32,7 +32,7 @@ def test_the_print_page(tmp_path, monkeypatch):
     monkeypatch.setattr(modules, "is_enabled", lambda key: True)
     with TestClient(create_app(), base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
         with db.connect(client.app.state.settings.db_path) as conn:
-            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Cave", "content_json": '{"blocks": [{"type": "paragraph", "data": {"text": "Shadows"}}]}',
+            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Cave", "blocks": [{"type": "paragraph", "data": {"text": "Shadows"}}],
                                                "document_type": "simple", "note_type": "", "is_template": 0, "created_at": "2026-11-01", "updated_at": "2026-11-02"})
         page = client.get("/notebook/n1/print")
         assert page.status_code == 200 and "<h1>Cave</h1>" in page.text and "Shadows" in page.text and "window.print" in page.text

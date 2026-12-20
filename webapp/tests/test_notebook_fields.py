@@ -73,7 +73,7 @@ def test_the_save_route_enforces_types(tmp_path):
 
     with db.connect(tmp_path / "c.sqlite") as conn:
         now = datetime.now(timezone.utc).isoformat()
-        db.upsert_notebook_document(conn, {"uid": "d", "title": "T", "content_json": "{}", "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": "d", "title": "T", "blocks": [], "document_type": "full",
                                            "note_type": "", "created_at": now, "updated_at": now, "tags": []})
         db.upsert_notebook_field_config(conn, {"key": "year", "label": "Year", "type": "number"})
 

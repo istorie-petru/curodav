@@ -39,7 +39,7 @@ def _now() -> str:
 
 def _document(conn, uid="d1", title="My Document", **overrides):
     row = {
-        "uid": uid, "title": title, "content_json": '{"blocks": []}',
+        "uid": uid, "title": title, "blocks": [],
         "document_type": "full", "note_type": "notes",
         "created_at": _now(), "updated_at": _now(),
     }
@@ -210,7 +210,7 @@ class TestBibliographyRoutes:
 
 
 class TestBibliographyAutoAddFromFootnotes:
-    """Roadmap item J, session 9c -- content_json save scans footnote/
+    """Roadmap item J, session 9c -- a content save scans footnote/
     endnote markers' `data-footnote-data` and auto-attaches any referenced
     citation not already in the bibliography. Append-only: never removes a
     citation the user attached directly, and never reorders an already-

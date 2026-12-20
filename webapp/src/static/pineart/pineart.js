@@ -407,6 +407,12 @@
       return page(list.map((i) => item(raw, i)), params.cursor, params.limit ?? PAGE_SIZE);
     },
     getItem: itemById,
+    // The hand-made boards a picture is on (its picture window shows them as chips).
+    async boardsOf(n) {
+      const raw = await data();
+      const key = find(raw, n).uid;
+      return raw.boards.filter((b) => !b.automatic && b.items.includes(key)).map((b) => ({ id: id(`board:${b.uid}`), name: b.name }));
+    },
     async untagged(cursor) {
       const raw = await data();
       return page(raw.items.filter((i) => !i.tags.length && allowed(i)).map((i) => item(raw, i)), cursor, PAGE_SIZE);
@@ -792,6 +798,9 @@
     upload: "upload",
     crop: "crop",
     addBoard: "square-plus",
+    chevronLeft: "chevron-left",
+    chevronRight: "chevron-right",
+    more: "ellipsis",
     trash: "trash-2",
     restore: "rotate-ccw",
     close: "x",
@@ -892,14 +901,10 @@
   function emptyStateMessage(text) {
     return CCUI.emptyState(text);
   }
+  // Curodav's switch (ui/fields.js CCUI.switchBox = _inputs.html switch_input).
   function toggleSwitch(checked, onChange2, ariaLabel) {
-    const input = el("input", { type: "checkbox" });
-    input.checked = checked;
-    if (ariaLabel) input.setAttribute("aria-label", ariaLabel);
-    if (onChange2) input.addEventListener("change", () => onChange2(input.checked));
-    const element = el("label", { class: "switch" });
-    element.append(input, el("span", { class: "slider" }));
-    return { element, input };
+    const box = CCUI.switchBox({ label: ariaLabel, checked, onChange: onChange2 });
+    return { element: box.el, input: box.input };
   }
   function isTypingTarget(event) {
     const isField = (node) => {
@@ -1127,43 +1132,17 @@
       open = null;
     } });
     open = modal;
-    const fileInput = qs("#uploadInput");
     const folderInput = qs("#folderInput");
-    const zone = el("div", { class: "upload-zone", role: "button", tabindex: "0", "aria-label": "Choose pictures, or drop pictures and folders here" });
-    zone.insertAdjacentHTML("beforeend", icon("upload"));
-    const label = el("span", { class: "upload-zone-label" });
-    label.textContent = window.t("Drop pictures or folders here, or click to choose");
-    const formats = el("span", { class: "upload-zone-formats" });
-    formats.textContent = window.t("JPEG, PNG, WebP, GIF");
-    zone.append(label, formats);
-    zone.addEventListener("click", () => fileInput.click());
-    zone.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        fileInput.click();
-      }
-    });
-    for (const type of ["dragenter", "dragover"]) {
-      zone.addEventListener(type, (event) => {
-        event.preventDefault();
-        zone.classList.add("is-dragover");
-      });
-    }
-    for (const type of ["dragleave", "drop"]) zone.addEventListener(type, () => zone.classList.remove("is-dragover"));
-    zone.addEventListener("drop", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const transfer = event.dataTransfer;
-      if (!transfer) return;
-      void CCUI.dropped(transfer, (file) => file.type.startsWith("image/")).then(({ files: pictures, skipped }) => {
-        if (skipped) toast(`${skipped} ${skipped === 1 ? "file was" : "files were"} skipped because ${skipped === 1 ? "it is" : "they are"} not ${skipped === 1 ? "a picture" : "pictures"}`);
-        if (!pictures.length) {
-          toast("No pictures found in what you dropped", "error");
-          return;
-        }
+    // Curodav's upload box (ui/fields.js): dropped folders are opened, only pictures are taken.
+    const isPicture = (file) => file.type.startsWith("image/");
+    const box = CCUI.upload({ large: true, multiple: true, folders: true, accept: "image/*", wanted: isPicture,
+      label: window.t("Drop pictures or folders here, or click to choose"), formats: window.t("JPEG, PNG, WebP, GIF"),
+      onFiles: (pictures, skipped) => {
+        if (skipped) toast(window.t("%(n)s files were skipped: they are not pictures", { n: skipped }));
+        if (!pictures.length) { toast(window.t("No pictures found in what you dropped"), "error"); return; }
         onFiles(pictures);
-      });
-    });
+      } });
+    const zone = box.el;
     const folder = el("button", { class: "btn outlined btn-block", type: "button" });
     folder.innerHTML = `${icon("folder", true)} Import a whole folder`;
     folder.addEventListener("click", () => folderInput.click());
@@ -1744,150 +1723,60 @@
     { label: "3:4 (portrait)", value: String(3 / 4) },
     { label: "9:16 (portrait)", value: String(9 / 16) }
   ];
+  // Curodav's crop editor (static/avatar_cropper.js) does the cropping; Pineart adds its two switches under the tools.
   function openCropModal(options) {
     const preset = options.target ? PRESETS[options.target] : null;
-    const modal = openModal({ className: "crop-modal-body", maxWidth: "560px", title: preset ? preset.title : window.t("Crop / resize") });
-    const stage = el("div", { class: `crop-stage-wrap${preset?.round ? " crop-round" : ""}` });
-    const frame = el("div", { class: "crop-frame" });
-    const image = el("img", { src: options.item.urls.display, alt: "", draggable: "false" });
-    const boxEl = el("div", { class: "crop-box" });
-    const handle = el("div", { class: "crop-handle" });
-    boxEl.append(handle);
-    frame.append(image, boxEl);
-    stage.append(frame);
-    const box = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 };
-    let aspect = preset?.aspect ?? Number(store.lastCropAspect ?? "") ?? 0;
-    const draw = () => {
-      boxEl.style.left = `${box.x * 100}%`;
-      boxEl.style.top = `${box.y * 100}%`;
-      boxEl.style.width = `${box.w * 100}%`;
-      boxEl.style.height = `${box.h * 100}%`;
-      syncResize();
-    };
-    const heightFor = (w) => w * options.item.width / aspect / options.item.height;
-    const fit = () => {
-      if (aspect) {
-        box.w = 0.8;
-        box.h = heightFor(box.w);
-        if (box.h > 0.8) {
-          box.h = 0.8;
-          box.w = box.h * options.item.height * aspect / options.item.width;
-        }
-      } else {
-        box.w = 0.8;
-        box.h = 0.8;
-      }
-      box.x = (1 - box.w) / 2;
-      box.y = (1 - box.h) / 2;
-      draw();
-    };
-    boxEl.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      const sizing = event.target === handle;
-      const start = { x: event.clientX, y: event.clientY, box: { ...box } };
-      boxEl.setPointerCapture(event.pointerId);
-      const move = (next) => {
-        const rect = frame.getBoundingClientRect();
-        const dx = (next.clientX - start.x) / rect.width;
-        const dy = (next.clientY - start.y) / rect.height;
-        if (!sizing) {
-          box.x = Math.min(1 - box.w, Math.max(0, start.box.x + dx));
-          box.y = Math.min(1 - box.h, Math.max(0, start.box.y + dy));
-        } else {
-          box.w = Math.min(1 - box.x, Math.max(0.05, start.box.w + dx));
-          box.h = aspect ? heightFor(box.w) : Math.min(1 - box.y, Math.max(0.05, start.box.h + dy));
-          if (box.h > 1 - box.y) {
-            box.h = 1 - box.y;
-            box.w = box.h * options.item.height * aspect / options.item.width;
-          }
-        }
-        draw();
-      };
-      boxEl.addEventListener("pointermove", move);
-      boxEl.addEventListener("lostpointercapture", () => boxEl.removeEventListener("pointermove", move), { once: true });
-    });
-    const apply = el("button", { class: "btn primary" });
-    apply.textContent = window.t("Apply crop");
-    const ratioRow = el("div", { class: "field-row", style: "margin-top:12px;" });
-    const ratioLabel = el("label", { class: "hint" });
-    ratioLabel.textContent = window.t("Ratio");
-    const ratioSelect = createSelect(RATIO_CHOICES, preset ? "" : store.lastCropAspect ?? "", (value) => {
-      aspect = Number(value) || 0;
-      store.lastCropAspect = value;
-      fit();
-    }, { ariaLabel: window.t("Ratio") });
-    ratioRow.append(ratioLabel, ratioSelect.element);
-    ratioRow.hidden = !!preset;
-    const canonicalRow = el("div", { class: "hint", style: "display:flex; gap:8px; align-items:center; margin-top:12px;" });
-    const canonicalToggle = toggleSwitch(true, void 0, "Show this crop as the artwork's image");
-    canonicalRow.append(canonicalToggle.element, document.createTextNode("Show this crop as the artwork's image"));
-    if (preset) canonicalRow.hidden = true;
-    const resizeRow = el("div", { class: "hint", style: "display:flex; gap:8px; align-items:center; margin-top:14px;" });
-    const resizeSwitch = toggleSwitch(false, void 0, "Also resize the result");
-    resizeRow.append(resizeSwitch.element, document.createTextNode("Also resize the result"));
-    const sizeLine = el("div", { class: "hint", style: "display:flex; gap:8px; align-items:center;" });
-    const slider = el("div", { class: "crop-size", role: "slider", tabindex: "0", "aria-label": "Output width" }, "<span></span>");
+    const canonicalToggle = toggleSwitch(true, void 0, window.t("Show this crop as the artwork's image"));
+    const canonicalRow = el("div", { class: "cropper-switch" });
+    canonicalRow.append(canonicalToggle.element, document.createTextNode(window.t("Show this crop as the artwork's image")));
+    const resizeSwitch = toggleSwitch(false, void 0, window.t("Also resize the result"));
+    const resizeRow = el("div", { class: "cropper-switch" });
+    resizeRow.append(resizeSwitch.element, document.createTextNode(window.t("Also resize the result")));
+    const sizeLine = el("div", { class: "cropper-switch" });
+    const slider = el("div", { class: "crop-size", role: "slider", tabindex: "0", "aria-label": window.t("Output size"), "aria-valuemin": "10", "aria-valuemax": "100" }, "<span></span>");
     const sizeText = el("span");
     sizeLine.append(slider, sizeText);
     let scale = 1;
-    const selected = () => ({ w: Math.round(box.w * options.item.width), h: Math.round(box.h * options.item.height) });
-    function syncResize() {
-      sizeLine.style.display = resizeSwitch.input.checked ? "flex" : "none";
-      const full = selected();
-      const width = Math.max(1, Math.round(full.w * scale));
+    const syncResize = () => {
+      sizeLine.hidden = !resizeSwitch.input.checked;
       slider.style.setProperty("--fill", `${scale * 100}%`);
-      slider.setAttribute("aria-valuenow", String(width));
-      sizeText.textContent = `${width} \xD7 ${Math.round(full.h * scale)} px`;
-    }
+      slider.setAttribute("aria-valuenow", String(Math.round(scale * 100)));
+      sizeText.textContent = `${Math.round(scale * 100)} %`;
+    };
     const setScale = (value) => {
       scale = Math.min(1, Math.max(0.1, value));
       syncResize();
     };
-    slider.addEventListener("pointerdown", (event) => {
-      const to = (x) => {
-        const rect = slider.getBoundingClientRect();
-        setScale((x - rect.left) / rect.width);
-      };
-      to(event.clientX);
-      slider.setPointerCapture(event.pointerId);
-      const move = (next) => to(next.clientX);
-      slider.addEventListener("pointermove", move);
-      slider.addEventListener("lostpointercapture", () => slider.removeEventListener("pointermove", move), { once: true });
-    });
-    slider.addEventListener("keydown", (event) => {
-      const step = event.key === "ArrowLeft" ? -0.05 : event.key === "ArrowRight" ? 0.05 : 0;
-      if (step) {
-        event.preventDefault();
-        setScale(scale + step);
-      }
-    });
+    CCUI.slider(slider, () => (scale - 0.1) / 0.9, (v) => setScale(0.1 + v * 0.9), () => 0.05);
     resizeSwitch.input.addEventListener("change", syncResize);
-    modal.body.append(stage, ratioRow, canonicalRow, resizeRow, sizeLine);
-    appendModalActions(modal, apply);
-    fit();
-    apply.addEventListener(
-      "click",
-      guard(async () => {
-        apply.disabled = true;
-        try {
-          const full = selected();
-          const derived = await api.crop(options.item.id, {
-            x: Math.round(box.x * options.item.width),
-            y: Math.round(box.y * options.item.height),
-            w: full.w,
-            h: full.h,
-            target: options.target,
-            ...options.boardId ? { board_id: options.boardId } : {},
-            ...resizeSwitch.input.checked && scale < 1 ? { output_width: Math.round(full.w * scale) } : {},
-            ...preset ? {} : { make_canonical: canonicalToggle.input.checked }
-          });
-          options.onDone(derived);
-          modal.close();
-        } finally {
-          apply.disabled = false;
-        }
-      })
-    );
+    syncResize();
+    const extras = preset ? [resizeRow, sizeLine] : [canonicalRow, resizeRow, sizeLine];
+    window.CCCrop.open({
+      source: options.item.urls.display,
+      title: preset ? preset.title : window.t("Crop / resize"),
+      applyLabel: window.t("Apply crop"),
+      output: "box",
+      round: !!preset?.round,
+      ratio: preset ? preset.aspect : Number(store.lastCropAspect ?? "") || 0,
+      ratios: preset ? null : RATIO_CHOICES.map((c) => [c.label, c.value]),
+      onRatio: (value) => { store.lastCropAspect = value; },
+      extras
+    }).then(guard(async (made) => {
+      if (!made) return;
+      const [x0, y0, x1, y1] = made.box;
+      const w = Math.round((x1 - x0) * options.item.width);
+      const derived = await api.crop(options.item.id, {
+        x: Math.round(x0 * options.item.width),
+        y: Math.round(y0 * options.item.height),
+        w,
+        h: Math.round((y1 - y0) * options.item.height),
+        target: options.target,
+        ...options.boardId ? { board_id: options.boardId } : {},
+        ...resizeSwitch.input.checked && scale < 1 ? { output_width: Math.round(w * scale) } : {},
+        ...preset ? {} : { make_canonical: canonicalToggle.input.checked }
+      });
+      options.onDone(derived);
+    }));
   }
 
   // src/masonry.ts
@@ -2561,203 +2450,72 @@
   }
 
   // src/components/itemModal.ts
-  function editableText(config) {
-    const node = el(config.tag, { class: "editable", title: window.t("Click to edit") });
-    let current2 = config.value ?? "";
-    const paint = () => {
-      node.textContent = current2 || config.placeholder;
-      node.classList.toggle("placeholder", !current2);
-    };
-    paint();
-    node.addEventListener("click", () => {
-      const input = config.multiline ? el("textarea", { rows: "2", style: "width:100%;" }) : el("input", { type: "text", style: "width:100%;" });
-      input.value = current2;
-      node.replaceWith(input);
-      input.focus();
-      input.select();
-      let finished = false;
-      const commit = guard(async () => {
-        if (finished) return;
-        finished = true;
-        const value = input.value.trim();
-        input.replaceWith(node);
-        if (value !== current2) {
-          current2 = value;
-          paint();
-          await config.onSave(value);
-        }
-        paint();
-      });
-      input.addEventListener("keydown", (event) => {
-        const key = event.key;
-        if (key === "Enter" && !config.multiline) {
-          event.preventDefault();
-          commit();
-        }
-        if (key === "Escape") {
-          event.stopPropagation();
-          finished = true;
-          input.replaceWith(node);
-          paint();
-        }
-      });
-      input.addEventListener("blur", () => commit());
-    });
-    return node;
-  }
   var ROLE_LABELS = {
     avatar: "Profile picture",
     banner: "Banner",
     board_cover: "Board cover"
   };
-  function buildVersions(item2, onChanged, onCropNew) {
-    const block = el("div", { class: "version-block" });
-    const header = el("div", { class: "version-header" });
-    const label = el("span", { class: "hint" });
-    label.textContent = window.t("Variants");
-    const addInput = el("input", { type: "file", accept: "image/*" });
-    addInput.hidden = true;
-    const headerActions = el("div", { class: "version-header-actions" });
-    const plusBtn = el(
-      "button",
-      { class: "icon-btn", title: window.t("Crop or resize a copy of the main image"), "aria-label": "Crop or resize a copy of the main image" },
-      icon("crop", true)
-    );
-    plusBtn.addEventListener("click", () => onCropNew());
-    const uploadBtn = el(
-      "button",
-      { class: "icon-btn", title: window.t("Upload a file as a new variant"), "aria-label": "Upload a file as a new variant" },
-      icon("upload", true)
-    );
-    uploadBtn.addEventListener("click", () => addInput.click());
-    headerActions.append(plusBtn, uploadBtn);
-    header.append(label, headerActions);
-    const strip = el("div", { class: "version-strip" });
-    strip.hidden = true;
-    block.append(header, strip, addInput);
-    const paint = (data2) => {
-      strip.replaceChildren();
-      strip.hidden = false;
-      label.textContent = data2.versions.length > 1 ? `Variants (${data2.versions.length})` : "Variants";
-      const selectVersion = guard(async (versionId) => {
-        const updated = await api.setCanonical(data2.artwork_id, versionId);
-        paint(updated);
-        const artwork = await api.getItem(data2.artwork_id);
-        onChanged(artwork);
-        toast("Displayed variant changed");
-      });
-      for (const version of data2.versions) {
-        const cell = el("div", { class: "version-cell" });
-        const isCanonical = version.id === data2.canonical_id;
-        const isRoot = version.id === data2.artwork_id;
-        if (isCanonical) cell.classList.add("canonical");
-        const thumb = el("img", { src: version.urls.thumb, alt: "" });
-        cell.append(thumb);
-        const role = version.derivative_target ? ROLE_LABELS[version.derivative_target] : null;
-        if (role) {
-          const roleBadge = el("span", { class: "version-badge role" });
-          roleBadge.textContent = role;
-          cell.append(roleBadge);
-        }
-        const name = editableText({
-          tag: "p",
-          value: version.variant_label,
-          placeholder: "Name this variant\u2026",
-          multiline: false,
-          onSave: async (value) => {
-            const updated = await api.patchItem(version.id, { variant_label: value });
-            version.variant_label = updated.variant_label;
-          }
-        });
-        name.classList.add("version-name");
-        cell.append(name);
-        const caption = el("span", { class: "version-caption" });
-        caption.textContent = `${version.width}\xD7${version.height} \xB7 ${formatBytes(version.filesize)}`;
-        cell.append(caption);
-        if (isCanonical) {
-          const badge = el("span", { class: "version-badge" });
-          badge.textContent = "shown";
-          cell.append(badge);
-        } else {
-          cell.classList.add("selectable");
-          cell.title = window.t("Click to show this variant");
-          cell.addEventListener("click", (event) => {
-            if (event.target.closest(".editable, button")) return;
-            selectVersion(version.id);
-          });
-        }
-        if (!isRoot) {
-          const del = el("button", { class: "btn danger subtle", style: "font-size:11px; padding:4px 8px;" });
-          del.textContent = window.t("Delete");
-          del.addEventListener(
-            "click",
-            guard(async () => {
-              if (!await confirmDialog(
-                "Delete this variant? The artwork's other files are not affected.",
-                "Delete variant"
-              )) {
-                return;
-              }
-              await api.deleteItem(version.id);
-              toast("Variant deleted");
-              await load();
-              const artwork = await api.getItem(data2.artwork_id);
-              onChanged(artwork);
-            })
-          );
-          cell.append(del);
-        }
-        strip.append(cell);
-      }
-    };
-    const load = guard(async () => {
-      const data2 = await api.listVersions(item2.id);
-      if (data2.versions.length <= 1) {
-        label.textContent = window.t("Variants");
-        strip.replaceChildren();
-        strip.hidden = true;
-        return;
-      }
-      paint(data2);
-    });
-    addInput.addEventListener("change", () => {
-      const file = addInput.files?.[0];
-      addInput.value = "";
-      if (!file) return;
-      void guard(async () => {
-        const data2 = await api.addVersion(item2.id, file);
-        paint(data2);
-        toast("Variant added");
-      })();
-    });
-    void load();
-    return block;
+  // The picture window (István 2026-12-17, "as recommended"): the picture fills the left on a dark stage with arrows, a
+  // count and full screen zoom; its variants are a strip under it. The right is a Curodav panel: the title as an
+  // editable heading, calm rows (Boards, Tags, Source, Size, Added; Description behind Add a detail), then More like
+  // this as a grid. Footer: one ⋯ menu and Add to board. It has its own address (?pin=<uid>): Back closes it and a
+  // link opens it straight away.
+  let pinPushed = false;
+  function pinUrl(next) {
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("pin", uid(next.id)); else url.searchParams.delete("pin");
+    return url.pathname + url.search + url.hash;
   }
   function openItemModal(item2, options) {
     let current2 = item2;
     let index = options.siblings.findIndex((i) => i.id === item2.id);
+    let leaving = false; // closed by Back: the address is already right
     const runTagEditSerially = serialize();
-    const modal = openModal({ bare: true, onClose: () => document.removeEventListener("keydown", onKey) });
+    const modal = openModal({ bare: true, onClose: () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("popstate", onBack);
+      if (document.fullscreenElement) void document.exitFullscreen();
+      if (!leaving && pinPushed) { pinPushed = false; history.back(); }
+      else if (!leaving) history.replaceState(history.state, "", pinUrl(null));
+    } });
     modal.backdrop.classList.add("item-modal-overlay");
-    const imgPane = el("div", { class: "img-pane" });
+    modal.dialog.classList.add("item-modal", "pin-window");
+    if (!new URL(window.location.href).searchParams.get("pin")) { history.pushState({ pin: true }, "", pinUrl(item2)); pinPushed = true; }
+    function onBack() {
+      if (new URL(window.location.href).searchParams.get("pin")) return;
+      leaving = true;
+      pinPushed = false;
+      modal.close();
+    }
+    window.addEventListener("popstate", onBack);
+
+    const stage = el("div", { class: "img-pane pin-stage" });
+    const strip = el("div", { class: "pin-variants", role: "list", "aria-label": window.t("Variants") });
+    const stageCol = el("div", { class: "pin-stage-col" });
+    stageCol.append(stage, strip);
+    const heading = el("h2", { class: "pin-title", tabindex: "0", role: "button" });
+    const shut = el("button", { type: "button", class: "icon-btn", title: window.t("Close"), "aria-label": window.t("Close") }, icon("close", true));
+    shut.addEventListener("click", () => modal.close());
+    const head = el("div", { class: "pin-head" });
+    head.append(heading, shut);
     const infoPane = el("div", { class: "info-pane" });
     const rightCol = el("div", { class: "item-modal-right" });
-    rightCol.append(infoPane);
+    rightCol.append(head, infoPane);
     const contentRow = el("div", { class: "item-modal-content" });
-    contentRow.append(imgPane, rightCol);
+    contentRow.append(stageCol, rightCol);
     const footer = el("div", { class: "modal-footer" });
-    modal.dialog.classList.add("item-modal");
     modal.dialog.append(contentRow, footer);
+
+    const go = (by) => {
+      const to = index + by;
+      if (!options.siblings.length || to < 0 || to >= options.siblings.length) return;
+      index = to;
+      render2(options.siblings[index]);
+    };
     function onKey(event) {
       if (isTypingTarget(event)) return;
-      if (!options.siblings.length) return;
-      if (event.key === "ArrowRight" && index < options.siblings.length - 1) {
-        index += 1;
-        render2(options.siblings[index]);
-      } else if (event.key === "ArrowLeft" && index > 0) {
-        index -= 1;
-        render2(options.siblings[index]);
-      }
+      if (event.key === "ArrowRight") go(1);
+      else if (event.key === "ArrowLeft") go(-1);
     }
     document.addEventListener("keydown", onKey);
     {
@@ -2765,155 +2523,299 @@
       let startY = 0;
       let tracking = false;
       const SWIPE_THRESHOLD = 60;
-      imgPane.addEventListener(
-        "touchstart",
-        (event) => {
-          if (event.touches.length !== 1) return;
-          startX = event.touches[0].clientX;
-          startY = event.touches[0].clientY;
-          tracking = true;
-        },
-        { passive: true }
-      );
-      imgPane.addEventListener(
-        "touchend",
-        (event) => {
-          if (!tracking) return;
-          tracking = false;
-          const touch = event.changedTouches[0];
-          if (!touch) return;
-          const dx = touch.clientX - startX;
-          const dy = touch.clientY - startY;
-          if (Math.abs(dy) > Math.abs(dx) && dy > SWIPE_THRESHOLD) {
-            modal.close();
-          } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > SWIPE_THRESHOLD) {
-            if (dx < 0 && options.siblings.length && index < options.siblings.length - 1) {
-              index += 1;
-              render2(options.siblings[index]);
-            } else if (dx > 0 && options.siblings.length && index > 0) {
-              index -= 1;
-              render2(options.siblings[index]);
-            }
-          }
-        },
-        { passive: true }
-      );
+      stage.addEventListener("touchstart", (event) => {
+        if (event.touches.length !== 1) return;
+        startX = event.touches[0].clientX;
+        startY = event.touches[0].clientY;
+        tracking = true;
+      }, { passive: true });
+      stage.addEventListener("touchend", (event) => {
+        if (!tracking) return;
+        tracking = false;
+        const touch = event.changedTouches[0];
+        if (!touch) return;
+        const dx = touch.clientX - startX;
+        const dy = touch.clientY - startY;
+        if (Math.abs(dy) > Math.abs(dx) && dy > SWIPE_THRESHOLD) modal.close();
+        else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > SWIPE_THRESHOLD) go(dx < 0 ? 1 : -1);
+      }, { passive: true });
     }
-    function render2(next) {
-      current2 = next;
-      imgPane.replaceChildren(
-        el("img", { src: next.urls.display, alt: next.title ?? "" })
-      );
-      const heading = editableText({
-        tag: "h3",
-        value: next.title,
-        placeholder: "Untitled \u2014 click to name it",
-        multiline: false,
-        onSave: async (value) => {
+
+    // The stage: the picture (or a variant being looked at), arrows, the count; a click opens it full screen, where a
+    // click zooms to the real size and the picture can be scrolled.
+    function paintStage(next, shown) {
+      const picture = el("img", { src: (shown ?? next).urls.display, alt: next.title ?? "", draggable: "false" });
+      const parts = [picture];
+      if (options.siblings.length > 1) {
+        const prev = el("button", { type: "button", class: "pin-nav prev", "aria-label": window.t("Previous") }, icon("chevronLeft", true));
+        const nextBtn = el("button", { type: "button", class: "pin-nav next", "aria-label": window.t("Next") }, icon("chevronRight", true));
+        prev.disabled = index <= 0;
+        nextBtn.disabled = index >= options.siblings.length - 1;
+        prev.addEventListener("click", (e) => { e.stopPropagation(); go(-1); });
+        nextBtn.addEventListener("click", (e) => { e.stopPropagation(); go(1); });
+        const count = el("span", { class: "pin-count" });
+        count.textContent = window.t("%(n)s of %(all)s", { n: index + 1, all: options.siblings.length });
+        parts.push(prev, nextBtn, count);
+      }
+      stage.replaceChildren(...parts);
+      stage.classList.remove("is-zoomed");
+      stage.title = window.t("Full screen");
+    }
+    stage.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      if (document.fullscreenElement === stage) { stage.classList.toggle("is-zoomed"); return; }
+      void stage.requestFullscreen?.().catch(() => {});
+    });
+    document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stage.classList.remove("is-zoomed"); });
+
+    // The variants: the original first, then crops and uploaded files. A click looks at one; its ⋯ (or right click)
+    // shows it in the feed, names it or deletes it. "+" crops a copy or adds a file.
+    const addInput = el("input", { type: "file", accept: "image/*" });
+    addInput.hidden = true;
+    function cropCopy(next) {
+      openCropModal({ item: next, target: null, onDone: guard(async () => {
+        const refreshed = await api.getItem(next.id);
+        Object.assign(next, refreshed);
+        render2(next);
+        options.onChanged?.(refreshed);
+        toast("New variant created");
+      }) });
+    }
+    addInput.addEventListener("change", () => {
+      const file = addInput.files?.[0];
+      addInput.value = "";
+      if (!file) return;
+      const next = current2;
+      void guard(async () => {
+        await api.addVersion(next.id, file);
+        const refreshed = await api.getItem(next.id);
+        Object.assign(next, refreshed);
+        render2(next);
+        toast("Variant added");
+      })();
+    });
+    async function paintVariants(next) {
+      let got;
+      try { got = await api.listVersions(next.id); } catch { got = null; }
+      if (current2 !== next) return;
+      strip.replaceChildren();
+      const versions = got ? got.versions : [];
+      // Only a picture with variants shows the strip; crops and files are added from ⋯.
+      strip.hidden = versions.length < 2;
+      let looking = got ? got.canonical_id : next.id;
+      const cells = [];
+      const menuFor = (version, anchor, point) => {
+        const isRoot = version.id === got.artwork_id;
+        CCUI.menu.open({ anchor, point, ariaLabel: window.t("Variant"), entries: [
+          { label: window.t("Show this one in the feed"), icon: "eye", hidden: version.id === got.canonical_id, onSelect: guard(async () => {
+            await api.setCanonical(got.artwork_id, version.id);
+            const refreshed = await api.getItem(got.artwork_id);
+            Object.assign(next, refreshed);
+            options.onChanged?.(refreshed);
+            render2(next);
+            toast("Displayed variant changed");
+          }) },
+          // Named in place, under its thumbnail (no window over the window).
+          { label: window.t("Name it…"), icon: "pencil", onSelect: () => {
+            const input = el("input", { type: "text", class: "pin-variant-name", autocomplete: "off", "aria-label": window.t("Name this variant") });
+            input.value = version.variant_label ?? "";
+            anchor.after(input);
+            input.focus();
+            let done = false;
+            const finish = guard(async (keep) => {
+              if (done) return;
+              done = true;
+              input.remove();
+              const name = input.value.trim();
+              if (!keep || name === (version.variant_label ?? "")) return;
+              const updated = await api.patchItem(version.id, { variant_label: name });
+              version.variant_label = updated.variant_label;
+              toast("Variant named");
+              paintVariants(next);
+            });
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") { e.preventDefault(); finish(true); }
+              else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+            });
+            input.addEventListener("blur", () => finish(true));
+          } },
+          { label: window.t("Download"), icon: "download", onSelect: () => el("a", { href: version.urls.download ?? version.urls.display, download: "" }).click() },
+          { label: window.t("Delete"), icon: "trash", danger: true, hidden: isRoot, onSelect: guard(async () => {
+            if (!await confirmDialog("Delete this variant? The artwork's other files are not affected.", "Delete variant")) return;
+            await api.deleteItem(version.id);
+            const refreshed = await api.getItem(got.artwork_id);
+            Object.assign(next, refreshed);
+            options.onChanged?.(refreshed);
+            render2(next);
+            toast("Variant deleted");
+          }) },
+        ].filter((e) => !e.hidden) });
+      };
+      for (const version of versions) {
+        const cell = el("button", { type: "button", class: "pin-variant", role: "listitem" });
+        const label = version.variant_label || (version.id === got.artwork_id ? window.t("Original") : ROLE_LABELS[version.derivative_target] || window.t("Variant"));
+        cell.title = `${label} · ${version.width}×${version.height}${version.id === got.canonical_id ? " · " + window.t("shown in the feed") : ""}`;
+        cell.setAttribute("aria-label", cell.title);
+        cell.append(el("img", { src: version.urls.thumb, alt: "" }));
+        if (version.id === got.canonical_id) cell.append(el("span", { class: "pin-variant-dot", "aria-hidden": "true" }));
+        cell.addEventListener("click", () => { looking = version.id; cells.forEach((c) => c.classList.toggle("is-on", c === cell)); paintStage(next, version); });
+        cell.addEventListener("contextmenu", (e) => { e.preventDefault(); menuFor(version, cell, { x: e.clientX, y: e.clientY }); });
+        cell.classList.toggle("is-on", version.id === looking);
+        cells.push(cell);
+        strip.append(cell);
+      }
+      const plus = el("button", { type: "button", class: "pin-variant pin-variant-add", title: window.t("Add a variant"), "aria-label": window.t("Add a variant") }, icon("plus", true));
+      plus.addEventListener("click", () => CCUI.menu.open({ anchor: plus, ariaLabel: window.t("Add a variant"), entries: [
+        { label: window.t("Crop a copy…"), icon: "crop", onSelect: () => cropCopy(next) },
+        { label: window.t("Upload a file…"), icon: "upload", onSelect: () => addInput.click() },
+      ] }));
+      strip.append(plus, addInput);
+      // The variant's ⋯ sits on the strip's own menu key for keyboards: Shift+F10 / the context key on a focused cell.
+      strip.onkeydown = (e) => {
+        const cell = e.target.closest(".pin-variant:not(.pin-variant-add)");
+        if (!cell || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+        e.preventDefault();
+        menuFor(versions[cells.indexOf(cell)], cell);
+      };
+    }
+
+    function paintHeading(next) {
+      heading.replaceChildren();
+      heading.classList.toggle("is-empty", !next.title);
+      heading.textContent = next.title || window.t("Untitled");
+      heading.title = window.t("Rename");
+    }
+    function editHeading() {
+      const next = current2;
+      const input = el("input", { type: "text", class: "pin-title-input", "aria-label": window.t("Title"), autocomplete: "off" });
+      input.value = next.title ?? "";
+      heading.replaceWith(input);
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = async (keep) => {
+        if (done) return;
+        done = true;
+        const value = input.value.trim();
+        input.replaceWith(heading);
+        if (!keep || value === (next.title ?? "")) { paintHeading(next); return; }
+        heading.textContent = value || window.t("Untitled");
+        const sign = CCUI.savingSign(head);
+        try {
           const updated = await api.patchItem(next.id, { title: value });
           Object.assign(next, updated);
           options.onChanged?.(updated);
-        }
-      });
-      const meta = el("p", { class: "meta" });
-      meta.textContent = `${next.width} \xD7 ${next.height} \xB7 ${formatBytes(next.filesize)} \xB7 added ${formatDate(next.added_at)}`;
-      const description = editableText({
-        tag: "p",
-        value: next.description,
-        placeholder: "Add a description\u2026",
-        multiline: true,
-        onSave: async (value) => {
-          const updated = await api.patchItem(next.id, { description: value });
-          Object.assign(next, updated);
-          options.onChanged?.(updated);
-        }
-      });
-      description.className = "meta";
-      const tagRow = el("div");
-      renderTags(tagRow, next);
-      const download = el(
-        "a",
-        {
-          class: "icon-btn",
-          href: next.urls.download,
-          download: "",
-          title: window.t("Download"),
-          // `.icon-btn` is only ever icon-only elsewhere, so it never had to set
-          // font-size or strip the anchor's default underline — both of which
-          // `.btn` (see its own doc comment) already accounts for, but this
-          // button deliberately isn't a `.btn` since it should stay borderless.
-          style: "gap:6px; padding:9px 14px; border-radius:20px; font-size:13px; text-decoration:none;"
-        },
-        `${icon("download", true)} Download`
-      );
-      const openCropOnCopy = () => {
-        openCropModal({
-          item: next,
-          target: null,
-          onDone: guard(async () => {
-            const refreshed = await api.getItem(next.id);
-            Object.assign(next, refreshed);
-            render2(next);
-            options.onChanged?.(refreshed);
-            toast("New variant created");
-          })
-        });
+          sign.done();
+        } catch (error) { sign.failed(); toast(error.message || "Could not save that change", "error"); }
+        paintHeading(next);
       };
-      const addToBoard = el("button", { class: "btn primary" }, `${icon("addBoard", true)} Add to board`);
-      addToBoard.addEventListener(
-        "click",
-        guard(async () => {
-          const board2 = await pickBoard({ excludeDynamic: true });
-          if (!board2) return;
-          await api.bulk({ item_ids: [next.id], action: "add_to_board", board_id: board2.id });
-          toast(`Added to ${board2.name}`);
-        })
-      );
-      const remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = window.t("Delete");
-      remove.addEventListener(
-        "click",
-        guard(async () => {
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); void finish(true); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); void finish(false); }
+      });
+      input.addEventListener("blur", () => void finish(true));
+    }
+    heading.addEventListener("click", editHeading);
+    heading.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); editHeading(); } });
+
+    function render2(next) {
+      current2 = next;
+      if (pinPushed || new URL(window.location.href).searchParams.get("pin")) history.replaceState(history.state, "", pinUrl(next));
+      paintStage(next);
+      paintHeading(next);
+      void paintVariants(next);
+      // Curodav's view rows (ui/inspector.js): click a value to edit it; it saves at once (Saving, then Saved).
+      const rows = CCUI.inspector();
+      const patch = (key) => async (value) => {
+        const updated = await api.patchItem(next.id, { [key]: value });
+        Object.assign(next, updated);
+        options.onChanged?.(updated);
+        return updated[key] ?? value;
+      };
+      const boardsBox = el("span", { class: "pin-chips" });
+      const paintBoards = async () => {
+        let list = [];
+        try { list = await api.boardsOf(next.id); } catch { list = []; }
+        if (current2 !== next) return;
+        boardsBox.replaceChildren(...list.map((b) => {
+          const chip = el("button", { type: "button", class: "chip pin-board-chip" });
+          chip.textContent = b.name;
+          chip.addEventListener("click", () => {
+            leaving = true;
+            pinPushed = false;
+            history.replaceState(history.state, "", pinUrl(null));
+            modal.close();
+            navigate({ view: "board", id: b.id });
+          });
+          return chip;
+        }));
+        if (!list.length) boardsBox.append(Object.assign(el("span", { class: "vi-empty" }), { textContent: window.t("On no board yet") }));
+      };
+      rows.add({ key: "boards", icon: "layout-grid", label: window.t("Boards"), value: true, show: () => boardsBox });
+      const tagBox = el("span", { class: "pin-chips" });
+      renderTags(tagBox, next);
+      rows.add({ key: "tags", icon: "tag", label: window.t("Tags"), value: true, show: () => tagBox });
+      const describe = () => ({ key: "description", icon: "align-left", label: window.t("Description"), value: next.description, edit: "long", save: patch("description") });
+      const sourceRow = () => ({ key: "source", icon: "link", label: window.t("Source"), value: next.source_url, edit: "text", save: patch("source_url"),
+        show: (v) => { const a = el("a", { href: /^https?:\/\//i.test(v) ? v : "#", target: "_blank", rel: "noopener noreferrer" }); a.textContent = v.replace(/^https?:\/\/(www\.)?/i, ""); a.title = v; return a; } });
+      if (next.description) rows.add(describe());
+      if (next.source_url) rows.add(sourceRow());
+      rows.add({ key: "size", icon: "ruler", label: window.t("Size"), value: `${next.width} \xD7 ${next.height} \xB7 ${formatBytes(next.filesize)}` });
+      rows.add({ key: "added", icon: "calendar", label: window.t("Added"), value: formatDate(next.added_at) });
+      rows.addDetail([
+        { key: "description", label: window.t("Description"), icon: "align-left", add: describe },
+        { key: "source", label: window.t("Source"), icon: "link", add: sourceRow },
+      ]);
+      void paintBoards();
+
+      const addToBoard = el("button", { type: "button", class: "btn primary" }, `${icon("addBoard", true)} ${window.t("Add to board")}`);
+      addToBoard.addEventListener("click", guard(async () => {
+        const board2 = await pickBoard({ excludeDynamic: true });
+        if (!board2) return;
+        await api.bulk({ item_ids: [next.id], action: "add_to_board", board_id: board2.id });
+        toast(`Added to ${board2.name}`);
+        void paintBoards();
+      }));
+      const more = el("button", { type: "button", class: "btn ghost icon-only", title: window.t("More"), "aria-label": window.t("More"), "aria-haspopup": "menu" }, icon("more", true));
+      more.addEventListener("click", () => CCUI.menu.open({ anchor: more, ariaLabel: window.t("More"), entries: [
+        { label: window.t("Download"), icon: "download", onSelect: () => el("a", { href: next.urls.download, download: "" }).click() },
+        { label: window.t("Crop a copy…"), icon: "crop", onSelect: () => cropCopy(next) },
+        { label: window.t("Add a variant from a file…"), icon: "upload", onSelect: () => addInput.click() },
+        { label: window.t("Copy link"), icon: "link", onSelect: () => {
+          const url = new URL(window.location.href);
+          url.searchParams.set("pin", uid(next.id));
+          void navigator.clipboard?.writeText(url.href).then(() => toast("Link copied"), () => toast("The link could not be copied", "error"));
+        } },
+        null,
+        { label: window.t("Delete"), icon: "trash", danger: true, onSelect: guard(async () => {
           if (!await confirmDialog("Move this item to the trash?", "Move to trash")) return;
           await api.deleteItem(next.id);
           options.onDeleted?.(next);
-          toast("Moved to trash", "info", {
-            label: window.t("Undo"),
-            onClick: guard(async () => {
-              await api.restoreItem(next.id);
-              toast("Restored");
-            })
-          });
+          toast("Moved to trash", "info", { label: window.t("Undo"), onClick: guard(async () => { await api.restoreItem(next.id); toast("Restored"); }) });
           modal.close();
-        })
-      );
-      footer.replaceChildren(download, el("div", { class: "spacer" }), remove, addToBoard);
-      const versionBlock = buildVersions(
-        next,
-        (updated) => {
-          Object.assign(next, updated);
-          render2(next);
-          options.onChanged?.(updated);
-        },
-        openCropOnCopy
-      );
-      const recLabel = el("p", { style: "font-size:12.5px; color:var(--color-text-muted); margin-bottom:6px;" });
-      recLabel.textContent = window.t("More like this");
-      const recStrip = el("div", { class: "rec-strip" });
-      infoPane.replaceChildren(heading, meta, description, tagRow, versionBlock, recLabel, recStrip);
+        }) },
+      ] }));
+      footer.replaceChildren(more, el("div", { class: "spacer" }), addToBoard);
+
+      const recHead = el("h3", { class: "pin-section" });
+      recHead.textContent = window.t("More like this");
+      const recGrid = el("div", { class: "pin-more" });
+      infoPane.replaceChildren(rows.el, recHead, recGrid);
+      infoPane.scrollTop = 0;
       api.recommendations(next.id).then((recommended) => {
         if (current2.id !== next.id) return;
         if (!recommended.length) {
-          recLabel.textContent = "No related items yet \u2014 tag a few more and they will show up here.";
+          recGrid.replaceChildren(Object.assign(el("p", { class: "vi-empty" }), { textContent: window.t("Nothing related yet: tag a few more pictures and they show up here.") }));
           return;
         }
         for (const rec of recommended) {
-          const thumb = el("img", { src: rec.urls.thumb, alt: rec.title ?? "" });
-          thumb.addEventListener("click", () => render2(rec));
-          recStrip.append(thumb);
+          const tile = el("button", { type: "button", class: "pin-more-tile", "aria-label": rec.title || window.t("Picture") });
+          tile.append(el("img", { src: rec.urls.thumb, alt: "", loading: "lazy" }));
+          tile.addEventListener("click", () => { index = options.siblings.findIndex((i) => i.id === rec.id); render2(rec); });
+          recGrid.append(tile);
         }
       }).catch(() => {
-        recLabel.textContent = window.t("Could not load recommendations.");
+        recGrid.replaceChildren(Object.assign(el("p", { class: "vi-empty" }), { textContent: window.t("Could not load recommendations.") }));
       });
     }
     function renderTags(container, target) {
@@ -2950,7 +2852,7 @@
         chip.append(removeBtn);
         container.append(chip);
       }
-      const addTag = el("button", { class: "chip", style: "margin-top:4px;" }, "+ tag");
+      const addTag = el("button", { type: "button", class: "chip pin-add-tag", "aria-label": window.t("Add a tag"), title: window.t("Add a tag") }, `${icon("plus", true)}`);
       addTag.addEventListener("click", () => {
         const tagInput = new TagInput({
           chips: false,
@@ -6049,54 +5951,15 @@
     );
   }
   var chromeBuilt = false;
+  // Curodav's page drop (ui/fields.js): pictures and folders dropped anywhere are added.
   function setupDropTarget(onFiles) {
-    let depth = 0;
-    const overlay = el("div", { class: "drop-overlay" });
-    overlay.innerHTML = `${icon("upload")}<span>Drop images to add them to your collection</span>`;
-    const show = () => {
-      if (!overlay.isConnected && authenticated) document.body.append(overlay);
-    };
-    const hide = () => {
-      depth = 0;
-      overlay.remove();
-    };
-    const carriesFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
-    window.addEventListener("dragenter", (event) => {
-      if (!carriesFiles(event)) return;
-      event.preventDefault();
-      depth += 1;
-      show();
-    });
-    window.addEventListener("dragover", (event) => {
-      if (!carriesFiles(event)) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    });
-    window.addEventListener("dragleave", (event) => {
-      if (!carriesFiles(event)) return;
-      depth -= 1;
-      if (depth <= 0) hide();
-    });
-    window.addEventListener("drop", (event) => {
-      if (!carriesFiles(event)) return;
-      event.preventDefault();
-      hide();
-      if (!authenticated) return;
-      const dropped = Array.from(event.dataTransfer?.files ?? []);
-      const images = dropped.filter((file) => file.type.startsWith("image/"));
-      if (!images.length) {
-        const looksLikeFolder = dropped.some((file) => !file.type && !file.size);
-        toast(
-          looksLikeFolder ? "Dropping a folder is not supported \u2014 use Add images \u2192 Import a whole folder." : "Those files are not images.",
-          "error"
-        );
-        return;
-      }
-      if (images.length < dropped.length) {
-        toast(`Ignoring ${dropped.length - images.length} non-image file(s)`);
-      }
-      onFiles(images);
-    });
+    CCUI.pageDrop({ title: window.t("Drop to add to Pineart"), note: window.t("Pictures or folders"), folders: true,
+      wanted: (file) => file.type.startsWith("image/"), when: () => authenticated && !qs(".modal-overlay"),
+      onFiles: (images, skipped) => {
+        if (skipped) toast(window.t("%(n)s files were skipped: they are not pictures", { n: skipped }));
+        if (!images.length) { toast(window.t("No pictures found in what you dropped"), "error"); return; }
+        onFiles(images);
+      } });
   }
   var reconnectTimer = null;
   function watchForReconnect() {
@@ -6120,6 +5983,10 @@
       setupUploads();
       setupSwipeNav();
       onChange(render);
+      // A link to one picture (?pin=<uid>) opens its window over the page.
+      const pin = new URL(window.location.href).searchParams.get("pin");
+      if (pin) api.getItem(id(pin)).then((found) => openItemModal(found, { siblings: [] }))
+        .catch(() => { history.replaceState(history.state, "", pinUrl(null)); toast("That picture is no longer here.", "error"); });
       setConnectivityHandler((online) => {
         setConnectivityBannerVisible(!online);
         if (!online) watchForReconnect();

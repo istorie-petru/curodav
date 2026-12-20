@@ -5,7 +5,7 @@ import hashlib
 
 import pytest
 
-from src import book_convert, book_store, calibre_library as cl, db, files_tree, media_books, migrations_files, syncthing_service as st
+from src import book_convert, book_store, calibre_library as cl, db, files_tree, media_books, migrations_files, syncthing_hold, syncthing_service as st
 from src.routers import opds
 
 PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
@@ -166,3 +166,25 @@ def test_plack_delete_puts_the_book_folder_in_the_bin(setup):
     assert db.get_citation_raw(conn, uid) is None and not folder.exists()
     binned = [p for p in explorer_files.bin_dir(conn).rglob("*.pdf")]
     assert [p.name for p in binned] == ["The Dispossessed.pdf"]
+
+
+class Folders:
+    """One Syncthing folder, seen the way syncthing_hold.py sees it."""
+    def __init__(self, folders):
+        self.name, self.config, self.live, self._folders, self.changes = "curodav", None, True, folders, []
+
+    def folders(self):
+        return [dict(f) for f in self._folders]
+
+    def patch(self, folder_id, change):
+        self.changes.append((folder_id, change))
+
+
+def test_books_leaving_calibre_repoint_the_folder_that_synced_them(setup, monkeypatch):
+    conn, tmp_path, uid, edition = setup
+    media_books.file_for(conn, edition["uid"], "PDF")[0].write_bytes(PDF + b"%" * 100_000)  # a book weighs more than the note left behind
+    fake = Folders([{"id": "calibre", "label": "Books", "path": str(tmp_path / "calibre")}])
+    monkeypatch.setattr(syncthing_hold, "instances", lambda c: [fake])
+    migrations_files.books_leave_calibre(conn)
+    books = (tmp_path / "files" / "Collections" / "Books").resolve()
+    assert fake.changes == [("calibre", {"paused": True}), ("calibre", {"path": str(books)}), ("calibre", {"paused": False})]

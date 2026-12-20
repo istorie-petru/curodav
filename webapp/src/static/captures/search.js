@@ -122,13 +122,9 @@
       closePanel();
       const f = C.filters(), modal = CCUI.modal.open({ title: t("Dates"), maxWidth: "420px" });
       const field = (label, value) => {
-        const hidden = C.h("input", { type: "hidden", class: "dtf-value" });
-        const el = C.h("div", { class: "field" }, C.h("label", {}, label), C.h("div", { class: "dtf dtf-date", "data-dtf": "date", "data-dtf-short": true, "data-dtf-week-start": "1" },
-          C.h("input", { type: "text", class: "dtf-input", autocomplete: "off", spellcheck: "false", "aria-label": label }),
-          C.h("button", { type: "button", class: "dtf-btn", tabindex: "-1", "aria-label": label, "aria-haspopup": "dialog" }, CCUI.icon("chevron-down")), hidden));
-        modal.body.append(el);
-        if (value && window.CCDateField) window.CCDateField.set(hidden, value);
-        return hidden;
+        const day = CCUI.dateField({ label, value: value || "" });
+        modal.body.append(C.h("div", { class: "field" }, C.h("label", {}, label), day.el));
+        return day.input;
       };
       const from = field(t("From"), f.from), to = field(t("To"), f.to);
       const apply = () => {

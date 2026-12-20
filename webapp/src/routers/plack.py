@@ -66,6 +66,28 @@ def details(uid: str, body: Body_, conn=Depends(get_db)):
     return _run(plack_web.edit, conn, uid, body)
 
 
+@router.get("/data/settings")
+def settings(conn=Depends(get_db)):
+    return plack_web.settings(conn)
+
+
+@router.put("/data/settings")
+def save_settings(body: Body_, conn=Depends(get_db)):
+    """{"genres": [...] | null, "scale": key, "source": {"key", "on"}}: Plack's own Settings page."""
+    return _run(plack_web.save_settings, conn, body)
+
+
+@router.post("/data/item/{uid}/cover")
+async def item_cover(uid: str, file: UploadFile | None = File(None), conn=Depends(get_db)):
+    data = await file.read(plack_web.COVER_MOST + 1) if file is not None else b""
+    return _run(plack_web.set_cover, conn, uid, data)
+
+
+@router.post("/data/item/{uid}/cover/remove")
+def item_cover_remove(uid: str, conn=Depends(get_db)):
+    return _run(plack_web.clear_cover, conn, uid)
+
+
 @router.post("/data/item/{uid}/forget-place")
 def forget_place(uid: str, conn=Depends(get_db)):
     return _run(plack_web.forget_place, conn, uid)
@@ -121,7 +143,7 @@ def collection_picture_file(uid: str, conn=Depends(get_db)):
 @router.get("/care/{section}")
 def care(section: str, conn=Depends(get_db)):
     lists = {"missing": plack_care.missing, "authors": plack_care.author_groups, "duplicates": plack_care.duplicates,
-             "review": plack_care.review, "history": plack_care.history}
+             "review": plack_care.review, "files": plack_care.files, "history": plack_care.history}
     if section not in lists:
         raise HTTPException(404, "Not found")
     return {"items": lists[section](conn)}
@@ -153,6 +175,23 @@ def care_dismiss(body: Body_, conn=Depends(get_db)):
 def care_merge(body: Body_, conn=Depends(get_db)):
     """{"names": [...], "into": name}."""
     return _run(plack_care.merge_authors, conn, list(body.get("names") or []), str(body.get("into") or ""))
+
+
+@router.post("/care/files/add")
+def care_files_add(conn=Depends(get_db)):
+    return _run(plack_care.add_unlisted, conn)
+
+
+@router.post("/care/files/tidy")
+def care_files_tidy(body: Body_, conn=Depends(get_db)):
+    """{"books": [store uuids]}: each moves to the Author/Title folder its details give; one Undo."""
+    return _run(plack_care.tidy_folders, conn, [str(u) for u in body.get("books") or []])
+
+
+@router.post("/care/files/forget")
+def care_files_forget(body: Body_, conn=Depends(get_db)):
+    """{"editions": [...]}: entries whose book is gone become Cited works."""
+    return _run(plack_care.forget_gone, conn, [str(u) for u in body.get("editions") or []])
 
 
 @router.post("/care/undo/{change}")

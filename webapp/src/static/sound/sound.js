@@ -401,7 +401,7 @@
     return pictureEl;
   }
   const artistTile = ([name, list]) => tile(link("artist", name), artistArt(name, list[0].tracks[0], 300), name, many(list.length, "album"));
-  function artistPicture(name) {
+  function artistPicture(name, anchor) {
     const input = h("input", { type: "file", accept: "image/*", hidden: true });
     input.addEventListener("change", async () => {
       let file = input.files[0];
@@ -421,7 +421,8 @@
       }, "The picture could not be saved");
     });
     document.body.append(input);
-    input.click();
+    if (anchor && window.ccSound.choosePicture) window.ccSound.choosePicture(input, anchor);
+    else input.click();
   }
   const removeArtistPicture = (name) => attempt(async () => {
     const form = new FormData();
@@ -492,7 +493,7 @@
       const heard = every.reduce((n, t) => n + (t.plays || 0), 0);
       const face = every.filter((t) => t.has_cover).sort((x, y) => (y.plays || 0) - (x.plays || 0))[0] || every[0];
       // The picture is its own button: a press chooses the artist's own picture.
-      const pictureEl = h("button", { type: "button", class: "snd-artist-pic", title: window.t("Change picture"), "aria-label": "Change picture", onclick: () => artistPicture(name) },
+      const pictureEl = h("button", { type: "button", class: "snd-artist-pic", title: window.t("Change picture"), "aria-label": "Change picture", onclick: (e) => artistPicture(name, e.currentTarget) },
         artistArt(name, face, 600), h("span", { class: "snd-artist-pic-hint", "aria-hidden": "true" }, icon("camera")));
       // Their most played songs; with nothing played yet, the newest.
       const popular = theirs.slice().sort((x, y) => (y.plays || 0) - (x.plays || 0) || (y.added_at || "").localeCompare(x.added_at || "")).slice(0, 10);
@@ -520,7 +521,7 @@
       }).filter((x) => x[2] > 0).sort((x, y) => y[2] - x[2] || y[3] - x[3]).slice(0, 12);
       const facts = [many(own.length + guest.length, "album"), many(every.length, "song"), heard ? many(heard, "play") : ""].filter(Boolean).join(" · ");
       const more = iconButton("More", "more", (e) => openMenu(e.currentTarget, [["Play next", () => enqueue(every, true)], ["Add to queue", () => enqueue(every, false)],
-        ["Add to playlist…", () => window.ccSound.pickPlaylist(every)], null, ["Change picture…", () => artistPicture(name), { icon: "image" }],
+        ["Add to playlist…", () => window.ccSound.pickPlaylist(every)], null, ["Change picture…", () => artistPicture(name, document.querySelector(".snd-artist-pic")), { icon: "image" }],
         ...(window.ccSound.mergeArtists ? [["Merge with another artist…", () => window.ccSound.mergeArtists(name), { icon: "git-merge" }]] : []),
         ...((lib.artist_pictures || {})[name] ? [["Remove picture", () => removeArtistPicture(name), { icon: "image-off" }]] : [])]));
       return [h("div", { class: "snd-artist" }, hero(pictureEl, "Artist", h("h1", {}, name), facts)),
@@ -760,7 +761,7 @@
     else if (what === "favourite" && P.queue[P.index]) favourite(byPath.get(P.queue[P.index].path) || P.queue[P.index]);
     else if (what === "shuffle") P.setShuffle(!P.shuffle);
     else if (what === "repeat") P.cycleRepeat();
-    else if (what === "queue") { side.hidden = !side.hidden; paintSide(); paintPressed(); const now = sideBody.querySelector(".playing"); if (now) now.scrollIntoView({ block: "center" }); }
+    else if (what === "queue") { if (side.hidden && window.ccSound.closeSong) window.ccSound.closeSong(); side.hidden = !side.hidden; paintSide(); paintPressed(); const now = sideBody.querySelector(".playing"); if (now) now.scrollIntoView({ block: "center" }); }
     else if (what === "queue-clear") { shownPath = null; lyrics = null; cancelAnimationFrame(lyricFrame); lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); P.clear(); }
     else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: P.queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }

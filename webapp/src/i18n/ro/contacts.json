@@ -38,5 +38,25 @@
  "Street": "Stradă",
  "Website": "Site",
  "Year unknown": "An necunoscut",
- "Selected contacts": "Contacte selectate"
+ "Selected contacts": "Contacte selectate",
+ "%(num)s organization name on your contacts is not an organization yet:": [
+  "%(num)s nume de organizație din contactele tale nu este încă o organizație:",
+  "%(num)s nume de organizații din contactele tale nu sunt încă organizații:",
+  "%(num)s de nume de organizații din contactele tale nu sunt încă organizații:"
+ ],
+ "%(num)s person": [
+  "%(num)s persoană",
+  "%(num)s persoane",
+  "%(num)s de persoane"
+ ],
+ "Add an organization": "Adaugă o organizație",
+ "Change logo": "Schimbă sigla",
+ "Edit organization": "Editează organizația",
+ "Last: %(d)s": "Ultimul: %(d)s",
+ "Make them organizations": "Fă-le organizații",
+ "New organization": "Organizație nouă",
+ "Next: %(d)s": "Următorul: %(d)s",
+ "No organizations match": "Nicio organizație nu se potrivește",
+ "No organizations yet": "Încă nicio organizație",
+ "Organizations": "Organizații"
 }

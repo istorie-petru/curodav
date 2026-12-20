@@ -45,6 +45,14 @@ def open_file(path: str, request: Request, conn=Depends(get_db)):
     return RedirectResponse("/explorer/files/open?" + urlencode({"path": path, "download": 1}), status_code=303)
 
 
+@router.get("/old-map")
+def old_map(src: str = "", conn=Depends(get_db)):
+    """Where a note's figure of an Atlas map links since Atlas moved to Cphy (AT-22): {"href": its built file in C: > Maps, or ""}."""
+    from .. import map_figures
+
+    return {"href": map_figures.link(conn, src)}
+
+
 @router.get("/note/{uid}")
 def open_note(uid: str, conn=Depends(get_db)):
     """A note opened from a list that knows it by id (search, recent, pinned): its file in the frame, or its page."""

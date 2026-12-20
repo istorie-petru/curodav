@@ -24,7 +24,7 @@ from pathlib import Path
 OWN, GENERATED, PROTECTED, MANAGED = "own", "generated", "protected", "managed"
 TOP = (("Collections", MANAGED), ("Templates", OWN), ("System", PROTECTED))
 ALPHA = "Collections/Notes"  # α on disk (volumes.ROOT)
-COLLECTIONS = ("Notes", "Books", "Articles", "Library", "Music", "Pictures", "Photos", "Videos", "Maps")  # the managed folders; Maps appears with Atlas
+COLLECTIONS = ("Notes", "Books", "Articles", "Library", "Music", "Pictures", "Photos", "Videos", "Maps")  # the managed folders; Maps holds the maps Atlas built, shown inside α
 COLLECTIONS_MADE = ("Notes", "Books", "Articles", "Music", "Pictures", "Videos")  # always there; Library appears with its first item
 MOVABLE = ("Books", "Articles", "Pictures")  # collections whose kept files the user may rename and move inside the collection; file_tree follows
 MOVABLE_SOURCES = ("entry", "entry-file", "book-file", "art")
@@ -120,7 +120,7 @@ def migrate_home(conn: sqlite3.Connection, root: Path) -> list[tuple[str, str]]:
     import json
 
     from .log import get_logger
-    from . import syncthing_service
+    from . import syncthing_hold, syncthing_service
 
     home = root / "Home"
     if not home.is_dir() or home.is_symlink():
@@ -136,11 +136,13 @@ def migrate_home(conn: sqlite3.Connection, root: Path) -> list[tuple[str, str]]:
     if shared is not None:
         syncthing_service.pause_folder(conn, shared["id"], True)
     try:
-        _merge(home, alpha, moves, root)
-        try:
-            home.rmdir()
-        except OSError:
-            log.warning("Home still holds files that could not move into α")
+        with syncthing_hold.hold(conn, [home, alpha], "Home moves into α") as held:  # Curodav's own Home folder is paused above; this holds the others
+            held.moved(home, alpha)
+            _merge(home, alpha, moves, root)
+            try:
+                home.rmdir()
+            except OSError:
+                log.warning("Home still holds files that could not move into α")
     finally:
         if moves:
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -686,6 +688,7 @@ def start_scheduler(db_path) -> "threading.Event":
                     if now == seen and _running.acquire(blocking=False):  # the data has been still for a whole interval: not while someone is typing
                         try:
                             sync_if_changed(conn)
+                            db.refresh_renamed_references(conn)  # a note naming something renamed since shows the new name
                             notes_files.sync_if_changed(conn)  # a note file changed on disk (another device, an editor)
                         finally:
                             _running.release()

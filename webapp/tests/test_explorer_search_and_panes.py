@@ -48,7 +48,7 @@ def test_a_folder_has_its_own_information_pane(monkeypatch, tmp_path):
 def test_a_note_file_shows_the_note_in_the_pane(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
-            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Roman roads", "content_json": '{"blocks": []}', "document_type": "note", "note_type": "note",
+            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Roman roads", "blocks": [], "document_type": "note", "note_type": "note",
                                              "created_at": "2026-11-28T00:00:00", "updated_at": "2026-11-28T00:00:00"})
             files_tree.sync(conn)
         pane = client.get("/explorer/info", params={"type": "file", "uid": "Collections/Notes/Unfiled/Roman roads.md"}).text
@@ -71,7 +71,7 @@ def test_names_sort_by_their_numbers(monkeypatch, tmp_path):
 def test_a_note_file_is_listed_as_the_note(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
-            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Roman roads", "content_json": '{"blocks": []}', "document_type": "note", "note_type": "note",
+            db.upsert_notebook_document(conn, {"uid": "n1", "title": "Roman roads", "blocks": [], "document_type": "note", "note_type": "note",
                                              "created_at": "2026-11-28T00:00:00", "updated_at": "2026-11-28T00:00:00"})
             files_tree.sync(conn)
         (tmp_path / "files" / "Collections" / "Notes" / "Unfiled" / "loose.md").write_text("x")

@@ -63,7 +63,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from .. import auto_backups, picture_backups
+from .. import auto_backups, backup_watch, picture_backups, storage_use
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
@@ -99,7 +99,7 @@ from ..deps import (
     templates,
     wants_json,
 )
-from . import defaults
+from . import defaults, settings_two_step
 from .settings_language import language_rows as _language_rows
 from .dashboard import DISPLAY_NAME_KEY
 from .export import _redirect_with_error, _redirect_with_note, export_context
@@ -111,9 +111,9 @@ logger = get_logger(__name__)
 HUB_DESCRIPTIONS = {
     "General": "Profile, notifications, time zone, wording and colours",
     "Core": "Calendar, Tasks, tags, spaces and Feeds",
-    "Modules": "Switch the apps on or off: Notebook, Library, Documents, Atlas, Captures and the rest, and their settings",
+    "Modules": "Switch the apps on or off: Notebook, Library, Documents, Captures and the rest, and their settings",
     "Web apps": "Sound, Plack, Pineart and Captures: their addresses and their settings",
-    "PDF engine": "Documents and maps: TeX Live, the map engine, new documents, themes and every build",
+    "PDF engine": "Documents: TeX Live, new documents, themes and every build",
     "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
     "Data": "Backups, export and import, maintenance, published lists, logs",
 }
@@ -199,26 +199,12 @@ def settings_general(request: Request, conn=Depends(get_db)):
     )
 
 
-def _module_notice(key: str) -> str:
-    """A setup message for the admin, shown in Settings, Modules rather than on the app's own page (layout audit 2026-12-11)."""
-    if key == "atlas":
-        try:
-            from ..atlas import engine
-
-            if not engine.ready():
-                return i18n.N_("The map engine is not installed on the server. Run: sudo curodav-ctl atlas install")
-        except Exception:
-            return ""
-    return ""
-
-
 @router.get("/settings/modules")
 def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
         "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
-                         "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key)),
-                         "notice": _module_notice(m.key)} for m in modules.MODULES.values()],
+                         "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key))} for m in modules.MODULES.values()],
         "services": module_workers.services_status(request.app.state.settings.db_path),
         "services_file": str(module_workers.services_file(request.app.state.settings.db_path))})
 
@@ -345,6 +331,8 @@ def settings_your_profile(request: Request, conn=Depends(get_db)):
                 or (auth.get_persisted_credentials(conn) or (None,))[0]
                 or ""
             ),
+
+            **settings_two_step.context(conn),
         },
     )
 
@@ -1188,6 +1176,15 @@ async def bulk_delete_time_blocks(request: Request, conn=Depends(get_db)):
 SYNC_GC_DAYS_CHOICES = [("30", "Keep 30 days"), ("90", "Keep 90 days"), ("0", "Keep forever")]
 
 
+def _storage(settings) -> dict:
+    """The last storage count, drawn; a new count starts in the background when it is old."""
+    data = storage_use.read(settings.backup_dir)
+    if storage_use.stale(data):
+        cache = getattr(settings, "photo_cache_dir", None) or Path(settings.db_path).parent / "photo_cache"
+        storage_use.refresh_in_background(settings.db_path, settings.backup_dir, cache)
+    return {**storage_use.view(data), "running": storage_use.running()}
+
+
 def _backups_dir(request: Request) -> Path:
     return request.app.state.settings.backup_dir
 
@@ -1258,6 +1255,8 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
         "env_drift": _env_file_drift(request.app.state.settings),
         "restart_available": getattr(request.app.state.settings, "deploy_mode", "local") == "production",
         "kept_backups": auto_backups.list_backups(request.app.state.settings.backup_dir),
+        "watch": backup_watch.status(request.app.state.settings.backup_dir),
+        "disk_use": _storage(request.app.state.settings),
         "daily": auto_backups.DAILY,
         "picture_backup_items": [{"uid": key, "name": name} for key, name in picture_backups.LEVELS],
         "picture_backup_level": picture_backups.level(request.app.state.settings.db_path),

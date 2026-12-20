@@ -35,6 +35,8 @@ def export_options(conn) -> dict:
             ("doc_class", "Document", list(notebook_latex.CLASSES.items()), "file-text", "texign"), ("lang", i18n.N_("Language"), list(notebook_latex.LANGS.items()), "languages", "texign"),
             ("notes", i18n.N_("Notes placed as"), list(notebook_latex.NOTES.items()), "list", "texign"), ("citations", i18n.N_("Citations"), list(notebook_latex.CITATIONS.items()), "quote", "texign"),
             ("sides", i18n.N_("Pages"), [("two", "Two-sided"), ("one", "One-sided")], "book-open", "book"),
+            ("notenumbers", i18n.N_("Note numbers"), list(notebook_latex.NOTENUMBERS.items()), "list-ordered", "book"),
+            ("endnotes", i18n.N_("Endnotes at"), list(notebook_latex.ENDNOTES.items()), "list-end", "book"),
             ("theme", "Theme", list(themes.names(conn).items()), "palette", "texign"),
             ("cover", i18n.N_("Cover"), list(texign_settings.COVERS.items()), "book-image", "texign")]
     from .. import modules

@@ -45,7 +45,7 @@ def current_settings_groups() -> list[dict]:
     extra = modules.settings_items()
     groups = [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
     at = next(i for i, g in enumerate(groups) if g["name"] == "Modules") + 1
-    if modules.is_enabled("texign") or modules.is_enabled("atlas"):  # its own page on the Settings home (István 2026-12-12)
+    if modules.is_enabled("texign"):  # its own page on the Settings home (István 2026-12-12)
         groups.insert(at, pdf_engine_group())
     if apps := web_apps_group():  # Sound, Plack, Pineart and Captures in one place (István 2026-12-13)
         groups.insert(at, apps)
@@ -67,15 +67,12 @@ WEB_APPS = "/settings/web-apps"
 
 
 def pdf_engine_group() -> dict:
-    """Settings > PDF engine in views (István 2026-12-12); each module's views only while it is on."""
+    """Settings > PDF engine in views (István 2026-12-12); the Documents views only while Texign is on."""
     from . import modules
 
-    docs, maps = modules.is_enabled("texign"), modules.is_enabled("atlas")
     items = [("Engines", "/settings/pdf-engine")]
-    if docs:
+    if modules.is_enabled("texign"):
         items += [("Documents", "/settings/pdf-engine/documents"), ("Themes", "/settings/pdf-engine/themes")]
-    if maps:
-        items += [("Maps", "/settings/pdf-engine/maps"), ("Place database", "/settings/pdf-engine/places")]
     items.append(("Builds", "/settings/pdf-engine/builds"))
     return {"name": "PDF engine", "icon": "file-cog", "items": items}
 

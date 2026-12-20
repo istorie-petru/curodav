@@ -1,9 +1,9 @@
 {% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
-{% from "_inputs.html" import file_input, search_input %}
+{% from "_inputs.html" import search_input %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -61,7 +61,6 @@
 <main class="cap-main" id="view" tabindex="-1"></main>
 <button type="button" class="btn primary cap-fab" data-add title="{{ _("Add") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('upload', 'icon-sm') }}</button>
 <div class="cap-scrub" id="scrub" aria-hidden="true" hidden><span class="cap-scrub-track"></span><span class="cap-scrub-thumb"></span><span class="cap-scrub-bubble"></span></div>
-{{ file_input({'id': 'capInput', 'accept': 'image/*,video/*', 'multiple': true, 'hidden': true}) }}
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}
 <script src="{{ static_url('i18n.js') }}"></script>
@@ -76,6 +75,9 @@
 <script src="{{ static_url('ui/drop.js') }}"></script>
 <script src="{{ static_url('search_field.js') }}"></script>
 <script src="{{ static_url('date_time_fields.js') }}"></script>
+<script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('ui/fields.js') }}"></script>
+<script src="{{ static_url('ui/inspector.js') }}"></script>
 <script src="{{ static_url('captures/albums.js') }}"></script>
 <script src="{{ static_url('captures/search.js') }}"></script>
 <script src="{{ static_url('captures/dates.js') }}"></script>

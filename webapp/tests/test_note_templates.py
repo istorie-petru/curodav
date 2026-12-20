@@ -27,7 +27,7 @@ def folder(conn, tmp_path):
 
 def _template(conn, uid="t1", title="Lecture"):
     content = {"blocks": [{"type": "header", "data": {"text": "Summary", "level": 2}}]}
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps(content), "document_type": "full", "note_type": "notes",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": content["blocks"], "document_type": "full", "note_type": "notes",
                                        "is_template": 1, "created_at": "2026-01-01T00:00:00+00:00", "updated_at": "2026-01-01T00:00:00+00:00",
                                        "properties": [{"key": "room", "value": ""}]})
 

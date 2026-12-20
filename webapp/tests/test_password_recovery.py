@@ -110,5 +110,6 @@ def test_the_command_line_tool_shows_and_replaces_the_token(monkeypatch, tmp_pat
 
 def test_the_token_is_not_exposed_in_the_browser():
     from src.main import app
+    from tests.route_walk import every_route
 
-    assert not any("recovery" in getattr(route, "path", "") for route in app.routes)
+    assert not any("recovery" in path for _method, path in every_route(app))  # also inside included routers

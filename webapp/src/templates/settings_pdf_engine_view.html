@@ -1,9 +1,9 @@
-{# Settings > PDF engine sub-pages (István 2026-12-12: settings pages, not app views): Builds (documents and maps), Recipes, Themes and
+{# Settings > PDF engine sub-pages (István 2026-12-12: settings pages, not app views): Builds (documents and notes), Recipes, Themes and
    Cover details. Rendered by routers/settings_apps.py (builds) and texign/page.py (the rest). #}
 {% extends "base.html" %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_action_menu.html" import action_menu %}
-{% from "_inputs.html" import text_input %}
+{% from "_inputs.html" import text_input, textarea_input %}
 {% from "_section_row.html" import section_row %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% block title %}{{ _(title) }} - {{ _("PDF engine") }}{% endblock %}
@@ -39,28 +39,6 @@
         </ul>
         {% else %}
         {{ empty_state('No builds yet', 'file-down') }}
-        {% endif %}
-</div>
-{% endif %}
-{% if maps is not none %}
-{% call section_row('', id='maps') %}{{ _("Maps") }}{% endcall %}
-<div class="card">
-        {% if maps %}
-        <ul class="nbp-list">
-            {% for j in maps %}
-            <li class="atlas-build">
-                <div class="nbp-row">
-                    <span class="nbp-row-icon">{{ icon('map-pin' if j.kind == 'quiz' else 'hammer', 'icon-sm') }}</span>
-                    <span class="nbp-row-text"><span class="nbp-row-title">{{ j.map }}</span><span class="nbp-row-sub">{{ j.kind_label }}{% if j.error %} · {{ j.error }}{% endif %}</span></span>
-                    <span class="cell-tag pill-{{ j.colour }}">{{ j.state_label }}</span>
-                    <span class="nbp-row-when">{{ (j.finished_at or j.created_at) | relative_date }}</span>
-                    {{ action_menu([{'form_action': '/atlas/build', 'fields': {'name': j.map, 'kind': j.kind}, 'icon': 'rotate-cw', 'label': _('Build again')}], 'Build actions') }}
-                </div>
-            </li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        {{ empty_state('No maps built yet', 'hammer') }}
         {% endif %}
 </div>
 {% endif %}
@@ -115,6 +93,25 @@
             {% if not theme.built_in %}<form method="post" action="/documents/themes/{{ theme.key }}/delete" class="form-inline" data-confirm-sheet="{{ _("Delete the theme %(a)s?", a=(theme.name)) }}"><button type="submit" class="btn ghost danger">{{ icon('trash', 'icon-sm') }} {{ _("Delete") }}</button></form>{% endif %}
         </div>
 
+        {% elif view == 'me' %}
+        {# My details (István 2026-12-17): typed once; a letter's sender, a signature, a logo and a title take them when left empty. #}
+        <form class="card" method="post" action="/documents/me" id="doc-me-form" autocomplete="off">
+            {% for f in me %}
+            <div class="settings-field-row{% if f.key == 'address' %} is-tall{% endif %}">
+                {% if f.pictures is not none %}<span class="settings-field-label">{{ f.label|tr }}</span>{% else %}<label class="settings-field-label" for="doc-me-{{ f.key }}">{{ f.label|tr }}</label>{% endif %}
+                <span class="spacer"></span>
+                {% if f.pictures is not none %}
+                {% set ms_mode = 'single' %}{% set ms_autosubmit = true %}{% set ms_bare = true %}{% set ms_form_id = 'doc-me-form' %}{% set ms_name = f.key %}
+                {% set ms_label = f.label|tr %}{% set ms_items = f.pictures %}{% set ms_selected = f.value %}{% set ms_wide = false %}
+                {% include "_widget_list_multiselect.html" %}
+                {% elif f.key == 'address' %}
+                {{ textarea_input({'id': 'doc-me-address', 'name': 'address', 'rows': '3', 'maxlength': '800', 'data-change-submit': true}, f.value) }}
+                {% else %}
+                {{ text_input({'id': 'doc-me-' ~ f.key, 'name': f.key, 'value': f.value, 'maxlength': '300', 'data-change-submit': true}, 'email' if f.key == 'email' else 'text') }}
+                {% endif %}
+            </div>
+            {% endfor %}
+        </form>
         {% else %}
         <form class="card" method="post" action="/documents/cover" id="doc-cover-form" autocomplete="off">
             {% for f in front %}

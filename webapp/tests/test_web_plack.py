@@ -405,3 +405,74 @@ def test_migrations_178_and_179_make_the_collection_tables_safely_twice(tmp_path
     columns = {r[1] for r in conn.execute("PRAGMA table_info(plack_collections)")}
     assert {"uid", "name", "description", "rules_json", "picture", "icon"} <= columns
     assert {r[1] for r in conn.execute("PRAGMA table_info(plack_collection_entries)")} == {"collection_uid", "citation_uid", "position"}
+
+
+# ---- plan step 8: Plack's own settings ----
+def test_plack_settings_keep_the_genre_list_the_scale_and_the_sources(client):
+    got = client.get("/plack/data/settings").json()
+    assert got["genres"] == got["built_in"] and got["scale"] == "stars5" and {s["key"] for s in got["sources"]} >= {"openlibrary", "anilist", "tmdb"}
+    got = client.put("/plack/data/settings", json={"genres": ["Romance", " Cozy ", "Romance"], "scale": "points10", "source": {"key": "anilist", "on": False}}, headers=ORIGIN).json()
+    assert got["genres"] == ["Romance", "Cozy"] and got["scale"] == "points10"
+    assert next(s for s in got["sources"] if s["key"] == "anilist")["on"] is False
+    library = client.get("/plack/data/library").json()
+    assert library["genres"] == ["Romance", "Cozy"] and library["scale"]["top"] == 10
+    assert client.put("/plack/data/settings", json={"genres": None}, headers=ORIGIN).json()["genres"] == got["built_in"]
+    for refused in ({"scale": "stars7"}, {"source": {"key": "acoustid", "on": False}}, {"theme": "dark"}):
+        assert client.put("/plack/data/settings", json=refused, headers=ORIGIN).status_code == 422
+
+
+# ---- plan step 7: the cover changes in the inspector ----
+def test_an_entry_takes_its_own_cover_and_gives_it_back(client):
+    import io
+
+    from PIL import Image
+
+    uid = _add(client, type="book", title="Orb")
+    png = io.BytesIO()
+    Image.new("RGB", (20, 30), "teal").save(png, "PNG")
+    got = client.post(f"/plack/data/item/{uid}/cover", files={"file": ("c.png", png.getvalue(), "image/png")}, headers=ORIGIN)
+    assert got.status_code == 200 and got.json()["own_cover"] is True and _item(client, uid)["cover"]
+    assert client.post(f"/plack/data/item/{uid}/cover", files={"file": ("c.png", b"not a picture", "image/png")}, headers=ORIGIN).status_code == 422
+    assert client.post(f"/plack/data/item/{uid}/cover/remove", headers=ORIGIN).json()["own_cover"] is False
+    assert not _item(client, uid)["cover"]
+
+
+# ---- plan step 9: Library care, Files ----
+def _own_books(client):
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        db.set_app_meta(conn, "books_store", "own")
+
+
+def test_care_files_lists_books_without_an_entry_and_entries_whose_file_is_gone(client, tmp_path):
+    from src import calibre_library, media_books
+
+    _own_books(client)
+    kept = _new(client, {"title": "Gone Book", "authors": ["Ann Bee"]}, "book", token=_send(client, "x.pdf", b"%PDF-1.4\n%%EOF\n")["token"]).json()
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        lib = media_books.library(conn)
+        loose = lib.add_book(calibre_library.BookMeta(title="Loose Book", authors=["Cy Dee"]))
+        lib.add_format(loose, b"%PDF-1.4\n%%EOF\n", "pdf")
+    import shutil
+
+    shutil.rmtree(tmp_path / "files" / "Collections" / "Books" / "Ann Bee" / "Gone Book")
+    rows = {r["kind"]: r for r in client.get("/plack/care/files").json()["items"]}
+    assert rows["new"]["title"] == "Loose Book" and rows["gone"]["uid"] == kept["uid"]
+    got = client.post("/plack/care/files/forget", json={"editions": [rows["gone"]["edition"]]}, headers=ORIGIN).json()
+    assert got["forgotten"] == 1 and _entry(client, kept["uid"])["title"] == "Gone Book"
+    assert [r["kind"] for r in client.get("/plack/care/files").json()["items"]] == ["new"]
+
+
+def test_care_files_names_a_moved_folder_after_its_book_with_one_undo(client, tmp_path):
+    _own_books(client)
+    book = _new(client, {"title": "Some Book", "authors": ["Ann Bee"]}, "book", token=_send(client, "x.pdf", b"%PDF-1.4\n%%EOF\n")["token"]).json()
+    books = tmp_path / "files" / "Collections" / "Books"
+    (books / "Ann Bee" / "Some Book").rename(books / "Some Book")  # the user moved it by hand
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        conn.execute("UPDATE book_store SET path = 'Some Book'")
+        conn.commit()
+    rows = client.get("/plack/care/files").json()["items"]
+    assert [(r["kind"], r["uid"], r["want"]) for r in rows] == [("moved", book["uid"], "Ann Bee/Some Book")]
+    got = client.post("/plack/care/files/tidy", json={"books": [rows[0]["book"]]}, headers=ORIGIN).json()
+    assert got["moved"] == 1 and (books / "Ann Bee" / "Some Book" / "Some Book.pdf").is_file() and client.get("/plack/care/files").json()["items"] == []
+    assert client.post(f"/plack/care/undo/{got['change']}", headers=ORIGIN).status_code == 200
+    assert (books / "Some Book" / "Some Book.pdf").is_file() and not (books / "Ann Bee").exists()

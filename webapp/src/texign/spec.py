@@ -7,7 +7,7 @@ import re
 from .. import notebook_latex
 from . import settings
 
-OPTIONS = ("doc_class", "lang", "notes", "citations", "sides", "together", "bibliography", "theme", "cover", "colophon")
+OPTIONS = ("doc_class", "lang", "notes", "citations", "sides", "together", "bibliography", "theme", "cover", "colophon", "endnotes", "notenumbers")
 _KINDS = ("note", "tag", "file", "space")
 
 
@@ -92,4 +92,5 @@ def normalize(conn, data: dict) -> dict:
 
 def latex_options(spec: dict) -> notebook_latex.Options:
     return notebook_latex.Options(spec["doc_class"], spec["lang"], spec["notes"], spec["citations"], spec["sides"] == "one",
-                                  spec["bibliography"] != "0", spec["theme"], spec.get("cover", "none"), spec.get("colophon") == "1")
+                                  spec["bibliography"] != "0", spec["theme"], spec.get("cover", "none"), spec.get("colophon") == "1",
+                                  spec.get("endnotes", "chapter"), spec.get("notenumbers", "chapter"))

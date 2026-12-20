@@ -191,6 +191,7 @@
       quiet = false;
       editor.view.dom.setAttribute("aria-label", label.trim());
       if (area.readOnly || area.disabled) editor.setEditable(false);
+      else if ("mdTools" in area.dataset) tools(wrap, live, editor);
       if (window.notebookWireMentions) window.notebookWireMentions(live);
     }
 
@@ -216,6 +217,66 @@
     area.addEventListener("focus", focus);
     area.mdField = { html: () => (editor && !rawOn ? editor.getHTML() : null), focus };
     if (!plain && (hadFocus || area.hasAttribute("autofocus") || area.closest(".vi-edit, .vf-inline:not([hidden])"))) editor.commands.focus("end", { scrollIntoView: false });
+  }
+
+  // A field written as a document's text (Documents, István 2026-12-17 "a rich editor in the right panel"): a small row of
+  // buttons above it for what a page of a document uses most. Everything else stays on the slash menu and the shortcuts.
+  function tools(wrap, live, editor) {
+    const t = (s) => (window.t ? window.t(s) : s);
+    const icon = (name) => (window.CCUI && window.CCUI.icon ? window.CCUI.icon(name) : document.createTextNode(""));
+    const bar = document.createElement("div");
+    bar.className = "md-tools";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", t("Text tools"));
+    const chain = () => editor.chain().focus();
+    const list = (name, cmd) => () => (editor.isActive(name) && editor.can().liftListItem && editor.can().liftListItem("listItem") ? chain().liftListItem("listItem").run() : chain()[cmd]().run());
+    const linkRow = document.createElement("div");
+    linkRow.className = "md-tools-link";
+    linkRow.hidden = true;
+    const url = document.createElement("input");
+    url.type = "text"; url.autocomplete = "off"; url.setAttribute("aria-label", t("Web address"));
+    const apply = () => {
+      const href = url.value.trim();
+      if (href) chain().extendMarkRange("link").setLink({ href }).run(); else chain().extendMarkRange("link").unsetLink().run();
+      linkRow.hidden = true;
+    };
+    url.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); linkRow.hidden = true; editor.commands.focus(); } });
+    const ok = document.createElement("button");
+    ok.type = "button"; ok.className = "icon-btn"; ok.setAttribute("aria-label", t("Apply link")); ok.title = t("Apply link"); ok.append(icon("check"));
+    ok.addEventListener("click", apply);
+    linkRow.append(url, ok);
+    const BUTTONS = [
+      ["heading-2", "Heading", () => (editor.isActive("heading", { level: 2 }) ? chain().setParagraph().run() : chain().setHeading({ level: 2 }).run()), () => editor.isActive("heading", { level: 2 })],
+      ["heading-3", "Small heading", () => (editor.isActive("heading", { level: 3 }) ? chain().setParagraph().run() : chain().setHeading({ level: 3 }).run()), () => editor.isActive("heading", { level: 3 })],
+      null,
+      ["bold", "Bold", () => chain().toggleBold().run(), () => editor.isActive("bold")],
+      ["italic", "Italic", () => chain().toggleItalic().run(), () => editor.isActive("italic")],
+      ["link", "Link", () => { linkRow.hidden = !linkRow.hidden; if (!linkRow.hidden) { url.value = editor.getAttributes("link").href || ""; url.focus(); } }, () => editor.isActive("link")],
+      null,
+      ["list", "Bulleted list", list("bulletList", "toggleBulletList"), () => editor.isActive("bulletList")],
+      ["list-ordered", "Numbered list", list("orderedList", "toggleOrderedList"), () => editor.isActive("orderedList")],
+      ["quote", "Quote", () => chain().toggleBlockquote().run(), () => editor.isActive("blockquote")],
+      ["table", "Table", () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), () => editor.isActive("table")],
+    ];
+    const paints = [];
+    BUTTONS.forEach((b) => {
+      if (!b) { const s = document.createElement("span"); s.className = "md-tools-gap"; bar.append(s); return; }
+      const [name, label, run, on] = b;
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "icon-btn md-tool"; btn.title = t(label); btn.setAttribute("aria-label", t(label));
+      btn.append(icon(name));
+      btn.addEventListener("mousedown", (e) => e.preventDefault());  // the text keeps its selection
+      btn.addEventListener("click", () => { run(); paint(); });
+      bar.append(btn);
+      paints.push(() => btn.setAttribute("aria-pressed", on() ? "true" : "false"));
+    });
+    const paint = () => paints.forEach((p) => p());
+    editor.on("selectionUpdate", paint);
+    editor.on("transaction", paint);
+    wrap.classList.add("has-tools");
+    wrap.insertBefore(bar, live);
+    wrap.insertBefore(linkRow, live);
+    paint();
   }
 
   // A note over the page (templates/notebook_window.html): the same core, loaded from the note's blocks and saved back as

@@ -1,5 +1,5 @@
 // Shared floating menu for every web app: opens at an anchor or a point, same look as the action menu.
-// Entries: {label, icon, checked, danger, key, dot, hidden, href, iconOnly, onSelect}, or null to start a new group.
+// Entries: {label, icon, checked, danger, key, dot, hidden, href, iconOnly, stay, onSelect}, or null to start a new group.
 // Consecutive iconOnly entries share one row. `render(panel)` fills a panel that is not a list (a swatch grid, a checkbox list).
 // Rule F15 (rules/frontend-conventions.md): every floating menu in every web app is placed by CCUI.place and registers
 // with CCUI.floating, so it stays on screen beside its button and only one is ever visible.
@@ -174,7 +174,7 @@
     if (entry.href) button.href = entry.href;
     else button.type = "button";
     button.className = "action-menu-item" + (entry.danger ? " danger" : "");
-    button.setAttribute("role", checkable ? "menuitemradio" : "menuitem");
+    button.setAttribute("role", checkable ? (entry.stay ? "menuitemcheckbox" : "menuitemradio") : "menuitem");
     if (checkable) button.setAttribute("aria-checked", String(!!entry.checked));
     if (entry.hidden) button.hidden = true;
     let lead;
@@ -205,6 +205,11 @@
     button.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!entry.href) e.preventDefault();
+      // `stay`: a tick in a list of several choices keeps the menu open; onSelect answers whether it is now ticked.
+      if (entry.stay) {
+        Promise.resolve(entry.onSelect && entry.onSelect()).then((on) => { if (on !== undefined) button.setAttribute("aria-checked", String(!!on)); });
+        return;
+      }
       close();
       if (entry.onSelect) entry.onSelect();
     });

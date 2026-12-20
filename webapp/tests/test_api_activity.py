@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 
 import pytest
 
@@ -12,7 +11,7 @@ from src import api_activity, db
 @pytest.fixture()
 def conn(tmp_path):
     with db.connect(tmp_path / "c.sqlite") as c:
-        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant lecture", "content_json": json.dumps({"blocks": []}),
+        db.upsert_notebook_document(c, {"uid": "n1", "title": "Kant lecture", "blocks": [],
                                         "document_type": "full", "note_type": "", "created_at": "x", "updated_at": "y"})
         yield c
 

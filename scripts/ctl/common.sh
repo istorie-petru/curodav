@@ -46,9 +46,9 @@ PIPER_UNIT_FILE="/etc/systemd/system/${APP_NAME}-piper.service"
 TEXIGN_BASE="${BASE_DIR}/texign"
 TEXIGN_SOURCE_FILE="${SHARED_DIR}/texign_source"
 TEXIGN_PACKAGES=(texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-luatex texlive-bibtex-extra
-  texlive-binaries texlive-fonts-extra texlive-pictures texlive-plain-generic texlive-lang-european texlive-lang-french biber default-jre-headless)
-TEXIGN_COMMANDS=(lualatex biber bib2gls upmendex java)
-TEXIGN_FILES=(biblatex-chicago.sty footnotehyper.sty tracklang.sty hyph-ro.tex IBMPlexSerif-Regular.otf IBMPlexSans-Regular.otf
+  texlive-binaries texlive-fonts-extra texlive-pictures texlive-plain-generic texlive-lang-european texlive-lang-french biber default-jre-headless pandoc)
+TEXIGN_COMMANDS=(lualatex biber bib2gls upmendex java pandoc)
+TEXIGN_FILES=(biblatex-chicago.sty footnotehyper.sty xltabular.sty tracklang.sty hyph-ro.tex IBMPlexSerif-Regular.otf IBMPlexSans-Regular.otf
   IBMPlexSansCondensed-Regular.otf IBMPlexMono-Regular.otf IBMPlexMath-Regular.otf)
 # An older TeX Live (Debian 12's) predates IBM Plex Math; where the packages lack it, that one font comes from IBM's own release (SIL Open Font License), pinned.
 PLEX_MATH_URL="https://github.com/IBM/plex/releases/download/%40ibm%2Fplex-math%401.1.0/ibm-plex-math.zip"
@@ -324,6 +324,12 @@ missing_base_tools() {
     command -v "$c" >/dev/null 2>&1 || echo "$c"
   done
   [ -f /etc/ssl/certs/ca-certificates.crt ] || echo ca-certificates
+  # A package with no ready-made build for this Python is compiled on the server (cutlet's mojimoji on 3.13, 5.7.1): that needs
+  # a C++ compiler and Python's headers.
+  command -v g++ >/dev/null 2>&1 || echo g++
+  if command -v python3 >/dev/null 2>&1 && ! python3 -c 'import os, sys, sysconfig; sys.exit(not os.path.exists(os.path.join(sysconfig.get_paths()["include"], "Python.h")))' 2>/dev/null; then
+    echo python3-dev
+  fi
 }
 
 ensure_base_tools() {

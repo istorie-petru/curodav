@@ -65,15 +65,15 @@ def test_routes_preview_then_replace_only_selected(tmp_path):
     with db.connect(tmp_path / "c.sqlite") as conn:
         now = datetime.now(timezone.utc).isoformat()
         for uid in ("a", "b"):
-            db.upsert_notebook_document(conn, {"uid": uid, "title": uid, "content_json": json.dumps({"blocks": [p("red fox")]}),
+            db.upsert_notebook_document(conn, {"uid": uid, "title": uid, "blocks": [p("red fox")],
                                                "document_type": "full", "note_type": "", "created_at": now, "updated_at": now, "tags": []})
         assert [h["uid"] for h in router._find_hits(conn, "red", False, False)] == ["a", "b"]
         result = json.loads(router.find_replace(q="red", replacement="blue", case=False, whole=False, uids=["a"], conn=conn).body)
         assert result["documents"] == 1 and result["replacements"] == 1 and not result["warn"]
-        assert "blue" in db.get_notebook_document(conn, "a")["content_json"]
-        assert "red" in db.get_notebook_document(conn, "b")["content_json"]
+        assert "blue" in db.get_notebook_document(conn, "a")["content_md"]
+        assert "red" in db.get_notebook_document(conn, "b")["content_md"]
         for i in range(6):
-            db.upsert_notebook_document(conn, {"uid": f"m{i}", "title": "m", "content_json": json.dumps({"blocks": [p("red")]}),
+            db.upsert_notebook_document(conn, {"uid": f"m{i}", "title": "m", "blocks": [p("red")],
                                                "document_type": "full", "note_type": "", "created_at": now, "updated_at": now, "tags": []})
         many = json.loads(router.find_replace(q="red", replacement="x", case=False, whole=False,
                                               uids=["b"] + [f"m{i}" for i in range(6)], conn=conn).body)

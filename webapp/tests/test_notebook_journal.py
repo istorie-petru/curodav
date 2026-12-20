@@ -1,6 +1,5 @@
 """The journal: one note per ISO week (2026-42), filed by year, started from the journal template, with a strip of weeks."""
 
-import json
 from datetime import date
 
 import pytest
@@ -23,7 +22,7 @@ def _request(path="/notebook"):
 
 def _template(conn, uid="tpl"):
     db.upsert_notebook_document(conn, {"uid": uid, "title": "Weekly", "document_type": "full", "note_type": "journal", "is_template": True,
-                                       "content_json": json.dumps({"blocks": [{"type": "header", "data": {"text": "Goals", "level": 2}}]}),
+                                       "blocks": [{"type": "header", "data": {"text": "Goals", "level": 2}}],
                                        "created_at": "2026-10-01", "updated_at": "2026-10-01", "properties": [{"key": "mood", "value": ""}]})
     return uid
 
@@ -47,12 +46,12 @@ def test_a_weeks_note_is_made_once_and_reopened_after(conn):
 def test_a_new_entry_starts_from_the_journal_template(conn):
     uid = db.create_journal_entry(conn, "2026-42", _template(conn))
     doc = db.get_notebook_document(conn, uid)
-    assert doc["note_type"] == "journal" and "Goals" in doc["content_json"] and doc["is_template"] == 0
+    assert doc["note_type"] == "journal" and "Goals" in doc["content_md"] and doc["is_template"] == 0
     assert [p["key"] for p in doc["properties"]] == ["mood"]
 
 
 def test_only_a_real_template_counts_as_the_journal_template(conn):
-    db.upsert_notebook_document(conn, {"uid": "n", "title": "Plain", "document_type": "full", "note_type": "", "content_json": "{}",
+    db.upsert_notebook_document(conn, {"uid": "n", "title": "Plain", "document_type": "full", "note_type": "", "blocks": [],
                                        "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     db.set_journal_template(conn, "n")
     assert db.get_journal_template(conn) == ""
@@ -86,7 +85,7 @@ def test_the_journal_note_offers_the_weeks_around_it_as_a_fast_jump(conn):
 
 
 def test_an_ordinary_note_has_no_strip(conn):
-    db.upsert_notebook_document(conn, {"uid": "n", "title": "Plain", "document_type": "full", "note_type": "", "content_json": "{}",
+    db.upsert_notebook_document(conn, {"uid": "n", "title": "Plain", "document_type": "full", "note_type": "", "blocks": [],
                                        "created_at": "2026-10-01", "updated_at": "2026-10-01"})
     assert 'class="journal-jump' not in router.document_page("n", _request("/notebook/n"), conn=conn).body.decode()
 
@@ -121,7 +120,7 @@ def test_a_note_exports_as_markdown_with_its_frontmatter(conn):
 def test_saving_a_note_does_not_erase_its_week(conn):
     uid = db.create_journal_entry(conn, "2026-42")
     doc = db.get_notebook_document(conn, uid)
-    db.upsert_notebook_document(conn, {k: doc[k] for k in ("uid", "title", "content_json", "document_type", "note_type", "created_at", "updated_at")})
+    db.upsert_notebook_document(conn, {k: doc[k] for k in ("uid", "title", "document_type", "note_type", "created_at", "updated_at")})
     assert db.get_notebook_document(conn, uid)["journal_week"] == "2026-42"
 
 

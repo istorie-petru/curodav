@@ -21,7 +21,7 @@ def conn(tmp_path):
 def _doc(conn, text):
     now = datetime.now(timezone.utc).isoformat()
     content = {"blocks": [{"type": "paragraph", "data": {"text": text}}]}
-    db.upsert_notebook_document(conn, {"uid": "d1", "title": "Doc", "content_json": json.dumps(content), "document_type": "full",
+    db.upsert_notebook_document(conn, {"uid": "d1", "title": "Doc", "blocks": content["blocks"], "document_type": "full",
                                        "note_type": "", "created_at": now, "updated_at": now, "tags": []})
 
 

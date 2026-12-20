@@ -259,3 +259,17 @@ def test_a_failed_import_leaves_radicale_alone_and_tries_again(tmp_path):
     assert "tried again on the next update" in out
     assert not (tmp_path / "radicale_retired").exists()
     assert "CC_RADICALE_URL" in (tmp_path / ".env").read_text()
+
+
+def _tls(tmp_path, days, old_versions):
+    """network status's TLS row with openssl stubbed: a certificate ending in `days`, and these old versions accepted."""
+    stub = (f'openssl() {{ case "$*" in *x509*) echo "notAfter=$(date -u -d "+{days} days 12 hours" "+%b %d %H:%M:%S %Y GMT")" ;; '
+            f'*-tls1_1*) [ {int("1.1" in old_versions)} = 1 ] ;; *-tls1\\ *) [ {int("1.0" in old_versions)} = 1 ] ;; '
+            '*) echo cert ;; esac; }; timeout() { shift; "$@"; }; ')
+    return _helpers(tmp_path, stub + "tls_check app.example.org")
+
+
+def test_tls_check_reports_days_left_and_old_versions(tmp_path):
+    assert "good for 60 days; TLS 1.0 and 1.1 refused" in _tls(tmp_path, 60, ())
+    assert "TLS 1.0 and TLS 1.1 is still accepted" in _tls(tmp_path, 60, ("1.0", "1.1"))
+    assert "ends in 5 days" in _tls(tmp_path, 5, ())

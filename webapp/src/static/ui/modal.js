@@ -14,11 +14,12 @@
 
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-  // options: {title, header (an empty custom header to fill), className (dialog), bodyClass, maxWidth, bare, onClose}
+  // options: {title, header (an empty custom header to fill), className (dialog), overlayClass, bodyClass, maxWidth, bare, onClose, canClose}
+  // canClose() runs before a close that was not forced; returning false (or a promise of false) keeps the window open.
   // `bare` leaves out header, body and footer so the caller lays the dialog out itself.
   function open(options) {
-    const { title, header: wantsHeader, className, bodyClass, maxWidth, bare, onClose } = options || {};
-    const overlay = make("div", "modal-overlay");
+    const { title, header: wantsHeader, className, overlayClass, bodyClass, maxWidth, bare, onClose, canClose } = options || {};
+    const overlay = make("div", "modal-overlay" + (overlayClass ? " " + overlayClass : ""));
     const dialog = make("div", "modal" + (className ? " " + className : ""), { role: "dialog", "aria-modal": "true", tabindex: "-1" });
     overlay.style.zIndex = String(100 + stack.length * 2);
     if (maxWidth) dialog.style.maxWidth = maxWidth;
@@ -70,8 +71,15 @@
     const returnTo = document.activeElement;
     let closed = false;
     const entry = { overlay, dialog };
-    function close() {
-      if (closed) return;
+    let asking = false;
+    async function close(force) {
+      if (closed || asking) return;
+      if (force !== true && canClose) {
+        asking = true;
+        let ok = true;
+        try { ok = (await canClose()) !== false; } finally { asking = false; }
+        if (!ok || closed) return;
+      }
       closed = true;
       stack.splice(stack.indexOf(entry), 1);
       if (!stack.length) document.body.classList.remove("modal-open");
@@ -87,7 +95,7 @@
     let downOnOverlay = false;
     overlay.addEventListener("mousedown", (e) => { downOnOverlay = e.target === overlay; });
     overlay.addEventListener("click", (e) => { if (e.target === overlay && downOnOverlay) close(); });
-    closeButton.addEventListener("click", close);
+    closeButton.addEventListener("click", () => close());
 
     // Drag the handle down to dismiss, below the mobile breakpoint.
     let pointer = null;
@@ -110,7 +118,7 @@
       dialog.style.transition = "";
       if (e.type === "pointerup" && moved > dialog.getBoundingClientRect().height * 0.25) {
         dialog.style.transform = "translateY(100%)";
-        setTimeout(close, 180);
+        setTimeout(() => close(true), 180);
       } else dialog.style.transform = "";
     };
     handle.addEventListener("pointerup", endDrag);
@@ -125,6 +133,8 @@
     const top = stack[stack.length - 1];
     if (!top) return;
     if (e.key === "Escape") {
+      // A confirm or a floating menu above the window takes Escape first.
+      if ((window.CCUI.confirmOpen && window.CCUI.confirmOpen()) || document.querySelector(".cc-menu.is-open, .action-menu-panel.is-open")) return;
       top.close();
       return;
     }

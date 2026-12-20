@@ -157,7 +157,7 @@ def _custom_fields(conn):
 
 def _with_types(conn, *types):
     for i, t in enumerate(types):
-        db.upsert_notebook_document(conn, {"uid": f"t{i}", "title": t, "content_json": "{}", "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": f"t{i}", "title": t, "blocks": [], "document_type": "full",
                                            "note_type": t, "created_at": "x", "updated_at": "x"})
 
 
@@ -241,7 +241,7 @@ class TestBuiltinFields:
         assert fields["note_type"]["options"] == []
 
     def test_a_note_type_typed_on_a_note_becomes_a_user_type(self, conn):
-        db.upsert_notebook_document(conn, {"uid": "d", "title": "T", "content_json": "{}", "document_type": "full",
+        db.upsert_notebook_document(conn, {"uid": "d", "title": "T", "blocks": [], "document_type": "full",
                                            "note_type": "person", "created_at": "x", "updated_at": "x"})
         options = db.get_notebook_field_config(conn, db.BUILTIN_NOTEBOOK_FIELD_UIDS["note_type"])["options"]
         assert [o["value"] for o in options] == ["person"]

@@ -1,6 +1,9 @@
 {# The Documents workshop (texign/page.py, designer.py; István 2026-12-12, "workshops, not browse pages"). Left: the parts only, as a tree that folds (István 2026-12-12; notes come in through Add a part > Notes, bank questions through the bank part); both side panels fold with their chevrons. Middle: the pages. Right: the settings of the
    part picked in the list or on the pages, or the whole document's while none is. Every change is saved to its file in Home >
    Documents. static/documents/designer.js does the work. #}
+{# + asks for a new document's title first, and Up goes back to the Documents list (István 2026-12-18). #}
+{% set page_add = {'href': '/documents/new', 'label': _('New document')} %}
+{% set crumbs = [{'url': '/documents', 'name': 'Documents'}] %}
 {% extends "base.html" %}
 {% from "_action_menu.html" import action_menu %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
@@ -11,16 +14,15 @@
 {% block content %}
 <h1 class="sr-only">{{ doc.title }}</h1>
 {% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
-{{ header_bar('/documents/all', 'Search documents', '', undo='data-dd-history') }}
-{# One Document menu holds what a document can do; Print stays beside it (István 2026-12-12). New is always blank, opened at once. #}
+{{ header_bar('/documents', 'Search documents', '', undo='data-dd-history') }}
+{# One Document menu holds what a document can do; Print stays beside it (István 2026-12-12). Opening another one is the list's job (István 2026-12-18). #}
 {{ action_menu([
-    {'form_action': '/documents/new', 'fields': {'open': '1'}, 'form_attrs': {'data-follow-redirect': ''}, 'label': _('New document'), 'icon': 'plus'},
-    {'href': '/documents/open?current=' ~ (path | urlencode), 'modal': true, 'label': _('Open…'), 'icon': 'folder-open'},
     {'form_action': '/documents/doc/duplicate', 'fields': {'path': path}, 'label': _('Duplicate'), 'icon': 'copy'},
+    {'button': true, 'label': _('Save as template'), 'icon': 'layout-template', 'attrs': {'data-dd-template': ''}},
     {'button': true, 'label': _('Print the answer sheet'), 'icon': 'key-round', 'attrs': {'data-dd-print': 'answers'}},
     {'button': true, 'label': _('LaTeX source (ZIP)'), 'icon': 'file-code', 'attrs': {'data-dd-export': 'tex'}},
     {'button': true, 'label': _('Markdown'), 'icon': 'file-text', 'attrs': {'data-dd-export': 'md'}},
-    {'href': '/documents/all', 'label': _('Every document'), 'icon': 'layers'},
+    {'button': true, 'label': _('Word (.docx)'), 'icon': 'file-type', 'attrs': {'data-dd-export': 'docx'}},
     {'href': '/settings/pdf-engine/builds', 'label': _('Every build'), 'icon': 'file-down'},
     {'href': '/settings/pdf-engine/documents', 'label': _('Document defaults'), 'icon': 'settings'},
     {'form_action': '/documents/doc/delete', 'fields': {'path': path}, 'label': _('Move to the bin'), 'icon': 'trash', 'danger': true,
@@ -33,9 +35,11 @@
         <div class="dd-stack-head"><span class="dd-heading">{{ _("Parts") }}</span>
             <button type="button" class="icon-btn dd-fold-panel" data-dd-fold="left" aria-expanded="true" title="{{ _("Hide the parts") }}" aria-label="{{ _("Hide the parts") }}">{{ icon('chevron-left', 'icon-sm') }}</button></div>
         <ol class="dd-modules" data-dd-modules></ol>
-        <button type="button" class="dd-add" data-dd-add aria-haspopup="dialog" aria-expanded="false">{{ icon('plus', 'icon-sm') }} {{ _("Add a part") }}</button>
+        <button type="button" class="dd-add" data-dd-add aria-haspopup="dialog">{{ icon('plus', 'icon-sm') }} {{ _("Add a part") }}</button>
     </aside>
     <section class="dd-paper" aria-label="{{ _("The pages") }}">
+        {# The sheet and its answer sheet as two tabs of one document (István 2026-12-20), shown when it has answers to print. #}
+        <div class="dd-sheet-tabs" role="tablist" aria-label="{{ _("What the pages show") }}" data-dd-tabs hidden></div>
         <div class="dd-pages" data-dd-pages></div>
         {# Several parts picked (a click picks one, Ctrl or Cmd adds one, Shift picks the range; István 2026-12-13): one quiet bar
            floats over the foot of the pages, as in Tasks. Their shared settings show on the right. #}
@@ -61,4 +65,4 @@
     </aside>
 </div>
 {% endblock %}
-{% block extra_scripts %}<script defer src="{{ static_url('documents/cover_field.js') }}"></script><script defer src="{{ static_url('documents/designer.js') }}"></script>{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('documents/cover_field.js') }}"></script><script defer src="{{ static_url('documents/designer_parts.js') }}"></script><script defer src="{{ static_url('documents/designer.js') }}"></script>{% endblock %}

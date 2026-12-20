@@ -28,7 +28,6 @@ AREAS = [  # first match of a file's name wins; anything else is "core"
     ("academic", r"universit|academic|semester|discipline|course_sheet|grade|attendance"),
     ("teaching", r"teach"),
     ("documents", r"texign|document"),
-    ("atlas", r"atlas|map"),
     ("explorer", r"explorer|files|volume|syncthing"),
     ("media", r"music|sound|video|pineart|art_|art\.|captures|photo|player|lyrics"),
     ("feeds", r"feed|article|link"),

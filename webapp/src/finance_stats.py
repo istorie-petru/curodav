@@ -13,7 +13,14 @@ from datetime import date, datetime
 CURRENCIES = ["USD", "EUR", "RON", "GBP", "CHF", "CAD"]
 ACCOUNT_TYPES = [("cash", "Cash"), ("bank", "Bank account"), ("savings", "Savings"), ("credit_card", "Credit card")]
 TRANSACTION_TYPES = [("expense", "Expense"), ("income", "Income"), ("transfer", "Transfer")]
-CSV_COLUMNS = ["date", "description", "account", "type", "amount", "label", "tags", "to_account"]
+# "Set balance" makes an adjustment: a signed correction to one account, never income or spending. It is not offered as a type to pick.
+ALL_TYPES = TRANSACTION_TYPES + [("adjustment", "Balance correction")]
+ACCOUNT_GROUPS = [("everyday", "Everyday", ("bank", "cash")), ("savings", "Savings", ("savings",)), ("credit", "Credit", ("credit_card",))]
+# Account dots: the tag palette, handed out in turn to accounts that have no colour of their own.
+TAG_COLORS = ["red", "coral", "orange", "amber", "yellow", "lime", "sage", "green", "mint", "teal", "cyan", "sky",
+              "blue", "indigo", "violet", "purple", "plum", "magenta", "rose", "pink", "sand", "brown", "gray", "slate"]
+ACCOUNT_COLORS = ["blue", "green", "orange", "purple", "teal", "red", "indigo", "amber", "pink"]
+CSV_COLUMNS = ["date", "description", "account", "type", "amount", "label", "tags", "to_account", "to_amount"]
 
 
 def parse_amount(text: str) -> int | None:
@@ -31,14 +38,21 @@ def parse_amount(text: str) -> int | None:
     return sign * (int(whole or 0) * 100 + int(cents.ljust(2, "0") or 0))
 
 
-def format_money(minor: int, currency: str = "", signed: bool = False) -> str:
-    sign = "-" if minor < 0 else ("+" if signed and minor > 0 else "")
+DECIMALS = ("always", "needed", "never")
+
+
+def format_money(minor: int, currency: str = "", signed: bool = False, decimals: str = "always") -> str:
+    """decimals: "always" shows 12.00, "needed" shows 12 but 12.50, "never" rounds to 13."""
     whole, cents = divmod(abs(minor), 100)
-    text = f"{sign}{whole:,}.{cents:02d}"
+    if decimals == "never":
+        whole, cents = (abs(minor) + 50) // 100, 0
+    shown = whole * 100 + cents
+    sign = "" if not shown else ("-" if minor < 0 else ("+" if signed else ""))
+    text = f"{sign}{whole:,}" if decimals == "never" or (decimals == "needed" and not cents) else f"{sign}{whole:,}.{cents:02d}"
     return f"{text} {currency}".strip()
 
 
-TYPE_ABBREVIATIONS = {"expense": "Exp", "income": "Inc", "transfer": "Trf"}
+TYPE_ABBREVIATIONS = {"expense": "Exp", "income": "Inc", "transfer": "Trf", "adjustment": "Adj"}
 
 
 def short_date(day: str) -> str:
@@ -57,12 +71,19 @@ def effect_on(account_uid: str, txn: dict) -> int:
         return txn["amount"]
     if txn["type"] == "expense" and txn["account_uid"] == account_uid:
         return -txn["amount"]
+    if txn["type"] == "adjustment" and txn["account_uid"] == account_uid:
+        return txn["amount"]  # signed
     if txn["type"] == "transfer":
         if txn["account_uid"] == account_uid:
             return -txn["amount"]
         if txn.get("to_account_uid") == account_uid:
-            return txn["amount"]
+            return arrives(txn)
     return 0
+
+
+def arrives(txn: dict) -> int:
+    """What a transfer puts into the account it goes to: its own amount, or the other currency's amount it became."""
+    return txn.get("to_amount") or txn["amount"]
 
 
 def balance_on(account: dict, txns: list[dict], on: str | None = None) -> int:
@@ -133,15 +154,85 @@ def month_sections(txns: list[dict], accounts: dict[str, dict], currency: str = 
             block["expenses"].append(t)
         else:
             block["transfers"].append(t)
-            if accounts.get(t["to_account_uid"], {}).get("type") == "savings":
-                block["savings"] += t["amount"]
-            if accounts.get(t["account_uid"], {}).get("type") == "savings":
-                block["savings"] -= t["amount"]
+            if t["type"] == "transfer" and not t.get("to_amount"):  # a change of currency is neither saved nor spent here
+                if accounts.get(t["to_account_uid"], {}).get("type") == "savings":
+                    block["savings"] += t["amount"]
+                if accounts.get(t["account_uid"], {}).get("type") == "savings":
+                    block["savings"] -= t["amount"]
     for block in out.values():
         block["income_total"] = sum(t["amount"] for t in block["income"])
         block["expenses_total"] = sum(t["amount"] for t in block["expenses"])
         block["profit"] = block["income_total"] - block["expenses_total"]
     return list(out.values())
+
+
+def spark(values: list[int], width: int = 96, height: int = 24, pad: int = 2) -> str:
+    """Points of a small line for a row: the values spread across the width, the lowest at the bottom."""
+    if len(values) < 2:
+        return ""
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+    step = (width - 2 * pad) / (len(values) - 1)
+    return " ".join(f"{pad + i * step:.1f},{height - pad - (v - low) / span * (height - 2 * pad):.1f}" for i, v in enumerate(values))
+
+
+def running(account_uid: str, txns: list[dict], start: int) -> list[dict]:
+    """The account's rows oldest first, each with the balance after it (`after`) and its signed effect (`effect`)."""
+    total, out = start, []
+    for t in sorted(txns, key=lambda r: (r["date"], r.get("created_at") or "")):
+        effect = effect_on(account_uid, t)
+        total += effect
+        out.append({**t, "effect": effect, "after": total})
+    return out
+
+
+def year_months(txns: list[dict], accounts: dict[str, dict], year: int, currency: str) -> list[dict]:
+    """One row per month of the year in one currency: income, spent, what is left, and what moved into savings."""
+    keys = [f"{year:04d}-{m:02d}" for m in range(1, 13)]
+    rows = {k: {"month": k, "income": 0, "spent": 0, "saved": 0} for k in keys}
+    for t in txns:
+        row = rows.get(month_key(t["date"]))
+        if row is None or t.get("currency") != currency:
+            continue
+        if t["type"] == "income":
+            row["income"] += t["amount"]
+        elif t["type"] == "expense":
+            row["spent"] += t["amount"]
+        elif t["type"] == "transfer" and not t.get("to_amount"):
+            if accounts.get(t.get("to_account_uid"), {}).get("type") == "savings":
+                row["saved"] += t["amount"]
+            if accounts.get(t["account_uid"], {}).get("type") == "savings":
+                row["saved"] -= t["amount"]
+    top = max([max(r["income"], r["spent"]) for r in rows.values()] + [1])
+    for r in rows.values():
+        r["net"] = r["income"] - r["spent"]
+        r["income_share"] = round(r["income"] / top * 100)
+        r["spent_share"] = round(r["spent"] / top * 100)
+        r["title"] = month_title(r["month"])
+    return list(rows.values())
+
+
+def tag_spending(txns: list[dict], currency: str, months: int) -> list[dict]:
+    """Spending per tag in one currency, the largest first, with each tag's share and monthly average. A transaction with
+    several tags counts under each; one with none counts under ''. The average is rounded to whole units ("about N a month")."""
+    sums: dict[str, int] = defaultdict(int)
+    for t in txns:
+        if t["type"] != "expense" or t.get("currency") != currency:
+            continue
+        for tag in (t.get("tags") or [""]):
+            sums[tag] += t["amount"]
+    top = max(list(sums.values()) + [1])
+    rows = [{"tag": k, "amount": v, "share": round(v / top * 100), "average": round(v / max(months, 1) / 100) * 100} for k, v in sums.items()]
+    return sorted(rows, key=lambda r: (-r["amount"], r["tag"].lower()))
+
+
+def limit_rows(limits: list[dict], txns: list[dict]) -> list[dict]:
+    """Each monthly limit with what its tag spent in the given transactions (one month), in the limit's currency."""
+    out = []
+    for lim in limits:
+        spent = sum(t["amount"] for t in txns if t["type"] == "expense" and t.get("currency") == lim["currency"] and lim["tag"] in (t.get("tags") or []))
+        out.append({**lim, "spent": spent, "share": min(100, round(spent / lim["amount"] * 100)) if lim["amount"] else 0, "over": spent > lim["amount"]})
+    return out
 
 
 def balance_trend(accounts: list[dict], txns: list[dict], months: list[str]) -> list[dict]:
@@ -279,6 +370,7 @@ def to_csv(rows: list[dict]) -> str:
         writer.writerow({
             "date": row["date"], "description": row["description"], "account": row["account_name"],
             "type": row["type"], "amount": amount_input(row["amount"]), "label": row.get("label") or "",
+            "to_amount": amount_input(row["to_amount"]) if row.get("to_amount") else "",
             "tags": ";".join(row.get("tags") or []), "to_account": row.get("to_account_name") or "",
         })
     return buf.getvalue()
@@ -302,10 +394,10 @@ def parse_csv(text: str) -> tuple[list[dict], list[str]]:
             problems.append(f"Line {number}: the amount is not a number")
             continue
         kind = (row.get("type") or ("income" if amount > 0 else "expense")).lower()
-        if kind not in {k for k, _ in TRANSACTION_TYPES}:
+        if kind not in {k for k, _ in ALL_TYPES}:
             problems.append(f"Line {number}: the type must be income, expense or transfer")
             continue
-        rows.append({**{c: row.get(c, "") for c in CSV_COLUMNS}, "type": kind, "amount": abs(amount)})
+        rows.append({**{c: row.get(c, "") for c in CSV_COLUMNS}, "type": kind, "amount": amount if kind == "adjustment" else abs(amount)})
     return rows, problems
 
 

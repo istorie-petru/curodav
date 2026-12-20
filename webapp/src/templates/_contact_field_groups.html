@@ -167,6 +167,6 @@
 {% macro notes(contact) %}
     <div class="field field-wide">
         <label>{{ _("Notes") }}</label>
-        {{ textarea_input({'data-md': '', 'name': 'notes', 'rows': '3'}, contact.notes if contact else '') }}
+        {{ textarea_input({'data-md': '', 'name': 'notes', 'rows': '3'}, (contact.notes or '') if contact else '') }}
     </div>
 {% endmacro %}

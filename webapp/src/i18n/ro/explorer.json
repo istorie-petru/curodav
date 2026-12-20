@@ -42,7 +42,6 @@
  "Previous month": "Luna anterioară",
  "Search in %(a)s": "Caută în %(a)s",
  "Select all": "Selectează tot",
- "Select an item to see its details. Double click opens it.": "Selectează un element ca să-i vezi detaliile. Dublu clic îl deschide.",
  "Selected items": "Elemente selectate",
  "Show sensitive pictures": "Arată imaginile sensibile",
  "Show the sidebar": "Arată bara laterală",
@@ -57,5 +56,6 @@
  "Up to the folder": "Sus la dosar",
  "View, sort and filters": "Vizualizare, sortare și filtre",
  "Visit": "Vizitează",
- "Your notes and files": "Notițele și fișierele tale"
+ "Your notes and files": "Notițele și fișierele tale",
+ "A click opens an item; Ctrl or Shift selects.": "Un clic deschide un element; Ctrl sau Shift îl selectează."
 }

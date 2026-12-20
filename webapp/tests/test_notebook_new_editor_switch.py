@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 
 from starlette.testclient import TestClient
 
@@ -18,7 +17,7 @@ def test_tiptap_is_the_only_editor(monkeypatch, tmp_path):
         with db.connect(path) as conn:
             db.ensure_group(conn, "Uni")
             db.upsert_label_config(conn, {"name": "Uni", "label_group": "Uni"})
-            db.upsert_notebook_document(conn, {"uid": "d1", "title": "Note", "content_json": json.dumps({"blocks": []}), "document_type": "full", "note_type": ""})
+            db.upsert_notebook_document(conn, {"uid": "d1", "title": "Note", "blocks": [], "document_type": "full", "note_type": ""})
         page = client.get("/notebook/d1").text
         assert "tiptap.bundle.js" in page and "editorjs.umd.js" not in page
         legacy = client.get("/notebook/d1?editor=legacy").text
@@ -35,7 +34,7 @@ def test_every_link_to_a_note_opens_the_new_editor_and_a_note_it_cannot_hold_sta
         with db.connect(path) as conn:
             db.ensure_group(conn, "Uni")
             db.upsert_label_config(conn, {"name": "Uni", "label_group": "Uni"})
-            db.upsert_notebook_document(conn, {"uid": "odd", "title": "Odd", "content_json": json.dumps(odd), "document_type": "full",
+            db.upsert_notebook_document(conn, {"uid": "odd", "title": "Odd", "blocks": odd["blocks"], "document_type": "full",
                                                "note_type": "", "tags": ["Uni"]})
             db.set_notebook_pinned(conn, "odd", True)
         for url in ("/notebook", "/notebook/folder?kind=space&name=Uni"):

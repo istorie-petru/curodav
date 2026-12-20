@@ -12,15 +12,19 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from .. import i18n, notebook_export, notebook_page, teaching_docs
 from ..deps import get_db, respond, templates
-from . import cover_rules, designer, jobs, library, settings, spec as specs, themes
+from . import cover_rules, designer, jobs, library, notes_copy, settings, starts, themes
+from . import spec as specs
 
 router = APIRouter(prefix="/documents", tags=["texign"])
 settings_router = APIRouter(prefix="/settings/pdf-engine", tags=["texign"])
 SETTINGS = "/settings/pdf-engine"
 
-VIEWS = {"recipes": (i18n.N_("Recipes"), "file-json"), "themes": (i18n.N_("Themes"), "palette"), "cover": (i18n.N_("Cover details"), "book-image")}
+VIEWS = {"recipes": (i18n.N_("Recipes"), "file-json"), "themes": (i18n.N_("Themes"), "palette"), "cover": (i18n.N_("Cover details"), "book-image"),
+         "me": (i18n.N_("My details"), "user")}
 FRONT_LABELS = {"author": i18n.N_("Author"), "organization": i18n.N_("Organization"), "department": i18n.N_("Department"), "role": i18n.N_("Role"), "contact": i18n.N_("Contact"),
-                "version": i18n.N_("Version"), "status": i18n.N_("Status"), "location": i18n.N_("Place"), "copyright": i18n.N_("Copyright year"), "docid": i18n.N_("Document ID")}
+                "version": i18n.N_("Version"), "status": i18n.N_("Status"), "location": i18n.N_("Place"), "copyright": i18n.N_("Copyright year"), "docid": i18n.N_("Document ID"),
+                "address": i18n.N_("Address"), "phone": i18n.N_("Phone"), "email": i18n.N_("E-mail"), "logo": i18n.N_("Logo"), "signature": i18n.N_("Signature picture")}
+ME_LABELS = {"author": i18n.N_("Name"), "organization": i18n.N_("School or organisation"), "location": i18n.N_("Town")}  # the same details, named for letters
 COLOUR_LABELS = {"ink": "Text", "muted": "Labels and secondary text", "rule": "Lines", "accent": "Accent", "example": "Examples",
                  "remark": "Notes", "warning": "Warnings", "source": "Primary sources"}
 STATES = {"queued": ("Waiting", "gray"), "running": ("Building", "blue"), "done": ("Done", "green"), "failed": ("Failed", "red")}
@@ -69,67 +73,167 @@ def _context(conn, view: str, theme: str, q: str = "") -> dict:
                           "swatches": [t["colors"][k] for k in ("accent", "ink", "rule", "example")]} for t in listing]
         out["theme"] = {**chosen, "rows": [{"key": k, "label": COLOUR_LABELS[k], "value": chosen["colors"][k]} for k in themes.TOKENS]}
         out["default_theme"] = settings.get(conn)["theme"]
+    elif view == "me":
+        stored = settings.front(conn)
+        pictures = [{"uid": "", "name": i18n.gettext("None")}] + designer.picture_choices(conn)
+        out["me"] = [{"key": k, "label": ME_LABELS.get(k, FRONT_LABELS[k]), "value": stored[k], "pictures": pictures if k in ("logo", "signature") else None}
+                     for k in settings.ME]
     else:
         stored = settings.front(conn)
-        out["front"] = [{"key": k, "label": FRONT_LABELS[k], "value": stored[k]} for k in settings.FRONT]
+        out["front"] = [{"key": k, "label": FRONT_LABELS[k], "value": stored[k]} for k in settings.COVER]
         out["cover_options"] = cover_rules.options(conn)
     return out
 
 
-def _templates() -> list[dict]:
-    """The starts of the Open a document window; an exam from the bank only while the Teaching module is on."""
-    return [{"key": k, "name": v[0], "kinds": [designer.MODULES[x] for x in dict.fromkeys(v[1])]} for k, v in designer.TEMPLATES.items()
-            if k != "exam" or teaching_docs.on()]
+# The kinds' icons in the Documents list and the New window (István 2026-12-18: a list like Notes, the kind's icon instead of a picture).
+KIND_ICONS = {"worksheet": "pencil", "exam": "graduation-cap", "article": "file-text", "book": "book", "letter": "mail", "form": "clipboard",
+              "poster": "megaphone", "plan": "calendar", "cv": "id-card", "slides": "monitor"}
+RECENT = 20  # Recent shows the documents changed last, as the Notebook's Recent does
+
+
+def _list_href(**values: str) -> str:
+    pairs = {k: v for k, v in values.items() if v}
+    return "/documents" + ("?" + "&".join(f"{k}={quote(v)}" for k, v in pairs.items()) if pairs else "")
+
+
+def _list_context(conn, view: str = "", kind: str = "", q: str = "") -> dict:
+    """The Documents tab is a list like Notes (István 2026-12-18): one row per document, the right sidebar narrows it to Recent or a
+    kind and holds your templates; a row opens the designer."""
+    from datetime import datetime, timezone
+
+    q = (q or "").strip()
+    teaching_docs.migrate(conn)
+    docs = designer.listing(conn)
+    kinds: dict[str, dict] = {}
+    for d in docs:
+        k = d["kind"]
+        kinds.setdefault(k["key"], {"key": k["key"], "label": k["label"], "count": 0})["count"] += 1
+    view = view if view == "recent" else ""
+    kind = kind if kind in kinds else ""
+    shown = docs[:RECENT] if view == "recent" else [d for d in docs if d["kind"]["key"] == kind] if kind else docs
+    rows = [{**d, "icon": KIND_ICONS.get(d["kind"]["key"], "file-text"), "href": "/documents/edit?path=" + quote(d["path"]),
+             "updated": datetime.fromtimestamp(d["changed"], timezone.utc).date().isoformat()}
+            for d in shown if _has(q, d["title"], d["subtitle"])]
+    order = list(KIND_ICONS)
+    side_kinds = [{**k, "icon": KIND_ICONS.get(k["key"], "file-text"), "href": _list_href(kind=k["key"]), "on": k["key"] == kind}
+                  for k in sorted(kinds.values(), key=lambda k: (order.index(k["key"]) if k["key"] in order else 99, k["label"]))]
+    title = i18n.N_("Recent") if view == "recent" else next((k["label"] for k in side_kinds if k["on"]), i18n.N_("All documents"))
+    return {"rows": rows, "q": q, "view": view, "kind": kind, "title": title, "kinds": side_kinds,
+            "views": [{"key": "", "name": i18n.N_("All documents"), "icon": "file-text", "count": len(docs), "href": "/documents", "on": not view and not kind},
+                      {"key": "recent", "name": i18n.N_("Recent"), "icon": "clock", "count": min(RECENT, len(docs)), "href": _list_href(view="recent"), "on": view == "recent"}],
+            "my_templates": [{**t, "href": "/documents/new?start=" + quote("template:" + t["path"])} for t in starts.my_templates(conn)],
+            "nb_tabs": notebook_page.app_tabs(conn, "documents"), "ready": notebook_export.texign_ready(conn)}
 
 
 @router.get("")
-def workshop(request: Request, conn=Depends(get_db)):
-    """The Documents tab is a workshop (István 2026-12-12): it opens the document changed last; with none yet, the list's empty page."""
-    teaching_docs.migrate(conn)
-    docs = designer.listing(conn)
-    if docs:
-        return RedirectResponse("/documents/edit?path=" + quote(docs[0]["path"]), status_code=303)
-    return documents_list(request, "", conn)
+def documents_page(request: Request, view: str = "", kind: str = "", q: str = "", conn=Depends(get_db)):
+    """The Documents tab (István 2026-12-18): the list, no longer the designer on the last document."""
+    return templates.TemplateResponse("documents_list.html", {"request": request, "active_tab": "documents", **_list_context(conn, view, kind, q)})
 
 
 @router.get("/open")
-def open_window(request: Request, current: str = "", conn=Depends(get_db)):
-    """The Open a document window: a new one from a template, or one of yours."""
-    teaching_docs.migrate(conn)
-    return templates.TemplateResponse("documents_open_modal.html", {"request": request, "active_tab": "documents", "rows": designer.listing(conn), "current": current,
-                                                                    "templates": _templates()})
+def open_window():
+    """The Open a document window is gone (István 2026-12-18): the Documents list is where one is picked."""
+    return RedirectResponse("/documents", status_code=303)
 
 
 @router.get("/all")
-def documents_list(request: Request, q: str = "", conn=Depends(get_db)):
-    q = (q or "").strip()
-    teaching_docs.migrate(conn)
-    rows = [{**d, "kinds_text": ", ".join(str(i18n.gettext(designer.MODULES[k][0])) for k in dict.fromkeys(d["kinds"]) if k in designer.MODULES)}
-            for d in designer.listing(conn) if _has(q, d["title"], d["subtitle"])]
-    return templates.TemplateResponse("documents_list.html", {"request": request, "active_tab": "documents", "rows": rows, "q": q, "nb_tabs": notebook_page.app_tabs(conn, "documents"),
-                                                              "templates": _templates(),
-                                                              "ready": notebook_export.texign_ready(conn)})
+def documents_list(q: str = ""):
+    """The list moved to /documents itself."""
+    return RedirectResponse(_list_href(q=(q or "").strip()), status_code=303)
+
+
+# What each kind is for, on its card in the New window (István 2026-12-20, "friendly and simple")
+KIND_ABOUT = {"worksheet": i18n.N_("Questions for a class, with an answer sheet"), "article": i18n.N_("Text with headings, notes and sources"),
+              "book": i18n.N_("Chapters, a cover and contents"), "plan": i18n.N_("Wide tables over several pages"),
+              "slides": i18n.N_("Wide pages to show on a screen")}
+KIND_ICONS = {"worksheet": "pencil", "article": "file-text", "book": "book", "plan": "calendar", "slides": "monitor"}
+
+
+def _starts(conn) -> list[dict]:
+    """Start from, in the New document window: the blank kinds, your templates, the examples (István 2026-12-18)."""
+    out = [{"uid": "kind:" + k, "name": i18n.gettext(designer.KINDS[k]), "group": i18n.N_("Blank"), "kind": k,
+            "about": i18n.gettext(KIND_ABOUT.get(k, "")), "icon": KIND_ICONS.get(k, "file-text")} for k in designer.NEW_KINDS]
+    out += [{"uid": "template:" + t["path"], "name": t["name"], "group": i18n.N_("Your templates"), "icon": "copy"} for t in starts.my_templates(conn)]
+    kinds = {k: i18n.gettext(v) for k, v in designer.KINDS.items()}
+    out += [{"uid": "example:" + x["key"], "name": x["name"], "group": i18n.N_("Examples"), "icon": KIND_ICONS.get(x["kind"], "file-text"),
+             "about": kinds.get(x["kind"], x["kind"])} for x in starts.examples()]
+    return out
 
 
 @router.get("/new")
-def new_document_window(request: Request):
-    return templates.TemplateResponse("documents_new_modal.html", {"request": request, "active_tab": "documents",
-                                                                   "templates": [{"uid": t["key"], "name": t["name"]} for t in _templates()]})
+def new_document_window(request: Request, start: str = "", conn=Depends(get_db)):
+    """New asks first (István 2026-12-18): a title and where it starts from; Create opens it in the designer, Cancel leaves nothing.
+    The blank kinds are cards with a small page each; templates and examples fold under them (István 2026-12-20)."""
+    items = _starts(conn)
+    chosen = start if any(i["uid"] == start for i in items) else "kind:worksheet"
+    return templates.TemplateResponse("documents_new_modal.html", {"request": request, "active_tab": "documents", "starts": items, "start": chosen,
+                                                                   "kinds": [i for i in items if i.get("kind")], "others": [i for i in items if not i.get("kind")]})
 
 
 @router.post("/new")
-def new_document(title: str = Form(""), template: str = Form("blank"), kind: str = Form(""), open_it: str = Form("", alias="open"),
+def new_document(title: str = Form(""), start: str = Form(""), template: str = Form("blank"), kind: str = Form(""), open_it: str = Form("", alias="open"),
                  x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    """New is always a blank document (István 2026-12-12): a worksheet titled Untitled with a Title part, opened at once; its kind,
-    style and theme are picked in the Document panel."""
+    """A new document: from the New window's Start from (`kind:…`, `template:…` or `example:…`), or a blank of a kind."""
+    title = (title or "").strip()
+    how, _, what = (start or "").partition(":")
     try:
-        path = designer.create(conn, title or i18n.gettext("Untitled"), template, kind or ("worksheet" if template == "blank" else ""))
+        if how == "template":
+            path = starts.from_template(conn, what, title)
+        elif how == "example":
+            path = starts.from_example(conn, what, title)
+        else:
+            kind = what if how == "kind" else kind
+            if kind and kind not in designer.NEW_KINDS:
+                raise designer.DocumentError(i18n.gettext("New documents are worksheets, articles, books, plans or slides"))
+            path = designer.create(conn, title or i18n.gettext("Untitled"), template, kind or ("worksheet" if template == "blank" else ""))
     except (designer.DocumentError, PermissionError) as exc:
         return _fail(x_requested_with, "/documents", str(exc))
     href = "/documents/edit?path=" + quote(path)
-    if open_it:  # the New document window follows the redirect into the designer
-        return RedirectResponse(href, status_code=303)
+    if open_it:  # the New window follows the redirect into the designer, which opens ready to type (István 2026-12-20)
+        return RedirectResponse(href + "&new=1", status_code=303)
     return respond(x_requested_with, href, path=path)
+
+
+@router.post("/new/template")
+def new_from_template(path: str = Form(...), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """New > one of your templates (files in Templates/Documents)."""
+    try:
+        new = starts.from_template(conn, path)
+    except (designer.DocumentError, PermissionError) as exc:
+        return _fail(x_requested_with, "/documents", str(exc))
+    return respond(x_requested_with, "/documents/edit?path=" + quote(new), path=new)
+
+
+@router.post("/new/example")
+def new_from_example(key: str = Form(...), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """New > Start from an example (texign/examples)."""
+    try:
+        new = starts.from_example(conn, key)
+    except (designer.DocumentError, PermissionError) as exc:
+        return _fail(x_requested_with, "/documents", str(exc))
+    return respond(x_requested_with, "/documents/edit?path=" + quote(new), path=new)
+
+
+@router.post("/doc/template")
+def save_as_template(data: dict = Body(...), conn=Depends(get_db)):
+    """⋯ > Save as template: the document as it is now, kept in Templates/Documents for New."""
+    try:
+        path = starts.save_template(conn, data.get("doc") or {})
+    except (designer.DocumentError, PermissionError, ValueError) as exc:
+        return _doc_error(exc)
+    return {"path": path, "templates": starts.my_templates(conn)}
+
+
+@router.get("/doc/note")
+def note_text(src: str, conn=Depends(get_db)):
+    """A note's text to copy into a Text part (Add a part > From a note): notes are copied in, never linked (István 2026-12-17)."""
+    from .. import notebook_markdown_names
+
+    got = notes_copy.note_text(conn, src, notebook_markdown_names.from_db(conn))
+    if not got or not any(n["body"] for n in got):
+        return JSONResponse({"error": i18n.gettext("That note has no text to copy")}, status_code=422)
+    return {"notes": [{"title": n["title"], "body": n["body"]} for n in got[:40]]}
 
 
 @router.get("/edit")
@@ -142,7 +246,7 @@ def edit_document(request: Request, path: str = "", question: str = "", conn=Dep
                                                                   "nb_tabs": notebook_page.app_tabs(conn, "documents"),
                                                                   "ready": notebook_export.texign_ready(conn), "options": settings.allowed(conn),
                                                                   "labels": {"doc_class": notebook_latex_labels()["doc_class"]}, "question": question,
-                                                                  "teaching": teaching_docs.on()})
+                                                                  "teaching": designer.bank_on()})
 
 
 def notebook_latex_labels() -> dict:
@@ -179,7 +283,9 @@ def document_choices(conn=Depends(get_db)):
     labels = notebook_latex_labels()
     out["design"] = {k: [{"uid": v, "name": i18n.gettext(labels[k].get(v, v)) if k in labels else v} for v in values]
                      for k, values in settings.allowed(conn).items() if k in designer.DESIGN}
-    out["details"] = [{"key": k, "label": FRONT_LABELS[k]} for k in settings.FRONT]
+    out["details"] = [{"key": k, "label": FRONT_LABELS[k]} for k in settings.COVER]
+    out["templates"] = starts.my_templates(conn)
+    out["examples"] = starts.examples()
     out["front"] = settings.front(conn)
     out["look"] = {k: [{"uid": v, "name": i18n.gettext(n)} for v, n in values.items()] for k, values in designer.LOOK_CHOICES.items()}
     out["modules"] = [{**m, "label": i18n.gettext(m["label"]), "about": i18n.gettext(m["about"])} for m in out["modules"]]
@@ -228,31 +334,14 @@ def document_build(data: dict = Body(...), conn=Depends(get_db)):
     return {"job": job["id"], "printed": doc["printed"]}
 
 
-@router.get("/doc/bank")
-def document_bank(q: str = "", qtype: str = "", conn=Depends(get_db)):
-    """The question bank for the designer's "From the question bank" list (Teaching module)."""
-    if not teaching_docs.on():
-        return {"rows": []}
-    return {"rows": [{**r, "type_name": i18n.gettext(r["type_name"])} for r in teaching_docs.bank_rows(conn, q, qtype)]}
-
-
-@router.post("/doc/bank/summary")
-def document_bank_summary(data: dict = Body(...), conn=Depends(get_db)):
-    """How many questions of the bank fit each bank part, and where the exam's variants run short."""
-    if not teaching_docs.on():
-        return {"parts": {}, "shortages": []}
-    try:
-        return teaching_docs.summaries(conn, designer.normalize(conn, data.get("doc") or {}))
-    except designer.DocumentError as exc:
-        return _doc_error(exc)
-
-
 @router.get("/doc/export")
 def document_export(path: str, format: str = "tex", conn=Depends(get_db)):
     try:
         doc = designer.load(conn, path)
         if format == "md":
             body, ext, media = designer.markdown(conn, doc).encode(), "md", "text/markdown; charset=utf-8"
+        elif format == "docx":
+            body, ext, media = starts.docx(conn, doc), "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         else:
             body, ext, media = designer.tex_zip(conn, doc), "zip", "application/zip"
     except designer.DocumentError as exc:
@@ -389,6 +478,17 @@ def delete_theme(name: str, x_requested_with: str | None = Header(default=None),
     except themes.ThemeError as exc:
         return _fail(x_requested_with, f"{SETTINGS}/themes", str(exc))
     return respond(x_requested_with, f"{SETTINGS}/themes")
+
+
+@router.post("/me")
+async def save_me(request: Request, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """Settings > PDF engine > Documents > My details: each row saves itself."""
+    form = await request.form()
+    try:
+        settings.update_front(conn, {k: str(form.get(k) or "") for k in settings.ME if k in form})
+    except ValueError as exc:
+        return _fail(x_requested_with, view_url("me"), str(exc))
+    return respond(x_requested_with, view_url("me"))
 
 
 @router.post("/cover")

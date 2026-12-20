@@ -18,6 +18,13 @@
 \tl_gset:Nn \g_texign_sides_tl { two }
 \tl_new:N \g_texign_open_tl
 \tl_gset:Nn \g_texign_open_tl { right }
+% books only: where endnotes print (end of each chapter, or one list at the
+% end of the book grouped by chapter) and whether note numbers restart with
+% every chapter or run through the book
+\tl_new:N \g_texign_endnotes_tl
+\tl_gset:Nn \g_texign_endnotes_tl { chapter }
+\tl_new:N \g_texign_notenumbers_tl
+\tl_gset:Nn \g_texign_notenumbers_tl { chapter }
 % every way of naming a supported language -> its two-letter code
 \msg_new:nnn { texign } { unknown-lang }
   { Unknown~language~'#1'.~Texign~supports~ro,~en~and~fr. }
@@ -39,6 +46,8 @@
     answers .choices:nn = { hide , show , end } { \tl_gset_eq:NN \g_texign_answers_tl \l_keys_choice_tl } ,
     sides .choices:nn = { two , one } { \tl_gset_eq:NN \g_texign_sides_tl \l_keys_choice_tl } ,
     open  .choices:nn = { right , any } { \tl_gset_eq:NN \g_texign_open_tl \l_keys_choice_tl } ,
+    endnotes .choices:nn = { chapter , book } { \tl_gset_eq:NN \g_texign_endnotes_tl \l_keys_choice_tl } ,
+    notenumbers .choices:nn = { chapter , run } { \tl_gset_eq:NN \g_texign_notenumbers_tl \l_keys_choice_tl } ,
     % lang=ro|en|fr; the full names are accepted too (see \texign_lang:n)
     lang  .code:n = { \tl_gset:Ne \g_texign_lang_tl { \texign_lang:n {#1} } } ,
     notes .choices:nn = { margin , foot , end } { \tl_gset_eq:NN \g_texign_notes_tl \l_keys_choice_tl } ,

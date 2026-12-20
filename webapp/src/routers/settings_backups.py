@@ -5,12 +5,13 @@ Feature document: curodav-notes/documentation/features/api-and-mcp.md (Backups)
 
 from __future__ import annotations
 
+import threading
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from .. import auto_backups
+from .. import auto_backups, backup_watch, storage_use
 from ..api_write import EditError
 from ..deps import get_db, templates
 
@@ -38,6 +39,34 @@ def back_up_now(request: Request):
     settings = request.app.state.settings
     auto_backups.make(settings.db_path, settings.backup_dir, "manual")
     return _back("Backed up")
+
+
+@router.post("/settings/storage/count")
+def count_storage(request: Request):
+    """Counts what takes room again, in the background; the Storage section shows it when done."""
+    settings = request.app.state.settings
+    storage_use.refresh_in_background(settings.db_path, settings.backup_dir, settings.photo_cache_dir)
+    return RedirectResponse(url=f"{DATA_PAGE}?note={quote('Counting the storage again. Reload in a moment')}#storage", status_code=303)
+
+
+@router.post(PATH + "/rehearse")
+def rehearse_now(request: Request):
+    """Restores the newest backup into a throw-away copy in the background; the bell shows it running and its result."""
+    settings = request.app.state.settings
+    if backup_watch.status(settings.backup_dir)["running"]:
+        return _back("A rehearsal is already running")
+    threading.Thread(target=backup_watch.rehearse_safely, args=(settings.db_path, settings.backup_dir), daemon=True,
+                     name="backup-rehearsal").start()
+    return _back("Rehearsing a restore of the newest backup. The result shows here and in the bell")
+
+
+@router.post(PATH + "/copy")
+def copy_now(request: Request):
+    settings = request.app.state.settings
+    result = backup_watch.copy_to_disk(settings.db_path, settings.backup_dir)
+    if result is None:
+        return _back("No second disk is set up", error=True)
+    return _back("Copied to the second disk" if result["ok"] else result["detail"], error=not result["ok"])
 
 
 @router.get(PATH + "/{name}")

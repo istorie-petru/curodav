@@ -302,7 +302,7 @@ def test_the_window_renders_for_a_new_book_a_new_media_and_an_edited_book(conn):
 
 def test_delete_confirmation_names_what_still_uses_the_entry(conn):
     uid = db.upsert_citation(conn, {"title": "Used"})
-    db.upsert_notebook_document(conn, {"uid": "d1", "title": "N", "content_json": '{"blocks": []}', "document_type": "full", "note_type": "notes", "created_at": "2026-10-26", "updated_at": "2026-10-26"})
+    db.upsert_notebook_document(conn, {"uid": "d1", "title": "N", "blocks": [], "document_type": "full", "note_type": "notes", "created_at": "2026-10-26", "updated_at": "2026-10-26"})
     db.set_notebook_citations(conn, "d1", [uid])
     label = notebook_router._citation_delete_label(conn, db.get_citation(conn, uid))
     assert "1 notes" in label

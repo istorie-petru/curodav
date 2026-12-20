@@ -130,7 +130,7 @@ def test_a_notes_space_follows_its_tags(client):
     with db.connect(client.db) as conn:
         tags.add_tag(conn, "History", space="Teaching")
         tags.add_tag(conn, "Thesis", space="University")
-        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Sumer", "content_json": '{"blocks": []}', "document_type": "full", "note_type": "",
+        db.upsert_notebook_document(conn, {"uid": "n1", "title": "Sumer", "blocks": [], "document_type": "full", "note_type": "",
                                            "created_at": "2026-12-17T10:00:00", "updated_at": "2026-12-17T10:00:00"})
         conn.commit()
         notebook_props.set_field(conn, "n1", "tags", ["History"])

@@ -20,3 +20,4 @@ https://github.com/bigcat88/pillow_heif and in each wheel's `licenses` folder.
 
 `src/music_latin.py` reads Japanese with cutlet (MIT) and fugashi (MIT, BSD-3-Clause) over the UniDic dictionary in unidic-lite
 (dictionary BSD, by the UniDic Consortium), Korean with koroman (MIT) and Chinese with pypinyin (MIT).
+

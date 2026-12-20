@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from src import db, notebook_export
-from src.texign import designer
+from src.texign import designer, notes_copy
 from tests.test_documents_designer import docs  # noqa: F401
 from tests.test_notebook_export import client  # noqa: F401
 
@@ -27,7 +27,7 @@ def _blank(client, template, title="Rome"):
 def test_a_thesis_starts_in_the_academic_style_with_a_title_page(docs):
     doc = _blank(docs, "thesis")
     assert doc["kind"] == "book" and doc["look"]["style"] == "academic" and doc["look"]["density"] == "normal" and doc["look"]["spacing"] == "relaxed"
-    assert [m["type"] for m in doc["modules"]] == ["title", "contents", "text", "notes", "text", "bibliography", "appendix"]
+    assert [m["type"] for m in doc["modules"]] == ["title", "contents", "text", "text", "text", "bibliography", "appendix"]
     assert doc["modules"][2]["heading"] and doc["modules"][4]["heading"]
     doc["modules"][0].update(institution="Universitatea Babeș-Bolyai", supervisor="Prof. Ion Popescu", place="Cluj-Napoca")
     tex, _ = _tex(docs, doc)
@@ -80,29 +80,29 @@ def test_the_designer_offers_the_styles_with_their_scope_and_the_layouts(docs):
 
 
 def _recap(monkeypatch, doc):
-    notes = {"tag:Comunism": [{"uid": "n1", "title": "Alegerile din 1946", "blocks": BLOCKS}, {"uid": "n2", "title": "Abdicarea", "blocks": BLOCKS}],
-             "tag:Holocaust": [{"uid": "n3", "title": "Transnistria", "blocks": BLOCKS}]}
-    monkeypatch.setattr(designer, "_chapter_notes", lambda conn, source: notes.get(source, []))
+    """A recap book as it was before 2026-12-17: a Chapters from tags part, its notes linked."""
+    notes = {"tag:Comunism": [{"uid": "n1", "title": "Alegerile din 1946", "body": "The army took the capital."}, {"uid": "n2", "title": "Abdicarea", "body": "## Regele\n\nPleacă."}],
+             "tag:Holocaust": [{"uid": "n3", "title": "Transnistria", "body": "The army took the capital."}]}
+    monkeypatch.setattr(notes_copy, "note_text", lambda conn, source, names: notes.get(source, [{"title": source, "body": "", "uid": ""}]))
     monkeypatch.setattr(designer, "_glossary", lambda conn, uids: [{"term": "Sovietizare", "definition": "Preluarea modelului URSS."}] if "n1" in uids else [])
-    monkeypatch.setattr(designer, "_self_check", lambda conn, word, limit=6: ["Ce s-a întâmplat în 1946?"] if word == "Comunism" else [])
-    chapters = next(m for m in doc["modules"] if m["type"] == "chapters")
-    chapters["sources"] = ["tag:Comunism", "tag:Holocaust", "note:n9"]
+    k = next(k for k, m in enumerate(doc["modules"]) if m["type"] == "text")
+    doc["modules"][k] = {"id": "ch", "type": "chapters", "sources": ["tag:Comunism", "tag:Holocaust"], "intro": True, "terms": True, "check": True}
     return doc
 
 
-def test_a_recap_book_makes_a_chapter_of_every_tag(docs, monkeypatch):
+def test_an_older_recap_book_has_its_chapters_copied_in_as_text(docs, monkeypatch):
+    """Notes are copied into documents, never linked (István 2026-12-17): a recap's chapters become text, a callout and terms."""
     doc = _recap(monkeypatch, _blank(docs, "recap"))
-    assert doc["look"]["style"] == "classroom" and doc["design"]["doc_class"] == "book"
-    tex, _ = _tex(docs, doc)
-    assert r"\chapter{Comunism}" in tex and r"\chapter{Holocaust}" in tex and r"\section{Alegerile din 1946}" in tex
-    assert r"\begin{texigninthis}" in tex and r"\texigninthisitem{\thechapter.1}{Abdicarea}" in tex
-    assert tex.count(r"\begin{texignkeyterms}") == 1 and r"\item[Sovietizare]" in tex and r"\item Ce s-a întâmplat în 1946?" in tex
-    assert r"\texigncontents{chapters}" in tex and r"\texignchapter{big}" in tex
-    chapters = next(m for m in doc["modules"] if m["type"] == "chapters")
-    chapters.update(intro=False, terms=False, check=False)
-    tex, _ = _tex(docs, doc)
-    assert "texigninthis" not in tex.split(r"\begin{document}")[1] and r"\begin{texignkeyterms}" not in tex
-    page = docs.post("/documents/doc/preview", json={"doc": doc}).text
+    with db.connect(docs.app.state.settings.db_path) as conn:
+        clean = designer.normalize(conn, doc)
+    kinds = [m["type"] for m in clean["modules"]]
+    assert "chapters" not in kinds and kinds.count("callout") == 2 and "terms" in kinds
+    chapter = next(m for m in clean["modules"] if m["type"] == "text" and m["heading"] == "Comunism")
+    body = next(m for m in clean["modules"] if m["id"] == "ch-n0")["body"]
+    assert chapter and "# Alegerile din 1946" in body and "### Regele" in body
+    tex, _ = _tex(docs, clean)
+    assert r"\chapter{Comunism}" in tex and r"\chapter{Holocaust}" in tex and r"\item[Sovietizare]" in tex and "Alegerile din 1946" in tex
+    page = docs.post("/documents/doc/preview", json={"doc": clean}).text
     assert "Comunism" in page and "Alegerile din 1946" in page
 
 
@@ -135,13 +135,13 @@ def test_new_is_a_blank_worksheet_opened_at_once(docs):
     assert made.status_code == 303 and "Untitled" in made.headers["location"]
     with db.connect(docs.app.state.settings.db_path) as conn:
         doc = designer.load(conn, "Home/Documents/Untitled.document.json")
-    assert doc["kind"] == "worksheet" and [m["type"] for m in doc["modules"]] == ["title"]
-    assert doc["look"]["style"] == "classroom" and doc["look"]["density"] == "compact" and doc["look"]["nameline"] is True
+    assert doc["kind"] == "worksheet" and [m["type"] for m in doc["modules"]] == ["nameline", "title", "question"]
+    assert doc["look"]["style"] == "classroom" and doc["look"]["density"] == "compact" and "nameline" not in doc["look"]
 
 
 def test_a_kind_prints_only_its_parts_and_keeps_the_rest_in_the_file(docs):
     doc = _blank(docs, "worksheet")
-    doc["modules"][2]["item"] = {"q": "Why the crusades?", "points": 2}
+    doc["modules"][3]["item"] = {"q": "Why the crusades?", "points": 2}
     doc["kind"] = "article"
     tex, _ = _tex(docs, doc)
     assert "Why the crusades?" not in tex and r"\begin{exercise}" not in tex
@@ -182,8 +182,10 @@ def test_each_kind_keeps_its_own_defaults(docs):
 
 def test_the_panel_gets_kinds_groups_and_defaults(docs):
     got = docs.get("/documents/doc/choices").json()
-    assert [k["uid"] for k in got["kinds"]] == ["worksheet", "article", "book"] and len(got["densities"]) == 3
+    assert [k["uid"] for k in got["kinds"]] == ["worksheet", "article", "book", "letter", "form", "poster", "plan", "cv", "slides"] and len(got["densities"]) == 3
+    assert [k["uid"] for k in got["kinds"] if not k["old"]] == ["worksheet", "article", "book", "plan", "slides"]
     parts = {m["type"]: m["kinds"] for m in got["modules"]}
-    assert "article" not in parts["exercises"] and parts["cover"] == ["book"] and "worksheet" in parts["grid"]
-    assert {g["key"] for g in got["groups"]} == {"write", "pictures", "questions", "frame", "arrange"}
-    assert got["defaults"]["worksheet"]["classroom"]["compact"]["nameline"] is True and got["starts"]["book"]["density"] == "normal"
+    assert "article" not in parts["exercises"] and parts["cover"] == ["article", "book"] and "worksheet" in parts["grid"]
+    assert {g["key"] for g in got["groups"]} == {"write", "pictures", "letters", "questions", "frame", "arrange"}
+    assert set(parts["notes"]) == set(designer.KINDS) and "chapters" not in parts and "letter" in parts["signature"]
+    assert "nameline" not in got["defaults"]["worksheet"]["classroom"]["compact"] and got["starts"]["book"]["density"] == "normal"

@@ -20,6 +20,13 @@ def pytest_collection_modifyitems(items):
     items.sort(key=lambda item: 0 if item.get_closest_marker("core") else 1)
 
 
+@pytest.fixture(autouse=True)
+def _clock_back():
+    """A test that pins src.clock without a fixture never leaves the next tests in its day."""
+    yield
+    clock.set_override(None)
+
+
 @pytest.fixture
 def frozen_today():
     """Pin src.clock to a given date for one test: `frozen_today(date(2026, 10, 9))`."""
@@ -45,6 +52,12 @@ def pytest_sessionfinish(session, exitstatus):
         base = session.config._tmp_path_factory.getbasetemp() if hasattr(session.config, "_tmp_path_factory") else None
         if base is not None:
             shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_machine_syncthing(monkeypatch):
+    """Moves in tests never ask the developer's own desktop Syncthing about its folders (syncthing_hold.py)."""
+    monkeypatch.setenv("CC_MACHINE_SYNCTHING", "off")
 
 
 @pytest.fixture(autouse=True)

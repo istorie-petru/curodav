@@ -1,4 +1,4 @@
-"""The settings pages of Documents, Atlas and Captures (Settings > Modules) and of Feeds (Settings > Core): they open, they save, and what
+"""The settings pages of Documents and Captures (Settings > Modules) and of Feeds (Settings > Core): they open, they save, and what
 they save is what new documents and new feeds start from."""
 
 from __future__ import annotations
@@ -31,36 +31,35 @@ def _conn(client):
 
 
 def test_each_new_app_has_its_own_settings_page_in_its_group(client):
-    for url, words in (("/settings/pdf-engine", ("TeX Live", "Map engine")),
+    for url, words in (("/settings/pdf-engine", ("TeX Live",)),
                        ("/settings/pdf-engine/documents", ("New documents", "Colophon", "Cover details", "Each kind starts as")),
-                       ("/settings/pdf-engine/maps", ("C: &gt; Maps", "Map builds")),
-                       ("/settings/pdf-engine/places", ("The map engine is not installed",)),
-                       ("/settings/pdf-engine/builds", ("Documents and notes", "Maps")),
+                       ("/settings/pdf-engine/builds", ("Documents and notes",)),
                        ("/settings/web-apps/captures", ("Pictures and videos", "HEIC pictures", "Place names", "Curodav Captures", "Address")),
                        ("/settings/feeds", ("Feeds followed", "Articles kept", "Importance"))):
         page = client.get(url)
         assert page.status_code == 200, url
         assert all(w in page.text for w in words), url
     urls = {k: m.settings_url for k, m in modules.MODULES.items()}
-    assert (urls["texign"], urls["atlas"], urls["captures"]) == ("/settings/pdf-engine/documents", "/settings/pdf-engine/maps", "/settings/web-apps/captures")
-    for old, new in (("/settings/documents", "/settings/pdf-engine/documents"), ("/settings/atlas", "/settings/pdf-engine/maps"),
+    assert (urls["texign"], urls["captures"]) == ("/settings/pdf-engine/documents", "/settings/web-apps/captures") and "atlas" not in urls
+    for old, new in (("/settings/documents", "/settings/pdf-engine/documents"),
                      ("/settings/documents/themes", "/settings/pdf-engine/themes"), ("/settings/documents/cover", "/settings/pdf-engine/documents/cover"),
-                     ("/atlas/builds", "/settings/pdf-engine/builds#maps"), ("/settings/captures", "/settings/web-apps/captures")):
+                     ("/settings/captures", "/settings/web-apps/captures")):
         assert client.get(old, follow_redirects=False).headers["location"] == new, old
+    for gone in ("/atlas", "/settings/pdf-engine/maps", "/settings/pdf-engine/places", "/settings/atlas"):  # Atlas moved to Cphy (AT-22)
+        assert client.get(gone, follow_redirects=False).status_code == 404, gone
     assert "/settings/modules" not in urls.values()  # no module tab falls back on the Modules list
 
 
 def test_the_pdf_engine_is_its_own_page_on_the_settings_home(client, monkeypatch):
     from src import header_views
 
-    monkeypatch.setattr(modules, "enabled_keys", lambda: {"texign", "atlas", "notebook"})
+    monkeypatch.setattr(modules, "enabled_keys", lambda: {"texign", "notebook"})
     assert "/settings/pdf-engine" not in [u for _, u in modules.settings_items()]  # not a tab under Modules
     names = [g["name"] for g in header_views.current_settings_groups()]
     assert names[names.index("Modules") + 1:names.index("Modules") + 3] == ["Web apps", "PDF engine"]
     assert "/settings/pdf-engine" in client.get("/settings").text
     views = [u for _, u in header_views.pdf_engine_group()["items"]]
-    assert views == ["/settings/pdf-engine", "/settings/pdf-engine/documents", "/settings/pdf-engine/themes", "/settings/pdf-engine/maps",
-                     "/settings/pdf-engine/places", "/settings/pdf-engine/builds"]
+    assert views == ["/settings/pdf-engine", "/settings/pdf-engine/documents", "/settings/pdf-engine/themes", "/settings/pdf-engine/builds"]
 
 
 def test_a_document_choice_is_saved_and_refused_when_unknown(client):

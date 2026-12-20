@@ -187,8 +187,12 @@
 \skip_new:N \texigngap
 \AtBeginDocument { \skip_gset:Nn \texigngap { 0.6 \baselineskip plus 0.1 \baselineskip minus 0.05 \baselineskip } }
 % \texignairy: papers and books breathe, only worksheets stay compact (István 2026-12-12): one line's gap between paragraphs and parts
-\NewDocumentCommand \texignairy { }
-  { \AtBeginDocument { \skip_gset:Nn \texigngap { 0.95 \baselineskip plus 0.15 \baselineskip minus 0.05 \baselineskip } \setlength \parskip { \texigngap } } }
+% (István 2026-12-20) its optional argument is the gap in lines: Normal 0.95, Loose 1.5
+\NewDocumentCommand \texignairy { O{0.95} }
+  { \AtBeginDocument { \skip_gset:Nn \texigngap { #1 \baselineskip plus 0.15 \baselineskip minus 0.05 \baselineskip } \setlength \parskip { \texigngap } } }
+% \texigngapsize{0.45}: the gap between blocks in lines, paragraphs left as they are (Compact)
+\NewDocumentCommand \texigngapsize { m }
+  { \AtBeginDocument { \skip_gset:Nn \texigngap { #1 \baselineskip plus 0.1 \baselineskip minus 0.05 \baselineskip } } }
 % what stands out: bold and the accent colour (Texign's own), or only letter case (\texignemphasis{case}:
 % no bold, no colour; headings in capitals, strong text in capitals)
 \cs_new_protected:Npn \texignstrongfont { \bfseries }

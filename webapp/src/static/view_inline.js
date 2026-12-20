@@ -7,13 +7,19 @@
   }
 
   async function save(host, value) {
-    const resp = await fetch(host.dataset.viUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ field: host.dataset.viField, value }),
-    });
-    const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.error || "Could not save that change");
+    // The row says it is saving, then shows a small tick (the same sign the apps' rows show, ui/feedback.js).
+    const sign = window.CCUI && window.CCUI.savingSign ? window.CCUI.savingSign(host) : { done() {}, failed() {} };
+    let resp, body;
+    try {
+      resp = await fetch(host.dataset.viUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ field: host.dataset.viField, value }),
+      });
+      body = await resp.json().catch(() => ({}));
+    } catch (err) { sign.failed(); throw err; }
+    if (!resp.ok) { sign.failed(); throw new Error(body.error || "Could not save that change"); }
+    sign.done();
     document.dispatchEvent(new CustomEvent("cc-vi-saved", { detail: { url: host.dataset.viUrl, field: host.dataset.viField, body } }));
     // A save that can be taken back says how: the toast offers Undo, which posts the field to the given address.
     if (body.undo && window.ccToast) {

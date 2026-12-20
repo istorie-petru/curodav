@@ -23,13 +23,13 @@
     var input = zone.querySelector('input[type="file"]');
     var files = e.dataTransfer && e.dataTransfer.files;
     if (!input || !files || !files.length) return;
-    // A box that takes folders (upload_input with `folders`) opens them and takes the files inside (ui/drop.js).
-    if (zone.hasAttribute("data-upload-folders") && window.CCUI && window.CCUI.dropped) {
-      window.CCUI.dropped(e.dataTransfer, zone.ccWanted || function () { return true; }).then(function (got) {
+    // A box that takes folders (ui/fields.js CCUI.upload with `folders`) opens them and takes the files inside.
+    if (zone.hasAttribute("data-upload-folders") && window.CCUI && window.CCUI.takeDrop) {
+      window.CCUI.takeDrop(e.dataTransfer, { folders: true, wanted: zone.ccWanted }).then(function (got) {
         var dt = new DataTransfer();
-        got.files.forEach(function (f) { dt.items.add(f); });
+        got[0].forEach(function (f) { dt.items.add(f); });
         input.files = dt.files;
-        input.ccFiles = got.files; // the dropped files themselves, with where each sat (ccPath)
+        input.ccFiles = got[0]; // the dropped files themselves, with where each sat (ccPath)
         input.dispatchEvent(new Event("change", { bubbles: true }));
       });
       return;

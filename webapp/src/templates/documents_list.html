@@ -1,46 +1,75 @@
-{# Documents (texign/page.py): the documents made in the designer, kept as files in Home > Documents. New makes a blank worksheet and opens it. Builds, recipes, themes and cover details are in Settings > Documents. #}
+{# Documents (texign/page.py; István 2026-12-18): a list like Notes. One row per document made in the designer (files in α > Documents):
+   the kind's icon, the title (cut with dots when long; no subtitle, István 2026-12-18), the kind as its one pill, the day it changed. The right sidebar narrows it to Recent or a kind
+   and starts a new one from your templates; a row opens the designer, + asks for a title first (documents_new_modal.html). #}
+{% set page_add = {'href': '/documents/new', 'label': _('New document')} %}
 {% extends "base.html" %}
 {% from "_empty_state.html" import empty_state %}
 {% from "_action_menu.html" import action_menu %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar with context %}
 {% block title %}{{ _("Documents") }}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{{ static_url('documents/designer.css') }}">{% endblock %}
-{% block main_class %}main-full-width{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
+{% block main_class %}main-full-width nbp-main{% endblock %}
 {% block content %}
 <h1 class="sr-only">{{ _("Documents") }}</h1>
-{# Documents is a view of the Notebook (István 2026-12-12): the Notebook header and tabs. #}
 {% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
-{{ header_bar('/documents/all', 'Search documents', q) }}
-<a class="icon-btn" href="/settings/pdf-engine/documents" title="{{ _("Settings, builds, themes and cover details") }}" aria-label="{{ _("Documents settings") }}">{{ icon('settings', 'icon-sm') }}</a>
-<form method="post" action="/documents/new" data-follow-redirect><input type="hidden" name="open" value="1"><button type="submit" class="icon-btn" title="{{ _("New document") }}" aria-label="{{ _("New document") }}">{{ icon('plus', 'icon-sm') }}</button></form>
+{{ header_bar('/documents', 'Search documents', q, keep={'view': view, 'kind': kind}) }}
+<a class="icon-btn" href="/settings/pdf-engine/documents" title="{{ _("Document defaults") }}" aria-label="{{ _("Document defaults") }}">{{ icon('settings', 'icon-sm') }}</a>
+<button type="button" class="icon-btn header-rsb-btn" data-rsb-toggle="notebook" title="{{ _("Hide the sidebar") }}" aria-label="{{ _("Hide the sidebar") }}" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
 {% endcall %}
-<div class="dl">
-    {% if not ready %}<p class="dl-warn">{{ icon('alert-triangle', 'icon-sm') }} {{ _("TeX Live is not installed on the server: you can design documents, and print them once it is.") }}</p>{% endif %}
-    <section aria-labelledby="dl-list-title">
-        <h2 class="dl-heading" id="dl-list-title">{{ _("Your documents") }}</h2>
+<div class="nbp nbp-one nbp-with-tree">
+    <div class="nbp-side">
+    <div class="rsb-handle" data-rsb-handle="notebook" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
+    <nav class="nbp-tree" id="nbp-tree" aria-label="{{ _("Documents") }}">
+        <div class="nbp-tree-heading nbp-tree-views">{{ _("Documents") }}</div>
+        <ul class="nbp-tree-list nbp-tree-views">
+            {% for v in views %}
+            <li><a class="nbp-tree-row{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name|tr }}</span>{% if v.count %}<span class="nbp-tree-count">{{ v.count }}</span>{% endif %}</a></li>
+            {% endfor %}
+        </ul>
+        {% if kinds %}
+        <div class="nbp-tree-heading">{{ _("Kinds") }}</div>
+        <ul class="nbp-tree-list">
+            {% for k in kinds %}
+            <li><a class="nbp-tree-row{% if k.on %} is-on{% endif %}" href="{{ k.href }}"{% if k.on %} aria-current="page"{% endif %}>{{ icon(k.icon, 'icon-sm') }}<span>{{ k.label }}</span><span class="nbp-tree-count">{{ k.count }}</span></a></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if my_templates %}
+        {# A template here starts a new document from it, through the New window. #}
+        <div class="nbp-tree-heading">{{ _("Templates") }}</div>
+        <ul class="nbp-tree-list">
+            {% for t in my_templates %}
+            <li><a class="nbp-tree-row" href="{{ t.href }}" data-modal>{{ icon('copy', 'icon-sm') }}<span>{{ t.name }}</span></a></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </nav>
+    </div>
+    <section class="nbp-body" id="nbp-body" aria-label="{{ title|tr }}">
+        <div class="nbp-bar"><h2 class="nbp-title">{{ title|tr }}</h2><span class="spacer"></span></div>
         {% if rows %}
-        <ul class="dl-grid">
+        <ul class="nbp-list">
             {% for d in rows %}
-            <li class="dl-card">
-                <a class="dl-card-link" href="/documents/edit?path={{ d.path | urlencode }}">
-                    <span class="dl-card-sheet" aria-hidden="true"><span class="dl-card-title">{{ d.title }}</span>{% if d.subtitle %}<span class="dl-card-sub">{{ d.subtitle }}</span>{% endif %}</span>
-                    <span class="dl-card-meta">{{ d.kind.label }} · {{ ngettext('%(num)s part', '%(num)s parts', d.modules) }}{% if d.kinds_text %} · {{ d.kinds_text }}{% endif %}</span>
-                </a>
-                {{ action_menu([
-                    {'href': '/documents/edit?path=' ~ (d.path | urlencode), 'icon': 'pencil', 'label': _('Open in the designer')},
-                    {'form_action': '/documents/doc/duplicate', 'fields': {'path': d.path}, 'icon': 'copy', 'label': _('Duplicate')},
-                    {'href': '/explorer/files/open?path=' ~ (d.path | urlencode) ~ '&download=1', 'icon': 'download', 'label': _('Download the file')},
-                    {'form_action': '/documents/doc/delete', 'fields': {'path': d.path}, 'icon': 'trash', 'label': _('Move to the bin'), 'danger': true,
-                     'confirm': _('Move %(a)s to the bin?', a=d.title)}], 'Document actions') }}
-            </li>
+            <li><a class="nbp-row" href="{{ d.href }}">
+                <span class="nbp-row-icon" data-style="color: var(--cal-text-gray)">{{ icon(d.icon, 'icon-sm') }}</span>
+                <span class="nbp-row-title" title="{{ d.title }}">{{ d.title }}</span>
+                <span class="nbp-row-tags">{% if not kind %}<span class="cell-tag cal-{{ d.kind.color }}">{{ d.kind.label }}</span>{% endif %}</span>
+                <span class="nbp-row-when">{{ d.updated | relative_date }}</span>
+            </a>
+            {{ action_menu([
+                {'form_action': '/documents/doc/duplicate', 'fields': {'path': d.path}, 'icon': 'copy', 'label': _('Duplicate')},
+                {'href': '/explorer/files/open?path=' ~ (d.path | urlencode) ~ '&download=1', 'icon': 'download', 'label': _('Download the file')},
+                {'form_action': '/documents/doc/delete', 'fields': {'path': d.path}, 'icon': 'trash', 'label': _('Move to the bin'), 'danger': true,
+                 'confirm': _('Move %(a)s to the bin?', a=d.title)}], aria_label='More actions for ' ~ d.title) }}</li>
             {% endfor %}
         </ul>
         {% elif q %}
         {{ empty_state('No document matches ' ~ q, 'search') }}
         {% else %}
-        {% call empty_state('No documents yet', 'file-text') %}<form method="post" action="/documents/new" data-follow-redirect><input type="hidden" name="open" value="1"><button type="submit" class="icon-btn" title="{{ _("New document") }}" aria-label="{{ _("New document") }}">{{ icon('plus', 'icon-sm') }}</button></form>{% endcall %}
+        {% call empty_state('No documents yet', 'file-text') %}<a class="btn primary" href="/documents/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New document") }}</a>{% endcall %}
         {% endif %}
     </section>
 </div>
 {% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script>{% endblock %}

@@ -166,14 +166,11 @@
       (v) => { if (v === "") delete state.rules[key]; else state.rules[key] = v; }, () => ({ rules: state.rules }), anyLabel);
     // The app's own date field (date_time_fields.js), built in place of the value.
     const dateRow = (icon, label, key) => row(icon, label, () => (state.rules[key] ? shortDay(state.rules[key]) : ""), (el, value, paint) => {
-      const hidden = C.h("input", { type: "hidden", class: "dtf-value" });
-      const field = C.h("div", { class: "dtf dtf-date", "data-dtf": "date", "data-dtf-short": true, "data-dtf-week-start": "1" },
-        C.h("input", { type: "text", class: "dtf-input", autocomplete: "off", spellcheck: "false", "aria-label": label }),
-        C.h("button", { type: "button", class: "dtf-btn", tabindex: "-1", "aria-label": "Choose " + label.toLowerCase(), "aria-haspopup": "dialog" }, CCUI.icon("chevron-down")), hidden);
+      const day = CCUI.dateField({ label, value: state.rules[key] || "" });
+      const hidden = day.input, field = day.el;
       const editor = C.h("div", { class: "vf-editor vi-edit vf-inline" }, C.h("div", { class: "field" }, field));
       el.classList.add("is-open");
       el.append(editor);
-      if (state.rules[key] && window.CCDateField) window.CCDateField.set(hidden, state.rules[key]);
       hidden.addEventListener("change", () => {
         if ((hidden.value || "") === (state.rules[key] || "")) return;
         if (hidden.value) state.rules[key] = hidden.value; else delete state.rules[key];

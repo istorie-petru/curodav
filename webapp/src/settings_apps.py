@@ -1,4 +1,4 @@
-"""What the settings pages of the apps that came in December 2026 show: Documents, Atlas and Captures under Modules, Feeds under Core.
+"""What the settings pages of the apps that came in December 2026 show: Documents and Captures under Modules, Feeds under Core.
 
 Each page is a section heading and a card of rows (rules/frontend-conventions.md); this module only gathers the values, so the router
 (routers/settings_apps.py) runs no SQL.
@@ -15,7 +15,6 @@ from typing import Any
 
 YES_NO = [{"uid": "1", "name": "Yes"}, {"uid": "0", "name": "No"}]
 TEXIGN_INSTALL = "sudo curodav-ctl texign install"
-ATLAS_INSTALL = "sudo curodav-ctl atlas install"
 
 
 def _items(pairs) -> list[dict[str, str]]:
@@ -40,14 +39,18 @@ def documents(conn: sqlite3.Connection) -> dict[str, Any]:
             ("citations", i18n.N_("Citations"), "", notebook_latex.CITATIONS.items(), "quote"),
             ("bibliography", "Bibliography", "A list of the works cited at the end", [("1", "Yes"), ("0", "No")], "library"),
             ("sides", i18n.N_("Pages"), "Books only", [("two", "Two-sided"), ("one", "One-sided")], "book-open"),
+            ("notenumbers", i18n.N_("Note numbers"), "Books only", notebook_latex.NOTENUMBERS.items(), "list-ordered"),
+            ("endnotes", i18n.N_("Endnotes at"), "Books with endnotes", notebook_latex.ENDNOTES.items(), "list-end"),
             ("theme", i18n.N_("Colours"), "", themes.names(conn).items(), "palette"),
             ("cover", i18n.N_("Cover"), "", settings.COVERS.items(), "book-image"),
             ("colophon", "Colophon", "A last page with the cover details", [("1", "Yes"), ("0", "No")], "info")]
-    filled = sum(1 for v in settings.front(conn).values() if v)
+    stored = settings.front(conn)
+    filled = sum(1 for k in settings.COVER if stored[k])
+    me_filled = sum(1 for k in settings.ME if stored[k])
     from .texign import designer
 
     kinds = []
-    for key, name in designer.KINDS.items():  # what each kind starts from: its theme and style (the rest is saved from a document's panel)
+    for key, name in ((k, designer.KINDS[k]) for k in designer.NEW_KINDS):  # what each kind New offers starts from: its theme and style (the rest is saved from a document's panel)
         look = designer.default_look(conn, key)
         kinds.append({"key": key, "name": name, "theme": look["style"], "density": look["density"],
                       "saved": designer.saved_default(conn, f"{designer.LOOK_KEY}_{key}") is not None,
@@ -57,55 +60,16 @@ def documents(conn: sqlite3.Connection) -> dict[str, Any]:
         "kinds": kinds,
         "ready": ready, "install": TEXIGN_INSTALL,
         "rows": [{"key": k, "label": label, "hint": hint, "items": _items(items), "value": chosen.get(k, ""), "icon": icon} for k, label, hint, items, icon in rows],
-        "themes": len(themes.listing(conn)), "recipes": len(library.recipes(conn)), "front_filled": filled, "front_total": len(settings.FRONT),
+        "themes": len(themes.listing(conn)), "recipes": len(library.recipes(conn)), "front_filled": filled, "front_total": len(settings.COVER),
+        "me_filled": me_filled, "me_total": len(settings.ME),
     }
 
 
-def atlas(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Settings > Modules > PDF engine, its Atlas half: the map engine, where the maps are and how the builds went."""
-    from .atlas import engine, jobs, maps
-
-    listing = maps.listing(conn)
-    recent = jobs.recent(conn, 50)
-    return {"ready": engine.ready(), "install": ATLAS_INSTALL, "data": str(engine.data_dir()),
-            "maps": len(listing), "made": sum(1 for m in listing if m["made"] == "maker"),
-            "builds": len(recent), "failed": sum(1 for j in recent if j["state"] == "failed"),
-            "waiting": sum(1 for j in recent if j["state"] in ("queued", "running")), "defaults": atlas_defaults(conn)}
-
-
-RELIEF_STRENGTHS = {"0.15": i18n.N_("Light"), "0.28": i18n.N_("Normal"), "0.45": i18n.N_("Strong"), "0.65": i18n.N_("Very strong")}
-
-
-def atlas_defaults(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Map defaults (István 2026-12-12): what a new map starts from and what the map maker's changed dots compare with."""
-    from .atlas import defaults
-
-    d = defaults.load(conn)
-    pages = {p: p.replace("_", " ").replace("landscape", i18n.N_("landscape")).replace("portrait", i18n.N_("portrait")) for p in defaults.PAGES}
-    selects = [
-        ("mapType", i18n.N_("Type of map"), {"mixed": i18n.N_("Mixed"), "political": i18n.N_("Political"), "physical": i18n.N_("Physical"), "blank": i18n.N_("Blank")}, "map"),
-        ("page", i18n.N_("Page"), pages, "file"),
-        ("legend", i18n.N_("Legend"), {"": i18n.N_("As the style"), "side": i18n.N_("Beside"), "below": i18n.N_("Below")}, "list"),
-        ("lang", i18n.N_("Names in"), {"": i18n.N_("The app's language"), "en": i18n.N_("English"), "ro": i18n.N_("Romanian")}, "languages"),
-        ("reliefStrength", i18n.N_("Relief strength"), RELIEF_STRENGTHS, "mountain"),
-    ]
-    rows = []
-    for key, label, choices, ic in selects:
-        value = str(d[key])
-        if key == "reliefStrength":
-            value = min(RELIEF_STRENGTHS, key=lambda k: abs(float(k) - d[key]))
-        rows.append({"key": key, "label": label, "items": _items(choices.items()), "value": value, "icon": ic})
-    switches = [{"key": k, "label": label, "on": d[k], "icon": ic} for k, label, ic in
-                (("relief", i18n.N_("Shaded relief"), "mountain-snow"), ("uniform", i18n.N_("Place names one size"), "type"), ("grey", i18n.N_("Black and white"), "contrast"))]
-    return {"selects": rows, "switches": switches}
-
-
 def pdf_engine(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Settings > Modules > PDF engine (István 2026-12-12): Texign (documents, notes exported as PDF) and Atlas (maps) on one page; each
-    half shows only while its module is on."""
+    """Settings > Modules > PDF engine (István 2026-12-12): Texign (documents, notes exported as PDF), shown while its module is on."""
     from . import modules
 
-    return {"documents": documents(conn) if modules.is_enabled("texign") else None, "atlas": atlas(conn) if modules.is_enabled("atlas") else None}
+    return {"documents": documents(conn) if modules.is_enabled("texign") else None}
 
 
 def captures(conn: sqlite3.Connection, db_path: Path | str) -> dict[str, Any]:

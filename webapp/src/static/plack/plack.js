@@ -103,7 +103,7 @@
   function cover(item, size) {
     const box = h("span", { class: "plk-cover plk-tint-" + ((item.title || "").length % 4) });
     if (item.cover) {
-      const img = h("img", { src: `/plack/cover/${encodeURIComponent(item.uid)}?size=${size || 360}&v=${encodeURIComponent(item.updated_at || "")}`, alt: "", loading: "lazy", decoding: "async" });
+      const img = h("img", { src: `/plack/cover/${encodeURIComponent(item.uid)}?size=${size || 360}&v=${encodeURIComponent(item.cover || item.updated_at || "")}`, alt: "", loading: "lazy", decoding: "async" });
       img.addEventListener("error", () => { img.remove(); box.append(h("span", { class: "plk-cover-title" }, item.title)); });
       box.append(img);
     } else box.append(h("span", { class: "plk-cover-title" }, item.title));
@@ -326,10 +326,11 @@
   const BOOK_KINDS = new Set(["book", "manga"]);
   const personName = (a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "));
   const SOURCE_KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "total", "url", "subtitle"];
+  let adding = null; // the open Add window: {choose(files)}
   function addWindow(startFiles) {
     let kind = ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", status = "planned", genres = [], hit = null, genresFromHit = false;
     let pages = [], at = 0, added = [], timer = 0, asked = 0, sending = false;
-    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => { if (!sending) [...waiting].forEach((x) => dropToken(x)); finish(); } });
+    const m = CCUI.modal.open({ title: t("Add to Plack"), className: "plk-add-window", onClose: () => { adding = null; if (!sending) [...waiting].forEach((x) => dropToken(x)); finish(); } });
     const heading = m.dialog.querySelector(".modal-header h1");
     // Left: the file, then the details.
     const fileBox = document.getElementById("plk-add-file").content.cloneNode(true).firstElementChild;
@@ -662,12 +663,7 @@
     // A dropped folder comes with where each file sat (ui/drop.js), which the input's own list forgets.
     const picked = (input) => { const kept = input.ccFiles; input.ccFiles = null; return kept && kept.length === input.files.length ? kept : input.files; };
     dropInput.addEventListener("change", () => choose(picked(dropInput)));
-    m.dialog.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
-    m.dialog.addEventListener("drop", (e) => {
-      if (!e.dataTransfer.files.length || e.target.closest("[data-upload-zone]")) return;
-      e.preventDefault();
-      droppedFiles(e.dataTransfer).then(choose);
-    });
+    adding = { choose };
     setKind(kind);
     paintGenres();
     if (startFiles && startFiles.length) choose(startFiles);
@@ -682,26 +678,11 @@
     const views = document.querySelector(".plk-top .header-views");
     if (views && window.matchMedia("(min-width: 721px)").matches) views.after(addButton);
   }
-  // The files of a drop, with the files inside dropped folders (a manga folder) and where each sat (ui/drop.js).
-  const droppedFiles = (transfer) => window.CCUI.dropped ? window.CCUI.dropped(transfer, () => true).then((r) => r.files) : Promise.resolve([...transfer.files]);
-  // Files dragged over any Plack page show a drop overlay; dropped, they open the window with them.
-  const overlay = h("div", { class: "plk-drop-overlay", hidden: true, "aria-hidden": "true" },
-    h("div", { class: "plk-drop-card" }, icon("upload"), h("strong", {}, t("Drop to add to Plack")), h("span", {}, t("Books, comics, films and episodes"))));
-  document.body.append(overlay);
-  let dragDepth = 0;
-  const dragging = (e) => e.dataTransfer && e.dataTransfer.types.includes("Files") && !document.querySelector(".plk-add-window");
-  document.addEventListener("dragenter", (e) => { if (!dragging(e)) return; dragDepth++; overlay.hidden = false; });
-  document.addEventListener("dragleave", () => { if (dragDepth && --dragDepth === 0) overlay.hidden = true; });
-  // Files are never opened by the browser itself, also when dropped beside an open window (it would leave Plack).
-  const hasFiles = (e) => e.dataTransfer && e.dataTransfer.types.includes("Files");
-  document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
-  document.addEventListener("drop", (e) => {
-    dragDepth = 0;
-    overlay.hidden = true;
-    if (!hasFiles(e) || e.target.closest("[data-upload-zone]")) return;
-    e.preventDefault();
-    if (e.dataTransfer.files.length && !document.querySelector(".plk-add-window")) droppedFiles(e.dataTransfer).then((files) => { if (files.length) addWindow(files); });
-  });
+  // Files dragged over any Plack page show Curodav's drop overlay (ui/fields.js); dropped, they open the Add window with
+  // them, or join the one that is open. Another window open (a collection's) leaves the drop alone.
+  CCUI.pageDrop({ title: t("Drop to add to Plack"), note: t("Books, comics, films and episodes"), folders: true,
+    when: () => !!adding || !document.querySelector(".modal-overlay"),
+    onFiles: (files) => { if (!files.length) return; if (adding) adding.choose(files); else addWindow(files); } });
 
   // ---- Tracking ----
   const ofGenre = (i) => !f.shelf_genre || (i.genres || []).includes(f.shelf_genre);
@@ -882,7 +863,8 @@
     clearPicture.setAttribute("aria-label", t("Remove the cover"));
     clearPicture.title = t("Remove the cover");
     const pictureRow = h("div", { class: "field" }, h("span", {}, t("Cover")), h("div", { class: "plk-picture-row" },
-      h("button", { type: "button", class: "btn plk-select", onclick: () => chooser.click() }, icon("image"), pictureName), clearPicture, chooser));
+      h("button", { type: "button", class: "btn plk-select", onclick: (e) => (window.CCPineartPick ? window.CCPineartPick.choose(chooser, e.currentTarget, { after: pictureRow.closest(".plk-two") || pictureRow }) : chooser.click()) },
+        icon("image"), pictureName), clearPicture, chooser));
     const filling = h("input", { type: "checkbox", role: "switch" });
     filling.checked = byRules;
     const fillRow = h("label", { class: "plk-switch-row", hidden: !!(c || (entries && entries.length)) }, h("span", {}, t("Fill by rules")), h("span", { class: "switch" }, filling, h("span", { class: "slider" })));
@@ -1034,7 +1016,7 @@
   }
 
   // ---- Library care, as Sound's: lists to look through; what the sources find waits in Review; one Undo per run ----
-  const CARE = [["review", "Review"], ["missing", "Missing details"], ["authors", "Authors"], ["duplicates", "Duplicates"], ["history", "History"]];
+  const CARE = [["review", "Review"], ["missing", "Missing details"], ["authors", "Authors"], ["duplicates", "Duplicates"], ["files", "Files"], ["history", "History"]];
   const careKept = new Map();
   async function careList(section, fresh) {
     if (fresh || !careKept.has(section)) careKept.set(section, (await get("/plack/care/" + section)).items);
@@ -1057,13 +1039,51 @@
   async function careDo(url, body, done) {
     try { const got = await send(url, "POST", body); if (done) done(got); again(); } catch (e) { failed(); }
   }
+  let tickGroups = 0;
   function ticks(rows) {
     const picked = new Set();
-    const all = h("input", { type: "checkbox", "aria-label": t("Pick all"), onclick: (e) => { e.stopPropagation(); rows.forEach((x) => (e.target.checked ? picked.add(x.uid) : picked.delete(x.uid))); document.querySelectorAll("[data-tick]").forEach((b) => { b.checked = e.target.checked; }); paint(); } });
+    const group = String(++tickGroups), key = (x) => x.key || x.uid;  // a page can hold more than one ticked table (Files)
+    const all = h("input", { type: "checkbox", "aria-label": t("Pick all"), onclick: (e) => { e.stopPropagation(); rows.forEach((x) => (e.target.checked ? picked.add(key(x)) : picked.delete(key(x)))); document.querySelectorAll(`[data-tick="${group}"]`).forEach((b) => { b.checked = e.target.checked; }); paint(); } });
     const bar = h("div", { class: "plk-care-bar", hidden: true });
     const paint = () => { bar.hidden = !picked.size; bar.firstChild && (bar.firstChild.textContent = t("%(n)s picked", { n: picked.size })); };
-    const box = (uid) => h("input", { type: "checkbox", "data-tick": "", "aria-label": t("Pick"), onclick: (e) => { e.stopPropagation(); if (e.target.checked) picked.add(uid); else picked.delete(uid); paint(); } });
+    const box = (uid) => h("input", { type: "checkbox", "data-tick": group, "aria-label": t("Pick"), onclick: (e) => { e.stopPropagation(); if (e.target.checked) picked.add(uid); else picked.delete(uid); paint(); } });
     return { picked, all, bar, box, paint };
+  }
+  // Files (plan step 9): books in Collections/Books with no entry, entries whose book is gone, folders not named after their details.
+  function careFiles(items, none) {
+    if (!items.length) return none(t("Every book has an entry, every entry's file is there, and every folder is named after its book."));
+    const of = (k) => items.filter((x) => x.kind === k);
+    const out = [];
+    const table = (rows, heads, cells, tk) => h("div", { class: "plk-table-box" }, h("table", { class: "plk-table" },
+      h("thead", {}, h("tr", {}, tk ? h("th", {}, tk.all) : null, ...heads.map((n) => h("th", {}, t(n))))),
+      h("tbody", {}, rows.map((x) => h("tr", { tabindex: x.uid ? "0" : null, onclick: x.uid ? () => openItem(x.uid) : null }, tk ? h("td", {}, tk.box(x.key)) : null, ...cells(x).map((c, i) => h("td", { class: i ? null : "plk-td-title" }, c)))))));
+    const fresh = of("new");
+    if (fresh.length) out.push(h("h3", { class: "plk-sub-head" }, t("Books without an entry")),
+      h("p", { class: "plk-note" }, t("Files in Collections/Books that Plack does not list yet.")),
+      table(fresh, ["Title", "Author", "Folder"], (x) => [x.title, x.authors.join(", "), x.path]),
+      h("div", { class: "plk-care-bar" }, h("span", {}, tn("%(num)s book", "%(num)s books", fresh.length)),
+        h("button", { type: "button", class: "btn btn-sm primary", onclick: () => careDo("/plack/care/files/add", {}, () => CCUI.toast(t("Adding the books in the background, it can take a few minutes"))) }, icon("plus"), t("Add them"))));
+    const moved = of("moved").map((x) => ({ ...x, key: x.book }));
+    if (moved.length) {
+      const tk = ticks(moved);
+      tk.bar.append(h("span", {}), h("button", { type: "button", class: "btn btn-sm primary", onclick: () => careDo("/plack/care/files/tidy", { books: [...tk.picked] },
+        (g) => CCUI.toast(tn("%(num)s folder renamed", "%(num)s folders renamed", g.moved), { actionLabel: g.change ? t("Undo") : undefined, onAction: g.change ? () => careDo("/plack/care/undo/" + g.change, {}) : undefined })) }, icon("folder-input"), t("Name after the details")));
+      out.push(h("h3", { class: "plk-sub-head" }, t("Folders not named after their book")),
+        h("p", { class: "plk-note" }, t("A folder you moved stays where you put it. Tick the ones to move to Author/Title; Undo is in History.")),
+        table(moved, ["Title", "Folder now", "Details give"], (x) => [x.title, x.path, x.want], tk), tk.bar);
+    }
+    const gone = of("gone").map((x) => ({ ...x, key: x.edition }));
+    if (gone.length) {
+      const tk = ticks(gone);
+      tk.bar.append(h("span", {}), h("button", { type: "button", class: "btn btn-sm", onclick: async () => {
+        const ok = await CCUI.confirm(t("Keep these entries without a file? Their details, tracking and highlights stay; nothing on disk changes."), { confirmLabel: t("Keep without a file") });
+        if (ok) careDo("/plack/care/files/forget", { editions: [...tk.picked] }, (g) => CCUI.toast(tn("%(num)s entry kept without a file", "%(num)s entries kept without a file", g.forgotten)));
+      } }, icon("file-x"), t("Keep without a file")));
+      out.push(h("h3", { class: "plk-sub-head" }, t("Entries whose file is gone")),
+        h("p", { class: "plk-note" }, t("Put the file back in its folder, or keep the entry without one. Open an entry to delete it instead.")),
+        table(gone, ["Title", "Author", "Folder"], (x) => [x.title, x.authors.join(", "), x.path || "—"], tk), tk.bar);
+    }
+    return out;
   }
   function careSection(section, items) {
     const none = (text) => [CCUI.emptyState(text)];
@@ -1112,9 +1132,70 @@
         h("div", { class: "plk-list" }, items.map((g) => h("div", { class: "plk-merge" }, g.entries.map((e) => h("button", { type: "button", class: "plk-dup", onclick: () => openItem(e.uid) },
           h("strong", {}, e.title), h("span", { class: "plk-card-sub" }, [kindName(e.type), e.year, e.authors.join(", "), e.status ? t(NEUTRAL[e.status] || e.status) : "", e.files ? tn("%(num)s file", "%(num)s files", e.files) : ""].filter(Boolean).join(" · ")))))))];
     }
+    if (section === "files") return careFiles(items, none);
     if (!items.length) return none(t("Nothing changed here in the last week."));
     return [h("div", { class: "plk-list" }, items.map((c) => h("div", { class: "plk-hist" }, h("span", {}, h("strong", {}, c.summary), h("span", { class: "plk-card-sub" }, day(c.at) + (c.undone_at ? " · " + t("Undone") : ""))),
       !c.undone_at && !c.undoes ? h("button", { type: "button", class: "btn btn-sm", onclick: () => careDo("/plack/care/undo/" + c.uid, {}, () => CCUI.toast(t("Undone"))) }, icon("rotate-ccw"), t("Undo")) : null)))];
+  }
+
+  // ---- Plack's own settings (plan step 8), rows as in Curodav's Settings: the genre list, the rating scale, the lookup sources ----
+  const badge = (name) => h("span", { class: "settings-row-badge", "aria-hidden": "true" }, icon(name));
+  const setRow = (name, text, hint, ...controls) => h("div", { class: "settings-field-row" }, badge(name),
+    h("span", { class: "settings-field-label" }, text, hint ? h("span", { class: "settings-field-hint" }, hint) : null), h("span", { class: "spacer" }), ...controls);
+  const setLink = (name, text, hint, href, onclick) => h(href ? "a" : "button", { class: "settings-field-row settings-link-row", href, type: href ? null : "button", onclick },
+    badge(name), h("span", { class: "settings-field-label" }, text, hint ? h("span", { class: "settings-field-hint" }, hint) : null), h("span", { class: "spacer" }), icon("chevron-right"));
+  const setGroup = (title, ...rows) => [h("div", { class: "section-row", role: "heading", "aria-level": "2" }, h("span", { class: "section-row-title" }, title)), h("div", { class: "card" }, ...rows)];
+  async function saveSettings(body) {
+    try { const got = await send("/plack/data/settings", "PUT", body); await load(); return got; } catch (e) { failed(); return null; }
+  }
+  function genreWindow(kept) {
+    const m = CCUI.modal.open({ title: t("Genres"), className: "plk-genre-window" });
+    const text = h("textarea", { rows: 14, spellcheck: "false", "aria-label": t("Genres, one per line") });
+    text.value = kept.genres.join("\n");
+    const names = () => text.value.split("\n").map((n) => n.trim()).filter(Boolean);
+    const count = h("p", { class: "plk-note", role: "status" });
+    const recount = () => { count.textContent = tn("%(num)s genre", "%(num)s genres", new Set(names()).size); };
+    text.addEventListener("input", recount);
+    recount();
+    m.body.append(h("label", { class: "field" }, h("span", {}, t("Genres, one per line. An entry keeps a genre that leaves the list.")), text), count);
+    const reset = h("button", { type: "button", class: "btn ghost", onclick: () => { text.value = kept.built_in.join("\n"); recount(); } }, t("Use the built-in list"));
+    const done = h("button", { type: "button", class: "btn primary", onclick: async () => {
+      if (!names().length) { CCUI.toast(t("Keep at least one genre")); return; }
+      const got = await saveSettings({ genres: names() });
+      if (!got) return;
+      m.close();
+      CCUI.toast(tn("%(num)s genre in the list", "%(num)s genres in the list", got.genres.length), { level: "quiet" });
+      render();
+    } }, icon("check"), " " + t("Done"));
+    m.footer.append(reset, h("span", { class: "spacer" }), done);
+    text.focus();
+  }
+  function settingsPage() {
+    const body = h("div", { class: "plk-settings settings-stack" }, h("p", { class: "plk-note" }, t("Loading…")));
+    const mark = ++turn;
+    get("/plack/data/settings").then((kept) => {
+      if (mark !== turn) return;
+      const scaleName = (k) => t((kept.scales.find((x) => x.key === k) || kept.scales[0]).label);
+      const scaleBtn = h("button", { type: "button", class: "btn plk-select", "aria-haspopup": "true", onclick: (e) => CCUI.menu.open({ anchor: e.currentTarget, ariaLabel: t("Rating scale"),
+        entries: kept.scales.map((x) => ({ label: t(x.label), checked: x.key === kept.scale, onSelect: async () => { const got = await saveSettings({ scale: x.key }); if (got) { kept.scale = got.scale; scaleBtn.firstChild.textContent = scaleName(got.scale); } } })) }) },
+        h("span", {}, scaleName(kept.scale)), icon("chevron-down"));
+      const sourceRow = (x) => {
+        const input = h("input", { type: "checkbox", role: "switch", "aria-label": x.name });
+        input.checked = x.on;
+        input.addEventListener("change", async () => { if (!(await saveSettings({ source: { key: x.key, on: input.checked } }))) input.checked = !input.checked; });
+        return setRow("search", x.name, t(x.used_for) + (x.needs_key ? " · " + t("Needs a key, set in Curodav") : ""), h("span", { class: "switch" }, input, h("span", { class: "slider" })));
+      };
+      body.replaceChildren(
+        ...setGroup(t("Library"),
+          setLink("tags", t("Genres"), tn("%(num)s genre in the list entries pick from", "%(num)s genres in the list entries pick from", kept.genres.length), null, () => genreWindow(kept)),
+          setRow("star", t("Rating scale"), t("How ratings are given and shown, in Plack and the Library"), scaleBtn),
+          setLink("wand-sparkles", t("Library care"), t("Missing details, authors, duplicates, files"), "#/care")),
+        ...setGroup(t("Find details"), ...kept.sources.map(sourceRow)),
+        ...setGroup(t("More"),
+          setLink("settings", t("Plack in Curodav's settings"), t("Address, keys for the sources, the reader, word look-ups, rating criteria"), "/settings/web-apps/plack"),
+          setLink("palette", t("Theme and mode"), t("Set once in Curodav, the same in every app"), "/settings/appearance")));
+    }).catch(() => { if (mark === turn) body.replaceChildren(h("p", { class: "plk-note" }, t("That did not work. Please try again."))); });
+    return [heading(t("Settings")), body];
   }
 
   // ---- render ----
@@ -1132,7 +1213,7 @@
       const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === r.name + ":" + r.arg;
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const pages = { home, search, tracking, library, series, collection, authors, author, genres, genre, care };
+    const pages = { home, search, tracking, library, series, collection, authors, author, genres, genre, care, settings: settingsPage };
     const draw = pages[r.name] || home;
     document.querySelectorAll(".header-view[data-view]").forEach((a) => {
       const on = a.dataset.view === f.view;
@@ -1159,47 +1240,104 @@
     panel.replaceChildren();
     document.body.classList.remove("plk-panel-open");
   }
-  const row = (label, value, onClick) => h(onClick ? "button" : "div", { type: onClick ? "button" : null, class: "plk-row-field" + (onClick ? " is-button" : ""), onclick: onClick || null },
-    h("span", { class: "plk-row-label" }, label), h("span", { class: "plk-row-value" }, value, onClick ? icon("chevron-down") : null));
   function panelFrame(head, body, foot) {
     const close = h("button", { type: "button", class: "icon-btn plk-panel-close", title: t("Close"), "aria-label": t("Close"), onclick: closePanel }, icon("x"));
     panel.replaceChildren(h("div", { class: "plk-panel-head" }, head, close), h("div", { class: "plk-panel-body" }, body), h("div", { class: "plk-panel-foot" }, foot));
   }
+  // ---- the item: Curodav's view rows (ui/inspector.js, István 2026-12-17) ----
+  // A click edits a detail in place with Curodav's own parts (day picker, menus), the row says Saving and then shows a
+  // tick, and only the page beside the panel is drawn again from memory: no reload, no jump, the panel stays as it is.
+  const FIELDS = { title: "Title", authors: "Authors", year: "Year", series: "Series", volume: "Volume", publisher: "Publisher", isbn: "ISBN",
+    genres: "Genres", keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
+  const PATCH = ["title", "authors", "year", "genres", "series", "volume", "publisher", "isbn", "keywords", "started_on", "finished_on"];
+  const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!String(v || "").trim());
+  // The item in memory takes what was saved, and the page beside the panel is drawn again where it was.
+  function refresh(uid, after) {
+    const item = byUid.get(uid);
+    if (item && after) PATCH.forEach((k) => { if (k in after) item[k] = after[k]; });
+    const scroller = document.scrollingElement, y = scroller.scrollTop;
+    render();
+    scroller.scrollTop = y;
+  }
+  async function saveDetail(uid, fields) {
+    const after = await send("/plack/data/item/" + encodeURIComponent(uid) + "/details", "PUT", fields).catch(() => { throw new Error(t("That did not work. Please try again.")); });
+    refresh(uid, after);
+    return after;
+  }
+  async function track(item, body) {
+    const got = await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/track", "PUT", body).catch(() => { throw new Error(t("That did not work. Please try again.")); });
+    if ("status" in body) item.status = body.status;
+    if (got && got.rating) item.score = got.rating.overall == null ? null : (got.rating.overall * 100) / lib.scale.top;
+    refresh(item.uid);
+    return got;
+  }
+  function ratingChoices(scale) {
+    const { top, step } = scale;
+    const by = top > 10 ? top / 20 : step;
+    const values = [];
+    for (let v = top; v >= by - 1e-9; v -= by) values.push(Math.round(v * 100) / 100);
+    const label = (v) => (top === 5 ? "★".repeat(Math.floor(v)) + (v % 1 ? "½" : "") + "  " + number(v) : number(v) + " / " + top);
+    return values.map((v) => [v, label(v)]).concat([[0, t("Not rated")]]);
+  }
+  const chips = (list, cls, link) => h("span", { class: "plk-row-chips" }, list.map((w) => link
+    ? h("a", { class: "plk-chip " + cls, href: link(w), onclick: (e) => e.stopPropagation() }, t(w)) : h("span", { class: "plk-chip" }, w)));
+  function detailRow(uid, detail, k) {
+    const base = { key: k, label: t(FIELDS[k]), value: detail[k], save: async (v) => { const after = await saveDetail(uid, { [k]: v ?? "" }); Object.assign(detail, after); return after[k]; } };
+    if (k === "started_on" || k === "finished_on") return { ...base, edit: "date", empty: t("Add a date"), show: (v) => day(v) };
+    if (k === "authors") return { ...base, edit: "text", split: ";", join: "; ", show: (v) => h("span", { class: "plk-row-links" }, v.map((n) => h("a", { href: "#/author/" + encodeURIComponent(n), onclick: (e) => e.stopPropagation() }, n))) };
+    if (k === "keywords") return { ...base, edit: "text", split: ",", show: (v) => chips(v) };
+    if (k === "genres") return { ...base, edit: "choices", max: 3, choices: () => (lib.genres || []).map((g) => [g, t(g)]), show: (v) => chips(v, "is-genre", (g) => "#/genre/" + encodeURIComponent(g)) };
+    if (k === "series") return { ...base, edit: "text", show: (v) => h("a", { href: "#/series/" + encodeURIComponent(v), onclick: (e) => e.stopPropagation() }, v) };
+    if (k === "summary") return { ...base, edit: "long", show: (v) => h("span", { class: "plk-summary" }, v) };
+    if (k === "title") return { ...base, save: async (v) => { const saved = await base.save(v); panelHeading.textContent = saved; return saved; }, edit: "text" };
+    return { ...base, edit: "text" };
+  }
+  let panelHeading = null;
   async function drawItem(uid, fresh) {
     const item = byUid.get(uid);
     if (!item) return;
     showPanel();
     const a = action(item);
     const byline = [item.type ? kindName(item.type) : "", item.year, item.authors.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
-    const head = h("div", { class: "plk-panel-title" }, cover(item, 200), h("div", {}, h("h2", {}, item.title), h("span", { class: "plk-card-sub" }, byline)));
-    const rows = h("div", { class: "plk-rows" });
+    panelHeading = h("h2", {}, item.title);
+    // The cover changes in place (plan step 7): a picture from this computer or Pineart, cropped 2:3; Remove brings the fetched one back.
+    const coverBtn = h("button", { type: "button", class: "plk-cover-btn", title: t("Change the cover"), "aria-label": t("Change the cover"), onclick: (e) => coverMenu(e.currentTarget, item) }, cover(item, 200));
+    const head = h("div", { class: "plk-panel-title" }, coverBtn, h("div", {}, panelHeading, h("span", { class: "plk-card-sub" }, byline)));
+    const tracking = CCUI.inspector(), about = CCUI.inspector();
     const more = h("div", { class: "plk-more" });
     const menuBtn = h("button", { type: "button", class: "icon-btn", title: t("More"), "aria-label": t("More"), "aria-haspopup": "menu", onclick: (e) => moreMenu(e.currentTarget, item) }, icon("more"));
     const primary = a ? h("button", { type: "button", class: "btn primary", onclick: a.run }, icon(a.icon), a.label) : h("button", { type: "button", class: "btn primary", onclick: closePanel }, t("Done"));
-    panelFrame(head, [rows, more], [menuBtn, h("span", { class: "spacer" }), primary]);
+    const aboutHead = h("div", { class: "plk-group-head", hidden: true }, t("About"));
+    panelFrame(head, [h("div", { class: "plk-group-head" }, t("Tracking")), tracking.el, aboutHead, about.el, more], [menuBtn, h("span", { class: "spacer" }), primary]);
     if (fresh) panel.scrollTop = 0;
-    rows.append(h("div", { class: "plk-group-head" }, t("Tracking")));
-    rows.append(row(t("Status"), item.status ? word(item, item.status) : t("No status"), (e) => statusMenu(e.currentTarget, item)));
+    let detail = null;
+    tracking.add({ key: "status", label: t("Status"), value: item.status || "", empty: t("No status"), show: (s) => word(item, s), edit: "choice",
+      choices: () => STATUSES.map((s) => [s, word(item, s)]).concat([["", t("No status")]]),
+      save: async (s) => {
+        await track(item, { status: s });
+        // A status can fill in the dates (Started, Finished); the rows show what the server keeps.
+        const now = await get("/plack/data/item/" + encodeURIComponent(uid)).catch(() => null);
+        if (now && detail) ["started_on", "finished_on"].forEach((k) => { detail[k] = now[k]; item[k] = now[k]; tracking.set(k, now[k]); });
+        return s;
+      } });
     const p = progress(item);
-    if (p) rows.append(row(item.readable ? t("Read") : t("Watched"), h("span", { class: "plk-row-progress" }, p.text, bar(p.value))));
-    let detail;
+    if (p) tracking.add({ key: "progress", label: item.readable ? t("Read") : t("Watched"), value: p.text, show: () => h("span", { class: "plk-row-progress" }, p.text, bar(p.value)) });
     try { detail = await get("/plack/data/item/" + encodeURIComponent(uid)); } catch (e) { return; }
     if (!open || open.uid !== uid) return;
     const rating = detail.rating;
-    rows.append(row(t("Rating"), rating.overall == null ? t("Not rated") : stars(rating.overall), (e) => rateMenu(e.currentTarget, item, rating, "")));
-    rating.criteria.forEach((c) => rows.append(row(c.name, c.value == null ? "—" : stars(c.value), (e) => rateMenu(e.currentTarget, item, rating, c.name))));
-    rows.append(editRow(uid, detail, "started_on"), editRow(uid, detail, "finished_on"));
-    rows.append(h("div", { class: "plk-group-head" }, t("About")));
-    const about = ["title", "authors", "genres", "year", "series", "volume", "publisher", "isbn", "keywords"];
-    about.filter((k) => filled(detail[k]) || k === "title").forEach((k) => rows.append(editRow(uid, detail, k)));
-    const empty = about.filter((k) => !filled(detail[k]) && k !== "title").concat(detail.summary ? [] : ["summary"]);
-    if (empty.length) rows.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-add-detail", "aria-haspopup": "menu",
-      onclick: (e) => CCUI.menu.open({ anchor: e.currentTarget, ariaLabel: t("Add a detail"), entries: empty.map((k) => ({ label: t(FIELDS[k]), onSelect: () => {
-        if (k === "summary") { more.prepend(summaryEditor(uid, detail, true)); return; }
-        const r = editRow(uid, detail, k); e.target.closest(".plk-add-detail").before(r); r.click();
-      } })) }) }, icon("plus"), t("Add a detail")));
-    if (detail.summary) more.append(summaryEditor(uid, detail, false));
+    const rateRow = (name) => ({ key: "rating:" + name, label: name || t("Rating"), empty: name ? "—" : t("Not rated"), show: (v) => stars(v),
+      value: name ? (rating.criteria.find((c) => c.name === name) || {}).value : rating.overall, edit: "choice", choices: () => ratingChoices(rating.scale),
+      save: async (v) => { const got = await track(item, name ? { criteria: { [name]: v } } : { rating: v }); Object.assign(rating, got.rating || {}); return v ? v : null; } });
+    tracking.add(rateRow(""));
+    rating.criteria.forEach((c) => tracking.add(rateRow(c.name)));
+    tracking.add(detailRow(uid, detail, "started_on"));
+    tracking.add(detailRow(uid, detail, "finished_on"));
+    const aboutKeys = ["title", "authors", "genres", "year", "series", "volume", "publisher", "isbn", "keywords", "summary"];
+    aboutKeys.filter((k) => filled(detail[k]) || k === "title").forEach((k) => about.add(detailRow(uid, detail, k)));
+    aboutHead.hidden = false;
+    about.addDetail(aboutKeys.map((k) => ({ key: k, label: t(FIELDS[k]), add: () => detailRow(uid, detail, k) })));
     item.reference = detail.reference;
+    item.own_cover = detail.own_cover;
     if (detail.videos.length > 1) {
       more.append(h("h3", { class: "plk-sub-head" }, t("Episodes")));
       detail.videos.forEach((v) => {
@@ -1210,102 +1348,6 @@
       });
     }
   }
-  // ---- editing in the inspector: every detail in place, one field per row (István 2026-12-17) ----
-  const FIELDS = { title: "Title", authors: "Authors", year: "Year", series: "Series", volume: "Volume", publisher: "Publisher", isbn: "ISBN",
-    genres: "Genres", keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
-  const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!String(v || "").trim());
-  async function saveDetail(uid, fields) {
-    try {
-      const after = await send("/plack/data/item/" + encodeURIComponent(uid) + "/details", "PUT", fields);
-      await load();
-      return after;
-    } catch (e) { failed(); return null; }
-  }
-  function shown(detail, k) {
-    const v = detail[k];
-    if (k === "started_on" || k === "finished_on") return v ? day(v) : h("span", { class: "plk-row-empty" }, t("Add a date"));
-    if (k === "authors") return v.length ? h("span", { class: "plk-row-links" }, v.map((n) => h("a", { href: "#/author/" + encodeURIComponent(n), onclick: (e) => e.stopPropagation() }, n))) : "";
-    if (k === "series" && v) return h("a", { href: "#/series/" + encodeURIComponent(v), onclick: (e) => e.stopPropagation() }, v);
-    if (k === "keywords") return h("span", { class: "plk-row-chips" }, v.map((w) => h("span", { class: "plk-chip" }, w)));
-    if (k === "genres") return h("span", { class: "plk-row-chips" }, v.map((g) => h("a", { class: "plk-chip is-genre", href: "#/genre/" + encodeURIComponent(g), onclick: (e) => e.stopPropagation() }, t(g))));
-    return String(v || "");
-  }
-  function editRow(uid, detail, k) {
-    const value = h("span", { class: "plk-row-value" }, shown(detail, k));
-    const r = h("div", { class: "plk-row-field is-button", role: "button", tabindex: "0", title: t("Click to edit") }, h("span", { class: "plk-row-label" }, t(FIELDS[k])), value);
-    const start = () => {
-      if (k === "genres") { genreMenu(r, uid, detail, () => value.replaceChildren(shown(detail, k))); return; }
-      if (r.classList.contains("is-editing")) return;
-      r.classList.add("is-editing");
-      const before = k === "authors" ? detail.authors.join("; ") : k === "keywords" ? detail.keywords.join(", ") : String(detail[k] || "");
-      const input = h("input", { class: "input plk-row-input", type: k.endsWith("_on") ? "date" : "text", value: before, "aria-label": t(FIELDS[k]) });
-      let done = false;
-      const finish = async (keep) => {
-        if (done) return;
-        done = true;
-        const now = input.value.trim();
-        if (!keep || now === before) { r.classList.remove("is-editing"); value.replaceChildren(shown(detail, k)); return; }
-        const sent = k === "authors" ? now.split(";").map((x) => x.trim()).filter(Boolean) : k === "keywords" ? now.split(",").map((x) => x.trim()).filter(Boolean) : now;
-        const after = await saveDetail(uid, { [k]: sent });
-        if (after) Object.assign(detail, after);
-        r.classList.remove("is-editing");
-        value.replaceChildren(shown(detail, k));
-      };
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
-      input.addEventListener("blur", () => finish(true));
-      value.replaceChildren(input);
-      input.focus();
-      if (input.select && input.type === "text") input.select();
-    };
-    r.addEventListener("click", start);
-    r.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === r) { e.preventDefault(); start(); } });
-    return r;
-  }
-  // Up to three genres from the one list; the menu stays open while picking.
-  function genreMenu(anchor, uid, detail, repaint) {
-    const picked = new Set(detail.genres || []);
-    const entries = () => (lib.genres || []).map((g) => ({ label: t(g), checked: picked.has(g), onSelect: () => toggle(g) }));
-    async function toggle(g) {
-      if (picked.has(g)) picked.delete(g);
-      else if (picked.size >= 3) { CCUI.toast(t("An entry has at most three genres")); return; }
-      else picked.add(g);
-      const after = await saveDetail(uid, { genres: [...picked] });
-      if (after) { Object.assign(detail, after); repaint(); }
-    }
-    CCUI.menu.open({ anchor, ariaLabel: t("Genres"), entries: entries() });
-  }
-  // The description: shortened when long, edited in place as a text box.
-  function summaryEditor(uid, detail, startEditing) {
-    const box = h("div", { class: "plk-summary-box" });
-    const paint = () => {
-      const text = h("p", { class: "plk-summary", tabindex: "0", role: "button", title: t("Click to edit") }, detail.summary);
-      text.addEventListener("click", edit);
-      text.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); edit(); } });
-      box.replaceChildren(h("div", { class: "plk-group-head" }, t("Description")), text);
-      if (detail.summary.length > 360) {
-        text.classList.add("is-short");
-        box.append(h("button", { type: "button", class: "btn btn-ghost btn-sm plk-summary-more", onclick: (e) => { text.classList.remove("is-short"); e.currentTarget.remove(); } }, t("Show more")));
-      }
-    };
-    function edit() {
-      const area = h("textarea", { class: "input plk-summary-input", rows: "8", "aria-label": t("Description") });
-      area.value = detail.summary || "";
-      let done = false;
-      const finish = async (keep) => {
-        if (done) return;
-        done = true;
-        const now = area.value.trim();
-        if (keep && now !== (detail.summary || "")) { const after = await saveDetail(uid, { summary: now }); if (after) Object.assign(detail, after); }
-        if (detail.summary) paint(); else box.remove();
-      };
-      area.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } });
-      area.addEventListener("blur", () => finish(true));
-      box.replaceChildren(h("div", { class: "plk-group-head" }, t("Description")), area);
-      area.focus();
-    }
-    if (startEditing) edit(); else paint();
-    return box;
-  }
   function openFound(found, kind) {
     open = { found };
     showPanel();
@@ -1314,32 +1356,22 @@
     const words = lib.words[verb] || {};
     const head = h("div", { class: "plk-panel-title" }, foundCover(found), h("div", {}, h("h2", {}, found.title),
       h("span", { class: "plk-card-sub" }, [t((FIND_KINDS.find(([k]) => k === kind) || ["", kind])[1]), found.year, (found.authors || []).slice(0, 2).join(", ") || found.publisher].filter(Boolean).join(" · "))));
-    const statusRow = row(t("Status"), words[status] || t("Planned"), (e) => CCUI.menu.open({ anchor: e.currentTarget, entries: STATUSES.map((s) => ({ label: words[s] || t(NEUTRAL[s]), checked: s === status, onSelect: () => { status = s; statusRow.querySelector(".plk-row-value").firstChild.textContent = words[s] || t(NEUTRAL[s]); } })) }));
-    const body = [h("div", { class: "plk-rows" }, statusRow, found.genres && found.genres.length ? row(t("Genres"), found.genres.join(", ")) : null, found.url ? h("a", { class: "plk-row-field is-button", href: found.url, target: "_blank", rel: "noopener noreferrer" }, h("span", { class: "plk-row-label" }, t("Source")), h("span", { class: "plk-row-value" }, (found.provider || "").replace(/^\w/, (c) => c.toUpperCase()) || t("Open"), icon("external-link"))) : null),
+    const rows = CCUI.inspector();
+    rows.add({ key: "status", label: t("Status"), value: status, show: (s) => words[s] || t(NEUTRAL[s]), edit: "choice",
+      choices: () => STATUSES.map((s) => [s, words[s] || t(NEUTRAL[s])]), quiet: true, save: async (s) => { status = s; return s; } });
+    if (found.genres && found.genres.length) rows.add({ key: "genres", label: t("Genres"), value: found.genres.join(", ") });
+    if (found.url) rows.add({ key: "source", label: t("Source"), value: (found.provider || "").replace(/^\w/, (c) => c.toUpperCase()) || t("Open"),
+      show: (v) => h("a", { href: found.url, target: "_blank", rel: "noopener noreferrer" }, v, icon("external-link")) });
+    const body = [rows.el,
       found.summary ? h("div", { class: "plk-more" }, h("p", { class: "plk-summary" }, found.summary)) : null,
       h("p", { class: "plk-note" }, t("It is added as a cited work, without a file. Upload a file in the Library to read it here."))];
     panelFrame(head, body, [h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: () => addFound(found, kind, status) }, icon("plus"), t("Add"))]);
   }
+  // The status pill on a table row: Curodav's menu; the panel, when it shows this item, follows.
   function statusMenu(anchor, item) {
-    const entries = STATUSES.map((s) => ({ label: word(item, s), checked: item.status === s, onSelect: () => track(item, { status: s }) }));
-    entries.push(null, { label: t("No status"), checked: !item.status, onSelect: () => track(item, { status: "" }) });
-    CCUI.menu.open({ anchor, entries, ariaLabel: t("Status") });
-  }
-  function rateMenu(anchor, item, rating, criterion) {
-    const { top, step } = rating.scale;
-    const by = top > 10 ? top / 20 : step;
-    const values = [];
-    for (let v = top; v >= by - 1e-9; v -= by) values.push(Math.round(v * 100) / 100);
-    const now = criterion ? (rating.criteria.find((c) => c.name === criterion) || {}).value : rating.rating;
-    const label = (v) => (top === 5 ? "★".repeat(Math.floor(v)) + (v % 1 ? "½" : "") + "  " + number(v) : number(v) + " / " + top);
-    const set = (v) => track(item, criterion ? { criteria: { [criterion]: v } } : { rating: v });
-    CCUI.menu.open({ anchor, ariaLabel: criterion || t("Rating"), entries: values.map((v) => ({ label: label(v), checked: now === v, onSelect: () => set(v) })).concat([null, { label: t("Not rated"), checked: now == null, onSelect: () => set(0) }]) });
-  }
-  async function track(item, body) {
-    try {
-      await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/track", "PUT", body);
-    } catch (e) { failed(); return; }
-    await load();
+    const set = (s) => track(item, { status: s }).then(() => { if (open && open.uid === item.uid) drawItem(item.uid, false); }, failed);
+    CCUI.menu.open({ anchor, ariaLabel: t("Status"), entries: STATUSES.map((s) => ({ label: word(item, s), checked: item.status === s, onSelect: () => set(s) }))
+      .concat([null, { label: t("No status"), checked: !item.status, onSelect: () => set("") }]) });
   }
   function moreMenu(anchor, item) {
     const entries = [{ label: t("Copy the reference"), icon: "copy", onSelect: async () => {
@@ -1347,11 +1379,55 @@
     } }];
     const going = (item.read_fraction > 0) || (item.screen && item.screen.next && item.screen.next.position > 0);
     entries.push({ label: t("Add to collection"), icon: "layers", onSelect: () => setTimeout(() => collectionMenu(anchor, item)) });
+    entries.push({ label: t("Find details online"), icon: "search", onSelect: () => findOne(item) });
     const r = route(), here = r.name === "collection" && collections().find((c) => c.uid === r.arg && !c.rules && c.entries.includes(item.uid));
     if (here) entries.push({ label: t("Remove from %(c)s", { c: here.name }), icon: "x", onSelect: () => removeFromCollection(here, item) });
     if (going) entries.push(null, { label: t("Remove reading progress"), icon: "rotate-ccw", onSelect: () => forgetPlace(item) });
     entries.push(null, { label: t("Delete"), icon: "trash-2", danger: true, onSelect: () => deleteItem(item) });
     CCUI.menu.open({ anchor, entries, ariaLabel: t("More") });
+  }
+  let coverInput = null;
+  function coverMenu(anchor, item) {
+    if (!coverInput) {
+      coverInput = h("input", { type: "file", accept: "image/*", hidden: true });
+      document.body.append(coverInput);
+      coverInput.addEventListener("change", async () => {
+        let file = coverInput.files[0];
+        const uid = coverInput.dataset.uid;
+        coverInput.value = "";
+        if (!file || !uid) return;
+        if (window.CCAvatarCropper) file = await window.CCAvatarCropper.crop(file, "cover");
+        if (!file) return;
+        const form = new FormData();
+        form.append("file", file);
+        try {
+          const resp = await fetch("/plack/data/item/" + encodeURIComponent(uid) + "/cover", { method: "POST", body: form, headers: { Accept: "application/json" } });
+          if (!resp.ok) throw new Error(String(resp.status));
+          CCUI.toast(t("Cover changed"), { level: "quiet" });
+          await load();
+        } catch (e) { failed(); }
+      });
+    }
+    coverInput.dataset.uid = item.uid;
+    const pick = (at) => (window.CCPineartPick ? window.CCPineartPick.choose(coverInput, at, { ownWindow: (el) => {
+      const m = CCUI.modal.open({ title: t("From Pineart"), className: "plk-pineart-window" });
+      m.body.append(el);
+      return () => m.close();
+    } }) : coverInput.click());
+    if (!item.own_cover) { pick(anchor); return; }
+    CCUI.menu.open({ anchor, ariaLabel: t("Cover"), entries: [
+      { label: t("Change the cover"), icon: "image", onSelect: () => setTimeout(() => pick(anchor)) },
+      { label: t("Remove your cover"), icon: "x", onSelect: async () => {
+        try { await send("/plack/data/item/" + encodeURIComponent(item.uid) + "/cover/remove", "POST"); CCUI.toast(t("Your cover removed"), { level: "quiet" }); await load(); } catch (e) { failed(); }
+      } }] });
+  }
+  async function findOne(item) {
+    try {
+      const got = await send("/plack/care/find", "POST", { uids: [item.uid] });
+      careKept.clear();
+      if (got.found) { CCUI.toast(t("Details found. Look them over in Review before they are written.")); location.hash = "#/care/review"; }
+      else CCUI.toast(t("The sources found nothing sure for %(t)s.", { t: item.title }), { level: "quiet" });
+    } catch (e) { failed(); }
   }
   async function forgetPlace(item) {
     try {

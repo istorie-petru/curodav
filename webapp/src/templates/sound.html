@@ -3,7 +3,7 @@
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -164,6 +164,11 @@
 <script src="{{ static_url('avatar_cropper.js') }}"></script>
 <script src="{{ static_url('ui/slider.js') }}"></script>
 <script src="{{ static_url('ui/player.js') }}"></script>
+<script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/drop.js') }}"></script>
+<script src="{{ static_url('date_time_fields.js') }}"></script>
+<script src="{{ static_url('ui/fields.js') }}"></script>
+<script src="{{ static_url('ui/inspector.js') }}"></script>
 <script src="{{ static_url('sound/query.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
 <script src="{{ static_url('sound/filters.js') }}"></script>
@@ -173,6 +178,9 @@
 <script src="{{ static_url('sound/menus.js') }}"></script>
 <script src="{{ static_url('sound/care.js') }}"></script>
 <script src="{{ static_url('sound/add.js') }}"></script>
+<script src="{{ static_url('ui/pineart_pick.js') }}"></script>
+<script src="{{ static_url('sound/pictures.js') }}"></script>
+<script src="{{ static_url('sound/details.js') }}"></script>
 <script src="{{ static_url('sound/game.js') }}"></script>
 {% include "_md_field_script.html" %}
 </body>

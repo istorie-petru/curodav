@@ -53,7 +53,7 @@ def _document(conn, uid="d1", title="My Document", **overrides):
     row = {
         "uid": uid,
         "title": title,
-        "content_json": '{"blocks": []}',
+        "blocks": [],
         "document_type": "full",
         "note_type": "notes",
         "created_at": _now(),
@@ -111,11 +111,11 @@ class TestDb:
     def test_get_content_on_missing_document_is_none(self, conn):
         assert db.get_notebook_document_content(conn, "missing") is None
 
-    def test_get_content_recovers_from_corrupt_json_instead_of_500(self, conn):
+    def test_get_content_reads_any_text_as_markdown_instead_of_500(self, conn):
         _document(conn, uid="d1")
-        conn.execute("UPDATE notebook_documents SET content_json = 'not json' WHERE uid = 'd1'")
+        conn.execute("UPDATE notebook_documents SET content_md = ':::\n[^9] <b' WHERE uid = 'd1'")
         conn.commit()
-        assert db.get_notebook_document_content(conn, "d1") == {"blocks": []}
+        assert isinstance(db.get_notebook_document_content(conn, "d1")["blocks"], list)
 
     def test_note_types_in_use_lists_distinct_non_blank_values(self, conn):
         _document(conn, uid="d1", note_type="wiki")
@@ -502,7 +502,7 @@ class TestCreateDocument:
         assert db.get_notebook_document(conn, "d1") is None
 
     def test_get_content_endpoint(self, conn):
-        _document(conn, uid="d1", content_json='{"blocks": [{"type": "paragraph", "data": {"text": "hi"}}]}')
+        _document(conn, uid="d1", blocks=[{"type": "paragraph", "data": {"text": "hi"}}])
         resp = notebook_router.get_document_content("d1", conn=conn)
         data = json.loads(resp.body.decode())
         assert data["blocks"][0]["data"]["text"] == "hi"

@@ -1,21 +1,42 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_inputs.html" import text_input %}
-{# New document (texign/page.py): its title and the template it starts from; Create opens it in the designer. #}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% from "_inputs.html" import text_input, radio_input %}
+{# New document (texign/page.py; István 2026-12-18, New asks first): a title, then what it is. István 2026-12-20 ("friendly and simple"):
+   the blank kinds are cards, each with a small page and what it is for; your templates and the examples fold under them, in the same
+   radio group, so one pick is made. Create makes it and opens the designer ready to type; Cancel leaves nothing behind. #}
 {% block title %}{{ _("New document") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title='New document', size="small", form='documents-new-form', creating=true, save_icon='plus') %}
+{% call modal(kind="form", title='New document', size="medium", form='documents-new-form', save_label='Create', save_icon='plus') %}
 <form method="post" id="documents-new-form" action="/documents/new" data-follow-redirect autocomplete="off">
     <input type="hidden" name="open" value="1">
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label for="documents-new-title">{{ _("Title") }}</label>
-            {{ text_input({'name': 'title', 'id': 'documents-new-title', 'maxlength': '200', 'autofocus': true}) }}
+    {% call vi_rows() %}
+    {% call(part) vf_row('type', 'Title', open=true) %}{% if part == 'edit' %}<div class="field field-wide"><label class="sr-only" for="documents-new-title">{{ _("Title") }}</label>{{ text_input({'id': 'documents-new-title', 'name': 'title', 'maxlength': '200', 'required': true, 'autofocus': true, 'aria-label': _('Title'), 'value': ''}) }}</div>{% endif %}{% endcall %}
+    {% endcall %}
+    <fieldset class="doc-new-kinds">
+        <legend class="sr-only">{{ _("What it is") }}</legend>
+        {% for k in kinds %}
+        <label class="tile-option doc-kind-card">
+            {{ radio_input({'class': 'tile-radio', 'name': 'start', 'value': k.uid, 'checked': k.uid == start}) }}
+            <span class="doc-kind-page is-{{ k.kind }}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="tile-option-label doc-kind-name">{{ k.name }}</span>
+            <span class="doc-kind-about">{{ k.about }}</span>
+        </label>
+        {% endfor %}
+    </fieldset>
+    {% if others %}
+    <details class="doc-new-more"{% if start and not start.startswith('kind:') %} open{% endif %}>
+        <summary>{{ icon('chevron-right', 'icon-sm doc-new-chev') }}{{ _("Or start from a template or an example") }}</summary>
+        <div class="doc-new-others">
+            {% for o in others %}
+            <label class="doc-new-other">
+                {{ radio_input({'name': 'start', 'value': o.uid, 'checked': o.uid == start}) }}
+                {{ icon(o.icon, 'icon-sm') }}<span class="doc-new-other-name">{{ o.name }}</span>{% if o.about %}<span class="doc-new-other-kind">{{ o.about }}</span>{% endif %}
+            </label>
+            {% endfor %}
         </div>
-        {% set ms_form_id = 'documents-new-form' %}{% set ms_mode = 'single' %}{% set ms_name = 'template' %}{% set ms_label = _('Start from') %}
-        {% set ms_items = templates %}{% set ms_selected = 'article' %}{% set ms_wide = true %}
-        {% include "_widget_list_multiselect.html" %}
-    </div>
+    </details>
+    {% endif %}
 </form>
 {% endcall %}
 {% endblock %}

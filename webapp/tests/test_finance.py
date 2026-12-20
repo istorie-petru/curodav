@@ -105,7 +105,7 @@ def test_a_transfer_moves_money_between_accounts_without_changing_totals(conn):
 @pytest.mark.parametrize("extra,field", [
     (dict(kind="transfer"), "to_account_uid"),
     (dict(kind="transfer", to="same"), "to_account_uid"),
-    (dict(kind="transfer", to="euro"), "to_account_uid"),
+    (dict(kind="transfer", to="euro"), "to_amount"),  # between two currencies it says what arrives
     (dict(amount="0"), "amount"), (dict(amount="x"), "amount"), (dict(day="31/10/2026"), "date"),
     (dict(day="2025-12-31"), "date"),
 ])
@@ -253,11 +253,15 @@ def test_dates_and_types_are_shortened_for_the_table():
     assert finance_stats.TYPE_ABBREVIATIONS["transfer"] == "Trf"
 
 
-def test_accounts_live_in_settings_and_the_transactions_page_does_not_link_to_them(conn):
+def test_finance_has_three_tabs_and_settings_keeps_only_the_currency(conn):
     from src.routers import settings as settings_router
     assert "/settings/finance" in {c["url"] for c in settings_router.HUB_CATEGORIES}
     body = router.transactions(_request(), conn=conn).body.decode()
-    assert "/finance/accounts" not in body and 'href="/finance/transactions/new"' in body and "Import CSV" not in body
+    for tab in ('href="/finance/transactions"', 'href="/finance/accounts"', 'href="/finance/insights"'):
+        assert tab in body
+    assert 'href="/finance/transactions/new"' in body and "Import CSV" not in body
+    settings = router.finance_settings(_request("/settings/finance"), conn=conn).body.decode()
+    assert 'name="currency"' in settings and "finance-accounts-table" not in settings
 
 
 def test_the_quick_add_modal_no_longer_offers_transactions(conn):
@@ -282,9 +286,9 @@ def test_the_list_shows_one_month_as_income_then_expenses_with_their_totals(conn
     [section] = ctx["sections"]
     assert (section["income_total"], section["expenses_total"], section["profit"], section["savings"]) == (10000, 3000, 7000, 2000)
     body = router.transactions(_request(), month="2026-10", conn=conn).body.decode()
-    # Laid out like Tasks: an Income section, then Expenses, each heading with its total; transfers are never listed.
-    assert body.index(">Income<") < body.index("Pay") < body.index(">Expenses<") < body.index("Food")
-    assert "100.00" in body and "-30.00" in body and ">Save<" not in body
+    # Laid out like Tasks: an Income section, then Expenses, each heading with its total; then Transfers, never counted.
+    assert body.index(">Income<") < body.index("Pay") < body.index(">Expenses<") < body.index("Food") < body.index(">Transfers<") < body.index(">Save<")
+    assert "100.00" in body and "-30.00" in body and "Bank → Pot" in body
     assert "Last month" not in body and ctx["prev_month"] == "2026-09" and ctx["next_month"] == "2026-11"
 
 
@@ -324,12 +328,16 @@ def test_the_header_search_keeps_only_matching_transactions_of_the_month(conn):
     [section] = router.transactions(_request(), month="2026-10", q="bread", conn=conn).context["sections"]
     assert [t["description"] for t in section["expenses"]] == ["Bread"]
 
-def test_transfers_move_money_but_are_not_listed_in_the_table(conn):
+def test_transfers_are_listed_under_their_own_heading_and_never_counted(conn):
+    """István 2026-12-18: transfers show, as "from → to", in a section of their own that no total includes."""
     a, b = account(conn, "Bank", kind="bank", opening="0"), account(conn, "Pot", kind="savings", opening="0")
     txn(conn, a, "2026-10-02", "income", "100")
-    txn(conn, a, "2026-10-03", "transfer", "40", to_account_uid=b, description="Hidden move")
-    body = router.transactions(_request(), month="2026-10", conn=conn).body.decode()
-    assert "Hidden move" not in body and "Transfers" not in body
+    txn(conn, a, "2026-10-03", "transfer", "40", to_account_uid=b, description="Monthly saving")
+    response = router.transactions(_request(), month="2026-10", conn=conn)
+    body = response.body.decode()
+    assert "Monthly saving" in body and "Transfers" in body and "not counted" in body
+    [section] = response.context["sections"]
+    assert section["income_total"] == 10000 and section["expenses_total"] == 0 and section["savings"] == 4000
     balances = {x["name"]: x["balance"] for x in finance.list_accounts(conn)}
     assert balances == {"Bank": 6000, "Pot": 4000}
 

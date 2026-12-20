@@ -66,7 +66,7 @@
     }
   }
 
-  // The tree's rows and the header's Notes and Entries tabs (Documents and Atlas are other pages and load as before).
+  // The tree's rows and the header's Notes and Entries tabs (Documents is another page and loads as before).
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const link = e.target.closest && e.target.closest("#nbp-tree a[href], .page-header-region .header-views a[href]");

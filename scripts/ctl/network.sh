@@ -98,6 +98,28 @@ network_status() {
   fi
   code="$(http_code "https://${domain}${HEALTH_PATH}" 10)"
   if [ "$code" = 200 ]; then row public running "https://${domain}/"; else row public problem "https://${domain}/ gives HTTP ${code}"; fi
+  tls_check "$domain"
+}
+
+# The certificate the public address shows (days left) and whether it still accepts TLS 1.0 or 1.1. Read only: it opens a
+# few connections to the address, as any browser would. OpenSSL refuses the old versions itself unless asked with
+# SECLEVEL=0, so a "refused" here means the server refused them.
+tls_check() {
+  local host="$1" end now days old="" v
+  if ! command -v openssl >/dev/null 2>&1; then row tls "?" "openssl is not installed"; return 0; fi
+  end="$(timeout 10 openssl s_client -connect "${host}:443" -servername "$host" </dev/null 2>/dev/null \
+    | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
+  if [ -z "$end" ]; then row tls problem "no certificate answered on ${host}:443"; return 0; fi
+  now="$(date +%s)"
+  days=$(( ($(date -d "$end" +%s) - now) / 86400 ))
+  for v in "tls1 TLS 1.0" "tls1_1 TLS 1.1"; do
+    if timeout 10 openssl s_client -connect "${host}:443" -servername "$host" "-${v%% *}" -cipher 'DEFAULT@SECLEVEL=0' </dev/null >/dev/null 2>&1; then
+      old="${old:+$old and }${v#* }"
+    fi
+  done
+  if [ "$days" -lt 14 ]; then row tls problem "certificate ends in ${days} days (${end})"
+  elif [ -n "$old" ]; then row tls problem "certificate good for ${days} days, but ${old} is still accepted; turn it off at your proxy"
+  else row tls running "certificate good for ${days} days; TLS 1.0 and 1.1 refused"; fi
 }
 
 network_remove() {

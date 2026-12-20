@@ -32,7 +32,7 @@ def _seed(client):
             conn.execute("INSERT OR IGNORE INTO label_config (name, label_group, color) VALUES (?, ?, 'teal')", (t, "Study" if t in ("Greek", "Latin") else "Home"))
         conn.commit()
         for i in range(120):
-            db.upsert_notebook_document(conn, {"uid": f"n{i}", "title": f"Note {i}", "content_json": "{}", "document_type": "simple", "note_type": "", "is_template": 0,
+            db.upsert_notebook_document(conn, {"uid": f"n{i}", "title": f"Note {i}", "blocks": [], "document_type": "simple", "note_type": "", "is_template": 0,
                                                "created_at": "2026-11-01T10:00:00", "updated_at": f"2026-11-{1 + i % 28:02d}T10:00:00"})
             tags.set_object_tags(conn, "notebook", f"n{i}", ["Greek" if i % 2 else "Chores"])
         for i in range(120):

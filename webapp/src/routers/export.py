@@ -245,6 +245,7 @@ def build_backup_payload(conn) -> dict[str, Any]:
         "habit_pauses": db.list_habit_pauses(conn),
         "event_task_relations": db.list_event_task_relations(conn),
         "notebook_documents": db.list_notebook_documents(conn, scope="all"),
+        "note_refs": data_exchange.note_ref_rows(conn),
         "notebook_field_config": db.list_notebook_field_config(conn),
         "notebook_images": data_exchange.notebook_image_rows(conn),
         "citations": db.list_citations(conn),
@@ -764,9 +765,24 @@ def restore_backup_payload(conn, payload: dict[str, Any]) -> int:
         data = base64.b64decode(row.get("data_b64", ""))
         if db.get_notebook_image(conn, hashlib.sha256(data).hexdigest()) is None:
             db.store_notebook_image(conn, data, row.get("mime", "image/png"))
+    bodies: dict[str, str] = {}
     for row in payload.get("notebook_documents", []):
+        row = dict(row)
+        old_blocks = row.pop("content_json", None)  # a backup made before notes were Markdown only (migration 182)
+        if old_blocks is not None:
+            try:
+                row["blocks"] = json.loads(old_blocks or "{}").get("blocks") or []
+            except (ValueError, AttributeError):
+                row["blocks"] = []
+        elif row.get("content_md") is not None:
+            bodies[row["uid"]] = row["content_md"]
         db.upsert_notebook_document(conn, row)
         count += 1
+    refs: dict[str, list] = {}
+    for ref in payload.get("note_refs", []):
+        refs.setdefault(ref["note_uid"], []).append((ref["kind"], ref["name"], ref["target"]))
+    for uid, markdown in bodies.items():
+        db.restore_note_body(conn, uid, markdown, refs.get(uid, []))
     for row in payload.get("notebook_field_config", []):
         db.upsert_notebook_field_config(conn, row)
     for row in payload.get("citations", []):

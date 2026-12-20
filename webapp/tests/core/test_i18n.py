@@ -57,14 +57,14 @@ def test_the_page_speaks_the_interface_language(client):
 def test_an_output_follows_the_interface_until_it_has_its_own(client):
     client.post("/settings/language/interface", data={"language": "en"})
     with db.connect(client.app.state.settings.db_path) as conn:
-        assert i18n.output_language(conn, "atlas") == "en"
-    client.post("/settings/language/atlas", data={"language": "ro"})
+        assert i18n.output_language(conn, "citations") == "en"
+    client.post("/settings/language/citations", data={"language": "ro"})
     with db.connect(client.app.state.settings.db_path) as conn:
-        assert i18n.output_language(conn, "atlas") == "ro"
+        assert i18n.output_language(conn, "citations") == "ro"
         assert i18n.output_language(conn, "documents") == "en"
-    client.post("/settings/language/atlas", data={"language": "same"})
+    client.post("/settings/language/citations", data={"language": "same"})
     with db.connect(client.app.state.settings.db_path) as conn:
-        assert i18n.output_language(conn, "atlas") == "en"
+        assert i18n.output_language(conn, "citations") == "en"
 
 
 def test_region_format_can_differ_from_the_interface(client):
@@ -99,12 +99,6 @@ def test_new_documents_take_the_language_cards_documents_choice(client):
     client.post("/settings/language/documents", data={"language": "same"})
     with db.connect(path) as conn:
         assert texign_settings.get(conn)["lang"] == i18n.interface_language(conn)
-
-
-def test_atlas_maps_are_built_in_their_own_language(tmp_path):
-    from src.atlas import engine
-
-    assert engine.env(tmp_path, "ro")["CARTOBENCH_LANGUAGE"] == "ro"
 
 
 def test_chicago_words_follow_the_citations_language():

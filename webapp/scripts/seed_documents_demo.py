@@ -173,7 +173,7 @@ def as_kind(data: dict) -> dict:
 def main(path: Path) -> None:
     _guard(path)
     os.environ["CC_DB_PATH"] = str(path.resolve())
-    os.environ.setdefault("CC_MODULES", "notebook,library,finance,academic,teaching,captures,accounts,texign,atlas")
+    os.environ.setdefault("CC_MODULES", "notebook,library,finance,academic,teaching,captures,accounts,texign")
     sys.path.insert(0, str(HERE.parent))
     from src import api_write, db, tags, teaching_docs  # noqa: F401  (teaching_docs keeps the question bank in step with every save)
     from src.texign import designer

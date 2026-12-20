@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
-import json
 
 import pytest
 
@@ -23,7 +22,7 @@ def conn(tmp_path):
 def _note(conn, uid="d1", content=None):
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": "Note", "content_json": json.dumps(content or {"blocks": []}),
+        "uid": uid, "title": "Note", "blocks": (content or {"blocks": []})["blocks"],
         "document_type": "full", "note_type": "notes", "created_at": now, "updated_at": now,
     })
 
@@ -51,13 +50,13 @@ def test_an_old_image_block_with_a_data_url_becomes_a_figure(conn):
 
 
 def test_opening_an_old_note_moves_its_pictures_without_touching_its_date(conn):
-    raw = json.dumps({"blocks": [_figure(PNG_URL)]})
-    _note(conn)
-    conn.execute("UPDATE notebook_documents SET content_json = ?, updated_at = '2020-01-01T00:00:00+00:00' WHERE uid = 'd1'", (raw,))
+    _note(conn, content={"blocks": [_figure(PNG_URL)]})
+    conn.execute("UPDATE notebook_documents SET updated_at = '2020-01-01T00:00:00+00:00' WHERE uid = 'd1'")
     conn.commit()
+    assert "data:image" in conn.execute("SELECT content_md FROM notebook_documents WHERE uid = 'd1'").fetchone()[0]
     db.migrate_document_images(conn, "d1")
-    row = conn.execute("SELECT content_json, updated_at FROM notebook_documents WHERE uid = 'd1'").fetchone()
-    assert "data:image" not in row["content_json"] and row["updated_at"].startswith("2020-01-01")
+    row = conn.execute("SELECT content_md, updated_at FROM notebook_documents WHERE uid = 'd1'").fetchone()
+    assert "data:image" not in row["content_md"] and row["updated_at"].startswith("2020-01-01")
     assert conn.execute("SELECT COUNT(*) FROM notebook_image_refs").fetchone()[0] == 1
 
 

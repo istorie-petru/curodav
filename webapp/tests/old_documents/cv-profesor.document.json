@@ -1,0 +1,61 @@
+{
+ "title": "Curriculum vitae",
+ "subtitle": "",
+ "kind": "cv",
+ "modules": [
+  {
+   "id": "e16",
+   "type": "title"
+  },
+  {
+   "id": "e17",
+   "type": "text",
+   "heading": "",
+   "body": "Profesor de istorie, cu interes pentru istoria recentă, Holocaust și comunism, și pentru materiale de lucru făcute de mână."
+  },
+  {
+   "id": "e18",
+   "type": "dated",
+   "title": "Experiență",
+   "rows": [
+    {
+     "when": "2026 – azi",
+     "what": "Profesor de istorie",
+     "where": "[Școala]",
+     "more": "Clasele V–XII, cerc de istorie."
+    }
+   ]
+  },
+  {
+   "id": "e19",
+   "type": "dated",
+   "title": "Studii",
+   "rows": [
+    {
+     "when": "2023 – 2026",
+     "what": "Licență în istorie",
+     "where": "[Universitatea]",
+     "more": ""
+    }
+   ]
+  },
+  {
+   "id": "e20",
+   "type": "terms",
+   "title": "Competențe",
+   "rows": [
+    {
+     "t": "Limbi",
+     "d": "Română, engleză"
+    },
+    {
+     "t": "Digitale",
+     "d": "Curodav, LaTeX, hărți istorice"
+    }
+   ]
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

@@ -31,7 +31,7 @@ def _post(conn, markers):
 
 
 def test_names_give_each_note_title_by_id(conn):
-    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Union notes", "content_json": "{}", "document_type": "full", "note_type": "", "is_template": 0})
+    db.upsert_notebook_document(conn, {"uid": "n1", "title": "Union notes", "blocks": [], "document_type": "full", "note_type": "", "is_template": 0})
     names = json.loads(router.names(conn=conn).body)
     assert names["notes"]["n1"]["title"] == "Union notes"
 

@@ -43,3 +43,19 @@ jobs:
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-workspace > "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit==2.9.0 -r "$RUNNER_TEMP/requirements.txt"
+
+  # Every locked package installs on a server from a wheel or from a source package already looked at (scripts/check_wheels.py):
+  # a new one that would need a compiler is caught here, not on the server during an update.
+  wheels:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3
+        with:
+          python-version: "3.12"
+      - name: Check wheels
+        working-directory: webapp
+        run: python scripts/check_wheels.py --python ${{ matrix.python }}

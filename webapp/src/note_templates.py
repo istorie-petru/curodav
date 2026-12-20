@@ -41,9 +41,10 @@ def render(conn, doc: dict, names=None) -> str:
     """The template's file: the header (uid first, so a renamed file stays the same template), then the body."""
     from . import db
 
-    blocks = (db.get_notebook_document_content(conn, doc["uid"]) or {}).get("blocks", [])
+    names = names or notebook_markdown_names.from_db(conn)
+    blocks = (db.get_notebook_document_content(conn, doc["uid"], names) or {}).get("blocks", [])
     head = {k: doc.get(k) for k in ("title", "note_type", "properties")}
-    text = notebook_markdown.note_to_markdown({**head, "uid": doc["uid"]}, blocks, names or notebook_markdown_names.from_db(conn))
+    text = notebook_markdown.note_to_markdown({**head, "uid": doc["uid"]}, blocks, names)
     return text.replace("---\n", f"---\nuid: {doc['uid']}\n", 1)
 
 
@@ -79,7 +80,7 @@ def _import(conn, uid: str, text: str, filename: str) -> None:
     now = datetime.now(timezone.utc).isoformat()
     old = db.get_notebook_document(conn, uid)
     content = {"blocks": note["blocks"]}
-    db.upsert_notebook_document(conn, {"uid": uid, "title": note["title"], "content_json": json.dumps(content), "document_type": "full",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": note["title"], "blocks": content["blocks"], "document_type": "full",
                                        "note_type": note["note_type"], "is_template": 1, "created_at": old["created_at"] if old else now,
                                        "updated_at": now, "properties": properties})
     db.set_notebook_document_content(conn, uid, content)

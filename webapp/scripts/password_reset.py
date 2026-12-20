@@ -7,7 +7,7 @@ Usage:
     python scripts/password_reset.py --new-token     replace the recovery token and print it
     python scripts/password_reset.py --dev-clear     local dev builds only: delete the stored login
 
-A successful reset sets the new login, logs every session out and prints a new
+A successful reset sets the new login, turns two-step sign-in off, logs every session out and prints a new
 recovery token (the old one stops working). Restart the app afterwards so the
 running process picks up the change. A login set through CC_AUTH_USERNAME and
 CC_AUTH_PASSWORD takes precedence over the stored one; change those instead.
@@ -24,7 +24,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR.parent / "src"))
 sys.path.insert(0, str(_THIS_DIR.parent))
 
-from src import auth, db, secret_store  # noqa: E402
+from src import auth, db, secret_store, two_step  # noqa: E402
 from src.config import load_settings  # noqa: E402
 
 
@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             for key in (auth.AUTH_USERNAME_KEY, auth.AUTH_PASSWORD_HASH_KEY):
                 secret_store.remove(conn, key)
+            two_step.turn_off(conn)
             auth.rotate_session_secret(settings, conn)
             print("Stored login deleted. Restart the app; it asks for a new account.")
             return 0

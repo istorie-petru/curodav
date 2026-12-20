@@ -187,7 +187,7 @@
             {% endcall %}{% endif %}
             {{ _item('refresh', 'rotate-cw', 'Refresh') }}
         </div>
-        {% if folder.startswith('finance:acct:') %}<div class="action-menu-section"><a class="action-menu-item" role="menuitem" href="/settings/finance/{{ folder[13:] }}/edit" data-modal>{{ icon('edit', 'icon-sm') }} <span>{{ _("Edit account") }}</span></a></div>{% endif %}
+        {% if folder.startswith('finance:acct:') %}<div class="action-menu-section"><a class="action-menu-item" role="menuitem" href="/finance/accounts/{{ folder[13:] }}" data-modal>{{ icon('edit', 'icon-sm') }} <span>{{ _("Edit account") }}</span></a></div>{% endif %}
         {% if folder.startswith('music:album:') and items %}<div class="action-menu-section"><button type="button" class="action-menu-item" role="menuitem" data-explorer-play="{{ items[0].uid }}">{{ icon('play', 'icon-sm') }} <span>{{ _("Play album") }}</span></button><a class="action-menu-item" role="menuitem" href="/music/album/match?{{ {'folder': folder} | urlencode }}" data-modal>{{ icon('search', 'icon-sm') }} <span>{{ _("Find on MusicBrainz") }}</span></a></div>{% endif %}
         {% if files_writable %}<div class="action-menu-section">{{ _item('paste', 'clipboard', 'Paste', 'Ctrl+V') }}</div>{% endif %}
         {% if context_new %}<div class="action-menu-section">
@@ -251,7 +251,7 @@
             {% call vi_row('clock', 'Hours read') %}{{ summary.stats.hours }}{% endcall %}
             {% endif %}
             {% endcall %}
-            <p class="explorer-info-hint explorer-hint-wide">{{ _("Select an item to see its details. Double click opens it.") }}</p>
+            <p class="explorer-info-hint explorer-hint-wide">{{ _("A click opens an item; Ctrl or Shift selects.") }}</p>
             <p class="explorer-info-hint explorer-hint-phone">{{ _("Tap an item to open it, or hold it for more actions.") }}</p>
         </div>
     </aside>

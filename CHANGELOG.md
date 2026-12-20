@@ -4,6 +4,43 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.8.0]
+
+Safe backups, friendly documents: two-step sign-in, backups that are checked and kept for a year, Documents made friendlier, Finance and Teaching reworked, and notes stored as Markdown only.
+
+Updating from 5.7.2:
+
+- Back up the database and the Files folder first. Three migrations run once on the first start: 180 gives Finance accounts a colour, a closing date, a goal and a limit, and adds monthly limits per tag; 181 lets a contact be an organisation; 182 stores notes as Markdown only and drops the old block column. 182 cannot be undone: the database file is copied first, and a note whose Markdown cannot hold everything its blocks did keeps the blocks in `notebook_json_archive` (listed in the log).
+- Atlas has left Curodav for its own project, Cphy. The maps it built stay as files in C: > Maps, and an old map figure in a note or document shows one line with a link to it. `sudo curodav-ctl atlas remove` drops the leftover Atlas environment and asks before deleting its data.
+- `curodav-ctl` installs g++ and python3-dev, so packages without a ready-made build for the server's Python compile (this stopped the 5.7.1 update on Debian 13).
+
+New:
+
+- Two-step sign-in: an authenticator code after the password, turned on in Settings > Your Profile > Sign-in with a QR code and one code, with ten one-time backup codes. Turning it on or off never logs you out. `curodav-ctl login reset` turns it off. Phone apps, MCP and OPDS readers sign in as before.
+- Backups are checked before they are kept and kept in tiers: everything from the last two days, then one a day for two weeks, one a week for two months, one a month for a year. A copy with nothing changed since the last one is not made again. When backups take too much room, the oldest go first and the bell says so.
+- A weekly restore rehearsal into a throw-away copy (Settings > Data, Restore check; `curodav-ctl backup rehearse`), and `curodav-ctl backup disk` copies every backup and the picture files to a second disk.
+- Settings > Data opens with Storage: a donut for the whole disk, a slice per app, and cards for total, free and other volumes, counted in the background.
+- Syncthing holds still while files move: migrations that move files pause every Syncthing folder that holds them and resume it only when it kept its files; otherwise it stays paused with Resume syncing in Settings > Connections.
+- Contacts can be organisations, with a logo, their people and what refers to them.
+- Finance: Accounts and Insights tabs, transfers between currencies, Set balance, closing accounts, monthly limits per tag, net worth per currency, and a Decimals setting.
+- Teaching: school years as blocks with programmes above classes, a year plan by month (unit, dates, hours), and lesson plans as plain notes. The question bank is put away until it returns as an app; its records stay.
+- Documents: New shows the kinds as cards and a new document opens ready to type; Add a part offers the everyday parts first and the rest in All parts; Spacing, Between questions and worksheet tabs (Worksheet | Answer sheet); Screen versions and picture covers that pick their type colour from the photo; the web preview pages as the PDF prints; Print and Export show their progress in a corner toast; bibliography only where you add it.
+- Books choose how notes are numbered (restart each chapter, or run through) and where endnotes go (end of each chapter, or one Notes chapter at the end).
+- Plack: Library care for files (books without an entry, entries whose file is gone, folders named after their details, with Undo), its own Settings, covers from this computer or from Pineart, Find details online for one entry.
+- Sound and Plack pictures can come from Pineart; one crop editor (zoom, ratios, rotate) for Curodav and Pineart.
+- Pineart's picture window takes the picture's own shape, with Boards, Tags and More like this beside it, and its own address.
+
+Changed:
+
+- Pages behave as expected: an opened item or note has its own address, so Back closes it; a right click or long press opens a row's menu everywhere; an empty calendar day makes an event on double click or drag.
+- Documents makes worksheets, articles, books, plans and slides. Letter, Form, Poster and CV are no longer offered for new documents; old ones still open and print.
+- Settings rows on phones keep their text and control on one line.
+
+Fixed:
+
+- Old backups are no longer removed when the disk is full of other things and removing them would not give the room back.
+- The Export window no longer misses a build step when a step and its result arrive together.
+
 ## [5.7.2]
 
 Add any song: Sound's Add a song no longer refuses a song over a missing or unknown detail.

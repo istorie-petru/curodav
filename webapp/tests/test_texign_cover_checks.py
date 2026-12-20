@@ -52,7 +52,7 @@ def test_cover_details_are_kept_and_unknown_ones_refused(client):
         assert settings.update_front(conn, {"organization": "  Universitatea   Babeș-Bolyai "})["organization"] == "Universitatea Babeș-Bolyai"
         assert settings.front(conn)["organization"] == "Universitatea Babeș-Bolyai" and settings.front(conn)["role"] == ""
         with pytest.raises(ValueError):
-            settings.update_front(conn, {"logo": "x.png"})
+            settings.update_front(conn, {"favourite": "x.png"})
 
 
 def test_the_checks_name_what_to_fix():

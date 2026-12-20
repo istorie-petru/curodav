@@ -2,7 +2,8 @@
 
 Feature document: curodav-notes/documentation/features/contacts.md
 
-Plain fields only: name, pseudonym, honorary title, organization, role, phones, emails, websites, addresses, birthday and notes.
+Plain fields only: kind (person or org), name, pseudonym, honorary title, organization, role, phones, emails, websites,
+addresses, birthday and notes. A person's organization links to the organization of that name when there is one (org_uid).
 Tags, social profiles and the photo stay on the web. Lists replace whole when sent (like the web form); fields left out keep
 their value. Changes use the same save as the web form, so the birthday event follows.
 """
@@ -29,7 +30,8 @@ def _items(value: Any, name: str, keys: tuple[str, ...]) -> list[dict[str, str]]
 def shape(contact: dict[str, Any]) -> dict[str, Any]:
     """One contact as the API shows it; the photo is fetched apart by its `photo_version`."""
     return {
-        "uid": contact["uid"], "full_name": contact.get("full_name") or "", "pseudonym": contact.get("pseudonym") or "",
+        "uid": contact["uid"], "kind": contact.get("kind") or "person", "org_uid": contact.get("org_uid") or "",
+        "full_name": contact.get("full_name") or "", "pseudonym": contact.get("pseudonym") or "",
         "title": contact.get("title") or "", "role": contact.get("role") or "", "org": contact.get("org") or "",
         "phones": [{"type": p["type"], "value": p["value"]} for p in contact.get("phones", [])],
         "emails": [{"type": e["type"], "value": e["value"]} for e in contact.get("emails", [])],
@@ -64,6 +66,12 @@ def save_contact(conn: sqlite3.Connection, *, uid: str = "", fields: dict[str, A
             if not isinstance(fields[key], str):
                 raise EditError("invalid", f"{key} must be text")
             row[key] = fields[key].strip() or None
+    if "kind" in fields:
+        if fields["kind"] not in ("person", "org"):
+            raise EditError("invalid", "kind must be person or org")
+        if existing and fields["kind"] != (existing.get("kind") or "person"):
+            raise EditError("invalid", "kind cannot change")
+        row["kind"] = fields["kind"]
     if not row.get("full_name"):
         raise EditError("invalid", "full_name is required")
     if "phones" in fields:

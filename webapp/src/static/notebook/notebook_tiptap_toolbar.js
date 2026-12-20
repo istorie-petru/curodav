@@ -357,19 +357,7 @@
     }
     editor.view.dom.addEventListener("nb-add-figure", function (e) {
       pendingSlot = e.detail && typeof e.detail.slot === "number" ? e.detail.slot : null;
-      if (!window.NBAtlas) { files.click(); return; }
-      var at = editor.view.coordsAtPos(editor.state.selection.from);
-      window.NBAtlas.choose(at, function () { files.click(); }, function (map) {
-        var selected = figureNode();
-        var figure = window.NBAtlas.figure(map);
-        if (selected) {
-          var data = Object.assign({}, selected.attrs.data);
-          data.images = fillFigure(data.images, figure.images, pendingSlot);
-          chain().updateAttributes("figure", { data: data }).run();
-        } else {
-          chain().insertContent({ type: "figure", attrs: { data: figure } }).run();
-        }
-      });
+      files.click();
     });
     editor.view.dom.addEventListener("nb-add-endnote", function () { hooks.insertEndnote(); });
     function topBlock() {

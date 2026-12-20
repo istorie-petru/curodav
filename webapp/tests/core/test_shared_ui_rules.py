@@ -124,9 +124,55 @@ def test_dropped_folders_are_read_once_for_every_app_without_freezing_the_page()
         assert needle in drop, f"ui/drop.js lacks {needle}"
     for page in ("pineart.html", "captures.html"):
         assert "ui/drop.js" in _read(TEMPLATES / page), f"{page} must load ui/drop.js"
-    for source in (PINEART_SRC / "components" / "importModal.ts", STATIC_DIR / "captures" / "captures.js"):
+    assert "CCUI.dropped" in _read(UI_DIR / "fields.js"), "the shared upload box and page drop walk folders with ui/drop.js"
+    for source in (STATIC_DIR / "pineart" / "pineart.js", STATIC_DIR / "captures" / "captures.js"):
         text = _read(source)
-        assert "CCUI.dropped" in text and "createReader" not in text, f"{source.name} must use the shared folder walk"
-    assert "No pictures found" in _read(PINEART_SRC / "components" / "importModal.ts")
-    assert "CCUI.dropped" in _read(STATIC_DIR / "pineart" / "pineart.js"), "static/pineart/pineart.js is stale: run tools/pineart-web/build.mjs"
+        assert "folders: true" in text and "createReader" not in text, f"{source.name} must use the shared folder walk"
+    assert "No pictures found" in _read(STATIC_DIR / "pineart" / "pineart.js")
+
+
+# The web apps (Sound, Plack, Pineart, Captures) are drawn in the browser; they use the script twins of Curodav's own
+# parts in static/ui/ (fields.js, inspector.js) instead of copies (István 2026-12-17).
+APP_SCRIPTS = [*sorted((STATIC_DIR / "sound").glob("*.js")), *sorted((STATIC_DIR / "plack").glob("*.js")),
+               *sorted((STATIC_DIR / "captures").glob("*.js")), STATIC_DIR / "pineart" / "pineart.js"]
+APP_PAGES = ("sound.html", "plack.html", "pineart.html", "captures.html")
+
+
+def test_the_web_apps_load_curodavs_shared_parts():
+    for page in APP_PAGES:
+        text = _read(TEMPLATES / page)
+        for script in ("ui/modal.js", "ui/drop.js", "date_time_fields.js", "ui/fields.js", "ui/inspector.js"):
+            assert script in text, f"{page} must load {script}"
+        assert "data-week-start" in text, f"{page} must tell the day picker the first day of the week"
+
+
+def test_the_web_apps_build_no_copies_of_curodavs_parts():
+    banned = {
+        '"dtf-value"': "a day field of its own: use CCUI.dateField",
+        '"dtf dtf-date"': "a day field of its own: use CCUI.dateField",
+        'class: "upload-zone"': "an upload box of its own: use CCUI.upload",
+        '"modal-overlay': "a window of its own: use CCUI.modal",
+        '"drop-overlay"': "a page drop of its own: use CCUI.pageDrop",
+        'type: "date"': "the browser's date box: use CCUI.dateField",
+        '"crop-frame"': "a crop editor of its own: use CCCrop.open",
+    }
+    offenders = [f"{path.parent.name}/{path.name}: {why}" for path in APP_SCRIPTS for needle, why in banned.items() if needle in _read(path)]
+    assert not offenders, offenders
+
+
+def test_the_shared_rows_show_saving_and_saved_and_put_the_old_value_back_on_a_refusal():
+    inspector = _read(UI_DIR / "inspector.js")
+    for needle in ("CCUI.savingSign", "sign.done()", "sign.failed()", "CCUI.dateField", "CCUI.menu.open", "addDetail"):
+        assert needle in inspector, f"ui/inspector.js lacks {needle}"
+    assert "CCUI.savingSign" in _read(STATIC_DIR / "view_inline.js"), "Curodav's own rows show the same Saving/Saved sign"
+    for path in (STATIC_DIR / "plack" / "plack.js", STATIC_DIR / "sound" / "details.js", STATIC_DIR / "captures" / "captures.js", STATIC_DIR / "pineart" / "pineart.js"):
+        assert "CCUI.inspector()" in _read(path), f"{path.name} must show its item with the shared rows"
+
+
+def test_one_crop_editor_serves_curodav_and_the_web_apps():
+    crop = _read(STATIC_DIR / "avatar_cropper.js")
+    for needle in ("window.CCCrop", "ratios", "rotate", "zoom", "cropper-preview", "output === \"box\""):
+        assert needle in crop, f"avatar_cropper.js lacks {needle}"
+    assert "CCCrop.open" in _read(STATIC_DIR / "pineart" / "pineart.js"), "Pineart crops with Curodav's editor"
+    assert "avatar_cropper.js" in _read(TEMPLATES / "pineart.html")
 

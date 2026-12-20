@@ -84,6 +84,18 @@ def folder(request: Request, folder: str = Form(""), device: str = Form(""), kin
     return _back(note="Syncing stopped; the files already here stay" if action == "remove" else "The folder is syncing")
 
 
+@router.post("/resume")
+def resume(folder: str = Form(""), conn=Depends(get_db)):
+    """A folder paused while files moved (syncthing_hold.py), or by hand, syncs again."""
+    from .. import syncthing_hold
+
+    try:
+        syncthing_hold.resume(conn, folder)
+    except st.SyncthingError as exc:
+        return _back(error=str(exc))
+    return _back(note="Syncing again")
+
+
 @router.get("/volume")
 def volume_modal(request: Request, folder: str = "", device: str = "", action: str = "accept", conn=Depends(get_db)):
     from ..deps import templates

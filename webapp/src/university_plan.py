@@ -1037,7 +1037,7 @@ def ensure_lecture_template(conn: sqlite3.Connection) -> str:
     if row:
         return row["uid"]
     uid, now = str(uuid.uuid4()), _now()
-    db.upsert_notebook_document(conn, {"uid": uid, "title": LECTURE_TEMPLATE, "content_json": '{"blocks": []}', "document_type": "full", "note_type": "",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": LECTURE_TEMPLATE, "blocks": [], "document_type": "full", "note_type": "",
                                        "is_template": 1, "created_at": now, "updated_at": now, "properties": [{"key": k, "value": ""} for k in LECTURE_FIELDS]})
     return uid
 
@@ -1073,7 +1073,7 @@ def open_class_note(conn: sqlite3.Connection, event_uid: str) -> str:
     uid, now = str(uuid.uuid4()), _now()
     values = {"discipline": tag, "date": day, "topic": topic, "lecture number": str(number)}
     db.upsert_notebook_document(conn, {
-        "uid": uid, "title": f"{tag} lecture {number}, {day}", "content_json": template["content_json"], "document_type": "full",
+        "uid": uid, "title": f"{tag} lecture {number}, {day}", "blocks": (db.get_notebook_document_content(conn, template["uid"]) or {}).get("blocks", []), "document_type": "full",
         "note_type": template.get("note_type") or "", "created_at": now, "updated_at": now, "tags": _labels(conn, tag),
         "properties": [{"key": p["key"], "value": values.get(p["key"], p["value"])} for p in template["properties"]] + [{"key": "class", "value": event_uid}]})
     tags.record(conn, "notebook", uid, [tag])

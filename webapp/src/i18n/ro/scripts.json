@@ -187,7 +187,6 @@
  "Look up at most 500 items at a time": "Caută cel mult 500 de elemente odată",
  "Looking it up…": "Se caută…",
  "Making it searchable": "Se face căutabil",
- "Maps from Atlas": "Hărți din Atlas",
  "Mention": "Menționează",
  "Mention a contact, task or event": "Menționează un contact, o sarcină sau un eveniment",
  "Monthly": "Lunar",
@@ -198,7 +197,6 @@
  "Moved this event only.": "Am mutat doar acest eveniment.",
  "Name of the new source": "Numele noii surse",
  "Never ends": "Nu se termină",
- "New map": "Hartă nouă",
  "No chapters in this book": "Nicio capitol în această carte",
  "Notification settings saved": "Setările notificărilor au fost salvate",
  "Notifications on": "Notificări pornite",
@@ -289,5 +287,6 @@
   "%(num)s rezultat",
   "%(num)s rezultate",
   "%(num)s de rezultate"
- ]
+ ],
+ "%(a)s, step %(n)s": "%(a)s, pasul %(n)s"
 }

@@ -1,14 +1,17 @@
-{# The designer's paper (texign/designer.py preview): each module as it will print, on sheets in the theme's colours. A cover, the
-   contents, a colophon and a page break start a new sheet, and so does each chapter of a book. Pages here grow with their text;
+{# The designer's paper (texign/designer.py preview): each module as it will print, on sheets in the theme's colours. A cover, a
+   colophon and a page break start a new sheet, and so do a book's contents and each of its chapters (as in print). Pages here grow with their text;
    Print makes the real pages. #}
 {% set d = doc.design %}
+{% set MADE = ('callout', 'signature', 'placedate', 'fields', 'addresses', 'logo', 'terms', 'bigtext', 'dated', 'nameline') %}
 {% set book = d.doc_class == 'book' %}
 {# Blocks inside blocks (2026-12-12): a section is a box with its label; columns split their width (side by side) or let the text
    flow (CSS columns); inside them every part is drawn by `inner`. #}
 {% macro nameline(p) %}<div class="dp-nameline">{% for key, word in p.names or [] %}<span>{{ word }}</span><i{% if key == 'name' %} class="is-long"{% endif %}></i>{% endfor %}{% if p.grade %}<b class="dp-grade">{{ _("Grade") }}</b>{% endif %}</div>{% endmacro %}
+{# A map part or an old blank map: Atlas moved to Cphy (AT-22), so one quiet line, linked to the built file in C: > Maps while it is there. #}
+{% macro moved_map(p) %}<p class="dp-moved">{{ icon('map', 'icon-xs') }} {{ _(p.moved) }}{% if p.href %} · <a href="{{ p.href }}" target="_blank" rel="noopener">{{ _("Open the file") }}</a>{% endif %}</p>{% endmacro %}
 {% macro headtable(p) %}<div class="dp-headtable"><div>{% for d in p.sides[0] %}<span>{{ d }}</span>{% endfor %}</div><div>{% for d in p.sides[1] %}<span>{{ d }}</span>{% endfor %}</div></div>{% endmacro %}
-{% macro titletail(p) %}{% if p.details and p.layout != 'table' %}<div class="dp-title-details">{{ p.details|join(' · ') }}</div>{% endif %}{% if lk.nameline and p.name_pos == 'below' %}{{ nameline(p) }}{% endif %}{% if p.instructions %}<div class="dp-body dp-instructions">{{ p.instructions|safe }}</div>{% endif %}{% endmacro %}
-{% macro lay(p) %}{% if p.width and p.width != 'full' %} dp-w-{{ p.width }}{% endif %}{% if p.align and p.align != 'left' %} dp-al-{{ p.align }}{% endif %}{% if p.space and p.space != 'normal' %} dp-sp-{{ p.space }}{% endif %}{% if p.show and p.show != 'both' %} dp-show-{{ p.show }}{% endif %}{% endmacro %}
+{% macro titletail(p) %}{% if p.details and p.layout != 'table' %}<div class="dp-title-details">{{ p.details|join(' · ') }}</div>{% endif %}{% if p.instructions %}<div class="dp-body dp-instructions">{{ p.instructions|safe }}</div>{% endif %}{% endmacro %}
+{% macro lay(p) %}{% if p.width and p.width != 'full' %} dp-w-{{ p.width }}{% endif %}{% if p.align and p.align != 'left' %} dp-al-{{ p.align }}{% endif %}{% if p.space and p.space != 'normal' %} dp-sp-{{ p.space }}{% endif %}{% if p.show and p.show != 'both' %} dp-show-{{ p.show }}{% endif %}{% if p.qnext %} dp-qnext{% endif %}{% if p.qgap %} dp-qgap-{{ p.qgap }}{% endif %}{% endmacro %}
 {% macro extra(p) %}
     {% if p.type == 'quote' %}
         <blockquote class="dp-quote{% if p.ref %} is-source{% endif %}"><div class="dp-body">{{ p.html|safe if p.html else '…' }}</div>
@@ -47,12 +50,46 @@
     {% else %}    <div class="dp-exercise{% if p.bank %} is-bank{% endif %}"><div class="dp-exercise-head{% if p.title %} has-title{% endif %}{% if inline %} is-hidden{% endif %}"><span class="dp-ex-num">{% if lk.exercise == 'short' %}{{ p.number }}.{% elif p.number %}{{ _("Exercise") }} {{ p.number }}{% else %}{{ _("Exercise") }}{% endif %}</span>{% if p.title %} {{ p.title }}{% endif %}
         {% if p.bank %}<span class="dp-bank-tag">{{ icon('shuffle', 'icon-xs') }} {{ _("From the bank") }}</span>{% endif %}</div>
     {% if p['items'] %}<ol class="dp-questions{% if inline %} is-inline{% elif one %} is-one{% endif %}"{% if inline %} start="{{ p.number }}"{% endif %}>{% for it in p['items'] %}{{ question(it) }}{% endfor %}</ol>{% endif %}
-    {% for mp in p.maps or [] %}<figure class="dp-figure dp-labelled"><span class="dp-labelled-box"><img src="{{ mp.src }}" alt="" loading="lazy">{% for mk in mp.marks %}<b class="dp-mark" data-style="left: {{ mk.x }}%; top: {{ mk.y }}%">{{ mk.mark }}</b>{% endfor %}</span></figure>
-        <ol class="dp-label-lines">{% for mk in mp.marks %}<li>{% if answers %}{{ mk.name }}{% else %}<span class="dp-line"></span>{% endif %}</li>{% endfor %}</ol>{% endfor %}
-    {% if p.bank and not p['items'] and not p.maps %}<p class="dp-empty">{{ _("Turn on the Teaching module to draw questions from the bank.") if not p.teaching else _("The bank has no question of this kind with these keywords yet.") }}</p>
+    {% if p.moved %}{{ moved_map(p) }}{% endif %}
+    {% if p.bank and not p['items'] and not p.moved %}<p class="dp-empty">{{ _("Turn on the Teaching module to draw questions from the bank.") if not p.teaching else _("The bank has no question of this kind with these keywords yet.") }}</p>
     {% elif p.bank and p.short %}<p class="dp-warn-line">{{ icon('triangle-alert', 'icon-xs') }} {{ _("%(a)s questions missing in the bank for every variant to differ", a=p.short) }}</p>{% endif %}
     {% if not p.bank and not p['items'] %}<p class="dp-empty">{{ _("Add a question in the part on the right.") }}</p>{% endif %}
     {% endif %}</div>
+{% endmacro %}
+{# The parts that make documents from zero (texign/parts.py, István 2026-12-17). #}
+{% macro made(p) %}
+    {% if p.type == 'callout' %}
+        <aside class="dp-callout is-{{ p.look }}">{% if p.label %}<div class="dp-callout-label">{{ p.label }}</div>{% endif %}<div class="dp-body">{% if p.html %}{{ p.html|safe }}{% else %}<p class="dp-empty">{{ _("Write the callout in the panel on the right.") }}</p>{% endif %}</div></aside>
+    {% elif p.type == 'signature' %}
+        {% set s = p.sign %}
+        <div class="dp-sign">{% if s.name %}<div>{{ s.name }}</div>{% endif %}{% if s.role %}<div class="dp-sign-role">{{ s.role }}</div>{% endif %}
+        <div class="dp-sign-room">{% if s.picture %}<img src="/explorer/files/open?path={{ s.picture }}" alt="" loading="lazy">{% endif %}</div><div class="dp-sign-line"></div><small>{{ _("signature and stamp") if p.stamp else _("signature") }}</small></div>
+    {% elif p.type == 'placedate' %}
+        {% set w = p.when %}<div class="dp-placedate">{{ [w.place, w.date]|select|join(', ') }}{% if w.blank %}{% if w.place %}, {% endif %}<i class="dp-sign-blank"></i>{% endif %}{% if not w.place and not w.date and not w.blank %}<span class="dp-empty">{{ _("Place and date") }}</span>{% endif %}</div>
+    {% elif p.type == 'fields' %}
+        <div class="dp-fields is-cols{{ p.cols }}">{% for r in p.rows %}<div class="dp-field is-{{ r.kind }}"><span class="dp-field-label">{{ r.label }}</span>
+        {% if r.kind == 'line' %}<i class="dp-field-line"></i>
+        {% elif r.kind == 'lines' %}{% for _l in range(r.n) %}<i class="dp-field-line is-full"></i>{% endfor %}
+        {% elif r.kind == 'box' %}<div class="dp-field-box" data-style="--n: {{ r.n }}"></div>
+        {% elif r.kind == 'ticks' %}{% for o in r.ticks or [_("Yes"), _("No")] %}<span class="dp-tick"><b></b>{{ o }}</span>{% endfor %}
+        {% elif r.kind == 'date' %}<span class="dp-digits"><b></b><b></b></span>.<span class="dp-digits"><b></b><b></b></span>.<span class="dp-digits"><b></b><b></b><b></b><b></b></span>
+        {% else %}<span class="dp-digits">{% for _l in range(r.n) %}<b></b>{% endfor %}</span>{% endif %}</div>{% endfor %}</div>
+    {% elif p.type == 'addresses' %}
+        <div class="dp-addresses"><div class="dp-addr-top"><div>{% for x in p.sender %}<div>{{ x }}</div>{% else %}<div class="dp-empty">{{ _("Fill in My details in Settings, or type who it is from.") }}</div>{% endfor %}</div>{% if p.number %}<div class="dp-addr-no">{{ p.number_word }} <i></i> / <i class="is-long"></i></div>{% endif %}</div>
+        {% if p.recipient %}<div class="dp-addr-to is-{{ p.recipient_align }}">{% for x in p.recipient %}<div>{{ x }}</div>{% endfor %}</div>{% endif %}</div>
+    {% elif p.type == 'logo' %}
+        <div class="dp-logo is-{{ p.size }}">{% if p.src %}<img src="{{ p.src }}" alt="" loading="lazy">{% else %}<div class="dp-placeholder">{{ icon('badge', 'icon-lg') }}<span>{{ _("Choose a logo, or set one in My details") }}</span></div>{% endif %}</div>
+    {% elif p.type == 'terms' %}
+        {% if p.title %}<h3 class="dp-h2">{{ p.title }}</h3>{% endif %}
+        <dl class="dp-glossary">{% for r in p.rows %}<dt>{{ r.t }}</dt><dd>{{ r.html|safe }}</dd>{% else %}<dd class="dp-empty">{{ _("Type the terms and what they mean in the panel on the right.") }}</dd>{% endfor %}</dl>
+    {% elif p.type == 'bigtext' %}
+        <div class="dp-big is-{{ p.size }}{% if p.bold %} is-bold{% endif %}">{% for x in p.lines %}<div>{{ x }}</div>{% else %}<div class="dp-empty">{{ _("Big text") }}</div>{% endfor %}</div>
+    {% elif p.type == 'nameline' %}
+        {% if p.names or p.grade %}{{ nameline(p) }}{% else %}<p class="dp-empty">{{ _("Tick what the pupils fill in, in the panel on the right.") }}</p>{% endif %}
+    {% elif p.type == 'dated' %}
+        {% if p.title %}<h3 class="dp-h2">{{ p.title }}</h3>{% endif %}
+        <div class="dp-dated">{% for r in p.rows %}<div class="dp-dated-row"><span class="dp-dated-when">{{ r.when }}</span><div><b>{{ r.what }}</b>{% if r.where %}{% if r.what %}, {% endif %}{{ r.where }}{% endif %}{% if r.html %}<div class="dp-body">{{ r.html|safe }}</div>{% endif %}</div></div>{% else %}<p class="dp-empty">{{ _("Add the rows in the panel on the right.") }}</p>{% endfor %}</div>
+    {% endif %}
 {% endmacro %}
 {% macro inner(p) %}
     {% if p.type in ('section', 'columns') %}{{ box(p) }}
@@ -61,13 +98,15 @@
     <section class="dp-part{{ lay(p) }}" data-part="{{ p.id }}">{% if p.show == 'answers' %}<span class="dp-only">{{ _("Answer sheet only") }}</span>{% elif p.show == 'sheet' %}<span class="dp-only">{{ _("Not on the answer sheet") }}</span>{% endif %}
     {% if p.error %}<p class="dp-error">{{ p.error }}</p>
     {% elif p.type in ('quote', 'wordbank', 'divider') or (p.type == 'picture' and p.labels) %}{{ extra(p) }}
+    {% elif p.type in MADE %}{{ made(p) }}
     {% elif p.type == 'notes' %}
         {% for n in p.notes %}<h3 class="dp-h2">{{ n.title }}</h3><div class="dp-body">{{ n.html|safe }}</div>{% else %}<p class="dp-empty">{{ _("Choose the notes this part prints.") }}</p>{% endfor %}
     {% elif p.type == 'text' %}
         {% if p.heading %}<h3 class="dp-h2">{{ p.heading }}</h3>{% endif %}
-        <div class="dp-body">{% if p.html %}{{ p.html|safe }}{% else %}<p class="dp-empty">{{ _("Write the text in the part on the left.") }}</p>{% endif %}</div>
-    {% elif p.type in ('map', 'picture') %}
-        <figure class="dp-figure">{% if p.src %}<img src="{{ p.src }}" alt="" loading="lazy">{% else %}<div class="dp-placeholder">{{ icon('map' if p.type == 'map' else 'image', 'icon-lg') }}<span>{{ _("Build this map in Atlas to see it here") if p.unbuilt else _("Choose a map") if p.type == 'map' else _("Choose a picture") }}</span></div>{% endif %}
+        <div class="dp-body">{% if p.html %}{{ p.html|safe }}{% else %}<p class="dp-empty">{{ _("Write the text in the panel on the right.") }}</p>{% endif %}</div>
+    {% elif p.type == 'map' %}{{ moved_map(p) }}
+    {% elif p.type == 'picture' %}
+        <figure class="dp-figure">{% if p.src %}<img src="{{ p.src }}" alt="" loading="lazy">{% else %}<div class="dp-placeholder">{{ icon('image', 'icon-lg') }}<span>{{ _("Choose a picture") }}</span></div>{% endif %}
         {% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>
     {% elif p.type == 'table' %}
         {% if p.caption %}<p class="dp-caption">{{ p.caption }}</p>{% endif %}<div class="dp-body">{{ p.html|safe }}</div>
@@ -84,45 +123,68 @@
         {% for c in p.children %}{{ inner(c) }}{% else %}<p class="dp-empty">{{ _("Empty section: drag parts into it on the left.") }}</p>{% endfor %}
     </div>
     {% else %}
-    <div class="dp-columns is-{{ p.mode }}{% if p.rule %} has-rule{% endif %} gap-{{ p.gap }}{% if p.align == 'middle' %} is-middle{% endif %}" data-part="{{ p.id }}"
+    <div class="dp-columns is-{{ p.mode }}{% if p.rule %} has-rule{% endif %} gap-{{ p.gap }}{% if p.align in ('middle', 'bottom') %} is-{{ p.align }}{% endif %}" data-part="{{ p.id }}"
          data-style="{% if p.mode == 'side' %}grid-template-columns: {% for w in p.widths %}{{ w }}fr {% endfor %}{% else %}column-count: {{ p.widths|length }}{% endif %}">
-        {% for col in p.cols %}<div class="dp-col">{% for c in col %}{{ inner(c) }}{% else %}<p class="dp-empty">{{ _("Column %(a)s", a=loop.index) }}</p>{% endfor %}</div>{% endfor %}
+        {% for col in p.cols %}<div class="dp-col{% if p.mode == 'side' and p.cell_align[loop.index0] in ('center', 'right') %} dp-col-al-{{ p.cell_align[loop.index0] }}{% endif %}">{% for c in col %}{{ inner(c) }}{% else %}<p class="dp-empty">{{ _("Column %(a)s", a=loop.index) }}</p>{% endfor %}</div>{% endfor %}
     </div>
     {% endif %}
 {% endmacro %}
 {% macro sheet_open(cls='') %}<div class="dp-sheet {{ cls }}">{% endmacro %}
 {% set lk = doc.look %}
-<div class="dp{% if answers %} is-answers{% endif %} dp-paper-{{ lk.paper }} dp-{{ lk.orientation }} dp-margins-{{ lk.margins }} dp-font-{{ lk.font }} dp-size-{{ lk.size }} dp-spacing-{{ lk.spacing }} dp-h1-{{ lk.h1 }} dp-h2-{{ lk.h2 }} dp-h3-{{ lk.h3 }} dp-q-{{ lk.questions }} dp-ex-{{ lk.exercise }} dp-room-{{ lk.room }} dp-em-{{ lk.emphasis }} dp-pts-{{ lk.points }} dp-tf-{{ lk.truefalse }}{% if lk.bw or style.print %} is-bw{% endif %} dp-style-{{ style.key }}{% if style.density != 'compact' %} is-airy{% endif %}{% if style.print %} is-print{% endif %} dp-face-{{ style.face }} dp-numbers-{{ style.numbers }} dp-callouts-{{ style.callouts }} dp-chap-{{ style.chapter }}"
-     data-style="--dp-ink:{{ colors.ink }};--dp-muted:{{ colors.muted }};--dp-rule:{{ colors.rule }};--dp-accent:{{ lk.accent or colors.accent }};--dp-example:{{ colors.example }};--dp-remark:{{ colors.remark }};--dp-warning:{{ colors.warning }};--dp-source:{{ colors.source }}"
+<div class="dp{% if answers %} is-answers{% endif %} dp-paper-{{ lk.paper }} dp-{{ lk.orientation }} dp-margins-{{ lk.margins }} dp-font-{{ lk.font }} dp-size-{{ lk.size }} dp-spacing-{{ lk.spacing }} dp-h1-{{ lk.h1 }} dp-h2-{{ lk.h2 }} dp-h3-{{ lk.h3 }} dp-q-{{ lk.questions }} dp-ex-{{ lk.exercise }} dp-room-{{ lk.room }} dp-em-{{ lk.emphasis }} dp-pts-{{ lk.points }} dp-tf-{{ lk.truefalse }}{% if lk.bw or style.print %} is-bw{% endif %} dp-style-{{ style.key }} dp-kind-{{ style.kind }}{% if book and d.sides != "one" %} is-twoside{% endif %} dp-density-{{ style.density }}{% if style.density != 'compact' %} is-airy{% endif %}{% if style.print %} is-print{% endif %} dp-face-{{ style.face }} dp-numbers-{{ style.numbers }} dp-callouts-{{ style.callouts }} dp-chap-{{ style.chapter }} dp-made-{{ style.made }}{% if style.frame %} has-frame{% endif %}{% if style.heavy %} is-heavy{% endif %}"
+     data-paged{% if lk.fit %} data-fit{% endif %}
+     data-style="--dp-ink:{{ colors.ink }};--dp-muted:{{ colors.muted }};--dp-rule:{{ colors.rule }};--dp-accent:{{ lk.accent or colors.accent }};--dp-example:{{ colors.example }};--dp-remark:{{ colors.remark }};--dp-warning:{{ colors.warning }};--dp-source:{{ colors.source }};--dp-paper:{{ colors.paper }};--dp-write:{{ colors.write }};--dp-pw:{{ style.page.w }};--dp-ph:{{ style.page.h }};--dp-mt:{{ style.page.top }};--dp-mb:{{ style.page.bottom }};--dp-mx:{{ style.page.side }}"
      {% if lk.watermark %}data-watermark="{{ lk.watermark }}"{% endif %}{% if exam %} data-exam-names="{{ exam.names|join('|') }}" data-exam-index="{{ exam.index }}" data-exam-short="{{ exam.short }}"{% endif %}
      data-variant="{{ variant_name }}">
 {# Header and footer, copied onto every sheet but the cover by designer.js; {page} becomes the sheet's number. #}
-{% macro slot(pieces) %}{% for x in pieces %}{% if x.k == 'page' %}<span class="dp-pg"></span>{% elif x.k == 'pages' %}<span class="dp-pgs"></span>{% elif x.k == 'name' %}<span class="dp-blank"></span>{% elif x.k == 'variant' %}{{ variant_name }}{% else %}{{ x.t }}{% endif %}{% endfor %}{% endmacro %}
+{% macro slot(pieces) %}{% for x in pieces %}{% if x.k == 'page' %}<span class="dp-pg"></span>{% elif x.k == 'pages' %}<span class="dp-pgs"></span>{% elif x.k == 'chapter' %}<span class="dp-chap-mark"></span>{% elif x.k == 'name' %}<span class="dp-blank"></span>{% elif x.k == 'variant' %}{{ variant_name }}{% else %}{{ x.t }}{% endif %}{% endfor %}{% endmacro %}
 {% if furniture %}
 <template data-dp-furniture>
-    <div class="dp-head{% if not lk.first %} skip-first{% endif %}">{% for one in furniture.header %}<span>{{ slot(one) }}</span>{% endfor %}</div>
-    <div class="dp-foot{% if not lk.first %} skip-first{% endif %}">{% for one in furniture.footer %}<span>{{ slot(one) }}</span>{% endfor %}</div>
+    <div class="dp-head{% if not lk.first %} skip-first{% endif %}{% if furniture.runhead %} is-runhead{% endif %}">{% for one in furniture.header %}<span>{{ slot(one) }}</span>{% endfor %}</div>
+    <div class="dp-foot{% if not lk.first %} skip-first{% endif %}{% if furniture.runhead %} is-runhead{% endif %}">{% for one in furniture.footer %}<span>{{ slot(one) }}</span>{% endfor %}</div>
 </template>
 {% endif %}
 {% set ns = namespace(open=false, chapter=0, letter=0) %}
 {% for p in parts %}
-    {% set alone = p.type in ('cover', 'contents', 'colophon') or (book and p.type == 'title' and p.layout in ('academic', 'band', 'bandline')) %}
-    {% if alone or p.type == 'pagebreak' or (book and p.type in ('notes', 'appendix', 'text', 'glossary', 'bibliography', 'answers', 'chapters')) %}
+    {% set alone = p.type in ('cover', 'colophon') or (book and p.type == 'contents') or (book and p.type == 'title' and p.layout in ('academic', 'band', 'bandline', 'screen')) %}
+    {% if alone or p.type == 'pagebreak' or (book and p.type in ('notes', 'appendix', 'text', 'glossary', 'bibliography', 'answers', 'chapters')) or (style.kind == 'slides' and p.type == 'section' and not loop.first) %}
         {% if ns.open %}</div>{% set ns.open = false %}{% endif %}
     {% endif %}
     {% if p.type == 'pagebreak' %}
     <div class="dp-break" data-part="{{ p.id }}"><span>{{ _("Page break") }}</span></div>
     {% elif p.type == 'cover' %}
-    <div class="dp-sheet dp-cover is-{{ d.cover if d.cover in ('plain', 'modern') else 'modern' }}" data-part="{{ p.id }}">
-        <div class="dp-cover-band"></div>
+    {% if p.design == 'photo' %}
+    {# Photo (István 2026-12-20, "picture first, strong type"): the picture over the whole page, the type white on a dark fade or dark
+       on a light one, the fades as strong as the picture needs (pages.photo_look, as in the PDF) #}
+    <div class="dp-sheet dp-cover is-photo is-type-{{ p.tone.tone }}{% if p.src %} has-picture{% endif %}{% if p.tone.levels %} has-levels{% endif %}" data-part="{{ p.id }}" data-style="--fade-top: {{ p.tone.top }}; --fade-foot: {{ p.tone.foot }}">
+        <div class="dp-cover-pic">{% if p.src %}<img src="{{ p.src }}" alt="">{% endif %}</div>
         <div class="dp-cover-text">
-            {% if front.organization %}<div class="dp-cover-org">{{ front.organization }}{% if front.department %} · {{ front.department }}{% endif %}</div>{% endif %}
+            <div class="dp-cover-author">{{ doc.author or front.author or '' }}</div>
             <div class="dp-cover-title">{{ doc.title }}</div>
             {% if doc.subtitle %}<div class="dp-cover-sub">{{ doc.subtitle }}</div>{% endif %}
-            <div class="dp-cover-author">{{ doc.author or front.author or '' }}</div>
+            <div class="dp-cover-orgline">{{ [front.organization, front.department]|select|join(' · ') }}</div>
         </div>
-        <div class="dp-cover-foot">{% for k in ('version', 'status', 'location', 'docid') %}{% if front[k] %}<span>{{ front[k] }}</span>{% endif %}{% endfor %}</div>
     </div>
+    {% else %}
+    {# the cover as texign-cover draws it (modern: a slanted accent band, two circles, a strip at the foot; plain: type only) #}
+    {% set who = doc.author or front.author or '' %}
+    {% set coverline = ([front.version, front.status, front.location, doc.written_date]|select|list) %}
+    <div class="dp-sheet dp-cover is-{{ d.cover if d.cover in ('plain', 'modern') else 'modern' }}" data-part="{{ p.id }}">
+        {% if d.cover != 'plain' %}<i class="dp-cover-c1"></i><i class="dp-cover-band"></i><i class="dp-cover-c2"></i><i class="dp-cover-strip"></i>{% endif %}
+        {% if front.organization or front.department %}<div class="dp-cover-org">{{ front.organization or '' }}{% if front.organization and front.department %}<br>{% endif %}{% if front.department %}<small>{{ front.department }}</small>{% endif %}</div>{% endif %}
+        <div class="dp-cover-head"><div class="dp-cover-title">{{ doc.title }}</div>{% if doc.subtitle %}<div class="dp-cover-sub">{{ doc.subtitle }}</div>{% endif %}</div>
+        <div class="dp-cover-people">
+            {% if d.cover == 'plain' %}
+            {% if who %}<small>{{ _("Author") }}</small><b>{{ who }}</b>{% endif %}
+            {% if front.role %}<small>{{ _("Role") }}</small><span>{{ front.role }}</span>{% endif %}
+            {% if front.contact %}<small>{{ _("Contact") }}</small><code>{{ front.contact }}</code>{% endif %}
+            {% else %}
+            {% if who %}<b>{{ who }}</b>{% endif %}{% if front.role %}<span>{{ front.role }}</span>{% endif %}{% if front.contact %}<code>{{ front.contact }}</code>{% endif %}
+            {% endif %}
+        </div>
+        <div class="dp-cover-line">{{ coverline|join(' • ') }}</div>
+    </div>
+    {% endif %}
     {% elif p.type == 'title' and alone and p.layout == 'academic' %}
     {# a thesis title page (Academic style, 2026-12-12) #}
     <div class="dp-sheet dp-thesis" data-part="{{ p.id }}">
@@ -135,30 +197,40 @@
     {# a book's band title page (Classroom style); print friendly: two ink rules instead of the filled band #}
     <div class="dp-sheet dp-bandpage is-{{ p.layout }}" data-part="{{ p.id }}">
         <div class="dp-bandpage-band"><div class="dp-bandpage-title">{{ doc.title }}</div>{% if doc.subtitle %}<div class="dp-bandpage-sub">{{ doc.subtitle }}</div>{% endif %}</div>
-        <div class="dp-bandpage-foot">{{ [doc.author or front.author or '', doc.date]|select|join(' · ') }}</div>
+        <div class="dp-bandpage-foot">{{ [doc.author or front.author or '', doc.written_date]|select|join(' · ') }}</div>
     </div>
     {% elif p.type == 'contents' %}
-    <div class="dp-sheet" data-part="{{ p.id }}">
+    {# a book's contents fill a page of their own; an article's run on under the title, as in print #}
+    {% if not alone and not ns.open %}<div class="dp-sheet">{% set ns.open = true %}{% endif %}
+    <div class="{{ 'dp-sheet' if alone else 'dp-part dp-contents' }}" data-part="{{ p.id }}">
         <h2 class="dp-h1">{{ p.title or _("Contents") }}</h2>
-        <ol class="dp-toc is-{{ p.layout }}">{% for t in p.outline %}<li><span>{{ t }}</span><span class="dp-toc-dots"></span><span>{{ loop.index + 1 }}</span></li>{% else %}<li class="dp-empty">{{ _("Headings appear here as you add notes and text.") }}</li>{% endfor %}</ol>
+        <ol class="dp-toc is-{{ p.layout }}">{% for t in p.outline %}<li><span>{{ t }}</span><span class="dp-toc-dots"></span><span class="dp-toc-pg">{{ loop.index + 1 }}</span></li>{% else %}<li class="dp-empty">{{ _("Headings appear here as you add notes and text.") }}</li>{% endfor %}</ol>
     </div>
     {% elif p.type == 'colophon' %}
-    <div class="dp-sheet dp-colophon" data-part="{{ p.id }}">
-        <dl>{% for k, v in front.items() %}<dt>{{ k|capitalize|tr }}</dt><dd>{{ v }}</dd>{% else %}<dd class="dp-empty">{{ _("Fill in the cover details under Details or in Settings > Documents.") }}</dd>{% endfor %}</dl>
-    </div>
+    {# the colophon as texign-cover prints it; the preview's layout then puts it at the foot of the page before when it fits there #}
+    <div class="dp-sheet dp-colophon" data-part="{{ p.id }}"><div class="dp-colophon-foot" data-part="{{ p.id }}">
+        <p class="is-title">{{ doc.title }}</p>{% if doc.subtitle %}<p class="is-sub">{{ doc.subtitle }}</p>{% endif %}
+        {% set ns2 = namespace(gap=' is-gap') %}
+        {% if front.copyright and (doc.author or front.author) %}<p class="is-gap">© {{ front.copyright }} {{ doc.author or front.author }}. {{ _("All rights reserved") }}.</p>{% endif %}
+        {% if front.docid %}<p class="{{ ns2.gap }}">{{ _("Document ID") }}: <code>{{ front.docid }}</code></p>{% set ns2.gap = '' %}{% endif %}
+        {% if front.version %}<p class="{{ ns2.gap }}">{{ _("Version") }}: {{ front.version }}{% if front.status %} ({{ front.status }}){% endif %}</p>{% set ns2.gap = '' %}{% endif %}
+        {% if doc.written_date %}<p class="{{ ns2.gap }}">{{ _("Date") }}: {{ doc.written_date }}</p>{% endif %}
+        {% if front.organization %}<p class="is-gap"><b>{{ _("Institution") }}</b></p><p>{{ front.organization }}</p>{% if front.department %}<p>{{ front.department }}</p>{% endif %}{% endif %}
+    </div></div>
     {% else %}
         {% if not ns.open %}<div class="dp-sheet">{% set ns.open = true %}{% endif %}
-        <section class="dp-part{{ lay(p) }}" data-part="{{ p.id }}">{% if p.show == 'answers' %}<span class="dp-only">{{ _("Answer sheet only") }}</span>{% elif p.show == 'sheet' %}<span class="dp-only">{{ _("Not on the answer sheet") }}</span>{% endif %}
+        <section class="dp-part{{ lay(p) }}" data-part="{{ p.id }}"{% if p.type == 'bibliography' and not p.cited %} data-unprinted{% endif %}>{% if p.show == 'answers' %}<span class="dp-only">{{ _("Answer sheet only") }}</span>{% elif p.show == 'sheet' %}<span class="dp-only">{{ _("Not on the answer sheet") }}</span>{% endif %}
         {% if p.error %}<p class="dp-error">{{ p.error }}</p>
         {% elif p.type in ('quote', 'wordbank', 'divider') or (p.type == 'picture' and p.labels) %}{{ extra(p) }}
+        {% elif p.type in MADE %}{{ made(p) }}
         {% elif p.type == 'title' and p.layout in ('band', 'bandline') %}
-            {% if lk.nameline and p.name_pos != 'below' %}{{ nameline(p) }}{% endif %}{% if p.layout == 'table' and p.details %}{{ headtable(p) }}{% endif %}
-            <header class="dp-band is-bandline">
+            {% if p.layout == 'table' and p.details %}{{ headtable(p) }}{% endif %}
+            <header class="dp-band is-{{ p.layout }}">
             <div class="dp-band-title">{{ doc.title }}</div>{% set sub = [doc.subtitle, variant_name]|select|join(' · ') %}{% if sub %}<div class="dp-band-sub">{{ sub }}</div>{% endif %}</header>{{ titletail(p) }}
         {% elif p.type == 'title' %}
-            {% if lk.nameline and p.name_pos != 'below' %}{{ nameline(p) }}{% endif %}{% if p.layout == 'table' and p.details %}{{ headtable(p) }}{% endif %}
-            <header class="dp-title is-{{ p.layout }}"><div class="dp-title-main">{{ doc.title }}</div>{% set sub = [doc.subtitle, variant_name]|select|join(' · ') %}{% if sub %}<div class="dp-title-sub">{{ sub }}</div>{% endif %}
-            <div class="dp-title-meta">{{ [doc.author or front.author or '', doc.date]|select|join(' · ') }}</div></header>{{ titletail(p) }}
+            {% if p.layout == 'table' and p.details %}{{ headtable(p) }}{% endif %}
+            <header class="dp-title is-{{ p.layout }}{% if p.layout == 'centred' %} is-academic{% endif %}"><div class="dp-title-head"><div class="dp-title-main">{{ doc.title }}</div>{% set sub = [doc.subtitle, variant_name]|select|join(' · ') %}{% if sub %}<div class="dp-title-sub">{{ sub }}</div>{% endif %}</div>
+            <div class="dp-title-meta">{% for x in [doc.author or front.author or '', doc.written_date]|select %}{% if not loop.first %}<span class="dp-quad"></span>{% endif %}{{ x }}{% endfor %}</div></header>{{ titletail(p) }}
         {% elif p.type in ('notes', 'appendix') %}
             {% if p.type == 'appendix' and p.heading %}{% set ns.letter = ns.letter + 1 %}<h2 class="dp-h1">{{ "ABCDEFGHIJ"[ns.letter - 1] }} · {{ p.heading }}</h2><div class="dp-body">{{ p.html|safe }}</div>{% endif %}
             {% for n in p.notes %}
@@ -171,15 +243,18 @@
             {% endfor %}
         {% elif p.type == 'text' %}
             {% if p.heading %}{% set ns.chapter = ns.chapter + 1 %}<h2 class="dp-h1">{% if book %}<span class="dp-chapter"><span class="dp-chapter-word">{{ _("Chapter") }}</span> {{ ns.chapter }}</span>{% else %}<span class="dp-num">{{ ns.chapter }}</span>{% endif %}{{ p.heading }}</h2>{% endif %}
-            <div class="dp-body">{% if p.html %}{{ p.html|safe }}{% else %}<p class="dp-empty">{{ _("Write the text in the part on the left.") }}</p>{% endif %}</div>
-        {% elif p.type in ('map', 'picture') %}
-            <figure class="dp-figure">{% if p.src %}<img src="{{ p.src }}" alt="" loading="lazy">{% else %}<div class="dp-placeholder">{{ icon('map' if p.type == 'map' else 'image', 'icon-lg') }}<span>{{ _("Build this map in Atlas to see it here") if p.unbuilt else _("Choose a map") if p.type == 'map' else _("Choose a picture") }}</span></div>{% endif %}
+            <div class="dp-body">{% if p.html %}{{ p.html|safe }}{% else %}<p class="dp-empty">{{ _("Write the text in the panel on the right.") }}</p>{% endif %}</div>
+        {% elif p.type == 'map' %}{{ moved_map(p) }}
+        {% elif p.type == 'picture' %}
+            <figure class="dp-figure">{% if p.src %}<img src="{{ p.src }}" alt="" loading="lazy">{% else %}<div class="dp-placeholder">{{ icon('image', 'icon-lg') }}<span>{{ _("Choose a picture") }}</span></div>{% endif %}
             {% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>
         {% elif p.type == 'table' %}
             {% if p.caption %}<p class="dp-caption">{{ p.caption }}</p>{% endif %}<div class="dp-body">{{ p.html|safe }}</div>
         {% elif p.type in ('exercises', 'bank') %}{{ exercise(p) }}
         {% elif p.type == 'grid' %}
-            <h2 class="dp-h1">{{ p.title or _("Answer grid") }}</h2>
+            {# a sheet of its own, as it prints: a new page, the name line, the title in the middle and the line that says how #}
+            <div class="dp-break is-soft"><span>{{ _("New page") }}</span></div>{% if not answers %}{{ nameline(p) }}{% endif %}
+            <h2 class="dp-h1 dp-grid-title">{{ p.title or _("Answer grid") }}{% if answers %} · {{ _("Answer key") }}{% endif %}</h2>{% if p.how and not answers %}<p class="dp-grid-how">{{ p.how }}</p>{% endif %}
             <div class="dp-grid">{% for ex in p.grid %}<div class="dp-grid-ex{% if ex.short and ex.rows|length == 1 %} is-one{% endif %}"><div class="dp-exercise-head">{% if lk.exercise == 'number' and not ex.short %}{{ _("Exercise") }} {{ ex.number }}{% else %}{{ ex.number }}.{% endif %}</div>
             {% for r in ex.rows %}<div class="dp-grid-row"><span class="dp-grid-label">{{ r.label }}</span>{% if r.kind == 'bubbles' %}{% for o in r.options %}<span class="dp-bubble{% if answers and o in r.right %} is-on{% endif %}">{{ o }}</span>{% endfor %}{% else %}<span class="dp-writebox is-w{{ r.width }}">{{ r.answer if answers else '' }}</span>{% endif %}</div>{% endfor %}</div>
             {% else %}<p class="dp-empty">{{ _("Choice, true or false, matching and fill-in questions above show here as lozenges and boxes.") }}</p>{% endfor %}</div>
@@ -211,8 +286,9 @@
             {% if c.check %}<div class="dp-recap-box"><div class="dp-recap-head">{{ _("Check yourself") }}</div><ol class="dp-check">{% for q in c.check %}<li>{{ q }}</li>{% endfor %}</ol></div>{% endif %}
             {% else %}<p class="dp-empty">{{ _("Pick the tags, one per chapter, in the part on the left.") }}</p>{% endfor %}
         {% elif p.type == 'bibliography' %}
-            <h2 class="dp-h1 is-{{ p.layout }}">{{ p.title or _("Bibliography") }}</h2>
+            {% if p.cited %}<h2 class="dp-h1 is-{{ p.layout }}">{{ p.title or _("Bibliography") }}</h2>
             <p class="dp-empty">{{ _("The works cited in the notes and the sources of the maps are listed here when the document is printed.") }}</p>
+            {% else %}<p class="dp-empty">{{ _("Bibliography: nothing is cited yet, so it does not print.") }}</p>{% endif %}
         {% endif %}
         </section>
     {% endif %}

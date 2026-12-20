@@ -338,6 +338,7 @@
 
   const CREATE_SNAP_MINUTES = 30;
   const CREATE_SNAP_PX = (PX_PER_HOUR / 60) * CREATE_SNAP_MINUTES;
+  let lastTap = null; // the last plain click on the hours, for a double click to make an event
 
   function snapCreate(px) {
     return Math.round(px / CREATE_SNAP_PX) * CREATE_SNAP_PX;
@@ -432,6 +433,13 @@
       const top = parseFloat(ghost.style.top) || 0;
       const height = parseFloat(ghost.style.height) || CREATE_SNAP_PX;
       ghost.style.display = "none";
+      // A plain click makes nothing; a double click or a drag over the hours does (audit 2026-12-16, M3).
+      if (height <= CREATE_SNAP_PX) {
+        const now = Date.now();
+        const again = lastTap && lastTap.col === col && Math.abs(lastTap.top - top) <= CREATE_SNAP_PX && now - lastTap.at < 450;
+        lastTap = again ? null : { col, top, at: now };
+        if (!again) return;
+      }
       const startMin = toRealMin(Math.round((top / PX_PER_HOUR) * 60));
       const endMin = toRealMin(Math.round(((top + height) / PX_PER_HOUR) * 60));
       const date = col.dataset.date;

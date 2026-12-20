@@ -21,8 +21,10 @@ SPACES = {"lines": i18n.N_("Lines"), "grid": i18n.N_("Squared grid"), "box": i18
 LINES = {"short": 2, "long": 8}
 MAX_ITEMS = 100
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-# A "Questions from the bank" part: the types it can draw (a blank map from Atlas numbers places, teaching_worksheet.MAP).
+# A "Questions from the bank" part: the types it can draw. "map", a blank map from Atlas, is still read in older documents but never
+# offered and draws nothing since Atlas moved to Cphy (AT-22, 2026-12-20; OFFERED_BANK_TYPES).
 BANK_TYPES = {**{k: v for k, v in QTYPES.items()}, "map": i18n.N_("Blank map")}
+OFFERED_BANK_TYPES = {k: v for k, v in BANK_TYPES.items() if k != "map"}
 SCORING = {"partial": i18n.N_("Partial credit"), "all": i18n.N_("All or nothing"), "french": i18n.N_("French system")}
 OVERLAPS = {"none": i18n.N_("Never repeat a question"), "questions": i18n.N_("Questions may repeat"), "blocks": i18n.N_("Parts may repeat"),
             "identical": i18n.N_("All the same")}
@@ -127,7 +129,8 @@ def clean_bank(m: dict) -> dict:
             "scoring": m.get("scoring") if m.get("scoring") in SCORING else "partial", "weight": None if weight in (None, "") else _float(weight, 0, 1000, 1),
             "keywords": words(m.get("keywords")), "split": split, "lines": _int(m.get("lines"), 0, 40, LINES.get(qtype, 2)),
             "room": m.get("room") if m.get("room") in SPACES else "lines",  # the answer space ("space" is every part's layout)
-            "map": re.sub(r"[^a-z0-9/-]", "", str(m.get("map") or ""))[:121] if qtype == "map" else ""}
+            "map": re.sub(r"[^a-z0-9/-]", "", str(m.get("map") or ""))[:121] if qtype == "map" else "",
+            **({"number": "steps"} if qtype == "map" and m.get("number") == "steps" else {})}  # kept as an old blank map had it
 
 
 def clean_exam(data) -> dict:
@@ -146,7 +149,8 @@ def bank_parts(modules: list[dict]) -> list[dict]:
 def block_of(m: dict) -> dict:
     """A bank part as teaching_worksheet reads a block."""
     return {"id": m["id"], "type": m["qtype"], "count": m["count"], "multi": m["multi"], "mode": m["scoring"], "weight": m["weight"],
-            "keywords": m["keywords"], "split": m["split"], "map": m["map"]}
+            "keywords": m["keywords"], "split": m["split"], "map": m["map"],
+            "number": m.get("number") or "places"}
 
 
 # --------------------------------------------------------------------------- the bank's questions as document questions

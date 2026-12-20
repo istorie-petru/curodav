@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import gzip
-import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -25,8 +24,8 @@ def _at(text: str) -> None:
 
 
 def _note(conn, uid, title, text="First"):
-    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": json.dumps({"blocks": [
-        {"id": "p1", "type": "paragraph", "data": {"text": text}}]}), "document_type": "full", "note_type": "",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": [
+        {"id": "p1", "type": "paragraph", "data": {"text": text}}], "document_type": "full", "note_type": "",
         "created_at": "2026-10-01T10:00:00+00:00", "updated_at": clock.now().isoformat()})
 
 
@@ -49,15 +48,64 @@ def test_daily_backups_are_due_after_their_time_and_only_once(paths):
     assert auto_backups.due(backups) == []
 
 
-def test_backups_older_than_a_week_and_extra_start_backups_go(paths):
+def test_backups_are_kept_in_tiers_and_extra_start_backups_go(paths):
     db_path, backups = paths
-    _at("2026-10-20T10:00")
-    auto_backups.make(db_path, backups, "morning")
-    for minute in range(7):
-        _at(f"2026-11-02T08:0{minute}")
-        auto_backups.make(db_path, backups, "start")
-    kinds = [e["kind"] for e in auto_backups.list_backups(backups)]
-    assert kinds.count("start") == auto_backups.KEEP_START and "morning" not in kinds
+    now = datetime(2026, 12, 20, 19, 0)
+    entries = []
+    for days in range(0, 400):  # two a day for 400 days
+        for hour in (10, 18):
+            at = now - timedelta(days=days)
+            at = at.replace(hour=hour)
+            entries.append({"name": f"{at:%Y%m%d-%H}", "kind": "morning", "at": at})
+    entries += [{"name": f"s{i}", "kind": "start", "at": now - timedelta(minutes=i)} for i in range(7)]
+    kept = auto_backups.keep(entries, now)
+    recent = [e for e in entries if now - e["at"] < timedelta(days=2)]
+    assert sum(1 for e in recent if e["name"] in kept and e["kind"] == "start") == auto_backups.KEEP_START
+    assert all(e["name"] in kept for e in recent if e["kind"] != "start")
+    days = {e["at"].date() for e in entries if e["name"] in kept and timedelta(days=2) <= now - e["at"] < timedelta(days=14)}
+    assert len(days) == 12  # one a day
+    assert len([e for e in entries if e["name"] in kept and now - e["at"] >= timedelta(days=365)]) == 0
+    assert 35 < len(kept) < 42  # recent 4 + 5 starts, 12 daily, about 7 weekly, about 10 monthly
+
+
+def test_an_unchanged_database_is_not_copied_again_but_counts_as_made(paths):
+    db_path, backups = paths
+    _at("2026-11-02T10:05")
+    first = auto_backups.make(db_path, backups, "start")
+    _at("2026-11-02T18:30")
+    auto_backups.run_due(db_path, backups)
+    assert [e["name"] for e in auto_backups.list_backups(backups)] == [first.name]
+    assert auto_backups.due(backups) == []
+    with db.connect(db_path) as conn:
+        _note(conn, "n2", "Hegel")
+    _at("2026-11-03T10:05")
+    auto_backups.run_due(db_path, backups)
+    assert len(auto_backups.list_backups(backups)) == 2
+    assert auto_backups.make(db_path, backups, "manual").name.endswith("-manual.sqlite.gz")  # by hand: always made
+
+
+def test_backups_that_take_too_much_room_are_thinned_oldest_first(paths, monkeypatch):
+    db_path, backups = paths
+    for day in range(1, 8):
+        _at(f"2026-11-{day:02d}T10:00")
+        with db.connect(db_path) as conn:
+            _note(conn, f"d{day}", f"Day {day}")
+        auto_backups.make(db_path, backups, "morning")
+    names = [e["name"] for e in auto_backups.list_backups(backups)]
+    monkeypatch.setattr(auto_backups, "space", lambda d: {"total": 100, "free": 100, "backups": 50 * len(auto_backups.list_backups(d)) // 7})
+    removed = auto_backups.thin_for_space(backups)
+    assert removed and removed[0] == names[-1]
+    assert names[0] in [e["name"] for e in auto_backups.list_backups(backups)]  # the last two days stay
+
+
+def test_a_disk_full_of_other_things_keeps_the_old_backups(paths, monkeypatch):
+    db_path, backups = paths
+    for day in range(1, 8):
+        _at(f"2026-11-{day:02d}T10:00")
+        auto_backups.make(db_path, backups, "manual")
+    count = len(auto_backups.list_backups(backups))
+    monkeypatch.setattr(auto_backups, "space", lambda d: {"total": 10 ** 12, "free": 10 ** 9, "backups": 10 ** 6})
+    assert auto_backups.thin_for_space(backups) == [] and len(auto_backups.list_backups(backups)) == count
 
 
 def test_the_timeline_shows_the_last_seven_days(paths):

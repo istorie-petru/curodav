@@ -36,7 +36,7 @@ def test_sync_writes_read_only_copies_and_removes_only_its_own(monkeypatch, tmp_
 def test_notes_become_markdown_and_follow_renames(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path):
         with db.connect(tmp_path / "c.sqlite") as conn:
-            db.upsert_notebook_document(conn, {"uid": "n1", "title": "First idea", "content_json": '{"blocks": [{"type": "paragraph", "data": {"text": "Hello"}}]}',
+            db.upsert_notebook_document(conn, {"uid": "n1", "title": "First idea", "blocks": [{"type": "paragraph", "data": {"text": "Hello"}}],
                                              "document_type": "note", "note_type": "note", "created_at": "2026-11-28T00:00:00", "updated_at": "2026-11-28T00:00:00"})
             files_tree.sync(conn)
             path = tmp_path / "files" / "Collections" / "Notes" / "Unfiled" / "First idea.md"
@@ -52,7 +52,7 @@ def test_notes_and_books_group_by_space_and_tag(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path):
         with db.connect(tmp_path / "c.sqlite") as conn:
             for uid, title in (("n1", "Thesis plan"), ("n2", "Loose note")):
-                db.upsert_notebook_document(conn, {"uid": uid, "title": title, "content_json": '{"blocks": []}', "document_type": "note", "note_type": "note",
+                db.upsert_notebook_document(conn, {"uid": uid, "title": title, "blocks": [], "document_type": "note", "note_type": "note",
                                                  "created_at": "2026-11-28T00:00:00", "updated_at": "2026-11-28T00:00:00"})
             tags.add_tag(conn, "Dissertation", space="Work")
             tags.set_object_tags(conn, "notebook", "n1", ["Dissertation"])

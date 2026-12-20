@@ -1,0 +1,82 @@
+{
+ "title": "Revoluția de la 1848",
+ "subtitle": "Lecția 12 · clasa a X-a",
+ "kind": "slides",
+ "modules": [
+  {
+   "id": "e21",
+   "type": "title"
+  },
+  {
+   "id": "e24",
+   "type": "section",
+   "title": "",
+   "numbering": "none",
+   "frame": "none",
+   "children": [
+    {
+     "id": "e22",
+     "type": "bigtext",
+     "text": "De ce 1848?",
+     "size": "large",
+     "bold": true
+    },
+    {
+     "id": "e23",
+     "type": "text",
+     "heading": "",
+     "body": "- criza economică din 1846–1847\n- ideile liberale și naționale\n- exemplul Parisului"
+    }
+   ]
+  },
+  {
+   "id": "e27",
+   "type": "section",
+   "title": "",
+   "numbering": "none",
+   "frame": "none",
+   "children": [
+    {
+     "id": "e25",
+     "type": "bigtext",
+     "text": "Proclamația de la Islaz",
+     "size": "large",
+     "bold": true
+    },
+    {
+     "id": "e26",
+     "type": "quote",
+     "body": "Poporul român își decretă ...",
+     "author": "",
+     "ref": "Proclamația de la Islaz, 9 iunie 1848"
+    }
+   ]
+  },
+  {
+   "id": "e30",
+   "type": "section",
+   "title": "",
+   "numbering": "none",
+   "frame": "none",
+   "children": [
+    {
+     "id": "e28",
+     "type": "bigtext",
+     "text": "Ce ne rămâne",
+     "size": "large",
+     "bold": true
+    },
+    {
+     "id": "e29",
+     "type": "callout",
+     "label": "Reține",
+     "body": "Programele de la 1848 devin baza României moderne.",
+     "look": "bar"
+    }
+   ]
+  }
+ ],
+ "design": {
+  "lang": "ro"
+ }
+}

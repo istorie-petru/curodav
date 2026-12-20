@@ -13,13 +13,9 @@ jobs:
         if: env.HOST == ''
         run: echo "::notice::No LXC_IP secret set; nothing to roll back."
 
-      # Blunt rollback: swaps current -> whatever 'previous' currently
-      # points at and restarts, with no health-check verification (unlike
-      # curodav-ctl update's built-in auto-rollback). A second consecutive
-      # run is a no-op at best, not a redo -- 'previous' isn't updated
-      # here, so it just re-points current at the same release again. Use
-      # this for "the last deploy broke something, get back to what was
-      # running before" -- not for stepping back more than one release.
+      # Back to the release before, code only (the data stays): the same as 'sudo curodav-ctl revert --yes --keep-data'
+      # on the server. Only curodav-ctl update and this command are needed, so the deploy key's user can be limited to
+      # those two in sudoers (wiki: Deploying with curodav-ctl, Updating).
       - name: Roll back to previous release
         if: env.HOST != ''
         uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
@@ -28,5 +24,4 @@ jobs:
           username: ${{ secrets.LXC_USER }}
           key: ${{ secrets.SSH_KEY }}
           script: |
-            sudo ln -snf /srv/curodav/previous /srv/curodav/current
-            sudo systemctl restart curodav
+            sudo /usr/local/bin/curodav-ctl revert --yes --keep-data

@@ -43,6 +43,7 @@
   }
   const number = (v) => parseInt(v, 10) || 0;
 
+  let adding = null; // the open Add window's choose(files)
   S.addSong = () => {
     S.closeMenu();
     let read = null, sending = false, playlist = "", pages = [], at = 0, added = [], album = null;
@@ -115,7 +116,7 @@
       try { const got = await ask("/incoming/" + token, body); waiting.delete(token); added.push(got.path); return got; } finally { sending = false; }
     };
     const w = S.win({ title: "Add a song", wide: true, dirty: () => waiting.size > 0,
-      onClose: () => { people.shut(); if (album) album.shut(); if (!sending) [...waiting].forEach(dropToken); finish().catch(failed); },
+      onClose: () => { adding = null; people.shut(); if (album) album.shut(); if (!sending) [...waiting].forEach(dropToken); finish().catch(failed); },
       body: [songPage, albumPage],
       secondary: [skip],
       primary: { label: "Done", icon: "check", work: async () => {
@@ -220,7 +221,7 @@
       const c = S.codeField("country", common("releasecountry")), l = S.codeField("language", common("language"));
       // The cover is its own button: a press chooses a picture (no separate upload row).
       const coverInput = h("input", { type: "file", accept: "image/*", hidden: true });
-      const art = h("button", { type: "button", class: "snd-art snd-add-cover", title: window.t("Choose a cover"), "aria-label": "Choose a cover", onclick: () => coverInput.click() }, icon("image-plus"));
+      const art = h("button", { type: "button", class: "snd-art snd-add-cover", title: window.t("Choose a cover"), "aria-label": "Choose a cover", onclick: (e) => S.choosePicture(coverInput, e.currentTarget) }, icon("image-plus"));
       let releaseCover = null;
       // As a data: address: the page's rules allow no blob: pictures.
       const showCover = (blob) => {
@@ -368,24 +369,19 @@
     }
 
     fileInput.addEventListener("change", () => choose(fileInput.files));
-    // Songs dropped anywhere on the window are taken too.
-    modal.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); });
-    modal.addEventListener("drop", (e) => {
-      if (!e.dataTransfer.files.length || e.target.closest("[data-upload-zone]")) return;
-      e.preventDefault();
-      choose(e.dataTransfer.files);
-    });
+    adding = choose;
     fileInput.focus();
   };
   document.addEventListener("click", (e) => { if (e.target.closest("[data-add-song]")) S.addSong(); });
-  // Songs dropped on Sound's page open the window with them, one after another.
-  document.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files") && !document.querySelector(".snd-add-window")) e.preventDefault(); });
-  document.addEventListener("drop", (e) => {
-    if (!e.dataTransfer.files.length || document.querySelector(".snd-care-window")) return;
-    e.preventDefault();
-    S.addSong();
-    const input = document.querySelector('.snd-add-window input[type="file"]');
-    input.files = e.dataTransfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  // Songs dropped anywhere (page or open Add window) go to the Add window, one after another: Curodav's page drop.
+  const AUDIO = /\.(mp3|flac|m4a|ogg|opus|wav)$/i;
+  window.CCUI.pageDrop({ title: window.t("Drop to add to Sound"), note: window.t("Songs, an album or a folder"), folders: true,
+    wanted: (f) => AUDIO.test(f.name) || (f.type || "").startsWith("audio/"),
+    when: () => !!adding || !document.querySelector(".modal-overlay"),
+    onFiles: (files, skipped) => {
+      if (skipped) toast(window.t("%(n)s files are not songs and were left out", { n: skipped }));
+      if (!files.length) return;
+      if (!adding) S.addSong();
+      adding(files);
+    } });
 })();

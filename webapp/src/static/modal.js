@@ -264,6 +264,57 @@
     fullBtn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (on ? "minimize-2" : "maximize-2") + '"></use></svg>';
   }
 
+  // Back closes what was opened (audit 2026-12-16, 1A). An item's view window or a note's window gets its own address
+  // (?open=<its URL>) and history entry: the browser's Back, a mouse's back button or a phone's back gesture closes it,
+  // Forward and a reload open it again, and the address can be shared. Explorer keeps its own viewer history.
+  const OPEN_PARAM = "open";
+  let historyOwned = false; // the open window has a history entry of its own
+  let leavingByCode = false; // closeModal stepped back over that entry; its popstate is ours
+  let afterBack = null; // what closeModal still has to do once that step back has landed
+  function rememberable(url, fragment) {
+    if (document.getElementById("explorer") || typeof url !== "string" || !url.startsWith("/") || url.startsWith("//")) return false;
+    if (/\/new(\/|\?|$)/.test(url.split("#")[0])) return false; // a blank "new" window is not something to come back to
+    return fragment.getAttribute("data-modal-kind") === "view" || !!fragment.querySelector("[data-modal-full]");
+  }
+  function addressWith(url) {
+    const u = new URL(window.location.href);
+    if (url) u.searchParams.set(OPEN_PARAM, url); else u.searchParams.delete(OPEN_PARAM);
+    return u.pathname + u.search + u.hash;
+  }
+  function stateWith(url) {
+    const state = Object.assign({}, history.state || {});
+    if (url) state.ccOpen = url; else delete state.ccOpen;
+    return state;
+  }
+  window.addEventListener("popstate", (e) => {
+    if (leavingByCode) {
+      leavingByCode = false;
+      e.stopImmediatePropagation(); // the page behind did not change: its own Back handling stays out of it
+      const run = afterBack;
+      afterBack = null;
+      if (run) run();
+      return;
+    }
+    const want = e.state && e.state.ccOpen;
+    const isOpen = overlay.classList.contains("is-open");
+    if (want) {
+      e.stopImmediatePropagation();
+      historyOwned = true;
+      if (!isOpen || want !== currentUrl) openModal(want, null, true);
+      return;
+    }
+    if (isOpen && historyOwned) {
+      e.stopImmediatePropagation();
+      historyOwned = false;
+      guardLeave(closeModal);
+      // Kept editing after "Discard your changes?": the entry comes back, so Back asks again.
+      if (overlay.classList.contains("is-open")) {
+        history.pushState(stateWith(currentUrl), "", addressWith(currentUrl));
+        historyOwned = true;
+      }
+    }
+  });
+
   function goBackOrClose() {
     if (modalStack.length) openModal(modalStack[modalStack.length - 1], null);
     else closeModal();
@@ -316,7 +367,8 @@
      if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
      opener = null;
      document.dispatchEvent(new CustomEvent("cc-modal-closed"));
-     if (pendingReload) {
+     const finish = () => {
+       if (!pendingReload) return;
        pendingReload = false;
        const change = pendingForceReload ? null : pendingChange;
        pendingChange = null;
@@ -324,7 +376,19 @@
        if (!(change && window.ccApi && window.ccApi.dispatchChange && window.ccApi.dispatchChange(change))) {
          refreshPage();
        }
+     };
+     // Closed by Done, ×, Esc or a click outside: the window's history entry goes too, and a reload waits for that
+     // step back to land so it reloads the page, not the window.
+     if (historyOwned && history.state && history.state.ccOpen) {
+       historyOwned = false;
+       leavingByCode = true;
+       afterBack = finish;
+       history.back();
+       setTimeout(() => { if (leavingByCode) { leavingByCode = false; const run = afterBack; afterBack = null; if (run) run(); } }, 600);
+       return;
      }
+     historyOwned = false;
+     finish();
    }
 
    // 2026-09-24 (CSP fix): a modal URL returns a full page, and its
@@ -627,7 +691,7 @@
     dialog.classList.add("is-swapped");
   }
 
-   async function openModal(url, trigger) {
+   async function openModal(url, trigger, fromHistory) {
      const wasOpen = overlay.classList.contains("is-open");
      if (!wasOpen) opener = trigger || document.activeElement;
      if (trigger) trigger.classList.add("is-loading");
@@ -655,6 +719,15 @@
        else modalStack.push(currentUrl);
      }
      currentUrl = url;
+     if (rememberable(url, fragment) && !fromHistory) {
+       if (!wasOpen || !historyOwned) {
+         if (!wasOpen) history.pushState(stateWith(url), "", addressWith(url));
+         else history.replaceState(stateWith(url), "", addressWith(url));
+         historyOwned = true;
+       } else {
+         history.replaceState(stateWith(url), "", addressWith(url)); // another item in the same window or panel
+       }
+     }
      if (closingPanel) { closingPanel.cancel(); closingPanel = null; }
      // A view window opened from a list page docks as the right panel; whatever opens inside the panel stays in it.
      const dock = PANEL_WIDE.matches && panelPage() && (wasOpen ? docked : fragment.getAttribute("data-modal-kind") === "view");
@@ -956,6 +1029,15 @@
       if (btn) btn.classList.remove("is-loading");
     }
   });
+
+  // An address with ?open= (a reload, a shared link, Forward into a new tab) opens that window over the page. The page's
+  // own entry is the one without it, so Back closes the window and stays on the page.
+  (function openFromAddress() {
+    const want = new URL(window.location.href).searchParams.get(OPEN_PARAM);
+    if (!want || !want.startsWith("/") || want.startsWith("//") || document.getElementById("explorer")) return;
+    history.replaceState(stateWith(null), "", addressWith(null));
+    openModal(want, null);
+  })();
 
   window.CCModal = {
     open: openModal,

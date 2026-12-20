@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 
 import pytest
 
@@ -71,7 +70,7 @@ def test_library_edits_need_their_own_permission(conn):
 
 
 def _note(conn, uid="n1"):
-    db.upsert_notebook_document(conn, {"uid": uid, "title": "Kant", "content_json": json.dumps({"blocks": []}), "document_type": "full",
+    db.upsert_notebook_document(conn, {"uid": uid, "title": "Kant", "blocks": [], "document_type": "full",
                                        "note_type": "", "created_at": "2026-10-01T10:00:00+00:00", "updated_at": "2026-10-01T10:00:00+00:00"})
     return "2026-10-01T10:00:00+00:00"
 

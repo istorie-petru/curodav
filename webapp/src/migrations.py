@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .migrations_citations import citation_editions
 from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_feeds, migrations_files, migrations_notifications, migrations_library, migrations_university, migrations_spaces, migrations_study
+from . import migrations_contacts, migrations_feeds, migrations_notes, migrations_files, migrations_notifications, migrations_library, migrations_university, migrations_spaces, migrations_study
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,8 @@ def _citation_handles(conn: sqlite3.Connection) -> None:
     from . import citation_handles
     from .db.notebook import _extract_footnote_citation_uids
 
+    if "content_json" not in _columns(conn, "notebook_documents"):  # gone since migration 182: nothing left to read here
+        return
     for (content,) in conn.execute("SELECT content_json FROM notebook_documents WHERE content_json LIKE '%data-footnote-data%'").fetchall():
         try:
             refs = _extract_footnote_citation_uids(json.loads(content or "{}"))
@@ -74,6 +76,8 @@ def _notes_as_markdown(conn: sqlite3.Connection) -> None:
 
     if "content_md" not in _columns(conn, "notebook_documents"):
         conn.execute("ALTER TABLE notebook_documents ADD COLUMN content_md TEXT NOT NULL DEFAULT ''")
+    if "content_json" not in _columns(conn, "notebook_documents"):  # gone since migration 182: Markdown is all there is
+        return
     rows = conn.execute("SELECT uid, content_json FROM notebook_documents WHERE content_md = ''").fetchall()
     if not rows:
         return
@@ -106,6 +110,12 @@ def _finance_looks(conn: sqlite3.Connection) -> None:
     from . import finance
 
     finance.add_look_columns(conn)
+
+
+def _finance_rework(conn: sqlite3.Connection) -> None:
+    from . import finance
+
+    finance.add_rework_columns(conn)
 
 
 def _free_finance_tags(conn: sqlite3.Connection) -> None:
@@ -676,6 +686,9 @@ MIGRATIONS: list[Migration] = [
     Migration(177, "Library entries get up to three broad genres, read from their keywords", migrations_library.plack_genres),
     Migration(178, "Plack collections, hand-picked or filled by rules", migrations_library.plack_collections),
     Migration(179, "Plack collections get an icon of their own", migrations_library.plack_collection_icons),
+    Migration(180, "Finance accounts get a colour, a closing date, a goal and a limit; transfers between currencies; monthly limits per tag", _finance_rework),
+    Migration(181, "Contacts can be organisations, and a person links to the organisation they work at", migrations_contacts.organisations),
+    Migration(182, "Notes are stored as Markdown only: the old block column goes, names keep what they point at", migrations_notes.markdown_only, destructive=True),
 ]
 
 

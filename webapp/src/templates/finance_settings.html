@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Finance - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_settings_rows.html" import select_row %}
+{% from "_section_row.html" import section_row %}
+{{ page_header_narrow("Finance", "dollar-sign", quick_add=false) }}
+{# Accounts moved into Finance's own Accounts tab (2026-12-18); the default currency and the decimals are settings. #}
+<div class="settings-group">
+{% call section_row('') %}{{ _("Defaults") }}{% endcall %}
+<div class="card">
+    {{ select_row('/settings/default-currency', 'default-currency-form', 'currency', 'Default currency', 'New finance accounts and limits start with it', currency_options, current_default_currency) }}
+    {{ select_row('/settings/finance/decimals', 'finance-decimals-form', 'decimals', 'Decimals', 'How amounts show their cents in Finance', decimals_options, current_decimals) }}
+</div>
+<p class="settings-hint"><a href="/finance/accounts">{{ _("Accounts are in Finance, under Accounts.") }}</a></p>
+</div>
+{% endblock %}

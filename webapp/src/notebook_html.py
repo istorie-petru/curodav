@@ -113,7 +113,13 @@ def _table(data: dict, notes: list[str]) -> str:
 
 
 def _figure(data: dict, notes: list[str]) -> str:
+    from . import i18n, map_figures
+
     images = data.get("images") or ([{"src": data["url"], "alt": data.get("caption", "")}] if data.get("url") else [])
+    if any(map_figures.is_old(str(i.get("src", ""))) for i in images):  # an Atlas map, removed with it (AT-22): one quiet line
+        moved = f'<p class="nb-moved-map">{html.escape(i18n.gettext(map_figures.LINE))}</p>'
+        images = [i for i in images if not map_figures.is_old(str(i.get("src", "")))]
+        return moved + (_figure({**data, "images": images, "url": ""}, notes) if images else "")
     pics = "".join(f'<img src="{html.escape(i.get("src", ""))}" alt="{html.escape(re.sub(r"<[^>]+>", "", i.get("alt", "") or ""))}">'
                    for i in images if str(i.get("src", "")).startswith(("/", "data:image/", "https://", "http://")))
     caption = " ".join(t for t in (inline(data.get("caption", ""), notes), inline(data.get("credit", ""), notes)) if t)

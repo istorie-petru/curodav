@@ -1,5 +1,5 @@
 {# Settings > PDF engine, its Engines view (István 2026-12-12: its own page on the Settings home, in views; header_views.pdf_engine_group).
-   The documents and maps themselves are made in the Notebook's Documents and Atlas. #}
+   The documents themselves are made in the Notebook's Documents. #}
 {% extends "base.html" %}
 {% block title %}{{ _("%(a)s - PDF engine", a=_("Engines")) }}{% endblock %}
 {% block content %}
@@ -8,19 +8,13 @@
 {% from "_settings_rows.html" import item_row %}
 {{ page_header_narrow("PDF engine", "file-cog") }}
 <div class="settings-stack">
-{% set d, a = s.documents, s.atlas %}
+{% set d = s.documents %}
 {% call section_row('') %}{{ _("Engines") }}{% endcall %}
 <div class="card">
     {% if d %}
     {% call item_row('TeX Live', 'LuaLaTeX and Biber print documents and notes' if d.ready else 'Not installed. On the server run: ' ~ d.install, 'cpu') %}
     {% if d.ready %}<span class="pill-static pill-green">{{ _("Ready") }}</span>
     {% else %}<button type="button" class="icon-btn" data-copy="{{ d.install }}" title="{{ _("Copy") }}" aria-label="{{ _("Copy the install command") }}">{{ icon('clipboard', 'icon-sm') }}</button>{% endif %}
-    {% endcall %}
-    {% endif %}
-    {% if a %}
-    {% call item_row('Map engine', 'Its data lives in ' ~ a.data if a.ready else 'Not installed. On the server run: ' ~ a.install ~ ' (about 270 MB)', 'map') %}
-    {% if a.ready %}<span class="pill-static pill-green">{{ _("Ready") }}</span>
-    {% else %}<button type="button" class="icon-btn" data-copy="{{ a.install }}" title="{{ _("Copy") }}" aria-label="{{ _("Copy the install command") }}">{{ icon('clipboard', 'icon-sm') }}</button>{% endif %}
     {% endcall %}
     {% endif %}
 </div>

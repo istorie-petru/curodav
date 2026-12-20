@@ -175,3 +175,27 @@ input.sheet-h{font-weight:700}
 .sheet-stepper{display:inline-flex;align-items:center;gap:6px}
 .sheet-stepper span{min-width:4.5rem;text-align:center}
 .teach-section-title{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:700;margin:6px 4px -6px}
+/* School years, programmes and the year plan (2026-12-17) */
+.teach-year-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 4px 12px;color:var(--fg-secondary);font-size:.9rem}
+.teach-year-line b{color:var(--fg-primary)}
+.teach-progress{display:block;width:100%;height:4px;margin-top:8px;border:0;border-radius:2px;background:var(--bg-tertiary);appearance:none;-webkit-appearance:none;overflow:hidden}
+.teach-progress::-webkit-progress-bar{background:var(--bg-tertiary)}
+.teach-progress::-webkit-progress-value{background:var(--accent)}
+.teach-progress::-moz-progress-bar{background:var(--accent)}
+.teach-form-h{font-size:.95rem;margin:16px 0 8px}
+.teach-line-link{color:inherit;text-decoration:none}
+.teach-plan{width:100%;max-width:720px;margin:0 auto;padding:4px 0 32px}
+.teach-plan-note{margin:0 0 8px;color:var(--fg-secondary);font-size:.85rem}
+.teach-plan-month{margin-top:22px}
+.teach-plan-mh{display:flex;justify-content:space-between;margin:0 0 4px;padding:0 8px;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-secondary)}
+.teach-plan-mh span+span{text-transform:none;letter-spacing:0}
+.teach-plan-row{display:grid;grid-template-columns:1fr 9rem 2.5rem;align-items:center;gap:12px;height:40px;padding:0 8px;border-radius:8px;color:var(--fg-primary);text-decoration:none}
+a.teach-plan-row:hover{background:var(--bg-secondary)}
+.teach-plan-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.teach-plan-n{display:inline-block;width:1.6rem;color:var(--fg-secondary)}
+.teach-plan-dates,.teach-plan-h{color:var(--fg-secondary);font-size:.9rem;white-space:nowrap}
+.teach-plan-h{text-align:right}
+.teach-plan-row.is-done .teach-plan-title,.teach-plan-row.is-continued .teach-plan-title{color:var(--fg-secondary)}
+.teach-plan-row.is-now .teach-plan-title::after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border-radius:50%;background:var(--accent);vertical-align:middle}
+.teach-plan-row.is-holiday{font-style:italic;color:var(--fg-secondary)}
+.teach-plan-row.is-holiday .teach-plan-title{padding-left:1.6rem}

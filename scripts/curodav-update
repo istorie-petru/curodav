@@ -8,7 +8,17 @@
 #   sudo curodav-update --force    redeploy even when the latest release is already running
 #   sudo curodav-update --revert   undo the last update, code and data (asks before discarding data saved since)
 #   sudo curodav-update --revert --yes | --keep-data    the same without the question, or code only
+#   sudo curodav-update --preview  try the next release's candidate (the 'preview' branch) on the real data for a while; asks first
+#   sudo curodav-update --preview --dry-run    what that would do, its migrations tried on a copy; deploys nothing
+#   sudo curodav-update --back     back to the release, with the data from when the preview started (asks first)
+#   sudo curodav-update --back --restore-notes the same, and the notes (.md files) as they were then
 set -euo pipefail
+
+case " $* " in
+  *" --preview "* | *" --back "*)
+    exec curodav-ctl update "$@"
+    ;;
+esac
 
 case "${1:-}" in
   "" | update)
@@ -25,10 +35,10 @@ case "${1:-}" in
     exec curodav-ctl revert "$@"
     ;;
   -h | --help)
-    sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     ;;
   *)
-    echo "Usage: curodav-update [--dry-run | --force | --self | --revert [--yes] [--keep-data]]" >&2
+    echo "Usage: curodav-update [--dry-run | --force | --self | --revert [--yes] [--keep-data] | --preview [--dry-run | --yes] | --back [--yes] [--restore-notes]]" >&2
     exit 2
     ;;
 esac

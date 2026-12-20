@@ -268,3 +268,133 @@ def dismiss(conn: sqlite3.Connection, uids: list[str]) -> dict[str, Any]:
     kept = [p for p in review(conn) if p["uid"] not in set(uids)]
     db.set_app_meta(conn, REVIEW_KEY, json.dumps(kept, ensure_ascii=False))
     return {"left": len(kept)}
+
+
+# ---- files (István 2026-12-17, plan step 9): the books in Collections/Books beside the entries ----
+def _store(conn: sqlite3.Connection):
+    """The plain-folder book store, or None (no Books folder, or a Calibre library, which keeps its own folders)."""
+    from . import book_store
+
+    lib = media_books.library(conn)
+    return lib if isinstance(lib, book_store.Store) else None
+
+
+def files(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Three lists in one: books with no entry ("new"), entries whose book is gone or empty ("gone"), and books whose folder is
+    not the `Author/Title` their details give ("moved"; a folder the user moved stays unless they tidy it here)."""
+    from . import book_store
+
+    lib = _store(conn)
+    if lib is None:
+        return []
+    books = {b["uuid"]: b for b in lib.books()}
+    linked: dict[str, dict[str, Any]] = {}
+    out: list[dict[str, Any]] = []
+    for c in db.list_citations(conn):
+        for e in db.list_editions(conn, c["uid"]):
+            if not e.get("calibre_uuid"):
+                continue
+            b = books.get(e["calibre_uuid"])
+            linked[e["calibre_uuid"]] = c
+            if b is None or not b["formats"] or not (lib.folder / b["path"]).is_dir():
+                out.append({"kind": "gone", "uid": c["uid"], "book": e["calibre_uuid"], "edition": e["uid"], "title": c["title"],
+                            "authors": [_name(a) for a in c["authors"]], "path": b["path"] if b else ""})
+    for uuid, b in books.items():
+        if uuid not in linked:
+            out.append({"kind": "new", "uid": "", "book": uuid, "title": b["title"], "authors": b["authors"], "path": b["path"]})
+            continue
+        want = book_store.plain_path(b["title"], b["authors"])
+        if b["formats"] and b["path"] != want and not b["path"].startswith(want + " ("):
+            out.append({"kind": "moved", "uid": linked[uuid]["uid"], "book": uuid, "title": b["title"], "authors": b["authors"],
+                        "path": b["path"], "want": want})
+    return out
+
+
+def add_unlisted(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Books with no entry get one, in the background (the same import as Settings > Web apps > Plack)."""
+    media_books.pull_soon(conn, force=True)
+    return {"started": True}
+
+
+def _paths(conn: sqlite3.Connection, uuids: list[str]) -> dict[str, str]:
+    out = {}
+    for uuid in uuids:
+        row = conn.execute("SELECT path FROM book_store WHERE uuid = ?", (uuid,)).fetchone()
+        if row:
+            out[uuid] = row[0]
+    return out
+
+
+def _put_paths(conn: sqlite3.Connection, uuids: list[str], snap: dict[str, str] | None) -> None:
+    """Moves each book's folder to the path the snapshot names; a folder taken by something else is left where it is."""
+    import shutil
+
+    from . import book_store, files_tree
+
+    lib = _store(conn)
+    if lib is None:
+        return
+    now = _paths(conn, uuids)
+    for uuid, path in (snap or {}).items():
+        old = now.get(uuid)
+        if not old or old == path:
+            continue
+        source, target = lib.folder / old, lib.folder / path
+        if not source.is_dir() or target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source), str(target))
+        book_store._prune(lib.folder, source.parent)
+        conn.execute("UPDATE book_store SET path = ? WHERE uuid = ?", (path, uuid))
+    conn.commit()
+    files_tree.kick(conn)
+
+
+api_history.SNAPSHOTS["plack_folders"] = _paths
+api_history.RESTORES["plack_folders"] = _put_paths
+
+
+def tidy_folders(conn: sqlite3.Connection, uuids: list[str]) -> dict[str, Any]:
+    """Moves the picked books to the `Author/Title` folder their details give, as one run with one Undo."""
+    from . import book_store
+
+    lib = _store(conn)
+    if lib is None:
+        raise ValueError("Books are not kept in Collections/Books on this server")
+    wanted = {}
+    for uuid in dict.fromkeys(uuids):
+        b = lib.book(uuid)
+        if b is not None:
+            wanted[uuid] = lib.free_path(book_store.plain_path(b["title"], b["authors"]), b["path"])
+    keys = list(wanted)
+    if not keys:
+        return {"moved": 0, "change": ""}
+    api_history.ensure_schema(conn)
+    before = _paths(conn, keys)
+    _put_paths(conn, keys, wanted)
+    after = _paths(conn, keys)
+    moved = sum(1 for k in keys if before.get(k) != after.get(k))
+    change = api_history.record(conn, tool=TOOL, summary=f"{moved} book folder{'s' if moved != 1 else ''} named after their details",
+                                kind="plack_folders", key=keys, before=before, after=after, source="plack") if moved else ""
+    return {"moved": moved, "change": change}
+
+
+def forget_gone(conn: sqlite3.Connection, editions: list[str]) -> dict[str, Any]:
+    """Entries whose book is gone keep their details and become Cited works: the edition forgets the book, and the store's
+    record of it (with no files left) goes. Nothing on disk is touched."""
+    lib = _store(conn)
+    done = 0
+    for uid in dict.fromkeys(editions):
+        e = db.get_edition(conn, uid)
+        if not e or not e.get("calibre_uuid"):
+            continue
+        b = lib.book(e["calibre_uuid"]) if lib is not None else None
+        if b is not None and b["formats"] and (lib.folder / b["path"]).is_dir():
+            continue  # its file is there after all
+        if lib is not None and b is not None:
+            conn.execute("DELETE FROM book_store_files WHERE uuid = ?", (e["calibre_uuid"],))
+            conn.execute("DELETE FROM book_store WHERE uuid = ?", (e["calibre_uuid"],))
+        db.set_edition_calibre(conn, uid, "", "")
+        done += 1
+    conn.commit()
+    return {"forgotten": done}

@@ -40,7 +40,7 @@ def test_a_later_page_of_notes_leaves_out_the_rows_shown(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             for i in range(explorer.PAGE + 5):
-                db.upsert_notebook_document(conn, {"uid": f"n{i}", "title": f"Note {i:03}", "content_json": '{"blocks": []}', "document_type": "note",
+                db.upsert_notebook_document(conn, {"uid": f"n{i}", "title": f"Note {i:03}", "blocks": [], "document_type": "note",
                                                    "note_type": "note", "created_at": "2026-11-28T00:00:00", "updated_at": f"2026-11-28T00:{i // 60:02}:{i % 60:02}"})
         first = _titles(client.get("/explorer", params={"space": "~", "view": "list"}).text)
         later = _titles(client.get("/explorer", params={"space": "~", "view": "list", "offset": explorer.PAGE}).text)

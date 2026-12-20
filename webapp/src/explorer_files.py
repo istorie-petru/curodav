@@ -303,7 +303,7 @@ def _root_rows(conn) -> list[dict[str, Any]]:
         if path is None or not path.is_dir():
             continue
         hidden = volumes.hidden(conn) if v["managed"] else frozenset()
-        count = _count(path, v["rel"], hidden) + (1 if v["managed"] and (resolve(conn, volumes.TEMPLATES) or path).is_dir() and resolve(conn, volumes.TEMPLATES) is not None else 0)
+        count = _count(path, v["rel"], hidden) + (len(_inside_alpha_rows(conn)) if v["managed"] else 0)
         out.append({"name": v["label"], "href": _href(v["rel"]), "count": count, "color": "", "icon": "hard-drive",
                     "drop_space": "", "drop_tag": "", "sub": i18n.N_("Your notes and files") if v["managed"] else i18n.N_("Synced volume"), "cover": "",
                     "upload": v["rel"] if accepts(v["rel"]) else "", "path": v["rel"], "draggable": False, "volume": True})
@@ -324,7 +324,7 @@ def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
         return []
     out = _folder_rows(conn, rel, _split(path)[0])
     if rel == volumes.ROOT:  # Templates shows inside α, though it is kept at the top of the tree
-        out += _templates_row(conn)
+        out += _inside_alpha_rows(conn)
     return out
 
 
@@ -390,13 +390,29 @@ def _folder_rows(conn, rel: str, folders: list[Path]) -> list[dict[str, Any]]:
     return out
 
 
-def _templates_row(conn) -> list[dict[str, Any]]:
-    templates = resolve(conn, volumes.TEMPLATES)
-    if templates is None or not templates.is_dir():
-        return []
-    return [{"name": volumes.TEMPLATES, "href": _href(volumes.TEMPLATES), "count": sum(1 for _ in _entries(templates)), "color": "",
-             "icon": volumes.ICONS["Templates"], "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "path": volumes.TEMPLATES,
-             "upload": volumes.TEMPLATES if accepts(volumes.TEMPLATES) else "", "draggable": False}]
+# Folders kept elsewhere on disk that show inside α: Templates, and the maps Atlas built (ordinary PDF, PNG and SVG files since Atlas
+# left Curodav, AT-22, 2026-12-20), shown while that folder holds something. Folder -> the name it shows.
+MAPS = "Collections/Maps"
+INSIDE_ALPHA = {volumes.TEMPLATES: volumes.TEMPLATES, MAPS: i18n.N_("Maps")}
+
+
+def _inside(rel: str) -> str:
+    """The folder of INSIDE_ALPHA a path is in, or ""."""
+    return next((top for top in INSIDE_ALPHA if rel == top or rel.startswith(top + "/")), "")
+
+
+def _inside_alpha_rows(conn) -> list[dict[str, Any]]:
+    out = []
+    for rel, name in INSIDE_ALPHA.items():
+        path = resolve(conn, rel)
+        if path is None or not path.is_dir():
+            continue
+        count = sum(1 for _ in _entries(path))
+        if rel == MAPS and not count:
+            continue
+        out.append({"name": name, "href": _href(rel), "count": count, "color": "", "icon": volumes.ICONS.get(rel.rsplit("/", 1)[-1], "folder"),
+                    "drop_space": "", "drop_tag": "", "sub": "", "cover": "", "path": rel, "upload": rel if accepts(rel) else "", "draggable": False})
+    return out
 
 
 def _has_folders(conn, rel: str) -> bool:
@@ -432,7 +448,7 @@ def tree_nodes(conn: sqlite3.Connection, rel: str = "", open_rel: str = "", read
         # a folder listed here is inside its listed parent already: no need to resolve it again for each child
         has = child is not None and child != BIN_FOLDER and base is not None and (_holds_folders(base / child) if rel else _has_folders(conn, child))
         node = {**folder, "rel": child, "children": [], "has": has,
-                "open": child is not None and (open_rel == child or open_rel.startswith(child + "/") or (child == volumes.ROOT and open_rel.split("/")[0] == volumes.TEMPLATES))}
+                "open": child is not None and (open_rel == child or open_rel.startswith(child + "/") or (child == volumes.ROOT and bool(_inside(open_rel))))}
         if node["has"] and (node["open"] or ready):
             node["children"] = tree_nodes(conn, child, open_rel, max(ready - 1, 0))
         out.append(node)
@@ -499,7 +515,7 @@ def window(conn: sqlite3.Connection, folder: str, start: int, stop: int) -> tupl
     if rel == volumes.ROOT:
         hidden = volumes.hidden(conn)
         dirs = [p for p in dirs if rel + "/" + p.name not in hidden]
-    extra = _templates_row(conn) if rel == volumes.ROOT else []
+    extra = _inside_alpha_rows(conn) if rel == volumes.ROOT else []
     n = len(dirs) + len(extra)
     folder_rows = _folder_rows(conn, rel, dirs[start:stop]) + extra[max(0, start - len(dirs)):max(0, stop - len(dirs))]
     return folder_rows, _file_rows(conn, rel, files[max(0, start - n):max(0, stop - n)]), n + len(files)
@@ -552,8 +568,10 @@ def _shown(conn, rel: str) -> list[tuple[str, str]]:
         return [(i18n.N_("Bin"), BIN_FOLDER)] + [(p, BIN_FOLDER + "/" + p) for p in rel[len(BIN_FOLDER) + 1:].split("/") if p]
     listed = volume_list(conn) if conn is not None else []
     rel = alias(rel) if listed else rel
-    if listed and (rel == volumes.TEMPLATES or rel.startswith(volumes.TEMPLATES + "/")):  # shown inside α
-        return [(listed[0]["label"], listed[0]["rel"])] + [(p, "/".join(rel.split("/")[: i + 1])) for i, p in enumerate(rel.split("/"))]
+    top = _inside(rel) if listed else ""
+    if top:  # shown inside α
+        parts = rel[len(top):].strip("/").split("/") if rel != top else []
+        return [(listed[0]["label"], listed[0]["rel"]), (INSIDE_ALPHA[top], top)] + [(p, top + "/" + "/".join(parts[: i + 1])) for i, p in enumerate(parts)]
     for v in listed:
         if rel == v["rel"] or rel.startswith(v["rel"] + "/"):
             rest = rel[len(v["rel"]):].strip("/")
@@ -576,8 +594,8 @@ def parent(folder: str) -> str:
     rel = _rel(folder)
     if not rel:
         return ""
-    if rel == volumes.TEMPLATES:
-        return _href(volumes.ROOT)  # Templates shows inside α
+    if rel in INSIDE_ALPHA:
+        return _href(volumes.ROOT)  # Templates and Maps show inside α
     if "/" not in rel or rel == volumes.ROOT or (rel.startswith("Volumes/") and rel.count("/") == 1):
         return _href("")  # a volume's parent is the root
     up = rel.rsplit("/", 1)[0]

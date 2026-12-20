@@ -1,18 +1,32 @@
 {% extends "base.html" %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_view_rows.html" import vf_group %}
-{% from "_teaching_rows.html" import tx %}
+{% from "_teaching_rows.html" import tx, pick, remove_menu %}
 {% block title %}{{ _("Teaching settings") }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('teaching/teaching.css') }}">{% endblock %}
 {% block content %}
 {{ page_header_narrow('Teaching', 'school') }}
 {% include "_flash.html" %}
+{% set cal_options = [] %}{% for c in calendars %}{% set _void = cal_options.append((c.value, c.label)) %}{% endfor %}
 <div class="settings-stack">
-{% call vf_group('School year') %}
-    {{ tx('type', 'Name', 'title', '/teaching/api/' ~ year.uid, year.title) }}
-    {{ tx('calendar', 'Starts', 'start', '/teaching/api/' ~ year.uid, year.start, '2026-09-01') }}
-    {{ tx('calendar', 'Ends', 'end', '/teaching/api/' ~ year.uid, year.end, '2027-06-15') }}
+{% for y in years %}
+{% call vf_group(y.title) %}
+    {{ tx('type', 'Name', 'title', '/teaching/api/' ~ y.uid, y.title) }}
+    {{ tx('calendar', 'Starts', 'start', '/teaching/api/' ~ y.uid, y.start, '2026-09-01') }}
+    {{ tx('calendar', 'Ends', 'end', '/teaching/api/' ~ y.uid, y.end, '2027-06-15') }}
+    {{ pick('sun', 'Holidays', 'holidays', '/teaching/api/' ~ y.uid, y.holidays or '', cal_options, empty='No holidays', uid=y.uid) }}
+    {% if years|length > 1 %}<div class="vi-row"><span class="vi-k">{{ icon('trash', 'icon-sm') }}{{ _("Remove") }}</span><div class="vi-v">{{ remove_menu(y.uid, y.title) }}</div></div>{% endif %}
 {% endcall %}
+{% endfor %}
+{% call vf_group('Space and tags') %}
+    <div class="vi-row"><span class="vi-k">{{ icon('box', 'icon-sm') }}{{ _("Space") }}</span><div class="vi-v"><span class="vi-text">{{ tagging.space }}</span></div></div>
+    {% for p in tagging.programmes %}
+    <div class="vi-row"><span class="vi-k">{{ icon('tag', 'icon-sm') }}{{ p.title }}</span><div class="vi-v">{% if p.tag %}<span class="cell-tag cal-green">{{ p.tag }}</span>{% else %}<a href="/teaching/programmes/{{ p.uid }}/edit" data-modal class="vi-empty">{{ _("Add a broad tag, as History") }}</a>{% endif %}</div></div>
+    {% else %}
+    <div class="vi-row"><span class="vi-k">{{ icon('tag', 'icon-sm') }}{{ _("Tags") }}</span><div class="vi-v"><span class="vi-empty">{{ _("Programmes carry the tags: none yet") }}</span></div></div>
+    {% endfor %}
+{% endcall %}
+<p class="field-hint">{{ _("Breaks and special weeks come only from a holiday calendar in Settings › Calendar › Holidays. Only programmes carry tags, and broad ones (History, Debate); their classes, lessons and lesson plans take them.") }}</p>
 </div>
 {% endblock %}
 {% block extra_scripts %}<script defer src="{{ static_url('teaching/teaching.js') }}"></script>{% endblock %}

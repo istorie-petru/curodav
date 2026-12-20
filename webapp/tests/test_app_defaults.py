@@ -61,7 +61,7 @@ def test_the_calendar_opens_on_the_chosen_view(conn):
 def test_a_folder_template_is_used_for_new_notes_in_that_folder(conn):
     from src.routers import defaults, notebook
 
-    template = db.upsert_notebook_document(conn, {"uid": "t1", "title": "Meeting", "is_template": 1, "document_type": "full", "note_type": "", "content_json": "{}",
+    template = db.upsert_notebook_document(conn, {"uid": "t1", "title": "Meeting", "is_template": 1, "document_type": "full", "note_type": "", "blocks": [],
                                                   "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
     defaults.save_default(key="folder_template:Work", value="t1", conn=conn)
     assert app_defaults.folder_template(conn, "Work") == "t1"
@@ -75,7 +75,7 @@ def test_global_search_reaches_notes_and_notebook_folders(conn):
     from src.routers import search
 
     db.upsert_notebook_document(conn, {"uid": "n1", "title": "Thesis outline", "is_template": 0, "document_type": "full", "note_type": "",
-                                       "content_json": "{}", "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
+                                       "blocks": [], "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
     found = search._notebook_pages(conn, "thesis")
     assert [(p["title"], p["url"]) for p in found] == [("Thesis outline", "/notebook/n1")]
     assert search._notebook_pages(conn, "") == []
@@ -86,7 +86,7 @@ def test_a_note_opened_directly_goes_back_to_its_folder(conn):
 
     from src.routers import notebook
 
-    db.upsert_notebook_document(conn, {"uid": "n2", "title": "Plan", "is_template": 0, "document_type": "full", "note_type": "", "content_json": "{}",
+    db.upsert_notebook_document(conn, {"uid": "n2", "title": "Plan", "is_template": 0, "document_type": "full", "note_type": "", "blocks": [],
                                        "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
     assert db.notebook_folder_of(conn, "n2") == ("unfiled", "")
     assert db.notebook_folder_of(conn, "missing") == ("", "")
@@ -98,7 +98,7 @@ def test_a_note_in_a_shelf_goes_back_to_that_folder(conn):
     db.ensure_group(conn, "Work")
     db.upsert_label_config(conn, {"name": "Work", "label_group": "Work"})
     uid = db.upsert_notebook_document(conn, {"uid": "n3", "title": "Budget", "is_template": 0, "document_type": "full", "note_type": "",
-                                             "content_json": "{}", "tags": ["Work"], "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
+                                             "blocks": [], "tags": ["Work"], "created_at": "2026-10-30T09:00:00", "updated_at": "2026-10-30T09:00:00"})
     assert db.notebook_folder_of(conn, "n3") == ("space", "Work")
 
 
