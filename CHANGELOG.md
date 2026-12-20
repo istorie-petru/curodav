@@ -4,6 +4,14 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.8.1]
+
+Headings as written: a hotfix for parts copied from a note in Documents.
+
+Fixed:
+
+- Documents: a part copied from a note never offers the note's title as a heading. Normalise the headings, on by default, prints the text's highest heading as the top level (## and ### become # and ##); switched off, the headings stay as written.
+
 ## [5.8.0]
 
 Safe backups, friendly documents: two-step sign-in, backups that are checked and kept for a year, Documents made friendlier, Finance and Teaching reworked, and notes stored as Markdown only.

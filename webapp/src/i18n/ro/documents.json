@@ -760,8 +760,5 @@
  "Wide": "Lată",
  "Printing %(a)s": "Se tipărește %(a)s",
  "Exporting %(a)s": "Se exportă %(a)s",
- "The note's title as the heading": "Titlul notei ca titlu al părții",
- "Headings in the text": "Titlurile din text",
- "Fit under this place": "Potrivite sub locul părții",
- "As written": "Așa cum sunt scrise"
+ "Normalise the headings": "Normalizează titlurile"
 }

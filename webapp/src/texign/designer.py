@@ -1441,7 +1441,7 @@ def latex(conn: sqlite3.Connection, doc: dict, variant: str = "", exam=None, eve
                 if m["heading"]:
                     out.append(rf"{level}{{{esc(m['heading'])}}}")
                 blocks = notebook_markdown.markdown_to_blocks(m["body"])
-                out.append(notebook_latex.blocks_to_latex(blocks, collected, prefix, body_offset(m, depth, book, blocks)))
+                out.append(notebook_latex.blocks_to_latex(blocks, collected, prefix, body_offset(m, blocks)))
             elif kind in ("notes", "appendix"):
                 if kind == "appendix" and not appendix_started[0]:
                     out.append(r"\appendix")
@@ -1862,14 +1862,13 @@ def _items_html(items: list, ordered: bool) -> str:
     return f"<{tag}>{''.join(parts)}</{tag}>"
 
 
-def body_offset(m: dict, depth: int, book: bool, blocks: list[dict]) -> int:
-    """Where a Text part's highest heading prints, 0 being a section (István 2026-12-20, heading normalisation): fitted just under
-    the part's own place (its heading, the section or columns that hold it, a book's chapter), or as written (# a section)."""
+def body_offset(m: dict, blocks: list[dict]) -> int:
+    """Where a Text part's highest heading prints, 0 being # (István 2026-12-20, heading normalisation): normalised, a text with only
+    ## and ### prints them as # and ## (one level lower under a heading typed on the part); turned off, the headings as written."""
     if m.get("headings") == "keep":
         used = [int((b.get("data") or {}).get("level") or 2) for b in blocks or [] if b.get("type") == "header"]
         return max(0, min(used, default=1) - 1)
-    place = (-1 if book else 0) if depth == 0 else (0 if book else 1)  # the level its own heading prints at
-    return max(0, place + (1 if m.get("heading") else 0))
+    return 1 if m.get("heading") else 0
 
 
 def blocks_html(blocks: list[dict], level: int = 2) -> str:
@@ -1966,9 +1965,7 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                         "points": sum(float(it.get("key_points", it.get("points")) or 0) for x, it in rows), "section": state["section"]})
             grid.append({"number": number, "short": inline, "rows": [r for x, it in rows for r in questions.grid_rows(it, x, lang)]})
 
-    book = d["doc_class"] == "book"
-
-    def one(m: dict, siblings: list[dict], depth: int = 0) -> dict:
+    def one(m: dict, siblings: list[dict]) -> dict:
         part = {"id": m["id"], "type": m["type"], "label": MODULES[m["type"]][0], **{k: m[k] for k in LAYOUT if k in m}, **{k: m[k] for k in ("qgap", "qnext") if m.get(k)}}
         if m["type"] in PART_LAYOUTS:
             part["layout"] = layout_of(doc, m, m["type"])
@@ -1997,7 +1994,7 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                 if m["heading"]:
                     outline.append(m["heading"])
                 blocks = notebook_markdown.markdown_to_blocks(m["body"])
-                part["html"] = blocks_html(blocks, 2 + body_offset(m, depth, book, blocks))  # body h3 = a section, as the print
+                part["html"] = blocks_html(blocks, 2 + body_offset(m, blocks))  # body h3 = a section, as the print
             elif kind == "map":
                 part["moved"], part["href"] = map_figures.LINE, map_figures.link(conn, m["src"])
             elif kind == "cover":
@@ -2059,10 +2056,10 @@ def preview(conn: sqlite3.Connection, doc: dict, answers: bool = False, variant:
                 if m.get("restart"):
                     state.update(exercise=0, prefix=m["restart"] + ".")
                 part.update(title=m["title"], label=section_label(m, siblings, d.get("lang", "")), frame=m["frame"], color=m["color"],
-                            keep=m["keep"], newpage=m["newpage"], head=m.get("head", "heading"), children=[one(x, [y for y in m["children"] if y["type"] == "section" and y["numbering"] != "none"], depth + 1) for x in m["children"]])
+                            keep=m["keep"], newpage=m["newpage"], head=m.get("head", "heading"), children=[one(x, [y for y in m["children"] if y["type"] == "section" and y["numbering"] != "none"]) for x in m["children"]])
             elif kind == "columns":
                 part.update(mode=m["mode"], widths=list(WIDTHS[m["widths"]]), gap=m["gap"], rule=m["rule"], align=m["align"], cell_align=m.get("cell_align") or [],
-                            cols=[[one(x, [y for y in c if y["type"] == "section" and y["numbering"] != "none"], depth + 1) for x in c] for c in m["cols"]])
+                            cols=[[one(x, [y for y in c if y["type"] == "section" and y["numbering"] != "none"]) for x in c] for c in m["cols"]])
         except DocumentError as exc:
             part["error"] = str(exc)
         return part

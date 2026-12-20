@@ -176,15 +176,13 @@ def test_every_kind_prints(docs, tmp_path, where):
 
 
 def test_note_titles_are_no_headings_and_text_headings_fit_under_their_place():
-    """István 2026-12-20: a note copied in keeps its title only as an offer (from), and a Text part's own headings are fitted under
-    where the part sits, or kept as written."""
+    """István 2026-12-20: a note copied in starts with its own text (its title only names the part), and normalised headings move up
+    so a text with only ## and ### prints them as # and ##."""
     from src import notebook_markdown
 
     blocks = notebook_markdown.markdown_to_blocks("## Cauze\n\nText.\n\n### Detalii\n\nMai mult.")
-    fit = lambda **kw: designer.body_offset({"heading": kw.get("heading", ""), **kw}, kw.get("depth", 0), kw.get("book", False), blocks)  # noqa: E731
-    assert fit() == 0 and fit(heading="Unirea") == 1 and fit(depth=1) == 1 and fit(depth=1, heading="Unirea") == 2
-    assert fit(book=True) == 0 and fit(book=True, heading="Unirea") == 0 and fit(book=True, depth=1, heading="Unirea") == 1
-    assert fit(headings="keep") == 1 and fit(headings="keep", depth=1, heading="Unirea") == 1
+    fit = lambda **kw: designer.body_offset({"heading": "", **kw}, blocks)  # noqa: E731
+    assert fit() == 0 and fit(heading="Unirea") == 1 and fit(headings="keep") == 1 and fit(headings="keep", heading="Unirea") == 1
     clean = designer._clean_module({"id": "m1", "type": "text", "heading": "", "body": "x", "from": "Unirea", "headings": "keep"})
     assert clean["from"] == "Unirea" and clean["headings"] == "keep"
     assert "headings" not in designer._clean_module({"id": "m1", "type": "text", "heading": "", "body": "x", "headings": "odd"})

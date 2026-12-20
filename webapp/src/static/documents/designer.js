@@ -982,7 +982,7 @@
         let got;
         try { got = await (await api("/documents/doc/note?src=" + encodeURIComponent(x.uid))).json(); } catch (e) { toast(e.message); return; }
         const taken = new Set();
-        // the note's title is not made a heading (István 2026-12-20): it is kept, and the part offers it with one switch
+        // the note's title is not printed (István 2026-12-20): the part starts with the note's own text; the title only names it in the tree
         const made = (got.notes || []).map((n) => { const id = newId(taken); taken.add(id); return { id, type: "text", heading: "", from: n.title || "", body: n.body || "" }; });
         if (!made.length) return;
         where.list.splice(where.index, 0, ...made);
@@ -1064,16 +1064,13 @@
         break;
       case "text": {
         box.append(field(t("Heading"), text(m.heading, t("Heading"), (v) => { m.heading = v; refreshSummary(m); })));
-        if (m.from) {  // copied from a note: its title is the heading only when asked for
+        box.append(field(t("Text"), rich(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 12)));
+        // heading normalisation (István 2026-12-20): only ## and ### print as # and ##; off, the headings as written
+        if (m.headings || /^#{1,6} /m.test(m.body || "")) {
           const sw = el("div", "field field-wide dd-switch-field");
-          sw.append(el("label", "", t("The note's title as the heading")), switchInput(!!m.heading && m.heading === m.from, t("The note's title as the heading"),
-            (v) => { m.heading = v ? m.from : ""; refreshSummary(m); changed(false); openPart(m.id); }));
+          sw.append(el("label", "", t("Normalise the headings")), switchInput(m.headings !== "keep", t("Normalise the headings"), (v) => { m.headings = v ? undefined : "keep"; changed(false); }));
           box.append(sw);
         }
-        box.append(field(t("Text"), rich(m.body, t("Text"), (v) => { m.body = v; refreshSummary(m); }, 12)));
-        // heading normalisation (István 2026-12-20): the text's own headings fitted under where the part sits, or as written
-        if (m.headings || /^#{1,6} /m.test(m.body || "")) box.append(field(t("Headings in the text"), picker(t("Headings in the text"),
-          [{ uid: "", name: t("Fit under this place") }, { uid: "keep", name: t("As written") }], m.headings || "", (v) => { m.headings = v || undefined; changed(false); })));
         break;
       }
       case "map":  // removed with Atlas (AT-22): an older part prints one line
