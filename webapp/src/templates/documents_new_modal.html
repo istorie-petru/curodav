@@ -7,8 +7,8 @@
    radio group, so one pick is made. Create makes it and opens the designer ready to type; Cancel leaves nothing behind. #}
 {% block title %}{{ _("New document") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title='New document', size="medium", form='documents-new-form', save_label='Create', save_icon='plus') %}
-<form method="post" id="documents-new-form" action="/documents/new" data-follow-redirect autocomplete="off">
+{% call modal(kind="new", title='New document', size="medium", form='documents-new-form') %}
+<form method="post" id="documents-new-form" class="vf-form" action="/documents/new" data-follow-redirect autocomplete="off">
     <input type="hidden" name="open" value="1">
     {% call vi_rows() %}
     {% call(part) vf_row('type', 'Title', open=true) %}{% if part == 'edit' %}<div class="field field-wide"><label class="sr-only" for="documents-new-title">{{ _("Title") }}</label>{{ text_input({'id': 'documents-new-title', 'name': 'title', 'maxlength': '200', 'required': true, 'autofocus': true, 'aria-label': _('Title'), 'value': ''}) }}</div>{% endif %}{% endcall %}

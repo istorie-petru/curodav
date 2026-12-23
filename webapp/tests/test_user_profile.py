@@ -57,3 +57,13 @@ def test_profile_tells_the_theme_and_accent_and_health_tells_the_version(client)
     with db.connect(client.app.state.settings.db_path) as conn:
         db.set_app_meta(conn, deps.COLOR_THEME_KEY, "oled")
     assert client.get("/api/v1/profile", headers=token).json()["theme"] == "black"
+
+
+def test_profile_tells_the_web_interface_language(client):
+    from src import i18n
+    token = _h(client, "read:media")
+    assert client.get("/api/v1/profile", headers=token).json()["language"] == i18n.DEFAULT
+    with db.connect(client.app.state.settings.db_path) as conn:
+        db.set_app_meta(conn, i18n.INTERFACE_KEY, "ro")
+    assert client.get("/api/v1/profile", headers=token).json()["language"] == "ro"
+    assert "profile.language" in client.get("/api/v1/server", headers=token).json()["features"]

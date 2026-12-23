@@ -336,7 +336,9 @@ def rename_label(name: str, new_name: str = Form(...), conn=Depends(get_db)):
 
 
 @router.post("/{name}/merge")
-def merge_label(name: str, dest_name: str = Form(...), conn=Depends(get_db)):
+def merge_label(name: str, dest_name: str = Form(""), conn=Depends(get_db)):
+    if not dest_name.strip():
+        raise HTTPException(400, "Choose a tag to merge into")
     if dest_name and dest_name != name:
         _reject_reserved_label_name(dest_name.strip())
         db.merge_labels(conn, name, dest_name)
@@ -367,7 +369,7 @@ def new_label_modal(request: Request, return_to: str = "", copy: str = "", conn=
         return_to/back_to/next param in this app (routers/label_pages.py's
         `back_to`, this module's own `set_label`'s `return_to`, routers/
         auth.py's `next`) -- an unvalidated value becomes an href fetched by
-        modal.js's openModal(), which would happily fetch an absolute/
+        ui/kit/window.js's openModal(), which would happily fetch an absolute/
         off-origin URL if allowed through.
     """
     if not isinstance(return_to, str) or not return_to.startswith("/") or return_to.startswith("//"):
@@ -453,7 +455,7 @@ def bulk_merge_modal(uids: str, request: Request, conn=Depends(get_db)):
 
 
 @router.post("/bulk-merge")
-def bulk_merge_labels(uids: list[str] = Form([]), dest_name: str = Form(...), conn=Depends(get_db)):
+def bulk_merge_labels(uids: list[str] = Form([]), dest_name: str = Form(""), conn=Depends(get_db)):
     """Merges every selected label in `uids` into `dest_name` -- a plain
     loop over the existing single-pair `db.merge_labels` (see merge_label
     above), same underlying semantics: each source label's usage moves

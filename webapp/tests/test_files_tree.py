@@ -248,3 +248,40 @@ def test_pictures_show_as_small_thumbnails_in_the_list(monkeypatch, tmp_path):
         small = client.get("/explorer/files/thumbnail", params={"path": "Collections/Notes/Documents/Work/red.png", "size": 128})
         assert small.status_code == 200 and max(Image.open(io.BytesIO(small.content)).size) == 128
         assert client.get("/explorer/files/thumbnail", params={"path": "../c.sqlite"}).status_code == 404
+
+
+def test_the_upload_window_lists_files_and_sends_nothing_by_itself(monkeypatch, tmp_path):
+    """István 2026-12-21: files are listed first; Upload sends them."""
+    with _client(monkeypatch, tmp_path) as client:
+        html = client.get("/explorer/files/upload", params={"path": "Collections/Notes"}, headers={"X-Requested-With": "fetch"}).text
+        assert 'kind="upload"' in html and "<cd-uploads" in html and 'max="' in html
+        assert 'name="path" value="Collections/Notes"' in html
+
+
+def test_a_link_is_not_made_again_when_its_folder_changes_and_passes_together_do_not_fail(monkeypatch, tmp_path):
+    """A backup made in System/Backups changed the link's digest, so the next pass removed the link and made it again; two passes
+    doing that at once failed, and the second pass of the test above wrote it again when the start backup landed in between."""
+    import threading
+
+    with _client(monkeypatch, tmp_path):
+        with db.connect(tmp_path / "c.sqlite") as conn:
+            files_tree.sync(conn)
+            link = files_tree.root_for(conn) / "System" / "Backups"
+            assert link.is_symlink()
+            (tmp_path / "bk" / "new-backup.gz").write_bytes(b"x")
+            assert files_tree.sync(conn)["written"] == 0
+        problems = []
+
+        def one():
+            try:
+                with db.connect(tmp_path / "c.sqlite") as c:
+                    files_tree.sync(c)
+            except Exception as exc:  # noqa: BLE001
+                problems.append(exc)
+
+        passes = [threading.Thread(target=one) for _ in range(4)]
+        for p in passes:
+            p.start()
+        for p in passes:
+            p.join(30)
+        assert problems == [] and link.is_symlink()

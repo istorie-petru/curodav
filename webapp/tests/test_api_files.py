@@ -154,3 +154,55 @@ def test_an_old_path_follows_a_rename_made_by_another_program(app_client):
     got = app_client.get("/api/v1/files/content", params={"path": "Collections/Notes/Documents/draft.txt"}, headers=h)
     assert got.status_code == 200 and got.content == b"the text"
     assert app_client.get("/api/v1/files/content", params={"path": "Collections/Notes/Documents/never.txt"}, headers=h).status_code == 404
+
+
+def test_a_change_from_an_older_copy_is_refused_with_the_file_as_it_is(app_client):
+    import os
+    h = _h(app_client, "write:files")
+    docs, base = _root(app_client) / "Collections" / "Notes" / "Documents", "Collections/Notes/Documents"
+    (docs / "Trips").mkdir(parents=True, exist_ok=True)
+    (docs / "c.txt").write_text("one")
+    old = app_client.get("/api/v1/files/content", params={"path": f"{base}/c.txt"}, headers=h).headers["etag"]
+    listed = next(i for i in app_client.get("/api/v1/files", params={"path": base}, headers=h).json()["items"] if i["name"] == "c.txt")
+    assert old == f'"{listed["modified"]}"'
+    (docs / "c.txt").write_text("two")
+    os.utime(docs / "c.txt", (1_800_000_000, 1_800_000_000))
+    match, said = {**h, "If-Match": old}, {"expected_updated": listed["modified"]}
+    for refused in (app_client.delete("/api/v1/files", params={"path": f"{base}/c.txt"}, headers=match),
+                    app_client.post("/api/v1/files/rename", json={"path": f"{base}/c.txt", "name": "d.txt"}, headers=match),
+                    app_client.post("/api/v1/files/rename", json={"path": f"{base}/c.txt", "name": "d.txt", **said}, headers=h),
+                    app_client.post("/api/v1/files/move", json={"path": f"{base}/c.txt", "to": f"{base}/Trips", **said}, headers=h)):
+        assert refused.status_code == 409 and refused.json()["detail"]["error"] == "conflict"
+        assert refused.json()["detail"]["current"]["modified"].startswith("2027-01-15") and refused.json()["detail"]["current"]["size"] == 3
+    now = refused.json()["detail"]["current"]["modified"]
+    renamed = app_client.post("/api/v1/files/rename", json={"path": f"{base}/c.txt", "name": "d.txt", "expected_updated": now}, headers=h)
+    assert renamed.status_code == 200 and renamed.headers["etag"] == f'"{now}"'
+    # Renamed since the phone listed it: its content is the same, its place is not.
+    elsewhere = app_client.delete("/api/v1/files", params={"path": f"{base}/c.txt"}, headers={**h, "If-Match": now})
+    assert elsewhere.status_code == 409 and elsewhere.json()["detail"]["current"]["path"] == f"{base}/d.txt"
+    assert app_client.delete("/api/v1/files", params={"path": f"{base}/d.txt"}, headers={**h, "If-Match": now}).status_code == 200
+    assert not (docs / "d.txt").exists()
+
+
+def test_saving_text_from_an_older_copy_is_refused_with_the_file_as_it_is(app_client):
+    import os
+    h = _h(app_client, "write:files")
+    path = "Collections/Notes/Documents/plan.txt"
+    (_root(app_client) / "Collections" / "Notes" / "Documents").mkdir(parents=True, exist_ok=True)
+    file = _root(app_client) / path
+    file.write_text("one")
+    first = app_client.put("/api/v1/files/content", params={"path": path}, json={"text": "two"}, headers=h)
+    assert first.status_code == 200 and file.read_text() == "two"
+    read = first.headers["etag"]  # the answer to a save names the file as saved, for the next save
+    assert read == f'"{first.json()["modified"]}"'
+    file.write_text("changed on the PC")  # Syncthing brings an edit made elsewhere
+    os.utime(file, (1_800_000_000, 1_800_000_000))
+    for refused in (app_client.put("/api/v1/files/content", params={"path": path}, json={"text": "mine"}, headers={**h, "If-Match": read}),
+                    app_client.put("/api/v1/files/content", params={"path": path}, json={"text": "mine", "expected_updated": read.strip('"')}, headers=h)):
+        assert refused.status_code == 409 and refused.json()["detail"]["error"] == "conflict"
+        assert refused.json()["detail"]["current"]["size"] == len("changed on the PC")
+    assert file.read_text() == "changed on the PC"
+    now = refused.json()["detail"]["current"]["modified"]
+    assert app_client.put("/api/v1/files/content", params={"path": path}, json={"text": "mine"}, headers={**h, "If-Match": f'"{now}"'}).status_code == 200
+    assert app_client.put("/api/v1/files/content", params={"path": path}, json={"text": "again"}, headers=h).status_code == 200  # no If-Match: as before
+    assert file.read_text() == "again"

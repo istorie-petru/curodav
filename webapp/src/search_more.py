@@ -41,16 +41,16 @@ def _songs(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, A
         args += [f"%{word}%"] * 3
     if not where:
         return []
-    rows = conn.execute("SELECT id, title, artist, album, date FROM music_tracks WHERE " + " AND ".join(where)  # noqa: S608 (fixed clauses)
+    rows = conn.execute("SELECT uid, title, artist, album, date FROM music_tracks WHERE " + " AND ".join(where)  # noqa: S608 (fixed clauses)
                         + " ORDER BY artist, album, discnumber, tracknumber LIMIT ?", (*args, limit)).fetchall()
-    return [_hit("song", str(r["id"]), r["title"], " · ".join(x for x in (r["artist"], r["album"]) if x), r["date"] or None, "/sound/#/search?q=" + quote(r["title"]))
+    return [_hit("song", r["uid"], r["title"], " · ".join(x for x in (r["artist"], r["album"]) if x), r["date"] or None, "/sound/#/search?q=" + quote(r["title"]))
             for r in rows]
 
 
 def _articles(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
     from . import feeds
 
-    return [_hit("article", a["uid"], a["title"], a["source_title"], a["published"], a["link"], "read" if a["read"] else "unread")
+    return [_hit("article", a["uid"], a["title"], a["source_title"], a["published"], a["link"] or "/feeds", "read" if a["read"] else "unread")
             for a in feeds.list_items(conn, q=query, limit=limit)["items"]]
 
 
@@ -81,9 +81,9 @@ def _photos(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, 
     """Captures: places, albums, folders, dates, file names and cameras that match, each a link into the Captures timeline."""
     if not modules.is_enabled("captures"):
         return []
-    from . import captures_search
+    from . import captures
 
-    return [_hit("photo", h["uid"] or h["url"], h["title"], h["subtitle"], None, h["url"]) for h in captures_search.hits(conn, query, limit)][:limit]
+    return [_hit("photo", h.get("uid") or h["url"], h["title"], h.get("subtitle", ""), None, h["url"]) for h in captures.search(conn, query, limit)][:limit]
 
 
 FINDERS: dict[str, Callable[[sqlite3.Connection, str, int], list[dict[str, Any]]]] = {

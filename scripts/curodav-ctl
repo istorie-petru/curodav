@@ -94,6 +94,12 @@ Backups: made by the app at 10:00, 18:00 and every start
   backup rehearse                         restore the newest backup into a throw-away copy and check it (done weekly too)
   backup disk MOUNT_POINT | disk --off    copy every backup and its picture files to a second disk too, kept 30 days
   backup copy                             copy to the second disk now
+  backup now                              a backup and a differences-only snapshot now, waiting for both
+  backup password                         the password of the differences-only backups (restic; they start by themselves)
+  backup setup [--existing]               make or repair them now; --existing takes over ones made before, with their password
+  backup snapshots                        the differences-only backups there are
+  backup restore SNAPSHOT [--to DIR]      put one ('latest' too) into a new folder, never over the live data
+  backup restore SNAPSHOT --live          put one back over the live data: a snapshot of now first, files made since stay
 
 Network: reaching it from outside
   network setup [--domain=HOST] [--proxy=cloudflare|manual] [--reconfigure]
@@ -104,6 +110,8 @@ Web apps on host names of their own
   apps [list]
   apps add sound|pineart|plack|captures HOST   for example: apps add sound sound.example.com
   apps remove APP
+  apps split captures [--dry-run | --revert [MOVELIST]]   move Captures' pictures into its own folder (stops Curodav meanwhile)
+  apps captures ai install|remove|status [clip|faces]  Captures' local AI: smart search and faces (about 1.1 GB of models)
 
 Extras: each has install, status and remove
   library install [--path=DIR]            the Calibre book library folder (default ${LIBRARY_DEFAULT})
@@ -172,7 +180,7 @@ core_status() {
   if [ -n "$(echo $missing)" ]; then
     row tools missing "$(echo $missing); 'sudo curodav-ctl update' installs them"
   else
-    row tools installed "Calibre, LibreOffice, poppler, OCR, espeak-ng, Syncthing, ffmpeg, fpcalc"
+    row tools installed "Calibre, LibreOffice, poppler, OCR, espeak-ng, Syncthing, ffmpeg, fpcalc, restic"
   fi
 }
 
@@ -277,6 +285,8 @@ cmd_part() {
     apps: | apps:list) [ $# -eq 0 ] || apps_usage; apps_list ;;
     apps:add) apps_add "$@" ;;
     apps:remove) apps_remove "$@" ;;
+    apps:split) apps_split "$@" ;;
+    apps:captures) [ "${1:-}" = ai ] || { err "Usage: curodav-ctl apps captures ai install|remove|status"; exit 2; }; shift; apps_captures_ai "$@" ;;
     library:install | ocr:install | voice:install | texign:install | atlas:install) "${part}_install" "$@" ;;
     atlas:remove) atlas_remove "$@" ;;
     *:status)

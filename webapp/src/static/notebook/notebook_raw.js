@@ -66,7 +66,7 @@
           raw.replace(at, at, done.length > 1 ? "::: figure\n" + row + "\n:::" : row);
           raw.focus();
         })
-        .catch(function () { window.ccToast({ message: "Could not add the pictures", variant: "error" }); });
+        .catch(function () { cd.toast({ message: "Could not add the pictures", variant: "error" }); });
     });
     input.click();
   }
@@ -97,7 +97,7 @@
       });
     }
     if (kind === "cite") {
-      return getJson("/library/search?limit=12&q=" + q).then(function (rows) {
+      return getJson("/notebook/sources/search?limit=12&q=" + q).then(function (rows) {
         return ((rows && rows.items) || rows || []).filter(function (r) { return r.uid; }).map(function (r) {
           return { label: r.handle ? "@" + r.handle : r.display, detail: r.handle ? r.display : "", apply: r.handle || firstCitation(r.uid) };
         });
@@ -120,7 +120,7 @@
   }
 
   function describe(handle) {
-    return getJson("/library/search?limit=5&q=" + encodeURIComponent(handle)).then(function (rows) {
+    return getJson("/notebook/sources/search?limit=5&q=" + encodeURIComponent(handle)).then(function (rows) {
       var list = (rows && rows.items) || rows || [];
       var found = list.filter(function (r) { return r.handle === handle || r.uid === handle; })[0];
       return found ? found.display : "";
@@ -159,7 +159,7 @@
     var mine = ++applied;
     return resolveCitations(json)
       .catch(function () {
-        window.ccToast({ message: "Could not write the citations; they are kept as you typed them", variant: "error" });
+        cd.toast({ message: "Could not write the citations; they are kept as you typed them", variant: "error" });
         return json;
       })
       .then(function (ready) {
@@ -210,7 +210,7 @@
   window.notebookBlockbarAnchor = function () {
     if (!rawOn) return undefined;
     var bar = document.querySelector(".nbtb-blockbar");
-    var using = bar && (bar.contains(document.activeElement) || document.querySelector(".multiselect-panel.is-open"));
+    var using = bar && (bar.contains(document.activeElement) || cd.menu.isOpen());
     if (!block || !raw || !(raw.hasFocus() || using)) return null;
     return raw.rangeRect(block.range[0], block.range[1]);
   };
@@ -233,7 +233,7 @@
       raw.replace(block.range[0], block.range[1], chunk, Math.max(block.range[0], cursor));
       block = { index: block.index, range: [block.range[0], block.range[0] + chunk.length], count: block.count };
     }
-    if (!document.querySelector(".multiselect-panel.is-open")) raw.focus();
+    if (!cd.menu.isOpen()) raw.focus();
     followCaret();
   }
 
@@ -282,7 +282,7 @@
         raw.focus();
       })
       .catch(function () {
-        window.ccToast({ message: "Could not open the Markdown view", variant: "error" });
+        cd.toast({ message: "Could not open the Markdown view", variant: "error" });
       });
   }
 

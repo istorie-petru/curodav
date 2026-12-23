@@ -12,6 +12,7 @@
 .task-list .task-group > .section-row{margin-top:0;}
 /* No content-visibility on these rows: its paint containment would clip the select box, which sits outside the row. */
 .task-list .task-row, #contacts-body .contact-list-calm > .contact-row-wrap{content-visibility:visible;}
+#contacts-body .contact-list-calm > .contact-next{height:1px;}
 
 /* Rows: the select box leaves the row and sits in the margin, so the round check (Tasks) or the face (Contacts) lines up
    with the section headings, and nothing moves when it shows. */

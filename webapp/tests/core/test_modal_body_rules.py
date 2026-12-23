@@ -12,16 +12,19 @@ import re
 import subprocess
 import sys
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
 
+from cd_tags import tag
+
 SEED = Path(__file__).resolve().parents[2] / "scripts" / "seed_preview.py"
 START = [
     "/", "/tasks", "/calendar", "/contacts", "/habits", "/finance/transactions", "/notebook", "/library",
     "/notebook/glossary", "/settings/labels", "/settings/holidays", "/settings/time-blocks", "/settings/finance-accounts",
-    "/published-lists", "/quick/add", "/tasks/new", "/events/new", "/contacts/new", "/settings/labels/new", "/habits/new",
+    "/quick/add", "/tasks/new", "/events/new", "/contacts/new", "/settings/labels/new", "/habits/new",
     "/groups/new", "/finance/transactions/new", "/settings/finance/new", "/notebook/new", "/library/new",
     "/notebook/glossary/new", "/settings/notebook/new", "/settings/holidays/new", "/settings/time-blocks/new",
     "/export/import-modal", "/settings/academic", "/university/disciplines/Biology",
@@ -86,8 +89,7 @@ def modals(tmp_path_factory):
                 if href and "/delete" not in href and _shape(unescape(href)) not in seen:
                     queue.append(unescape(href))
             if 'id="modal-target"' in text and not any(re.fullmatch(p, url.split("?")[0]) for p in PAGES):
-                body = text.split('<div class="modal-body">', 1)[-1].split('<div class="modal-footer">', 1)[0]
-                found[_shape(url)] = body
+                found[_shape(url)] = tag(text, "cd-window", id="modal-target").inner
     if modules is None:
         os.environ.pop("CC_MODULES")
     else:
@@ -117,7 +119,7 @@ def test_no_hint_text(modals):
 def _stray_checkbox(body: str) -> bool:
     for m in re.finditer(r'<input type="checkbox"(?![^>]*role="switch")[^>]*>', body):
         before = body[max(0, m.start() - 300):m.start()]
-        if "multiselect-option" in before or "dtr-allday-box" in m.group(0) or "weekday" in before:
+        if "weekday" in before:
             continue
         return True
     return False
@@ -150,7 +152,7 @@ def test_no_native_pickers(modals):
 
 def test_every_icon_button_and_dropdown_is_named(modals):
     def unnamed(body):
-        buttons = re.findall(r'<button\b[^>]*class="[^"]*(?:icon-btn|multiselect-trigger)[^"]*"[^>]*>', body)
+        buttons = re.findall(r'<button\b[^>]*class="[^"]*icon-btn[^"]*"[^>]*>', body)
         return any("aria-label" not in b for b in buttons)
 
     _check(modals, "unlabelled-button", unnamed)
@@ -177,3 +179,74 @@ def test_details_is_one_section_and_only_on_a_long_form(modals):
         return bool(nested) or untitled > forms or sections > 4 * forms or body.count('class="field') < 6
 
     _check(modals, "details", wrong)
+
+
+INPUTS = {"textarea", "select", "cd-choice", "cd-tags", "cd-look", "cd-date-field", "cd-time-field", "cd-date-time-field", "cd-switch", "cd-upload", "cd-reminders", "cd-recurrence", "cd-stepper", "cd-slider"}
+VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+
+class _Rows(HTMLParser):
+    """Counts what a person can fill in per row, and per line (`vf-part`) of a menu of parts (`cd-parts`), which counts as one input of
+    its row. A line outside such a menu counts in the row that opens it; a hidden part and what a component holds do not count."""
+
+    def __init__(self, body: str):
+        super().__init__()
+        self.stack: list[tuple[str, str]] = []  # (tag, what it is)
+        self.open: list[list] = []  # [label, inputs]
+        self.rows: list[list] = []
+        self.group = None
+        self.feed(body)
+
+    def handle_starttag(self, name, attrs):
+        a = dict(attrs)
+        within = {kind for _, kind in self.stack}
+        classes = (a.get("class") or "").split()
+        kind = ""
+        if "hidden" in a or a.get("slot") == "show":
+            kind = "hidden"
+        elif name == "cd-row" or "vf-row" in classes or ("vf-part" in classes and "parts" in within):
+            kind = "row"
+            self.open.append([a.get("label") or " ".join(classes), 0])
+        elif name == "cd-parts":
+            if self.open and not within & {"hidden", "input"}:
+                self.open[-1][1] += 1
+            kind = "parts"
+        elif name in INPUTS or (name == "input" and a.get("type") not in ("hidden", "file")):
+            group = (a.get("name"), a.get("type")) if a.get("type") == "radio" else None  # one choice, several buttons
+            again = group is not None and group == self.group
+            self.group = group
+            if self.open and not again and not within & {"hidden", "input"}:
+                self.open[-1][1] += 1
+            kind = "input"
+        if name not in VOID:
+            self.stack.append((name, kind))
+        elif kind == "row":
+            self.rows.append(self.open.pop())
+
+    def handle_endtag(self, name):
+        if name not in {n for n, _ in self.stack}:
+            return
+        while True:
+            closed, kind = self.stack.pop()
+            if kind == "row":
+                self.rows.append(self.open.pop())
+            if closed == name:
+                return
+
+
+def test_a_row_holds_one_input(modals):
+    """One input per row, always (István, 2026-12-09 and 2026-12-21), and a clicked row reveals one: parts useful alone are rows of
+    their own, parts that only make sense together are one menu."""
+    crowded = {f"{url}: {label} ({n})" for url, body in modals.items() for label, n in _Rows(body).rows if n > 1}
+    assert not crowded, f"rows with more than one input: {sorted(crowded)}"
+    assert sum(n for body in modals.values() for _, n in _Rows(body).rows) > 100  # the counter still sees the inputs
+
+
+def test_row_labels_are_short(modals):
+    """A label fits the label column in English and in Romanian; longer words belong in the value or nowhere."""
+    from src import i18n
+
+    labels = {unescape(m) for body in modals.values() for m in re.findall(r'<cd-row\b[^>]*?\blabel="([^"]+)"', body)}
+    assert len(labels) > 40
+    long = {f"{label} / {there}" for label in labels for there in [i18n.catalog("ro").get(label, label)] if max(len(label), len(there)) > 16}
+    assert not long, sorted(long)

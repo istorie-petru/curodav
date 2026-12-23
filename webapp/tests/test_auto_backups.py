@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -175,3 +176,42 @@ def test_a_backup_opened_again_is_not_unpacked_again(paths, monkeypatch):
         with auto_backups.opened(backups, name) as old:
             assert old.execute("SELECT count(*) FROM notebook_documents").fetchone()[0] >= 0
     assert len(unpacked) == 1
+
+
+def test_opened_backups_stay_unpacked_read_only_beside_the_backups_and_the_least_recent_goes(paths, monkeypatch):
+    db_path, backups = paths
+    names = []
+    for i in range(3):
+        _at(f"2026-11-0{i + 2}T10:00")
+        with db.connect(db_path) as conn:
+            _note(conn, f"m{i}", f"Kant {i}")
+        names.append(auto_backups.make(db_path, backups, "morning").name)
+    monkeypatch.setattr(auto_backups, "OPENED_KEEP", 2)
+    for name in names:
+        with auto_backups.opened(backups, name):
+            pass
+    kept = sorted((backups / f".opened-{os.getpid()}").glob("*.sqlite"))
+    assert [k.name.split("-morning")[0] for k in kept] == [n.split("-morning")[0] for n in names[1:]]
+    assert all(oct(k.stat().st_mode & 0o777) == "0o400" for k in kept)
+
+
+def test_unpacked_backups_left_by_a_stopped_server_are_removed(paths):
+    db_path, backups = paths
+    _at("2026-11-02T10:00")
+    name = auto_backups.make(db_path, backups, "morning").name
+    left = backups / ".opened-999999999"
+    left.mkdir(parents=True)
+    (left / "old.sqlite").write_bytes(b"x")
+    (left / "old.sqlite").chmod(0o400)
+    auto_backups._unpack_dirs.pop(backups, None)
+    with auto_backups.opened(backups, name):
+        pass
+    assert not left.exists()
+
+
+def test_a_new_scheduled_backup_is_unpacked_ahead(paths):
+    db_path, backups = paths
+    _at("2026-11-02T10:00")
+    made = auto_backups.make(db_path, backups, "morning")
+    auto_backups.unpack_ahead(made).join(10)
+    assert list((backups / f".opened-{os.getpid()}").glob(made.name + "-*.sqlite"))

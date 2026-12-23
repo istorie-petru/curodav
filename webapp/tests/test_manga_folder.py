@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import db, main, manga_folder, media_books
-from src.routers import plack as plack_router
+from src.routers import api_plack
+from tests.web_api import as_web_app
 
 ORIGIN = {"Origin": "http://testserver"}
 
@@ -53,14 +54,14 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("CC_FILES_DIR", str(tmp_path / "files"))
     monkeypatch.setenv("CC_SKIP_AUTH", "1")
     monkeypatch.setenv("CC_MODULES", "library")
-    monkeypatch.setattr(plack_router, "_warm_starter", lambda db_path: None)
+    monkeypatch.setattr(api_plack, "_warm_starter", lambda db_path: None)
     with TestClient(main.create_app()) as c:
-        yield c
+        yield as_web_app(c, "plack")
 
 
 def _part(client, name, data):
-    got = client.post("/plack/data/incoming?part=1", files={"file": (name, data, "application/octet-stream")}, headers=ORIGIN)
-    assert got.status_code == 200 and set(got.json()) == {"token", "name"}
+    got = client.post("/api/v1/media/incoming?part=1", files={"file": (name, data, "application/octet-stream")}, headers=ORIGIN)
+    assert got.status_code == 201 and set(got.json()) == {"token", "name"}
     return got.json()["token"]
 
 
@@ -99,9 +100,9 @@ def test_a_folder_becomes_one_entry_with_one_file_in_chapter_order_and_volumes(c
     details = _part(client, "details.json", json.dumps({"title": "Frieren", "author": "Kanehito Yamada", "description": "After the war.",
                                                         "genre": ["Fantasy"]}).encode())
     cover = _part(client, "cover.png", PNG)
-    got = client.post("/plack/data/new", json={"chosen": {"title": "Frieren"}, "kind": "manga", "status": "current",
+    got = client.post("/api/v1/media/add", json={"chosen": {"title": "Frieren"}, "kind": "manga", "status": "current",
                                                "folder": {"chapters": chapters, "details": details, "cover": cover}}, headers=ORIGIN)
-    assert got.status_code == 200, got.text
+    assert got.status_code == 201, got.text
     body = got.json()
     assert body["chapters"] == 4 and body["added"] == 4 and body["volumes"] == 2
     path, entry = _joined(client, body["uid"])
@@ -113,15 +114,15 @@ def test_a_folder_becomes_one_entry_with_one_file_in_chapter_order_and_volumes(c
         names = z.namelist()
         assert names[:3] == ["0001/0001.png", "0001/0002.png", "0002/0001.png"] and "ComicInfo.xml" in names
         assert 'Bookmark="Chapter 2 · The Mage"' in z.read("ComicInfo.xml").decode()
-    assert client.get("/plack/data/library").json()["items"][0]["title"] == "Frieren"
+    assert client.get("/api/v1/media/library").json()["items"][0]["title"] == "Frieren"
 
 
 def test_later_chapters_join_the_same_file_and_a_volume_learnt_later_moves_a_chapter(client):
     first = [{"token": _part(client, f"Ch.{n}.cbz", _cbz(1)), "folders": []} for n in (1, 2)]
-    uid = client.post("/plack/data/new", json={"chosen": {"title": "Dandadan"}, "kind": "manga", "folder": {"chapters": first}},
+    uid = client.post("/api/v1/media/add", json={"chosen": {"title": "Dandadan"}, "kind": "manga", "folder": {"chapters": first}},
                       headers=ORIGIN).json()["uid"]
     later = [{"token": _part(client, "Vol.1 Ch.2.cbz", _cbz(4)), "folders": []}, {"token": _part(client, "Ch.3.cbz", _cbz(2)), "folders": []}]
-    got = client.post("/plack/data/new", json={"chosen": {"title": "Dandadan"}, "kind": "manga", "folder": {"chapters": later, "into": uid}},
+    got = client.post("/api/v1/media/add", json={"chosen": {"title": "Dandadan"}, "kind": "manga", "folder": {"chapters": later, "into": uid}},
                       headers=ORIGIN).json()
     assert got == {"uid": uid, "chapters": 3, "added": 1, "moved": 1, "volumes": 1, "placed": 0}
     path, _ = _joined(client, uid)
@@ -132,20 +133,20 @@ def test_later_chapters_join_the_same_file_and_a_volume_learnt_later_moves_a_cha
 
 
 def test_a_folder_without_chapters_or_a_wrong_target_is_refused(client):
-    assert client.post("/plack/data/new", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": []}}, headers=ORIGIN).status_code == 422
+    assert client.post("/api/v1/media/add", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": []}}, headers=ORIGIN).status_code == 422
     bad = [{"token": _part(client, "Ch.1.cbz", b"not a zip"), "folders": []}]
-    assert client.post("/plack/data/new", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": bad}}, headers=ORIGIN).status_code == 422
+    assert client.post("/api/v1/media/add", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": bad}}, headers=ORIGIN).status_code == 422
     ok = [{"token": _part(client, "Ch.1.cbz", _cbz(1)), "folders": []}]
-    assert client.post("/plack/data/new", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": ok, "into": "nope"}},
+    assert client.post("/api/v1/media/add", json={"chosen": {"title": "X"}, "kind": "manga", "folder": {"chapters": ok, "into": "nope"}},
                        headers=ORIGIN).status_code == 404
 
 
 def test_chapters_never_go_into_a_comic_that_was_not_joined_from_chapters(client):
-    single = client.post("/plack/data/incoming", files={"file": ("Berserk v01.cbz", _cbz(2), "application/octet-stream")}, headers=ORIGIN).json()
-    uid = client.post("/plack/data/new", json={"chosen": {"title": "Berserk"}, "kind": "manga", "token": single["token"]}, headers=ORIGIN).json()["uid"]
+    single = client.post("/api/v1/media/incoming", files={"file": ("Berserk v01.cbz", _cbz(2), "application/octet-stream")}, headers=ORIGIN).json()
+    uid = client.post("/api/v1/media/add", json={"chosen": {"title": "Berserk"}, "kind": "manga", "token": single["token"]}, headers=ORIGIN).json()["uid"]
     more = [{"token": _part(client, "Ch.1.cbz", _cbz(1)), "folders": []}]
-    got = client.post("/plack/data/new", json={"chosen": {"title": "Berserk"}, "kind": "manga", "folder": {"chapters": more, "into": uid}}, headers=ORIGIN)
-    assert got.status_code == 422 and "not made of chapters" in got.json()["detail"]
+    got = client.post("/api/v1/media/add", json={"chosen": {"title": "Berserk"}, "kind": "manga", "folder": {"chapters": more, "into": uid}}, headers=ORIGIN)
+    assert got.status_code == 422 and "not made of chapters" in got.json()["detail"]["message"]
     with zipfile.ZipFile(_joined(client, uid)[0]) as z:
         assert len([n for n in z.namelist() if n.endswith(".png")]) == 2
 
@@ -190,10 +191,10 @@ def test_mangadex_out_of_reach_or_switched_off_adds_the_manga_anyway(client, mon
         raise media_metadata.LookupError_("offline")
     monkeypatch.setattr(media_metadata, "_json", down)
     chapters = [{"token": _part(client, f"Ch.{n}.cbz", _cbz(1)), "folders": []} for n in (1, 2)]
-    got = client.post("/plack/data/new", json={"chosen": {"title": "Offline"}, "kind": "manga", "folder": {"chapters": chapters}}, headers=ORIGIN)
-    assert got.status_code == 200 and got.json()["placed"] == 0
+    got = client.post("/api/v1/media/add", json={"chosen": {"title": "Offline"}, "kind": "manga", "folder": {"chapters": chapters}}, headers=ORIGIN)
+    assert got.status_code == 201 and got.json()["placed"] == 0
     with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
         db.set_source_off(conn, "mangadex", True)
     monkeypatch.setattr(media_metadata, "_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("asked while off")))
     chapters = [{"token": _part(client, f"Ch.{n}.cbz", _cbz(1)), "folders": []} for n in (1, 2)]
-    assert client.post("/plack/data/new", json={"chosen": {"title": "Quiet"}, "kind": "manga", "folder": {"chapters": chapters}}, headers=ORIGIN).status_code == 200
+    assert client.post("/api/v1/media/add", json={"chosen": {"title": "Quiet"}, "kind": "manga", "folder": {"chapters": chapters}}, headers=ORIGIN).status_code == 201

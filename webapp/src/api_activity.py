@@ -28,7 +28,20 @@ WHAT = {
     "academic_save_evaluation": "Evaluation", "academic_save_reading": "Reading",
     "academic_save_homework": "Homework",
     "search_book": "Searched in a book", "book_contents": "Book chapters", "read_book": "Read a book passage",
+    "list_plack": "List Plack", "get_plack_item": "Read Plack item", "plack_item_types": "Plack types", "plack_save_item": "Save Plack item",
+    "plack_set_tracking": "Track Plack item", "today": "Today", "server_info": "About the server", "list_time_allocations": "Time allocations",
+    "add_time_allocation": "Set time aside", "backup_status": "Backup status", "add_finance_account": "Add money account",
+    "set_spending_limit": "Monthly limit", "finance_year": "A year of money", "new_playlist": "Make playlist", "book_highlights": "Book highlights",
+    "list_plack_collections": "Plack collections", "add_to_plack_collection": "Add to collection",
+    "plack_edit_details": "Edit Plack details", "plack_genres": "Plack genres", "note_on_plack_item": "Note on Plack item",
+    "note_guide": "Note guide", "save_plack_collection": "Save collection",
+    "plack_care": "Library care", "plack_look_up": "Look up online", "plack_review": "Found details", "plack_accept": "Accept details",
+    "plack_merge_authors": "Merge authors", "plack_undo": "Undo care change", "plack_files": "Book files", "plack_add_new_books": "Add new books",
+    "plack_tidy_folders": "Tidy book folders", "plack_care_run": "Run library care", "plack_skip": "Skip care proposal",
 }
+# The Library's tools took Plack names in 5.9.0; the old names still work for one release.
+_OLD_NAMES = {"list_citations": "list_plack", "get_citation": "get_plack_item", "library_entry_types": "plack_item_types",
+              "library_save_entry": "plack_save_item", "library_set_tracking": "plack_set_tracking"}
 
 
 def _title(conn: sqlite3.Connection, table: str, column: str, uid: str) -> str:
@@ -39,17 +52,18 @@ def _title(conn: sqlite3.Connection, table: str, column: str, uid: str) -> str:
 def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, str]:
     """(what, where) for one MCP tool call."""
     args = args if isinstance(args, dict) else {}
+    name = _OLD_NAMES.get(name, name)
     what = WHAT.get(name, name or "Unknown tool")
     uid = str(args.get("uid") or "")
-    if name in ("search_book", "book_contents", "read_book"):
+    if name in ("search_book", "book_contents", "read_book", "book_highlights"):
         where = " · ".join(x for x in (_title(conn, "citations", "title", uid), f"“{args['query']}”" if args.get("query") else "") if x)
     elif args.get("query"):
         where = f"“{args['query']}”"
     elif name in ("get_note", "edit_note", "rename_note", "set_note_tag", "set_note_properties", "list_note_versions"):
         where = _title(conn, "notebook_documents", "title", uid)
-    elif name in ("get_citation", "library_set_tracking") or (name == "library_save_entry" and uid):
+    elif name in ("get_plack_item", "plack_set_tracking", "plack_edit_details", "note_on_plack_item") or (name == "plack_save_item" and uid):
         where = _title(conn, "citations", "title", uid)
-    elif name == "library_save_entry":
+    elif name == "plack_save_item":
         where = str((args.get("entry") or {}).get("title") or "")
     elif name in ("get_task",):
         where = _title(conn, "tasks", "title", uid)
@@ -57,6 +71,8 @@ def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, 
         where = _title(conn, "events", "title", uid)
     elif name in ("get_entry",):
         where = _title(conn, "glossary_terms", "term", uid)
+    elif name in ("today", "add_time_allocation"):
+        where = str(args.get("day") or "")
     elif name in ("create_note", "academic_save_semester"):
         where = str(args.get("title") or args.get("name") or "")
     else:

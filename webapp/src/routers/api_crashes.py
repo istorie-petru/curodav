@@ -6,18 +6,21 @@ Any token in force may send: every phone app has one, whatever its scopes. Body:
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import Body, Depends, HTTPException
 
-from .. import app_crashes
+from .. import api_contract, app_crashes
 from ..api_auth import require_token
+from ..api_contract import takes
+from ..api_models import bodies
+from ..api_models.common import Written
 
-router = APIRouter(prefix="/api/v1", tags=["api-v1"])
+router = api_contract.router("/api/v1")
 
 
-@router.post("/crashes")
-def crashes(body: Annotated[dict[str, Any], Body()], token=Depends(require_token)):
+@router.post("/crashes", response_model=Written, operation_id="reportCrashes")
+def crashes(body: takes(bodies.CrashesBody), token=Depends(require_token)):
     try:
         return {"written": app_crashes.record(body.get("reports"))}
     except ValueError as exc:

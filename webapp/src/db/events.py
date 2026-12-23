@@ -118,6 +118,16 @@ def get_events(conn: sqlite3.Connection, uids: list[str]) -> list[dict[str, Any]
     return _attach_tags_bulk(conn, "event", [_row_to_dict(rows[u], _EVENT_JSON_FIELDS) for u in uids if u in rows])
 
 
+def events_of_many_series(conn: sqlite3.Connection, series_uids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """The events of several series at once, each series' in date order; a series with none is given an empty list."""
+    rows = conn.execute("SELECT * FROM events WHERE series_uid IN (SELECT value FROM json_each(?)) ORDER BY start_at, uid",
+                        (json.dumps(list(series_uids)),)).fetchall()
+    out: dict[str, list[dict[str, Any]]] = {uid: [] for uid in series_uids}
+    for event in _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows]):
+        out[event["series_uid"]].append(event)
+    return out
+
+
 def events_of_series(conn: sqlite3.Connection, series_uid: str) -> list[dict[str, Any]]:
     rows = conn.execute("SELECT * FROM events WHERE series_uid = ? ORDER BY start_at, uid", (series_uid,)).fetchall()
     return _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows])

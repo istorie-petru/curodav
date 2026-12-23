@@ -1,5 +1,6 @@
 {# A glossary entry's inputs in groups, used by its view (which edits each group in place, rules/modals-and-inputs.md). #}
 {% from "_inputs.html" import text_input, textarea_input %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
 {% macro name() %}
 <div class="field-grid">
         <div class="field field-wide">
@@ -8,72 +9,38 @@
         </div>
 </div>
 {% endmacro %}
-{% macro classify() %}
-<div class="field-grid">
-        {% set ms_form_id = 'glossary-term-form' %}
-        {% set ms_name = 'kind' %}
-        {% set ms_label = _('Kind') %}
-        {% set ms_items = kind_items %}
-        {% set ms_selected = t.kind if t else 'Term' %}
-        {% set ms_mode = 'single' %}
-        {% set ms_allow_new = true %}
-        {% set ms_wide = false %}
-        {% set ms_pill = false %}
+{% macro pick(name, label, items, selected) %}
+        {% set ms_form_id = 'glossary-term-form' %}{% set ms_name = name %}{% set ms_label = label %}{% set ms_items = items %}{% set ms_selected = selected %}
+        {% set ms_mode = 'single' %}{% set ms_allow_new = true %}{% set ms_wide = false %}{% set ms_pill = false %}
         {% include "_widget_list_multiselect.html" %}
-        {% set ms_form_id = 'glossary-term-form' %}
-        {% set ms_name = 'subject' %}
-        {% set ms_label = _('Subject') %}
-        {% set ms_items = subject_items %}
-        {% set ms_selected = t.subject if t else '' %}
-        {% set ms_mode = 'single' %}
-        {% set ms_allow_new = true %}
-        {% set ms_wide = false %}
-        {% set ms_pill = false %}
-        {% include "_widget_list_multiselect.html" %}
-        <div class="field">
-            <label>{{ _("Alternate names") }}</label>
+{% endmacro %}
+{% macro kind() %}{{ pick('kind', _('Kind'), kind_items, t.kind if t else 'Term') }}{% endmacro %}
+{% macro subject() %}{{ pick('subject', _('Subject'), subject_items, t.subject if t else '') }}{% endmacro %}
+{% macro aliases() %}
+        <div class="field field-wide">
+            <label>{{ _("Other names") }}</label>
             {{ text_input({'name': 'aliases', 'value': (t.aliases | join(', ') if t else '')}) }}
         </div>
-</div>
 {% endmacro %}
-{% macro short() %}
-<div class="field-grid">
-        <div class="field field-wide">
-            <label>{{ _("Short text") }}</label>
-            {{ textarea_input({'data-md': '', 'name': 'definition', 'rows': '4'}, t.definition if t else '') }}
-            {% set sref_prefix = 'mref' %}{% set sref = section_refs.get('main') %}
-            {% include "_section_reference_row.html" %}
-        </div>
-</div>
-{% endmacro %}
-{% macro section_rows() %}
-<div class="field-grid">
-        <div class="field field-wide" data-repeatable-rows-scope>
-            <div class="field-label-row">
-                <label>{{ _("Sections") }}</label>
-                <button type="button" class="icon-btn" data-entry-section-add title="{{ _("Add section") }}" aria-label="{{ _("Add section") }}">{{ icon('plus', 'icon-sm') }}</button>
-            </div>
-            <div id="glossary-section-rows">{% for sec in sections %}{% set sec_id = 's' ~ loop.index %}{% set sec_n = loop.index %}{% include "_entry_section_row.html" %}{% endfor %}</div>
-            <template id="glossary-section-template">{% set sec = none %}{% set sec_id = '__S__' %}{% set sec_n = 0 %}{% include "_entry_section_row.html" %}</template>
-        </div>
-</div>
-{% endmacro %}
+{% macro short() %}{{ textarea_input({'data-md': '', 'name': 'definition', 'rows': '4', 'aria-label': _('Short text')}, t.definition if t else '') }}{% endmacro %}
+{% macro short_source() %}{% set sref_prefix = 'mref' %}{% set sref = section_refs.get('main') %}{% include "_section_reference_row.html" %}{% endmacro %}
+{# The fields of each kind: a row for the text and one for its source. Only the chosen kind's show (static/entry_fields.js). #}
 {% macro kind_fields() %}
-<div class="field-grid">
-        {% for kg in kind_field_groups %}
-        {% set gi = loop.index0 %}
-        <div class="field field-wide entry-kind-fields" data-kind-fields="{{ kg.name }}"{% if kg.name != current_kind %} hidden{% endif %}>
-            {% for f in kg.fields %}
-            <div class="field field-wide">
-                <label>{{ f }}</label>
-                {{ textarea_input({'data-md': '', 'name': 'kfield:' ~ kg.name ~ ':' ~ f, 'rows': '3'}, field_values[f] if kg.name == current_kind and field_values else '') }}
-                {% set sref_prefix = 'fref_' ~ gi ~ '_' ~ loop.index0 %}{% set sref = section_refs.get('field:' ~ f) if kg.name == current_kind else none %}
-                {% include "_section_reference_row.html" %}
-            </div>
-            {% endfor %}
-        </div>
-        {% endfor %}
+{% for kg in kind_field_groups %}{% set gi = loop.index0 %}{% set _on = kg.name == current_kind %}
+<div class="dtr" data-kind-fields="{{ kg.name }}"{% if not _on %} hidden{% endif %}>
+    {% for f in kg.fields %}{% set _v = field_values[f] if _on and field_values else '' %}
+    {% call(part) vf_row('align-left', f) %}{% if part == 'show' %}{% if _v %}<div class="entry-section-body">{{ _v | md }}</div>{% else %}<span class="vi-empty">{{ _("Add a text") }}</span>{% endif %}{% else %}{{ textarea_input({'data-md': '', 'name': 'kfield:' ~ kg.name ~ ':' ~ f, 'rows': '3', 'aria-label': f}, _v) }}{% endif %}{% endcall %}
+    {% set sref_prefix = 'fref_' ~ gi ~ '_' ~ loop.index0 %}{% set sref = section_refs.get('field:' ~ f) if _on else none %}
+    {% include "_section_reference_row.html" %}
+    {% endfor %}
 </div>
+{% endfor %}
+{% endmacro %}
+{# The entry's own sections, a card each, and the button that adds one. #}
+{% macro section_rows() %}
+<div id="glossary-section-rows">{% for sec in sections %}{% set sec_id = 's' ~ loop.index %}{% set sec_n = loop.index %}{% include "_entry_section_row.html" %}{% endfor %}</div>
+<button type="button" class="vf-add vf-add-section" data-entry-section-add>{{ icon('plus', 'icon-sm') }} {{ _("Add section") }}</button>
+<template id="glossary-section-template">{% set sec = none %}{% set sec_id = '__S__' %}{% set sec_n = 0 %}{% include "_entry_section_row.html" %}</template>
 {% endmacro %}
 {% macro wiki() %}
 <div class="field-grid">
@@ -89,19 +56,11 @@
 </div>
 {% endmacro %}
 {% macro reference_rows() %}
-<div class="field-grid">
-        {% if selected_references %}
-        <div class="field field-wide entry-ref-block" data-repeatable-rows-scope>
-            <div class="entry-ref-rows" id="entry-reference-rows">
-                {% for r in selected_references %}
-                {% set ref_i = loop.index0 %}
-                {% set ref = r %}
-                {% include "_entry_reference_row.html" %}
-                {% endfor %}
-            </div>
-            <template id="entry-reference-template">{% set ref_i = '__I__' %}{% set ref = none %}{% include "_entry_reference_row.html" %}</template>
-            <button type="button" class="icon-btn" data-entry-ref-add title="{{ _("Add reference") }}" aria-label="{{ _("Add reference") }}">{{ icon('plus', 'icon-sm') }}</button>
-        </div>
-        {% endif %}
+{% call vi_rows('References') %}
+<div id="entry-reference-rows">
+    {% for r in selected_references %}{% set ref_i = loop.index0 %}{% set ref = r %}{% include "_entry_reference_row.html" %}{% endfor %}
 </div>
+<button type="button" class="vf-add" data-entry-ref-add>{{ icon('plus', 'icon-sm') }} {{ _("Add reference") }}</button>
+{% endcall %}
+<template id="entry-reference-template">{% set ref_i = '__I__' %}{% set ref = none %}{% include "_entry_reference_row.html" %}</template>
 {% endmacro %}

@@ -107,6 +107,13 @@ class Names:
         return self._pin("handle", handle, self.handles) or self._reverse("handles").get(_fold(handle), handle)
 
 
+def _handles(conn: sqlite3.Connection) -> str:
+    """Where handles are: Notebook Sources since migration 186; the migrations before it (98, 172, 182) find them in citation_handles."""
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sources'").fetchone():
+        return "SELECT uid, edition, handle FROM sources"
+    return "SELECT * FROM (SELECT citation_uid AS uid, edition_uid AS edition, handle FROM citation_handles)"
+
+
 def _rows(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
     try:
         return conn.execute(sql).fetchall()
@@ -126,7 +133,7 @@ def from_db(conn: sqlite3.Connection) -> Names:
     tasks = {r[0]: r[1] for r in _rows(conn, "SELECT uid, title FROM tasks")}
     events = {r[0]: (r[1], (r[2] or "")[:10]) for r in _rows(conn, "SELECT uid, title, start_at FROM events")}
     handles = {}
-    for r in _rows(conn, "SELECT citation_uid, edition_uid, handle FROM citation_handles"):
+    for r in _rows(conn, _handles(conn)):
         handles[f"{r[0]}@{r[1]}" if r[1] else r[0]] = r[2]
     return Names(notes=notes, entries=entries, contacts=contacts, tasks=tasks, events=events, handles=handles)
 
@@ -161,7 +168,7 @@ def for_content(conn: sqlite3.Connection, content: dict) -> Names:
     handles = {}
     for ref in _extract_footnote_citation_uids(content):
         uid, _, edition = ref.partition("@")
-        row = _rows_args(conn, "SELECT handle FROM citation_handles WHERE citation_uid = ? AND edition_uid = ?", [uid, edition])
+        row = [(r[2],) for r in _rows_args(conn, f"SELECT * FROM ({_handles(conn)}) WHERE uid = ? AND edition = ?", [uid, edition])]
         if row:
             handles[ref] = row[0][0]
     return Names(notes=notes, entries=entries, contacts=contacts, tasks=tasks, events=events, handles=handles)

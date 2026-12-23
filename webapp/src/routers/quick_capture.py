@@ -78,10 +78,11 @@ def _create_from_capture(conn, result: ParsedCapture) -> dict:
                 "created_at": now,
             },
         )
+        # "Essay fri 14:00-16:00": that time becomes Work on the calendar, carrying the task.
         for tb in result.timeblocks:
-            db.create_work_allocation(
-                conn, uid, start_at=f"{tb.date_iso}T{tb.start}:00", end_at=f"{tb.date_iso}T{tb.end}:00"
-            )
+            if tb.end > tb.start:
+                allocation = db.create_allocation(conn, "work", tb.date_iso, tb.start, tb.end)
+                db.set_allocation_tasks(conn, allocation, [uid])
         return {"type": "task", "uid": uid, "title": result.title}
 
     if result.type == "event":

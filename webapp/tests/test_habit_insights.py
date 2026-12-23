@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db, habit_schedule, habit_view
@@ -80,7 +81,7 @@ class TestHabitsPagePanel:
             req = Request({"type": "http", "method": "GET", "path": "/tasks/h1", "headers": [], "query_string": b""})
             detail = tasks_router.task_detail("h1", req, conn=conn).body.decode()
             body = habits_router.habits_page(req, conn=conn).body.decode()
-        assert ">Strength<" in detail and "habit-bars" not in detail
+        assert tag(detail, "cd-row", label="Strength") and "habit-bars" not in detail
         assert 'class="habit-panel" id="habit-panel-h1" hidden' in body
         assert 'class="habit-bars habit-bars-months"' in body
         assert "usually around 08:00" in body

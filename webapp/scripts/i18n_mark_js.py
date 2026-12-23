@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 STATIC = Path(__file__).resolve().parent.parent / "src" / "static"
-SKIP = re.compile(r"/(vendor|foliate|i18n)/|bundle_[abc]\.js$|/i18n\.js$")
+SKIP = re.compile(r"/(vendor|foliate|i18n)/|bundle_[abc]\.js$|/i18n\.js$|/ui/kit(\.js$|/)")
 S = r'"([A-Z][^"\\\n]*[a-z][^"\\\n]*)"|\'([A-Z][^\'\\\n]*[a-z][^\'\\\n]*)\''
 RULES = [
     re.compile(r"(\.(?:textContent|innerText|title|placeholder|ariaLabel)\s*=\s*)(?:" + S + r")(?=\s*[;,)\n])"),

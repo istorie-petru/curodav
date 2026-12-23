@@ -4,6 +4,78 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.9.0]
+
+One kit, one look: every page and web app is built from the same parts, the API is typed from end to end, time on the calendar is planned with time allocations, and the Library lives in Plack. There is no new Android release with this one.
+
+Updating from 5.8.1:
+
+- Back up the database first. Five migrations run once on the first start and cannot be undone: 183 lets phones paired with Mini read University (for its Academic card), 184 gives every song and video an id that never changes, 185 turns dated work sessions into Work time allocations (their tasks stay; undated sessions are dropped), 186 moves cited works to Notebook Sources (below), 189 gives every timed event that had no reminder a reminder at its start (it takes a copy of the database first). 187 and 188 only add: long lists remember their last few versions, so a phone can ask for what changed, and tasks keep their own reminders.
+- Captures now runs as its own app beside the hub, with its own accounts. Try `sudo curodav-ctl apps split captures --dry-run` first, then run it without `--dry-run`; `--revert` puts it back.
+- Install and update bring restic: backups keep only differences and are on by default. The app makes the backup password at its first backup; Settings > Backups shows it after your account's password and the bell reminds you weekly until you say you wrote it down (`curodav-ctl backup password` shows it too).
+- If 5.8.0 left the Atlas environment, `sudo curodav-ctl atlas remove` drops it.
+- Migration 186 (one-way) turns every cited work into a Notebook source and takes out of Plack the works that have no file and that you never tracked, rated, collected or read. The backup taken before it keeps them.
+
+New:
+
+- Time allocations on the calendar: Sleep, Leisure and Work by rule (Settings > Calendar > Time allocations), and Work, Leisure, Sleep or Transport made from a picked slot. Work and Leisure are a line on the day's edge with an optional aim and tasks; Sleep and Transport are soft cards. They never overlap each other and never nag. They replace work sessions.
+- Calendar views are 4 weeks, Plan (three days, the arrows move one day) and Week; the one-day view is gone and its links open Plan. A picked slot opens New event beside the grid, with Type for time. The right panel has All day, Time and Habits tabs; Today (T) sits in the header bar.
+- Captures is the first app with its own accounts: each account has its own phones, people and albums, albums can be shared between accounts, videos get playable copies, photos can be brought from Immich, and its local AI finds pictures by words and people by face.
+- Backups that keep only differences (restic), on one disk or two; pictures are included when there is room.
+- Backups are checked before they are kept and rehearsed weekly: a restore into a throw-away copy (Settings > Backups, Restore check, Rehearse now; `curodav-ctl backup rehearse`). Old backups, a failed rehearsal or a stale second disk show in the bell. Backups are kept in tiers (all of 2 days, daily for 2 weeks, weekly for 2 months, monthly for a year).
+- Settings has Storage, Backups and Data as separate pages (old links lead there). Storage: a donut for the whole disk with one slice per app, cards for total, free and other volumes, and a row per part counted in the background. Backups lists the differences-only snapshots: each is compared with now like a database copy and brings back one note or one discipline, only the database, or everything: files and databases go back as they were, a snapshot of now is made first, files made since stay, syncing waits meanwhile, and sign-ins, API tokens and paired phones stay as they are (`curodav-ctl backup restore SNAPSHOT --live` on the server). Put into a folder restores one beside the live data. `curodav-ctl backup now` makes a copy and a snapshot on demand.
+- Sound plays every song at the same loudness, measured by the server.
+- Plack's Library care is calm and quick: sure matches are written at once with one Undo per run, unsure ones wait in Review, one at a time, in Plack and Sound.
+- Plack's Library care works as Sound's: doubles merge into the one you keep (its reading status and dates, ratings, highlights, bookmarks, reading time, collections, Sources links and missing details move over; the others' files go to the Bin); Keep my own details on an entry makes every lookup and the whole-library run leave it alone; every value found can be typed over before Apply, in Plack and in Sound; an entry with thin details shows the first words of its book and offers the title read from them. A care run is safe to stop: what it wrote keeps its Undo and what it found waits in Review.
+- A contact's view lists its accounts from the vault while the vault is open.
+- Sources, a view of the Notebook page beside Notes and Entries, grouped by type: the works your notes cite, each with its handle and details, kept in one sources.bib in the Notes folder that Zotero, JabRef or LaTeX may read and edit. A source can point to the book you own in Plack, to read it from the note. Citing never adds anything to Plack. The API and the AI connector list, read and save sources.
+- Plack's Library care chooses what counts as a double, as Sound's What counts as a copy does (the same title always; the same kind, a shared author and the same volume unless turned off), and the first pages of a book also suggest its author.
+- Repeats and reminders through the API: tasks and events take a repeat rule and reminders, and an event's change or delete can cover this date, the following ones or all, as on the web (a University class or exam keeps its course sheet's dates).
+- Long task groups show 100 tasks and Load more brings the rest of that group.
+- The AI connector (MCP) does more: Today gives the day at a glance (events, tasks due, habits, time allocations, the next class and exam); time allocations are listed and set; Finance adds accounts, monthly limits and a year's Insights, and a transfer between currencies takes what arrives; Plack's books are read further (300,000 characters an hour per book), their details edited, their highlights and bookmarks read, notes written on them, and items put into collections; it tidies Plack like Library care does (what each item lacks, authors spelled two ways merged, details looked up online and accepted from Review, the whole-library run started, book folders named after their details, new book files added, proposals skipped, collections made and filled, each change with its Undo); note_guide teaches it every form a note holds (callouts, coloured quotes, timelines, citations of every kind, wikilinks, mentions); Sound makes playlists; backup status (read only) and server info. Plack's tools have Plack names (the old Library names still work in 5.9.x). A tool's own failure answers as a readable error and shows in Logs, and the connector tells its real version. Nothing is deleted through it.
+
+Changed:
+
+- The Library lives in Plack: it leaves the sidebar and All apps (a pinned Library pins Plack), /library and an entry's address open Plack, Explorer and Add open a library entry straight in Plack, and Plack's ⋯ has New note about it. Plack keeps files, reading and tracking; citation details and handles moved to Notebook Sources. Explorer's Books folder loses its Set details and Find details windows (Plack's Library care does that), and Settings > Plack's Find details is now Online sources.
+- One header bar on every page and web app: the search names what it searches (a web app's only its own), Filters sit inside it, Up shows only where there is a real parent, and Settings > Appearance chooses between the accent bar and a calm one.
+- Every window is one of a few kinds (View, New, Upload, Find, Action, Question, Reader) with the same widths and footers: rows on soft cards, one input per row, a row looks the same before and after a click, ⋯ beside Close with Delete last, Done alone at the bottom. Uploads always wait for the Upload button.
+- One shared Add window for the Library, Plack and Sound: files first, then one entry per file.
+- No bold in the interface.
+- Faster: Notebook and Contacts lists come 200 rows at a time and load the rest as you scroll (3,000 notes went from 3.6 MB to 0.3 MB of page); search answers in about 70 ms instead of 550 on a big files tree; Sound's care lists open two to three times faster, and its Names and Lyrics checks a third faster; a backup's window compares every discipline in a few queries (a sixth of them when opened again), and a new scheduled backup is unpacked ahead so its first open is quick; University pages, its overview and search read each thing once (a semester's page in under half the queries, the overview in a third); album covers are made ahead after a scan and sent again only when they changed (25 at once: 542 ms each before, 81 after), and Explorer asks for scaled ones; Notebook and the phone file list read tags and spaces once a request; Sound, Plack, Pineart, Captures, Home and most pages no longer load the 500 KB icon set on their first visit.
+- Songs, pictures and Plack items over the API take a `since=` cursor and answer with only what changed (a song list of 4,099 tracks: 2.2 MB the first time, 0.3 KB after). Web Pineart uses it.
+- Time set aside on the calendar reads clearly in Week and Plan: its words in a deep shade of its kind's colour (light in a dark theme), its hours in the secondary text colour.
+- Pictures picked from Pineart (in Plack and elsewhere) scroll in plain columns: nothing overlaps, each keeps its shape, one tap picks.
+- Settings > Logs: Copy all, quiet text beside the heading, copies every kept line as text, debug lines and full tracebacks included, and every timing of the last 7 days.
+- Enter presses Delete in a delete prompt, as it confirms any other; Esc cancels.
+- Plack and Sound's Library care share one table and one picker for every view (no tabs); every row has ⋯ and a right-click menu.
+- An event is told only at the reminders it lists: an empty list means no reminder. New events take the default reminder of Settings.
+- Notebook: + makes a blank note at once in the space or tag shown and opens it in the note window with the cursor in its title; closed with nothing written, it goes away. The note window edits its title, space and tags at the top. From a template sits in the folder sidebar.
+- A note's right sidebar looks like the Notebook's folder sidebar: no tab strip, one column, empty parts hidden, every row the same height. A new note made on the Notebook page opens in the note window there, and the Notes or Entries tab stays lit after Back.
+- One look for every right sidebar: Notebook, note page, Documents, Explorer, Calendar, Plack, Sound, the reader and Captures.
+- Menus open smoothly from their button and stay in the free space; a right click opens a menu only for the thing under the pointer.
+- Settings: Apps lists every app's settings page in the sidebar's order, with its icon; Spaces and tags have their own group; the Library module is called Plack. Connections says what each paired phone app may read and edit.
+- Search lists library entries under Plack and opens them there.
+- The API is typed: every /api/v1 call has a named body and answer in the OpenAPI contract and the generated clients, and tasks, events and files refuse a change made from an older copy (409). Sound, Plack, Pineart and Captures use it, with short tokens and a media cookie of their own.
+- Trust tests: one test file per promise Curodav makes (backups restore, the rehearsal catches a broken one, updates, sessions, two-step sign-in, no open addresses, no deletes, Syncthing paused around moves). The fixes they led to are under Fixed.
+
+Removed:
+
+- Published lists: nothing in Curodav is shared by a link that works without an account.
+- Work sessions (now time allocations) and the calendar's one-day view.
+
+Fixed:
+
+- A restore keeps who is signed in, today's API tokens, connected apps and paired phones (so does `curodav-ctl revert`), never takes the name of a backup made the same minute, and refuses a damaged backup.
+- The file tree no longer makes a linked folder's link again each time a backup lands in it (it went missing for a moment), and two passes never run at once.
+- The phone file API finds a file renamed outside Curodav ten times faster, and refuses a save made from an older copy (If-Match).
+- Without a token, /api/v1 no longer tells whether a song or video id exists.
+- If one Syncthing folder cannot be paused before a move, the ones already paused are resumed.
+- Finance > Insights fits the year: with income, the cards read against it (income against last year, spent %, left kept or over); with almost none, the months compare against an average month and the cards show spending a month, the biggest month, the main tag and how long the balance lasts. Shares stop at 999%+ and the cards fill the row.
+- Sound shows the song's cover, artist and album in the desktop's media controls (GNOME, KDE), and so does the main app's player bar; a song without a cover shows Sound's icon.
+- A tag pill opens its space filtered by that tag; on a task row too (it gave a 404), and a tag in no space is plain text.
+- Plack's header bar on a phone in Library care is the usual bar with its search in the middle (it sat low).
+- A reload with a window open no longer needs an extra Back to close it.
+
 ## [5.8.1]
 
 Headings as written: a hotfix for parts copied from a note in Documents.

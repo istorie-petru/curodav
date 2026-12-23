@@ -1,4 +1,3 @@
-{% from "_inputs.html" import search_input %}
 {% from "_quick_add_target.html" import quick_add_href, quick_add_title, add_control with context %}
 {% set _add = page_add if (page_add is defined and page_add) else {'href': quick_add_href(), 'label': quick_add_title()} %}
 {% set active_tab = 'library' if (request is defined and request.url.path.startswith('/library')) else active_tab %}
@@ -16,6 +15,7 @@
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
     <link rel="stylesheet" href="{{ static_url('media.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
     {# Per-page extra stylesheets (2026-10-01) -- mirrors {% block
@@ -110,75 +110,21 @@
     </main>
 </div>
 
-<!-- Generic modal shell (static/modal.js) -- any link/button with
-      data-modal="/some/url" opens that URL's #modal-target fragment here
-      instead of navigating, and its form submits via fetch instead of a
-      full page load. Empty until JS populates it. MD3 Dialog structure:
-      header (title + close), scrollable body, footer (actions). -->
-<div class="modal-overlay" id="modal-overlay">
-    <div class="modal" id="modal-dialog" role="dialog" aria-modal="true" tabindex="-1">
-        <!-- Grab handle -- only visible/interactive below the mobile
-              breakpoint (see .modal-handle in style.css), where .modal
-              becomes a bottom sheet instead of a centered dialog. Gives
-              the drag-to-dismiss gesture (static/modal.js) something to
-              visually anchor to, the same way iOS/Android sheets show a
-              small bar at the top as the "this is draggable" affordance. -->
-        <div class="modal-handle" id="modal-handle" aria-hidden="true"></div>
-        <div class="modal-header" id="modal-header"></div>
-        <div class="modal-body" id="modal-body"></div>
-        <div class="modal-footer" id="modal-footer"></div>
-        <button type="button" class="modal-full" id="modal-full" aria-label="{{ _("Full screen") }}" title="{{ _("Full screen") }}" aria-pressed="false">{{ icon('maximize-2') }}</button>
-        <button type="button" class="modal-close" id="modal-close" aria-label="{{ _("Close") }}">{{ icon('x') }}</button>
-    </div>
-</div>
-
-
-<div class="multiselect-portal" id="multiselect-portal"></div>
-
-<div class="command-palette-overlay" id="command-palette-overlay">
-    <div class="command-palette" id="command-palette" role="dialog" aria-modal="true" aria-label="{{ _("Search") }}">
-        <div class="command-palette-input-row">
-            {{ search_input({'id': 'command-palette-input', 'class': 'command-palette-input', 'aria-label': _('Search tasks, events, contacts'), 'autocomplete': 'off'}) }}
-            <div class="action-menu" aria-label="{{ _("More actions") }}">
-                <button type="button" class="action-menu-trigger" aria-label="{{ _("More actions") }}" aria-haspopup="true" aria-expanded="false">{{ icon('more', 'icon-sm') }}</button>
-                <div class="action-menu-panel command-palette-menu-panel" role="menu">
-                    <div class="action-menu-section">
-                        <button type="button" class="action-menu-item" role="menuitem" id="command-palette-edit-mode-item">{{ icon('edit', 'icon-sm') }} {{ _("Turn on Edit mode") }}</button>
-                    </div>
-                    <div class="action-menu-section">
-                        <a class="action-menu-item" role="menuitem" href="/settings/data-maintenance#export">{{ icon('share-2', 'icon-sm') }} {{ _("Export data") }}&hellip;</a>
-                        <a class="action-menu-item" role="menuitem" href="/export/import-modal" data-modal>{{ icon('upload', 'icon-sm') }} {{ _("Import data") }}&hellip;</a>
-                        <a class="action-menu-item" role="menuitem" href="/export/data.json">{{ icon('download', 'icon-sm') }} {{ _("Download full backup") }}</a>
-                    </div>
-                </div>
-            </div>
-            <button type="button" class="icon-btn" id="command-palette-close" aria-label="{{ _("Close") }}">{{ icon('x') }}</button>
-        </div>
-        <div class="command-palette-results" id="command-palette-results"></div>
-        <div class="command-palette-filters" id="command-palette-filters">
-            <button type="button" class="command-palette-pill is-active" data-type-filter="">{{ _("All") }}</button>
-            <button type="button" class="command-palette-pill" data-type-filter="task">{{ icon('check-square', 'icon-sm') }}{{ _("Tasks") }}</button>
-            <button type="button" class="command-palette-pill" data-type-filter="event">{{ icon('calendar', 'icon-sm') }}{{ _("Events") }}</button>
-            <button type="button" class="command-palette-pill" data-type-filter="contact">{{ icon('user', 'icon-sm') }}{{ _("Contacts") }}</button>
-        </div>
-    </div>
-</div>
-
 <script type="speculationrules" nonce="{{ csp_nonce() }}">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/static/*","/api/*","/login*","/setup*","/logout*","/download*","/export*","/public/*","/*.md"]}},{"not":{"selector_matches":"[data-modal], [download], [target=_blank], [data-no-prefetch], #explorer a, .explorer-bar a, .explorer-view-panel a, .sidebar-explorer-tree a"}}]},"eagerness":"moderate"}]}</script>
 <script defer src="{{ static_url('page_timing.js') }}"></script>
 {% include "_i18n_script.html" %}
 <script defer src="{{ static_url('bundle_a.js') }}"></script>
+<script defer src="{{ static_url('ui/kit.js') }}" data-categories-src="{{ static_url('icons/lucide-categories.json') }}"></script>
 <script defer src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 <script defer src="{{ static_url('bundle_b.js') }}"></script>
-<script defer src="{{ static_url('look_picker.js') }}" data-categories-src="{{ static_url('icons/lucide-categories.json') }}"></script>
-{# The three bundles join the scripts every page loads (async_crud, modal, the picker and form scripts that wire
-   modal content); scripts/build_static_bundle.py lists them and a core test keeps the bundles current. #}
+{# The three bundles join the scripts every page loads, and ui/kit.js is the component kit (rules/components.md);
+   scripts/build_static_bundle.py lists what is in them and a core test keeps them current. #}
 <script defer src="{{ static_url('bundle_c.js') }}"></script>
 {# The compact note editor for long text fields loads its files the first time a field is shown. #}
 {% include "_md_field_script.html" %}
-{% if module_on('library') %}{% include "_music_player.html" %}<script defer src="{{ static_url('ui/slider.js') }}"></script><script defer src="{{ static_url('ui/player.js') }}"></script><script defer src="{{ static_url('music_player.js') }}"></script>{% endif %}
+{% if module_on('library') %}{% include "_music_player.html" %}<script defer src="{{ static_url('music_player.js') }}"></script>{% endif %}
 {# A file opened in the explorer's frame (a note, a book) keeps the explorer's Back and Forward. #}
-{% if explorer_frame is defined and explorer_frame %}<script src="{{ static_url('explorer.js') }}"></script>{% endif %}
+{% if explorer_frame is defined and explorer_frame %}<script defer src="{{ static_url('explorer.js') }}"></script>{% endif %}
 {% block extra_scripts %}{% endblock %}{% if false %}{% block smart_main %}{% endblock %}{% endif %}
 </body>
 </html>

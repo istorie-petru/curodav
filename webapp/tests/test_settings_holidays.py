@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from settings_app import fake_app
@@ -90,7 +91,7 @@ class TestSettingsHolidaysPage:
     def test_hub_links_to_holidays(self, conn):
         resp = settings_router.settings_index(_request("/settings"), conn=conn)
         body = resp.body.decode()
-        assert "Core" in body and "/settings/calendar" in [c["url"] for c in settings_router.HUB_CATEGORIES]
+        assert "Apps" in body and "/settings/calendar" in [c["url"] for c in settings_router.HUB_CATEGORIES]
 
 
 class TestHolidayDateRangeDisplay:
@@ -127,16 +128,10 @@ class TestHolidayEditModal:
         resp = settings_router.new_holiday_modal(_request("/settings/holidays/new"), conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        assert "New holiday" in body and "data-view-form" in body
+        assert "New holiday" in body and "data-view-form" not in body
         assert 'action="/settings/holidays"' in body
         assert 'id="holiday-form"' in body
-        # audit-fixes-2.1.md fix: the Calendar picker's free-text "new"
-        # input is named calendar_name_new in single mode (see
-        # _widget_list_multiselect.html's ms_allow_new docstring) --
-        # distinct from the radios' own calendar_name, so a bare
-        # "calendar_name" match doesn't apply here when no calendars
-        # exist yet (no radios at all, only this text input).
-        assert 'name="calendar_name_new"' in body
+        assert "allow-new" in tag(body, "cd-choice", name="calendar_name", mode="single")
         assert 'value="2026-12-20"' not in body
 
     def test_new_modal_lists_existing_calendar_names(self, conn):
@@ -165,19 +160,11 @@ class TestHolidayEditModal:
         assert exc.value.status_code == 404
 
     def test_modal_dates_use_shared_themed_date_picker(self, conn):
-        """2026-08-17: the From/To fields were native <input type="date">s,
-        which pop the browser's own unstylable calendar (its month/year
-        header + Clear button can't be themed by the app's CSS) -- replaced
-        with the shared picker in date mode, whose hidden inputs keep the
-        exact date_from/date_to value contract the native inputs had."""
         db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "Default", "label": "Break", "date_from": "2026-09-14", "date_to": "2026-09-16"})
         resp = settings_router.edit_holiday_modal("h1", _request("/settings/holidays/h1/edit"), conn=conn)
         body = resp.body.decode()
-        assert 'data-dtf="date"' in body  # 2026-09-26: the date field
-        assert 'name="date_from"' in body
-        assert 'name="date_to"' in body
-        assert 'value="2026-09-14"' in body
-        assert 'value="2026-09-16"' in body
+        assert tag(body, "cd-date-field", name="date_from")["value"] == "2026-09-14"
+        assert tag(body, "cd-date-field", name="date_to")["value"] == "2026-09-16"
         assert 'type="date"' not in body
 
 
@@ -197,7 +184,7 @@ class TestHolidayEditModalYearAgnostic:
         resp = settings_router.edit_holiday_modal("h1", _request("/settings/holidays/h1/edit"), conn=conn)
         body = resp.body.decode()
         assert 'value="2000-12-25"' in body
-        assert re.search(r'<input(?=[^>]*name="year_agnostic")[^>]* checked', body)
+        assert "checked" in tag(body, "cd-switch", name="year_agnostic")
 
     def test_edit_modal_leaves_the_checkbox_unchecked_for_an_ordinary_holiday(self, conn):
         db.upsert_holiday(conn, {"uid": "h1", "calendar_name": "Default", "label": "Break", "date_from": "2026-09-14", "date_to": "2026-09-16"})
@@ -258,7 +245,7 @@ class TestHolidayCalendarNameResolution:
         template and router drifting apart."""
         resp = settings_router.new_holiday_modal(_request("/settings/holidays/new"), conn=conn)
         body = resp.body.decode()
-        assert 'name="calendar_name_new"' in body
+        assert "allow-new" in tag(body, "cd-choice", name="calendar_name", mode="single")  # which sends <name>_new
         import inspect
 
         params = inspect.signature(settings_router.create_holiday).parameters

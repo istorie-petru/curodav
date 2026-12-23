@@ -1,0 +1,66 @@
+/* <cd-header-bar> (header.js, canon 2.2): one bar on every page and in every web app. Its parts keep the classes the older
+   header had (page-header-narrow, header-bar, header-views...), so style.css still lays it out; these rules make every bar the
+   same size and the search field the same everywhere, and give the calm look (Settings > Appearance > Header bar: the macros write look="calm"). */
+cd-header-bar{display:block;}
+cd-header-bar:not(:defined){min-height:56px; background:linear-gradient(120deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, #000) 100%);}
+cd-header-bar[look="calm"]:not(:defined){background:var(--bg-elevated);}
+cd-header-bar:not(:defined) > *{display:none;}
+
+/* The banner look: the profile banner, else the accent as a gradient, the same in Curodav and in every web app. */
+:root cd-header-bar .page-header-narrow:not(.has-banner){background:linear-gradient(120deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 55%, #000) 100%);}
+@media (min-width:721px){:root cd-header-bar .page-header-narrow .header-more-btn{display:none;}}
+
+/* What the bar keeps without showing: a form of hidden values, the calendar's date said aloud for screen readers. */
+cd-header-bar > .cal-nav-label{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+
+/* Every button in the bar is 34 px with the same corners, 4 px apart; the bell and the avatar are 34 px circles. */
+:root cd-header-bar.page-header-region > .page-header-narrow{gap:var(--space-1);}
+:root cd-header-bar.page-header-region > .page-header-narrow > .header-sidebar-btn{margin:0;}
+:root cd-header-bar .page-header-narrow :is(.icon-btn, .header-icon, .header-add, .header-more-btn){width:34px; height:34px; min-width:34px; border-radius:12px;}
+:root cd-header-bar .page-header-narrow .header-bell{margin-left:var(--space-1);}
+:root cd-header-bar .page-header-narrow .header-bell-trigger,
+:root cd-header-bar .page-header-narrow .action-menu-trigger.header-profile-trigger{width:34px; height:34px;}
+:root cd-header-bar .page-header-narrow > .header-profile{margin-left:var(--space-1);}
+:root cd-header-bar .header-bar{gap:var(--space-1);}
+:root cd-header-bar .header-title-extra{color:var(--hdr-fg); opacity:.8; font-size:var(--text-sm); white-space:nowrap;}
+
+/* The search field: a lens, the page it searches in its empty text, the chosen filters as chips, a clear cross while there is
+   text, the / key while it is empty, and Filters at its end with a count. Focused, it turns into a plain page-coloured field. */
+:root cd-header-bar .header-bar-search{position:relative; display:flex; align-items:center; gap:6px; height:34px; padding:0 4px 0 10px;
+  border-radius:12px; background:var(--hdr-glass); color:var(--hdr-fg); transition:background var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);}
+:root cd-header-bar .header-bar-search:hover{background:var(--hdr-glass-hover);}
+cd-header-bar .hb-lead{display:inline-flex; flex:none; opacity:.8;}
+:root cd-header-bar .page-header-narrow .header-bar-search input[data-header-search]{flex:1 1 auto; min-width:0; width:auto; height:100%; padding:0; border:0; outline:0;
+  background:none; box-shadow:none; color:inherit; font:inherit; font-size:var(--text-base);}
+:root cd-header-bar .header-bar-search input[data-header-search]::placeholder{color:inherit; opacity:.75;}
+cd-header-bar .header-bar-search input[type=search]::-webkit-search-cancel-button{display:none;}
+:root cd-header-bar .header-bar-search .icon-btn.hb-clear{width:26px; height:26px; min-width:26px; border-radius:8px; background:none; color:inherit; opacity:.75;}
+:root cd-header-bar .header-bar-search .hb-clear:hover{opacity:1; background:var(--hdr-glass);}
+:root cd-header-bar .header-bar-search .hb-clear[hidden]{display:none;}
+:root cd-header-bar .header-bar-search .header-filters-btn{height:26px; min-width:26px; padding:0 6px; gap:3px; justify-content:center; border-radius:8px;
+  background:none; color:inherit; filter:none;}
+:root cd-header-bar .header-bar-search .header-filters-btn:hover,
+:root cd-header-bar .header-bar-search .header-filters-btn[aria-expanded="true"]{background:var(--hdr-glass);}
+:root cd-header-bar .header-bar-search .header-filters-btn.is-on{background:var(--hdr-glass-hover);}
+:root cd-header-bar .header-bar-search .header-filters-btn span{font-size:11px; font-weight:var(--font-weight-regular);}
+:root cd-header-bar .header-bar-search .header-filter-chip{flex:none; display:inline-flex; align-items:center; gap:2px; height:24px; padding:0 6px 0 9px; border:0;
+  border-radius:8px; background:var(--hdr-glass-hover); color:inherit; font-size:var(--text-sm); cursor:pointer;}
+/* An open field keeps the bar's glass (István 2026-12-21: no white box), a little brighter, with a thin ring in the bar's text colour. */
+:root cd-header-bar .header-bar-search:focus-within{background:var(--hdr-glass-hover); box-shadow:0 0 0 1.5px color-mix(in srgb, var(--hdr-fg) 45%, transparent);}
+
+/* The calm bar (István 2026-12-21, Settings > Appearance > Header bar): the page's own colour with a thin line under it, the
+   theme's text and buttons, no banner picture; Add keeps the accent. */
+:root cd-header-bar[look="calm"].page-header-region > .page-header-narrow{
+  --hdr-fg:var(--fg-primary); --hdr-glass:var(--bg-secondary); --hdr-glass-hover:var(--bg-hover, var(--bg-secondary)); --hdr-glass-active:var(--bg-hover, var(--bg-secondary));
+  background:var(--bg-elevated); color:var(--fg-primary); border-color:var(--separator);}
+:root cd-header-bar[look="calm"] .page-header-narrow-bg{display:none;}
+:root cd-header-bar[look="calm"] .page-header-narrow .page-header-narrow-back{color:var(--fg-primary);}
+:root cd-header-bar[look="calm"].page-header-region .page-header-narrow .header-add{background:var(--accent); color:var(--fg-on-accent, #fff);}
+:root cd-header-bar[look="calm"] .header-view.active::after{background:var(--accent);}
+:root cd-header-bar[look="calm"] .header-profile-trigger{border-color:var(--separator);}
+
+/* Up shows only where there is a folder or page above (István 2026-12-21): no greyed-out Up at the explorer's root. */
+cd-header-bar .explorer-bar > .icon-btn.is-disabled{display:none;}
+/* The app the avatar menu is in, among Curodav and the web apps (István 2026-12-21). */
+:root .profile-menu .action-menu-item[aria-current="page"]{font-weight:var(--font-weight-regular);}
+:root .profile-menu .action-menu-item[aria-current="page"] .icon{background:var(--accent); color:var(--fg-on-accent, #fff);}

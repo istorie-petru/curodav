@@ -6,6 +6,7 @@ Part of the db package; src/db/__init__.py re-exports every name.
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -395,6 +396,13 @@ def set_contact_notes(conn: sqlite3.Connection, uid: str, notes: str, updated_at
 
 
 def get_contact(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
+    """One contact with its phones, emails and the rest; read once per request (a teacher shows on each of their classes)."""
+    from .core import memo
+
+    return memo(conn, ("contact", uid), lambda: _get_contact(conn, uid))
+
+
+def _get_contact(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     row = conn.execute("SELECT * FROM contacts WHERE uid = ?", (uid,)).fetchone()
     if not row:
         return None
@@ -826,20 +834,44 @@ def set_object_contacts(conn: sqlite3.Connection, object_type: str, object_id: s
 
 
 def list_object_contacts(conn: sqlite3.Connection, object_type: str, object_id: str) -> list[dict[str, Any]]:
-    """The contacts linked to a task or event, by name."""
+    """The contacts linked to a task or event, by name; read once per item and request (University asks per class)."""
+    from .core import memo
+
+    return memo(conn, ("object contacts", object_type, object_id), lambda: _object_contacts(conn, object_type, object_id))
+
+
+def read_object_contacts(conn: sqlite3.Connection, object_type: str, object_ids: list[str]) -> None:
+    """The contacts of many items in one query, kept for this request where list_object_contacts looks for them."""
+    from .core import memo_seed
+
+    found: dict[str, list[dict[str, Any]]] = {i: [] for i in object_ids}
+    rows = conn.execute(
+        "SELECT oc.object_id, c.uid, c.full_name, c.photo_version, (c.photo_b64 IS NOT NULL AND c.photo_b64 != '') AS has_photo "
+        "FROM object_contacts oc JOIN contacts c ON c.uid = oc.contact_uid "
+        "WHERE oc.object_type = ? AND oc.object_id IN (SELECT value FROM json_each(?)) ORDER BY c.full_name",
+        (object_type, json.dumps(list(object_ids))),
+    ).fetchall()
+    for r in rows:
+        found[r["object_id"]].append(_contact_link(r))
+    for object_id, contacts in found.items():
+        memo_seed(conn, ("object contacts", object_type, object_id), contacts)
+
+
+def _contact_link(r: sqlite3.Row) -> dict[str, Any]:
+    d = {k: r[k] for k in ("uid", "full_name", "photo_version")}
+    if r["has_photo"]:
+        d["photo_url"] = f"/contacts/{d['uid']}/photo?v={d.get('photo_version') or ''}"
+    return d
+
+
+def _object_contacts(conn: sqlite3.Connection, object_type: str, object_id: str) -> list[dict[str, Any]]:
     rows = conn.execute(
         "SELECT c.uid, c.full_name, c.photo_version, (c.photo_b64 IS NOT NULL AND c.photo_b64 != '') AS has_photo "
         "FROM object_contacts oc JOIN contacts c ON c.uid = oc.contact_uid "
         "WHERE oc.object_type = ? AND oc.object_id = ? ORDER BY c.full_name",
         (object_type, object_id),
     ).fetchall()
-    out = []
-    for r in rows:
-        d = dict(r)
-        if d.pop("has_photo"):
-            d["photo_url"] = f"/contacts/{d['uid']}/photo?v={d.get('photo_version') or ''}"
-        out.append(d)
-    return out
+    return [_contact_link(r) for r in rows]
 
 
 def list_contact_objects(conn: sqlite3.Connection, contact_uid: str, now_iso: str | None = None) -> dict[str, list[dict[str, Any]]]:

@@ -23,7 +23,7 @@ def conn(tmp_path):
     with db.connect(tmp_path / "cache.sqlite") as c:
         db.upsert_event(c, {"uid": "standup", "title": "Standup", "description": "", "status": "active", "all_day": 0,
                             "start_at": at(9).isoformat(timespec="seconds"), "end_at": at(10).isoformat(timespec="seconds"),
-                            "reminders": [], "created_at": datetime.now(timezone.utc).isoformat()})
+                            "reminders": [0], "created_at": datetime.now(timezone.utc).isoformat()})
         db.upsert_push_subscription(c, "https://push.example/phone", "k", "a", PHONE, "now")
         db.upsert_push_subscription(c, "https://push.example/desk", "k", "a", DESKTOP, "now")
         yield c

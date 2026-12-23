@@ -133,7 +133,7 @@ with db.connect(DB) as conn:
         uid = f"habit-{i}"
         db.upsert_task(conn, dict(uid=uid, title=title, status="active", recurrence=rrule,
                                   description="", progress=0, start_at=d(-90, 8), due_at=d(-90, 8), created_at=now, updated_at=now,
-                                  target_per_day=target, habit_unit=unit, habit_kind=kind,
+                                  target_per_day=target, habit_unit=unit, habit_kind=kind, is_habit=1,
                                   tags=["Habit"]))
         for back in range(1, 90):
             if random.random() < rate:

@@ -1,24 +1,17 @@
 (() => {
-  // Sidebar "Add new" modal (templates/quick_add.html): every data type has its own form panel, and the
-  // type dropdown beside each panel's title switches between them (the dropdown in a panel always shows
-  // that panel's own kind). Exposed as window.CCQuickAdd so static/modal.js's wireContent() can re-run
-  // it on every injected modal fragment.
-  //
-  // The change listener lives on `document`, not on the panels: an open dropdown panel is moved out of the modal
-  // into #multiselect-portal, so its radios fire `change` outside the panels container.
-  const FORM_IDS = { task: "task-form", event: "event-form", contact: "contact-form", label: "label-form", transaction: "finance-transaction-form", note: "notebook-new-form" };
-
-  // On phones the matches sit right under the active panel's title box (the column to the right has no room), on
-  // wide screens they stay in their own column.
+  // The New window (templates/quick_add.html): a task and an event each have their own form, and the tabs above switch between them. A
+  // title typed under one tab goes along to the other.
+  // On phones the matches sit right under the title (the column to the right has no room), on wide screens in their own column.
   const PHONE = window.matchMedia("(max-width: 720px)");
+  const panel = () => document.querySelector(".quick-add-panel.is-active");
+  const title = () => panel() && panel().querySelector('input[name="title"]');
 
   function placeNext() {
     const side = document.querySelector(".qa-next");
     const split = side && side.closest(".modal-split");
-    if (!side || !split) return;
-    const title = PHONE.matches && document.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    const anchor = title && title.closest(".field");
-    if (anchor) anchor.after(side);
+    if (!split) return;
+    const row = PHONE.matches && title() && title().closest(".vi-row");
+    if (row) row.after(side);
     else if (side.parentNode !== split) split.append(side);
   }
 
@@ -26,63 +19,33 @@
     container.dataset.active = kind;
     container.querySelectorAll("[data-quick-add-panel]").forEach((p) => p.classList.toggle("is-active", p.dataset.quickAddPanel === kind));
     const save = document.getElementById("quick-add-save");
-    if (save) save.setAttribute("form", FORM_IDS[kind] || "task-form");
+    if (save) save.setAttribute("form", kind + "-form");
     placeNext();
-  }
-
-  function onChange(e) {
-    const radio = e.target;
-    if (!radio.matches || !radio.matches("input[data-quick-add-tab]") || radio.dataset.restoring) return;
-    const container = document.getElementById("quick-add-panels");
-    if (!container) return;
-    const from = container.dataset.active;
-    setActive(container, radio.dataset.quickAddTab);
-    // Put the panel just left back on its own kind, so returning to it shows the right label.
-    const own = container.querySelector('[data-quick-add-panel="' + from + '"] input[data-quick-add-tab="' + from + '"]');
-    if (own && !own.checked) {
-      own.dataset.restoring = "1";
-      own.checked = true;
-      own.dispatchEvent(new Event("change", { bubbles: true }));
-      delete own.dataset.restoring;
-    }
-  }
-
-  function markSearchBoxes() {
-    document.querySelectorAll('.quick-add-panel input[name="title"]').forEach((box) => box.setAttribute("data-qa-search", "1"));
   }
 
   function setKind(kind) {
     const container = document.getElementById("quick-add-panels");
     if (!container) return;
-    const from = container.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    const text = from ? from.value : "";
-    document.querySelectorAll("[data-qa-kind-btn]").forEach((b) => b.classList.toggle("is-active", b.dataset.qaKindBtn === kind));
+    const text = title() ? title().value : "";
+    document.querySelectorAll("[data-qa-kind-btn]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.qaKindBtn === kind);
+      b.setAttribute("aria-selected", b.dataset.qaKindBtn === kind ? "true" : "false");
+    });
     setActive(container, kind);
-    const to = container.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    if (to) {
-      if (text && !to.value) to.value = text;
-      to.focus();
-    }
+    if (!title()) return;
+    if (text) title().value = text;
+    title().focus();
   }
 
-  function onClick(e) {
+  document.addEventListener("click", (e) => {
     const t = e.target.closest && e.target.closest("[data-qa-kind-btn]");
     if (t) setKind(t.dataset.qaKindBtn);
-  }
-
-  let bound = false;
-  window.CCQuickAdd = {
-    onChange,
-    init() {
-      if (!bound) {
-        bound = true;
-        document.addEventListener("change", onChange);
-        document.addEventListener("click", onClick);
-        PHONE.addEventListener("change", placeNext);
-      }
-      markSearchBoxes();
-      const container = document.getElementById("quick-add-panels");
-      if (container) setActive(container, container.dataset.active || "task");
-    },
-  };
+  });
+  PHONE.addEventListener("change", placeNext);
+  cd.onContent(() => {
+    const container = document.getElementById("quick-add-panels");
+    if (!container) return;
+    container.querySelectorAll('input[name="title"]').forEach((box) => box.setAttribute("data-qa-search", "1"));
+    setActive(container, container.dataset.active || "task");
+  });
 })();

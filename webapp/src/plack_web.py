@@ -14,7 +14,7 @@ from typing import Any
 
 import re
 
-from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, log, media, media_books, media_metadata, plack_collections, plack_genres, video, video_library
+from . import api_library, api_media, api_service, book_convert, book_reader, citation_formats, db, log, media, media_books, media_metadata, plack_care, plack_collections, plack_genres, video, video_library
 
 EDITABLE = ("status", "rating", "criteria")  # the tracking changed by track()
 # The details Plack edits in its inspector since it stands on its own like Sound (István 2026-12-17). Counts stay out.
@@ -47,7 +47,7 @@ def library(conn: sqlite3.Connection) -> dict[str, Any]:
             nxt = next((v for v in found if not v["watched"]), None)
             last = max((v["played_at"] for v in found if v["played_at"]), default="")
             item["screen"] = {"count": len(found), "watched": sum(1 for v in found if v["watched"]), "played_at": last,
-                              "next": {"id": nxt["id"], "season": nxt["season"], "episode": nxt["episode"], "position": nxt["position"],
+                              "next": {"id": nxt["id"], "uid": nxt["uid"], "season": nxt["season"], "episode": nxt["episode"], "position": nxt["position"],
                                        "duration": nxt["duration"]} if nxt else None}
         else:
             item["screen"] = None
@@ -73,7 +73,8 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
             "title": c.get("title") or "", "authors": names, "year": full.get("year") or "", "series": c.get("series") or "",
             "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [], "genres": c.get("genres") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
-            "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c), "own_cover": bool(c.get("cover_custom"))}
+            "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c), "own_cover": bool(c.get("cover_custom")),
+            "own_details": uid in plack_care.own(conn)}
 
 
 def track(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -251,7 +252,7 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
     """`chosen` is a search result, or {"title"} typed alone. Without a file the entry is a tracked work, as adding from Search.
     `token` names a file the window sent before (receive): a book or comic goes into the entry's edition (1 entry = 1 file),
     a film or episode into Videos. `folder` is one manga's folder (add_manga). The waiting files are gone afterwards."""
-    from . import api_discover, library_add
+    from . import api_discover
 
     if folder:
         return add_manga(conn, chosen, status, folder)
@@ -271,11 +272,9 @@ def add(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, status: str
         return _add_video(conn, chosen, kind, status, path, filename)
     if path.suffix.lower() in video.EXTENSIONS:
         raise ValueError("A video file is added as a film or a series")
-    with open(path, "rb") as stream:
-        uid, error = library_add.create(conn, chosen, kind, "", stream, filename)
+    uid, error = add_waiting(conn, chosen, kind, "", token)
     if error:
         raise ValueError(error)
-    _drop_path(path)
     genres = plack_genres.from_tags([str(g) for g in chosen.get("genres") or []], plack_genres.genre_list(conn))
     if genres:
         db.set_citation_genres(conn, uid, genres)
@@ -435,6 +434,18 @@ def receive(conn: sqlite3.Connection, filename: str, stream: Any, part: bool = F
     with open(path, "rb") as f:
         found = read_file(f, name)
     return {**found, "token": token, "name": name}
+
+
+def add_waiting(conn: sqlite3.Connection, chosen: dict[str, Any], kind: str, space: str, token: str) -> tuple[str, str]:
+    """The entry of one waiting file, the file in its edition; the file is gone from the waiting ones once it is added."""
+    from . import library_add
+
+    path, filename = _waiting(conn, token)
+    with open(path, "rb") as stream:
+        uid, error = library_add.create(conn, chosen, kind, space, stream, filename)
+    if not error:
+        _drop_path(path)
+    return uid, error
 
 
 def drop_waiting(conn: sqlite3.Connection, token: str) -> dict[str, Any]:

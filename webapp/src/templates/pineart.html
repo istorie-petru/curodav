@@ -1,19 +1,18 @@
 {% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
-{% from "_inputs.html" import file_input %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}" data-time-format="{{ time_format(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#fafaf8">
     <title>{{ _("Pineart") }}</title>
-    <link rel="icon" type="image/png" href="{{ static_url('pineart/favicon.png') }}">
+    <link rel="icon" type="image/png" href="{{ static_url('pineart/icon-64.png') }}" sizes="64x64">
     <link rel="manifest" href="{{ static_url('pineart/manifest.webmanifest') }}">
     {# The main app's stylesheets sit in a lower layer, so Pineart's own rules win wherever they speak and the shared
        toast, menu and window styles fill the rest. #}
-    <style nonce="{{ csp_nonce() }}">@import url("{{ static_url('tokens.css') }}") layer(main); @import url("{{ static_url('style.css') }}") layer(main); @import url("{{ static_url('themes.css') }}") layer(main);</style>
+    <style nonce="{{ csp_nonce() }}">@import url("{{ static_url('tokens.css') }}") layer(main); @import url("{{ static_url('style.css') }}") layer(main); @import url("{{ static_url('ui/kit.css') }}") layer(main); @import url("{{ static_url('themes.css') }}") layer(main);</style>
     <link rel="stylesheet" href="{{ static_url('pineart/pineart.css') }}">
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
     <script src="{{ static_url('ui/theme.js') }}"></script>
@@ -31,8 +30,6 @@
     <button type="button" data-view="settings" data-label="{{ _("Pineart settings") }}"></button>
     {{ all_apps_button() }}
   </nav>
-  {{ file_input({'id': 'uploadInput', 'accept': 'image/*', 'multiple': true, 'hidden': true}) }}
-  {{ file_input({'id': 'folderInput', 'accept': 'image/*', 'multiple': true, 'hidden': true, 'webkitdirectory': true}) }}
 </aside>
 {{ all_apps_panel('pictures', 'is-app') }}
 {% call app_header('pineart', side='[data-pa-side]', cls='pa-hdr') %}
@@ -47,20 +44,9 @@
 {% include "_i18n_script.html" %}
 <script src="{{ static_url('i18n.js') }}"></script>
 <script src="{{ static_url('phrases.js') }}"></script>
-<script src="{{ static_url('toast.js') }}"></script>
-<script src="{{ static_url('ui/feedback.js') }}"></script>
-<script src="{{ static_url('ui/menu.js') }}"></script>
-<script src="{{ static_url('ui/modal.js') }}"></script>
+<script src="{{ static_url('ui/kit.js') }}" data-categories-src="{{ static_url('icons/lucide-categories.json') }}"></script>
 <script src="{{ static_url('ui/motion.js') }}"></script>
-<script src="{{ static_url('ui/profile_menu.js') }}"></script>
-<script src="{{ static_url('ui/all_apps.js') }}"></script>
-<script src="{{ static_url('ui/drop.js') }}"></script>
-<script src="{{ static_url('ui/slider.js') }}"></script>
-<script src="{{ static_url('avatar_cropper.js') }}"></script>
-<script src="{{ static_url('upload_zone.js') }}"></script>
-<script src="{{ static_url('date_time_fields.js') }}"></script>
-<script src="{{ static_url('ui/fields.js') }}"></script>
-<script src="{{ static_url('ui/inspector.js') }}"></script>
+<script src="{{ static_url('api/connect.js') }}" data-client="{{ static_url('api/curodav-api.js') }}"></script>
 <script src="{{ static_url('pineart/pineart.js') }}"></script>
 </body>
 </html>

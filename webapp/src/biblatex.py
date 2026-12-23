@@ -1,11 +1,12 @@
-"""Cited library sources as a BibLaTeX `.bib` file, each keyed by its citation handle (citation_handles.py)."""
+"""Notebook Sources as a BibLaTeX `.bib` file for one export, each keyed by its handle (citation_handles.py). The whole of
+Sources is sources.bib (src/sources_bib.py)."""
 
 from __future__ import annotations
 
 import sqlite3
 from typing import Any
 
-from . import citation_handles, db
+from . import citation_handles, sources
 
 TYPES = {"book": "book", "manga": "book", "article-journal": "article", "chapter": "incollection", "conference-paper": "inproceedings",
          "thesis": "thesis", "report": "report", "webpage": "online", "film": "movie", "tv": "video", "anime": "video", "game": "software"}
@@ -49,8 +50,7 @@ def bib(conn: sqlite3.Connection, refs: list[str] | None = None) -> str:
     pairs = citation_handles.all_cited(conn) if refs is None else [(citation_handles.ensure(conn, r), r) for r in refs]
     out = []
     for handle, ref in pairs:
-        uid, edition = citation_handles.split_ref(ref)
-        c = db.with_edition(conn, db.get_citation(conn, uid), edition)
+        c = sources.lookup(conn, ref)
         if handle and c:
             out.append(entry(handle, c))
     return "\n\n".join(out) + ("\n" if out else "")

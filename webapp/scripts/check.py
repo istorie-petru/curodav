@@ -5,6 +5,11 @@
     ./check.sh --full               the whole suite
     ./check.sh --list               show the chosen tests, run nothing
     ./check.sh ... -- -x -k name    anything after -- goes to pytest
+    ./check.sh --no-speed           skip the speed check
+
+When the tests pass and a changed file is server code (src/*.py or a template), the speed check runs too (./measure.sh
+--check, about 15 s): no route or page may run more queries than measure/budget.json allows, nor get much slower. After a
+change that rightly adds queries or makes something faster, write the budget again: ./measure.sh --check --write-budget.
 
 A test file is tied to a changed file when it imports the changed module, or when its name shares a word with the
 changed file's path (src/routers/captures_web.py and static/captures/albums.js both pick test_captures*.py).
@@ -136,7 +141,9 @@ def main() -> int:
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--files", nargs="+")
+    ap.add_argument("--no-speed", action="store_true")
     args = ap.parse_args(argv)
+    files: list[str] = []
 
     env = dict(os.environ, PYTHONPATH="src")
     workers = os.environ.get("CHECK_WORKERS", "4" if args.full else "2")
@@ -160,7 +167,14 @@ def main() -> int:
             workers = "0"
     if workers != "0":
         cmd += ["-n", workers]
-    return subprocess.run(cmd + targets + extra, cwd=WEBAPP, env=env).returncode
+    code = subprocess.run(cmd + targets + extra, cwd=WEBAPP, env=env).returncode
+    server = args.full or any(f.startswith("src/") and (f.endswith(".py") or "/templates/" in f) for f in files)
+    if code == 0 and server and not args.no_speed and os.environ.get("CHECK_SPEED", "1") != "0":
+        print("==> Speed check (./measure.sh --check)")
+        code = subprocess.run([str(WEBAPP / "measure.sh"), "--check"], cwd=WEBAPP).returncode
+        if code:
+            print("!!> Over the speed budget. If the change rightly needs it: ./measure.sh --check --write-budget, and say why in the commit.")
+    return code
 
 
 if __name__ == "__main__":

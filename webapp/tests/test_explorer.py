@@ -82,7 +82,7 @@ def test_the_information_pane_and_its_inline_edits(client):
 def test_the_address_bar_and_up_button(client):
     _seed(client)
     page = client.get("/explorer", params={"space": "Study", "kind": "film"}).text
-    assert "Library" in page and 'aria-current="page">Film<' in page
+    assert "Plack" in page and 'aria-current="page">Film<' in page
     assert 'href="/explorer?space=Study" title="Up one folder"' in page
 
 
@@ -164,7 +164,7 @@ def test_library_has_type_folders_only_and_each_is_the_editable_table(client):
     tree = client.get("/explorer?sub=1").text
     assert "folder=lib%3A" not in tree and "lib:" not in tree
     page = client.get("/explorer", params={"folder": "library:type:film"}).text
-    assert "Ikiru" in page and "Phaedo" not in page and 'data-explorer-cmd="book-find"' in page and "explorer-books" in page
+    assert "Ikiru" in page and "Phaedo" not in page and 'data-explorer-cmd="book-tidy"' in page and "explorer-books" in page
     study = client.get("/explorer", params={"space": "Study"}).text
     assert 'id="explorer-folder-summary"' in study and "Items" in study
 
@@ -196,7 +196,8 @@ def test_old_notebook_pages_open_the_notebook_and_the_library_has_its_page(clien
     assert where("/notebook/folder", kind="space", name="Study", tag="Greek") == (307, "/notebook?space=Study&tag=Greek")
     assert where("/notebook/folder", kind="journal", name="2026") == (307, "/notebook?view=journal")
     assert where("/notebook/glossary", kind="Concept") == (307, "/notebook?view=terms")
-    assert where("/library", layout="grid", type="film")[0] == 200  # the Library's own page again
+    assert where("/library", layout="grid", type="film") == (303, "/plack")  # the Library's page became Plack's (5.9.0)
+    assert where("/library", open="b1") == (303, "/plack?open=b1")
 
 
 def test_folders_come_first_in_the_list(client):

@@ -43,10 +43,10 @@ window.NotebookPalette = ["red", "orange", "yellow", "green", "teal", "blue", "p
     var entry = { el: el, close: close, parent: parent || null, opener: opener || null };
     closeAll(ancestors(entry));
     stack.push(entry);
-    // The whole app keeps one floating element open at a time (static/ui/menu.js, rule F15): a top-level element here
+    // The whole app keeps one floating element open at a time (static/ui/kit/place.js, rule F15): a top-level element here
     // closes any menu, dropdown or panel elsewhere, and one opened elsewhere closes it.
-    if (!entry.parent && window.CCUI && window.CCUI.floating) {
-      entry.unlist = window.CCUI.floating.open(function () {
+    if (!entry.parent) {
+      entry.unlist = cd.floating.open(function () {
         stack.slice().reverse().forEach(function (e) { if (ancestors(e).indexOf(entry) !== -1) closeEntry(e); });
       }, { panel: el, anchor: opener || null });
     }

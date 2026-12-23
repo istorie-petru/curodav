@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from cd_tags import options, tag
 from starlette.requests import Request
 
 from src import db, habit_schedule, habit_view
@@ -122,8 +123,9 @@ class TestRendering:
         # 2026-09-26: listed in the Pauses modal, no longer on the page or
         # in the habit's view modal (single-habit pauses are added there).
         body = habits_router.pauses_modal(_req("/habits/pauses"), conn=conn).body.decode()
-        assert "<strong>All habits</strong>" in body and 'action="/habits/pauses/g1/delete"' in body
-        assert 'name="task_uid" value="h1"' in body
+        assert "All habits" in body and 'action="/habits/pauses/g1/delete"' in body and 'href="/habits/pauses/new" class="vf-add" data-modal' in body
+        body = habits_router.new_pause_modal(_req("/habits/pauses/new"), conn=conn).body.decode()
+        assert "h1" in options(tag(body, "cd-choice", name="task_uid"))
         detail = tasks_router.task_detail("h1", _req("/tasks/h1"), conn=conn).body.decode()
         assert "Pause this habit" not in detail
 

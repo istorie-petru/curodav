@@ -17,9 +17,8 @@
 /* In a row edited in place the field has no frame, like the other in-place editors. */
 :is(.vi-edit, .vf-inline) .md-field .tiptap.tiptap, :is(.vi-edit, .vf-inline) .md-field .md-raw .cm-editor{border:0; box-shadow:none; background:transparent; padding:0;}
 .vf-inline > .field:has(.md-field){flex:1 1 100%;}
-/* Beside other controls in one field (a glossary text and its source), the editor takes a line of its own. */
-.field:has(> .md-field):has(> .entry-ref-row){flex-wrap:wrap;}
-.field:has(> .entry-ref-row) > .md-field{flex:1 1 100%;}
+/* Empty, it says the row's own quiet words ("Add a description"), set by the kit (cd.quiet), at the height of its label. */
+:is(#notebook-editor, .md-field) .tiptap.tiptap:is(.vf-inline *) > p.is-empty:first-child:last-child::before{content:var(--vf-empty, attr(data-placeholder));}
 .modal.is-full .md-field .tiptap.tiptap, .modal.is-full .md-field .md-raw .cm-editor{max-height:none;}
 .md-field [data-toc-num]::before{content:none !important;}
 /* A note over the page: the note's own reading size, no frame; in full screen the text keeps a reading width. */
@@ -35,3 +34,15 @@
 .md-field.has-tools .tiptap.tiptap, :is(#notebook-editor, .md-field).md-field.has-tools:not(.md-note, .md-file) .tiptap.tiptap{border-top-left-radius:0; border-top-right-radius:0;}
 .md-field .md-tools .md-tool{width:28px; height:28px;}
 .md-field .md-tools-gap{margin:0 2px;}
+
+/* Note window (notebook_window.html, István 2026-12-22): the title and the space and tags line sit at the top of the text,
+   on the text's own reading width, and the window's bar shows no second title. Short notes and poems keep their lines as
+   typed: the text is set left, not justified. */
+.modal:has(.note-window) .modal-header > h1{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap;}
+.modal:has(.note-window) .modal-header{justify-content:flex-end; border-bottom:0; padding-bottom:0;}
+.note-window .md-field.md-note{--nb-align:left;}
+.note-window .nw-head{max-width:70ch; margin:0 auto var(--space-4); display:flex; flex-direction:column; gap:var(--space-2);}
+.modal .note-window input.nw-title{width:100%; height:auto; box-shadow:none; padding:0; border:0; outline:0; background:none; color:var(--fg-primary); font:inherit;
+  font-family:var(--font-system, inherit); font-weight:var(--font-weight-regular); line-height:1.4;}  /* one font size in a window (rules/modals-and-inputs.md) */
+/* Line by line: a new line (Enter) sits a little apart, not a whole paragraph's gap, so a poem or a list of thoughts reads close. */
+.note-window :is(#notebook-editor, .md-field).md-note .tiptap.tiptap > p + p{margin-top:.3em;}

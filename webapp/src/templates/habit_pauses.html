@@ -1,40 +1,24 @@
-{% from "_empty_state.html" import empty_state %}
+{# The planned pauses of habits, a View window: a list, and "Add a pause" that opens its own window (habit_pause_new.html). #}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_settings_rows.html" import item_row %}
 {% block title %}{{ _("Pauses") }}{% endblock %}
 {% block content %}
-{% set _keep = 'data-modal-keep-open data-cc-change="task" data-cc-action="edit"' %}
-{% call modal(kind="manage", title='Pauses', size="medium") %}
+{% call modal(kind="view", title='Pauses', size="small") %}
 {% if pauses %}
-<ul class="habit-pauses-list">
+<div class="settings-window-card">
     {% for p in pauses %}
-    <li class="habit-pause-row">
-        <span><strong>{{ p.habit_title }}</strong> {{ p.start_date|relative_date }} &ndash; {{ p.end_date|relative_date }}</span>
-        <form method="post" action="/habits/pauses/{{ p.uid }}/delete" class="form-inline" {{ _keep|safe }}>
-            <button type="submit" class="btn ghost btn-sm" aria-label="{{ _("Remove pause: %(a)s", a=(p.habit_title)) }}">{{ icon('x', 'icon-sm') }} {{ _("Remove") }}</button>
+    {% call item_row(p.habit_title, (p.start_date|day) ~ ' – ' ~ (p.end_date|day), 'pause') %}
+        <form method="post" action="/habits/pauses/{{ p.uid }}/delete" class="form-inline" data-modal-keep-open data-cc-change="task" data-cc-action="edit">
+            <button type="submit" class="icon-btn" title="{{ _("Remove") }}" aria-label="{{ _("Remove pause: %(a)s", a=(p.habit_title)) }}">{{ icon('x', 'icon-sm') }}</button>
         </form>
-    </li>
+    {% endcall %}
     {% endfor %}
-</ul>
+</div>
 {% else %}
 {{ empty_state('No pauses planned', size='compact') }}
 {% endif %}
-<form method="post" action="/habits/pauses" class="habit-pause-form" id="habit-pause-form" {{ _keep|safe }}>
-    <div class="habit-log-field habit-pause-which"><span>{{ _("Habit") }}</span>
-        {% set ms_name = 'task_uid' %}
-        {% set ms_mode = 'single' %}
-        {% set ms_label = _('Habit') %}
-        {% set ms_selected = '' %}
-        {% set ms_bare = true %}
-        {% set ms_form_id = 'habit-pause-form' %}
-        {% set ms_items = [{'uid': '', 'name': _('All habits')}] %}
-        {% for h in habits %}{% set _void = ms_items.append({'uid': h.uid, 'name': h.title}) %}{% endfor %}
-        {% include "_widget_list_multiselect.html" %}
-    </div>
-    {% from "_date_time_fields.html" import date_field with context %}
-    <div class="habit-log-field"><span>{{ _("From") }}</span>{{ date_field('start_date', today_iso, required=true, label='From') }}</div>
-    <div class="habit-log-field"><span>{{ _("Until") }}</span>{{ date_field('end_date', '', required=true, min=today_iso, label='Until') }}</div>
-    <button type="submit" class="btn tonal">{{ icon('pause', 'icon-sm') }} {{ _("Pause") }}</button>
-</form>
+<a href="/habits/pauses/new" class="vf-add" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a pause") }}</a>
 {% endcall %}
 {% endblock %}

@@ -43,7 +43,7 @@ def mcp_post(request: Request, body: bytes = Depends(_raw_body), conn=Depends(ge
         params = message.get("params") if isinstance(message.get("params"), dict) else {}
         what, where = api_activity.describe_tool(conn, params.get("name") or "", params.get("arguments"))
         access_tokens.log_activity(conn, token["uid"], "mcp", what, where)
-    reply = mcp_server.handle(conn, message, token)
+    reply = mcp_server.handle(conn, message, token, request.app.state.settings)
     if reply is None:
         return Response(status_code=202)
     return JSONResponse(reply)

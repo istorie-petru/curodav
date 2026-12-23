@@ -46,7 +46,7 @@ PARTS = (
     ("logs", "Logs", 0, ""),
     ("other", "Other", 0, ""),
 )
-BACKUP_PARTS = (("copies", "database copies"), ("pictures", "picture copies"), ("updates", "update snapshots"),
+BACKUP_PARTS = (("copies", "database copies"), ("restic", "differences-only backups"), ("pictures", "picture copies"), ("updates", "update snapshots"),
                 ("migrations", "migration copies"), ("json", "JSON backups"), ("other", "other"))
 _UPDATE = re.compile(r"^(pre-update|before-revert|pre-preview|preview-data)-")
 _COLLECTIONS = {"Notes": "notes", "Books": "books", "Articles": "books", "Library": "books", "Music": "music", "Videos": "videos",
@@ -79,6 +79,8 @@ def classify(parts: tuple[str, ...], db_name: str) -> tuple[str, str]:
     if top == "backups":
         if len(parts) > 2 and parts[1] == "snapshots":
             return "backups", "copies"
+        if len(parts) > 2 and parts[1] == "restic":
+            return "backups", "restic"
         if len(parts) > 2 and parts[1] == "files":
             return "backups", "pictures"
         if _UPDATE.match(parts[1]):
@@ -100,6 +102,8 @@ def classify(parts: tuple[str, ...], db_name: str) -> tuple[str, str]:
         return "volumes", ""
     if top == "libraries" and len(parts) > 2:
         return _LIBRARIES.get(parts[1], "other"), ""
+    if top == "apps" and len(parts) > 2 and parts[1] == "captures":  # Captures' own folder (canon 23): its people's pictures and its database
+        return {"files": "photos", "thumbs": "caches", "backups": "backups"}.get(parts[2], "photos"), ("other" if parts[2] == "backups" else "")
     return _TOP.get(top, "other"), ""
 
 

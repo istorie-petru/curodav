@@ -17,7 +17,7 @@ from ..deps import get_db, templates
 
 router = APIRouter(prefix="/settings/defaults", tags=["defaults"])
 
-REMINDERS = lambda conn: app_defaults.REMINDER_CHOICES  # noqa: E731
+REMINDERS = lambda conn: app_defaults.reminder_choices()  # noqa: E731
 LENGTHS = lambda conn: app_defaults.LENGTH_CHOICES  # noqa: E731
 
 

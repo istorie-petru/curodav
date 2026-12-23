@@ -24,7 +24,7 @@
     {% if view in ('holidays', 'time_blocks') %}
     <form method="get" action="/settings/calendar" class="table-toolbar" id="calendar-view-form">
         {% set fd_name = 'view' %}{% set fd_label = _('View') %}{% set fd_mode = 'single' %}{% set fd_form_id = 'calendar-view-form' %}
-        {% set fd_items = [{'value': 'holidays', 'name': _('Holidays')}, {'value': 'time-blocks', 'name': _('Sleep & Leisure')}] %}
+        {% set fd_items = [{'value': 'holidays', 'name': _('Holidays')}, {'value': 'time-blocks', 'name': _('Time allocations')}] %}
         {% set fd_selected = 'time-blocks' if view == 'time_blocks' else 'holidays' %}
         {% include '_filter_dropdown.html' %}
         <span class="spacer"></span>

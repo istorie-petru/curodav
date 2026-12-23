@@ -18,7 +18,7 @@
 <button type="button" class="icon-btn header-rsb-btn" data-rsb-toggle="notebook" title="{{ _("Hide the sidebar") }}" aria-label="{{ _("Hide the sidebar") }}" aria-pressed="true">{{ icon('panel-right', 'icon-sm') }}</button>
 {% endcall %}
 <div class="nbp nbp-one nbp-with-tree">
-    <div class="nbp-side">
+    <div class="nbp-side cd-side">
     <div class="rsb-handle" data-rsb-handle="notebook" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
     <nav class="nbp-tree" id="nbp-tree" aria-label="{{ _("Documents") }}">
         <div class="nbp-tree-heading nbp-tree-views">{{ _("Documents") }}</div>
@@ -47,7 +47,8 @@
     </nav>
     </div>
     <section class="nbp-body" id="nbp-body" aria-label="{{ title|tr }}">
-        <div class="nbp-bar"><h2 class="nbp-title">{{ title|tr }}</h2><span class="spacer"></span></div>
+        {# No heading that repeats the lit tab (István 2026-12-21); a chosen kind or Recent still names itself. #}
+        <div class="nbp-bar{% if not kind and view != 'recent' %} sr-only{% endif %}"><h2 class="nbp-title">{{ title|tr }}</h2><span class="spacer"></span></div>
         {% if rows %}
         <ul class="nbp-list">
             {% for d in rows %}

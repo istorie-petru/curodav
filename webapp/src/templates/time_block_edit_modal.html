@@ -5,22 +5,27 @@
 {% from "_inputs.html" import radio_input %}
 {% from "_date_time_fields.html" import time_field with context %}
 {# A time block's view is also its form (rules/modals-and-inputs.md): one field per row, saved on Done. #}
-{% set _name = (b.label or (kind|capitalize) ~ ' time') if b else 'New time block' %}
+{% set _name = (b.label or (kind|capitalize) ~ ' time') if b else 'New rule' %}
 {% block title %}{{ _name }}{% endblock %}
 {% block content %}
-{% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'confirm': 'Delete "' ~ (b.label or kind ~ ' time block') ~ '"? This stops the Week/Day grid from hatching these hours.'}] if b else [] %}
-{% call modal(kind="view", title=_name, size="medium", menu=_menu) %}
-<form method="post" id="time-block-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not b %} data-vf-new="/settings/time-blocks/" data-vf-required="start_time end_time"{% endif %} autocomplete="off">
-{% call vf_group('Time block') %}
+{% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/time-blocks/' ~ b.uid ~ '/delete', 'confirm': 'Delete "' ~ (b.label or kind ~ ' time block') ~ '"? The calendar stops showing this time.'}] if b else [] %}
+{% call modal(kind=('view' if b else 'new'), form=(none if b else 'time-block-form'), title=_name, size="medium", menu=_menu) %}
+<form method="post" id="time-block-form" class="vf-form" action="{{ form_action }}"{% if b %} data-view-form{% endif %} autocomplete="off">
+{% call vf_group('Rule') %}
 {{ fr.text_row('tag', 'Title', 'label', b.label if b else '', 'None', open=not b) }}
-{% call(part) vf_row('moon' if kind == 'sleep' else 'sun', 'Type', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ kind|capitalize }}</span>{% else %}<div class="field"><div class="segmented" role="radiogroup" aria-label="{{ _("Type") }}"><label class="seg-btn">{{ _("%(a)s %(b)s Sleep", a=(radio_input({'name': 'kind', 'value': 'sleep', 'class': 'seg-radio', 'checked': kind == 'sleep'})), b=(icon('moon', 'icon-sm'))) }}</label><label class="seg-btn">{{ _("%(a)s %(b)s Leisure", a=(radio_input({'name': 'kind', 'value': 'leisure', 'class': 'seg-radio', 'checked': kind == 'leisure'})), b=(icon('sun', 'icon-sm'))) }}</label></div></div>{% endif %}{% endcall %}
+{# Type: one choice like every other row, the same word before and after the click (M13), never cut on a phone. #}
+{% call(part) vf_row({'sleep': 'moon', 'work': 'briefcase'}.get(kind, 'sun'), 'Type', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ (kind|capitalize)|tr }}</span>{% else %}
+{% set ms_mode = 'single' %}{% set ms_form_id = 'time-block-form' %}{% set ms_name = 'kind' %}{% set ms_label = _('Type') %}{% set ms_allow_new = false %}{% set ms_pill_colors = none %}
+{% set ms_items = [{'uid': 'sleep', 'name': _('Sleep')}, {'uid': 'leisure', 'name': _('Leisure')}, {'uid': 'work', 'name': _('Work')}] %}
+{% set ms_selected = kind or 'leisure' %}{% set ms_wide = false %}
+{% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {% endcall %}
 {% call vf_group('Hours') %}
 {% call(part) vf_row('clock', 'From', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.start_time }}</span>{% else %}<div class="field"><label class="sr-only">{{ _("From") }}</label>{{ time_field('start_time', b.start_time if b else '', required=true, label='From') }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('clock', 'Until', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.end_time }}</span>{% else %}<div class="field"><label class="sr-only">{{ _("Until") }}</label>{{ time_field('end_time', b.end_time if b else '', required=true, label='Until') }}</div>{% endif %}{% endcall %}
-{% call(part) vf_row('calendar', 'Days', open=not b) %}{% if part == 'show' %}<span class="vi-text">{{ b.days.replace(',', ', ') if (b and b.days) else 'Every day' }}</span>{% else %}
+{% call(part) vf_row('calendar', 'Days', open=not b) %}{% if part == 'show' %}{% if b and b.days %}{% set _days = b.days.split(',') %}<span class="vf-wrap is-words">{% for d in _days %}<span class="ms-item">{{ d.strip()|tr }}{% if not loop.last %},{% endif %}</span>{% if not loop.last %} {% endif %}{% endfor %}</span>{% else %}<span class="vi-text">{{ _('Every day') }}</span>{% endif %}{% else %}
 {% set ms_mode = 'filter' %}{% set ms_form_id = 'time-block-form' %}{% set ms_name = 'days' %}{% set ms_label = _('Days') %}
-{% set ms_items = [] %}{% for _d in time_block_days %}{% set _void = ms_items.append({'uid': _d, 'name': _d}) %}{% endfor %}
+{% set ms_items = [] %}{% for _d in time_block_days %}{% set _void = ms_items.append({'uid': _d, 'name': _d|tr}) %}{% endfor %}
 {% set ms_selected = b.days.split(',') if (b and b.days) else time_block_days %}{% set ms_wide = false %}
 {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {% endcall %}

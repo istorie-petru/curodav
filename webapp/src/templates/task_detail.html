@@ -17,50 +17,8 @@
 {% set _cover %}{{ detail_cover('var(--cal-accent-' ~ status_colors[_status] ~ ')', banner, icon('check-square')) }}{% endset %}
 {% set _retire = [{'action': 'delete', 'url': '/tasks/' ~ task.uid ~ '/delete', 'mode': 'undo', 'label': task.title, 'redirect': '/tasks', 'change': 'task'}] if task else none %}
 {% set _done_menu = (([{'label': _('Mark done'), 'icon': 'check', 'form_action': '/tasks/' ~ task.uid ~ '/complete', 'change': 'task'}] if task.status not in ('done', 'archived') else []) + [{'label': _('Duplicate'), 'icon': 'copy', 'form_action': '/tasks/' ~ task.uid ~ '/duplicate', 'modal_follow': true}] + university_menu(request, 'task', task.uid) + ([{'label': _('Attach to a way of evaluating'), 'icon': 'file-check', 'href': '/settings/academic/attach?kind=task&uid=' ~ task.uid, 'modal': true}] if university_attach else [])) if task else [] %}
-{% call modal(kind="view", title=(task.title if task else 'New task'), size="medium", retire=_retire, done_menu=_done_menu, edit_url=(university.edit_url if (university and university.edit_url) else none), cover_html=_cover) %}
-{% set _people = object_contacts(request, 'task', task.uid) if task else [] %}
-{# Calm window: a row shows only once it holds a value; the empty ones wait in "Add a detail" (mockups/calm-2026-12-11). #}
-{% set _unset = {'dates': not (task and (task.start_at or task.due_at)), 'status': _status == 'active', 'tags': not (task and task.tag_items),
-    'people': not _people, 'repeats': not (task and task.recurrence not in (None, 'None', 'Nothing', '')), 'links': not linked_events,
-    'notes': not (task and task.description)} %}
-{% set _details = [] %}
-{% for k, lbl, ic in [('dates', 'Dates', 'calendar'), ('status', 'Status', 'flag'), ('tags', 'Tags', 'tag'), ('people', 'People', 'users'), ('repeats', 'Repeats', 'repeat'), ('links', 'Linked events', 'link'), ('notes', 'Notes', 'align-left')] if _unset[k] and (task or k != 'links') %}{% set _ = _details.append({'key': k, 'label': lbl, 'icon': ic}) %}{% endfor %}
-{% set ms_form_id = 'task-form' %}
-<form method="post" id="task-form" class="vf-form" action="{{ ('/tasks/' ~ task.uid) if task else '/tasks' }}" data-view-form{% if task %} data-vf-title-heading{% endif %}{% if not task %} data-vf-new="/tasks/"{% endif %} data-cc-change="task" autocomplete="off">
-<input type="hidden" name="contacts_present" value="1">
-{% call vi_rows() %}
-{% call(part) vf_row('type', 'Title', open=not task) %}{% if part == 'show' %}<span class="vi-text">{{ task.title if task else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="task-title">{{ _("Title") }}</label>{{ text_input({'id': 'task-title', 'name': 'title', 'value': (task.title if task else (prefill_title or '')), 'required': true, 'aria-label': _('Title'), 'autofocus': not task}) }}</div>{% endif %}{% endcall %}
-{% call(part) vf_row('calendar', 'Dates', unset=_unset.dates, key='dates') %}{% if part == 'show' %}<span class="vi-text">{% if task and task.start_at and task.due_at %}{{ _("from") }} {{ task.start_at | relative_date }} {{ _("to") }} {{ task.due_at | relative_date }}{% elif task and task.start_at %}{{ _("from") }} {{ task.start_at | relative_date }}{% elif task and task.due_at %}{{ _("due") }} {{ task.due_at | relative_date }}{% else %}<span class="vi-empty">{{ _("Add a due date") }}</span>{% endif %}</span>{% else %}
-    <span class="vf-sep" aria-hidden="true">{{ _("from") }}</span><div class="field"><label>{{ _("Start date") }}</label>{{ date_field('start_at', task.start_at[:10] if task and task.start_at else today, label='Start date', short=true) }}</div><span class="vf-sep" aria-hidden="true">{{ _("to") }}</span>
-    <div class="field"><label>{{ _("Due date") }}</label>{{ date_field('due_at', task.due_at[:10] if task and task.due_at else '', label='Due date', short=true) }}</div>{% endif %}{% endcall %}
-{% call(part) vf_row('flag', 'Status', unset=_unset.status, key='status') %}{% if part == 'show' %}<span class="cell-tag tag-{{ status_colors[_status] }}">{{ status_labels[_status] }}</span>{% else %}
-    {% set st_name = 'status' %}{% set st_label = _('Status') %}{% set st_items = status_items %}{% set st_selected = _status %}{% set st_form_id = 'task-form' %}{% set ms_pill_colors = status_colors %}
-    {% include "_status_type_row.html" %}{% set ms_pill_colors = none %}{% endif %}{% endcall %}
-{% call(part) vf_row('tag', 'Tags', unset=_unset.tags, key='tags') %}{% if part == 'show' %}{% if task and task.tag_items %}{% for tag in task.tag_items %}{{ tag_pill(tag, link=false) }} {% endfor %}{% else %}<span class="vi-empty">{{ _("Add tags") }}</span>{% endif %}{% else %}
-    {% set tag_type = 'task' %}{% set tag_uid = task.uid if task else '' %}{% set tag_old = task.tags if task else [] %}{% set tag_prefill = prefill_tags or [] %}
-    {% include "_tag_row.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('users', 'People', unset=_unset.people, key='people') %}{% if part == 'show' %}{% for p in _people %}{{ vi_person(p) }} {% else %}<span class="vi-empty">{{ _("Add people") }}</span>{% endfor %}{% else %}
-    {% set contacts_object_type = 'task' %}{% set contacts_object_id = task.uid if task else '' %}
-    {% include "_contacts_row.html" %}{% endif %}{% endcall %}
-{% call(part) vf_row('repeat', 'Repeats', unset=_unset.repeats, key='repeats') %}{% if part == 'show' %}{% if task and task.recurrence not in (None, 'None', 'Nothing', '') %}{{ task.recurrence | recurrence_text }}{% else %}<span class="vi-empty">{{ _("Does not repeat") }}</span>{% endif %}{% else %}
-    {% set rr_obj = task %}{% set rr_form = 'task-form' %}{% set series_part = 'rule' %}{% include "_event_series_fields.html" %}{% endif %}{% endcall %}
-{% if task %}
-{% call(part) vf_row('link', 'Linked events', unset=_unset.links, key='links') %}{% if part == 'show' %}{% if linked_events %}{{ linked_events | length }} {{ _("linked") }}{% else %}<span class="vi-empty">{{ _("Link events") }}</span>{% endif %}{% else %}
-    {% set link_label = _('Linked events') %}{% set link_name = 'linked_event_uids' %}{% set link_form_id = 'task-form' %}{% include "_link_field.html" %}{% endif %}{% endcall %}
-{% endif %}
-{% endcall %}
-{% set rr_obj = task %}{% set rr_form = 'task-form' %}{% include "_recurrence_rules_section.html" %}
-{% if university and university.kind == 'exam' %}
-{% include "_university_exam.html" %}
-{% endif %}
-<div class="vi-rows">{% call(part) vf_row('align-left', 'Notes', cls='vf-row-wide vf-row-text', unset=_unset.notes, key='notes') %}{% if part == 'show' %}{% if task and task.description %}{{ task.description | md }}{% else %}<span class="vi-empty">{{ _("Add a description") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="task-description">{{ _("Description") }}</label>{{ textarea_input({'data-md': '', 'id': 'task-description', 'name': 'description', 'rows': 4, 'aria-label': _('Description')}, task.description if task else '') }}</div>{% endif %}{% endcall %}</div>
-{{ vf_add_detail(_details) }}
-{% if task %}
-{% if linked_events %}
-{% call detail_section('Linked events', linked_events|length) %}{{ linked_events_view(linked_events) }}{% endcall %}
-{% endif %}
-{% endif %}
-</form>
+{% call modal(kind=('view' if task else 'new'), form=(none if task else 'task-form'), title=(task.title if task else 'New task'), size="medium", retire=_retire, done_menu=_done_menu, edit_url=(university.edit_url if (university and university.edit_url) else none), cover_html=(_cover if task else none)) %}
+{% include "_task_view_form.html" %}
 {% endcall %}
 {% else %}
 {% call modal(kind="view", title="Task not found", size="small") %}

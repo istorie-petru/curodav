@@ -207,7 +207,7 @@ def test_restoring_everything_brings_the_notes_back_into_their_files(client):
 
 def test_settings_show_the_restore_check_and_rehearse_now_runs_it(client):
     auto_backups.make(client.db, client.backups, "manual")
-    page = client.get("/settings/data-maintenance").text
+    page = client.get("/settings/backups").text
     assert "Restore check" in page and "Second disk" in page and "curodav-ctl backup disk" in page
     resp = client.post("/settings/backups/rehearse", follow_redirects=False)
     assert resp.status_code == 303
@@ -244,7 +244,7 @@ def test_the_command_line_rehearses_and_reports(paths, monkeypatch, capsys):
     assert backup_watch.main(["copy"]) == 1  # no second disk yet
     assert backup_watch.main(["disk", str(backups.parent / "nowhere")]) == 1
     assert backup_watch.main(["status"]) == 0
-    assert "Second disk: not set up" in capsys.readouterr().out
+    assert "One disk; a second one is optional" in capsys.readouterr().out
 
 
 def test_a_deleted_pictures_copy_goes_once_no_kept_backup_can_name_it(tmp_path):
@@ -312,6 +312,6 @@ def test_settings_show_the_storage_section(client):
     from src import storage_use
 
     storage_use.refresh(client.db, client.backups, client.db.parent / "photo_cache")
-    page = client.get("/settings/data-maintenance").text
-    assert 'id="storage"' in page and "storage-donut" in page and "storage-hatch" in page and "Database" in page
+    page = client.get("/settings/storage").text
+    assert "storage-donut" in page and "storage-hatch" in page and "Database" in page
     assert client.post("/settings/storage/count", follow_redirects=False).status_code == 303

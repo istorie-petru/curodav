@@ -1,5 +1,5 @@
 // Teaching pages refresh in place (no page reload, no window rebuild):
-// - A list or class page marks its content `data-smart-region`; a window closing after a change swaps it (modal.js + smart_region.js).
+// - A list or class page marks its content `data-smart-region`; a window closing after a change swaps it (ui/kit/window.js + smart_region.js).
 // - A form marked `data-teach-local` posts in the background: on a page the regions are swapped from the answer, inside a window
 //   the window's `data-teach-region` parts are. A confirm sheet still asks first (app.js runs before this).
 // - In the worksheet window a link marked `data-teach-nav` (a block, the settings) swaps the window's regions only, and a row that
@@ -10,7 +10,7 @@
   function toastFrom(url) {
     const q = new URL(url, location.href).searchParams;
     const message = q.get("error") || q.get("note");
-    if (message && window.ccToast) window.ccToast({ message, variant: q.get("error") ? "error" : undefined });
+    if (message) cd.toast({ message, variant: q.get("error") ? "error" : undefined });
   }
 
   function modalRoot() { return document.getElementById("modal-overlay"); }
@@ -26,18 +26,19 @@
 
   async function refreshWindow(url) {
     const root = modalRoot();
-    if (!root || !root.querySelector("[data-teach-region]")) { if (window.CCModal) await window.CCModal.refresh(); return; }
+    if (!root || !root.querySelector("[data-teach-region]")) { await cd.window.refresh(); return; }
     const resp = await fetch(url, { headers: FETCH });
     if (!resp.ok) return;
     const fresh = new DOMParser().parseFromString(await resp.text(), "text/html");
-    if (!swap("[data-teach-region]", root, fresh) && window.CCModal) { await window.CCModal.refresh(); return; }
+    if (!swap("[data-teach-region]", root, fresh)) { await cd.window.refresh(); return; }
     const title = fresh.querySelector(".modal-header h1");
     const here = root.querySelector(".modal-header h1");
     if (title && here) here.textContent = title.textContent;
     const pane = root.querySelector("[data-teach-title]");
     const head = document.getElementById("teach-pane-title");
     if (pane && head) head.textContent = pane.getAttribute("data-teach-title");
-    if (window.CCModal) { window.CCModal.setUrl(url); window.CCModal.markChanged(); }
+    cd.window.setUrl(url);
+    cd.window.markChanged();
   }
 
   function currentWindowUrl() {
@@ -50,7 +51,7 @@
     if (!event.detail || String(event.detail.url).indexOf("/teaching/") !== 0) return;
     const url = currentWindowUrl();
     if (url) refreshWindow(url);
-    else if (document.querySelector("#modal-overlay [data-teach-refresh]") && window.CCModal) { window.CCModal.markChanged(); window.CCModal.refresh(); }
+    else if (document.querySelector("#modal-overlay [data-teach-refresh]")) { cd.window.markChanged(); cd.window.refresh(); }
   });
 
   // Moving between the blocks and the settings of a worksheet stays in the same window.
@@ -93,5 +94,5 @@
   }, true);
 
   const open = new URLSearchParams(location.search).get("open");
-  if (open && window.CCModal) window.addEventListener("load", () => window.CCModal.open("/teaching/exams/" + encodeURIComponent(open)));
+  if (open) window.addEventListener("load", () => cd.window.open("/teaching/exams/" + encodeURIComponent(open)));
 })();

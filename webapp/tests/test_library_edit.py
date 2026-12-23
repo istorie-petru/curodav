@@ -73,7 +73,7 @@ def test_the_book_folder_is_a_table_with_missing_filters(client):
         _book(conn, "Complete Book", "Ann Author", "2001", "Press")
         _book(conn, "orphaned_scan_file")
     page = client.get("/explorer", params={"folder": "library:type:book"}).text
-    assert "explorer-books" in page and 'data-cell="publisher"' in page and 'data-explorer-cmd="book-find"' in page and 'data-cell="isbn"' not in page
+    assert "explorer-books" in page and 'data-cell="publisher"' in page and 'data-explorer-cmd="book-tidy"' in page and 'data-cell="isbn"' not in page
     assert "Complete Book" in page and "orphaned_scan_file" in page
     narrowed = client.get("/explorer", params={"folder": "library:type:book", "missing": ["author", "filename"]}).text
     assert "orphaned_scan_file" in narrowed and 'data-title="Complete Book"' not in narrowed
@@ -90,8 +90,8 @@ def test_tidy_swap_apply_and_the_pane_edit(client):
     saved = client.post(f"/explorer/entry/{messy}/update-field", json={"field": "publisher", "value": "Seuil"}).json()
     assert saved["before"] == {messy: {"publisher": ""}}
     assert client.post("/explorer/books/apply", json={"changes": {messy: {"nope": "1"}}}).status_code == 400
-    assert client.get(f"/explorer/books/set?uids={messy},{swapped}").status_code == 200
-    assert client.get(f"/explorer/books/find?uids={messy}").status_code == 200
+    assert client.get(f"/explorer/books/set?uids={messy},{swapped}").status_code == 404  # Set and Find details left with the Library (5.9.0)
+    assert client.get(f"/explorer/books/find?uids={messy}").status_code == 404
 
 
 def test_an_entry_with_a_file_offers_read_on_its_row_and_menu(client):
@@ -100,7 +100,7 @@ def test_an_entry_with_a_file_offers_read_on_its_row_and_menu(client):
         euid = db.save_edition(conn, with_file, {})
         assert db.set_edition_file(conn, euid, b"%PDF-1.4 x", "a.pdf") is None
     page = client.get("/explorer", params={"folder": "library:type:book"}).text
-    assert f'data-read="/library/{with_file}/read?edition={euid}"' in page and 'data-explorer-cmd="read"' in page
+    assert f'data-read="/library/{with_file}/read?edition={euid}"' in page
     assert page.count('data-read="') == 1  # the one without a file offers none
 
 
@@ -126,12 +126,12 @@ def test_found_details_are_reviewed_then_applied(client, monkeypatch):
     assert best["sure"] and best["fields"]["title"] == "The Architext"
     assert {r["field"] for r in best["rows"] if r["ticked"]} == {"title", "subtitle", "author", "year", "publisher", "cover"}
     assert not answer[1]["sure"] and not any(r["ticked"] for r in answer[1]["rows"])
-    review = client.get("/explorer/books/find/one", params={"uid": uid}).text
-    assert "The Architext" in review and "data-book-field" in review
     picks = {r["field"]: r["new"] for r in best["rows"] if r["ticked"]}
-    done = client.post("/explorer/books/find/apply", json={"picks": {uid: picks}}).json()
-    assert done["rows"][uid]["author"] == "Gérard Genette" and done["rows"][uid]["cover"]
-    undone = client.post("/explorer/books/apply", json={"changes": done["undo"]}).json()
+    with _conn(client) as conn:
+        undo = book_find.apply(conn, {uid: picks})
+        row = library_edit.row_of(conn, uid)
+    assert row["author"] == "Gérard Genette" and row["cover"]
+    undone = client.post("/explorer/books/apply", json={"changes": undo}).json()
     assert undone["rows"][uid]["title"] == "genette 1992 the architext" and undone["rows"][uid]["cover"] == ""
 
 
@@ -192,12 +192,9 @@ def test_the_settings_job_fills_sure_matches_and_keeps_the_rest_for_review(clien
         assert "1 authors added, 1 books waiting" in book_details.find_missing(conn)
         assert library_edit.row_of(conn, uid)["author"] == "Frank Herbert" and library_edit.row_of(conn, uid)["publisher"] == ""
         assert book_details.find_missing(conn) == "Nothing is missing" and book_find.waiting_count(conn) == 1
-    settings = client.get("/settings/library?view=find").text
-    assert "1 waiting for review" in settings and 'id="find-pages-form"' in settings
-    review = client.get("/explorer/books/found").text
-    assert "Chilton" in review and "data-book-dismiss" in review
-    client.post("/explorer/books/find/apply", json={"picks": {uid: {"publisher": "Chilton"}}})
     with _conn(client) as conn:
+        book_find.apply(conn, {uid: {"publisher": "Chilton"}})
+        book_find.settle(conn, [uid])
         assert book_find.waiting_count(conn) == 0 and library_edit.row_of(conn, uid)["publisher"] == "Chilton"
     client.post("/settings/library/find-pages", data={"pages": "2"})
     client.post("/settings/library/find-fill", data={})
@@ -215,7 +212,7 @@ def test_plack_settings_list_the_books_that_need_a_look(client):
         scan = _book(conn, "scan_0042.pdf")
     page = client.get("/settings/web-apps/plack").text
     assert "Needs a look" in page and "Title is a file name" in page and "No author" in page
-    assert f"/explorer/books/find?uids={scan}" in page.replace("%2C", ",")
+    assert "/plack#/care/missing" in page
     window = client.get("/settings/web-apps/plack/needs/filename").text
     assert "scan_0042.pdf" in window and f'href="/library/{scan}"' in window and "Dune" not in window
     assert client.get("/settings/web-apps/plack/needs/nonsense").status_code == 404

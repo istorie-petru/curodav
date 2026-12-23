@@ -7,9 +7,9 @@
 
   function dateBox(value, label, onChange) {
     const f = el("div", "dtf dtf-date"); f.dataset.dtf = "date";
-    const shown = el("input", "dtf-input"); shown.type = "text"; shown.value = value; shown.autocomplete = "off"; shown.spellcheck = false; shown.setAttribute("aria-label", label);
+    const shown = el("input", "dtf-input"); shown.type = "text"; shown.readOnly = true; shown.value = value; shown.autocomplete = "off"; shown.spellcheck = false; shown.setAttribute("aria-label", label);
     const b = el("button", "dtf-btn"); b.type = "button"; b.tabIndex = -1; b.setAttribute("aria-label", t("Choose %(a)s", { a: label.toLowerCase() })); b.setAttribute("aria-haspopup", "dialog");
-    b.append(window.CCUI.icon("chevron-down"));
+    b.append(cd.icon("chevron-down"));
     const hidden = el("input", "dtf-value"); hidden.type = "hidden"; hidden.value = value;
     hidden.addEventListener("change", () => onChange(hidden.value));
     f.append(shown, b, hidden);
@@ -22,7 +22,7 @@
     const box = el("span", "cover-field");
     const pick = el("button", "cover-field-pick"); pick.type = "button"; pick.setAttribute("aria-label", opts.label);
     const shown = el("span");
-    pick.append(shown, window.CCUI.icon("chevron-down"));
+    pick.append(shown, cd.icon("chevron-down"));
     let value = opts.value || "", typing = false, extra = null;
     const typedName = opts.date ? t("On a day") : t("Type it");
     const inheritName = opts.emptyName ? opts.emptyName : opts.inherit ? t("As in Settings: %(a)s", { a: opts.inherit }) : t("As in Settings");
@@ -57,7 +57,7 @@
       if (presets.length) entries.push(null);
       presets.forEach((p) => entries.push({ label: p, checked: m === p, onSelect: choose(p, false) }));
       entries.push(null, { label: typedName, checked: m === TYPED, onSelect: choose(value.startsWith("=") ? "" : value, true) });
-      window.CCUI.menu.open({ anchor: pick, matchWidth: true, ariaLabel: opts.label, entries: entries.filter((e, i, a) => e || (i > 0 && a[i - 1])) });
+      cd.menu(pick, entries.filter((e, i, a) => e || (i > 0 && a[i - 1])), { matchWidth: true, label: opts.label });
     });
     box.append(pick);
     draw();

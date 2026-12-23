@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{# New time without dragging on the grid (the calendar panel's + Time). #}
+{% block title %}{{ _("New time") }}{% endblock %}
+{% block content %}
+{% call modal(kind="new", title='New time', form='time-form', creating=true) %}
+{% include "_time_allocation_new_form.html" %}
+{% endcall %}
+{% endblock %}

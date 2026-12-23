@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import sqlite3
+import threading
 
 import pytest
 
@@ -146,3 +147,55 @@ def test_notebook_library_and_finance_start_off_on_a_new_database_and_stay_on_on
         migrations.run(conn)  # the database existed before this run
         value = conn.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone()[0]
         assert set(value.split(",")) == {"finance", "library", "notebook"}
+
+
+def test_an_old_database_migrating_at_the_same_time_leaves_a_new_one_new(tmp_path, monkeypatch):
+    # A restore rehearsal migrates a copy of an old database in the background; a new database starting meanwhile stays new.
+    with db.connect(tmp_path / "old.sqlite") as conn:
+        conn.execute("DELETE FROM schema_migrations WHERE number = 96")
+        conn.commit()
+    original, started = migrations.pending, []
+
+    def pending(conn):
+        todo = original(conn)
+        if not started:  # the new database's run has begun: the old one runs whole, in another thread, before it goes on
+            started.append(True)
+
+            def migrate_old():
+                with sqlite3.connect(tmp_path / "old.sqlite") as old:
+                    migrations.run(old)
+
+            other = threading.Thread(target=migrate_old)
+            other.start()
+            other.join()
+        return todo
+
+    monkeypatch.setattr(migrations, "pending", pending)
+    with db.connect(tmp_path / "new.sqlite") as conn:
+        assert started
+        assert conn.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone() is None
+    with sqlite3.connect(tmp_path / "old.sqlite") as old:
+        assert set(old.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone()[0].split(",")) == {"finance", "library", "notebook"}
+
+
+def test_a_database_from_before_handles_upgrades_and_its_cited_work_becomes_a_source(tmp_path):
+    """Migration 97 (handles) runs long before Notebook Sources exist (186): an old database must still upgrade, and the handle it
+    made then is the source's handle afterwards."""
+    import json
+
+    path = tmp_path / "old.sqlite"
+    with db.connect(path) as conn:
+        uid = db.upsert_citation(conn, {"title": "Istoria românilor", "authors": [{"family": "Giurescu", "given": "Constantin"}], "year": "1966"})
+        conn.execute("DROP TABLE sources")
+        conn.execute("DROP TABLE IF EXISTS citation_handles")
+        conn.execute("ALTER TABLE notebook_documents ADD COLUMN content_json TEXT")
+        bag = json.dumps({"citation": {"uid": uid}})
+        content = {"blocks": [{"type": "paragraph", "data": {"text": f'Text<sup data-footnote-data="{bag.replace(chr(34), "&quot;")}">1</sup>'}}]}
+        conn.execute("INSERT INTO notebook_documents (uid, title, content_json, created_at, updated_at) VALUES ('n1', 'Old', ?, '2026-01-01', '2026-01-01')",
+                     (json.dumps(content),))
+        conn.execute("DELETE FROM schema_migrations WHERE number >= 97")
+        conn.commit()
+        migrations._citation_handles(conn)  # migration 97 alone: it writes the old table, never Sources
+        assert [r[0] for r in conn.execute("SELECT handle FROM citation_handles")] == ["giurescu1966"]
+    with db.connect(path) as conn:  # every migration from 97 on, as an update would
+        assert conn.execute("SELECT handle FROM sources WHERE uid = ?", (uid,)).fetchone()[0] == "giurescu1966"

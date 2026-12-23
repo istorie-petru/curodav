@@ -160,7 +160,7 @@
         // it and re-runs this script's init().
         window.ccApi.dispatchChange({ type: isTask ? "task" : "event", action: "move" });
       }).catch(() => {
-        window.ccToast({ message: "Could not save that move.", variant: "error" });
+        cd.toast({ message: "Could not save that move.", variant: "error" });
       });
     }
 
@@ -203,7 +203,7 @@
         if (!resp.ok) throw new Error("reschedule failed");
         window.ccApi.dispatchChange({ type: "event", action: "move" });
       }).catch(() => {
-        window.ccToast({ message: "Could not save that move.", variant: "error" });
+        cd.toast({ message: "Could not save that move.", variant: "error" });
       });
     }
 

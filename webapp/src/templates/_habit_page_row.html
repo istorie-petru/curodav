@@ -32,7 +32,7 @@
 {% endif %}
 {% endmacro %}
 {% macro habit_page_row(h, compact=false) %}
-<li class="habit-card{% if compact %} is-compact{% endif %}{% if h.color %} habit-c-{{ h.color }}{% endif %}{% if h.done_today and not h.is_avoid %} is-done-today{% endif %}{% if h.is_avoid %} is-avoid{% endif %}" data-uid="{{ h.uid }}">
+<li data-cd-row class="habit-card{% if compact %} is-compact{% endif %}{% if h.color %} habit-c-{{ h.color }}{% endif %}{% if h.done_today and not h.is_avoid %} is-done-today{% endif %}{% if h.is_avoid %} is-avoid{% endif %}" data-uid="{{ h.uid }}">
     <div class="habit-card-check">
         {{ habit_check_control(h, ' habit-check-widget' if compact else '') }}
     </div>

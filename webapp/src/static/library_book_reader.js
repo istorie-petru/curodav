@@ -95,8 +95,8 @@ if (root) {
     closePanel();
     panel.hidden = false;
     panelButton = appearance;
-    window.CCUI.place(panel, { anchor: appearance, align: "end" });
-    panelRelease = window.CCUI.floating.open(closePanel, { panel, anchor: appearance });
+    cd.place(panel, { anchor: appearance, align: "end" });
+    panelRelease = cd.floating.open(closePanel, { panel, anchor: appearance });
     appearance.setAttribute("aria-expanded", "true");
   }));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) closePanel(); });
@@ -230,34 +230,12 @@ if (root) {
   // is; colour, the note and removing sit in its ⋯ menu (and in the popover on the highlight itself).
   function svg(name) { return '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>'; }
   function rowMenu(items) {
-    const wrap = document.createElement("div");
-    wrap.className = "action-menu reader-mark-menu";
-    wrap.innerHTML = '<button type="button" class="action-menu-trigger icon-btn" aria-label="' + window.t("More actions") + '">' + svg("more") + '</button>'
-      + '<div class="action-menu-panel" role="menu"><div class="action-menu-section"></div></div>';
-    const section = wrap.querySelector(".action-menu-section");
+    const wrap = cd("menu", { class: "reader-mark-menu", label: window.t("More actions") });
     items.forEach((it) => {
       if (it.colors) {
-        const row = document.createElement("div");
-        row.className = "reader-mark-colors";
-        Object.keys(COLORS).forEach((name) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "reader-swatch reader-swatch-" + name + (it.colors.color === name ? " is-on" : "");
-          b.setAttribute("aria-label", window.t("Colour %(name)s", { name }));
-          b.addEventListener("click", () => recolor(it.colors, name));
-          row.appendChild(b);
-        });
-        section.appendChild(row);
-        return;
-      }
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "action-menu-item" + (it.danger ? " danger" : "");
-      b.setAttribute("role", "menuitem");
-      b.innerHTML = svg(it.icon) + " <span></span>";
-      b.querySelector("span").textContent = it.label;
-      b.addEventListener("click", it.run);
-      section.appendChild(b);
+        wrap.append(cd.h("div", { class: "reader-mark-colors" }, Object.keys(COLORS).map((name) => cd.h("button", { type: "button",
+          class: "reader-swatch reader-swatch-" + name + (it.colors.color === name ? " is-on" : ""), "aria-label": window.t("Colour %(name)s", { name }), onclick: () => recolor(it.colors, name) }))));
+      } else wrap.append(cd.h("button", { type: "button", icon: it.icon, class: it.danger ? "danger" : "", onclick: it.run }, cd.h("span", {}, it.label)));
     });
     return wrap;
   }
@@ -335,7 +313,6 @@ if (root) {
       list.appendChild(li);
     });
     if (empty) empty.hidden = items.length > 0;
-    if (window.CCActionMenu) window.CCActionMenu.init();
   }
   const renderAnnotations = renderMarks;
   function editNote(a, row) {
@@ -474,8 +451,8 @@ if (root) {
     // Above the chosen words, or below them when there is more room (rule F15). The range is measured inside the
     // book's frame, so it is moved by where that frame sits.
     const box = root.getBoundingClientRect(), x = box.left + off.x, y = box.top + off.y;
-    window.CCUI.place(pop, { rect: { left: x + r.left, right: x + r.right, top: y + r.top, bottom: y + r.bottom }, side: "above", gap: 8, keepPosition: true });
-    if (!popRelease) popRelease = window.CCUI.floating.open(hidePop, { panel: pop });
+    cd.place(pop, { rect: { left: x + r.left, right: x + r.right, top: y + r.top, bottom: y + r.bottom }, side: "above", gap: 8, keepPosition: true });
+    if (!popRelease) popRelease = cd.floating.open(hidePop, { panel: pop });
   }
   function onSelection(doc, index) {
     const sel = doc.getSelection();
@@ -851,7 +828,7 @@ if (root) {
     bookmarks.push(Object.assign({ uid: made.uid }, data));
     bookmarks.sort((a, b) => a.fraction - b.fraction);
     renderBookmarks();
-    if (window.ccToast) window.ccToast({ message: window.t("Bookmarked: %(label)s", { label }), title: window.t("Bookmark"), icon: "bookmark" });
+    cd.toast({ message: window.t("Bookmarked: %(label)s", { label }), title: window.t("Bookmark"), icon: "bookmark" });
   });
 
   // ---- Define ----
@@ -975,7 +952,7 @@ if (root) {
     const done = await sayServer(text, lang);
     if (done === true || !speaking) return;
     stopSpeaking();
-    if (window.ccToast) window.ccToast({ variant: "error", message: done === "server"
+    cd.toast({ variant: "error", message: done === "server"
       ? "The server cannot read aloud: install espeak-ng, or Piper with 'curodav-ctl voice install'"
       : "This browser would not play the reading; check that the page is allowed to play sound" });
   }
@@ -1106,9 +1083,9 @@ if (root) {
   if (ocrBar) ocrBar.querySelector("[data-reader-ocr-start]").addEventListener("click", async () => {
     const url = `/library/editions/${root.dataset.edition}/ocr`;
     const started = await (await fetch(url, { method: "POST", headers: { "X-Requested-With": "fetch" } })).json();
-    if (!started.available) { if (window.ccToast) window.ccToast({ message: started.message, variant: "error" }); return; }
+    if (!started.available) { cd.toast({ message: started.message, variant: "error" }); return; }
     ocrBar.hidden = true;
-    const toast = window.ccToast ? window.ccToast({ title: "Making it searchable", message: "Reading the pages, this can take a while", icon: "scan-text", persistent: true, progress: null }) : null;
+    const toast = cd.toast({ title: "Making it searchable", message: "Reading the pages, this can take a while", icon: "scan-text", persistent: true, progress: null });
     const poll = async () => {
       const s = await (await fetch(url)).json();
       if (s.state === "running") return setTimeout(poll, 3000);

@@ -1,0 +1,95 @@
+/* The component kit's own styles (static/ui/kit/, built into ui/kit.css). The look of the parts lives with their classes in
+   style.css, which every page loads; this file holds what the elements themselves need: how a tag lays out, the room it keeps
+   before its script has drawn it, and the few parts that are new with the kit. */
+:where(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-page-drop, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-crop, cd-empty, cd-picture, cd-recurrence, cd-bulk-bar, cd-breadcrumb, cd-all-apps, cd-video, cd-segmented){display:block;}
+:where(cd-row){display:block;}
+:where(cd-menu, cd-search-field, cd-stepper, cd-switch, cd-slider, cd-player){display:inline-flex;}
+:where(cd-icon, cd-pill){display:contents;}
+/* The author style above wins over the browser's own rule for the hidden attribute. */
+:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-row, cd-menu, cd-search-field, cd-segmented, cd-pill, cd-recurrence, cd-all-apps)[hidden]{display:none;}
+cd-window[id="modal-target"]{display:block;}
+cd-recurrence.recurrence-preset-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);}
+
+/* Before the script: the tag keeps the size it will have, and what it holds does not show as bare text. */
+:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-recurrence, cd-upload, cd-search-field, cd-stepper):not(:defined){display:block; min-height:var(--control-height, 38px); visibility:hidden; overflow:hidden;}
+:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-recurrence):not(:defined) > *{display:none;}
+cd-switch:not(:defined){display:inline-block; width:38px; height:22px;}
+cd-menu:not(:defined){display:inline-block; width:34px; height:34px; visibility:hidden;}
+cd-menu:not(:defined) > *, cd-window:not(:defined) > [slot], cd-all-apps:not(:defined) > *, cd-page-drop:not(:defined), cd-row:not(:defined) > [slot="edit"]{display:none;}
+cd-row:not(:defined){min-height:44px; display:block;}
+cd-slider:not(:defined){height:16px;}
+cd-empty:not(:defined){min-height:120px;}
+cd-pill:not(:defined){display:inline-block; font-size:var(--text-sm); color:var(--fg-secondary);}
+.cd-safe-probe{position:fixed; visibility:hidden; pointer-events:none; width:0; height:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+
+/* The bar of a song, a video or a volume. */
+cd-slider{align-items:center; flex:1; height:20px; min-width:60px; cursor:pointer; touch-action:none; border-radius:var(--radius-sm);}
+cd-slider:focus-visible{outline:2px solid var(--accent-neutral); outline-offset:2px;}
+.cd-slider-track{flex:1; height:4px; border-radius:2px; background:var(--separator); overflow:hidden;}
+.cd-slider-track > span{display:block; height:100%; width:0; border-radius:inherit; background:var(--fg-secondary);}
+cd-slider:is(:hover, :focus-visible) .cd-slider-track > span{background:var(--accent);}
+.cd-player{align-items:center; gap:var(--space-2); width:100%; padding:var(--space-1) var(--space-2); border-radius:var(--radius-pill); background:var(--bg-secondary);}
+.cd-player-time{font-size:var(--text-sm); color:var(--fg-secondary); font-variant-numeric:tabular-nums; white-space:nowrap;}
+.cd-video{position:relative; background:#000; border-radius:var(--radius-md); overflow:hidden;}
+.cd-video > video{display:block; width:100%; max-height:70vh;}
+.cd-video-bar{position:absolute; left:0; right:0; bottom:0; display:flex; align-items:center; gap:var(--space-2); padding:var(--space-4) var(--space-2) var(--space-1); color:#fff; font-size:var(--text-sm); font-variant-numeric:tabular-nums; background:linear-gradient(transparent, rgba(0,0,0,.65));}
+.cd-video-bar .icon-btn{color:#fff; background:none;}
+.cd-video-bar .cd-slider-track{background:rgba(255,255,255,.35);}
+.cd-video-bar .cd-slider-track > span{background:#fff;}
+/* The crop editor is a window as wide as its picture. */
+.modal.cropper-panel{width:auto; min-width:0; max-height:94vh;}
+.modal.cropper-panel > .modal-body{padding:0;}
+@media (max-width:720px){.modal.cropper-panel{width:100%;}}
+cd-segmented .seg-btn{display:inline-flex; align-items:center; justify-content:center; gap:6px;}
+.action-menu-panel:has(> * > .action-menu-item > .ctx-key){max-width:320px;}
+/* A panel's own search or add box stays put and the list scrolls behind it: the head reaches over the panel's padding, so nothing shows above it. */
+.multiselect-panel, .action-menu-panel{--cd-pad:6px; overscroll-behavior:contain; scroll-padding-block:52px;}
+.action-menu-panel{--cd-pad:var(--space-1);}
+:is(.multiselect-panel, .action-menu-panel) > :is(.cd-panel-head, .cd-panel-foot){position:sticky; z-index:2; margin:0 calc(-1 * var(--cd-pad)); padding:var(--cd-pad); background:var(--bg-elevated); border-radius:0;}
+:is(.multiselect-panel, .action-menu-panel) > .cd-panel-head{top:calc(-1 * var(--cd-pad)); margin-top:calc(-1 * var(--cd-pad)); margin-bottom:var(--cd-pad); border-bottom:1px solid var(--separator);}
+:is(.multiselect-panel, .action-menu-panel) > .cd-panel-foot{bottom:calc(-1 * var(--cd-pad)); margin-bottom:calc(-1 * var(--cd-pad)); margin-top:var(--cd-pad); border-top:1px solid var(--separator);}
+.action-menu-panel.has-find{width:260px; max-height:min(420px, calc(100dvh - 16px)); overflow-y:auto;}
+.cd-panel-none{margin:0; padding:var(--space-2) var(--space-2) var(--space-1); color:var(--text-muted);}
+.cd-panel-none[hidden]{display:none;}
+.action-menu-panel.has-find .action-menu-item[hidden], .action-menu-panel.has-find .action-menu-section:not(:has(.action-menu-item:not([hidden]))){display:none;}
+
+/* Whatever cd.popover opens is above every window, sheet and bar, however many are open (tokens.css --z-floating). */
+.cd-floats{z-index:var(--z-floating, 300) !important;}
+/* A value of several parts: one line of text in its row, and one menu with a line for each part. */
+.parts{min-width:0;}
+.parts-trigger{display:flex; align-items:center; gap:4px; width:100%; min-height:30px; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;}
+.parts-text{min-width:0; padding:4px 0; overflow-wrap:anywhere;}
+.parts-trigger > .icon{flex:none; color:var(--fg-tertiary); opacity:.7;}
+.parts.is-blank .parts-text{color:var(--fg-tertiary);}
+.parts-panel{display:none;}
+.parts-lines.vf-inline{display:block;}
+.parts-lines .vf-add{color:var(--fg-secondary);}
+.parts-panel.is-open{display:block; padding:0 var(--space-3); background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-md); box-shadow:var(--elevation-3); overflow-y:auto; font-size:var(--text-base);}
+
+/* No bold in the interface (István 2026-12-21): case, place and a muted colour say what matters. Only a window's title and the filled button
+   are a little heavier (--font-weight-strong). Text a person wrote or reads (notes, documents, articles) keeps its own bold. */
+:where(h1, h2, h3, h4, h5, h6, b, strong, th, dt, legend, optgroup){font-weight:var(--font-weight-regular, 400);}
+.modal.modal.modal .modal-header :is(h1, h2){font-size:var(--text-base, 15px) !important; font-weight:var(--font-weight-strong, 500);} /* a window has one text size (M6), in every app */
+.modal .field > span:first-child:not([class]){color:var(--fg-secondary); text-transform:uppercase; letter-spacing:.02em;} /* as a label */
+:where(.tiptap, .md-view, .dp, .teach-doc, .sheet-paper, .nb-reader-body, .reader-body, .article-body, .detail-text, .entry-section-body) :where(h1, h2, h3, h4, h5, h6, b, strong, th, dt){font-weight:var(--font-weight-text, 600);}
+.look-trigger > .look-preview[hidden]{display:none;}
+
+/* Side panel (István 2026-12-22, "one right sidebar look"): every right sidebar wears this shell, the docked view window's.
+   It touches the header bar, is page white with one thin line on its left, and is --side-w wide (420px; the drag edge of
+   right_sidebar.js changes it as --rsb-w). A panel about one thing opens with .cd-side-head: a 40px picture or icon, the
+   title (with a quiet line under it), then its tools, ⋯ and X last; its rows (cd-inspector or the server's vi-rows) sit in
+   soft grey cards, as in View windows (look A). A panel for finding your way (folders, outline, days) keeps calm rows. */
+:root{--side-w:420px;}
+.cd-side{box-sizing:border-box; background:var(--bg-elevated); border-left:1px solid var(--separator);}
+.cd-side-head{display:flex; align-items:center; gap:var(--space-3); min-height:40px; margin:0 0 var(--space-3);}
+.cd-side-head > .cd-side-pic{flex:none; width:40px; height:40px; display:grid; place-items:center; overflow:hidden;
+  border-radius:var(--radius-md, 8px); background:var(--bg-secondary); color:var(--fg-secondary);}
+.cd-side-head > .cd-side-pic :is(img, .snd-art, .plk-cover){width:100%; height:100%; object-fit:cover;}
+.cd-side-head > .cd-side-pic .icon, .cd-side-head > .cd-side-pic svg{width:20px; height:20px;}
+.cd-side-title{flex:1; min-width:0; font-size:var(--text-base, 15px); line-height:1.3; overflow-wrap:anywhere;}
+.cd-side-title > :first-child{margin:0; font-size:inherit; font-weight:var(--font-weight-regular, 400);}
+.cd-side-title > small, .cd-side-title > .cd-side-sub{display:block; color:var(--fg-secondary); font-size:var(--text-sm);}
+.cd-side-head > .icon-btn{flex:none;}
+.cd-side :is(cd-inspector, .vi-rows):not(:is(cd-inspector, .vi-rows) *){background:var(--bg-secondary); border-radius:var(--radius-lg); padding:0 var(--space-3); margin:0 0 var(--space-3);}
+.cd-side :is(cd-inspector, .vi-rows):empty{display:none;}
+.cd-side .vi-row:last-child, .cd-side cd-row:last-child .vi-row{border-bottom:0;}

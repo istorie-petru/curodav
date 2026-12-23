@@ -66,7 +66,7 @@ def listing(conn: sqlite3.Connection, entry_type: str, space: str, query: str, s
         fields = media.fields_of(c["type"])
         detail = media.DETAIL.get(c["type"], "")
         items.append({"type": "entry", "uid": c["uid"], "title": row["title"] or "Untitled", "row": row, "cover": row["cover"], "icon": kind.icon, "color": "teal",
-                      "sub": " · ".join(x for x in (row["author"], row["year"]) if x), "tags": list(c.get("keywords") or []), "updated": c.get("updated_at") or "", "open_url": f"/library/{c['uid']}",
+                      "sub": " · ".join(x for x in (row["author"], row["year"]) if x), "tags": list(c.get("keywords") or []), "updated": c.get("updated_at") or "", "open_url": f"/plack?open={c['uid']}",
                       "read": read_url(files, c["uid"]), "progress": media.status_label(row["status"], kind.verb) if row["status"] in media.STATUS_KEYS else "",
                       "fields": fields, "kind_name": kind.name, "author_label": media.author_label(c["type"]), "detail": detail, "detail_value": row.get(detail, "") if detail else "",
                       "status_label": media.status_label(row["status"], kind.verb) if row["status"] in media.STATUS_KEYS else "", "status_color": STATUS_COLORS.get(row["status"] or "", "gray")})

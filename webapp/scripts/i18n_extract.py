@@ -4,7 +4,7 @@
     python scripts/i18n_extract.py --missing notebook   # the untranslated texts of one area, as JSON to fill in
 
 Marked texts: `_("...")` and `ngettext("...", ...)` in templates, `N_("...")`, `gettext("...")` and `_("...")` in
-Python, `t("...")` and `tn("...", ...)` in scripts. Each file belongs to one area (AREAS below), and each area has
+Python, `t("...")`, `tr("...")` (the kit) and `tn("...", ...)` in scripts. Each file belongs to one area (AREAS below), and each area has
 its own catalog file src/i18n/<lang>/<area>.json.
 """
 
@@ -35,9 +35,9 @@ AREAS = [  # first match of a file's name wins; anything else is "core"
 PATTERNS = {
     ".html": [r'\b_\(\s*"((?:[^"\\]|\\.)*)"', r"\b_\(\s*'((?:[^'\\]|\\.)*)'", r'\bngettext\(\s*"((?:[^"\\]|\\.)*)"'],
     ".py": [r'\bN_\(\s*"((?:[^"\\]|\\.)*)"', r'\bgettext\(\s*"((?:[^"\\]|\\.)*)"', r'\b_\(\s*"((?:[^"\\]|\\.)*)"', r'\bngettext\(\s*"((?:[^"\\]|\\.)*)"'],
-    ".js": [r'(?<![\w.])(?:window\.)?t\(\s*"((?:[^"\\]|\\.)*)"', r'\b(?:ccToast\w*|toast)\(\s*\{[^}]*?\b(?:message|title)\s*:\s*"((?:[^"\\]|\\.)*)"(?!\s*\+)', r'\btoast\(\s*"((?:[^"\\]|\\.)*)"(?!\s*\+)', r"(?<![\w.])t\(\s*'((?:[^'\\]|\\.)*)'", r'(?<![\w.])tn\(\s*"((?:[^"\\]|\\.)*)"'],
+    ".js": [r'(?<![\w.])(?:window\.|cd\.)?tr?\(\s*"((?:[^"\\]|\\.)*)"', r'\b(?:ccToast\w*|toast)\(\s*\{[^}]*?\b(?:message|title)\s*:\s*"((?:[^"\\]|\\.)*)"(?!\s*\+)', r'\btoast\(\s*"((?:[^"\\]|\\.)*)"(?!\s*\+)', r"(?<![\w.])t\(\s*'((?:[^'\\]|\\.)*)'", r'(?<![\w.])tn\(\s*"((?:[^"\\]|\\.)*)"'],
 }
-SKIP = re.compile(r"/(vendor|foliate|__pycache__|i18n)/|bundle_[abc]\.js$")
+SKIP = re.compile(r"/(vendor|foliate|__pycache__|i18n)/|bundle_[abc]\.js$|/ui/kit\.js$")
 
 
 def area_of(path: Path) -> str:

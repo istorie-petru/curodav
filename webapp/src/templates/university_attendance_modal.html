@@ -3,8 +3,7 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ _("Attendance") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=discipline ~ ', ' ~ (event.start_at[:10]|short_day), size="small", form='university-attendance-form') %}
-<div class="card">
+{% call modal(kind="action", title=discipline ~ ', ' ~ (event.start_at[:10]|short_day), size="small", form='university-attendance-form') %}
 <form method="post" id="university-attendance-form" action="/university/class/{{ event.uid }}/attendance">
     <input type="hidden" name="back" value="{{ back }}">
     <div class="field-grid">
@@ -15,6 +14,5 @@
         <div class="field field-wide"><label>{{ _("Note") }}</label>{{ text_input({'name': 'note', 'value': mark.note, 'maxlength': 200}) }}</div>
     </div>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

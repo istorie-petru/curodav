@@ -91,7 +91,7 @@
        item) with three tabs. The book is searched from the header field; its results take the panel's place while it holds text.
        A file with no library entry (explorer) has no highlights or About, and keeps a Search tab when its frame has no header field. #}
     {% set _header_search = not pane and not (explorer_frame is defined and explorer_frame) %}
-    <aside class="notebook-sidebar reader-side-panel" aria-label="{{ _("About this book") }}" data-reader-side-panel>
+    <aside class="notebook-sidebar reader-side-panel cd-side" aria-label="{{ _("About this book") }}" data-reader-side-panel>
         <header class="reader-side-head">
             {% if c.uid %}<a class="reader-side-cover" href="/library/{{ c.uid }}" data-modal title="{{ _("About this book") }}" aria-label="{{ _("About this book") }}">{% else %}<span class="reader-side-cover">{% endif %}
                 {% if cover %}<img src="{{ cover }}" alt="">{% else %}{{ icon('book-open', 'icon-sm') }}{% endif %}

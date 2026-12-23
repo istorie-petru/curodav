@@ -11,14 +11,16 @@ import gzip
 import shutil
 import sqlite3
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .migrations_citations import citation_editions
-from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log
-from . import migrations_contacts, migrations_feeds, migrations_notes, migrations_files, migrations_notifications, migrations_library, migrations_university, migrations_spaces, migrations_study
+from .migrations_media import annotation_colors, bookmarks, citation_space, edition_language, reading_time, book_annotations, cite_an_edition, reader_state, citation_series, editions_in_calibre, media_tracking, progress_log, stable_uids
+from . import migrations_sources, migrations_time
+from . import migrations_contacts, migrations_feeds, migrations_notes, migrations_files, migrations_notifications, migrations_library, migrations_university, migrations_spaces, migrations_study, migrations_tokens
 
 
 @dataclass(frozen=True)
@@ -34,13 +36,15 @@ def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
 
 
 DRY_RUN = False  # set while `dry_run` migrates a copy: a migration that moves files leaves the real ones alone
-_existing_install = False  # set by `run`: the database had migrations applied before this run, so it is not new
+# Set by `run` for the run in progress: the database had migrations applied before it, so it is not new. Kept per thread, since a
+# run is one thread: a restore rehearsal migrating a copy in the background must not make a fresh database look old.
+_run = threading.local()
 
 
 def _modules_stay_on(conn: sqlite3.Connection) -> None:
     """Notebook, Library and Finance became modules that a new installation starts without. An installation that already
     existed keeps them on."""
-    if not _existing_install:
+    if not getattr(_run, "existing_install", False):
         return
     row = conn.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone()
     keys = {k for k in ((row[0] if row else "") or "").split(",") if k} | {"notebook", "library", "finance"}
@@ -53,7 +57,6 @@ def _citation_handles(conn: sqlite3.Connection) -> None:
                  "edition_uid TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, UNIQUE (citation_uid, edition_uid))")
     import json
 
-    from . import citation_handles
     from .db.notebook import _extract_footnote_citation_uids
 
     if "content_json" not in _columns(conn, "notebook_documents"):  # gone since migration 182: nothing left to read here
@@ -64,7 +67,39 @@ def _citation_handles(conn: sqlite3.Connection) -> None:
         except ValueError:
             continue
         for ref in refs:
-            citation_handles.ensure(conn, ref)
+            _handle_at_97(conn, ref)
+
+
+def _handle_at_97(conn: sqlite3.Connection, ref: str) -> None:
+    """Migration 97's own copy of how a handle was made then (into citation_handles). Since 5.9.0 citation_handles.ensure writes
+    Notebook Sources, whose table only comes with migration 186, so an old database cannot use it here."""
+    import re
+    import unicodedata
+    from datetime import datetime, timezone
+
+    from . import db
+
+    uid, _, edition = ref.partition("@")
+    if conn.execute("SELECT 1 FROM citation_handles WHERE citation_uid = ? AND edition_uid = ?", (uid, edition)).fetchone():
+        return
+    work = conn.execute("SELECT 1 FROM citations WHERE uid = ?", (uid,)).fetchone()
+    if work is None:
+        return
+    c = db.with_edition(conn, db.get_citation(conn, uid), edition) or {}
+
+    def word_of(text: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower())
+
+    family = next((word_of(a.get("family") or a.get("given") or "") for a in c.get("authors") or [] if a.get("family") or a.get("given")), "")
+    word = family or next((w for w in (word_of(x) for x in (c.get("title") or "").split()) if w), "") or "source"
+    word = "s" + word if word[0].isdigit() else word
+    base = word[:40] + re.sub(r"[^0-9]", "", str(c.get("year") or ""))[:4]
+    candidate, n = base, 1
+    while conn.execute("SELECT 1 FROM citation_handles WHERE handle = ? COLLATE NOCASE", (candidate,)).fetchone():
+        n += 1
+        candidate = base + (chr(ord("a") + n - 1) if n <= 26 else str(n))
+    conn.execute("INSERT INTO citation_handles (handle, citation_uid, edition_uid, created_at) VALUES (?, ?, ?, ?)",
+                 (candidate, uid, edition, datetime.now(timezone.utc).isoformat()))
 
 
 def _notes_as_markdown(conn: sqlite3.Connection) -> None:
@@ -242,6 +277,25 @@ def _timing_statistics(conn: sqlite3.Connection) -> None:
         "count INTEGER NOT NULL DEFAULT 0, total_ms REAL NOT NULL DEFAULT 0, max_ms REAL NOT NULL DEFAULT 0, "
         "slow INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, kind, name))"
     )
+
+
+def _list_snapshots(conn: sqlite3.Connection) -> None:
+    from . import list_changes
+
+    conn.execute(list_changes.TABLE)
+
+
+def _task_reminders(conn: sqlite3.Connection) -> None:
+    if "reminders_json" not in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}:
+        conn.execute("ALTER TABLE tasks ADD COLUMN reminders_json TEXT NOT NULL DEFAULT '[]'")
+
+
+def _events_remind_as_they_say(conn: sqlite3.Connection) -> None:
+    """A timed event with no reminders used to be told at its start anyway. From now on an empty list means no reminder
+    (István 2026-12-22), so every older one that relied on the old rule gets that start reminder as a real entry and goes on
+    as before. All-day events never had one."""
+    conn.execute("UPDATE events SET reminders_json = '[0]' WHERE COALESCE(all_day, 0) = 0 "
+                 "AND (reminders_json IS NULL OR TRIM(reminders_json) IN ('', '[]', 'null'))")
 
 
 def _tag_tables(conn: sqlite3.Connection) -> None:
@@ -689,6 +743,14 @@ MIGRATIONS: list[Migration] = [
     Migration(180, "Finance accounts get a colour, a closing date, a goal and a limit; transfers between currencies; monthly limits per tag", _finance_rework),
     Migration(181, "Contacts can be organisations, and a person links to the organisation they work at", migrations_contacts.organisations),
     Migration(182, "Notes are stored as Markdown only: the old block column goes, names keep what they point at", migrations_notes.markdown_only, destructive=True),
+    Migration(183, "Phones paired with Mini may read University, for its Academic card", migrations_tokens.mini_reads_university, destructive=True),
+    Migration(184, "Songs and videos get an id that never changes, beside their number", stable_uids, destructive=True),
+    Migration(185, "Time allocations: Work joins the Sleep and Leisure rules, and work sessions become Work allocations", migrations_time.sessions_become_allocations, destructive=True),
+    Migration(186, "The Library's cited works become Notebook Sources; works with no file that nobody tracks leave Plack", migrations_sources.library_to_sources, destructive=True),
+    Migration(187, "Long lists remember their last few versions, so a phone can ask for only what changed", _list_snapshots),
+    Migration(188, "Tasks keep reminders, in minutes before they are due, as events do", _task_reminders),
+    Migration(189, "Events that were told at their start without a reminder of their own keep it as a real reminder", _events_remind_as_they_say,
+              destructive=True),
 ]
 
 
@@ -768,8 +830,7 @@ def run(conn: sqlite3.Connection) -> list[int]:
     if ahead:
         raise MigrationError(f"This database was migrated by a newer release (migrations {', '.join(map(str, ahead))}). "
                              f"Restore the backup taken before that update, or run the newer release: 'curodav-ctl revert' does the first.")
-    global _existing_install
-    _existing_install = bool(applied_numbers(conn))
+    _run.existing_install = bool(applied_numbers(conn))
     todo = pending(conn)
     backup: Path | None = None
     applied = []

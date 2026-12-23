@@ -1,56 +1,22 @@
 (function () {
-  let dialog, form, input, label, current;
-
-  function build() {
-    dialog = document.createElement("dialog");
-    dialog.className = "habit-amount-dialog";
-    dialog.innerHTML =
-      '<form class="habit-amount-form" method="dialog">' +
-      '<div class="modal-header"><h1 class="habit-amount-label"></h1></div>' +
-      '<div class="modal-body"><input id="habit-amount-input" type="number" name="value" min="0" max="999999" step="1" inputmode="numeric" aria-label="Amount"></div>' +
-      '<div class="modal-footer">' +
-      '<button type="button" class="btn ghost" data-habit-amount-cancel><svg class="icon icon-sm" aria-hidden="true"><use href="#icon-chevron-left"></use></svg> Cancel</button>' +
-      '<span class="spacer"></span>' +
-      '<button type="submit" class="btn primary"><svg class="icon icon-sm" aria-hidden="true"><use href="#icon-check-square"></use></svg> Save</button>' +
-      "</div></form>";
-    document.body.appendChild(dialog);
-    form = dialog.querySelector("form");
-    input = dialog.querySelector("input");
-    label = dialog.querySelector(".habit-amount-label");
-    dialog.querySelector("[data-habit-amount-cancel]").addEventListener("click", () => dialog.close());
-    // Escape closes just this popup, never the modal underneath
-    // (modal.js listens for Escape on the document).
-    dialog.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") e.stopPropagation();
-    });
-    dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) dialog.close(); // backdrop
-    });
-    form.addEventListener("submit", onSubmit);
-  }
+  let current, float;
 
   function prettyDate(iso) {
-    const d = new Date(iso + "T12:00:00");
-    return isNaN(d) ? iso : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    return window.cd.dates.fmtDay(iso) || iso; // the hub's words for a day: Today, Yesterday, 20 Jan
   }
 
-  // Centred below the day, or above it when there is more room (rule F15).
-  function place(trigger) {
-    dialog.classList.add("is-anchored");
-    window.CCUI.place(dialog, { anchor: trigger, align: "center", gap: 8 });
-  }
-
+  // How much was done that day: a small form under the day pressed.
   function open(trigger) {
-    if (!dialog) build();
+    if (float && float.isOpen() && current === trigger) { float.close(); return; }
     current = trigger;
+    const { h } = cd;
     const unit = trigger.dataset.unit || "";
-    label.textContent = prettyDate(trigger.dataset.date) + (unit ? " \u00b7 " + unit : "");
+    const title = prettyDate(trigger.dataset.date) + (unit ? " \u00b7 " + unit : "");
+    const input = h("input", { type: "number", name: "value", min: "0", max: "999999", step: "1", inputmode: "numeric", "aria-label": t("Amount") });
     input.value = trigger.dataset.value || trigger.dataset.target || "";
-    dialog.showModal();
-    place(trigger);
-    // One floating element at a time (rule F15): anything else that floats closes, and the registry forgets this one on close.
-    const release = window.CCUI.floating.open(() => { if (dialog.open) dialog.close(); }, { panel: dialog, anchor: trigger });
-    dialog.addEventListener("close", release, { once: true });
+    const panel = h("form", { class: "habit-amount-pop action-menu-panel", role: "dialog", "aria-label": title, onsubmit: onSubmit },
+      h("strong", {}, title), h("div", { class: "habit-amount-line" }, input, h("button", { type: "submit", class: "btn primary" }, t("Save"))));
+    float = cd.popover({ panel, anchor: trigger, align: "center", gap: 8 });
     input.focus();
     input.select();
   }
@@ -58,7 +24,7 @@
   async function onSubmit(e) {
     e.preventDefault();
     if (!current) return;
-    const raw = input.value.trim();
+    const raw = e.target.elements.value.value.trim();
     const value = raw === "" ? current.dataset.target || "1" : raw;
     const body = new FormData();
     body.append("completion_date", current.dataset.date);
@@ -70,15 +36,15 @@
         const data = await resp.json().catch(() => ({}));
         throw new Error(data.error || "Could not save that.");
       }
-      dialog.close();
-      if (inModal && window.CCModal) {
-        window.CCModal.markChangedWith({ type: "task", action: "checkin" });
-        await window.CCModal.refresh();
+      float.close();
+      if (inModal) {
+        cd.window.markChangedWith({ type: "task", action: "checkin" });
+        await cd.window.refresh();
       } else if (!(window.ccApi && window.ccApi.dispatchChange({ type: "task", action: "checkin" }))) {
         window.location.reload();
       }
     } catch (err) {
-      window.ccToast && window.ccToast({ message: err.message, variant: "error" });
+      cd.toast({ message: err.message, variant: "error" });
     }
   }
 

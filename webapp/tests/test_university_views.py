@@ -138,3 +138,30 @@ def test_saving_the_same_time_change_twice_with_the_old_window_moves_nothing_twi
         assert client.post("/settings/academic/slot", data=data, headers=FETCH).status_code == 200
     rows = sqlite3.connect(os.environ["CC_DB_PATH"]).execute("SELECT DISTINCT substr(start_at, 12, 5) FROM events WHERE start_at >= '2026-10-14'").fetchall()
     assert rows == [("13:00",)]
+
+
+def test_only_an_empty_semester_can_be_deleted(client, tmp_path):
+    """István 2026-12-21: Delete is in the semester's three-dots menu only while it holds nothing, and the server refuses otherwise."""
+    from src import db
+    from src import university_plan as up
+
+    with db.connect(tmp_path / "t.db") as conn:
+        full = up.current_semester(conn)["uid"]
+        assert f"/semester/{full}/delete" not in client.get("/settings/academic/semester").text
+        refused = client.post(f"/settings/academic/semester/{full}/delete", headers=FETCH)
+        assert refused.status_code == 409 and "Only an empty semester" in refused.json()["detail"]
+        assert up.get_semester(conn, full)
+
+        empty = client.post("/settings/academic/semester", data={"name": "Spring", "start_date": "2027-02-20", "end_date": "2027-06-30"}, headers=FETCH).json()["uid"]
+        assert f"/semester/{empty}/delete" in client.get("/settings/academic/semester").text
+        # Anything the semester holds keeps it, also without a discipline's tag.
+        for table, columns, values in [("university_slots", "series_uid, semester_uid, discipline_tag", "'x', ?, 'Old'"),
+                                       ("university_grades", "item_id, semester_uid, discipline_tag, grade, updated_at", "'x', ?, 'Old', 9, '2027-03-01'")]:
+            conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({values})", (empty,))
+            conn.commit()
+            assert client.post(f"/settings/academic/semester/{empty}/delete", headers=FETCH).status_code == 409, table
+            conn.execute(f"DELETE FROM {table} WHERE semester_uid = ?", (empty,))
+            conn.commit()
+        assert client.post(f"/settings/academic/semester/{empty}/delete", headers=FETCH).status_code == 200
+        assert not up.get_semester(conn, empty) and up.current_semester(conn)["uid"] == full
+        assert client.post(f"/settings/academic/semester/{empty}/delete", headers=FETCH).status_code == 404

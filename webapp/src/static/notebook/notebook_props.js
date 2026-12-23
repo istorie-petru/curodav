@@ -1,5 +1,5 @@
 // The note's title and its line of properties, both edited in place on the page. The values themselves are edited by
-// static/view_inline.js; this keeps the title, draws the line again after a change that alters it, and adds a property.
+// static/ui/kit/rows.js; this keeps the title, draws the line again after a change that alters it, and adds a property.
 (function () {
   // Opened from the explorer: Back returns to that very folder, where the explorer puts back what was picked and scrolled.
   try {
@@ -22,7 +22,7 @@
   document.addEventListener("notebook-editor-ready", function (e) { editor = e.detail.editor; });
 
   function fail(message) {
-    if (window.ccToast) window.ccToast({ message: message || "Could not save that change", variant: "error" });
+    cd.toast({ message: message || "Could not save that change", variant: "error" });
   }
 
   function post(field, value) {
@@ -85,56 +85,23 @@
       return c.getAttribute("data-prop-key").toLowerCase() === key.toLowerCase();
     });
     if (!found) {
-      found = document.createElement("span");
-      found.className = "nb-prop";
-      found.setAttribute("data-prop-key", key);
-      var k = document.createElement("span");
-      k.className = "nb-prop-k";
-      k.textContent = key;
-      var host = document.createElement("span");
-      host.className = "vi-v vi-editable nb-prop-v";
-      host.setAttribute("data-vi-field", "prop:" + key);
-      host.setAttribute("data-vi-url", url);
-      host.setAttribute("data-vi-empty", "None");
-      host.setAttribute("tabindex", "0");
-      host.setAttribute("role", "button");
-      host.setAttribute("aria-label", "Edit " + key.toLowerCase());
-      host.innerHTML = '<span class="vi-display"><span class="vi-empty">None</span></span>';
-      var tpl = document.createElement("template");
-      tpl.className = "vi-editor";
-      tpl.content.appendChild(document.getElementById("nb-prop-new").content.cloneNode(true));
-      tpl.content.querySelector("input").setAttribute("aria-label", key);
-      host.appendChild(tpl);
-      found.appendChild(k);
-      found.appendChild(host);
+      var editor = cd.h("template", { slot: "edit" });
+      editor.content.append(document.getElementById("nb-prop-new").content.cloneNode(true));
+      editor.content.querySelector("input").setAttribute("aria-label", key);
+      found = cd.h("span", { class: "nb-prop", "data-prop-key": key }, cd.h("span", { class: "nb-prop-k" }, key),
+        cd("row", { cell: true, class: "nb-prop-v", label: key, field: "prop:" + key, url: url }, editor));
       line.insertBefore(found, line.querySelector(".nb-prop-add"));
     }
     var target = found.querySelector(".vi-editable");
     setTimeout(function () { target.click(); }, 0);
   }
 
-  // The name box takes the typing as soon as the list opens.
-  document.addEventListener("click", function (e) {
-    if (!(e.target.closest && e.target.closest(".nb-addprop .multiselect-trigger"))) return;
-    setTimeout(function () {
-      var box = document.querySelector('.multiselect-panel.is-open input[name="nb-addprop_new"]');
-      if (box) box.focus();
-    }, 0);
-  });
-
+  // Picked from the list, or typed and added with Enter: either way the list says so with a change.
   document.addEventListener("change", function (e) {
     if (e.target.name !== "nb-addprop" || !e.target.checked) return;
-    var key = e.target.value;
-    e.target.checked = false;
+    var choice = cd.choiceOf(e.target), key = e.target.value;
+    choice.value = "";
+    choice.close();
     addProperty(key);
   });
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || e.target.name !== "nb-addprop_new") return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    var key = e.target.value;
-    e.target.value = "";
-    e.target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    addProperty(key);
-  }, true);
 })();

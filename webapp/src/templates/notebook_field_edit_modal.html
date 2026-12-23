@@ -11,8 +11,8 @@
 {% if f and not f.builtin %}{% set _void = _menu.append({'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/' ~ f.uid ~ '/delete', 'confirm': 'Delete "' ~ (f.label or f.key) ~ '"? Notes keep any values already stored under it.' ~ (' It is also removed from these templates: ' ~ (using_templates | map(attribute='title') | join(', ')) ~ '.' if using_templates else '')}) %}{% endif %}
 {% set _type_name = ((field_types | selectattr(0, 'equalto', f.type) | map(attribute=1) | first) or f.type) if f else '' %}
 {% set _locked = f and f.builtin %}
-{% call modal(kind="view", title=((f.label or f.key) if f else "New field"), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), menu=_menu) %}
-<form method="post" id="notebook-field-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not f %} data-vf-new="/settings/notebook/" data-vf-required="label"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if f else 'new'), form=(none if f else 'notebook-field-form'), title=((f.label or f.key) if f else "New field"), size="medium", back=(crumbs[-1].url if crumbs else ''), back_name=(crumbs[-1].name if crumbs else ''), menu=_menu) %}
+<form method="post" id="notebook-field-form" class="vf-form" action="{{ form_action }}"{% if f %} data-view-form{% endif %} autocomplete="off">
 <div class="notebook-field-form-grid" data-field-type="{{ f.type if f else 'text' }}">
 {% call vf_group('Field') %}
 {{ fr.text_row('tag', 'Name', 'label', f.label if f else '', 'None', open=not f, attrs={'required': true, 'autofocus': not f}) }}
@@ -38,7 +38,7 @@
     {% if not _locked %}
     <button type="button" class="vf-add" data-repeatable-add="notebook-field-option-rows" data-repeatable-template="notebook-field-option-row-template">{{ icon('plus', 'icon-sm') }} {{ _("Add an option") }}</button>
     <template id="notebook-field-option-row-template">
-        {{ notebook_field_option_row('', none, none, 'tmpl', 'notebook-field-form', colors, icon_groups_for(none)) }}
+        {{ notebook_field_option_row('', none, none, '__IDX__', 'notebook-field-form', colors, icon_groups_for(none)) }}
     </template>
     {% endif %}
 </div>

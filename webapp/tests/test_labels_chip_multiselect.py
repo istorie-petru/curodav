@@ -23,6 +23,7 @@ import asyncio
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import chosen, options, tag
 from starlette.requests import Request
 
 from src import db
@@ -87,23 +88,21 @@ class TestFormsRenderChipMultiselectNotTextInput:
         resp = tasks_router.edit_task_form("t1", _request("/tasks/t1/edit"), conn=conn)
         body = resp.body.decode()
         assert 'class="tag-input"' not in body
-        assert 'name="item_tags" value="Work"' in body
-        assert 'name="item_tags" value="Urgent"' in body
-        assert 'checked' in body  # at least one checkbox pre-checked
+        assert set(chosen(tag(body, "cd-choice", name="item_tags"))) == {"Work", "Urgent"}
 
     def test_event_form_has_no_tag_input(self, conn):
         _seed_event(conn, "e1", tags=["Lecture"])
         resp = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn)
         body = resp.body.decode()
         assert 'class="tag-input"' not in body
-        assert 'name="item_tags" value="Lecture"' in body
+        assert chosen(tag(body, "cd-choice", name="item_tags")) == ["Lecture"]
 
     def test_contact_form_has_no_tag_input(self, conn):
         _seed_contact(conn, "c1", tags=["Professor"])
         resp = contacts_router.edit_contact_form("c1", _request("/contacts/c1/edit"), conn=conn)
         body = resp.body.decode()
         assert 'class="tag-input"' not in body
-        assert 'name="item_tags" value="Professor"' in body
+        assert chosen(tag(body, "cd-choice", name="item_tags")) == ["Professor"]
 
 
     def test_new_task_form_lists_existing_labels_unchecked(self, conn):

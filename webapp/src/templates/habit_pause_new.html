@@ -1,0 +1,21 @@
+{# Adds a pause for one habit or all of them; saved, it shows the list of pauses again. #}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, open_row %}
+{% from "_date_time_fields.html" import date_field with context %}
+{% block title %}{{ _("New pause") }}{% endblock %}
+{% block content %}
+{% call modal(kind="new", title='New pause', form='habit-pause-form', save_label='Pause', back='/habits/pauses', back_name=_('Pauses')) %}
+<form method="post" action="/habits/pauses" id="habit-pause-form" class="vf-form" data-modal-follow>
+<input type="hidden" name="show_list" value="1">
+{% call vi_rows('Pause') %}
+{% set ms_name = 'task_uid' %}{% set ms_mode = 'single' %}{% set ms_label = _('Habit') %}{% set ms_selected = '' %}{% set ms_bare = true %}{% set ms_form_id = 'habit-pause-form' %}
+{% set ms_items = [{'uid': '', 'name': _('All habits')}] %}
+{% for h in habits %}{% set _void = ms_items.append({'uid': h.uid, 'name': h.title}) %}{% endfor %}
+{% call open_row('repeat', 'Habit') %}{% include "_widget_list_multiselect.html" %}{% endcall %}
+{% call open_row('calendar', 'From') %}{{ date_field('start_date', today_iso, required=true, label='From', short=true) }}{% endcall %}
+{% call open_row('calendar', 'Until') %}{{ date_field('end_date', '', required=true, min=today_iso, label='Until', short=true) }}{% endcall %}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

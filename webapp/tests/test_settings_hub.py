@@ -31,6 +31,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import options, tag
 from starlette.requests import Request
 
 from settings_app import fake_app
@@ -38,7 +39,6 @@ from src import db
 from src.routers import dashboard as dashboard_router
 from src.routers import export as export_router
 from src.routers import habits as habits_router
-from src.routers import published_lists as published_lists_router
 from src.routers import settings as settings_router
 
 
@@ -98,7 +98,7 @@ class TestSettingsHub:
         resp = settings_router.settings_index(_request(), conn=conn)
         assert resp.status_code == 200
         body = resp.body.decode()
-        for name in ("General", "Core", "Modules", "Connections", "Data"):
+        for name in ("General", "Spaces and tags", "Apps", "Connections", "Data"):
             assert name in body
         # Habits is not a hub category (2026-08-08 follow-up #3): it's
         # reached from Tasks > Habits, so a hub shortcut would duplicate
@@ -135,6 +135,8 @@ class TestSettingsHub:
             "/settings/labels",
             "/settings/groups",
             "/settings/feeds",  # 2026-12-09
+            "/settings/storage",  # 2026-12-22
+            "/settings/backups",  # 2026-12-22
             "/settings/notebook",  # 2026-10-02
             "/settings/web-apps",  # 2026-12-13: Settings > Library became the Plack view of Web apps
             "/settings/web-apps/sound",
@@ -145,7 +147,6 @@ class TestSettingsHub:
             "/settings/data-maintenance",
             "/settings/logs",
             "/settings/connections",
-            "/published-lists",
         }
 
     def test_hub_is_a_short_list_not_a_page_of_every_control(self, conn):
@@ -261,18 +262,11 @@ def test_set_display_name_strips_and_allows_clearing(conn):
 
 class TestSettingsAppearance:
     def test_renders_system_light_dark_dropdown(self, conn):
-        # 2026-09-24: the segmented System/Light/Dark buttons were swapped
-        # for the same single-select dropdown (_widget_list_multiselect
-        # .html) every other Settings on/off row now uses -- `.theme-select`
-        # is the new hook (static/app.js's theme block), real radio values
-        # replace the old `data-theme-choice` button attribute.
         resp = settings_router.settings_appearance(_request("/settings/appearance"), conn=conn)
         assert resp.context["active_tab"] == "settings_appearance"
         body = resp.body.decode()
-        assert "theme-select" in body
-        assert 'name="mode" value="system"' in body
-        assert 'name="mode" value="light"' in body
-        assert 'name="mode" value="dark"' in body
+        assert "theme-select" in body  # static/app.js listens for it
+        assert set(options(tag(body, "cd-choice", name="mode"))) == {"system", "light", "dark"}
 
 
 class TestDataAndBackupCategoryRemoved:
@@ -294,10 +288,6 @@ class TestDataAndBackupCategoryRemoved:
         resp = habits_router.habit_page_redirect("abc/edit")
         assert resp.status_code == 302
         assert resp.headers["location"] == "/habits"
-
-    def test_published_lists_page_breadcrumbs_straight_to_settings(self, conn):
-        resp = published_lists_router.list_index(_request_with_settings("/published-lists"), conn=conn)
-        assert resp.context["crumbs"] == [{"url": "/settings", "name": "Settings"}]
 
     def test_export_page_redirects_to_data_maintenance(self, conn):
         # 2026-08-08 follow-up: /export stopped being its own page
@@ -324,8 +314,8 @@ class TestDataAndBackupCategoryRemoved:
         assert resp.status_code == 200
         body = resp.body.decode()
         assert 'action="/export/import/auto"' in body
-        assert "data-upload-zone" in body and "data-dm-file" in body
-        assert "Choose or drop a file" in body
+        upload = tag(body, "cd-uploads", data_dm_files=True)
+        assert upload["field"] == "file" and upload["label"] == "Choose or drop a file"
         assert 'name="merge"' in body
 
 

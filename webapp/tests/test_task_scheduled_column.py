@@ -93,32 +93,7 @@ def _find_task(groups, uid):
 
 
 class TestGlobalTasksPage:
-    def test_no_allocations_renders_dash_not_error(self, conn):
-        _task(conn, "t1")
-        resp = tasks_router.list_tasks(_request(), conn=conn)
-        assert resp.status_code == 200
-        task = _find_task(resp.context["groups"], "t1")
-        assert task["work_hours"] == {"scheduled": 0.0, "completed": 0.0, "remaining": 0.0}
 
-    def test_allocation_hours_shown_in_table(self, conn):
-        _task(conn, "t1", due_at="2026-09-01T00:00:00")
-        now = datetime.now(timezone.utc)
-        # A past (completed) 2h block and a future (still-scheduled) 1h block.
-        db.create_work_allocation(
-            conn, "t1",
-            (now - timedelta(days=1)).isoformat(),
-            (now - timedelta(days=1) + timedelta(hours=2)).isoformat(),
-        )
-        db.create_work_allocation(
-            conn, "t1",
-            (now + timedelta(days=1)).isoformat(),
-            (now + timedelta(days=1) + timedelta(hours=1)).isoformat(),
-        )
-        resp = tasks_router.list_tasks(_request(), conn=conn)
-        task = _find_task(resp.context["groups"], "t1")
-        assert task["work_hours"]["scheduled"] == pytest.approx(3.0)
-        assert task["work_hours"]["completed"] == pytest.approx(2.0)
-        assert task["work_hours"]["remaining"] == pytest.approx(1.0)
 
     def test_date_column_present_scheduled_column_removed(self, conn):
         # 2026-08-29 (STATE.md backlog item 9): the Due column header was
@@ -132,20 +107,3 @@ class TestGlobalTasksPage:
         assert ">Scheduled<" not in body
 
 
-class TestTaskWorkHoursBulk:
-    def test_matches_per_task_function(self, conn):
-        _task(conn, "t1")
-        _task(conn, "t2")
-        now = datetime.now(timezone.utc)
-        db.create_work_allocation(conn, "t1", now.isoformat(), (now + timedelta(hours=2)).isoformat())
-        bulk = db.task_work_hours_bulk(conn, ["t1", "t2"])
-        assert bulk["t1"] == db.task_work_hours(conn, "t1")
-        assert bulk["t2"] == db.task_work_hours(conn, "t2")
-
-    def test_empty_list_returns_empty_dict(self, conn):
-        assert db.task_work_hours_bulk(conn, []) == {}
-
-    def test_task_with_no_allocations_zero_filled(self, conn):
-        _task(conn, "t1")
-        bulk = db.task_work_hours_bulk(conn, ["t1"])
-        assert bulk["t1"] == {"scheduled": 0.0, "completed": 0.0, "remaining": 0.0}

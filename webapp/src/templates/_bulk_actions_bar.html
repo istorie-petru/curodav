@@ -7,11 +7,7 @@
 {% macro bulk_button(id, label, icon_name, kind='ghost') %}{% set label = label|tr %}
 <button type="button" id="{{ id }}" class="btn {{ kind }} btn-sm btn-icon-only" title="{{ label|tr }}" aria-label="{{ label|tr }}">{{ icon(icon_name, 'icon-sm') }}<span class="btn-label">{{ label|tr }}</span></button>
 {% endmacro %}
-{% macro bulk_actions_bar(id_prefix, delete_label='Delete', merge_label=None, edit=false) %}{% set delete_label = delete_label|tr %}{% set merge_label = merge_label|tr %}
-<div class="bulk-actions-bar" id="{{ id_prefix }}-bulk-bar">
-    {{ bulk_button(id_prefix ~ '-bulk-clear', 'Clear', 'x') }}
-    {% if merge_label %}{{ bulk_button(id_prefix ~ '-bulk-merge', merge_label, 'git-pull-request') }}{% endif %}
-    {% if edit %}{{ bulk_button(id_prefix ~ '-bulk-edit', 'Edit', 'edit') }}{% endif %}
-    {{ bulk_button(id_prefix ~ '-bulk-delete', delete_label, 'trash', 'danger') }}
-</div>
+{# The bar itself is <cd-bulk-bar> (static/ui/kit/lists.js draws it). #}
+{% macro bulk_actions_bar(id_prefix, delete_label='Delete', merge_label=None, edit=false) %}
+<cd-bulk-bar prefix="{{ id_prefix }}" delete="{{ delete_label|tr }}"{% if merge_label %} merge="{{ merge_label|tr }}"{% endif %}{% if edit %} edit{% endif %}></cd-bulk-bar>
 {% endmacro %}

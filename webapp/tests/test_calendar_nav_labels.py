@@ -81,8 +81,8 @@ class TestFourWeekLabelText:
     def test_nav_links_carry_cal_nav_classes(self, conn):
         resp = calendar_router.four_week_view(_bare_request(), conn=conn)
         body = resp.body.decode()
-        assert 'class="icon-btn cal-nav-prev"' in body
-        assert 'class="icon-btn cal-nav-next"' in body
+        assert '"class": "cal-nav-prev"' in body
+        assert '"class": "cal-nav-next"' in body
 
     def test_region_fragment_carries_label_text_and_prev_next(self, conn):
         resp = calendar_router.calendar_regions(_bare_request("/calendar/regions"), region="fourweek", conn=conn)
@@ -120,8 +120,8 @@ class TestWeekLabelText:
     def test_nav_links_carry_cal_nav_classes(self, conn):
         resp = calendar_router.week_view(_bare_request("/calendar/week"), conn=conn)
         body = resp.body.decode()
-        assert 'class="icon-btn cal-nav-prev"' in body
-        assert 'class="icon-btn cal-nav-next"' in body
+        assert '"class": "cal-nav-prev"' in body
+        assert '"class": "cal-nav-next"' in body
 
     def test_region_fragment_carries_label_text_and_prev_next(self, conn):
         resp = calendar_router.calendar_regions(_bare_request("/calendar/regions"), region="week", conn=conn)

@@ -44,14 +44,14 @@ def _request(path="/calendar"):
 
 
 class TestAgendaRedirect:
-    def test_redirects_to_today_on_day(self, conn):
+    def test_redirects_to_plan(self, conn):
         resp = calendar_router.agenda_view()
         assert resp.status_code == 303
-        assert resp.headers["location"] == f"/calendar/day/{date.today().isoformat()}"
+        assert resp.headers["location"] == "/calendar/plan"
 
     def test_preserves_label_filter(self, conn):
         resp = calendar_router.agenda_view(label="Work")
-        assert resp.headers["location"] == f"/calendar/day/{date.today().isoformat()}?label=Work"
+        assert resp.headers["location"] == "/calendar/plan?label=Work"
 
     def test_takes_no_request_or_conn(self):
         # It never renders a template or touches the database anymore --
@@ -61,24 +61,6 @@ class TestAgendaRedirect:
         params = inspect.signature(calendar_router.agenda_view).parameters
         assert "request" not in params
         assert "conn" not in params
-
-
-class TestDayViewNoLongerCarriesAgendaData:
-    def test_context_has_no_agenda_days_or_window(self, conn):
-        # 2026-08-08: the agenda pane was removed from Day (feedback:
-        # "remove the agenda at the bottom of the calendar day view") --
-        # _build_agenda_days is gone, so neither context key may exist.
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
-        assert "agenda_days" not in resp.context
-        assert "agenda_window_end" not in resp.context
-
-    def test_body_has_no_agenda_pane(self, conn):
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
-        body = resp.body.decode()
-        assert "agenda-pane" not in body
-        assert "day-agenda-split" not in body
 
 
 class TestViewportCssHooks:
@@ -95,36 +77,11 @@ class TestViewportCssHooks:
         body = resp.body.decode()
         assert 'class="card calendar-viewport project-calendar-grid"' in body
 
-    def test_day_view_has_single_viewport_class(self, conn):
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
-        body = resp.body.decode()
-        # Day is now the same single-pane scrollable calendar-viewport as
-        # Week -- no day-pane/agenda-pane split anymore.
-        assert 'class="card calendar-viewport"' in body
-        assert 'day-agenda-split' not in body
-
 
 class TestAgendaTabRemovedFromSegmentedNav:
-    def test_month_view_nav_has_no_agenda_tab(self, conn):
-        resp = calendar_router.month_view(_request("/calendar"), year=2026, month=8, conn=conn)
-        body = resp.body.decode()
-        # ">Week<" is base.html's sidebar tab for /calendar/week -- renamed
-        # to ">Planner<" 2026-08-29 (STATE.md backlog item 10); the route
-        # and everything else about that page are unchanged.
-        assert ">Month<" in body and ">Day<" in body
-        assert ">Agenda<" not in body
-        assert "/calendar/agenda" not in body
 
     def test_week_view_nav_has_no_agenda_tab(self, conn):
         resp = calendar_router.week_view(_request("/calendar/week"), conn=conn)
-        body = resp.body.decode()
-        assert ">Agenda<" not in body
-        assert "/calendar/agenda" not in body
-
-    def test_day_view_nav_has_no_agenda_tab(self, conn):
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
         body = resp.body.decode()
         assert ">Agenda<" not in body
         assert "/calendar/agenda" not in body

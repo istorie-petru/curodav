@@ -13,7 +13,7 @@
     var opts = { title: s.label || "Library", message: s.message || "Working…", icon: "refresh-cw", progress: fraction(s) };
     if (toast && toast.isAlive() && toast.set(opts)) return;
     if (closed) return;
-    var made = window.ccToast(Object.assign({ persistent: true, className: "toast-job", onDismiss: function () { if (toast === made) closed = true; } }, opts));
+    var made = cd.toast(Object.assign({ persistent: true, className: "toast-job", onDismiss: function () { if (toast === made) closed = true; } }, opts));
     toast = made;
   }
 
@@ -24,7 +24,7 @@
       var t = toast;
       setTimeout(function () { t.dismiss(); }, failed ? 15000 : 8000);
     } else {
-      window.ccToast(Object.assign({ duration: failed ? 15000 : 8000 }, opts));
+      cd.toast(Object.assign({ duration: failed ? 15000 : 8000 }, opts));
     }
     toast = null;
     closed = false;
@@ -68,10 +68,10 @@
           setButtons(true);
           timer = setTimeout(poll, 600);
         })
-        .catch(function () { window.ccToast({ message: "Could not start that", variant: "error" }); });
+        .catch(function () { cd.toast({ message: "Could not start that", variant: "error" }); });
     };
     var sheet = form.getAttribute("data-confirm-sheet");
-    if (sheet && window.ccConfirmSheet) window.ccConfirmSheet({ message: sheet, confirmLabel: window.t("Run"), onConfirm: start });
+    if (sheet) cd.confirm(sheet, { confirmLabel: window.t("Run") }).then((yes) => { if (yes) start(); });
     else start();
   }, true);
 

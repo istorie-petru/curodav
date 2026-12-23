@@ -144,3 +144,10 @@ def test_a_file_without_tags_is_named_from_its_folders(conn, tmp_path, file, exp
     music.scan(conn, root, lambda p: {}, lambda n, total: seen.append((n, total)))
     row = conn.execute("SELECT artist, album, tracknumber, title FROM music_tracks").fetchone()
     assert tuple(row) == expected and seen == [(1, 1)]
+
+
+def test_the_same_cover_given_twice_stays(conn):
+    uid = db.upsert_citation(conn, {"type": "book", "title": "Dune"})
+    db.set_cover(conn, uid, b"picture", "custom")
+    db.set_cover(conn, uid, b"picture", "custom")
+    assert db.cover_path(conn, uid).read_bytes() == b"picture"

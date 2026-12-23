@@ -42,7 +42,7 @@
       });
       if (!resp.ok) throw new Error("move failed");
     } catch (err) {
-      window.ccToast({ message: "Could not save that move", variant: "error" });
+      cd.toast({ message: "Could not save that move", variant: "error" });
       if (fromCards) {
         const empty = fromCards.querySelector(".empty-state");
         if (empty) empty.remove();
@@ -50,7 +50,7 @@
         updateCounts();
         board.querySelectorAll(".kanban-cards").forEach((cards) => {
           if (!cards.querySelector(".kanban-card") && !cards.querySelector(".empty-state")) {
-            cards.appendChild(window.ccEmptyState("No tasks"));
+            cards.appendChild(cd("empty", { title: "No tasks", size: "compact" }));
           }
         });
       }
@@ -76,7 +76,7 @@
         toCards.appendChild(card); // always append into the column's card list, even when dropped on its header
         updateCounts();
         if (fromCards && !fromCards.querySelector(".kanban-card")) {
-          fromCards.appendChild(window.ccEmptyState("No tasks"));
+          fromCards.appendChild(cd("empty", { title: "No tasks", size: "compact" }));
         }
         persistMove(uid, newStatus, card, fromCards);
       }

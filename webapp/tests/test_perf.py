@@ -105,6 +105,7 @@ def test_requests_are_timed_and_the_browser_can_report(monkeypatch, tmp_path):
     with TestClient(main.create_app()) as client:
         client.get("/tasks")
         client.get("/health")
+        client.get("/api/v1/server")  # refused without a token, and kept all the same
         resp = client.post("/perf/report", json={"editor open": {"count": 1, "total": 800, "max": 800, "slow": 0}})
         assert resp.status_code == 204
         assert client.get("/settings/logs").status_code == 200
@@ -112,7 +113,7 @@ def test_requests_are_timed_and_the_browser_can_report(monkeypatch, tmp_path):
 
     with sqlite3.connect(tmp_path / "c.sqlite") as check:
         saved = {(k, n) for k, n in check.execute("SELECT kind, name FROM perf_daily")}
-    assert {("request", "GET /tasks"), ("startup", "ready"), ("browser", "editor open")} <= saved
+    assert {("request", "GET /tasks"), ("request", "GET /api/v1/server"), ("startup", "ready"), ("browser", "editor open")} <= saved
     assert not any(name.endswith("/health") or name == "POST /perf/report" for _, name in saved)
 
 
@@ -127,3 +128,4 @@ def test_a_file_sent_in_parts_is_timed_until_its_first_part_leaves():
 
     TestClient(perf.TimingMiddleware(app)).get("/song")
     assert ("request", "GET (unmatched)") not in perf._pending  # under its limit, so not kept: the wait was the network's
+

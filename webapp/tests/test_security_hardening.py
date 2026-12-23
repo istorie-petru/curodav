@@ -37,10 +37,10 @@ def test_open_install_answers_local_names(path, host):
     assert not _rebindable(_settings(path), host)
 
 
-def test_open_install_refuses_a_public_name_except_on_token_and_feed_paths(path):
+def test_open_install_refuses_a_public_name_except_on_token_paths(path):
     assert _rebindable(_settings(path), "evil.example.com")
     assert _rebindable(_settings(path), "evil.example.com", "/opds")
-    for url in ("/health", "/static/style.css", "/public/lists/x.ics", "/api/v1/tasks"):
+    for url in ("/health", "/static/style.css", "/api/v1/tasks"):
         assert not _rebindable(_settings(path), "evil.example.com", url)
 
 

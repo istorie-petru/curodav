@@ -38,8 +38,7 @@ APPS: tuple[App, ...] = (
     App("tasks", i18n.N_("Tasks"), "check-square", "/tasks/open", tabs=("tasks", "habits")),
     App("explorer", "Explorer", "folder", "/explorer", tabs=("explorer",)),
     App("notebook", i18n.N_("Notebook"), "notebook", "/notebook", "notebook", ("notebook", "documents")),  # Documents is its view
-    App("library", i18n.N_("Library"), "library", "/library", "library", ("library",)),
-    App("plack", "Plack", "book-open", "/plack", "library", ("plack",)),
+    App("plack", "Plack", "book-open", "/plack", "library", ("plack", "library")),  # the Library page moved into Plack in 5.9.0
     App("music", "Music", "music", "/sound", "library", ("music",)),
     App("pictures", "Pictures", "image", "/pineart", "library", ("pictures",)),
     App("photos", "Photos", "camera", "/captures", "captures", ("photos",)),
@@ -53,12 +52,12 @@ APPS: tuple[App, ...] = (
 )
 BY_KEY = {a.key: a for a in APPS}
 FIXED = ("dashboard",)  # Home always shows: the way back from anywhere
-DEFAULT_PINNED = ("dashboard", "calendar", "tasks", "notebook", "library", "explorer", "spaces")
+DEFAULT_PINNED = ("dashboard", "calendar", "tasks", "notebook", "plack", "explorer", "spaces")
 # The headings of "All apps", in order; an app not named here goes under the last one.
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (i18n.N_("Plan"), ("dashboard", "calendar", "tasks")),
     (i18n.N_("Write"), ("notebook",)),
-    (i18n.N_("Collect"), ("library", "plack", "music", "pictures", "photos", "feeds")),
+    (i18n.N_("Collect"), ("plack", "music", "pictures", "photos", "feeds")),
     (i18n.N_("Life and study"), ("contacts", "finance", "accounts", "university", "teaching", "explorer")),
 )
 
@@ -68,7 +67,15 @@ def _stored(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         value = json.loads(db.get_app_meta(conn, KEY) or "[]")
     except ValueError:
         return []
-    return [v for v in value if isinstance(v, dict) and v.get("key") in BY_KEY] if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    rows = [v for v in value if isinstance(v, dict)]
+    keys = {v.get("key") for v in rows}
+    library = next((v for v in rows if v.get("key") == "library"), None)
+    if library is not None:  # the Library link became Plack in 5.9.0: Plack takes its place when it was pinned or not named
+        if library.get("shown") or "plack" not in keys:
+            rows = [dict(v, key="plack") if v is library else v for v in rows if v.get("key") != "plack"]
+    return [v for v in rows if v.get("key") in BY_KEY]
 
 
 def layout(conn: sqlite3.Connection, enabled=lambda module: True) -> list[dict[str, Any]]:

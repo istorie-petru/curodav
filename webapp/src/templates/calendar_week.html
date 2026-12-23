@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Week of") }} {{ monday.isoformat() }} {{ _("- Calendar") }}{% endblock %}
+{% block title %}{% if span == 3 %}{{ label_text }}{% else %}{{ _("Week of") }} {{ monday.isoformat() }}{% endif %} {{ _("- Calendar") }}{% endblock %}
 {% block main_class %}main-full-width main-calendar notebook-main{% endblock %}
 {% block main_attrs %} data-panel-page{% endblock %}
 {% block content %}
@@ -9,17 +9,16 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% import "_calendar_filters.html" as cf %}
-{% from "_unscheduled_task_item.html" import unscheduled_task_item with context %}
 {% set _lbl = active_label | default('') %}
 {% set _lq = '&label=' ~ (_lbl|urlencode) if _lbl else '' %}
-{% set calendar_filter_base_url = '/calendar/week?date_=' ~ monday.isoformat() %}
+{% set calendar_filter_base_url = page_base ~ '?date_=' ~ monday.isoformat() %}
 <!-- Real page heading, kept sr-only -- same reasoning as tasks_list.html's
      own comment: the narrow header's title is a fixed <h2>"Planner", and
      this page's old toolbar row was the only h1 carrying the specific
      week's date range, so it's restored standalone here. -->
 <h1 class="sr-only">{{ label_text }}</h1>
-{% call page_header_narrow("Calendar", "calendar", sidebar_toggle=true, views=header_views("calendar", "plan", _lbl, today_iso)) %}
-{{ header_bar(nav=[{'href': '/calendar/week?date_=' ~ prev_week ~ _lq, 'label': _('Previous week'), 'class': 'cal-nav-prev'}, {'href': '/calendar/week?date_=' ~ next_week ~ _lq, 'label': _('Next week'), 'class': 'cal-nav-next'}]) }}
+{% call page_header_narrow("Calendar", "calendar", sidebar_toggle=true, views=header_views("calendar", calendar_view, _lbl, today_iso)) %}
+{{ header_bar(nav=[{'href': page_base ~ '?date_=' ~ prev_week ~ _lq, 'label': _('Previous week') if span == 7 else _('Previous day'), 'class': 'cal-nav-prev'}, {'href': page_base ~ '?date_=' ~ next_week ~ _lq, 'label': _('Next week') if span == 7 else _('Next day'), 'class': 'cal-nav-next'}], today={'href': page_base ~ (('?' ~ _lq[1:]) if _lq else ''), 'current': (days[0].iso == today_iso) if span == 3 else (today_iso in (days | map(attribute='iso') | list))}) }}
 <span class="cal-nav-label" id="cal-nav-label" aria-live="polite"><span class="cal-nav-long">{{ label_text }}</span><span class="cal-nav-short">{{ label_short }}</span></span>
 {{ cf.calendar_filters(_lbl, calendar_filter_base_url, event_label_names, event_label_items) }}
 {% endcall %}
@@ -30,32 +29,14 @@
 {% include "_calendar_week_grid.html" %}
 {% endblock %}
 {% block extra_scripts %}
-<!-- Sleep Time / Leisure Time scheduling warning (static/time_blocks.js,
-     Settings > Sleep & Leisure Time) -- loaded before calendar.js/
-     project_calendar.js so both can call window.ccTimeBlocks. -->
+<!-- Sleep and Leisure scheduling warning (static/time_blocks.js, Settings > Calendar > Time allocations), loaded before
+     calendar.js so it can call window.ccTimeBlocks. -->
 <script type="application/json" id="cc-time-blocks" nonce="{{ csp_nonce() }}">{{ time_blocks_json | safe }}</script>
 <script defer src="{{ static_url('time_blocks.js') }}"></script>
 <script type="application/json" id="cc-sleep-collapse" nonce="{{ csp_nonce() }}">{{ sleep_collapse_json | safe }}</script>
 <script defer src="{{ static_url('sleep_collapse.js') }}"></script>
-<script nonce="{{ csp_nonce() }}">
-  // See this template's own top comment -- ordinary events keep calendar.js's
-  // interactions; work-allocation blocks get project_calendar.js's, pointed
-  // at this page's /calendar/week/allocations endpoints so create/move/
-  // delete redirect back here. unscheduleDropSelector/taskUrlBase enable
-  // drag-onto-panel-to-unschedule and click-block-to-open-task, same as the
-  // former Timetable sub-view.
-  window.PROJECT_CALENDAR = {
-    createUrl: "/calendar/week/allocations",
-    moveUrlBase: "/calendar/week/allocations/",
-    deleteUrlBase: "/calendar/week/allocations/",
-    unscheduleDropSelector: ".project-calendar-unscheduled",
-    taskUrlBase: "/tasks/",
-    weekDate: "{{ monday.isoformat() }}",
-  };
-</script>
 <script defer src="{{ static_url('calendar.js') }}"></script>
 <script defer src="{{ static_url('touch_hold.js') }}"></script>
-<script defer src="{{ static_url('project_calendar.js') }}"></script>
 <script defer src="{{ static_url('calendar_week_allday_drag.js') }}"></script>
 <script defer src="{{ static_url('notebook_sidebar.js') }}"></script>
 <script defer src="{{ static_url('calendar_now.js') }}"></script>

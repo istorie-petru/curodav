@@ -7,7 +7,7 @@ main.plack-reader-main #modal-target, main.plack-reader-main .notebook-page-layo
 .plk-reader-bar{position:fixed; top:0; left:0; right:0; z-index:9600; height:var(--plk-bar-h); box-sizing:border-box; display:flex; align-items:center;
   gap:4px; padding:0 var(--space-3); background:var(--bg-elevated); border-bottom:1px solid var(--separator);}
 .plk-reader-titles{flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.25; padding:0 var(--space-2);}
-.plk-reader-title{font-weight:var(--font-weight-bold); color:var(--fg-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.plk-reader-title{font-weight:var(--font-weight-regular); color:var(--fg-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .plk-reader-sub{font-size:var(--text-sm); color:var(--fg-tertiary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .plk-reader-search{flex:0 1 300px; min-width:0;}
 .plk-reader-search-btn{display:none;}

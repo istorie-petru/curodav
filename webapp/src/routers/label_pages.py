@@ -350,11 +350,13 @@ def _sections_context(conn, request: Request, scope: set[str] | None, scope_key:
 
 
 @router.get("/{name}")
-def label_page(name: str, conn=Depends(get_db)):
-    """A tag has no page of its own: an old shelf or tag address opens its space's page filtered by the tag."""
+def label_page(name: str, tag: str = "", conn=Depends(get_db)):
+    """A tag has no page of its own: an old shelf or tag address opens its space's page filtered by the tag.
+    A tag pill links /labels/<space>?tag=<tag>: the space's page, filtered by that tag."""
+    picked = tag
     tag = tag_store.get_tag(conn, name)
     if not tag and db.get_group(conn, name):
-        return RedirectResponse(url=f"/groups/{quote(name, safe='')}", status_code=301)
+        return RedirectResponse(url=f"/groups/{quote(name, safe='')}" + (f"?tag={quote(picked, safe='')}" if picked else ""), status_code=301)
     if not tag or not tag["space"]:
         return RedirectResponse(url="/settings/labels", status_code=303)
     return RedirectResponse(url=f"/groups/{quote(tag['space'], safe='')}?tag={quote(tag['name'], safe='')}", status_code=301)

@@ -43,12 +43,3 @@ def test_vcard_round_trips_pseudonym_and_role():
 def test_chosen_field_feeds_the_card_name(name_field, pseudonym, expected_fn):
     card = vobject.readOne(contact_row_to_vcard(_row(pseudonym=pseudonym), name_field))
     assert card.fn.value == expected_fn
-
-
-def test_published_list_remembers_the_name_field(conn):
-    db.upsert_published_list(conn, {"id": "l1", "name": "People", "entity_type": "contact", "label_filter": {},
-                                    "radicale_collection_path": "published-people", "contact_name_field": "pseudonym"})
-    assert db.get_published_list(conn, "l1")["contact_name_field"] == "pseudonym"
-    db.upsert_published_list(conn, {"id": "l2", "name": "Other", "entity_type": "contact", "label_filter": {},
-                                    "radicale_collection_path": "published-other"})
-    assert db.get_published_list(conn, "l2")["contact_name_field"] == "full_name"

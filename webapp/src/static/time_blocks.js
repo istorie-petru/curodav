@@ -1,7 +1,5 @@
-// Sleep Time / Leisure Time scheduling warning (Settings > Sleep & Leisure
-// Time) -- shared by static/calendar.js (ordinary event drag-create/move/
-// resize) and static/project_calendar.js (work-allocation drag-create/
-// move) on the Week/Day views. Purely advisory: this only ever shows a
+// Sleep and Leisure scheduling warning (Settings > Calendar > Time allocations), used by static/calendar.js when an event is
+// made, moved or stretched on the Week/Day views. Work time never warns. Purely advisory: this only ever shows a
 // toast, it never blocks a save -- a time block is guidance ("this time is
 // normally protected"), not a hard constraint anything else in the app
 // enforces.
@@ -47,12 +45,12 @@
 
   // Shows the warning toast if `dateStr`/[startMin,endMin) overlaps a
   // configured block; a silent no-op otherwise (including when no blocks
-  // are configured at all, or toast.js hasn't loaded).
+  // are configured at all, or ui/kit/feedback.js hasn't loaded).
   function warnIfOverlapping(dateStr, startMin, endMin) {
     const hit = findOverlap(dateStr, startMin, endMin);
-    if (!hit || !window.ccToast) return;
+    if (!hit || !cd.toast) return;
     const kindLabel = hit.kind === "sleep" ? "Sleep Time" : "Leisure Time";
-    window.ccToast({
+    cd.toast({
       title: t("Heads up"),
       message: `This overlaps ${kindLabel}${hit.label ? ` (${hit.label})` : ""}.`,
       variant: "warning",

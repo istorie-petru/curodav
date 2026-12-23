@@ -4,7 +4,7 @@
 {# Export a selection of notes, tags and Markdown files (curodav-notes features/texign.md). #}
 {% block title %}{{ _("Export") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Export", size="medium", form='notebook-export-form', save_label='Export', save_icon='download', back=back or none, back_name='the note') %}
+{% call modal(kind="action", title="Export", size="medium", form='notebook-export-form', save_label='Export', save_icon='download', back=back or none, back_name='the note') %}
 <form method="post" action="/notebook/export" id="notebook-export-form" autocomplete="off">
     <div class="field-grid">
         {% with ms_name='uids', ms_label='Sources', ms_items=source_items, ms_selected=selected, ms_mode='select', ms_form_id='notebook-export-form', ms_empty='None', ms_search_always=true, ms_wide=true %}

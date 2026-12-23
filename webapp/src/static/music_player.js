@@ -1,16 +1,17 @@
 /* The music player bar: plays a queue of tracks from the Music module and keeps the queue and position in this tab's
    session storage, so the next page picks the music up where it was. The explorer starts it through window.ccMusic.play.
-   The playing itself is the shared player (ui/player.js) that Curodav Sound runs too; this file only paints the bar. */
+   The playing itself is the shared player (cd.player) that Curodav Sound runs too; this file only paints the bar. */
 (function () {
     const bar = document.getElementById("music-player");
-    if (!bar || !window.CCUI || !window.CCUI.player) return;
-    const player = window.CCUI.player({
+    if (!bar) return;
+    const player = cd.player({
         key: "cc-music",
         storage: "session",
         keep: (p) => ({ queue: p.queue, index: p.index, time: p.audio.currentTime || 0, playing: !p.audio.paused }),
     });
     const audio = player.audio;
     const $ = (sel) => bar.querySelector(sel);
+    const seek = $("[data-player-seek]");
 
     function paint() {
         const t = player.current();
@@ -35,15 +36,15 @@
         const length = audio.duration || 0;
         $("[data-player-time]").textContent = player.clock(audio.currentTime);
         $("[data-player-length]").textContent = player.clock(length);
-        const pct = length ? (audio.currentTime / length) * 100 : 0;
-        $("[data-player-fill]").style.width = pct + "%";
-        $("[data-player-seek]").setAttribute("aria-valuenow", String(Math.round(pct)));
+        if (seek.moving) return;
+        seek.step = 5 / (length || 100);
+        seek.value = length ? audio.currentTime / length : 0;
     }
 
     player.on("change", paint);
     player.on("state", paint);
     player.on("time", progress);
-    player.on("broken", () => { if (window.CCUI.toast) window.CCUI.toast("This song could not be played", { variant: "error" }); });
+    player.on("broken", () => { cd.toast("This song could not be played", { variant: "error" }); });
 
     bar.addEventListener("click", (event) => {
         const btn = event.target.closest("[data-player]");
@@ -54,7 +55,7 @@
         else if (what === "prev") player.previous();
         else if (what === "close") player.clear();
     });
-    player.slider($("[data-player-seek]"), () => audio.currentTime / (audio.duration || 1), player.seek, () => 5 / (audio.duration || 100));
+    seek.addEventListener("input", () => player.seek(seek.value));
 
     window.ccMusic = {
         play(tracks, start) { player.play(tracks || [], start || 0, false); },

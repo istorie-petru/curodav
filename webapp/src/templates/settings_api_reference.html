@@ -1,0 +1,51 @@
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import item_row, link_row %}
+{% extends "base.html" %}
+{% block title %}{{ _("REST API - Settings") }}{% endblock %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{{ page_header_narrow(area.name if area else "REST API", "cable") }}
+<div class="settings-stack">
+{% if not area %}
+<div class="card settings-card">
+    {% call item_row('Address', base ~ '/api/v1', 'cable') %}
+    <button type="button" class="icon-btn" data-copy="{{ base }}/api/v1" title="{{ _("Copy") }}" aria-label="{{ _("Copy the REST API address") }}">{{ icon('clipboard', 'icon-sm') }}</button>
+    {% endcall %}
+    {% call item_row('Sign-in', 'Every call needs the header Authorization: Bearer with a token from Connections', 'key') %}{% endcall %}
+    {% call item_row('OpenAPI document', 'For tools that write a client from it', 'file-code') %}
+    <a class="icon-btn" href="/settings/connections/openapi.json" download="curodav-openapi.json" title="{{ _("Download") }}" aria-label="{{ _("Download the OpenAPI document") }}">{{ icon('download', 'icon-sm') }}</a>
+    {% endcall %}
+</div>
+{% call section_row('') %}{{ _("Calls") }}{% endcall %}
+<div class="card settings-card" id="api-areas">
+    {% for a in areas %}{{ link_row('/settings/connections/api/' ~ a.key, a.name, ngettext('%(num)s call', '%(num)s calls', a.calls|length)) }}{% endfor %}
+</div>
+{% else %}
+<div class="card log-view" id="api-calls">
+    <div class="log-lines">
+        {% for c in area.calls %}
+        <details class="log-card api-visit" id="{{ c.id }}">
+            <summary class="log-card-head">
+                <span class="log-card-toggle">
+                    <span class="log-card-title"><span class="cell-tag">{{ c.method }}</span> {{ c.path }}</span>
+                </span>
+            </summary>
+            {% if c.about %}<p>{{ c.about }}</p>{% endif %}
+            {% if c.params %}
+            <p class="field-label">{{ _("Parameters") }}</p>
+            <pre class="log-card-body">{% for p in c.params %}{{ p.name }}{{ '' if p.needed else '?' }}: {{ p.kind }}, {{ p.where }}
+{% endfor %}</pre>
+            {% endif %}
+            {% if c.sends %}
+            <p class="field-label">{{ _("Sends") }}</p>
+            <pre class="log-card-body">{{ c.sends }}</pre>
+            {% endif %}
+            <p class="field-label">{{ _("Answer") }}</p>
+            <pre class="log-card-body">{{ c.answer }}</pre>
+        </details>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

@@ -29,15 +29,6 @@ def test_a_task_links_to_any_number_of_events_with_a_kind(conn):
     assert [(l["task"]["uid"], l["kind"]) for l in db.links_for_event(conn, "e1")] == [("t1", "exam")]
 
 
-def test_a_work_session_is_the_work_session_kind(conn):
-    _seed(conn)
-    uid = db.create_work_allocation(conn, "t1")
-    kinds = {l["event"]["uid"]: l["kind"] for l in db.links_for_task(conn, "t1")}
-    assert kinds[uid] == "work_session"
-    db.add_event_task_relation(conn, "e1", "t1", kind="work_session")
-    assert conn.execute("SELECT is_work_allocation FROM event_task_relations WHERE event_uid = 'e1'").fetchone()[0] == 1
-
-
 def test_a_row_with_only_the_old_flag_still_reads_as_a_work_session(conn):
     _seed(conn)
     conn.execute("INSERT INTO event_task_relations (event_uid, task_uid, created_at, is_work_allocation) VALUES ('e1', 't1', 'x', 1)")
@@ -80,18 +71,6 @@ def _request(path="/"):
 
     return Request({"type": "http", "method": "GET", "path": path, "query_string": b"", "scheme": "http",
                     "server": ("testserver", 80), "root_path": "", "headers": []})
-
-
-def test_saving_the_links_keeps_work_sessions_and_other_kinds(conn):
-    _seed(conn)
-    session = db.create_work_allocation(conn, "t1")
-    db.add_event_task_relation(conn, "e1", "t1", kind="exam")
-    db.sync_task_links(conn, "t1", ["e1", "e2"])
-    kinds = {l["event"]["uid"]: l["kind"] for l in db.links_for_task(conn, "t1")}
-    assert kinds == {session: "work_session", "e1": "exam", "e2": "related"}
-    db.sync_task_links(conn, "t1", ["e2"])
-    kinds = {l["event"]["uid"]: l["kind"] for l in db.links_for_task(conn, "t1")}
-    assert kinds == {session: "work_session", "e2": "related"}
 
 
 def test_the_event_side_syncs_the_same_links(conn):

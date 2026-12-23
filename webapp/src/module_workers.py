@@ -2,17 +2,19 @@
 
 A worker is a separate process owned by Curodav (a heavy tool such as a map renderer or a music scanner). It is started when its module is on and
 terminated when the app stops or the module is turned off. `run_limited` is the shared helper each module uses for its own work, so a bad job
-cannot hang the app or fill the disk.
+cannot hang the app or fill the disk. What a worker logs goes into Curodav's own log (log.relay).
 """
 
 from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from pathlib import Path
+from typing import IO
 
 from . import modules
-from .log import get_logger
+from .log import PIPE, get_logger, relay
 
 logger = get_logger(__name__)
 
@@ -24,12 +26,21 @@ def start(key: str) -> bool:
     if worker is None or not modules.is_enabled(key) or is_running(key):
         return False
     try:
-        _running[key] = subprocess.Popen(list(worker.command), cwd=worker.cwd or None, env={**os.environ, **dict(worker.env)},
-                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        env = {**os.environ, PIPE: "1", **dict(worker.env), **(worker.prepare() if worker.prepare else {})}
+        _running[key] = subprocess.Popen(list(worker.command), cwd=worker.cwd or None, env=env,
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     except OSError:
         logger.exception("Worker of module %s did not start", key)
         return False
+    threading.Thread(target=_listen, args=(key, _running[key].stderr), daemon=True, name=f"log-{key}").start()
     return True
+
+
+def _listen(key: str, stderr: IO[bytes]) -> None:
+    """Puts what a worker writes to its log in Curodav's own, until the worker ends."""
+    with stderr:
+        for line in stderr:
+            relay(key, line.decode("utf-8", "replace"))
 
 
 def stop(key: str) -> None:

@@ -77,7 +77,7 @@
   const audio = new Audio();
   audio.preload = "auto";
   let end = 0, frame = 0, kept = null;
-  const stream = (x) => "/music/track/" + x.id + "/stream";
+  const stream = (x) => "/api/v1/media/music/tracks/" + x.uid + "/stream";
   function stop() { audio.pause(); cancelAnimationFrame(frame); }
   function hush() {
     // The lock screen and media keys show what the page last named; while guessing they name the game.
@@ -166,8 +166,11 @@
 
   // ---------------------------------------------------------------- the setup
   const { group, row } = S.look;
-  const segmented = (label, list, current, pick) => h("div", { class: "segmented", role: "group", "aria-label": t(label) },
-    list.map(([v, text]) => h("button", { type: "button", class: "seg-btn" + (v === current ? " active" : ""), "aria-pressed": String(v === current), "data-key": label + v, onclick: () => pick(v) }, text)));
+  const segmented = (label, list, current, pick) => {
+    const el = cd("segmented", { choices: list, value: String(current), label: t(label), onchange: () => pick(list.find(([v]) => String(v) === el.value)[0]) }).make();
+    el.querySelectorAll("button").forEach((b) => { b.dataset.key = label + b.value; });
+    return el;
+  };
   const save = (fields) => { Object.assign(o, fields); store(); repaint(); };
   // A change on the page draws it again in place: without the fade a new page gets, and with the focus where it was.
   function repaint() {
@@ -237,11 +240,7 @@
   const reopen = (key) => requestAnimationFrame(() => { const b = document.querySelector('[data-game-pick="' + key + '"]'); if (b) b.click(); });
   const distinct = (get, name) => [...new Set(S.library().tracks.flatMap(get).filter(Boolean))].map((v) => [v, name ? name(v) : v]).sort((a, b) => a[1].localeCompare(b[1]));
   const toggleSwitch = (label, on, changed) => {
-    const node = document.getElementById("switch").content.firstElementChild.cloneNode(true), input = node.querySelector("input");
-    input.checked = on;
-    input.setAttribute("aria-label", label);
-    input.dataset.key = label;
-    input.addEventListener("change", () => changed(input.checked));
+    const node = cd("switch", { checked: on, label, "data-key": label, onchange: () => changed(node.checked) });
     return node;
   };
 

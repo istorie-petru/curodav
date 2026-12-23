@@ -7,7 +7,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from src import main, media_metadata, music, music_brainz, music_care
+from src import api_contract, main, media_metadata, music, music_brainz, music_care
+from tests.web_api import as_web_app
 
 ORIGIN = {"Origin": "http://testserver"}
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg makes the test files")
@@ -30,31 +31,31 @@ def client(monkeypatch, tmp_path):
                         "CC_MODULES": "library", "CC_MUSIC_DIR": str(root)}.items():
         monkeypatch.setenv(name, value)
     with TestClient(main.create_app()) as c:
-        c.get("/sound/data/library")
+        as_web_app(c, "sound").get("/api/v1/media/music/library")
         c.root = root
         yield c
 
 
 def _tracks(client):
-    return {t["path"]: t for t in client.get("/sound/data/library").json()["tracks"]}
+    return {t["path"]: t for t in client.get("/api/v1/media/music/library").json()["tracks"]}
 
 
 def _post(client, url, **body):
-    got = client.post("/sound/care" + url, json=body, headers=ORIGIN)
+    got = client.post("/api/v1/media/music/care" + url, json=body, headers=ORIGIN)
     assert got.status_code == 200, got.text
     return got.json()
 
 
 def _undo_last(client):
-    batch = client.get("/sound/care/changes").json()["changes"][0]["batch"]
+    batch = client.get("/api/v1/media/music/care/changes").json()["changes"][0]["batch"]
     return _post(client, f"/changes/{batch}/undo")
 
 
 def test_a_duplicate_goes_to_the_bin_with_its_playlists_moved_and_comes_back(client):
-    group = client.get("/sound/care/duplicates").json()["groups"][0]
+    group = client.get("/api/v1/media/music/care/duplicates").json()["groups"][0]
     assert [g["format"] for g in group] == ["FLAC", "MP3"]  # the lossless one is offered to keep
     keep, gone = group
-    client.post("/sound/data/favourite", json={"path": gone["path"], "on": True}, headers=ORIGIN)
+    client.put("/api/v1/media/music/favourites", json={"path": gone["path"], "on": True}, headers=ORIGIN)
     assert _post(client, "/trash", ids=[gone["id"]], keep=keep["id"]) == {"removed": 1}
     assert not (client.root / gone["path"]).exists() and _tracks(client)[keep["path"]]["favourite"]
     assert _undo_last(client) == {"undone": 1, "failed": 0}
@@ -62,7 +63,7 @@ def test_a_duplicate_goes_to_the_bin_with_its_playlists_moved_and_comes_back(cli
 
 
 def test_genres_are_proposed_merged_in_the_files_and_undone(client):
-    suggestion = client.get("/sound/care/genres").json()["suggestions"][0]
+    suggestion = client.get("/api/v1/media/music/care/genres").json()["suggestions"][0]
     assert (suggestion["to"], suggestion["songs"]) == ("Synth-Pop", 2)
     assert _post(client, "/genres", **{"from": ["Synth Pop", "synth-pop"], "to": "Synth-Pop"}) == {"changed": 2}
     assert sorted(t["genre"] for t in _tracks(client).values()) == ["Pop", "Synth-Pop", "Synth-Pop"]
@@ -71,7 +72,7 @@ def test_genres_are_proposed_merged_in_the_files_and_undone(client):
 
 
 def test_a_guest_is_moved_out_of_the_artist(client):
-    suggestion = [s for s in client.get("/sound/care/artists").json()["suggestions"] if s["kind"] == "guests"][0]
+    suggestion = [s for s in client.get("/api/v1/media/music/care/artists").json()["suggestions"] if s["kind"] == "guests"][0]
     _post(client, "/artists", kind="guests", to=suggestion["to"], **{"from": suggestion["from"]})
     assert _tracks(client)["in/b.mp3"]["artist"] == "Mira"
     _undo_last(client)
@@ -79,52 +80,52 @@ def test_a_guest_is_moved_out_of_the_artist(client):
 
 
 def test_lyrics_are_counted_written_into_the_file_and_undone(client):
-    seen = client.get("/sound/care/lyrics").json()
+    seen = client.get("/api/v1/media/music/care/lyrics").json()
     assert seen["counts"] == {"synced": 1, "plain": 0, "none": 2}
     song = _tracks(client)["in/b.mp3"]["id"]
     _post(client, f"/lyrics/{song}", text="plain words")
     assert not (client.root / "in" / "b.lrc").exists()
-    assert client.get(f"/sound/care/lyrics/{song}").json() == {"synced": "", "plain": "plain words"}
+    assert client.get(f"/api/v1/media/music/care/lyrics/{song}").json() == {"synced": "", "plain": "plain words"}
     assert _undo_last(client)["failed"] == 0
     assert (client.root / "in" / "b.lrc").is_file()
-    assert "words" in client.get(f"/sound/care/lyrics/{song}").json()["synced"]
+    assert "words" in client.get(f"/api/v1/media/music/care/lyrics/{song}").json()["synced"]
 
 
 def test_files_are_renamed_with_their_lyrics_and_playlists_and_put_back(client):
-    uid = client.post("/sound/data/playlists", json={"name": "Mine"}, headers=ORIGIN).json()["uid"]
-    client.post(f"/sound/data/playlists/{uid}", json={"tracks": ["in/b.mp3"]}, headers=ORIGIN)
-    plan = client.get("/sound/care/names").json()
+    uid = client.post("/api/v1/media/music/playlists", json={"name": "Mine"}, headers=ORIGIN).json()["uid"]
+    client.patch(f"/api/v1/media/music/playlists/{uid}", json={"tracks": ["in/b.mp3"]}, headers=ORIGIN)
+    plan = client.get("/api/v1/media/music/care/names").json()
     moves = {m["from"]: m for m in plan["moves"]}
     assert moves["in/b.mp3"]["to"] == "Mira/Trains/02 - Bay.mp3"
     before = _tracks(client)["in/b.mp3"]["id"]
     assert _post(client, "/names", folder=plan["folder"], file=plan["file"], ids=[before]) == {"moved": 1}
     assert (client.root / "Mira" / "Trains" / "02 - Bay.lrc").is_file()
     assert _tracks(client)["Mira/Trains/02 - Bay.mp3"]["id"] == before
-    assert client.get("/sound/data/library").json()["playlists"][0]["tracks"] == ["Mira/Trains/02 - Bay.mp3"]
+    assert client.get("/api/v1/media/music/library").json()["playlists"][0]["tracks"] == ["Mira/Trains/02 - Bay.mp3"]
     _undo_last(client)
     assert (client.root / "in" / "b.lrc").is_file() and not (client.root / "Mira").exists()
 
 
 def test_a_pattern_cannot_leave_the_music_folder(client):
-    got = client.get("/sound/care/names", params={"folder": "../..", "file": "{title}"}).json()
+    got = client.get("/api/v1/media/music/care/names", params={"folder": "../..", "file": "{title}"}).json()
     assert all(not m["to"].startswith("..") and "/../" not in m["to"] for m in got["moves"])
-    assert client.get("/sound/care/names", params={"folder": "x", "file": "{nope}"}).status_code == 422
-    assert client.get("/sound/care/names", params={"folder": "x", "file": "{title.__class__}"}).status_code == 422
+    assert client.get("/api/v1/media/music/care/names", params={"folder": "x", "file": "{nope}"}).status_code == 422
+    assert client.get("/api/v1/media/music/care/names", params={"folder": "x", "file": "{title.__class__}"}).status_code == 422
 
 
 def test_finding_lyrics_writes_what_the_service_has(client, monkeypatch):
     monkeypatch.setattr(music_care.music_lyrics, "_ask", lambda track: ("[00:01.00] found", ""))
-    assert client.post("/sound/care/fetch-lyrics", json={"ids": [1]}, headers=ORIGIN).status_code == 422  # the switch is off
-    client.post("/sound/data/lyrics-online", json={"on": True}, headers=ORIGIN)
+    assert client.post("/api/v1/media/music/care/fetch-lyrics", json={"ids": [1]}, headers=ORIGIN).status_code == 422  # the switch is off
+    client.put("/api/v1/media/music/lyrics-online", json={"on": True}, headers=ORIGIN)
     ids = [t["id"] for t in _tracks(client).values()]
     _post(client, "/fetch-lyrics", ids=ids)
     for _ in range(200):
-        state = client.get("/sound/care/job").json()
+        state = client.get("/api/v1/media/music/care/job").json()
         if not state["running"]:
             break
         __import__("time").sleep(0.05)
     assert state["message"] == "2 written, 0 not found"
-    assert client.get("/sound/care/lyrics").json()["counts"]["synced"] == 3
+    assert client.get("/api/v1/media/music/care/lyrics").json()["counts"]["synced"] == 3
 
 
 def test_a_musicbrainz_release_is_written_with_its_cover_and_undone(client, monkeypatch):
@@ -138,13 +139,13 @@ def test_a_musicbrainz_release_is_written_with_its_cover_and_undone(client, monk
                "tracks": [{"disc": 1, "number": n, "title": title, "artist": "", "recording": f"rec{n}", "id": f"t{n}"} for n, title in ((1, "ARIA"), (2, "Bay!"), (3, "Aria"))]}
     monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
     monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: out.getvalue())
-    album = client.get("/sound/care/albums").json()["albums"][0]
+    album = client.get("/api/v1/media/music/care/albums").json()["albums"][0]
     before = _tracks(client)
     assert _post(client, "/match", ids=album["ids"], release="r1") == {"changed": 3}
     after = _tracks(client)
     assert sorted(t["title"] for t in after.values()) == ["ARIA", "Aria", "Bay!"] and all(t["has_cover"] for t in after.values())
     assert {t["album"] for t in after.values()} == {"Night Trains (Deluxe)"}
-    assert client.get("/sound/care/albums").json()["albums"][0]["matched"]
+    assert client.get("/api/v1/media/music/care/albums").json()["albums"][0]["matched"]
     assert _undo_last(client) == {"undone": 3, "failed": 0}
     undone = _tracks(client)
     assert {p: (t["title"], t["album"], bool(t["has_cover"])) for p, t in undone.items()} == {p: (t["title"], t["album"], bool(t["has_cover"])) for p, t in before.items()}
@@ -152,9 +153,9 @@ def test_a_musicbrainz_release_is_written_with_its_cover_and_undone(client, monk
 
 def test_a_songs_details_are_edited_in_the_file_with_a_listed_genre_only(client):
     song = _tracks(client)["in/b.mp3"]
-    have = client.get(f"/sound/care/songs/{song['id']}").json()
+    have = client.get(f"/api/v1/media/music/care/songs/{song['id']}").json()
     assert have["tags"]["title"] == "Bay" and "Synth-Pop" in have["genres"]
-    refused = client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Vaporwave"}, headers=ORIGIN)
+    refused = client.post(f"/api/v1/media/music/care/songs/{song['id']}", json={"genre": "Vaporwave"}, headers=ORIGIN)
     assert refused.status_code == 422 and _tracks(client)["in/b.mp3"]["genre"] == "Pop"
     assert _post(client, f"/songs/{song['id']}", title="Cove", genre="Jazz") == {"changed": 1}
     assert (_tracks(client)["in/b.mp3"]["title"], _tracks(client)["in/b.mp3"]["genre"]) == ("Cove", "Jazz")
@@ -165,20 +166,20 @@ def test_a_songs_details_are_edited_in_the_file_with_a_listed_genre_only(client)
 def test_a_genre_off_the_list_is_kept_until_changed_and_cannot_be_merged_into(client):
     song = _tracks(client)["in/a.mp3"]  # "Synth Pop" is not how the list spells it
     assert _post(client, f"/songs/{song['id']}", genre="Synth Pop", title="Aria two") == {"changed": 1}
-    refused = client.post("/sound/care/genres", json={"from": ["Pop"], "to": "Vaporwave"}, headers=ORIGIN)
+    refused = client.post("/api/v1/media/music/care/genres", json={"from": ["Pop"], "to": "Vaporwave"}, headers=ORIGIN)
     assert refused.status_code == 422
 
 
 def test_lyrics_misses_are_kept_and_a_silent_service_stops_the_run(client, monkeypatch):
     asked = []
     monkeypatch.setattr(music_care.music_lyrics, "_ask", lambda track: asked.append(1) or ("", ""))
-    client.post("/sound/data/lyrics-online", json={"on": True}, headers=ORIGIN)
-    ids = [s["id"] for s in client.get("/sound/care/lyrics").json()["songs"]]
+    client.put("/api/v1/media/music/lyrics-online", json={"on": True}, headers=ORIGIN)
+    ids = [s["id"] for s in client.get("/api/v1/media/music/care/lyrics").json()["songs"]]
 
     def run():
         _post(client, "/fetch-lyrics", ids=ids)
         for _ in range(100):
-            job = client.get("/sound/care/job").json()
+            job = client.get("/api/v1/media/music/care/job").json()
             if not job["running"]:
                 return job["message"]
             time.sleep(0.05)
@@ -223,14 +224,14 @@ def test_a_songs_cover_and_words_are_saved_with_its_tags_and_undone_together(cli
     png = io.BytesIO()
     Image.new("RGB", (4, 4), "red").save(png, format="PNG")
     _post(client, f"/songs/{song}", title="Air", lyrics="new words", cover=base64.b64encode(png.getvalue()).decode())
-    got = client.get(f"/sound/care/songs/{song}").json()
+    got = client.get(f"/api/v1/media/music/care/songs/{song}").json()
     assert got["cover"] and got["tags"]["title"] == "Air"
-    assert client.get(f"/sound/care/lyrics/{song}").json()["plain"] == "new words"
+    assert client.get(f"/api/v1/media/music/care/lyrics/{song}").json()["plain"] == "new words"
     _undo_last(client)
-    got = client.get(f"/sound/care/songs/{song}").json()
+    got = client.get(f"/api/v1/media/music/care/songs/{song}").json()
     assert not got["cover"] and got["tags"]["title"] == "Aria"
-    assert client.get(f"/sound/care/lyrics/{song}").json() == {"synced": "", "plain": ""}
-    bad = client.post(f"/sound/care/songs/{song}", json={"cover": base64.b64encode(b"no").decode()}, headers=ORIGIN)
+    assert client.get(f"/api/v1/media/music/care/lyrics/{song}").json() == {"synced": "", "plain": ""}
+    bad = client.post(f"/api/v1/media/music/care/songs/{song}", json={"cover": base64.b64encode(b"no").decode()}, headers=ORIGIN)
     assert bad.status_code == 422
 
 
@@ -242,11 +243,11 @@ def test_a_songs_details_come_from_the_release_that_fits_best(client, monkeypatc
     recording = {"score": 100, "title": "Bay", "artist-credit": [{"name": "Mira"}],
                  "releases": [release("Hits", "1990", ["Compilation"]), release("Trains", "2001-05-01")]}
     monkeypatch.setattr(music_brainz, "_get", lambda path, params: {"recordings": [recording]})
-    got = client.get("/sound/care/match-songs", params={"title": "Bay", "artist": "Mira"}).json()["songs"]
+    got = client.get("/api/v1/media/music/care/match-songs", params={"title": "Bay", "artist": "Mira"}).json()["songs"]
     assert [(s["album"], s["albumartist"], s["tracknumber"], s["date"]) for s in got] == [("Trains", "Mira", "3", "2001-05-01"), ("Hits", "Mira", "3", "1990")]
-    assert client.get("/sound/care/match-songs", params={"title": "Bay", "album": "Hits"}).json()["songs"][0]["album"] == "Hits"
+    assert client.get("/api/v1/media/music/care/match-songs", params={"title": "Bay", "album": "Hits"}).json()["songs"][0]["album"] == "Hits"
     monkeypatch.setattr(music_brainz, "_get", lambda path, params: {})
-    assert client.get("/sound/care/match-songs", params={"title": "Bay"}).json()["songs"] == []
+    assert client.get("/api/v1/media/music/care/match-songs", params={"title": "Bay"}).json()["songs"] == []
 
 
 def test_each_artist_is_told_apart_and_several_are_kept_one_by_one(client):
@@ -258,7 +259,7 @@ def test_each_artist_is_told_apart_and_several_are_kept_one_by_one(client):
     _post(client, f"/songs/{track}", artists=["Mira", "Simon & Garfunkel", "Lou"])
     got = song("in/a.mp3")
     assert got["artist"] == "Mira, Simon & Garfunkel & Lou" and got["artists"] == ["Mira", "Simon & Garfunkel", "Lou"]
-    assert client.get(f"/sound/care/songs/{track}").json()["artists"] == got["artists"]
+    assert client.get(f"/api/v1/media/music/care/songs/{track}").json()["artists"] == got["artists"]
     _post(client, f"/songs/{track}", artist="Other")  # a list that no longer agrees with the credit is not believed
     assert song("in/a.mp3")["artists"] == ["Other"]
 
@@ -273,7 +274,8 @@ def test_a_joined_credit_is_split_only_when_a_name_is_known_alone():
     assert names("A (feat. B)", "C ft. D; E") == [["A", "B"], ["C", "D", "E"]]
 
 
-def test_several_songs_take_the_same_details_and_are_put_back_together(client):
+def test_several_songs_take_the_same_details_and_are_put_back_together(client, monkeypatch):
+    monkeypatch.delenv(api_contract.STRICT, raising=False)  # sends a field the server passes over
     ids = [t["id"] for t in _tracks(client).values()]
     assert _post(client, "/bulk", ids=ids, changes={"album": "Night", "date": "1999", "title": "no", "albumartist": ""},
                  artists=["Mira", "Lou"]) == {"changed": len(ids)}
@@ -281,7 +283,7 @@ def test_several_songs_take_the_same_details_and_are_put_back_together(client):
         assert (t["album"], t["date"], t["artists"]) == ("Night", "1999", ["Mira", "Lou"]) and t["title"] != "no"
     _undo_last(client)
     assert {t["album"] for t in _tracks(client).values()} == {"Trains"}
-    assert client.post("/sound/care/bulk", json={"ids": ids, "changes": {}}, headers=ORIGIN).status_code == 422
+    assert client.post("/api/v1/media/music/care/bulk", json={"ids": ids, "changes": {}}, headers=ORIGIN).status_code == 422
 
 
 def test_several_songs_take_one_cover_and_lose_it_together_on_undo(client):
@@ -294,9 +296,9 @@ def test_several_songs_take_one_cover_and_lose_it_together_on_undo(client):
     png = io.BytesIO()
     Image.new("RGB", (4, 4), "blue").save(png, format="PNG")
     assert _post(client, "/bulk", ids=ids, changes={}, cover=base64.b64encode(png.getvalue()).decode()) == {"changed": len(ids)}
-    assert all(client.get(f"/sound/care/songs/{i}").json()["cover"] for i in ids)
+    assert all(client.get(f"/api/v1/media/music/care/songs/{i}").json()["cover"] for i in ids)
     _undo_last(client)
-    assert not any(client.get(f"/sound/care/songs/{i}").json()["cover"] for i in ids)
+    assert not any(client.get(f"/api/v1/media/music/care/songs/{i}").json()["cover"] for i in ids)
 
 
 def test_a_release_with_more_tracks_pairs_by_title_and_leaves_the_rest(client, monkeypatch):
@@ -305,7 +307,7 @@ def test_a_release_with_more_tracks_pairs_by_title_and_leaves_the_rest(client, m
                           for n, t in enumerate(["Intro", "Bay (Remastered)", "Outro", "Aria"], 1)]}
     monkeypatch.setattr(music_care.music_brainz, "release", lambda uid: release)
     monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
-    album = client.get("/sound/care/albums").json()["albums"][0]
+    album = client.get("/api/v1/media/music/care/albums").json()["albums"][0]
     pairs = _post(client, "/match/pairs", ids=album["ids"], release="r2")
     assert (pairs["tracks"], pairs["files"], pairs["by_title"], pairs["kept"]) == (4, 3, 2, 1)  # one "Aria" track for two copies
     assert _post(client, "/match", ids=album["ids"], release="r2") == {"changed": 2}
@@ -323,23 +325,23 @@ def test_matching_albums_in_bulk_writes_only_a_sure_release(client, monkeypatch)
     def run(**body):
         _post(client, "/match-albums", **body)
         for _ in range(100):
-            job = client.get("/sound/care/job").json()
+            job = client.get("/api/v1/media/music/care/job").json()
             if not job["running"]:
                 return job["message"]
             time.sleep(0.05)
 
     candidates.append({**candidates[0], "id": "r9", "group": "g9", "score": 97})  # another album, as likely
     assert run() == "0 matched, 1 need a choice, 0 not found"
-    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == "choice"
+    assert client.get("/api/v1/media/music/care/albums").json()["albums"][0]["state"] == "choice"
     candidates.pop()
     assert run(albums=[["Mira", "Trains"]]) == "1 matched, 0 need a choice, 0 not found"
-    assert client.get("/sound/care/albums").json()["albums"][0]["matched"]
+    assert client.get("/api/v1/media/music/care/albums").json()["albums"][0]["matched"]
     assert _undo_last(client) == {"undone": 3, "failed": 0}
 
 
 def _send(client, tmp_path, name, **tags):
     _song(tmp_path / "out" / name, **tags)
-    got = client.post("/sound/care/incoming", files={"file": (name, (tmp_path / "out" / name).read_bytes(), "audio/mpeg")}, headers=ORIGIN)
+    got = client.post("/api/v1/media/music/care/incoming", files={"file": (name, (tmp_path / "out" / name).read_bytes(), "audio/mpeg")}, headers=ORIGIN)
     assert got.status_code == 201, got.text
     return got.json()
 
@@ -348,14 +350,14 @@ def test_a_song_is_added_with_its_details_into_its_place_and_a_playlist(client, 
     read = _send(client, tmp_path, "Lou - Gone.mp3", title="Gone", artist="Lou")
     assert read["tags"]["title"] == "Gone" and read["artists"] == ["Lou"] and read["same"] is None
     assert not any("Gone" in p for p in _tracks(client))  # it waits outside the music until Add
-    uid = client.post("/sound/data/playlists", json={"name": "Mine"}, headers=ORIGIN).json()["uid"]
+    uid = client.post("/api/v1/media/music/playlists", json={"name": "Mine"}, headers=ORIGIN).json()["uid"]
     added = _post(client, f"/incoming/{read['token']}", tags={"title": "Gone", "album": "Late", "tracknumber": "4", "genre": "Pop", "date": "2024"},
                   artists=["Lou", "Mira"], playlist=uid)
     assert added["path"] == "Lou & Mira/Late/04 - Gone.mp3"
     song = _tracks(client)[added["path"]]
     assert (song["album"], song["genre"], song["artists"]) == ("Late", "Pop", ["Lou", "Mira"])
-    assert client.get("/sound/data/library").json()["playlists"][0]["tracks"] == [added["path"]]
-    assert client.post(f"/sound/care/incoming/{read['token']}", json={"tags": {"title": "x"}}, headers=ORIGIN).status_code == 404  # used up
+    assert client.get("/api/v1/media/music/library").json()["playlists"][0]["tracks"] == [added["path"]]
+    assert client.post(f"/api/v1/media/music/care/incoming/{read['token']}", json={"tags": {"title": "x"}}, headers=ORIGIN).status_code == 404  # used up
 
 
 def test_adding_tells_a_song_already_there_and_refuses_what_is_not_a_song(client, tmp_path):
@@ -363,9 +365,9 @@ def test_adding_tells_a_song_already_there_and_refuses_what_is_not_a_song(client
     assert read["same"]["title"] == "Aria"
     added = _post(client, f"/incoming/{read['token']}", tags={"title": "Aria", "album": "Trains", "tracknumber": "1"}, artists=["Mira"])
     assert added["path"] == "Mira/Trains/01 - Aria.mp3" and len([t for t in _tracks(client).values() if t["title"] == "Aria"]) == 3
-    bad = client.post("/sound/care/incoming", files={"file": ("notes.txt", b"words", "text/plain")}, headers=ORIGIN)
+    bad = client.post("/api/v1/media/music/care/incoming", files={"file": ("notes.txt", b"words", "text/plain")}, headers=ORIGIN)
     assert bad.status_code == 422
-    assert client.post("/sound/care/incoming/nothex/drop", headers=ORIGIN).status_code == 204
+    assert client.post("/api/v1/media/music/care/incoming/nothex/drop", headers=ORIGIN).status_code == 204
 
 
 def test_adding_needs_nothing_filled_in(client, tmp_path):
@@ -381,12 +383,12 @@ def test_adding_needs_nothing_filled_in(client, tmp_path):
 
 def test_the_genre_list_is_the_users_own_and_goes_back_to_the_built_in_one(client):
     song = _tracks(client)["in/b.mp3"]
-    built_in = client.get("/sound/data/genres").json()["built_in"]
-    kept = client.post("/sound/data/genres", json={"genres": ["Manele", " Pop ", "Pop", ""]}, headers=ORIGIN).json()["genres"]
-    assert kept == ["Manele", "Pop"] and client.get("/sound/care/genres").json()["allowed"] == ["Manele", "Pop"]
+    built_in = client.get("/api/v1/media/music/genres").json()["built_in"]
+    kept = client.put("/api/v1/media/music/genres", json={"genres": ["Manele", " Pop ", "Pop", ""]}, headers=ORIGIN).json()["genres"]
+    assert kept == ["Manele", "Pop"] and client.get("/api/v1/media/music/care/genres").json()["allowed"] == ["Manele", "Pop"]
     assert _post(client, f"/songs/{song['id']}", genre="Manele") == {"changed": 1}
-    assert client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Jazz"}, headers=ORIGIN).status_code == 422
-    assert client.post("/sound/data/genres", json={"genres": None}, headers=ORIGIN).json()["genres"] == built_in
+    assert client.post(f"/api/v1/media/music/care/songs/{song['id']}", json={"genre": "Jazz"}, headers=ORIGIN).status_code == 422
+    assert client.put("/api/v1/media/music/genres", json={"genres": None}, headers=ORIGIN).json()["genres"] == built_in
     assert _tracks(client)["in/b.mp3"]["genre"] == "Manele"  # a song keeps a genre that left the list
 
 
@@ -395,7 +397,7 @@ def test_a_songs_country_and_language_are_written_into_the_file(client):
     assert _post(client, f"/songs/{song['id']}", releasecountry="RO", language="ron") == {"changed": 1}
     after = _tracks(client)["in/a.mp3"]
     assert (after["country"], after["language"]) == ("RO", "ron")
-    assert client.get(f"/sound/care/songs/{song['id']}").json()["tags"]["language"] == "ron"
+    assert client.get(f"/api/v1/media/music/care/songs/{song['id']}").json()["tags"]["language"] == "ron"
     ids = [t["id"] for t in _tracks(client).values()]
     assert _post(client, "/bulk", ids=ids, changes={"language": "eng"})["changed"] == len(ids)
     assert {t["language"] for t in _tracks(client).values()} == {"eng"}
@@ -408,13 +410,13 @@ def test_an_artist_gets_a_picture_of_their_own_in_their_folder(client):
 
     out = io.BytesIO()
     Image.new("RGB", (40, 40), "red").save(out, format="PNG")
-    sent = client.post("/sound/data/artist-picture", data={"name": "Mira"}, files={"file": ("me.png", out.getvalue(), "image/png")}, headers=ORIGIN)
+    sent = client.put("/api/v1/media/music/artists/picture", data={"name": "Mira"}, files={"file": ("me.png", out.getvalue(), "image/png")}, headers=ORIGIN)
     assert sent.json() == {"kept": True} and (client.root / "Mira" / "artist.jpg").exists()
-    assert "Mira" in client.get("/sound/data/library").json()["artist_pictures"]
-    assert client.get("/sound/data/artist-picture", params={"name": "Mira"}).content[:3] == b"\xff\xd8\xff"
-    assert client.post("/sound/data/artist-picture", data={"name": "../x"}, headers=ORIGIN).status_code in (200, 422)
-    assert client.post("/sound/data/artist-picture", data={"name": "Mira"}, headers=ORIGIN).json() == {"kept": False}
-    assert client.get("/sound/data/artist-picture", params={"name": "Mira"}).status_code == 404
+    assert "Mira" in client.get("/api/v1/media/music/library").json()["artist_pictures"]
+    assert client.get("/api/v1/media/music/artists/picture", params={"name": "Mira"}).content[:3] == b"\xff\xd8\xff"
+    assert client.put("/api/v1/media/music/artists/picture", data={"name": "../x"}, headers=ORIGIN).status_code in (200, 422)
+    assert client.put("/api/v1/media/music/artists/picture", data={"name": "Mira"}, headers=ORIGIN).json() == {"kept": False}
+    assert client.get("/api/v1/media/music/artists/picture", params={"name": "Mira"}).status_code == 404
 
 
 def test_a_song_takes_up_to_three_genres_kept_as_separate_values_in_the_file(client):
@@ -425,9 +427,9 @@ def test_a_song_takes_up_to_three_genres_kept_as_separate_values_in_the_file(cli
     assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Pop; Soul"
     frame = music_tags.AudioFile(client.root / "in" / "b.mp3")._audio.tags.get("TCON")
     assert list(frame.text) == ["Jazz", "Pop", "Soul"]  # players list each
-    refused = client.post(f"/sound/care/songs/{song['id']}", json={"genre": "Jazz; Pop; Soul; Funk"}, headers=ORIGIN)
+    refused = client.post(f"/api/v1/media/music/care/songs/{song['id']}", json={"genre": "Jazz; Pop; Soul; Funk"}, headers=ORIGIN)
     assert refused.status_code == 422
-    counted = {g["name"]: g["songs"] for g in client.get("/sound/care/genres").json()["genres"]}
+    counted = {g["name"]: g["songs"] for g in client.get("/api/v1/media/music/care/genres").json()["genres"]}
     assert counted["Pop"] == 1 and counted["Jazz"] == 1 and counted["Soul"] == 1
     # Merging one genre changes only that one; the song keeps the others.
     assert _post(client, "/genres", **{"from": ["Pop"], "to": "Funk"}) == {"changed": 1}
@@ -435,7 +437,7 @@ def test_a_song_takes_up_to_three_genres_kept_as_separate_values_in_the_file(cli
     # One genre can become two; a song keeps its first three.
     assert _post(client, "/genres", **{"from": ["Funk"], "to": "Rock; Pop"}) == {"changed": 1}
     assert _tracks(client)["in/b.mp3"]["genre"] == "Jazz; Rock; Pop"
-    assert client.post("/sound/care/genres", json={"from": ["Jazz"], "to": "Rock; Pop; Soul; Funk"}, headers=ORIGIN).status_code == 422
+    assert client.post("/api/v1/media/music/care/genres", json={"from": ["Jazz"], "to": "Rock; Pop; Soul; Funk"}, headers=ORIGIN).status_code == 422
 
 
 def test_genre_checks_and_smart_playlists_see_each_of_a_songs_genres(client):
@@ -471,12 +473,12 @@ def test_a_chosen_artist_and_album_spelling_stays_through_a_match(client, monkey
         if len(_tracks(client)) == 6:
             break
         _t.sleep(0.1)
-    suggestion = [s for s in client.get("/sound/care/artists").json()["suggestions"] if s["kind"] == "spelling" and "Abba" in s["from"] + [s["to"]]][0]
+    suggestion = [s for s in client.get("/api/v1/media/music/care/artists").json()["suggestions"] if s["kind"] == "spelling" and "Abba" in s["from"] + [s["to"]]][0]
     assert suggestion["to"] == "ABBA"  # the most common, until one is chosen
     _post(client, "/artists", kind="spelling", **{"from": ["ABBA"]}, to="Abba")  # "Apply with another name"
     mine = [t for p, t in _tracks(client).items() if p.startswith("abba/")]
     assert {t["artist"] for t in mine} == {"Abba"} and all(t["artists"] == ["Abba"] for t in mine)
-    assert not [s for s in client.get("/sound/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
+    assert not [s for s in client.get("/api/v1/media/music/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
     # The album's spelling chosen by hand: only its case changes.
     ids = [t["id"] for t in mine]
     assert _post(client, "/bulk", ids=ids, changes={"album": "Gold"})["changed"] == 3
@@ -488,7 +490,7 @@ def test_a_chosen_artist_and_album_spelling_stays_through_a_match(client, monkey
     mine = [t for p, t in _tracks(client).items() if p.startswith("abba/")]
     assert {(t["artist"], t["albumartist"], t["album"]) for t in mine} == {("Abba", "Abba", "Gold")}
     assert all(t["artists"] == ["Abba"] for t in mine)
-    assert not [s for s in client.get("/sound/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
+    assert not [s for s in client.get("/api/v1/media/music/care/artists").json()["suggestions"] if "Abba" in s["from"] + [s["to"]]]
 
 
 def _scanned(client, count):
@@ -506,13 +508,13 @@ def test_two_names_of_one_artist_are_merged_remembered_and_put_back(client, monk
     _song(root / "sud" / "2.mp3", title="Two", artist="3rei Sud Est feat. Lou", album_artist="3rei Sud Est", album="Alb 2", track="1")
     _song(root / "sud" / "3.mp3", title="Three", artist="3rei Sud Est", album="Alb 2", track="2")
     _scanned(client, 6)
-    alike = [s for s in client.get("/sound/care/artists").json()["suggestions"] if s["kind"] == "alike"]
+    alike = [s for s in client.get("/api/v1/media/music/care/artists").json()["suggestions"] if s["kind"] == "alike"]
     assert [(s["from"], s["to"]) for s in alike] == [(["3 Sud Est"], "3rei Sud Est")]  # the name on more songs is offered to keep
     assert _post(client, "/artists", kind="merge", **{"from": ["3rei Sud Est", "3 Sud Est"]}, to="3 Sud Est")["changed"] == 2
     mine = {p: t for p, t in _tracks(client).items() if p.startswith("sud/")}
     assert mine["sud/2.mp3"]["artist"] == "3 Sud Est feat. Lou" and mine["sud/2.mp3"]["albumartist"] == "3 Sud Est"
     assert {n for t in mine.values() for n in t["artists"] + t["album_artists"]} == {"3 Sud Est", "Lou"}
-    merges = client.get("/sound/care/artists").json()["merges"]
+    merges = client.get("/api/v1/media/music/care/artists").json()["merges"]
     assert [(m["from"], m["to"]) for m in merges] == [(["3rei Sud Est"], "3 Sud Est")]
     # A later match that credits the old name writes the kept one.
     release = {"id": "r5", "title": "Alb 2", "artist": "3rei Sud Est", "artist_id": "a5", "date": "2000", "group": "g5", "discs": 1,
@@ -523,22 +525,22 @@ def test_two_names_of_one_artist_are_merged_remembered_and_put_back(client, monk
     assert {_tracks(client)[p]["albumartist"] for p in ("sud/2.mp3", "sud/3.mp3")} == {"3 Sud Est"}
     _undo_last(client)
     assert _post(client, f"/artists/merges/{merges[0]['batch']}/undo")["undone"] == 2
-    assert _tracks(client)["sud/3.mp3"]["artists"] == ["3rei Sud Est"] and not client.get("/sound/care/artists").json()["merges"]
+    assert _tracks(client)["sud/3.mp3"]["artists"] == ["3rei Sud Est"] and not client.get("/api/v1/media/music/care/artists").json()["merges"]
 
 
 def test_an_album_kept_with_its_own_details_is_not_matched_again(client, monkeypatch):
     monkeypatch.setattr(music_care.music_brainz, "search", lambda *a: (_ for _ in ()).throw(AssertionError("asked")))
     _post(client, "/albums/own", albums=[["Mira", "Trains"]])
-    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == "own"
+    assert client.get("/api/v1/media/music/care/albums").json()["albums"][0]["state"] == "own"
     _post(client, "/match-albums")
     for _ in range(100):
-        job = client.get("/sound/care/job").json()
+        job = client.get("/api/v1/media/music/care/job").json()
         if not job["running"]:
             break
         time.sleep(0.05)
     assert job["message"].startswith("0 matched, 0 need a choice, 0 not found")
     _post(client, "/albums/own", albums=[["Mira", "Trains"]], own=False)
-    assert client.get("/sound/care/albums").json()["albums"][0]["state"] == ""
+    assert client.get("/api/v1/media/music/care/albums").json()["albums"][0]["state"] == ""
 
 
 def test_a_loose_song_is_matched_by_its_title_and_artist_only_when_sure(client, monkeypatch):
@@ -551,11 +553,11 @@ def test_a_loose_song_is_matched_by_its_title_and_artist_only_when_sure(client, 
     monkeypatch.setattr(music_care.music_brainz, "songs", lambda title, artist="", album="": [dict(row, title=title)])
     monkeypatch.setattr(music_care.music_brainz, "cover", lambda uid: None)
     monkeypatch.setattr(music_care, "_can_listen", lambda conn: False)
-    loose = {s["path"]: s for s in client.get("/sound/care/loose").json()["songs"]}
+    loose = {s["path"]: s for s in client.get("/api/v1/media/music/care/loose").json()["songs"]}
     assert loose["loose/y.mp3"]["bare"] and "loose/x.mp3" in loose
     _post(client, "/match-loose", ids=[loose["loose/x.mp3"]["id"], loose["loose/y.mp3"]["id"]])
     for _ in range(100):
-        job = client.get("/sound/care/job").json()
+        job = client.get("/api/v1/media/music/care/job").json()
         if not job["running"]:
             break
         time.sleep(0.05)
@@ -564,7 +566,7 @@ def test_a_loose_song_is_matched_by_its_title_and_artist_only_when_sure(client, 
     assert (got["album"], got["albumartist"], got["track"], got["matched"]) == ("Emotii", "3 Sud Est", 4, True)
     assert _post(client, f"/loose/{loose['loose/y.mp3']['id']}", row=dict(row, title="Intro"))["changed"] == 1
     assert _tracks(client)["loose/y.mp3"]["album"] == "Emotii"
-    assert all(s["path"] not in ("loose/x.mp3", "loose/y.mp3") for s in client.get("/sound/care/loose").json()["songs"])
+    assert all(s["path"] not in ("loose/x.mp3", "loose/y.mp3") for s in client.get("/api/v1/media/music/care/loose").json()["songs"])
 
 
 def test_a_release_writes_the_artists_own_name_not_its_credit():
@@ -580,11 +582,11 @@ def test_a_song_a_match_made_into_another_is_found_and_put_back(client, monkeypa
     _post(client, f"/loose/{aria['id']}", row=wrong)
     bay = _tracks(client)["in/b.mp3"]
     _post(client, f"/loose/{bay['id']}", row=dict(wrong, title="Bay", artist="Mira", albumartist="Mira", artists=["Mira"], album="Trains (Deluxe)"))
-    found = client.get("/sound/care/wrong-matches").json()["songs"]
+    found = client.get("/api/v1/media/music/care/wrong-matches").json()["songs"]
     assert [(w["title"], w["was"]["title"], w["was"]["album"]) for w in found] == [("Ploaia", "Aria", "Trains")]  # Bay kept its own song and album
     assert _post(client, "/wrong-matches/put-back", changes=[found[0]["change"]]) == {"changed": 1}
     got = _tracks(client)["in/a.mp3"]
     assert (got["title"], got["artist"], got["album"], got["matched"]) == ("Aria", "Mira", "Trains", False)
-    assert client.get("/sound/care/wrong-matches").json()["songs"] == []
+    assert client.get("/api/v1/media/music/care/wrong-matches").json()["songs"] == []
     _undo_last(client)  # putting back is itself one change that can be undone
     assert _tracks(client)["in/a.mp3"]["title"] == "Ploaia"

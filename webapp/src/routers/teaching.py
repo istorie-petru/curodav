@@ -242,8 +242,6 @@ def new_thing(what: str, conn=Depends(get_db)):
 
 PART_TITLES = {"course": ("title", "New class"), "slot": ("weekday", "New lesson hour"), "unit": ("title", "New unit"), "evaluation": ("title", "New examination"),
                "reading": ("title", "New book"), "student": ("name", "New student"), "programme": ("title", "New programme"), "competence": ("code", "New competență")}
-PART_REQUIRED = {"course": "title", "slot": "start end", "unit": "title", "evaluation": "title", "reading": "title", "student": "name", "programme": "title",
-                 "competence": "code"}
 
 
 def _part_window(request: Request, conn, course_uid: str, kind: str, record: dict | None):
@@ -256,7 +254,7 @@ def _part_window(request: Request, conn, course_uid: str, kind: str, record: dic
     if record and kind == "slot":
         title = f"{record['weekday']}, {record['start']} to {record['end']}" if record.get("start") else record["weekday"]
     return templates.TemplateResponse("teaching_part_modal.html", {
-        "request": request, "kind": kind, "r": record, "course": course, "title": title, "required": PART_REQUIRED[kind],
+        "request": request, "kind": kind, "r": record, "course": course, "title": title,
         "save_url": f"/teaching/courses/{course_uid or 'new'}/parts/{kind}",
         "programme_options": [{"uid": "", "name": "No programme"}] + [{"uid": p["uid"], "name": p["title"]} for p in t._records(conn, "programme")],
         "levels": [{"uid": "grade", "name": "Grade level"}, {"uid": "any", "name": "Any grade (a club, an optional)"}],

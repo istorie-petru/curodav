@@ -1,11 +1,82 @@
 """Shared pytest setup: orders core tests first and provides the clock fixture."""
 
 import shutil
+import sqlite3
 from datetime import date, datetime, time, timezone
 
 import pytest
 
-from src import clock, db
+from src import api_contract, clock, db
+
+
+def _folders(here: str) -> set[str]:
+    import os
+
+    return {os.path.relpath(os.path.join(root, d), here) for root, dirs, _files in os.walk(here) for d in dirs}
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _template_database(tmp_path_factory):
+    """A new database is made once per test process and copied after that: running every migration took about a tenth of a
+    second for each of the thousands of tests that start from an empty database (the whole suite ran a third longer). The
+    folders the migrations make beside a new database are made again beside each copy. An existing database, a legacy one a test
+    builds by hand, and any test that replaces the migrations still go through the real ones."""
+    import os
+
+    from src import migrations, modules
+    from src.db import core
+
+    real = core.init_schema
+    place = tmp_path_factory.mktemp("template")
+    template = place / "new.sqlite"
+    folders: list[str] = []  # made beside the template by its migrations, relative to it
+    as_shipped = (migrations.pending, migrations.run, list(migrations.MIGRATIONS), list(modules.MIGRATIONS))
+
+    def untouched() -> bool:
+        return (migrations.pending, migrations.run, list(migrations.MIGRATIONS), list(modules.MIGRATIONS)) == as_shipped
+
+    def make() -> None:
+        """The template, made in a folder of its own so that what its migrations make beside it is known."""
+        from src import perf
+
+        made = sqlite3.connect(template, check_same_thread=False, factory=perf.TimedConnection)  # as db.connect opens one
+        made.row_factory = sqlite3.Row
+        made.execute("PRAGMA foreign_keys = ON")
+        made.execute("PRAGMA journal_mode = WAL")
+        try:
+            real(made)
+            made.commit()
+        finally:
+            made.close()
+        folders.extend(sorted(_folders(str(place))))
+
+    def init_schema(conn: sqlite3.Connection) -> None:
+        empty = conn.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None
+        path = conn.execute("PRAGMA database_list").fetchone()[2]
+        if not (empty and path and untouched()):
+            real(conn)
+            return
+        with sqlite3.connect(template) as made:
+            made.backup(conn)
+        from src import files_tree
+
+        tree = str(files_tree.root_for(conn))  # CC_FILES_DIR when a test sets it, else files/ beside the database
+        for folder in folders:
+            inside = folder == "files" or folder.startswith("files" + os.sep)
+            os.makedirs(os.path.join(tree, folder[len("files") + 1:]) if inside else os.path.join(os.path.dirname(path), folder), exist_ok=True)
+
+    # Made before any test runs, with the settings every test starts from, so no test's own changes end up in it.
+    held = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("CC_", "CURODAV_"))}
+    os.environ.update({"CC_MODULES": "notebook,library,finance", "CC_RESTIC_BIN": "", "CC_MACHINE_SYNCTHING": "off"})
+    try:
+        make()
+    finally:
+        for k in [k for k in os.environ if k.startswith(("CC_", "CURODAV_"))]:
+            del os.environ[k]
+        os.environ.update(held)
+    core.init_schema = init_schema
+    yield
+    core.init_schema = real
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +84,18 @@ def _core_apps_on(monkeypatch):
     """Notebook, Library and Finance are modules that a new database starts without; the tests use them, so they are forced on.
     A test that sets CC_MODULES itself replaces this."""
     monkeypatch.setenv("CC_MODULES", "notebook,library,finance")
+
+
+@pytest.fixture(autouse=True)
+def _api_answers_checked(monkeypatch):
+    """Every /api/v1 answer in the tests must be exactly what its route promises (src/api_contract.py)."""
+    monkeypatch.setenv(api_contract.STRICT, "1")
+
+
+@pytest.fixture(autouse=True)
+def _no_restic(monkeypatch):
+    """The app starts differences-only backups by itself where restic is installed; only their own tests want that."""
+    monkeypatch.setenv("CC_RESTIC_BIN", "")
 
 
 def pytest_collection_modifyitems(items):
@@ -66,6 +149,7 @@ def _no_texign_worker(monkeypatch):
     from src import modules
 
     monkeypatch.delitem(modules.WORKERS, "texign", raising=False)
+    monkeypatch.delitem(modules.WORKERS, "captures", raising=False)  # Captures' own worker: its tests run it in-process (tests/captures_helpers.py)
 
 
 @pytest.fixture(autouse=True)

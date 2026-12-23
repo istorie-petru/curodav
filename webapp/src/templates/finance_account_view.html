@@ -16,7 +16,7 @@
     {'label': 'Its transactions', 'icon': 'list', 'href': '/finance/transactions?account=' ~ a.uid},
     ({'label': 'Open again', 'icon': 'archive-restore', 'form_action': '/finance/accounts/' ~ a.uid ~ '/reopen', 'change': 'finance'} if a.closed else
      {'label': 'Close account', 'icon': 'archive', 'form_action': '/finance/accounts/' ~ a.uid ~ '/close', 'change': 'finance'})] %}
-{% call modal(kind="view", title=(a.name if a else "New account"), size="medium", done_menu=_menu, retire=([{'action': 'delete', 'url': '/finance/accounts/' ~ a.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ a.name ~ '"?' ~ (' Its ' ~ a.transaction_count ~ ' transactions are deleted with it.' if a.transaction_count else ''), 'redirect': '/finance/accounts', 'change': none}] if a else none)) %}
+{% call modal(kind=('view' if not _new else 'new'), form=(none if not _new else 'finance-account-form'), title=(a.name if a else "New account"), size="medium", done_menu=_menu, retire=([{'action': 'delete', 'url': '/finance/accounts/' ~ a.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ a.name ~ '"?' ~ (' Its ' ~ a.transaction_count ~ ' transactions are deleted with it.' if a.transaction_count else ''), 'redirect': '/finance/accounts', 'change': none}] if a else none)) %}
 {% if a %}
 <div class="fin-panel-head" data-style="--fin-c:var(--tag-{{ a.dot }}-fg)">
     <div class="fin-panel-balance"><span class="fin-panel-label">{{ _("Closed on %(d)s", d=a.closed_at) if a.closed else _("Balance today") }}</span><strong class="fin-panel-amount">{{ money(a.balance, a.currency) }}</strong></div>
@@ -24,7 +24,7 @@
     <div class="fin-chart-axis"><span>{{ panel.chart_first }}</span><span>{{ panel.chart_last }}</span></div>{% endif %}
 </div>
 {% endif %}
-<form method="post" id="finance-account-form" class="vf-form" action="{{ form_action }}" data-view-form{% if _new %} data-vf-new="/finance/accounts/" data-vf-save-suffix="/update" data-vf-view-suffix="" data-vf-required="name type currency opening_balance opening_date"{% endif %} data-cc-change="finance" autocomplete="off">
+<form method="post" id="finance-account-form" class="vf-form" action="{{ form_action }}"{% if not _new %} data-view-form{% else %} data-usual="goal credit_limit"{% endif %} data-cc-change="finance" autocomplete="off">
 {% set _type = a.type if a else '' %}
 {% macro pick(st_name, st_label, st_items, st_selected) %}{% set st_label = st_label|tr %}{% set st_form_id = 'finance-account-form' %}{% include "_status_type_row.html" %}{% endmacro %}
 <div class="finance-account-grid" data-acct-type="{{ _type }}">
@@ -33,14 +33,14 @@
 {% if not (a and a.color) %}{% set _void = _details.append({'key': 'color', 'label': 'Colour', 'icon': 'palette'}) %}{% endif %}
 {% if a and a.type == 'savings' and not a.goal %}{% set _void = _details.append({'key': 'goal', 'label': 'Goal', 'icon': 'target'}) %}{% endif %}
 {% if a and a.type == 'credit_card' and not a.credit_limit %}{% set _void = _details.append({'key': 'limit', 'label': 'Credit limit', 'icon': 'gauge'}) %}{% endif %}
-{% call vi_rows() %}
+{% call vi_rows('Account') %}
 {% call(part) vf_row('wallet', 'Name', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ a.name }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="acct-name">{{ _("Name") }}</label>{{ text_input({'id': 'acct-name', 'name': 'name', 'value': a.name if a else '', 'required': true, 'autofocus': _new, 'aria-label': _('Name')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('type', 'Short name', unset=not (a and a.abbreviation), key='short') %}{% if part == 'show' %}{% if a and a.abbreviation %}<span class="vi-text">{{ a.abbreviation }}</span>{% else %}<span class="vi-empty">{{ _("Add a short name") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="acct-abbr">{{ _("Short name") }}</label>{{ text_input({'id': 'acct-abbr', 'name': 'abbreviation', 'value': a.abbreviation if a else '', 'maxlength': '8', 'aria-label': _('Short name')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('landmark', 'Type', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ type_names.get(_type, '')|tr }}</span>{% else %}{{ pick('type', 'Type', type_items, _type) }}{% endif %}{% endcall %}
 {% call(part) vf_row('coins', 'Currency', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ currency }}</span>{% else %}{% if locked_currency %}<span class="vi-text">{{ currency }}</span><input type="hidden" name="currency" value="{{ currency }}">{% else %}{{ pick('currency', 'Currency', currency_items, currency) }}{% endif %}{% endif %}{% endcall %}
 {% call(part) vf_row('palette', 'Colour', unset=not (a and a.color), key='color') %}{% if part == 'show' %}<span class="vi-text"><span class="fin-dot" data-style="--fin-c:var(--tag-{{ (a.color if a else '') or 'gray' }}-fg)"></span> {{ ((a.color if a else '') or 'gray')|capitalize|tr }}</span>{% else %}{% from "_look_picker.html" import look_picker %}{{ look_picker('look-account', 'finance-account-form', (a.color if a else ''), '', colors, {}, show_icon=false, label='Colour', wide=false) }}{% endif %}{% endcall %}
-{% call(part) vf_row('banknote', 'Opening balance', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ money(a.opening_balance, a.currency) if a else '' }}</span>{% else %}<div class="field"><label class="sr-only" for="acct-opening">{{ _("Opening balance") }}</label>{{ text_input({'id': 'acct-opening', 'name': 'opening_balance', 'value': opening_text, 'inputmode': 'decimal', 'required': true, 'aria-label': _('Opening balance')}) }}</div>{% endif %}{% endcall %}
-{% call(part) vf_row('calendar', 'Opened', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ opening_date | relative_date }}</span>{% else %}<div class="field"><label class="sr-only">{{ _("Opened") }}</label>{{ date_field('opening_date', opening_date, required=true, label='Opened', short=true) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('banknote', 'Start balance', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ money(a.opening_balance, a.currency) if a else '' }}</span>{% else %}<div class="field"><label class="sr-only" for="acct-opening">{{ _("Opening balance") }}</label>{{ text_input({'id': 'acct-opening', 'name': 'opening_balance', 'value': opening_text, 'inputmode': 'decimal', 'required': true, 'aria-label': _('Opening balance')}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Opened', open=_new) %}{% if part == 'show' %}<span class="vi-text">{{ opening_date | day }}</span>{% else %}<div class="field"><label class="sr-only">{{ _("Opened") }}</label>{{ date_field('opening_date', opening_date, required=true, label='Opened', short=true) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('target', 'Goal', cls='fin-savings-only', unset=not goal_text, key='goal') %}{% if part == 'show' %}{% if goal_text %}<span class="vi-text">{{ goal_text }}{% if a.goal_share is defined %} · {{ a.goal_share }}%{% endif %}</span>{% else %}<span class="vi-empty">{{ _("Add a goal") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="acct-goal">{{ _("Goal") }}</label>{{ text_input({'id': 'acct-goal', 'name': 'goal', 'value': goal_text, 'inputmode': 'decimal', 'aria-label': _('Goal')}) }}</div>{% endif %}{% endcall %}
 {% call(part) vf_row('gauge', 'Credit limit', cls='fin-credit-only', unset=not limit_text, key='limit') %}{% if part == 'show' %}{% if limit_text %}<span class="vi-text">{{ limit_text }}</span>{% else %}<span class="vi-empty">{{ _("Add a limit") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="acct-limit">{{ _("Credit limit") }}</label>{{ text_input({'id': 'acct-limit', 'name': 'credit_limit', 'value': limit_text, 'inputmode': 'decimal', 'aria-label': _('Credit limit')}) }}</div>{% endif %}{% endcall %}
 {% endcall %}
@@ -48,8 +48,9 @@
 </div>
 </form>
 {% if a %}
-<div class="fin-panel-list">
-    <div class="fin-panel-list-head"><span>{{ _("Latest") }}</span>{% if panel.more %}<a href="/finance/transactions?account={{ a.uid }}">{{ _("All") }}</a>{% endif %}</div>
+<section class="detail-section fin-panel-list">
+    <h2 class="detail-section-head"><span>{{ _("Latest") }}</span>{% if panel.more %}<a href="/finance/transactions?account={{ a.uid }}">{{ _("All") }}</a>{% endif %}</h2>
+    <div class="detail-section-body">
     {% for t in panel.recent %}
     <a class="fin-ledger-row" href="/finance/transactions/{{ t.uid }}/edit" data-modal>
         <span class="fin-ledger-main"><span class="fin-ledger-title">{% if t.type == 'transfer' %}{{ ('→ ' ~ t.to_account_name) if t.account_uid == a.uid else ('← ' ~ t.account_name) }}{% elif t.type == 'adjustment' %}{{ _("Balance correction") }}{% else %}{{ t.description or _('No description') }}{% endif %}</span>
@@ -60,7 +61,8 @@
     {% else %}
     <p class="fin-ledger-none">{{ _("No transactions yet.") }}</p>
     {% endfor %}
-</div>
+    </div>
+</section>
 {% endif %}
 {% endcall %}
 {% endblock %}

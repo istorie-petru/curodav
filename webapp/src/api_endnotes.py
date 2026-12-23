@@ -13,7 +13,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import citation_formats, db
+from . import citation_formats, db, sources
 
 SUP = re.compile(r"<sup\b([^>]*)></sup>")
 ATTR = re.compile(r'([\w-]+)="([^"]*)"')
@@ -41,10 +41,10 @@ class _Walk:
         from . import citation_handles
 
         ref = citation_handles.resolve_ref(self.conn, uid)
-        work, _, edition = (ref or "").partition("@")
-        c = db.with_edition(self.conn, db.get_citation(self.conn, work), edition) if ref else None
+        edition = (ref or "").partition("@")[2]
+        c = sources.lookup(self.conn, ref) if ref else None
         if c is None:
-            raise CiteError(f"No citation with the handle or uid {uid}; list_citations lists the library with handles")
+            raise CiteError(f"No citation with the handle or uid {uid}; list_sources lists the sources with their handles")
         if edition:
             c = {**c, "uid": ref}
         return c

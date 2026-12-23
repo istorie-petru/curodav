@@ -37,7 +37,8 @@ def test_other_dates_fall_back_to_day_month_unchanged():
     far_future = date.today() + timedelta(days=10)
     result = _relative_date(far_future.isoformat())
     assert result not in ("Tmw", "Yest", "Today")
-    assert result == f"{far_future.day} {far_future.strftime('%b')}"
+    same_year = far_future.year == date.today().year  # a date in another year also names its year
+    assert result == f"{far_future.day} {far_future.strftime('%b')}" + ("" if same_year else f" {far_future.year}")
 
 
 def test_full_iso_timestamp_and_unparseable_value_still_degrade_correctly():
@@ -45,3 +46,11 @@ def test_full_iso_timestamp_and_unparseable_value_still_degrade_correctly():
     assert _relative_date(tomorrow.isoformat() + "T10:00:00") == "Tmw"
     assert _relative_date("not-a-date") == "not-a-date"
     assert _relative_date(None) is None
+
+
+def test_a_windows_rows_use_whole_words():
+    from src.deps import _day
+
+    today = date.today()
+    assert [_day((today + timedelta(days=n)).isoformat()) for n in (-1, 0, 1)] == ["Yesterday", "Today", "Tomorrow"]
+    assert _day(None) is None and _day("not-a-date") == "not-a-date"

@@ -11,29 +11,27 @@
 {% macro standard_row(i, f) %}
 <div class="vi-row vf-list-row" data-row data-standard="{{ f.name }}"><input type="hidden" name="field_idx" value="{{ i }}">
     <input type="hidden" name="field_name_{{ i }}" value="{{ f.name }}"><input type="hidden" name="field_kind_{{ i }}" value="{{ standard[f.name] if f.name in standard else 'text' }}">
-    <span class="vi-k">{{ icon('key', 'icon-sm') }}{{ _("Field") }}</span>
+    <span class="vi-k vf-list-value">{{ icon('key', 'icon-sm') }}{{ f.name }}</span>
     <div class="vi-v vi-edit vf-inline">
-        <span class="vi-text vf-list-value">{{ f.name }}</span><span class="vi-empty">{{ _("KeePass field") }}</span>
+        <span class="vi-empty">{{ _("KeePass field") }}</span>
         <button type="button" class="icon-btn" data-rows-remove title="{{ _("Remove") }}" aria-label="{{ _("Remove the field") }}">{{ icon('x', 'icon-sm') }}</button>
     </div>
 </div>
 {% endmacro %}
 {% macro kind_row(i, f) %}
-<div class="vi-row vf-list-row" data-row><input type="hidden" name="field_idx" value="{{ i }}">
-    <span class="vi-k">{{ icon('list', 'icon-sm') }}{{ _("Field") }}</span>
-    <div class="vi-v vi-edit vf-inline">
-        <div class="field vf-list-value"><label class="sr-only">{{ _("Field name") }}</label>{{ text_input({'name': 'field_name_' ~ i, 'value': f.name, 'aria-label': _('Field name')}) }}</div>
+<div class="vf-list-item" data-row><input type="hidden" name="field_idx" value="{{ i }}">
+    <div class="vi-row vf-row is-open"><span class="vi-k">{{ icon('type') }}{{ _("Field") }}</span><div class="vf-editor vi-edit vf-inline">{{ text_input({'name': 'field_name_' ~ i, 'value': f.name, 'aria-label': _('Field name')}) }}
+        <button type="button" class="icon-btn" data-rows-remove title="{{ _("Remove") }}" aria-label="{{ _("Remove the field") }}">{{ icon('x', 'icon-sm') }}</button></div></div>
+    <div class="vi-row vf-row is-open"><span class="vi-k">{{ icon('shapes') }}{{ _("Kind") }}</span><div class="vf-editor vi-edit vf-inline">
         {% set ms_mode = 'single' %}{% set ms_form_id = 'accounts-type-form' %}{% set ms_name = 'field_kind_' ~ i %}{% set ms_label = _('Kind') %}
         {% set ms_items = [] %}{% for k in kinds %}{% set _void = ms_items.append({'uid': k, 'name': k|capitalize}) %}{% endfor %}
         {% set ms_selected = f.kind %}{% set ms_wide = false %}{% set ms_remote = '' %}{% set ms_bare = true %}
-        {% include '_widget_list_multiselect.html' %}
-        <button type="button" class="icon-btn" data-rows-remove title="{{ _("Remove") }}" aria-label="{{ _("Remove the field") }}">{{ icon('x', 'icon-sm') }}</button>
-    </div>
+        {% include '_widget_list_multiselect.html' %}</div></div>
 </div>
 {% endmacro %}
 {% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/accounts/type/' ~ (t.key|urlencode) ~ '/delete', 'confirm': 'Delete the type ' ~ t.name ~ '? Its entries keep their fields and show as logins.'}] if can_delete else [] %}
-{% call modal(kind="view", title=(t.name or 'New type'), size="medium", menu=_menu) %}
-<form method="post" action="/settings/accounts/type" id="accounts-type-form" class="vf-form" data-view-form{% if is_new %} data-vf-new="/settings/accounts/type/" data-vf-required="name"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if not is_new else 'new'), form=(none if not is_new else 'accounts-type-form'), title=(t.name or 'New type'), size="medium", menu=_menu) %}
+<form method="post" action="/settings/accounts/type" id="accounts-type-form" class="vf-form"{% if not is_new %} data-view-form{% endif %} autocomplete="off">
     <input type="hidden" name="key" value="{{ t.key }}">
 {% call vf_group('Type') %}
 {{ fr.text_row(t.icon or 'key', 'Name', 'name', t.name, 'None', open=is_new, attrs={'required': true, 'autofocus': is_new}) }}

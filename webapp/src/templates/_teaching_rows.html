@@ -1,6 +1,6 @@
-{# Rows of the Teaching pages: a label and a value that edits in place (static/view_inline.js saves it to `url`). #}
-{% from "_inputs.html" import text_input, textarea_input, radio_input %}
-{% from "_view_rows.html" import vi_row %}
+{# Rows of the Teaching pages: a label and a value that edits in place (<cd-row> saves it to `url`). #}
+{% from "_inputs.html" import text_input, textarea_input, choice_input %}
+{% from "_view_rows.html" import vi_row, vi_cell %}
 {% from "_action_menu.html" import action_menu %}
 {% from "_date_time_fields.html" import date_field %}
 {% macro tx(icon_name, label, field, url, value, empty='Add', area=false, md=true) -%}{% set label = label|tr %}{% set empty = empty|tr %}
@@ -12,7 +12,7 @@
 {% call vi_row(icon_name, label, field=field, url=url, editor=_ed, empty=empty) %}{% for w in words %}<span class="cell-tag cal-gray">{{ w }}</span> {% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
 {%- endmacro %}
 {% macro pick(icon_name, label, field, url, value, options, empty='Not set', uid='x') -%}{% set label = label|tr %}{% set empty = empty|tr %}
-{% set _ed %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label|tr }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% else %}{{ empty }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ field ~ '-' ~ uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
+{% set _ed = choice_input(label, options, value, empty=empty) %}
 {% call vi_row(icon_name, label, field=field, url=url, editor=_ed, empty=empty) %}{% for k, l in options if k == value %}<span class="vi-text">{{ l }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
 {%- endmacro %}
 {# A row with a delete menu at its end: a removed thing is asked about first. #}
@@ -25,15 +25,15 @@
 {# Cards in the Teaching look: a label above rows of "what, value". A value is a host that edits in place. #}
 {% macro host(field, url, value, empty='Add', label='', area=false) -%}{% set empty = empty|tr %}{% set label = label|tr %}
 {% set _ed %}{% if area %}{{ textarea_input({'data-md': '', 'class': 'vi-input', 'rows': 4, 'aria-label': label or field}, value or '') }}{% else %}{{ text_input({'class': 'vi-input', 'value': value or '', 'aria-label': label or field, 'autocomplete': 'off'}) }}{% endif %}{% endset %}
-<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label or field)) }}"><span class="vi-display">{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{% call vi_cell(label or field, field, url, _ed, empty, "teach-host") %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endif %}{% endcall %}
 {%- endmacro %}
 {% macro pillhost(field, url, words, empty='Add', label='') -%}{% set empty = empty|tr %}{% set label = label|tr %}
 {% set _ed %}{{ text_input({'class': 'vi-input', 'value': words|join(', '), 'aria-label': label or field, 'autocomplete': 'off'}) }}{% endset %}
-<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label or field)) }}"><span class="vi-display">{% for w in words %}<span class="cell-tag cal-gray">{{ w }}</span> {% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{% call vi_cell(label or field, field, url, _ed, empty, "teach-host") %}{% for w in words %}<span class="cell-tag cal-gray">{{ w }}</span> {% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
 {%- endmacro %}
 {% macro pickhost(field, url, value, options, label='', uid='x', empty='Not set') -%}{% set label = label|tr %}{% set empty = empty|tr %}
-{% set _ed %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label|tr }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% else %}{{ empty }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ field ~ '-' ~ uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
-<div class="vi-v vi-editable teach-host" data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label or field)) }}"><span class="vi-display">{% for k, l in options if k == value %}<span class="vi-text">{{ l }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}</span><template class="vi-editor">{{ _ed }}</template></div>
+{% set _ed = choice_input(label, options, value, empty=empty) %}
+{% call vi_cell(label or field, field, url, _ed, empty, "teach-host") %}{% for k, l in options if k == value %}<span class="vi-text">{{ l }}</span>{% else %}<span class="vi-empty">{{ empty }}</span>{% endfor %}{% endcall %}
 {%- endmacro %}
 {% macro tline(label) -%}{% set label = label|tr %}
 <div class="teach-line"><span class="teach-k">{{ label|tr }}</span><div class="teach-v">{{ caller() }}</div></div>

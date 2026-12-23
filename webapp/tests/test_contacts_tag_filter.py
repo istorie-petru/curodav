@@ -183,7 +183,7 @@ class TestArchivedDefaultExclusion:
         db.archive_contact(conn, "c2")
         body = contacts_router.list_contacts(_request(), conn=conn).body.decode()
         assert "Old Contact" not in body and "Alice" in body
-        assert 'data-filter-name="show" data-filter-value="archived"' in body and 'data-filter-name="show" data-filter-value="all"' in body
+        assert '"name": "show", "options": [["", "Active"], ["archived", "Archived"], ["all", "All"]]' in body
         only = contacts_router.list_contacts(_request(), show="archived", conn=conn).body.decode()
         assert "Old Contact" in only and "Alice" not in only
         both = contacts_router.list_contacts(_request(), show="all", conn=conn).body.decode()

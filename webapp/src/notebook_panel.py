@@ -12,7 +12,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import book_annotations, citation_formats, db
+from . import book_annotations, citation_formats, db, sources
 
 _FOOTNOTE_DATA_RE = re.compile(r'data-footnote-data=\\?"([^"\\]*)\\?"')
 _FIRST_NUMBER = re.compile(r"\d+")
@@ -52,7 +52,8 @@ def sources(conn: sqlite3.Connection, uid: str) -> list[dict[str, Any]]:
     for c in db.list_notebook_citations(conn, uid):
         work = c["uid"].partition("@")[0]
         cited = pages.get(work, [])
-        read = f"/library/{work}/read" if _readable(conn, work) else ""
+        book = c["plack_uid"] if "plack_uid" in c else work  # a source reads the owned Plack book it links to, if any
+        read = f"/library/{book}/read" if book and _readable(conn, book) else ""
         out.append({
             "uid": work, "reference": citation_formats.bibliography(c, style), "pages": [
                 {"label": p, "url": f"{read}?page={n.group(0)}" if read and (n := _FIRST_NUMBER.search(p)) else ""} for p in cited],
@@ -71,7 +72,7 @@ def highlights(conn: sqlite3.Connection, uid: str) -> list[dict[str, Any]]:
     for item in found:
         cuid = item["citation_uid"]
         if cuid not in notes:
-            c = db.get_citation(conn, cuid)
+            c = sources.lookup(conn, cuid)
             notes[cuid] = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", citation_formats.footnote(c) if c else item.get("title") or "")).strip()
         item["citation"] = notes[cuid]
     return found

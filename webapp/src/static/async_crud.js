@@ -34,7 +34,7 @@
   // Dispatch the cross-surface change event synchronously and report whether
   // any surface listener claimed it (i.e. actually owns a region on THIS page
   // that it will refresh). Surfaces set detail.claimed = true when they are
-  // about to refresh a region they found on the page. modal.js uses the
+  // about to refresh a region they found on the page. ui/kit/window.js uses the
   // return value as its fallback: an unclaimed change means no live region
   // exists here, so the page falls back to a full reload instead of going
   // stale (progressive enhancement is preserved either way).
@@ -51,7 +51,7 @@
 
   // POST a form to a mutation endpoint. Resolves with the parsed JSON body
   // on success; rejects with {message, status} on server/network errors so
-  // callers can surface a ccToast and leave the form in place. Opt in to the
+  // callers can surface a toast and leave the form in place. Opt in to the
   // change event with opts.change = {type, action, uid}.
   function post(url, form, opts) {
     var o = opts || {};
@@ -245,7 +245,7 @@ document.addEventListener("submit", function (e) {
     post(form.action, form, { change: { type: "task", action: "complete", uid: uidFromUrl(form.action) } })
       .catch(function (err) {
         if (btn && !wasDone) btn.classList.remove("is-done");
-        window.ccToast({ message: err.message || "Could not mark that done.", variant: "error" });
+        cd.toast({ message: err.message || "Could not mark that done.", variant: "error" });
       })
       .finally(function () {
         if (btn) btn.disabled = false;
@@ -254,12 +254,12 @@ document.addEventListener("submit", function (e) {
 
   // Generic handler for page forms with data-cc-change (not in modals).
   // These are progressive-enhancement: async submit + region refresh on success,
-  // fallback to reload on failure/no region. Matches modal.js's behavior.
+  // fallback to reload on failure/no region. Matches ui/kit/window.js's behavior.
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!form || !form.matches || !form.matches("[data-cc-change]") || form.matches("[data-cc-complete]")) return;
-    // Skip GET forms (handled elsewhere) and forms already handled by modal.js
-    // (modal.js handles forms inside #modal-body, which this listener won't see
+    // Skip GET forms (handled elsewhere) and forms already handled by ui/kit/window.js
+    // (ui/kit/window.js handles forms inside #modal-body, which this listener won't see
     // because modal content is injected into #modal-body after this listener runs).
     if (form.hasAttribute("data-modal-get")) return;
     var modalOverlay = document.getElementById("modal-overlay");
@@ -274,7 +274,7 @@ document.addEventListener("submit", function (e) {
     var changeAction = form.getAttribute("data-cc-action") || "edit";
     post(form.action, form, { change: { type: changeType, action: changeAction, uid: uidFromUrl(form.action) } })
       .catch(function (err) {
-        window.ccToast({ message: err.message || "Could not save.", variant: "error" });
+        cd.toast({ message: err.message || "Could not save.", variant: "error" });
         if (btn) {
           btn.disabled = false;
           btn.classList.remove("is-loading");

@@ -398,10 +398,13 @@ def effective_label_config_ci(conn: sqlite3.Connection, name: str) -> dict[str, 
     asks about it; callers doing config lookups off raw label strings (e.g.
     routers/timeline.py resolving a block's color/icon from a task's tag)
     use this instead of the exact-match form."""
-    row = conn.execute(
-        "SELECT * FROM label_config WHERE name = ? COLLATE NOCASE", (name,)
-    ).fetchone()
-    return _effective_label_config(dict(row) if row else None, name)
+    from .core import memo
+
+    def read() -> dict[str, Any] | None:
+        row = conn.execute("SELECT * FROM label_config WHERE name = ? COLLATE NOCASE", (name,)).fetchone()
+        return dict(row) if row else None
+
+    return _effective_label_config(memo(conn, ("label config", name), read), name)  # a list draws each tag's pill colour and icon
 
 
 def _effective_label_config(row: dict[str, Any] | None, name: str) -> dict[str, Any]:

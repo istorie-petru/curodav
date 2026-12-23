@@ -9,13 +9,13 @@
 {# One event or task of a way of evaluating, on its own: a title, the day and hours of the event and/or the deadline of the task, and a description.
    Its view is also its form (rules/modals-and-inputs.md): its row opens every input and the form saves itself. #}
 {% set _retire = [{'action': 'delete', 'url': '/settings/academic/milestone/' ~ m.uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': _('Delete this item with its event and task?'), 'redirect': none, 'change': none}] if m else none %}
-{% call modal(kind="view", title=(m.title if m else 'New event or task'), size="medium", retire=_retire) %}
-<form method="post" id="university-milestone-form" class="vf-form" action="/settings/academic/milestone" data-view-form{% if not m %} data-vf-new="/settings/academic/milestone/"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if m else 'new'), form=(none if m else 'university-milestone-form'), title=(m.title if m else 'New event or task'), size="medium", retire=_retire) %}
+<form method="post" id="university-milestone-form" class="vf-form" action="/settings/academic/milestone"{% if m %} data-view-form{% else %} data-usual="title day start due"{% endif %} autocomplete="off">
     <input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="way_id" value="{{ way_id }}"><input type="hidden" name="uid" value="{{ m.uid if m else '' }}">
-{% call vi_rows() %}
+{% call vi_rows('Event or task') %}
 {{ fr.text_row('type', 'Title', 'title', m.raw_title if m else '', 'Add a title', open=not m, attrs={'autofocus': true}) }}
 {{ fr.date_row('calendar', 'Date', 'day', m.day if m else '', 'The day of the event') }}
-{{ fr.time_range_row('clock', 'Time', 'start', m.start if m else '', 'end', m.end if m else '', 'Add the hours') }}
+{{ fr.time_rows(m.start if m else '', m.end if m else '') }}
 {{ fr.date_row('flag', 'Deadline', 'due', m.due if m else '', 'The deadline of the task') }}
 {{ fr.long_row('align-left', 'Description', 'description', description, 'Add a description') }}
 {% endcall %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_citation_field_groups.html" as cg with context %}
+{% from "_inputs.html" import text_input as cg_text %}
+{# A source of Notebook > Sources (canon 6.4): always editable, one field per row, only filled rows plus "Add a detail".
+   The form saves itself as it changes (static/ui/kit/forms.js); rows show only for the types that have them
+   (static/citation_fields.js reads data-cite-types). Done alone in the footer; ⋯ holds Open in Plack, Find details, Delete. #}
+{% block title %}{{ s.title if s else _("New source") }}{% endblock %}
+{% block content %}
+{% set _ref = s.ref if s else '' %}
+{% set _url = '/notebook/sources/' ~ (_ref | urlencode) %}
+{% set _menu = ([{'label': 'Read in Plack', 'icon': 'book-open', 'href': read_href}] if read_href else [])
+    + ([{'label': 'Open in Plack', 'icon': 'library', 'href': plack_href}] if plack_href else [])
+    + ([{'label': 'Cite', 'icon': 'quote', 'attrs': {'data-entry-cite': reference | striptags, 'data-entry-handle': s.handle}}] if s else [])
+    + ([{'label': 'Find details', 'icon': 'search', 'form_action': _url ~ '/find', 'keep_open': true}] if s else []) %}
+{% set _used = (usage.notes or 0) + (usage.terms or 0) %}
+{% set _delete_label = ('Delete "' ~ s.title ~ '"?' ~ ((' ' ~ _used ~ ' notes and entries cite it; their text stays.') if _used else '')) if s else '' %}
+{% call modal(kind=('view' if s else 'new'), form=(none if s else 'citation-form'), title=(s.title if s else 'New source'), size="medium", back=(return_to or none), back_name='Back',
+              retire=([{'action': 'delete', 'url': _url ~ '/delete', 'mode': 'confirm', 'label': _delete_label, 'redirect': '/notebook/sources', 'change': none}] if s else none), done_menu=_menu) %}
+{% set _type = s.type if s else 'book' %}
+<form method="post" id="citation-form" class="vf-form" action="{{ (_url ~ '/update') if s else '/notebook/sources' }}"{% if s %} data-view-form{% else %} data-usual="title authors_text year"{% endif %} autocomplete="off">
+{% call vi_rows('Source') %}
+{% call(part) vf_row('type', 'Title', open=not s) %}{% if part == 'show' %}<span class="vi-text">{{ s.title if s else '' }}</span>{% else %}<div class="field field-wide"><label class="sr-only" for="source-title">{{ _("Title") }}</label>{{ cg_text({'id': 'source-title', 'name': 'title', 'value': (s.title if s else q), 'required': true, 'aria-label': _('Title')}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('users', 'Authors', open=not s) %}{% if part == 'show' %}{% if s and s.authors %}<span class="vi-text">{% for a in s.authors %}{{ [a.given, a.family] | select | join(' ') }}{% if not loop.last %}; {% endif %}{% endfor %}</span>{% else %}<span class="vi-empty">{{ _("Add the authors") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="source-authors">{{ _("Authors, as Family, Given; Family, Given") }}</label>{{ cg_text({'id': 'source-authors', 'name': 'authors_text', 'value': authors_text, 'aria-label': _('Authors, as Family, Given; Family, Given')}) }}</div>{% endif %}{% endcall %}
+{% call(part) vf_row('calendar', 'Year', open=not s) %}{% if part == 'show' %}{% if s and s.year %}<span class="vi-text">{{ s.year }}</span>{% else %}<span class="vi-empty">{{ _("Add the year") }}</span>{% endif %}{% else %}<div class="field"><label class="sr-only" for="source-year">{{ _("Year") }}</label>{{ cg_text({'id': 'source-year', 'name': 'year', 'value': (s.year if s else ''), 'inputmode': 'numeric', 'aria-label': _('Year')}) }}</div>{% endif %}{% endcall %}
+{% set _type_name = (types | selectattr('uid', 'equalto', _type) | map(attribute='name') | first) or _type %}
+{% call(part) vf_row('shapes', 'Cites as') %}{% if part == 'show' %}<span class="vi-text">{{ _type_name }}</span>{% else %}{{ cg.single('type', 'Cites as', types, _type) }}{% endif %}{% endcall %}
+{% if s %}
+{% call(part) vf_row('at-sign', 'Handle') %}{% if part == 'show' %}<span class="vi-text">@{{ s.handle }}</span>{% else %}<div class="field"><label class="sr-only" for="source-handle">{{ _("Handle") }}</label>{{ cg_text({'id': 'source-handle', 'name': 'handle', 'value': s.handle, 'aria-label': _('Handle')}) }}</div>{% endif %}{% endcall %}
+{% if plack %}{% call(part) vf_row('library', 'In Plack') %}{% if part == 'show' %}<a class="vi-text" href="{{ plack_href }}">{{ plack.title }}</a>{% else %}<a class="vi-text" href="{{ plack_href }}">{{ plack.title }}</a>{% endif %}{% endcall %}{% endif %}
+{% endif %}
+{% endcall %}
+<section class="entry-section">
+{% call vi_rows('Details') %}
+{% for r in rows %}
+{% set _types_with = ft.get(r.key, '') %}
+{% set _shown = (not _types_with) or (_type in _types_with.split(' ')) %}
+{% call(part) vf_row(r.icon, r.label, cls=('' if r.value else 'vf-unfilled'), attrs=(('data-cite-types="' ~ _types_with ~ '"' ~ ('' if _shown else ' hidden')) if _types_with else '')) %}{% if part == 'show' %}{% if r.key == 'url' and r.value %}<a class="vi-text" href="{{ r.value }}" target="_blank" rel="noopener">{{ r.value }}</a>{% else %}<span class="vi-text">{{ r.value }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="source-{{ r.key }}">{{ r.label|tr }}</label>{{ cg_text({'id': 'source-' ~ r.key, 'name': r.key, 'value': r.value, 'aria-label': r.label}) }}</div>{% endif %}{% endcall %}
+{% endfor %}
+{% call(part) vf_row('tag', 'Keywords', cls=('' if s and s.keywords else 'vf-unfilled')) %}{% if part == 'show' %}{% for k in (s.keywords if s else []) %}<span class="cell-tag tag-gray">{{ k }}</span> {% endfor %}{% else %}
+    <input type="hidden" name="keywords_field" value="1">
+    {% set ms_items = [] %}{% for k in ((s.keywords if s else []) + keyword_items) | unique %}{% set _void = ms_items.append({'uid': k, 'name': k, 'color': 'gray'}) %}{% endfor %}
+    {% set ms_name = 'keywords' %}{% set ms_label = _('Keywords') %}{% set ms_mode = 'select' %}{% set ms_selected = (s.keywords if s else []) %}{% set ms_pill = true %}{% set ms_empty = _('Add keywords') %}
+    {% set ms_allow_new = true %}{% set ms_search_always = true %}{% set ms_wide = false %}{% set ms_form_id = 'citation-form' %}{% set ms_remote = '' %}
+    {% include "_widget_list_multiselect.html" %}
+    {% set ms_pill = false %}{% set ms_empty = '' %}{% set ms_allow_new = false %}{% endif %}{% endcall %}
+{% endcall %}
+</section>
+<cd-menu class="vf-add-detail entry-add-field" data-entry-add-field icon="plus" trigger-class="vf-add-detail-btn" text="{{ _("Add a detail") }}" label="{{ _("Add a detail") }}"></cd-menu>
+</form>
+{% if s %}
+<div class="vi-group source-reference"><div class="settings-window-title" role="heading" aria-level="2">{{ _("Cited as") }}</div><p class="source-reference-text">{{ reference | safe }}</p></div>
+{% if notes %}
+<div class="vi-group"><div class="settings-window-title" role="heading" aria-level="2">{{ _("Notes citing it") }}</div>
+    <div class="vi-rows">{% for n in notes %}<a class="entry-link" href="/explorer/note/{{ n.uid }}">{{ icon('notebook', 'icon-sm') }}<span class="entry-link-title">{{ n.title }}</span>{% if n.pages %}<span class="entry-link-when">p. {{ n.pages | join(', ') }}</span>{% endif %}</a>{% endfor %}</div></div>
+{% endif %}
+{% endif %}
+{% endcall %}
+{% endblock %}

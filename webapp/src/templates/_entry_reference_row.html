@@ -1,21 +1,16 @@
 {% from "_inputs.html" import text_input %}
-{# One reference of an entry: a single-choice citation dropdown with its start and end page on the same row. #}
-<div class="entry-ref-row" data-repeatable-row>
-    {% set ms_form_id = 'glossary-term-form' %}
-    {% set ms_name = 'refkey_' ~ ref_i %}
-    {% set ms_label = _('Reference') %}
-    {% set ms_items = [{'uid': '', 'name': _('None')}] + reference_items %}
-    {% set ms_selected = ('citation:' ~ ref.ref_uid) if ref else '' %}
-    {% set ms_mode = 'single' %}
-    {% set ms_allow_new = false %}
-    {% set ms_search_always = true %}
-    {% set ms_wide = false %}
-    {% set ms_pill = false %}
-    {% set ms_extra_class = 'entry-ref-pick' %}
-    {% include "_widget_list_multiselect.html" %}
-    {% set _web = ref and ref.is_web %}
-    <div class="field entry-ref-url"{% if not _web %} hidden{% endif %}><label>{{ _("Page URL") }}</label>{{ text_input({'name': 'refurl_' ~ ref_i, 'value': (ref.page_start if _web else ''), 'form': 'glossary-term-form', 'disabled': (not _web) or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("From page") }}</label>{{ text_input({'name': 'refstart_' ~ ref_i, 'value': (ref.page_start if ref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("To page") }}</label>{{ text_input({'name': 'refend_' ~ ref_i, 'value': (ref.page_end if ref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
-    <button type="button" class="icon-btn" data-repeatable-remove title="{{ _("Remove reference") }}" aria-label="{{ _("Remove reference") }}">{{ icon('x', 'icon-sm') }}</button>
+{% from "_view_rows.html" import open_row %}
+{# One of an entry's older references: a chosen Source row, then typed rows for its pages (or the page's address, for a web page); an
+   input is typed or chosen, never both (István, 2026-12-22). The pages show once a source is picked (static/entry_reference_pages.js); boxes out of use are not sent. #}
+{% set _web = ref and ref.is_web %}
+<div class="entry-ref-row vf-rows-group" data-repeatable-row>
+    {% call open_row('book-open', 'Source') %}
+    {% set ms_form_id = 'glossary-term-form' %}{% set ms_name = 'refkey_' ~ ref_i %}{% set ms_label = _('Source') %}{% set ms_items = [{'uid': '', 'name': _('No source')}] + reference_items %}
+    {% set ms_selected = ('citation:' ~ ref.ref_uid) if ref else '' %}{% set ms_mode = 'single' %}{% set ms_allow_new = false %}{% set ms_search_always = true %}{% set ms_pill = false %}{% set ms_bare = true %}
+    {% include "_widget_list_multiselect.html" %}{% set ms_bare = false %}{% endcall %}
+    {% call open_row('link', 'Page URL', cls='entry-ref-url', attrs=('' if _web else 'hidden')) %}{{ text_input({'name': 'refurl_' ~ ref_i, 'value': (ref.page_start if _web else ''), 'form': 'glossary-term-form', 'aria-label': _('Page URL'), 'disabled': (not _web) or none}) }}{% endcall %}
+    {% call open_row('hash', 'From page', cls='entry-ref-page', attrs='data-say="p. " ' ~ ('hidden' if _web or not ref else '')) %}{{ text_input({'name': 'refstart_' ~ ref_i, 'value': (ref.page_start if ref and not _web else ''), 'form': 'glossary-term-form', 'aria-label': _('From page'), 'disabled': _web or none}) }}{% endcall %}
+    {% call open_row('hash', 'To page', cls='entry-ref-page', attrs='data-join="–" ' ~ ('hidden' if _web or not ref else '')) %}{{ text_input({'name': 'refend_' ~ ref_i, 'value': (ref.page_end if ref and not _web else ''), 'form': 'glossary-term-form', 'aria-label': _('To page'), 'disabled': _web or none}) }}{% endcall %}
+    {% if ref %}<a class="vf-add" href="/notebook/sources/{{ ref.ref_uid }}{% if t %}?return_to=/notebook/glossary/{{ t.uid }}{% endif %}" data-modal>{{ icon('external-link', 'icon-sm') }} {{ _("Open the source") }}</a>{% if _web and ref.page_start and ref.page_start.lower().startswith(('http://', 'https://')) %} <a class="vf-add" href="{{ ref.page_start }}" target="_blank" rel="noopener noreferrer">{{ icon('globe', 'icon-sm') }} {{ _("Open the page") }}</a>{% endif %}{% endif %}
+    <button type="button" class="vf-add" data-repeatable-remove>{{ icon('x', 'icon-sm') }} {{ _("Remove reference") }}</button>
 </div>

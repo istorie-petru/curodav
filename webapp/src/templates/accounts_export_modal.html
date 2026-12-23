@@ -4,7 +4,7 @@
 {% block title %}{{ _("Export") }}{% endblock %}
 {% block content %}
 {% set _extra %}<a class="btn ghost" href="/accounts/export/vault" download>{{ icon('lock', 'icon-sm') }} {{ _("Vault file") }}</a>{% endset %}
-{% call modal(kind="form", title="Export accounts", size="small", form='accounts-export-form', save_label='Export as CSV', save_icon='download', extra_html=_extra) %}
+{% call modal(kind="action", title="Export accounts", size="small", form='accounts-export-form', save_label='Export as CSV', save_icon='download', extra_html=_extra) %}
 <div class="modal-sentence">{{ _("A CSV file is not encrypted, so it asks for the master password again.") }}</div>
 <form method="post" action="/accounts/export/csv" id="accounts-export-form" enctype="multipart/form-data" data-accounts-download>
     <div class="field-grid">

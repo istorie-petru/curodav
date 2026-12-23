@@ -7,19 +7,21 @@ Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-from .. import modules, video, video_library
+from .. import api_contract, modules, stable_ids, video, video_library
 from ..api_auth import require
+from ..api_contract import takes
+from ..api_models import bodies_media
+from ..api_models import media as m
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/v1/media/videos", tags=["api-v1"])
+router = api_contract.router("/api/v1/media/videos")
 Read = Depends(require("read:media"))
 Write = Depends(require("write:media"))
-Body_ = Annotated[dict[str, Any], Body()]
 TYPES = {".webm": "video/webm", ".mkv": "video/x-matroska"}
 
 
@@ -44,7 +46,15 @@ def _ready(conn=Depends(get_db)):
     return conn
 
 
-@router.get("")
+def _video(video_id: str, token=Read, conn=Depends(_ready)) -> int:
+    """A video by its uid, or by its number until 6.0. The token is checked first, so nobody without one learns which videos exist."""
+    return _run(stable_ids.number, conn, "video_files", video_id)
+
+
+Video = Annotated[int, Depends(_video)]
+
+
+@router.get("", response_model=m.VideoList, operation_id="videoList")
 def videos(request: Request, tasks: BackgroundTasks, entry: str = "", conn=Depends(_ready), token=Read):
     """Every film and episode, or only those of one Library entry; `entry` on each item is its entry's uid or ""."""
     video.scan(conn)
@@ -52,20 +62,20 @@ def videos(request: Request, tasks: BackgroundTasks, entry: str = "", conn=Depen
     return {"items": video_library.listing(conn, entry)}
 
 
-@router.get("/{video_id}")
-def one(video_id: int, conn=Depends(_ready), token=Read):
+@router.get("/{video_id}", response_model=m.VideoDetail, operation_id="videoItem")
+def one(video_id: Video, conn=Depends(_ready), token=Read):
     _run(video.read_now, conn, video_id)
     return {**_run(video_library.one, conn, video_id), "state": _run(video.prepared, conn, video_id)[1]}
 
 
-@router.post("/{video_id}/prepare")
-def prepare(video_id: int, conn=Depends(_ready), token=Read):
+@router.post("/{video_id}/prepare", response_model=m.VideoState, operation_id="videoPrepare")
+def prepare(video_id: Video, conn=Depends(_ready), token=Read):
     """Starts repackaging a file the phone cannot play as it is; answers its state (ready, running or why it failed)."""
     return {"state": _run(video.prepare, conn, video_id)}
 
 
-@router.get("/{video_id}/file")
-def file(video_id: int, original: bool = False, conn=Depends(_ready), token=Read):
+@router.get("/{video_id}/file", operation_id="videoFile", **api_contract.binary("video/mp4", page=True))
+def file(video_id: Video, original: bool = False, conn=Depends(_ready), token=Read):
     """The playable copy; `original=true` sends the file as it is, for a player that opens MKV and other containers itself."""
     if original:
         path = _run(video.file_of, conn, video_id)[1]
@@ -76,18 +86,18 @@ def file(video_id: int, original: bool = False, conn=Depends(_ready), token=Read
     return FileResponse(path, media_type=TYPES.get(path.suffix.lower(), "video/mp4"))  # answers Range requests
 
 
-@router.get("/{video_id}/subtitles/{which}")
-def subtitles(video_id: int, which: str, conn=Depends(_ready), token=Read):
+@router.get("/{video_id}/subtitles/{which}", operation_id="videoSubtitles", **api_contract.binary("text/vtt", page=True))
+def subtitles(video_id: Video, which: str, conn=Depends(_ready), token=Read):
     return Response(_run(video.subtitles, conn, video_id, which), media_type="text/vtt; charset=utf-8")
 
 
-@router.get("/{video_id}/poster")
-def poster(video_id: int, conn=Depends(_ready), token=Read):
+@router.get("/{video_id}/poster", operation_id="videoPoster", **api_contract.binary("image/jpeg", page=True))
+def poster(video_id: Video, conn=Depends(_ready), token=Read):
     return FileResponse(_run(video.poster, conn, video_id), headers={"Cache-Control": "private, max-age=86400"})
 
 
-@router.put("/{video_id}/place")
-def place(video_id: int, body: Body_, conn=Depends(_ready), token=Write):
+@router.put("/{video_id}/place", response_model=m.Video, operation_id="videoPlace")
+def place(video_id: Video, body: takes(bodies_media.VideoPlaceBody), conn=Depends(_ready), token=Write):
     """{"position", "duration"} in seconds, or {"watched": true|false}. Playing to the end marks the Library entry on."""
     if "watched" in body:
         return _run(video_library.set_watched, conn, video_id, bool(body["watched"]))

@@ -22,7 +22,7 @@ def _call(conn, tool, token=WRITER, **arguments):
 
 
 def test_a_book_is_added_with_authors_and_found_again(conn):
-    result = _call(conn, "library_save_entry", entry={"type": "book", "title": "Groundwork", "authors": ["Immanuel Kant"], "year": "1785"})
+    result = _call(conn, "plack_save_item", entry={"type": "book", "title": "Groundwork", "authors": ["Immanuel Kant"], "year": "1785"})
     uid = result["structuredContent"]["uid"]
     entry = api_service.get_citation(conn, uid)
     assert entry["authors"] == [{"family": "Kant", "given": "Immanuel"}] and entry["year"] == "1785"
@@ -30,43 +30,43 @@ def test_a_book_is_added_with_authors_and_found_again(conn):
 
 
 def test_a_likely_duplicate_is_refused_unless_allowed(conn):
-    _call(conn, "library_save_entry", entry={"type": "book", "title": "Groundwork", "authors": ["Kant, Immanuel"], "year": "1785"})
-    again = _call(conn, "library_save_entry", entry={"type": "book", "title": "Groundwork", "authors": ["Kant, Immanuel"], "year": "1785"})
+    _call(conn, "plack_save_item", entry={"type": "book", "title": "Groundwork", "authors": ["Kant, Immanuel"], "year": "1785"})
+    again = _call(conn, "plack_save_item", entry={"type": "book", "title": "Groundwork", "authors": ["Kant, Immanuel"], "year": "1785"})
     assert again["isError"] and "already in the library" in again["content"][0]["text"]
-    kept = _call(conn, "library_save_entry", allow_duplicate=True,
+    kept = _call(conn, "plack_save_item", allow_duplicate=True,
                  entry={"type": "book", "title": "Groundwork", "authors": ["Kant, Immanuel"], "year": "1785"})
     assert not kept.get("isError")
 
 
 def test_changing_an_entry_keeps_the_fields_left_out(conn):
-    uid = _call(conn, "library_save_entry", entry={"type": "film", "title": "Stalker", "year": "1979", "note": "Tarkovsky"})["structuredContent"]["uid"]
-    _call(conn, "library_save_entry", uid=uid, entry={"title": "Stalker (1979)"})
+    uid = _call(conn, "plack_save_item", entry={"type": "film", "title": "Stalker", "year": "1979", "note": "Tarkovsky"})["structuredContent"]["uid"]
+    _call(conn, "plack_save_item", uid=uid, entry={"title": "Stalker (1979)"})
     entry = api_service.get_citation(conn, uid)
     assert entry["title"] == "Stalker (1979)" and entry["year"] == "1979" and entry["note"] == "Tarkovsky" and entry["type"] == "film"
 
 
 def test_unknown_types_are_refused(conn):
-    assert _call(conn, "library_save_entry", entry={"type": "podcast", "title": "x"})["isError"]
+    assert _call(conn, "plack_save_item", entry={"type": "podcast", "title": "x"})["isError"]
 
 
 def test_tracking_follows_the_window_rules(conn, frozen_today):
     from datetime import date
 
     frozen_today(date(2026, 11, 2))
-    uid = _call(conn, "library_save_entry", entry={"type": "anime", "title": "Frieren"})["structuredContent"]["uid"]
-    _call(conn, "library_set_tracking", uid=uid, status="current", progress=3, progress_total=28, rating=4)
+    uid = _call(conn, "plack_save_item", entry={"type": "anime", "title": "Frieren"})["structuredContent"]["uid"]
+    _call(conn, "plack_set_tracking", uid=uid, status="current", progress=3, progress_total=28, rating=4)
     media = api_service.get_citation(conn, uid)["media"]
     assert media["status"] == "current" and media["started_on"] == "2026-11-02" and media["progress"] == 3 and media["rating"] == 4.0
-    _call(conn, "library_set_tracking", uid=uid, status="finished")
+    _call(conn, "plack_set_tracking", uid=uid, status="finished")
     media = api_service.get_citation(conn, uid)["media"]
     assert media["finished_on"] == "2026-11-02" and media["progress"] == 28
-    assert _call(conn, "library_set_tracking", uid=uid, status="watching")["isError"]
-    assert _call(conn, "library_set_tracking", uid=uid, criteria={"Story": 5})["isError"]
+    assert _call(conn, "plack_set_tracking", uid=uid, status="watching")["isError"]
+    assert _call(conn, "plack_set_tracking", uid=uid, criteria={"Story": 5})["isError"]
 
 
 def test_library_edits_need_their_own_permission(conn):
     names = {t.name for t in mcp_server.visible_tools({"uid": "t", "scopes": "read:notes write:notes"})}
-    assert "library_entry_types" in names and "library_save_entry" not in names
+    assert "plack_item_types" in names and "plack_save_item" not in names
 
 
 def _note(conn, uid="n1"):

@@ -3,7 +3,7 @@
 {% from "_inputs.html" import text_input %}
 {% block title %}{{ _("Turn on two-step sign-in") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Turn on two-step sign-in", size="small", form='two-step-on-form', save_label='Turn on', save_icon='shield') %}
+{% call modal(kind="action", title="Turn on two-step sign-in", size="small", form='two-step-on-form', save_label='Turn on', save_icon='shield') %}
 <form method="post" id="two-step-on-form" action="/settings/two-step/on" data-modal-follow>
     <p class="modal-sentence">{{ _("Scan the code with an authenticator app, then enter the code it shows.") }}</p>
     <div class="api-qr pair-qr" role="img" aria-label="{{ _("QR code for your authenticator app") }}">{{ qr }}</div>

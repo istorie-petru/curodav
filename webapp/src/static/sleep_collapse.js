@@ -35,5 +35,12 @@
     return collapsedMinutes + (collapse.skipEnd - collapse.skipStart);
   }
 
-  window.CCSleepCollapse = { active: !!collapse, dayHeightPx: dayHeightPx, toReal: toReal };
+  // The other way: a real minute of the day to where it sits on the collapsed grid (grid_layout.collapse_minutes).
+  function toGrid(realMinutes) {
+    if (!collapse || realMinutes <= collapse.skipStart) return realMinutes;
+    if (realMinutes >= collapse.skipEnd) return realMinutes - (collapse.skipEnd - collapse.skipStart);
+    return collapse.skipStart;
+  }
+
+  window.CCSleepCollapse = { active: !!collapse, dayHeightPx: dayHeightPx, toReal: toReal, toGrid: toGrid };
 })();

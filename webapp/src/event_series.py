@@ -127,8 +127,14 @@ def _is_open(rule: str) -> bool:
 # ---------------------------------------------------------------- storage
 
 def get_series(conn, series_uid: str | None) -> dict[str, Any] | None:
-    row = conn.execute("SELECT * FROM event_series WHERE uid = ?", (series_uid,)).fetchone() if series_uid else None
-    return dict(row) if row else None
+    if not series_uid:
+        return None
+
+    def read() -> dict[str, Any] | None:
+        row = conn.execute("SELECT * FROM event_series WHERE uid = ?", (series_uid,)).fetchone()
+        return dict(row) if row else None
+
+    return db.core.memo(conn, ("series", series_uid), read)  # University asks for each class's series several times a page
 
 
 def members(conn, series_uid: str) -> list[dict[str, Any]]:
@@ -489,7 +495,7 @@ def shift_following(conn, uid: str, delta: timedelta) -> int:
     new_series_uid = split_following(conn, first["uid"], delta)
     for r in members(conn, new_series_uid):
         if r["uid"] in {x["uid"] for x in rows}:
-            db.upsert_event(conn, _shift_row(r, delta))
+            db.upsert_event(conn, dict(_shift_row(r, delta), updated_at=clock.now().isoformat()))
     return len(rows)
 
 
@@ -518,7 +524,7 @@ def apply_edit(conn, uid: str, scope: str, fields: dict[str, Any], delta_start: 
             series["anchor"] = _fmt(anchor + delta_start, series["anchor"])
             _save_series(conn, series)
     for r in rows:
-        row = dict(r, **fields)
+        row = dict(r, **fields, updated_at=clock.now().isoformat())
         if delta_start:
             row["start_at"] = _fmt(_minute(r["start_at"]) + delta_start, r["start_at"])
         if row.get("end_at") and delta_end:

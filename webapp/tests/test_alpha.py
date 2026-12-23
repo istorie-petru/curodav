@@ -105,7 +105,7 @@ def test_a_song_in_alpha_goes_to_sound_and_a_note_cannot(client):
         files_tree.sync(conn)
     (client.alpha / "song.mp3").write_bytes(b"ID3")
     page = client.get("/explorer", params={"folder": "files:Collections/Notes"}).text
-    assert 'data-send="Sound"' in page and 'data-explorer-cmd="send-Sound"' in page
+    assert 'data-send="Sound"' in page  # its menu then offers "Add to Sound" (static/explorer.js)
     done = client.post("/explorer/files/send", json={"path": "Collections/Notes/song.mp3", "app": "Sound"})
     assert done.status_code == 200 and done.json()["message"] == "Added to Sound"
     assert (client.root / "Collections" / "Music" / "song.mp3").is_file() and not (client.alpha / "song.mp3").exists()

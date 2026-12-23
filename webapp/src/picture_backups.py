@@ -22,7 +22,10 @@ def sources(db_path: Path, level: str = "mirror") -> dict[str, Path]:
     base = Path(db_path).parent
     found = {"Art": base / "libraries" / "Art", "banners": base / "banners", "covers": base / "library_files" / "covers"}
     if level == "all":
-        found["Photos"] = base / "libraries" / "Photos"
+        from . import captures
+
+        # every Captures account's pictures once the split moved them into the app's folder (canon 23), before that the hub's Photos
+        found["Photos"] = base / "libraries" / "Photos" if captures.state(db_path) == "waiting" else captures.data_dir(db_path) / "files"
     return found
 
 

@@ -7,6 +7,7 @@ pass, see the roadmap checklist."""
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 
 import pytest
@@ -79,13 +80,14 @@ class TestCitationCrud:
         assert c["title"] == "Renamed"
         assert len(db.list_citations(conn)) == 1
 
-    def test_delete_removes_citation_and_its_attachments(self, conn):
+    def test_deleting_the_plack_entry_keeps_the_source_the_note_cites(self, conn):
         _document(conn, uid="d1")
         _citation(conn)
         db.set_notebook_citations(conn, "d1", ["c1"])
         db.delete_citation(conn, "c1")
         assert db.get_citation(conn, "c1") is None
-        assert db.list_notebook_citations(conn, "d1") == []
+        kept = db.list_notebook_citations(conn, "d1")  # Notebook Sources own what notes cite (5.9.0): the source stays, unlinked
+        assert [c["uid"] for c in kept] == ["c1"] and kept[0]["plack_uid"] == ""
 
     def test_format_citation_display(self, conn):
         c = _citation(conn, container_title="Annales d'Histoire")
@@ -130,12 +132,6 @@ def _library(*args, **kwargs):
 
 
 class TestCitationsLibraryRouter:
-    def test_library_page_lists_citations(self, conn):
-        _citation(conn, title="Thesis Notes")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert "Thesis Notes" in resp.body.decode()
 
     def test_create_citation_then_appears_in_library(self, conn):
         resp = notebook_router.create_citation(
@@ -337,283 +333,21 @@ class TestParseCitationYear:
         assert sorted(range(len(keys)), key=lambda i: keys[i]) == [2, 1, 0, 3]
 
 
-class TestCitationsFiltering:
-    def test_filter_by_type(self, conn):
-        _citation(conn, uid="c1", type="book")
-        _citation(conn, uid="c2", title="Second", type="webpage")
-        db.set_edition_file(conn, db.save_edition(conn, "c2", {}), b"%PDF-1.4 test", "second.pdf")
-        resp = _library(
-            _bare_request(), type=["webpage"], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2"]
-        # c1 has no file behind it: the Library lists it under Cited work, not Book.
-        cited = _library(_bare_request(), type=["cited-work"], author=[], year_from="", year_to="", sort="title", conn=conn)
-        assert [c["uid"] for c in cited.context["citations"]] == ["c1"]
-
-    def test_filter_by_author_matches_any_position_not_just_first(self, conn):
-        _citation(conn, uid="c1", authors=[{"family": "Bloch", "given": "Marc"}, {"family": "Febvre", "given": "Lucien"}])
-        _citation(conn, uid="c2", title="Second", authors=[{"family": "Other", "given": "Person"}])
-        resp = _library(
-            _bare_request(), type=[], author=["Febvre, Lucien"], year_from="", year_to="", sort="title", conn=conn
-        )
-        # 2026-10-03 direct decision: a secondary-author match is simply
-        # included, no special reordering based on which position matched.
-        assert [c["uid"] for c in resp.context["citations"]] == ["c1"]
-
-    def test_no_match_still_renders_a_distinct_empty_state(self, conn):
-        _citation(conn, uid="c1", type="book")
-        resp = _library(
-            _bare_request(), type=["thesis"], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert resp.context["citations"] == []
-        assert "Nothing in the library matches the current filters" in resp.body.decode()
-
-
-class TestCitationsYearRangeFiltering:
-    """2026-10-03 direct request: Year is a from/to interval, not a
-    multi-select of discrete years. Both blank by default -- a blank End
-    is only ever defaulted to the present year once Start has a value
-    (routers/notebook.py's `_resolve_citation_year_range`)."""
-
-    def test_both_blank_applies_no_year_filter(self, conn):
-        _citation(conn, uid="c1", year="1924")
-        _citation(conn, uid="c2", title="Second", year="")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert {c["uid"] for c in resp.context["citations"]} == {"c1", "c2"}
-
-    def test_from_and_to_both_set_is_inclusive(self, conn):
-        _citation(conn, uid="c1", year="1900")
-        _citation(conn, uid="c2", title="Second", year="1950")
-        _citation(conn, uid="c3", title="Third", year="2000")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="1900", year_to="1950", sort="title", conn=conn
-        )
-        assert {c["uid"] for c in resp.context["citations"]} == {"c1", "c2"}
-
-    def test_to_only_filters_everything_up_to_that_year_no_autocomplete_of_from(self, conn):
-        _citation(conn, uid="c1", year="1900")
-        _citation(conn, uid="c2", title="Second", year="2020")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="1950", sort="title", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c1"]
-
-    def test_from_only_defaults_to_to_the_present_year(self, conn):
-        current_year = datetime.now(timezone.utc).year
-        _citation(conn, uid="c1", year="1900")
-        _citation(conn, uid="c2", title="Second", year=str(current_year))
-        _citation(conn, uid="c3", title="Third", year=str(current_year + 5))
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="1900", year_to="", sort="title", conn=conn
-        )
-        # c3 (in the future) is excluded even though it's >= From -- the
-        # autocompleted upper bound is "present day," not "no upper bound".
-        assert {c["uid"] for c in resp.context["citations"]} == {"c1", "c2"}
-
-    def test_non_numeric_or_blank_years_never_match_an_active_range(self, conn):
-        _citation(conn, uid="c1", year="1924")
-        _citation(conn, uid="c2", title="Second", year="")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="1900", year_to="2000", sort="title", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c1"]
-
-    def test_active_filter_count_counts_year_range_as_one(self, conn):
-        _citation(conn, uid="c1", type="book", year="1924")
-        resp = _library(
-            _bare_request(), type=["book"], author=[], year_from="1900", year_to="1950", sort="year", conn=conn
-        )
-        assert resp.context["active_filter_count"] == 3  # 1 type + 1 year-range + sort != title
-
-    def test_negative_bce_years_filter_correctly(self, conn):
-        _citation(conn, uid="c1", year="-500")
-        _citation(conn, uid="c2", title="Second", year="-100")
-        _citation(conn, uid="c3", title="Third", year="1924")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="-500", year_to="-100", sort="title", conn=conn
-        )
-        assert {c["uid"] for c in resp.context["citations"]} == {"c1", "c2"}
-
-
-class TestCitationsSorting:
-    def test_sort_by_type(self, conn):
-        _citation(conn, uid="c1", title="B Title", type="webpage")
-        _citation(conn, uid="c2", title="A Title", type="book")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="type", conn=conn
-        )
-        # "Book" sorts before "Web page" alphabetically by type label.
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-    def test_sort_by_year_newest_first_blanks_last(self, conn):
-        _citation(conn, uid="c1", year="1924")
-        _citation(conn, uid="c2", title="Second", year="2020")
-        _citation(conn, uid="c3", title="Third", year="")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="year", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1", "c3"]
-
-    def test_sort_by_author_uses_first_author_only(self, conn):
-        _citation(conn, uid="c1", authors=[{"family": "Zorn", "given": "Ada"}])
-        _citation(conn, uid="c2", title="Second", authors=[{"family": "Adams", "given": "Bea"}])
-        _citation(conn, uid="c3", title="Third", authors=[])
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="author", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1", "c3"]
-
-    def test_default_sort_is_title_alphabetical(self, conn):
-        _citation(conn, uid="c1", title="Zebra")
-        _citation(conn, uid="c2", title="Apple")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-    def test_unknown_sort_falls_back_to_title(self, conn):
-        _citation(conn, uid="c1", title="Zebra")
-        _citation(conn, uid="c2", title="Apple")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="bogus", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-    def test_unknown_sort2_falls_back_to_title(self, conn):
-        _citation(conn, uid="c1", title="Zebra")
-        _citation(conn, uid="c2", title="Apple")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="type", sort2="bogus", conn=conn
-        )
-        # Both citations share a type ("book"), so Primary ties and
-        # Secondary falls back to Title.
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-
-class TestCitationsSecondarySort:
-    """2026-10-03 direct request: "primary sort on the left and seundary
-    sort on the right" -- Primary groups, Secondary breaks ties within
-    each Primary group; Title is still an unconditional final tiebreaker
-    after both."""
-
-    def test_secondary_breaks_ties_within_primary_groups(self, conn):
-        _citation(conn, uid="c1", title="Z Title", type="book", year="2020")
-        _citation(conn, uid="c2", title="A Title", type="book", year="1900")
-        _citation(conn, uid="c3", title="M Title", type="webpage", year="1950")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="type", sort2="year", conn=conn
-        )
-        # Primary: type (book < webpage alphabetically). Within "book",
-        # Secondary (year, newest-first) orders c1 (2020) before c2 (1900)
-        # -- NOT title order, which would have put c2 first.
-        assert [c["uid"] for c in resp.context["citations"]] == ["c1", "c2", "c3"]
-
-    def test_title_is_still_the_final_tiebreaker(self, conn):
-        _citation(conn, uid="c1", title="Zebra", type="book")
-        _citation(conn, uid="c2", title="Apple", type="book")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="type", sort2="type", conn=conn
-        )
-        # Primary and Secondary are both "type" (a no-op tie, both equal)
-        # -- Title still breaks the tie.
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-    def test_default_sort2_is_title(self, conn):
-        _citation(conn, uid="c1", title="Z Title", type="book")
-        _citation(conn, uid="c2", title="A Title", type="book")
-        resp = _library(
-            _bare_request(), type=[], author=[], year_from="", year_to="", sort="type", conn=conn
-        )
-        assert [c["uid"] for c in resp.context["citations"]] == ["c2", "c1"]
-
-
-class TestCitationsFiltersModal:
-    def test_renders_options_and_current_selection(self, conn):
-        _citation(conn, uid="c1", type="book", year="1924", authors=[{"family": "Bloch", "given": "Marc"}])
-        req = _bare_request("/library/filters", query_string=b"type=book&year_from=1900&year_to=1950")
-        resp = notebook_router.citations_filters_modal(
-            req, type=["book"], author=[], year_from="1900", year_to="1950", sort="title", conn=conn
-        )
-        assert resp.context["selected_types"] == ["book"]
-        assert resp.context["selected_year_from"] == "1900"
-        assert resp.context["selected_year_to"] == "1950"
-        assert any(i["uid"] == "Bloch, Marc" for i in resp.context["author_items"])
-        assert resp.context["apply_href"] == "/library?type=book&year_from=1900&year_to=1950"
-
-    def test_apply_href_is_bare_path_with_no_active_filters(self, conn):
-        req = _bare_request("/library/filters")
-        resp = notebook_router.citations_filters_modal(
-            req, type=[], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert resp.context["apply_href"] == "/library"
-
-    def test_both_year_fields_blank_by_default_no_autocomplete(self, conn):
-        req = _bare_request("/library/filters")
-        resp = notebook_router.citations_filters_modal(
-            req, type=[], author=[], year_from="", year_to="", sort="title", conn=conn
-        )
-        assert resp.context["selected_year_from"] == ""
-        assert resp.context["selected_year_to"] == ""
-
-    def test_primary_and_secondary_sort_both_carried_through(self, conn):
-        req = _bare_request("/library/filters", query_string=b"sort=year&sort2=author")
-        resp = notebook_router.citations_filters_modal(
-            req, type=[], author=[], year_from="", year_to="", sort="year", sort2="author", conn=conn
-        )
-        assert resp.context["selected_sort"] == "year"
-        assert resp.context["selected_sort2"] == "author"
-        assert resp.context["apply_href"] == "/library?sort=year&sort2=author"
-
-    def test_from_set_with_blank_to_displays_present_year(self, conn):
-        current_year = datetime.now(timezone.utc).year
-        req = _bare_request("/library/filters", query_string=b"year_from=1900")
-        resp = notebook_router.citations_filters_modal(
-            req, type=[], author=[], year_from="1900", year_to="", sort="title", conn=conn
-        )
-        assert resp.context["selected_year_to"] == str(current_year)
-
-
-class TestCitationsSearch:
-    def test_q_filters_by_title_and_author(self, tmp_path):
-        from fastapi.testclient import TestClient
-        from src import db
-        from src.main import app
-        from src.deps import get_db
-        with db.connect(tmp_path / "c.sqlite") as c:
-            db.upsert_citation(c, {"title": "Alpha Book", "authors": [{"family": "Smith", "given": "A"}]})
-            db.upsert_citation(c, {"title": "Beta Paper", "authors": [{"family": "Jones", "given": "B"}]})
-            app.dependency_overrides[get_db] = lambda: c
-            try:
-                cl = TestClient(app)
-                by_title = cl.get("/library?q=alpha").text
-                by_author = cl.get("/library?q=jones").text
-            finally:
-                app.dependency_overrides.clear()
-        assert "Alpha Book" in by_title and "Beta Paper" not in by_title
-        assert "Beta Paper" in by_author and "Alpha Book" not in by_author
-
-
-def test_pages_under_library_highlight_the_library_link():
-    from starlette.testclient import TestClient
-
-    from src.main import app
-
-    with TestClient(app) as client:
-        html = client.get("/library").text
-    tabs = {tab: [l for l in html.splitlines() if f'data-tab="{tab}"' in l] for tab in ("library", "explorer")}
-    assert tabs["library"] and all('class="tab-btn tab-btn-app active"' in l for l in tabs["library"])
-    assert not any('class="tab-btn tab-btn-app active"' in l for l in tabs["explorer"])
-
-
-def test_the_notebook_citations_page_is_a_table_of_title_author_and_keywords_from_the_library(conn):
-    db.upsert_citation(conn, {"title": "Capital", "type": "book", "authors": [{"family": "Marx", "given": "Karl"}], "keywords": ["economy", "history"]})
-    page = notebook_router.citations_page(_bare_request(), q="", conn=conn).body.decode()
-    assert "Capital" in page and "Marx" in page and "economy, history" in page and "<th class=\"col-name\">Title</th>" in page
-    assert "No citations match" in notebook_router.citations_page(_bare_request(), q="zzzz", conn=conn).body.decode()
+def test_the_old_citations_page_opens_sources(conn):
+    response = notebook_router.citations_page(_bare_request("/notebook/citations", b"q=marx"))
+    assert response.status_code == 303 and response.headers["location"] == "/notebook/sources?q=marx"
 
 
 def test_a_new_note_from_a_subfolder_takes_the_subfolder_as_its_tag(conn):
     ctx = notebook_router.new_note_context(_bare_request(), conn, "Thesis", "", "Chapter 2")
     assert ctx["labels_selected"] == ["Chapter 2"] and ctx["label"] == "Thesis"
+
+
+def test_a_library_entry_has_only_done_and_its_actions_in_the_header_menu(conn):
+    """István 2026-12-21: Read, Track or Open link first, then Cite and New note, Delete last."""
+    conn.execute("INSERT INTO citations (uid, type, title, url, created_at) VALUES ('w1', 'webpage', 'Delphi', 'https://example.org/delphi', '2026-01-01')")
+    body = notebook_router.citation_view_modal("w1", _bare_request(), conn=conn).body.decode()
+    menu = body[body.index('slot="more"'):body.index("</cd-menu>", body.index('slot="more"'))]
+    assert menu.index("Open link") < menu.index("data-entry-cite") < menu.index("data-entry-new-note") < menu.index("Delete")
+    window = body[body.index("<cd-window"):body.index("</cd-window>")]
+    assert 'slot="done"' not in window and "btn-split" not in window

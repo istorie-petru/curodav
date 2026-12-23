@@ -56,7 +56,7 @@ def test_the_pdf_engine_is_its_own_page_on_the_settings_home(client, monkeypatch
     monkeypatch.setattr(modules, "enabled_keys", lambda: {"texign", "notebook"})
     assert "/settings/pdf-engine" not in [u for _, u in modules.settings_items()]  # not a tab under Modules
     names = [g["name"] for g in header_views.current_settings_groups()]
-    assert names[names.index("Modules") + 1:names.index("Modules") + 3] == ["Web apps", "PDF engine"]
+    assert names[names.index("Apps") + 1] == "PDF engine"  # web apps are pages under Apps (ST-1)
     assert "/settings/pdf-engine" in client.get("/settings").text
     views = [u for _, u in header_views.pdf_engine_group()["items"]]
     assert views == ["/settings/pdf-engine", "/settings/pdf-engine/documents", "/settings/pdf-engine/themes", "/settings/pdf-engine/builds"]

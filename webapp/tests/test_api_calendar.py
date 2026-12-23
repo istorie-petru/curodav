@@ -91,3 +91,48 @@ def test_university_classes_and_exams_follow_the_web_rules(app_client, monkeypat
     with _conn(app_client) as conn:
         row = conn.execute("SELECT title, location FROM university_milestones WHERE task_uid = ?", (exam,)).fetchone()
     assert (row["title"], row["location"]) == ("Last exam", "Aula")
+
+
+def test_a_change_from_an_older_copy_is_refused_with_the_item_as_it_is(app_client, caplog):
+    h = _bearer(_token(app_client, "write:calendar"))
+    for kind, change in (("tasks", {"title": "Mine"}), ("events", {"title": "Mine"})):
+        made = app_client.post(f"/api/v1/{kind}", json={"title": "First", "start_at": "2026-12-02T10:00"}, headers=h).json()
+        url, read = f"/api/v1/{kind}/{made['uid']}", app_client.get(f"/api/v1/{kind}/{made['uid']}", headers=h)
+        assert read.headers["etag"] == f'"{made["updated_at"]}"'
+        changed = app_client.patch(url, json={"title": "Second"}, headers={**h, "If-Match": read.headers["etag"]})
+        assert changed.status_code == 200 and changed.headers["etag"] == f'"{changed.json()["updated_at"]}"' != read.headers["etag"]
+        caplog.clear()
+        for refused in (app_client.patch(url, json=change, headers={**h, "If-Match": read.headers["etag"]}),
+                        app_client.patch(url, json={**change, "expected_updated": made["updated_at"]}, headers=h),
+                        app_client.delete(url, headers={**h, "If-Match": read.headers["etag"]})):
+            assert refused.status_code == 409
+            assert refused.json()["detail"]["error"] == "conflict" and refused.json()["detail"]["current"] == changed.json()
+        assert any(r.levelname == "WARNING" and "conflict" in r.getMessage() for r in caplog.records)
+        # Without the check, or with the present moment, everything works as before.
+        assert app_client.patch(url, json=change, headers=h).status_code == 200
+        now = app_client.patch(url, json={"title": "Third", "expected_updated": app_client.get(url, headers=h).json()["updated_at"]}, headers=h)
+        assert now.status_code == 200 and "expected_updated" not in now.json()
+        assert app_client.delete(url, headers={**h, "If-Match": now.headers["etag"]}).status_code == 200
+        assert app_client.delete(url, headers={**h, "If-Match": now.headers["etag"]}).status_code == 404
+
+
+def test_ticking_a_task_off_on_the_web_counts_as_a_change(app_client):
+    h = _bearer(_token(app_client, "write:calendar"))
+    made = app_client.post("/api/v1/tasks", json={"title": "Buy milk"}, headers=h).json()
+    from src.routers import tasks
+    with _conn(app_client) as conn:
+        tasks.complete_task(made["uid"], "fetch", conn)
+    refused = app_client.patch(f"/api/v1/tasks/{made['uid']}", json={"title": "x"}, headers={**h, "If-Match": made["updated_at"]})
+    assert refused.status_code == 409 and refused.json()["detail"]["current"]["status"] == "done"
+
+
+def test_editing_a_whole_series_on_the_web_counts_as_a_change_of_each_event(app_client):
+    from src import event_series
+    old = "2026-01-01T00:00:00+00:00"
+    with _conn(app_client) as conn:
+        db.upsert_event(conn, {"uid": "s1", "title": "Choir", "description": "", "start_at": "2026-12-02T10:00", "end_at": None, "all_day": False,
+                               "status": "active", "created_at": old, "updated_at": old})
+        event_series.create_series(conn, db.get_event(conn, "s1"), "FREQ=WEEKLY;COUNT=3")
+        event_series.apply_edit(conn, "s1", "all", {"title": "Singing"}, timedelta(0), timedelta(0), None, None)
+        rows = event_series.members(conn, db.get_event(conn, "s1")["series_uid"])
+    assert len(rows) == 3 and all(r["updated_at"] > old for r in rows)

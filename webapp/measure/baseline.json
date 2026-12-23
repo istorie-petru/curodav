@@ -1,0 +1,1500 @@
+{
+ "music": true,
+ "music scan": {
+  "ms": 1211,
+  "tracks": 4099
+ },
+ "results": {
+  "GET /api/v1/citations": {
+   "bytes": 21865,
+   "db_ms": 1.0,
+   "first_ms": 78.2,
+   "first_queries": 19,
+   "p50_ms": 6.2,
+   "p95_ms": 78.2,
+   "queries": 17,
+   "status": 200
+  },
+  "GET /api/v1/citations/{uid}": {
+   "bytes": 762,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 23,
+   "p50_ms": 2.7,
+   "p95_ms": 2.9,
+   "queries": 23,
+   "status": 200
+  },
+  "GET /api/v1/citations/{uid}/book/contents": {
+   "bytes": 80,
+   "db_ms": 1.0,
+   "first_ms": 2.7,
+   "first_queries": 13,
+   "p50_ms": 2.6,
+   "p95_ms": 2.7,
+   "queries": 13,
+   "status": 422
+  },
+  "GET /api/v1/citations/{uid}/book/read": {
+   "bytes": 109,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 10,
+   "p50_ms": 3.1,
+   "p95_ms": 3.2,
+   "queries": 10,
+   "status": 422
+  },
+  "GET /api/v1/citations/{uid}/book/search": {
+   "bytes": 80,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 13,
+   "p50_ms": 2.7,
+   "p95_ms": 2.9,
+   "queries": 13,
+   "status": 422
+  },
+  "GET /api/v1/contacts": {
+   "bytes": 884681,
+   "db_ms": 10.0,
+   "first_ms": 99.5,
+   "first_queries": 23,
+   "p50_ms": 176.8,
+   "p95_ms": 192.6,
+   "queries": 23,
+   "status": 200
+  },
+  "GET /api/v1/contacts/{uid}": {
+   "bytes": 286,
+   "db_ms": 1.0,
+   "first_ms": 3.2,
+   "first_queries": 18,
+   "p50_ms": 2.6,
+   "p95_ms": 3.2,
+   "queries": 18,
+   "status": 200
+  },
+  "GET /api/v1/contacts/{uid}/photo": {
+   "bytes": 53,
+   "db_ms": 1.0,
+   "first_ms": 2.8,
+   "first_queries": 15,
+   "p50_ms": 2.7,
+   "p95_ms": 2.8,
+   "queries": 15,
+   "status": 404
+  },
+  "GET /api/v1/documents/front": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 301.1,
+   "first_queries": 0,
+   "p50_ms": 1.6,
+   "p95_ms": 301.1,
+   "queries": 0,
+   "status": 404
+  },
+  "GET /api/v1/documents/jobs": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 1.5,
+   "first_queries": 0,
+   "p50_ms": 1.5,
+   "p95_ms": 1.5,
+   "queries": 0,
+   "status": 404
+  },
+  "GET /api/v1/documents/jobs/{job_id}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/documents/options": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 1.6,
+   "first_queries": 0,
+   "p50_ms": 1.5,
+   "p95_ms": 2.2,
+   "queries": 0,
+   "status": 404
+  },
+  "GET /api/v1/documents/recipes": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 2.2,
+   "first_queries": 0,
+   "p50_ms": 1.5,
+   "p95_ms": 2.2,
+   "queries": 0,
+   "status": 404
+  },
+  "GET /api/v1/entries": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.7,
+   "first_queries": 10,
+   "p50_ms": 2.3,
+   "p95_ms": 3.7,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/entries/{uid}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/entry-kinds": {
+   "bytes": 67,
+   "db_ms": 1.0,
+   "first_ms": 3.0,
+   "first_queries": 12,
+   "p50_ms": 2.3,
+   "p95_ms": 3.0,
+   "queries": 12,
+   "status": 200
+  },
+  "GET /api/v1/entry-subjects": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 10,
+   "p50_ms": 2.5,
+   "p95_ms": 2.7,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/events": {
+   "bytes": 9393,
+   "db_ms": 3.0,
+   "first_ms": 155.6,
+   "first_queries": 18,
+   "p50_ms": 26.9,
+   "p95_ms": 155.6,
+   "queries": 18,
+   "status": 200
+  },
+  "GET /api/v1/events/{uid}": {
+   "bytes": 311,
+   "db_ms": 1.0,
+   "first_ms": 3.1,
+   "first_queries": 14,
+   "p50_ms": 2.8,
+   "p95_ms": 3.1,
+   "queries": 14,
+   "status": 200
+  },
+  "GET /api/v1/feeds": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 5.0,
+   "first_queries": 11,
+   "p50_ms": 2.4,
+   "p95_ms": 5.0,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/feeds/items": {
+   "bytes": 22,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 10,
+   "p50_ms": 2.8,
+   "p95_ms": 3.3,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/feeds/opml": {
+   "bytes": 130,
+   "db_ms": 1.0,
+   "first_ms": 3.8,
+   "first_queries": 11,
+   "p50_ms": 3.2,
+   "p95_ms": 3.8,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/files": {
+   "bytes": 211,
+   "db_ms": 1.0,
+   "first_ms": 3.6,
+   "first_queries": 9,
+   "p50_ms": 3.2,
+   "p95_ms": 3.6,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/files/content": {
+   "bytes": 57,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 9,
+   "p50_ms": 3.2,
+   "p95_ms": 3.4,
+   "queries": 9,
+   "status": 404
+  },
+  "GET /api/v1/files/recent": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 2.8,
+   "first_queries": 9,
+   "p50_ms": 2.7,
+   "p95_ms": 2.8,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/files/search": {
+   "bytes": 26,
+   "db_ms": 1.0,
+   "first_ms": 3.0,
+   "first_queries": 9,
+   "p50_ms": 3.0,
+   "p95_ms": 4.9,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/files/thumbnail": {
+   "bytes": 57,
+   "db_ms": 1.0,
+   "first_ms": 3.0,
+   "first_queries": 9,
+   "p50_ms": 3.4,
+   "p95_ms": 3.6,
+   "queries": 9,
+   "status": 404
+  },
+  "GET /api/v1/files/trash": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.8,
+   "first_queries": 9,
+   "p50_ms": 3.6,
+   "p95_ms": 3.8,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/finance": {
+   "bytes": 87,
+   "db_ms": 1.0,
+   "first_ms": 10.0,
+   "first_queries": 16,
+   "p50_ms": 10.0,
+   "p95_ms": 10.8,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/finance/transactions": {
+   "bytes": 24,
+   "db_ms": 2.0,
+   "first_ms": 4.1,
+   "first_queries": 10,
+   "p50_ms": 4.1,
+   "p95_ms": 4.4,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/habits": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.1,
+   "first_queries": 12,
+   "p50_ms": 3.4,
+   "p95_ms": 3.4,
+   "queries": 12,
+   "status": 200
+  },
+  "GET /api/v1/habits/{uid}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/images": {
+   "bytes": 22,
+   "db_ms": 1.0,
+   "first_ms": 3.7,
+   "first_queries": 7,
+   "p50_ms": 3.4,
+   "p95_ms": 3.7,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/images/albums": {
+   "bytes": 13,
+   "db_ms": 1.0,
+   "first_ms": 3.2,
+   "first_queries": 7,
+   "p50_ms": 2.8,
+   "p95_ms": 3.2,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/images/{uid}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/library/stats": {
+   "bytes": 237,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 16,
+   "p50_ms": 2.9,
+   "p95_ms": 3.3,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/links": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.0,
+   "first_queries": 11,
+   "p50_ms": 2.8,
+   "p95_ms": 3.2,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/links/{uid}/cover": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/art": {
+   "bytes": 204,
+   "db_ms": 1.0,
+   "first_ms": 3.5,
+   "first_queries": 25,
+   "p50_ms": 3.4,
+   "p95_ms": 3.7,
+   "queries": 25,
+   "status": 200
+  },
+  "GET /api/v1/media/art/items/{uid}/image": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/art/items/{uid}/related": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/art/near-duplicates": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.9,
+   "first_queries": 9,
+   "p50_ms": 3.9,
+   "p95_ms": 4.9,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/author": {
+   "bytes": 79,
+   "db_ms": 1.0,
+   "first_ms": 3.4,
+   "first_queries": 16,
+   "p50_ms": 3.1,
+   "p95_ms": 3.4,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/media/care/authors": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 40.7,
+   "first_queries": 7,
+   "p50_ms": 40.7,
+   "p95_ms": 41.8,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/care/duplicates": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 48.9,
+   "first_queries": 7,
+   "p50_ms": 47.4,
+   "p95_ms": 48.9,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/care/files": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.2,
+   "first_queries": 9,
+   "p50_ms": 3.2,
+   "p95_ms": 3.3,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/care/history": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.6,
+   "first_queries": 7,
+   "p50_ms": 3.1,
+   "p95_ms": 3.7,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/care/job": {
+   "bytes": 69,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 6,
+   "p50_ms": 2.3,
+   "p95_ms": 2.6,
+   "queries": 6,
+   "status": 200
+  },
+  "GET /api/v1/media/care/missing": {
+   "bytes": 509681,
+   "db_ms": 1.0,
+   "first_ms": 208.9,
+   "first_queries": 7,
+   "p50_ms": 84.1,
+   "p95_ms": 208.9,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/care/overview": {
+   "bytes": 241,
+   "db_ms": 2.0,
+   "first_ms": 158.6,
+   "first_queries": 15,
+   "p50_ms": 248.7,
+   "p95_ms": 281.1,
+   "queries": 15,
+   "status": 200
+  },
+  "GET /api/v1/media/care/review": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 4.2,
+   "first_queries": 7,
+   "p50_ms": 3.6,
+   "p95_ms": 4.2,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/collections/{uid}/picture": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/define": {
+   "bytes": 59,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 6,
+   "p50_ms": 2.4,
+   "p95_ms": 2.6,
+   "queries": 6,
+   "status": 200
+  },
+  "GET /api/v1/media/items": {
+   "bytes": 1160681,
+   "db_ms": 1.0,
+   "first_ms": 115.2,
+   "first_queries": 16,
+   "p50_ms": 115.2,
+   "p95_ms": 223.4,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/media/items/{uid}": {
+   "bytes": 399,
+   "db_ms": 2.0,
+   "first_ms": 3.4,
+   "first_queries": 16,
+   "p50_ms": 3.5,
+   "p95_ms": 4.0,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/media/items/{uid}/citation": {
+   "bytes": 358,
+   "db_ms": 1.0,
+   "first_ms": 2.8,
+   "first_queries": 9,
+   "p50_ms": 2.8,
+   "p95_ms": 3.0,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/items/{uid}/cover": {
+   "bytes": 68,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 8,
+   "p50_ms": 2.6,
+   "p95_ms": 2.7,
+   "queries": 8,
+   "status": 404
+  },
+  "GET /api/v1/media/items/{uid}/file": {
+   "bytes": 75,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 11,
+   "p50_ms": 2.7,
+   "p95_ms": 2.9,
+   "queries": 11,
+   "status": 404
+  },
+  "GET /api/v1/media/items/{uid}/rating": {
+   "bytes": 106,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 10,
+   "p50_ms": 2.4,
+   "p95_ms": 2.8,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/items/{uid}/reading": {
+   "bytes": 48,
+   "db_ms": 1.0,
+   "first_ms": 2.8,
+   "first_queries": 10,
+   "p50_ms": 2.7,
+   "p95_ms": 2.8,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/library": {
+   "bytes": 1158575,
+   "db_ms": 1.0,
+   "first_ms": 66.3,
+   "first_queries": 20,
+   "p50_ms": 66.3,
+   "p95_ms": 191.0,
+   "queries": 20,
+   "status": 200
+  },
+  "GET /api/v1/media/music/artists/picture": {
+   "bytes": 65,
+   "db_ms": 1.0,
+   "first_ms": 3.9,
+   "first_queries": 6,
+   "p50_ms": 2.8,
+   "p95_ms": 3.9,
+   "queries": 6,
+   "status": 422
+  },
+  "GET /api/v1/media/music/care/albums": {
+   "bytes": 248150,
+   "db_ms": 4.0,
+   "first_ms": 157.1,
+   "first_queries": 9,
+   "p50_ms": 160.4,
+   "p95_ms": 164.7,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/artists": {
+   "bytes": 18632,
+   "db_ms": 2.0,
+   "first_ms": 236.8,
+   "first_queries": 16,
+   "p50_ms": 119.9,
+   "p95_ms": 236.8,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/changes": {
+   "bytes": 22,
+   "db_ms": 1.0,
+   "first_ms": 3.4,
+   "first_queries": 7,
+   "p50_ms": 3.0,
+   "p95_ms": 3.4,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/duplicates": {
+   "bytes": 786,
+   "db_ms": 2.0,
+   "first_ms": 212.7,
+   "first_queries": 14,
+   "p50_ms": 94.5,
+   "p95_ms": 218.6,
+   "queries": 14,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/genres": {
+   "bytes": 4895,
+   "db_ms": 2.0,
+   "first_ms": 84.6,
+   "first_queries": 15,
+   "p50_ms": 84.6,
+   "p95_ms": 199.5,
+   "queries": 15,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/job": {
+   "bytes": 123,
+   "db_ms": 1.0,
+   "first_ms": 3.5,
+   "first_queries": 6,
+   "p50_ms": 3.2,
+   "p95_ms": 3.5,
+   "queries": 6,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/loose": {
+   "bytes": 404947,
+   "db_ms": 3.0,
+   "first_ms": 167.8,
+   "first_queries": 10,
+   "p50_ms": 170.7,
+   "p95_ms": 181.5,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/loose/{track_id}/find": {
+   "bytes": 61,
+   "db_ms": 1.0,
+   "first_ms": 3.9,
+   "first_queries": 18,
+   "p50_ms": 3.9,
+   "p95_ms": 3.9,
+   "queries": 18,
+   "status": 422
+  },
+  "GET /api/v1/media/music/care/lyrics": {
+   "bytes": 566395,
+   "db_ms": 2.0,
+   "first_ms": 927.0,
+   "first_queries": 17,
+   "p50_ms": 198.8,
+   "p95_ms": 927.0,
+   "queries": 17,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/lyrics/{track_id}": {
+   "bytes": 1070,
+   "db_ms": 1.0,
+   "first_ms": 4.4,
+   "first_queries": 9,
+   "p50_ms": 4.6,
+   "p95_ms": 5.1,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/match": {
+   "bytes": 75,
+   "db_ms": 1.0,
+   "first_ms": 3.9,
+   "first_queries": 16,
+   "p50_ms": 3.2,
+   "p95_ms": 3.9,
+   "queries": 16,
+   "status": 422
+  },
+  "GET /api/v1/media/music/care/names": {
+   "bytes": 788020,
+   "db_ms": 53.0,
+   "first_ms": 321.6,
+   "first_queries": 10,
+   "p50_ms": 341.0,
+   "p95_ms": 667.2,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/origins": {
+   "bytes": 22414,
+   "db_ms": 1.0,
+   "first_ms": 60.6,
+   "first_queries": 9,
+   "p50_ms": 65.9,
+   "p95_ms": 180.5,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/music/care/release/{release_id}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/music/care/release/{release_id}/cover": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/music/care/songs/{track_id}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/music/care/wrong-matches": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 13.6,
+   "first_queries": 10,
+   "p50_ms": 13.0,
+   "p95_ms": 126.8,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/music/genres": {
+   "bytes": 1191,
+   "db_ms": 1.0,
+   "first_ms": 3.1,
+   "first_queries": 7,
+   "p50_ms": 2.7,
+   "p95_ms": 3.1,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/music/library": {
+   "bytes": 2261459,
+   "db_ms": 2.0,
+   "first_ms": 141.6,
+   "first_queries": 27,
+   "p50_ms": 141.6,
+   "p95_ms": 255.4,
+   "queries": 27,
+   "status": 200
+  },
+  "GET /api/v1/media/music/lyrics-online": {
+   "bytes": 16,
+   "db_ms": 1.0,
+   "first_ms": 3.5,
+   "first_queries": 7,
+   "p50_ms": 2.8,
+   "p95_ms": 3.5,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/media/music/playlists": {
+   "bytes": 29,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 15,
+   "p50_ms": 2.8,
+   "p95_ms": 3.3,
+   "queries": 15,
+   "status": 200
+  },
+  "GET /api/v1/media/music/playlists/{uid}/m3u": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/music/playlists/{uid}/picture": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/music/stats": {
+   "bytes": 106,
+   "db_ms": 1.0,
+   "first_ms": 3.7,
+   "first_queries": 10,
+   "p50_ms": 3.3,
+   "p95_ms": 3.9,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/media/music/tracks": {
+   "bytes": 2261737,
+   "db_ms": 2.0,
+   "first_ms": 208.9,
+   "first_queries": 15,
+   "p50_ms": 208.9,
+   "p95_ms": 338.0,
+   "queries": 15,
+   "status": 200
+  },
+  "GET /api/v1/media/music/tracks/{track_id}/cover": {
+   "bytes": 255414,
+   "db_ms": 1.0,
+   "first_ms": 4.2,
+   "first_queries": 8,
+   "p50_ms": 3.7,
+   "p95_ms": 4.2,
+   "queries": 8,
+   "status": 200
+  },
+  "GET /api/v1/media/music/tracks/{track_id}/gain": {
+   "bytes": 13,
+   "db_ms": 1.0,
+   "first_ms": 4.1,
+   "first_queries": 8,
+   "p50_ms": 4.1,
+   "p95_ms": 4.8,
+   "queries": 8,
+   "status": 200
+  },
+  "GET /api/v1/media/music/tracks/{track_id}/lyrics": {
+   "bytes": 1101,
+   "db_ms": 1.0,
+   "first_ms": 6.2,
+   "first_queries": 12,
+   "p50_ms": 4.6,
+   "p95_ms": 6.2,
+   "queries": 12,
+   "status": 200
+  },
+  "GET /api/v1/media/music/tracks/{track_id}/stream": {
+   "bytes": 30360094,
+   "db_ms": 1.0,
+   "first_ms": 57.7,
+   "first_queries": 8,
+   "p50_ms": 57.7,
+   "p95_ms": 59.7,
+   "queries": 8,
+   "status": 200
+  },
+  "GET /api/v1/media/now": {
+   "bytes": 53,
+   "db_ms": 2.0,
+   "first_ms": 4.4,
+   "first_queries": 25,
+   "p50_ms": 2.7,
+   "p95_ms": 4.4,
+   "queries": 25,
+   "status": 200
+  },
+  "GET /api/v1/media/settings": {
+   "bytes": 1483,
+   "db_ms": 1.0,
+   "first_ms": 3.7,
+   "first_queries": 19,
+   "p50_ms": 3.1,
+   "p95_ms": 3.7,
+   "queries": 19,
+   "status": 200
+  },
+  "GET /api/v1/media/starter": {
+   "bytes": 81,
+   "db_ms": 1.0,
+   "first_ms": 4.6,
+   "first_queries": 28,
+   "p50_ms": 4.6,
+   "p95_ms": 5.5,
+   "queries": 28,
+   "status": 200
+  },
+  "GET /api/v1/media/stats": {
+   "bytes": 237,
+   "db_ms": 1.0,
+   "first_ms": 4.0,
+   "first_queries": 13,
+   "p50_ms": 2.9,
+   "p95_ms": 4.0,
+   "queries": 13,
+   "status": 200
+  },
+  "GET /api/v1/media/videos": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 7.3,
+   "first_queries": 9,
+   "p50_ms": 7.5,
+   "p95_ms": 8.0,
+   "queries": 9,
+   "status": 200
+  },
+  "GET /api/v1/media/videos/{video_id}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/videos/{video_id}/file": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/videos/{video_id}/poster": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/videos/{video_id}/subtitles/{which}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/media/year": {
+   "bytes": 26,
+   "db_ms": 1.0,
+   "first_ms": 3.8,
+   "first_queries": 13,
+   "p50_ms": 3.2,
+   "p95_ms": 3.8,
+   "queries": 13,
+   "status": 200
+  },
+  "GET /api/v1/note-versions/{version_uid}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/notebook/images/{image_id}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/notebook/index": {
+   "bytes": 573884,
+   "db_ms": 3.0,
+   "first_ms": 41.0,
+   "first_queries": 31,
+   "p50_ms": 41.2,
+   "p95_ms": 155.2,
+   "queries": 31,
+   "status": 200
+  },
+  "GET /api/v1/notebook/library": {
+   "bytes": 1146022,
+   "db_ms": 1.0,
+   "first_ms": 104.3,
+   "first_queries": 16,
+   "p50_ms": 112.9,
+   "p95_ms": 244.1,
+   "queries": 16,
+   "status": 200
+  },
+  "GET /api/v1/notebook/names": {
+   "bytes": 772301,
+   "db_ms": 1.0,
+   "first_ms": 60.9,
+   "first_queries": 13,
+   "p50_ms": 56.5,
+   "p95_ms": 60.9,
+   "queries": 13,
+   "status": 200
+  },
+  "GET /api/v1/notebook/sources/{uid}/citation": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/notes": {
+   "bytes": 7561,
+   "db_ms": 1.0,
+   "first_ms": 5.2,
+   "first_queries": 13,
+   "p50_ms": 4.6,
+   "p95_ms": 5.2,
+   "queries": 13,
+   "status": 200
+  },
+  "GET /api/v1/notes/{uid}": {
+   "bytes": 338,
+   "db_ms": 2.0,
+   "first_ms": 841.4,
+   "first_queries": 30069,
+   "p50_ms": 54.3,
+   "p95_ms": 841.4,
+   "queries": 43,
+   "status": 200
+  },
+  "GET /api/v1/notes/{uid}/versions": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 3.4,
+   "first_queries": 11,
+   "p50_ms": 3.4,
+   "p95_ms": 4.6,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/notifications": {
+   "bytes": 1293,
+   "db_ms": 1.0,
+   "first_ms": 4.4,
+   "first_queries": 12,
+   "p50_ms": 2.4,
+   "p95_ms": 4.4,
+   "queries": 12,
+   "status": 200
+  },
+  "GET /api/v1/organisation": {
+   "bytes": 23,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 13,
+   "p50_ms": 2.3,
+   "p95_ms": 3.3,
+   "queries": 13,
+   "status": 200
+  },
+  "GET /api/v1/profile": {
+   "bytes": 117,
+   "db_ms": 1.0,
+   "first_ms": 2.3,
+   "first_queries": 15,
+   "p50_ms": 2.3,
+   "p95_ms": 2.6,
+   "queries": 15,
+   "status": 200
+  },
+  "GET /api/v1/profile/{kind}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/reminders": {
+   "bytes": 116,
+   "db_ms": 1.0,
+   "first_ms": 2.7,
+   "first_queries": 11,
+   "p50_ms": 2.1,
+   "p95_ms": 2.7,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/search": {
+   "bytes": 4452,
+   "db_ms": 4.0,
+   "first_ms": 605.0,
+   "first_queries": 12023,
+   "p50_ms": 8.8,
+   "p95_ms": 605.0,
+   "queries": 23,
+   "status": 200
+  },
+  "GET /api/v1/server": {
+   "bytes": 371,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 6,
+   "p50_ms": 2.8,
+   "p95_ms": 3.1,
+   "queries": 6,
+   "status": 200
+  },
+  "GET /api/v1/sources": {
+   "bytes": 22,
+   "db_ms": 1.0,
+   "first_ms": 3.3,
+   "first_queries": 10,
+   "p50_ms": 2.9,
+   "p95_ms": 3.3,
+   "queries": 10,
+   "status": 200
+  },
+  "GET /api/v1/sources/{ref}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/tasks": {
+   "bytes": 9101,
+   "db_ms": 4.0,
+   "first_ms": 31.2,
+   "first_queries": 18,
+   "p50_ms": 33.4,
+   "p95_ms": 151.5,
+   "queries": 18,
+   "status": 200
+  },
+  "GET /api/v1/tasks/{uid}": {
+   "bytes": 298,
+   "db_ms": 1.0,
+   "first_ms": 3.8,
+   "first_queries": 14,
+   "p50_ms": 3.3,
+   "p95_ms": 3.8,
+   "queries": 14,
+   "status": 200
+  },
+  "GET /api/v1/teaching": {
+   "bytes": 67,
+   "db_ms": 1.0,
+   "first_ms": 3.5,
+   "first_queries": 6,
+   "p50_ms": 3.3,
+   "p95_ms": 3.5,
+   "queries": 6,
+   "status": 404
+  },
+  "GET /api/v1/teaching/courses/{uid}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/teaching/plans": {
+   "bytes": 67,
+   "db_ms": 1.0,
+   "first_ms": 3.7,
+   "first_queries": 6,
+   "p50_ms": 2.9,
+   "p95_ms": 3.7,
+   "queries": 6,
+   "status": 404
+  },
+  "GET /api/v1/teaching/worksheets": {
+   "bytes": 67,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 6,
+   "p50_ms": 2.6,
+   "p95_ms": 2.7,
+   "queries": 6,
+   "status": 404
+  },
+  "GET /api/v1/time-allocations": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 11,
+   "p50_ms": 2.3,
+   "p95_ms": 2.9,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/time-blocks": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 2.5,
+   "first_queries": 7,
+   "p50_ms": 2.3,
+   "p95_ms": 2.5,
+   "queries": 7,
+   "status": 200
+  },
+  "GET /api/v1/token": {
+   "bytes": 350,
+   "db_ms": 1.0,
+   "first_ms": 2.6,
+   "first_queries": 6,
+   "p50_ms": 2.4,
+   "p95_ms": 2.6,
+   "queries": 6,
+   "status": 200
+  },
+  "GET /api/v1/university": {
+   "bytes": 49,
+   "db_ms": 1.0,
+   "first_ms": 2.9,
+   "first_queries": 11,
+   "p50_ms": 2.6,
+   "p95_ms": 3.0,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/university/disciplines/{name}": {
+   "skipped": "nothing to name in it"
+  },
+  "GET /api/v1/university/exams": {
+   "bytes": 12,
+   "db_ms": 1.0,
+   "first_ms": 2.5,
+   "first_queries": 11,
+   "p50_ms": 2.3,
+   "p95_ms": 2.5,
+   "queries": 11,
+   "status": 200
+  },
+  "GET /api/v1/university/next": {
+   "bytes": 51,
+   "db_ms": 1.0,
+   "first_ms": 5.5,
+   "first_queries": 11,
+   "p50_ms": 2.5,
+   "p95_ms": 5.5,
+   "queries": 11,
+   "status": 200
+  },
+  "POST /api/v1/events": {
+   "bytes": 351,
+   "db_ms": 2.0,
+   "first_ms": 4.2,
+   "p50_ms": 4.2,
+   "p95_ms": 5.0,
+   "queries": 32,
+   "status": 201
+  },
+  "POST /api/v1/notes": {
+   "bytes": 31,
+   "db_ms": 0.0,
+   "first_ms": 181.9,
+   "p50_ms": 3.2,
+   "p95_ms": 181.9,
+   "queries": 0,
+   "status": 405
+  },
+  "POST /api/v1/tasks": {
+   "bytes": 319,
+   "db_ms": 1.0,
+   "first_ms": 4.0,
+   "p50_ms": 4.0,
+   "p95_ms": 4.0,
+   "queries": 31,
+   "status": 201
+  },
+  "page /": {
+   "bytes": 68898,
+   "db_ms": 13.0,
+   "first_ms": 354.2,
+   "first_queries": 67,
+   "p50_ms": 224.5,
+   "p95_ms": 354.2,
+   "queries": 67,
+   "static_bytes": 1318337,
+   "static_files": 21,
+   "status": 200
+  },
+  "page /calendar": {
+   "bytes": 0,
+   "db_ms": 1.0,
+   "first_ms": 3.6,
+   "first_queries": 6,
+   "p50_ms": 2.7,
+   "p95_ms": 3.6,
+   "queries": 6,
+   "status": 302
+  },
+  "page /captures": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 3.8,
+   "first_queries": 0,
+   "p50_ms": 2.9,
+   "p95_ms": 3.8,
+   "queries": 0,
+   "status": 404
+  },
+  "page /contacts": {
+   "bytes": 4454222,
+   "db_ms": 11.0,
+   "first_ms": 360.1,
+   "first_queries": 32,
+   "p50_ms": 241.9,
+   "p95_ms": 385.2,
+   "queries": 32,
+   "static_bytes": 1329994,
+   "static_files": 22,
+   "status": 200
+  },
+  "page /documents": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 2.0,
+   "first_queries": 0,
+   "p50_ms": 1.3,
+   "p95_ms": 2.0,
+   "queries": 0,
+   "status": 404
+  },
+  "page /explorer": {
+   "bytes": 77421,
+   "db_ms": 19.0,
+   "first_ms": 474.9,
+   "first_queries": 73,
+   "p50_ms": 360.2,
+   "p95_ms": 474.9,
+   "queries": 73,
+   "static_bytes": 1414285,
+   "static_files": 25,
+   "status": 200
+  },
+  "page /finance": {
+   "bytes": 0,
+   "db_ms": 0.0,
+   "first_ms": 2.6,
+   "first_queries": 0,
+   "p50_ms": 1.9,
+   "p95_ms": 2.6,
+   "queries": 0,
+   "status": 303
+  },
+  "page /habits": {
+   "bytes": 63857,
+   "db_ms": 2.0,
+   "first_ms": 14.9,
+   "first_queries": 18,
+   "p50_ms": 9.6,
+   "p95_ms": 14.9,
+   "queries": 18,
+   "static_bytes": 1317446,
+   "static_files": 20,
+   "status": 200
+  },
+  "page /labels": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 4.2,
+   "first_queries": 0,
+   "p50_ms": 2.6,
+   "p95_ms": 4.2,
+   "queries": 0,
+   "status": 404
+  },
+  "page /library": {
+   "bytes": 0,
+   "db_ms": 0.0,
+   "first_ms": 2.6,
+   "first_queries": 0,
+   "p50_ms": 1.5,
+   "p95_ms": 2.6,
+   "queries": 0,
+   "status": 303
+  },
+  "page /notebook": {
+   "bytes": 3689313,
+   "db_ms": 12.0,
+   "first_ms": 238.4,
+   "first_queries": 73,
+   "p50_ms": 363.0,
+   "p95_ms": 369.3,
+   "queries": 73,
+   "static_bytes": 1335523,
+   "static_files": 23,
+   "status": 200
+  },
+  "page /pineart": {
+   "bytes": 54489,
+   "db_ms": 4.0,
+   "first_ms": 12.6,
+   "first_queries": 27,
+   "p50_ms": 8.0,
+   "p95_ms": 12.6,
+   "queries": 27,
+   "static_bytes": 1188158,
+   "static_files": 12,
+   "status": 200
+  },
+  "page /plack": {
+   "bytes": 57038,
+   "db_ms": 4.0,
+   "first_ms": 18.4,
+   "first_queries": 27,
+   "p50_ms": 9.6,
+   "p95_ms": 18.4,
+   "queries": 27,
+   "static_bytes": 1278165,
+   "static_files": 17,
+   "status": 200
+  },
+  "page /search?q=the": {
+   "bytes": 63811,
+   "db_ms": 6.0,
+   "first_ms": 194.5,
+   "first_queries": 40,
+   "p50_ms": 189.1,
+   "p95_ms": 290.2,
+   "queries": 40,
+   "static_bytes": 1317446,
+   "static_files": 20,
+   "status": 200
+  },
+  "page /settings": {
+   "bytes": 66559,
+   "db_ms": 2.0,
+   "first_ms": 11.4,
+   "first_queries": 15,
+   "p50_ms": 8.1,
+   "p95_ms": 11.4,
+   "queries": 15,
+   "static_bytes": 1313234,
+   "static_files": 19,
+   "status": 200
+  },
+  "page /settings/backups": {
+   "bytes": 67553,
+   "db_ms": 1.0,
+   "first_ms": 35.6,
+   "first_queries": 14,
+   "p50_ms": 8.9,
+   "p95_ms": 35.6,
+   "queries": 14,
+   "static_bytes": 1313234,
+   "static_files": 19,
+   "status": 200
+  },
+  "page /settings/data": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 4.2,
+   "first_queries": 0,
+   "p50_ms": 2.6,
+   "p95_ms": 4.2,
+   "queries": 0,
+   "status": 404
+  },
+  "page /settings/general": {
+   "bytes": 117787,
+   "db_ms": 2.0,
+   "first_ms": 29.3,
+   "first_queries": 28,
+   "p50_ms": 13.1,
+   "p95_ms": 29.3,
+   "queries": 28,
+   "static_bytes": 1313234,
+   "static_files": 19,
+   "status": 200
+  },
+  "page /sound": {
+   "bytes": 69348,
+   "db_ms": 4.0,
+   "first_ms": 32.2,
+   "first_queries": 27,
+   "p50_ms": 10.9,
+   "p95_ms": 32.2,
+   "queries": 27,
+   "static_bytes": 1456194,
+   "static_files": 31,
+   "status": 200
+  },
+  "page /tasks": {
+   "bytes": 190443,
+   "db_ms": 5.0,
+   "first_ms": 60.7,
+   "first_queries": 26,
+   "p50_ms": 34.8,
+   "p95_ms": 60.7,
+   "queries": 26,
+   "static_bytes": 1338102,
+   "static_files": 21,
+   "status": 200
+  },
+  "page /teaching": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 2.3,
+   "first_queries": 0,
+   "p50_ms": 2.6,
+   "p95_ms": 3.0,
+   "queries": 0,
+   "status": 404
+  },
+  "page /university": {
+   "bytes": 22,
+   "db_ms": 0.0,
+   "first_ms": 2.4,
+   "first_queries": 0,
+   "p50_ms": 1.9,
+   "p95_ms": 2.4,
+   "queries": 0,
+   "status": 404
+  },
+  "page search 'the'": {
+   "bytes": 63811,
+   "db_ms": 6.0,
+   "first_ms": 86.6,
+   "first_queries": 40,
+   "p50_ms": 84.7,
+   "p95_ms": 226.7,
+   "queries": 40,
+   "status": 200
+  },
+  "search '2026'": {
+   "bytes": 2138,
+   "db_ms": 5.0,
+   "first_ms": 551.3,
+   "first_queries": 25,
+   "p50_ms": 568.1,
+   "p95_ms": 694.2,
+   "queries": 25,
+   "status": 200
+  },
+  "search 'a'": {
+   "bytes": 4064,
+   "db_ms": 4.0,
+   "first_ms": 8.1,
+   "first_queries": 23,
+   "p50_ms": 8.1,
+   "p95_ms": 15.7,
+   "queries": 23,
+   "status": 200
+  },
+  "search 'kant'": {
+   "bytes": 14,
+   "db_ms": 4.0,
+   "first_ms": 544.0,
+   "first_queries": 23,
+   "p50_ms": 535.0,
+   "p95_ms": 663.3,
+   "queries": 23,
+   "status": 200
+  },
+  "search 'the'": {
+   "bytes": 4452,
+   "db_ms": 5.0,
+   "first_ms": 548.2,
+   "first_queries": 23,
+   "p50_ms": 548.2,
+   "p95_ms": 658.3,
+   "queries": 23,
+   "status": 200
+  }
+ },
+ "runs": 5,
+ "seed": 3000,
+ "seeded": {
+  "citations": 3000,
+  "contacts": 3000,
+  "events": 3000,
+  "finance_transactions": 3000,
+  "notebook_documents": 3000,
+  "tasks": 3000
+ },
+ "startup": {
+  "database open and schema check": 25.7,
+  "startup with migrations": 112.8,
+  "startup, migrations checked": 26.1
+ },
+ "when": "2026-12-22 22:21"
+}

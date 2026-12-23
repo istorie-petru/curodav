@@ -6,8 +6,10 @@ roadmap's document-sidebar section list."""
 
 from __future__ import annotations
 
+import re
 import pytest
 
+from cd_tags import options, tag, tags
 from starlette.requests import Request
 
 from src import db
@@ -307,7 +309,7 @@ class TestGlossaryTermReferences:
         resp = notebook_router.edit_glossary_term_modal("t1", _bare_request(), conn=conn)
         assert resp.context["selected_reference_keys"] == ["citation:c1"]
         assert [i["uid"] for i in resp.context["reference_items"]] == ["citation:c1"]
-        assert "ms_search_always" not in resp.body.decode() and 'aria-label="Search reference"' in resp.body.decode()
+        assert "ms_search_always" not in resp.body.decode() and all("citation:c1" in options(c) for c in tags(resp.body.decode(), "cd-choice", name="mref_key", search="always"))
 
     def test_reference_rows_carry_their_own_pages_and_skip_empty_and_repeated_choices(self):
         pages = {
@@ -373,8 +375,9 @@ class TestGlossaryTermReferences:
         ref = db.list_glossary_term_references(conn, "t1")[0]
         assert (ref["page_start"], ref["page_end"], ref["pages"]) == ("12", "20", "pp. 12\u201320")
         body = notebook_router.entry_view_modal("t1", _bare_request(), conn=conn).body.decode()
-        assert 'href="/library/c1' in body
-        assert "pp. 12\u201320" in body
+        assert 'href="/notebook/sources/c1' in body
+        # The row's one line is written from its menu's inputs (ui/kit/parts.js).
+        assert re.search(r'name="refstart_0" value="12"', body) and re.search(r'name="refend_0" value="20"', body)
         assert db.list_entries_citing(conn, "c1")[0]["uid"] == "t1"
 
     def test_citation_view_modal_renders(self, conn):

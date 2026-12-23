@@ -5,12 +5,13 @@ import calendar as py_calendar
 import json
 import re
 import uuid
+from urllib.parse import quote
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from .. import app_defaults, clock, db, duplicate, event_series, grid_layout, habit_heatmap, habit_view, recurrence_expand, university_plan
+from .. import app_defaults, clock, db, duplicate, event_series, grid_layout, habit_view, recurrence_expand, university_plan
 from .. import tags as tag_store
 from .. import validation
 from ..api_write import EditError
@@ -102,43 +103,67 @@ def _sleep_collapse_window(blocks: list[dict]) -> grid_layout.CollapseWindow:
     return (start_min, end_min)
 
 
-def _time_block_overlays_for_day(blocks: list[dict], day: date, collapse: grid_layout.CollapseWindow = None) -> list[dict]:
-    """Every Sleep/Leisure Time block (db.list_time_blocks) that applies to
-    `day`'s weekday, turned into a top_px/height_px overlay the Week/Day
-    grid can render directly behind its events -- same top/height math as
-    grid_layout.position_event, just driven off a fixed weekly time range
-    instead of one event's start_at/end_at. `date.strftime('%A')` gives the
-    same full weekday name (e.g. "Monday") db.TIME_BLOCK_DAYS/time_blocks.days
-    already store, so no separate lookup table is needed here.
+def _short_hour(hhmm: str) -> str:
+    """"09:00" -> "9", "17:30" -> "17:30": the short hours an allocation's label shows."""
+    hours, _, minutes = hhmm.partition(":")
+    return str(int(hours)) + ("" if minutes in ("", "00") else ":" + minutes)
 
-    `collapse` (Planner "Hide sleep hours", Week view only -- always None
-    from Day view's own call site) does two things: a Sleep-kind block is
-    dropped entirely rather than positioned -- those hours have no cells to
-    hatch any more, the overlay would just be dead space -- while a
-    Leisure-kind block still renders, repositioned through the same
-    collapse_minutes map as everything else on a collapsed grid so it lands
-    in the right (now-compressed) spot."""
-    weekday = day.strftime("%A")
-    overlays = []
-    for b in blocks:
-        if weekday not in db.time_block_days(b):
+
+def _over_midnight(item: dict, before: list[dict], after: list[dict]) -> tuple[str, str]:
+    """The hours a block is named by. Time that runs over midnight is two blocks (to 23:59, then from 00:00); each is named by
+    the whole span, "Sleep 23–07" on both days (coordinator 2026-12-22)."""
+    start, end = item["start"], item["end"]
+    if end in ("23:59", "24:00"):
+        nxt = next((o for o in after if o["kind"] == item["kind"] and o["start"] == "00:00"), None)
+        if nxt:
+            end = nxt["end"]
+    if start == "00:00":
+        prev = next((o for o in before if o["kind"] == item["kind"] and o["end"] in ("23:59", "24:00")), None)
+        if prev:
+            start = prev["start"]
+    return start, end
+
+
+SHADE_KINDS = ("sleep", "transport")  # drawn as blocks shaped as events; Work and Leisure are lines on the left edge
+
+
+def _allocations_for_day(items: list[dict], collapse: grid_layout.CollapseWindow = None, timed: list[dict] | None = None,
+                         before: list[dict] | None = None, after: list[dict] | None = None) -> list[dict]:
+    """One day's time allocations (db.day_allocations) placed as lines on the Week/Day grid's left edge. With the Planner's
+    "Hide sleep hours" on, Sleep is left out: its hours have no cells any more.
+
+    `label_at` is where the name goes: "start" when its first 45 minutes or more have no event in `timed`, else "end" when
+    its last 45 minutes or more have none, else None and the line shows alone. Never in a gap between events (István
+    2026-12-22)."""
+    busy = sorted((e["top_px"], e["top_px"] + e["height_px"]) for e in (timed or []))
+    least = 45 / 60 * grid_layout.px_per_hour()
+    placed = []
+    for item in items:
+        if collapse and item["kind"] == "sleep":
             continue
-        if collapse and b["kind"] == "sleep":
-            continue
-        start_min = _hhmm_to_minutes(b["start_time"])
-        end_min = _hhmm_to_minutes(b["end_time"])
+        start_min = grid_layout.collapse_minutes(_hhmm_to_minutes(item["start"]), collapse)
+        end_min = grid_layout.collapse_minutes(_hhmm_to_minutes(item["end"]), collapse)
         if end_min <= start_min:
-            continue  # defensive -- create/update already reject this, but never trust storage alone
-        start_min = grid_layout.collapse_minutes(start_min, collapse)
-        end_min = grid_layout.collapse_minutes(end_min, collapse)
-        overlays.append(
-            {
-                "kind": b["kind"],
-                "top_px": round(start_min / 60 * grid_layout.PX_PER_HOUR, 1),
-                "height_px": round((end_min - start_min) / 60 * grid_layout.PX_PER_HOUR, 1),
-            }
-        )
-    return overlays
+            continue
+        top = round(start_min / 60 * grid_layout.px_per_hour(), 1)
+        bottom = round(end_min / 60 * grid_layout.px_per_hour(), 1)
+        # Events inside the block, clipped to it.
+        inside = [(max(a, top), min(b, bottom)) for a, b in busy if b > top and a < bottom]
+        first_busy = min((a for a, _ in inside), default=bottom)
+        last_busy = max((b for _, b in inside), default=top)
+        label_at = None
+        if first_busy - top >= least:
+            label_at = "start"
+        elif bottom - last_busy >= least:
+            label_at = "end"
+        if item["kind"] in SHADE_KINDS:
+            label_at = "start"  # a shade always carries its name, the click that opens it
+        placed.append({**item, "kind_name": db.ALLOCATION_KIND_NAMES.get(item["kind"], item["kind"]), "top_px": top,
+                       "hours": "–".join(_short_hour(h) for h in _over_midnight(item, before or [], after or [])),
+                       "height_px": round(bottom - top, 1), "label_at": label_at,
+                       # Listed in the panel's Time tab: made by hand, or a rule's day that was changed or given an aim or tasks.
+                       "listed": not item["from_rule"] or bool(item.get("uid") or item.get("aim") or item.get("tasks"))})
+    return placed
 
 
 def _time_blocks_client_payload(blocks: list[dict]) -> str:
@@ -151,6 +176,7 @@ def _time_blocks_client_payload(blocks: list[dict]) -> str:
     self-contained JSON text -- no `</script>`-breaking concerns here since
     every string value is a plain label/day name this app itself controls
     via Settings > Sleep & Leisure Time, never arbitrary user HTML)."""
+    blocks = [b for b in blocks if b["kind"] in ("sleep", "leisure")]  # Work time never warns
     return json.dumps(
         [
             {
@@ -539,8 +565,6 @@ def _month_view_context(conn, request: Request, year: int | None, month: int | N
     # (see week_view's own docstring) but would just be noise duplicating
     # the task's own due-date chip here, so Month excludes them entirely
     # rather than rendering them as a third kind of item.
-    allocation_uids = db.work_allocation_event_uids(conn)
-    events = [e for e in events if e["uid"] not in allocation_uids]
 
     # Phase 9b toolbar rework: the dead Space/Project dropdowns
     # (project_uid/group_uid) are gone -- `label` is the one real filter
@@ -636,14 +660,13 @@ def calendar_regions(
         return templates.TemplateResponse(
             "_calendar_week_grid.html", _week_view_context(conn, request, date_, label)
         )
+    if region in ("plan", "day"):
+        return templates.TemplateResponse(
+            "_calendar_week_grid.html", _week_view_context(conn, request, date_, label, span=3)
+        )
     if region == "fourweek":
         return templates.TemplateResponse(
             "_calendar_fourweek_grid.html", _four_week_view_context(conn, request, date_, label)
-        )
-    if region == "day":
-        return templates.TemplateResponse(
-            "_calendar_day_grid.html",
-            _day_view_context(conn, request, date_ or clock.today().isoformat(), label),
         )
     return JSONResponse({"error": f"unknown calendar region: {region}"}, status_code=400)
 
@@ -738,36 +761,47 @@ def week_view(
     label: str | None = None,
     conn=Depends(get_db),
 ):
-    """One grid, both
-        capabilities at once: ordinary calendar events stay fully interactive
-        (drag-to-move/resize via `static/calendar.js`, click to open), empty grid
-        space still drag-creates a new event (`.calendar-create-col`), AND every
-        work-allocation event renders prominently as a draggable `.work-allocation`
-        block (`static/project_calendar.js`) with its own move/resize/delete
-        (block only, never the task) plus the "Unscheduled work" sidebar that
-        drags a task onto the grid to schedule it. Both scripts load on this page
-        now; calendar.js's own `.time-event` selector explicitly excludes
-        `.work-allocation` so the two scripts never double-attach a pointerdown
-        handler to the same block (see calendar.js's own comment). The sidebar is
-        the shared right sidebar shell (static/notebook_sidebar.js collapses it).
-
-        This reuses what the old timetable_view (folded in here) computed: the
-        per-event `is_allocation`/`task_uid` annotation and the unscheduled-work
-        list (`db.work_allocation_panel_info`), on top of the plain Week grid's
-        own geometry (`grid_layout.layout_day`) and color annotation.
-    """
+    """The Planner's week: events on top, time allocations (Work, Leisure, Sleep, Transport) as a soft tint behind them, and
+    all-day items in the right sidebar. Events move and stretch through static/calendar.js, and so do allocations."""
     return templates.TemplateResponse(
         "calendar_week.html", _week_view_context(conn, request, date_, label)
     )
 
 
-def _week_view_context(conn, request, date_, label):
+@router.get("/plan")
+def plan_view(
+    request: Request,
+    date_: str | None = None,
+    label: str | None = None,
+    conn=Depends(get_db),
+):
+    """Plan: the Week's grid with three days, from the picked day (today by default); Back and Forward move one day. It
+    took the place of the one-day view (István 2026-12-22)."""
+    return templates.TemplateResponse("calendar_week.html", _week_view_context(conn, request, date_, label, span=3))
+
+
+def _week_view_context(conn, request, date_, label, span: int = 7):
+    """Lays the grid out at the calendar's own hour height (grid_layout.CALENDAR_PX_PER_HOUR), then builds the context."""
+    token = grid_layout.use_px_per_hour(grid_layout.CALENDAR_PX_PER_HOUR)
+    try:
+        return _week_view_context_at(conn, request, date_, label, span)
+    finally:
+        grid_layout._px_now.reset(token)
+
+
+def _week_view_context_at(conn, request, date_, label, span: int):
     """Everything the Week view needs, in one dict -- shared by week_view
     (full page) and the async `#week-grid` region (features/async-crud.md),
-    which re-renders just the `.project-calendar-layout` grid after a
-    work-allocation create/move/delete or an event change on the week page."""
-    anchor = date.fromisoformat(date_) if date_ else clock.today()
-    week_start_date, week_end_date = _week_bounds(anchor, _week_start(request))
+    which re-renders just the `.project-calendar-layout` grid after an
+    allocation or an event changes on the week page."""
+    try:
+        anchor = date.fromisoformat(date_) if date_ else clock.today()
+    except ValueError:
+        raise HTTPException(status_code=404)
+    if span == 3:  # Plan: three days from the picked one (István 2026-12-22)
+        week_start_date, week_end_date = anchor, anchor + timedelta(days=2)
+    else:
+        week_start_date, week_end_date = _week_bounds(anchor, _week_start(request))
 
     events = db.list_events(conn, start=week_start_date.isoformat(), end=week_end_date.isoformat() + "T23:59:59")
     events = recurrence_expand.expand_events(events, week_start_date, week_end_date, db.list_holidays_by_calendar(conn), db.list_event_occurrence_overrides_by_master(conn))
@@ -775,35 +809,41 @@ def _week_view_context(conn, request, date_, label):
     events = _annotate_calendar_colors(conn, events)
     _annotate_series(conn, events)
 
-    # Every work-allocation event is schedulable-work-made-visible, prominent
-    # regardless of task/project -- same annotation the old timetable_view
-    # (and routers/week.py::week_view) did.
-    allocated = db.work_allocation_task_uids(conn)
-    for e in events:
-        task_uid = allocated.get(e["uid"])
-        e["is_allocation"] = bool(task_uid)
-        e["task_uid"] = task_uid
-
     tasks = db.list_tasks(conn)
     tasks = _apply_task_label_filter(tasks, label, conn)
-    open_tasks = [t for t in db.list_tasks(conn) if t.get("status") not in ("done", "archived")]
 
-    # Sleep/Leisure Time hatching (1.9 side work) -- fetched once for the
-    # whole week, then resolved per day by weekday name (_time_block_overlays_
-    # for_day), same "compute once, slice per day" shape day_all_day above
-    # already uses.
+    # The allocation rules (Settings > Calendar > Time allocations), read once for the week.
     time_blocks = db.list_time_blocks(conn)
+    # One day either side too, so time that runs over midnight is named by its whole hours.
+    week_allocations = db.day_allocations(conn, [week_start_date + timedelta(days=i) for i in range(-1, span + 1)], time_blocks)
 
     collapse = _sleep_collapse_window(time_blocks) if db.get_app_meta(conn, HIDE_SLEEP_HOURS_KEY) == "1" else None
 
     days = []
-    for i in range(7):
+    for i in range(span):
         d = week_start_date + timedelta(days=i)
         key = d.isoformat()
         day_events = [e for e in events if e.get("start_at", "").startswith(key)]
-        timed = grid_layout.layout_day(day_events, collapse)
+        # Sleep and Transport are blocks shaped as events (István 2026-12-22): laid out with them, side by side where they meet.
+        shades = [{"start_at": f"{key}T{a['start']}", "end_at": f"{key}T{a['end']}", "_shade": (a["kind"], a["start"], a["end"])}
+                  for a in week_allocations.get(key, []) if a["kind"] in SHADE_KINDS and not (collapse and a["kind"] == "sleep")]
+        laid = grid_layout.layout_day(day_events + shades, collapse)
+        timed = [e for e in laid if "_shade" not in e]
+        shade_place = {e["_shade"]: e for e in laid if "_shade" in e}
         day_tasks = [t for t in tasks if (t.get("due_at") or "").startswith(key)]
-        time_block_overlays = _time_block_overlays_for_day(time_blocks, d, collapse)
+        allocations = _allocations_for_day(week_allocations.get(key, []), collapse, timed,
+                                           week_allocations.get((d - timedelta(days=1)).isoformat(), []),
+                                           week_allocations.get((d + timedelta(days=1)).isoformat(), []))
+        # An event over time set aside steps in by the line's width, so the line stays in sight and can be taken beside it;
+        # every other event keeps the whole column (István 2026-12-22).
+        # Sleep and Transport are shades across the whole column, not lines: nothing steps in for them.
+        spans = [(a["top_px"], a["top_px"] + a["height_px"]) for a in allocations if a["kind"] not in SHADE_KINDS]
+        for a in allocations:
+            got = shade_place.get((a["kind"], a["start"], a["end"]))
+            if got:
+                a.update(left_pct=got["left_pct"], width_pct=got["width_pct"], is_short=got["is_short"])
+        for e in timed:
+            e["inset"] = any(e["top_px"] < b and e["top_px"] + e["height_px"] > a for a, b in spans)
         # All-day events repeat on every day they span, not just their
         # start date -- the same "repeated entry per day" behavior Month's
         # _month_grid already has (a multi-day all-day trip should fill
@@ -825,51 +865,14 @@ def _week_view_context(conn, request, date_, label):
                 "all_day": day_all_day,
                 "timed": timed,
                 "tasks": day_tasks,
-                "time_block_overlays": time_block_overlays,
+                "allocations": allocations,
+                "habits": habit_view.habits_for_day(conn, d) if not label else [],
             }
         )
-
-    # Unscheduled work (the drag source): every open task with no work
-    # allocation yet, across every project or none -- sorted by due date
-    # (earliest first, no-due-date tasks last). Each item carries its
-    # db.work_allocation_panel_info summary (session count still needing
-    # placement) for the stepper the shared _unscheduled_task_item.html
-    # partial renders.
-    unscheduled_tasks = []
-    infos = db.work_allocation_panel_infos(conn)
-    for t in open_tasks:
-        info = infos.get(t["uid"])
-        if not info or not info["undated_count"]:
-            continue
-        project = db.project_label_config_for(conn, "task", t["uid"])
-        unscheduled_tasks.append({"task": t, "project": project, "sessions": info})
-
-    for t in db.list_habit_tasks(conn):
-        if t.get("status") in ("done", "archived") or not t.get("recurrence"):
-            continue
-        if habit_heatmap.recurrence_frequency(t.get("recurrence")) == "monthly":
-            period_start = week_start_date.replace(day=1).isoformat()
-            next_month = (week_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
-            period_end = (next_month - timedelta(days=1)).isoformat()
-        else:
-            period_start, period_end = week_start_date.isoformat(), week_end_date.isoformat()
-        info = db.habit_work_sessions_status(conn, t["uid"], t.get("recurrence"), period_start, period_end)
-        if info["needed"] <= 0:
-            continue
-        project = db.project_label_config_for(conn, "task", t["uid"])
-        unscheduled_tasks.append(
-            {
-                "task": t,
-                "project": project,
-                "sessions": {"undated_count": info["undated_count"]},
-                "is_habit": True,
-                "habit_sessions": info,
-            }
-        )
-    unscheduled_tasks.sort(key=lambda item: item["task"].get("due_at") or "9999-99-99")
 
     label_text = i18n.date_range(week_start_date, week_end_date)
-    label_short = f"W{week_start_date.isocalendar()[1]}"
+    label_short = f"W{week_start_date.isocalendar()[1]}" if span == 7 else f"{i18n.short_date(week_start_date)}–{i18n.short_date(week_end_date)}"
+    step = 7 if span == 7 else 1
 
     week_bars, week_lane_count = _week_bars(
         [d["date"] for d in days], [e for e in events if _is_bar_worthy(e)]
@@ -878,13 +881,16 @@ def _week_view_context(conn, request, date_, label):
     return {
         "request": request,
         "active_tab": "calendar_week",
+        "span": span,
+        "step": step,
+        "page_base": "/calendar/week" if span == 7 else "/calendar/plan",
         "week_bars": week_bars,
         "week_lane_count": week_lane_count,
-        "calendar_view": "week",
+        "calendar_view": "week" if span == 7 else "plan",
         "today_iso": clock.today().isoformat(),
         "days": days,
         "hours": grid_layout.visible_hours(collapse),
-        "px_per_hour": grid_layout.PX_PER_HOUR,
+        "px_per_hour": grid_layout.px_per_hour(),
         # Total height of the hour column, in px -- the shared `.time-grid-
         # body{height:calc(25 * var(--hr-h))}` default only holds for an
         # uncollapsed 24-hour grid; _calendar_week_grid.html overrides it
@@ -915,12 +921,10 @@ def _week_view_context(conn, request, date_, label):
         # existed.
         "monday": week_start_date,
         "sunday": week_end_date,
-        "prev_week": (week_start_date - timedelta(days=7)).isoformat(),
-        "next_week": (week_start_date + timedelta(days=7)).isoformat(),
+        "prev_week": (week_start_date - timedelta(days=step)).isoformat(),
+        "next_week": (week_start_date + timedelta(days=step)).isoformat(),
         "label_text": label_text,
         "label_short": label_short,
-        "unscheduled_tasks": unscheduled_tasks,
-        "unscheduled_next": f"/calendar/week?date_={week_start_date.isoformat()}",
         "event_label_names": db.list_event_label_names(conn),
         "event_label_items": tag_store.filter_items(conn, "event", db.label_filter_items(conn, db.list_event_label_names(conn))),
         "active_label": label or "",
@@ -965,166 +969,17 @@ def _week_redirect(date_: str) -> RedirectResponse:
     return RedirectResponse(url=url, status_code=303)
 
 
-def _week_respond(x_requested_with: str | None, date_: str):
-    """Dual-mode return for the work-allocation create/move/delete trio:
-    plain 303 redirect to the Week view without the fetch header, JSON when
-    the async drag path (project_calendar.js -> ccApi.post) is driving."""
-    url = "/calendar/week"
-    if date_:
-        url += f"?date_={date_}"
-    return respond(x_requested_with, url, ok=True)
-
-
-@router.post("/week/allocations")
-def create_week_allocation(
-    task_uid: str = Form(...),
-    start_at: str = Form(...),
-    end_at: str = Form(...),
-    date_: str = Form(""),
-    x_requested_with: str | None = Header(default=None),
-    conn=Depends(get_db),
-):
-    """Drag a task from the "Unscheduled work" list onto the Week grid to
-    create a work allocation -- same shape/validation as routers/week.py::
-    create_allocation (any open task is a valid drop target here, no project
-    re-check), just redirecting back to this page instead of /week. The
-    block-level create/move/delete trio is deliberately duplicated from
-    week.py with this page's own redirect because routers/week.py imports this
-    router (calendar) and so this router cannot import week back -- the repo's
-    established "duplicate the small thing, with a cross-reference comment"
-    pattern for exactly this one-directional-import constraint."""
-    task = db.get_task(conn, task_uid)
-    if task is not None and task.get("status") not in ("done", "archived") and start_at and end_at and end_at > start_at:
-        # A task with an undated session placeholder (added via the task
-        # modal's Work sessions "+" button) gets THAT session placed onto
-        # the dropped slot instead of creating yet another block; a task
-        # with no sessions yet creates its first dated block, as before.
-        undated = db.first_undated_work_allocation_for_task(conn, task_uid)
-        if undated:
-            db.set_work_allocation_times(conn, undated["uid"], start_at, end_at)
-        else:
-            db.create_work_allocation(conn, task_uid, start_at, end_at)
-    return _week_respond(x_requested_with, date_)
-
-
-@router.post("/week/allocations/{event_uid}/move")
-def move_week_allocation(
-    event_uid: str,
-    start_at: str = Form(...),
-    end_at: str = Form(...),
-    date_: str = Form(""),
-    x_requested_with: str | None = Header(default=None),
-    conn=Depends(get_db),
-):
-    """Drag-to-move / drag-to-resize a work-allocation block on Week -- only
-    a real work-allocation event may be moved (re-checked via
-    db.work_allocation_task_uid), same as routers/week.py::move_allocation."""
-    task_uid = db.work_allocation_task_uid(conn, event_uid)
-    if task_uid and start_at and end_at and end_at > start_at:
-        existing = db.get_event(conn, event_uid)
-        if existing is not None:
-            row = dict(existing)
-            row["start_at"] = start_at
-            row["end_at"] = end_at
-            row["updated_at"] = _now()
-            db.upsert_event(conn, row)
-    return _week_respond(x_requested_with, date_)
-
-
-@router.post("/week/allocations/{event_uid}/delete")
-def delete_week_allocation(
-    event_uid: str,
-    date_: str = Form(""),
-    x_requested_with: str | None = Header(default=None),
-    conn=Depends(get_db),
-):
-    """Unschedule a block -- clears this ONE session back to undated
-    (`db.unschedule_work_allocation`) instead of deleting it; the task's
-    total session count never changes just from unscheduling. Same fixed
-    semantics as routers/week.py::delete_allocation -- see that function's
-    docstring for the two earlier same-day designs this replaced (collapse-
-    to-one, then a hard delete, both wrong)."""
-    if not db.unschedule_work_allocation(conn, event_uid):
-        db.delete_work_allocation(conn, event_uid)
-    return _week_respond(x_requested_with, date_)
-
-
 @router.get("/day/{day}")
-def day_view(
-    day: str,
-    request: Request,
-    label: str | None = None,
-    conn=Depends(get_db),
-):
-    """Remove the agenda at the bottom of the calendar
-        day view") -- the old Day+Agenda side-by-side split is gone along with
-        _build_agenda_days (the separate rolling-30-day list that used to sit
-        beside it). GET /calendar/agenda (agenda_view, below) still redirects
-        here.
-    """
-    return templates.TemplateResponse("calendar_day.html", _day_view_context(conn, request, day, label))
-
-
-def _day_view_context(conn, request, day, label):
-    """Everything the Day view needs, in one dict -- shared by day_view (full
-    page) and the async `#day-grid` region (features/async-crud.md), split
-    out the same way `_week_view_context`/`_four_week_view_context` already
-    are so a drag-to-move/resize on this page can re-render just the grid
-    (fixing its `left_pct`/`width_pct` overlap layout) instead of a full
-    reload -- see calendar.js's own comment on the `.time-event` drag
-    handler for why that recompute has to come from here, not the client."""
+def day_view(day: str, label: str | None = None):
+    """The one-day view became Plan's three days (István 2026-12-22): an old link opens Plan from that day."""
     try:
-        d = date.fromisoformat(day)
+        date.fromisoformat(day)
     except ValueError:
         raise HTTPException(status_code=404)
-    events = db.list_events(conn, start=day, end=day + "T23:59:59")
-    events = recurrence_expand.expand_events(events, d, d, db.list_holidays_by_calendar(conn), db.list_event_occurrence_overrides_by_master(conn))
-    events = _apply_event_label_filter(events, label, conn)
-    events = _annotate_calendar_colors(conn, events)
-    _annotate_series(conn, events)
-
-    all_tasks = db.list_tasks(conn)
-    tasks = [t for t in all_tasks if (t.get("due_at") or "").startswith(day)]
-    tasks = _apply_task_label_filter(tasks, label, conn)
-
-    # All-day events repeat on every day they span (same as _month_grid) --
-    # a multi-day all-day event that started yesterday must still fill
-    # today's strip, so this runs over the full overlap set BEFORE the
-    # start-day filter below (which is fine to keep for the hour grid:
-    # timed events are positioned off their own start_at, so a timed event
-    # that merely overlaps today without starting today has no grid slot).
-    all_day = [
-        e for e in events
-        if e.get("all_day") and (rng := _event_date_range(e)) and rng[0] <= d <= rng[1]
-    ]
-    day_events = [e for e in events if e.get("start_at", "").startswith(day)]
-    timed = grid_layout.layout_day(day_events)
-    day_time_blocks = db.list_time_blocks(conn)
-    time_block_overlays = _time_block_overlays_for_day(day_time_blocks, d)
-
-    return {
-        "request": request,
-        "active_tab": "calendar",
-        "calendar_view": "day",
-        "today_iso": clock.today().isoformat(),
-        "day": day,
-        "day_label": i18n.long_date(d),
-        "day_label_short": i18n.short_date(d),
-        "day_date": d,
-        "prev_day": (d - timedelta(days=1)).isoformat(),
-        "next_day": (d + timedelta(days=1)).isoformat(),
-        "all_day": all_day,
-        "timed": timed,
-        "tasks": tasks,
-        "habits": habit_view.habits_for_day(conn, d) if not label else [],
-        "time_block_overlays": time_block_overlays,
-        "hours": list(range(grid_layout.GRID_HOURS)),
-        "px_per_hour": grid_layout.PX_PER_HOUR,
-        "event_label_names": db.list_event_label_names(conn),
-        "event_label_items": tag_store.filter_items(conn, "event", db.label_filter_items(conn, db.list_event_label_names(conn))),
-        "active_label": label or "",
-        "time_blocks_json": _time_blocks_client_payload(day_time_blocks),
-    }
+    url = f"/calendar/plan?date_={day}"
+    if label:
+        url += f"&label={quote(label)}"
+    return RedirectResponse(url=url, status_code=302)
 
 
 @router.get("/agenda")
@@ -1134,10 +989,9 @@ def agenda_view(label: str | None = None):
         backup was inlined into Settings > Advanced) so an old bookmark/link
         to /calendar/agenda still lands somewhere real.
     """
-    today_iso = clock.today().isoformat()
-    url = f"/calendar/day/{today_iso}"
+    url = "/calendar/plan"
     if label:
-        url += f"?label={label}"
+        url += f"?label={quote(label)}"
     return RedirectResponse(url=url, status_code=303)
 
 
@@ -1170,7 +1024,9 @@ def new_event_form(
         "request": request, "active_tab": "calendar", "event": None, "creating": True, "banner": None,
         "prefill_title": title, "prefill_start": prefill_start, "prefill_end": prefill_end, "prefill_all_day": prefill_all_day,
         "default_reminders": app_defaults.event_reminders(conn), "occurrence_date": None, "occurrence_override": None, "linked_tasks": [],
-        "university": None, "university_attach": False, **_event_edit_context(conn, "", None, None)})
+        "university": None, "university_attach": False, **_event_edit_context(conn, "", None, None),
+        # The first row: an event, or time for one of the kinds (István 2026-12-22, "one more click to create a space").
+        "entry_types": db.ALLOCATION_KIND_NAMES})
 
 
 _LINK = re.compile(r"^(https?://|www\.)\S+$|^\S+\.\S+/\S*$", re.I)
@@ -1184,6 +1040,18 @@ def _split_where(where: str) -> tuple[str, str]:
     return where, ""
 
 
+def _where_from(pick: str, address: str, link: str) -> tuple[str, str]:
+    """The Where menu's answer as (location, meeting_url): a picked place, "__new__" with the Address row typed, "__online__" with
+    the Link row, or nothing."""
+    pick = (pick or "").strip()
+    if pick == "__new__":
+        return (address or "").strip(), ""
+    if pick == "__online__":
+        link = (link or "").strip()
+        return "", (link if not link or "://" in link else "https://" + link)
+    return pick, ""
+
+
 @events_router.post("/events")
 def create_event(
     title: str = Form(...),
@@ -1194,6 +1062,9 @@ def create_event(
     location: str = Form(""),
     meeting_url: str = Form(""),
     where: str | None = Form(None),
+    where_pick: str | None = Form(None),
+    where_address: str = Form(""),
+    where_link: str = Form(""),
     tags: str = Form(""),
     tags_labels: list[str] = Form([]),
     item_tags: list[str] = Form([]),
@@ -1213,7 +1084,9 @@ def create_event(
     error = validation.event_error(title, start_at, end_at)
     if error:
         return validation_response(error, x_requested_with, "/calendar")
-    if isinstance(where, str):
+    if isinstance(where_pick, str):
+        location, meeting_url = _where_from(where_pick, where_address, where_link)
+    elif isinstance(where, str):
         location, meeting_url = _split_where(where)
     if item_tags_field == "1":
         tags_labels = tag_store.labels_of(conn, item_tags)
@@ -1234,7 +1107,7 @@ def create_event(
         "recurrence": None,  # a repeating event is a series of real rows (event_series.py)
         "reminders": [int(m) for m in reminders.split(",") if m.strip().isdigit()],
         # 1.6 ("Generalized recurrence and the non-working-day policy") --
-        # see _event_form_fields.html's own comment on these three fields.
+        # see _event_view_form.html's own comment on these three fields.
         "holiday_calendar": _clean_field(holiday_calendar),
         "exclude_saturday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[0]),
         "exclude_sunday": bool(recurrence_expand.weekend_flags(weekends, exclude_saturday, exclude_sunday)[1]),
@@ -1445,6 +1318,9 @@ def update_event(
     location: str = Form(""),
     meeting_url: str = Form(""),
     where: str | None = Form(None),
+    where_pick: str | None = Form(None),
+    where_address: str = Form(""),
+    where_link: str = Form(""),
     tags: str = Form(""),
     tags_labels: list[str] = Form([]),
     item_tags: list[str] = Form([]),
@@ -1494,7 +1370,9 @@ def update_event(
     # event, and every other allocation of the same task) instead of onto
     # this row directly.
     work_task_uid = db.work_allocation_task_uid(conn, uid)
-    if isinstance(where, str):
+    if isinstance(where_pick, str):
+        location, meeting_url = _where_from(where_pick, where_address, where_link)
+    elif isinstance(where, str):
         location, meeting_url = _split_where(where)
     row = dict(existing)
     row.update(

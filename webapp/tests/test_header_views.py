@@ -31,8 +31,8 @@ class TestHeaderViews:
     def test_calendar_views_keep_the_label_filter(self):
         views = header_views("calendar", "plan", "Uni", "2026-10-22")
         urls = {v["key"]: v["url"] for v in views}
-        assert urls["day"] == "/calendar/day/2026-10-22?label=Uni"
-        assert urls["plan"] == "/calendar/week?label=Uni"
+        assert urls["plan"] == "/calendar/plan?label=Uni" and urls["week"] == "/calendar/week?label=Uni"
+        assert "day" not in urls  # the one-day view became Plan's three days (2026-12-22)
 
     def test_scope_views_skip_the_agenda_when_the_page_is_already_one(self):
         assert [v["key"] for v in header_views("scope", "overview", "/", agenda=False)] == ["overview", "board"]
@@ -54,7 +54,7 @@ class TestPagesCarryTheirViews:
     def test_planner_is_the_plan_view_of_calendar(self, conn):
         body = calendar_router.week_view(_request("/calendar/week"), conn=conn).body.decode()
         assert 'class="header-view active" href="/calendar/week"' in body
-        assert ">4 weeks<" in body and ">Day<" in body
+        assert ">4 weeks<" in body and ">Plan<" in body
 
     def test_the_sidebar_no_longer_has_new_search_planner_or_habits(self, conn):
         body = tasks_router.board_view(_request(), conn=conn).body.decode()

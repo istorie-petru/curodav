@@ -71,7 +71,7 @@ def test_a_reminder_reaches_the_bell_without_any_device(conn):
     start = datetime(today.year, today.month, today.day, 9, 0)
     db.upsert_event(conn, {"uid": "standup", "title": "Standup", "description": "", "status": "active", "all_day": 0,
                            "start_at": start.isoformat(timespec="seconds"), "end_at": (start + timedelta(hours=1)).isoformat(timespec="seconds"),
-                           "reminders": [], "created_at": datetime.now(timezone.utc).isoformat()})
+                           "reminders": [0], "created_at": datetime.now(timezone.utc).isoformat()})
     assert reminders.run_once(conn, start + timedelta(minutes=2)) == 0  # no device: nothing pushed
     reminders.run_once(conn, start + timedelta(minutes=3))
     assert [n["title"] for n in notifications.latest(conn)] == ["Standup"]

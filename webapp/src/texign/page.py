@@ -144,9 +144,9 @@ def documents_list(q: str = ""):
 
 
 # What each kind is for, on its card in the New window (István 2026-12-20, "friendly and simple")
-KIND_ABOUT = {"worksheet": i18n.N_("Questions for a class, with an answer sheet"), "article": i18n.N_("Text with headings, notes and sources"),
-              "book": i18n.N_("Chapters, a cover and contents"), "plan": i18n.N_("Wide tables over several pages"),
-              "slides": i18n.N_("Wide pages to show on a screen")}
+KIND_ABOUT = {"worksheet": i18n.N_("Questions, answers"), "article": i18n.N_("Text, sources"),
+              "book": i18n.N_("Chapters, cover"), "plan": i18n.N_("Wide tables"),
+              "slides": i18n.N_("For a screen")}
 KIND_ICONS = {"worksheet": "pencil", "article": "file-text", "book": "book", "plan": "calendar", "slides": "monitor"}
 
 

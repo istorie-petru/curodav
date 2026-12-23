@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 from urllib.parse import quote
 
-from . import clock, db, media, search_index, search_more, tags
+from . import clock, db, event_series, media, modules, search_index, search_more, tags
 from .db import media as media_db
 from .db.citation_library import decode_cursor, encode_cursor, list_editions, page_citations, without_file
 
@@ -44,7 +44,7 @@ def _tag_names(d: dict[str, Any]) -> list[str]:
 
 def _url(kind: str, uid: str) -> str:
     return {
-        "note": f"/notebook/{uid}", "entry": f"/notebook/glossary/{uid}", "citation": f"/library/{uid}",
+        "note": f"/notebook/{uid}", "entry": f"/notebook/glossary/{uid}", "citation": f"/plack?open={uid}",
         "task": f"/tasks/{uid}", "event": f"/events/{uid}", "contact": f"/contacts/{uid}",
     }[kind]
 
@@ -248,7 +248,12 @@ def _task_out(t: dict[str, Any]) -> dict[str, Any]:
     return {"uid": t["uid"], "title": t.get("title") or "", "description": t.get("description") or "", "status": t.get("status"),
             "start_at": t.get("start_at"), "due_at": t.get("due_at"), "completed_at": t.get("completed_at"),
             "progress": t.get("progress"), "recurring": bool(t.get("recurrence")), "tags": _tag_names(t), "space": t.get("space"),
-            "updated_at": t.get("updated_at"), "url": _url("task", t["uid"])}
+            "updated_at": t.get("updated_at"), "url": _url("task", t["uid"]), "recurrence": t.get("recurrence") or None,
+            "reminders": _minutes(t.get("reminders"))}
+
+
+def _minutes(value) -> list[int]:
+    return [int(m) for m in (value or []) if isinstance(m, (int, float)) and not isinstance(m, bool)]
 
 
 def _page(items: list[dict[str, Any]], key, cursor: str, limit: int) -> dict[str, Any]:
@@ -283,12 +288,26 @@ def get_task(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     return _task_out(t)
 
 
-def _event_out(e: dict[str, Any]) -> dict[str, Any]:
-    return {"uid": e["uid"], "title": e.get("title") or "", "description": e.get("description") or "", "status": e.get("status"),
+def _university_events(conn: sqlite3.Connection) -> tuple[set[str], set[str]]:
+    """The series of University classes and the events of its exams, read once a request: their dates follow the course sheet."""
+    def read() -> tuple[set[str], set[str]]:
+        if not modules.is_enabled("academic") or not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'university_slots'").fetchone():
+            return set(), set()
+        return ({r[0] for r in conn.execute("SELECT series_uid FROM university_slots")},
+                {r[0] for r in conn.execute("SELECT event_uid FROM university_milestones WHERE event_uid IS NOT NULL AND event_uid != ''")})
+
+    return db.core.memo(conn, ("university events",), read)
+
+
+def _event_out(e: dict[str, Any], conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+    series = event_series.get_series(conn, e.get("series_uid")) if conn is not None and e.get("series_uid") else None
+    classes, exams = _university_events(conn) if conn is not None else (set(), set())
+    locked = (bool(e.get("series_uid")) and e["series_uid"] in classes) or e["uid"] in exams
+    return {"recurrence": (series or {}).get("rule") or None,"uid": e["uid"], "title": e.get("title") or "", "description": e.get("description") or "", "status": e.get("status"),
             "start_at": e.get("start_at"), "end_at": e.get("end_at"), "all_day": bool(e.get("all_day")),
             "location": e.get("location") or "", "series_uid": e.get("series_uid"), "space": e.get("space"),
             "tags": _tag_names(e), "updated_at": e.get("updated_at"), "url": _url("event", e["uid"]),
-            "reminders": [int(m) for m in (e.get("reminders") or []) if isinstance(m, (int, float))]}
+            "reminders": _minutes(e.get("reminders")), "locked_series": locked, "source": "university" if locked else None}
 
 
 def list_events(conn: sqlite3.Connection, *, start: str = "", end: str = "", tag: str = "", cursor: str = "",
@@ -297,7 +316,7 @@ def list_events(conn: sqlite3.Connection, *, start: str = "", end: str = "", tag
     rows = [e for e in db.list_events(conn, start=start or None, end=end or None) if not e.get("deleted_at")]
     if tag:
         rows = [e for e in rows if tag.lower() in (n.lower() for n in _tag_names(e))]
-    items = [_event_out(e) for e in rows]
+    items = [_event_out(e, conn) for e in rows]
     items.sort(key=lambda e: (e["start_at"] or "", e["uid"]))
     return _page(items, lambda e: [e["start_at"] or "", e["uid"]], cursor, _limit(limit))
 
@@ -306,7 +325,7 @@ def get_event(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     e = db.get_event(conn, uid)
     if e is None or e.get("deleted_at"):
         raise NotFound(uid)
-    return _event_out(e)
+    return _event_out(e, conn)
 
 
 # ---- Spaces and tags ----
@@ -381,6 +400,32 @@ def list_exams(conn: sqlite3.Connection, *, semester_uid: str = "", discipline: 
     return {"items": items}
 
 
+def university_next(conn: sqlite3.Connection) -> dict[str, Any]:
+    """The next class not cancelled, and the next exam, deadline or open homework, of the current semester; null when there is none."""
+    from . import study_page, university_evaluation as ue
+
+    semester = _semester(conn)
+    if semester is None:
+        return {"semester": None, "next_class": None, "next_due": None}
+    now = clock.local_now()
+    today, hour = now.date(), now.strftime("%H:%M")
+    lesson = next(iter(study_page.next_classes(conn, semester, now, 1)), None)
+    due = [{"title": m["title"], "discipline": m["discipline"], "kind": "exam" if m["day"] else "deadline", "date": m["date"], "start": m["start"] or "",
+            "end": m["end"] or "", "room": m["location"] or "", "event_uid": m["event_uid"], "task_uid": m["task_uid"]}
+           for m in ue.list_milestones(conn, semester["uid"], None, today)
+           if m["days_left"] is not None and m["days_left"] >= 0 and m["status"] != "done"
+           and not (m["days_left"] == 0 and m["day"] and (m["end"] or m["start"]) and (m["end"] or m["start"]) < hour)]
+    due += [{"title": h["title"], "discipline": h["look"]["name"], "kind": "homework", "date": h["due"][:10], "start": "", "end": "", "room": "", "event_uid": "",
+             "task_uid": h["task_uid"]} for h in study_page.work(conn, semester, today) if h["due"] and h["due"][:10] >= today.isoformat()]
+    return {
+        "semester": semester["name"],
+        "next_class": {"title": lesson["event"].get("title") or lesson["discipline"], "discipline": lesson["discipline"], "kind": lesson["kind_label"],
+                       "start": lesson["event"]["start_at"], "end": lesson["event"].get("end_at") or "", "room": lesson["event"].get("location") or "",
+                       "event_uid": lesson["event"]["uid"]} if lesson else None,
+        "next_due": min(due, key=lambda d: (d["date"], d["start"] or "99")) if due else None,
+    }
+
+
 def get_discipline(conn: sqlite3.Connection, name: str, *, semester_uid: str = "") -> dict[str, Any]:
     """One discipline: timetable, ways of evaluating with grades and conditions, exams, readings and every class's attendance."""
     from . import university_attendance as ua, university_evaluation as ue, university_plan as up
@@ -412,7 +457,7 @@ def get_discipline(conn: sqlite3.Connection, name: str, *, semester_uid: str = "
 
 
 # What this server's API can do beyond the first phone apps, so an app can tell "update your server" from "broken".
-FEATURES = ("files.follow_moves", "music.follow_moves", "music.moves_list", "videos.follow_moves", "books.follow_moves", "feeds.write", "finance")
+FEATURES = ("files.follow_moves", "music.follow_moves", "music.moves_list", "videos.follow_moves", "books.follow_moves", "feeds.write", "finance", "finance.limits", "finance.accounts", "finance.to_amount", "university.next", "changes.if_match", "profile.language", "changes.since", "calendar.repeats")
 
 
 def server() -> dict[str, Any]:

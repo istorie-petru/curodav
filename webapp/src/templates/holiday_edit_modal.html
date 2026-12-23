@@ -6,8 +6,8 @@
 {% block title %}{{ (h.label or _("Holiday")) if h else _("New holiday") }}{% endblock %}
 {% block content %}
 {% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/holidays/' ~ h.uid ~ '/delete', 'confirm': 'Delete "' ~ (h.label or '(untitled)') ~ '"? This removes the holiday dates from the calendar it references.'}] if h else [] %}
-{% call modal(kind="view", title=((h.label or 'Holiday') if h else 'New holiday'), size="medium", menu=_menu) %}
-<form method="post" id="holiday-form" class="vf-form" action="{{ form_action }}" data-view-form{% if not h %} data-vf-new="/settings/holidays/" data-vf-required="date_from date_to"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if h else 'new'), form=(none if h else 'holiday-form'), title=((h.label or 'Holiday') if h else 'New holiday'), size="medium", menu=_menu) %}
+<form method="post" id="holiday-form" class="vf-form" action="{{ form_action }}"{% if h %} data-view-form{% endif %} autocomplete="off">
 {% call vf_group('Holiday') %}
 {{ fr.text_row('calendar', 'Title', 'label', h.label if h else '', 'Untitled', open=not h, attrs={'autofocus': not h}) }}
 {% set _cals = [] %}{% for _n in holiday_calendar_names %}{% set _void = _cals.append({'uid': _n, 'name': _n}) %}{% endfor %}

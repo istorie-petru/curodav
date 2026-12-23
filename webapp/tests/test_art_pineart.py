@@ -9,7 +9,7 @@ import sqlite3
 
 from PIL import Image
 
-from src import art, art_import, db, link_preview, syncthing_service as st
+from src import api_contract, art, art_import, db, link_preview, syncthing_service as st
 from tests.test_api_art import _h, _pineart, _png, client  # noqa: F401
 from tests.test_api_access import app_client  # noqa: F401
 
@@ -25,6 +25,7 @@ def _save(client, h, colour, tags="Sky"):
 
 
 def test_pictures_keywords_boards_links_and_profile_change_from_the_phone(client, monkeypatch):
+    monkeypatch.delenv(api_contract.STRICT, raising=False)  # sends a field the server passes over
     asked = []
     monkeypatch.setattr(link_preview, "fetch", lambda url: asked.append(url) or _png("green"))
     h = _h(client)

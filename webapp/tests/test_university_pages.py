@@ -44,6 +44,12 @@ def test_the_page_offers_to_set_up_a_semester_first(conn):
     assert "No semester yet" in html and "/settings/academic/semester" in html
 
 
+def test_a_semester_with_a_space_that_does_not_exist_is_refused_and_not_made(conn):
+    with pytest.raises(up.PlanError, match="no space called Nowhere"):
+        up.save_semester(conn, uid=None, name="Autumn 2026", shelf_name="", start_date="", end_date="", class_end_date="", space="Nowhere")
+    assert up.list_semesters(conn) == []
+
+
 def test_the_page_lists_the_semester_and_its_disciplines(conn, sem):
     html = _html(university.university_settings(_request(), conn=conn))
     assert "Autumn 2026" in html and "Biology" in html and "Dr Ionescu" in html and "/university/disciplines/Biology" in html and "Classes end" in html
@@ -224,7 +230,7 @@ def test_the_old_library_address_still_works():
     from src.routers import notebook
 
     resp = notebook.legacy_citations("new", _request("/notebook/citations/new", b"x=1"))
-    assert resp.status_code == 307 and resp.headers["location"] == "/library/new?x=1"
+    assert resp.status_code == 307 and resp.headers["location"] == "/notebook/sources/new?x=1"
 
 
 def _components():
@@ -338,7 +344,7 @@ def test_editing_a_way_keeps_its_place_and_the_other_ways_and_deleting_one_remov
 
 
 def test_a_discipline_view_saves_itself_and_a_rename_moves_the_page_behind(conn, sem):
-    assert "data-vf-new" in _html(university.discipline_new(_request(), conn=conn))
+    assert "data-view-form" not in _html(university.discipline_new(_request(), conn=conn))  # a New window: Create sends it, Cancel leaves nothing
     assert "data-view-form" in _html(university.discipline_edit("Biology", _request(), conn=conn))
     resp = university.discipline_save(old="Biology", name="Biology II", color="green", icon="", abbreviation="", code="", credits="", type="",
                                       x_requested_with="fetch", conn=conn)

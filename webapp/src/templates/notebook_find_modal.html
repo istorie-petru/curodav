@@ -7,8 +7,8 @@
 <button type="button" class="btn tonal" data-find-preview>{{ icon('search', 'icon-sm') }} {{ _("Preview") }}</button>
 <button type="button" class="btn primary" data-find-apply disabled>{{ icon('check-square', 'icon-sm') }} {{ _("Replace") }}</button>
 {% endset %}
-{% call modal(kind="manage", title="Search contents", size="medium", extra_html=_extra) %}
-<div class="card" data-notebook-find>
+{% call modal(kind="find", title="Search contents", size="large", extra_html=_extra) %}
+<div class="find-cols" data-notebook-find>
     <div class="field-grid">
         <div class="field field-wide">
             <label for="find-q">{{ _("Find") }}</label>
@@ -18,16 +18,16 @@
             <label for="find-replacement">{{ _("Replace with") }}</label>
             {{ text_input({'id': 'find-replacement', 'name': 'replacement', 'autocomplete': 'off'}) }}
         </div>
-        <div class="field notebook-find-options">
+        <div class="field field-wide notebook-find-options">
             <label for="find-case">{{ _("Match case") }}</label>
             <div class="switch-row">{{ switch_input({'id': 'find-case', 'name': 'case'}) }}</div>
         </div>
-        <div class="field notebook-find-options">
+        <div class="field field-wide notebook-find-options">
             <label for="find-whole">{{ _("Whole word") }}</label>
             <div class="switch-row">{{ switch_input({'id': 'find-whole', 'name': 'whole'}) }}</div>
         </div>
     </div>
-    <div class="notebook-find-results" data-find-results></div>
+    <div class="notebook-find-results" data-find-results><p class="find-none">{{ _("What a replace would change shows here first.") }}</p></div>
 </div>
 {% endcall %}
 {% endblock %}

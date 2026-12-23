@@ -80,6 +80,8 @@ def save_theme(conn: sqlite3.Connection, name: str, colors: dict, base: str = th
 
 def delete_theme(conn: sqlite3.Connection, name: str) -> dict:
     _guard(themes.delete, conn, name)
+    if settings.get(conn)["theme"] == name:  # new documents go back to the built-in look
+        _guard(settings.update, conn, {"theme": themes.PLAIN})
     return {"deleted": name}
 
 

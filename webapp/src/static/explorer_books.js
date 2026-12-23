@@ -5,7 +5,7 @@
     "use strict";
     const undoStack = [];  // each entry is the server's answer to a change: applying it puts the old values back
 
-    const toast = (message, variant, extra) => { if (window.ccToast) window.ccToast({ message, variant, ...(extra || {}) }); };
+    const toast = (message, variant, extra) => { cd.toast({ message, variant, ...(extra || {}) }); };
     const books = (n) => window.tn("%(num)s item", "%(num)s items", n);
 
     async function send(url, body) {
@@ -83,15 +83,12 @@
         link.remove();
     }
 
-    let setting = [];  // the books the "Set details" window was opened for
+    // Set details and Find details online left with the Library (5.9.0): Plack's library care does both.
     window.ccBooks = {
         command(cmd, uids) {
             if (cmd === "book-undo") return undo();
             if (!uids.length) return;
-            if (uids.length > 500 && cmd === "book-find") { toast("Look up at most 500 items at a time", "error"); return; }
-            if (cmd === "book-find") openModal("/explorer/books/find?uids=" + encodeURIComponent(uids.join(",")));
-            else if (cmd === "book-set") { setting = uids; openModal("/explorer/books/set?uids=" + encodeURIComponent(uids.join(","))); }
-            else if (cmd === "book-tidy") change("/explorer/books/tidy", { uids }, "No title among these is a file name");
+            if (cmd === "book-tidy") change("/explorer/books/tidy", { uids }, "No title among these is a file name");
             else if (cmd === "book-swap") change("/explorer/books/swap", { uids }, "Swapping needs a book with a title and an author");
         },
     };
@@ -173,105 +170,6 @@
         remember(event.detail.body.before);
         const response = await fetch("/explorer/books/row?uid=" + match[1]);
         if (response.ok) paintRows({ [decodeURIComponent(match[1])]: await response.json() }, true);
-    });
-
-    // The "Set details" window: only what was filled in is written.
-    window.addEventListener("submit", async (event) => {
-        const form = event.target;
-        if (!form.matches || !form.matches("form[data-book-set]")) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const fields = {};
-        for (const [name, raw] of new FormData(form)) {
-            const value = String(raw).trim();
-            if (!value || name.endsWith("_new")) continue;
-            if (name === "keywords") fields.keywords = { add: value.split(",") };
-            else fields[name] = name === "status" && value === "none" ? "" : value;
-        }
-        if (!Object.keys(fields).length) { toast("Fill in at least one field", "error"); return; }
-        const data = await change("/explorer/books/apply", { changes: Object.fromEntries(setting.map((uid) => [uid, fields])) }, "Nothing was different");
-        if (data) closeModal();
-    }, true);
-
-    function closeModal() {
-        if (window.CCModal) window.CCModal.close();
-    }
-
-    // The review window: one book after another, each answer added as it arrives; closing the window stops the lookups.
-    function ticked(list) {
-        const picks = {};
-        list.querySelectorAll("[data-book-found]").forEach((section) => {
-            const answer = section.querySelector("[data-book-answer]:not([hidden])");
-            if (!answer) return;
-            answer.querySelectorAll("input[data-book-field]:checked").forEach((box) => {
-                (picks[section.dataset.bookFound] ||= {})[box.dataset.bookField] = box.dataset.value;
-            });
-        });
-        return picks;
-    }
-
-    function paintApply() {
-        const list = document.querySelector("[data-book-find-list]");
-        const button = document.querySelector("[data-book-find-apply]");
-        if (!list || !button) return;
-        const n = Object.keys(ticked(list)).length;
-        button.disabled = !n;
-        button.querySelector("[data-book-find-label]").textContent = n ? "Apply to " + books(n) : "Apply";
-    }
-
-    async function lookUp(host) {
-        host.dataset.started = "1";
-        const uids = host.dataset.uids.split(",").filter(Boolean);
-        const state = host.querySelector("[data-book-find-state]");
-        const list = host.querySelector("[data-book-find-list]");
-        let found = 0;
-        for (let i = 0; i < uids.length; i += 1) {
-            if (!host.isConnected) return;
-            state.textContent = "Looking up " + (i + 1) + " of " + uids.length;
-            const response = await fetch("/explorer/books/find/one?uid=" + encodeURIComponent(uids[i]), { headers: { "X-Requested-With": "fetch" } }).catch(() => null);
-            if (!response || !response.ok || !host.isConnected) continue;
-            list.insertAdjacentHTML("beforeend", await response.text());
-            if (list.lastElementChild && !list.lastElementChild.classList.contains("is-empty")) found += 1;
-            paintApply();
-            if (i + 1 < uids.length) await new Promise((resolve) => setTimeout(resolve, 600));  // the sources ask for about a request a second
-        }
-        state.textContent = found + " of " + books(uids.length) + " found. Sure matches are ticked; a value you already have changes only if you tick it.";
-    }
-
-    new MutationObserver(() => {
-        const host = document.querySelector("[data-book-find]:not([data-started])");
-        if (host) lookUp(host);
-        const stored = document.querySelector("[data-book-find][data-stored]:not([data-painted])");
-        if (stored) { stored.dataset.painted = "1"; paintApply(); }
-    }).observe(document.body, { childList: true, subtree: true });
-
-    document.addEventListener("change", (event) => { if (event.target.matches && event.target.matches("input[data-book-field]")) paintApply(); });
-    document.addEventListener("click", async (event) => {
-        const pick = event.target.closest && event.target.closest("[data-book-pick]");
-        if (pick) {
-            const section = pick.closest("[data-book-found]");
-            section.querySelectorAll("[data-book-pick]").forEach((b) => b.classList.toggle("active", b === pick));
-            section.querySelectorAll("[data-book-answer]").forEach((a) => { a.hidden = a.dataset.bookAnswer !== pick.dataset.bookPick; });
-            paintApply();
-            return;
-        }
-        const dismiss = event.target.closest && event.target.closest("[data-book-dismiss]");
-        if (dismiss) {
-            const section = dismiss.closest("[data-book-found]");
-            try { await send("/explorer/books/found/dismiss", { uids: [section.dataset.bookFound] }); } catch (err) { toast(err.message, "error"); return; }
-            section.remove();
-            if (window.CCModal) window.CCModal.markChanged();
-            paintApply();
-            return;
-        }
-        const apply = event.target.closest && event.target.closest("[data-book-find-apply]");
-        if (!apply) return;
-        apply.disabled = true;
-        const data = await change("/explorer/books/find/apply", { picks: ticked(document.querySelector("[data-book-find-list]")) }, "Nothing was different");
-        if (!data) { apply.disabled = false; return; }
-        // Reviewed from Settings: the page behind shows how many still wait.
-        if (document.querySelector("[data-book-find][data-stored]") && window.CCModal) window.CCModal.markChanged();
-        closeModal();
     });
 
     document.addEventListener("cc-explorer-swapped", paintUndo);

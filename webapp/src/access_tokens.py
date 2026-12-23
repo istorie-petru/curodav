@@ -25,26 +25,26 @@ from . import clock
 # What a token may do, area by area. Editing an area includes reading it. The older "read" (every area) and "write"
 # (edit notes) are still understood.
 SCOPES = {
-    "read:notes": "Read notes, entries and the library",
+    "read:notes": "Read notes and the library",
     "read:calendar": "Read tasks and events",
     "read:university": "Read university",
     "read:files": "Read files",
-    "read:media": "Read the library, books, music and art",
+    "read:media": "Read books, music and art",
     "read:finance": "Read accounts and transactions",
     "read:contacts": "Read contacts",
-    "read:feeds": "Read feeds, articles and saved links",
+    "read:feeds": "Read feeds and saved links",
     "read:images": "Browse the picture collection",
-    "read:teaching": "Read teaching: classes, lesson plans, the question bank and students",
+    "read:teaching": "Read all of Teaching",
     "write:notes": "Edit notes and entries",
     "write:calendar": "Edit tasks and events",
     "write:files": "Edit files",
     "write:library": "Edit the library",
     "write:university": "Edit university",
-    "write:media": "Save reading progress, ratings, playlists and pictures",
+    "write:media": "Edit progress, lists, pictures",
     "write:finance": "Add, edit and delete transactions",
     "write:contacts": "Edit contacts",
-    "write:feeds": "Manage feeds and links, mark articles read",
-    "write:images": "Add pictures and use them as covers, banners and photos",
+    "write:feeds": "Manage feeds and links",
+    "write:images": "Add and use pictures",
 }
 _IMPLIED_READ = {"write:files": "read:files", "write:calendar": "read:calendar", "write:notes": "read:notes", "write:library": "read:notes", "write:university": "read:university", "write:media": "read:media", "write:finance": "read:finance", "write:contacts": "read:contacts", "write:feeds": "read:feeds", "write:images": "read:images"}
 READ_SCOPES = ("read:notes", "read:calendar", "read:university")
@@ -102,6 +102,8 @@ CREATE TABLE IF NOT EXISTS api_activity (
     target TEXT NOT NULL DEFAULT ''
 );
 """
+
+ACCESS_TABLES = ("api_tokens", "oauth_clients", "oauth_codes", "oauth_spent_refresh")  # who may use the API: a restore keeps today's
 
 
 class OAuthError(ValueError):
@@ -170,7 +172,7 @@ def describe(scopes: str) -> str:
 # The Curodav phone apps: the token each one needs, made in one step from Settings > Connections. The token's name marks
 # which app it belongs to.
 APPS = {
-    "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files read:contacts write:contacts"},
+    "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files read:contacts write:contacts read:university"},
     "plack": {"name": "Curodav Plack", "icon": "book-open", "scopes": "read:media write:media"},
     "sound": {"name": "Curodav Sound", "icon": "headphones", "scopes": "read:media write:media"},
     "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
@@ -202,6 +204,70 @@ def create_app_token(conn: sqlite3.Connection, app: str) -> tuple[str, str] | No
 def create_all_app_tokens(conn: sqlite3.Connection) -> dict[str, tuple[str, str]]:
     """One token per phone app that is still offered, each with only its own app's scopes, for one pairing code."""
     return {key: create_personal_token(conn, app["name"], app["scopes"]) for key, app in APPS.items() if not app.get("retired")}
+
+
+# ---- The web apps' own tokens (canon 23) ----
+# A signed-in browser gets one for one app (routers/web_tokens.py). It lives WEB_TTL, stays in that page's memory, opens only the
+# paths of its app, never shows in Settings and never reaches the activity list.
+WEB_TTL = timedelta(minutes=30)
+MEDIA_TTL = timedelta(hours=2)
+_MEDIA = ":media"
+_EVERY_APP = ("/api/v1/problems", "/api/v1/server", "/api/v1/profile", "/api/v1/openapi.json")
+WEB_APPS = {
+    "sound": {"name": "Sound in the browser", "paths": ("/api/v1/media/music",)},
+    "pineart": {"name": "Pineart in the browser", "paths": ("/api/v1/media/art", "/api/v1/images")},
+    "plack": {"name": "Plack in the browser", "paths": ("/api/v1/media",), "not": ("/api/v1/media/music", "/api/v1/media/art")},
+}
+
+
+def create_web_token(conn: sqlite3.Connection, app: str) -> dict[str, Any] | None:
+    """`{token, expires_in, media}` for a web app, None for an unknown one. `media` is the secret of its media cookie, which lives a
+    little longer, so that a song never outlives it between two renewals. Those that ran out a day ago are cleared here."""
+    if app not in WEB_APPS:
+        return None
+    secret, media, now = _new_secret(), _new_secret(), _now()
+    conn.execute("DELETE FROM api_tokens WHERE kind = 'web' AND expires_at < ?", (_iso(now - timedelta(days=1)),))
+    conn.executemany("INSERT INTO api_tokens (uid, name, kind, client_id, scopes, token_hash, expires_at, created_at) VALUES (?, ?, 'web', ?, ?, ?, ?, ?)", [
+        (str(uuid.uuid4()), WEB_APPS[app]["name"], app, "read:media write:media", _hash(secret), _iso(now + WEB_TTL), _iso(now)),
+        (str(uuid.uuid4()), WEB_APPS[app]["name"], app + _MEDIA, "read:media", _hash(media), _iso(now + MEDIA_TTL), _iso(now))])
+    conn.commit()
+    return {"token": secret, "expires_in": int(WEB_TTL.total_seconds()), "media": media}
+
+
+def is_media(token: dict[str, Any] | None) -> bool:
+    """The secret of a media cookie: good in that cookie only, never as a bearer token."""
+    return is_web(token) and (token or {})["client_id"].endswith(_MEDIA)
+
+
+def check_media(conn: sqlite3.Connection, app: str, secret: str) -> dict[str, Any] | None:
+    """The token row behind the media cookie of `app`, as that app's own reading token."""
+    token = check_token(conn, secret, "read:media")
+    return {**token, "client_id": app} if token and is_media(token) and token["client_id"] == app + _MEDIA else None
+
+
+def end_web_tokens(conn: sqlite3.Connection) -> None:
+    """Signing out ends them at once; another browser that is still signed in gets a new one by itself."""
+    conn.execute("DELETE FROM api_tokens WHERE kind = 'web'")
+    conn.commit()
+
+
+def is_web(token: dict[str, Any] | None) -> bool:
+    return (token or {}).get("kind") == "web"
+
+
+def web_token_reaches(token: dict[str, Any], path: str) -> bool:
+    """Whether a web app's token may be used at `path`: its own app's part of the API and what every app may ask."""
+    def under(prefixes) -> bool:
+        return any(path == p or path.startswith(p + "/") for p in prefixes)
+
+    app = WEB_APPS.get(token.get("client_id") or "", {"paths": ()})
+    return under(_EVERY_APP) or (under(app["paths"]) and not under(app.get("not", ())))
+
+
+def ran_out(conn: sqlite3.Connection, secret: str | None) -> bool:
+    """A web app's token that was good and is only past its time: the page renews it, nobody is guessing."""
+    row = conn.execute("SELECT 1 FROM api_tokens WHERE token_hash = ? AND kind = 'web'", (_hash(secret or ""),)).fetchone()
+    return row is not None
 
 
 def has_scope(token: dict[str, Any] | None, scope: str) -> bool:
@@ -272,6 +338,8 @@ def check_token(conn: sqlite3.Connection, secret: str | None, scope: str | None 
 
 
 def log_activity(conn: sqlite3.Connection, token_uid: str, surface: str, action: str, target: str = "") -> None:
+    if conn.execute("SELECT 1 FROM api_tokens WHERE uid = ? AND kind = 'web'", (token_uid,)).fetchone():
+        return  # the user's own browser, not another program
     conn.execute("INSERT INTO api_activity (at, token_uid, surface, action, target) VALUES (?, ?, ?, ?, ?)",
                  (_iso(_now()), token_uid, surface, action[:200], target[:200]))
     conn.execute("DELETE FROM api_activity WHERE id <= (SELECT max(id) FROM api_activity) - ?", (ACTIVITY_KEEP,))

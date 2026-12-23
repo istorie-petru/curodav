@@ -1,13 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Data & Maintenance - Settings") }}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{{ static_url('storage.css') }}">{% endblock %}
+{% block title %}{{ _("Data - Settings") }}{% endblock %}
 {% from "_inputs.html" import upload_input %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
 {% from "_settings_rows.html" import select_row, menu_row, link_row, row_badge %}
 {% from "_action_menu.html" import action_menu %}
-{{ page_header_narrow("Data & Maintenance", "database") }}
+{{ page_header_narrow("Data", "database") }}
 <div id="modal-target">
 
 {% if request.query_params.get('note') %}
@@ -19,54 +18,7 @@
 
 {% include "_settings_status_cards.html" %}
 
-<div class="storage-head">
-{% call section_row('', id='storage') %}{{ _("Storage") }}{% endcall %}
-{% if disk_use.slices %}{% from "_action_menu.html" import action_menu %}<div class="storage-menu">{{ action_menu([{'label': (_('Counting now') if disk_use.running else _('Count again') ~ ' · ' ~ _('counted %(a)s', a=(disk_use.at | fmt_dt))) ~ ((' · ' ~ _('linked from elsewhere, not counted: %(a)s', a=(disk_use.linked | join(', ')))) if disk_use.linked else ''), 'icon': 'refresh-cw', 'form_action': '/settings/storage/count'}], _('Storage actions')) }}</div>{% endif %}
-</div>
-<div class="card">
-    {% if disk_use.slices %}
-    {% macro share(v) %}{{ '<0.1' if v < 0.1 else ('%.1f' % v if v < 10 else '%.0f' % v) }}%{% endmacro %}
-    <div class="storage-chart">
-        <div class="storage-stats">
-            <div class="storage-stat"><span class="storage-stat-label">{{ _("Total") }}</span><strong>{{ disk_use.disk.total | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("Curodav %(a)s", a=(disk_use.ours | filesizeformat)) }}</span></div>
-            <div class="storage-stat" data-k="free" tabindex="0"><span class="storage-stat-label"><span class="color-dot storage-dot-f" aria-hidden="true"></span>{{ _("Free") }}</span><strong>{{ disk_use.disk.free | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("%(a)s of the disk", a=share(disk_use.free_share)) }}</span></div>
-            <div class="storage-stat" data-k="others" tabindex="0"><span class="storage-stat-label"><span class="color-dot storage-dot-x" aria-hidden="true"></span>{{ _("Other volumes") }}</span><strong>{{ disk_use.others | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("%(a)s of the disk", a=share(disk_use.others_share)) }}</span></div>
-        </div>
-        <div class="storage-body">
-            <div class="storage-donut">
-                <svg viewBox="0 0 200 200" role="img" aria-label="{{ _('How the disk is used') }}">
-                    <defs><pattern id="storage-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="storage-hatch-bg" width="6" height="6"></rect><line class="storage-hatch-line" x1="1" y1="0" x2="1" y2="6"></line></pattern></defs>
-                    {% for s in disk_use.slices if s.path %}<path class="storage-slice {{ s.cls }}" data-k="{{ s.key }}" d="{{ s.path }}" tabindex="0" aria-label="{{ s.label|tr }}: {{ s.bytes | filesizeformat }}"></path>{% endfor %}
-                </svg>
-                <div class="storage-centre" aria-hidden="true">
-                    <div class="storage-tip storage-tip-default"><strong>{{ disk_use.disk.used | filesizeformat }}</strong><span>{{ _("used of %(a)s", a=(disk_use.disk.total | filesizeformat)) }}</span></div>
-                    {% for s in disk_use.slices %}<div class="storage-tip" data-k="{{ s.key }}"><span class="storage-tip-name">{{ s.label|tr }}</span><strong>{{ s.bytes | filesizeformat }}</strong><span>{{ _("%(a)s of the disk", a=share(s.share)) }}</span></div>{% endfor %}
-                </div>
-            </div>
-            <div class="storage-side">
-                <ul class="storage-keys" aria-label="{{ _('Parts') }}">
-                    {% for s in disk_use.slices if s.key not in ('free', 'others') %}<li class="storage-key" data-k="{{ s.key }}" tabindex="0"><span class="color-dot {{ s.dot }}" aria-hidden="true"></span><span class="storage-key-name">{{ s.label|tr }}</span><span class="storage-key-size">{{ s.bytes | filesizeformat }}</span></li>{% endfor %}
-                </ul>
-                {% for s in disk_use.slices if s.hint or s.bits %}<p class="storage-detail" data-k="{{ s.key }}"><span class="storage-detail-name">{{ s.label|tr }}:</span> {% if s.bits %}{% for label, size in s.bits %}{{ label|tr }} {{ size }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}{{ s.hint|tr }}{% endif %}</p>{% endfor %}
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    {% if disk_use.second_disk %}
-    <div class="settings-field-row storage-row">
-        {{ row_badge('hard-drive') }}
-        <span class="settings-field-label">{{ _("Second disk") }}<span class="settings-field-hint">{{ disk_use.second_disk.path }} · {{ _("free %(a)s of %(b)s", a=(disk_use.second_disk.free | filesizeformat), b=(disk_use.second_disk.total | filesizeformat)) }}</span></span>
-        <span class="spacer"></span>
-        <span class="storage-size">{{ disk_use.second_disk.bytes | filesizeformat }}</span>
-    </div>
-    {% endif %}
-    {% if not disk_use.slices %}
-    {{ menu_row('Counted', ('Counting now' if disk_use.running else ((disk_use.at | fmt_dt) if disk_use.at else 'Not counted yet')) ~ ((' · not counted, linked from elsewhere: ' ~ (disk_use.linked | join(', '))) if disk_use.linked else ''),
-                [{'label': _('Count again'), 'icon': 'refresh-cw', 'form_action': '/settings/storage/count'}], icon_name='hard-drive') }}
-    {% endif %}
-</div>
 
-{% set backup_state = 'No backups yet' if not latest_backup else ('Verification failed' if latest_verified_backup and not latest_verified_backup.verification.ok else (('Verified ' ~ (latest_verified_backup.verification.checked_at | fmt_dt)) if latest_verified_backup else 'Not verified')) %}
 {% call section_row('') %}{{ _("Status") }}{% endcall %}
 <div class="card">
     {{ menu_row('Database', ('Healthy' if integrity.ok else 'Problem found') ~ ' · ' ~ (entities.task_count + entities.event_count + entities.contact_count) ~ ' records · ' ~ (storage.db_size_bytes | filesizeformat) ~ ((' · checked ' ~ (integrity.checked_at | fmt_dt)) if integrity.checked_at else ''),
@@ -77,52 +29,6 @@
     {{ menu_row('Sync', sync.detail, [{'label': _('Clean up leftovers'), 'icon': 'trash', 'form_action': '/settings/data-health/sync-gc'}]) }}
 </div>
 
-{% call section_row('', id='backups') %}{{ _("Backups") }}{% endcall %}
-<div class="card">
-    {{ menu_row('Backup files', backup_state ~ ((' · ' ~ (latest_backup.created_at | fmt_dt) ~ ' · ' ~ (latest_backup.size_bytes | filesizeformat)) if latest_backup else ''),
-                [{'label': _('Back up now'), 'icon': 'archive', 'form_action': '/settings/data-health/backup'},
-                 {'label': _('Download full backup'), 'icon': 'download', 'href': '/export/data.json'}]
-                + ([{'label': _('Verify integrity'), 'icon': 'check', 'form_action': '/settings/data-health/verify', 'fields': {'filename': latest_backup.filename}},
-                    {'label': 'Restore this backup', 'icon': 'rotate-ccw', 'danger': true, 'form_action': '/settings/data-health/restore', 'fields': {'filename': latest_backup.filename},
-                     'confirm': 'Restore ' ~ latest_backup.filename ~ '? Your current data will be backed up first, then replaced with this backup\'s contents.'}] if latest_backup else [])) }}
-    {% set r = watch['rehearsal'] %}{% set c = watch['copy'] %}
-    {% set rehearsal_hint = ('Rehearsing now' if watch.running else (('Last rehearsal ' ~ (r.at | fmt_dt) ~ ((': ' ~ r.detail) if r.ok else '')) if r.at else 'Not rehearsed yet: the newest backup is restored into a throw-away copy once a week')) %}
-    <div class="settings-field-row" id="backup-watch-row">
-        <span class="settings-row-badge" aria-hidden="true"><span class="color-dot cal-{{ 'red' if watch.warnings else 'green' }}"></span></span>
-        <span class="settings-field-label">{{ _("Restore check") }}
-            {% for w in watch.warnings %}<span class="settings-field-hint">{{ w.title|tr }}. {{ w.body }}</span>{% endfor %}
-            <span class="settings-field-hint">{{ rehearsal_hint|tr }}</span>
-        </span>
-        <span class="spacer"></span>
-        {{ action_menu([{'label': _('Rehearse now'), 'icon': 'rotate-ccw', 'form_action': '/settings/backups/rehearse'}], _('Actions for the restore check')) }}
-    </div>
-    {% if watch.disk %}
-    {{ menu_row('Second disk', (watch.disk ~ ' · last copy ' ~ (c.at | fmt_dt) ~ ' · ' ~ c.kept ~ ' kept') if c.ok else (c.detail or watch.disk),
-                [{'label': _('Copy now'), 'icon': 'copy', 'form_action': '/settings/backups/copy'}], icon_name='hard-drive') }}
-    {% else %}
-    <div class="settings-field-row">
-        {{ row_badge('hard-drive') }}
-        <span class="settings-field-label">{{ _("Second disk") }}<span class="settings-field-hint">{{ _("Not set up. On the server: sudo curodav-ctl backup disk <mount point>") }}</span></span>
-    </div>
-    {% endif %}
-    {{ select_row('/settings/picture-backups', 'picture-backups-form', 'level', 'Files in backups', 'Photos can be large: each backup copies only new files', picture_backup_items, picture_backup_level, icon_name='images') }}
-    <p class="settings-hint">{{ _("A copy is also made at %(a)s and %(b)s and at every start when something changed. All of the last two days are kept, then one a day for two weeks, one a week for two months and one a month for a year.", a=(daily.morning), b=(daily.evening)) }}</p>
-    {% if kept_backups %}
-    <table class="entity-table settings-table">
-        <thead><tr><th class="col-name">{{ _("When") }}</th><th class="col-meta col-opt-1">{{ _("Made") }}</th><th class="col-meta col-opt-2">{{ _("Size") }}</th><th class="col-actions-narrow"></th></tr></thead>
-        <tbody>
-        {% for b in kept_backups %}
-        <tr>
-            <td class="col-name"><a href="/settings/backups/{{ b.name|tr }}" data-modal class="label-name">{{ b.at.strftime('%Y-%m-%d') | short_day }}, {{ b.time }}</a></td>
-            <td class="col-meta col-opt-1">{{ b.label|tr }}</td>
-            <td class="col-meta col-opt-2">{{ b.size_label }}</td>
-            <td class="col-actions-narrow">{{ action_menu([{'label': _('Compare and restore'), 'icon': 'git-pull-request', 'href': '/settings/backups/' ~ b.name, 'modal': true}], 'Actions for the backup of ' ~ b.time) }}</td>
-        </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    {% endif %}
-</div>
 
 {% call section_row('', id='export') %}{{ _("Export") }}{% endcall %}
 <div class="card">{% include "_export_rows.html" %}
@@ -135,6 +41,8 @@
         <button type="submit" class="btn btn-sm">{{ icon('download', 'icon-sm') }} {{ _("Export") }}</button>
     </form>
     {% endif %}
+    {{ menu_row('Full backup', 'Everything as one JSON file, to keep or to move to another server',
+                [{'label': _('Download'), 'icon': 'download', 'href': '/export/data.json'}], icon_name='archive') }}
     {{ menu_row('Library lists', 'Anime and manga for MyAnimeList or AniList, films for Letterboxd, cited sources, everything as JSON',
                 [{'label': _('Anime'), 'icon': 'download', 'href': '/settings/library/export/anime'}, {'label': _('Manga'), 'icon': 'download', 'href': '/settings/library/export/manga'},
                  {'label': _('Films'), 'icon': 'download', 'href': '/settings/library/export/films'}, {'label': _('Everything (JSON)'), 'icon': 'download', 'href': '/settings/library/export/all'},

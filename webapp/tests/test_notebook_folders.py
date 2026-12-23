@@ -158,7 +158,7 @@ class TestPinned:
         _doc(conn, "b", title="Elsewhere", tags=["Uni"])
         notebook_router.pin_document("a", pinned="1", x_requested_with=None, conn=conn)
         body = notebook_router.list_documents(_request(), conn=conn).body.decode()
-        pinned = body.split('id="notebook-pinned"', 1)[1].split('class="nbp-bar"', 1)[0]
+        pinned = body.split('id="notebook-pinned"', 1)[1].split('class="nbp-bar', 1)[0]
         assert "Keep close" in pinned and "Elsewhere" not in pinned
         notebook_router.pin_document("a", pinned="0", x_requested_with=None, conn=conn)
         assert 'id="notebook-pinned"' not in notebook_router.list_documents(_request(), conn=conn).body.decode()
@@ -272,3 +272,16 @@ class TestTagSubfolders:
     def test_a_space_lists_the_tags_its_notes_carry_as_subfolders(self, conn):
         _doc(conn, "x", tags=["Reading"])
         assert [f["name"] for f in db.list_notebook_subfolders(conn, "Reading")] == ["Reading"]
+
+
+def test_a_long_list_comes_a_part_at_a_time(conn):
+    """3,000 notes made 3.6 MB of page at once: the page sends the first part and an empty marker row that fetches the next."""
+    count = notebook_router.ROWS_AT_ONCE + 30
+    for i in range(count):
+        _doc(conn, f"n{i:04d}", f"Note {i:04d}")
+    first = notebook_router.list_documents(_request(), conn=conn).body.decode()
+    assert first.count('class="nbp-row"') == notebook_router.ROWS_AT_ONCE
+    assert f'data-nbp-more="/notebook?start={notebook_router.ROWS_AT_ONCE}"' in first
+    rest = notebook_router.list_documents(_request(), start=notebook_router.ROWS_AT_ONCE, conn=conn).body.decode()
+    assert rest.count('class="nbp-row"') == 30
+    assert "data-nbp-more" not in rest and "<html" not in rest

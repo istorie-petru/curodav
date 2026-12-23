@@ -6,6 +6,7 @@ lose entries between pages, and lets a delete or a missing file go unnoticed. He
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import time
@@ -292,11 +293,9 @@ def test_the_window_renders_for_a_new_book_a_new_media_and_an_edited_book(conn):
     from src.routers import media as media_router
 
     new = media_router.add_window(_bare_request(), kind="film", conn=conn).body.decode()
-    assert "Add to the library" in new and "data-library-add" in new and 'name="kind"' in new and re.search(r'value="film"[^>]*checked', new)
+    assert "Add to the library" in new and "cd-uploads" in new and '"kind": "film"' in html.unescape(re.search(r'data-library-add="([^"]*)"', new)[1])
     edit = notebook_router.edit_citation_modal(uid, _bare_request(), conn=conn).body.decode()
     assert "data-view-form" in edit and 'name="ed_publisher"' in edit and "paper.pdf" in edit
-    page = notebook_router.citations_library(_bare_request(), type=[], author=[], year_from="", year_to="", sort="title", conn=conn)
-    assert "1 entry" not in page.body.decode()
     assert "paper.pdf" in notebook_router.citation_view_modal(uid, _bare_request(), conn=conn).body.decode()
 
 
@@ -306,8 +305,8 @@ def test_delete_confirmation_names_what_still_uses_the_entry(conn):
     db.set_notebook_citations(conn, "d1", [uid])
     label = notebook_router._citation_delete_label(conn, db.get_citation(conn, uid))
     assert "1 notes" in label
-    db.delete_citation(conn, uid)
-    assert db.list_notebook_citations(conn, "d1") == []
+    db.delete_citation(conn, uid)  # the note still cites it: its source stays in Notebook Sources (5.9.0)
+    assert [c["title"] for c in db.list_notebook_citations(conn, "d1")] == ["Used"]
 
 
 def test_a_note_can_cite_one_edition_of_a_work(conn):

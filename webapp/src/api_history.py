@@ -115,6 +115,79 @@ def _discipline(conn: sqlite3.Connection, key: list[str]) -> dict[str, Any]:
     return {"tables": tables, "events": db.get_events(conn, events), "tasks": db.get_tasks(conn, tasks)}
 
 
+_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")  # what COLLATE NOCASE folds: ASCII letters only
+
+
+def _fold(text: str) -> str:
+    return (text or "").translate(_FOLD)
+
+
+def _each(values) -> str:
+    return json.dumps(sorted(set(values)))
+
+
+def disciplines(conn: sqlite3.Connection, keys: list[tuple[str, str]]) -> dict[tuple[str, str], dict[str, Any]]:
+    """`take(conn, "discipline", key)` for many disciplines at once, each the same snapshot, in about twenty queries in all
+    instead of about twenty a discipline (a backup's window compares every discipline of the backup with now)."""
+    keys = [tuple(k) for k in keys]
+    if not keys:
+        return {}
+    sems = _each(k[0] for k in keys)
+    scoped: dict[str, dict[tuple[str, str], list[dict[str, Any]]]] = {}
+    for t in _SCOPED:
+        grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for r in _rows(conn, f"SELECT * FROM {t} WHERE semester_uid IN (SELECT value FROM json_each(?)) ORDER BY rowid", (sems,)):
+            grouped.setdefault((r["semester_uid"], _fold(r["discipline_tag"])), []).append(r)
+        scoped[t] = grouped
+    own = {k: {t: scoped[t].get((k[0], _fold(k[1])), []) for t in _SCOPED} for k in keys}
+    every_series = [r["series_uid"] for tables in own.values() for r in tables["university_slots"]]
+    every_topic = [r["uid"] for tables in own.values() for r in tables["university_topics"]]
+    series_rows = _rows(conn, "SELECT * FROM event_series WHERE uid IN (SELECT value FROM json_each(?)) ORDER BY uid", (_each(every_series),))
+    topic_rows = _rows(conn, "SELECT * FROM university_topic_classes WHERE topic_uid IN (SELECT value FROM json_each(?)) ORDER BY topic_uid, event_uid",
+                       (_each(every_topic),))
+    events_of: dict[str, set[str]] = {}
+    for r in conn.execute("SELECT uid, series_uid FROM events WHERE series_uid IN (SELECT value FROM json_each(?))", (_each(every_series),)):
+        events_of.setdefault(r["series_uid"], set()).add(r["uid"])
+    names = _each(k[1] for k in keys)
+    tagged: dict[str, set[str]] = {}
+    for r in conn.execute("SELECT object_id, label_name FROM object_labels WHERE object_type = 'task' "
+                          "AND label_name COLLATE NOCASE IN (SELECT value FROM json_each(?))", (names,)):
+        tagged.setdefault(_fold(r["label_name"]), set()).add(r["object_id"])
+    teachers = _rows(conn, "SELECT * FROM object_labels WHERE object_type = 'contact' AND label_name COLLATE NOCASE IN (SELECT value FROM json_each(?)) "
+                           "ORDER BY object_id", (names,))
+    links_of: dict[tuple[str, str], tuple[list[str], list[str]]] = {}
+    for k, tables in own.items():
+        series = {r["series_uid"] for r in tables["university_slots"]}
+        event_uids = set().union(*(events_of.get(s, set()) for s in series))
+        event_uids |= {r["event_uid"] for r in tables["university_milestones"] if r["event_uid"]}
+        task_uids = {r["task_uid"] for r in tables["university_milestones"] if r["task_uid"]}
+        task_uids |= {r["task_uid"] for r in tables["university_readings"]}
+        task_uids |= tagged.get(_fold(k[1]), set())
+        links_of[k] = (sorted(event_uids), sorted(task_uids))
+    all_events = sorted({u for e, _ in links_of.values() for u in e})
+    all_links = _each([u for e, t in links_of.values() for u in e + t])
+    attendance = _rows(conn, "SELECT * FROM university_attendance WHERE event_uid IN (SELECT value FROM json_each(?)) ORDER BY event_uid", (_each(all_events),))
+    linked = {t: _rows(conn, f"SELECT * FROM {t} WHERE object_type IN ('event', 'task') AND object_id IN (SELECT value FROM json_each(?)) "
+                             f"ORDER BY object_type, object_id, {'label_name' if t == 'object_labels' else 'contact_uid'}", (all_links,))
+              for t in ("object_labels", "object_contacts")}
+    event_rows = {e["uid"]: e for e in db.get_events(conn, all_events)}
+    task_rows = {t["uid"]: t for t in db.get_tasks(conn, sorted({u for _, t in links_of.values() for u in t}))}
+    out = {}
+    for k, tables in own.items():
+        events, tasks = links_of[k]
+        series, topics = {r["series_uid"] for r in tables["university_slots"]}, {r["uid"] for r in tables["university_topics"]}
+        ev, links = set(events), set(events) | set(tasks)
+        snap = dict(tables)
+        snap["event_series"] = [r for r in series_rows if r["uid"] in series]
+        snap["university_topic_classes"] = [r for r in topic_rows if r["topic_uid"] in topics]
+        snap["university_attendance"] = [r for r in attendance if r["event_uid"] in ev]
+        for t, rows in linked.items():
+            snap[t] = [r for r in rows if r["object_id"] in links]
+        snap["teacher_tags"] = [r for r in teachers if _fold(r["label_name"]) == _fold(k[1])]
+        out[k] = {"tables": snap, "events": [event_rows[u] for u in events if u in event_rows], "tasks": [task_rows[u] for u in tasks if u in task_rows]}
+    return out
+
+
 SNAPSHOTS: dict[str, Callable[[sqlite3.Connection, Any], Any]] = {
     "note": _note, "library": _library, "entry": _entry, "semester": _semester, "discipline": _discipline,
 }
@@ -349,7 +422,7 @@ RESTORES["rename"] = _undo_rename
 _LABELS = {
     "edit_note": "Edited note", "rename_note": "Renamed note", "set_note_tag": "Changed the tag of", "set_note_properties": "Changed the properties of",
     "restore_note_version": "Restored an earlier version of", "create_note": "Created note", "save_entry": "Saved entry", "library_save_entry": "Saved library entry",
-    "library_set_tracking": "Changed tracking of", "academic_save_semester": "Saved semester", "academic_save_discipline": "Saved discipline",
+    "library_set_tracking": "Changed tracking of", "plack_save_item": "Saved Plack item", "plack_set_tracking": "Changed tracking of", "plack_edit_details": "Changed details of", "academic_save_semester": "Saved semester", "academic_save_discipline": "Saved discipline",
     "academic_set_course_sheet": "Filled the course sheet of", "academic_set_teachers": "Set the teachers of",
     "academic_save_class_slot": "Changed the timetable of", "academic_save_evaluation": "Changed the evaluation of",
     "academic_save_reading": "Saved a reading of", "academic_save_homework": "Saved homework of",
@@ -379,7 +452,7 @@ def scope_for(conn: sqlite3.Connection, tool: str, args: dict[str, Any]) -> dict
             t = db.get_glossary_term(conn, uid)
             return {"kind": "entry", "key": uid, "summary": f"{label} {t['term']}"} if t else None
         return {"kind": "entry", "key": None, "summary": f"{label} {args.get('name') or ''}".strip(), "key_after": lambda r: r["uid"]}
-    if tool in ("library_save_entry", "library_set_tracking"):
+    if tool in ("plack_save_item", "plack_set_tracking", "plack_edit_details", "library_save_entry", "library_set_tracking"):
         uid = args.get("uid")
         if uid:
             c = db.get_citation_raw(conn, uid)

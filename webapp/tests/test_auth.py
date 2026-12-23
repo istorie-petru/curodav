@@ -842,7 +842,7 @@ class TestLoginSubmit:
 
 class TestLogout:
     def test_clears_cookie_and_returns_to_login(self, conn):
-        resp = auth_router.logout(_request(_settings()))
+        resp = auth_router.logout(_request(_settings()), conn=conn)
         assert resp.status_code == 303
         assert resp.headers["location"] == "/login"
         set_cookie = resp.headers["set-cookie"]
@@ -850,8 +850,8 @@ class TestLogout:
         # An expiry header (max-age=0 / expires in the past) means "clear".
         assert "max-age=0" in set_cookie.lower() or "expires=" in set_cookie.lower()
 
-    def test_clears_with_secure_flag_over_https(self):
-        resp = auth_router.logout(_request(_settings(), scheme="https"))
+    def test_clears_with_secure_flag_over_https(self, conn):
+        resp = auth_router.logout(_request(_settings(), scheme="https"), conn=conn)
         assert "Secure" in resp.headers["set-cookie"]
 
 

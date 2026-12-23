@@ -83,7 +83,7 @@
       }
       empty.hidden = lines.children.length > 0;
     } catch (err) {
-      window.ccToast({ message: "Could not load the log", variant: "error" });
+      cd.toast({ message: "Could not load the log", variant: "error" });
       clearInterval(timer);
       timer = null;
     }
@@ -94,8 +94,8 @@
     if (copy) {
       const text = fullText(copy.closest(".log-card"));
       navigator.clipboard.writeText(text).then(
-        () => window.ccToast({ message: "Copied", variant: "success" }),
-        () => window.ccToast({ message: "Could not copy", variant: "error" })
+        () => cd.toast({ message: "Copied", variant: "success" }),
+        () => cd.toast({ message: "Could not copy", variant: "error" })
       );
       return;
     }
@@ -106,6 +106,20 @@
       toggle.setAttribute("aria-expanded", String(!body.hidden));
     }
   });
+
+  const copyAll = document.getElementById("log-copy-all");
+  if (copyAll) {
+    copyAll.addEventListener("click", async () => {
+      try {
+        const resp = await fetch("/settings/logs/text", { cache: "no-store" });
+        if (!resp.ok) throw new Error("log text failed");
+        await navigator.clipboard.writeText(await resp.text());
+        cd.toast({ message: "Whole log copied", variant: "success" });
+      } catch (err) {
+        cd.toast({ message: "Could not copy the log", variant: "error" });
+      }
+    });
+  }
 
   poll();
   timer = setInterval(poll, 2000);

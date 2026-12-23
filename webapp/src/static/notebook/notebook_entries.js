@@ -138,7 +138,7 @@
         cardEntry = null;
       });
       // Below the linked words, or above them when there is more room (rule F15).
-      window.CCUI.place(card, { rect: box, gap: 6 });
+      cd.place(card, { rect: box, gap: 6 });
       card.addEventListener("mouseleave", hideCard);
     });
   }
@@ -165,9 +165,9 @@
   mount.addEventListener("click", function (e) {
     if (!(e.ctrlKey || e.metaKey)) return;
     var range = rangeAt(e.clientX, e.clientY);
-    if (!range || !window.CCModal) return;
+    if (!range) return;
     e.preventDefault();
-    window.CCModal.open("/notebook/glossary/" + range.entryUid);
+    cd.window.open("/notebook/glossary/" + range.entryUid);
   });
   new MutationObserver(schedulePaint).observe(mount, { childList: true, subtree: true, characterData: true });
   document.addEventListener("notebook-saved", function () {

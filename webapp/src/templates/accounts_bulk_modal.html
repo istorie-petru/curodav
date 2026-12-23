@@ -3,7 +3,7 @@
 {% from "_inputs.html" import text_input %}
 {% block title %}{{ _("Change entries") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Change " ~ count ~ " entr" ~ ('y' if count == 1 else 'ies'), size="small", form='accounts-bulk-form') %}
+{% call modal(kind="action", title=ngettext("Change %(num)s entry", "Change %(num)s entries", count), size="small", form='accounts-bulk-form') %}
 <form method="post" action="/accounts/bulk/edit" id="accounts-bulk-form" autocomplete="off" data-follow-redirect>
     <input type="hidden" name="uuids" value="{{ uuids }}">
     <div class="field-grid">

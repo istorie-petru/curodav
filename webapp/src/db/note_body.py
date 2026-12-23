@@ -98,8 +98,8 @@ _RENAMED_SQL = {
     "task": "SELECT r.note_uid FROM note_refs r JOIN tasks t ON t.uid = r.target WHERE r.kind = 'task' AND t.title != r.name",
     "event": "SELECT r.note_uid FROM note_refs r JOIN events t ON t.uid = r.target WHERE r.kind = 'event' "
              "AND r.name != t.title AND r.name != t.title || ', ' || substr(coalesce(t.start_at, ''), 1, 10)",
-    "handle": "SELECT r.note_uid FROM note_refs r JOIN citation_handles t ON r.target = t.citation_uid || "
-              "CASE WHEN t.edition_uid != '' THEN '@' || t.edition_uid ELSE '' END WHERE r.kind = 'handle' AND t.handle != r.name",
+    "handle": "SELECT r.note_uid FROM note_refs r JOIN sources t ON r.target = t.uid || "
+              "CASE WHEN t.edition != '' THEN '@' || t.edition ELSE '' END WHERE r.kind = 'handle' AND t.handle != r.name",
 }
 
 

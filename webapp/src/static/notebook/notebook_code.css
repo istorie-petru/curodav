@@ -85,7 +85,7 @@
 .token.important,
 .token.atrule {
   color: var(--tag-purple-fg);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-text);
 }
 .token.string,
 .token.char,

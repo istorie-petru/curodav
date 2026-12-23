@@ -11,6 +11,7 @@ Feature notes: curodav-notes/documentation/features/university-module.md.
 from __future__ import annotations
 from . import i18n
 
+import json
 import sqlite3
 from urllib.parse import quote
 import uuid
@@ -120,15 +121,19 @@ def semester_group(conn: sqlite3.Connection, semester: dict[str, Any]) -> str:
     return (db.get_app_meta(conn, f"academic_space:{semester['uid']}") or "").strip()
 
 
+def _space_name(conn: sqlite3.Connection, space: str) -> str:
+    """The space as it is written in the app, or "" for none. One that does not exist is an error."""
+    found = db.get_group(conn, space.strip()) if space.strip() else None
+    if space.strip() and not found:
+        raise PlanError(f"There is no space called {space.strip()}")
+    return found["name"] if found else ""
+
+
 def place_shelf(conn: sqlite3.Connection, semester: dict[str, Any], space: str | None = None, *, first: bool = False) -> str:
     """Puts the semester in a space ("" takes it out of any space): its tags move there too. The module never makes a space,
     it must already exist. Safe to repeat."""
     if space is not None:
-        space = space.strip()
-        found = db.get_group(conn, space) if space else None
-        if space and not found:
-            raise PlanError(f"There is no space called {space}")
-        space = found["name"] if found else ""
+        space = _space_name(conn, space)
         db.set_app_meta(conn, f"academic_space:{semester['uid']}", space)
         conn.execute("UPDATE label_config SET label_group = ? WHERE code = ? COLLATE NOCASE AND code != ''", (space, semester["shelf_name"]))
         conn.commit()
@@ -168,6 +173,8 @@ def save_semester(conn: sqlite3.Connection, *, uid: str | None, name: str, shelf
         raise PlanError("Credits to reach is not a number") from None
     if target is not None and target < 0:
         raise PlanError("Credits to reach cannot be negative")
+    if space is not None:
+        space = _space_name(conn, space)  # before anything is written: a refused save changes nothing
     existing = get_semester(conn, uid)
     switching = bool(existing and picked and picked.lower() != existing["shelf_name"].lower())
     if existing and not switching:
@@ -194,11 +201,34 @@ def save_semester(conn: sqlite3.Connection, *, uid: str | None, name: str, shelf
     return uid
 
 
+# What a semester holds besides its tags. While any of these has a row of it, the semester stays (István 2026-12-21).
+_SEMESTER_TABLES = ("university_slots", "university_milestones", "university_grades", "university_attendance", "university_sheet",
+                    "university_topics", "university_readings")
+_HELD = " UNION ALL ".join(["SELECT 1 FROM label_config WHERE code = s.shelf_name COLLATE NOCASE AND code != ''",
+                            *(f"SELECT 1 FROM {t} WHERE semester_uid = s.uid" for t in _SEMESTER_TABLES)])
+
+
+def semester_is_empty(conn: sqlite3.Connection, uid: str) -> bool:
+    """No discipline (an archived one counts), class, exam, grade or anything else of it."""
+    return conn.execute(f"SELECT 1 FROM university_semesters s WHERE s.uid = ? AND NOT EXISTS ({_HELD})", (uid,)).fetchone() is not None
+
+
+def delete_semester(conn: sqlite3.Connection, uid: str) -> None:
+    """Deletes an empty semester only. The check is part of the DELETE, so nothing can be added in between."""
+    if not get_semester(conn, uid):
+        raise PlanError("No such semester")
+    gone = conn.execute(f"DELETE FROM university_semesters AS s WHERE s.uid = ? AND NOT EXISTS ({_HELD})", (uid,)).rowcount
+    if not gone:
+        conn.rollback()
+        raise PlanError("This semester still has disciplines, classes or exams. Only an empty semester can be deleted.")
+    conn.execute("DELETE FROM app_meta WHERE key = ? OR (key = ? AND value = ?)", (f"academic_space:{uid}", CURRENT_KEY, uid))
+    conn.commit()
+
+
 # ---------------------------------------------------------------- defaults
 
 FALLBACKS = {"class_reminder": "", "exam_reminder": "1440", "class_length": "110", "passing_grade": "5"}
-REMINDER_CHOICES = (("", i18n.N_("None")), ("0", "When it starts"), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
-                    ("30", "30 minutes before"), ("60", "1 hour before"), ("1440", "1 day before"), ("10080", "1 week before"))
+REMINDER_MINUTES = (0, 5, 10, 15, 30, 60, 1440, 10080)  # app_defaults.reminder_choices says them
 LENGTH_CHOICES = (("50", "50 minutes"), ("80", "80 minutes"), ("90", "90 minutes"), ("100", "100 minutes"), ("110", "110 minutes"),
                   ("120", "2 hours"), ("150", "150 minutes"), ("180", "3 hours"))
 GRADE_CHOICES = ("4", "5", "6", "50", "60")
@@ -207,11 +237,13 @@ GRADE_CHOICES = ("4", "5", "6", "50", "60")
 def defaults(conn: sqlite3.Connection) -> dict[str, str]:
     """The module's settings, kept with the app's other defaults: the reminder of a class and of an exam (minutes before, empty for none),
     the usual length of a class in minutes, and the grade that passes."""
-    out = {}
-    for name, fallback in FALLBACKS.items():
-        stored = db.get_app_meta(conn, app_defaults.KEYS[name])
-        out[name] = stored if stored is not None else fallback
-    return out
+    def read() -> dict[str, str]:  # one query, and once a request: each discipline's standing asks for the passing grade
+        keys = {app_defaults.KEYS[name]: name for name in FALLBACKS}
+        stored = {r["key"]: r["value"] for r in conn.execute(
+            "SELECT key, value FROM app_meta WHERE key IN (SELECT value FROM json_each(?))", (json.dumps(list(keys)),))}
+        return {name: stored.get(key, FALLBACKS[name]) for key, name in keys.items()}
+
+    return db.core.memo(conn, ("university defaults",), read)
 
 
 def _minutes_or_none(value: str, field: str) -> str:
@@ -275,28 +307,59 @@ def _teacher_uids(conn: sqlite3.Connection, tag: str) -> list[str]:
 
 
 def teachers(conn: sqlite3.Connection, tag: str) -> list[dict[str, str]]:
-    def read() -> list[dict[str, str]]:
-        uids = _teacher_uids(conn, tag)
-        contacts = {u: db.get_contact(conn, u) or {} for u in uids}
-        return [{"uid": u, "name": contacts[u].get("full_name") or "", "contact": contacts[u]} for u in uids]
+    """The contacts filed under a discipline's tag, by uid and name: every discipline's in one query a request, not a full contact
+    (nine queries) for each teacher."""
+    def read() -> dict[str, list[dict[str, str]]]:
+        out: dict[str, list[dict[str, str]]] = {}
+        for r in conn.execute("SELECT ol.label_name, ol.object_id, c.full_name FROM object_labels ol LEFT JOIN contacts c ON c.uid = ol.object_id "
+                              "WHERE ol.object_type = 'contact' ORDER BY ol.rowid"):
+            out.setdefault(r["label_name"].lower(), []).append({"uid": r["object_id"], "name": r["full_name"] or ""})
+        return out
 
-    return db.core.memo(conn, ("teachers", tag.lower()), read)
+    return db.core.memo(conn, ("teachers by tag",), read).get(tag.lower(), [])
 
 
 def disciplines(conn: sqlite3.Connection, semester: dict[str, Any]) -> list[dict[str, Any]]:
-    out = []
-    for t in tags.tags_of_code(conn, semester["shelf_name"]):
-        out.append({**t, "teachers": teachers(conn, t["name"]), **count_items(conn, semester["uid"], t["name"])})
-    return out
+    counted = _semester_counts(conn, semester["uid"])
+    none = dict.fromkeys(_COUNTED, 0)
+    return [{**t, "teachers": teachers(conn, t["name"]), **counted.get(t["name"].lower(), none)}
+            for t in db.core.memo(conn, ("tags of code", semester["shelf_name"].lower()), lambda: tags.tags_of_code(conn, semester["shelf_name"]))]
+
+
+_COUNTED = {key: f"SELECT lower(discipline_tag), COUNT(*) FROM university_{key} WHERE semester_uid = ? GROUP BY lower(discipline_tag)"
+            for key in ("slots", "milestones", "readings", "topics")}
+
+
+def _semester_counts(conn: sqlite3.Connection, semester_uid: str) -> dict[str, dict[str, int]]:
+    """Every discipline's counts at once, four statements a semester instead of four a discipline (the search page and the
+    overview list every discipline), and once a request."""
+    def read() -> dict[str, dict[str, int]]:
+        out: dict[str, dict[str, int]] = {}
+        for key, sql in _COUNTED.items():
+            for row in conn.execute(sql, (semester_uid,)):
+                out.setdefault(row[0], dict.fromkeys(_COUNTED, 0))[key] = row[1]
+        return out
+
+    return db.core.memo(conn, ("semester counts", semester_uid), read)
+
+
+_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")  # what COLLATE NOCASE folds: ASCII letters only
+# A semester's rows of one table, read once a request for all its disciplines; each discipline's are picked out in the same order.
+_SEMESTER_ROWS = {
+    "sheet": "SELECT * FROM university_sheet WHERE semester_uid = ? ORDER BY position",
+    "slots": "SELECT * FROM university_slots WHERE semester_uid = ?",
+    "grades": "SELECT item_id, grade, discipline_tag FROM university_grades WHERE semester_uid = ?",
+}
+
+
+def semester_rows(conn: sqlite3.Connection, which: str, semester_uid: str, discipline: str) -> list[dict[str, Any]]:
+    every = db.core.memo(conn, ("semester rows", which, semester_uid), lambda: [dict(r) for r in conn.execute(_SEMESTER_ROWS[which], (semester_uid,))])
+    folded = (discipline or "").translate(_FOLD)
+    return [dict(r) for r in every if (r["discipline_tag"] or "").translate(_FOLD) == folded]  # copies: a caller may change its own
 
 
 def count_items(conn: sqlite3.Connection, semester_uid: str, tag: str) -> dict[str, int]:
-    def n(sql: str) -> int:
-        return conn.execute(sql, (semester_uid, tag)).fetchone()[0]
-    return {"slots": n("SELECT COUNT(*) FROM university_slots WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE"),
-            "milestones": n("SELECT COUNT(*) FROM university_milestones WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE"),
-            "readings": n("SELECT COUNT(*) FROM university_readings WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE"),
-            "topics": n("SELECT COUNT(*) FROM university_topics WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE")}
+    return _semester_counts(conn, semester_uid).get(tag.lower(), dict.fromkeys(_COUNTED, 0))
 
 
 def _split_names(text: str) -> list[str]:
@@ -484,16 +547,42 @@ def series_members(conn: sqlite3.Connection, series_uid: str) -> list[dict[str, 
     return event_series.members(conn, series_uid)
 
 
+def _moved_classes(conn: sqlite3.Connection) -> set[str]:
+    return db.core.memo(conn, ("moved classes",), lambda: {r["event_uid"] for r in conn.execute(
+        "SELECT event_uid FROM university_attendance WHERE moved_start != ''")})
+
+
 def list_slots(conn: sqlite3.Connection, semester_uid: str, discipline: str | None = None, history: bool = False) -> list[dict[str, Any]]:
     """The timetable, read from the event series themselves. The past half of a slot edited from some day on is left out unless `history`."""
-    sql = "SELECT * FROM university_slots WHERE semester_uid = ?"
-    args: list[Any] = [semester_uid]
+    key = ("slots", semester_uid, (discipline or "").lower(), history)  # the overview asks for each discipline's timetable twice
+    _read_semester_series(conn, semester_uid)
+    return db.core.memo(conn, key, lambda: _list_slots(conn, semester_uid, discipline, history))
+
+
+def _read_semester_series(conn: sqlite3.Connection, semester_uid: str) -> None:
+    """Every series of the semester and its classes in two queries, put where series_members and event_series.get_series look,
+    instead of two queries for each slot of each discipline."""
+    def read() -> bool:
+        uids = [r["series_uid"] for r in conn.execute("SELECT DISTINCT series_uid FROM university_slots WHERE semester_uid = ?", (semester_uid,))]
+        every = db.events_of_many_series(conn, uids)
+        for uid, events in every.items():
+            db.core.memo_seed(conn, ("series members", uid), events)
+        db.read_object_contacts(conn, "event", [e["uid"] for events in every.values() for e in events])  # each slot's teachers
+        for row in conn.execute("SELECT * FROM event_series WHERE uid IN (SELECT value FROM json_each(?))", (json.dumps(uids),)):
+            db.core.memo_seed(conn, ("series", row["uid"]), dict(row))
+        return True
+
+    db.core.memo(conn, ("semester series read", semester_uid), read)
+
+
+def _list_slots(conn: sqlite3.Connection, semester_uid: str, discipline: str | None, history: bool) -> list[dict[str, Any]]:
     if discipline:
-        sql += " AND discipline_tag = ? COLLATE NOCASE"
-        args.append(discipline)
+        rows = semester_rows(conn, "slots", semester_uid, discipline)
+    else:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM university_slots WHERE semester_uid = ?", (semester_uid,))]
     out = []
-    moved = {r["event_uid"] for r in conn.execute("SELECT event_uid FROM university_attendance WHERE moved_start != ''")}
-    for row in conn.execute(sql, args).fetchall():
+    moved = _moved_classes(conn)
+    for row in rows:
         members = series_members(conn, row["series_uid"])
         series = event_series.get_series(conn, row["series_uid"])
         if not members or not series:
@@ -669,7 +758,7 @@ def delete_slot(conn: sqlite3.Connection, semester_uid: str, series_uid: str) ->
 def _retitle_classes(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> None:
     for row in conn.execute("SELECT series_uid, kind FROM university_slots WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE", (semester_uid, discipline)).fetchall():
         for m in series_members(conn, row["series_uid"]):
-            db.upsert_event(conn, {**m, "title": _class_title(discipline, row["kind"])})
+            db.upsert_event(conn, {**m, "title": _class_title(discipline, row["kind"]), "updated_at": _now()})
 
 
 def plan_class_end(conn: sqlite3.Connection, semester_uid: str, new_end: date) -> dict[str, int]:
@@ -917,8 +1006,10 @@ def list_readings(conn: sqlite3.Connection, semester_uid: str, discipline: str |
         sql += " AND discipline_tag = ? COLLATE NOCASE"
         args.append(discipline)
     out = []
-    for r in conn.execute(sql, args).fetchall():
-        task = db.get_task(conn, r["task_uid"])
+    rows = conn.execute(sql, args).fetchall()
+    tasks_of = {t["uid"]: t for t in db.get_tasks(conn, [r["task_uid"] for r in rows if r["task_uid"]])}  # in two statements
+    for r in rows:
+        task = tasks_of.get(r["task_uid"])
         citation = db.get_citation(conn, r["citation_id"]) if r["citation_id"] else None
         if not task and not citation:
             continue
@@ -1050,9 +1141,9 @@ def class_note(conn: sqlite3.Connection, event_uid: str) -> str | None:
 def class_notes_by_event(conn: sqlite3.Connection, event_uids: list[str]) -> dict[str, str]:
     if not event_uids:
         return {}
-    marks = ", ".join("?" for _ in event_uids)
-    rows = conn.execute(f"SELECT value, notebook_uid FROM notebook_properties WHERE key = 'class' AND value IN ({marks})", event_uids).fetchall()
-    return {r["value"]: r["notebook_uid"] for r in rows}
+    every = db.core.memo(conn, ("class notes",), lambda: {  # every class note once a request, not once per discipline
+        r["value"]: r["notebook_uid"] for r in conn.execute("SELECT value, notebook_uid FROM notebook_properties WHERE key = 'class' ORDER BY rowid")})
+    return {uid: every[uid] for uid in event_uids if uid in every}
 
 
 def open_class_note(conn: sqlite3.Connection, event_uid: str) -> str:
@@ -1149,12 +1240,31 @@ def rename_everywhere(conn: sqlite3.Connection, kind: str, uid: str, title: str)
 
 def list_homework(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> list[dict[str, Any]]:
     """Tasks carrying the discipline tag that are neither an exam nor a reading."""
-    rows = conn.execute(
-        "SELECT t.uid FROM tasks t JOIN object_labels o ON o.object_id = t.uid AND o.object_type = 'task' WHERE o.label_name = ? COLLATE NOCASE "
-        "AND t.uid NOT IN (SELECT task_uid FROM university_milestones WHERE task_uid IS NOT NULL) AND t.uid NOT IN (SELECT task_uid FROM university_readings)", (discipline,)).fetchall()
+    def read() -> tuple[set[str], dict[str, list[str]], dict[str, dict[str, Any]]]:  # every discipline's homework at once, once a request
+        tags = {r[0].translate(_FOLD) for r in conn.execute(
+            "SELECT discipline_tag FROM university_slots UNION SELECT discipline_tag FROM university_sheet "
+            "UNION SELECT discipline_tag FROM university_milestones UNION SELECT discipline_tag FROM university_readings")}
+        by_tag: dict[str, list[str]] = {}
+        for r in conn.execute(
+                "SELECT t.uid, o.label_name FROM tasks t JOIN object_labels o ON o.object_id = t.uid AND o.object_type = 'task' "
+                "WHERE t.uid NOT IN (SELECT task_uid FROM university_milestones WHERE task_uid IS NOT NULL) AND t.uid NOT IN (SELECT task_uid FROM university_readings) "
+                "AND o.label_name COLLATE NOCASE IN (SELECT discipline_tag FROM university_slots UNION SELECT discipline_tag FROM university_sheet "
+                "UNION SELECT discipline_tag FROM university_milestones UNION SELECT discipline_tag FROM university_readings)"):
+            by_tag.setdefault(r["label_name"].translate(_FOLD), []).append(r["uid"])
+        uids = list(dict.fromkeys(u for us in by_tag.values() for u in us))
+        return tags, by_tag, {t["uid"]: t for t in db.get_tasks(conn, uids)}
+
+    tags, by_tag, tasks = db.core.memo(conn, ("homework",), read)
+    folded = discipline.translate(_FOLD)
+    if folded in tags:
+        found = [tasks[u] for u in by_tag.get(folded, []) if u in tasks]
+    else:  # a discipline with nothing of its own yet
+        rows = conn.execute(
+            "SELECT t.uid FROM tasks t JOIN object_labels o ON o.object_id = t.uid AND o.object_type = 'task' WHERE o.label_name = ? COLLATE NOCASE "
+            "AND t.uid NOT IN (SELECT task_uid FROM university_milestones WHERE task_uid IS NOT NULL) AND t.uid NOT IN (SELECT task_uid FROM university_readings)", (discipline,)).fetchall()
+        found = db.get_tasks(conn, [r["uid"] for r in rows])
     out = []
-    for r in rows:
-        task = db.get_task(conn, r["uid"])
+    for task in found:
         if task:
             out.append({"task_uid": task["uid"], "title": task["title"], "due": (task.get("due_at") or "")[:10], "status": task["status"],
                         "description": task.get("description") or ""})
@@ -1209,11 +1319,22 @@ def is_homework(conn: sqlite3.Connection, task_uid: str) -> bool:
 def list_classes(conn: sqlite3.Connection, semester_uid: str, discipline: str, today: date | None = None) -> list[dict[str, Any]]:
     """Every class of the discipline with the topic or text it carries and its note, for the Contents view."""
     today = (today or clock.today()).isoformat()
+    key = ("classes", semester_uid, discipline.lower(), today)  # the overview reads each discipline's classes for its attendance and its standing
+    return db.core.memo(conn, key, lambda: _list_classes(conn, semester_uid, discipline, today))
+
+
+def _topic_links(conn: sqlite3.Connection, semester_uid: str) -> list[dict[str, Any]]:
+    return db.core.memo(conn, ("topic classes", semester_uid), lambda: [dict(r) for r in conn.execute(
+        "SELECT c.event_uid, c.topic_uid, t.kind FROM university_topic_classes c JOIN university_topics t ON t.uid = c.topic_uid "
+        "WHERE t.semester_uid = ?", (semester_uid,))])
+
+
+def _list_classes(conn: sqlite3.Connection, semester_uid: str, discipline: str, today: str) -> list[dict[str, Any]]:
     kinds = {s["series_uid"]: s["kind"] for s in list_slots(conn, semester_uid, discipline, history=True)}
     events = class_events(conn, semester_uid, discipline)
     topic_of: dict[str, str] = {}
     competences_of: dict[str, list[str]] = {}
-    for r in conn.execute("SELECT c.event_uid, c.topic_uid, t.kind FROM university_topic_classes c JOIN university_topics t ON t.uid = c.topic_uid WHERE t.semester_uid = ?", (semester_uid,)):
+    for r in _topic_links(conn, semester_uid):
         if r["kind"] == "competence":
             competences_of.setdefault(r["event_uid"], []).append(r["topic_uid"])
         else:
@@ -1301,8 +1422,10 @@ SHEET_SECTION_KEYS = tuple(k for k, _, _ in SHEET_SECTIONS)
 
 
 def _sheet_rows(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> dict[str, dict[str, Any]]:
-    rows = conn.execute("SELECT * FROM university_sheet WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE ORDER BY position", (semester_uid, discipline)).fetchall()
-    return {r["key"]: dict(r) for r in rows}
+    def read() -> dict[str, dict[str, Any]]:
+        return {r["key"]: r for r in semester_rows(conn, "sheet", semester_uid, discipline)}
+
+    return db.core.memo(conn, ("sheet", semester_uid, discipline.lower()), read)  # the overview reads each sheet several times
 
 
 def _contact_list(conn: sqlite3.Connection, raw: str) -> list[dict[str, str]]:
@@ -1311,12 +1434,10 @@ def _contact_list(conn: sqlite3.Connection, raw: str) -> list[dict[str, str]]:
         uids = json.loads(raw or "[]")
     except ValueError:
         uids = []
-    out = []
-    for u in uids:
-        c = db.get_contact(conn, u)
-        if c:
-            out.append({"uid": u, "name": c.get("full_name") or ""})
-    return out
+    if not uids:
+        return []
+    names = db.core.memo(conn, ("contact names",), lambda: {r[0]: r[1] for r in conn.execute("SELECT uid, full_name FROM contacts")})
+    return [{"uid": u, "name": names[u] or ""} for u in uids if u in names]  # only the names: no phones, mails or tags read
 
 
 def encode_custom(section: str, first: str, second: str = "") -> str:

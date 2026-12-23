@@ -15,8 +15,30 @@ KEYS = {"note_tag": "default_note_tag", "class_reminder": "default_class_reminde
         "event_length": "default_event_length", "exam_reminder": "default_exam_reminder", "class_length": "default_class_length",
         "passing_grade": "default_passing_grade", "quiet_start": "quiet_hours_start", "quiet_end": "quiet_hours_end",
         "calendar_view": "default_calendar_view", "habit_reminder": "default_habit_reminder", "tasks_view": "default_tasks_view"}
-REMINDER_CHOICES = [("", i18n.N_("None")), ("5", "5 minutes before"), ("10", "10 minutes before"), ("15", "15 minutes before"),
-                    ("30", "30 minutes before"), ("60", "1 hour before")]
+REMINDER_MINUTES = (5, 10, 15, 30, 60)
+
+
+def reminder_text(minutes) -> str:
+    """One reminder in words, the short way, the same everywhere: a row, its list, its menu, a settings choice
+    (static/ui/kit/pickers.js reminderText says it the same way)."""
+    try:
+        m = int(minutes)
+    except (TypeError, ValueError):
+        return str(minutes)
+    if m == 0:
+        return i18n.gettext("At start time")
+    if m % 10080 == 0:  # the largest whole unit: weeks, days, hours, minutes
+        return i18n.gettext("1 week before") if m == 10080 else i18n.gettext("%(n)s weeks before", n=m // 10080)
+    if m % 1440 == 0:
+        return i18n.gettext("1 day before") if m == 1440 else i18n.gettext("%(n)s days before", n=m // 1440)
+    if m % 60 == 0:
+        return i18n.gettext("%(n)s h before", n=m // 60)
+    return i18n.gettext("%(n)s min before", n=m)
+
+
+def reminder_choices(minutes=REMINDER_MINUTES) -> list[tuple[str, str]]:
+    """None, then each offset in the short words; made when asked, so they come in the reader's language."""
+    return [("", i18n.gettext("None"))] + [(str(m), reminder_text(m)) for m in minutes]
 
 
 def get(conn: sqlite3.Connection, name: str) -> str:
@@ -50,7 +72,7 @@ def class_reminders(conn: sqlite3.Connection) -> list[int]:
 
 
 HOUR_CHOICES = [("", "Off")] + [(f"{h:02d}:00", f"{h:02d}:00") for h in range(24)]
-CALENDAR_VIEWS = [("fourweek", "4 weeks"), ("week", "Week")]
+CALENDAR_VIEWS = [("fourweek", "4 weeks"), ("plan", "Plan"), ("week", "Week")]
 TASKS_VIEWS = [("list", "List"), ("board", "Board"), ("habits", "Habits")]
 TASKS_VIEW_URLS = {"list": "/tasks", "board": "/tasks/board", "habits": "/habits"}
 

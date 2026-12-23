@@ -1,44 +1,28 @@
-
-{% macro _week_start() %}{{ week_start(request) if request is defined else 'monday' }}{% endmacro %}
-
-{% macro date_field(name, value='', required=false, min='', max='', compact=false, label='Date', input_class='', attrs='', role='', short=false) %}{% set label = label|tr %}
-<div class="dtf dtf-date{% if compact %} dtf--compact{% endif %}" data-dtf="date"{% if short %} data-dtf-short{% endif %} data-dtf-week-start="{{ _week_start() }}"{% if min %} data-dtf-min="{{ min }}"{% endif %}{% if max %} data-dtf-max="{{ max }}"{% endif %}{% if required %} data-dtf-required{% endif %}{% if role %} data-dtr-role="{{ role }}"{% endif %}>
-    <input type="text" class="dtf-input" value="{{ value|short_day if short else value|dtf_date }}" autocomplete="off" spellcheck="false" aria-label="{{ label|tr }}">
-    <button type="button" class="dtf-btn" tabindex="-1" aria-label="{{ _("Choose %(a)s", a=(label|tr|lower)) }}" aria-haspopup="dialog">{{ icon('chevron-down', 'icon-sm') }}</button>
-    <input type="hidden" class="dtf-value{% if input_class %} {{ input_class }}{% endif %}"{% if name %} name="{{ name }}"{% endif %} value="{{ (value or '')[:10] }}" {{ attrs|safe }}>
-</div>
+{# A day, a time, and a day with its time: elements of the component kit (static/ui/kit/dates.js draws them and does the typing,
+   the panel and the arithmetic). `attrs` is raw attributes for the input a form sends; `short` shows "20 Jan". #}
+{% macro date_field(name, value='', required=false, min='', max='', compact=false, label='Date', input_class='', attrs='', role='', short=false, no_year='', year_unknown=false) %}{% set label = label|tr %}
+<cd-date-field{% if name %} name="{{ name }}"{% endif %} value="{{ (value or '')[:10] }}" label="{{ label }}"{% if required %} required{% endif %}{% if min %} min="{{ min }}"{% endif %}{% if max %} max="{{ max }}"{% endif %}{% if compact %} compact{% endif %}{% if short %} short{% endif %}{% if no_year %} no-year="{{ no_year }}"{% if year_unknown %} year-unknown{% endif %}{% endif %}{% if role %} part="{{ role }}"{% endif %}{% if input_class %} input-class="{{ input_class }}"{% endif %} {{ attrs|safe }}></cd-date-field>
 {% endmacro %}
 
 {% macro time_field(name, value='', required=false, compact=false, label='Time', input_class='', attrs='', role='') %}{% set label = label|tr %}
-{% set _v = ((value[11:16] if 'T' in value else value[:5]) if value and ':' in value else '') %}
-<div class="dtf dtf-time{% if compact %} dtf--compact{% endif %}" data-dtf="time" data-dtf-12h="{{ '1' if (request is defined and time_format(request) == '12h') else '' }}"{% if required %} data-dtf-required{% endif %}{% if role %} data-dtr-role="{{ role }}"{% endif %}>
-    <input type="text" class="dtf-input" value="{{ _v|fmt_time if _v else '' }}" autocomplete="off" spellcheck="false" aria-label="{{ label|tr }}">
-    <button type="button" class="dtf-btn" tabindex="-1" aria-label="{{ _("Choose %(a)s", a=(label|tr|lower)) }}" aria-haspopup="listbox">{{ icon('chevron-down', 'icon-sm') }}</button>
-    <input type="hidden" class="dtf-value{% if input_class %} {{ input_class }}{% endif %}"{% if name %} name="{{ name }}"{% endif %} value="{{ _v }}" {{ attrs|safe }}>
-</div>
+<cd-time-field{% if name %} name="{{ name }}"{% endif %} value="{{ value or '' }}" label="{{ label }}"{% if required %} required{% endif %}{% if compact %} compact{% endif %}{% if role %} part="{{ role }}"{% endif %}{% if input_class %} input-class="{{ input_class }}"{% endif %} {{ attrs|safe }}></cd-time-field>
 {% endmacro %}
 
-{% macro datetime_range(start_name, end_name, start_value='', end_value='', all_day_name='', all_day=false, title='Date & time', start_label='Start', end_label='End', required=false, compact=false, short=false) %}{% set title = title|tr %}{% set start_label = start_label|tr %}{% set end_label = end_label|tr %}
-<div class="dtr{% if compact %} dtr--compact{% endif %}" data-dtr{% if all_day %} data-all-day{% endif %}>
-    {% if title %}
-    <div class="dtr-head"><span class="dtr-title">{{ title }}</span></div>
-    {% endif %}
-    <input type="hidden" class="dtr-start" name="{{ start_name }}" value="{{ start_value or '' }}"{% if required %} required{% endif %}>
-    <input type="hidden" class="dtr-end" name="{{ end_name }}" value="{{ end_value or '' }}">
-    {% if all_day_name %}
-    <label class="dtr-allday-row"><span>{{ _("All day") }}</span><input type="checkbox" name="{{ all_day_name }}" value="1" class="dtr-allday-box"{% if all_day %} checked{% endif %}></label>
-    {% endif %}
-    <div class="dtr-row">
-        <div class="dtr-fields">
-            <div class="field"><label>{{ _("%(a)s date", a=(start_label|tr)) }}</label>{{ date_field('', start_value, required=required, compact=compact, label=start_label ~ ' date', role='start-date', short=short) }}</div>
-            <div class="field dtr-time-field"><label>{{ _("%(a)s time", a=(start_label|tr)) }}</label>{{ time_field('', start_value[11:16] if start_value and start_value|length > 11 else '', compact=compact, label=start_label ~ ' time', role='start-time') }}</div>
-        </div>
-    </div>
-    <div class="dtr-row">
-        <div class="dtr-fields">
-            <div class="field"><label>{{ _("%(a)s date", a=(end_label|tr)) }}</label>{{ date_field('', end_value, compact=compact, label=end_label ~ ' date', role='end-date', short=short) }}</div>
-            <div class="field dtr-time-field"><label>{{ _("%(a)s time", a=(end_label|tr)) }}</label>{{ time_field('', end_value[11:16] if end_value and end_value|length > 11 else '', compact=compact, label=end_label ~ ' time', role='end-time') }}</div>
-        </div>
-    </div>
+{# A day with its time: one box and one menu. `role` is "start" or "end" for the two of a [data-dtr], which move together. #}
+{% macro date_time_field(name, value='', required=false, label='Date', role='', attrs='') %}{% set label = label|tr %}
+<cd-date-time-field name="{{ name }}" value="{{ (value or '')[:16] }}" label="{{ label }}"{% if required %} required{% endif %}{% if role %} part="{{ role }}"{% endif %} {{ attrs|safe }}></cd-date-time-field>
+{% endmacro %}
+
+{# A start and an end: a row of the view for each, one input in each, and a row for All day when it has a name. Moving the start
+   keeps the length, and All day leaves the times out (static/ui/kit/dates.js). #}
+{% macro date_time_rows(start_name, end_name, start='', end='', all_day_name='', all_day=false, required=false, open=false, dot='') %}
+{% from "_view_rows.html" import vf_row %}
+<div class="dtr" data-dtr{% if all_day %} data-all-day{% endif %}>
+{% for label, name, value, role in [('Starts', start_name, start, 'start'), ('Ends', end_name, end, 'end')] %}
+{% call(part) vf_row('clock', label, open=open, attrs='data-keep') %}{% if part == 'show' %}{% if value %}<span class="vi-text">{{ value | day }}{% if not all_day %} {{ value | fmt_time }}{% endif %}</span>{% else %}<span class="vi-empty">{{ _("Add a day and time") }}</span>{% endif %}{% else %}{{ date_time_field(name, value, label=label, required=(required and role == 'start'), role=role) }}{% endif %}{% endcall %}
+{% endfor %}
+{% if all_day_name %}
+{% call(part) vf_row('sun', 'All day', open=open, attrs='data-keep') %}{% if part == 'show' %}<span class="{{ 'vi-text' if all_day else 'vi-empty' }}">{{ _("Yes") if all_day else _("No") }}</span>{% else %}<cd-switch name="{{ all_day_name }}" value="1" class="dtr-allday" aria-label="{{ _("All day") }}"{% if all_day %} checked{% endif %}></cd-switch>{% endif %}{% endcall %}
+{% endif %}
 </div>
 {% endmacro %}

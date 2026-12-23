@@ -1,0 +1,2 @@
+{# The Load more row at the foot of a long task group (OR-1): static/tasks_table.js swaps it for the group's next rows. #}
+<div class="task-load-more"><button type="button" class="btn ghost" data-task-more data-kind="{{ grp.kind }}" data-name="{{ grp.name }}" data-offset="{{ next_offset }}">{{ icon('chevron-down', 'icon-sm') }} {{ _("Load more") }}</button></div>

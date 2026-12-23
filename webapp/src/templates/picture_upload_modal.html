@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_inputs.html" import upload_input %}
-{% block title %}{{ _("Add pictures") }}{% endblock %}
+{% block title %}{{ _("Upload pictures") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Add pictures", size="small", form="picture-upload-form", save_label="Add") %}
+{% call modal(kind="upload", title="Upload pictures", form="picture-upload-form", save_label="Upload", save_icon="upload") %}
 <form id="picture-upload-form" data-cc-change="picture" method="post" action="/explorer/pictures/upload" enctype="multipart/form-data">
-    {{ upload_input('files', accept=accept, form='picture-upload-form', label='Choose or drop pictures', multiple=true, large=true) }}
+    <cd-uploads label="{{ _("Choose or drop pictures") }}" formats="JPEG, PNG, WebP, GIF, AVIF" accept="{{ accept }}" multiple folders done-url="/explorer?folder=pictures"></cd-uploads>
 </form>
 {% endcall %}
 {% endblock %}

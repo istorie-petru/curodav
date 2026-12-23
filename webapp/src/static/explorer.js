@@ -1,5 +1,5 @@
 /* Explorer: the folder tree opens and closes and remembers it, Back and Forward walk the history, one click selects an item and fills
-   the information pane (its rows edit in place through view_inline.js), a double click or Enter opens it, and arrow keys move the selection. */
+   the information pane (its rows edit in place through ui/kit/rows.js), a double click or Enter opens it, and arrow keys move the selection. */
 // Moving between folders swaps the page's main part in place (fetch, then the new main replaces the old) instead of loading a new
 // page; the address and history still follow, so Back, Forward and reload behave as before. Each swap starts the page script
 // again on the new content and drops the listeners of the last one.
@@ -96,7 +96,6 @@ function explorerNavigate(url, push = true, walking = false) {
         }
         explorerBoot();
         if (window.ccPageHeader) window.ccPageHeader.init();
-        if (window.CCActionMenu) window.CCActionMenu.init();
         // A filter ticked in the view menu leaves the menu open for the next one.
         if (menuOpen) document.querySelector("[data-explorer-view]")?.click();
         document.dispatchEvent(new CustomEvent("cc-explorer-swapped"));
@@ -109,8 +108,8 @@ const explorerViewUrl = (path) => "/explorer/files/view?path=" + encodeURICompon
 window.addEventListener("popstate", (event) => {
     if (!document.getElementById("explorer")) return;
     if (explorerViewerBack) { explorerViewerBack = false; return; }
-    if (document.getElementById("modal-overlay")?.classList.contains("is-open")) { if (window.CCModal) window.CCModal.close(); return; }
-    if (event.state && event.state.viewer && window.CCModal) { window.CCModal.open(explorerViewUrl(event.state.viewer)); return; }
+    if (document.getElementById("modal-overlay")?.classList.contains("is-open")) { cd.window.close(); return; }
+    if (event.state && event.state.viewer) { cd.window.open(explorerViewUrl(event.state.viewer)); return; }
     explorerNavigate(window.location.href, false, true);
 });
 document.addEventListener("cc-modal-closed", () => {
@@ -232,32 +231,17 @@ function explorerBoot() {
             paintPane(button);
         });
     });
-    // The View menu in the header: view, sort, grouping and filters. It closes on a click elsewhere or Escape.
+    // The View menu in the header: view, sort, grouping and filters.
     const viewButton = document.querySelector("[data-explorer-view]");
     const viewPanel = document.getElementById("explorer-view-panel");
     if (viewButton && viewPanel) {
-        let viewRelease = null;
-        const closeView = () => {
-            if (viewRelease) { const r = viewRelease; viewRelease = null; r(); }
-            viewPanel.hidden = true;
-            viewButton.setAttribute("aria-expanded", "false");
-        };
+        let view_ = null;
         viewButton.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (!viewPanel.hidden) { closeView(); return; }
+            if (view_ && view_.isOpen()) { view_.close(); return; }
             viewPanel.hidden = false;
-            viewButton.setAttribute("aria-expanded", "true");
-            // Fixed to the screen under the button (the header clips anything that hangs below it), or above it when there is
-            // more room (rule F15). On a phone the stylesheet lays it out.
-            if (window.innerWidth > 760) window.CCUI.place(viewPanel, { anchor: viewButton, align: "end", gap: 6 });
-            else window.CCUI.unplace(viewPanel);
-            viewRelease = window.CCUI.floating.open(closeView, { panel: viewPanel, anchor: viewButton });
+            view_ = cd.popover({ panel: viewPanel, anchor: viewButton, align: "end", gap: 6, host: viewPanel.parentNode, stay: true, onClose: () => { viewPanel.hidden = true; } });
         });
-        on(document, "mousedown", (e) => {
-            if (viewPanel.hidden || viewPanel.contains(e.target) || viewButton.contains(e.target) || (e.target.closest && e.target.closest(".multiselect-panel"))) return;
-            closeView();
-        });
-        on(document, "keydown", (e) => { if (e.key === "Escape" && !viewPanel.hidden) { closeView(); viewButton.focus(); } });
     }
     // One box for the path and the search: double click (or the magnifier; a single tap on a phone) switches it to searching.
     const address = document.querySelector("[data-explorer-address]");
@@ -303,7 +287,6 @@ function explorerBoot() {
     let focused = null;
     const bar = document.getElementById("explorer-selection");
     const barCount = document.getElementById("explorer-selection-count");
-    const menu = document.getElementById("explorer-context");
     // Only the boxes (and Ctrl or Shift) select; a plain click just shows the item. What an action works on is the
     // selection, or the item shown when nothing is selected.
     const books = list.classList.contains("explorer-books");
@@ -324,7 +307,7 @@ function explorerBoot() {
             const shows = { "select-all": true, cut: some, copy: some, "download-all": every.some((el) => el.dataset.type === "file" || el.dataset.type === "picture"),
                 export: all("note"), "bulk-edit": all("note") || all("contact") || all("vault"), restore: all("vault") && bar.dataset.vaultTrash === "1",
                 "bin-restore": binned, delete: !binned && chosen().length > 0, "bin-purge": binned, clear: true };
-            ["book-find", "book-set", "book-tidy", "book-swap", "book-undo"].forEach((cmd) => { shows[cmd] = all("entry"); });
+            ["book-tidy", "book-swap", "book-undo"].forEach((cmd) => { shows[cmd] = all("entry"); });
             bar.querySelectorAll("[data-explorer-cmd]").forEach((b) => { b.hidden = !shows[b.dataset.explorerCmd]; });
             root.classList.toggle("is-choosing", !bar.hidden);
         }
@@ -473,9 +456,9 @@ function explorerBoot() {
         catch (err) { toast(err.message, "error"); }
         explorerNavigate(window.location.href, false);
     }
-    function purge(anchorEl) {
+    function purge() {
         const n = targets().length;
-        if (n && window.ccConfirmSheet) window.ccConfirmSheet({ anchor: anchorEl, message: "Delete " + (n === 1 ? "this item" : n + " items") + " permanently? This cannot be undone.", onConfirm: () => binChange("purge") });
+        if (n) cd.confirm("Delete " + (n === 1 ? "this item" : n + " items") + " permanently? This cannot be undone.").then((yes) => { if (yes) binChange("purge"); });
     }
     function properties(item) {
         document.documentElement.removeAttribute("data-explorer-info-hidden");
@@ -508,12 +491,12 @@ function explorerBoot() {
         link.remove();
     }
 
-    function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
+    function toast(message, variant) { cd.toast({ message, variant }); }
 
-    function confirmDelete(anchorEl) {
+    function confirmDelete() {
         const n = targets().length;
         if (!n) return;
-        if (targets().every((el) => el.dataset.type === "binned")) { purge(anchorEl); return; }
+        if (targets().every((el) => el.dataset.type === "binned")) { purge(); return; }
         const pictures = chosen().every((c) => c.type === "picture");
         const files = chosen().length && chosen().every((c) => c.type === "file");
         const binning = files || pictures;  // these go to the bin and can come back: say so, not "delete"
@@ -528,7 +511,7 @@ function explorerBoot() {
         const message = files ? (n === 1 ? "Move this to the bin?" : "Move " + n + " items to the bin?")
             : pictures ? (n === 1 ? "Move this picture to the bin?" : "Move " + n + " pictures to the bin?")
             : n === 1 ? "Delete this item? This cannot be undone." : "Delete " + n + " items? This cannot be undone.";
-        if (window.ccConfirmSheet) window.ccConfirmSheet({ anchor: anchorEl, message, confirmLabel: binning ? "Move to bin" : "Delete", onConfirm: run });
+        cd.confirm(message, { confirmLabel: binning ? "Move to bin" : "Delete" }).then((yes) => { if (yes) run(); });
     }
 
     function neighbour(item, key) {
@@ -573,7 +556,7 @@ function explorerBoot() {
         if (!item || event.target.matches("input")) return;
         if (event.key === "Enter") { event.preventDefault(); open(item); }
         else if (event.key === " ") { event.preventDefault(); select(item, "toggle"); }
-        else if (event.key === "Delete") { event.preventDefault(); if (!picked.size) view(item); confirmDelete(item); }
+        else if (event.key === "Delete") { event.preventDefault(); if (!picked.size) view(item); confirmDelete(); }
         else if (event.key === "F2") { event.preventDefault(); menuItem = item; view(item); rename(); }
         else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") { event.preventDefault(); items().forEach((el) => picked.add(el)); paintSelection(); }
         else if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) {
@@ -594,94 +577,56 @@ function explorerBoot() {
         a.click();
         a.remove();
     }
-    // Right-click menu.
+    // Right click, a long press and Shift+F10 on an item. Only what applies to its kind is offered.
     let menuItem = null;
-    // At the pointer, flipped up or left to stay on screen; submenus open to the side that has room (ui/menu.js, rule F15).
-    const releases = new Map();
-    function hideMenu(el) {
-        if (!el) return;
-        el.classList.remove("is-open");
-        const release = releases.get(el);
-        if (release) { releases.delete(el); release(); }
+    // A folder in the list offers to make what it holds, as a right click inside it does; the offers come with the row.
+    function offersOf(item) {
+        try { return JSON.parse(item.dataset.new || "[]"); } catch (e) { return []; }
     }
-    function placeMenu(el, event) {
-        el.classList.add("is-open");
-        window.CCUI.place(el, { point: { x: event.clientX, y: event.clientY } });
-        if (!releases.has(el)) releases.set(el, window.CCUI.floating.open(() => hideMenu(el), { panel: el }));
-    }
-    function closeMenu() { hideMenu(menu); }
-    // A folder in the list offers to make what it holds, as a right click inside it does; the entries come with the row.
-    function fillNew(item, wanted) {
-        const section = menu.querySelector("[data-explorer-new]"), box = section && section.querySelector("[data-explorer-new-items]");
-        if (!section || !box) return;
-        let offers = [];
-        try { offers = wanted && item.dataset.new ? JSON.parse(item.dataset.new) : []; } catch (e) { offers = []; }
-        box.replaceChildren(...offers.map((offer) => {
-            const link = document.createElement("a");
-            link.className = "action-menu-item";
-            link.setAttribute("role", "menuitem");
-            link.href = offer.href;
-            link.dataset.modal = "";
-            link.addEventListener("click", closeMenu);
-            const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-            mark.setAttribute("class", "icon icon-sm");
-            mark.setAttribute("aria-hidden", "true");
-            use.setAttribute("href", "#icon-" + offer.icon);
-            mark.append(use);
-            const label = document.createElement("span");
-            label.textContent = offer.label;
-            link.append(mark, " ", label);
-            return link;
-        }));
-        section.hidden = !offers.length;
-    }
-    list.addEventListener("contextmenu", (event) => {
-        const item = event.target.closest(".explorer-item");
-        if (!item || !menu) return;
-        event.preventDefault();
+    function itemMenu(item) {
         if (!picked.has(item)) { picked.clear(); paintSelection(); view(item); }
         menuItem = item;
         const single = targets().length === 1;
-        // Only what applies to this kind of item is shown, and a group with nothing in it goes.
-        const type = item.dataset.type, path = pathOf(item), binned = type === "binned", clip = clipboard();
-        const shows = {
-            open: single && !binned && type !== "track", read: single && !!item.dataset.read, play: single && type === "track", "find-online": single && type === "entry",
-            "open-tab": single && !binned && !!item.dataset.open, download: single && ((type === "file" && !!item.dataset.src) || type === "picture"),
-            cut: !!path, copy: !!path, "paste-into": single && type === "folder" && !!item.dataset.upload && !!path && !!clip,
-            pin: single && type === "note", export: type === "note", "bin-restore": binned,
-            rename: single && !binned && (["note", "entry"].includes(type) || !!path), delete: !binned && (type !== "folder" || !!path),
-            "bin-purge": binned, properties: single,
-        };
-        // A book, song or photo in α goes to its app from here (explorer_files.send_to_app).
-        const sends = single && item.dataset.send ? item.dataset.send.split(",") : [];
-        ["Plack", "Sound", "Photos"].forEach((app) => { shows["send-" + app] = sends.includes(app); });
-        menu.querySelectorAll("[data-explorer-cmd]").forEach((b) => { b.hidden = !shows[b.dataset.explorerCmd]; });
-        fillNew(item, single && type === "folder");
-        menu.querySelectorAll(".action-menu-section:not([data-explorer-new])").forEach((s) => { s.hidden = !Array.from(s.children).some((c) => !c.hidden); });
-        const gone = menu.querySelector('[data-explorer-cmd="delete"] span');
-        if (gone) gone.textContent = path ? t("Move to bin") : t("Delete");
-        placeMenu(menu, event);
-    });
-    // A right click anywhere else on the page offers what can be made in the folder, and what can be done with it.
-    // Text fields, links, chosen text and Shift keep the browser's own menu.
+        const type = item.dataset.type, path = pathOf(item), binned = type === "binned";
+        const offers = single && type === "folder" ? offersOf(item) : [];
+        const sends = single && item.dataset.send ? item.dataset.send.split(",") : []; // a book, song or photo in α goes to its app
+        const entry = (shown, cmd, icon, label, key, more) => (shown ? { icon, label, key, onSelect: () => command(cmd), ...more } : false);
+        const groups = [
+            [entry(single && !binned && type !== "track", "open", "external-link", t("Open"), "Enter", { attrs: { "data-default": "" } }),
+                entry(single && item.dataset.read, "read", "book-open", t("Read the book")),
+                entry(single && type === "track", "play", "play", t("Play")),
+                entry(single && !binned && item.dataset.open, "open-tab", "external-link", t("Open in new tab")),
+                entry(single && ((type === "file" && item.dataset.src) || type === "picture"), "download", "download", t("Download"))],
+            [offers.length && { icon: "plus", label: t("New"), items: offers.map((o) => ({ icon: o.icon, label: o.label, href: o.href, attrs: { "data-modal": "" } })) }],
+            [entry(path, "cut", "scissors", t("Cut"), "Ctrl+X"), entry(path, "copy", "copy", t("Copy"), "Ctrl+C"),
+                entry(single && type === "folder" && item.dataset.upload && path && clipboard(), "paste-into", "clipboard", t("Paste into folder"))],
+            [entry(sends.includes("Plack"), "send-Plack", "library", t("Add to Plack")),
+                entry(sends.includes("Sound"), "send-Sound", "music", t("Add to Sound")),
+                entry(sends.includes("Photos"), "send-Photos", "camera", t("Add to Photos")),
+                entry(single && type === "note", "pin", "pin", item.dataset.pinned === "1" ? t("Unpin") : t("Pin")),
+                entry(type === "note", "export", "download", t("Export…")),
+                entry(binned, "bin-restore", "rotate-ccw", t("Restore"))],
+            [entry(single && !binned && (["note", "entry"].includes(type) || path), "rename", "pencil", t("Rename"), "F2"),
+                entry(!binned && (type !== "folder" || path), "delete", "trash", path ? t("Move to bin") : t("Delete"), "Del", { danger: true }),
+                entry(binned, "bin-purge", "trash", t("Delete permanently"), "Del", { danger: true })],
+            [entry(single, "properties", "info", t("Properties"))],
+        ].map((group) => group.filter(Boolean)).filter((group) => group.length);
+        return { entries: groups.flatMap((group, n) => (n ? [null, ...group] : group)), className: "explorer-context", label: t("Item actions") };
+    }
+    // Anywhere else on the page: what can be made in the folder, and what can be done with it (#explorer-new-menu, a hidden <cd-menu>).
     const newMenu = document.getElementById("explorer-new-menu");
-    if (newMenu) on(document, "contextmenu", (event) => {
-        const target = event.target;
-        if (event.defaultPrevented || event.shiftKey || String(window.getSelection())) return;
-        if (target !== document.body && target !== document.documentElement && !target.closest("main")) return;
-        if (target.closest(".explorer-item, .action-menu-panel, a, button, input, textarea, select, video, [contenteditable]")) return;
-        event.preventDefault();
-        closeMenu();
-        const pasting = newMenu.querySelector('[data-explorer-cmd="paste"]');
+    signal.addEventListener("abort", cd.contextMenu(document, (target) => {
+        const item = target.closest(".explorer-item");
+        if (item && list.contains(item)) return itemMenu(item);
+        if (!newMenu || !newMenu.isConnected) return null;
+        // The folder's own menu only on the empty part of its list (the folder itself); the bars, the address and the side panes
+        // keep the browser's menu.
+        if (!list.contains(target) || target.closest("a, button")) return null;
+        menuItem = null;
+        const pasting = newMenu.panel.querySelector('[data-explorer-cmd="paste"]');
         if (pasting) pasting.disabled = !clipboard();
-        placeMenu(newMenu, event);
-    });
-    const closeNew = () => hideMenu(newMenu);
-    on(document, "mousedown", (event) => { if (newMenu && !newMenu.contains(event.target)) closeNew(); });
-    on(document, "keydown", (event) => { if (event.key === "Escape") closeNew(); });
-    if (newMenu) on(newMenu, "click", (event) => { if (!event.target.closest(".ctx-sub > button")) setTimeout(closeNew, 0); });
-    on(document, "mousedown", (event) => { if (menu && !menu.contains(event.target)) closeMenu(); });
-    on(document, "keydown", (event) => { if (event.key === "Escape") closeMenu(); });
+        return newMenu;
+    }));
 
     function rename() {
         const item = menuItem || targets()[0];
@@ -691,12 +636,13 @@ function explorerBoot() {
         else setTimeout(() => { const later = pane.querySelector(".explorer-info-title.vi-editable"); if (later) later.click(); }, 300);
     }
 
-    on(document, "click", async (event) => {
+    // The buttons of the bars and of the folder's menu; the items' own menu calls command() itself.
+    on(document, "click", (event) => {
         const button = event.target.closest("[data-explorer-cmd]");
-        if (!button) return;
-        const cmd = button.dataset.explorerCmd;
+        if (button) command(button.dataset.explorerCmd);
+    });
+    async function command(cmd) {
         const item = menuItem || targets()[0];
-        closeMenu();
         if (cmd === "refresh") explorerNavigate(window.location.href, false);
         else if (cmd === "clear") { picked.clear(); paintSelection(); restoreSummary(); }
         else if (cmd === "select-all") {
@@ -711,7 +657,7 @@ function explorerBoot() {
             const from = cmd === "export-folder" ? items() : targets();
             const uids = from.filter((el) => el.dataset.type === "note").map((el) => el.dataset.uid);
             if (!uids.length) { toast(cmd === "export-folder" ? "This folder has no notes" : "Select one or more notes to export", "error"); return; }
-            if (window.ccExportNotes) window.ccExportNotes(uids, button);
+            if (window.ccExportNotes) window.ccExportNotes(uids);
         }
         else if (cmd === "bulk-edit") {
             // One edit window per kind of item: the selection's most common kind decides which.
@@ -727,12 +673,12 @@ function explorerBoot() {
             const response = await fetch("/accounts/bulk/restore", { method: "POST", body, headers: { "X-Requested-With": "fetch" } });
             if (response.ok) explorerNavigate(window.location.href, false); else toast("Could not restore", "error");
         }
-        else if (cmd === "delete") confirmDelete(button);
+        else if (cmd === "delete") confirmDelete();
         else if (cmd === "paste") paste(here);
         else if (cmd === "download-all") targets().forEach((el, n) => setTimeout(() => download(el), n * 250));
         else if (cmd === "cut" || cmd === "copy") take(cmd);
         else if (cmd === "bin-restore") binChange("restore");
-        else if (cmd === "bin-purge") purge(button);
+        else if (cmd === "bin-purge") purge();
         else if (cmd === "folder-properties") { picked.clear(); paintSelection(); properties(null); }
         else if (!item) return;
         else if (cmd === "paste-into") paste(item.dataset.path);
@@ -748,7 +694,6 @@ function explorerBoot() {
                 explorerNavigate(window.location.href, false);
             } catch (err) { toast(err.message, "error"); }
         }
-        else if (cmd === "find-online") openModal("/explorer/books/find?uids=" + encodeURIComponent(item.dataset.uid));
         else if (cmd === "open") open(item);
         else if (cmd === "rename") rename();
         else if (cmd === "pdf") window.open("/notebook/" + item.dataset.uid + "/print", "_blank", "noopener");
@@ -759,7 +704,7 @@ function explorerBoot() {
             if (response.ok) { item.dataset.pinned = item.dataset.pinned === "1" ? "0" : "1"; toast(item.dataset.pinned === "1" ? "Pinned" : "Unpinned"); }
             else toast("Could not change the pin", "error");
         }
-    });
+    }
 
     // Drag items onto a folder in the tree: a tag folder retags notes, a space folder moves notes and entries into it.
     list.addEventListener("dragstart", (event) => {
@@ -828,19 +773,11 @@ function explorerBoot() {
         if (row && inExplorer(row)) return row;
         return section && section.dataset.uploadPath && section.contains(event.target) ? section : null;
     }
-    async function upload(files, path) {
-        toast(tn("Uploading %(num)s file…", "Uploading %(num)s files…", files.length));
-        const saved = [];
-        for (const file of files) {  // one request each: a long list stays within the server's limits, and what arrived stays
-            const form = new FormData();
-            form.append("path", path);
-            form.append("files", file, file.name);
-            const response = await fetch("/explorer/files/upload", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: form });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(file.name + ": " + (data.error || data.detail || "the upload did not work"));
-            saved.push(...(data.saved || []));
-        }
-        return saved;
+    // Dropped files go on the Upload window's list; Upload there sends them.
+    async function listToUpload(files, path) {
+        await cd.window.open("/explorer/files/upload?" + new URLSearchParams({ path }));
+        const list = document.querySelector("#modal-overlay cd-uploads");
+        if (list) list.add(files);
     }
     on(document, "dragover", (event) => {
         const target = dropTarget(event);
@@ -860,11 +797,7 @@ function explorerBoot() {
             event.preventDefault();
             const files = Array.from(event.dataTransfer.files || []);
             if (!files.length) return;
-            try {
-                const saved = await upload(files, path);
-                toast(saved.length + (saved.length === 1 ? " file uploaded" : " files uploaded"));
-                explorerNavigate(window.location.href, false);
-            } catch (err) { toast(err.message, "error"); }
+            listToUpload(files, path);
             return;
         }
         let moving = [];

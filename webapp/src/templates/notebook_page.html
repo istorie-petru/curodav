@@ -1,5 +1,8 @@
 {# The Notebook's own page (notebook_page.py): the views as header tabs, spaces and tags in the Filters panel, the notes of the chosen one below.
    A note opens over the page in the note window (notebook_window.html), which links to its full page. #}
+{# + makes a note at once and opens it in the note window here (István 2026-12-22: "creating notes more fast"), in the space or
+   tag the page shows: notebook_page.js posts #nb-quick-form (inside the list, so it follows the list's space and tag). Without
+   scripts + is still the New note form; with templates it is the folder sidebar's "From a template". #}
 {% set page_add = {'href': '/notebook/new', 'label': _('New note')} %}
 {% extends "base.html" %}
 {% from "_inputs.html" import search_input %}
@@ -24,7 +27,7 @@
 {% endcall %}
 <div class="nbp nbp-one nbp-with-tree">
     {# The folder tree at the right (István 2026-12-12): the note views, then every space with its tags. #}
-    <div class="nbp-side">
+    <div class="nbp-side cd-side">
     <div class="rsb-handle" data-rsb-handle="notebook" role="separator" aria-orientation="vertical" tabindex="0" title="{{ _("Drag to resize") }}" aria-label="{{ _("Drag to resize") }}"></div>
     <nav class="nbp-tree" id="nbp-tree" aria-label="{{ _("Folders") }}">
         {# Narrower than 1100px the tree is a row of chips with only the spaces and Unfiled (István 2026-12-13): the views stay wide-only. #}
@@ -33,6 +36,9 @@
             {% for v in views if v.key != 'terms' and (v.count or v.on or v.key in ('all', 'recent')) %}
             <li><a class="nbp-tree-row{% if v.on %} is-on{% endif %}" href="{{ v.href }}"{% if v.on %} aria-current="page"{% endif %}>{{ icon(v.icon, 'icon-sm') }}<span>{{ v.name|tr }}</span>{% if v.count %}<span class="nbp-tree-count">{{ v.count }}</span>{% endif %}</a></li>
             {% endfor %}
+        </ul>
+        <ul class="nbp-tree-list nbp-tree-views">
+            <li><a class="nbp-tree-row nbp-tree-quiet" href="/notebook/new{% if tag %}?tag={{ tag|urlencode }}{% endif %}" data-modal>{{ icon('copy', 'icon-sm') }}<span>{{ _("From a template") }}</span></a></li>
         </ul>
         {% if spaces %}
         <div class="nbp-tree-heading">{{ _("Spaces") }}</div>
@@ -49,6 +55,8 @@
     </nav>
     </div>
     <section class="nbp-body" id="nbp-body" aria-label="{{ title }}">
+        {% set _space_name = (spaces | selectattr('key', 'equalto', space) | map(attribute='name') | first) if space else '' %}
+        <form id="nb-quick-form" method="post" action="/notebook" hidden><input type="hidden" name="open_note" value="1"><input type="hidden" name="open_in" value="quick"><input type="hidden" name="label" value="{{ tag or '' }}"><input type="hidden" name="space" value="{{ _space_name or '' }}"></form>
         {% if pinned %}
         <div id="notebook-pinned">
         <div class="nbp-heading">{{ _("Pinned") }}</div>
@@ -62,9 +70,10 @@
         </div>
         </div>
         {% endif %}
-        {% set _entries = view == 'terms' and not space %}
+        {% set _entries = view in ('terms', 'all') and not space and not tag %}
         <div class="nbp-bar{% if _entries %} sr-only{% endif %}">
-            {# Entries show no heading of their own (István 2026-12-13): the lit tab says it; the type headings start the list. #}
+            {# No heading that repeats the lit tab (István 2026-12-13 for Entries, 2026-12-21 for All notes); a space, a tag or a
+               folder still names itself. #}
             <h2 class="nbp-title">{{ title }}</h2>
             <span class="spacer"></span>
             {% if view == 'journal' and not space %}
@@ -75,38 +84,14 @@
         </div>
         {% if rows %}
         <ul class="nbp-list">
-            {% for n in rows %}
-            {# Entries come sorted by type, then name (notebook_page._entry_rows): a small heading starts each type. #}
-            {% if n.type == 'term' and n.kind is defined and loop.changed(n.kind) %}<li class="nbp-group">{{ icon(n.icon, 'icon-sm') }}<span>{{ n.kind|tr }}</span></li>{% endif %}
-            {% if n.type == 'term' and n.kind is defined %}
-            <li><a class="nbp-row nbp-entry-row" href="{{ n.open }}" data-modal>
-                <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ n.color or 'teal' }})">{{ icon(n.icon or 'tag', 'icon-sm') }}</span>
-                <span class="nbp-row-title">{{ n.title }}</span>
-                <span class="nbp-row-tags nbp-entry-tags">{% if n.subject %}<span class="cell-tag cal-{{ n.subject_color or 'gray' }}" title="{{ _("Subject") }}">{{ n.subject }}</span>{% endif %}{% if n.space_look %}<span class="cell-tag cal-{{ n.space_look.color }}" title="{{ _("Space") }}">{{ icon(n.space_look.icon, 'icon-sm') }} {{ n.space_look.name }}</span>{% endif %}</span>
-                <span class="nbp-row-when nbp-entry-when">{{ n.updated | relative_date if n.updated else '' }}</span>
-            </a></li>
-            {% else %}
-            <li><a class="nbp-row" href="{{ n.open }}" data-modal>
-                <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ n.color or 'gray' }})">{{ icon(n.icon or 'file-text', 'icon-sm') }}</span>
-                <span class="nbp-row-title">{{ n.title }}</span>
-                {% if n.pinned %}<span class="nbp-pin" title="{{ _("Pinned") }}">{{ icon('pin', 'icon-sm') }}</span>{% endif %}
-                <span class="nbp-row-tags">{% if n.space and not space %}<span class="cell-tag cal-gray">{{ n.space }}</span>{% endif %}{% for t in n.tags[:3] %}{{ label_pill(t) }}{% endfor %}</span>
-                <span class="nbp-row-when">{{ n.updated | relative_date if n.updated else n.sub }}</span>
-            </a>{% if n.type == 'note' and n.uid %}{# The row's menu: the ⋯ shows on hover, a right click opens it at the pointer (audit 2026-12-16, 4A). #}
-            {{ action_menu([
-                {'label': _('Open page'), 'icon': 'external-link', 'href': '/notebook/' ~ n.uid},
-                {'label': _('Unpin') if n.pinned else 'Pin to the top', 'icon': 'pin', 'form_action': '/notebook/' ~ n.uid ~ '/pin', 'fields': {'pinned': '0' if n.pinned else '1'}, 'change': 'notebook'},
-                {'label': _('Delete document'), 'icon': 'trash', 'danger': true, 'form_action': '/notebook/' ~ n.uid ~ '/delete', 'undo': n.title or 'Untitled', 'change': 'notebook'},
-            ], aria_label='More actions for ' ~ (n.title or 'Untitled')) }}{% endif %}</li>
-            {% endif %}
-            {% endfor %}
+            {% include "_notebook_rows.html" %}
         </ul>
         {% elif q %}
         {{ empty_state('No notes match', 'search') }}
         {% else %}
-        {% call empty_state('No notes yet', 'notebook') %}<a class="btn primary" href="/notebook/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New note") }}</a>{% endcall %}
+        {% call empty_state('No notes yet', 'notebook') %}<a class="btn primary" href="/notebook/new" data-modal data-nb-quick>{{ icon('plus', 'icon-sm') }} {{ _("New note") }}</a>{% endcall %}
         {% endif %}
     </section>
 </div>
 {% endblock %}
-{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script><script defer src="{{ static_url('notebook_page.js') }}"></script>{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('right_sidebar.js') }}"></script><script defer src="{{ static_url('notebook_page.js') }}"></script><script defer src="{{ static_url('notebook/notebook_find.js') }}"></script>{% endblock %}

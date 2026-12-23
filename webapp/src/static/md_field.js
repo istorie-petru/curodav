@@ -172,7 +172,7 @@
     function toggle() {
       if (plain) return true;
       if (rawOn) toLive();
-      else toRaw().catch(() => window.ccToast && window.ccToast({ message: "Could not open the Markdown view", variant: "error" }));
+      else toRaw().catch(() => cd.toast({ message: "Could not open the Markdown view", variant: "error" }));
       return true;
     }
 
@@ -223,7 +223,7 @@
   // buttons above it for what a page of a document uses most. Everything else stays on the slash menu and the shortcuts.
   function tools(wrap, live, editor) {
     const t = (s) => (window.t ? window.t(s) : s);
-    const icon = (name) => (window.CCUI && window.CCUI.icon ? window.CCUI.icon(name) : document.createTextNode(""));
+    const { icon } = cd;
     const bar = document.createElement("div");
     bar.className = "md-tools";
     bar.setAttribute("role", "toolbar");
@@ -287,7 +287,7 @@
     const content = fetch(host.dataset.contentUrl, { headers: { Accept: "application/json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error("note"))));
     Promise.all([load(), content])
       .then(([, data]) => buildNote(host, data))
-      .catch(() => { delete host.dataset.mdReady; if (window.ccToast) window.ccToast({ message: "Could not open the note", variant: "error" }); });
+      .catch(() => { delete host.dataset.mdReady; cd.toast({ message: "Could not open the note", variant: "error" }); });
   }
 
   const pending = new Set(); // saves of note windows still to send, flushed before leaving
@@ -333,7 +333,7 @@
       setMark("Saving…");
       const body = JSON.stringify({ time: Date.now(), blocks: handle.blocks(), version: "tiptap" });
       inFlight = fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60000 })
-        .then((r) => { if (!r.ok) throw new Error("save"); setMark("Saved"); })
+        .then((r) => { if (!r.ok) throw new Error("save"); setMark("Saved"); if (cd.window && cd.window.markChanged && host.isConnected) cd.window.markChanged(); })
         .catch(() => setMark("Not saved: the server did not answer", true))
         .finally(() => { inFlight = null; if (again) { again = false; save(); } });
       return inFlight;
@@ -377,15 +377,70 @@
       e.stopPropagation();
       toggle();
     }, true);
-    if (!handle.readOnly) editor.commands.focus("start", { scrollIntoView: false });
+    wireHead(host, editor, save);
+    const title = host.querySelector(".nw-title");
+    if (handle.readOnly) { if (title) title.readOnly = true; }
+    else if (host.hasAttribute("data-md-new") && title) title.focus();
+    else editor.commands.focus("start", { scrollIntoView: false });
+  }
+
+  // The window's head (notebook_window.html): the title saves on Enter or when it is left (Enter goes on into the text), the
+  // space and tags line draws itself again after a change, and a note just made that is closed with nothing written goes away.
+  function wireHead(host, editor, save) {
+    const title = host.querySelector(".nw-title");
+    const changedHere = () => { if (cd.window && cd.window.markChanged) cd.window.markChanged(); };
+    if (title) {
+      const url = title.dataset.url;
+      let saved = title.value;
+      const post = (field, value) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field, value }) })
+        .then((r) => { if (!r.ok) throw new Error("title"); });
+      const keep = () => {
+        const text = title.value.trim();
+        if (text === saved) return;
+        if (!text) { title.value = saved; return; }
+        post("title", text).then(() => { saved = text; changedHere(); })
+          .catch(() => { title.value = saved; cd.toast({ message: "Could not save the title", variant: "error" }); });
+      };
+      title.addEventListener("change", keep);
+      title.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        keep();
+        editor.commands.setTextSelection(1);  // straight into the text's first line, before the next key arrives
+        editor.view.focus();
+      });
+      document.addEventListener("cc-vi-saved", function redraw(e) {
+        if (!host.isConnected) { document.removeEventListener("cc-vi-saved", redraw); return; }
+        const d = e.detail || {};
+        if (d.url !== url) return;
+        changedHere();
+        if (d.field !== "space") return;
+        const line = host.querySelector(".nb-props");
+        if (!line) return;
+        fetch(line.dataset.propsUrl + "?lite=1", { headers: { "X-Requested-With": "fetch" } })
+          .then((r) => (r.ok ? r.text() : Promise.reject(new Error("props"))))
+          .then((html) => { const now = host.querySelector(".nb-props"); if (now && !now.querySelector(".is-editing")) now.outerHTML = html; })
+          .catch(() => {});
+      });
+    }
+    if (!host.hasAttribute("data-md-new")) return;
+    const uid = host.dataset.mdNote;
+    document.addEventListener("cc-modal-closed", function gone() {
+      document.removeEventListener("cc-modal-closed", gone);
+      if (host.isConnected || (title && title.value.trim()) || !editor.isEmpty) return;
+      pending.delete(save);
+      fetch("/notebook/" + encodeURIComponent(uid) + "/delete", { method: "POST", headers: { "X-Requested-With": "fetch" } })
+        .then(() => { if (window.ccPageRefresh) window.ccPageRefresh(); })
+        .catch(() => {});
+    });
   }
 
   // A link to a note in a long text, shown read-only, opens that note over the page.
   document.addEventListener("click", (e) => {
     const link = e.target.closest && e.target.closest(".md-view .nb-wikilink");
-    if (!link || !window.CCModal) return;
+    if (!link) return;
     e.preventDefault();
-    window.CCModal.open("/notebook/window?title=" + encodeURIComponent(link.dataset.title || link.textContent.trim()));
+    cd.window.open("/notebook/window?title=" + encodeURIComponent(link.dataset.title || link.textContent.trim()));
   });
 
   function flush() {

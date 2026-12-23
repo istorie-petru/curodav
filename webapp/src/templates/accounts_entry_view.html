@@ -18,7 +18,7 @@
 {% set _menu = ([{'label': _('Earlier versions'), 'icon': 'rotate-ccw', 'href': '/accounts/entry/' ~ (e.uuid|urlencode) ~ '/history', 'modal': true}] if e.history else [])
                + ([{'label': _('Restore'), 'icon': 'rotate-ccw', 'form_action': '/accounts/entry/' ~ (e.uuid|urlencode) ~ '/restore'}] if in_bin else []) %}
 {% call modal(kind="view", title=e.title, size="medium", retire=_retire, edit_url='/accounts/entry/' ~ (e.uuid|urlencode) ~ '/edit', done_menu=_menu) %}
-{% call vi_rows() %}
+{% call vi_rows('Entry') %}
     {% call vi_row(e.type_icon, 'Type') %}{{ e.type_name }}{% endcall %}
     {% call vi_row('layers', 'Space') %}{{ e.space or 'No space' }}{% endcall %}
     {% if e.username or 'UserName' in shown %}{% call vi_row('user', 'User name', field='UserName', url=_upd, editor=text_editor('UserName', e.username), empty='Add a user name') %}{% if e.username %}<span>{{ e.username }}</span><button type="button" class="icon-btn" data-acc-copy data-uuid="{{ e.uuid }}" data-field="UserName" title="{{ _("Copy") }}" aria-label="{{ _("Copy the user name") }}">{{ icon('copy', 'icon-sm') }}</button>{% else %}<span class="vi-empty">{{ _("Add a user name") }}</span>{% endif %}{% endcall %}{% endif %}

@@ -10,11 +10,18 @@ import pytest
 
 from src import db, media_metadata, music_acoustid, music_m3u
 from tests.test_music import client  # noqa: F401
+from tests.web_api import as_web_app
 
 ORIGIN = {"Origin": "http://testserver"}
 STATIC = Path(__file__).resolve().parents[1] / "src" / "static"
 TRACKS = [{"path": "Band/Record/one.flac", "title": "One", "artist": "Band"}, {"path": "Band/Record/two.mp3", "title": "Two", "artist": "Band"},
           {"path": "Other/Live/two.mp3", "title": "Two", "artist": "Other"}]
+
+
+@pytest.fixture(autouse=True)
+def _token(request):
+    if "client" in request.fixturenames:
+        as_web_app(request.getfixturevalue("client"), "sound")
 
 
 def test_any_players_paths_find_their_songs():
@@ -27,27 +34,27 @@ def test_any_players_paths_find_their_songs():
 
 
 def test_a_playlist_goes_out_and_comes_back_as_m3u(client):
-    paths = [t["path"] for t in client.get("/sound/data/library").json()["tracks"]]
-    uid = client.post("/sound/data/playlists", json={"name": "Road: trip", "tracks": paths[::-1]}, headers=ORIGIN).json()["uid"]
-    got = client.get(f"/sound/data/playlists/{uid}/m3u")
+    paths = [t["path"] for t in client.get("/api/v1/media/music/library").json()["tracks"]]
+    uid = client.post("/api/v1/media/music/playlists", json={"name": "Road: trip", "tracks": paths[::-1]}, headers=ORIGIN).json()["uid"]
+    got = client.get(f"/api/v1/media/music/playlists/{uid}/m3u")
     assert got.status_code == 200 and "Road%20%20trip.m3u" in got.headers["content-disposition"]
     assert got.text.splitlines() == ["#EXTM3U", "#PLAYLIST:Road: trip", "#EXTINF:61,Band - Two", paths[1], "#EXTINF:61,Band - One", paths[0]]
     text = got.text.replace(paths[0], "/somewhere/else/" + paths[0]) + "#EXTINF:1,Nobody - Nothing\nmissing.mp3\n"
-    back = client.post("/sound/data/playlists/import", files={"file": ("road.m3u", text.encode())}, headers=ORIGIN)
+    back = client.post("/api/v1/media/music/playlists/import", files={"file": ("road.m3u", text.encode())}, headers=ORIGIN)
     assert back.status_code == 201
     body = back.json()
     assert (body["name"], body["found"], body["missing_count"], body["missing"]) == ("Road: trip", 2, 1, ["Nobody - Nothing"])
-    kept = next(p for p in client.get("/sound/data/library").json()["playlists"] if p["uid"] == body["uid"])
+    kept = next(p for p in client.get("/api/v1/media/music/library").json()["playlists"] if p["uid"] == body["uid"])
     assert kept["tracks"] == paths[::-1]
-    nothing = client.post("/sound/data/playlists/import", files={"file": ("x.m3u", b"#EXTM3U\nnone.mp3\n")}, headers=ORIGIN)
-    assert nothing.status_code == 422 and "None of" in nothing.json()["detail"]
-    assert client.get("/sound/data/playlists/nope/m3u").status_code == 404
+    nothing = client.post("/api/v1/media/music/playlists/import", files={"file": ("x.m3u", b"#EXTM3U\nnone.mp3\n")}, headers=ORIGIN)
+    assert nothing.status_code == 422 and "None of" in nothing.json()["detail"]["message"]
+    assert client.get("/api/v1/media/music/playlists/nope/m3u").status_code == 404
 
 
 def test_a_song_is_recognised_by_its_sound(client, tmp_path, monkeypatch):
-    track = client.get("/sound/data/library").json()["tracks"][0]
-    need = client.get(f"/sound/care/identify/{track['id']}")
-    assert need.status_code == 422 and "AcoustID key" in need.json()["detail"]
+    track = client.get("/api/v1/media/music/library").json()["tracks"][0]
+    need = client.get(f"/api/v1/media/music/care/identify/{track['id']}")
+    assert need.status_code == 422 and "AcoustID key" in need.json()["detail"]["message"]
     with db.connect(tmp_path / "c.sqlite") as conn:
         db.set_acoustid_key(conn, "k3y")
     monkeypatch.setattr(music_acoustid.shutil, "which", lambda name: "/usr/bin/fpcalc")
@@ -60,9 +67,11 @@ def test_a_song_is_recognised_by_its_sound(client, tmp_path, monkeypatch):
 
     monkeypatch.setattr(media_metadata, "_json", answer)
     asked = []
-    monkeypatch.setattr(music_acoustid.music_brainz, "recordings", lambda ids, album="": asked.append((ids, album)) or [{"title": "One", "album": "Record"}])
-    got = client.get(f"/sound/care/identify/{track['id']}").json()
-    assert got["songs"] == [{"title": "One", "album": "Record"}] and asked == [(["rec-1"], "Record")]
+    found = dict.fromkeys(("artist", "albumartist", "tracknumber", "discnumber", "date", "country", "release", "recording", "group", "albumartist_id"), "") | {
+        "title": "One", "album": "Record", "artists": []}
+    monkeypatch.setattr(music_acoustid.music_brainz, "recordings", lambda ids, album="": asked.append((ids, album)) or [found])
+    got = client.get(f"/api/v1/media/music/care/identify/{track['id']}").json()
+    assert got["songs"] == [found] and asked == [(["rec-1"], "Record")]
     assert "client=k3y" in sent["body"] and "duration=61" in sent["body"]
 
 

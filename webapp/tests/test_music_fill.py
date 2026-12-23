@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import db, main, music_brainz, music_fill, music_language, music_latin
+from tests.web_api import as_web_app
 
 ORIGIN = {"Origin": "http://testserver"}
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg makes the test files")
@@ -96,7 +97,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(music_brainz, "artist_origin", origin)
     monkeypatch.setattr(music_brainz, "release_language", lambda release: "")
     with TestClient(main.create_app()) as c:
-        c.get("/sound/data/library")
+        as_web_app(c, "sound").get("/api/v1/media/music/library")
         c.db_path, c.asked = tmp_path / "c.sqlite", asked
         yield c
 
@@ -107,12 +108,12 @@ def _fill(client):
 
 
 def _tracks(client):
-    return {t["path"]: t for t in client.get("/sound/data/library").json()["tracks"]}
+    return {t["path"]: t for t in client.get("/api/v1/media/music/library").json()["tracks"]}
 
 
 @needs_ffmpeg
 def test_country_language_and_latin_letters_are_filled_in_without_touching_the_files(client):
-    before = {p: (client.get(f"/sound/care/songs/{t['id']}").json()["tags"]["language"]) for p, t in _tracks(client).items()}
+    before = {p: (client.get(f"/api/v1/media/music/care/songs/{t['id']}").json()["tags"]["language"]) for p, t in _tracks(client).items()}
     _fill(client)
     songs = _tracks(client)
     assert songs["Ana/Doi/01.mp3"]["language"] == "ron" and songs["Ana/Doi/01.mp3"]["country"] == "RO"
@@ -131,15 +132,15 @@ def test_country_language_and_latin_letters_are_filled_in_without_touching_the_f
 @needs_ffmpeg
 def test_what_nothing_was_found_for_waits_in_library_care_until_chosen(client):
     _fill(client)
-    review = client.get("/sound/care/origins").json()
+    review = client.get("/api/v1/media/music/care/origins").json()
     assert [a["name"] for a in review["artists"]] == ["Nobody"]
     assert [(a["artist"], a["album"]) for a in review["albums"]] == [("Nobody", "Album")]
-    assert client.post("/sound/care/origins/artist", json={"name": "Nobody", "country": "fr"}, headers=ORIGIN).status_code == 200
+    assert client.post("/api/v1/media/music/care/origins/artist", json={"name": "Nobody", "country": "fr"}, headers=ORIGIN).status_code == 200
     ids = review["albums"][0]["ids"]
-    assert client.post("/sound/care/origins/album", json={"ids": ids, "language": "fra"}, headers=ORIGIN).json() == {"changed": 1}
+    assert client.post("/api/v1/media/music/care/origins/album", json={"ids": ids, "language": "fra"}, headers=ORIGIN).json() == {"changed": 1}
     song = _tracks(client)["Nobody/Album/01.mp3"]
     assert (song["country"], song["language"]) == ("FR", "fra")
-    assert client.get("/sound/care/origins").json() == {"artists": [], "albums": []}
+    assert client.get("/api/v1/media/music/care/origins").json() == {"artists": [], "albums": []}
     _fill(client)  # the user's pick is never looked up again
     assert _tracks(client)["Nobody/Album/01.mp3"]["country"] == "FR"
 
@@ -148,19 +149,19 @@ def test_what_nothing_was_found_for_waits_in_library_care_until_chosen(client):
 def test_a_country_chosen_for_a_song_is_its_artists(client):
     _fill(client)
     one = _tracks(client)["Ana/Doi/01.mp3"]
-    assert client.post(f"/sound/care/songs/{one['id']}", json={"releasecountry": "MD"}, headers=ORIGIN).status_code == 200
+    assert client.post(f"/api/v1/media/music/care/songs/{one['id']}", json={"releasecountry": "MD"}, headers=ORIGIN).status_code == 200
     songs = _tracks(client)
     assert songs["Ana/Doi/01.mp3"]["country"] == songs["Ana/Doi/02.mp3"]["country"] == "MD"
-    details = client.get(f"/sound/care/songs/{songs['Ana/Doi/02.mp3']['id']}").json()["tags"]
+    details = client.get(f"/api/v1/media/music/care/songs/{songs['Ana/Doi/02.mp3']['id']}").json()["tags"]
     assert (details["releasecountry"], details["language"]) == ("MD", "ron")  # filled-in values show as the song's
 
 
 @needs_ffmpeg
 def test_the_setting_turns_latin_letters_off_for_the_web_and_the_phone(client):
     _fill(client)
-    assert client.get("/sound/data/library").json()["letters"] is True
-    assert client.post("/sound/data/letters", json={"on": False}, headers=ORIGIN).json() == {"on": False}
-    library = client.get("/sound/data/library").json()
+    assert client.get("/api/v1/media/music/library").json()["letters"] is True
+    assert client.put("/api/v1/media/music/letters", json={"on": False}, headers=ORIGIN).json() == {"on": False}
+    library = client.get("/api/v1/media/music/library").json()
     assert library["letters"] is False and not any("latin" in t for t in library["tracks"])
 
 
@@ -169,7 +170,7 @@ def test_lyrics_come_with_their_reading(client):
     path = client.db_path.parent / "music" / "Yume" / "Sora" / "01.lrc"
     path.write_text("[00:01.00]きみと あるく")
     yume = _tracks(client)["Yume/Sora/01.mp3"]
-    found = client.get(f"/sound/data/lyrics/{yume['id']}").json()
+    found = client.get(f"/api/v1/media/music/tracks/{yume['id']}/lyrics?beside=1").json()
     assert found["synced"] == "[00:01.00]きみと あるく" and found["latin"]["synced"] == "[00:01.00]Kimi to aruku"
 
 

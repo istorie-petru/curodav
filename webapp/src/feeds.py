@@ -77,7 +77,11 @@ def find_feed(url: str, get: Getter | None = None) -> tuple[str, feed_parse.Feed
         url = "https://" + url
     if urlparse(url).scheme not in ("http", "https"):
         raise FeedsError("invalid", "A feed address starts with http or https")
-    status, body, _, final = get(url, {})
+    try:
+        status, body, _, final = get(url, {})
+    except httpx.HTTPError as exc:
+        logger.warning("No answer from %s while adding a feed: %s", urlparse(url).hostname, type(exc).__name__)
+        raise FeedsError("invalid", "The address did not answer") from None
     if status != 200:
         raise FeedsError("invalid", f"The address answered {status}")
     try:

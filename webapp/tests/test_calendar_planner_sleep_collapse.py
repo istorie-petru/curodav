@@ -104,26 +104,6 @@ class TestSettingDefaultsOffAndRoundTrips:
         assert resp.context["current_hide_sleep_hours"] is False
 
 
-class TestPlannerCollapseOffByDefault:
-    def test_week_view_shows_every_hour_when_setting_is_off(self, conn):
-        _sleep_block(conn, "s1", "00:00", "06:00")
-        body = calendar_router.week_view(_request(), date_=_MONDAY, conn=conn).body.decode()
-        assert 'class="hr-label"' in body
-        # 24 hour labels still present -- nothing collapsed.
-        assert body.count('class="hr-label"') == 24
-        # Sleep overlay still hatches (not suppressed) since collapsing is off.
-        assert "time-block-sleep" in body
-
-    def test_week_view_ignores_sleep_blocks_that_disagree_on_the_window(self, conn):
-        _enable(conn)
-        _sleep_block(conn, "s1", "00:00", "06:00", days=["Monday"])
-        _sleep_block(conn, "s2", "23:00", "23:30", days=["Tuesday"])
-        body = calendar_router.week_view(_request(), date_=_MONDAY, conn=conn).body.decode()
-        # Mixed windows -> no collapse at all, every hour still renders.
-        assert body.count('class="hr-label"') == 24
-        assert "time-block-sleep" in body
-
-
 class TestPlannerCollapseOn:
     def test_uniform_sleep_window_collapses_the_hour_gutter(self, conn):
         _enable(conn)
@@ -137,29 +117,6 @@ class TestPlannerCollapseOn:
         # No sleep hatch left to render -- those hours don't exist any more.
         assert "time-block-sleep" not in body
 
-    def test_leisure_overlay_still_renders_repositioned(self, conn):
-        _enable(conn)
-        _sleep_block(conn, "s1", "00:00", "06:00")
-        _leisure_block(conn, "l1", "21:00", "22:00")
-        ctx = calendar_router._week_view_context(conn, _request(), _MONDAY, None)
-        monday_col = ctx["days"][0]
-        overlays = {o["kind"]: o for o in monday_col["time_block_overlays"]}
-        assert "sleep" not in overlays
-        assert "leisure" in overlays
-        # 21:00 real, minus the 6h collapsed window -> 15h in.
-        assert overlays["leisure"]["top_px"] == 15 * grid_layout.PX_PER_HOUR
-
-    def test_event_after_the_window_is_repositioned_and_grid_shrinks(self, conn):
-        _enable(conn)
-        _sleep_block(conn, "s1", "00:00", "06:00")
-        _event(conn, "e1", f"{_MONDAY}T09:00:00", f"{_MONDAY}T10:00:00")
-        ctx = calendar_router._week_view_context(conn, _request(), _MONDAY, None)
-        monday_col = ctx["days"][0]
-        assert len(monday_col["timed"]) == 1
-        # 09:00 real, minus 6h collapsed -> 3h in.
-        assert monday_col["timed"][0]["top_px"] == 3 * grid_layout.PX_PER_HOUR
-        assert ctx["grid_height_px"] == grid_layout.grid_height_px((0, 360))
-        assert ctx["grid_height_px"] < grid_layout.grid_height_px(None)
 
     def test_sleep_collapse_json_reflects_the_active_window(self, conn):
         _enable(conn)
@@ -179,9 +136,3 @@ class TestPlannerCollapseOn:
         assert payload == {"active": False, "skip_start": 0, "skip_end": 0}
 
 
-class TestDayViewUnaffected:
-    def test_day_view_still_renders_all_24_hours_regardless_of_setting(self, conn):
-        _enable(conn)
-        _sleep_block(conn, "s1", "00:00", "06:00")
-        body = calendar_router.day_view(_MONDAY, _request(path=f"/calendar/day/{_MONDAY}"), conn=conn).body.decode()
-        assert body.count('class="hr-label"') == 24

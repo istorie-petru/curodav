@@ -2,26 +2,16 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
-{# The unified upload modal for media: a drag-and-drop zone in the body and
-   cancel / delete in the footer. Choosing or dropping a file opens the crop
-   editor (static/avatar_cropper.js), whose Apply submits the form. Variables:
-   title, form_id, upload_action, field_name, input_class, zone_label,
-   delete_url (omit for none), delete_label, back_url. #}
-{% set _extra %}
-<form id="{{ form_id }}" method="post" action="{{ upload_action }}" enctype="multipart/form-data" class="form-inline" data-autosubmit data-modal-keep-open></form>
-{% endset %}
-{% call modal(kind="form", title=title, size="small", back=(back_url if back_mode == 'modal' else none), back_name='the previous window', extra_html=_extra,
+{# The Upload window for one picture (profile, contact, library cover): the picked one goes through the crop editor and is
+   listed, Upload sends it. Variables: title, form_id, upload_action, field_name, crop (avatar | cover), zone_label, preview_url,
+   delete_url and delete_label (in the three-dots menu), back_url, back_mode ("modal": a window to go back to). #}
+{% set _modal_back = back_url if back_mode == 'modal' else none %}
+{% call modal(kind="upload", title=title, back=_modal_back, back_name='the previous window', form=form_id, save_label='Upload', save_icon='upload',
               retire=([{'action': 'delete', 'url': delete_url, 'mode': 'confirm', 'label': delete_label}] if delete_url else none)) %}
-
-        {% if discard_url %}<span data-discard-url="{{ discard_url }}" hidden></span>{% endif %}
-        {% from "_upload_zone.html" import upload_zone %}
-        {% if preview_url %}
-        <div class="upload-preview">
-            <img src="{{ preview_url }}" alt="" class="upload-preview-img">
-            <button type="button" class="btn ghost" data-upload-edit="{{ preview_url }}" data-upload-input="{{ form_id }}">{{ icon('edit', 'icon-sm') }} {{ _("Edit") }}</button>
-        </div>
-        {% endif %}
-        {% from "_picture_picker.html" import picture_picker %}
-        {{ picture_picker(field_name, input_class, form_id, zone_label) }}
+{% if discard_url %}<span data-discard-url="{{ discard_url }}" hidden></span>{% endif %}
+<form id="{{ form_id }}" method="post" action="{{ upload_action }}" enctype="multipart/form-data">
+    <cd-uploads field="{{ field_name }}" crop="{{ crop }}" ratio="{{ 0.6667 if crop == 'cover' else 1 }}" once label="{{ zone_label|tr }}" accept="image/jpeg,image/png,image/gif,image/webp"
+        {%- if preview_url %} current="{{ preview_url }}"{% endif %}{% if _modal_back %} back-url="{{ back_url }}"{% endif %} done-url="{{ back_url }}"></cd-uploads>
+</form>
 {% endcall %}
 {% endblock %}

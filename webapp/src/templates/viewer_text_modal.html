@@ -5,25 +5,22 @@
 {% block title %}{{ name }}{% endblock %}
 {% set _lang = {'md': 'markdown', 'tex': 'latex', 'sty': 'latex', 'cls': 'latex', 'bib': 'latex', 'json': 'json', 'yml': 'yaml', 'yaml': 'yaml', 'toml': 'ini', 'ini': 'ini', 'py': 'python', 'js': 'javascript', 'css': 'code', 'sh': 'code', 'html': 'markup', 'xml': 'markup', 'csv': 'csv'}.get(ext, 'plain') %}
 {% set _note = _lang == 'markdown' and writable and not error %}
-{% set _footer %}
+{% set _settings %}{% if not _note %}
+    <button icon="list-ordered" role="menuitemcheckbox" data-ce-setting="numbers" data-menu-stay><span>{{ _("Line numbers") }}</span></button>
+    <button icon="text-wrap" role="menuitemcheckbox" data-ce-setting="wrap" data-menu-stay><span>{{ _("Wrap long lines") }}</span></button>
+    <button icon="highlighter" role="menuitemcheckbox" data-ce-setting="highlight" data-menu-stay><span>{{ _("Highlighting") }}</span></button>
+    <button icon="a-arrow-down" role="menuitem" data-ce-setting="smaller" data-menu-stay><span>{{ _("Smaller text") }}</span></button>
+    <button icon="a-arrow-up" role="menuitem" data-ce-setting="larger" data-menu-stay><span>{{ _("Larger text") }}</span></button>
+    <button icon="list-indent-increase" role="menuitem" data-ce-setting="tabs" data-menu-stay><span>{{ _("Tab width:") }} <span data-ce-tabs>4</span></span></button>
+{% endif %}{% endset %}
+{% set _status %}
 {% set _label = {'css': 'Style sheet', 'sh': 'Shell script'}.get(ext) or {'markdown': 'Markdown', 'latex': 'LaTeX', 'json': 'JSON', 'yaml': 'Settings file', 'ini': 'Settings file', 'python': 'Python', 'javascript': 'JavaScript', 'code': 'Code', 'markup': 'Markup', 'csv': 'Table (CSV)', 'plain': 'Plain text'}[_lang] %}
 <span class="viewer-status" data-ce-status data-ce-label="{{ _label }}{% if not writable %} · read only{% endif %}">{{ _label }}{% if not writable %} {{ _("· read only") }}{% endif %}</span>
-{% if not _note %}<div class="action-menu">
-    <button type="button" class="action-menu-trigger icon-btn" title="{{ _("Editor settings") }}" aria-label="{{ _("Editor settings") }}" aria-haspopup="true" aria-expanded="false">{{ icon('settings', 'icon-sm') }}</button>
-    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
-        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="numbers">{{ icon('list-ordered', 'icon-sm') }} <span>{{ _("Line numbers") }}</span></button>
-        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="wrap">{{ icon('text-wrap', 'icon-sm') }} <span>{{ _("Wrap long lines") }}</span></button>
-        <button type="button" class="action-menu-item" role="menuitemcheckbox" data-ce-setting="highlight">{{ icon('highlighter', 'icon-sm') }} <span>{{ _("Highlighting") }}</span></button>
-        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="smaller">{{ icon('a-arrow-down', 'icon-sm') }} <span>{{ _("Smaller text") }}</span></button>
-        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="larger">{{ icon('a-arrow-up', 'icon-sm') }} <span>{{ _("Larger text") }}</span></button>
-        <button type="button" class="action-menu-item" role="menuitem" data-ce-setting="tabs">{{ icon('list-indent-increase', 'icon-sm') }} <span>{{ _("Tab width:") }} <span data-ce-tabs>4</span></span></button>
-    </div></div>
-</div>{% endif %}
-<a class="btn ghost" href="{{ src }}&amp;download=1">{{ icon('download', 'icon-sm') }} {{ _("Download") }}</a>
-{% if writable and not error %}<button type="button" class="btn primary" data-ce-save>{{ icon('check-square', 'icon-sm') }} {{ _("Save") }}</button>{% endif %}
+{% endset %}
+{% set _save %}{% if writable and not error %}<button type="button" class="btn" data-ce-save>{{ icon('check-square', 'icon-sm') }} {{ _("Save") }}</button>{% endif %}
 {% endset %}
 {% block content %}
-{% call modal(kind="view", title=name, size="large", id="viewer-text", extra_html=_footer) %}
+{% call modal(kind="reader", title=name, size="large", id="viewer-text", extra_html=_status, save_html=_save, more_html=_settings, done_menu=[{'label': 'Download', 'icon': 'download', 'href': src ~ '&download=1'}]) %}
 {% if error %}{{ empty_state(error, 'file-text') }}
 {% elif _note %}
 <div class="md-file-viewer" data-md-file data-path="{{ path }}" data-modal-full>

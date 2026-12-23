@@ -2,9 +2,8 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ _("Merge tags") }}{% endblock %}
 {% block content %}
-{% call modal(kind="pick", title='Merge ' ~ selected_names|length ~ ' label' ~ ('' if selected_names|length == 1 else 's'), size="small", form='label-bulk-merge-form', save_label='Merge', save_icon='git-pull-request') %}
-<div class="card">
-<form method="post" id="label-bulk-merge-form" action="/settings/labels/bulk-merge" data-confirm-sheet="{{ _("Merge %(a)s selected %(b)s into one? Every object tagged with any of them moves to the destination, and the rest are removed.", a=(selected_names|length), b=('tag' if selected_names|length == 1 else 'tags')) }}" data-cc-change="label" data-cc-action="merge">
+{% call modal(kind="action", title=ngettext("Merge %(num)s tag", "Merge %(num)s tags", selected_names|length), size="small", form='label-bulk-merge-form', save_label='Merge', save_icon='merge') %}
+<form method="post" id="label-bulk-merge-form" action="/settings/labels/bulk-merge" data-cc-change="label" data-cc-action="merge">
     {% for n in selected_names %}
     <input type="hidden" name="uids" value="{{ n }}">
     {% endfor %}
@@ -13,10 +12,10 @@
     {% set ms_label = _('Merge into') %}
     {% set ms_selected = '' %}
     {% set ms_form_id = 'label-bulk-merge-form' %}
-    {% set ms_items = [{'uid': '', 'name': _('None')}] %}
+    {% set ms_items = [{'uid': '', 'name': _('Choose a tag')}] %}
     {% for n in all_label_names %}{% set _void = ms_items.append({'uid': n, 'name': n}) %}{% endfor %}
     {% include "_widget_list_multiselect.html" %}
+    <p class="modal-sentence">{{ _("Everything with these tags gets the one you choose, and the others are removed.") }}</p>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

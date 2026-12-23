@@ -18,8 +18,8 @@ VIEWS = {
     "labels": {"name": i18n.N_("Tags"), "noun": "tag", "url": "/settings/labels", "new_url": "/settings/labels/new", "cols": [i18n.N_("Tag"), i18n.N_("Space"), i18n.N_("Usage")]},
     "groups": {"name": i18n.N_("Spaces"), "noun": "space", "url": "/settings/groups", "new_url": "/groups/new", "cols": [i18n.N_("Space"), i18n.N_("Tags"), i18n.N_("Usage")]},
     "frontmatter": {"name": i18n.N_("Frontmatter"), "noun": "field", "url": "/settings/notebook", "new_url": "/settings/notebook/new", "cols": [i18n.N_("Field"), i18n.N_("Type"), i18n.N_("Default")]},
-    "time_blocks": {"name": i18n.N_("Sleep & Leisure"), "noun": "time block", "url": "/settings/calendar?view=time-blocks", "new_url": "/settings/time-blocks/new",
-                    "cols": [i18n.N_("Block"), i18n.N_("Hours"), i18n.N_("Days")]},
+    "time_blocks": {"name": i18n.N_("Time allocations"), "noun": "rule", "url": "/settings/calendar?view=time-blocks", "new_url": "/settings/time-blocks/new",
+                    "cols": [i18n.N_("Rule"), i18n.N_("Hours"), i18n.N_("Days")]},
     "holidays": {"name": i18n.N_("Holidays"), "noun": "holiday", "url": "/settings/calendar?view=holidays", "new_url": "/settings/holidays/new", "cols": [i18n.N_("Holiday"), i18n.N_("Calendar"), i18n.N_("Date range")]},
 }
 
@@ -46,7 +46,7 @@ def rows_context(conn, request: Request, view: str) -> dict:
     elif view == "time_blocks":
         from .settings import _time_block_days_label
 
-        blocks = db.list_time_blocks(conn, "sleep") + db.list_time_blocks(conn, "leisure")
+        blocks = db.list_time_blocks(conn, "sleep") + db.list_time_blocks(conn, "leisure") + db.list_time_blocks(conn, "work")
         for block in blocks:
             block["days_label"] = _time_block_days_label(block.get("days") or "")
         ctx = {"request": request, "time_blocks": blocks}

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from . import stable_ids
+
 _TRACKING = (
     ("progress", "INTEGER NOT NULL DEFAULT 0"),
     ("progress_total", "INTEGER NOT NULL DEFAULT 0"),
@@ -118,6 +120,14 @@ def citation_series(conn: sqlite3.Connection) -> None:
     """A work can belong to a series; its volume number is the existing volume field."""
     if "series" not in _columns(conn, "citations"):
         conn.execute("ALTER TABLE citations ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+
+
+def stable_uids(conn: sqlite3.Connection) -> None:
+    """Songs and videos get a uid beside their number. The two modules make their tables themselves (music.py, video.py) and give the
+    uid to a new one; here a table that already holds the user's rows gets it, after the backup."""
+    for table in ("music_tracks", "video_files"):
+        if _columns(conn, table):
+            stable_ids.give(conn, table)
 
 
 def book_annotations(conn: sqlite3.Connection) -> None:

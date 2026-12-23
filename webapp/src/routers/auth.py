@@ -31,7 +31,7 @@ from fastapi.responses import RedirectResponse
 
 from urllib.parse import urlencode
 
-from .. import auth, two_step
+from .. import access_tokens, auth, two_step
 from ..deps import get_db, templates
 
 router = APIRouter(tags=["auth"])
@@ -167,6 +167,7 @@ def logout(request: Request, conn=Depends(get_db)):
     from .. import vault_session
 
     vault_session.lock_all()
+    access_tokens.end_web_tokens(conn)
     auth.end_session(conn, auth.session_id(request.cookies.get(auth.SESSION_COOKIE)))
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie(
@@ -181,6 +182,7 @@ def logout_everywhere(request: Request, conn=Depends(get_db)):
 
     vault_session.lock_all()
     settings = request.app.state.settings
+    access_tokens.end_web_tokens(conn)
     secret = auth.end_all_sessions(settings, conn)
     state = getattr(request.app, "state", None)
     if state is not None:

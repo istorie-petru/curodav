@@ -18,9 +18,9 @@
 {% set _void = _menu.append({'label': _('Duplicate'), 'icon': 'copy', 'href': '/groups/new?copy=' ~ _n, 'modal': true}) %}
 {% set _void = _menu.append({'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/groups/' ~ _n ~ '/delete', 'change': 'group', 'confirm': 'Delete the space "' ~ group.name ~ '"? Its tags stay, without a space.'}) %}
 {% endif %}
-{% call modal(kind="view", title=(group.name if group else 'New space'), size="medium", menu=_menu,
+{% call modal(kind=('view' if group else 'new'), form=(none if group else 'group-form'), title=(group.name if group else 'New space'), size="medium", menu=_menu,
               cover_html=(_cover if group else none)) %}
-<form method="post" id="group-form" class="vf-form" action="{{ '/groups/' ~ (group.name|urlencode) ~ '/update' if group else '/groups/create' }}" data-view-form{% if not group %} data-vf-new="/groups/" data-vf-required="new_name"{% endif %} data-cc-change="group" autocomplete="off">
+<form method="post" id="group-form" class="vf-form" action="{{ '/groups/' ~ (group.name|urlencode) ~ '/update' if group else '/groups/create' }}"{% if group %} data-view-form{% endif %} data-cc-change="group" autocomplete="off">
 {% call vf_group('Space') %}
 {{ fr.text_row(group_default_icon, 'Name', 'new_name', group.name if group else (prefill.name if prefill else ''), 'None', open=not group, attrs={'required': true, 'maxlength': '60', 'autofocus': not group}) }}
 {{ fr.look_row('look-group-form', 'group-form', _p.color if _p else 'gray', _p.icon if _p else none, colors, icon_groups, open=not group, default_icon=group_default_icon, no_icon_label='Default icon') }}

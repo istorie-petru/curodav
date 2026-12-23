@@ -70,30 +70,14 @@ def _ratio(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-
-
 class TestWeekHeader:
     """C-6 / C-23: readable day number, today pill, header links to Day."""
 
     def test_headers_link_to_day_view_with_unpadded_day_number(self, conn):
         body = calendar_router.week_view(_request("/calendar/week"), date_="2026-10-01", conn=conn).body.decode()
-        assert '<a class="thd-link" href="/calendar/day/2026-10-01"' in body
+        assert '<a class="thd-link" href="/calendar/plan?date_=2026-10-01"' in body
         assert '<span class="thd-dow">Thu</span> <span class="thd-num">1</span>' in body
         assert "Thu 01" not in body
-
-
-
-class TestDayHeader:
-    """C-17: no duplicate chevron, readable date, Today button."""
-
-    def test_day_header(self, conn):
-        body = calendar_router.day_view("2026-09-26", _request("/calendar/day/2026-09-26"), conn=conn).body.decode()
-        assert "Sat, Sep 26, 2026" in body
-        back = re.search(r'<a class="icon-btn"[^>]*aria-label="Back to Calendar">(.*?)</a>', body, re.S).group(1)
-        assert "chevron-left" not in back
-        if date.today().isoformat() != "2026-09-26":
-            assert 'class="btn ghost btn-sm cal-today-btn"' in body
-        assert '<span class="thd-dow">Saturday</span>' in body
 
 
 class TestAllDayTitlesAndOverdue:
@@ -108,15 +92,6 @@ class TestAllDayTitlesAndOverdue:
         done_tag = re.search(r'<a class="sidebar-allday-row([^"]*)"[^>]*title="done_past"', body).group(1)
         assert "is-overdue" in open_tag
         assert "is-overdue" not in done_tag
-
-
-
-
-
-
-
-
-
 
 
 class TestMiniCalendar:
@@ -134,16 +109,3 @@ class TestMiniCalendar:
         assert all(date.fromisoformat(w[0]["date"]).weekday() == 0 for w in data["weeks"])
 
 
-
-
-
-
-
-
-
-
-
-def test_day_view_with_an_invalid_date_is_not_found(conn):
-    with pytest.raises(HTTPException) as err:
-        calendar_router.day_view("abc", _request("/calendar/day/abc"), conn=conn)
-    assert err.value.status_code == 404

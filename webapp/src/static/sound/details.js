@@ -1,4 +1,4 @@
-/* One song's details in Sound's right panel (István, 2026-12-17): Curodav's own view rows (CCUI.inspector), the same
+/* One song's details in Sound's right panel (István, 2026-12-17): Curodav's own view rows (cd-inspector), the same
    the main app's right panel uses. A click on a value edits it in place and it is written into the file at once: the row
    says Saving, then Saved; the song's line on the page changes with it (no window, no Save button, no reload).
    The panel takes the queue's place; opening the queue closes it. */
@@ -10,7 +10,7 @@
   const C = S.care;
   const t = (text, vars) => window.t(text, vars);
   const side = document.getElementById("side");
-  const panel = h("aside", { class: "snd-queue snd-details", id: "songPanel", hidden: true, "aria-label": t("Song details") });
+  const panel = h("aside", { class: "snd-queue snd-details cd-side", id: "songPanel", hidden: true, "aria-label": t("Song details") });
   side.after(panel);
 
   let shown = null; // the song in the panel
@@ -33,7 +33,7 @@
     later = setTimeout(() => C.redraw().catch(() => {}), 1500);
   }
   async function write(song, changes) {
-    await C.ask("/songs/" + song.id, changes);
+    await C.change("musicCareChangeSong", changes, { track_id: song.uid });
     follow(song, changes);
   }
 
@@ -51,7 +51,7 @@
     if (full && !full.hidden) full.querySelector('[data-do="close-full"]').click();
     const mine = ++turn;
     let have, words;
-    try { [have, words] = await Promise.all([C.ask("/songs/" + song.id), C.ask("/lyrics/" + song.id)]); } catch (e) { C.failed(e); return; }
+    try { [have, words] = await Promise.all([C.ask("musicCareSong", { track_id: song.uid }), C.ask("musicCareLyricsOf", { track_id: song.uid })]); } catch (e) { C.failed(e); return; }
     if (mine !== turn) return;
     shown = song;
     if (!side.hidden) side.querySelector('[data-do="queue"]').click();
@@ -70,7 +70,7 @@
       if (!picker.dataset.ccCropped) return;
       const file = picker.files[0];
       if (!file) return;
-      const sign = window.CCUI.savingSign(cover.parentNode);
+      const sign = cd.saving(cover.parentNode);
       try { await write(song, { cover: await C.base64(file) }); cover.replaceChildren(S.art(S.library().tracks.find((x) => x.id === song.id) || song, 160)); sign.done(); }
       catch (e) { sign.failed(); C.failed(e); }
       picker.value = "";
@@ -80,7 +80,7 @@
     const shut = h("button", { type: "button", class: "icon-btn", title: t("Close"), "aria-label": t("Close") }, icon("x"));
     shut.addEventListener("click", close);
 
-    const rows = window.CCUI.inspector();
+    const rows = cd("inspector").make();
     const text = (key, label, iconName, extra) => ({ key, label, icon: iconName, value: tags[key], edit: "text",
       save: async (value) => { await write(song, { [key]: value }); tags[key] = value; if (key === "title") heading.firstChild.textContent = value || t("Untitled"); return value; }, ...(extra || {}) });
     rows.add(text("title", "Title", "type"));
@@ -94,14 +94,14 @@
         if (boss && artistsBefore.includes(boss) && !names.includes(boss) && names[0]) {
           const mates = S.library().tracks.filter((x) => x.id !== song.id && (x.albumartist || x.artist) === boss && (x.album || "") === album);
           const what = album ? t("the album %(album)s", { album: C.q(album) }) + (mates.length ? " (" + C.many(mates.length + 1, "song") + ")" : "") : t("this song");
-          if (await window.CCUI.confirm(t("Change the album artist of %(what)s from %(old)s to %(new)s too? Albums and artist pages follow the album artist.",
+          if (await cd.confirm(t("Change the album artist of %(what)s from %(old)s to %(new)s too? Albums and artist pages follow the album artist.",
             { what, old: C.q(boss), new: C.q(names[0]) }), { confirmLabel: t("Change it too") })) {
             changes.albumartist = names[0];
-            others = mates.map((x) => x.id);
+            others = mates.map((x) => x.uid);
           }
         }
         await write(song, changes);
-        if (others.length) await C.changing("Writing the songs", () => C.ask("/bulk", { ids: others, changes: { albumartist: changes.albumartist } }));
+        if (others.length) await C.changing("Writing the songs", () => C.change("musicCareChangeSongs", { ids: others, changes: { albumartist: changes.albumartist } }));
         if (changes.albumartist) { tags.albumartist = changes.albumartist; rows.set("albumartist", changes.albumartist); }
         artistsBefore = names;
         heading.lastChild.textContent = names.join(", ");
@@ -120,7 +120,7 @@
       ["language", "Language", "languages", () => code("language", "language", "Language", "languages")],
       ["lyrics", "Lyrics", "mic", () => ({ key: "lyrics", label: "Lyrics", icon: "mic", value: lyrics, edit: "long",
         show: (v) => h("span", { class: "vi-text snd-details-lyrics" }, v),
-        save: async (value) => { await C.ask("/songs/" + song.id, { lyrics: value }); lyrics = value; S.paintLyrics(); return value; } })],
+        save: async (value) => { await C.change("musicCareChangeSong", { lyrics: value }, { track_id: song.uid }); lyrics = value; S.paintLyrics(); return value; } })],
     ];
     function code(key, kind, label, iconName) {
       return { key, label, icon: iconName, value: tags[key], edit: "choice", show: (v) => C.codeName(kind, v),
@@ -131,7 +131,7 @@
     const filled = (key) => (key === "lyrics" ? !!lyrics.trim() : key === "genre" ? genresOf(tags.genre).length > 0 : !!String(tags[key] || "").trim());
     OPTIONAL.filter(([key]) => filled(key)).forEach(([, , , make]) => rows.add(make()));
     rows.addDetail(OPTIONAL.map(([key, label, iconName, make]) => ({ key, label, icon: iconName, add: make })));
-    const file = window.CCUI.inspector();
+    const file = cd("inspector").make();
     file.add({ key: "path", label: "File", icon: "file-music", value: have.path });
 
     const fill = (bySound) => C.findSong(song, { title: tags.title, artist: artistsBefore[0] || "", album: tags.album }, bySound, async (r) => {
@@ -140,7 +140,7 @@
       if (r.artists && r.artists.length) changes.artists = r.artists;
       if (!Object.keys(changes).length) { toast("The song already has these details"); return; }
       try {
-        await C.ask("/songs/" + song.id, changes);
+        await C.change("musicCareChangeSong", changes, { track_id: song.uid });
         await C.applied(t("Filled from %(album)s", { album: r.album + (r.date ? " (" + r.date.slice(0, 4) + ")" : "") }));
         if (shown === song) S.showSong(song);
       } catch (e) { C.failed(e); }
@@ -154,22 +154,22 @@
         ...(have.cover ? [["Remove the cover", async () => { try { await write(song, { cover: "" }); have.cover = false; cover.replaceChildren(S.art({}, 160)); toast("Cover removed"); } catch (err) { C.failed(err); } }, { icon: "image-off" }]] : []),
         null,
         ["Delete track", () => C.confirm(t("Move %(title)s to the bin?", { title: song.title || t("this song") }), t("Move to bin"), async () => {
-          await C.ask("/trash", { ids: [song.id] });
+          await C.change("musicCareTrash", { ids: [song.uid] });
           close();
           await C.applied("Song moved to the bin");
         }), { icon: "trash", danger: true }],
       ]);
     });
-    panel.replaceChildren(
-      h("div", { class: "snd-side-head" }, h("strong", {}, t("Song")), h("span", { class: "spacer" }), menu, shut),
-      h("div", { class: "snd-details-top" }, cover, picker, heading),
-      rows.el, file.el);
+    // The side panel's head (kit "Side panel"): the cover, the song's title and artists, then ⋯ and X.
+    heading.classList.add("cd-side-title");
+    cover.classList.add("cd-side-pic");
+    panel.replaceChildren(h("div", { class: "snd-side-head cd-side-head" }, cover, picker, heading, menu, shut), rows, file);
   }
 
   // Escape closes the panel when nothing else is open over it.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || panel.hidden || e.defaultPrevented) return;
-    if (document.querySelector(".modal-overlay, .action-menu-panel.is-open, .dtf-panel:not([hidden])")) return;
+    if (cd.window.isOpen() || cd.floating.isOpen()) return;
     if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) return;
     close();
   });

@@ -117,6 +117,17 @@
   }
 
   setup();
+  // The header's Today (async_calendar.js): back to the hour of now, whatever was scrolled before.
+  window.CCCalendarNow = {
+    scrollToNow() {
+      const root = region();
+      const scroller = root && root.querySelector(".time-grid-wrap");
+      if (!scroller) return;
+      lastScrollTop = null;
+      scroller.scrollTop = 0;
+      autoScroll(root);
+    },
+  };
   // Reposition the line on the minute boundary, then every minute.
   setTimeout(function tick() {
     placeNowLine();

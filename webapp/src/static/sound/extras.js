@@ -4,7 +4,7 @@
   "use strict";
   const S = window.ccSound;
   if (!S) return;
-  const { h, icon, views, tile, link, art, picture, tracksOf, toast, send, empty, many, audio, attempt } = S;
+  const { h, icon, views, tile, link, art, picture, tracksOf, toast, api, empty, many, audio, attempt } = S;
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (e) { return fallback; } };
   const keep = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked */ } };
   // Rows as in Curodav's Settings: a heading, then a card of rows with an icon badge, a label and its control.
@@ -18,14 +18,10 @@
   const select = (current, entries) => h("button", { type: "button", class: "btn snd-select", "aria-haspopup": "true", onclick: (e) => S.openMenu(e.currentTarget, entries()) }, h("span", {}, current), icon("chevron-down"));
   S.look = { badge, label, row, linkRow, group, select };
   const toggleSwitch = (text, on, changed, hint, name) => {
-    const node = document.getElementById("switch").content.firstElementChild.cloneNode(true), input = node.querySelector("input");
-    input.checked = on;
-    input.setAttribute("aria-label", text);
-    input.addEventListener("change", () => changed(input.checked, input));
+    const node = cd("switch", { checked: on, label: text, onchange: () => changed(node.checked, node) });
     return row(name || "sliders-horizontal", text, hint, node);
   };
-  const form = (id) => document.getElementById(id).content.firstElementChild.cloneNode(true);
-  const playlistUrl = (uid) => "/sound/data/playlists/" + encodeURIComponent(uid);
+  const form = (id) => cd.template(id);
 
   // ---------------------------------------------------------------- playlists
   views.playlists = () => {
@@ -50,16 +46,13 @@
   const OTHER = { artist: (v) => "artist has " + v, favourite: () => "favourites only", min_plays: (v) => "played " + v + " times or more",
     added_days: (v) => "added in the last " + v + " days", limit: (v) => "at most " + v + " songs" };
   const sendPicture = async (uid, file) => {
-    const body = new FormData();
-    if (file) body.append("file", file);
-    const resp = await fetch(playlistUrl(uid) + "/picture", { method: "POST", body });
-    if (!resp.ok) throw new Error("The picture could not be saved");
+    await api.musicSetPicture({ uid }, { file });
   };
   // One window makes and changes every playlist. With `songs`, the new one is made holding them.
   S.playlistWindow = async (p, { songs, name, added } = {}) => {
     S.closeMenu();
     const rules = (p && p.rules) || {}, box = form("playlist-fields"), field = (key) => box.querySelector('[name="' + key + '"]');
-    const allowed = await fetch("/sound/care/genres").then((r) => r.json()).then((x) => x.allowed).catch(() => []);
+    const allowed = await api.musicCareGenres().then((x) => x.allowed).catch(() => []);
     field("name").value = p ? p.name : name || "";
     field("description").value = (p && p.description) || "";
     for (const key of ["year_from", "year_to"]) field(key).value = rules[key] ?? "";
@@ -95,15 +88,16 @@
     };
     const state = () => JSON.stringify([field("name").value, field("description").value, field("picture").value, field("remove_picture").value, filling(), ruled()]);
     const start = state(), startRules = JSON.stringify(ruled());
-    const w = S.win({ title: p ? "Edit playlist" : "New playlist", body: [box], dirty: () => state() !== start,
-      primary: { label: p ? "Save" : "Create", work: async () => {
+    const w = S.win({ title: p ? "Edit playlist" : "New playlist", kind: p ? "view" : "new", menu: p ? [{ label: window.t("Delete"), icon: "trash", danger: true, onSelect: () => S.deletePlaylist(p).then((gone) => gone && w.close(true)) }] : null,
+      body: [box], dirty: () => state() !== start, done: !!p,
+      primary: { label: p ? "Done" : "Create", icon: "plus", work: async () => {
         const body = { name: field("name").value.trim(), description: field("description").value };
         if (!body.name) { toast("A playlist needs a name"); return false; }
-        const uid = p ? p.uid : (await send("/sound/data/playlists", { name: body.name })).uid;
+        const uid = p ? p.uid : (await api.musicNewPlaylist({ name: body.name })).uid;
         if (songs) body.tracks = songs.map((t) => t.path);
         // The rules are written only when they changed, so renaming does not drop the others.
         if (filling() && (!p || JSON.stringify(ruled()) !== startRules)) body.rules = ruled();
-        await send(playlistUrl(uid), body);
+        await api.musicChangePlaylist({ uid }, body);
         const file = field("picture").files[0];
         if (file || field("remove_picture").value) await sendPicture(uid, file);
         await S.load();
@@ -117,11 +111,14 @@
   S.editPlaylist = (p) => S.playlistWindow(p);
   // Playlists in and out as M3U (music_m3u.py): an export works in any player from the music folder's top; an import
   // takes a playlist file of any player and keeps the songs it finds in this music.
-  S.exportPlaylist = (p) => {
-    const a = h("a", { href: playlistUrl(p.uid) + "/m3u", download: "" });
+  S.exportPlaylist = async (p) => {
+    let file;
+    try { file = await api.musicPlaylistM3u({ uid: p.uid }); } catch (e) { toast(e.message, { variant: "error" }); return; }
+    const url = URL.createObjectURL(file), a = h("a", { href: url, download: p.name.replace(/[\\/:*?"<>|]/g, " ").trim() + ".m3u8" });
     document.body.append(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
     toast("Saved. Put the file in your music folder's top so players find its songs.");
   };
   S.importPlaylist = () => {
@@ -131,12 +128,8 @@
       const file = input.files[0];
       input.remove();
       if (!file) return;
-      const body = new FormData();
-      body.append("file", file);
       try {
-        const resp = await fetch("/sound/data/playlists/import", { method: "POST", body });
-        const got = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw new Error(got.detail || "The playlist could not be read");
+        const got = await api.musicImportPlaylist({ file });
         await S.load();
         location.hash = link("playlist", got.uid);
         const more = got.missing_count ? ", " + got.missing_count + " not in your music: " + got.missing.slice(0, 3).join("; ") + (got.missing_count > 3 ? "…" : "") : "";
@@ -179,13 +172,13 @@
     const song = path && S.byPath().get(path);
     const line = h("div", { class: "snd-rank" }, h("span", {}, label), h("span", { class: "snd-rank-end" }, h("span", { class: "snd-sub" }, String(plays)),
       song ? S.iconButton("More", "more", (e) => S.songMenu(e.currentTarget, song)) : null));
-    if (song) line.addEventListener("contextmenu", (e) => { e.preventDefault(); S.songMenu(line, song, null, { x: e.clientX, y: e.clientY }); });
+    if (song) cd.contextMenu(line, () => S.songItems(song));
     line.style.setProperty("--share", plays / rows[0][1]);
     return line;
   })) : null;
   views.stats = () => {
-    S.header("stats:" + range, h("div", { class: "segmented snd-periods", role: "group", "aria-label": "Time" }, [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]]
-      .map(([key, name]) => h("button", { type: "button", class: "seg-btn" + (range === key ? " active" : ""), "aria-pressed": String(range === key), onclick: () => { range = key; S.render(); } }, name))));
+    S.header("stats:" + range, cd("segmented", { class: "snd-periods", label: "Time", value: range, choices: [["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All time"]],
+      onchange: (e) => { range = e.currentTarget.value; S.render(); } }));
     const body = h("div", {}, empty("Counting…"));
     const draw = (f) => body.replaceChildren(...[
       h("div", { class: "snd-figures" }, [[spent(f.seconds), "listened"], [f.plays, "songs played"], [f.days, "days with music"]]
@@ -195,7 +188,7 @@
     const known = figures && figures.range === range ? JSON.stringify(figures.found) : "";
     if (known) draw(figures.found);
     const mine = range;
-    fetch("/sound/data/stats?range=" + mine).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    api.musicStats({ range: mine })
       .then((found) => { figures = { range: mine, found }; if (mine === range && JSON.stringify(found) !== known) draw(found); })
       .catch(() => body.replaceChildren(empty("The figures could not be loaded")));
     return [h("h1", {}, "Statistics"), body];
@@ -243,7 +236,8 @@
   function build() {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (graph || !Context || !(sound.eq || sound.loudness)) return;
-    const context = new Context(), level = context.createGain();
+    // Long buffers: Bluetooth crackles when short ones run dry, and music needs no quick reaction.
+    const context = new Context({ latencyHint: "playback" }), level = context.createGain();
     const filters = BANDS.map((f) => Object.assign(context.createBiquadFilter(), { type: "peaking" }));
     filters.forEach((node, i) => { node.frequency.value = BANDS[i]; node.Q.value = 1.41; });
     [level, ...filters, context.destination].reduce((from, to) => { from.connect(to); return to; }, context.createMediaElementSource(audio));
@@ -255,14 +249,14 @@
     const bands = sound.eq ? sound.bands : FLAT;
     graph.filters.forEach((node, i) => { node.gain.value = bands[i] || 0; });
     // Boosted bands are made room for, so loud passages do not clip.
-    const room = -Math.max(0, ...bands) / 2, even = sound.loudness && gain != null ? Math.min(0, gain) : 0;
+    const room = -Math.max(0, ...bands) / 2, even = sound.loudness && gain != null ? gain : 0; // the server lifts a quiet song only as far as its peak allows
     graph.level.gain.value = Math.pow(10, (room + even) / 20);
     if (graph.context.state === "suspended" && !audio.paused) graph.context.resume();
   }
   async function loudnessOf(track) {
     gain = null;
     if (sound.loudness && track) {
-      if (!(track.id in known)) known[track.id] = await fetch("/sound/data/gain/" + track.id).then((r) => r.json()).then((x) => x.gain).catch(() => null);
+      if (!(track.id in known)) known[track.id] = await api.musicGain({ track_id: track.uid }).then((x) => x.gain).catch(() => null);
       if (S.current() && S.current().id !== track.id) return;
       gain = known[track.id];
     }
@@ -292,7 +286,7 @@
   // The genre list (István, 2026-12-13): one name per line; songs keep the genre they have when it leaves the list.
   async function genreWindow() {
     let found;
-    try { found = await fetch("/sound/data/genres").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+    try { found = await api.musicGenreList(); }
     catch (e) { toast("The genres could not be read", { variant: "error" }); return; }
     const text = h("textarea", { name: "genres", rows: 14, spellcheck: "false", "aria-label": "Genres, one per line" });
     text.value = found.genres.join("\n");
@@ -302,16 +296,16 @@
     const recount = () => { count.textContent = many(new Set(names()).size, "genre"); };
     text.addEventListener("input", recount);
     recount();
-    const reset = h("button", { type: "button", class: "btn ghost", onclick: () => { text.value = found.built_in.join("\n"); recount(); } }, "Use the built-in list");
-    S.win({ title: "Genres", dirty: () => text.value !== before,
+    S.win({ title: "Genres", menu: [{ label: window.t("Use the built-in list"), icon: "rotate-ccw", onSelect: () => { text.value = found.built_in.join("\n"); recount(); } }], dirty: () => text.value !== before,
       body: [h("label", { class: "field is-wide" }, h("span", {}, "Genres, one per line"), text), count],
-      secondary: [reset],
-      primary: { label: "Done", icon: "check", work: async () => {
+      primary: { label: window.t("Save"), icon: "check", work: async () => {
         if (!names().length) { toast("Keep at least one genre"); return false; }
-        const got = await send("/sound/data/genres", { genres: names() });
+        const got = await api.musicSetGenreList({ genres: names() });
         toast(window.t("%(what)s in the list", { what: many(got.genres.length, "genre") }));
       } } });
     text.focus();
+    text.setSelectionRange(0, 0);
+    text.scrollTop = 0;
   }
   // What the server keeps (address, music folder, lyrics online, songs recognised by sound) is set in Curodav, Settings > Web apps > Sound
   // (2026-12-13); this view keeps what belongs to this browser.
@@ -321,13 +315,13 @@
       linkRow("settings", "Sound in Curodav's settings", "Address, music folder, lyrics online, songs recognised by sound", "/settings/web-apps/sound"),
       // Kept on the server, so the phone follows it too (István, 2026-12-17). Turning it over also resets the lyrics' own switch.
       toggleSwitch("Latin letters", S.library().letters !== false, (on) => attempt(async () => {
-        await send("/sound/data/letters", { on });
+        await api.musicLetters({ on });
         await S.load();
         S.lyricsLatinReset();
         S.render();
       }, "The setting could not be saved"), "Japanese, Korean, Chinese and Cyrillic titles, names and lyrics in Latin letters, here and on the phone", "languages"));
     return [h("h1", {}, "Settings"), h("div", { class: "snd-settings settings-stack" }, ...appearance,
-      ...group("Playing", toggleSwitch("Even loudness", sound.loudness, (on) => { sound.loudness = on; store(); loudnessOf(S.current()); }, "Turns loud tracks down, when the files carry ReplayGain", "volume-2")),
+      ...group("Playing", toggleSwitch("Even loudness", sound.loudness, (on) => { sound.loudness = on; store(); loudnessOf(S.current()); }, "Plays every song at one level: loud ones down, quiet ones up", "volume-2")),
       ...equaliser(),
       ...group("Library",
         linkRow("sparkles", "Library care", "Duplicates, genres, artists, lyrics, file names", "#/care"),

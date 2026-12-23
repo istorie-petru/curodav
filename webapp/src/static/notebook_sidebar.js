@@ -1,30 +1,15 @@
 (function () {
-  var release = null;
-  function closeAllSelects() {
-    if (release) { var r = release; release = null; r(); }
-    document.querySelectorAll(".notebook-sidebar-select.is-open").forEach(function (w) {
-      w.classList.remove("is-open");
-      var trigger = w.querySelector(".notebook-sidebar-select-trigger");
-      if (trigger) trigger.setAttribute("aria-expanded", "false");
-    });
-  }
+  var open = null; // the list of the sidebar's views while it shows
+  function closeAllSelects() { if (open) open.close(); }
 
   document.addEventListener("click", function (e) {
     var trigger = e.target.closest(".notebook-sidebar-select-trigger");
     if (trigger) {
       var wrap = trigger.closest(".notebook-sidebar-select");
-      var wasOpen = wrap.classList.contains("is-open");
-      closeAllSelects();
-      if (!wasOpen) {
-        wrap.classList.add("is-open");
-        trigger.setAttribute("aria-expanded", "true");
-        // Below its trigger, or above it when there is more room (rule F15).
-        var panel = wrap.querySelector(".notebook-sidebar-select-panel");
-        if (panel) {
-          window.CCUI.place(panel, { anchor: trigger, matchWidth: true });
-          release = window.CCUI.floating.open(closeAllSelects, { panel: panel, anchor: trigger });
-        }
-      }
+      if (open && open.anchor === trigger) { closeAllSelects(); return; }
+      wrap.classList.add("is-open");
+      open = cd.popover({ panel: wrap.querySelector(".notebook-sidebar-select-panel"), anchor: trigger, matchWidth: true, host: wrap, stay: true,
+        onClose: function () { open = null; wrap.classList.remove("is-open"); } });
       return;
     }
 

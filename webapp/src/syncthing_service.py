@@ -71,6 +71,10 @@ def target(db_path: str | Path, kind: str) -> Path:
     tree = Path(os.environ.get("CC_FILES_DIR", "").strip() or Path(db_path).parent / "files").expanduser() / "Collections"
     if kind in IN_TREE:  # videos and notes live in the file tree itself, where the explorer, Sound and the Notebook read them
         return tree / TARGETS[kind][1]
+    if kind == "photos":  # the Captures admin's folder: in the app's own data folder once the split moved it there (canon 23)
+        from . import captures
+
+        return captures.folder(db_path)
     if kind == "calibre" and (tree / "Books" / ".curodav-books").exists():  # the books left Calibre (book_store.py)
         return tree / "Books"
     return libraries_dir(db_path) / TARGETS[kind][1]

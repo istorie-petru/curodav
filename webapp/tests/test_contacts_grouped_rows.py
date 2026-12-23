@@ -136,7 +136,7 @@ class TestRowActions:
         _make_contact(conn, "c1", full_name="Ada Lovelace")
         body = contacts_router.list_contacts(_request(), conn=conn).body.decode()
         row = body[body.index('data-uid="c1"'):]
-        assert 'role="menuitem" href="/contacts/c1/edit" data-modal' in row
+        assert 'href="/contacts/c1/edit" icon="edit" data-modal' in row
         assert 'action="/contacts/c1/delete"' in row
         assert 'data-cc-change="contact"' in row
         assert 'data-delete-undo="Ada Lovelace"' in row

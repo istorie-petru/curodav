@@ -31,7 +31,7 @@
     el.addEventListener("touchmove", (e) => {
       if (armed && e.cancelable) e.preventDefault();
     }, { passive: false });
-    el.addEventListener("contextmenu", (e) => { if (armed || timer) e.preventDefault(); });
+    el.setAttribute("data-cd-hold", ""); // a hold is this drag, not the right click menu (ui/kit/context.js)
     el.addEventListener("pointerup", () => { armed = false; });
     el.addEventListener("pointercancel", () => { armed = false; });
 

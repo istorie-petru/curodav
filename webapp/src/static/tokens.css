@@ -115,7 +115,7 @@
   --text-sm:13px;--text-base:15px;--text-lg:17px;--text-xl:18px;
   --text-xs:12px;--text-2xs:11px;
 
-  --font-weight-regular:400;--font-weight-bold:600;
+  --font-weight-regular:400;--font-weight-strong:500;--font-weight-text:600;
 
   --radius-control:12px;--radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
 
@@ -168,8 +168,9 @@
   --z-nav-scrim:140;     /* .mobile-nav-scrim -- the mobile drawer's backdrop */
   --z-overlay-panel:150; /* portaled dropdown/popover panels that escape modal/overflow clipping (.multiselect-panel, .action-menu-panel, .color-popover, .icon-popover, .dtp-panel), and .tabbar's own bottom-sheet drawer mode below the mobile breakpoint */
   --z-mobile-tabbar:160; /* .mobile-tabbar -- the persistent 3-button mobile bar, above the drawer/scrim so it stays reachable while the drawer is open */
-  --z-modal-stacked:200; /* a second overlay meant to render above an already-open modal (.command-palette-overlay, .cropper-overlay) */
+  --z-modal-stacked:200; /* a second overlay meant to render above an already-open modal (a crop window) */
   --z-toast:200;         /* .toast-stack -- same tier as --z-modal-stacked today, kept as its own token since the two are conceptually different */
+  --z-floating:300;      /* every menu, dropdown and date picker while open (cd.popover): above windows, stacked windows and bars */
   --z-top:1000;          /* the app's highest layer (.skip-link, .drag-ghost) */
 }
 [data-theme="dark"]{

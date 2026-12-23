@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import files_tree, notebook_markdown, notebook_markdown_names
+from . import files_tree, notebook_markdown, notebook_markdown_names, sources
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -415,6 +415,7 @@ def sync(conn: sqlite3.Connection, root: Path | None = None, restored: bool = Fa
             if counts["read"] or counts["new"]:  # a title read from a file changes how other notes link to it
                 again = _sync(conn, root)
                 counts = {k: counts[k] + again[k] for k in counts}
+            sources.sync_file(conn)  # sources.bib sits beside the notes and is read again the same way
             return counts
         except Exception:
             logger.exception("Notes and their files could not be brought in line")
@@ -653,6 +654,11 @@ def notes_by_path(conn, prefix: str) -> dict[str, str]:
 
 def _disk_signature(root: Path) -> str:
     files, conflicts = _scan(root)
+    try:  # sources.bib (src/sources.py) is read again in the same pass when it changes
+        bib = os.stat(root / sources.FILE)
+        files = {**files, sources.FILE: bib}
+    except OSError:
+        pass
     return _digest("|".join(f"{rel}:{st.st_size}:{st.st_mtime_ns}:{st.st_ino}" for rel, st in sorted(files.items())) + "|" + ",".join(conflicts))
 
 

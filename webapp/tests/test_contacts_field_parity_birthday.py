@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from cd_tags import tag
 import vobject
 from starlette.requests import Request
 
@@ -256,10 +257,11 @@ class TestRenderedMarkup:
         assert contacts_router._parse_birthday_field("2000-05-17", "1") == "--05-17"
         assert contacts_router._parse_birthday_field("1990-05-17", "") == "1990-05-17"
 
-    def test_edit_form_shows_a_yearless_birthday_with_the_switch_on(self, conn):
+    def test_edit_form_shows_a_yearless_birthday_without_its_year(self, conn):
         uid = _make_contact(conn, birthday="--05-17")
         body = contacts_router.edit_contact_form(uid, _fake_request(f"/contacts/{uid}/edit"), conn=conn).body.decode()
-        assert 'value="2000-05-17"' in body and 'name="birthday_yearless"' in body and "role=\"switch\" name=\"birthday_yearless\" value=\"1\" checked" in body
+        day = tag(body, "cd-date-field", name="birthday")  # "No year" is a word of the day's own menu
+        assert day["value"] == "2000-05-17" and day["no-year"] == "birthday_yearless" and "year-unknown" in day
 
     def test_detail_shows_formatted_full_birthday(self, conn):
         uid = _make_contact(conn, birthday="1990-05-17")

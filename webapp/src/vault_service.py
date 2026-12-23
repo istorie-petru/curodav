@@ -261,6 +261,22 @@ def list_entries(db: kdbx.Database, *, space: str | None = None, query: str = ""
     return out
 
 
+def entries_for_contact(db: kdbx.Database, contact_uid: str) -> list[dict]:
+    """The live entries tied to one contact through their curodav.contact field, for the contact's own view."""
+    if not contact_uid:
+        return []
+    parents = _parents(db)
+    out = []
+    for entry in _entries(db):
+        if parents.get(entry) is not None and parents[entry].tag == "History":
+            continue
+        if _strings(entry).get(CONTACT_FIELD, ("",))[0] != contact_uid or _in_bin(db, entry, parents):
+            continue
+        out.append(summary(db, entry, parents))
+    out.sort(key=lambda r: r["title"].lower())
+    return out
+
+
 def all_tags(db: kdbx.Database) -> list[str]:
     tags = {t.strip() for e in _entries(db) for t in (e.findtext("Tags") or "").replace(",", ";").split(";") if t.strip()}
     return sorted(tags, key=str.lower)

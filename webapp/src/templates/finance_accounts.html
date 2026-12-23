@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Accounts") }}{% endblock %}
 {% block main_class %}main-shell{% endblock %}
-{# A list page: an account opens in the right panel (static/modal.js docks its view window there on a computer). #}
+{# A list page: an account opens in the right panel (static/ui/kit/window.js docks its view window there on a computer). #}
 {% block main_attrs %} data-panel-page{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}"><link rel="stylesheet" href="{{ static_url('finance.css') }}">{% endblock %}
 {% block content %}

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import chosen, tag
 from fastapi import HTTPException
 from starlette.requests import Request
 
@@ -130,11 +131,6 @@ class TestRoutesApplyTheDropdown:
 class TestFormRendering:
     """The Project dropdown is gone: a project is one more tag in the Tag dropdown."""
 
-    def _options(self, body, name):
-        import re
-        tags = re.findall(rf'<input type="(?:radio|checkbox)" name="{name}" value="([^"]*)"([^>]*)>', body)
-        return [(v, "checked" if re.search(r"\bchecked\b", rest) else "") for v, rest in tags]
-
     def test_task_form_has_no_project_dropdown(self, conn):
         body = tasks_router.new_task_form(_request("/tasks/new"), conn=conn).body.decode()
         assert 'name="project_field"' not in body and 'name="item_tags_field" value="1"' in body
@@ -142,16 +138,16 @@ class TestFormRendering:
     def test_edit_task_form_preselects_its_project_as_a_tag(self, conn):
         _task(conn, "t1", ["Trip", "urgent"])
         body = tasks_router.edit_task_form("t1", _request("/tasks/t1/edit"), conn=conn).body.decode()
-        assert sorted(v for v, c in self._options(body, "item_tags") if c) == ["Trip", "urgent"]
+        assert sorted(chosen(tag(body, "cd-choice", name="item_tags"))) == ["Trip", "urgent"]
 
     def test_edit_event_form_has_it_too(self, conn):
         _event(conn, "e1", ["Thesis"])
         body = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn).body.decode()
-        assert [v for v, c in self._options(body, "item_tags") if c] == ["Thesis"]
+        assert chosen(tag(body, "cd-choice", name="item_tags")) == ["Thesis"]
 
     def test_quick_add_task_from_a_project_page_prefills_it(self, conn):
         body = tasks_router.new_task_form(_request("/tasks/new"), project="Trip", conn=conn).body.decode()
-        assert [v for v, c in self._options(body, "item_tags") if c] == ["Trip"]
+        assert chosen(tag(body, "cd-choice", name="item_tags")) == ["Trip"]
 
     def test_dropdown_offers_labels_without_a_tag_yet_and_hides_archived_unless_carried(self, conn):
         from src import tags

@@ -4,9 +4,9 @@
 {% from "_settings_rows.html" import row_badge %}
 {% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
-{% call modal(kind="pick", title=title, size="medium") %}
+{% call modal(kind="view", title=title, size="medium") %}
 <p class="muted">{{ _("%(a)s books. Each opens in a new tab, where its details edit in place.", a=(rows|length)) }}</p>
-<div class="card">
+<div class="settings-window-card">
     {% for r in rows %}
     <a class="settings-field-row settings-link-row" href="/library/{{ r.uid|urlencode }}" target="_blank" rel="noopener">
         {{ row_badge('book-open') }}

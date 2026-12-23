@@ -5,8 +5,7 @@
 {% block title %}{{ _("Make up a class") }}{% endblock %}
 {% block content %}
 {# The class keeps its place in the timetable; it moves to the new day and hours and is marked made up. Marking it anything else brings it back. #}
-{% call modal(kind="form", title='Make up: ' ~ discipline ~ ', ' ~ (event.start_at[:10]|short_day), size="small", form='university-makeup-form') %}
-<div class="card">
+{% call modal(kind="action", title=_("Make up: %(a)s, %(b)s", a=discipline, b=(event.start_at[:10]|short_day)), size="small", form='university-makeup-form') %}
 <form method="post" id="university-makeup-form" action="/university/class/{{ event.uid }}/makeup">
     <div class="field-grid">
         <div class="field field-wide"><label>{{ _("New date") }}</label>{{ date_field('day', event.start_at[:10], label='New date', required=true) }}</div>
@@ -15,6 +14,5 @@
         <div class="field field-wide"><label>{{ _("Note") }}</label>{{ text_input({'name': 'note', 'value': note, 'maxlength': 200}) }}</div>
     </div>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

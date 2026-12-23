@@ -39,8 +39,9 @@ if [[ "$PREVIEW" == 1 ]]; then
         CURODAV_AUTH_USERNAME CURODAV_AUTH_PASSWORD CURODAV_AUTH_SECRET CURODAV_ENV_FILE CURODAV_FILES_DIR CURODAV_MUSIC_DIR \
         CURODAV_DB_PATH CURODAV_BACKUP_DIR CURODAV_PHOTO_CACHE_DIR
   export CC_DB_PATH="$DATA/curodav.sqlite" CC_SKIP_AUTH=1 CC_DEPLOY_MODE=local
+  export CURODAV_PORT="$PORT" CURODAV_HUB_URL="http://127.0.0.1:$PORT"  # the app workers beside the hub (Captures) reach it here
   export CC_MODULES="${CC_MODULES:-notebook,library,finance,academic,teaching,captures,accounts,texign}"
-  uv sync --quiet
+  uv sync --quiet --extra ai  # Captures' AI packages too, so a preview can try the models (plain uv sync would remove them)
   repair_urllib3
   uv run --quiet python scripts/build_static_bundle.py
   if [[ ! -f "$CC_DB_PATH" ]]; then

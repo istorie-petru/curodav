@@ -59,6 +59,7 @@
  "Classes": "Clase",
  "Classes from the programmes": "Clase din programe",
  "Code": "Cod",
+ "Competence": "Competență",
  "Competențe": "Competențe",
  "Competențe specifice": "Competențe specifice",
  "Conținuturi": "Conținuturi",
@@ -233,5 +234,6 @@
  "scoresheet": "foaie de răspuns",
  "student": "elev",
  "year plan": "planificare",
- "· room": "· sala"
+ "· room": "· sala",
+ "How many classes": "Câte clase"
 }

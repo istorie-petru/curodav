@@ -11,7 +11,7 @@
   --hdr-glass-hover:color-mix(in srgb, var(--fg-on-accent) 26%, transparent); --hdr-glass-active:color-mix(in srgb, var(--fg-on-accent) 24%, transparent);
   background:linear-gradient(120deg, var(--accent) 0%, var(--accent-grad-end, var(--accent)) 100%); color:var(--fg-on-accent);
 }
-.page-header-narrow:not(.has-banner) .page-header-narrow-icon, .page-header-narrow:not(.has-banner) .page-header-narrow-back, .page-header-narrow:not(.has-banner) .cal-nav-label{color:var(--fg-on-accent);}
+.page-header-narrow:not(.has-banner) .page-header-narrow-back{color:var(--fg-on-accent);}
 .page-header-narrow:not(.has-banner) .header-add, .page-header-narrow:not(.has-banner) .btn.primary{background:var(--hdr-glass-hover); color:var(--fg-on-accent);}
 .page-header-narrow:not(.has-banner) .header-add:hover, .page-header-narrow:not(.has-banner) .btn.primary:hover{background:color-mix(in srgb, var(--fg-on-accent) 36%, transparent);}
 

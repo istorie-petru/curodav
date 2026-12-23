@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import difflib
 import io
+import functools
 import itertools
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -500,6 +502,21 @@ def duplicates(conn, by_artist: bool = True, by_title: bool = True, by_duration:
     return sorted(out, key=lambda g: (g[0]["artist"].casefold(), g[0]["title"].casefold()))
 
 
+def _stamp(path: str, folders: dict[str, dict[str, os.DirEntry]]) -> str:
+    """The times of a song's file and its sidecar files, as `_beside` finds them, from one listing of its folder. Plain strings:
+    on thousands of songs, Path objects as keys cost more than the listing."""
+    parent, name = os.path.split(path)
+    here = folders.get(parent)
+    if here is None:
+        with os.scandir(parent) as listing:
+            here = folders[parent] = {e.name: e for e in listing}
+    if name not in here:
+        raise FileNotFoundError(path)
+    stem = os.path.splitext(name)[0]
+    names = [name, *(n for s in SIDECARS if (n := stem + s) in here and here[n].is_file(follow_symlinks=True) and not here[n].is_symlink())]
+    return ":".join(str(here[n].stat().st_mtime_ns) for n in names)
+
+
 def _beside(path: Path) -> list[Path]:
     return [f for s in SIDECARS if (f := path.with_suffix(s)).is_file() and not f.is_symlink()]
 
@@ -525,7 +542,7 @@ def trash(conn, ids: list[int], keep: int | None = None) -> int:
                 if not any(path.with_suffix(e).is_file() for e in music.EXTENSIONS if path.with_suffix(e) != path):
                     _to_bin(conn, batch, side, side.relative_to(_root()).as_posix(), "Removed " + side.name)
             _to_bin(conn, batch, path, rel, f"Removed {row['artist']} - {row['title']}",
-                    {"added_at": row["added_at"], "kept": kept, "moved": moved})
+                    {"added_at": row["added_at"], "uid": row["uid"], "kept": kept, "moved": moved})
             conn.execute("DELETE FROM music_tracks WHERE id = ?", (row["id"],))
             conn.commit()
             done += 1
@@ -571,7 +588,7 @@ def undo(conn, batch: str) -> dict[str, int]:
         rows = conn.execute("SELECT * FROM music_changes WHERE batch = ? AND undone_at = '' ORDER BY id DESC", (batch,)).fetchall()
         if not rows:
             raise KeyError(batch)
-        restored: list[tuple[str, str]] = []
+        restored: list[tuple[str, str, str]] = []
         for row in _each("Putting files back", rows):
             data = json.loads(row["data"])
             try:
@@ -580,12 +597,12 @@ def undo(conn, batch: str) -> dict[str, int]:
                 conn.commit()
                 done += 1
                 if data.get("added_at"):
-                    restored.append((data["added_at"], str(_root() / row["path"])))
+                    restored.append((data["added_at"], data.get("uid", ""), str(_root() / row["path"])))
             except Exception:
                 logger.exception("A change could not be undone")
                 failed += 1
         rescan(conn)
-        conn.executemany("UPDATE music_tracks SET added_at = ? WHERE path = ?", restored)
+        conn.executemany("UPDATE music_tracks SET added_at = ?, uid = COALESCE(NULLIF(?, ''), uid) WHERE path = ?", restored)
         conn.commit()
         _drop_merge(conn, batch)  # an undone merge no longer joins the names on show either
     return {"undone": done, "failed": failed}
@@ -639,14 +656,15 @@ def lyrics_overview(conn) -> dict[str, Any]:
     root = _root()
     known = {r["path"]: (r["stamp"], r["state"]) for r in conn.execute("SELECT * FROM music_lyrics_state")}
     songs, fresh = [], []
+    folders: dict[str, dict[str, os.DirEntry]] = {}
+    base = str(root)
     for t in music_listening.tracks(conn):
-        path = root / t["path"]
         try:
-            stamp = ":".join(str(int(f.stat().st_mtime_ns)) for f in [path, *_beside(path)])
+            stamp = _stamp(os.path.join(base, t["path"]), folders)
         except OSError:
             continue
         old = known.get(t["path"])
-        state = old[1] if old and old[0] == stamp else _state(path)
+        state = old[1] if old and old[0] == stamp else _state(root / t["path"])
         if not old or old[0] != stamp:
             fresh.append((t["path"], stamp, state))
         songs.append({"id": t["id"], "title": t["title"], "artist": t["artist"], "album": t["album"], "state": state})
@@ -770,9 +788,9 @@ def albums(conn) -> list[dict[str, Any]]:
     for r in conn.execute("SELECT * FROM music_tracks ORDER BY discnumber, tracknumber, path"):
         found[(r["albumartist"] or r["artist"], r["album"])].append(dict(r))
     looked = {r["album"]: r["state"] for r in conn.execute("SELECT album, state FROM music_album_lookups")}
-    out = []
+    out, real_root = [], root.resolve() if root else None
     for (artist, album), rows in sorted(found.items(), key=lambda x: (x[0][0].casefold(), x[0][1].casefold())):
-        if album and music.inside(root, rows[0]["path"]):
+        if album and music.inside(root, rows[0]["path"], real_root):
             matched = all(r["mb_albumid"] for r in rows)
             out.append({"artist": artist, "album": album, "ids": [r["id"] for r in rows], "matched": matched,
                         "cover": any(r["has_cover"] for r in rows), "state": "" if matched else looked.get(_key(artist, album), "")})
@@ -1008,9 +1026,9 @@ def loose(conn) -> list[dict[str, Any]]:
     """Every song not matched on MusicBrainz, with what its last look-up left (as albums) and whether details are missing."""
     root = _root()
     looked = {r["album"]: r["state"] for r in conn.execute("SELECT album, state FROM music_album_lookups WHERE album LIKE ?", (SONG + "%",))}
-    out = []
+    out, real_root = [], root.resolve() if root else None
     for r in conn.execute("SELECT * FROM music_tracks WHERE mb_albumid = '' ORDER BY artist, album, title"):
-        if music.inside(root, r["path"]) is None:
+        if music.inside(root, r["path"], real_root) is None:
             continue
         rel = music_listening.relative(root, r["path"])
         bare = any(str(r[k] or "").strip().casefold() in UNKNOWN for k in ("artist", "album"))
@@ -1201,12 +1219,7 @@ def _clean(part: str) -> str:
 
 
 def _target(row: dict, folder_template: str, file_template: str, suffix: str) -> str:
-    # Only a bare name, or a number's zero padding: str.format would otherwise reach into the values.
-    for pattern in (folder_template, file_template):
-        for inside in re.findall(r"\{([^{}]*)\}", pattern):
-            name, _, shape = inside.partition(":")
-            if name not in PLACES or shape and not re.fullmatch(r"0?\dd", shape):
-                raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES))
+    _check_patterns(folder_template, file_template)
     values: dict[str, Any] = {k: _clean(str(row.get(k) or "")) for k in ("title", "artist")}
     values["genre"] = _clean((music.split_genres(row.get("genre")) or [""])[0])  # a folder per genre: the first one
     values.update(albumartist=_clean(row["albumartist"] or row["artist"] or "Unknown artist"), album=_clean(row["album"] or "Unknown album"),
@@ -1217,6 +1230,17 @@ def _target(row: dict, folder_template: str, file_template: str, suffix: str) ->
     except (KeyError, ValueError, IndexError, AttributeError):
         raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES)) from None
     return "/".join([*parts, name]) + suffix
+
+
+@functools.lru_cache(maxsize=64)
+def _check_patterns(folder_template: str, file_template: str) -> None:
+    """Only a bare name, or a number's zero padding: str.format would otherwise reach into the values. Checked once per
+    pattern, not once per song."""
+    for pattern in (folder_template, file_template):
+        for inside in re.findall(r"\{([^{}]*)\}", pattern):
+            name, _, shape = inside.partition(":")
+            if name not in PLACES or shape and not re.fullmatch(r"0?\dd", shape):
+                raise ValueError("A pattern may use " + ", ".join("{%s}" % p for p in PLACES))
 
 
 def place_for(conn, row: dict, suffix: str) -> str:
@@ -1232,6 +1256,7 @@ def plan_moves(conn, folder_template: str, file_template: str) -> list[dict[str,
     root = _root()
     out, taken = [], set()
     real_root = root.resolve() if root else None
+    base = str(root)
     for r in conn.execute("SELECT * FROM music_tracks ORDER BY path").fetchall():
         if music.inside(root, r["path"], real_root) is None:
             continue
@@ -1239,7 +1264,7 @@ def plan_moves(conn, folder_template: str, file_template: str) -> list[dict[str,
         new = _target(dict(r), folder_template, file_template, Path(old).suffix)
         if new == old:
             continue
-        clash = new.casefold() in taken or ((root / new).exists() and new.casefold() != old.casefold())
+        clash = new.casefold() in taken or (new.casefold() != old.casefold() and os.path.exists(os.path.join(base, new)))
         taken.add(new.casefold())
         out.append({"id": r["id"], "from": old, "to": new, "clash": clash})
     return out

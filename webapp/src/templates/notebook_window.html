@@ -1,14 +1,24 @@
 {% extends "base.html" %}
 {# A note over the current page (routers/notebook.py note_window): the compact editor (static/md_field.js) saves as you
-   write, the mark in the footer says when it has, and Open page leaves for the note's own page. #}
+   write, the mark in the footer says when it has, and Open page in the ⋯ leaves for the note's own page. #}
 {% from "_modal.html" import modal %}
 {% from "_empty_state.html" import empty_state %}
+{% from "_inputs.html" import text_input %}
 {% block title %}{{ document.title if document else _("Note") }}{% endblock %}
-{% set _footer %}{% if document %}<span class="note-window-mark" data-note-mark role="status">{{ _("Saved") }}</span><a class="btn ghost" href="/notebook/{{ document.uid }}">{{ icon('external-link', 'icon-sm') }} {{ _("Open page") }}</a>{% endif %}{% endset %}
+{% set _menu = [{'label': 'Open page', 'icon': 'external-link', 'href': '/notebook/' ~ document.uid}] if document else [] %}
+{% set _mark %}{% if document %}<span class="note-window-mark" data-note-mark role="status">{{ _("Saved") }}</span>{% endif %}{% endset %}
 {% block content %}
-{% call modal(kind="view", title=(document.title or 'Untitled') if document else 'Note not found', size="large", id="note-window", extra_html=_footer) %}
+{% call modal(kind="reader", title=(document.title or 'Untitled') if document else 'Note not found', size="large", id="note-window", extra_html=_mark, done_menu=_menu) %}
 {% if document %}
-<div class="note-window" data-modal-full data-md-note="{{ document.uid }}" data-content-url="/notebook/{{ document.uid }}/content" aria-label="{{ document.title or 'Untitled' }}"></div>
+{# The title and the note's space and tags sit at the top of the text, edited in place (md_field.js); the window's bar keeps
+   only ⋯, full screen and Close (style.css "Note window"). A note just made here (?new=1) starts in its title and goes away
+   again if it is closed with nothing written. #}
+<div class="note-window" data-modal-full data-md-note="{{ document.uid }}" data-content-url="/notebook/{{ document.uid }}/content"{% if made %} data-md-new{% endif %} aria-label="{{ document.title or 'Untitled' }}">
+    <div class="nw-head">
+        {{ text_input({'class': 'nw-title', 'value': '' if document.title == 'Untitled' else document.title, 'aria-label': _('Title'), 'autocomplete': 'off', 'spellcheck': 'true', 'data-url': '/notebook/' ~ document.uid ~ '/field'}) }}
+        {% if props %}{% set p = props %}{% set p_lite = true %}{% include "_notebook_props.html" %}{% endif %}
+    </div>
+</div>
 {% else %}{{ empty_state('That note is not here any more', 'file-text') }}
 {% endif %}
 {% endcall %}

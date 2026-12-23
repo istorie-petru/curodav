@@ -1,20 +1,15 @@
 {% from "_inputs.html" import text_input %}
-{# The one reference of a section: a single-choice citation dropdown with its pages (or the page's address, for a web page) on one row. #}
-<div class="entry-ref-row entry-ref-single">
-    {% set ms_form_id = 'glossary-term-form' %}
-    {% set ms_name = sref_prefix ~ '_key' %}
-    {% set ms_label = _('Reference') %}
-    {% set ms_items = [{'uid': '', 'name': _('None')}] + reference_items %}
-    {% set ms_selected = ('citation:' ~ sref.ref_uid) if sref else '' %}
-    {% set ms_mode = 'single' %}
-    {% set ms_allow_new = false %}
-    {% set ms_search_always = true %}
-    {% set ms_wide = false %}
-    {% set ms_pill = false %}
-    {% set ms_extra_class = 'entry-ref-pick' %}
-    {% include "_widget_list_multiselect.html" %}
-    {% set _web = sref and sref.is_web %}
-    <div class="field entry-ref-url"{% if not _web %} hidden{% endif %}><label>{{ _("Page URL") }}</label>{{ text_input({'name': sref_prefix ~ '_url', 'value': (sref.page_start if _web else ''), 'form': 'glossary-term-form', 'disabled': (not _web) or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("From page") }}</label>{{ text_input({'name': sref_prefix ~ '_start', 'value': (sref.page_start if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
-    <div class="field entry-ref-page"{% if _web %} hidden{% endif %}><label>{{ _("To page") }}</label>{{ text_input({'name': sref_prefix ~ '_end', 'value': (sref.page_end if sref and not _web else ''), 'form': 'glossary-term-form', 'disabled': _web or none}) }}</div>
+{% from "_view_rows.html" import open_row %}
+{# The one reference of a section: a chosen Source row, then typed rows for its pages (or the page's address, for a web page); an input
+   is typed or chosen, never both (István, 2026-12-22). The pages show once a source is picked (static/entry_reference_pages.js); boxes out of use are not sent. #}
+{% set _web = sref and sref.is_web %}
+<div class="entry-ref-row entry-source vf-rows-group">
+    {% call open_row('book-open', 'Source') %}
+    {% set ms_form_id = 'glossary-term-form' %}{% set ms_name = sref_prefix ~ '_key' %}{% set ms_label = _('Source') %}{% set ms_items = [{'uid': '', 'name': _('No source')}] + reference_items %}
+    {% set ms_selected = ('citation:' ~ sref.ref_uid) if sref else '' %}{% set ms_mode = 'single' %}{% set ms_allow_new = false %}{% set ms_search_always = true %}{% set ms_pill = false %}{% set ms_bare = true %}
+    {% include "_widget_list_multiselect.html" %}{% set ms_bare = false %}{% endcall %}
+    {% call open_row('link', 'Page URL', cls='entry-ref-url', attrs=('' if _web else 'hidden')) %}{{ text_input({'name': sref_prefix ~ '_url', 'value': (sref.page_start if _web else ''), 'form': 'glossary-term-form', 'aria-label': _('Page URL'), 'disabled': (not _web) or none}) }}{% endcall %}
+    {% call open_row('hash', 'From page', cls='entry-ref-page', attrs='data-say="p. " ' ~ ('hidden' if _web or not sref else '')) %}{{ text_input({'name': sref_prefix ~ '_start', 'value': (sref.page_start if sref and not _web else ''), 'form': 'glossary-term-form', 'aria-label': _('From page'), 'disabled': _web or none}) }}{% endcall %}
+    {% call open_row('hash', 'To page', cls='entry-ref-page', attrs='data-join="–" ' ~ ('hidden' if _web or not sref else '')) %}{{ text_input({'name': sref_prefix ~ '_end', 'value': (sref.page_end if sref and not _web else ''), 'form': 'glossary-term-form', 'aria-label': _('To page'), 'disabled': _web or none}) }}{% endcall %}
+    {% if sref %}<a class="vf-add" href="/notebook/sources/{{ sref.ref_uid }}{% if t %}?return_to=/notebook/glossary/{{ t.uid }}{% endif %}" data-modal>{{ icon('external-link', 'icon-sm') }} {{ _("Open the source") }}</a>{% if _web and sref.page_start and sref.page_start.lower().startswith(('http://', 'https://')) %} <a class="vf-add" href="{{ sref.page_start }}" target="_blank" rel="noopener noreferrer">{{ icon('globe', 'icon-sm') }} {{ _("Open the page") }}</a>{% endif %}{% endif %}
 </div>

@@ -1,32 +1,14 @@
+{# A dropdown in a list's toolbar or Filters panel that applies as it is changed: a <cd-choice> (static/ui/kit/choice.js draws it).
+   fd_name, fd_label, fd_items ({value, name, section}), fd_selected, fd_form_id; fd_mode: multi (default), names or single. A
+   single choice's empty value is a real one ("All dates"), so it shows as chosen. #}
 {% set _mode = fd_mode | default('multi') %}
 {% set _single = _mode == 'single' %}
-{% set _names = _mode == 'names' %}
-{# Single-select: fd_selected is a scalar, and an empty-string value is a
-   legit selection -- it's the caller's explicit "All" option (calendar's
-   "All labels", tasks' "All dates/statuses/priorities"). Wrapping it
-   unconditionally (rather than `[fd_selected] if fd_selected`) is what
-   makes that "All" radio actually render checked. #}
 {% set _sel = [fd_selected | default('')] if _single else (fd_selected | default([])) %}
-{% set _n = fd_items | selectattr('value', 'in', _sel) | list | length %}
-{% set _total = fd_items | length %}
-{% set _sel_item = (fd_items | selectattr('value', 'equalto', fd_selected) | list | first) if _single else none %}
-<div class="multiselect widget-list-multiselect filter-dropdown" data-ms data-ms-mode="{{ 'single' if _single else ('names' if _names else 'filter') }}" data-ms-label="{{ fd_label|lower }}"{% if _names %} data-ms-empty="{{ fd_placeholder | default('None') }}"{% endif %}>
-    <button type="button" class="multiselect-trigger ms-trigger filter-dropdown-trigger" aria-haspopup="true" aria-expanded="false" aria-label="{{ fd_label }}">
-        <span class="ms-summary">{% if _single %}{{ _sel_item.name if _sel_item else fd_label }}{% elif _names %}{% set _on = fd_items | selectattr('value', 'in', _sel) | map(attribute='name') | list %}{{ _on | join(', ') if _on else (fd_placeholder | default('None')) }}{% else %}{% if _n == 0 %}{{ fd_label }}{% else %}{{ fd_label }} ({{ _n }}){% endif %}{% endif %}</span>
-        <span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-    </button>
-    <div class="multiselect-panel ms-panel">
-        {% if fd_items | length > 7 %}{% set _ms_search_label = fd_label|lower %}{% include "_ms_search_row.html" %}{% endif %}
-        {% set _prev = namespace(section=none) %}
-        {% for it in fd_items %}
-        {% if _prev.section is not none and (it.section or '') != _prev.section %}<div class="multiselect-divider" role="separator"></div>{% endif %}
-        {% set _prev.section = it.section or '' %}
-        <label class="multiselect-option">
-            <input type="{{ 'radio' if _single else 'checkbox' }}" name="{{ fd_name }}" value="{{ it.value }}"
-                   form="{{ fd_form_id }}" data-change-submit
-                   {% if it.value in _sel %}checked{% endif %}>
-            <span>{{ it.name }}</span>
-        </label>
-        {% endfor %}
-    </div>
-</div>
+{% set _prev = namespace(section=none) %}
+<cd-choice class="filter-dropdown" trigger-class="filter-dropdown-trigger" name="{{ fd_name }}" label="{{ fd_label }}" form="{{ fd_form_id }}" autosubmit
+    {%- if _single %} mode="single" empty="{{ fd_label }}"{% elif _mode == 'names' %} mode="names" empty="{{ fd_placeholder | default(_('None')) }}"{% else %} mode="filter" count{% endif %}>
+    {% for it in fd_items %}
+    {% if _prev.section is not none and (it.section or '') != _prev.section %}<hr>{% endif %}{% set _prev.section = it.section or '' %}
+    <cd-option value="{{ it.value }}"{% if it.value in _sel %} checked{% endif %}>{{ it.name }}</cd-option>
+    {% endfor %}
+</cd-choice>

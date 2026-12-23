@@ -20,7 +20,7 @@ from .labels import GROUP_KEY_PREFIX, ensure_group, get_group, get_label_config,
 # (plain dict rows, upsert-by-uid, explicit commit).
 # --------------------------------------------------------------------- #
 
-TIME_BLOCK_KINDS = ("sleep", "leisure")
+TIME_BLOCK_KINDS = ("sleep", "leisure", "work")
 TIME_BLOCK_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 

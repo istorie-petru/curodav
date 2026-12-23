@@ -1,17 +1,18 @@
-{% from "_view_rows.html" import vi_rows, vi_row %}
+{% from "_view_rows.html" import vi_rows, vi_row, vi_cell %}
 {% from "_label_pill.html" import tag_pill with context %}
-{% from "_inputs.html" import text_input, radio_input, checkbox_input %}
+{% from "_inputs.html" import text_input, choice_input %}
 {% set _upd = '/explorer/' ~ item.type ~ '/' ~ item.uid ~ '/update-field' %}
 {% macro _text_editor(name, value) %}{{ text_input({'name': name, 'value': value or '', 'class': 'vi-input', 'aria-label': name|capitalize}) }}{% endmacro %}
 <div class="explorer-info-body" data-type="{{ item.type }}" data-uid="{{ item.uid }}">
     <div class="explorer-info-art{% if item.type == 'picture' %} explorer-info-picture{% endif %}">{% if item.person %}{{ avatar(item.person, 'explorer-avatar-xl') }}{% elif item.cover %}<img src="{{ item.cover }}" alt="">{% else %}{{ icon(item.icon, 'icon-lg cal-' ~ item.color) }}{% endif %}</div>
-    {% if item.type in ('term', 'binned') or item.app %}<div class="explorer-info-title">{{ item.title }}</div>{% else %}<div class="vi-v vi-editable explorer-info-title" data-vi-field="title" data-vi-url="{{ _upd }}" data-vi-empty="{{ _("Untitled") }}" tabindex="0" role="button" aria-label="{{ _("Edit title") }}"><span class="vi-display"><span class="vi-text">{{ item.title }}</span></span><template class="vi-editor">{{ _text_editor('title', item.title) }}</template></div>{% endif %}
+    {% if item.type in ('term', 'binned') or item.app %}<div class="explorer-info-title">{{ item.title }}</div>{% else %}{% call vi_cell("Title", "title", _upd, _text_editor('title', item.title), _("Untitled"), "explorer-info-title") %}<span class="vi-text">{{ item.title }}</span>{% endcall %}{% endif %}
     {% call vi_rows() %}
     {% if item.type == 'note' %}
     {% call vi_row(item.icon, 'Kind') %}{{ item.sub }}{% endcall %}
     {% call vi_row('layers', 'Space') %}{% if item.space %}{{ item.space }}{% else %}<span class="vi-empty">{{ _("No space") }}</span>{% endif %}{% endcall %}
     {% if item.tag_options %}
-    {% set _tags_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="names" data-ms-label="tags" data-ms-empty="{{ _("No tags") }}"><button type="button" class="multiselect-trigger" aria-label="{{ _("Tags") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.tags | join(', ') or 'No tags' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for t in item.tag_options %}<label class="multiselect-option">{{ checkbox_input({'name': 'vi-tags-' ~ item.uid, 'value': t.name, 'class': 'vi-multi-check', 'data-color': t.color, 'checked': t.name in item.tags, 'autocomplete': 'off'}) }}<span>{{ t.name }}</span></label>{% endfor %}</div></div>{% endset %}
+    {% set _tag_choices = [] %}{% for t in item.tag_options %}{% set _void = _tag_choices.append((t.name, t.name, t.color)) %}{% endfor %}
+    {% set _tags_editor = choice_input('Tags', _tag_choices, item.tags, mode='names', empty='No tags') %}
     {% call vi_row('tag', 'Tags', field='tags', url=_upd, editor=_tags_editor, empty='No tags') %}{% for t in item.tag_items %}{{ tag_pill(t, link=false) }} {% else %}<span class="vi-empty">{{ _("No tags") }}</span>{% endfor %}{% endcall %}
     {% else %}
     {% call vi_row('tag', 'Tags') %}<span class="vi-empty">{{ _("Give the note a space to tag it") }}</span>{% endcall %}
@@ -19,7 +20,7 @@
     {% call vi_row('calendar-plus', 'Created') %}{{ item.created }}{% endcall %}
     {% call vi_row('clock', 'Modified') %}{{ item.edited }}{% endcall %}
     {% elif item.type == 'track' %}
-    {% macro _genre(value) %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="genre"><button type="button" class="multiselect-trigger" aria-label="{{ _("Genre") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ value or 'No genre' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% set _ms_search_label = 'genre' %}{% include "_ms_search_row.html" %}{% for k, l in item.genres %}<label class="multiselect-option">{{ radio_input({'name': 'vi-genre-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
+    {% macro _genre(value) %}{{ choice_input('Genre', item.genres, value, empty='No genre', attrs={'search': 'always'}) }}{% endmacro %}
     {% for name, label, ic, value in item.fields %}{% call vi_row(ic, label, field=name, url=_upd, editor=_genre(value) if name == 'genre' else _text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}{{ value }}{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label|tr|lower)) }}</span>{% endif %}{% endcall %}{% endfor %}
     {% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ value }}</span>{% endcall %}{% endfor %}
     {% elif item.app %}
@@ -37,8 +38,8 @@
     {% call vi_row('image', 'Size') %}{{ item.size }}{% endcall %}
     {% call vi_row('calendar-plus', 'Added') %}{{ item.added }}{% endcall %}
     {% else %}
-    {% set _status_editor %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="status"><button type="button" class="multiselect-trigger pill-select-trigger pill-gray" aria-label="{{ _("Status") }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{{ item.status_label or 'No status' }}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l, col in item.statuses %}<label class="multiselect-option">{{ radio_input({'name': 'vi-status-' ~ item.uid, 'value': k, 'class': 'vi-status-radio', 'data-color': col, 'checked': ((item.status or '') == k), 'autocomplete': 'off'}) }}<span class="pill-static pill-{{ col }}">{{ l }}</span></label>{% endfor %}</div></div>{% endset %}
-    {% macro _choice(name, label, options, value) %}{% set label = label|tr %}<div class="multiselect widget-list-multiselect vi-status" data-ms data-ms-mode="single" data-ms-label="{{ label|lower }}"><button type="button" class="multiselect-trigger" aria-label="{{ label|tr }}" aria-haspopup="true" aria-expanded="false"><span class="ms-summary">{% for k, l in options if k == value %}{{ l }}{% endfor %}</span><span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span></button><div class="multiselect-panel ms-panel">{% for k, l in options %}<label class="multiselect-option">{{ radio_input({'name': 'vi-' ~ name ~ '-' ~ item.uid, 'value': k, 'class': 'vi-choice-radio', 'checked': value == k, 'autocomplete': 'off'}) }}<span>{{ l }}</span></label>{% endfor %}</div></div>{% endmacro %}
+    {% set _status_editor = choice_input('Status', item.statuses, item.status, empty='No status', pills=true) %}
+    {% macro _choice(name, label, options, value) %}{{ choice_input(label, options, value) }}{% endmacro %}
     {% set r = item.row %}
     {% macro _field(name, label, ic) %}{% set label = label|tr %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, r[name]), empty='Add ' ~ (label if label == 'ISBN' or label == 'DOI' else label|lower)) %}{% if r[name] %}<span class="vi-text">{{ r[name] }}</span>{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label if label == 'ISBN' or label == 'DOI' else label|lower)) }}</span>{% endif %}{% endcall %}{% endmacro %}
     {% set F = item.fields %}

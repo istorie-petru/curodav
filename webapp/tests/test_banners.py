@@ -15,6 +15,7 @@ import io
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import tag
 from fastapi import HTTPException
 from fastapi.responses import Response
 from starlette.requests import Request
@@ -138,27 +139,18 @@ class TestBannerPartialRendering:
         assert "cdn.example.com" not in body
 
 
-class TestBannerUploadUsesCropEditor:
-    """2026-08-29 (direct request: "add the ability to crop, move, aspect
-    ratio modal window after all image uploads") -- the banner upload
-    input now wires into the same interactive crop editor
-    (static/avatar_cropper.js) contact photos/the profile picture already
-    had, instead of the old silent-resize CCBannerUpload.onFile (removed
-    from app.js entirely)."""
-
-    def test_upload_input_carries_the_cropper_class(self, conn):
+class TestBannerUploadWindow:
+    def test_a_picked_picture_is_cropped_and_listed_before_upload_sends_it(self, conn):
         body = banners_router.banner_editor(_request("/banners/editor"), conn=conn).body.decode()
-        assert 'class="banner-upload-input"' in body
+        box = tag(body, "cd-uploads", field="banner_file")
+        assert (box["crop"], box["ratio"]) == ("banner", "12")
+        assert tag(body, "cd-window")["data-modal-kind"] == "upload"
 
-    def test_upload_input_no_longer_has_the_old_inline_onchange(self, conn):
-        # Checked against the exact removed attribute, not a bare
-        # substring -- this template's own comment legitimately mentions
-        # CCBannerUpload.onFile in prose while explaining the removal.
-        body = banners_router.banner_editor(_request("/banners/editor"), conn=conn).body.decode()
-        assert 'onchange="window.CCBannerUpload' not in body
-        assert 'class="banner-upload-input"' in body
-        assert 'name="banner_file"' in body
-        assert "data-upload-zone" in body
+    def test_clear_stands_in_the_menu_only_while_there_is_a_banner(self, conn):
+        clear = 'action="/banners/remove"'
+        assert clear not in banners_router.banner_editor(_request("/banners/editor"), conn=conn).body.decode()
+        _set_remote(conn, cached=True)
+        assert clear in banners_router.banner_editor(_request("/banners/editor"), conn=conn).body.decode()
 
 
 class TestBannerUploadImageSniffing:
@@ -436,7 +428,7 @@ class TestNarrowDashboardHeaders:
         db.set_profile_photo(conn, base64.b64encode(b"img").decode("ascii"), "jpeg")
         _set_remote(conn, cached=True, scope="")
         body = dashboard_router.dashboard_view(_request("/"), conn=conn).body.decode()
-        assert 'class="page-header-narrow has-banner"' in body
+        assert "<cd-header-bar" in body and 'banner="/banners/image?scope=' in body
         assert "page-banner-avatar" not in body and "avatar-hero" not in body
 
 

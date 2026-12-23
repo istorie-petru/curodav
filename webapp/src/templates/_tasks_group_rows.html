@@ -1,0 +1,3 @@
+{% from "_task_list_row.html" import task_list_row with context %}
+{% for t in rows %}{{ task_list_row(t) }}{% endfor %}
+{% if more %}{% include "_tasks_load_more.html" %}{% endif %}

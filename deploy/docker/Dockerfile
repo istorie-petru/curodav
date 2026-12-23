@@ -5,10 +5,10 @@
 FROM python:3.12-slim-trixie AS base
 
 # poppler-utils gives book search its pdftotext (MCP tools search_book and read_book), ocrmypdf with tesseract makes scanned PDFs
-# searchable, syncthing brings music and books from your computer (more languages: add tesseract-ocr-<code> and set CC_OCR_LANGS), and espeak-ng is the read-aloud voice. Calibre and
+# searchable, syncthing brings music and books from your computer (more languages: add tesseract-ocr-<code> and set CC_OCR_LANGS), espeak-ng is the read-aloud voice and restic keeps the backups that store only differences. Calibre and
 # LibreOffice Writer (to open Word, OpenDocument, RTF, CBR and CB7 books) are left out because they add well over a gigabyte;
 # add `calibre libreoffice-writer` to this line to have them.
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-eng espeak-ng syncthing ffmpeg \
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-eng espeak-ng syncthing ffmpeg restic \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir uv
 

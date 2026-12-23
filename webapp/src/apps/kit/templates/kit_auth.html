@@ -1,0 +1,99 @@
+{# An app's sign-in pages (kit/signin.py), one card for each step: signin, code (two-step), setup (a new account's first visit),
+   recover (a forgotten password) and shown (the recovery password, once). Standalone like Curodav's own login page. #}
+{% from "_inputs.html" import password_input, text_input %}
+<!DOCTYPE html>
+<html lang="{{ language() }}" data-palette="{{ color_theme() }}" data-mode="{{ color_mode() }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
+    <title>{{ _("Sign in") }} · {{ title|tr }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('captures/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('apps/kit.css') }}">
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+</head>
+<body>
+{% include "_icons_sprite.html" %}
+<div class="auth-wrap">
+    <div class="auth-card">
+        <h1 class="auth-brand login-brand">{{ icon('camera') }} {{ title|tr }}</h1>
+        {% if error %}<p class="auth-error" role="alert">{{ error|tr }}</p>{% endif %}
+        {% if mode == 'signin' %}
+        <form method="post" action="{{ base }}/signin">
+            <input type="hidden" name="next" value="{{ next }}">
+            <div class="field">
+                <label for="username">{{ _("Username") }}</label>
+                {{ text_input({'id': 'username', 'name': 'username', 'autocomplete': 'username', 'required': true, 'autofocus': true, 'autocapitalize': 'none', 'spellcheck': 'false'}) }}
+            </div>
+            <div class="field">
+                <label for="password">{{ _("Password") }}</label>
+                {{ password_input({'id': 'password', 'name': 'password', 'autocomplete': 'current-password', 'required': true}) }}
+            </div>
+            <button type="submit" class="btn primary auth-submit">{{ _("Sign in") }}</button>
+        </form>
+        <div class="auth-divider"><span>{{ _("or") }}</span></div>
+        <a class="btn auth-submit" href="{{ base }}/signin/curodav">{{ icon('command', 'icon-sm') }} {{ _("Sign in with Curodav") }}</a>
+        <p class="auth-hint"><a href="{{ base }}/setup">{{ _("I have a setup code") }}</a> · <a href="{{ base }}/recover">{{ _("I forgot my password") }}</a></p>
+        {% elif mode == 'code' %}
+        <p class="auth-hint">{{ _("Type the code your authenticator app shows for this account.") }}</p>
+        <form method="post" action="{{ base }}/signin/code">
+            <input type="hidden" name="next" value="{{ next }}">
+            <div class="field">
+                <label for="code">{{ _("Code") }}</label>
+                {{ text_input({'id': 'code', 'name': 'code', 'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'required': true, 'autofocus': true}) }}
+            </div>
+            <button type="submit" class="btn primary auth-submit">{{ _("Sign in") }}</button>
+        </form>
+        <p class="auth-hint"><a href="{{ base }}/signin">{{ _("Back") }}</a></p>
+        {% elif mode == 'setup' %}
+        <p class="auth-hint">{{ _("Type the setup code you were given and choose your password.") }}</p>
+        <form method="post" action="{{ base }}/setup">
+            <div class="field">
+                <label for="code">{{ _("Setup code") }}</label>
+                {{ text_input({'id': 'code', 'name': 'code', 'value': code or '', 'autocomplete': 'off', 'required': true, 'autofocus': not code, 'autocapitalize': 'none', 'spellcheck': 'false'}) }}
+            </div>
+            <div class="field">
+                <label for="password">{{ _("New password") }}</label>
+                {{ password_input({'id': 'password', 'name': 'password', 'autocomplete': 'new-password', 'required': true, 'minlength': 10, 'autofocus': not not code}) }}
+            </div>
+            <div class="field">
+                <label for="again">{{ _("The password again") }}</label>
+                {{ password_input({'id': 'again', 'name': 'again', 'autocomplete': 'new-password', 'required': true, 'minlength': 10}) }}
+            </div>
+            <button type="submit" class="btn primary auth-submit">{{ _("Continue") }}</button>
+        </form>
+        <p class="auth-hint"><a href="{{ base }}/signin">{{ _("Back") }}</a></p>
+        {% elif mode == 'recover' %}
+        <p class="auth-hint">{{ _("Your recovery password sets a new password. You get a new recovery password after.") }}</p>
+        <form method="post" action="{{ base }}/recover">
+            <div class="field">
+                <label for="username">{{ _("Username") }}</label>
+                {{ text_input({'id': 'username', 'name': 'username', 'autocomplete': 'username', 'required': true, 'autofocus': true, 'autocapitalize': 'none', 'spellcheck': 'false'}) }}
+            </div>
+            <div class="field">
+                <label for="recovery">{{ _("Recovery password") }}</label>
+                {{ text_input({'id': 'recovery', 'name': 'recovery', 'autocomplete': 'off', 'required': true, 'autocapitalize': 'none', 'spellcheck': 'false'}) }}
+            </div>
+            <div class="field">
+                <label for="password">{{ _("New password") }}</label>
+                {{ password_input({'id': 'password', 'name': 'password', 'autocomplete': 'new-password', 'required': true, 'minlength': 10}) }}
+            </div>
+            <div class="field">
+                <label for="again">{{ _("The password again") }}</label>
+                {{ password_input({'id': 'again', 'name': 'again', 'autocomplete': 'new-password', 'required': true, 'minlength': 10}) }}
+            </div>
+            <button type="submit" class="btn primary auth-submit">{{ _("Set the new password") }}</button>
+        </form>
+        <p class="auth-hint"><a href="{{ base }}/signin">{{ _("Back") }}</a></p>
+        {% elif mode == 'shown' %}
+        <p class="auth-hint">{% if again %}{{ _("Your password is changed.") }} {% endif %}{{ _("This is your recovery password. Write it down and keep it safe: it is shown only now, and it is the only way back in if you forget your password.") }}</p>
+        <p class="auth-secret"><code>{{ recovery }}</code></p>
+        <p class="auth-hint">{{ _("Username") }}: <strong>{{ username }}</strong></p>
+        <a class="btn primary auth-submit" href="{{ base if not again else base ~ '/signin' }}">{{ _("I wrote it down") }}</a>
+        {% endif %}
+    </div>
+</div>
+</body>
+</html>

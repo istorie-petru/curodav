@@ -7,7 +7,7 @@ Storage is app_meta (see db.py's get_page_banner/set_page_banner -- one
 JSON blob keyed per page, page_key "" = Home, otherwise the label name).
 The editor (/banners/editor) is a server-rendered #modal-target fragment
 (like dashboard_customize.html) opened from edit mode on a dashboard
-page; every mutating form inside is a plain POST that static/modal.js
+page; every mutating form inside is a plain POST that static/ui/kit/window.js
 submits via fetch, then closes the dialog and reloads the page.
 """
 
@@ -66,7 +66,7 @@ def banner_editor(
         `from_modal` -- true only when this modal
         was opened from INSIDE another already-open modal (today, just
         label_form_modal.html's own inline Banner field -- see
-        _label_form_fields.html's own comment), as opposed to every other
+        label_view_modal.html's own comment), as opposed to every other
         caller's edit-mode "Add/Change banner" button on a real page
         (Home/Space/Project/label). This app's modal system has no stack (one
         #modal-target, swapped in place) -- `data-modal-cancel` just closes to

@@ -137,18 +137,6 @@ class TestSmarterHeatmap:
         # 2026-09-26: the week / month grid instead
         assert f'class="habit-periods habit-periods-{"week" if rrule == "FREQ=WEEKLY" else "month"}"' in body
 
-    def test_no_work_sessions_in_view(self, conn):
-        """2026-09-26 (Peter): Work sessions are gone from a habit's view
-        modal -- even when the habit has some. (The edit modal got it
-        back the same day, reversed: "should be able to be work scheduled
-        -- return it to the edit modal" -- see
-        test_habit_rows_and_modals.py::TestHabitTaskEditModal::
-        test_has_a_work_sessions_card.)"""
-        _habit(conn, "h1")
-        db.create_work_allocation(conn, "h1")
-        body = self._detail(conn, "h1")
-        assert "habit-work-sessions" not in body and "/tasks/h1/work-allocations" not in body
-
 
 class TestPageStripAmount:
     def test_strip_uses_popup_for_amount_habits(self, conn):

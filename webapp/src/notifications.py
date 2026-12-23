@@ -128,7 +128,7 @@ def problem(conn: sqlite3.Connection, title: str, body: str = "", url: str = "/s
 
 
 def quiet(conn: sqlite3.Connection, title: str, body: str = "", url: str = "") -> None:
-    """A quiet toast (static/toast.js) sits in the bell's list instead of the corner: stored read, so the count stays, and
+    """A quiet toast (static/ui/kit/feedback.js) sits in the bell's list instead of the corner: stored read, so the count stays, and
     never pushed. The same words again within a minute only move the last one up to now."""
     title, body = (title or "").strip()[:200], (body or "").strip()[:500]
     if not title:

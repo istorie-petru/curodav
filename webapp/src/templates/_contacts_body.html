@@ -13,43 +13,7 @@
 {% endif %}
 {% if contacts %}
 <div class="card contact-list contact-list-calm" id="contacts-list">
-    {% for group in contact_groups %}
-    {% if group.name or contact_groups|length > 1 %}
-    {# No per-group count (calm by default): the rows under the heading show how many there are. #}
-    {% call section_row(muted=not group.name) %}{% if not group.name %}{{ ('No organization' if group_mode == 'org' else 'No space' if group_mode == 'space' else 'No tag')|tr }}{% elif group_mode in ('space', 'tag') %}{{ label_pill(group.name) }}{% else %}{{ group.name }}{% endif %}{% endcall %}
-    {% endif %}
-    {% for c in group.contacts %}
-    {# Calm row, as on Tasks: the face, the name with one quiet line under it (where they work, then the first phone or
-       email), and one quiet tag at the right where Tasks shows the date. The select box and the menu show on hover. #}
-    {% set _org = c.kind == 'org' %}
-    {% set _work = [c.role, c.org] | select | join(' at ') %}
-    {% set _tag = (c.tag_items | rejectattr('name', 'equalto', group.name) | list | first) if c.tag_items else none %}
-    {% set _reach = c.phones[0].value if c.phones else (c.emails[0].value if c.emails else '') %}
-    {% if _org %}{% set _city = (c.addresses | map(attribute='city') | select | first) if c.addresses else '' %}
-    {% set _work = ngettext("%(num)s person", "%(num)s people", c.summary.people) if c.summary and c.summary.people else '' %}{% set _reach = _city %}
-    {# Where Tasks shows the date: the next thing that involves the organization, else the last. #}
-    {% set _when = (_('Next: %(d)s', d=(c.summary.next | relative_date)) if c.summary and c.summary.next else (_('Last: %(d)s', d=(c.summary.last | relative_date)) if c.summary and c.summary.last else '')) %}{% endif %}
-    <div class="contact-row-wrap" data-uid="{{ c.uid }}" data-undo-row>
-        {{ checkbox_input({'class': 'row-select', 'data-uid': (c.uid), 'aria-label': _('Select ') ~ (c.full_name), 'autocomplete': 'off'}) }}
-        <a class="contact-row" href="/contacts/{{ c.uid }}" data-modal>
-            {{ avatar(c, 'avatar-square' if _org else '', lazy=True) }}
-            <span class="contact-row-main">
-                <span class="contact-row-name">{{ c.full_name }}{% if c.archived_at %} <span class="tag-usage-count">{{ _("Archived") }}</span>{% endif %}</span>
-                {% set _sub = [c.title, _work, _reach] | select | join(' · ') %}
-                {% if _sub %}<span class="contact-row-sub">{{ _sub }}</span>{% endif %}
-            </span>
-        </a>
-        {% if _org and _when %}<span class="contact-row-tag">{{ _when }}</span>
-        {% elif _tag %}<a class="contact-row-tag" href="/contacts?contacts_filtered=1&tag={{ _tag.name | lower | urlencode }}">{{ _tag.name }}</a>{% endif %}
-        {{ action_menu([
-            {'label': _('Edit organization') if _org else _('Edit contact'), 'icon': 'edit', 'href': '/contacts/' ~ c.uid ~ '/edit', 'modal': true},
-            {'label': _('Unarchive contact'), 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/unarchive', 'change': 'contact'} if c.archived_at else
-            {'label': _('Archive contact'), 'icon': 'archive', 'form_action': '/contacts/' ~ c.uid ~ '/archive', 'archive_undo': c.full_name, 'unarchive_url': '/contacts/' ~ c.uid ~ '/unarchive'},
-            {'label': _('Delete contact'), 'icon': 'trash', 'danger': true, 'form_action': '/contacts/' ~ c.uid ~ '/delete', 'undo': c.full_name, 'change': 'contact'},
-        ], aria_label='More actions for ' ~ c.full_name) }}
-    </div>
-    {% endfor %}
-    {% endfor %}
+    {% include "_contacts_rows.html" %}
 </div>
 {% else %}
 {% if contacts_filter_active %}

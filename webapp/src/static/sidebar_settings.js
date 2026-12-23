@@ -15,9 +15,9 @@
                                                              body: JSON.stringify({ apps }) });
         if (!response.ok) throw new Error();
         await refreshSidebar();
-        if (window.ccToast) window.ccToast({ message: "Sidebar saved" });
+        cd.toast({ message: "Sidebar saved" });
       } catch (e) {
-        if (window.ccToast) window.ccToast({ message: "The sidebar could not be saved", variant: "error" });
+        cd.toast({ message: "The sidebar could not be saved", variant: "error" });
       }
     }
 

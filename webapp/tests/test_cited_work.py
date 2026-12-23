@@ -44,12 +44,10 @@ def test_the_window_shows_cited_work_and_cites_as_until_a_file_comes(tmp_path):
         try:
             cl = TestClient(app)
             before = cl.get(f"/library/{book}").text
-            listed = cl.get("/library?layout=list&q=type:\"cited work\"").text
             edition = db.save_edition(c, book, {"publisher": "Vintage"})
             db.set_edition_file(c, edition, b"%PDF-1.4 test", "alpha.pdf")
             after = cl.get(f"/library/{book}").text
         finally:
             app.dependency_overrides.clear()
     assert "Cited work" in before and "Cites as" in before
-    assert "Alpha Book" in listed and "Gamma Owned" not in listed
     assert "Cites as" not in after

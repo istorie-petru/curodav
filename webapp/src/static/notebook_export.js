@@ -3,7 +3,7 @@
 (function () {
   const FORM = "notebook-export-form";
 
-  function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
+  function toast(message, variant) { cd.toast({ message, variant }); }
 
   // A build queued on the server (the Texign module): wait for it, then download the file it kept in Files.
   // What the checks found before the build (Documents > Builds lists them all); the build goes on regardless.
@@ -73,9 +73,8 @@
 
   // Opens the Export window for these notes (the explorer's Export, a note's Export button).
   window.ccExportNotes = function (uids, button) {
-    let url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
-    if (window.CCModal) window.CCModal.open(url, button);
-    else window.location.href = url;
+    const url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
+    cd.window.open(url, button);
   };
 
   document.addEventListener("click", (e) => {
@@ -91,6 +90,6 @@
     e.preventDefault();
     e.stopPropagation();
     const inWindow = form.closest("#modal-dialog");
-    run(new FormData(form), e.submitter, inWindow && window.CCModal ? () => window.CCModal.close() : null);
+    run(new FormData(form), e.submitter, inWindow ? () => cd.window.close() : null);
   }, true);
 })();

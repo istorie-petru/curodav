@@ -12,7 +12,7 @@ from datetime import date, time, timedelta
 from typing import Any
 
 from . import clock, db
-from .university_plan import TOPIC_KINDS, PlanError, defaults, exam_reminders, _clock, _date, _labels, _now, _put_sheet, _sheet_rows, _tag_item
+from .university_plan import TOPIC_KINDS, PlanError, defaults, exam_reminders, _clock, _date, _labels, _now, _put_sheet, _sheet_rows, _tag_item, _FOLD, semester_rows
 
 # ---------------------------------------------------------------- milestones
 
@@ -84,9 +84,21 @@ def _save_milestone(conn: sqlite3.Connection, semester_uid: str, discipline: str
     return uid
 
 
+def _task_states(conn: sqlite3.Connection, uids: list[str]) -> dict[str, str]:
+    """Each task's status in one statement, for a list of milestones."""
+    import json
+
+    rows = conn.execute("SELECT uid, status FROM tasks WHERE uid IN (SELECT value FROM json_each(?))", (json.dumps(uids),))
+    return {r[0]: r[1] for r in rows}
+
+
 def list_milestones(conn: sqlite3.Connection, semester_uid: str, discipline: str | None = None, today: date | None = None, way_id: str | None = None) -> list[dict[str, Any]]:
     """Milestones as the pages show them, dated ones first. `date` is the event day or else the deadline; `weight` is the way's share of the grade."""
     today = today or clock.today()
+    if discipline and not way_id:  # the overview asks for each discipline's: all of the semester's once, each picked out in order
+        folded = discipline.translate(_FOLD)
+        every = db.core.memo(conn, ("milestones", semester_uid, today.isoformat()), lambda: list_milestones(conn, semester_uid, None, today))
+        return [dict(m) for m in every if m["discipline"].translate(_FOLD) == folded]
     sql = "SELECT * FROM university_milestones WHERE semester_uid = ?"
     args: list[Any] = [semester_uid]
     if discipline:
@@ -96,13 +108,15 @@ def list_milestones(conn: sqlite3.Connection, semester_uid: str, discipline: str
         sql += " AND way_id = ?"
         args.append(way_id)
     out, ways = [], {}
-    for r in conn.execute(sql + " ORDER BY position", args).fetchall():
+    rows = conn.execute(sql + " ORDER BY position", args).fetchall()
+    states = _task_states(conn, [r["task_uid"] for r in rows if r["task_uid"]])
+    for r in rows:
         key = r["discipline_tag"].lower()
         if key not in ways:
             ways[key] = {w["id"]: w for w in get_evaluation(conn, semester_uid, r["discipline_tag"], with_milestones=False)}
         way = ways[key].get(r["way_id"]) or {"name": "", "weight": None}
         when = r["day"] or r["due"]
-        status = (db.get_task(conn, r["task_uid"]) or {}).get("status") if r["task_uid"] else ""
+        status = states.get(r["task_uid"]) if r["task_uid"] else ""
         out.append({"uid": r["uid"], "discipline": r["discipline_tag"], "way_id": r["way_id"], "way": way["name"], "weight": way["weight"],
                     "title": _milestone_title(r["discipline_tag"], way["name"], r["title"]), "raw_title": r["title"], "day": r["day"], "start": r["start"], "end_day": r["end_day"], "end": r["end"],
                     "location": r["location"], "due": r["due"], "notes": r["notes"], "event_uid": r["event_uid"] or "", "task_uid": r["task_uid"] or "",
@@ -342,8 +356,7 @@ def passing_grade(conn: sqlite3.Connection, semester_uid: str | None = None, dis
 
 
 def get_grades(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> dict[str, float]:
-    rows = conn.execute("SELECT item_id, grade FROM university_grades WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE", (semester_uid, discipline))
-    return {r["item_id"]: r["grade"] for r in rows}
+    return {r["item_id"]: r["grade"] for r in semester_rows(conn, "grades", semester_uid, discipline)}
 
 
 def set_grades(conn: sqlite3.Connection, semester_uid: str, discipline: str, grades: dict[str, str]) -> None:

@@ -11,7 +11,8 @@
       counter += 1;
       list.insertAdjacentHTML("beforeend", tpl.innerHTML.replaceAll("__S__", "n" + Date.now().toString(36) + counter));
       const input = list.lastElementChild && list.lastElementChild.querySelector('input[name="section_title"]');
-      if (input) input.focus();
+      if (input) setTimeout(() => input.focus(), 50); // after the text's editor is drawn
+      cd.quietAll(list);
       return;
     }
     const btn = e.target.closest && e.target.closest("[data-entry-ref-add]");
@@ -22,14 +23,18 @@
     if (!rows || !tmpl) return;
     counter += 1;
     rows.insertAdjacentHTML("beforeend", tmpl.innerHTML.replaceAll("__I__", "n" + Date.now().toString(36) + counter));
+    const source = rows.lastElementChild && rows.lastElementChild.querySelector("cd-choice");
+    if (source && source.open) setTimeout(() => source.open(), 0); // a new reference starts by choosing its source
   });
-  // A web page reference takes an address instead of page numbers; the unused boxes are disabled so they are not submitted.
+  // A web page reference takes an address instead of page numbers, and no source takes neither; the unused boxes are disabled so they are not submitted.
   document.addEventListener("change", (e) => {
-    const radio = e.target;
-    if (!radio.matches || !radio.matches('.entry-ref-row input[type="radio"]')) return;
-    const row = radio.closest(".entry-ref-row");
+    const choice = e.target.closest && e.target.closest(".entry-ref-row cd-choice"); // its list floats while it is open
+    const radio = choice && (choice.panel || choice).querySelector('input[type="radio"]:checked');
+    if (!radio) return;
+    const row = choice.closest(".entry-ref-row");
     const web = radio.hasAttribute("data-web");
-    row.querySelectorAll(".entry-ref-url").forEach((f) => { f.hidden = !web; f.querySelector("input").disabled = !web; });
-    row.querySelectorAll(".entry-ref-page").forEach((f) => { f.hidden = web; f.querySelector("input").disabled = web; });
+    const box = (part, on) => { part.hidden = !on; part.querySelector("input").disabled = !on; };
+    row.querySelectorAll(".entry-ref-url").forEach((part) => box(part, web));
+    row.querySelectorAll(".entry-ref-page").forEach((part) => box(part, !web && !!radio.value));
   });
 })();

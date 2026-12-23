@@ -36,6 +36,7 @@ plans/open.md's own numbering):
 from __future__ import annotations
 
 import pytest
+from cd_tags import slot, tag
 from starlette.requests import Request
 
 from src import db, deps
@@ -71,15 +72,14 @@ def _request(path="/"):
 class TestHabitTaskFormFooter:
     def test_new_habit_task_uses_shared_footer(self, conn):
         body = tasks_router.new_task_form(_request(), habit=True, conn=conn).body.decode()
-        assert 'id="habit-task-form"' in body and "data-view-form" in body  # a new habit opens as its view, which saves itself
-        assert 'data-modal-cancel>Done</a>' in body
+        assert tag(body, "cd-window")["form"] == "habit-task-form"  # its button is Create
 
 
 class TestLabelEditModalFooter:
     def test_edit_label_uses_shared_footer_with_confirm_delete(self, conn):
         body = labels_router.edit_label_modal("work", _request(), conn=conn).body.decode()
-        header, footer = body.split('<div class="modal-footer">')
-        assert "modal-header-menu" in header and "modal-retire" not in footer
+        window = tag(body, "cd-window").inner
+        assert "/labels/work/delete" in slot(window, "menu") and not slot(window, "retire")
         assert 'class="btn danger"' not in body
         assert "data-confirm-sheet=" in body
         assert "/labels/work/delete" in body
@@ -107,11 +107,7 @@ class TestQuickAddFooter:
 
 
 class TestBannerEditorFooter:
-    def test_banner_editor_has_done_only_footer_with_real_page_url(self, conn):
+    def test_banner_editor_sends_with_upload_and_goes_back_to_the_real_page_url(self, conn):
         body = banners_router.banner_editor(_request(), scope="", page_url="/dashboard", conn=conn).body.decode()
-        assert 'class="modal-footer"' in body
-        assert 'href="/dashboard"' in body
-        assert "Done" in body
-        assert "detail-delete-link" not in body
-        # plain title, no icon prefix -- rule 3.
-        assert "<h1>Page banner</h1>" in body
+        window = tag(body, "cd-window")
+        assert window["title"] == "Page banner" and window["cancel-url"] == "/dashboard" and window["save"] == "Upload"

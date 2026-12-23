@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import modules, music, music_fill, music_latin
+from . import modules, music, music_fill, music_latin, music_loudness
 
 MAX_TRACKS = 5000
 RULES = ("artist", "genre", "year_from", "year_to", "favourite", "min_plays", "added_days", "order", "limit")
@@ -56,15 +57,37 @@ def relative(root: Path, path: str) -> str:
         return Path(path).name
 
 
+# The last list made, by what it was made from: the care pages and the library each ask for every song, and the names and readings
+# of thousands of songs take a good part of a second to work out again (on a small server, seconds).
+_made: dict[str, tuple[int, list[dict[str, Any]]]] = {}
+_made_lock = threading.Lock()
+
+
 def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Every indexed track with its play count and favourite mark, its path told from the music folder."""
+    """Every indexed track with its play count and favourite mark, its path told from the music folder. Made again only when
+    something it is made from changed; each caller gets its own copy."""
     root = music.folder() or music.place()
     plays = {r["path"]: (r["n"], r["last"]) for r in conn.execute("SELECT path, COUNT(*) AS n, MAX(at) AS last FROM music_plays GROUP BY path")}
     favourites = {r[0] for r in conn.execute("SELECT path FROM music_favourites")}
-    out = []
     rows = conn.execute("SELECT * FROM music_tracks ORDER BY albumartist, artist, album, discnumber, tracknumber, title").fetchall()
-    kept, letters = music_fill.origins(conn), music_latin.shown(conn)
-    lists = music.artist_lists(rows, music.spellings(conn))
+    kept, letters, spelled = music_fill.origins(conn), music_latin.shown(conn), music.spellings(conn)
+    readings_now = tuple(conn.execute("SELECT COUNT(*), MAX(rowid) FROM music_latin").fetchone()) if letters else ()
+    key = hash((str(root), tuple(map(tuple, rows)), tuple(sorted(plays.items())), tuple(sorted(favourites)),
+                tuple(sorted((k, tuple(v.items())) for k, v in kept.items())), letters, tuple(sorted(spelled.items())), readings_now))
+    place = str(conn.execute("PRAGMA database_list").fetchone()[2])
+    with _made_lock:
+        made = _made.get(place)
+    if made is None or made[0] != key:
+        made = (key, _tracks(rows, root, plays, favourites, kept, letters, spelled, conn))
+        with _made_lock:
+            _made[place] = made
+    return [{**t, "artists": list(t["artists"]), "album_artists": list(t["album_artists"]),
+             **({"latin": dict(t["latin"])} if "latin" in t else {})} for t in made[1]]
+
+
+def _tracks(rows, root, plays, favourites, kept, letters, spelled, conn) -> list[dict[str, Any]]:
+    out = []
+    lists = music.artist_lists(rows, spelled)
     owners = [(album or song or [""])[0] or r["albumartist"] or r["artist"] for r, (song, album) in zip(rows, lists)]
     places = [music_fill.country(kept.get(music.fold(name)), r["releasecountry"]) for r, name in zip(rows, owners)]
     hints = [music_latin.chinese_hint(r["language"] or r["auto_language"], c) for r, c in zip(rows, places)]
@@ -73,11 +96,12 @@ def tracks(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     for r, (artists, album_artists), place, hint in zip(rows, lists, places, hints):
         rel = relative(root, r["path"])
         count, last = plays.get(rel, (0, ""))
-        out.append({"id": r["id"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
+        out.append({"id": r["id"], "uid": r["uid"], "path": rel, "title": r["title"], "artist": r["artist"], "albumartist": r["albumartist"], "album": r["album"],
                     "track": r["tracknumber"], "disc": r["discnumber"], "date": r["date"], "genre": r["genre"], "duration": r["duration"],
                     "added_at": r["added_at"], "has_cover": bool(r["has_cover"]), "version": r["mtime"], "plays": count, "last_played": last,
                     "favourite": rel in favourites, "artists": artists, "album_artists": album_artists,
-                    "country": place, "language": r["language"] or r["auto_language"], "matched": bool(r["mb_albumid"])})
+                    "country": place, "language": r["language"] or r["auto_language"], "matched": bool(r["mb_albumid"]),
+                    "gain": music_loudness.of(r)})
         if readings:
             latin = {key: readings[(r[field], hint)] for key, field in (("title", "title"), ("album", "album"), ("artist", "artist"),
                                                                         ("albumartist", "albumartist")) if (r[field], hint) in readings}
@@ -375,6 +399,7 @@ def library(conn: sqlite3.Connection, today: date | None = None) -> dict[str, An
 
     names = {n for t in found for n in (*t["artists"], *t["album_artists"])}
     music_fill.nudge(conn, now=False)  # country, language and Latin letters, filled in the background
+    music_loudness.nudge(conn)  # songs not yet measured, a few at a time
     return {"tracks": found, "playlists": playlists(conn, found), "collections": collections(conn, today), "reading": reading,
             "artist_pictures": music_care.artist_pictures(names), "letters": music_latin.shown(conn)}
 

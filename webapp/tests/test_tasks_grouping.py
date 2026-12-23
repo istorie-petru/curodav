@@ -175,3 +175,22 @@ class TestLateDates:
         assert date("late") == "task-row-date is-late"
         assert date("tomorrow") == "task-row-date" and date("done") == "task-row-date"
         assert "task-row-flag" not in html
+
+
+class TestGroupPages:
+    """OR-1: a long group shows its first page; region=group brings the rest of that group only."""
+
+    def test_a_long_group_shows_one_page_then_loads_the_rest(self, conn, monkeypatch):
+        monkeypatch.setattr(tasks_router, "GROUP_PAGE", 3)
+        for i in range(7):
+            _task(conn, f"t{i}", title=f"Task {i}")
+        _task(conn, "late", due_at=_day(-2))
+        page = tasks_router.list_tasks(_request(), group="", conn=conn)
+        nodate = _group(page.context["groups"], "unassigned", "No date")
+        assert len(nodate["tasks"]) == 3 and nodate["more"] == 4
+        assert _group(page.context["groups"], "date", "Overdue")["more"] == 0
+        rest = tasks_router.tasks_regions(_request(), region="group", kind="unassigned", name="No date", offset=3, conn=conn).body.decode()
+        assert rest.count("data-task-check") == 3 and 'data-offset="6"' in rest
+        last = tasks_router.tasks_regions(_request(), region="group", kind="unassigned", name="No date", offset=6, conn=conn).body.decode()
+        assert last.count("data-task-check") == 1 and "data-task-more" not in last
+        assert tasks_router.tasks_regions(_request(), region="group", kind="label", name="Gone", offset=0, conn=conn).body == b""

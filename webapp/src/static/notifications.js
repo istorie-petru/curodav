@@ -35,9 +35,9 @@
   function announce(s) {
     const before = seen();
     const now = { n: s.newest ? s.newest.id : 0, p: s.ended ? s.ended.mark : "" };
-    if (before && window.ccToast) {
+    if (before) {
       if (s.newest && s.newest.id > before.n) {
-        window.ccToast({
+        cd.toast({
           title: s.newest.title,
           message: s.newest.body || "",
           icon: s.newest.kind === "problem" ? "alert-circle" : "bell",
@@ -49,7 +49,7 @@
       // Only a run that failed comes to the corner (István 2026-12-16: toasts kept coming on every page). A run that ended
       // well (a backup, a scan) waits in the Processes tab; the page that started one shows its own toast.
       if (s.ended && s.ended.mark > String(before.p || "") && s.ended.state === "failed") {
-        window.ccToast({ title: s.ended.title, message: s.ended.message || t("Did not finish"), variant: "error" });
+        cd.toast({ title: s.ended.title, message: s.ended.message || t("Did not finish"), variant: "error" });
       }
     }
     const lastP = before && typeof before.p === "string" ? before.p : "";
@@ -122,9 +122,8 @@
   function follow(id, title, canStop) {
     const live = following.get(id);
     if (live && live.isAlive()) return;
-    if (!window.ccToast) return;
     let stopping = false;
-    const toast = window.ccToast({ title, message: "", icon: "clock", progress: null, persistent: true,
+    const toast = cd.toast({ title, message: "", icon: "clock", progress: null, persistent: true,
       actions: canStop ? [{ label: t("Stop"), onAction: () => { stopping = true; stopRun(id); } }] : undefined });
     following.set(id, toast);
     async function step() {
@@ -139,7 +138,7 @@
         const failed = p.state === "failed";
         toast.dismiss();
         following.delete(id);
-        window.ccToast({ title: p.title, message: p.message || (failed ? t("Did not finish") : ""),
+        cd.toast({ title: p.title, message: p.message || (failed ? t("Did not finish") : ""),
           icon: failed ? "alert-circle" : (p.state === "stopped" ? "stop-circle" : "check-circle"), variant: failed ? "error" : "default",
           duration: failed ? 8000 : 4500, level: "corner" });
         poll();
@@ -153,7 +152,7 @@
   async function stopRun(id) {
     const resp = await fetch("/notifications/processes/" + id + "/stop", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => null);
     const ok = resp && resp.ok ? (await resp.json().catch(() => ({}))).ok : false;
-    if (!ok && window.ccToast) window.ccToast({ message: t("Not saved. Try again."), variant: "error" });
+    if (!ok) cd.toast({ message: t("Not saved. Try again."), variant: "error" });
     if (openPop) refreshPanel();
   }
 
@@ -162,7 +161,7 @@
     const resp = await fetch("/notifications/processes/" + id + "/clear", { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => null);
     if (!resp || !resp.ok) {
       li.classList.remove("is-leaving");
-      if (window.ccToast) window.ccToast({ message: t("Not saved. Try again."), variant: "error" });
+      cd.toast({ message: t("Not saved. Try again."), variant: "error" });
       return;
     }
     setTimeout(() => {
@@ -175,7 +174,7 @@
   // Right-aligned below the bell, flipped when the other side has more room (rule F15).
   function place(bell, pop) {
     pop.style.width = Math.min(380, window.innerWidth - 16) + "px";
-    window.CCUI.place(pop, { anchor: bell.querySelector(".header-bell-trigger") || bell, align: "end", gap: 6 });
+    cd.place(pop, { anchor: bell.querySelector(".header-bell-trigger") || bell, align: "end", gap: 6 });
   }
 
   let release = null;
@@ -192,7 +191,7 @@
     const pop = bell.querySelector(".header-bell-pop");
     pop.hidden = false;
     place(bell, pop);
-    release = window.CCUI.floating.open(close, { panel: pop, anchor: bell });
+    release = cd.floating.open(close, { panel: pop, anchor: bell });
     openPop = pop;
     bell.querySelector(".header-bell-trigger").setAttribute("aria-expanded", "true");
     tab = "notifications";
@@ -207,7 +206,7 @@
     const url = { read: "/notifications/read", clear: "/notifications/clear", "clear-processes": "/notifications/processes/clear" }[what];
     if (!url) return;
     const resp = await fetch(url, { method: "POST", headers: { "X-Requested-With": "fetch" } }).catch(() => null);
-    if (!resp || !resp.ok) { if (window.ccToast) window.ccToast({ message: t("Not saved. Try again."), variant: "error" }); return; }
+    if (!resp || !resp.ok) { cd.toast({ message: t("Not saved. Try again."), variant: "error" }); return; }
     await refreshPanel();
     poll();
   }

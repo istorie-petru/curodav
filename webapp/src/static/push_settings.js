@@ -41,9 +41,9 @@
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(data.error || "Couldn't save the notification settings. Try again.");
-        window.ccToast && window.ccToast({ title: "Notification settings saved" });
+        cd.toast({ title: "Notification settings saved" });
       } catch (err) {
-        window.ccToast && window.ccToast({ message: err.message, variant: "error" });
+        cd.toast({ message: err.message, variant: "error" });
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -103,9 +103,9 @@
       const reg = await registration();
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
       await postJson("/push/subscribe", sub.toJSON());
-      window.ccToast && window.ccToast({ title: "Notifications on", message: "Try “Send test”." });
+      cd.toast({ title: "Notifications on", message: "Try “Send test”." });
     } catch (err) {
-      window.ccToast && window.ccToast({ title: "Couldn't turn notifications on", message: plainError(err), variant: "error" });
+      cd.toast({ title: "Couldn't turn notifications on", message: plainError(err), variant: "error" });
     } finally {
       enableBtn.disabled = false;
       refresh();
@@ -116,9 +116,9 @@
     testBtn.disabled = true;
     try {
       const r = await postJson("/push/test");
-      window.ccToast && window.ccToast({ message: r.sent ? "Test sent. It should appear in a moment." : "No device accepted the test." });
+      cd.toast({ message: r.sent ? "Test sent. It should appear in a moment." : "No device accepted the test." });
     } catch (err) {
-      window.ccToast && window.ccToast({ message: err.message, variant: "error" });
+      cd.toast({ message: err.message, variant: "error" });
     } finally {
       testBtn.disabled = false;
     }
@@ -134,7 +134,7 @@
         await sub.unsubscribe();
       }
     } catch (err) {
-      window.ccToast && window.ccToast({ title: "Couldn't turn notifications off", message: plainError(err), variant: "error" });
+      cd.toast({ title: "Couldn't turn notifications off", message: plainError(err), variant: "error" });
     } finally {
       disableBtn.disabled = false;
       refresh();

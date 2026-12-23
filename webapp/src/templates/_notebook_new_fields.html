@@ -1,10 +1,15 @@
-{% from "_view_rows.html" import vf_row %}
-{# The part of the new-note form that follows the chosen template: Type and every frontmatter field, as rows. Expects `nn`. #}
+{% from "_view_rows.html" import vf_add_detail, vf_row %}
+{# The part of the new-note form that follows the chosen template: Type and every frontmatter field, as rows; a field the
+   template leaves empty waits under "Add a detail". `nn_part` draws only the 'rows' or only the 'more'. Expects `nn`. #}
+{% if nn_part|default('') != 'more' %}
 {% call(part) vf_row('shapes', 'Type', open=true) %}{% if part == 'edit' %}
     {% set ms_form_id = 'notebook-new-form' %}{% set ms_name = 'note_type' %}{% set ms_label = _('Type') %}
     {% set ms_items = nn.note_type_items %}{% set ms_selected = nn.note_type %}{% set ms_mode = 'single' %}{% set ms_allow_new = true %}
     {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
 {% set typed_form_id = nn.typed_form_id %}
 {% for f in nn.typed_fields %}
-{% call(part) vf_row('list', f.label, open=true) %}{% if part == 'edit' %}{% include "_notebook_typed_field.html" %}{% endif %}{% endcall %}
+{% call(part) vf_row('list', f.label, open=true, cls='' if f.value else 'is-unset', key=f.input_name) %}{% if part == 'edit' %}{% include "_notebook_typed_field.html" %}{% endif %}{% endcall %}
 {% endfor %}
+{% endif %}
+{% if nn_part|default('') != 'rows' %}{% set _empty = [] %}{% for f in nn.typed_fields if not f.value %}{% set _void = _empty.append({'key': f.input_name, 'label': f.label, 'icon': 'list'}) %}{% endfor %}
+{{ vf_add_detail(_empty) }}{% endif %}

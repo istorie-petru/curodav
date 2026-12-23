@@ -1,12 +1,12 @@
 {% from "_empty_state.html" import empty_state %}
-{% from "_unscheduled_task_item.html" import unscheduled_task_item with context %}
-<div class="project-calendar-layout" id="week-grid" data-date="{{ monday.isoformat() }}" data-label="{{ active_label | default('') }}" data-label-text="{{ label_text }}" data-label-short="{{ label_short }}" data-prev="{{ prev_week }}" data-next="{{ next_week }}">
+{% from "_time_allocation_block.html" import time_allocation_block with context %}
+<div class="project-calendar-layout" id="week-grid" data-date="{{ monday.isoformat() }}" data-label="{{ active_label | default('') }}" data-label-text="{{ label_text }}" data-label-short="{{ label_short }}" data-prev="{{ prev_week }}" data-next="{{ next_week }}" data-step="{{ step }}" data-base="{{ page_base }}" data-style="--hr-h:{{ px_per_hour }}px">
     <div class="card calendar-viewport project-calendar-grid">
     <div class="time-grid-wrap">
     <div class="time-grid-top">
-    <div class="time-grid-head week">
+    <div class="time-grid-head week{% if span == 3 %} cols-3{% endif %}">
         {% for day in days %}
-        <div class="thd {% if day.is_today %}is-today{% endif %} {% if day.is_past %}is-past{% endif %}"><a class="thd-link" href="/calendar/day/{{ day.iso }}{% if active_label %}?label={{ active_label | urlencode }}{% endif %}" title="{{ _("Open %(a)s in Day view", a=(day.date|ldate('%A'))) }}"{% if day.is_today %} aria-current="date"{% endif %}><span class="thd-dow">{{ day.date|ldate('%a') }}</span> <span class="thd-num">{{ day.date.day }}</span></a></div>
+        <div class="thd {% if day.is_today %}is-today{% endif %} {% if day.is_past %}is-past{% endif %}"><a class="thd-link" href="/calendar/plan?date_={{ day.iso }}{% if active_label %}&label={{ active_label | urlencode }}{% endif %}" title="{{ _("Plan from %(a)s", a=(day.date|ldate('%A'))) }}"{% if day.is_today %} aria-current="date"{% endif %}><span class="thd-dow">{{ day.date|ldate('%a') }}</span> <span class="thd-num">{{ day.date.day }}</span></a></div>
         {% endfor %}
     </div>
     </div>
@@ -16,40 +16,18 @@
             <div class="hr-label" data-style="top:{{ h.top_px }}px">{{ h.hour | fmt_hour }}</div>
             {% endfor %}
         </div>
-        <div class="time-cols week">
+        <div class="time-cols week{% if span == 3 %} cols-3{% endif %}">
             {% for day in days %}
             <div class="time-col calendar-create-col project-calendar-col {% if day.is_past %}is-past{% endif %}" data-date="{{ day.iso }}">
-                {% for ov in day.time_block_overlays %}
-                <div class="time-block-overlay time-block-{{ ov.kind }}" data-style="top:{{ ov.top_px }}px; height:{{ ov.height_px }}px;"></div>
-                {% endfor %}
+                {% for a in day.allocations %}{{ time_allocation_block(a) }}{% endfor %}
                 {% for e in day.timed %}
-                {% if e.is_allocation %}
-                <div class="time-event work-allocation cal-{{ e.calendar_color }}{% if e.is_short %} is-short{% endif %}{% if e.is_cascaded %} is-cascaded{% endif %}" data-uid="{{ e.uid }}" data-task-uid="{{ e.task_uid }}" data-start="{{ e.start_at }}" data-end="{{ e.end_at or '' }}"
-                     data-style="top:{{ e.top_px }}px; height:{{ e.height_px }}px; left:{{ e.left_pct }}%; width:{{ e.width_pct }}%; --wa-border:var(--cal-bg-{{ e.calendar_color }});">
-                    <span class="te-name">{{ e.title }}</span>
-                    <span class="te-time">{{ e.start_at | fmt_time }}{% if e.end_at %}&ndash;{{ e.end_at | fmt_time }}{% endif %}</span>
-                    {# data-confirmed: this no longer deletes the session (see
-                       routers/calendar.py::delete_week_allocation) -- it
-                       unschedules it back to an undated placeholder, which
-                       isn't destructive, so it skips app.js's generic
-                       "action contains /delete -> confirm sheet" fallback
-                       and submits immediately, same as the drag-onto-panel
-                       gesture already does. #}
-                    <form class="work-allocation-delete" method="post" action="/calendar/week/allocations/{{ e.uid }}/delete" data-confirmed="1">
-                        <input type="hidden" name="date_" value="{{ monday.isoformat() }}">
-                        <button type="submit" class="icon-btn" title="{{ _("Unschedule this session (it stays on the task, unplaced, on Unscheduled work)") }}">{{ icon('x', 'icon-sm') }}</button>
-                    </form>
-                    <span class="te-resize-handle" data-uid="{{ e.uid }}"></span>
-                </div>
-                {% else %}
-                <a class="time-event cal-{{ e.calendar_color }}{% if e.skipped %} is-skipped{% endif %}{% if e.is_short %} is-short{% endif %}{% if e.is_cascaded %} is-cascaded{% endif %}" data-uid="{{ e.uid }}" data-start="{{ e.start_at }}" data-end="{{ e.end_at or '' }}"{% if e.recurrence and e.occurrence_date %} data-occurrence="{{ e.occurrence_date }}"{% endif %}{% if e.series_uid and e.series_shiftable %} data-series="1"{% endif %}
+                <a class="time-event cal-{{ e.calendar_color }}{% if e.skipped %} is-skipped{% endif %}{% if e.is_short %} is-short{% endif %}{% if e.is_cascaded %} is-cascaded{% endif %}{% if e.inset %} te-inset{% endif %}" data-uid="{{ e.uid }}" data-start="{{ e.start_at }}" data-end="{{ e.end_at or '' }}"{% if e.recurrence and e.occurrence_date %} data-occurrence="{{ e.occurrence_date }}"{% endif %}{% if e.series_uid and e.series_shiftable %} data-series="1"{% endif %}
                    href="/events/{{ e.uid }}{% if e.recurrence %}?occurrence_date={{ e.occurrence_date | urlencode }}{% endif %}" data-modal
-                   data-style="top:{{ e.top_px }}px; height:{{ e.height_px }}px; left:{{ e.left_pct }}%; width:{{ e.width_pct }}%;">
+                   data-style="top:{{ e.top_px }}px; height:{{ e.height_px }}px; left:calc(var(--lane) + (100% - var(--lane)) * {{ e.left_pct / 100 }}); width:calc((100% - var(--lane)) * {{ e.width_pct / 100 }});">
                     <span class="te-name">{{ e.title }}</span>
                     <span class="te-time">{{ e.start_at | fmt_time }}{% if e.end_at %}&ndash;{{ e.end_at | fmt_time }}{% endif %}</span>
                     <span class="te-resize-handle" data-uid="{{ e.uid }}"></span>
                 </a>
-                {% endif %}
                 {% endfor %}
             </div>
             {% endfor %}
@@ -58,39 +36,20 @@
     </div>
     </div>
 
-    <button type="button" class="planner-sheet-handle" id="planner-sheet-handle" aria-controls="unscheduled-panel" aria-expanded="false">{{ icon('clock', 'icon-sm') }}<span>{{ _("Unscheduled") }}</span>{{ icon('chevron-up', 'icon-sm') }}</button>
-    <aside class="notebook-sidebar project-calendar-unscheduled" id="unscheduled-panel">
-        <div class="planner-sheet-bar">
-            <span class="planner-sheet-title">{{ icon('clock', 'icon-sm') }} {{ _("Unscheduled work") }}</span>
-            <button type="button" class="icon-btn" id="planner-sheet-close" aria-label="{{ _("Close") }}">{{ icon('chevron-down', 'icon-sm') }}</button>
-        </div>
-        <div class="notebook-sidebar-head unscheduled-panel-head">
-            <div class="notebook-sidebar-select" data-notebook-sidebar-select>
-                <button type="button" class="notebook-sidebar-select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                    <span class="notebook-sidebar-select-icon">{{ icon('clock', 'icon-sm') }}</span>
-                    <span class="notebook-sidebar-select-label">{{ _("Unscheduled work") }}</span>
-                    <span class="notebook-sidebar-select-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-                </button>
-                <div class="notebook-sidebar-select-panel" role="listbox" aria-label="{{ _("Sidebar views") }}">
-                    <button type="button" class="notebook-sidebar-select-option active" role="option" aria-selected="true" data-notebook-sidebar-tab="unscheduled">{{ icon('clock', 'icon-sm') }} {{ _("Unscheduled work") }}</button>
-                    <button type="button" class="notebook-sidebar-select-option" role="option" aria-selected="false" data-notebook-sidebar-tab="allday">{{ icon('calendar', 'icon-sm') }} {{ _("All day") }}</button>
-                </div>
+    {# The right panel (István 2026-12-22, choice B): three tabs for the days on screen. All day: all-day events and tasks due.
+       Time: the time set aside that carries something (made by hand, or a rule's day given other hours, an aim or tasks), with
+       its tasks to tick; plain rule time stays on the grid only. Habits: each day's habits, ticked or counted here. The last
+       tab picked is kept in this browser (static/calendar.js). On a phone the panel is a sheet from the bottom bar. #}
+    {% set _tabs = [('allday', 'calendar', 'All day'), ('time', 'clock', 'Time'), ('habits', 'repeat', 'Habits')] %}
+    <button type="button" class="planner-sheet-handle" id="planner-sheet-handle" aria-controls="unscheduled-panel" aria-expanded="false">{{ icon('panel-right', 'icon-sm') }}<span>{{ _("Panel") }}</span>{{ icon('chevron-up', 'icon-sm') }}</button>
+    <aside class="notebook-sidebar project-calendar-unscheduled cal-panel cd-side" id="unscheduled-panel">
+        <div class="notebook-sidebar-head cal-panel-head">
+            <div class="segmented cal-panel-tabs" role="tablist" aria-label="{{ _("Panel views") }}">
+                {% for key, ic, label in _tabs %}<button type="button" class="seg-btn cal-panel-tab{% if loop.first %} active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-cal-panel-tab="{{ key }}"><span>{{ _(label) }}</span></button>{% endfor %}
             </div>
+            <button type="button" class="icon-btn planner-sheet-close" id="planner-sheet-close" aria-label="{{ _("Close") }}">{{ icon('chevron-down', 'icon-sm') }}</button>
         </div>
-        <div class="notebook-sidebar-panel is-active" data-notebook-sidebar-panel="unscheduled" role="tabpanel">
-        <div id="unscheduled-panel-body">
-        {% if unscheduled_tasks %}
-        <div class="unscheduled-task-list">
-            {% for item in unscheduled_tasks %}
-            {{ unscheduled_task_item(item, unscheduled_next) }}
-            {% endfor %}
-        </div>
-        {% else %}
-        {{ empty_state('No unscheduled work', size='compact') }}
-        {% endif %}
-        </div>
-        </div>
-        <div class="notebook-sidebar-panel" data-notebook-sidebar-panel="allday" role="tabpanel">
+        <div class="notebook-sidebar-panel is-active" data-cal-panel="allday" role="tabpanel">
             {% set ns = namespace(any=false) %}
             {% for day in days %}
             {% set di = loop.index %}
@@ -110,6 +69,54 @@
             {% endif %}
             {% endfor %}
             {% if not ns.any %}{{ empty_state('Nothing all day', size='compact') }}{% endif %}
+        </div>
+        <div class="notebook-sidebar-panel" data-cal-panel="time" role="tabpanel" hidden>
+            {% set ns = namespace(any=false) %}
+            {% for day in days %}
+            {% set planned = day.allocations | selectattr('listed') | list %}
+            {% if planned %}
+            {% set ns.any = true %}
+            <div class="sidebar-allday-day{% if day.is_past %} is-past{% endif %}">
+                <div class="sidebar-allday-head">{{ day.date|ldate('%a') }} {{ day.date.day }}</div>
+                {% for a in planned %}
+                <a class="cal-panel-time ta-{{ a.kind }}{% if a.from_rule %} is-rule{% endif %}" href="{{ a.url }}" data-modal data-alloc-url="{{ a.url }}">
+                    <span class="cal-panel-time-line"><span class="cal-panel-time-name">{{ icon({'work': 'briefcase', 'leisure': 'sun', 'sleep': 'moon', 'transport': 'bus'}[a.kind], 'icon-sm') }} {{ _(a.kind_name) }}</span> <span class="cal-panel-time-hours">{{ a.hours }}</span>{% if a.tasks %}<span class="cal-panel-time-count" title="{{ _("Tasks done") }}">{{ a.tasks | selectattr('done') | list | length }}/{{ a.tasks | length }}</span>{% endif %}</span>
+                    {% if a.aim and a.aim not in (a.tasks | map(attribute='title') | list) %}<span class="cal-panel-time-aim">{{ a.aim }}</span>{% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endfor %}
+            {% if not ns.any %}<p class="cal-panel-empty">{{ _("No planned time. Drag on the grid, or add it here.") }}</p>{% endif %}
+            <a class="cal-panel-add" href="/calendar/time/new?day={{ days[0].iso }}" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Time") }}</a>
+        </div>
+        <div class="notebook-sidebar-panel" data-cal-panel="habits" role="tabpanel" hidden>
+            {% set ns = namespace(any=false) %}
+            {% for day in days %}
+            {% if day.habits %}
+            {% set ns.any = true %}
+            <div class="sidebar-allday-day{% if day.is_past %} is-past{% endif %}">
+                <div class="sidebar-allday-head">{{ day.date|ldate('%a') }} {{ day.date.day }}</div>
+                {% for h in day.habits %}
+                {% set _c = ' habit-c-' ~ h.color if h.color else '' %}
+                {% if h.is_future %}
+                <span class="cal-panel-habit{{ _c }} is-future" title="{{ h.title }}">{% if h.is_quantity %}<span class="cal-panel-count">0/{{ h.target|int }}</span>{% else %}{{ icon('circle', 'icon-sm') }}{% endif %}<span class="sidebar-allday-title">{{ h.title }}</span></span>
+                {% elif h.is_quantity %}
+                <form method="post" action="{{ h.plus_url }}" class="form-inline habit-action cal-panel-habit-form">
+                    <input type="hidden" name="completion_date" value="{{ h.date }}">
+                    <input type="hidden" name="value" value="{{ h.next_value|int }}">
+                    <button type="submit" class="cal-panel-habit{{ _c }}{% if h.done_today %} is-done{% elif h.partial_today %} is-partial{% endif %}" title="{{ _("%(a)s: %(b)s of %(c)s. Click to log one more", a=(h.title), b=(h.today_value|int), c=(h.target|int)) }}"><span class="cal-panel-count">{{ h.today_value|int }}/{{ h.target|int }}</span><span class="sidebar-allday-title">{{ h.title }}</span></button>
+                </form>
+                {% else %}
+                <form method="post" action="{{ h.toggle_url }}" class="form-inline habit-action habit-toggle cal-panel-habit-form">
+                    <button type="submit" class="cal-panel-habit{{ _c }}{% if h.done_today %} is-done{% endif %}" aria-pressed="{{ 'true' if h.done_today else 'false' }}" title="{{ h.title }}">{{ icon('check-circle' if h.done_today else 'circle', 'icon-sm') }}<span class="sidebar-allday-title">{{ h.title }}</span></button>
+                </form>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endfor %}
+            {% if not ns.any %}{{ empty_state('No habits on these days', size='compact') }}{% endif %}
         </div>
     </aside>
 </div>

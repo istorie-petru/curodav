@@ -51,3 +51,30 @@ def test_songs_of_an_album_share_one_scaled_cover(tmp_path, monkeypatch):
     monkeypatch.setattr(music, "cover_jpeg", lambda found, size: made.append(size) or real(found, size))
     assert music.cover_scaled(other, 200) == first and made == []  # the album's picture was not decoded again
     assert len(list((tmp_path / "libraries" / "MusicCache").rglob("*.jpg"))) == 1
+
+
+def test_every_albums_cover_is_made_ahead_on_a_low_priority_thread(tmp_path, monkeypatch):
+    """After a scan the albums' tile covers are made in the background, so a first look reads them instead of scaling 25 at once."""
+    from src import db
+
+    song = _song(tmp_path, monkeypatch)
+    with db.connect(tmp_path / "curodav.sqlite") as conn:
+        music.scan(conn, music.folder(), lambda path: {"title": "One", "artist": "Band", "album": "Record"})
+        conn.execute("UPDATE music_tracks SET has_cover = 1")
+        conn.commit()
+        warm = music.warm_covers(conn)
+        assert warm is not None
+        warm.join(10)
+    monkeypatch.setattr(music, "cover", lambda path: (_ for _ in ()).throw(AssertionError("made again")))
+    with Image.open(io.BytesIO(music.cover_scaled(song, music.WARM_SIZE))) as img:
+        assert img.size == (300, 300)
+
+
+def test_a_cover_the_browser_has_is_answered_304_without_reading_it(tmp_path, monkeypatch):
+    song = _song(tmp_path, monkeypatch)
+    tag = music.cover_etag(song, 300)
+    assert tag and tag != music.cover_etag(song, 600) and tag == music.cover_etag(song, 300)
+    (song.parent / "cover.jpg").write_bytes(b"\xff\xd8new")  # a new cover in the folder changes the folder's time
+    import os
+    os.utime(song.parent, ns=(1, 1))
+    assert music.cover_etag(song, 300) != tag

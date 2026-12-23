@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from cd_tags import chosen, tag
 from starlette.requests import Request
 
 from src import db, habit_schedule, habit_view
@@ -108,6 +109,5 @@ class TestRendering:
     def test_form_preselects(self, conn):
         _habit(conn, "a1", "No smoking", habit_kind="avoid", habit_unit="cigs")
         body = tasks_router.edit_task_form("a1", _req("/tasks/a1/edit"), conn=conn).body.decode()
-        assert 'name="habit_kind" value="avoid"' in body and 'Avoid it' in body
-        assert 'data-ms-label="kind"' in body  # the app's dropdown, not pills
+        assert chosen(tag(body, "cd-choice", name="habit_kind")) == ["avoid"]  # the app's dropdown, not pills
         assert 'value="cigs"' in body

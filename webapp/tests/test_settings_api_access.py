@@ -41,6 +41,7 @@ def test_connecting_an_app_makes_its_token_and_shows_the_qr_code(client):
     assert 'class="api-qr pair-qr"' in window and "curodav://pair?url=" in window and "Curodav Plack" in window
     page = client.get("/settings/connections").text
     assert page.count("Not connected") == 6 and "Connect another phone" in page and "Curodav Media" not in page
+    assert "Not used yet · Reads media; edits media" in page  # a paired app says what it may do (ST-3)
     with _conn(client) as conn:
         (token,) = [t for t in access_tokens.list_tokens(conn) if access_tokens.app_of(t) == "plack"]
     assert token["scopes"] == "read:media write:media"
@@ -57,7 +58,7 @@ def test_one_code_connects_every_phone_app_each_with_its_own_token(client):
         assert tokens["purse"]["scopes"] == "read:finance write:finance"
         # No other app, and no token that merely "reads", sees money.
         assert all("finance" not in tokens[app]["scopes"] for app in ("mini", "plack", "sound", "pineart"))
-        assert set(tokens["mini"]["scopes"].split()) == {f"{verb}:{area}" for area in ("calendar", "notes", "files", "contacts") for verb in ("read", "write")} | {"write:library"} and tokens["sound"]["scopes"] == "read:media write:media"
+        assert set(tokens["mini"]["scopes"].split()) == {f"{verb}:{area}" for area in ("calendar", "notes", "files", "contacts") for verb in ("read", "write")} | {"write:library", "read:university"} and tokens["sound"]["scopes"] == "read:media write:media"
         link = window.split('href="curodav://pair-all?', 1)[1].split('"', 1)[0].replace("&amp;", "&")
         secrets = dict(part.split("=", 1) for part in link.split("&"))
         assert access_tokens.check_token(conn, secrets["mini"], "read:notes")["uid"] == tokens["mini"]["uid"]
@@ -91,7 +92,7 @@ def _secret(page: str) -> str:
 
 def test_the_new_token_window_starts_with_the_three_read_switches_on(client):
     page = client.get("/settings/api-access/new").text
-    assert page.count('role="switch"') == 20 and page.count(" checked") == 3
+    assert page.count("<cd-switch") == 20 and page.count(" checked") == 3
 
 
 def test_a_token_gets_exactly_the_switches_that_were_on(client):
@@ -138,8 +139,7 @@ def test_the_backups_page_lists_the_start_backup_and_opens_it(client):
 
     settings = client.app.state.settings
     name = auto_backups.make(settings.db_path, settings.backup_dir, "morning").name
-    assert "Morning" in client.get("/settings/data-maintenance").text
-    assert client.get("/settings/backups").headers["location"].startswith("/settings/data-maintenance")
+    assert "Morning" in client.get("/settings/backups").text
     window = client.get(f"/settings/backups/{name}").text
     assert "Compared with now" in window and "Restore everything" in window
 

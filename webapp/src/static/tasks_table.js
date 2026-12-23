@@ -13,6 +13,29 @@
     return "/tasks/regions?region=table" + (window.location.search || "");
   }
 
+  // A long group shows its first rows; Load more brings the next page of that group only (OR-1).
+  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest && e.target.closest("#tasks-body [data-task-more]");
+    if (!btn) return;
+    e.preventDefault();
+    btn.disabled = true;
+    const params = new URLSearchParams(window.location.search);
+    params.set("region", "group");
+    params.set("kind", btn.dataset.kind);
+    params.set("name", btn.dataset.name);
+    params.set("offset", btn.dataset.offset);
+    try {
+      const resp = await fetch("/tasks/regions?" + params.toString(), { headers: { "X-Requested-With": "fetch" } });
+      if (!resp.ok) throw new Error("Could not load more tasks");
+      const holder = btn.closest(".task-load-more");
+      holder.insertAdjacentHTML("beforebegin", await resp.text());
+      holder.remove();
+    } catch (err) {
+      btn.disabled = false;
+      cd.toast({ message: err.message, variant: "error" });
+    }
+  });
+
   // Saving a status from the round check.
   async function saveStatus(uid, value) {
     try {
@@ -27,7 +50,7 @@
       }
       return true;
     } catch (err) {
-      window.ccToast({ message: err.message || "Could not save that change", variant: "error" });
+      cd.toast({ message: err.message || "Could not save that change", variant: "error" });
       window.ccApi.refreshRegion(regionUrl(), "tasks-body").catch(() => {});
       return false;
     }
@@ -92,7 +115,7 @@
         if (!resp.ok) throw new Error("Could not mark the task done");
       } catch (err) {
         ok = false;
-        window.ccToast({ message: err.message, variant: "error" });
+        cd.toast({ message: err.message, variant: "error" });
         window.ccApi.refreshRegion(regionUrl(), "tasks-body").catch(() => {});
       }
     }
@@ -235,37 +258,34 @@
   }
 
   document.getElementById("bulk-edit")?.addEventListener("click", () => {
-    if (!selected.size || !window.CCModal) return;
-    window.CCModal.open("/tasks/bulk-edit-modal?uids=" + encodeURIComponent(Array.from(selected).join(",")));
+    if (!selected.size) return;
+    cd.window.open("/tasks/bulk-edit-modal?uids=" + encodeURIComponent(Array.from(selected).join(",")));
   });
 
   document.getElementById("bulk-delete")?.addEventListener("click", () => {
     const count = selected.size;
     if (!count) return;
-    window.ccConfirmSheet({
-      anchor: document.getElementById("bulk-delete"),
-      message: `Delete ${count} selected item${count === 1 ? "" : "s"}? This cannot be undone.`,
-      onConfirm: async () => {
-        try {
-          const taskUids = Array.from(selected);
-          const resp = await fetch("/tasks/bulk", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "delete", uids: taskUids }),
-          });
-          if (!resp.ok) throw new Error("bulk delete failed");
-          taskUids.forEach((uid) => {
-            const row = currentBody().querySelector(`.task-row[data-uid="${uid}"]`);
-            if (row) row.remove();
-          });
-          selected.clear();
-          updateBar();
-          window.ccToast({ title: "Deleted", message: `${taskUids.length} item${taskUids.length === 1 ? "" : "s"}` });
-          dispatchTaskChange("delete");
-        } catch (err) {
-          window.ccToast({ message: "Could not delete the selected items.", variant: "error" });
-        }
-      },
+    cd.confirm(`Delete ${count} selected item${count === 1 ? "" : "s"}? This cannot be undone.`).then(async (yes) => {
+      if (!yes) return;
+      try {
+        const taskUids = Array.from(selected);
+        const resp = await fetch("/tasks/bulk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", uids: taskUids }),
+        });
+        if (!resp.ok) throw new Error("bulk delete failed");
+        taskUids.forEach((uid) => {
+          const row = currentBody().querySelector(`.task-row[data-uid="${uid}"]`);
+          if (row) row.remove();
+        });
+        selected.clear();
+        updateBar();
+        cd.toast({ title: "Deleted", message: `${taskUids.length} item${taskUids.length === 1 ? "" : "s"}` });
+        dispatchTaskChange("delete");
+      } catch (err) {
+        cd.toast({ message: "Could not delete the selected items.", variant: "error" });
+      }
     });
   });
 
@@ -275,10 +295,10 @@
     if (!listPath) return;
     try {
       await bulkPost("move_list", { list_path: listPath });
-      window.ccToast({ title: "Moved" });
+      cd.toast({ title: "Moved" });
       dispatchTaskChange("move_list");
     } catch (err) {
-      window.ccToast({ message: "Could not move the selected tasks.", variant: "error" });
+      cd.toast({ message: "Could not move the selected tasks.", variant: "error" });
     } finally {
       e.target.value = "";
     }
@@ -371,7 +391,7 @@
       }
       regroupInPlace();
     } catch (err) {
-      window.ccToast({ message: err.message || "Could not move that task", variant: "error" });
+      cd.toast({ message: err.message || "Could not move that task", variant: "error" });
     }
   });
 
@@ -388,7 +408,7 @@
     if (detail.type !== "task") return;
     // Claim the event only when the region is actually on this page --
     // otherwise (task/habit edited from a calendar/timeline modal) leave it
-    // unclaimed so modal.js falls back to a reload rather than going stale.
+    // unclaimed so ui/kit/window.js falls back to a reload rather than going stale.
     if (!document.getElementById("tasks-body")) return;
     detail.claimed = true;
     window.ccApi

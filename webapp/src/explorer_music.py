@@ -53,7 +53,7 @@ def _albums(conn, where: str = "", args: tuple = ()) -> list[dict[str, Any]]:
                         f" FROM music_tracks {where} GROUP BY who, what ORDER BY LOWER(who), date, LOWER(what)", args).fetchall()
     return [{"name": r["what"], "href": _href("music:album:" + r["who"] + "|" + r["what"]), "count": r["n"], "icon": "disc-3", "color": "",
              "drop_space": "", "drop_tag": "", "sub": r["who"] + (" · " + r["date"][:4] if r["date"][:4].isdigit() else ""),
-             "cover": f"/music/track/{r['first']}/cover" if r["cover"] else ""} for r in rows]
+             "cover": f"/music/track/{r['first']}/cover?size=300" if r["cover"] else ""} for r in rows]
 
 
 def subfolders(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:
@@ -92,7 +92,7 @@ def _track(r) -> dict[str, Any]:
             "sub": " · ".join(x for x in (r["artist"], r["album"]) if x), "updated": r["added_at"], "cover": "",
             "open_url": f"/music/track/{r['id']}/stream", "progress": f"{minutes}:{seconds:02d}",
             "number": r["tracknumber"] or "", "artist": r["artist"], "album": r["album"],
-            "art": f"/music/track/{r['id']}/cover" if r["has_cover"] else ""}
+            "art": f"/music/track/{r['id']}/cover?size=512" if r["has_cover"] else ""}
 
 
 def items(conn: sqlite3.Connection, folder: str) -> list[dict[str, Any]]:

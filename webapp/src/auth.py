@@ -517,7 +517,7 @@ class AuthMiddleware:
             response = PlainTextResponse("Curodav has no login here, so it answers only to localhost, an IP address or a local "
                                          "network name. Set a login to use this address.", status_code=421)
             return await response(scope, receive, send)
-        if path in PUBLIC_PATHS or path.startswith("/static/") or path.startswith("/public/") or is_api_path(path):
+        if path in PUBLIC_PATHS or path.startswith("/static/") or is_api_path(path):
             return await self.app(scope, receive, send)
 
         if skip_auth_applies(settings, scope):
@@ -543,13 +543,13 @@ class AuthMiddleware:
         return await self._deny(scope, receive, send, "/login")
 
     def _rebindable(self, settings, scope) -> bool:
-        """A request that would be answered without a login, under a name anyone could point here. Published feeds and
-        the token-checked API are left open; the OPDS catalogue is not, as it is open on an install without a login."""
+        """A request that would be answered without a login, under a name anyone could point here. The token-checked API
+        is left open; the OPDS catalogue is not, as it is open on an install without a login."""
         if not settings or settings.deploy_mode != "local":
             return False
         path = scope["path"]
         opds = path == OPDS_PREFIX or path.startswith(OPDS_PREFIX + "/")
-        if path == "/health" or path.startswith("/static/") or path.startswith("/public/") or (is_api_path(path) and not opds):
+        if path == "/health" or path.startswith("/static/") or (is_api_path(path) and not opds):
             return False
         if not (skip_auth_applies(settings, scope) or not self._configured(settings, scope)):
             return False

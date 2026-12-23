@@ -25,6 +25,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -55,9 +56,7 @@ class TestHolidayModalDateFieldMarkup:
         resp = settings_router.new_holiday_modal(_request("/settings/holidays/new"), conn=conn)
         body = resp.body.decode()
         assert 'id="holiday-form"' in body
-        assert 'name="date_from"' in body
-        assert 'name="date_to"' in body
-        assert 'data-dtf="date"' in body  # 2026-09-26: the date field
+        assert tag(body, "cd-date-field", name="date_from") and tag(body, "cd-date-field", name="date_to")
 
     def test_edit_holiday_modal_has_both_date_pickers(self, conn):
         db.upsert_holiday(conn, {

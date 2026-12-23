@@ -1,0 +1,78 @@
+{# A contact's or an organisation's rows, one value per row: the view (contact_detail.html), its draft and the quick window (quick_add.html).
+   Every kind of phone, email, website and profile has a row or line of its own, so the kind is the label and never a second input.
+   `contact` is the contact, its draft or none; `_org` an organisation; `_new` a window that makes one. Rows without a value wait under
+   "Add a detail"; the ones usual for a new contact stay. #}
+{% from "_view_rows.html" import vi_rows, vf_row, vf_add_detail, open_row %}
+{% from "_inputs.html" import text_input, textarea_input, file_input %}
+{% from "_date_time_fields.html" import date_field with context %}
+{% from "_contact_type_picker.html" import contact_type_picker with context %}
+{% set _details = [] %}
+{% macro line(icon_name, label, key, value, empty, name='', attrs={}, type='text', show='', open=false, usual=false, hidden=none) -%}{% set _own = caller() if caller else '' %}
+{% if not value and not usual %}{% set _void = _details.append({'key': key, 'label': label, 'icon': icon_name}) %}{% endif %}
+{% call(part) vf_row(icon_name, label, open=open, unset=not value and not usual, key=key, attrs=('data-keep' if usual else '')) %}{% if part == 'show' %}{% if value %}{% if show %}{{ show }}{% else %}<span class="vi-text">{{ value }}</span>{% endif %}{% else %}<span class="vi-empty">{{ empty|tr }}</span>{% endif %}{% else %}{% if _own %}{{ _own }}{% else %}{% if hidden %}<input type="hidden" name="{{ hidden[0] }}" value="{{ hidden[1] }}">{% endif %}<div class="field field-wide"><label class="sr-only" for="contact-{{ key }}">{{ label|tr }}</label>{{ text_input(dict({'id': 'contact-' ~ key, 'name': name, 'value': value or '', 'aria-label': label|tr}, **attrs), type) }}</div>{% endif %}{% endif %}{% endcall %}
+{%- endmacro %}
+{# What a stored value links to: `link` is "tel:" or "mailto:", '' for an address, none for a profile that may be only a name. #}
+{% macro contact_link(value, link) -%}{% if link is none and not value.startswith(('http://', 'https://')) %}<span class="vi-text">{{ value }}</span>{% else %}<a href="{{ (link or '') ~ value }}"{% if not link %} target="_blank" rel="noopener"{% endif %}>{{ value }}</a>{% endif %}{%- endmacro %}
+{# The rows of a list (phones, emails, websites, profiles): what is stored, in its order, then one empty row for each kind not used yet. #}
+{% macro kinds(icon_name, key, list, field, words, type, link, usual='') -%}
+{% for item in list %}{% set _v = item[field] %}{% set _w = words.get(item.type) or words['Other'] %}
+{{ line(icon_name, _w[0], key ~ '-' ~ loop.index, _v, _w[1], name=key ~ '_' ~ field, type=type, hidden=(key ~ '_type', item.type), show=(contact_link(_v, link))) }}{% endfor %}
+{% for kind, _w in words.items() if kind not in (list | map(attribute='type') | list) %}
+{{ line(icon_name, _w[0], key ~ '-' ~ kind|lower, '', _w[1], name=key ~ '_' ~ field, type=type, hidden=(key ~ '_type', kind), usual=(_new and not list and kind == usual)) }}{% endfor %}
+{%- endmacro %}
+{% set _phones = {'Home': ['Home phone', 'Add a home phone'], 'Work': ['Work phone', 'Add a work phone'], 'Cell': ['Mobile', 'Add a mobile'], 'Fax': ['Fax', 'Add a fax'], 'Pager': ['Pager', 'Add a pager'], 'Other': ['Other phone', 'Add a phone']} %}
+{% set _emails = {'Home': ['Home email', 'Add a home email'], 'Work': ['Work email', 'Add a work email'], 'Other': ['Other email', 'Add an email']} %}
+{% set _sites = {'Home': ['Website', 'Add a website'], 'Work': ['Work site', 'Add a work site'], 'Other': ['Other site', 'Add a website']} %}
+{% set _networks = {'Twitter': ['Twitter', 'Add a profile'], 'Facebook': ['Facebook', 'Add a profile'], 'Instagram': ['Instagram', 'Add a profile'], 'LinkedIn': ['LinkedIn', 'Add a profile'], 'Mastodon': ['Mastodon', 'Add a profile'], 'GitHub': ['GitHub', 'Add a profile'], 'Other': ['Other profile', 'Add a profile']} %}
+{% set _usual = 'Work' if _org else 'Home' %}
+{% set _addr = (contact.addresses | first) if contact else none %}
+{% set _social = contact.social_profiles if contact else [] %}
+{% set _bday = (contact.birthday or '') if contact else '' %}
+{% call vi_rows('Organization' if _org else 'Contact') %}
+{{ line('building' if _org else 'user', 'Name', 'full-name', contact.full_name if contact else '', 'Add the name', name='full_name', attrs={'required': true, 'autofocus': _new or none}, open=_new, usual=true) }}
+{% if _new %}
+{% call open_row('image', 'Logo' if _org else 'Photo') %}
+{% if contact %}{# Kept with the draft: what is typed so far is saved first, then the picture's own window opens (static/contact_draft.js). #}
+<button type="button" class="avatar-upload avatar-upload-row" title="{{ _("Change logo") if _org else _("Change photo") }}" aria-label="{{ _("Change logo") if _org else _("Change photo") }}" data-draft-photo="{{ contact.uid }}">{{ avatar(contact, 'avatar-square' if _org else '') }}</button>
+{% else %}<div class="avatar-upload avatar-upload-row" title="{{ _("Change photo") }}">{{ avatar(none, '') }}{{ file_input({'name': 'photo', 'accept': 'image/jpeg,image/png,image/gif,image/webp', 'class': 'avatar-upload-input', 'aria-label': _('Change photo')}) }}</div>{% endif %}
+{% endcall %}
+{% endif %}
+{% if not _org %}
+{# The organisation is picked from the organisations (a new name makes one) and opens from here. #}
+{% set _show %}{% if contact and contact.org_uid %}<a href="/contacts/{{ contact.org_uid }}" data-modal>{{ contact.org }}</a>{% endif %}{% endset %}
+{% call line('building', 'Organization', 'org', contact.org if contact else '', 'Add an organization', show=_show) %}{% set ms_name = 'org' %}{% set ms_label = _('Organization') %}{% set ms_label_class = 'sr-only' %}{% set ms_mode = 'single' %}{% set ms_allow_new = true %}
+    {% set ms_items = [{'uid': '', 'name': _('No organization')}] + organisation_items %}{% set ms_selected = (contact.org or '') if contact else '' %}
+    {% include "_widget_list_multiselect.html" %}{% endcall %}
+{{ line('briefcase', 'Role', 'role', contact.role if contact else '', 'Add a role', name='role') }}
+{{ line('award', 'Honorary title', 'title', contact.title if contact else '', 'Add a title', name='title') }}
+{{ line('user', 'Pseudonym', 'pseudonym', contact.pseudonym if contact else '', 'Add a pseudonym', name='pseudonym') }}
+{% endif %}
+{{ kinds('phone', 'phone', contact.phones if contact else [], 'value', _phones, 'tel', 'tel:', _usual) }}
+{{ kinds('mail', 'email', contact.emails if contact else [], 'value', _emails, 'email', 'mailto:', _usual) }}
+{% set _show %}{% if contact %}{% for tag in contact.tag_items or [] %}{{ tag_pill(tag, link=false) }} {% endfor %}{% endif %}{% endset %}
+{% call line('tag', 'Tag', 'tag', contact.tag_items if contact else [], 'Add a tag', show=_show, usual=_new) %}
+    {% set tag_type = 'contact' %}{% set tag_uid = contact.uid if contact else '' %}{% set tag_old = contact.tags if contact else [] %}{% set tag_prefill = prefill_tags or [] %}{% set tags_single = true %}
+    {% include "_tag_row.html" %}{% endcall %}
+{{ kinds('globe', 'website', contact.websites if contact else [], 'url', _sites, 'url', '') }}
+{{ line('map-pin', 'Street', 'street', _addr.street if _addr else '', 'Add a street', name='address_street') }}
+{{ line('map-pin', 'Address line', 'extended', _addr.extended if _addr else '', 'Add a line', name='address_extended') }}
+{{ line('building', 'City', 'city', _addr.city if _addr else '', 'Add a city', name='address_city') }}
+{{ line('map', 'Region', 'region', _addr.region if _addr else '', 'Add a region', name='address_region') }}
+{{ line('mail-open', 'Postal code', 'postal', _addr.postal_code if _addr else '', 'Add a postal code', name='address_postal_code') }}
+{{ line('inbox', 'PO box', 'pobox', _addr.po_box if _addr else '', 'Add a PO box', name='address_po_box') }}
+{{ line('flag', 'Country', 'country', _addr.country if _addr else '', 'Add a country', name='address_country') }}
+{% set _kind = (_addr.type if _addr else '') or _usual %}
+{% call line('home', 'Address type', 'address-type', _kind if _kind != _usual else '', _usual) %}{{ contact_type_picker('address_type', ['Home', 'Work', 'Other'], _kind, 'address', label='Address type') }}{% endcall %}
+{% if not _org %}
+{% set _show %}{{ _bday | fmt_birthday if _bday else '' }}{% endset %}
+{% call line('cake', 'Birthday', 'birthday', _bday, 'Add a birthday', show=_show) %}{% set _yearless = _bday.startswith('--') %}
+    {{ date_field('birthday', ('2000-' ~ _bday[2:]) if _yearless else _bday, label='Birthday', short=true, no_year='birthday_yearless', year_unknown=_yearless) }}{% endcall %}
+{% endif %}
+{{ kinds('at-sign', 'social', _social, 'value', _networks, 'text', none) }}
+{% endcall %}
+{% set _notes = contact.notes if contact else '' %}
+{% if not _notes %}{% set _void = _details.append({'key': 'notes', 'label': 'Notes', 'icon': 'align-left'}) %}{% endif %}
+{% call vi_rows('Notes') %}{% call(part) vf_row('align-left', 'Notes', cls='vf-row-wide vf-row-text', unset=not _notes, key='notes') %}{% if part == 'show' %}{% if _notes %}{{ _notes | md }}{% else %}<span class="vi-empty">{{ _("Add notes") }}</span>{% endif %}{% else %}<div class="field field-wide"><label class="sr-only" for="contact-notes">{{ _("Notes") }}</label>{{ textarea_input({'data-md': '', 'id': 'contact-notes', 'name': 'notes', 'rows': '3', 'aria-label': _('Notes')}, _notes or '') }}</div>{% endif %}{% endcall %}{% endcall %}
+{{ vf_add_detail(_details) }}
+{# Further addresses are kept as they were. #}
+{% for a in (contact.addresses[1:] if contact else []) %}{% for k in ('type', 'po_box', 'extended', 'street', 'city', 'region', 'postal_code', 'country') %}<input type="hidden" name="address_{{ k }}" value="{{ a[k] or '' }}">{% endfor %}{% endfor %}

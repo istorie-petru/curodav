@@ -13,8 +13,8 @@ def header_views(kind: str, active: str, label: str = "", day: str = "", agenda:
     if kind == "calendar":
         items = [
             ("fourweek", "4 weeks", "/calendar/fourweek" + _suffix(label)),
-            ("day", "Day", (f"/calendar/day/{day}" if day else "/calendar/day") + _suffix(label)),
-            ("plan", "Plan", "/calendar/week" + _suffix(label)),
+            ("plan", "Plan", "/calendar/plan" + _suffix(label)),  # three days (István 2026-12-22)
+            ("week", "Week", "/calendar/week" + _suffix(label)),
         ]
     elif kind == "tasks":
         items = [("list", "List", "/tasks"), ("board", "Board", "/tasks/board"), ("habits", "Habits", "/habits")]
@@ -31,36 +31,44 @@ def header_views(kind: str, active: str, label: str = "", day: str = "", agenda:
 
 SETTINGS_GROUPS = [
     {"name": "General", "icon": "user-check", "items": [("Profile", "/settings/your-profile"), ("Notifications", "/settings/notifications"), ("Preferences", "/settings/general"), ("Appearance", "/settings/appearance")]},
-    {"name": "Core", "icon": "layout", "items": [("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Tags", "/settings/labels"), ("Spaces", "/settings/groups"), ("Feeds", "/settings/feeds")]},
-    {"name": "Modules", "icon": "puzzle", "items": [("Modules", "/settings/modules")]},
+    {"name": "Spaces and tags", "icon": "tag", "items": [("Spaces", "/settings/groups"), ("Tags", "/settings/labels")]},
+    {"name": "Apps", "icon": "puzzle", "items": [("Apps", "/settings/modules"), ("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Feeds", "/settings/feeds")]},
     {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections")]},
-    {"name": "Data", "icon": "database", "items": [("Data", "/settings/data-maintenance"), ("Published lists", "/published-lists"), ("Logs", "/settings/logs")]},
+    {"name": "Data", "icon": "database", "home": "/settings/data-maintenance", "items": [("Storage", "/settings/storage"), ("Backups", "/settings/backups"), ("Data", "/settings/data-maintenance"), ("Logs", "/settings/logs")]},
 ]
+
+# Each app's settings page under the sidebar app it belongs to, so Settings > Apps lists them in the sidebar's order (ST-1).
+APP_SETTINGS = {"/settings/calendar": "calendar", "/settings/tasks": "tasks", "/settings/notebook": "notebook", "/settings/web-apps/plack": "plack",
+                "/settings/web-apps/sound": "music", "/settings/web-apps/pineart": "pictures", "/settings/web-apps/captures": "photos",
+                "/settings/feeds": "feeds", "/settings/finance": "finance", "/settings/accounts": "accounts", "/settings/academic": "university",
+                "/settings/teaching": "teaching"}
 
 
 def current_settings_groups() -> list[dict]:
-    """SETTINGS_GROUPS with the Settings page of each enabled module added under Apps."""
-    from . import modules
+    """SETTINGS_GROUPS with every enabled app's settings page under Apps, in the sidebar's order, and the PDF engine after it."""
+    from . import modules, sidebar_apps
 
-    extra = modules.settings_items()
-    groups = [{**g, "items": [*g["items"], *extra]} if g["name"] == "Modules" else g for g in SETTINGS_GROUPS]
-    at = next(i for i, g in enumerate(groups) if g["name"] == "Modules") + 1
+    order = {app.key: i for i, app in enumerate(sidebar_apps.APPS)}
+    groups = []
+    for g in SETTINGS_GROUPS:
+        if g["name"] == "Apps":
+            pages = [*g["items"][1:], *modules.settings_items(), *web_app_items()]
+            pages.sort(key=lambda item: order.get(APP_SETTINGS.get(item[1], ""), len(order)))
+            if web_app_items():
+                pages.append(("Web apps", WEB_APPS))  # their addresses
+            g = {**g, "items": [g["items"][0], *pages]}
+        groups.append(g)
     if modules.is_enabled("texign"):  # its own page on the Settings home (István 2026-12-12)
-        groups.insert(at, pdf_engine_group())
-    if apps := web_apps_group():  # Sound, Plack, Pineart and Captures in one place (István 2026-12-13)
-        groups.insert(at, apps)
+        groups.insert(next(i for i, g in enumerate(groups) if g["name"] == "Apps") + 1, pdf_engine_group())
     return groups
 
 
-def web_apps_group() -> dict | None:
-    """Settings > Web apps: the list, then one view for each app whose module is on; None while none is."""
+def web_app_items() -> list[tuple[str, str]]:
+    """Sound, Plack, Pineart and Captures: one settings page each while its module is on."""
     from . import web_apps
 
-    keys = web_apps.shown_keys()
-    if not keys:
-        return None
     titles = {key: title for key, title, *_ in web_apps.APPS}
-    return {"name": "Web apps", "icon": "app-window", "items": [("Apps", WEB_APPS), *[(titles[k], f"{WEB_APPS}/{k}") for k in keys]]}
+    return [(titles[k], f"{WEB_APPS}/{k}") for k in web_apps.shown_keys()]
 
 
 WEB_APPS = "/settings/web-apps"
@@ -87,6 +95,8 @@ def settings_group(request) -> dict | None:
         for _, url in group["items"]:
             if path == url or path.startswith(url + "/"):
                 views = [{"key": url, "label": text, "url": url, "active": url == _owner(group, path)} for text, url in group["items"]]
+                if group["name"] == "Apps":  # too many apps for tabs: the Apps page is their list, each page names its app
+                    return {"title": next(text for text, u in group["items"] if u == _owner(group, path)), "views": []}
                 return {"title": group["name"], "views": views if len(views) > 1 else []}  # a page of its own shows no lone tab
     return None
 

@@ -2,6 +2,7 @@
 explorer's volumes and what each folder of Curodav's own volume takes."""
 
 import pytest
+from cd_tags import tag
 from fastapi.testclient import TestClient
 
 from src import db, modules, sidebar_apps, volumes
@@ -164,7 +165,7 @@ def test_curodav_offers_home_to_a_device_by_itself(client, monkeypatch):
 
 
 def _all_apps(page: str) -> str:
-    return page.split('id="all-apps-panel"', 1)[1].split("</nav>", 1)[0]
+    return tag(page, "cd-all-apps").inner
 
 
 def test_the_sidebar_holds_the_pinned_apps_and_all_apps_holds_every_one(client):
@@ -175,7 +176,7 @@ def test_the_sidebar_holds_the_pinned_apps_and_all_apps_holds_every_one(client):
     panel = _all_apps(page)
     for app in sidebar_apps.APPS:
         if app.key != "spaces":
-            assert f'href="{app.href}" class="all-apps-link"' in panel, app.key
+            assert f'href="{app.href}"' in panel, app.key
     assert "data-pin-key" not in panel and client.post("/settings/appearance/sidebar/pin", json={"key": "feeds"}).status_code in (404, 405)
     with _conn(client) as conn:
         assert ["Plan", "Write", "Collect", "Life and study"] == [g["title"] for g in sidebar_apps.grouped(sidebar_apps.layout(conn))]

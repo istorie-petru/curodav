@@ -13,7 +13,7 @@ from typing import Any, BinaryIO
 
 from . import db, media, media_books, media_metadata
 
-KINDS = [("", "All"), ("book", "Books"), ("film", "Films"), ("tv", "Series"), ("game", "Games"), ("article-journal", "Articles")]
+KINDS = [("", "Any"), ("book", "Book"), ("film", "Film"), ("tv", "Series"), ("game", "Game"), ("article-journal", "Article")]
 KIND_TYPES = {"book": ("book", "manga", "chapter"), "film": ("film",), "tv": ("tv", "anime"), "game": ("game",),
               "article-journal": ("article-journal", "conference-paper", "report", "thesis", "webpage")}
 _ALL = ("book", "film", "tv")
@@ -44,7 +44,7 @@ def _norm(text: str) -> str:
 def _own_row(conn: sqlite3.Connection, c: dict[str, Any]) -> dict[str, Any]:
     kind = db.kind_of(conn, c.get("type") or "book")
     return {"uid": c["uid"], "title": c["title"], "authors": c.get("authors") or [], "year": c.get("year") or "", "kind": kind.name,
-            "icon": kind.icon, "cover": db.cover_url(c), "url": f"/library/{c['uid']}"}
+            "icon": kind.icon, "cover": db.cover_url(c), "url": f"/plack?open={c['uid']}"}
 
 
 def own(conn: sqlite3.Connection, q: str, kind: str = "") -> list[dict[str, Any]]:

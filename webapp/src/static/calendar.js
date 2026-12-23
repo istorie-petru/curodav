@@ -125,6 +125,12 @@
         newHeight = Math.max(SNAP_PX, Math.min(DAY_HEIGHT_PX - origTop, newHeight));
         el.style.height = newHeight + "px";
       }
+      // Its time reads as it moves, to the quarter hour.
+      const when = el.querySelector(".te-time");
+      if (when) {
+        const t = parseFloat(el.style.top) || 0, hgt = parseFloat(el.style.height) || SNAP_PX;
+        when.textContent = `${hhmm(toRealMin(Math.round((t / PX_PER_HOUR) * 60)))}–${hhmm(toRealMin(Math.round(((t + hgt) / PX_PER_HOUR) * 60)))}`;
+      }
     }
 
     function end(e) {
@@ -148,7 +154,7 @@
         el.style.top = origTop + "px";
         el.style.height = origHeight + "px";
         if (currentCol !== startCol) startCol.appendChild(el);
-        window.ccToast({ message: "A repeating event cannot be dragged to all day. Open it to edit.", variant: "error" });
+        cd.toast({ message: "A repeating event cannot be dragged to all day. Open it to edit.", variant: "error" });
         return;
       }
       if (!wasResize && dropAllDayCol) {
@@ -170,7 +176,7 @@
           }).catch(() => {
             el.style.top = origTop + "px";
             el.style.height = origHeight + "px";
-            window.ccToast({ message: "Could not save that move. Reverted.", variant: "error" });
+            cd.toast({ message: "Could not save that move. Reverted.", variant: "error" });
           });
           return;
         }
@@ -231,7 +237,7 @@
         if (!el.dataset.series) return;
         // A repeating event moves only the occurrence that was dragged; the toast offers the later ones too.
         const fromStart = el.dataset.start;
-        window.ccToast({
+        cd.toast({
           message: "Moved this event only.",
           actionLabel: t("Move all future ones"),
           duration: 10000,
@@ -243,8 +249,8 @@
             }).then((r) => {
               if (!r.ok) throw new Error(r.status);
               window.ccApi.dispatchChange({ type: "event", action: "move", uid: uid });
-              window.ccToast({ message: window.t("Moved this and all future events.") });
-            }).catch(() => window.ccToast({ message: window.t("Could not move the later events"), variant: "error" }));
+              cd.toast({ message: window.t("Moved this and all future events.") });
+            }).catch(() => cd.toast({ message: window.t("Could not move the later events"), variant: "error" }));
           },
         });
       }).catch(() => {
@@ -252,7 +258,7 @@
         el.style.height = origHeight + "px";
         if (droppedCol !== startCol) startCol.appendChild(el);
         currentCol = startCol;
-        window.ccToast({ message: "Could not save that move. Reverted.", variant: "error" });
+        cd.toast({ message: "Could not save that move. Reverted.", variant: "error" });
       });
     }
 
@@ -278,7 +284,7 @@
     }, { passive: false });
     el.addEventListener("pointerup", () => { armed = false; });
     el.addEventListener("pointercancel", () => { armed = false; });
-    el.addEventListener("contextmenu", (e) => { if (armed || holdTimer) e.preventDefault(); });
+    el.setAttribute("data-cd-hold", ""); // a hold is this drag, not the right click menu (ui/kit/context.js)
 
     el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -309,22 +315,364 @@
     });
   }
 
-  // :not(.work-allocation) -- on the merged Week view (1.9 side work,
-  // templates/calendar_week.html) static/project_calendar.js also runs on
-  // this page and owns every `.work-allocation` block's own pointerdown
-  // (move/resize/delete-to-unschedule, plus click-to-open-task). Without
-  // this exclusion both scripts would attach a competing pointerdown
-  // handler to the same element.
-  //
   // init() is re-invocable: async_calendar.js re-runs it after swapping in
   // a fresh #week-grid region (async-CRUD, features/async-crud.md) so the
   // newly-rendered event blocks and create-cols get bound again. It must
   // only ever run over fresh DOM (the region swap guarantees that) --
   // running it twice on the same elements would double-attach handlers.
   function init() {
-    document.querySelectorAll(".time-event:not(.work-allocation)").forEach(setupEvent);
+    document.querySelectorAll(".time-event").forEach(setupEvent);
+    document.querySelectorAll(".time-alloc").forEach(setupAlloc);
     document.querySelectorAll(".calendar-create-col").forEach(setupCreateCol);
+    fitAllocLabels();
+    setupPanel();
   }
+
+  // Live edits (István 2026-12-22): a window's changes wait for Done, but the grid behind follows each one at once, a time's hours
+  // and kind, an event's hours and title. Closing without saving draws the grid again from what is saved.
+  const toGridMin = window.CCSleepCollapse && window.CCSleepCollapse.toGrid ? window.CCSleepCollapse.toGrid : (m) => m;
+  const minOf = (hm) => { const m = /(\d{1,2}):(\d{2})\s*$/.exec(hm || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const shortHour = (hm) => { const [h, m] = hm.split(":"); return String(Number(h)) + (m === "00" ? "" : ":" + m); };
+  let previewed = false;
+  // dynamic_styles.js draws data-style again when the element moves to another column: keep it in step with what is shown.
+  function restyle(el) {
+    if (el.dataset.style == null) return;
+    el.dataset.style = ["top", "height", "left", "width"].filter((k) => el.style[k]).map((k) => `${k}:${el.style[k]}`).join("; ") + ";";
+  }
+  function place(el, startMin, endMin) {
+    if (startMin == null || endMin == null || endMin <= startMin) return false;
+    const top = (toGridMin(startMin) / 60) * PX_PER_HOUR;
+    el.style.top = top + "px";
+    el.style.height = Math.max(SNAP_PX, (toGridMin(endMin) / 60) * PX_PER_HOUR - top) + "px";
+    restyle(el);
+    return true;
+  }
+  // A day of a rule (its address has /rule/) dragged changes that day only: a toast says so and offers the rule itself, as its
+  // window's save does (routers/time_allocations.py, István 2026-12-22: the window carries no line about it).
+  function dayOnly(url) {
+    const m = /\/calendar\/time\/rule\/([^/]+)\/[^/]+/.exec(url || "");
+    if (!m) return;
+    cd.toast({ message: window.t("Changed for this day only"), actionLabel: window.t("Change the rule"), duration: 8000,
+      onAction: () => cd.window.open("/settings/time-blocks/" + m[1] + "/edit") });
+  }
+  function previewTime(form) {
+    const el = document.querySelector(`.time-alloc[data-url="${form.getAttribute("action").replace(/\/update$/, "")}"]`);
+    if (!el) return;
+    const data = new FormData(form);
+    const start = data.get("start_time"), end = data.get("end_time"), kind = data.get("kind");
+    if (place(el, minOf(start), minOf(end))) previewed = true;
+    if (kind && !el.classList.contains("ta-" + kind)) {
+      el.className = el.className.replace(/\bta-(work|leisure|sleep|transport)\b/, "ta-" + kind);
+      previewed = true;
+    }
+    const cardTime = el.querySelector(".ta-card-time");
+    if (cardTime && start && end) cardTime.textContent = shortHour(start) + "–" + shortHour(end);
+    const label = el.querySelector(".ta-label .ta-name") || el.querySelector(".ta-label");
+    if (label && start && end) label.textContent = label.textContent.replace(/\s\S+$/, " " + shortHour(start) + "–" + shortHour(end));
+    if (label && kind) {
+      const input = document.querySelector(`input[name="kind"][value="${kind}"][form="${form.id}"], #${form.id} input[name="kind"][value="${kind}"]`);
+      const picked = input && input.closest("label");
+      if (picked && picked.textContent.trim()) label.textContent = picked.textContent.trim() + " " + label.textContent.split(" ").pop();
+    }
+    fitAllocLabels();
+  }
+  function previewEvent(form) {
+    const uid = (/\/events\/([^/?]+)/.exec(form.getAttribute("action")) || [])[1];
+    const el = uid && document.querySelector(`.time-event[data-uid="${uid}"]`);
+    if (!el) return;
+    const data = new FormData(form);
+    const start = data.get("start_at") || "", end = data.get("end_at") || "";
+    // Another day on screen: the event goes to that day's column (off screen it stays put until the grid is drawn again).
+    let col = el.closest(".time-col");
+    const dayCol = document.querySelector(`#week-grid .time-col[data-date="${start.slice(0, 10)}"]`);
+    if (dayCol && col && dayCol !== col) { el.style.left = "0"; el.style.width = "100%"; restyle(el); dayCol.appendChild(el); col = dayCol; }
+    if (col && start.slice(0, 10) === col.dataset.date && place(el, minOf(start), minOf(end))) {
+      const when = el.querySelector(".te-time");
+      if (when) when.textContent = start.slice(11, 16) + (end ? "–" + end.slice(11, 16) : "");
+      previewed = true;
+    }
+    // Its colour is its first tag's (db.annotate_item_colors), blue with none.
+    if (form.querySelector('input[name="item_tags_field"]') || document.querySelector('input[name="item_tags_field"][form="event-form"]')) {
+      const tags = data.getAll("item_tags").filter(Boolean).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      const box = tags.length && document.querySelector(`input[name="item_tags"][value="${CSS.escape(tags[0])}"]`);
+      const pill = box && box.closest("label") && box.closest("label").querySelector("cd-pill[color]");
+      const color = pill ? pill.getAttribute("color") : "blue";
+      if (!el.classList.contains("cal-" + color)) {
+        el.className = el.className.replace(/\bcal-[a-z]+\b/, "cal-" + color);
+        previewed = true;
+      }
+    }
+    const title = data.get("title");
+    const name = el.querySelector(".te-name");
+    if (title && name && name.textContent !== title) { name.textContent = title; previewed = true; }
+  }
+  document.addEventListener("change", (e) => {
+    // A dropdown's boxes may float outside the form; they still name it.
+    const owner = e.target.form && e.target.form.matches("#modal-overlay form[data-view-form]") ? e.target.form : null;
+    const form = owner || (e.target.closest ? e.target.closest("#modal-overlay form[data-view-form]") : null);
+    if (!form || !document.getElementById("week-grid")) return;
+    if (form.id === "time-allocation-form") previewTime(form);
+    else if (form.id === "event-form") previewEvent(form);
+  });
+  document.addEventListener("input", (e) => {
+    const form = e.target.closest ? e.target.closest("#modal-overlay form#event-form[data-view-form]") : null;
+    if (form && e.target.name === "title" && document.getElementById("week-grid")) previewEvent(form);
+  });
+  document.addEventListener("cc-modal-closed", () => {
+    if (!previewed) return;
+    previewed = false;
+    if (window.ccApi && !window.ccApi.dispatchChange({ type: "time", action: "edit" })) window.location.reload();
+  });
+
+  // The right panel's tabs (All day, Time, Habits); the last one picked is kept in this browser.
+  const PANEL_KEY = "cc.calendarPanelTab";
+  function showPanel(name) {
+    const panel = document.querySelector(".cal-panel");
+    if (!panel) return;
+    if (!panel.querySelector(`[data-cal-panel="${name}"]`)) name = "allday";
+    panel.querySelectorAll("[data-cal-panel-tab]").forEach((tab) => {
+      const on = tab.dataset.calPanelTab === name;
+      tab.classList.toggle("active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panel.querySelectorAll("[data-cal-panel]").forEach((p) => {
+      const on = p.dataset.calPanel === name;
+      p.hidden = !on;
+      p.classList.toggle("is-active", on);
+    });
+  }
+  function setupPanel() {
+    const panel = document.querySelector(".cal-panel");
+    if (!panel) return;
+    let saved = "allday";
+    try { saved = localStorage.getItem(PANEL_KEY) || "allday"; } catch (e) { /* private mode */ }
+    showPanel(saved);
+    panel.querySelectorAll("[data-cal-panel-tab]").forEach((tab) => tab.addEventListener("click", () => {
+      showPanel(tab.dataset.calPanelTab);
+      try { localStorage.setItem(PANEL_KEY, tab.dataset.calPanelTab); } catch (e) { /* private mode */ }
+    }));
+    // Opening a row's window also shows its line in the grid for a moment.
+    panel.querySelectorAll("[data-alloc-url]").forEach((row) => row.addEventListener("click", () => {
+      document.querySelectorAll(`.time-alloc[data-url="${row.dataset.allocUrl}"]`).forEach((line) => {
+        line.classList.remove("is-flash");
+        void line.offsetWidth;
+        line.classList.add("is-flash");
+        line.scrollIntoView({ block: "nearest" });
+      });
+    }));
+  }
+
+  // An allocation's name shows only where it fits whole; otherwise the line
+  // alone stays, its colour telling the kind (István 2026-12-22).
+  function fitAllocLabels() {
+    document.querySelectorAll(".time-alloc .ta-label").forEach((label) => {
+      label.hidden = false;
+      if (label.scrollWidth <= label.clientWidth + 1) return;
+      label.hidden = true;
+    });
+  }
+  let fitTimer = null;
+  window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitAllocLabels, 150); });
+
+  // ---------------------------------------------------------------- //
+  // Time allocations (Work, Leisure, Sleep, Transport): a line on the
+  // day's left edge, beside the events. A click opens it, a drag moves
+  // it (across days too, 15-minute steps, its hours shown as it goes), either end stretches it. A rule's day that
+  // is moved or stretched changes that day only (routers/time_allocations.py).
+  // ---------------------------------------------------------------- //
+
+  function hhmm(totalMinutes) {
+    totalMinutes = Math.max(0, Math.min(24 * 60 - 1, totalMinutes));
+    return String(Math.floor(totalMinutes / 60)).padStart(2, "0") + ":" + String(totalMinutes % 60).padStart(2, "0");
+  }
+
+  function post(url, fields) {
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "fetch" },
+      body: new URLSearchParams(fields),
+    }).then((resp) => {
+      if (!resp.ok) throw new Error(String(resp.status));
+      return resp;
+    });
+  }
+
+  function setupAlloc(el) {
+    const grips = el.querySelectorAll(".ta-resize");
+    let mode = null;
+    let startX = 0;
+    let startY = 0;
+    let origTop = 0;
+    let origHeight = 0;
+    let startCol = null;
+    let col = null;
+    let dragged = false;
+    let holdTimer = null;
+    let readout = null;
+
+    // The hours it would take, shown beside the line while it moves.
+    function showTimes() {
+      const top = parseFloat(el.style.top) || 0;
+      const height = parseFloat(el.style.height) || SNAP_PX;
+      if (!readout) {
+        readout = document.createElement("span");
+        readout.className = "ta-readout";
+        el.appendChild(readout);
+      }
+      readout.textContent = `${hhmm(toRealMin(Math.round((top / PX_PER_HOUR) * 60)))}–${hhmm(toRealMin(Math.round(((top + height) / PX_PER_HOUR) * 60)))}`;
+    }
+
+    function begin(e, resize) {
+      mode = resize === "top" ? "resize-top" : resize ? "resize" : "move";
+      dragged = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      origTop = parseFloat(el.style.top) || 0;
+      origHeight = parseFloat(el.style.height) || SNAP_PX;
+      startCol = col = el.closest(".time-col");
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", end);
+    }
+    function move(e) {
+      if (!mode) return;
+      const dy = e.clientY - startY;
+      if (!dragged && Math.abs(dy) <= CLICK_THRESHOLD_PX && Math.abs(e.clientX - startX) <= CLICK_THRESHOLD_PX) return;
+      dragged = true;
+      window.__ccGridDragActive = true;
+      el.classList.add("dragging");
+      if (mode === "resize") {
+        el.style.height = Math.max(SNAP_PX, Math.min(DAY_HEIGHT_PX - origTop, snap(origHeight + dy))) + "px";
+        showTimes();
+        return;
+      }
+      if (mode === "resize-top") {
+        const bottom = origTop + origHeight;
+        const top = Math.max(0, Math.min(bottom - SNAP_PX, snap(origTop + dy)));
+        el.style.top = top + "px";
+        el.style.height = bottom - top + "px";
+        showTimes();
+        return;
+      }
+      el.style.top = Math.max(0, Math.min(DAY_HEIGHT_PX - origHeight, snap(origTop + dy))) + "px";
+      showTimes();
+      for (const c of document.querySelectorAll(".time-col")) {
+        const r = c.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX <= r.right && c !== col) {
+          c.appendChild(el);
+          col = c;
+          break;
+        }
+      }
+    }
+    function end() {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      if (!mode) return;
+      mode = null;
+      el.classList.remove("dragging");
+      if (readout) { readout.remove(); readout = null; }
+      setTimeout(() => { window.__ccGridDragActive = false; }, 0);
+      if (!dragged) { cd.window.open(el.dataset.url); return; } // a click opens it
+      const top = parseFloat(el.style.top) || 0;
+      const height = parseFloat(el.style.height) || SNAP_PX;
+      const startMin = toRealMin(Math.round((top / PX_PER_HOUR) * 60));
+      const endMin = toRealMin(Math.round(((top + height) / PX_PER_HOUR) * 60));
+      post(el.dataset.url + "/move", { to_day: col.dataset.date, start_time: hhmm(startMin), end_time: hhmm(endMin) })
+        .then(() => { window.ccApi.dispatchChange({ type: "event", action: "move", uid: "" }); dayOnly(el.dataset.url); })
+        .catch(() => {
+          el.style.top = origTop + "px";
+          el.style.height = origHeight + "px";
+          if (col !== startCol) startCol.appendChild(el);
+          cd.toast({ message: window.t("Could not save that move. Reverted."), variant: "error" });
+        });
+    }
+    function press(e, resize) {
+      if (e.button !== 0) return;
+      if (e.pointerType === "touch") {
+        const at = { clientX: e.clientX, clientY: e.clientY };
+        let held = false;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          held = true;
+          if (navigator.vibrate) navigator.vibrate(10);
+          begin(at, resize);
+        }, HOLD_MS);
+        const cancel = (up) => {
+          clearTimeout(holdTimer);
+          document.removeEventListener("pointerup", cancel);
+          if (!held && !resize && up && Math.abs(up.clientY - at.clientY) < HOLD_SLOP_PX) cd.window.open(el.dataset.url); // a tap opens it
+        };
+        document.addEventListener("pointerup", cancel);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      begin(e, resize);
+    }
+    el.setAttribute("data-cd-hold", "");
+    el.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".ta-resize")) return;
+      press(e, false);
+    });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cd.window.open(el.dataset.url); }
+    });
+    grips.forEach((grip) => grip.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      press(e, grip.classList.contains("ta-resize-top") ? "top" : true);
+    }));
+  }
+
+  // A picked slot opens New event at once; its Type row turns it into New time (István 2026-12-22, static/entry_type.js).
+  // The picked hours stay marked on the grid while the window is open and follow what it says: a block for an event, the
+  // kind's line for time.
+  let pending = null;
+  function openNew(col, date, start, end) {
+    if (!pending) { pending = document.createElement("div"); pending.className = "schedule-ghost is-pending"; }
+    col.appendChild(pending);
+    pending.className = "schedule-ghost is-pending";
+    place(pending, minOf(start), minOf(end));
+    pending.style.display = "block";
+    cd.window.open(`/events/new?${new URLSearchParams({ date, start_time: start, end_time: end })}`);
+  }
+  function followNew(form) {
+    if (!pending || !pending.isConnected) return;
+    const data = new FormData(form);
+    let day, start, end, kind = "";
+    if (form.id === "time-form") {
+      day = data.get("day"); start = data.get("start_time"); end = data.get("end_time"); kind = data.get("kind") || "";
+      if (kind === "event") kind = "";
+    } else {
+      const a = data.get("start_at") || "", b = data.get("end_at") || "";
+      day = a.slice(0, 10); start = a.slice(11, 16); end = b.slice(11, 16);
+    }
+    const col = day && document.querySelector(`#week-grid .time-col[data-date="${day}"]`);
+    pending.style.display = col ? "block" : "none";
+    if (!col) return;
+    if (pending.parentNode !== col) col.appendChild(pending);
+    pending.className = "schedule-ghost is-pending" + (kind ? " is-time ta-" + kind : "");
+    place(pending, minOf(start), minOf(end));
+  }
+  const newForm = (el) => el && el.form && el.form.matches("#modal-overlay #event-form:not([data-view-form]), #modal-overlay #time-form") ? el.form : null;
+  ["change", "input"].forEach((type) => document.addEventListener(type, (e) => { const f = newForm(e.target); if (f) followNew(f); }));
+  // A Type swap draws the other window: follow it once it is in.
+  document.addEventListener("cc-modal-content", () => { const f = document.querySelector("#modal-overlay #time-form, #modal-overlay #event-form:not([data-view-form])"); if (f) followNew(f); });
+  document.addEventListener("cc-modal-closed", () => { if (pending) pending.remove(); });
+
+  // Phone planner: the All day list is a sheet rising from the bottom bar (CSS hides the handle on desktop).
+  function setSheet(open) {
+    const panel = document.getElementById("unscheduled-panel");
+    const handle = document.getElementById("planner-sheet-handle");
+    if (panel) panel.classList.toggle("is-open", open);
+    if (handle) handle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  document.addEventListener("click", (e) => {
+    const panel = document.getElementById("unscheduled-panel");
+    if (!panel) return;
+    if (e.target.closest("#planner-sheet-handle")) setSheet(!panel.classList.contains("is-open"));
+    else if (e.target.closest("#planner-sheet-close")) setSheet(false);
+    else if (panel.classList.contains("is-open") && !panel.contains(e.target)) setSheet(false);
+  });
 
   // ---------------------------------------------------------------- //
   // Hover-preview + click / click-drag-release to CREATE a new event on
@@ -336,7 +684,7 @@
   // to the New Event form with date/start_time/end_time prefilled.
   // ---------------------------------------------------------------- //
 
-  const CREATE_SNAP_MINUTES = 30;
+  const CREATE_SNAP_MINUTES = 15; // the smallest unit in Plan and Week (István 2026-12-22); the grid still draws half hours
   const CREATE_SNAP_PX = (PX_PER_HOUR / 60) * CREATE_SNAP_MINUTES;
   let lastTap = null; // the last plain click on the hours, for a double click to make an event
 
@@ -442,15 +790,7 @@
       }
       const startMin = toRealMin(Math.round((top / PX_PER_HOUR) * 60));
       const endMin = toRealMin(Math.round(((top + height) / PX_PER_HOUR) * 60));
-      const date = col.dataset.date;
-      const params = new URLSearchParams({
-        date,
-        start_time: minutesToHHMM(startMin),
-        end_time: minutesToHHMM(endMin),
-      });
-      const url = `/events/new?${params.toString()}`;
-      if (window.CCModal) window.CCModal.open(url);
-      else window.location.href = url; // modal.js failed to load -- don't strand the user
+      openNew(col, col.dataset.date, minutesToHHMM(startMin), minutesToHHMM(endMin));
     }
 
     col.addEventListener("pointerup", finishCreate);

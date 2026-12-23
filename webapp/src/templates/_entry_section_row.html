@@ -1,15 +1,14 @@
 {% from "_inputs.html" import text_input, textarea_input %}
-{# An extra section of an entry: title, text and its one reference. sec_id keeps the reference fields apart from other rows. #}
-<div class="glossary-section-edit" data-repeatable-row>
+{% from "_view_rows.html" import vf_row %}
+{# An extra section of an entry: a card with a row for its title, its text and its source. sec_id keeps the reference fields apart from other cards. #}
+<div class="glossary-section-edit vi-group" data-repeatable-row>
     <input type="hidden" name="section_id" value="{{ sec_id }}" form="glossary-term-form">
-    <div class="field-label-row">
-        <label>{{ _("Title") }}</label>
-        <button type="button" class="icon-btn" data-repeatable-remove title="{{ _("Remove section") }}" aria-label="{{ _("Remove section") }}">{{ icon('x', 'icon-sm') }}</button>
-    </div>
-    {{ text_input({'name': 'section_title', 'value': (sec.title if sec else '')}) }}
-    <label>{{ _("Text") }}</label>
-    {{ textarea_input({'data-md': '', 'name': 'section_body', 'rows': '4'}, sec.body if sec else '') }}
+    <div class="glossary-section-head"><div class="settings-window-title" role="heading" aria-level="2">{{ _("Section") }}</div><button type="button" class="icon-btn" data-repeatable-remove title="{{ _("Remove section") }}" aria-label="{{ _("Remove section") }}">{{ icon('x', 'icon-sm') }}</button></div>
+    <div class="vi-rows">
+    {% call(part) vf_row('type', 'Title', open=not sec, attrs='data-keep') %}{% if part == 'show' %}{% if sec and sec.title %}<span class="vi-text">{{ sec.title }}</span>{% else %}<span class="vi-empty">{{ _("Add a title") }}</span>{% endif %}{% else %}{{ text_input({'name': 'section_title', 'value': (sec.title if sec else ''), 'aria-label': _('Title')}) }}{% endif %}{% endcall %}
+    {% call(part) vf_row('align-left', 'Text', open=not sec, attrs='data-keep') %}{% if part == 'show' %}{% if sec and sec.body %}<div class="entry-section-body">{{ sec.body | md }}</div>{% else %}<span class="vi-empty">{{ _("Add a text") }}</span>{% endif %}{% else %}{{ textarea_input({'data-md': '', 'name': 'section_body', 'rows': '4', 'aria-label': _('Text')}, sec.body if sec else '') }}{% endif %}{% endcall %}
     {% set sref_prefix = 'sref_' ~ sec_id %}
     {% set sref = section_refs.get('extra:' ~ sec_n) if sec else none %}
     {% include "_section_reference_row.html" %}
+    </div>
 </div>

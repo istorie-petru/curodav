@@ -273,7 +273,7 @@ async def set_balance(uid: str, request: Request, x_requested_with: str | None =
 def _limit_context(request: Request, conn, limit: dict | None) -> dict:
     accounts = finance.list_accounts(conn)
     currencies = sorted({a["currency"] for a in accounts}) or list(finance_stats.CURRENCIES)
-    return {"request": request, "lim": limit, "tag_items": [_NONE] + [{"uid": t, "name": t} for t in finance.used_tags(conn)],
+    return {"request": request, "lim": limit, "tag_items": [_NONE] + [{"uid": t, "name": t} for t in dict.fromkeys(finance.used_tags(conn) + ([limit["tag"]] if limit else []))],
             "currency_items": [{"uid": c, "name": c} for c in currencies],
             "currency": (limit or {}).get("currency") or finance.default_currency(conn) or currencies[0],
             "amount_text": finance_stats.amount_input(limit["amount"]) if limit else ""}

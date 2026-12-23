@@ -132,7 +132,7 @@ class TestTableMarkup:
                               "tags": ["Home"], "created_at": _now()})
         body = tasks_router.list_tasks(_request(), conn=conn).body.decode()
         row = body.split('data-uid="t1"', 1)[1]
-        order = [row.index(m) for m in ('task-check', 'task-row-title', 'task-row-tag', 'task-row-date', 'action-menu')]
+        order = [row.index(m) for m in ('task-check', 'task-row-title', 'task-row-tag', 'task-row-date', '<cd-menu')]
         assert order == sorted(order)
 
     def test_one_tag_shows_as_quiet_text(self, conn):

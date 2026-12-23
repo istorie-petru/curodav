@@ -5,18 +5,17 @@ Part of the db package; src/db/__init__.py re-exports every name.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from .. import habit_heatmap
 from .. import tags as tag_store
 
-from .core import ENTITY_SYNC_FIELDS, _hours_between, _row_columns, _row_to_dict, get_app_meta, set_app_meta, set_field_hlc
+from .core import ENTITY_SYNC_FIELDS, _row_columns, _row_to_dict
 from .labels import _attach_tags, _attach_tags_bulk, _reject_multiple_project_labels, list_object_ids_for_label, set_object_labels
 from .pages import banner_for_object
-from .events import _EVENT_JSON_FIELDS, delete_event, get_event, upsert_event
+from .events import _EVENT_JSON_FIELDS, get_event
 
 
 def set_task_habit_look(conn: sqlite3.Connection, uid: str, icon: str | None, color: str | None) -> None:
@@ -33,7 +32,7 @@ def set_task_habit_look(conn: sqlite3.Connection, uid: str, icon: str | None, co
 # Tasks
 # --------------------------------------------------------------------- #
 
-_TASK_JSON_FIELDS: tuple[str, ...] = ()
+_TASK_JSON_FIELDS: tuple[str, ...] = ("reminders_json",)  # read as `reminders`; written only by set_task_reminders
 
 
 _TASK_DONE_STATUSES = ("done", "archived")
@@ -105,15 +104,6 @@ def upsert_task(
         set_object_labels(conn, "task", data["uid"], tags)
     if space is not None:
         tag_store.apply_space(conn, "task", data["uid"], space)
-    # 1.4 (Work allocations, § Task & calendar semantics): "editing the task
-    # updates the representation of its associated work allocations where
-    # appropriate" -- keep every linked work-allocation event's title equal
-    # to the task's current title. Cheap no-op when the task has none (the
-    # UPDATE's subquery matches zero rows) and idempotent when the title
-    # didn't actually change, so this runs unconditionally rather than
-    # diffing old vs. new title first.
-    if data.get("title") is not None:
-        sync_work_allocation_titles(conn, data["uid"], data["title"])
     if record_server_write:
         record_server_sync_write(
             conn,
@@ -272,6 +262,13 @@ def normalize_reminder_time(value: str | None) -> str | None:
     if h > 23 or mi > 59:
         return None
     return f"{h:02d}:{mi:02d}"
+
+
+def set_task_reminders(conn: sqlite3.Connection, uid: str, minutes: list[int]) -> None:
+    """A task's reminders, in minutes before it is due (the phones remind on their own). Kept apart from upsert_task, so a
+    save that does not name them leaves them as they are."""
+    clean = sorted({int(m) for m in minutes if isinstance(m, (int, float)) and not isinstance(m, bool) and 0 <= m <= 40320})
+    conn.execute("UPDATE tasks SET reminders_json = ? WHERE uid = ?", (json.dumps(clean), uid))
 
 
 def set_task_reminder_time(conn: sqlite3.Connection, uid: str, value: str | None) -> None:
@@ -465,132 +462,6 @@ def related_events_for_task(conn: sqlite3.Connection, task_uid: str) -> list[dic
     return _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows])
 
 
-def create_work_allocation(
-    conn: sqlite3.Connection, task_uid: str, start_at: str | None = None, end_at: str | None = None
-) -> str:
-    """Schedule a block of work on `task_uid`: a plain event titled after
-    the task (kept in sync by upsert_task, see below) and inheriting the
-    task's labels, linked back with `is_work_allocation=1`. Returns the new
-    event's uid. Placing a task into "as many [calendar periods] as
-    necessary keeps every allocation associated with the same task" -- so
-    this is called once per block; calling it again for the same task just
-    creates another independent event/relation pair, exactly as the spec
-    describes for a task split across multiple sessions.
-
-    Either both of `start_at`/`end_at` or neither may be given. A
-    start/end pair schedules the block (renders on calendars, counts toward
-    `db.task_work_hours`'s `scheduled`). Omitting both creates an
-    UNSCHEDULED session placeholder -- no date yet, so the task still
-    appears on the planning grids' "Unscheduled work" panel and the session
-    is placed onto a real slot by dragging it there (see
-    `set_work_allocation_times`/`first_undated_work_allocation_for_task`);
-    this is what the task modal's Work sessions "+" button creates."""
-    import uuid
-
-    task = get_task(conn, task_uid)
-    if task is None:
-        raise ValueError(f"no such task: {task_uid}")
-    now = datetime.now(timezone.utc).isoformat()
-    event_uid = str(uuid.uuid4())
-    upsert_event(
-        conn,
-        {
-            "uid": event_uid,
-            "title": task["title"],
-            "description": "",
-            "start_at": start_at,
-            "end_at": end_at,
-            "all_day": False,
-            "status": "active",
-            "tags": task.get("tags") or [],
-            "created_at": now,
-            "updated_at": now,
-        },
-    )
-    conn.execute(
-        "INSERT OR IGNORE INTO event_task_relations (event_uid, task_uid, created_at, is_work_allocation, kind) "
-        "VALUES (?, ?, ?, 1, 'work_session')",
-        (event_uid, task_uid, now),
-    )
-    record_work_allocation_flag(conn, event_uid)
-    conn.commit()
-    return event_uid
-
-
-def list_work_allocations_for_task(conn: sqlite3.Connection, task_uid: str) -> list[dict[str, Any]]:
-    """Every scheduled work block for `task_uid` -- the work-allocation-only
-    counterpart to related_events_for_task above (which returns ordinary
-    Relations-card links too). Ordered by creation time (not start time), so
-    the Work sessions card's "Session 1/2/3" numbering stays the stable
-    order sessions were added in and an undated session (start_at NULL, a
-    "+"-added placeholder) keeps its position once it's placed later."""
-    rows = conn.execute(
-        "SELECT events.*, r.hours_estimate AS hours_estimate, r.difficulty AS difficulty, r.own_title AS own_title "
-        "FROM events JOIN event_task_relations r ON r.event_uid = events.uid "
-        "WHERE r.task_uid = ? AND r.is_work_allocation = 1 ORDER BY events.created_at ASC, events.uid ASC",
-        (task_uid,),
-    ).fetchall()
-    return _attach_tags_bulk(conn, "event", [_row_to_dict(r, _EVENT_JSON_FIELDS) for r in rows])
-
-
-def update_work_session(
-    conn: sqlite3.Connection, task_uid: str, event_uid: str, *, title: str, hours_estimate, difficulty: str | None
-) -> bool:
-    """Save a session's own title, hours estimate and difficulty.
-
-    A blank title hands the title back to the task (it follows task renames
-    again); any other title is the session's own and survives them. Returns
-    False when `event_uid` is not one of this task's work sessions."""
-    from .. import work_sessions
-
-    if work_allocation_task_uid(conn, event_uid) != task_uid:
-        return False
-    task = get_task(conn, task_uid)
-    event = get_event(conn, event_uid)
-    if task is None or event is None:
-        return False
-    title = (title or "").strip()
-    own = int(bool(title) and title != task["title"])
-    event = dict(event)
-    event["title"] = title if own else task["title"]
-    event["updated_at"] = datetime.now(timezone.utc).isoformat()
-    upsert_event(conn, event)
-    conn.execute(
-        "UPDATE event_task_relations SET hours_estimate = ?, difficulty = ?, own_title = ? "
-        "WHERE event_uid = ? AND task_uid = ?",
-        (work_sessions.parse_hours(hours_estimate), work_sessions.normalize_difficulty(difficulty), own, event_uid, task_uid),
-    )
-    conn.commit()
-    return True
-
-
-def sync_work_sessions(conn: sqlite3.Connection, task_uid: str, rows: list[dict[str, Any]]) -> None:
-    """Make the task's work sessions match the edit form's rows.
-
-    Each row is {uid, title, hours, difficulty, start, end}. A blank uid is a
-    new session; a stored session missing from `rows` is deleted. A blank
-    start and end leaves the session undated; a half-filled or inverted pair
-    leaves its current times alone."""
-    kept = {r["uid"] for r in rows if r.get("uid")}
-    stored = {wa["uid"]: wa for wa in list_work_allocations_for_task(conn, task_uid)}
-    for uid in stored:
-        if uid not in kept:
-            delete_work_allocation(conn, uid)
-    for row in rows:
-        uid = row.get("uid") or ""
-        if uid not in stored:
-            uid = create_work_allocation(conn, task_uid)
-            stored[uid] = {"start_at": None}
-        update_work_session(
-            conn, task_uid, uid, title=row.get("title", ""), hours_estimate=row.get("hours", ""), difficulty=row.get("difficulty")
-        )
-        start, end = row.get("start") or "", row.get("end") or ""
-        if start and end:
-            set_work_allocation_times(conn, uid, start, end)
-        elif not start and not end and stored[uid].get("start_at"):
-            unschedule_work_allocation(conn, uid)
-
-
 def work_allocation_task_uid(conn: sqlite3.Connection, event_uid: str) -> str | None:
     """If `event_uid` is a work-allocation event, its task's uid; otherwise
     None. Used to redirect a title edit on the event back onto the task --
@@ -600,251 +471,6 @@ def work_allocation_task_uid(conn: sqlite3.Connection, event_uid: str) -> str | 
         (event_uid,),
     ).fetchone()
     return row["task_uid"] if row else None
-
-
-def work_allocation_event_uids(conn: sqlite3.Connection) -> set[str]:
-    """Every event uid that is a work-allocation block, in one query -- the
-    bulk counterpart to work_allocation_task_uid, for a page (e.g. Month)
-    that needs to exclude every work-allocation event from a list it
-    already fetched via db.list_events, without an N+1 per-event lookup."""
-    rows = conn.execute("SELECT event_uid FROM event_task_relations WHERE is_work_allocation = 1").fetchall()
-    return {row["event_uid"] for row in rows}
-
-
-def delete_work_allocation(conn: sqlite3.Connection, event_uid: str) -> None:
-    """"Deleting a work allocation removes only that scheduled block -- not
-    the task. The user is removing planned working time, not the underlying
-    work." delete_event already only ever cascades the event's own rows
-    (object_labels, event_task_relations WHERE event_uid=...), never
-    touches `tasks` -- so this is delete_event under a name that states the
-    1.4 semantics explicitly at the call site."""
-    delete_event(conn, event_uid)
-
-
-def first_undated_work_allocation_for_task(conn: sqlite3.Connection, task_uid: str) -> dict[str, Any] | None:
-    """The task's oldest work-allocation session that has no start/end yet
-    (a "+"-added session placeholder awaiting placement on a planning grid),
-    or None. `list_work_allocations_for_task` is creation-ordered, so the
-    first undated one is the session a grid drop should place next."""
-    for wa in list_work_allocations_for_task(conn, task_uid):
-        if not wa.get("start_at"):
-            return wa
-    return None
-
-
-def set_work_allocation_times(conn: sqlite3.Connection, event_uid: str, start_at: str, end_at: str) -> bool:
-    """Give an existing work-allocation session its scheduled start/end --
-    the "place this session" half of a session created undated from the task
-    modal's Work sessions card (create_work_allocation with no dates). Only
-    a real work allocation may be moved (work_allocation_task_uid guard, the
-    same idiom the routers' move_allocation endpoints use); returns False if
-    it isn't one or the range is invalid, otherwise updates the event and
-    returns True."""
-    if not start_at or not end_at or end_at <= start_at:
-        return False
-    if not work_allocation_task_uid(conn, event_uid):
-        return False
-    existing = get_event(conn, event_uid)
-    if existing is None:
-        return False
-    row = dict(existing)
-    row["start_at"] = start_at
-    row["end_at"] = end_at
-    row["updated_at"] = datetime.now(timezone.utc).isoformat()
-    upsert_event(conn, row)
-    return True
-
-
-def unschedule_work_allocation(conn: sqlite3.Connection, event_uid: str) -> bool:
-    """The inverse of `set_work_allocation_times`: clear an existing work-
-        allocation session's start/end back to undated instead of deleting the
-        session outright. This is what "unschedule" means for the planning
-        grids' block interactions (drag a block back onto the "Unscheduled
-        work" panel, or its own delete button) -- the block comes off the
-        calendar, but the session itself is still there, now back on the panel
-        as an unplaced session, exactly like a "+"-added placeholder. Only a real work allocation may be unscheduled (`work_allocation_
-        task_uid` guard, same idiom `set_work_allocation_times` uses); returns
-        False if it isn't one or the event doesn't exist.
-    """
-    if not work_allocation_task_uid(conn, event_uid):
-        return False
-    existing = get_event(conn, event_uid)
-    if existing is None:
-        return False
-    row = dict(existing)
-    row["start_at"] = None
-    row["end_at"] = None
-    row["updated_at"] = datetime.now(timezone.utc).isoformat()
-    upsert_event(conn, row)
-    return True
-
-
-def work_allocation_panel_info(conn: sqlite3.Connection, task_uid: str) -> dict[str, Any]:
-    """Summary the planning grids' "Unscheduled work" panel needs for one
-        task (week_view/timetable_view/project_calendar build the same item
-        shape): session count plus the scheduled/total hours shown next to the
-        title. `scheduled_hours` is the sum of dated session durations (the
-        same number db.task_work_hours reports as `scheduled`); `total_hours`
-        adds one default hour per undated session -- an undated session has no
-        duration yet, so its planned contribution counts as the default 1-hour
-        block it becomes when placed on a grid (project_calendar.js's
-        DEFAULT_BLOCK_MINUTES), which makes the x/y read "hours on the calendar
-        out of hours planned". `undated_count` is the number of sessions still
-        awaiting placement -- the panel's "still unscheduled" rule needs it, and it's what separates the panel summary from
-        task_work_hours.
-    """
-    allocations = list_work_allocations_for_task(conn, task_uid)
-    scheduled = sum(_hours_between(a.get("start_at"), a.get("end_at")) for a in allocations)
-    undated = sum(1 for a in allocations if not a.get("start_at"))
-    return {
-        "count": len(allocations),
-        "scheduled_hours": scheduled,
-        "total_hours": scheduled + undated,
-        "undated_count": undated,
-    }
-
-
-def work_allocation_panel_infos(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
-    """`work_allocation_panel_info` for every task that has work sessions, in one query (a week's panel asks it of every open
-    task). A task with none is missing; `work_allocation_panel_info` gives its zeros."""
-    sessions: dict[str, list[tuple]] = {}
-    for r in conn.execute("SELECT r.task_uid, events.start_at, events.end_at FROM events "
-                          "JOIN event_task_relations r ON r.event_uid = events.uid WHERE r.is_work_allocation = 1"):
-        sessions.setdefault(r["task_uid"], []).append((r["start_at"], r["end_at"]))
-    out = {}
-    for task_uid, rows in sessions.items():
-        scheduled = sum(_hours_between(start, end) for start, end in rows)
-        undated = sum(1 for start, _ in rows if not start)
-        out[task_uid] = {"count": len(rows), "scheduled_hours": scheduled, "total_hours": scheduled + undated, "undated_count": undated}
-    return out
-
-
-def work_allocation_task_uids(conn: sqlite3.Connection) -> dict[str, str]:
-    """Every work-allocation event's task, by event uid, in one query."""
-    return {r["event_uid"]: r["task_uid"] for r in conn.execute("SELECT event_uid, task_uid FROM event_task_relations WHERE is_work_allocation = 1")}
-
-
-def habit_work_sessions_status(
-    conn: sqlite3.Connection, task_uid: str, recurrence: str | None, period_start: str, period_end: str
-) -> dict[str, Any]:
-    """Unscheduled-work visibility for a habit-tracked recurring task,
-        scoped to `period_start`/`period_end` (ISO dates, inclusive) --
-        routers/calendar.py's week_view picks the period per the habit's own
-        cadence (the displayed week for daily/weekly, that week's calendar
-        month for monthly/anything else) and passes it in here rather than
-        this function guessing at "which week" from the task alone.
-    """
-    allocations = list_work_allocations_for_task(conn, task_uid)
-    dated_in_period = sum(
-        1 for a in allocations if a.get("start_at") and period_start <= a["start_at"][:10] <= period_end
-    )
-    undated = sum(1 for a in allocations if not a.get("start_at"))
-    required = 7 if habit_heatmap.recurrence_frequency(recurrence) == "daily" else 1
-    return {
-        "dated_in_period": dated_in_period,
-        "undated_count": undated,
-        "required": required,
-        "needed": max(0, required - dated_in_period - undated),
-    }
-
-
-def remove_latest_work_allocation(conn: sqlite3.Connection, task_uid: str) -> str | None:
-    """Remove the task's most recently added UNDATED work session -- the
-    last still-undated one in `list_work_allocations_for_task`'s creation
-    order, the "Unscheduled work" panel "−" button's undo of its own "+".
-    Deliberately ignores dated (already-scheduled) sessions even if one of
-    those is more recently created -- the panel's count is now "sessions
-    still needing placement" (`work_allocation_panel_info`'s
-    `undated_count`), so "−" must only ever touch that same pool; it must
-    never silently delete an already-scheduled calendar block just because
-    it happened to be the most recent thing created. Returns the removed
-    event's uid, or None if the task has no undated sessions to remove
-    (also None for a task that doesn't exist -- get_task guard, same as
-    create_work_allocation). The task itself, and every dated session, are
-    never touched."""
-    if get_task(conn, task_uid) is None:
-        return None
-    undated = [wa for wa in list_work_allocations_for_task(conn, task_uid) if not wa.get("start_at")]
-    if not undated:
-        return None
-    uid = undated[-1]["uid"]
-    delete_event(conn, uid)
-    return uid
-
-
-def task_work_hours(conn: sqlite3.Connection, task_uid: str) -> dict[str, float]:
-    """"The estimated work of a task is calculated from its actual calendar
-    allocations... Total planned work is therefore the sum of the task's
-    work blocks" -- `scheduled` is that sum; `completed` is the portion
-    already in the past ("the application retains enough information to
-    distinguish scheduled work from completed work"). A work-allocation
-    event has no independent "done" flag -- whether the work happened is
-    read off the clock, same as any other calendar event."""
-    now = datetime.now(timezone.utc).isoformat()
-    allocations = list_work_allocations_for_task(conn, task_uid)
-    scheduled = sum(_hours_between(a.get("start_at"), a.get("end_at")) for a in allocations)
-    completed = sum(
-        _hours_between(a.get("start_at"), a.get("end_at"))
-        for a in allocations
-        if a.get("end_at") and a["end_at"] <= now
-    )
-    return {"scheduled": scheduled, "completed": completed, "remaining": max(scheduled - completed, 0.0)}
-
-
-def task_work_hours_bulk(conn: sqlite3.Connection, task_uids: list[str]) -> dict[str, dict[str, float]]:
-    """Batch counterpart to `task_work_hours` above -- one query for every
-        task in `task_uids` instead of one `list_work_allocations_for_task`
-        query per task. Added for the 1.5 "deadline vs. work allocation"
-        surfacing slice: the global
-        Tasks table and the project detail Tasks view both render every visible
-        row's scheduled/completed hours, and calling the per-task function in a
-        template loop would be a straightforward N+1 (one row -> one query) on
-        any list beyond a handful of tasks. There was no existing "aggregate X
-        across many tasks in one query" precedent in this module to follow
-        (`_project_card`'s `progress` counts an already-fetched Python list, not
-        a SQL aggregate) -- this is the first one, and `task_work_hours` itself
-        is left untouched (same return shape, same semantics) so single-task
-        call sites (task detail/edit modals) are unaffected.
-
-        Returns a dict keyed by task_uid, every value the same
-        `{"scheduled", "completed", "remaining"}` shape `task_work_hours`
-        returns -- including a zero-filled entry for a task with no allocations
-        at all, so callers never need an `if task_uid in result` branch.
-    """
-    result = {uid: {"scheduled": 0.0, "completed": 0.0, "remaining": 0.0} for uid in task_uids}
-    if not task_uids:
-        return result
-    now = datetime.now(timezone.utc).isoformat()
-    placeholders = ",".join("?" for _ in task_uids)
-    rows = conn.execute(
-        f"SELECT r.task_uid AS task_uid, events.start_at AS start_at, events.end_at AS end_at "
-        f"FROM events JOIN event_task_relations r ON r.event_uid = events.uid "
-        f"WHERE r.is_work_allocation = 1 AND r.task_uid IN ({placeholders})",
-        tuple(task_uids),
-    ).fetchall()
-    for row in rows:
-        uid = row["task_uid"]
-        hours = _hours_between(row["start_at"], row["end_at"])
-        result[uid]["scheduled"] += hours
-        if row["end_at"] and row["end_at"] <= now:
-            result[uid]["completed"] += hours
-    for uid, hours in result.items():
-        hours["remaining"] = max(hours["scheduled"] - hours["completed"], 0.0)
-    return result
-
-
-def sync_work_allocation_titles(conn: sqlite3.Connection, task_uid: str, title: str) -> None:
-    """"Editing the task updates the representation of its associated work
-    allocations where appropriate" -- called from upsert_task whenever a
-    task's title changes, so every linked work-allocation event's title
-    stays the task's title rather than drifting into an independent name.
-    Ordinary Relations-linked events (is_work_allocation=0) are untouched --
-    only a work allocation's title is owned by its task."""
-    conn.execute(
-        "UPDATE events SET title = ?, updated_at = ? WHERE uid IN ("
-        "SELECT event_uid FROM event_task_relations WHERE task_uid = ? AND is_work_allocation = 1 AND own_title = 0)",
-        (title, datetime.now(timezone.utc).isoformat(), task_uid),
-    )
 
 
 def list_tasks_sharing_labels(conn: sqlite3.Connection, label_names: list[str]) -> list[dict[str, Any]]:
@@ -943,7 +569,6 @@ def delete_checklist_items_for_task(conn: sqlite3.Connection, task_uid: str) -> 
     conn.commit()
 
 
-
 def upsert_task_completion(
     conn: sqlite3.Connection,
     task_uid: str,
@@ -1025,71 +650,10 @@ def banner_for_task(conn: sqlite3.Connection, task: dict[str, Any]) -> dict[str,
     return banner_for_object(conn, "task", task)
 
 
-def record_work_allocation_flag(
-    conn: sqlite3.Connection, event_uid: str, *, hlc: tuple[int, int, str] | None = None
-) -> None:
-    """Records a work-allocation event's `is_work_allocation` sync flag into
-    field_versions, so a device's pull can deliver it. The flag is not an
-    `events` column -- it lives in `event_task_relations.is_work_allocation`
-    (see create_work_allocation) -- so record_server_sync_write's plain
-    column diff can never see it; it gets its own field_versions entry
-    here. The value itself is never stored: offline_sync.pull() reads it
-    back from the relation table (offline_sync._current_field_value's
-    special case), exactly as the deleted-at-tombstone value is synthesized
-    rather than stored. Only ever recorded for work allocations -- a
-    regular event has no flag entry, and a pull simply never mentions it,
-    which the mirror reads as "not a work allocation." `hlc` lets a caller
-    seed with a known clock value instead of minting one."""
-    from .sync import bump_sync_data_version, mint_server_hlc
-    if hlc is None:
-        hlc = mint_server_hlc(conn)
-    set_field_hlc(conn, "event", event_uid, "is_work_allocation", hlc)
-    bump_sync_data_version(conn)
-
-
 # The sync-whitelist columns for each entity, as a fixed ORDERED list --
 # the diff/read substrate for the server-as-author recording above (a
 # stable ordering keeps the generated SELECTs deterministic).
 _TASK_SYNC_COLUMNS = sorted(ENTITY_SYNC_FIELDS["task"])
-
-
-_WORK_ALLOCATION_FLAGS_BACKFILLED_KEY = "sync_work_allocation_flags_backfilled"
-
-
-def backfill_work_allocation_flags(conn: sqlite3.Connection) -> None:
-    """One-time: records an `is_work_allocation` field_versions entry for
-    every pre-existing work-allocation event (an event_task_relations row
-    with is_work_allocation=1), so a device's pull -- which only ever
-    learns the flag through field_versions -- sees pre-existing scheduled
-    work sessions as work allocations in its local mirror. `INSERT OR
-    IGNORE` (field_versions' primary key is entity_type+entity_uid+
-    field_name) means a field a device has already synced keeps its own
-    HLC untouched, same contract as backfill_server_sync_writes. Only the
-    =1 rows get an entry: a relation with is_work_allocation=0 is an
-    ordinary task/event link, and a regular event having *no* flag entry
-    is exactly what a pull expects to mean "not a work allocation."
-    Idempotent via its own app_meta marker, and only bumps the data
-    version when something was actually inserted (so a device's round-skip
-    pre-check notices the new flags)."""
-    from .sync import bump_sync_data_version, mint_server_hlc
-    if get_app_meta(conn, _WORK_ALLOCATION_FLAGS_BACKFILLED_KEY):
-        return
-    hlc = mint_server_hlc(conn)
-    inserted = 0
-    rows = conn.execute(
-        "SELECT event_uid FROM event_task_relations WHERE is_work_allocation = 1"
-    ).fetchall()
-    for (event_uid,) in rows:
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO field_versions "
-            "(entity_type, entity_uid, field_name, hlc_physical, hlc_logical, hlc_device_id) "
-            "VALUES ('event', ?, 'is_work_allocation', ?, ?, ?)",
-            (event_uid, hlc[0], hlc[1], hlc[2]),
-        )
-        inserted += cur.rowcount
-    set_app_meta(conn, _WORK_ALLOCATION_FLAGS_BACKFILLED_KEY, "1")
-    if inserted:
-        bump_sync_data_version(conn)
 
 
 def set_task_completed_at(conn: sqlite3.Connection, uid: str, completed_at: str | None) -> None:

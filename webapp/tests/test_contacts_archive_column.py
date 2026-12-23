@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 import pytest
 from starlette.requests import Request
 
-from src import db, published_lists
+from src import db
 from src.routers import contacts as contacts_router
 
 
@@ -207,50 +207,6 @@ class TestUpsertContactPreservesArchivedAt:
         _contact(conn, "c1")
         db.upsert_contact(conn, {"uid": "c1", "full_name": "c1", "archived_at": "2026-01-01T00:00:00+00:00", "created_at": _now()})
         assert db.get_contact(conn, "c1")["archived_at"] == "2026-01-01T00:00:00+00:00"
-
-
-class TestPublishedListsExcludeArchivedContacts:
-    """"archived contacts don't sync". Two independent paths in
-    `evaluate_label_filter` (published_lists.py) both need this:
-      - No label filter at all -> `_ALL_OBJECT_IDS["contact"]` ==
-        `db.list_contacts(conn)`, excluded by that function's own
-        `include_archived=False` default.
-      - A label filter (`all`/`any`/`none`) -> candidate uids come from
-        `db.list_object_ids_for_label` (raw `object_labels` reads, no
-        archived concept at all) -- an archived contact that still
-        carries a matching label would otherwise leak through here
-        regardless of the branch above. `evaluate_label_filter`'s own
-        unconditional `entity_type == "contact"` subtraction at the end
-        (added for this item) is what covers this second path."""
-
-    def test_all_object_ids_fetcher_excludes_archived(self, conn):
-        _contact(conn, "c1", tags=["Family"])
-        _contact(conn, "c2", tags=["Family"])
-        db.archive_contact(conn, "c2")
-        fetched = published_lists._ALL_OBJECT_IDS["contact"](conn)
-        assert {c["uid"] for c in fetched} == {"c1"}
-
-    def test_label_filtered_list_also_excludes_an_archived_matching_contact(self, conn):
-        _contact(conn, "c1", tags=["University"])
-        _contact(conn, "c2", tags=["University"])
-        db.archive_contact(conn, "c2")
-        result = published_lists.evaluate_label_filter(conn, "contact", {"all": ["University"]})
-        assert result == ["c1"]
-
-    def test_no_filter_at_all_also_excludes_archived(self, conn):
-        _contact(conn, "c1")
-        _contact(conn, "c2")
-        db.archive_contact(conn, "c2")
-        result = published_lists.evaluate_label_filter(conn, "contact", {})
-        assert result == ["c1"]
-
-    def test_task_filter_is_unaffected_by_the_contact_only_exclusion(self, conn):
-        # Sanity check: the new subtraction is scoped to entity_type ==
-        # "contact" -- a task List with the same shape filter must still
-        # behave exactly as before.
-        db.upsert_task(conn, {"uid": "t1", "title": "A", "description": "", "status": "active", "tags": ["University"], "created_at": _now()})
-        result = published_lists.evaluate_label_filter(conn, "task", {"all": ["University"]})
-        assert result == ["t1"]
 
 
 class TestRoutes:

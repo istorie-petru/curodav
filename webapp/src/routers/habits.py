@@ -68,14 +68,15 @@ def archived_modal(request: Request, conn=Depends(get_db)):
     )
 
 
+def _pausable_habits(conn) -> list[dict]:
+    # An avoid habit's clean streak ignores pauses (UI audit H-12).
+    return [{"uid": h["uid"], "title": h["title"]} for h in habit_view.habit_items(conn) if not h["is_avoid"]]
+
+
 @router.get("/pauses")
 def pauses_modal(request: Request, conn=Depends(get_db)):
     today = clock.today().isoformat()
-    habits = [
-        {"uid": h["uid"], "title": h["title"]}
-        for h in habit_view.habit_items(conn)
-        if not h["is_avoid"]  # an avoid habit's clean streak ignores pauses (UI audit H-12)
-    ]
+    habits = _pausable_habits(conn)
     titles = {h["uid"]: h["title"] for h in habits}
     pauses = []
     for p in db.list_habit_pauses(conn):
@@ -91,7 +92,15 @@ def pauses_modal(request: Request, conn=Depends(get_db)):
         pauses.append({**p, "habit_title": title})
     return templates.TemplateResponse(
         "habit_pauses.html",
-        {"request": request, "active_tab": "habits", "pauses": pauses, "habits": habits, "today_iso": today},
+        {"request": request, "active_tab": "habits", "pauses": pauses},
+    )
+
+
+@router.get("/pauses/new", response_class=HTMLResponse)
+def new_pause_modal(request: Request, conn=Depends(get_db)):
+    return templates.TemplateResponse(
+        "habit_pause_new.html",
+        {"request": request, "active_tab": "habits", "habits": _pausable_habits(conn), "today_iso": clock.today().isoformat()},
     )
 
 
@@ -101,6 +110,7 @@ def add_pause(
     start_date: str = Form(...),
     end_date: str = Form(...),
     task_uid: str = Form(""),
+    show_list: str = Form(""),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
@@ -122,6 +132,8 @@ def add_pause(
     db.add_habit_pause(
         conn, str(uuid.uuid4()), task_uid, start.isoformat(), end.isoformat(), clock.now().isoformat()
     )
+    if show_list:  # sent from the New pause window, which then shows the list again
+        return RedirectResponse(url="/habits/pauses", status_code=303)
     return respond(x_requested_with, request.headers.get("referer") or "/habits")
 
 

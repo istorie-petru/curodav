@@ -1,6 +1,13 @@
 (function () {
   "use strict";
 
+  // Storage and Backups were parts of this page until 2026-12-22: an old link to them goes to their own page now
+  var moved = { "#storage": "/settings/storage", "#backups": "/settings/backups" }[window.location.hash];
+  if (moved && window.location.pathname === "/settings/data-maintenance") {
+    window.location.replace(moved);
+    return;
+  }
+
   function closest(el, selector) {
     return el && el.closest ? el.closest(selector) : null;
   }
@@ -11,11 +18,9 @@
   // data-dm-preview; this composes it with the format's packaging note, so
   // the wording lives in one place (the template).
 
-  // A dropdown's panel is portaled out of its wrapper while open, so its
-  // inputs are reached through CCMultiselect.panelFor, not querySelector.
   function dropdownInputs(root) {
-    var panel = root && window.CCMultiselect.panelFor(root);
-    return panel ? Array.from(panel.querySelectorAll("input")) : [];
+    var choice = root && (root.matches("cd-choice") ? root : root.querySelector("cd-choice"));
+    return choice ? choice.options : [];
   }
 
   function refreshExportHint(scope) {
@@ -106,38 +111,17 @@
     return null;
   }
 
-  function setStatus(form, message, isError) {
-    var status = form && form.querySelector("[data-dm-status]");
-    if (!status) return;
-    status.textContent = message;
-    status.classList.toggle("dm-status-error", !!isError);
-    status.hidden = !message;
-  }
-
-  function previewFile(input) {
-    var form = input.closest("form");
-    var submitBtn = document.getElementById("import-submit-btn");
-    var file = input.files && input.files[0];
-    if (!file) {
-      setStatus(form, "", false);
-      if (submitBtn) submitBtn.disabled = false;
-      return;
-    }
-    var lower = file.name.toLowerCase();
-    if (/\.(md|markdown)$/.test(lower) || /\.zip$/.test(lower)) {
-      setStatus(form, "Detected: " + (/\.zip$/.test(lower) ? "a zip bundle (notes, spreadsheets and calendars inside)" : "a Markdown note") + ". Ready to import.", false);
-      if (submitBtn) submitBtn.disabled = false;
+  // The import window's list (static/ui/kit/upload.js) asks about every file put on it.
+  function look(e) {
+    var file = e.detail.file, lower = file.name.toLowerCase();
+    if (/\.(md|markdown|zip)$/.test(lower)) {
+      e.detail.say(/\.zip$/.test(lower) ? cd.tr("A zip bundle: notes, spreadsheets and calendars") : cd.tr("A Markdown note"));
       return;
     }
     file.text().then(function (text) {
       var found = detect(text);
-      if (found) {
-        setStatus(form, "Detected: " + found.detail + " (" + found.kind.toUpperCase() + "). Ready to import.", false);
-        if (submitBtn) submitBtn.disabled = false;
-      } else {
-        setStatus(form, "Unrecognized file -- use an .ics, .vcf, .csv from this app's own export, .md, .zip or a data.json backup.", true);
-        if (submitBtn) submitBtn.disabled = true;
-      }
+      if (found) e.detail.say(found.detail + " (" + found.kind.toUpperCase() + ")");
+      else e.detail.refuse(cd.tr("Curodav does not know this file. It reads .ics, .vcf, .md, .zip, its own .csv export and a data.json backup."));
     });
   }
 
@@ -149,67 +133,26 @@
     var exportRoot = document.querySelector("[data-dm-export-root]");
     if (exportRoot && t.matches("input") && closest(t, ".multiselect-panel")) {
       refreshExportHint(exportRoot);
-    } else if (t.matches("[data-dm-file]")) {
-      previewFile(t);
     }
   });
 
-  // Drag-and-drop onto the dropzone label; the input itself stays the real
-  // field so a dropped file submits exactly like a picked one. dragover has
-  // to keep preventDefault()ing for a drop to be allowed at all, which is
-  // why enter/over and leave/drop are separate delegated pairs.
-  ["dragenter", "dragover"].forEach(function (evt) {
-    document.addEventListener(evt, function (e) {
-      var zone = closest(e.target, "[data-dm-dropzone]");
-      if (!zone) return;
-      e.preventDefault();
-      zone.classList.add("is-dragover");
-    });
-  });
-  ["dragleave", "drop"].forEach(function (evt) {
-    document.addEventListener(evt, function (e) {
-      var zone = closest(e.target, "[data-dm-dropzone]");
-      if (!zone) return;
-      e.preventDefault();
-      zone.classList.remove("is-dragover");
-    });
-  });
-  document.addEventListener("drop", function (e) {
-    var zone = closest(e.target, "[data-dm-dropzone]");
-    if (!zone) return;
-    var form = zone.closest("form");
-    var input = form && form.querySelector("[data-dm-file]");
-    var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (!input || !file) return;
-    try {
-      var dt = new DataTransfer();
-      dt.items.add(file);
-      input.files = dt.files;
-    } catch (err) {
-      return; // ancient browser without DataTransfer: picker still works
-    }
-    previewFile(input);
+  document.addEventListener("cd-file", function (e) {
+    if (closest(e.target, "[data-dm-files]")) look(e);
   });
 
   document.addEventListener("click", function (e) {
     var btn = closest(e.target, '[data-action="purge-all"]');
     if (!btn) return;
-    window.ccConfirmSheet({
-      anchor: btn,
-      message: "Deletes every task, event, contact, tag, habit, and published list. Backups are kept.",
-      // confirmLabel omitted -- ccConfirmSheet's own default ("Delete") is
-      // exactly what every other confirm toast in the app already uses.
-      typedConfirm: { matchValue: "DELETE ALL" },
-      onConfirm: function () {
-        fetch("/settings/purge-all", { method: "POST", headers: { "X-Requested-With": "fetch" } })
-          .then(function (resp) {
-            if (!resp.ok) throw new Error("purge failed");
-            window.location.reload(); // also carries a forced re-login if auth is enabled
-          })
-          .catch(function () {
-            window.ccToast({ message: "Could not reset the database. Try again.", variant: "error" });
-          });
-      },
+    cd.confirm("Deletes every task, event, contact, tag, habit, and published list. Backups are kept.", { typedConfirm: { matchValue: "DELETE ALL" } }).then((yes) => {
+      if (!yes) return;
+      fetch("/settings/purge-all", { method: "POST", headers: { "X-Requested-With": "fetch" } })
+        .then(function (resp) {
+          if (!resp.ok) throw new Error("purge failed");
+          window.location.reload(); // also carries a forced re-login if auth is enabled
+        })
+        .catch(function () {
+          cd.toast({ message: "Could not reset the database. Try again.", variant: "error" });
+        });
     });
   });
 

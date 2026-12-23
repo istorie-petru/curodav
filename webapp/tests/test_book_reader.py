@@ -1,5 +1,6 @@
 """The in-app book reader and the annotations kept on it."""
 
+from cd_tags import tag
 from fastapi.testclient import TestClient
 
 from src import book_annotations, db
@@ -27,7 +28,7 @@ def test_reader_page_explains_a_missing_file(tmp_path):
         finally:
             app.dependency_overrides.clear()
     assert "has no book file yet" in html
-    assert 'aria-label="Up to Library"' in html  # the header's Up returns to the Library
+    assert "Library" in str(dict(tag(html, "cd-header-bar")))  # the header's Up returns to the Library
 
 
 def test_a_note_opens_a_readable_book_beside_itself(tmp_path):

@@ -147,12 +147,9 @@ def next_classes(conn, semester: dict, now: datetime, limit: int = 3) -> list[di
         "SELECT e.uid, s.discipline_tag, s.kind FROM events e JOIN university_slots s ON s.series_uid = e.series_uid "
         "WHERE s.semester_uid = ? AND e.start_at >= ? AND COALESCE(e.status, 'active') != 'archived' ORDER BY e.start_at LIMIT ?",
         (semester["uid"], now.strftime("%Y-%m-%dT%H:%M"), limit)).fetchall()
-    out = []
-    for r in rows:
-        e = db.get_event(conn, r["uid"])
-        if e:
-            out.append({"event": e, "discipline": r["discipline_tag"], "kind_label": up.SLOT_KINDS.get(r["kind"], "Class")})
-    return out
+    found = {e["uid"]: e for e in db.get_events(conn, [r["uid"] for r in rows])}  # in two queries, not two a class
+    return [{"event": found[r["uid"]], "discipline": r["discipline_tag"], "kind_label": up.SLOT_KINDS.get(r["kind"], "Class")}
+            for r in rows if r["uid"] in found]
 
 
 def exams(conn, semester: dict, today: date) -> dict:
@@ -190,7 +187,7 @@ def work(conn, semester: dict, today: date) -> list[dict]:
     for name, d in looks.items():
         for h in up.list_homework(conn, semester["uid"], name):
             if h["status"] not in _OPEN:
-                out.append({"kind": "Homework", "title": h["title"], "due": h["due"], "status": h["status"], "look": d, "url": f"/settings/academic/homework/{h['task_uid']}/edit"})
+                out.append({"kind": "Homework", "title": h["title"], "due": h["due"], "status": h["status"], "look": d, "task_uid": h["task_uid"], "url": f"/settings/academic/homework/{h['task_uid']}/edit"})
     out.sort(key=lambda x: (not x["due"], x["due"] or "", x["title"]))
     for x in out:
         x["overdue"] = bool(x["due"]) and x["due"] < today.isoformat()

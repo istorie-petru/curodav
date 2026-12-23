@@ -299,7 +299,13 @@ def safe_join(root: Path, rel: str) -> Path | None:
 
 
 def _schema(conn) -> None:
-    conn.execute("CREATE TABLE IF NOT EXISTS file_tree (path TEXT PRIMARY KEY, source TEXT NOT NULL, uid TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL)")
+    from .db.core import memo
+
+    def make() -> bool:
+        conn.execute("CREATE TABLE IF NOT EXISTS file_tree (path TEXT PRIMARY KEY, source TEXT NOT NULL, uid TEXT NOT NULL DEFAULT '', digest TEXT NOT NULL)")
+        return True
+
+    memo(conn, ("file_tree made",), make)  # once a request, not once for each file a list asks about
 
 
 class _Names:
@@ -444,8 +450,10 @@ def _inside_data(conn, target: Path | None) -> bool:
 def _digest(entry: Entry, link: bool) -> str:
     if entry.data is not None:
         return hashlib.sha256(entry.data).hexdigest()
+    if link:  # a link always shows what is there now: what changes inside the target needs no new link (a backup made in
+        return f"link:{entry.target}"  # System/Backups had the link removed and made again, and two passes racing on it failed)
     st = entry.target.stat()
-    return f"{'link' if link else 'copy'}:{entry.target}:{st.st_size}:{int(st.st_mtime)}"
+    return f"copy:{entry.target}:{st.st_size}:{int(st.st_mtime)}"
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -461,6 +469,12 @@ def _write(path: Path, data: bytes) -> None:
 
 def _place(path: Path, target: Path, link: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if link and not (path.is_dir() and not path.is_symlink()):  # made beside it and swapped in: the path is never missing
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.link")
+        tmp.unlink(missing_ok=True)
+        tmp.symlink_to(target, target_is_directory=target.is_dir())
+        os.replace(tmp, path)
+        return
     if path.is_symlink() or path.is_file():
         path.unlink()
     elif path.is_dir():
@@ -538,8 +552,16 @@ def ensure_templates(root: Path) -> None:
         marker.write_text("\n".join(sorted(done | set(new))) + "\n", encoding="utf-8")
 
 
+_syncing = threading.Lock()  # one pass at a time: Settings' "sync now", a folder opened and the scheduler may ask together
+
+
 def sync(conn: sqlite3.Connection) -> dict:
     """Brings the tree in line with the data and returns what changed. Own folders are never touched."""
+    with _syncing:
+        return _sync(conn)
+
+
+def _sync(conn: sqlite3.Connection) -> dict:
     root = root_for(conn)
     if root is None:
         return {"written": 0, "removed": 0, "kept": 0}

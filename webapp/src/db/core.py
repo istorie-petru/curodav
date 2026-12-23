@@ -143,7 +143,6 @@ def _relax_legacy_not_null(conn: sqlite3.Connection, table: str, columns: tuple[
 def init_schema(conn: sqlite3.Connection) -> None:
     from .labels import _LABEL_MODULE_COLUMNS, backfill_group_rows, backfill_label_modules, migrate_spaces_to_groups
     from .sync import backfill_server_sync_writes
-    from .tasks import backfill_work_allocation_flags
     from .contacts import migrate_archived_contact_label, migrate_legacy_contact_address, migrate_legacy_contact_phone_email
     from .pages import migrate_label_page_type
     from .notebook import seed_builtin_notebook_fields
@@ -297,7 +296,6 @@ def init_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "label_groups", "page_type", "TEXT NOT NULL DEFAULT 'sections'")
     _ensure_column(conn, "published_lists", "contact_name_field", "TEXT NOT NULL DEFAULT 'full_name'")
     backfill_server_sync_writes(conn)
-    backfill_work_allocation_flags(conn)
     backfill_label_modules(conn)
     migrate_label_page_type(conn)
     migrate_spaces_to_groups(conn)
@@ -345,11 +343,7 @@ def _init_once(conn: sqlite3.Connection, db_path: Path, reuse_schema: bool) -> N
 _wal_set: set[str] = set()
 
 
-def memo(conn: sqlite3.Connection, key: tuple, compute):
-    """Something read from the database more than once in a request (a series' events, a teacher's contact) is worked out once per
-    connection, until the connection writes. The caller gets its own copy, so changing it changes nothing for the next caller."""
-    import copy
-
+def _memo_held(conn: sqlite3.Connection) -> dict | None:
     token = conn.total_changes
     held = getattr(conn, "_memo", None)
     if held is None or held[0] != token:
@@ -357,10 +351,45 @@ def memo(conn: sqlite3.Connection, key: tuple, compute):
         try:
             conn._memo = held
         except AttributeError:
-            return compute()  # a plain connection takes no attributes: no memo, still correct
-    if key not in held[1]:
-        held[1][key] = compute()
-    return copy.deepcopy(held[1][key])
+            return None  # a plain connection takes no attributes: no memo, still correct
+    return held[1]
+
+
+def memo_seed(conn: sqlite3.Connection, key: tuple, value) -> None:
+    """Puts what one bulk read found under the key `memo` would read it by, so the many small reads after it run no query."""
+    held = _memo_held(conn)
+    if held is not None:
+        held.setdefault(key, value)
+
+
+def memo(conn: sqlite3.Connection, key: tuple, compute):
+    """Something read from the database more than once in a request (a series' events, a teacher's contact) is worked out once per
+    connection, until the connection writes. The caller gets its own copy, so changing it changes nothing for the next caller."""
+    import copy
+
+    held = _memo_held(conn)
+    if held is None:
+        return compute()
+    if key not in held:
+        held[key] = compute()
+    return _copied(held[key], copy.deepcopy)
+
+
+def _copied(value, deep):
+    """A copy of rows read from the database: dicts, lists and tuples of plain values are copied by hand, which is several times
+    quicker than deepcopy on the hundreds of events a University page reads; anything else still goes through deepcopy."""
+    kind = type(value)
+    if kind is dict:
+        return {k: _copied(v, deep) for k, v in value.items()}
+    if kind is list:
+        return [_copied(v, deep) for v in value]
+    if kind is tuple:
+        return tuple(_copied(v, deep) for v in value)
+    if kind is set:
+        return {_copied(v, deep) for v in value}
+    if kind in (str, int, float, bool, bytes) or value is None:
+        return value
+    return deep(value)
 
 
 @contextmanager
@@ -453,7 +482,7 @@ def purge_all_data(conn: sqlite3.Connection) -> None:
         "event_task_relations", "object_labels", "label_config",
         "schedule_holidays", "habits",
         "habit_entries", "task_completions", "habit_pauses", "push_subscriptions", "push_sent", "dashboard_widgets",
-        "time_blocks",
+        "time_blocks", "time_allocations", "time_allocation_tasks",
         "published_lists", "app_meta",
         "notebook_documents", "notebook_properties",
         "notebook_field_config", "notebook_field_options",

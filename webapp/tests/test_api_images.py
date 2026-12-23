@@ -6,7 +6,7 @@ import io
 
 from PIL import Image
 
-from src import picture_backups
+from src import captures, picture_backups
 from tests.test_api_access import app_client  # noqa: F401
 from tests.test_api_art import _bearer, _h, _personal_token, _png, client  # noqa: F401
 
@@ -119,18 +119,19 @@ def test_the_highest_backup_level_copies_photos_too(tmp_path):
     import sqlite3
 
     base = tmp_path / "data"
-    photos = base / "libraries" / "Photos" / "2026" / "05"
+    files = captures.data_dir(base / "x.sqlite") / "files"  # where Captures keeps every account's pictures
+    photos = files / "admin" / "2026" / "05"
     photos.mkdir(parents=True)
     (photos / "a.jpg").write_bytes(b"photo")
-    (base / "libraries" / "Photos" / ".stversions").mkdir()
-    (base / "libraries" / "Photos" / ".stversions" / "old.jpg").write_bytes(b"old")
+    (files / "admin" / ".stversions").mkdir()
+    (files / "admin" / ".stversions" / "old.jpg").write_bytes(b"old")
     assert picture_backups.mirror(base / "x.sqlite", tmp_path / "b1", "mirror") == 0
     assert picture_backups.mirror(base / "x.sqlite", tmp_path / "b2", "all") == 1
-    assert (tmp_path / "b2" / "files" / "Photos" / "2026" / "05" / "a.jpg").read_bytes() == b"photo"
+    assert (tmp_path / "b2" / "files" / "Photos" / "admin" / "2026" / "05" / "a.jpg").read_bytes() == b"photo"
     db_path = base / "x.sqlite"
     with sqlite3.connect(db_path) as conn:
         conn.execute("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT)")
         conn.execute("INSERT INTO app_meta VALUES (?, 'all')", (picture_backups.SETTING,))
     assert picture_backups.level(db_path) == "all"
     picture_backups.safely(db_path, tmp_path / "b3")
-    assert (tmp_path / "b3" / "files" / "Photos" / "2026" / "05" / "a.jpg").is_file()
+    assert (tmp_path / "b3" / "files" / "Photos" / "admin" / "2026" / "05" / "a.jpg").is_file()

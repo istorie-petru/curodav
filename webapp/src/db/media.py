@@ -257,8 +257,8 @@ def set_cover(conn: sqlite3.Connection, citation_uid: str, data: bytes, which: s
     folder = covers_dir(conn)
     folder.mkdir(parents=True, exist_ok=True)
     name = f"{citation_uid}-{which}-{hashlib.md5(data).hexdigest()[:10]}.webp"
+    clear_cover(conn, citation_uid, which, commit=False)  # before writing: the same picture again has the same name
     (folder / name).write_bytes(data)
-    clear_cover(conn, citation_uid, which, commit=False)
     conn.execute(f"UPDATE citations SET {column} = ? WHERE uid = ?", (name, citation_uid))
     conn.commit()
     return name

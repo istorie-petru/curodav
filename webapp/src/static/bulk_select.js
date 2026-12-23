@@ -137,12 +137,12 @@
       bindButton(cfg.mergeButtonId, () => {
         const label = cfg.itemLabel || "item";
         if (selected.size < 2) {
-          window.ccToast({ message: `Select at least 2 ${label}s to merge.`, variant: "error" });
+          cd.toast({ message: `Select at least 2 ${label}s to merge.`, variant: "error" });
           return;
         }
         const uids = Array.from(selected);
         const url = cfg.mergeModalUrl + "?uids=" + encodeURIComponent(uids.join(","));
-        if (window.CCModal) window.CCModal.open(url);
+        cd.window.open(url);
       });
     }
 
@@ -150,7 +150,7 @@
       bindButton(cfg.editButtonId, () => {
         if (!selected.size) return;
         const url = cfg.editModalUrl + "?uids=" + encodeURIComponent(Array.from(selected).join(","));
-        if (window.CCModal) window.CCModal.open(url);
+        cd.window.open(url);
       });
     }
 
@@ -162,28 +162,25 @@
         const message = cfg.confirmMessage
           ? cfg.confirmMessage(count)
           : `Delete ${count} selected ${label}${count === 1 ? "" : "s"}? This cannot be undone.`;
-        window.ccConfirmSheet({
-          anchor: document.getElementById(cfg.deleteButtonId),
-          message: message,
-          onConfirm: async () => {
-            const uids = Array.from(selected);
-            try {
-              const resp = await fetch(cfg.deleteUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ uids }),
-              });
-              if (!resp.ok) throw new Error("bulk delete failed");
-              window.ccToast({ title: "Deleted", message: `${uids.length} ${label}${uids.length === 1 ? "" : "s"}` });
-              const claimed =
-                cfg.changeType && window.ccApi && window.ccApi.dispatchChange
-                  ? window.ccApi.dispatchChange({ type: cfg.changeType, action: "delete" })
-                  : false;
-              if (!claimed) window.location.reload();
-            } catch (err) {
-              window.ccToast({ message: `Could not update the selected ${label}s.`, variant: "error" });
-            }
-          },
+        cd.confirm(message).then(async (yes) => {
+          if (!yes) return;
+          const uids = Array.from(selected);
+          try {
+            const resp = await fetch(cfg.deleteUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ uids }),
+            });
+            if (!resp.ok) throw new Error("bulk delete failed");
+            cd.toast({ title: "Deleted", message: `${uids.length} ${label}${uids.length === 1 ? "" : "s"}` });
+            const claimed =
+              cfg.changeType && window.ccApi && window.ccApi.dispatchChange
+                ? window.ccApi.dispatchChange({ type: cfg.changeType, action: "delete" })
+                : false;
+            if (!claimed) window.location.reload();
+          } catch (err) {
+            cd.toast({ message: `Could not update the selected ${label}s.`, variant: "error" });
+          }
         });
       });
     }

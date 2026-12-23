@@ -20,7 +20,7 @@
     {% endif %}
     {% for day in week.days %}
     <div class="month-day-cell {% if not day.in_month %}not-in-month{% endif %} {% if day.is_today %}is-today{% endif %} {% if day.is_past %}is-past{% endif %}" data-date="{{ day.iso }}">
-        <a href="/calendar/day/{{ day.iso }}" class="month-day-num"><span>{{ day.date.day }}</span></a>
+        <a href="/calendar/plan?date_={{ day.iso }}" class="month-day-num"><span>{{ day.date.day }}</span></a>
         <div class="month-day-bottom month-bars-offset-{{ week.lane_count }}">
             {% for item in day.rows %}
                 {% if item.kind == "event" %}
@@ -35,7 +35,7 @@
             {% endfor %}
             {% if day.overflow_count %}
                 <button type="button" class="month-more-link" aria-haspopup="dialog" aria-label="{{ _("%(a)s more on %(b)s %(c)s", a=(day.overflow_count), b=(day.date|ldate('%A, %B')), c=(day.date.day)) }}">+{{ day.overflow_count }}<span class="month-more-word"> {{ _("more") }}</span></button>
-                <template class="month-overflow-data" data-title="{{ day.date|ldate('%A, %B') }} {{ day.date.day }}" data-day-url="/calendar/day/{{ day.iso }}{% if active_label %}?label={{ active_label | urlencode }}{% endif %}">
+                <template class="month-overflow-data" data-title="{{ day.date|ldate('%A, %B') }} {{ day.date.day }}" data-day-url="/calendar/plan?date_={{ day.iso }}{% if active_label %}?label={{ active_label | urlencode }}{% endif %}">
                     {% for item in day.rows + day.overflow %}
                         {% if item.kind == "event" %}
                             <a class="cal-pop-row" href="/events/{{ item.event.uid }}{% if item.event.recurrence %}?occurrence_date={{ item.event.occurrence_date | urlencode }}{% endif %}" data-modal><span class="color-dot cal-{{ item.event.calendar_color }}"></span><span class="cal-pop-time">{% if item.event.start_at %}{{ item.event.start_at | fmt_time }}{% endif %}</span><span class="cal-pop-title">{{ item.event.title }}</span></a>

@@ -91,3 +91,53 @@ apps_remove() {
   restart_app
   log "${key} opens at /${key} on the main address again. The DNS record for ${host} stays in Cloudflare; delete it there."
 }
+
+# 'apps split captures': Captures became an app of its own (5.9); its pictures move out of Curodav's database and libraries/Photos
+# into data/apps/captures (webapp/src/apps/captures/split.py). --dry-run checks and plans with Curodav running and changes nothing;
+# the real split and --revert stop Curodav, run as the app user, and start it again.
+# Captures' local AI: the Python packages (the "ai" extra, kept in later releases) and Immich's ONNX models from Hugging Face, each
+# file checked against its published hash, in Captures' data folder. 'remove' deletes the models and drops the packages again.
+apps_captures_ai() {
+  local action="${1:-}"
+  case "$action" in install|remove|status) ;; *) err "Usage: curodav-ctl apps captures ai install|remove|status [clip|faces]"; exit 2 ;; esac
+  shift
+  local run_models='set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.apps.captures.ai.models "${@:3}"'
+  if [ "$action" = status ]; then
+    runuser -u "$APP_USER" -- bash -c "$run_models" _ "$ENV_FILE" "$CURRENT_LINK" status
+    return
+  fi
+  require_root
+  need_env_file
+  local cache
+  cache="$(mktemp -d)"
+  if [ "$action" = install ]; then
+    touch "${SHARED_DIR}/captures-ai"
+    log "Adding the AI packages (onnxruntime, numpy, tokenizers, onnx)..."
+    (cd "${CURRENT_LINK}/webapp" && UV_CACHE_DIR="$cache" uv sync --frozen --no-dev --extra ai --link-mode=copy --python "${CURRENT_LINK}/.venv/bin/python") \
+      || { rm -rf "$cache"; err "The packages could not be added; nothing else changed."; exit 1; }
+    rm -rf "$cache"
+    log "Downloading the models (about 1.1 GB) into Captures' data folder; buffalo_l (faces) is for non-commercial use only."
+    runuser -u "$APP_USER" -- bash -c "$run_models" _ "$ENV_FILE" "$CURRENT_LINK" install "$@"
+    log "Captures starts looking at pictures within 15 minutes (Captures, Settings, Smart search and faces)."
+  else
+    runuser -u "$APP_USER" -- bash -c "$run_models" _ "$ENV_FILE" "$CURRENT_LINK" remove "$@"
+    if [ $# -eq 0 ]; then
+      rm -f "${SHARED_DIR}/captures-ai"
+      (cd "${CURRENT_LINK}/webapp" && UV_CACHE_DIR="$cache" uv sync --frozen --no-dev --link-mode=copy --python "${CURRENT_LINK}/.venv/bin/python") || warn "The AI packages stay until the next update."
+    fi
+    rm -rf "$cache"
+    log "Removed. Smart search, people and look-alikes by look are hidden again; what was found stays in Captures' database."
+  fi
+}
+
+apps_split() {
+  [ "${1:-}" = captures ] || { err "Usage: curodav-ctl apps split captures [--dry-run | --revert [MOVELIST]]"; exit 2; }
+  shift
+  local dry=0 a status=0
+  for a in "$@"; do [ "$a" = --dry-run ] && dry=1; done
+  [ "$dry" = 1 ] || systemctl stop "${APP_NAME}.service" || true
+  runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.apps.captures.split "${@:3}"' \
+    _ "$ENV_FILE" "$CURRENT_LINK" "$@" || status=$?
+  [ "$dry" = 1 ] || systemctl start "${APP_NAME}.service" || warn "systemd could not start ${APP_NAME}.service."
+  return "$status"
+}

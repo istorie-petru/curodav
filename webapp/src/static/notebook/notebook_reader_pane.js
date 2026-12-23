@@ -54,7 +54,7 @@
     var title = citation.display || citation.title || "Book";
     pane.querySelector(".nb-reader-pane-title").textContent = title;
     frame.title = title;
-    frame.src = "/library/" + encodeURIComponent(citation.uid) + "/read?pane=1" + (page ? "&page=" + page : "");
+    frame.src = (known[citation.uid] || "") + (page ? "&page=" + page : "");
   }
 
   function jumpToEntry(marker) {
@@ -70,9 +70,9 @@
     e.stopImmediatePropagation();
     var uid = cited.citation.uid;
     var check = known[uid] !== undefined ? Promise.resolve(known[uid])
-      : fetch("/library/" + encodeURIComponent(uid) + "/readable", { headers: { Accept: "application/json" } })
+      : fetch("/notebook/sources/" + encodeURIComponent(uid).replace("%40", "@") + "/readable", { headers: { Accept: "application/json" } })
           .then(function (resp) { return resp.ok ? resp.json() : { readable: false }; })
-          .then(function (d) { known[uid] = !!d.readable; return known[uid]; })
+          .then(function (d) { known[uid] = d.readable && d.url ? d.url : ""; return known[uid]; })
           .catch(function () { return false; });
     check.then(function (ok) { if (ok) open(cited.citation, cited.page); else jumpToEntry(marker); });
   }, true);
@@ -84,12 +84,12 @@
   // Each insertion is one step that Ctrl+Z takes back; the note does not scroll to it.
   function insert(at, content, message) {
     if (!editor || !editor.isEditable) {
-      if (window.ccToast) window.ccToast({ message: "This note can't be changed here.", variant: "error" });
+      cd.toast({ message: "This note can't be changed here.", variant: "error" });
       return;
     }
     editor.chain().insertContentAt(at(), content).run();
     if (window.notebookMarkdownView && window.notebookMarkdownView.resync) window.notebookMarkdownView.resync();
-    if (window.ccToast) window.ccToast({ message: message });
+    cd.toast({ message: message });
   }
 
   window.addEventListener("message", function (e) {

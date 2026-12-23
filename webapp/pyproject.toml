@@ -1,6 +1,6 @@
 [project]
 name = "command-center-web"
-version = "5.8.1"
+version = "5.9.0"
 description = "Curodav is a personal organiser for one person: calendar, tasks, habits, contacts, a notebook and finance in one structure of spaces, shelves and tags, hosted by you, working offline, with no cloud account and no telemetry."
 requires-python = ">=3.12"
 dependencies = [
@@ -48,6 +48,16 @@ dependencies = [
     "unidic-lite>=1.0.8",
     "koroman>=1.0.16",
     "pypinyin>=0.55.0",
+]
+
+[project.optional-dependencies]
+# Captures' local AI (smart search, faces, look-alikes): only on a server where 'curodav-ctl apps captures ai install' asked for it.
+# Without these Captures works as before and its AI parts stay hidden. István allowed them on 2026-12-20.
+ai = [
+    "onnxruntime>=1.20",
+    "numpy>=2.0",
+    "tokenizers>=0.20,<1",  # 1.0 changed the Python interface engine.py uses
+    "onnx>=1.16",  # the install makes an 8-bit copy of the search text model's word table; István allowed it on 2026-12-20
 ]
 
 [project.scripts]

@@ -27,7 +27,8 @@
 {% endcall %}
 <div class="nbp nbp-one">
     <section class="nbp-body" aria-label="{{ title }}">
-        <div class="nbp-bar"><h2 class="nbp-title">{{ title }}{% if source and source.unread %}<span class="nbp-count">{{ _("%(a)s unread", a=(source.unread)) }}</span>{% endif %}</h2></div>
+        {# The lit tab names the view (István 2026-12-21: no heading that repeats it); a source still names itself. #}
+        <div class="nbp-bar{% if not source %} sr-only{% endif %}"><h2 class="nbp-title">{{ title }}{% if source and source.unread %}<span class="nbp-count">{{ _("%(a)s unread", a=(source.unread)) }}</span>{% endif %}</h2></div>
         {% if rows %}
         <ul class="nbp-list">
             {% for r in rows %}

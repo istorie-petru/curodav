@@ -33,7 +33,8 @@ def _entry_kinds(conn: sqlite3.Connection, entries: list[dict[str, Any]]) -> dic
 def tree(conn: sqlite3.Connection) -> dict[str, Any]:
     """The folder tree: a node per space (and Unfiled), with its tag folders and its entry kinds, and the totals."""
     notes = db_notebook.notebook_rows(conn) if _notes_on() else []
-    entries = db.list_citations(conn) if _entries_on() else []
+    # Only what the counts need: every book's authors and keywords read for a count took most of the page (a big library).
+    entries = [dict(r) for r in conn.execute("SELECT type, space FROM citations")] if _entries_on() else []
     kinds = _entry_kinds(conn, entries)
     spaces: dict[str, dict[str, Any]] = {}
     names = [r["name"] for r in conn.execute("SELECT name FROM label_groups ORDER BY name COLLATE NOCASE")]
@@ -91,7 +92,7 @@ def tree(conn: sqlite3.Connection) -> dict[str, Any]:
         from . import explorer_music, explorer_pictures
 
         music = explorer_music.tree(conn)  # music is part of the Library: its folder sits beside the kinds
-        apps.append({"key": "library", "name": i18n.N_("Library"), "icon": "library", "count": len(entries), "children": []})  # the entries in one list
+        apps.append({"key": "library", "name": "Plack", "icon": "book-open", "count": len(entries), "children": []})  # the entries in one list
         # Music and Pictures are applications of their own, not subfolders of the Library.
         if music:  # always there: it is where songs are added, even before the first one
             apps.append({"key": "music", "name": "Music", "icon": "music", "count": music["count"], "children": []})
@@ -182,7 +183,7 @@ def _entry_item(c: dict[str, Any], kind: media.Kind, verb_status: str) -> dict[s
     authors = ", ".join(a if isinstance(a, str) else a.get("name", "") for a in (c.get("authors") or []))
     return {"type": "entry", "uid": c["uid"], "title": c["title"] or "Untitled", "sub": " · ".join(x for x in (kind.name, authors, c.get("year") or "") if x),
             "icon": kind.icon, "color": "teal", "tags": [], "space": c.get("space") or "", "updated": c.get("updated_at") or "", "kind": c["type"],
-            "open_url": f"/library/{c['uid']}", "cover": db.cover_url(c), "progress": verb_status, "author": authors, "year": c.get("year") or "",
+            "open_url": f"/plack?open={c['uid']}", "cover": db.cover_url(c), "progress": verb_status, "author": authors, "year": c.get("year") or "",
             "status_key": c.get("status") or "", "type_name": kind.name}
 
 

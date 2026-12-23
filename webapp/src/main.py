@@ -201,7 +201,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Curodav", lifespan=lifespan)
+    app = FastAPI(title="Curodav", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)  # the API is described only to someone signed in (routers/api_clients.py)
 
     # Every page here is server-rendered HTML built fresh from the SQLite
     # cache on each request (Tasks/Contacts/Calendar all read live DB
@@ -247,9 +247,17 @@ def create_app() -> FastAPI:
 
     app.add_middleware(perf.TimingMiddleware)
 
+    from .apps.forward import AppForwardMiddleware
+
+    app.add_middleware(AppForwardMiddleware)  # outermost: an app beside the hub (Captures) signs its own people in
+
+    from .api_log import ApiFailureMiddleware
+
+    app.add_middleware(ApiFailureMiddleware)  # around all of it, so every failed API call is written down with its reason
+
     app.mount("/static", _VersionedStaticFiles(directory=_BASE_DIR / "static"), name="static")
 
-    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, habits, label_pages, labels, perf as perf_router, projects, public_lists, published_lists, push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, timeline
+    from .routers import auth, banners, calendar, contacts, dashboard, defaults, export, habits, label_pages, labels, perf as perf_router, projects,  push, pwa, quick_capture, search, secretariat_page, settings, spaces, sync_api, tasks, taxonomy, time_allocations, timeline
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error_page(request: Request, exc: StarletteHTTPException):
@@ -287,15 +295,19 @@ def create_app() -> FastAPI:
     app.include_router(settings_two_step.router)
     app.include_router(settings_backups.router)
     app.include_router(settings_language.router)
-    from .routers import api_art, api_contacts, api_crashes, api_feeds, api_images, api_music, api_habits, api_notebook, api_notifications, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth
+    from .routers import api_art, api_clients, api_contacts, api_crashes, api_feeds, api_images, api_music, api_music_care, api_habits, api_notebook, api_notifications, api_plack, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth, web_tokens
 
     app.include_router(oauth.router)
+    app.include_router(web_tokens.router)
+    app.include_router(api_clients.router)
     app.include_router(api_v1.router)
     app.include_router(api_crashes.router)
     app.include_router(api_contacts.router)
     app.include_router(api_feeds.router)
     app.include_router(api_music.router)
+    app.include_router(api_music_care.router)
     app.include_router(api_video.router)
+    app.include_router(api_plack.router)
     app.include_router(api_habits.router)
     app.include_router(api_teaching.router)
     app.include_router(api_art.router)
@@ -304,11 +316,11 @@ def create_app() -> FastAPI:
     app.include_router(api_notebook.router)
     app.include_router(api_notifications.router)
     app.include_router(mcp_router.router)
-    app.include_router(public_lists.router)
     app.include_router(dashboard.router)
     app.include_router(search.router)
     app.include_router(sync_api.router)
     app.include_router(pwa.router)
+    app.include_router(time_allocations.router)
     app.include_router(calendar.router)
     app.include_router(calendar.events_router)
     # timeline.router's literal routes (/tasks/timeline, /tasks/timeline/
@@ -353,7 +365,6 @@ def create_app() -> FastAPI:
     app.include_router(banners.router)
     app.include_router(settings_web_apps.router)
     app.include_router(settings.router)
-    app.include_router(published_lists.router)
     app.include_router(export.router)
     return app
 

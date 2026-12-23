@@ -798,13 +798,40 @@ CREATE INDEX IF NOT EXISTS idx_event_occurrence_overrides_master ON event_occurr
 -- weekday names so a row reads directly in the admin table with no lookup.
 CREATE TABLE IF NOT EXISTS time_blocks (
     uid TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('sleep', 'leisure')),
+    kind TEXT NOT NULL CHECK (kind IN ('sleep', 'leisure', 'work')),
     label TEXT NOT NULL DEFAULT '',
     start_time TEXT NOT NULL,
     end_time TEXT NOT NULL,
     days TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_time_blocks_kind ON time_blocks(kind);
+
+-- Time allocations (canon: Calendar): time set aside for Work, Leisure, Sleep or Transport. Not events, not tasks. The rules
+-- above repeat by weekday; a row here is one day's allocation made by hand. With `rule_uid` set it is one day of that rule
+-- changed by hand (other hours, an aim, tasks, or `skipped`), so the rule itself stays as it is.
+CREATE TABLE IF NOT EXISTS time_allocations (
+    uid TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('work', 'leisure', 'sleep', 'transport')),
+    day TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    aim TEXT NOT NULL DEFAULT '',
+    rule_uid TEXT,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT,
+    updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_time_allocations_day ON time_allocations(day);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_time_allocations_rule_day ON time_allocations(rule_uid, day) WHERE rule_uid IS NOT NULL;
+
+-- The tasks an allocation carries, in the order they were picked.
+CREATE TABLE IF NOT EXISTS time_allocation_tasks (
+    allocation_uid TEXT NOT NULL,
+    task_uid TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (allocation_uid, task_uid)
+);
+CREATE INDEX IF NOT EXISTS idx_time_allocation_tasks_task ON time_allocation_tasks(task_uid);
 
 -- 1.8 slice 1 ("Field-HLC shadow store + sync API skeleton",
 -- plans/open-priority.md § Offline-first editing & synchronization §9):

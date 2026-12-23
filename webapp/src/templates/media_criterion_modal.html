@@ -6,8 +6,8 @@
 {% block title %}{{ criterion.name if criterion else _("New criterion") }}{% endblock %}
 {% block content %}
 {% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/library/criteria/' ~ criterion.uid ~ '/delete', 'confirm': 'Delete "' ~ criterion.name ~ '" and every rating given for it?'}] if criterion else [] %}
-{% call modal(kind="view", title=(criterion.name if criterion else 'New criterion'), size="medium", menu=_menu) %}
-<form method="post" action="/settings/library/criteria" id="criterion-form" class="vf-form" data-view-form{% if not criterion %} data-vf-new="/settings/library/criteria/" data-vf-required="name"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if criterion else 'new'), form=(none if criterion else 'criterion-form'), title=(criterion.name if criterion else 'New criterion'), size="medium", menu=_menu) %}
+<form method="post" action="/settings/library/criteria" id="criterion-form" class="vf-form"{% if criterion %} data-view-form{% endif %} autocomplete="off">
     <input type="hidden" name="uid" value="{{ criterion.uid if criterion else '' }}">
 {% call vf_group('Criterion') %}
 {{ fr.text_row('star', 'Name', 'name', criterion.name if criterion else '', 'None', open=not criterion, attrs={'required': true, 'maxlength': 60, 'autofocus': not criterion}) }}

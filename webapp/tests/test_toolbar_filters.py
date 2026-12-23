@@ -25,6 +25,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
+from cd_tags import header_search, tag, tags
 from starlette.requests import Request
 
 from src import db
@@ -98,24 +99,9 @@ def _seed_event(conn, uid, start_at, tags=None):
 _TOOLBAR_DIV_RE = re.compile(r'<div class="toolbar(?:"| )')
 
 
-def _radios(body: str, name: str) -> list[tuple[str, bool]]:
-    """(value, is_checked) pairs for every radio named `name` in a rendered
-    page -- tolerant of the fancy-dropdown partial's multi-line input tags
-    (the `checked` attribute lands on its own indented line)."""
-    out = []
-    for m in re.finditer(r'<input type="radio" name="%s" value="([^"]*)"[^>]*?>' % re.escape(name), body, re.S):
-        out.append((m.group(1), "checked" in m.group(0)))
-    return out
-
-
-def _checkboxes(body: str, name: str) -> list[tuple[str, bool]]:
-    """Same as _radios above, for a `type="checkbox"` filter (Contacts'
-    Label filter, 2026-09-21 rework: single-select radios -> multi-select
-    checkboxes)."""
-    out = []
-    for m in re.finditer(r'<input type="checkbox" name="%s" value="([^"]*)"[^>]*?>' % re.escape(name), body, re.S):
-        out.append((m.group(1), "checked" in m.group(0)))
-    return out
+def _filter(body: str, name: str) -> list[tuple[str, bool]]:
+    """(value, is it chosen) for every option of the filter dropdown called `name`; [] without one."""
+    return [(o["value"], "checked" in o) for c in tags(body, "cd-choice", name=name) for o in tags(c.inner, "cd-option")]
 
 
 def _toolbar_div_count(body: str) -> int:
@@ -129,15 +115,8 @@ def _toolbar_div_count(body: str) -> int:
 
 
 def _narrow_header_count(body: str) -> int:
-    """Counts top-level `.page-header-narrow` divs -- the replacement for
-    Calendar's old `.toolbar.top-app-bar.toolbar-2row` row (2026-08-29,
-    sidebar redesign item 13e follow-up, direct request): the toolbar is
-    gone outright, its real controls (prev/next nav, the Month|Day
-    subnav, the label filter) folded into this one header strip instead.
-    Same "exactly one, never duplicated" invariant the old
-    _toolbar_div_count coverage guarded, just pointed at the new
-    structure."""
-    return body.count('class="page-header-narrow"') + body.count('class="page-header-narrow has-banner"')
+    """Every page has one header bar, never two."""
+    return len(tags(body, "cd-header-bar"))
 
 
 # 2026-08-28 "major rework" session (items 3+4): TestBoardTimelineFilters
@@ -160,17 +139,6 @@ class TestEventLabelFilter:
         assert "home_evt" not in body
         assert "Work" in resp.context["event_label_names"]
 
-    def test_day_view_narrows_events_and_task_chips_by_label(self, conn):
-        today_iso = date.today().isoformat()
-        _seed_event(conn, "work_evt", start_at=f"{today_iso}T09:00:00", tags=["Work"])
-        _seed_event(conn, "home_evt", start_at=f"{today_iso}T10:00:00", tags=["Home"])
-        _seed_task(conn, "work_task", due_at=today_iso, tags=["Work"])
-        _seed_task(conn, "home_task", due_at=today_iso, tags=["Home"])
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), label="Work", conn=conn)
-        timed_uids = {e["uid"] for e in resp.context["timed"]}
-        task_uids = {t["uid"] for t in resp.context["tasks"]}
-        assert timed_uids == {"work_evt"}
-        assert task_uids == {"work_task"}
 
     def test_no_label_returns_everything(self, conn):
         today = date.today()
@@ -196,22 +164,6 @@ class TestCalendarSingleToolbar:
         resp = calendar_router.week_view(_request("/calendar/week"), conn=conn)
         assert _toolbar_div_count(resp.body.decode()) == 0
         assert _narrow_header_count(resp.body.decode()) == 1
-
-    def test_day_view_renders_exactly_one_toolbar(self, conn):
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
-        assert _toolbar_div_count(resp.body.decode()) == 0
-        assert _narrow_header_count(resp.body.decode()) == 1
-
-    def test_agenda_view_redirects_to_day_which_has_exactly_one_toolbar(self, conn):
-        # 2026-08-08: Agenda merged into Day and was then removed again
-        # (routers/calendar.py's day_view) -- agenda_view itself is just a
-        # redirect now, no template/toolbar of its own to count; Day (the
-        # redirect target) is what test_day_view_renders_exactly_one_toolbar
-        # above already covers, this just confirms the redirect lands there.
-        resp = calendar_router.agenda_view()
-        assert resp.status_code == 303
-        assert resp.headers["location"].startswith("/calendar/day/")
 
 
 class TestContactsNoArchivedState:
@@ -254,8 +206,8 @@ class TestActiveFilterShownInDropdown:
         _seed_event(conn, "a", start_at=f"{today.isoformat()}T09:00:00", tags=["Work"])
         resp = calendar_router.month_view(_request("/calendar"), label="Work", conn=conn)
         body = resp.body.decode()
-        assert ("Work", True) in _radios(body, "label")
-        assert ("", False) in _radios(body, "label")
+        assert ("Work", True) in _filter(body, "label")
+        assert ("", False) in _filter(body, "label")
         assert "toolbar-filters-checkbox" not in body
 
     def test_calendar_no_label_selects_all_labels(self, conn):
@@ -263,7 +215,7 @@ class TestActiveFilterShownInDropdown:
         _seed_event(conn, "a", start_at=f"{today.isoformat()}T09:00:00", tags=["Work"])
         resp = calendar_router.month_view(_request("/calendar"), conn=conn)
         body = resp.body.decode()
-        assert ("", True) in _radios(body, "label")
+        assert ("", True) in _filter(body, "label")
 
     def test_contacts_label_checkbox_checked_when_tag_filter_is_active(self, conn):
         # 2026-09-21 rework: single-select radios -> multi-select
@@ -293,7 +245,7 @@ class TestActiveFilterShownInDropdown:
         # Checkbox values are lowercased (display name stays "Friends")
         # so the router's case-insensitive match still highlights the
         # right pick.
-        assert ("friends", True) in _checkboxes(body, "tag")
+        assert ("friends", True) in _filter(body, "tag")
         assert "toolbar-filters-checkbox" not in body
 
     def test_contacts_no_contacts_yet_renders_no_filter_dropdown(self, conn):
@@ -303,7 +255,7 @@ class TestActiveFilterShownInDropdown:
         resp = contacts_router.list_contacts(_request("/contacts"), conn=conn)
         body = resp.body.decode()
         assert "toolbar-filters-checkbox" not in body
-        assert _checkboxes(body, "tag") == []
+        assert _filter(body, "tag") == []
 
 
 class TestIconOnlyFiltersNextToAdd:
@@ -325,14 +277,12 @@ class TestIconOnlyFiltersNextToAdd:
         body = resp.body.decode()
         assert ">Filters<" not in body
         # 2026-12-11 (tasks calm by default): When and Group by sit in the header bar's one Filters panel.
-        assert "header-filters-btn" in body and 'data-filter-name="group"' in body
+        assert "group" in [f["name"] for f in header_search(body)["filters"]]
 
     def test_tasks_filter_trigger_lives_in_the_narrow_header_not_a_toolbar(self, conn):
         resp = tasks_router.list_tasks(_request("/tasks"), conn=conn)
         body = resp.body.decode()
-        header_pos = body.index('class="page-header-narrow"')
-        filters_pos = body.index("header-filters-btn")
-        assert header_pos < filters_pos
+        assert header_search(tag(body, "cd-header-bar").inner)["filters"]
         assert 'toolbar-2row"' not in body
         assert "toolbar-filters-body" not in body
         assert "tasks-filters-toggle" not in body
@@ -343,9 +293,7 @@ class TestIconOnlyFiltersNextToAdd:
         resp = calendar_router.month_view(_request("/calendar"), conn=conn)
         body = resp.body.decode()
         assert ">Filters<" not in body
-        header_pos = body.index('class="page-header-narrow"')
-        filters_pos = body.index("filter-dropdown-trigger")
-        assert header_pos < filters_pos
+        assert _filter(tag(body, "cd-header-bar").inner, "label")
         assert 'toolbar-2row"' not in body
 
     def test_contacts_filter_trigger_lives_in_the_narrow_header_not_a_toolbar(self, conn):
@@ -362,9 +310,7 @@ class TestIconOnlyFiltersNextToAdd:
         resp = contacts_router.list_contacts(_request("/contacts"), conn=conn)
         body = resp.body.decode()
         assert ">Filters<" not in body
-        header_pos = body.index('class="page-header-narrow"')
-        filters_pos = body.index("filter-dropdown-trigger")
-        assert header_pos < filters_pos
+        assert _filter(tag(body, "cd-header-bar").inner, "tag")
         assert 'toolbar-2row"' not in body
         assert "toolbar-filters-body" not in body
 

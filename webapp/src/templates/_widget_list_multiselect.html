@@ -1,69 +1,31 @@
-{% from "_inputs.html" import search_input %}
+{# One field that chooses from a list: writes a <cd-choice> (static/ui/kit/choice.js draws it) with its label.
+   ms_items: dicts with uid, name and optional group, color, icon, data, field, id, checked. The other ms_ variables are the
+   element's attributes; ms_bare leaves out the field and its label. #}
 {% set _mode = ms_mode | default('filter') %}
 {% set _single = _mode == 'single' %}
 {% set _sel = ([ms_selected] if ms_selected else []) if _single else (ms_selected | default([])) %}
-{% set _allow_new = ms_allow_new | default(false) %}
-{% set _n = ms_items | selectattr('uid', 'in', _sel) | list | length %}
-{% set _total = ms_items | length %}
 {% set _wide = ms_wide | default(true) %}
-{% set _sel_item = (ms_items | selectattr('uid', 'equalto', ms_selected) | list | first) if (_single and ms_selected) else ((ms_items | first) if (_single and ms_items) else none) %}
 {% set _autosubmit = ms_autosubmit | default(false) %}
 {% set _pill = ms_pill | default(false) %}
 {% set _bare = ms_bare | default(false) %}
 {% set _colors = ms_pill_colors | default(none) %}{# single mode: {uid: colour}; the choice shows as its coloured pill #}
-{% set _pill_summary = (_pill and _mode == 'select') or (_single and _colors) %}
+{% set _empty = (ms_placeholder | default('')) if (_single or _mode == 'names') else (ms_empty | default('')) %}
 {% if _pill %}{% from "_label_pill.html" import label_pill, tag_pill with context %}{% endif %}
 {% if not _bare %}
 <div class="field {{ 'field-wide' if _wide else '' }} {{ ms_extra_class | default('') }}" {% if ms_hidden | default(false) %}hidden{% endif %}>
     <label class="{{ ms_label_class | default('') }}">{{ ms_label }}</label>
 {% endif %}
-    <div class="multiselect widget-list-multiselect {{ ms_root_class | default('') }}{% if _pill_summary %} ms-pill-summary{% endif %}" data-ms data-ms-mode="{{ _mode }}" data-ms-label="{{ ms_label|lower }}"{% if ms_remote | default('') %} data-ms-remote="{{ ms_remote }}" data-ms-name="{{ ms_name }}" data-ms-form="{{ ms_form_id }}"{% endif %}{% if _mode == 'names' %} data-ms-empty="{{ ms_placeholder | default(_('None')) }}"{% elif _mode == 'select' and ms_empty | default('') %} data-ms-empty="{{ ms_empty }}"{% endif %}>
-        <button type="button" class="multiselect-trigger ms-trigger" aria-haspopup="true" aria-expanded="false" aria-label="{{ ms_label }}">
-            {% if _pill_summary %}<span class="ms-summary">{% if _single %}{% if _sel_item %}<span class="pill-static pill-{{ _colors.get(_sel_item.uid, 'gray') }}">{{ _sel_item.name|tr }}</span>{% else %}{{ ms_placeholder | default(_('Select')) }}{% endif %}{% elif _n == 0 %}{{ ms_empty | default(_('None')) }}{% elif _n > 1 %}{{ _n }} {{ _("selected") }}{% else %}{% for it in ms_items if it.uid in _sel %}{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %} {% endfor %}{% endif %}</span>
-            {% else %}<span class="ms-summary">{% if _mode == 'names' %}{% set _on = ms_items | selectattr('checked') | map(attribute='name') | list %}{{ _on | join(', ') if _on else (ms_placeholder | default(_('None'))) }}{% elif _single %}{{ _sel_item.name|tr if _sel_item else (ms_placeholder | default(_('Select'))) }}{% elif _mode == 'select' %}{% if _n == 0 %}{{ ms_empty | default(_('None')) }}{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name|tr }}{% else %}{{ _n }} {{ _("selected") }}{% endif %}{% else %}{% if _n == 0 or _n >= _total %}{{ _("All") }}{% elif _n == 1 %}{{ (ms_items | selectattr('uid', 'in', _sel) | first).name|tr }}{% else %}{{ _n }} {{ _("selected") }}{% endif %}{% endif %}</span>{% endif %}
-            <span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-        </button>
-        <div class="multiselect-panel ms-panel">
-            {% set _merged = _allow_new and ms_items | length > 7 %}
-            {% set _new_row %}
-            <label class="multiselect-option multiselect-new-option{% if _merged %} ms-merged{% endif %}">
-                {# Single mode: distinct name from the radios above --
-                   see this partial's own ms_allow_new docstring for why
-                   sharing one name with a single-select's radios silently
-                   lost whichever radio the user actually picked. #}
-                {{ search_input({'name': (ms_name ~ '_new') if _single else ms_name, 'class': 'multiselect-new-input', 'aria-label': (_('Search or add to %(what)s', what=ms_label|tr|lower) if _merged else _('Add to %(what)s', what=ms_label|tr|lower)), 'form': ms_form_id or none}, 'search' if _merged else 'plus') }}
-            </label>
-            {% endset %}
-            {% if _merged %}{{ _new_row }}<div class="multiselect-divider"></div>{% elif ms_items | length > 7 or ms_search_always or ms_remote | default('') %}{% set _ms_search_label = ms_label|lower %}{% include "_ms_search_row.html" %}{% endif %}
-            {% for it in ms_items %}
-            {# Items may come in groups (`group`): each group starts with its quiet name (New document's Start from, István 2026-12-18). #}
-            {% if it.group is defined and it.group and loop.changed(it.group) %}{% if not loop.first %}<div class="multiselect-option-divider"></div>{% endif %}<div class="multiselect-group">{{ it.group|tr }}</div>{% endif %}
-            <label class="multiselect-option">
-                <input type="{{ 'radio' if _single else 'checkbox' }}" name="{{ it.field or ms_name }}" value="{{ it.uid }}"
-                       {% if it.id %}id="{{ it.id }}" {% endif %}{% if ms_form_id %}form="{{ ms_form_id }}"{% endif %}
-                       {% if it.data %}{% for _k, _v in it.data.items() %}data-{{ _k }}="{{ _v }}" {% endfor %}{% endif %}
-                       {% if (it.checked if it.checked is defined else (it.uid in _sel or (_single and not _sel and loop.first))) %}checked{% endif %}
-                       {% if _autosubmit %}data-change-submit{% endif %}>
-                {% if _colors and _single %}<span class="pill-static pill-{{ _colors.get(it.uid, 'gray') }}">{{ it.name|tr }}</span>
-                {% elif _pill and it.uid != '__no_label__' %}{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %}
-                {% elif it.color is defined and it.color %}<span class="cell-tag cal-{{ it.color }}">{% if it.icon %}{{ icon(it.icon, 'icon-sm') }} {% endif %}{{ it.name|tr }}</span>
-                {% else %}<span>{{ it.name|tr }}</span>{% endif %}
-            </label>
-            {% endfor %}
-            {% if _allow_new and not _merged %}{{ _new_row }}{% endif %}
-            {% if ms_extra_checkboxes %}
-            {% if ms_items or _allow_new %}<div class="multiselect-option-divider"></div>{% endif %}
-            {% for cb in ms_extra_checkboxes %}
-            <label class="multiselect-option">
-                <input type="checkbox" name="{{ cb.name }}" id="{{ cb.id | default(cb.name) }}" value="{{ cb.value | default('1') }}"
-                       {% if cb.form | default(ms_form_id) %}form="{{ cb.form | default(ms_form_id) }}"{% endif %}
-                       {% if cb.checked %}checked{% endif %}>
-                <span>{{ cb.label|tr }}</span>
-            </label>
-            {% endfor %}
-            {% endif %}
-        </div>
-    </div>
+    <cd-choice mode="{{ _mode }}" name="{{ ms_name }}" label="{{ ms_label }}"{% if ms_form_id %} form="{{ ms_form_id }}"{% endif %}{% if ms_root_class | default('') %} class="{{ ms_root_class }}"{% endif %}{% if _empty %} empty="{{ _empty }}"{% endif %}{% if ms_allow_new | default(false) %} allow-new{% endif %}{% if ms_remote | default('') %} remote="{{ ms_remote }}"{% endif %}{% if ms_search_always | default(false) %} search="always"{% endif %}{% if (_pill and _mode == 'select') or (_single and _colors) %} pill-summary{% endif %}>
+        {% for it in ms_items %}
+        <cd-option value="{{ it.uid }}"{% if (it.checked if it.checked is defined else (it.uid in _sel or (_single and not _sel and loop.first))) %} checked{% endif %}{% if it.field %} field="{{ it.field }}"{% endif %}{% if it.id %} id="{{ it.id }}"{% endif %}{% if it.group is defined and it.group %} group="{{ it.group|tr }}"{% endif %}{% if _autosubmit %} autosubmit{% endif %}{% if it.data %}{% for _k, _v in it.data.items() %} data-{{ _k }}="{{ _v }}"{% endfor %}{% endif %}
+        {%- if _colors and _single %}><span class="pill-static pill-{{ _colors.get(it.uid, 'gray') }}">{{ it.name|tr }}</span>
+        {%- elif _pill and it.uid != '__no_label__' %}>{% if it.color is defined %}{{ tag_pill(it, link=false) }}{% else %}{{ label_pill(it.name) }}{% endif %}
+        {%- else %}{% if it.color is defined and it.color %} color="{{ it.color }}"{% endif %}{% if it.icon is defined and it.icon and it.color is defined and it.color %} icon="{{ it.icon }}"{% endif %}>{{ it.name|tr }}{% endif %}</cd-option>
+        {% endfor %}
+        {% for cb in ms_extra_checkboxes or [] %}
+        <cd-option type="check" field="{{ cb.name }}" id="{{ cb.id | default(cb.name) }}" value="{{ cb.value | default('1') }}"{% if cb.form | default('') %} form="{{ cb.form }}"{% endif %}{% if cb.checked %} checked{% endif %}>{{ cb.label|tr }}</cd-option>
+        {% endfor %}
+    </cd-choice>
 {% if not _bare %}
 </div>
 {% endif %}

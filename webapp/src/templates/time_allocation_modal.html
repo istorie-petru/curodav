@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vf_row, vf_group %}
+{% import "_view_field_rows.html" as fr with context %}
+{# One time allocation (routers/time_allocations.py). Its view is its form: one field per row, saved on Done. One day of a rule
+   keeps the rule's kind and changes that day only. #}
+{% set _icons = {'work': 'briefcase', 'leisure': 'sun', 'sleep': 'moon', 'transport': 'bus'} %}
+{% set _name = _(kind_names[a.kind]) ~ ' · ' ~ (a.day | day) %}
+{% block title %}{{ _name }}{% endblock %}
+{% block content %}
+{% set _menu = [{'label': _(menu_label), 'icon': 'calendar-x' if a.from_rule else 'trash', 'danger': not a.from_rule, 'form_action': menu_action, 'confirm': none if a.from_rule else _('Delete this time? Its tasks stay as they are.')}] %}
+{% call modal(kind='view', title=_name, size='medium', menu=_menu) %}
+<form method="post" id="time-allocation-form" class="vf-form" action="{{ form_action }}" data-view-form data-cc-change="time" data-cc-live autocomplete="off">
+{% call vf_group('Time') %}
+{% if a.from_rule %}{# a day of a rule: its kind is the rule's; a change here says "for this day only" in a toast (calendar.js) #}
+{% else %}
+{% call(part) vf_row(_icons[a.kind], 'Kind') %}{% if part == 'show' %}<span class="vi-text">{{ _(kind_names[a.kind]) }}</span>{% else %}
+{% set ms_mode = 'single' %}{% set ms_form_id = 'time-allocation-form' %}{% set ms_name = 'kind' %}{% set ms_label = _('Kind') %}
+{% set ms_items = [] %}{% for k in ('work', 'leisure', 'sleep', 'transport') %}{% set _void = ms_items.append({'uid': k, 'name': _(kind_names[k])}) %}{% endfor %}
+{% set ms_selected = a.kind %}{% set ms_wide = false %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
+{% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
+{% endif %}
+{{ fr.time_rows(a.start, a.end, required=true, start_name='start_time', end_name='end_time') }}
+{% endcall %}
+{% if a.kind in carries_tasks %}
+{% call vf_group('Plan') %}
+{{ fr.text_row('target', 'Aim', 'aim', a.aim, 'What this time is for') }}
+{% call(part) vf_row('list-checks', 'Tasks') %}{% if part == 'show' %}{% if a.tasks %}<span class="vi-text">{{ a.tasks | map(attribute='title') | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("Add tasks") }}</span>{% endif %}{% else %}
+<input type="hidden" name="tasks_present" value="1" form="time-allocation-form">
+{% set ms_mode = 'select' %}{% set ms_form_id = 'time-allocation-form' %}{% set ms_name = 'task_uids' %}{% set ms_label = _('Tasks') %}
+{% set ms_items = task_items %}{% set ms_selected = task_selected %}{% set ms_search_always = true %}{% set ms_wide = false %}
+{% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
+{% endcall %}
+{% endif %}
+</form>
+{% endcall %}
+{% endblock %}

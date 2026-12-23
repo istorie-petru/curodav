@@ -107,7 +107,7 @@
   flex: 1 1 auto;
 }
 .cdx-nb-callout__title {
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-text);
   margin-bottom: 2px;
   outline: none;
 }

@@ -34,6 +34,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -103,10 +105,8 @@ class TestModalHeaderAppearanceButtons:
         # 2026-09-26: colour + icon are the Look dropdown; the banner is a
         # square upload button at the end of its row, not a header button.
         assert 'class="modal-header-actions"' not in body
-        # 2026-09-27: colour is an inline `--habit-accent` style now (Look
-        # is shared with Settings > Appearance's Accent color, which reads
-        # a different palette -- see _look_picker.html's `dot_var_prefix`).
-        assert '<span class="look-preview" data-style="--habit-accent:var(--cal-accent-yellow);">' in body and 'href="#icon-shopping-cart"' in body
+        look = tag(body, "cd-look", id="look-label-form")
+        assert (look["color"], look["icon"]) == ("yellow", "shopping-cart")
 
     def test_edit_modal_body_no_longer_has_inline_color_icon_banner_fields(self, conn):
         db.upsert_label_config(conn, {"name": "Groceries", "color": "yellow", "created_at": _now()})
@@ -121,7 +121,7 @@ class TestModalHeaderAppearanceButtons:
         body = resp.body.decode()
         assert 'class="modal-header-actions"' not in body
         assert "look-side-btn" not in body  # no banner button before the label exists
-        assert '<span class="look-preview" data-style="--habit-accent:var(--cal-accent-blue);">' in body  # default, unsaved yet
+        assert tag(body, "cd-look", id="look-label-form")["color"] == "blue"  # default, unsaved yet
         assert "/banners/editor" not in body  # no name yet to key a banner off of
 
     def test_quick_add_label_tab_keeps_inline_appearance_fields(self, conn):
@@ -136,7 +136,7 @@ class TestNewLabelModalReturnTo:
     curodav-webapp-modal-stack-cancel-fix, same family as routers/
     notebook.py's citation/glossary "new" modals) -- when the New Label
     modal is opened from inside another picker modal with nothing to pick
-    yet (published_list_create_modal.html's "Create one" link), Cancel
+    yet (for example Spaces' own picker), Cancel
     should swap back into that picker instead of closing the whole overlay
     back to /settings/labels."""
 
@@ -146,10 +146,10 @@ class TestNewLabelModalReturnTo:
         assert "modal-header-back" not in body
 
     def test_return_to_swaps_cancel_to_a_modal_link(self, conn):
-        req = _request("/settings/labels/new?return_to=/published-lists/new")
-        resp = labels_router.new_label_modal(req, return_to="/published-lists/new", conn=conn)
+        req = _request("/settings/labels/new?return_to=/settings/groups/new")
+        resp = labels_router.new_label_modal(req, return_to="/settings/groups/new", conn=conn)
         body = resp.body.decode()
-        assert 'class="icon-btn modal-header-back" href="/published-lists/new"' in body
+        assert tag(body, "cd-window")["back"] == "/settings/groups/new"
 
     def test_return_to_must_be_same_origin_relative(self, conn):
         """Same guard family as routers/notebook.py's `_safe_return_to` --
@@ -194,17 +194,15 @@ class TestBannerEditorFromModal:
             _request("/banners/editor"), scope="Groceries", page_url="/settings/labels/Groceries/edit", from_modal=True, conn=conn,
         )
         body = resp.body.decode()
-        assert ">Cancel</a>" in body or "Cancel" in body
-        assert 'href="/settings/labels/Groceries/edit" class="btn ghost" data-modal' in body
+        assert tag(body, "cd-window")["back"] == "/settings/labels/Groceries/edit"
 
-    def test_not_from_modal_still_renders_done_and_closes(self, conn):
+    def test_not_from_modal_it_only_closes(self, conn):
         # Home/Space/Project's own edit-mode banner button -- opened from
         # a real page, not another modal, so closing (not swapping back
         # into a modal fragment) is still correct.
         resp = banners_router.banner_editor(_request("/banners/editor"), scope="", page_url="/", conn=conn)
         body = resp.body.decode()
-        assert 'href="/" class="btn ghost" data-modal-cancel' in body
-        assert "Done" in body
+        assert "back" not in tag(body, "cd-window")
 
 
 class TestIconPersistence:
@@ -297,6 +295,13 @@ class TestReservedLabelNameGuard:
             labels_router.rename_label(name="Garden", new_name=db.PAGE_HEADER_BANNER_SCOPE, conn=conn)
         assert excinfo.value.status_code == 400
         assert db.get_label_config(conn, "Garden") is not None
+
+    def test_a_merge_without_a_destination_says_so_and_changes_nothing(self, conn):
+        for merge in (lambda: labels_router.merge_label(name="Garden", dest_name="", conn=conn),
+                      lambda: labels_router.bulk_merge_labels(uids=["Garden"], dest_name="", conn=conn)):
+            with pytest.raises(HTTPException) as refused:
+                merge()
+            assert refused.value.detail == "Choose a tag to merge into"
 
     def test_merge_rejects_a_reserved_destination(self, conn):
         db.upsert_label_config(conn, {"name": "Garden", "color": "green", "created_at": _now()})

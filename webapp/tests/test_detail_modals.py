@@ -36,6 +36,7 @@ import re
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import slot, tag, tags
 from starlette.requests import Request
 
 from src import db
@@ -118,14 +119,11 @@ def _index(body: str, needle: str) -> int:
 
 
 class TestDetailModalSections:
-    """Every one of the three detail modals must render all three
-    sections, in order, like the form modals."""
+    """Each of the three is one view window with a title and a body; the kit draws its header and footer."""
 
     def _assert_sections(self, body: str):
-        header_pos = _index(body, 'class="modal-header"')
-        body_pos = _index(body, 'class="modal-body"')
-        footer_pos = _index(body, 'class="modal-footer"')
-        assert header_pos < body_pos < footer_pos
+        window = tag(body, "cd-window", id="modal-target", data_modal_kind="view")
+        assert window["title"] and "<cd-row" in window.inner
 
     def test_event_detail(self, conn):
         _seed_event(conn, "e1")
@@ -155,7 +153,6 @@ class TestIdentityMark:
         body = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
         assert 'class="detail-cover-icon" data-style="color:var(--cal-accent-blue)"' in body
         assert '#icon-calendar' in body
-        assert 'class="detail-title"' in body
 
     def test_event_identity_badge_follows_a_label_color(self, conn):
         # An event's calendar_color is its first label's color -- a red
@@ -168,14 +165,12 @@ class TestIdentityMark:
         db.set_object_labels(conn, "event", "e1", ["Work"])
         body = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
         assert 'class="detail-cover-icon" data-style="color:var(--cal-accent-red)"' in body
-        assert 'class="color-dot cal-red"' in body
 
     def test_task_identity_badge_uses_status_color(self, conn):
         _seed_task(conn, "t1", status="in_progress")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
         assert 'class="detail-cover-icon" data-style="color:var(--cal-accent-orange)"' in body
         assert '#icon-check-square' in body
-        assert 'class="detail-title"' in body
 
     def test_task_detail_has_no_subtask_identity(self, conn):
         # 1.2: tasks are flat -- the old "Subtask of" heading (which pointed
@@ -242,42 +237,32 @@ class TestDetailCardAndMetaGrid:
         assert 'class="detail-section-body"' in body
         assert 'class="detail-card' not in body
 
-    def test_task_view_does_not_show_work_sessions(self, conn):
-        _seed_task(conn, "t1")
-        db.create_work_allocation(conn, "t1", "2026-08-17T16:00:00", "2026-08-17T18:00:00")
-        body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
-        modal = body[body.index('class="modal-body"'):body.index('class="modal-footer"')]
-        assert "Work sessions" not in modal and "work-session" not in modal
-
 
 class TestFooterActions:
     """Calm windows (mockups/calm-2026-12-11): the footer holds one three-dots menu, with Delete last as a quiet danger item, and
     Done as the only button. No filled red button, no Edit window."""
 
-    DELETE = 'class="action-menu-item danger"'
-    DONE = 'class="btn primary modal-done"'
-
-    def _footer_pos(self, body: str) -> int:
-        return _index(body, 'class="modal-footer"')
+    def _more(self, body: str) -> str:
+        """The footer's three-dots menu: its last item is the quiet Delete, the window keeps its own Done, and no other button."""
+        window = tag(body, "cd-window")
+        assert "form" not in window and not slot(window.inner, "done")  # no Save and nothing in Done's place
+        menu = tag(window.inner, "cd-menu", slot="more").inner
+        assert "danger" in tags(menu, "button")[-1] and tags(menu, "button")[-1]["icon"] == "trash"
+        return menu
 
     def test_event_delete_demoted_and_edit_primary(self, conn):
         _seed_event(conn, "e1")
         body = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
-        footer_pos = self._footer_pos(body)
-        assert 'class="btn danger"' not in body and "Edit fields" not in body
-        delete_pos = _index(body, self.DELETE)
-        assert delete_pos > footer_pos
-        assert _index(body, self.DONE) > delete_pos  # Done comes after the menu that holds Delete
+        menu = self._more(body)
+        assert 'class="btn danger"' not in body and "Edit fields" not in body and 'action="/events/e1/delete"' in menu
 
     def test_task_delete_demoted_and_edit_primary(self, conn):
         _seed_task(conn, "t1")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
-        footer_pos = self._footer_pos(body)
+        menu = self._more(body)
         assert 'class="btn danger"' not in body
-        assert _index(body, self.DELETE) > footer_pos
-        assert _index(body, self.DONE) > footer_pos  # Done is the primary; there is no edit window
-        assert "Edit fields" not in body and "Mark done" in body
-        assert 'data-delete-undo-redirect="/tasks"' in body
+        assert "Edit fields" not in body and "Mark done" in menu
+        assert 'data-delete-undo-redirect="/tasks"' in menu
 
     def test_task_delete_is_always_the_undo_path(self, conn):
         # 1.2: no more subtask cascade, so a task delete never needs the
@@ -285,19 +270,17 @@ class TestFooterActions:
         # on the undo path.
         _seed_task(conn, "t1")
         body = tasks_router.task_detail("t1", _request("/tasks/t1"), conn=conn).body.decode()
-        footer_pos = self._footer_pos(body)
+        menu = self._more(body)
         assert 'class="btn danger"' not in body
         assert "data-confirm-sheet" not in body
-        assert _index(body, self.DELETE) > footer_pos
+        assert "data-delete-undo=" in menu
 
     def test_contact_delete_demoted_and_edit_primary(self, conn):
         _seed_contact(conn, "c1")
         body = contacts_router.contact_detail("c1", _request("/contacts/c1"), conn=conn).body.decode()
-        footer_pos = self._footer_pos(body)
+        menu = self._more(body)
         assert 'class="btn danger"' not in body
-        assert _index(body, self.DELETE) > footer_pos
-        assert _index(body, self.DONE) > footer_pos
-        assert 'data-delete-undo-redirect="/contacts"' in body
+        assert 'data-delete-undo-redirect="/contacts"' in menu
 
 
 class TestMissingObject:

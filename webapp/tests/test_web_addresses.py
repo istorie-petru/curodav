@@ -35,8 +35,8 @@ def test_an_app_opens_at_the_root_of_the_address_it_is_given(client):
 def _profile_menu(client) -> str:
     """The profile menu only: the sidebar links Music to Sound's page whatever the menu shows."""
     page = client.get("/settings").text
-    start = page.index('class="action-menu-panel profile-menu"')
-    return page[start:page.index('class="action-menu-panel', start + 1) if 'class="action-menu-panel' in page[start + 1:] else len(page)]
+    start = page.index('<cd-menu class="header-profile"')
+    return page[start:page.index("</cd-menu>", start)]
 
 
 def test_the_profile_menu_links_an_app_until_it_is_turned_off(client):
@@ -59,7 +59,7 @@ def test_a_deactivated_app_stops_answering_and_keeps_its_address(client):
     _address(client, "music.example.test")
     assert _active(client, False).status_code == 303
     assert client.get("/sound").status_code == 404
-    assert client.get("/sound/data/library").status_code == 404
+    assert client.post("/web-token/sound", headers={"Origin": "http://testserver"}).status_code == 404  # its page gets no token either
     assert client.get("/pineart").status_code == 200
     assert client.get("/", headers={"Host": "music.example.test"}, follow_redirects=False).status_code != 303
     assert 'href="http://music.example.test/sound"' not in client.get("/settings").text
@@ -81,15 +81,16 @@ def test_a_bad_address_or_app_is_refused(client):
     assert client.get("/settings/web-apps/nope").status_code == 404
 
 
-def test_each_app_has_a_view_under_web_apps_on_the_settings_home(client):
-    assert "Web apps" in [g["name"] for g in header_views.current_settings_groups()]
-    assert [t for t, _ in header_views.web_apps_group()["items"]][:4] == ["Apps", "Sound", "Plack", "Pineart"]
-    assert "/settings/web-apps" in client.get("/settings").text
-    assert "/settings/web-apps" not in [u for _, u in modules.settings_items()]  # not a tab under Modules
-    modules_page = client.get("/settings/modules").text
-    assert "/settings/web-apps/sound" not in modules_page and "Services beside Curodav" not in modules_page
+def test_each_app_has_a_page_under_apps_in_the_sidebar_order(client):
+    apps = next(g for g in header_views.current_settings_groups() if g["name"] == "Apps")["items"]
+    urls = [u for _, u in apps]
+    assert urls[0] == "/settings/modules" and urls[-1] == "/settings/web-apps"  # the list first, the web addresses last
+    assert urls.index("/settings/calendar") < urls.index("/settings/web-apps/plack") < urls.index("/settings/web-apps/sound") < urls.index("/settings/web-apps/pineart")
+    assert "/settings/web-apps" not in [u for _, u in modules.settings_items()]
+    apps_page = client.get("/settings/modules").text
+    assert 'href="/settings/web-apps/sound"' in apps_page and "Services beside Curodav" not in apps_page
     for key, words in (("sound", ("Music folder", "Look for lyrics online", "Recognise songs by sound", "Curodav Sound")),
-                       ("plack", ("Find details", "Reader", "Word lookups", "Ratings", "Curodav Plack")),
+                       ("plack", ("Online sources", "Reader", "Word lookups", "Ratings", "Curodav Plack")),
                        ("pineart", ("Pictures", "Tidy up", "Curodav Pineart"))):
         page = client.get(f"/settings/web-apps/{key}").text
         assert all(w in page for w in words), key

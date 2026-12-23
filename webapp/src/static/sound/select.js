@@ -1,4 +1,4 @@
-/* Several songs at once: tick them, Ctrl- or Shift-click, or press and hold, then act on all of them. */
+/* Several songs at once: tick them, Ctrl- or Shift-click, or Select in its menu, then act on all of them. */
 (function () {
   "use strict";
   const S = window.ccSound;
@@ -74,16 +74,6 @@
     e.stopPropagation();
     toggle(Number(line.dataset.i), e.shiftKey);
   }, true);
-  // A finger held on a row chooses it; the mouse's right button opens the menu instead (menus.js).
-  let touched = false;
-  view.addEventListener("pointerdown", (e) => { touched = e.pointerType === "touch"; }, true);
-  view.addEventListener("contextmenu", (e) => {
-    const line = e.target.closest(".snd-line[data-i]");
-    if (!line || !touched) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (!chosen.has(Number(line.dataset.i))) toggle(Number(line.dataset.i), false);
-  });
   view.addEventListener("mousedown", (e) => { if (e.shiftKey && e.target.closest(".snd-line")) e.preventDefault(); });
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, textarea") || !document.getElementById("full").hidden) return;

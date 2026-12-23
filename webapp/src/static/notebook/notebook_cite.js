@@ -29,7 +29,7 @@
   }
 
   function generate(kind, citation, page) {
-    return fetch("/library/footnote", { method: "POST", headers: { "Content-Type": "application/json" },
+    return fetch("/notebook/sources/footnote", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: kind, citation: citation.uid, page: page || "" }) })
       .then(function (resp) { return resp.ok ? resp.json() : { text: "" }; })
       .then(function (result) { return result.text || citation.display || ""; });
@@ -82,7 +82,7 @@
     function place() {
       if (!popup || !state) return;
       // Below the caret, or above it when there is more room (rule F15).
-      window.CCUI.place(popup, { rect: editor.view.coordsAtPos(state.to), gap: 6 });
+      cd.place(popup, { rect: editor.view.coordsAtPos(state.to), gap: 6 });
     }
 
     function render() {
@@ -116,7 +116,7 @@
     function search() {
       var current = state;
       var token = ++current.token;
-      fetch("/library/search?limit=12&q=" + encodeURIComponent(current.query.trim()), { headers: { Accept: "application/json" } })
+      fetch("/notebook/sources/search?limit=12&q=" + encodeURIComponent(current.query.trim()), { headers: { Accept: "application/json" } })
         .then(function (resp) { return resp.ok ? resp.json() : []; })
         .catch(function () { return []; })
         .then(function (items) {
@@ -158,7 +158,7 @@
       if (item.add) {
         close();
         editor.chain().focus().deleteRange({ from: at.from, to: at.to }).run();
-        if (window.CCModal) window.CCModal.open("/library/new" + (at.query ? "?q=" + encodeURIComponent(at.query) : ""));
+        cd.window.open("/notebook/sources/new" + (at.query ? "?q=" + encodeURIComponent(at.query) : ""));
         return;
       }
       close();
@@ -186,7 +186,7 @@
       box.appendChild(input);
       document.body.appendChild(box);
       // Beside the marker, on the side that has room (rule F15).
-      window.CCUI.place(box, { anchor: marker, side: "right" });
+      cd.place(box, { anchor: marker, side: "right" });
       var floating = window.NotebookFloating.open(box, function () { box.remove(); });
       input.focus();
       var done = false;

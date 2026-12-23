@@ -1,4 +1,4 @@
-/* Built from tools/pineart-web (Pineart's screens, MIT: LICENSE.pineart). Do not edit. */
+/* Pineart's screens (MIT, LICENSE.pineart beside this file), written by hand here since the move to the component kit. */
 "use strict";
 (() => {
   // src/search.ts
@@ -90,29 +90,18 @@
   function setConnectivityHandler(handler) {
     onConnectivityChange = handler;
   }
-  async function request(path, init) {
-    let response;
+  // The generated client of Curodav's API (static/api), with a token of its own; calls are named as there.
+  var client = CurodavApi.open("pineart", { media: true });
+  async function request(operation, params, body, options) {
     try {
-      response = await fetch(`/pineart/${path}`, { credentials: "same-origin", cache: "no-store", ...init });
-    } catch {
-      onConnectivityChange?.(false);
-      throw new ApiError("Could not reach the server. Check your connection.", 0);
+      const answer = await client.call(operation, params, body, options);
+      onConnectivityChange?.(true);
+      return answer;
+    } catch (error) {
+      onConnectivityChange?.(error.kind !== "network" && error.kind !== "timeout");
+      if (error.signedOut) window.location.reload();
+      throw new ApiError(error.message, error.status ?? 0);
     }
-    onConnectivityChange?.(true);
-    if (response.status === 401 || response.redirected && response.url.includes("/login")) {
-      window.location.reload();
-      throw new ApiError("Please sign in again.", 401);
-    }
-    if (!response.ok) {
-      let detail = `${response.status} ${response.statusText}`;
-      try {
-        const body = await response.json();
-        if (typeof body.detail === "string") detail = body.detail;
-      } catch {
-      }
-      throw new ApiError(detail, response.status);
-    }
-    return await response.json();
   }
   var uids = /* @__PURE__ */ new Map();
   function id(key) {
@@ -131,9 +120,24 @@
   var catId = (name) => id(`cat:${name.toLowerCase()}`);
   var cache = null;
   var nsfwTags = /* @__PURE__ */ new Set();
+  // The last whole collection: asked again after a change, the server sends only the pictures new or changed since its cursor
+  // (feature changes.since), merged here in the server's order, newest first.
+  var kept = null;
+  function merged(old, raw) {
+    const gone = new Set([...raw.removed, ...raw.items.map((i) => i.uid)]);
+    const items = old.items.filter((i) => !gone.has(i.uid)).concat(raw.items);
+    items.sort((a, b) => a.added_at < b.added_at ? 1 : a.added_at > b.added_at ? -1 : a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
+    return { ...raw, items, partial: false, removed: [] };
+  }
   function data() {
     if (!cache) {
-      cache = request("data").then((raw) => {
+      const since = kept && kept.cursor;
+      cache = request("artCollection", since ? { sensitive: true, since } : { sensitive: true }).then((raw) => {
+        if (raw.partial) {
+          if (!kept) throw new ApiError("The collection is out of step; open Pineart again.", 0);
+          raw = merged(kept, raw);
+        }
+        kept = raw;
         nsfwTags = new Set(raw.keywords.filter((k) => k.sensitive).map((k) => k.name.toLowerCase()));
         raw.items.forEach((i) => {
           id(i.uid);
@@ -153,14 +157,15 @@
   function forget() {
     cache = null;
   }
-  async function send(path, body = {}) {
-    const init = body instanceof FormData ? { method: "POST", body } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  async function send(operation, params, body, options) {
     try {
-      return await request(path, init);
+      return await request(operation, params, body, options);
     } finally {
       forget();
     }
   }
+  // A change without the fields nobody set.
+  var given = (fields) => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== void 0 && v !== null));
   var at = (value) => encodeURIComponent(value);
   var LOCAL = "pineart.settings";
   var DEFAULTS = {
@@ -194,7 +199,7 @@
     }
     return { ...DEFAULTS, ...kept, "collection.nsfw_mode": nsfwOn() };
   }
-  var imageUrl = (key, version = "", size = 0) => `/pineart/image/${at(key)}?size=${size}&v=${version}`;
+  var imageUrl = (key, version = "", size = 0) => `/api/v1/media/art/items/${at(key)}/image?size=${size}&v=${version}`;
   function category(raw, name) {
     const i = raw.categories.findIndex((c2) => c2.name.toLowerCase() === name.toLowerCase());
     if (i < 0) return null;
@@ -367,7 +372,7 @@
       version_of_id: v.uid === owner.uid ? null : id(owner.uid),
       orientation: orientation(v.width, v.height),
       // `shown` follows the chosen version; the original's own file is asked for by version so each keeps its own picture.
-      urls: { thumb: `${imageUrl(v.uid, v.version)}&own=1`, display: `${imageUrl(v.uid, v.version)}&own=1`, download: `${imageUrl(v.uid, v.version)}&own=1` }
+      urls: { thumb: `${imageUrl(v.uid, v.version)}&own=true`, display: `${imageUrl(v.uid, v.version)}&own=true`, download: `${imageUrl(v.uid, v.version)}&own=true` }
     };
   }
   async function versions(n) {
@@ -376,15 +381,13 @@
     const list = owner.versions.length ? owner.versions : [{ uid: owner.uid, width: owner.width, height: owner.height, filesize: owner.filesize, label: "", version: owner.version }];
     return { artwork_id: id(owner.uid), canonical_id: id(owner.shown), versions: list.map((v) => versionItem(raw, owner, v)) };
   }
-  function fields(values) {
-    const form = new FormData();
-    for (const [key, value] of Object.entries(values)) {
-      if (value !== void 0 && value !== null) form.append(key, value);
-    }
-    return form;
-  }
   var api = {
-    health: () => request("health"),
+    health: async () => {
+      const response = await fetch("/pineart/health", { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+      onConnectivityChange?.(Boolean(response));
+      if (!response?.ok) throw new ApiError("Could not reach the server. Check your connection.", 0);
+      return await response.json();
+    },
     // ---------------------------------------------------------------- pictures
     async listItems(params = {}) {
       const raw = await data();
@@ -437,39 +440,26 @@
       return raw.items.filter((i) => i.uid !== me.uid && allowed(i)).sort((a, b) => shared(b) - shared(a) || far(a.color) - far(b.color)).slice(0, 12).map((i) => item(raw, i));
     },
     async upload(file, extra = {}) {
-      const made = await send("items", fields({ file, title: extra.title, tags: extra.tags }));
+      const made = await send("artSave", void 0, { file, title: extra.title, tags: extra.tags });
       return { item: await itemById(id(made.uid)), created: made.new, near_duplicate_ids: [] };
     },
-    async bulkImport(files, meta = {}) {
-      const boardUid = meta.boardId !== void 0 ? uid(meta.boardId) : void 0;
-      const out = { created: [], duplicates: [], failed: [] };
-      const made = [];
-      for (const file of files) {
-        try {
-          made.push(await send("items", fields({ file, title: file.name.replace(/\.[^.]+$/, ""), tags: meta.tags, board: boardUid })));
-        } catch (error) {
-          out.failed.push({ filename: file.name, error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-      const raw = await data();
-      for (const m of made) {
-        const found = raw.items.find((i) => i.uid === m.uid);
-        if (found) (m.new ? out.created : out.duplicates).push(item(raw, found));
-      }
-      return out;
+    /** Keeps one picture; answers whether it is new (one already kept gains the tags and the board). */
+    async addPicture(file, { tags, boardId }, options) {
+      const board = boardId !== void 0 ? uid(boardId) : void 0;
+      return (await send("artSave", void 0, { file, title: file.name.replace(/\.[^.]+$/, ""), tags, board }, options)).new;
     },
     async patchItem(n, body) {
       const clean = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v ?? ""]));
-      await send(`items/${at(uid(n))}`, clean);
+      await send("artChangeItem", { uid: uid(n) }, clean);
       return itemById(n);
     },
     async bulk(body) {
       const list = body.item_ids.map(uid);
       const boardUid = body.board_id !== void 0 ? uid(body.board_id) : "";
-      if (body.action === "restore") for (const u of list) await send(`items/${at(u)}/restore`);
-      else if (body.action === "remove_from_board") await send("boards/items", { uid: boardUid, remove: list });
+      if (body.action === "restore") for (const u of list) await send("artRestoreItem", { uid: u });
+      else if (body.action === "remove_from_board") await send("artBoardItems", { uid: boardUid }, { remove: list });
       else {
-        await send("bulk", {
+        await send("artBulk", void 0, {
           uids: list,
           add: body.action === "tag" ? body.tags : [],
           remove: body.action === "untag" ? body.tags : [],
@@ -483,28 +473,28 @@
     listVersions: versions,
     async addVersion(n, file, makeCanonical = false) {
       const owner = find(await data(), n).uid;
-      const made = await send(`items/${at(owner)}/versions`, fields({ file }));
-      if (makeCanonical) await send(`items/${at(owner)}/shown`, { version: made.uid });
+      const made = await send("artAddVersion", { uid: owner }, { file });
+      if (makeCanonical) await send("artShowVersion", { uid: owner }, { version: made.uid });
       return versions(id(owner));
     },
     async setCanonical(n, versionId) {
       const owner = find(await data(), n).uid;
-      await send(`items/${at(owner)}/shown`, { version: uid(versionId) });
+      await send("artShowVersion", { uid: owner }, { version: uid(versionId) });
       return versions(id(owner));
     },
     async detachVersion(n) {
       const owner = find(await data(), n).uid;
       const version = uid(n);
-      await send(`items/${at(owner)}/versions/detach`, { version });
+      await send("artDetachVersion", { uid: owner, version });
       return itemById(id(version));
     },
     async deleteItem(n) {
       const before = await itemById(n);
-      await send(`items/${at(uid(n))}/delete`);
+      await send("artDeleteItem", { uid: uid(n) });
       return { ...before, is_deleted: true };
     },
     async restoreItem(n) {
-      await send(`items/${at(uid(n))}/restore`);
+      await send("artRestoreItem", { uid: uid(n) });
       return itemById(n);
     },
     async crop(n, body) {
@@ -512,7 +502,7 @@
       const owner = find(raw, n);
       const shown = owner.versions.find((v) => v.uid === owner.shown) ?? owner;
       const box = [body.x / shown.width, body.y / shown.height, (body.x + body.w) / shown.width, (body.y + body.h) / shown.height].map((v) => Math.min(1, Math.max(0, v)));
-      const made = await send(`items/${at(owner.uid)}/crop`, {
+      const made = await send("artCrop", { uid: owner.uid }, {
         box,
         target: body.target ?? "version",
         board: body.board_id !== void 0 ? uid(body.board_id) : "",
@@ -529,11 +519,11 @@
     },
     async purge(_force = false) {
       const raw = await data();
-      for (const t of raw.trash) await send(`items/${at(t.uid)}/delete`, { forever: true });
+      for (const t of raw.trash) await send("artDeleteItem", { uid: t.uid, forever: true });
       return { purged: raw.trash.length };
     },
     async purgeItem(n) {
-      await send(`items/${at(uid(n))}/delete`, { forever: true });
+      await send("artDeleteItem", { uid: uid(n), forever: true });
     },
     // ---------------------------------------------------------------- boards
     async listBoards() {
@@ -545,7 +535,7 @@
       return board(raw, rawBoard(raw, n));
     },
     async createBoard(body) {
-      const made = await send("boards", {
+      const made = await send("artAddBoard", void 0, {
         name: body.name,
         description: body.description ?? "",
         dynamic: Boolean(body.is_dynamic),
@@ -556,7 +546,7 @@
     },
     async patchBoard(n, body) {
       const raw = await data();
-      const change = { uid: rawBoard(raw, n).uid };
+      const change = {};
       if (body.name !== void 0) change.name = body.name;
       if (body.description !== void 0) change.description = body.description ?? "";
       if (body.cover_item_id !== void 0) change.cover = uid(body.cover_item_id);
@@ -564,14 +554,14 @@
         change.query = body.query_tags.map((q) => tag(raw, uid(q.tag_id)).name);
         change.match_mode = body.query_tags[0]?.match_mode ?? "any";
       }
-      await send("boards/change", change);
+      await send("artChangeBoard", { uid: rawBoard(raw, n).uid }, change);
       return api.getBoard(n);
     },
     async deleteBoard(n) {
-      await send("boards/delete", { uid: uid(n) });
+      await send("artDeleteBoard", { uid: uid(n) });
     },
     async setBoardItems(n, itemIds) {
-      await send("boards/items", { uid: uid(n), order: itemIds.map(uid) });
+      await send("artBoardItems", { uid: uid(n) }, { order: itemIds.map(uid) });
       return api.getBoard(n);
     },
     async setSubboardTag(boardId, tag_, isActive) {
@@ -579,7 +569,7 @@
       const b = rawBoard(raw, boardId);
       const name = tag(raw, uid(tag_)).name;
       const others = b.sub_tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
-      await send("boards/change", { uid: b.uid, sub_tags: isActive ? [...others, name] : others });
+      await send("artChangeBoard", { uid: b.uid }, { sub_tags: isActive ? [...others, name] : others });
       return api.getBoard(boardId);
     },
     async boardTags(n) {
@@ -605,13 +595,13 @@
     },
     async createTag(name, color, categoryId, linkUrl) {
       const raw = await data();
-      await send("keywords", { keyword: name, color, category: categoryId ? category(raw, uid(categoryId))?.name : void 0, link_url: linkUrl });
+      await send("artSaveKeyword", { name }, given({ color, category: categoryId ? category(raw, uid(categoryId))?.name : void 0, link_url: linkUrl }));
       return tag(await data(), name);
     },
     async patchTag(n, body) {
       const raw = await data();
       const name = tag(raw, uid(n)).name;
-      const change = { keyword: name };
+      const change = {};
       if (body.name !== void 0) change.name = body.name;
       if (body.color !== void 0) change.color = body.color;
       if (body.clear_category) change.category = "";
@@ -619,11 +609,11 @@
       if (body.link_url !== void 0) change.link_url = body.link_url;
       if (body.nsfw !== void 0) change.sensitive = body.nsfw;
       if (body.icon !== void 0) change.icon = body.icon ?? "";
-      await send("keywords", change);
+      await send("artSaveKeyword", { name }, given(change));
       return tag(await data(), body.name ?? name);
     },
     async deleteTag(n) {
-      await send("keywords/delete", { keyword: tag(await data(), uid(n)).name });
+      await send("artDeleteKeyword", { name: tag(await data(), uid(n)).name });
     },
     async tagGraph(all = false) {
       const raw = await data();
@@ -652,21 +642,21 @@
       const raw = await data();
       const from = tag(raw, uid(n)).name;
       const moved = usage(raw).get(from.toLowerCase()) ?? 0;
-      await send("keywords/merge", { keyword: from, into: tag(raw, uid(intoTagId)).name });
+      await send("artMergeKeyword", { name: from }, { into: tag(raw, uid(intoTagId)).name });
       return { merged_tag_id: n, into_tag_id: intoTagId, items_reassigned: moved };
     },
     async linkTag(n, tagName) {
       const raw = await data();
       const from = tag(raw, uid(n)).name.toLowerCase();
       const list = raw.items.filter((i) => i.tags.some((t) => t.toLowerCase() === from)).map((i) => i.uid);
-      if (list.length) await send("bulk", { uids: list, add: [tagName] });
+      if (list.length) await send("artBulk", void 0, { uids: list, add: [tagName] });
       const linked = tag(await data(), tagName);
       return { tag_id: n, linked_tag_id: linked.id, linked_tag: linked, items_tagged: list.length };
     },
     async clearTagColors() {
       const raw = await data();
       const coloured = raw.keywords.filter((k) => k.color);
-      for (const k of coloured) await send("keywords", { keyword: k.name, color: "" });
+      for (const k of coloured) await send("artSaveKeyword", { name: k.name }, { color: "" });
       return { cleared: coloured.length };
     },
     // ---------------------------------------------------------------- categories and graph rules
@@ -675,16 +665,16 @@
       return raw.categories.map((c) => category(raw, c.name));
     },
     async createTagCategory(name, color, linksEnabled = false, icon2) {
-      await send("categories", { category: name, color, links_enabled: linksEnabled, icon: icon2 ?? "" });
+      await send("artSaveCategory", { name }, given({ color, links_enabled: linksEnabled, icon: icon2 ?? "" }));
       return category(await data(), name);
     },
     async patchTagCategory(n, body) {
       const name = category(await data(), uid(n)).name;
-      await send("categories", { category: name, ...body, ...body.icon === null ? { icon: "" } : {} });
+      await send("artSaveCategory", { name }, given({ ...body, ...body.icon === null ? { icon: "" } : {} }));
       return category(await data(), body.name ?? name);
     },
     async deleteTagCategory(n) {
-      await send("categories/delete", { category: category(await data(), uid(n)).name });
+      await send("artDeleteCategory", { name: category(await data(), uid(n)).name });
     },
     async listGraphRules() {
       const raw = await data();
@@ -692,7 +682,7 @@
     },
     async createGraphRule(from, to, via, name) {
       const raw = await data();
-      const made = await send("rules", {
+      const made = await send("artAddRule", void 0, {
         name: name ?? "",
         from_category: category(raw, uid(from)).name,
         to_category: category(raw, uid(to)).name,
@@ -708,7 +698,7 @@
       return made;
     },
     async deleteGraphRule(n) {
-      await send(`rules/${at(uid(n))}/delete`);
+      await send("artDeleteRule", { uid: uid(n) });
     },
     // ---------------------------------------------------------------- links
     async listLinks() {
@@ -719,22 +709,22 @@
       }).filter((l) => local()["collection.nsfw_mode"] === /nsfw/i.test(l.group_name ?? ""));
     },
     async createLink(body) {
-      const made = await send("links", { ...body, icon: body.icon ?? "", group_name: body.group_name ?? "" });
+      const made = await send("artAddLink", void 0, { ...body, icon: body.icon ?? "", group_name: body.group_name ?? "" });
       const raw = await data();
       return link(raw, raw.links.find((l) => l.uid === made.uid));
     },
     async patchLink(n, body) {
       const key = uid(n);
-      await send("links", { uid: key, ...Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v ?? ""])) });
+      await send("artChangeLink", { uid: key }, Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v ?? ""])));
       const raw = await data();
       return link(raw, raw.links.find((l) => l.uid === key));
     },
     async deleteLink(n) {
-      await send(`links/${at(uid(n))}/delete`);
+      await send("artDeleteLink", { uid: uid(n) });
     },
     async setLinkCover(n, file) {
       const key = uid(n);
-      await send(`links/${at(key)}/cover`, fields({ file }));
+      await send("artLinkCover", { uid: key }, { file });
       const raw = await data();
       return link(raw, raw.links.find((l) => l.uid === key));
     },
@@ -769,11 +759,11 @@
         else mine[key] = value;
       }
       localStorage.setItem(LOCAL, JSON.stringify(mine));
-      if (Object.keys(profile).length) await send("profile", profile);
+      if (Object.keys(profile).length) await send("artProfile", void 0, profile);
       return api.getSettings();
     },
     async nearDuplicates() {
-      const found = await request("near-duplicates");
+      const found = await request("artNearDuplicates");
       const raw = await data();
       const by = new Map(raw.items.map((i) => [i.uid, i]));
       return found.pairs.filter(([a, b]) => by.has(a) && by.has(b)).map(([a, b]) => ({ a: item(raw, by.get(a)), b: item(raw, by.get(b)), distance: 0 }));
@@ -898,13 +888,15 @@
     if (!found) throw new Error(`Missing element: ${selector}`);
     return found;
   }
-  function emptyStateMessage(text) {
-    return CCUI.emptyState(text);
+  // An empty list says what it is in a title, and what to do about it below, like every app.
+  function emptyStateMessage(title, text, icon2 = "image") {
+    return cd("empty", { title, text, icon: icon2 });
   }
-  // Curodav's switch (ui/fields.js CCUI.switchBox = _inputs.html switch_input).
+  // Curodav's switch: checked, value and change like a checkbox.
   function toggleSwitch(checked, onChange2, ariaLabel) {
-    const box = CCUI.switchBox({ label: ariaLabel, checked, onChange: onChange2 });
-    return { element: box.el, input: box.input };
+    const box = cd("switch", { label: ariaLabel, checked });
+    if (onChange2) box.addEventListener("change", () => onChange2(box.checked));
+    return { element: box, input: box };
   }
   function isTypingTarget(event) {
     const isField = (node) => {
@@ -937,7 +929,7 @@
     });
   }
   function toast(message, kind = "info", action) {
-    CCUI.toast(message, {
+    cd.toast(message, {
       variant: kind === "error" ? "error" : "default",
       duration: kind === "error" || action ? 6e3 : 3e3,
       ...action ? { actionLabel: action.label, onAction: action.onClick } : {}
@@ -1023,12 +1015,20 @@
     };
   }
   function openModal(options) {
-    const opened = CCUI.modal.open({
+    // A New window's Cancel asks before it throws away what was typed; made, it closes with close().
+    const held = () => JSON.stringify([...opened.body.querySelectorAll("input:not([type=search]), textarea")].map((x) => x.type === "checkbox" || x.type === "radio" ? x.checked : x.value));
+    let empty = "";
+    if (options.kind === "new") setTimeout(() => { empty = held(); }, 0);
+    const opened = cd.window({
       title: options.title,
       header: options.customHeader,
       bodyClass: options.className ?? "simple-modal-body",
       maxWidth: options.maxWidth,
       bare: options.bare,
+      kind: options.kind,
+      size: options.size,
+      menu: options.menu,
+      canClose: options.kind === "new" ? () => held() === empty || confirmDialog(window.t("Discard your changes?"), window.t("Discard")) : void 0,
       onClose: options.onClose
     });
     return {
@@ -1037,27 +1037,28 @@
       header: opened.header ?? void 0,
       body: opened.body ?? el("div"),
       footer: opened.footer ?? el("div"),
-      close: opened.close
+      close: () => opened.close(true),
+      leave: () => opened.close()
     };
   }
   function appendModalActions(modal, primary, secondary) {
-    const cancel = el("button", { class: "btn outlined", type: "button" });
+    const cancel = el("button", { class: "btn ghost", type: "button" });
     cancel.textContent = window.t("Cancel");
-    cancel.addEventListener("click", () => modal.close());
+    cancel.addEventListener("click", () => modal.leave());
     modal.footer.append(cancel, el("div", { class: "spacer" }));
     if (secondary) modal.footer.append(secondary);
     modal.footer.append(primary);
     return cancel;
   }
-  function appendModalCloseButton(modal, label = "Close") {
-    const button = el("button", { class: "btn outlined", type: "button" });
-    button.textContent = label;
-    button.addEventListener("click", () => modal.close());
-    modal.footer.append(el("div", { class: "spacer" }), button);
-    return button;
+  // Edits something that exists: Done alone saves it, at the right. A new thing keeps Cancel and Create.
+  function appendDone(modal, done) {
+    done.classList.add("modal-done");
+    modal.footer.append(el("div", { class: "spacer" }), done);
   }
+  const createButton = (label) => cd.h("button", { type: "button", class: "btn primary" }, cd.icon("plus"), " ", window.t(label));
+  const deleteEntry = (onSelect) => [{ label: window.t("Delete"), icon: "trash", danger: true, onSelect }];
   function confirmDialog(message, confirmLabel = "Confirm") {
-    return CCUI.confirm(message, { confirmLabel });
+    return cd.confirm(message, { confirmLabel });
   }
   function formatBytes(bytes) {
     if (bytes < 1024) return `${bytes} B`;
@@ -1065,7 +1066,7 @@
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
   function formatDate(iso) {
-    return new Date(iso).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
+    return window.cd.dates.fmtShort(iso, true); // the hub's dates, in the window's language
   }
   function hexToRgb(hex) {
     const clean = hex.replace("#", "");
@@ -1102,63 +1103,11 @@
     container.append(document.createTextNode(tag2.name));
   }
 
-  // src/components/addImagesMenu.ts
-  var wired = false;
-  function initAddImages(onFiles) {
-    if (wired) return;
-    wired = true;
-    const fileInput = qs("#uploadInput");
-    const folderInput = qs("#folderInput");
-    fileInput.addEventListener("change", () => {
-      const files = Array.from(fileInput.files ?? []);
-      fileInput.value = "";
-      onFiles(files);
-    });
-    folderInput.addEventListener("change", () => {
-      const files = Array.from(folderInput.files ?? []).filter((f) => f.type.startsWith("image/"));
-      folderInput.value = "";
-      onFiles(files);
-    });
-  }
-
-  // src/components/importModal.ts
-  var open = null;
-  function closeImportModal() {
-    open?.close();
-  }
-  function openImportModal(onFiles) {
-    closeImportModal();
-    const modal = openModal({ maxWidth: "460px", title: window.t("Import images"), onClose: () => {
-      open = null;
-    } });
-    open = modal;
-    const folderInput = qs("#folderInput");
-    // Curodav's upload box (ui/fields.js): dropped folders are opened, only pictures are taken.
-    const isPicture = (file) => file.type.startsWith("image/");
-    const box = CCUI.upload({ large: true, multiple: true, folders: true, accept: "image/*", wanted: isPicture,
-      label: window.t("Drop pictures or folders here, or click to choose"), formats: window.t("JPEG, PNG, WebP, GIF"),
-      onFiles: (pictures, skipped) => {
-        if (skipped) toast(window.t("%(n)s files were skipped: they are not pictures", { n: skipped }));
-        if (!pictures.length) { toast(window.t("No pictures found in what you dropped"), "error"); return; }
-        onFiles(pictures);
-      } });
-    const zone = box.el;
-    const folder = el("button", { class: "btn outlined btn-block", type: "button" });
-    folder.innerHTML = `${icon("folder", true)} Import a whole folder`;
-    folder.addEventListener("click", () => folderInput.click());
-    modal.body.append(zone, folder);
-    const close = el("button", { class: "btn outlined", type: "button" });
-    close.textContent = window.t("Cancel");
-    close.addEventListener("click", () => modal.close());
-    modal.footer.append(el("div", { class: "spacer" }), close);
-  }
-
   // src/components/actionMenu.ts
   function closeActionMenu() {
-    CCUI.menu.close();
+    cd.menu.close();
   }
-  function openActionMenu(options) {
-    CCUI.menu.close();
+  function menuEntries(options) {
     const entries = [];
     (options.sections ?? []).forEach((section, index) => {
       if (index > 0) entries.push(null);
@@ -1170,29 +1119,28 @@
           danger: item2.danger,
           href: item2.href,
           checked: item2.selected ? true : void 0,
-          iconOnly: Boolean(item2.icon && item2.iconRow),
           onSelect: () => options.onAction?.(item2.action)
         });
       });
     });
-    const box = options.anchor;
-    CCUI.menu.open({
-      anchor: options.trigger,
-      rect: box || void 0,
-      entries,
+    return entries;
+  }
+  function openActionMenu(options) {
+    cd.menu.close();
+    cd.menu(options.trigger, menuEntries(options), {
       render: options.renderContent,
-      align: box ? options.align || "left" : options.align,
+      align: options.align,
       matchWidth: options.matchTriggerWidth,
-      ariaLabel: options.ariaLabel,
+      label: options.ariaLabel,
       onClose: options.onClose
     });
   }
   function toggleActionMenu(options) {
-    if (CCUI.menu.isOpenFor(options.trigger)) CCUI.menu.close();
+    if (cd.menu.isOpenFor(options.trigger)) cd.menu.close();
     else openActionMenu(options);
   }
   function isActionMenuOpenFor(trigger) {
-    return CCUI.menu.isOpenFor(trigger);
+    return cd.menu.isOpenFor(trigger);
   }
 
   // src/components/select.ts
@@ -1381,8 +1329,8 @@
     positionMenu() {
       // Below the field, or above it when there is more room (rule F15).
       this.menu.style.width = `${this.input.getBoundingClientRect().width}px`;
-      CCUI.place(this.menu, { anchor: this.input });
-      if (!this.release) this.release = CCUI.floating.open(() => this.closeMenu(), { panel: this.menu, anchor: this.input });
+      cd.place(this.menu, { anchor: this.input });
+      if (!this.release) this.release = cd.floating.open(() => this.closeMenu(), { panel: this.menu, anchor: this.input });
     }
     highlight(index) {
       const rows = [...this.menu.children];
@@ -1473,101 +1421,33 @@
   };
 
   // src/components/uploadDialog.ts
-  function openUploadDialog(files, onDone) {
-    const modal = openModal({
-      maxWidth: "460px",
-      title: files.length === 1 ? "Add 1 image" : `Add ${files.length} images`
-      // Object URLs are revoked on close: a folder import can create hundreds, and
-      // each one pins its file in memory until released.
-    });
-    const total = files.reduce((sum, file) => sum + file.size, 0);
-    const summary = el("p", { class: "hint" });
-    summary.textContent = `${formatBytes(total)} in total`;
-    const strip = el("div", { class: "upload-preview" });
-    try {
-      for (const file of files.slice(0, 8)) {
-        const img = el("img", { alt: file.name });
-        const reader = new FileReader();
-        reader.onload = () => {
-          img.src = String(reader.result);
-        };
-        reader.readAsDataURL(file);
-        strip.append(img);
-      }
-    } catch {
-      strip.replaceChildren();
-    }
-    if (files.length > 8) {
-      const more = el("span", { class: "upload-more" });
-      more.textContent = `+${files.length - 8}`;
-      strip.append(more);
-    }
-    const tagLabel = el("label");
-    tagLabel.textContent = window.t("Tags");
-    const tagInput = new TagInput({ placeholder: "Start typing \u2014 suggestions appear as you go" });
-    const boardLabel = el("label");
-    boardLabel.textContent = window.t("Add to board");
-    const boardSelect = createSelect([{ value: "", label: window.t("None") }], "", void 0, { ariaLabel: window.t("Add to board") });
-    const confirm = el("button", { class: "btn primary" });
-    confirm.textContent = window.t("Upload");
-    const progress = el("p", { class: "hint", style: "margin-top:10px;" });
-    progress.hidden = true;
-    modal.body.append(summary, strip, tagLabel, tagInput.element, boardLabel, boardSelect.element, progress);
-    const cancel = appendModalActions(modal, confirm);
+  // The Upload window, with the tags and the board every picture on the list gets.
+  function openUploadWindow(files, skipped, onDone) {
+    const tagInput = new TagInput({ placeholder: window.t("Add tags") });
+    const boardSelect = createSelect([{ value: "", label: window.t("None") }], "", void 0, { ariaLabel: window.t("Board") });
     void api.listBoards().then((boards) => {
-      boardSelect.addOptions(
-        boards.filter((b) => !b.is_dynamic).map((board2) => ({ value: String(board2.id), label: board2.name }))
-      );
+      boardSelect.addOptions(boards.filter((b) => !b.is_dynamic).map((board2) => ({ value: String(board2.id), label: board2.name })));
     }).catch(() => void 0);
-    confirm.addEventListener(
-      "click",
-      guard(async () => {
-        confirm.disabled = true;
-        cancel.disabled = true;
-        progress.hidden = false;
-        const tags = [...tagInput.values, tagInput.pending].filter(Boolean);
+    cd.window.upload({
+      title: window.t("Upload to Pineart"),
+      label: window.t("Drop pictures or folders here, or click to choose"),
+      formats: window.t("JPEG, PNG, WebP, GIF"),
+      accept: "image/*",
+      folders: true,
+      folderButton: true,
+      wanted: isPicture,
+      files,
+      skipped,
+      fields: cd.rows(window.t("For every picture"), cd.openRow("tag", window.t("Tags"), tagInput.element), cd.openRow("layout-dashboard", window.t("Board"), boardSelect.element)),
+      send: async (file, how) => {
+        const tags = [...tagInput.values, tagInput.pending].filter(Boolean).join(",");
         const boardId = boardSelect.getValue() ? Number(boardSelect.getValue()) : void 0;
-        const outcome = { created: 0, duplicates: 0, failed: [] };
-        const BATCH = 25;
-        try {
-          for (let index = 0; index < files.length; index += BATCH) {
-            progress.textContent = `Uploading ${Math.min(index + BATCH, files.length)} of ${files.length}\u2026`;
-            const result = await api.bulkImport(files.slice(index, index + BATCH), {
-              tags: tags.join(","),
-              boardId
-            });
-            outcome.created += result.created.length;
-            outcome.duplicates += result.duplicates.length;
-            outcome.failed.push(...result.failed.map((entry) => ({ filename: entry.filename, reason: entry.error })));
-            const done = Math.min(index + BATCH, files.length);
-            const parts = [`${done} / ${files.length} processed`];
-            if (outcome.duplicates) parts.push(`${outcome.duplicates} duplicate(s) skipped`);
-            if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`);
-            progress.textContent = parts.join(", ");
-          }
-        } catch (error) {
-          confirm.disabled = false;
-          cancel.disabled = false;
-          progress.hidden = true;
-          throw error;
-        }
-        modal.close();
-        onDone(outcome);
-      })
-    );
-    tagInput.focus();
+        return await api.addPicture(file, { tags, boardId }, cd.send.by(how)) ? "" : window.t("Already in the collection");
+      },
+      onDone: (arrived) => { if (arrived.length) onDone(); }
+    });
   }
-  function reportUpload(outcome) {
-    const parts = [`${outcome.created} added`];
-    if (outcome.duplicates) parts.push(`${outcome.duplicates} already in the collection`);
-    if (outcome.failed.length) parts.push(`${outcome.failed.length} rejected`);
-    toast(parts.join(", "));
-    if (outcome.failed.length) {
-      const shown = outcome.failed.slice(0, 5).map((f) => `${f.filename} (${f.reason})`);
-      const rest = outcome.failed.length - shown.length;
-      toast(`Failed: ${shown.join("; ")}${rest > 0 ? `; and ${rest} more` : ""}`, "error");
-    }
-  }
+  var isPicture = (file) => file.type.startsWith("image/");
 
   // src/router.ts
   var SETTINGS_TABS = ["general", "tags", "trash"];
@@ -1723,7 +1603,7 @@
     { label: "3:4 (portrait)", value: String(3 / 4) },
     { label: "9:16 (portrait)", value: String(9 / 16) }
   ];
-  // Curodav's crop editor (static/avatar_cropper.js) does the cropping; Pineart adds its two switches under the tools.
+  // Curodav's crop editor does the cropping; Pineart adds its two switches under the tools.
   function openCropModal(options) {
     const preset = options.target ? PRESETS[options.target] : null;
     const canonicalToggle = toggleSwitch(true, void 0, window.t("Show this crop as the artwork's image"));
@@ -1733,25 +1613,19 @@
     const resizeRow = el("div", { class: "cropper-switch" });
     resizeRow.append(resizeSwitch.element, document.createTextNode(window.t("Also resize the result")));
     const sizeLine = el("div", { class: "cropper-switch" });
-    const slider = el("div", { class: "crop-size", role: "slider", tabindex: "0", "aria-label": window.t("Output size"), "aria-valuemin": "10", "aria-valuemax": "100" }, "<span></span>");
+    const slider = cd("slider", { class: "crop-size", label: window.t("Output size"), value: 1 }); // 10 % to the full size
     const sizeText = el("span");
     sizeLine.append(slider, sizeText);
     let scale = 1;
     const syncResize = () => {
       sizeLine.hidden = !resizeSwitch.input.checked;
-      slider.style.setProperty("--fill", `${scale * 100}%`);
-      slider.setAttribute("aria-valuenow", String(Math.round(scale * 100)));
       sizeText.textContent = `${Math.round(scale * 100)} %`;
     };
-    const setScale = (value) => {
-      scale = Math.min(1, Math.max(0.1, value));
-      syncResize();
-    };
-    CCUI.slider(slider, () => (scale - 0.1) / 0.9, (v) => setScale(0.1 + v * 0.9), () => 0.05);
+    slider.addEventListener("input", () => { scale = 0.1 + slider.value * 0.9; syncResize(); });
     resizeSwitch.input.addEventListener("change", syncResize);
     syncResize();
     const extras = preset ? [resizeRow, sizeLine] : [canonicalRow, resizeRow, sizeLine];
-    window.CCCrop.open({
+    cd.crop({
       source: options.item.urls.display,
       title: preset ? preset.title : window.t("Crop / resize"),
       applyLabel: window.t("Apply crop"),
@@ -1868,116 +1742,26 @@
     if (menuActions.length) {
       const wrap = el("div", { class: "kebab-wrap" });
       const button = el("button", { class: "kebab-btn", "aria-label": "More actions" }, icon("kebab", true));
-      const menuItems = menuActions.map((action) => ({
-        action: action.action,
-        label: action.label,
-        icon: action.icon,
-        dividerBefore: action.dividerBefore,
-        danger: action.danger,
-        iconRow: Boolean(action.icon)
-      }));
-      const openMenu = (anchor) => {
-        wrap.classList.add("open");
-        openActionMenu({
-          trigger: button,
-          anchor,
-          ariaLabel: window.t("More actions"),
-          sections: [{ items: menuItems }],
-          onAction: (action) => {
-            if (action === "__bulk_select") toggleSelection();
-            else options.onMenuAction?.(action, item2);
-          },
-          onClose: () => wrap.classList.remove("open")
-        });
+      const menu = {
+        trigger: button,
+        ariaLabel: window.t("More actions"),
+        sections: [{ items: menuActions }],
+        onAction: (action) => {
+          if (action === "__bulk_select") toggleSelection();
+          else options.onMenuAction?.(action, item2);
+        },
+        onClose: () => wrap.classList.remove("open")
       };
       button.addEventListener("click", (event) => {
         event.stopPropagation();
-        if (isActionMenuOpenFor(button)) closeActionMenu();
-        else openMenu();
+        if (isActionMenuOpenFor(button)) { closeActionMenu(); return; }
+        wrap.classList.add("open");
+        openActionMenu(menu);
       });
       wrap.append(button);
       card.append(wrap);
-      card.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        const point = { top: event.clientY, bottom: event.clientY, left: event.clientX, right: event.clientX };
-        openMenu(point);
-      });
-      let pressTimer = null;
-      let pressStartX = 0;
-      let pressStartY = 0;
-      const LONG_PRESS_MS = 500;
-      const MOVE_TOLERANCE = 10;
-      const cancelPress = () => {
-        if (pressTimer !== null) {
-          clearTimeout(pressTimer);
-          pressTimer = null;
-        }
-      };
-      card.addEventListener(
-        "touchstart",
-        (event) => {
-          if (event.touches.length !== 1) return;
-          pressStartX = event.touches[0].clientX;
-          pressStartY = event.touches[0].clientY;
-          cancelPress();
-          pressTimer = setTimeout(() => {
-            pressTimer = null;
-            if (navigator.vibrate) navigator.vibrate(15);
-            const point = { top: pressStartY, bottom: pressStartY, left: pressStartX, right: pressStartX };
-            openMenu(point);
-          }, LONG_PRESS_MS);
-        },
-        { passive: true }
-      );
-      card.addEventListener(
-        "touchmove",
-        (event) => {
-          const touch = event.touches[0];
-          if (!touch) return;
-          if (Math.abs(touch.clientX - pressStartX) > MOVE_TOLERANCE || Math.abs(touch.clientY - pressStartY) > MOVE_TOLERANCE) {
-            cancelPress();
-          }
-        },
-        { passive: true }
-      );
-      card.addEventListener("touchend", cancelPress);
-      card.addEventListener("touchcancel", cancelPress);
-    } else if (options.withSelect) {
-      let pressTimer = null;
-      let pressStartX = 0;
-      let pressStartY = 0;
-      const cancelPress = () => {
-        if (pressTimer !== null) {
-          clearTimeout(pressTimer);
-          pressTimer = null;
-        }
-      };
-      card.addEventListener(
-        "touchstart",
-        (event) => {
-          if (event.touches.length !== 1) return;
-          pressStartX = event.touches[0].clientX;
-          pressStartY = event.touches[0].clientY;
-          cancelPress();
-          pressTimer = setTimeout(() => {
-            pressTimer = null;
-            if (navigator.vibrate) navigator.vibrate(15);
-            if (!options.isSelecting?.()) toggleSelection();
-          }, 500);
-        },
-        { passive: true }
-      );
-      card.addEventListener(
-        "touchmove",
-        (event) => {
-          const touch = event.touches[0];
-          if (!touch) return;
-          if (Math.abs(touch.clientX - pressStartX) > 10 || Math.abs(touch.clientY - pressStartY) > 10) cancelPress();
-        },
-        { passive: true }
-      );
-      card.addEventListener("touchend", cancelPress);
-      card.addEventListener("touchcancel", cancelPress);
+      // Right click, a long press and Shift+F10 open the same menu.
+      cd.contextMenu(card, () => ({ entries: menuEntries(menu), label: menu.ariaLabel }));
     }
     const extra = options.extra?.(item2);
     if (extra) card.append(extra);
@@ -2005,7 +1789,7 @@
       this.options = options;
       this.root = el("div");
       this.container = el("div", { class: "masonry" });
-      this.emptyEl = emptyStateMessage(options.emptyMessage ?? "Nothing here yet.");
+      this.emptyEl = emptyStateMessage(options.emptyMessage ?? window.t("Nothing here yet"), options.emptyText);
       this.emptyEl.hidden = true;
       this.loadMoreBtn = el("button", { class: "btn outlined" });
       this.loadMoreBtn.textContent = window.t("Load more");
@@ -2326,7 +2110,7 @@
     return new Promise((resolve) => {
       let settled = false;
       const modal = openModal({
-        maxWidth: "400px",
+        kind: "find",
         title: window.t("Add to board"),
         onClose: () => {
           if (!settled) resolve(null);
@@ -2334,7 +2118,7 @@
       });
       const list = el("div", { class: "checkbox-list" });
       modal.body.append(list);
-      appendModalCloseButton(modal, "Cancel");
+      modal.footer.append(cd.h("button", { type: "button", class: "btn ghost", onclick: () => modal.close() }, window.t("Cancel")));
       const finish = (board2) => {
         settled = true;
         store.lastBoardId = board2.id;
@@ -2368,7 +2152,7 @@
     return new Promise((resolve) => {
       let settled = false;
       const modal = openModal({
-        maxWidth: "420px",
+        kind: "action",
         title,
         onClose: () => {
           if (!settled) resolve(null);
@@ -2378,7 +2162,7 @@
       label.textContent = window.t("Tags");
       const tagInput = new TagInput({ placeholder: "Start typing \u2014 suggestions appear as you go" });
       const submit = el("button", { class: "btn primary" });
-      submit.textContent = window.t("Apply");
+      submit.append(cd.icon("check"), " " + window.t("Apply"));
       modal.body.append(label, tagInput.element);
       appendModalActions(modal, submit);
       tagInput.focus();
@@ -2393,7 +2177,7 @@
     });
   }
   function openTagsEditorModal(item2, onChanged) {
-    const modal = openModal({ maxWidth: "420px", title: window.t("Tags") });
+    const modal = openModal({ kind: "view", title: window.t("Tags") });
     const chipRow = el("div", { style: "margin: 12px 0;" });
     const runTagEditSerially = serialize();
     function renderChips(target) {
@@ -2445,7 +2229,7 @@
     });
     renderChips(item2);
     modal.body.append(chipRow, label, tagInput.element);
-    appendModalCloseButton(modal, "Close");
+    appendDone(modal, cd.h("button", { type: "button", class: "btn primary", onclick: () => modal.close() }, window.t("Done")));
     tagInput.focus();
   }
 
@@ -2460,7 +2244,7 @@
   // editable heading, calm rows (Boards, Tags, Source, Size, Added; Description behind Add a detail), then More like
   // this as a grid. Footer: one ⋯ menu and Add to board. It has its own address (?pin=<uid>): Back closes it and a
   // link opens it straight away.
-  let pinPushed = false;
+  // The window makes its own history entry, so Back closes it; that entry carries the picture's address.
   function pinUrl(next) {
     const url = new URL(window.location.href);
     if (next) url.searchParams.set("pin", uid(next.id)); else url.searchParams.delete("pin");
@@ -2469,26 +2253,14 @@
   function openItemModal(item2, options) {
     let current2 = item2;
     let index = options.siblings.findIndex((i) => i.id === item2.id);
-    let leaving = false; // closed by Back: the address is already right
     const runTagEditSerially = serialize();
+    history.replaceState(history.state, "", pinUrl(null)); // opened from a link: the page behind has the plain address
     const modal = openModal({ bare: true, onClose: () => {
       document.removeEventListener("keydown", onKey);
-      window.removeEventListener("popstate", onBack);
       if (document.fullscreenElement) void document.exitFullscreen();
-      if (!leaving && pinPushed) { pinPushed = false; history.back(); }
-      else if (!leaving) history.replaceState(history.state, "", pinUrl(null));
     } });
     modal.backdrop.classList.add("item-modal-overlay");
     modal.dialog.classList.add("item-modal", "pin-window");
-    if (!new URL(window.location.href).searchParams.get("pin")) { history.pushState({ pin: true }, "", pinUrl(item2)); pinPushed = true; }
-    function onBack() {
-      if (new URL(window.location.href).searchParams.get("pin")) return;
-      leaving = true;
-      pinPushed = false;
-      modal.close();
-    }
-    window.addEventListener("popstate", onBack);
-
     const stage = el("div", { class: "img-pane pin-stage" });
     const strip = el("div", { class: "pin-variants", role: "list", "aria-label": window.t("Variants") });
     const stageCol = el("div", { class: "pin-stage-col" });
@@ -2604,9 +2376,9 @@
       strip.hidden = versions.length < 2;
       let looking = got ? got.canonical_id : next.id;
       const cells = [];
-      const menuFor = (version, anchor, point) => {
+      const menuFor = (version, anchor) => {
         const isRoot = version.id === got.artwork_id;
-        CCUI.menu.open({ anchor, point, ariaLabel: window.t("Variant"), entries: [
+        return { label: window.t("Variant"), entries: [
           { label: window.t("Show this one in the feed"), icon: "eye", hidden: version.id === got.canonical_id, onSelect: guard(async () => {
             await api.setCanonical(got.artwork_id, version.id);
             const refreshed = await api.getItem(got.artwork_id);
@@ -2649,7 +2421,7 @@
             render2(next);
             toast("Variant deleted");
           }) },
-        ].filter((e) => !e.hidden) });
+        ].filter((e) => !e.hidden) };
       };
       for (const version of versions) {
         const cell = el("button", { type: "button", class: "pin-variant", role: "listitem" });
@@ -2659,24 +2431,17 @@
         cell.append(el("img", { src: version.urls.thumb, alt: "" }));
         if (version.id === got.canonical_id) cell.append(el("span", { class: "pin-variant-dot", "aria-hidden": "true" }));
         cell.addEventListener("click", () => { looking = version.id; cells.forEach((c) => c.classList.toggle("is-on", c === cell)); paintStage(next, version); });
-        cell.addEventListener("contextmenu", (e) => { e.preventDefault(); menuFor(version, cell, { x: e.clientX, y: e.clientY }); });
+        cd.contextMenu(cell, () => menuFor(version, cell));
         cell.classList.toggle("is-on", version.id === looking);
         cells.push(cell);
         strip.append(cell);
       }
       const plus = el("button", { type: "button", class: "pin-variant pin-variant-add", title: window.t("Add a variant"), "aria-label": window.t("Add a variant") }, icon("plus", true));
-      plus.addEventListener("click", () => CCUI.menu.open({ anchor: plus, ariaLabel: window.t("Add a variant"), entries: [
+      plus.addEventListener("click", () => cd.menu(plus, [
         { label: window.t("Crop a copy…"), icon: "crop", onSelect: () => cropCopy(next) },
         { label: window.t("Upload a file…"), icon: "upload", onSelect: () => addInput.click() },
-      ] }));
+      ], { label: window.t("Add a variant") }));
       strip.append(plus, addInput);
-      // The variant's ⋯ sits on the strip's own menu key for keyboards: Shift+F10 / the context key on a focused cell.
-      strip.onkeydown = (e) => {
-        const cell = e.target.closest(".pin-variant:not(.pin-variant-add)");
-        if (!cell || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
-        e.preventDefault();
-        menuFor(versions[cells.indexOf(cell)], cell);
-      };
     }
 
     function paintHeading(next) {
@@ -2700,7 +2465,7 @@
         input.replaceWith(heading);
         if (!keep || value === (next.title ?? "")) { paintHeading(next); return; }
         heading.textContent = value || window.t("Untitled");
-        const sign = CCUI.savingSign(head);
+        const sign = cd.saving(head);
         try {
           const updated = await api.patchItem(next.id, { title: value });
           Object.assign(next, updated);
@@ -2720,12 +2485,12 @@
 
     function render2(next) {
       current2 = next;
-      if (pinPushed || new URL(window.location.href).searchParams.get("pin")) history.replaceState(history.state, "", pinUrl(next));
+      history.replaceState(history.state, "", pinUrl(next));
       paintStage(next);
       paintHeading(next);
       void paintVariants(next);
-      // Curodav's view rows (ui/inspector.js): click a value to edit it; it saves at once (Saving, then Saved).
-      const rows = CCUI.inspector();
+      // Curodav's view rows : click a value to edit it; it saves at once (Saving, then Saved).
+      const rows = cd("inspector").make();
       const patch = (key) => async (value) => {
         const updated = await api.patchItem(next.id, { [key]: value });
         Object.assign(next, updated);
@@ -2741,8 +2506,6 @@
           const chip = el("button", { type: "button", class: "chip pin-board-chip" });
           chip.textContent = b.name;
           chip.addEventListener("click", () => {
-            leaving = true;
-            pinPushed = false;
             history.replaceState(history.state, "", pinUrl(null));
             modal.close();
             navigate({ view: "board", id: b.id });
@@ -2777,7 +2540,7 @@
         void paintBoards();
       }));
       const more = el("button", { type: "button", class: "btn ghost icon-only", title: window.t("More"), "aria-label": window.t("More"), "aria-haspopup": "menu" }, icon("more", true));
-      more.addEventListener("click", () => CCUI.menu.open({ anchor: more, ariaLabel: window.t("More"), entries: [
+      const moreEntries = () => [
         { label: window.t("Download"), icon: "download", onSelect: () => el("a", { href: next.urls.download, download: "" }).click() },
         { label: window.t("Crop a copy…"), icon: "crop", onSelect: () => cropCopy(next) },
         { label: window.t("Add a variant from a file…"), icon: "upload", onSelect: () => addInput.click() },
@@ -2794,13 +2557,15 @@
           toast("Moved to trash", "info", { label: window.t("Undo"), onClick: guard(async () => { await api.restoreItem(next.id); toast("Restored"); }) });
           modal.close();
         }) },
-      ] }));
+      ];
+      more.addEventListener("click", () => cd.menu(more, moreEntries(), { label: window.t("More") }));
+      cd.contextMenu(stage, moreEntries); // the picture itself: the same menu
       footer.replaceChildren(more, el("div", { class: "spacer" }), addToBoard);
 
       const recHead = el("h3", { class: "pin-section" });
       recHead.textContent = window.t("More like this");
       const recGrid = el("div", { class: "pin-more" });
-      infoPane.replaceChildren(rows.el, recHead, recGrid);
+      infoPane.replaceChildren(rows, recHead, recGrid);
       infoPane.scrollTop = 0;
       api.recommendations(next.id).then((recommended) => {
         if (current2.id !== next.id) return;
@@ -3004,7 +2769,7 @@
       });
       if (options.initialValue) this.input.value = options.initialValue;
       const inputWrap = el("span", { class: "search-field" });
-      inputWrap.append(CCUI.icon("search"), this.input);
+      inputWrap.append(cd.icon("search"), this.input);
       const sortSelect = createSelect(
         Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
         this.sort,
@@ -3091,8 +2856,8 @@
         // Under the header's search field like every app's Filters panel, or above it when there is more room (rule F15).
         const field = document.querySelector(".header-bar [data-header-form]");
         this.dropdown.style.width = `${Math.min(440, window.innerWidth - 16)}px`;
-        CCUI.place(this.dropdown, { anchor: field && field.getClientRects().length ? field : container, gap: 6 });
-        if (!release) release = CCUI.floating.open(closeDropdown, { panel: this.dropdown, anchor: this.input });
+        cd.place(this.dropdown, { anchor: field && field.getClientRects().length ? field : container, gap: 6 });
+        if (!release) release = cd.floating.open(closeDropdown, { panel: this.dropdown, anchor: this.input });
       });
       document.addEventListener("click", (event) => {
         if (!container.contains(event.target)) closeDropdown();
@@ -3285,75 +3050,15 @@
     }
   };
 
-  // src/components/tagsCheckboxDropdown.ts
-  function createTagsCheckboxDropdown(initialItems, initialValues, onChange2, opts = {}) {
-    let items = [...initialItems];
-    let selected = new Set(initialValues);
-    const trigger = el("button", { type: "button", class: "custom-select" });
-    trigger.setAttribute("aria-haspopup", "true");
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.setAttribute("aria-label", opts.ariaLabel ?? "Tags");
-    const labelSpan = el("span", { class: "custom-select-label" });
-    const chevron = el("span", { class: "custom-select-chevron" });
-    chevron.setAttribute("aria-hidden", "true");
-    trigger.append(labelSpan, chevron);
-    const setLabel = () => {
-      labelSpan.textContent = selected.size ? `Tags (${selected.size})` : "Tags";
-    };
-    setLabel();
-    function renderPanel(panel) {
-      panel.replaceChildren();
-      if (!items.length) {
-        const empty = el("p", { class: "hint", style: "padding: var(--space-2);" });
-        empty.textContent = opts.emptyMessage ?? "No tags exist yet.";
-        panel.append(empty);
-        return;
-      }
-      const list = el("div", { class: "action-menu-checkbox-list" });
-      for (const item2 of items) {
-        const row = el("label", { class: "action-menu-item action-menu-checkbox" });
-        const checkbox = el("input", { type: "checkbox", value: String(item2.id) });
-        checkbox.checked = selected.has(item2.id);
-        checkbox.addEventListener("change", () => {
-          if (checkbox.checked) selected.add(item2.id);
-          else selected.delete(item2.id);
-          setLabel();
-          onChange2?.(Array.from(selected));
-        });
-        row.append(checkbox, document.createTextNode(item2.name));
-        list.append(row);
-      }
-      panel.append(list);
-    }
-    trigger.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (isActionMenuOpenFor(trigger)) {
-        closeActionMenu();
-        return;
-      }
-      openActionMenu({
-        trigger,
-        align: "left",
-        matchTriggerWidth: true,
-        ariaLabel: opts.ariaLabel ?? "Tags",
-        renderContent: renderPanel
-      });
-    });
-    return {
-      element: trigger,
-      getValues: () => Array.from(selected),
-      setValues: (ids) => {
-        selected = new Set(ids);
-        setLabel();
-      },
-      setItems: (newItems) => {
-        items = [...newItems];
-        const validIds = new Set(items.map((item2) => item2.id));
-        selected = new Set([...selected].filter((id2) => validIds.has(id2)));
-        setLabel();
-        if (isActionMenuOpenFor(trigger)) closeActionMenu();
-      }
-    };
+  // Several tags to pick from: Curodav's dropdown with "Tags (2)" on its button.
+  function createTagsCheckboxDropdown(items, values, onChange2, opts = {}) {
+    const box = cd("choice", { mode: "filter", count: true, label: window.t("Tags"), search: "always" });
+    const fill = (list, on) => { box.options = list.map((tag2) => ({ value: String(tag2.id), label: tag2.name, checked: on.includes(tag2.id) })); };
+    const ids = () => box.value.map(Number);
+    fill(items, [...values]);
+    box.addEventListener("change", () => onChange2?.(ids()));
+    box.make();
+    return { element: box, getValues: ids, setValues: (on) => { box.value = on; }, setItems: (list) => fill(list, ids()) };
   }
 
   // src/views/boardDetail.ts
@@ -3417,13 +3122,14 @@
       withSelect: true,
       isSelecting: () => selected.size > 0,
       infiniteScroll: true,
-      emptyMessage: "This board is empty.",
+      emptyMessage: window.t("This board is empty"),
+      emptyText: window.t("Add pictures to it from their menu."),
       menuActions: [
         { action: "avatar", label: window.t("Set as avatar") },
         { action: "banner", label: window.t("Set as banner") },
         { action: "board_cover", label: window.t("Set as this board's cover") },
         { action: "tags", label: window.t("Edit tags"), icon: "tag", dividerBefore: true },
-        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "square-plus" },
         { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       fetchPage: (cursor) => api.listItems({
@@ -3641,7 +3347,7 @@
     };
   }
   function openTagToggleModal(tags, active, onToggle) {
-    const modal = openModal({ maxWidth: "380px", title: window.t("Subboard tags") });
+    const modal = openModal({ kind: "view", title: window.t("Subboard tags") });
     const hint = el("p", { class: "hint" });
     hint.textContent = window.t("Activating a tag adds a tab that filters this board down to items carrying it.");
     const list = el("div", { class: "checkbox-list", style: "margin-top:12px;" });
@@ -3660,18 +3366,14 @@
       list.append(empty);
     }
     modal.body.append(hint, list);
-    appendModalCloseButton(modal, "Close");
+    appendDone(modal, cd.h("button", { type: "button", class: "btn primary", onclick: () => modal.close() }, window.t("Done")));
   }
   function openBoardSettingsModal(board2, onSaved, onDeleted) {
-    const modal = openModal({ className: "simple-modal-body", maxWidth: "440px", title: window.t("Board settings") });
+    const modal = openModal({ className: "rows-modal-body", kind: "view", maxWidth: "440px", title: window.t("Board settings"), menu: deleteEntry(() => remove()) });
     let current2 = board2;
-    const nameLabel = el("label");
-    nameLabel.textContent = window.t("Name");
     const nameInput = el("input", { type: "text" });
     nameInput.value = current2.name;
-    const descLabel = el("label");
-    descLabel.textContent = window.t("Description");
-    const descInput = el("textarea");
+    const descInput = el("textarea", { rows: "1" });
     descInput.value = current2.description ?? "";
     const saveDetails = guard(async () => {
       const name = nameInput.value.trim();
@@ -3688,13 +3390,6 @@
     descInput.addEventListener("change", saveDetails);
     let queryBlock = null;
     if (board2.is_dynamic) {
-      queryBlock = el("div", { style: "margin-top:14px;" });
-      const queryLabel = el("label");
-      queryLabel.textContent = window.t("Saved-search filters");
-      const modeLabel = el("label", { style: "margin-top:10px;" });
-      modeLabel.textContent = window.t("Match");
-      const tagsLabel = el("label", { style: "margin-top:10px;" });
-      tagsLabel.textContent = window.t("Tags");
       const checkedIds = new Set(board2.query_tags.map((t) => t.id));
       const tagsDropdown = createTagsCheckboxDropdown(
         store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })),
@@ -3724,18 +3419,14 @@
         () => void saveQuery(),
         { ariaLabel: window.t("Match") }
       );
-      queryBlock.append(queryLabel, modeLabel, modeSelect.element, tagsLabel, tagsDropdown.element);
+      queryBlock = cd.rows(window.t("Saved-search filters"), cd.openRow("filter", window.t("Match"), modeSelect.element), cd.openRow("tag", window.t("Tags"), tagsDropdown.element));
       void store.loadTags().then(() => {
         tagsDropdown.setItems(store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })));
       });
     }
-    modal.body.append(nameLabel, nameInput, descLabel, descInput);
+    modal.body.append(cd.rows(window.t("Board"), cd.openRow("type", window.t("Name"), nameInput), cd.openRow("align-left", window.t("Description"), descInput)));
     if (queryBlock) modal.body.append(queryBlock);
-    const deleteBtn = el("button", { class: "delete-link", type: "button" });
-    deleteBtn.textContent = window.t("Delete board");
-    deleteBtn.addEventListener(
-      "click",
-      guard(async () => {
+    const remove = guard(async () => {
         const confirmed = await confirmDialog(
           `Delete the board "${current2.name}"? The images in it are not deleted \u2014 only the board.`,
           "Delete board"
@@ -3745,37 +3436,22 @@
         modal.close();
         onDeleted();
         toast("Board deleted");
-      })
-    );
-    modal.footer.append(deleteBtn);
-    appendModalCloseButton(modal, "Close");
+      });
+    const done = el("button", { class: "btn primary", type: "button" });
+    done.textContent = window.t("Done");
+    done.addEventListener("click", () => modal.close());
+    appendDone(modal, done);
   }
 
   // src/components/boardModal.ts
   function openBoardCreateModal(onCreated) {
-    const modal = openModal({ maxWidth: "420px", title: window.t("New board") });
-    const nameLabel = el("label");
-    nameLabel.textContent = window.t("Name");
-    const nameInput = el("input", {
-      type: "text",
-      name: "name",
-      placeholder: "e.g. Studies & Palettes"
-    });
-    const descLabel = el("label");
-    descLabel.textContent = window.t("Description");
-    const descInput = el("textarea", { name: "description", rows: "2" });
-    const dynamicRow = el("div", { class: "field-row", style: "margin-top:14px;" });
-    const dynamicLabel = el("span");
-    dynamicLabel.textContent = window.t("Saved-search board");
-    const dynamicSwitch = toggleSwitch(false, void 0, "Saved-search board");
+    const nameInput = el("input", { type: "text", name: "name", autocomplete: "off", "aria-label": window.t("Name") });
+    const descInput = el("textarea", { name: "description", rows: "2", "aria-label": window.t("Description") });
+    const dynamicSwitch = toggleSwitch(false, void 0, "Fill by rules");
     const dynamicToggle = dynamicSwitch.input;
-    dynamicRow.append(dynamicLabel, dynamicSwitch.element);
+    const modal = openModal({ kind: "new", className: "rows-modal-body", title: window.t("New board") });
     const dynamicHint = el("p", { class: "hint" });
     dynamicHint.textContent = window.t("A saved-search board has no fixed contents: it always shows every item carrying the tags you pick, and updates itself as you tag things.");
-    const queryBlock = el("div");
-    queryBlock.hidden = true;
-    const modeLabel = el("label");
-    modeLabel.textContent = window.t("Match");
     const modeSelect = createSelect(
       [
         { value: "any", label: window.t("Any of these tags (OR)") },
@@ -3785,22 +3461,23 @@
       void 0,
       { ariaLabel: window.t("Match") }
     );
-    const tagsLabel = el("label");
-    tagsLabel.textContent = window.t("Tags");
     const tagsDropdown = createTagsCheckboxDropdown(
       store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })),
       [],
       void 0,
       { emptyMessage: "No tags exist yet, so a saved-search board would be empty." }
     );
-    queryBlock.append(modeLabel, modeSelect.element, tagsLabel, tagsDropdown.element);
+    const queryBlock = cd.rows(window.t("Rules"), cd.openRow("list-checks", window.t("Match"), modeSelect.element), cd.openRow("tag", window.t("Tags"), tagsDropdown.element));
+    queryBlock.append(dynamicHint);
+    queryBlock.hidden = true;
     dynamicToggle.addEventListener("change", () => {
       queryBlock.hidden = !dynamicToggle.checked;
     });
-    const create = el("button", { class: "btn primary" });
-    create.textContent = window.t("Create board");
-    modal.body.append(nameLabel, nameInput, descLabel, descInput, dynamicRow, dynamicHint, queryBlock);
+    const create = createButton("Create");
+    modal.body.append(cd.rows(window.t("Board"), cd.openRow("type", window.t("Name"), nameInput), cd.openRow("align-left", window.t("Description"), descInput),
+      cd.openRow("wand-sparkles", window.t("Fill by rules"), dynamicSwitch.element)), queryBlock);
     appendModalActions(modal, create);
+    nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); create.click(); } });
     nameInput.focus();
     void store.loadTags().then(() => {
       tagsDropdown.setItems(store.tags.map((tag2) => ({ id: tag2.id, name: tag2.name })));
@@ -3918,7 +3595,8 @@
       // after a refresh, before anything is re-selected) would let a plain
       // click open the photo instead of selecting it.
       isSelecting: () => bulkMode,
-      emptyMessage: "No items match this search.",
+      emptyMessage: window.t("No picture matches"),
+      emptyText: window.t("Try another word or fewer filters."),
       // Same action set as the board detail's ⋮ menu (minus "set as this
       // board's cover", which only makes sense inside one) — one menu learned
       // once and found everywhere, rather than the Feed's cards offering fewer
@@ -3927,7 +3605,7 @@
         { action: "avatar", label: window.t("Set as avatar") },
         { action: "banner", label: window.t("Set as banner") },
         { action: "tags", label: window.t("Edit tags"), icon: "tag", dividerBefore: true },
-        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "square-plus" },
         { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       // Random isn't a real backend sort key — it's the separate `random` flag.
@@ -4051,10 +3729,10 @@
     const untaggedGrid = new Grid({
       minColumnWidth: 190,
       infiniteScroll: true,
-      emptyMessage: "No untagged items.",
+      emptyMessage: window.t("Every picture has a tag"),
       menuActions: [
         { action: "tags", label: window.t("Edit tags"), icon: "tag" },
-        { action: "add_to_board", label: window.t("Add to board"), icon: "addBoard" },
+        { action: "add_to_board", label: window.t("Add to board"), icon: "square-plus" },
         { action: "delete", label: window.t("Delete photo"), icon: "trash", danger: true }
       ],
       fetchPage: (cursor) => api.untagged(cursor),
@@ -4123,6 +3801,10 @@
         desc.textContent = board2.description ?? "";
         card.append(cover, title, desc);
         card.addEventListener("click", () => navigate({ view: "board", id: board2.id }));
+        cd.contextMenu(card, () => [
+          { label: window.t("Open"), icon: "layout-grid", onSelect: () => navigate({ view: "board", id: board2.id }) },
+          { label: window.t("Board settings"), icon: "settings", onSelect: () => openBoardSettingsModal(board2, () => renderBoards(), () => renderBoards()) },
+        ]);
         boardsGrid.append(card);
       }
       const add = el("button", { class: "new-board-card" }, `${icon("plus")}<span>New board</span>`);
@@ -4147,43 +3829,30 @@
   // src/components/linkModal.ts
   function openLinkModal(link2, onSaved) {
     const modal = openModal({
-      className: "link-modal-body",
-      maxWidth: "400px",
+      className: "rows-modal-body",
+      kind: link2 ? "view" : "new",
+      menu: link2 ? deleteEntry(() => remove()) : null,
+      maxWidth: link2 ? "400px" : void 0,
       title: link2 ? "Edit link" : "Save a link"
     });
-    const nameLabel = el("label");
-    nameLabel.textContent = window.t("Title");
     const nameInput = el("input", { type: "text", name: "title" });
     nameInput.value = link2?.title ?? "";
-    const urlLabel = el("label");
-    urlLabel.textContent = window.t("Address");
     const urlInput = el("input", { type: "text", name: "url" });
     urlInput.value = link2?.url ?? "";
-    const groupLabel = el("label");
-    groupLabel.textContent = window.t("Keyword");
     const groupInput = el("input", {
       type: "text",
       name: "group"
     });
     groupInput.value = link2?.group_name ?? "";
-    const save = el("button", { class: "btn primary" });
-    save.textContent = window.t("Save");
-    let remove;
-    if (link2) {
-      remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = window.t("Delete");
-      remove.addEventListener(
-        "click",
-        guard(async () => {
+    const save = link2 ? el("button", { class: "btn primary" }, window.t("Done")) : createButton("Create");
+    const remove = guard(async () => {
           if (!await confirmDialog(`Delete the "${link2.title}" link?`, "Delete")) return;
           await api.deleteLink(link2.id);
           modal.close();
           onSaved();
-        })
-      );
-    }
-    modal.body.append(nameLabel, nameInput, urlLabel, urlInput, groupLabel, groupInput);
-    appendModalActions(modal, save, remove);
+        });
+    modal.body.append(cd.rows(window.t("Link"), cd.openRow("type", window.t("Title"), nameInput), cd.openRow("link", window.t("Address"), urlInput), cd.openRow("tag", window.t("Keyword"), groupInput)));
+    if (link2) appendDone(modal, save); else appendModalActions(modal, save);
     save.addEventListener(
       "click",
       guardForm(modal.body, async () => {
@@ -4251,25 +3920,24 @@
       })
     );
     const menuBtn = el("button", { class: "icon-btn", "aria-label": `${link2.title} actions` }, icon("kebab", true));
-    menuBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      toggleActionMenu({
-        trigger: menuBtn,
-        ariaLabel: `${link2.title} actions`,
-        sections: [
-          {
-            items: [
-              { action: "cover", label: window.t("Choose a cover"), icon: "upload" },
-              { action: "edit", label: window.t("Edit"), icon: "edit" }
-            ]
-          }
-        ],
-        onAction: (action) => {
-          if (action === "cover") coverInput.click();
-          else if (action === "edit") openLinkModal(link2, onChanged);
+    const menu = {
+      trigger: menuBtn,
+      ariaLabel: `${link2.title} actions`,
+      sections: [
+        {
+          items: [
+            { action: "cover", label: window.t("Choose a cover"), icon: "upload" },
+            { action: "edit", label: window.t("Edit"), icon: "edit" }
+          ]
         }
-      });
-    });
+      ],
+      onAction: (action) => {
+        if (action === "cover") coverInput.click();
+        else if (action === "edit") openLinkModal(link2, onChanged);
+      }
+    };
+    menuBtn.addEventListener("click", (event) => { event.stopPropagation(); toggleActionMenu(menu); });
+    cd.contextMenu(card, () => menuEntries(menu));
     header.append(menuBtn);
     card.append(header, coverInput);
     if (link2.group_name?.trim()) {
@@ -4303,7 +3971,9 @@
       if (!visible.length) {
         body.append(
           emptyStateMessage(
-            nsfwMode ? "No NSFW links yet." : "No links yet. Save one to get started."
+            nsfwMode ? window.t("No NSFW links yet") : window.t("No links yet"),
+            window.t("Save one from the + button."),
+            "link"
           )
         );
         return;
@@ -4449,45 +4119,22 @@
   // src/components/categoryModal.ts
   function openCategoryModal(category2, onSaved) {
     const modal = openModal({
-      className: "simple-modal-body",
-      maxWidth: "380px",
-      title: category2 ? "Edit category" : "Add category"
+      className: "rows-modal-body",
+      kind: category2 ? "view" : "new",
+      menu: category2 ? deleteEntry(() => remove()) : null,
+      maxWidth: category2 ? "380px" : void 0,
+      title: category2 ? "Edit category" : "New category"
     });
-    const nameLabel = el("label");
-    nameLabel.textContent = window.t("Name");
     const nameInput = el("input", { type: "text", name: "name", placeholder: "e.g. Character" });
     nameInput.value = category2?.name ?? "";
-    const appearanceRow = el("div", { class: "field-grid", style: "margin-top:14px;" });
-    const colorCol = el("div");
-    const colorLabel = el("label");
-    colorLabel.textContent = window.t("Color");
     const colorPicker = createColorPicker(category2?.color ?? "#457b9d", void 0, "Color");
-    colorCol.append(colorLabel, colorPicker.element);
-    const iconCol = el("div");
-    const iconLabel = el("label");
-    iconLabel.textContent = window.t("Icon");
     const iconPicker = createIconPicker(DECORATIVE_ICON_KEYS, category2?.icon, void 0, {
       allowNone: true,
       ariaLabel: "Icon"
     });
-    iconCol.append(iconLabel, iconPicker.element);
-    appearanceRow.append(colorCol, iconCol);
-    const linksRow = el("div", {
-      style: "display:flex; align-items:center; gap:8px; font-size:13px; margin-top:14px;"
-    });
     const links = toggleSwitch(category2?.links_enabled ?? false, void 0, "Tags can link out");
-    const linksText = el("span");
-    linksText.textContent = window.t("Tags can link out (e.g. creator profiles)");
-    linksRow.append(links.element, linksText);
-    const save = el("button", { class: "btn primary" });
-    save.textContent = window.t("Save");
-    let remove;
-    if (category2) {
-      remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = window.t("Delete category");
-      remove.addEventListener(
-        "click",
-        guard(async () => {
+    const save = category2 ? el("button", { class: "btn primary" }, window.t("Done")) : createButton("Create");
+    const remove = guard(async () => {
           if (!await confirmDialog(
             `Delete "${category2.name}"? Tags under it become uncategorized \u2014 they are not deleted.`,
             "Delete"
@@ -4497,11 +4144,9 @@
           await api.deleteTagCategory(category2.id);
           modal.close();
           onSaved();
-        })
-      );
-    }
-    modal.body.append(nameLabel, nameInput, linksRow, appearanceRow);
-    appendModalActions(modal, save, remove);
+        });
+    modal.body.append(cd.rows(window.t("Category"), cd.openRow("type", window.t("Name"), nameInput), cd.openRow("palette", window.t("Color"), colorPicker.element), cd.openRow("sparkles", window.t("Icon"), iconPicker.element), cd.openRow("link", window.t("Tags link out"), links.element)));
+    if (category2) appendDone(modal, save); else appendModalActions(modal, save);
     save.addEventListener(
       "click",
       guardForm(modal.body, async () => {
@@ -4535,55 +4180,42 @@
 
   // src/components/graphRuleModal.ts
   function categoryField(labelText, categories, selectedId, fieldName) {
-    const label = el("label");
-    label.textContent = labelText;
     const select = createSelect(
       categories.map((category2) => ({ value: String(category2.id), label: category2.name })),
       selectedId !== void 0 ? String(selectedId) : String(categories[0]?.id ?? ""),
       void 0,
       { ariaLabel: labelText, name: fieldName }
     );
-    const row = el("div");
-    row.append(label, select.element);
-    return { row, select };
+    return { row: cd.openRow("folder", labelText, select.element), select };
   }
   function openGraphRuleModal(rule2, categories, onSaved) {
     const modal = openModal({
-      className: "simple-modal-body",
-      maxWidth: "420px",
-      title: rule2 ? "Edit rule" : "Add rule"
+      className: "rows-modal-body",
+      kind: rule2 ? "view" : "new",
+      menu: rule2 ? deleteEntry(() => remove()) : null,
+      maxWidth: rule2 ? "420px" : void 0,
+      title: rule2 ? "Edit rule" : "New rule"
     });
-    const nameLabel = el("label");
-    nameLabel.textContent = window.t("Name (optional)");
     const nameInput = el("input", {
       type: "text",
       name: "name",
       placeholder: "e.g. Hide Category\u2192Character"
     });
     nameInput.value = rule2 && rule2.name.includes(" \u2715 ") && rule2.name.includes(" via ") ? "" : rule2?.name ?? "";
-    const from = categoryField("Don\u2019t connect", categories, rule2?.from_category.id, "from_category_id");
-    const to = categoryField("to", categories, rule2?.to_category.id, "to_category_id");
-    const via = categoryField("when connected via", categories, rule2?.via_category.id, "via_category_id");
+    const from = categoryField(window.t("Between"), categories, rule2?.from_category.id, "from_category_id");
+    const to = categoryField(window.t("And"), categories, rule2?.to_category.id, "to_category_id");
+    const via = categoryField(window.t("Through"), categories, rule2?.via_category.id, "via_category_id");
     const hint = el("p", { class: "hint", style: "margin:10px 0;" });
     hint.textContent = window.t("Hides the direct edge between the first two categories whenever a tag also connects through the third.");
-    const save = el("button", { class: "btn primary" });
-    save.textContent = window.t("Save");
-    let remove;
-    if (rule2) {
-      remove = el("button", { class: "delete-link", type: "button" });
-      remove.textContent = window.t("Delete rule");
-      remove.addEventListener(
-        "click",
-        guard(async () => {
+    const save = rule2 ? el("button", { class: "btn primary" }, window.t("Done")) : createButton("Create");
+    const remove = guard(async () => {
           if (!await confirmDialog("Delete this rule?", "Delete")) return;
           await api.deleteGraphRule(rule2.id);
           modal.close();
           onSaved();
-        })
-      );
-    }
-    modal.body.append(nameLabel, nameInput, from.row, to.row, via.row, hint);
-    appendModalActions(modal, save, remove);
+        });
+    modal.body.append(cd.rows(window.t("Rule"), cd.openRow("type", window.t("Name"), nameInput), from.row, to.row, via.row), hint);
+    if (rule2) appendDone(modal, save); else appendModalActions(modal, save);
     save.addEventListener(
       "click",
       guardForm(modal.body, async () => {
@@ -5373,7 +5005,7 @@
       await loadCategories();
       if (!data2.nodes.length) {
         canvas.replaceChildren(
-          emptyStateMessage("No tags yet \u2014 tag a few items and the graph will fill in.")
+          emptyStateMessage(window.t("No tags yet"), window.t("Tag a few pictures and the graph fills in."), "tag")
         );
         return;
       }
@@ -5524,7 +5156,7 @@
       headRow.append(heading, purgeAll);
       trashGrid = new Grid({
         minColumnWidth: 190,
-        emptyMessage: window.t("The bin is empty."),
+        emptyMessage: window.t("The bin is empty"),
         fetchPage: (cursor) => api.trash(cursor),
         extra: (item2) => {
           const actions = el("div", { class: "trash-actions" });
@@ -5771,15 +5403,13 @@
     }
   }
   function openDuplicatesModal() {
-    const modal = openModal({ maxWidth: "640px", className: "duplicates-modal-body", customHeader: true });
-    const heading = el("h3");
-    heading.textContent = window.t("Check & merge duplicates");
+    const modal = openModal({ kind: "view", maxWidth: "560px", className: "duplicates-modal-body", title: window.t("Check & merge duplicates") });
     const subhead = el("p", { class: "hint" });
     subhead.textContent = "Pick which copy to keep for each match below \u2014 the rest move to trash.";
-    modal.header?.append(heading, subhead);
+    modal.body.append(subhead);
     const list = el("div", { class: "sidebar-list" });
     modal.body.append(list);
-    appendModalCloseButton(modal, "Close");
+    appendDone(modal, cd.h("button", { type: "button", class: "btn primary", onclick: () => modal.close() }, window.t("Done")));
     void renderNearDuplicatesInto(list, modal.footer);
   }
   function toggleRow(label, value, onChange2) {
@@ -5881,20 +5511,14 @@
     });
   }
   function setupUploads() {
-    const handleFiles = (files) => {
-      if (!files.length) return;
-      closeImportModal();
-      openUploadDialog(files, (outcome) => {
-        reportUpload(outcome);
-        void store.loadTags();
-        navigate(current());
-      });
-    };
-    initAddImages(handleFiles);
-    document.addEventListener("click", (event) => {
-      if (event.target.closest("[data-pineart-import]")) openImportModal(handleFiles);
+    const open = (files, skipped) => openUploadWindow(files, skipped, () => {
+      void store.loadTags();
+      navigate(current());
     });
-    setupDropTarget(handleFiles);
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("[data-pineart-import]")) open();
+    });
+    setupDropTarget(open);
   }
   function setupSwipeNav() {
     const PAGES = [
@@ -5951,15 +5575,14 @@
     );
   }
   var chromeBuilt = false;
-  // Curodav's page drop (ui/fields.js): pictures and folders dropped anywhere are added.
+  // Pictures and folders dropped anywhere are added.
   function setupDropTarget(onFiles) {
-    CCUI.pageDrop({ title: window.t("Drop to add to Pineart"), note: window.t("Pictures or folders"), folders: true,
-      wanted: (file) => file.type.startsWith("image/"), when: () => authenticated && !qs(".modal-overlay"),
+    document.body.append(cd("page-drop", { title: window.t("Drop to add to Pineart"), note: window.t("Pictures or folders"), folders: true,
+      wanted: isPicture, when: () => authenticated && !cd.window.isOpen(),
       onFiles: (images, skipped) => {
-        if (skipped) toast(window.t("%(n)s files were skipped: they are not pictures", { n: skipped }));
         if (!images.length) { toast(window.t("No pictures found in what you dropped"), "error"); return; }
-        onFiles(images);
-      } });
+        onFiles(images, skipped);
+      } }));
   }
   var reconnectTimer = null;
   function watchForReconnect() {

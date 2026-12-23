@@ -17,7 +17,7 @@ import uuid
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import clock, db, modules, tags
+from . import app_defaults, clock, db, modules, tags
 from . import university_evaluation as ue
 from . import university_attendance as ua
 from . import university_plan as up
@@ -119,7 +119,7 @@ def university_settings(request: Request, conn=Depends(get_db)):
         ctx.update(disciplines=up.disciplines(conn, semester), url_for_discipline=url_for_discipline, group=_group.get(),
                    calendar=semester.get("holiday_calendar") or "", credits_planned=up.credits_planned(conn, semester["uid"]),
                    defaults=up.defaults(conn), app_name=db.get_app_meta(conn, "academic_app_name") or "University",
-                   reminder_items=[{"uid": k, "name": n} for k, n in up.REMINDER_CHOICES],
+                   reminder_items=[{"uid": k, "name": n} for k, n in app_defaults.reminder_choices(up.REMINDER_MINUTES)],
                    length_items=[{"uid": k, "name": n} for k, n in up.LENGTH_CHOICES], grade_items=[{"uid": k, "name": k} for k in up.GRADE_CHOICES])
     return templates.TemplateResponse("settings_university.html", ctx)
 
@@ -148,7 +148,8 @@ def semester_form(request: Request, new: str = "", conn=Depends(get_db)):
     semester = None if new else up.current_semester(conn)
     return templates.TemplateResponse("university_semester_modal.html", {
         "request": request, "semester": semester, "calendars": db.list_holiday_calendar_names(conn), "shelves": [],
-        "spaces": [g["name"] for g in db.list_groups(conn)], "space": up.semester_group(conn, semester) if semester else ""})
+        "spaces": [g["name"] for g in db.list_groups(conn)], "space": up.semester_group(conn, semester) if semester else "",
+        "can_delete": bool(semester) and up.semester_is_empty(conn, semester["uid"])})
 
 
 @router.post("/semester")
@@ -175,6 +176,17 @@ def semester_save(name: str = Form(""), start_date: str = Form(""), end_date: st
         return JSONResponse({"ok": True, "uid": saved, "note": note, "save_url": "/settings/academic/semester", "view_url": "/settings/academic/semester",
                              "form_values": {"uid": saved}}, status_code=200 if existing else 201)
     return _note(HOME, note)
+
+
+@router.post("/semester/{uid}/delete")
+def semester_delete(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    if not up.get_semester(conn, uid):
+        raise HTTPException(404, "No such semester")
+    try:
+        up.delete_semester(conn, uid)
+    except up.PlanError as exc:
+        raise HTTPException(409, i18n.gettext(str(exc))) from exc
+    return _saved(x_requested_with, HOME, "Semester deleted")
 
 
 @router.post("/semester/select")

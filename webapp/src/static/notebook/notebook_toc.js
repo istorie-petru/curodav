@@ -71,7 +71,7 @@
     var headers = mount.querySelectorAll(".ce-header, .ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5");
     nav.innerHTML = "";
     if (!headers.length) {
-      nav.appendChild(window.ccEmptyState("No headings yet"));
+      // Nothing to show: the note sidebar hides the Outline part while it is empty (style.css "Note sidebar").
       return;
     }
     var counters = { part: 0, chapter: 0, section: 0, subsection: 0, paragraph: 0 };

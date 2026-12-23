@@ -111,8 +111,7 @@
 
     const params = new URLSearchParams({ date: from, end_date: to });
     const url = `/events/new?${params.toString()}`;
-    if (window.CCModal) window.CCModal.open(url);
-    else window.location.href = url; // modal.js failed to load -- don't strand the user
+    cd.window.open(url);
   });
 
   document.addEventListener("pointercancel", () => {

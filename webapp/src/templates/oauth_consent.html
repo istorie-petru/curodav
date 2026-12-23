@@ -7,9 +7,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="{{ static_url('favicon-32.png') }}">
     <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
     <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
 <body>
+{% include "_icons_sprite.html" %}
     <div class="auth-wrap">
         <div class="auth-card">
             <h1 class="auth-brand">{{ icon('command') }} {{ _("Connect an app") }}</h1>
@@ -28,5 +30,6 @@
             {% endif %}
         </div>
     </div>
+<script src="{{ static_url('ui/kit.js') }}"></script>
 </body>
 </html>

@@ -21,7 +21,7 @@
 
    Reuses _look_picker.html's `look_picker` macro completely unchanged for
    the actual swatch/icon grid markup+CSS (exactly the "Labels already do
-   this" mechanism the plan called for) -- look_picker.js's own trigger-
+   this" mechanism the plan called for) -- ui/kit/pickers.js's own trigger-
    preview sync already works per-id regardless of how many independent
    instances are on one page, so passing it row-scoped `color_field`/
    `icon_field` names is enough to make every row's picker fully
@@ -41,7 +41,7 @@
               picker stays fully interactive either way. #}
 {% from "_look_picker.html" import look_picker %}
 {% macro notebook_field_option_row(value, color, icon_name, row_key, form_id, colors, icon_groups, locked=false) %}
-<div class="vi-row vf-list-row notebook-field-option-row">
+<div class="vi-row vf-list-row notebook-field-option-row" data-repeatable-row>
     <span class="vi-k">{{ icon('list', 'icon-sm') }}{{ _("Option") }}</span>
     <div class="vi-v vi-edit vf-inline">
     {% if locked %}

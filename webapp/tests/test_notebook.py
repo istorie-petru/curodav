@@ -13,6 +13,7 @@ import json
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -309,12 +310,35 @@ class TestDocumentPageLayout:
     def test_the_document_page_always_has_the_sidebar_and_the_view_switch(self, conn):
         _document(conn, uid="d1", title="Thesis Notes")
         body = notebook_router.document_page(uid="d1", request=_bare_request("/notebook/d1"), conn=conn).body.decode()
-        assert 'class="notebook-sidebar"' in body and "notebook-sidebar-toggle" in body
+        assert 'class="notebook-sidebar nb-side cd-side"' in body and "notebook-sidebar-toggle" in body
         assert "notebook-page-stacked" not in body
         assert 'id="nb-view-switch"' in body
 
 
 class TestCreateDocument:
+    def test_made_on_the_notebook_page_it_opens_in_the_note_window(self, conn):
+        resp = notebook_router.create_document(title="Here", open_note="1", open_in="window", x_requested_with="fetch", conn=conn)
+        assert resp.status_code == 303 and resp.headers["location"].endswith("/window")
+        plain = notebook_router.create_document(title="There", open_note="1", x_requested_with="fetch", conn=conn)
+        assert not plain.headers["location"].endswith("/window")
+
+    def test_the_notebook_pages_plus_makes_a_note_in_the_shown_space(self, conn):
+        """István 2026-12-22: + makes a blank note at once (no form) in the space the page shows, opened as a new note."""
+        from src import tags as tag_store
+
+        space = db.ensure_group(conn, "History")
+        resp = notebook_router.create_document(open_note="1", open_in="quick", space=space, x_requested_with="fetch", conn=conn)
+        assert resp.headers["location"].endswith("/window?new=1")
+        uid = resp.headers["location"].split("/")[2]
+        assert db.get_notebook_document(conn, uid)["title"] == "Untitled"
+        assert tag_store.item_space(conn, "notebook", uid) == space
+
+    def test_the_note_window_has_the_title_and_only_space_and_tags(self, conn):
+        _document(conn, uid="d1", title="Untitled")
+        body = notebook_router.note_window("d1", _bare_request("/notebook/d1/window"), new="1", conn=conn).body.decode()
+        assert 'class="nw-title" value=""' in body and "data-md-new" in body
+        assert 'id="nb-props"' in body and "nb-addprop" not in body
+
     def test_create_document_with_label_json_response(self, conn):
         resp = notebook_router.create_document(label="University", x_requested_with="fetch", conn=conn)
         assert resp.status_code == 201
@@ -410,7 +434,7 @@ class TestCreateDocument:
         _document(conn, uid="d1", title="Thesis Notes", note_type="research")
         body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
         assert 'id="nb-title"' in body and 'value="Thesis Notes"' in body
-        assert 'id="nb-props"' in body and 'data-vi-field="kind"' in body and 'data-vi-field="space"' in body
+        assert 'id="nb-props"' in body and tag(body, "cd-row", field="kind") and tag(body, "cd-row", field="space")
         assert "/notebook/d1/properties" not in body
 
     def test_kind_is_one_choice_of_note_each_type_and_template(self, conn):
@@ -584,11 +608,15 @@ class TestRightPanel:
                                                                    f'B<sup class="cdx-footnote-ref" data-footnote-data="{other}"></sup></p>'}}]}
         assert notebook_panel.cited_pages(content) == {"w1": ["12-14", "3"], "w2": ["3"]}
 
-    def test_the_page_has_the_four_tabs(self, conn):
+    def test_the_panel_is_one_column_without_tabs(self, conn):
+        """István 2026-12-22: the tab strip went; the parts stack like the Notebook page's folder sidebar, the add rows at the foot."""
         _document(conn, uid="d1")
         body = notebook_router.document_page("d1", _bare_request("/notebook/d1"), conn=conn).body.decode()
-        for name in ("outline", "links", "sources", "highlights"):
-            assert f'data-notebook-sidebar-tab="{name}"' in body and f'data-notebook-sidebar-panel="{name}"' in body
+        assert "data-notebook-sidebar-tab" not in body and 'id="notebook-toc"' in body
+        assert 'data-rsb-handle="notebook"' in body  # the same width as the Notebook page's sidebar
+        for add in ('href="/notebook/d1/glossary"', 'data-glossary-autofill="d1"', 'href="/notebook/d1/bibliography"'):
+            assert add in body
+        assert "Linked from" not in body and "Highlights" not in body  # empty parts do not show
 
 
 class TestNoteWindow:

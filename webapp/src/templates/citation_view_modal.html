@@ -4,34 +4,24 @@
 {% import "_citation_field_groups.html" as cg with context %}
 {% from "_inputs.html" import text_input as cg_text, upload_input %}
 {# A library entry's page reads like a book's (curodav-notes features/library-entries.md): the cover, title and the facts that matter
-   in the header with its main action; below, the edition's filled fields one per row, "Add a field" for the rest; beside, its
-   notes, highlights and other editions. Every field is edited in place through the one form (static/view_form.js). #}
+   in the header; below, the edition's filled fields one per row, "Add a detail" for the rest; beside, its
+   notes, highlights and other editions. Every field is edited in place through the one form (static/ui/kit/forms.js). #}
 {% block title %}{{ c.title }}{% endblock %}
 {% block content %}
 {% set _readable = editions | selectattr('file_state', 'equalto', 'ok') | list %}
-{% set _menu = (([{'label': _('Download the file'), 'icon': 'download', 'href': '/library/editions/' ~ _readable[0].uid ~ '/file'}] if _readable else []) + ([{'label': _('Sync to Calibre'), 'icon': 'refresh-cw', 'form_action': '/library/' ~ c.uid ~ '/sync'}] if has_book else [])) %}
-{# The footer (István 2026-12-12): the three-dots menu at the left and one primary button at the right. Its main part does the
-   entry's main action (Read, Track, Open link) or, with none, Done; its arrow holds Done and the quick actions Cite and New note.
-   "Add a field" sits under the rows, as "Add a detail" does in the other windows. #}
-{% set _cite_attrs %}data-entry-cite="{{ reference }}"{% if handle %} data-entry-handle="{{ handle }}"{% endif %}{% endset %}
-{% set _primary %}<div class="btn-split entry-primary">
-{% if action.href %}<a class="btn primary btn-split-main" href="{{ action.href }}"{% if action.external %} target="_blank" rel="noopener"{% endif %}>{{ icon(action.icon, 'icon-sm') }} <span class="btn-split-label">{{ action.label|tr }}</span></a>
-{% elif action.status %}<button type="submit" class="btn primary btn-split-main" form="entry-track-form">{{ icon(action.icon, 'icon-sm') }} <span class="btn-split-label">{{ action.label|tr }}</span></button>
-{% else %}<a href="#" class="btn primary btn-split-main modal-done" data-modal-cancel><span class="btn-split-label">{{ _("Done") }}</span></a>{% endif %}
-<div class="action-menu btn-split-more">
-    <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="{{ _("More options") }}" title="{{ _("More options") }}" aria-haspopup="true" aria-expanded="false">{{ icon('chevron-down', 'icon-sm') }}</button>
-    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
-        {% if action.href or action.status %}<a href="#" class="action-menu-item" role="menuitem" data-modal-cancel>{{ icon('check', 'icon-sm') }} {{ _("Done") }}</a>{% endif %}
-        <button type="button" class="action-menu-item" role="menuitem" {{ _cite_attrs }}>{{ icon('quote', 'icon-sm') }} {{ _("Cite") }}</button>
-        <button type="button" class="action-menu-item" role="menuitem" data-entry-new-note="/library/{{ c.uid }}/new-note">{{ icon('notebook', 'icon-sm') }} {{ _("New note about it") }}</button>
-    </div></div>
-</div>
-</div>{% endset %}
-{% call modal(kind="view", title=c.title, done_html=_primary, size="large", back=(return_to or none), back_name='Back',
+{# Done alone in the footer; ⋯ holds the entry's main action first (Read, Track, Open link), then Cite and New note, Delete last (István 2026-12-21). #}
+{% set _main = [{'label': action.label, 'icon': action.icon, 'href': action.href, 'new_tab': action.external}] if action.href else ([{'label': action.label, 'icon': action.icon, 'form_action': '/library/' ~ c.uid ~ '/track', 'fields': {'status': action.status}, 'keep_open': true}] if action.status else []) %}
+{% set _cite = {'data-entry-cite': reference} %}{% if handle %}{% set _void = _cite.update({'data-entry-handle': handle}) %}{% endif %}
+{% set _menu = _main + [{'label': 'Cite', 'icon': 'quote', 'attrs': _cite}, {'label': 'New note about it', 'icon': 'notebook', 'attrs': {'data-entry-new-note': '/library/' ~ c.uid ~ '/new-note'}}]
+    + ([{'label': 'Download the file', 'icon': 'download', 'href': '/library/editions/' ~ _readable[0].uid ~ '/file'}] if _readable else [])
+    + ([{'label': 'Sync to Calibre', 'icon': 'refresh-cw', 'form_action': '/library/' ~ c.uid ~ '/sync'}] if has_book else []) %}
+{% call modal(kind="view", title=c.title, size="large", back=(return_to or none), back_name='Back',
               retire=[{'action': 'delete', 'url': '/library/' ~ c.uid ~ '/delete', 'mode': 'confirm', 'label': delete_label, 'redirect': none, 'change': none}], done_menu=_menu) %}
 {% set _first = c.authors[0] if c.authors else {} %}
 {% set _type = c.type %}
 {% set _types = [] %}{% for t_key, t_label in citation_types %}{% set _void = _types.append({'uid': t_key, 'name': t_label}) %}{% endfor %}
+{#- a type that came from elsewhere (an import) is one of the choices too, in words, so the row and its menu say the same -#}
+{% if _type and not (_types | selectattr('uid', 'equalto', _type) | list) %}{% set _void = _types.append({'uid': _type, 'name': (_type | replace('_', ' ') | replace('-', ' ') | capitalize)}) %}{% endif %}
 {% set _sel = (editions | selectattr('uid', 'equalto', selected_edition) | list | first) if selected_edition else none %}
 <div class="entry-page" data-modal-wide>
 <form method="post" id="citation-form" class="vf-form entry-main" action="/library/{{ c.uid }}/update" enctype="multipart/form-data" data-view-form
@@ -103,10 +93,7 @@
 <input type="hidden" name="ed_url" value="{{ _sel.url if _sel and _sel.url else '' }}">
 <input type="hidden" name="ed_edition" value="{{ _sel.edition if _sel and _sel.edition else '' }}">
 </section>
-<div class="action-menu vf-add-detail entry-add-field" data-entry-add-field>
-    <button type="button" class="action-menu-trigger vf-add-detail-btn" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}<span>{{ _("Add a field") }}</span></button>
-    <div class="action-menu-panel" role="menu"><div class="action-menu-section" data-entry-add-list></div></div>
-</div>
+<cd-menu class="vf-add-detail entry-add-field" data-entry-add-field icon="plus" trigger-class="vf-add-detail-btn" text="{{ _("Add a detail") }}" label="{{ _("Add a detail") }}"></cd-menu>
 </form>
 
 <aside class="entry-side" aria-label="{{ _("About this entry") }}">
@@ -130,6 +117,5 @@
     </div>
 </aside>
 </div>
-{% if action.status %}<form method="post" action="/library/{{ c.uid }}/track" id="entry-track-form" hidden><input type="hidden" name="status" value="{{ action.status }}"></form>{% endif %}
 {% endcall %}
 {% endblock %}

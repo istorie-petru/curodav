@@ -77,8 +77,8 @@
     panel.style.width = Math.min(460, window.innerWidth - 16) + "px";
     panel.hidden = false;
     // Below the search field, or above it when there is more room (rule F15).
-    window.CCUI.place(panel, { anchor: form, gap: 6 });
-    release = window.CCUI.floating.open(close, { panel, anchor: button });
+    cd.place(panel, { anchor: form, gap: 6 });
+    release = cd.floating.open(close, { panel, anchor: button });
     button.setAttribute("aria-expanded", "true");
   }
   // The chips in the field, the badge on the button, and the button only where the page has a list.

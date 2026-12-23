@@ -1,13 +1,25 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Modules - Settings") }}{% endblock %}
+{% block title %}{{ _("Apps - Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
 {% from "_action_menu.html" import action_menu %}
 {% from "_settings_rows.html" import row_badge %}
-{{ page_header_narrow("Modules", "puzzle") }}
+{{ page_header_narrow("Apps", "puzzle") }}
 <div class="settings-stack">
 {% include "_flash.html" %}
+{# Every app's own settings, in the sidebar's order (ST-1); the switches follow. #}
+{% call section_row('') %}{{ _("Settings of each app") }}{% endcall %}
+<div class="card settings-hub">
+    {% for a in app_pages %}
+    <a class="calendar-row settings-row settings-hub-row" href="{{ a.url }}">
+        <span class="settings-row-icon">{{ icon(a.icon) }}</span>
+        <span class="settings-row-text"><span class="settings-row-name">{{ a.name|tr }}</span></span>
+        <span class="spacer"></span>
+        <span class="settings-row-chevron">{{ icon('chevron-right', 'icon-sm') }}</span>
+    </a>
+    {% endfor %}
+</div>
 {% call section_row('') %}{{ _("Apps you can switch on or off") }}{% endcall %}
 <div class="card">
     {% for m in module_rows %}

@@ -17,8 +17,8 @@
 </div>
 {% endmacro %}
 {% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-kinds/delete?name=' ~ (kind.name | urlencode), 'confirm': 'Delete the "' ~ kind.name ~ '" type?'}] if (not is_new and kind.name != 'Term') else [] %}
-{% call modal(kind="view", title=(kind.name or 'New entry type'), size="medium", menu=_menu) %}
-<form method="post" id="entry-kind-form" class="vf-form" action="/settings/notebook/entry-kinds" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-kinds/" data-vf-required="name"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if not is_new else 'new'), form=(none if not is_new else 'entry-kind-form'), title=(kind.name or 'New entry type'), size="medium", menu=_menu) %}
+<form method="post" id="entry-kind-form" class="vf-form" action="/settings/notebook/entry-kinds"{% if not is_new %} data-view-form{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ kind.name }}">
 {% call vf_group('Entry type') %}
 {% if kind.name == 'Term' %}<input type="hidden" name="name" value="Term">{% call vi_row('tag', 'Name') %}{{ _("Term") }}{% endcall %}

@@ -3,8 +3,27 @@ exact dates; the timeline follows, the files do not change."""
 
 from __future__ import annotations
 
-from tests.test_captures_api import API, _h, _jpeg, _send, client  # noqa: F401
-from tests.test_api_access import app_client  # noqa: F401
+import pytest
+
+from tests.captures_helpers import API, READ_TOKEN, bearer, cap, jpeg_bytes, upload  # noqa: F401
+
+
+@pytest.fixture
+def client(cap):  # noqa: F811
+    cap.admin()  # the phone's token is the admin's
+    return cap.client()
+
+
+def _h(client, token=None):
+    return bearer(token) if token else bearer()
+
+
+def _send(client, h, name, data):
+    return upload(client, data, name, prefix=API, headers=h)
+
+
+def _jpeg(colour="red", taken="2026:05:04 10:20:30") -> bytes:
+    return jpeg_bytes(colour, taken)
 
 
 def _taken(client, h, uid):
@@ -34,4 +53,4 @@ def test_wrong_dates_are_refused(client):
     for body in ({"uids": [a], "day": "2026-02-30"}, {"uids": [a], "day": "2026-02-01", "time": "25:00"}, {"uids": [a], "shift_minutes": 0},
                  {"uids": [a], "shift_minutes": "soon"}, {"uids": []}, {"exact": {a: "yesterday"}}):
         assert client.post(f"{API}/items/date", json=body, headers=h).status_code == 422, body
-    assert client.post(f"{API}/items/date", json={"uids": [a], "shift_minutes": 5}, headers=_h(client, "read:images")).status_code == 403
+    assert client.post(f"{API}/items/date", json={"uids": [a], "shift_minutes": 5}, headers=_h(client, READ_TOKEN)).status_code == 403

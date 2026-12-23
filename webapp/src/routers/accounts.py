@@ -295,7 +295,7 @@ def view_entry(uuid: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/entry/{uuid}/update-field")
 async def update_field(uuid: str, request: Request, conn=Depends(get_db)):
-    """In-place edit from the view window (static/view_inline.js): one field, saved at once."""
+    """In-place edit from the view window (static/ui/kit/rows.js): one field, saved at once."""
     state = _open(request, conn)
     payload = await request.json()
     value = payload.get("value") if isinstance(payload.get("value"), str) else ""

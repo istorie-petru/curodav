@@ -11,6 +11,7 @@
     <div class="task-group" data-kind="{{ grp.kind }}" data-name="{{ grp.name }}"{% if grp.kind == 'date' and grp.name == 'Overdue' %} data-no-drop{% endif %}>
     {% if grp.kind != 'plain' %}{% call section_row(muted=grp.kind in ('unassigned', 'completed')) %}{% if grp.kind == 'label' %}<a class="shelf-link" href="/labels/{{ grp.name | urlencode }}">{{ grp.name }}</a>{% else %}{{ grp.name }}{% endif %}{% endcall %}{% endif %}
     {% set _group = loop.index %}{% for t in grp.tasks %}{{ task_list_row(t, group=_group) }}{% endfor %}
+    {% if grp.more %}{% set more = grp.more %}{% set next_offset = grp.tasks | length %}{% include "_tasks_load_more.html" %}{% endif %}
     </div>
     {% endfor %}
 </div>

@@ -4,19 +4,17 @@
 {% block title %}{{ sec.label|tr }}{% endblock %}
 {% block content %}
 {# The two parts of the course sheet that are plain text: the title with its short name, and the other notes. #}
-{% call modal(kind="form", title=(d.name ~ ': ' ~ ('title and short name' if sec.key == 'identification' else 'other notes')), size="medium", form='university-sheet-form') %}
-<div class="card">
+{% call modal(kind="action", title=(d.name ~ ': ' ~ (_("title and short name") if sec.key == 'identification' else _("other notes"))), size="small", form='university-sheet-form') %}
 <form method="post" id="university-sheet-form" action="/settings/academic/sheet/{{ d.name|urlencode }}">
     <input type="hidden" name="section" value="{{ sec.key }}">
     <div class="field-grid">
         {% if sec.key == 'identification' %}
         <div class="field field-wide"><label>{{ _("Title") }}</label>{{ text_input({'name': 'name', 'value': d.name, 'required': true}) }}</div>
-        <div class="field"><label>{{ _("Short name") }}</label>{{ text_input({'name': 'f_abbreviation', 'value': short}) }}</div>
+        <div class="field field-wide"><label>{{ _("Short name") }}</label>{{ text_input({'name': 'f_abbreviation', 'value': short}) }}</div>
         {% else %}
         <div class="field field-wide"><label>{{ _("Other notes") }}</label>{{ textarea_input({'data-md': '', 'name': 'f_summary', 'rows': 6}, notes_text) }}</div>
         {% endif %}
     </div>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

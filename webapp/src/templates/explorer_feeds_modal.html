@@ -1,48 +1,32 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
-{% from "_inputs.html" import text_input, textarea_input %}
-{# Add a feed / Save a link (routers/explorer_feeds.py). Two columns, one input per row cell, every input with its shelf:
-   the address on its own row, then what the user may name or group it by, then (feeds) how it is kept. The only button
-   is the primary in the footer; a refused address comes back as a toast. #}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{# Add a feed / Save a link (routers/explorer_feeds.py): the address first, then what it is named and grouped by, then (feeds) how it
+   is kept. A refused address comes back as a toast. #}
 {% block title %}{{ title|tr }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title=title, form='explorer-feeds-form', creating=true, save_label='Add', save_icon='plus') %}
-<form method="post" id="explorer-feeds-form" action="/explorer/feeds/new" data-cc-async autocomplete="off">
+{% call modal(kind="new", title=title, form='explorer-feeds-form', creating=true, save_label='Add', save_icon='plus') %}
+<form method="post" id="explorer-feeds-form" class="vf-form" data-usual="title keyword keywords keyword_new keywords_new importance keep_limit" action="/explorer/feeds/new" data-cc-async autocomplete="off">
     <input type="hidden" name="kind" value="{{ kind }}">
-    {% set ms_form_id = 'explorer-feeds-form' %}{% set ms_remote = '' %}{% set ms_wide = false %}{% set ms_hidden = false %}
-    <div class="field-grid">
-        <div class="field field-wide">
-            <label for="feeds-url">{{ ('Site or feed address' if kind == 'feed' else 'Address')|tr }}</label>
-            {{ text_input({'name': 'url', 'id': 'feeds-url', 'type': 'url', 'required': true, 'autofocus': true, 'inputmode': 'url'}) }}
-        </div>
-        <div class="field">
-            <label for="feeds-title">{{ ('Name' if kind == 'feed' else 'Title')|tr }}</label>
-            {{ text_input({'name': 'title', 'id': 'feeds-title'}) }}
-        </div>
-        {% if kind == 'feed' %}
-        {% set ms_mode = 'single' %}{% set ms_allow_new = true %}{% set ms_name = 'keyword' %}{% set ms_label = _('Keyword') %}
-        {% set ms_items = [{'uid': '', 'name': _('None')}] %}{% for k in keywords %}{% set _void = ms_items.append({'uid': k, 'name': k}) %}{% endfor %}
-        {% set ms_selected = '' %}
-        {% include "_widget_list_multiselect.html" %}
-        {% set ms_allow_new = false %}{% set ms_name = 'importance' %}{% set ms_label = _('Importance') %}
-        {% set ms_items = [] %}{% for i in importances %}{% set _void = ms_items.append({'uid': i, 'name': i|capitalize}) %}{% endfor %}
-        {% set ms_selected = importance %}
-        {% include "_widget_list_multiselect.html" %}
-        {% set ms_name = 'keep_limit' %}{% set ms_label = _('Keep at most') %}
-        {% set ms_items = [] %}{% for n in keep_choices %}{% set _void = ms_items.append({'uid': n|string, 'name': n|string}) %}{% endfor %}
-        {% set ms_selected = keep_limit|string %}
-        {% include "_widget_list_multiselect.html" %}
-        {% else %}
-        {% set ms_mode = 'select' %}{% set ms_allow_new = true %}{% set ms_name = 'keywords' %}{% set ms_label = _('Keywords') %}
-        {% set ms_items = [] %}{% for k in keywords %}{% set _void = ms_items.append({'uid': k, 'name': k}) %}{% endfor %}
-        {% set ms_selected = [] %}
-        {% include "_widget_list_multiselect.html" %}
-        <div class="field field-wide">
-            <label for="feeds-note">{{ _("Note") }}</label>
-            {{ textarea_input({'name': 'note', 'id': 'feeds-note', 'rows': 3}) }}
-        </div>
-        {% endif %}
-    </div>
+    {% call vi_rows('Feed' if kind == 'feed' else 'Link') %}
+    {{ fr.text_row('link', 'Address', 'url', '', '', open=true, attrs={'type': 'url', 'required': true, 'autofocus': true, 'inputmode': 'url'}) }}
+    {{ fr.text_row('type', 'Name' if kind == 'feed' else 'Title', 'title', '', 'Taken from the page') }}
+    {% if kind == 'feed' %}
+    {% set _keys = [{'uid': '', 'name': _('None')}] %}{% for k in keywords %}{% set _void = _keys.append({'uid': k, 'name': k}) %}{% endfor %}
+    {{ fr.pick_row('hash', 'Keyword', 'keyword', _keys, '', 'explorer-feeds-form', 'Add a keyword', allow_new=true) }}
+    {% set _imp = [] %}{% for i in importances %}{% set _void = _imp.append({'uid': i, 'name': i|capitalize}) %}{% endfor %}
+    {{ fr.pick_row('flag', 'Importance', 'importance', _imp, importance, 'explorer-feeds-form') }}
+    {% set _keep = [] %}{% for n in keep_choices %}{% set _void = _keep.append({'uid': n|string, 'name': n|string}) %}{% endfor %}
+    {{ fr.pick_row('archive', 'Keep at most', 'keep_limit', _keep, keep_limit|string, 'explorer-feeds-form') }}
+    {% else %}
+    {% call(part) vf_row('hash', 'Keywords') %}{% if part == 'show' %}<span class="vi-empty">{{ _("Add keywords") }}</span>{% else %}
+    {% set ms_form_id = 'explorer-feeds-form' %}{% set ms_mode = 'select' %}{% set ms_allow_new = true %}{% set ms_name = 'keywords' %}{% set ms_label = _('Keywords') %}{% set ms_wide = false %}
+    {% set ms_items = [] %}{% for k in keywords %}{% set _void = ms_items.append({'uid': k, 'name': k}) %}{% endfor %}{% set ms_selected = [] %}
+    {% include "_widget_list_multiselect.html" %}{% endif %}{% endcall %}
+    {% call(part) vf_row('align-left', 'Note', cls='vf-row-wide vf-row-text') %}{% if part == 'show' %}<span class="vi-empty">{{ _("Add a note") }}</span>{% else %}{% from "_inputs.html" import textarea_input %}<div class="field field-wide"><label class="sr-only" for="feeds-note">{{ _("Note") }}</label>{{ textarea_input({'name': 'note', 'id': 'feeds-note', 'rows': 3, 'placeholder': _('Note')}) }}</div>{% endif %}{% endcall %}
+    {% endif %}
+    {% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

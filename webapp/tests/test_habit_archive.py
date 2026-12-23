@@ -35,6 +35,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db, habit_view
@@ -143,16 +144,16 @@ class TestHabitFormArchiveButton:
         body = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
         assert 'action="/tasks/h1/archive"' in body
         assert 'action="/tasks/h1/unarchive"' not in body
-        footer = body[body.index('class="modal-footer"'):]
+        footer = tag(body, "cd-menu", slot="more").inner
         # Calm windows: Archive sits in the footer's three-dots menu, Done is the one button.
-        assert 'action="/tasks/h1/archive"' in footer and "modal-view-menu" in footer and "Archive" in footer
+        assert 'action="/tasks/h1/archive"' in footer and "Archive" in footer
 
     def test_archived_habit_offers_restore_button(self, conn):
         _habit(conn, "h1", title="Meditate", status="archived")
         body = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
         assert 'action="/tasks/h1/unarchive"' in body
         assert 'action="/tasks/h1/archive"' not in body
-        assert "Restore" in body.split('class="modal-footer"')[1]
+        assert "Restore" in tag(body, "cd-menu", slot="more").inner
 
     def test_still_no_visible_status_field(self, conn):
         # The Archive button must not reintroduce the generic Status

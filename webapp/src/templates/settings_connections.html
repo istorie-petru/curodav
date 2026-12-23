@@ -29,7 +29,7 @@
     {% for app in apps %}
     {% if app.tokens %}
     {% for t in app.tokens %}
-    {% call item_row(app.name, 'Connected · ' ~ used(t) ~ (' · since ' ~ (t.created_at|short_day) if app.tokens | length > 1 else ''), app.icon) %}
+    {% call item_row(app.name, 'Connected · ' ~ used(t) ~ (' · since ' ~ (t.created_at|short_day) if app.tokens | length > 1 else '') ~ ' · ' ~ t.access, app.icon) %}
     {{ token_menu(t, app.name, [{'label': _('Connect another phone'), 'icon': 'qr-code', 'form_action': '/settings/api-access/apps/' ~ app.key, 'modal_follow': true}]) }}
     {% endcall %}
     {% endfor %}
@@ -66,6 +66,7 @@
     {% set _name = t.client_name or t.name %}
     {% call item_row(_name, t.access ~ ' · ' ~ used(t), ('plug' if t.kind == 'oauth' else 'key')) %}{{ token_menu(t, _name) }}{% endcall %}
     {% endfor %}
+    {{ link_row('/settings/connections/api', 'API reference', 'Every call, what it takes and what it answers', icon_name='book-open') }}
     {{ link_row('/settings/connections/activity', 'Activity', 'What tools changed, with undo', icon_name='activity') }}
     {{ link_row('/settings/api-access/new', 'New token', 'For a script or a tool without sign-in', modal=true, icon_name='plus') }}
 </div>

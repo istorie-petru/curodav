@@ -204,7 +204,7 @@
       // A move the server refused, or one that never reached it, is said; the redraw below puts the bar back.
       const postMove = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         .then((r) => { if (!r.ok) throw new Error(r.status); })
-        .catch(() => { if (window.ccToast) window.ccToast({ message: window.t("Could not save that move. Reverted."), variant: "error" }); });
+        .catch(() => { cd.toast({ message: window.t("Could not save that move. Reverted."), variant: "error" }); });
       if (finishedMode === "move") {
         const newStart = addDays(startAt, deltaDaysFinal);
         const duration = dayDiff(startAt, dueAt);

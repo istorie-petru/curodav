@@ -312,7 +312,7 @@
  "Your order": "Ordinea ta",
  "fills itself": "se umple singură",
  "Collections": "Colecții",
- "Fill by rules": "Umple după reguli",
+ "Fill by rules": "După reguli",
  "Everything": "Tot",
  "Current picture": "Imaginea actuală",
  "Current cover": "Coperta actuală",
@@ -395,5 +395,12 @@
  "The sources found nothing sure for %(t)s.": "Sursele nu au găsit nimic sigur pentru %(t)s.",
  "Theme and mode": "Temă și mod",
  "Use the built-in list": "Folosește lista inclusă",
- "Your cover removed": "Coperta ta a fost scoasă"
+ "Your cover removed": "Coperta ta a fost scoasă",
+ "%(which)s could not be reached. Try again in a moment.": "%(which)s nu a putut fi contactat. Încearcă din nou peste puțin timp.",
+ "Already in your library": "Deja în biblioteca ta",
+ "Choose or drop books and documents": "Alege sau trage aici cărți și documente",
+ "Games have no online source: fill in the details.": "Jocurile nu au o sursă online: completează detaliile.",
+ "Add a subject": "Adaugă un subiect",
+ "Add alternate names": "Adaugă nume alternative",
+ "Name of the field": "Numele câmpului"
 }

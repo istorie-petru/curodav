@@ -7,19 +7,21 @@ Feature document: curodav-notes/documentation/audit-images-pineart-2026-12-05.md
 
 from __future__ import annotations
 
-from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
+from fastapi import Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .. import art, art_images
+from .. import api_contract, art, art_images
 from ..api_auth import require_any
+from ..api_contract import takes
+from ..api_models import bodies
+from ..api_models import images as m
+from ..api_models.art import ArtSaved
 from ..deps import get_db
 
-router = APIRouter(prefix="/api/v1/images", tags=["api-v1"])
+router = api_contract.router("/api/v1/images")
 Read = Depends(require_any("read:images", "read:media"))
 Write = Depends(require_any("write:images", "write:media"))
-Fields = Annotated[dict[str, Any], Body()]
 
 
 def _run(call, *args, **kwargs):
@@ -31,24 +33,24 @@ def _run(call, *args, **kwargs):
         raise HTTPException(422, detail={"error": "invalid", "message": str(exc)}) from None
 
 
-@router.get("")
+@router.get("", response_model=m.ImagePage, operation_id="imagesList")
 def pictures(q: str = "", album: str = "", cursor: str = "", limit: int = 60, sensitive: bool = False, fit: float = 0, conn=Depends(get_db), token=Read):
     """A page of pictures, newest first; `fit` (width over height) keeps those that suit that shape. Pictures with a sensitive keyword are left out unless asked for."""
     return _run(art_images.page, conn, q, album, cursor, limit, sensitive, fit)
 
 
-@router.get("/albums")
+@router.get("/albums", response_model=m.ImageAlbums, operation_id="imagesAlbums")
 def albums(sensitive: bool = False, conn=Depends(get_db), token=Read):
     return {"albums": art_images.albums(conn, sensitive)}
 
 
-@router.get("/{uid}")
+@router.get("/{uid}", operation_id="imagesFile", **api_contract.binary("image/webp"))
 def rendition(uid: str, w: int = 480, sensitive: bool = False, conn=Depends(get_db), token=Read):
     """The picture as WebP, as wide as the next step of 160, 480, 960, 1600 or 2400 above `w`."""
     return FileResponse(_run(art_images.rendition, conn, uid, w, sensitive), media_type="image/webp", headers={"Cache-Control": "private, max-age=31536000"})
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=ArtSaved, operation_id="imagesUpload")
 async def upload(file: UploadFile = File(...), title: str = Form(""), album: str = Form(""), conn=Depends(get_db), token=Write):
     """Keeps one picture, once however often it is sent; `album` is a board filled by hand."""
     data = await file.read(art.MAX_BYTES + 1)
@@ -56,8 +58,8 @@ async def upload(file: UploadFile = File(...), title: str = Form(""), album: str
     return {"uid": uid, "new": new}
 
 
-@router.put("/slots/{kind}/{target:path}")
-def slot(kind: str, target: str, body: Fields, conn=Depends(get_db), token=Write):
+@router.put("/slots/{kind}/{target:path}", response_model=m.ImageSlot, operation_id="imagesSlot")
+def slot(kind: str, target: str, body: takes(bodies.ImageSlotBody), conn=Depends(get_db), token=Write):
     """Copies a picture to where `kind` (profile, contact, banner, cover, playlist) keeps its own, cut to `box` (left, top, right, bottom as
     fractions) or the middle. `target` is the avatar or banner of the profile, a contact, page, entry or playlist uid; empty for Home's banner."""
     box = body.get("box")

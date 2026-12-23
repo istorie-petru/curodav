@@ -1,0 +1,12 @@
+{# One time allocation on the Week/Day grid (rule or made by hand alike). Work and Leisure: a thin solid line in the kind's colour
+   on the day's left edge, with its name and hours at its start or its end, where 45 minutes or more have no event. Sleep and
+   Transport: blocks shaped as events, in a light violet or grey, a moon or a bus by the name, the hours below, laid out with the
+   events side by side (István 2026-12-22, "the same shape like normal events"). Events are drawn over it, so it shows only in free time. A click
+   opens it (aim, tasks), a drag moves it, either end stretches it (static/calendar.js). #}
+{% macro time_allocation_block(a) -%}
+<div class="time-alloc ta-{{ a.kind }}{% if a.from_rule %} is-rule{% endif %}" data-url="{{ a.url }}" data-day="{{ a.day }}" data-start="{{ a.start }}" data-end="{{ a.end }}" role="button" tabindex="0" aria-label="{{ _(a.kind_name) }} {{ a.start }}–{{ a.end }}{% if a.aim %} · {{ a.aim }}{% endif %}" data-style="top:{{ a.top_px }}px; height:{{ a.height_px }}px;{% if a.left_pct is defined %} left:{{ a.left_pct }}%; width:{{ a.width_pct }}%;{% endif %}">
+{% if a.kind in ('sleep', 'transport') %}<span class="ta-card{% if a.is_short %} is-short{% endif %}"><span class="ta-card-name">{{ icon('moon' if a.kind == 'sleep' else 'bus', 'icon-sm') }} {{ _(a.kind_name) }}</span><span class="ta-card-time">{{ a.hours }}</span></span>
+{% elif a.label_at %}<span class="ta-label is-{{ a.label_at }}"><span class="ta-name">{{ _(a.kind_name) }} {{ a.hours }}</span></span>{% endif %}
+<span class="ta-resize ta-resize-top" aria-hidden="true"></span><span class="ta-resize" aria-hidden="true"></span>
+</div>
+{%- endmacro %}

@@ -94,27 +94,6 @@ class TestCreateEndpointTask:
         assert task["due_at"] == "2026-09-15"
         assert task["tags"] == ["errands"]
 
-    def test_creates_work_allocations_for_each_timeblock(self, conn):
-        resp = asyncio.run(
-            qcr.create(
-                _post_json_request(
-                    "/api/quick-capture",
-                    {"text": "!t Write bib 15/09/2026 2/08 14:00-16:00 5/09 14:00-16:00 #history"},
-                ),
-                conn=conn,
-            )
-        )
-        data = _json.loads(resp.body.decode())
-        allocations = db.list_work_allocations_for_task(conn, data["uid"])
-        # Two timeblocks, each a real, dated, 2-hour session -- not pinned
-        # to a specific year here, since the parser's own short-date year
-        # inference is relative to the real clock at test-run time (see
-        # test_quick_capture_parser.py's TestApproximateDateHandling for
-        # that logic tested against a fixed `today`).
-        assert len(allocations) == 2
-        for a in allocations:
-            assert a["start_at"].endswith("T14:00:00")
-            assert a["end_at"].endswith("T16:00:00")
 
     def test_no_title_is_a_400_not_a_500(self, conn):
         resp = asyncio.run(qcr.create(_post_json_request("/api/quick-capture", {"text": "!t 15/09/2026"}), conn=conn))

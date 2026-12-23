@@ -1,23 +1,10 @@
 {# "All apps" (layout audit 2026-12-11, option B): a button at the foot of a sidebar that opens every app that is on, grouped. Pinning
    is done in Settings, Appearance, Sidebar. The main sidebar and the apps with a sidebar of their own (Sound, Pineart, Captures) use
-   the same button and panel, at the foot of their sidebar (István 2026-12-12); static/ui/all_apps.js opens and closes it.
+   the same button and panel, at the foot of their sidebar (István 2026-12-12); static/ui/kit/lists.js draws, opens and closes it.
    `cls` is the sidebar's own link class; `current` is the active tab the open app answers to. #}
 {% macro all_apps_button(cls='') -%}
 <button type="button" class="{{ cls }} sidebar-all-apps-btn" data-all-apps aria-haspopup="dialog" aria-expanded="false" aria-controls="all-apps-panel" title="{{ _("All apps") }}" aria-label="{{ _("All apps") }}">{{ icon('grid') }}<span>{{ _("All apps") }}</span></button>
 {%- endmacro %}
 {% macro all_apps_panel(current='', cls='') -%}
-<div class="all-apps-panel {{ cls }}" id="all-apps-panel" role="dialog" aria-label="{{ _("All apps") }}" hidden>
-    {% for g in sidebar_app_groups(request) %}
-    <div class="all-apps-group">
-        <div class="all-apps-title">{{ g.title|tr }}</div>
-        <div class="all-apps-grid">
-            {% for app in g.apps %}
-            <div class="all-apps-tile{% if current in app.tabs %} is-current{% endif %}">
-                <a href="{{ app.href }}" class="all-apps-link"><span class="all-apps-icon">{{ icon(app.icon) }}</span><span class="all-apps-name">{{ app.name|tr }}</span></a>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endfor %}
-</div>
+<cd-all-apps class="{{ cls }}">{% for g in sidebar_app_groups(request) %}{% for app in g.apps %}<cd-app group="{{ g.title|tr }}" href="{{ app.href }}" icon="{{ app.icon }}"{% if current in app.tabs %} current{% endif %}>{{ app.name|tr }}</cd-app>{% endfor %}{% endfor %}</cd-all-apps>
 {%- endmacro %}

@@ -30,6 +30,5 @@
     }
   });
 
-  // Kept for modal.js's wireContent() call; nothing to wire per render.
-  window.CCLabelRolePicker = { init() {} };
+  // Kept for ui/kit/window.js's wireContent() call; nothing to wire per render.
 })();

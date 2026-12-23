@@ -30,7 +30,7 @@
 
   // A real destination link inside the drawer (Home/Calendar/.../a Space
   // or Project row) navigates the page away, which makes closing moot in
-  // most cases -- except `data-command-palette-open`/`data-modal`
+  // most cases -- except `data-modal`
   // triggers (Search; "+ New" is hidden on mobile, see style.css), which
   // open an overlay in place instead of a full page load. The one drawer
   // control that must NOT close on click is `.sidebar-tree-toggle` (a
@@ -41,7 +41,7 @@
     if (e.target.closest("a.tab-btn")) close();
   });
 
-  // Drag-down-to-dismiss, same Pointer Events pattern as static/modal.js's
+  // Drag-down-to-dismiss, same Pointer Events pattern as static/ui/kit/window.js's
   // `#modal-handle` (see that file's own comment for why Pointer Events
   // specifically -- one listener covers mouse, touch, and pen instead of
   // wiring each separately).

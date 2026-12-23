@@ -29,7 +29,7 @@ def test_write_tools_show_only_with_their_scope(conn):
 
 
 def test_a_task_is_added_changed_and_ticked_off(conn):
-    made = _call(conn, "save_task", {"title": "Return the atlas", "due_at": "2026-12-20"}, "write:calendar")["result"]["structuredContent"]
+    made = _call(conn, "save_task", {"title": "Return the atlas", "due_at": "2099-12-20"}, "write:calendar")["result"]["structuredContent"]
     uid = made["uid"]
     done = _call(conn, "save_task", {"uid": uid, "status": "done"}, "write:calendar")["result"]["structuredContent"]
     assert done["title"] == "Return the atlas" and db.get_task(conn, uid)["status"] == "done"

@@ -1,0 +1,20 @@
+{# The differences-only snapshots (src/restic_backup.py), newest first; each opens like a database copy, Compare and restore. #}
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_settings_rows.html" import window_group, item_row %}
+{% block title %}{{ _("Snapshots") }}{% endblock %}
+{% block content %}
+{% call modal(kind="view", title="Snapshots", size="medium") %}
+{% for p in problems %}<p class="settings-hint settings-hint-error">{{ p|tr }}</p>{% endfor %}
+{% call window_group('') %}
+{% for s in rows %}
+{% call item_row((s.at | fmt_dt), (s.where_name|tr|capitalize) ~ (' · ' ~ (s.size | filesizeformat) if s.size else '') ~ ('' if s.media else ' · ' ~ _('without books, music, films, pictures and photos')), 'layers') %}
+<a href="/settings/backups/snapshots/{{ s.id }}" data-modal class="icon-btn" title="{{ _("Compare and restore") }}" aria-label="{{ _("Compare and restore") }}">{{ icon('git-pull-request', 'icon-sm') }}</a>
+{% endcall %}
+{% else %}
+{{ empty_state('No snapshots yet', size='compact') }}
+{% endfor %}
+{% endcall %}
+{% endcall %}
+{% endblock %}

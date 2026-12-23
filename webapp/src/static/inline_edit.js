@@ -141,12 +141,10 @@
       }
       const timeoutId = setTimeout(() => {
         pendingOpen.delete(link);
-        if (window.CCModal) {
-          window.CCModal.open(link.getAttribute("data-modal") || link.getAttribute("href"), link);
-        }
+        cd.window.open(link.getAttribute("data-modal") || link.getAttribute("href"), link);
       }, OPEN_DELAY_MS);
       pendingOpen.set(link, timeoutId);
     },
-    true // capture -- see header comment for why this must run before modal.js's own bubble-phase click listener
+    true // capture -- see header comment for why this must run before the window's own bubble-phase click listener
   );
 })();

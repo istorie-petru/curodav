@@ -20,7 +20,7 @@
       }
     } catch (err) {
       btn.removeAttribute("aria-busy");
-      window.ccToast({ message: "Could not load more documents.", variant: "error" });
+      cd.toast({ message: "Could not load more documents.", variant: "error" });
     }
   });
 })();

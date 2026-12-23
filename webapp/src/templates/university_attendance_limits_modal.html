@@ -1,21 +1,17 @@
 {% from "_inputs.html" import number_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, open_row %}
 {% block title %}{{ _("Absences allowed") }}{% endblock %}
 {% block content %}
-{# A line per class kind the course has. Either a share of that kind's classes, or a fixed number of absences, which wins when both are set. #}
-{% call modal(kind="form", title='Absences allowed: ' ~ d.name, size="small", form='university-absences-form') %}
-<div class="card">
+{# A row per class kind the course has. Either a share of that kind's classes, or a fixed number of absences, which wins when both are set. #}
+{% call modal(kind="action", title=_("Absences allowed: %(a)s", a=d.name), size="small", form='university-absences-form') %}
 <form method="post" id="university-absences-form" action="/settings/academic/attendance/{{ d.name|urlencode }}">
-    <div class="uni-table">
-        <span class="uni-table-head"></span><span class="uni-table-head">{{ _("% of classes") }}</span><span class="uni-table-head">{{ _("Or a number") }}</span>
-        {% for r in rows %}
-        <b>{{ r.label|tr }}s</b>
-        {{ number_input({'name': 'pct_' ~ r.kind, 'value': ('%g'|format(r.percent)) if r.percent is not none else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': r.label ~ 's, percent of the classes'}) }}
-        {{ number_input({'name': 'num_' ~ r.kind, 'value': r.number if r.number is not none else '', 'min': 0, 'step': 1, 'aria-label': r.label ~ 's, number of absences'}) }}
-        {% endfor %}
-    </div>
+    {% for title, key in [('Share of classes', 'percent'), ('Or a fixed number', 'number')] %}
+    {% call vi_rows(title) %}{% for r in rows %}
+        {% call open_row('calendar-x', r.label ~ 's') %}{% if key == 'percent' %}{{ number_input({'name': 'pct_' ~ r.kind, 'value': ('%g'|format(r.percent)) if r.percent is not none else '', 'min': 0, 'max': 100, 'step': 'any', 'aria-label': r.label ~ 's, percent of the classes'}) }}<span class="vi-unit">%</span>{% else %}{{ number_input({'name': 'num_' ~ r.kind, 'value': r.number if r.number is not none else '', 'min': 0, 'step': 1, 'aria-label': r.label ~ 's, number of absences'}) }}{% endif %}{% endcall %}
+    {% endfor %}{% endcall %}
+    {% endfor %}
 </form>
-</div>
 {% endcall %}
 {% endblock %}

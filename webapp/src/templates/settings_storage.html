@@ -1,0 +1,71 @@
+{# Settings > Storage (István 2026-12-22: Data split into Storage, Backups and Data): what takes room on the disk, and the second disk. #}
+{% extends "base.html" %}
+{% block title %}{{ _("Storage - Settings") }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('storage.css') }}">{% endblock %}
+{% from "_inputs.html" import upload_input %}
+{% block content %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_section_row.html" import section_row %}
+{% from "_settings_rows.html" import select_row, menu_row, link_row, row_badge %}
+{{ page_header_narrow("Storage", "hard-drive") }}
+<div>
+
+{% if request.query_params.get('note') %}
+<div class="settings-hint settings-hint-accent" data-dm-flash="note">{{ request.query_params.get('note') }}</div>
+{% endif %}
+{% if request.query_params.get('error') %}
+<div class="settings-hint settings-hint-error" data-dm-flash="error">{{ request.query_params.get('error') }}</div>
+{% endif %}
+
+<div class="storage-head">
+{% call section_row('') %}{{ _("Disk") }}{% endcall %}
+{% if disk_use.slices %}{% from "_action_menu.html" import action_menu %}<div class="storage-menu">{{ action_menu([{'label': (_('Counting now') if disk_use.running else _('Count again') ~ ' · ' ~ _('counted %(a)s', a=(disk_use.at | fmt_dt))) ~ ((' · ' ~ _('linked from elsewhere, not counted: %(a)s', a=(disk_use.linked | join(', ')))) if disk_use.linked else ''), 'icon': 'refresh-cw', 'form_action': '/settings/storage/count'}], _('Storage actions')) }}</div>{% endif %}
+</div>
+<div class="card">
+    {% if disk_use.slices %}
+    {% macro share(v) %}{{ '<0.1' if v < 0.1 else ('%.1f' % v if v < 10 else '%.0f' % v) }}%{% endmacro %}
+    <div class="storage-chart">
+        <div class="storage-stats">
+            <div class="storage-stat"><span class="storage-stat-label">{{ _("Total") }}</span><strong>{{ disk_use.disk.total | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("Curodav %(a)s", a=(disk_use.ours | filesizeformat)) }}</span></div>
+            <div class="storage-stat" data-k="free" tabindex="0"><span class="storage-stat-label"><span class="color-dot storage-dot-f" aria-hidden="true"></span>{{ _("Free") }}</span><strong>{{ disk_use.disk.free | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("%(a)s of the disk", a=share(disk_use.free_share)) }}</span></div>
+            <div class="storage-stat" data-k="others" tabindex="0"><span class="storage-stat-label"><span class="color-dot storage-dot-x" aria-hidden="true"></span>{{ _("Other volumes") }}</span><strong>{{ disk_use.others | filesizeformat }}</strong><span class="storage-stat-sub">{{ _("%(a)s of the disk", a=share(disk_use.others_share)) }}</span></div>
+        </div>
+        <div class="storage-body">
+            <div class="storage-donut">
+                <svg viewBox="0 0 200 200" role="img" aria-label="{{ _('How the disk is used') }}">
+                    <defs><pattern id="storage-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="storage-hatch-bg" width="6" height="6"></rect><line class="storage-hatch-line" x1="1" y1="0" x2="1" y2="6"></line></pattern></defs>
+                    {% for s in disk_use.slices if s.path %}<path class="storage-slice {{ s.cls }}" data-k="{{ s.key }}" d="{{ s.path }}" tabindex="0" aria-label="{{ s.label|tr }}: {{ s.bytes | filesizeformat }}"></path>{% endfor %}
+                </svg>
+                <div class="storage-centre" aria-hidden="true">
+                    <div class="storage-tip storage-tip-default"><strong>{{ disk_use.disk.used | filesizeformat }}</strong><span>{{ _("used of %(a)s", a=(disk_use.disk.total | filesizeformat)) }}</span></div>
+                    {% for s in disk_use.slices %}<div class="storage-tip" data-k="{{ s.key }}"><span class="storage-tip-name">{{ s.label|tr }}</span><strong>{{ s.bytes | filesizeformat }}</strong><span>{{ _("%(a)s of the disk", a=share(s.share)) }}</span></div>{% endfor %}
+                </div>
+            </div>
+            <div class="storage-side">
+                <ul class="storage-keys" aria-label="{{ _('Parts') }}">
+                    {% for s in disk_use.slices if s.key not in ('free', 'others') %}<li class="storage-key" data-k="{{ s.key }}" tabindex="0"><span class="color-dot {{ s.dot }}" aria-hidden="true"></span><span class="storage-key-name">{{ s.label|tr }}</span><span class="storage-key-size">{{ s.bytes | filesizeformat }}</span></li>{% endfor %}
+                </ul>
+                {% for s in disk_use.slices if s.hint or s.bits %}<p class="storage-detail" data-k="{{ s.key }}"><span class="storage-detail-name">{{ s.label|tr }}:</span> {% if s.bits %}{% for label, size in s.bits %}{{ label|tr }} {{ size }}{{ ' · ' if not loop.last }}{% endfor %}{% else %}{{ s.hint|tr }}{% endif %}</p>{% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% if disk_use.second_disk %}
+    <div class="settings-field-row storage-row">
+        {{ row_badge('hard-drive') }}
+        <span class="settings-field-label">{{ _("Second disk") }}<span class="settings-field-hint">{{ disk_use.second_disk.path }} · {{ _("free %(a)s of %(b)s", a=(disk_use.second_disk.free | filesizeformat), b=(disk_use.second_disk.total | filesizeformat)) }}</span></span>
+        <span class="spacer"></span>
+        <span class="storage-size">{{ disk_use.second_disk.bytes | filesizeformat }}</span>
+    </div>
+    {% endif %}
+    {% if not disk_use.slices %}
+    {{ menu_row('Counted', ('Counting now' if disk_use.running else ((disk_use.at | fmt_dt) if disk_use.at else 'Not counted yet')) ~ ((' · not counted, linked from elsewhere: ' ~ (disk_use.linked | join(', '))) if disk_use.linked else ''),
+                [{'label': _('Count again'), 'icon': 'refresh-cw', 'form_action': '/settings/storage/count'}], icon_name='hard-drive') }}
+    {% endif %}
+</div>
+
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script defer src="{{ static_url('data_maintenance.js') }}"></script>
+{% endblock %}

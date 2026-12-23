@@ -51,6 +51,12 @@ def test_a_note_without_block_ids_can_be_edited_by_its_text(conn):
     assert blocks[2]["data"]["text"] == "First <strong>idea</strong>"
 
 
+def test_a_new_note_shows_its_links_at_once(conn):
+    hegel = api_write.create_note(conn, title="Hegel", source="api")["uid"]
+    made = api_write.create_note(conn, title="Essay", markdown="See [[Hegel]].", source="api")
+    assert [d["uid"] for d in db.list_notebook_backlinks(conn, hegel)] == [made["uid"]]
+
+
 def test_an_edit_changes_only_what_it_names_and_every_other_block_survives(conn):
     from src import notebook_markdown_check as check
 

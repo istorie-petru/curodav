@@ -21,13 +21,13 @@
   function init() {
     applyLabels(document);
 
-    // Modal content (modal.js innerHTML swap), async-CRUD region refreshes
-    // (async_crud.js's refreshRegion) and quick_add/command-palette inserts
+    // Modal content (ui/kit/window.js innerHTML swap), async-CRUD region refreshes
+    // (async_crud.js's refreshRegion) and quick_add inserts
     // all add nodes to the DOM without ever going through a per-feature
     // re-init hook the way this app's other modal-injected scripts do
     // (wireContent()'s window.CCWhatever.init(body) calls) -- a single
     // MutationObserver covers all of them at once, so this file needs no
-    // wiring into modal.js/async_crud.js at all.
+    // wiring into ui/kit/window.js/async_crud.js at all.
     if (!window.MutationObserver) return;
     var observer = new MutationObserver((mutations) => {
       mutations.forEach((m) => {

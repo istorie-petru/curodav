@@ -14,7 +14,7 @@ from tests.route_walk import every_route
 
 ROUTERS = Path(__file__).resolve().parents[2] / "src" / "routers"
 PUBLIC_ROUTE_PREFIXES = ("/static", "/public/")
-PUBLIC_ROUTES = {"/login", "/health", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+PUBLIC_ROUTES = {"/login", "/health"}
 # OAuth discovery, registration and token exchange are public by design (RFC 8414, 9728, 7591, 6749); every other API
 # path answers 401 without a bearer token, which the walk below already accepts.
 OAUTH_PUBLIC_ROUTES = {"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
@@ -107,14 +107,23 @@ SRC = Path(__file__).resolve().parents[2] / "src"
 # without the same review.
 F_STRING_SQL_FILES = {
     "db/citation_library.py", "db/contacts.py", "db/core.py", "db/events.py", "db/labels.py", "db/notebook.py", "db/pages.py", "db/sync.py", "db/tasks.py", "api_activity.py", "api_history.py", "auto_backups.py", "api_service.py", "finance.py", "migrations.py", "migrations_citations.py", "migrations_library.py", "migrations_media.py", "db/media.py", "calibre_library.py", "offline_sync.py", "search_index.py", "secret_store.py", "citation_handles.py",
+    "db/allocations.py", "migrations_time.py", "music_loudness.py",  # reviewed 2026-12-22: "?" placeholder lists, a fixed column list and literal fragments
+    "sources.py", "migrations_sources.py", "notebook_markdown_names.py",  # reviewed 2026-12-22: a fixed column list and "LIKE ?" fragments joined in code, every value bound; PRAGMA of fixed table names
     "db/organisations.py",  # reviewed 2026-12-18: placeholder lists and a fixed CASE fragment only
     "study_page.py", "tags.py", "tags_legacy.py", "university_plan.py", "book_annotations.py",
     "music.py", "explorer_music.py", "files_tree.py", "explorer_files.py",  # reviewed 2026-11-28: fixed table/column lists and code-side WHERE fragments only
     "feeds.py",  # reviewed 2026-12-06: column names come from a fixed tuple and WHERE fragments are literals joined in code, every value is bound
     "art_edit.py", "art_import.py", "art_images.py",  # reviewed 2026-12-01: table and column names are the modules' own tuples and dict keys, never request keys
-    "captures.py", "captures_timeline.py", "captures_albums.py",  # reviewed 2026-12-07: only "?" placeholder lists and code-side WHERE fragments built from literals; every value is bound
-    "captures_search.py", "captures_folders.py",  # reviewed 2026-12-08: code-side WHERE fragments and the shown filter only; every value is bound
-    "captures_similar.py",  # reviewed 2026-12-09: the shown filter and the timeline's fixed field list only; every value is bound
+    "apps/captures/store.py", "apps/captures/timeline.py", "apps/captures/albums.py",  # reviewed 2026-12-07: only "?" placeholder lists and code-side WHERE fragments built from literals; every value is bound
+    "apps/captures/search.py", "apps/captures/folders.py",  # reviewed 2026-12-08: code-side WHERE fragments and the shown filter only; every value is bound
+    "apps/captures/similar.py",  # reviewed 2026-12-09, again 2026-12-20 with `owner = ?` in every one: every value is bound
+    "apps/captures/split.py",  # reviewed 2026-12-20: table names from its own COPIED tuple or sqlite_master, columns from PRAGMA table_info; values bound
+    "apps/captures/ai/people.py", "apps/captures/ai/smart.py",  # reviewed 2026-12-20: the fixed SHOWN condition and "?" lists; values bound
+    "apps/captures/ai/work.py",  # reviewed 2026-12-20: SHOWN and a task name checked against TASKS; values bound
+    "apps/captures/sharing.py",  # reviewed 2026-12-20: SHOWN and conditions built here from album rules (albums.rules_where); values bound
+    "apps/captures/immich.py",  # reviewed 2026-12-20: column names from a fixed dict of Immich details; values bound
+    "apps/captures/videos.py",  # reviewed 2026-12-20: _LEFT is a fixed condition with the TRIES constant; values bound
+    "stable_ids.py",  # reviewed 2026-12-21: table and column names are literals of its callers in code; every value is bound
     "module_kit.py",  # reviewed 2026-12-06: only "?" placeholder lists and code-side WHERE and ORDER fragments; every value is bound
 }
 

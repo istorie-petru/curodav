@@ -201,6 +201,46 @@ def test_insights_has_a_row_per_month_so_far_and_a_row_per_tag(conn):
     assert "Where the money went" in body and "food" in body
 
 
+def test_insights_month_share_with_no_or_tiny_income(conn):
+    """A month without income has no share (it said 100%); a tiny income gives a capped label (it said 475400%)."""
+    bank = account(conn, "Bank", kind="bank", opening="0")
+    txn(conn, bank, "2026-04-02", "income", "0.01")
+    txn(conn, bank, "2026-04-05", "expense", "47.54")
+    txn(conn, bank, "2026-05-05", "expense", "164.05")
+    txn(conn, bank, "2026-06-01", "income", "100")
+    txn(conn, bank, "2026-06-05", "expense", "40")
+    months = {m["month"]: m for m in finance_pages.insights(conn, 2026, "RON", TODAY)["months"]}
+    assert (months["2026-04"]["used"], months["2026-04"]["used_label"]) == (475400, "999%+")
+    assert (months["2026-05"]["used"], months["2026-05"]["used_label"]) == (None, "")
+    assert (months["2026-06"]["used"], months["2026-06"]["used_label"]) == (40, "40%")
+    assert months["2026-07"]["used"] == 0
+    body = router.insights(_request("/finance/insights"), year="2026", conn=conn).body.decode()
+    page = finance_pages.insights(conn, 2026, "RON", TODAY)
+    assert page["earning"] and [c["label"] for c in page["cards"]] == ["Income", "Spent", "Left"]
+    assert [c["args"].get("p") for c in page["cards"]][1:] == ["252%", "152%"]
+    assert "252% of the income" in body and "152% more than came in" in body and "% kept" not in body
+    assert "No income</span>" in body and ">999%+</span>" in body and ">475400%</span>" not in body
+
+
+def test_insights_without_income_reads_the_year_against_itself(conn):
+    """A year with almost no income (2026-12-22, István's own): months against an average month, cards about spending."""
+    _tags(conn, "food")
+    bank = account(conn, "Bank", kind="bank", opening="1000")
+    txn(conn, bank, "2026-04-02", "income", "0.01")
+    txn(conn, bank, "2026-08-05", "expense", "100", tags=["food"])
+    txn(conn, bank, "2026-09-05", "expense", "300")
+    txn(conn, bank, "2026-10-05", "expense", "50", tags=["food"])
+    page = finance_pages.insights(conn, 2026, "RON", TODAY)
+    assert not page["earning"]
+    assert [c["label"] for c in page["cards"]] == ["Spent", "Most in a month", "Mostly on", "Balance", "Income"]
+    months = {m["month"]: m for m in page["months"]}
+    assert (months["2026-08"]["vs"], months["2026-09"]["vs"], months["2026-09"]["bar"]) == (-50, 50, 100)
+    assert months["2026-10"]["vs"] == -75  # the month so far is compared too, but not counted in the average
+    body = router.insights(_request("/finance/insights"), year="2026", conn=conn).body.decode()
+    assert "against an average month" in body and "+50%" in body and "−75%" in body and "about 200.00 a month" in body
+    assert "September 2026" in body and "lasts about 2 months at this rate" in body
+
+
 def test_csv_and_backups_carry_the_new_fields(conn):
     lei, euro = account(conn, "Lei", opening="1000"), account(conn, "Euro", currency="EUR", opening="0", color="violet")
     txn(conn, lei, "2026-10-03", "transfer", "497", to_account_uid=euro, to_amount="100")

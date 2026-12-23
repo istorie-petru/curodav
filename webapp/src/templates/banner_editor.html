@@ -1,90 +1,22 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Page banner") }}{% endblock %}
 {% block content %}
-<!-- Banner editor modal (2026-08-09, routers/banners.py) -- the single
-     dialog for a dashboard page's header banner, opened from edit mode
-     via _page_banner.html's "Add/Change banner" button. Server-rendered
-     #modal-target fragment like dashboard_customize.html: a no-JS click
-     lands here as a full page, while static/modal.js's data-modal strips
-     everything but #modal-target and shows it as a wide dialog.
-
-     The only way to set a banner is uploading a local image -- the
-     SearXNG "search the web" picker was removed 2026-08-11. Legacy
-     searched banners (kind="remote") set before that keep rendering and
-     show their Remove control here; this modal only carries the current
-     banner, the upload form, and the remove form.
-
-     The upload form's hidden file input sits inside its label, so a
-     click on the button opens the picker. 2026-08-29 (direct request,
-     "add the ability to crop, move, aspect ratio... after all image
-     uploads"): file selection now opens the same interactive crop editor
-     contact photos/the profile picture already had (static/
-     avatar_cropper.js, generalized that day to also wire
-     `.banner-upload-input` -- see that file's own header comment), not
-     the old silent-resize-then-submit CCBannerUpload.onFile it replaces.
-     The editor's own Apply always submits this form on completion
-     (banner_editor.html's own upload always did, even before the editor
-     existed) -- the wiring is pure JS (avatar_cropper.js's init() finds
-     `.banner-upload-input` elements itself, same as it always has for
-     `.avatar-upload-input`), no inline onchange needed here any more. A
-     device with JS disabled (or the script failing to load) still
-     submits the original file unchanged -- the crop editor is the only
-     way to pre-process client-side, same honest degradation contact
-     photos already had.
-
-     Variables: scope (page key, "" = Home), page_url (where to return),
-     banner (current banner dict or None). -->
-<div id="modal-target">
-    <div class="modal-header">
-        {% if banner %}
-        <div class="detail-header-inner">
-            <div class="detail-cover-wrap">
-                <div class="detail-cover">
-                    {# Same served /banners/image URL as _page_banner.html when
-                       the banner has local bytes (version) -- never embed the
-                       base64 blob inline, that was the page-size leak. Only a
-                       legacy hotlink-only searched banner (set before the
-                       web-search feature was removed) falls back to its
-                       remote URL. #}
-                    {% if banner.version %}
-                    <img class="detail-cover-img" src="/banners/image?scope={{ scope|urlencode }}&amp;v={{ banner.version }}" alt="{{ banner.alt or '' }}">
-                    {% else %}
-                    <img class="detail-cover-img" src="{{ banner.image_url }}" alt="{{ banner.alt or '' }}" referrerpolicy="no-referrer">
-                    {% endif %}
-                </div>
-            </div>
-            <div class="detail-heading-row">
-                <h1>{{ _("Page banner") }}</h1>
-            </div>
-        </div>
-        {% else %}
-        <h1>{{ _("Page banner") }}</h1>
-        {% endif %}
-    </div>
-    <div class="modal-body">
-        {% from "_picture_picker.html" import picture_picker %}
-        {{ picture_picker('banner_file', 'banner-upload-input', 'banner-upload-form', 'Choose or drop a banner image') }}
-    </div>
-    {% set footer_back_url = page_url %}
-    {% if from_modal %}
-    {% set footer_back_mode = 'modal' %}
-    {% set footer_back_label = _('Cancel') %}
-    {% else %}
-    {% set footer_back_label = _('Done') %}
-    {% endif %}
-    {% set footer_extra_html %}
-    {% if banner %}
-    <form method="post" action="/banners/remove" class="form-inline" data-cc-change="banner" data-cc-action="remove">
-        <input type="hidden" name="scope" value="{{ scope }}">
-        <input type="hidden" name="page_url" value="{{ page_url }}">
-        <button type="submit" class="btn ghost">{{ icon('trash', 'icon-sm') }} {{ _("Clear") }}</button>
-    </form>
-    {% endif %}
-    <form id="banner-upload-form" method="post" action="/banners/upload" enctype="multipart/form-data" class="form-inline" data-cc-change="banner" data-cc-action="upload">
-        <input type="hidden" name="scope" value="{{ scope }}">
-        <input type="hidden" name="page_url" value="{{ page_url }}">
-    </form>
-    {% endset %}
-    {% include "_modal_footer.html" %}
-</div>
+{# A page's own header banner, opened from its edit mode or from Settings: the Upload window for one picture. Variables: scope
+   (page key, "" = Home), page_url (where to return), banner (the current one or None), from_modal. #}
+{% from "_modal.html" import modal %}
+{% set _cover %}{% if banner %}
+<div class="detail-cover-wrap"><div class="detail-cover">
+    {# The served address, never the picture's bytes in the page; a banner from the old web search has only its own address. #}
+    <img class="detail-cover-img" src="{% if banner.version %}/banners/image?scope={{ scope|urlencode }}&amp;v={{ banner.version }}{% else %}{{ banner.image_url }}{% endif %}" alt="{{ banner.alt or '' }}" referrerpolicy="no-referrer">
+</div></div>
+{% endif %}{% endset %}
+{% call modal(kind="upload", title="Page banner", back=(page_url if from_modal else none), cancel_url=(none if from_modal else page_url), cover_html=(_cover if banner else none),
+              form="banner-upload-form", save_label="Upload", save_icon="upload",
+              done_menu=([{'label': 'Clear', 'icon': 'trash', 'danger': true, 'form_action': '/banners/remove', 'change': 'banner', 'form_attrs': {'data-cc-action': 'remove'}, 'fields': {'scope': scope, 'page_url': page_url}}] if banner else none)) %}
+<form id="banner-upload-form" method="post" action="/banners/upload" enctype="multipart/form-data" data-cc-change="banner" data-cc-action="upload">
+    <input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="page_url" value="{{ page_url }}">
+    <cd-uploads field="banner_file" crop="banner" ratio="12" once label="{{ _("Choose or drop a banner image") }}" accept="image/jpeg,image/png,image/gif,image/webp"
+        {%- if from_modal %} back-url="{{ page_url }}"{% endif %} done-url="{{ page_url }}"></cd-uploads>
+</form>
+{% endcall %}
 {% endblock %}

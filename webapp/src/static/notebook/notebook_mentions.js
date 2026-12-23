@@ -151,7 +151,7 @@
     if (!popup || !state) return;
     popup.innerHTML = "";
     if (!state.items.length) {
-      popup.appendChild(window.ccEmptyState("No matches"));
+      popup.appendChild(cd("empty", { title: "No matches", size: "compact" }));
     }
     var lastGroup = "";
     state.items.forEach(function (item, i) {
@@ -185,7 +185,7 @@
     var activeRow = popup.querySelector(".is-active");
     if (activeRow && activeRow.scrollIntoView) activeRow.scrollIntoView({ block: "nearest" });
     // Below the caret, or above it when there is more room (rule F15).
-    window.CCUI.place(popup, { rect: caretRect(state.node, state.start + (state.open || 1) + state.query.length), gap: 6 });
+    cd.place(popup, { rect: caretRect(state.node, state.start + (state.open || 1) + state.query.length), gap: 6 });
   }
 
   function chipFor(item) {
@@ -220,7 +220,7 @@
           icon: isNote ? "file-text" : "tag", color: isNote ? "gray" : "teal",
         });
       })
-      .catch(function () { window.ccToast({ message: "Could not create it", variant: "error" }); });
+      .catch(function () { cd.toast({ message: "Could not create it", variant: "error" }); });
   }
 
   function pick(item) {
@@ -311,7 +311,7 @@
       var url = URLS[value[0]];
       if (!url || !value[1]) return;
       e.preventDefault();
-      if (window.CCModal) window.CCModal.open(url + encodeURIComponent(value[1]));
+      cd.window.open(url + encodeURIComponent(value[1]));
     });
     var scheduled = false;
     new MutationObserver(function () {

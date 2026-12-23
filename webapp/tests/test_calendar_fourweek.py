@@ -361,18 +361,8 @@ class TestFourWeekViewTemplate:
         resp = calendar_router.month_view(_bare_request("/calendar"), year=2026, month=8, conn=conn)
         subnav = self._subnav(resp.body.decode())
         assert '>4-Week<' not in subnav and '>Week<' not in subnav
-        assert '>Month<' in subnav and '>Day<' in subnav
+        assert '>Month<' in subnav and '>Plan<' in subnav  # the one-day view became Plan (2026-12-22)
 
-    def test_day_view_has_no_subnav_and_links_back_to_fourweek(self, conn):
-        # 2026-08-28 follow-up ("day view should also be disabled"): Day
-        # dropped its own Month|Day subnav entirely -- it's link-only now,
-        # reached via 4-Week's day-number/"+N more" links, with a plain
-        # "back to Calendar" pointing at /calendar/fourweek.
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _bare_request(f"/calendar/day/{today_iso}"), conn=conn)
-        body = resp.body.decode()
-        assert 'calendar-subnav' not in body
-        assert 'href="/calendar/fourweek"' in body
 
     def test_fourweek_page_has_no_subnav_cross_links(self, conn):
         resp = calendar_router.four_week_view(_bare_request(), conn=conn)

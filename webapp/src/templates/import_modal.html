@@ -1,16 +1,14 @@
-{% from "_inputs.html" import switch_input, upload_input %}
+{% from "_inputs.html" import switch_input %}
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import open_row, vi_rows %}
 {% block title %}{{ _("Import data") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title='Import data', size="small", form='import-form', save_label='Import', save_id='import-submit-btn', save_icon='upload') %}
+{# static/data_maintenance.js looks inside the listed file and says what it holds. #}
+{% call modal(kind="upload", title='Import data', form='import-form', save_label='Import', save_icon='upload') %}
 <form id="import-form" method="post" action="/export/import/auto" enctype="multipart/form-data" class="dm-import-form">
-    {{ upload_input('file', accept='.ics,.vcf,.csv,.md,.markdown,.zip,.json,text/calendar,text/vcard,text/csv,text/markdown,application/zip,application/json', label='Choose or drop a file', large=true, formats='.ics · .vcf · .csv · .md · .zip · .json', attrs={'required': true, 'data-dm-file': true}) }}
-    <p class="dm-status" data-dm-status role="status"></p>
-    <div class="field">
-        <label for="import-merge">{{ _("Merge with existing data") }}</label>
-        <div class="switch-row">{{ switch_input({'id': 'import-merge', 'name': 'merge', 'value': '1', 'checked': true}) }}</div>
-    </div>
+    <cd-uploads data-dm-files field="file" label="{{ _("Choose or drop a file") }}" formats=".ics · .vcf · .csv · .md · .zip · .json" accept=".ics,.vcf,.csv,.md,.markdown,.zip,.json,text/calendar,text/vcard,text/csv,text/markdown,application/zip,application/json" done-word="{{ _("Imported") }}" done-url="/settings/data-maintenance"></cd-uploads>
+    {% call vi_rows('Existing data') %}{% call open_row('layers', 'Merge') %}{{ switch_input({'name': 'merge', 'value': '1', 'checked': true, 'aria-label': _('Merge with existing data')}) }}{% endcall %}{% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

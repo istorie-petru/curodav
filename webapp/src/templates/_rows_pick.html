@@ -1,12 +1,9 @@
-{# A drop-down for one field of a repeatable row (static/repeatable_rows.js): an action menu whose chosen item goes into a hidden field. #}
+{# A choice for one field of a repeatable row: `proxy` sends it in one hidden input under the row's shared name. #}
 {% macro rows_pick(name, value, items, label) %}{% set label = label|tr %}
 {% set cur = (items | selectattr('value', 'equalto', value | string) | list | first) or items[0] %}
-<div class="action-menu rows-pick"><input type="hidden" name="{{ name }}" value="{{ cur.value }}">
-    <button type="button" class="action-menu-trigger btn ghost rows-pick-trigger" aria-label="{{ label|tr }}"><span class="rows-pick-label">{{ cur.html | safe }}</span>{{ icon('chevron-down', 'icon-sm') }}</button>
-    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
-        {% for it in items %}<button type="button" class="action-menu-item" role="menuitem" data-rows-pick="{{ it.value }}">{{ it.html | safe }}</button>{% endfor %}
-    </div></div>
-</div>
+<cd-choice proxy pill-summary mode="single" class="rows-pick" trigger-class="rows-pick-trigger" name="{{ name }}" label="{{ label }}">
+    {%- for it in items %}<cd-option value="{{ it.value }}"{% if it.value == cur.value %} checked{% endif %}>{{ it.html | safe }}</cd-option>{% endfor -%}
+</cd-choice>
 {% endmacro %}
 
 {# The importance of a topic as a pill: no colour for normal, then one, two and three stars. #}

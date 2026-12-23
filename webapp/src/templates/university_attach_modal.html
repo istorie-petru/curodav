@@ -2,8 +2,7 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ _("Attach to a way of evaluating") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title='Attach: ' ~ title, size="small", form='university-attach-form') %}
-<div class="card">
+{% call modal(kind="action", title=_("Attach: %(a)s", a=title), size="small", form='university-attach-form', save_label='Attach', save_icon='link') %}
 <form method="post" id="university-attach-form" action="/settings/academic/attach">
     <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="uid" value="{{ uid }}"><input type="hidden" name="back" value="{{ back }}">
     <div class="field-grid">
@@ -12,6 +11,5 @@
         {% include '_widget_list_multiselect.html' %}
     </div>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

@@ -7,6 +7,8 @@
     const slot = document.getElementById("notebook-new-fields");
     if (!form || !slot || !form.dataset.fieldsUrl) return;
     const res = await fetch(form.dataset.fieldsUrl + "?template=" + encodeURIComponent(e.target.value));
-    if (res.ok) slot.innerHTML = await res.text();
+    if (!res.ok) return;
+    slot.innerHTML = await res.text();
+    document.getElementById("notebook-new-more").replaceChildren(...slot.querySelectorAll(".vf-add-detail"));
   });
 })();

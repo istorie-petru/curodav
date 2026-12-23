@@ -8,14 +8,29 @@ reimplemented for CSS absolute positioning instead of Qt widget geometry.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import Any
 
-PX_PER_HOUR = 48
+PX_PER_HOUR = 48  # the time grids' hour (University timetable, Study); the calendar draws its own, CALENDAR_PX_PER_HOUR
+# Plan and Week draw an hour 80px tall, so a 15-minute block reads on one line (István 2026-12-22, "the 15min measure a bit
+# bigger"); routers/calendar.py lays its grid out inside use_px_per_hour(CALENDAR_PX_PER_HOUR).
+CALENDAR_PX_PER_HOUR = 80
+_px_now: ContextVar[float] = ContextVar("px_per_hour", default=PX_PER_HOUR)
+
+
+def px_per_hour() -> float:
+    """The hour height of the grid being laid out now."""
+    return _px_now.get()
+
+
+def use_px_per_hour(px: float):
+    """Lays the next grids out at `px` an hour; give the token back to `_px_now.reset`."""
+    return _px_now.set(px)
 GRID_HOURS = 24
 MIN_BLOCK_HEIGHT_PX = 18
 # Below this a block can't fit its name AND time lines (3px padding + two
 # ~15px lines) -- see position_event's `is_short`.
-SHORT_BLOCK_PX = 36
+SHORT_BLOCK_PX = 44  # a half hour (40px) and less: one line
 
 CollapseWindow = tuple[int, int] | None
 
@@ -51,7 +66,7 @@ def grid_height_px(collapse: CollapseWindow) -> float:
     total_minutes = GRID_HOURS * 60
     if collapse:
         total_minutes -= collapse[1] - collapse[0]
-    return round((total_minutes / 60 + 1) * PX_PER_HOUR, 1)
+    return round((total_minutes / 60 + 1) * px_per_hour(), 1)
 
 
 def visible_hours(collapse: CollapseWindow) -> list[dict[str, Any]]:
@@ -69,7 +84,7 @@ def visible_hours(collapse: CollapseWindow) -> list[dict[str, Any]]:
         if collapse and collapse[0] <= minute < collapse[1]:
             continue
         top = collapse_minutes(minute, collapse)
-        hours.append({"hour": h, "top_px": round(top / 60 * PX_PER_HOUR, 1)})
+        hours.append({"hour": h, "top_px": round(top / 60 * px_per_hour(), 1)})
     return hours
 
 
@@ -132,7 +147,7 @@ def pack_overlaps(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def position_event(event: dict[str, Any], collapse: CollapseWindow = None) -> dict[str, Any]:
     """Adds top_px/height_px/left_pct/width_pct for absolute positioning
     inside a `position:relative` day column of height
-    `GRID_HOURS * PX_PER_HOUR` (or `grid_height_px(collapse)` when a
+    `GRID_HOURS * px_per_hour()` (or `grid_height_px(collapse)` when a
     Planner "Hide sleep hours" window is active -- both start and end are
     mapped through `collapse_minutes` BEFORE the pixel math below, so an
     event's block shrinks/shifts exactly as much as the hidden window
@@ -144,9 +159,9 @@ def position_event(event: dict[str, Any], collapse: CollapseWindow = None) -> di
     lane_count = event.get("_lane_count", 1)
     width_pct = 100 / lane_count
     positioned = dict(event)
-    positioned["top_px"] = round(start / 60 * PX_PER_HOUR, 1)
+    positioned["top_px"] = round(start / 60 * px_per_hour(), 1)
     positioned["height_px"] = max(
-        MIN_BLOCK_HEIGHT_PX, round((end - start) / 60 * PX_PER_HOUR, 1)
+        MIN_BLOCK_HEIGHT_PX, round((end - start) / 60 * px_per_hour(), 1)
     )
     positioned["left_pct"] = round(lane * width_pct, 2)
     positioned["width_pct"] = round(width_pct, 2)

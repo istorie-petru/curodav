@@ -38,7 +38,6 @@ from src.routers import label_pages
 from src.routers import contacts as contacts_router
 from src.routers import labels as labels_router
 from src.routers import notebook as notebook_router
-from src.routers import published_lists as published_lists_router
 from src.routers import search as search_router
 from src.routers import settings as settings_router
 from src.routers import taxonomy as taxonomy_router
@@ -69,7 +68,7 @@ def _bare_request(path="/"):
 
 def _request_with_app(path, db_path, backup_dir=None):
     """Same helper as test_display_prefs_settings.py's own -- needed for
-    routes (published_lists' list_index, settings_data_maintenance) that
+    routes (settings_data_maintenance) that
     read request.app.state directly rather than going through the `conn`
     dependency alone."""
     fake_app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(
@@ -85,8 +84,18 @@ def _request_with_app(path, db_path, backup_dir=None):
     )
 
 
+def _header(body: str) -> str:
+    """The page's <cd-header-bar> as the server writes it (2026-12-21:
+    the bar is the kit element; its inner markup is built in the browser
+    by static/ui/kit/header.js, so the server only writes the tag, its
+    attributes and slotted children)."""
+    start = body.index("<cd-header-bar")
+    return body[start:body.index("</cd-header-bar>", start)]
+
+
 def _assert_narrow_header(body: str, title: str, icon_name: str) -> None:
-    assert 'class="page-header-narrow"' in body
+    head = _header(body)
+    assert 'class="page-header-region' in head
     assert "page-header-narrow-title" not in body  # 2026-11-28: the header shows no title
 
 
@@ -147,10 +156,6 @@ class TestPageHeaderNarrowRollout:
         body = settings_router.settings_data_maintenance(req, conn=conn).body.decode()
         _assert_narrow_header(body, "System", "database")
 
-    def test_published_lists(self, conn, tmp_path):
-        resp = published_lists_router.list_index(_request_with_app("/published-lists", tmp_path / "cache.sqlite"), conn=conn)
-        _assert_narrow_header(resp.body.decode(), "System", "share-2")
-
     def test_dashboard_now_uses_the_narrow_header(self, conn):
         # 2026-09-25 (ui-cleanup item 2): "all banners should be narrow --
         # even on dashboard pages". Home's greeting is the title, next to
@@ -158,9 +163,8 @@ class TestPageHeaderNarrowRollout:
         from src.routers import dashboard as dashboard_router
 
         body = dashboard_router.dashboard_view(_bare_request("/"), conn=conn).body.decode()
-        assert 'class="page-header-narrow' in body
+        assert "<cd-header-bar" in body
         assert "page-banner-avatar" not in body
-
 
 
 class TestNarrowHeaderActionsSlot:
@@ -182,7 +186,8 @@ class TestNarrowHeaderActionsSlot:
         assert 'type="search" name="q"' not in body
         # When and Group by live in the header's filter panel only (calm by default: no second dropdown row).
         assert "filter-dropdown-trigger" not in body
-        assert 'data-filter-name="date_filter"' in body and 'data-filter-name="group"' in body
+        head = _header(body)
+        assert '"name": "date_filter"' in head and '"name": "group"' in head
 
     def test_contacts_toolbar_row_is_gone(self, conn):
         resp = contacts_router.list_contacts(_bare_request("/contacts"), conn=conn)
@@ -197,14 +202,6 @@ class TestNarrowHeaderActionsSlot:
         assert 'href="/events/new"' not in body
         assert 'class="segmented calendar-subnav"' in body  # Month|Day switcher survives, relocated
 
-    def test_calendar_day_back_link_survives_in_header(self, conn):
-        from datetime import date
-
-        today_iso = date.today().isoformat()
-        resp = calendar_router.day_view(today_iso, _bare_request(f"/calendar/day/{today_iso}"), conn=conn)
-        body = resp.body.decode()
-        assert 'class="toolbar top-app-bar toolbar-2row"' not in body
-        assert 'href="/calendar/fourweek"' in body  # "Back to Calendar" survives, relocated
 
     def test_every_folded_page_still_has_exactly_one_h1(self, conn):
         # Each toolbar carried the page's only real (sr-only) <h1> -- must
@@ -234,24 +231,14 @@ class TestBulkActionsBarRelocatedIntoHeader:
     a standalone row below the header."""
 
     def _assert_bulk_bar_in_actions_slot(self, body: str, id_prefix: str) -> None:
-        header_pos = body.index('class="page-header-narrow')
-        actions_pos = body.index('class="page-header-narrow-actions"')
-        bar_pos = body.index(f'id="{id_prefix}-bulk-bar"')
-        count_pos = body.index(f'id="{id_prefix}-bulk-count"')
-        delete_pos = body.index(f'id="{id_prefix}-bulk-delete"')
-        clear_pos = body.index(f'id="{id_prefix}-bulk-clear"')
-        # 2026-09-12 (direct feedback: "the bulk count should be allowed to
-        # sit on the first row"): the count span moved out of the actions
-        # slot into _page_header_narrow.html's title_extra param -- a
-        # sibling of the title, rendered BEFORE .page-header-narrow-actions
-        # opens, not inside it. Delete/Clear (the actual bulk bar) are
-        # unaffected -- still inside the actions slot.
-        assert header_pos < count_pos < actions_pos < bar_pos
-        # 2026-09-15 (direct feedback: "the order of the buttons should be
-        # reversed because they are on the right of the page") -- Clear,
-        # then Delete, so Delete sits at the actions cluster's true right
-        # edge.
-        assert bar_pos < clear_pos < delete_pos
+        # 2026-12-21: the bulk bar is the kit's <cd-bulk-bar> (it draws its
+        # own Clear/Delete) and an unslotted child of <cd-header-bar>, which
+        # puts it in the tools; the count sits in the title slot, so it
+        # stays on the first row (2026-09-12 feedback).
+        head = _header(body)
+        assert f'<cd-bulk-bar prefix="{id_prefix}"' in head
+        title = head.index('slot="title"')
+        assert title < head.index(f'id="{id_prefix}-bulk-count"')
 
     def test_holidays_bulk_bar_is_inside_the_actions_slot(self, conn):
         resp = taxonomy_router.manage_calendar(_bare_request("/settings/calendar"), view="holidays", conn=conn)
@@ -268,10 +255,10 @@ class TestBulkActionsBarRelocatedIntoHeader:
     def test_tasks_bulk_bar_is_inside_the_actions_slot(self, conn):
         resp = tasks_router.list_tasks(_bare_request("/tasks"), conn=conn)
         body = resp.body.decode()
-        header_pos = body.index('class="page-header-narrow')
-        actions_pos = body.index('class="page-header-narrow-actions"')
-        bar_pos = body.index('id="bulk-actions-bar"')
-        assert header_pos < actions_pos < bar_pos
+        # Tasks' selection bar replaces the header row while rows are
+        # selected; it lives just after the header, not inside it.
+        head_end = body.index("</cd-header-bar>")
+        assert body.index('id="bulk-actions-bar"') > head_end
 
     def test_tasks_bulk_bar_only_has_delete_and_clear(self, conn):
         # The bulk status-set <select> and the Add/Remove-label chip
@@ -298,7 +285,7 @@ class TestBulkActionsBarRelocatedIntoHeader:
         }
         for prefix, resp in pages.items():
             body = resp.body.decode()
-            assert body.count(f'id="{prefix}-bulk-bar"') == 1
+            assert body.count(f'<cd-bulk-bar prefix="{prefix}"') == 1
 
 
 class TestNarrowHeaderBackPosition:
@@ -312,9 +299,8 @@ class TestNarrowHeaderBackPosition:
         # 2026-11-28 (István): the menu button and the visible title left the header; pages with a parent keep the chevron.
         resp = taxonomy_router.manage_calendar(_bare_request("/settings/calendar"), view="holidays", conn=conn)
         body = resp.body.decode()
-        assert 'class="icon-btn page-header-narrow-back"' in body and "page-header-menu" not in body
-
-
+        head = _header(body)
+        assert 'back-href="/settings/calendar"' in head and "page-header-menu" not in body
 
 
 class TestPageHeaderBanner:
@@ -332,25 +318,23 @@ class TestPageHeaderBanner:
 
     def test_no_banner_by_default(self, conn, tmp_path):
         resp = tasks_router.list_tasks(_request_with_app("/tasks", tmp_path / "cache.sqlite"), conn=conn)
-        body = resp.body.decode()
-        assert 'class="page-header-narrow"' in body
-        assert "page-header-narrow-bg" not in body
+        head = _header(resp.body.decode())
+        assert "banner=" not in head
 
     def test_banner_renders_on_a_standard_page(self, conn, tmp_path):
         db_path = tmp_path / "cache.sqlite"
         self._set_banner(conn)
         resp = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=conn)
-        body = resp.body.decode()
-        assert 'class="page-header-narrow has-banner"' in body
-        assert 'src="/banners/image?scope=__profile__&amp;v=abc123"' in body
+        head = _header(resp.body.decode())
+        assert 'banner="/banners/image?scope=__profile__&amp;v=abc123"' in head
 
     def test_banner_is_shared_across_different_pages(self, conn, tmp_path):
         db_path = tmp_path / "cache.sqlite"
         self._set_banner(conn)
         tasks_body = tasks_router.list_tasks(_request_with_app("/tasks", db_path), conn=conn).body.decode()
         contacts_body = contacts_router.list_contacts(_request_with_app("/contacts", db_path), conn=conn).body.decode()
-        assert 'class="page-header-narrow has-banner"' in tasks_body
-        assert 'class="page-header-narrow has-banner"' in contacts_body
+        assert 'banner="/banners/image?scope=__profile__' in _header(tasks_body)
+        assert 'banner="/banners/image?scope=__profile__' in _header(contacts_body)
 
     def test_settings_appearance_shows_add_banner_by_default(self, conn):
         resp = settings_router.settings_appearance(_bare_request("/settings/appearance"), conn=conn)

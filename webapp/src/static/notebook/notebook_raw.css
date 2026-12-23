@@ -42,7 +42,7 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 .nb-raw-editor .cm-md-h1{font-size:1.55em;}
 .nb-raw-editor .cm-md-h2{font-size:1.32em;}
 .nb-raw-editor .cm-md-h3{font-size:1.14em;}
-.nb-raw-editor .cm-md-strong{font-weight:var(--font-weight-bold);}
+.nb-raw-editor .cm-md-strong{font-weight:var(--font-weight-text);}
 .nb-raw-editor .cm-md-em{font-style:italic;}
 .nb-raw-editor .cm-md-strike{text-decoration:line-through;}
 .nb-raw-editor .cm-md-code{font-family:var(--font-mono, ui-monospace, "SF Mono", Consolas, monospace); font-size:.9em; background:var(--bg-secondary); border-radius:var(--radius-sm);}
@@ -69,7 +69,7 @@ body:has(.nbtb) .notebook-page-main > .nb-raw-editor{max-width:calc(70ch + 2 * v
 :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); padding:var(--space-1) var(--space-2); border-radius:var(--radius-md); line-height:1.5; color:var(--fg-primary);}
 :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected], :is(.cm-editor, body) .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover{background:var(--bg-secondary); color:var(--fg-primary);}
 :is(.cm-editor, body) .cm-tooltip .cm-completionLabel{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}
-:is(.cm-editor, body) .cm-tooltip .cm-completionMatchedText{text-decoration:none; font-weight:var(--font-weight-medium, 500);}
+:is(.cm-editor, body) .cm-tooltip .cm-completionMatchedText{text-decoration:none; font-weight:var(--font-weight-text);}
 :is(.cm-editor, body) .cm-tooltip .cm-completionDetail{flex:none; margin-left:var(--space-2); color:var(--fg-tertiary); font-style:normal; font-size:var(--text-sm); font-family:var(--font-mono, ui-monospace, monospace);}
 .cm-md-hover{padding:6px 10px; max-width:420px;}
 

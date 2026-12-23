@@ -353,8 +353,8 @@ ocr_langs() {
 # Debian packages of the tools the app shells out to that are not on this host, one per line: Calibre's ebook-convert (Word,
 # OpenDocument, RTF and text books to EPUB), LibreOffice Writer (an old .doc first becomes a .docx), poppler's pdftotext
 # (searching PDFs), ocrmypdf with tesseract and the languages of CC_OCR_LANGS, espeak-ng (reading aloud), Syncthing (brings
-# music and books from the user's computer), ffmpeg with ffprobe (Sound's videos) and Chromaprint's fpcalc (songs recognised
-# by their sound).
+# music and books from the user's computer), ffmpeg with ffprobe (Sound's videos), Chromaprint's fpcalc (songs recognised by
+# their sound) and restic (backups that keep only differences).
 missing_book_tools() {
   command -v ebook-convert >/dev/null 2>&1 || echo calibre
   command -v soffice >/dev/null 2>&1 || command -v libreoffice >/dev/null 2>&1 || echo libreoffice-writer
@@ -365,6 +365,7 @@ missing_book_tools() {
   command -v syncthing >/dev/null 2>&1 || echo syncthing
   { command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; } || echo ffmpeg
   command -v fpcalc >/dev/null 2>&1 || echo libchromaprint-tools
+  command -v restic >/dev/null 2>&1 || echo restic
   if command -v tesseract >/dev/null 2>&1; then
     local code have
     have="$(tesseract --list-langs 2>/dev/null || true)"

@@ -18,9 +18,9 @@
 {% else %}{% set _void = _menu.append({'label': _('Archive'), 'icon': 'archive', 'form_action': '/labels/' ~ _n ~ '/archive', 'change': 'label', 'confirm': 'Archive ' ~ l.name ~ '? Everything tagged with it keeps the label.'}) %}{% endif %}
 {% set _void = _menu.append({'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/labels/' ~ _n ~ '/delete', 'change': 'label', 'confirm': 'Remove "' ~ l.name ~ '" from every object that carries it? This doesn\'t delete anything else.'}) %}
 {% endif %}
-{% call modal(kind="view", title=(l.name if l else 'New tag'), size="medium",
+{% call modal(kind=('view' if l else 'new'), form=(none if l else 'label-form'), title=(l.name if l else 'New tag'), size="medium",
               back=(return_to if return_to else none), back_name='the previous window', menu=_menu) %}
-<form method="post" id="label-form" class="vf-form" action="{{ '/settings/labels/' ~ (l.name|urlencode) ~ '/update' if l else '/settings/labels/create' }}" data-view-form{% if not l %} data-vf-new="/settings/labels/" data-vf-required="new_name"{% endif %} data-cc-change="label" autocomplete="off">
+<form method="post" id="label-form" class="vf-form" action="{{ '/settings/labels/' ~ (l.name|urlencode) ~ '/update' if l else '/settings/labels/create' }}"{% if l %} data-view-form{% endif %} data-cc-change="label" autocomplete="off">
 {% call vf_group('Tag') %}
 {{ fr.text_row('tag', 'Name', 'new_name', l.name if l else (prefill.name ~ ' copy' if prefill else ''), 'None', open=not l, attrs={'required': true, 'autofocus': not l}) }}
 {{ fr.look_row('look-label-form', 'label-form', p.color if p else 'blue', p.icon if p else none, colors, icon_groups, open=not l) }}

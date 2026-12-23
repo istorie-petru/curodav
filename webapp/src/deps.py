@@ -70,6 +70,7 @@ DEFAULT_ACCENT_KEY = "green"
 COLOR_THEME_KEY = "color_theme"
 # Light, dark or the system's (Settings > Appearance > Mode): one choice per account, read by every web app.
 COLOR_MODE_KEY = "color_mode"
+HEADER_LOOK_KEY = "header_look"  # Settings > Appearance > Header bar: "" (the banner or the accent) or "calm"
 COLOR_MODES = ("system", "light", "dark")
 THEMES = [
     {"key": "fidelity", "name": "Fidelity"},
@@ -332,6 +333,15 @@ def _avatar(contact: dict | None, cls: str = "", lazy: bool = False) -> Markup:
 
 
 templates.env.globals["avatar"] = _avatar
+
+
+def reminder_text(minutes) -> str:
+    """One reminder in words, the short way (app_defaults.reminder_text)."""
+    from . import app_defaults
+    return app_defaults.reminder_text(minutes)
+
+
+templates.env.globals["reminder_text"] = reminder_text
 templates.env.globals["upload_limit"] = uploads.label
 
 
@@ -389,7 +399,7 @@ templates.env.globals["university_app_name"] = _university_app_name
 
 
 
-_PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, COLOR_MODE_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
+_PAGE_META_KEYS: tuple[str, ...] = (WEEK_START_KEY, TIME_FORMAT_KEY, SHOW_LABEL_ICONS_KEY, FOUR_WEEK_POSITION_KEY, EDIT_MODE_KEY, ACCENT_COLOR_KEY, COLOR_THEME_KEY, COLOR_MODE_KEY, HEADER_LOOK_KEY, *(accent_meta_key(t) for t in THEME_KEYS if t != DEFAULT_THEME), TERMINOLOGY_KEY,
                                      HABIT_STREAK_TERMINOLOGY_KEY, "academic_app_name", i18n.INTERFACE_KEY, i18n.REGION_KEY)  # what every page reads
 
 
@@ -557,6 +567,14 @@ def _color_mode(request: Request) -> str:
 
 
 templates.env.globals["color_mode"] = _color_mode
+
+
+def _header_look(request: Request) -> str:
+    """The header bar's look (István 2026-12-21): "banner" (the profile banner, else the accent) or "calm" (the page's own colour)."""
+    return "calm" if _cached_app_meta(request, HEADER_LOOK_KEY, "") == "calm" else "banner"
+
+
+templates.env.globals["header_look"] = _header_look
 
 
 def _web_app_links(request: Request) -> list[dict]:
@@ -852,13 +870,52 @@ def _university_locked(request: Request, kind: str, uid: str) -> bool:
 templates.env.globals["university_locked"] = _university_locked
 
 
-def _contact_items(request: Request) -> list[dict[str, str]]:
-    """Every contact as a {uid, name} pair, for the Contacts row's dropdown."""
+def _photo_of(c: dict) -> dict:
+    """A contact's own uid, name and photo address: enough for avatar(), without the photo's bytes."""
+    out = {"uid": c["uid"], "full_name": c.get("full_name") or ""}
+    if c.get("photo_b64"):
+        out["photo_url"] = f"/contacts/{c['uid']}/photo?v={c.get('photo_version') or ''}"
+    return out
+
+
+def _contact_items(request: Request) -> list[dict]:
+    """Every contact as {uid, name, person}, for the People row's dropdown: `person` draws the avatar beside the name."""
     try:
         with _request_conn(request) as conn:
-            return [{"uid": c["uid"], "name": c["full_name"] or "Unnamed"} for c in db.list_contacts(conn)]
+            return [{"uid": c["uid"], "name": c["full_name"] or "Unnamed", "person": _photo_of(c)} for c in db.list_contacts(conn)]
     except Exception:
         return []
+
+
+def _where_items(request: Request, location: str = "", meeting_url: str = "") -> dict:
+    """What the Where row picks from (István 2026-12-22): the places used lately, the contacts' addresses (with their photo) and
+    Online. A place typed as "New place" is saved on the event, so it comes back here as a recent one. `picked` is the value
+    that starts ticked: the event's own place, or "__online__" for a meeting link."""
+    location, meeting_url = (location or "").strip(), (meeting_url or "").strip()
+    recent: list[str] = []
+    people: list[dict] = []
+    try:
+        with _request_conn(request) as conn:
+            recent = [r[0] for r in conn.execute(
+                "SELECT TRIM(location) AS place FROM events WHERE TRIM(COALESCE(location, '')) NOT IN ('', 'None', 'Nothing') "
+                "GROUP BY place ORDER BY MAX(COALESCE(updated_at, start_at)) DESC LIMIT 8")]
+            rows = conn.execute(
+                "SELECT c.uid, c.full_name, c.photo_b64, c.photo_version, a.street, a.city, a.region, a.postal_code, a.country "
+                "FROM contact_addresses a JOIN contacts c ON c.uid = a.contact_uid WHERE c.archived_at IS NULL AND c.deleted_at IS NULL "
+                "ORDER BY c.full_name COLLATE NOCASE, a.position").fetchall()
+            for r in rows:
+                line = ", ".join(p for p in (r["street"], " ".join(x for x in (r["postal_code"], r["city"]) if x), r["region"], r["country"]) if p and p.strip())
+                if line:
+                    people.append({"value": line, "name": r["full_name"] or "Unnamed", "person": _photo_of(dict(r))})
+    except Exception:
+        pass
+    picked = location or ("__online__" if meeting_url else "")
+    if location and location not in recent and location not in [p["value"] for p in people]:
+        recent.insert(0, location)
+    return {"recent": recent, "people": people, "picked": picked, "link": meeting_url}
+
+
+templates.env.globals["where_items"] = _where_items
 
 
 def _object_contact_uids(request: Request, object_type: str, object_id: str) -> list[str]:
@@ -1083,6 +1140,18 @@ def _relative_date(value: str | None) -> str:
 
 
 templates.env.filters["relative_date"] = _relative_date
+
+
+def _day(value: str | None) -> str:
+    """`relative_date` with whole words, for a window's rows: "Tomorrow" and "Yesterday", where a table's narrow column has "Tmw" and "Yest"."""
+    try:
+        away = (date.fromisoformat(value[:10]) - date.today()).days if value else 0
+    except ValueError:
+        away = 0
+    return {1: i18n.gettext("Tomorrow"), -1: i18n.gettext("Yesterday")}.get(away) or _relative_date(value)
+
+
+templates.env.filters["day"] = _day
 
 
 def _holiday_date(value: str | None) -> str:

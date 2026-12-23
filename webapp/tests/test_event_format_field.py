@@ -92,13 +92,12 @@ def _seed_event(conn, uid, **overrides):
 
 
 class TestQuickAddKeepsTheFormatField:
-    def test_quick_add_event_tab_also_gets_the_format_field(self, conn):
+    def test_quick_add_event_tab_has_the_where_row(self, conn):
         from src.routers import dashboard as dashboard_router
 
         resp = dashboard_router.quick_add_form(_request("/quick/add"), conn=conn)
         body = resp.body.decode()
-        assert 'id="event_format_in_person"' in body
-        assert 'id="event_format_online"' in body
+        assert 'name="where_pick"' in body and 'id="event-form"' in body  # one Where picker; New place and Online open their typed rows
 
 
 class TestFormatFieldDoesNotChangeSavePath:
@@ -126,15 +125,15 @@ class TestAllDayKeepsDatePickerVisible:
     .event-start-end-field{display:none;}` -- date included, so there was
     no way to pick which day an all-day event actually falls on. That
     rule is gone; the date picker must stay reachable regardless of this
-    checkbox."""
+    switch."""
 
-
-    def test_new_event_form_start_end_field_carries_no_hidden_state(self, conn):
+    def test_new_event_form_start_and_end_carry_no_hidden_state(self, conn):
         from src.routers import calendar as calendar_router
 
         resp = calendar_router.new_event_form(_request(), conn=conn)
         body = resp.body.decode()
-        assert 'class="field field-wide event-start-end-field"' in body
+        assert all(name in body for name in ('name="start_at"', 'name="end_at"', 'name="all_day"'))
+        assert 'class="dtr" data-dtr>' in body
 
 
 class TestWhereBox:
@@ -143,8 +142,9 @@ class TestWhereBox:
         _seed_event(conn, "e2", meeting_url="https://meet.example.com/abc123")
         one = calendar_router.event_detail("e1", _request("/events/e1"), conn=conn).body.decode()
         two = calendar_router.event_detail("e2", _request("/events/e2"), conn=conn).body.decode()
-        assert 'name="where" value="Room 204"' in one and "event_format_in_person" not in one
-        assert 'name="where" value="https://meet.example.com/abc123"' in two
+        assert '<cd-option value="Room 204"' in one and "Room 204" in one.split('name="where_pick"')[1].split("</cd-choice>")[0]
+        assert "event_format_in_person" not in one
+        assert 'name="where_link" value="https://meet.example.com/abc123"' in two
 
     @pytest.mark.parametrize("typed, place, link", [
         ("Room 204, Faculty of History", "Room 204, Faculty of History", ""),

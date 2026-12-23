@@ -5,10 +5,24 @@ from __future__ import annotations
 
 import io
 
+import pytest
 from PIL import Image, ImageDraw
 
-from tests.test_api_access import app_client  # noqa: F401
-from tests.test_captures_api import API, _h, _send, client  # noqa: F401
+from tests.captures_helpers import API, READ_TOKEN, bearer, cap, upload  # noqa: F401
+
+
+@pytest.fixture
+def client(cap):  # noqa: F811
+    cap.admin()  # the phone's token is the admin's
+    return cap.client()
+
+
+def _h(client, token=None):
+    return bearer(token) if token else bearer()
+
+
+def _send(client, h, name, data):
+    return upload(client, data, name, prefix=API, headers=h)
 
 
 def _shot(shade: int, taken: str, flip: bool = False) -> bytes:
@@ -36,7 +50,7 @@ def test_same_day_look_alikes_are_offered_and_can_be_kept(client):
     assert client.post(f"{API}/similar/keep", json={"uids": [a, b]}, headers=h).json() == {"kept": 2}
     assert client.get(f"{API}/similar", headers=h).json()["groups"] == []
     assert client.post(f"{API}/similar/keep", json={"uids": []}, headers=h).status_code == 422
-    assert client.post(f"{API}/similar/keep", json={"uids": [a]}, headers=_h(client, "read:images")).status_code == 403
+    assert client.post(f"{API}/similar/keep", json={"uids": [a]}, headers=_h(client, READ_TOKEN)).status_code == 403
 
 
 def test_a_binned_look_alike_leaves_its_group(client):

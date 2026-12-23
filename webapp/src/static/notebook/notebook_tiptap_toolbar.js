@@ -20,7 +20,7 @@
   }
 
   function toast(message) {
-    if (window.ccToast) window.ccToast({ message: message, variant: "error" });
+    cd.toast({ message: message, variant: "error" });
   }
 
   // Pictures are downscaled in the browser and kept in the image store; the note holds only the URL. The file is decoded with
@@ -78,7 +78,7 @@
         }
       };
       document.addEventListener("cc-highlight-picked", pickHandler);
-      if (window.CCModal) window.CCModal.open("/notebook/highlights");
+      cd.window.open("/notebook/highlights");
     }
     // The bar of the block the caret is in (table, timeline, callout, code, figure) floats over that block.
     var root = el("div", "nbtb nbtb-blockbar", { role: "toolbar", "aria-label": "Block controls" });
@@ -126,110 +126,82 @@
       return g;
     }
 
-    var menuCount = 0;
-
-    function menuShell(triggerHtml, label, cls) {
-      var wrap = el("div", "multiselect widget-list-multiselect nbtb-menu " + (cls || ""), { "data-ms": "", "data-ms-mode": "single", "data-ms-label": label });
+    // Every menu of the bars is the kit's (cd.menu): a button here, and its entries read again each time it opens.
+    function menuShell(triggerHtml, label, cls, entries) {
+      var wrap = el("div", "nbtb-menu " + (cls || ""));
       var trigger = el("button", "multiselect-trigger ms-trigger", { type: "button", "aria-haspopup": "true", "aria-expanded": "false", title: label, "aria-label": label });
       trigger.innerHTML = triggerHtml;
       trigger.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      var panel = el("div", "multiselect-panel ms-panel" + (cls === "nbtb-actions" ? " nbtb-panel-actions" : ""));
       wrap.appendChild(trigger);
-      wrap.appendChild(panel);
-      return { wrap: wrap, trigger: trigger, panel: panel, name: "nbtb-menu-" + (++menuCount) };
+      var shell = { wrap: wrap, trigger: trigger, onToggle: null };
+      function state(open) {
+        wrap.classList.toggle("is-open", open);
+        if (shell.onToggle) shell.onToggle(open);
+      }
+      trigger.addEventListener("click", function () {
+        var opened = cd.menu(trigger, entries(), { align: "left", label: label, onClose: function () { state(false); } });
+        if (opened.panel) state(true);
+      });
+      return shell;
     }
 
     // The shortcut a button or menu row answers to, written for the keyboard in use.
     var MOD = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "\u2318" : "Ctrl";
     function shortcut(keys) { return keys ? keys.replace("Mod", MOD) : ""; }
-    function option(shell, glyph, label, value, keys) {
-      var row = el("label", "multiselect-option");
-      var radio = el("input", null, { type: "radio", name: shell.name, value: value });
-      row.appendChild(radio);
-      if (glyph) {
-        var g = el("span", "nbtb-glyph");
-        g.textContent = glyphs[glyph] || "";
-        row.appendChild(g);
-      }
-      var span = el("span");
-      span.textContent = label;
-      row.appendChild(span);
-      if (keys) {
-        var hint = el("kbd", "nbtb-key");
-        hint.textContent = shortcut(keys);
-        row.appendChild(hint);
-      }
-      shell.panel.appendChild(row);
-      return radio;
+    function glyphNode(name) {
+      var g = el("span", "nbtb-glyph");
+      g.textContent = glyphs[name] || "";
+      return g;
+    }
+    // [icon, name, what it does, shortcut]; "-" starts a new group. The menu closes first, so the editor has the focus back.
+    function actionEntries(items) {
+      return function () {
+        return items.map(function (item) {
+          return item === "-" ? null : { label: item[1], icon: glyphNode(item[0]), key: shortcut(item[3]) || null, onSelect: function () { setTimeout(item[2], 30); } };
+        });
+      };
     }
 
-    // The app's own single-choice dropdown, filled in by hand: the choice shows in the trigger.
+    // A single choice: what is chosen shows in the button.
     function dropdown(parent, label, items, onPick) {
-      var shell = menuShell('<span class="ms-summary"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", label, "filter-dropdown");
-      shell.trigger.classList.add("filter-dropdown-trigger");
-      var summary = shell.trigger.querySelector(".ms-summary");
-      var radios = {};
-      items.forEach(function (item) {
-        var radio = option(shell, null, item[1], item[0]);
-        radios[item[0]] = { radio: radio, label: item[1] };
-        radio.addEventListener("change", function () { summary.textContent = item[1]; onPick(item[0]); });
+      var current = null;
+      var summary = null;
+      function set(value) {
+        current = value;
+        var hit = items.find(function (item) { return item[0] === value; });
+        summary.textContent = hit ? hit[1] : value;
+      }
+      var shell = menuShell('<span class="ms-summary"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", label, "filter-dropdown", function () {
+        return items.map(function (item) { return { label: item[1], checked: item[0] === current, onSelect: function () { set(item[0]); onPick(item[0]); } }; });
       });
+      shell.trigger.classList.add("filter-dropdown-trigger");
+      summary = shell.trigger.querySelector(".ms-summary");
       parent.appendChild(shell.wrap);
-      return {
-        set: function (value) {
-          var hit = radios[value];
-          if (!hit) { summary.textContent = value; return; }
-          hit.radio.checked = true;
-          summary.textContent = hit.label;
-        },
-      };
+      return { set: set };
     }
 
     // A button that opens a list of actions (nothing stays selected).
     function actionMenu(parent, glyph, label, items) {
-      var shell = menuShell(iconGlyph(glyph), label, "nbtb-actions");
+      var shell = menuShell(iconGlyph(glyph), label, "nbtb-actions", actionEntries(items));
       shell.trigger.classList.add("icon-btn", "nbtb-btn");
-      items.forEach(function (item) {
-        if (item === "-") { shell.panel.appendChild(el("div", "nbtb-menu-sep")); return; }
-        var radio = option(shell, item[0], item[1], item[1], item[3]);
-        radio.addEventListener("change", function () { radio.checked = false; setTimeout(item[2], 30); });
-      });
       parent.appendChild(shell.wrap);
       return shell;
     }
 
-    // A text button (an icon and a word) that opens a list of actions, for a group of related actions such as "Table".
-    function labelMenu(parent, glyph, text, items) {
-      var shell = menuShell(iconGlyph(glyph) + '<span class="nbtb-menu-text"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", text, "nbtb-actions");
+    // A text button (an icon and a word) that opens a list, for a group of related actions such as "Table".
+    function textMenu(parent, glyph, text, entries) {
+      var shell = menuShell(iconGlyph(glyph) + '<span class="nbtb-menu-text"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", text, "nbtb-actions", entries);
       shell.trigger.classList.add("nbtb-labeled-trigger");
       shell.trigger.querySelector(".nbtb-menu-text").textContent = text;
-      items.forEach(function (item) {
-        if (item === "-") { shell.panel.appendChild(el("div", "nbtb-menu-sep")); return; }
-        var radio = option(shell, item[0], item[1], item[1], item[3]);
-        radio.addEventListener("change", function () { radio.checked = false; setTimeout(item[2], 30); });
-      });
       parent.appendChild(shell.wrap);
       return shell;
     }
-
-    // A text button that opens a list of switches (checkboxes), for choices that stay on or off.
+    function labelMenu(parent, glyph, text, items) { return textMenu(parent, glyph, text, actionEntries(items)); }
+    // The same with choices that stay on or off.
     function checkMenu(parent, glyph, text, items) {
-      var shell = menuShell(iconGlyph(glyph) + '<span class="nbtb-menu-text"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", text, "nbtb-actions");
-      shell.trigger.classList.add("nbtb-labeled-trigger");
-      shell.trigger.querySelector(".nbtb-menu-text").textContent = text;
-      items.forEach(function (item) {
-        var row = el("label", "multiselect-option");
-        var box = el("input", null, { type: "checkbox" });
-        box.checked = !!item.checked;
-        row.appendChild(box);
-        var span = el("span");
-        span.textContent = item.label;
-        row.appendChild(span);
-        shell.panel.appendChild(row);
-        box.addEventListener("change", function () { setTimeout(item.run, 30); });
+      return textMenu(parent, glyph, text, function () {
+        return items.map(function (item) { return { label: item.label, checked: !!item.checked, onSelect: function () { setTimeout(item.run, 30); } }; });
       });
-      parent.appendChild(shell.wrap);
-      return shell;
     }
 
     // An icon button for the controls of what the caret is in; `on` marks it as switched on.
@@ -242,33 +214,27 @@
     // A color chosen from a list: each choice shows its color as a dot, and so does the button.
     function colorMenu(parent, label, current, onPick, withNone) {
       var items = (withNone ? [["", "No color"]] : []).concat(COLORS.map(function (c) { return [c, c.charAt(0).toUpperCase() + c.slice(1)]; }));
-      var shell = menuShell('<span class="nbtb-dot nb-color-swatch"></span><span class="ms-summary"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", label, "filter-dropdown");
-      shell.trigger.classList.add("filter-dropdown-trigger");
-      var summary = shell.trigger.querySelector(".ms-summary");
-      var dot = shell.trigger.querySelector(".nbtb-dot");
-      var radios = {};
-      function paint(value, text) {
-        summary.textContent = text;
-        if (value) dot.setAttribute("data-color", value); else dot.removeAttribute("data-color");
-        dot.classList.toggle("is-none", !value);
+      var known = items.some(function (item) { return item[0] === current; });
+      function dotOf(value) {
+        var node = el("span", "nbtb-dot nb-color-swatch" + (value ? "" : " is-none"));
+        if (value) node.setAttribute("data-color", value);
+        return node;
       }
-      items.forEach(function (item) {
-        var row = el("label", "multiselect-option nbtb-color-option");
-        var radio = el("input", null, { type: "radio", name: shell.name, value: item[0] });
-        row.appendChild(radio);
-        var swatch = el("span", "nbtb-dot nb-color-swatch" + (item[0] ? "" : " is-none"));
-        if (item[0]) swatch.setAttribute("data-color", item[0]);
-        row.appendChild(swatch);
-        var span = el("span");
-        span.textContent = item[1];
-        row.appendChild(span);
-        shell.panel.appendChild(row);
-        radios[item[0]] = { radio: radio, label: item[1] };
-        radio.addEventListener("change", function () { paint(item[0], item[1]); onPick(item[0]); });
+      var summary = null;
+      function paint(value, text) {
+        shell.trigger.querySelector(".nbtb-dot").replaceWith(dotOf(value));
+        summary.textContent = text;
+      }
+      var shell = menuShell('<span class="nbtb-dot nb-color-swatch"></span><span class="ms-summary"></span><span class="filter-caret">' + iconGlyph("chevron-down") + "</span>", label, "filter-dropdown", function () {
+        return items.map(function (item) {
+          return { label: item[1], icon: dotOf(item[0]), checked: known && item[0] === current, onSelect: function () { current = item[0]; known = true; paint(item[0], item[1]); onPick(item[0]); } };
+        });
       });
+      shell.trigger.classList.add("filter-dropdown-trigger");
+      summary = shell.trigger.querySelector(".ms-summary");
       parent.appendChild(shell.wrap);
-      var hit = current === undefined ? null : radios[current];
-      if (hit) { hit.radio.checked = true; paint(current, hit.label); } else paint("", current === undefined ? label : (withNone ? "No color" : label));
+      var hit = known ? items.find(function (item) { return item[0] === current; }) : null;
+      paint(hit ? hit[0] : "", hit ? hit[1] : current !== undefined && withNone ? "No color" : label);
     }
 
     var STYLES = [
@@ -442,7 +408,7 @@
       '<circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg>';
     mount.parentNode.appendChild(handle);
     var coarse = window.matchMedia("(pointer: coarse)");
-    function menuOpen() { return gripMenu.wrap.classList.contains("is-open") || gripMenu.panel.classList.contains("is-open"); }
+    function menuOpen() { return gripMenu.wrap.classList.contains("is-open"); }
     // The mark is a tint laid over the block from outside: a class on the block itself would be undone by the editor's redraw.
     var tint = el("div", "nbtb-block-mark");
     tint.hidden = true;
@@ -464,10 +430,7 @@
       mark(null);
     }
     // The handle stays while its menu is open; the block it acts on keeps a soft mark, so it is clear what the menu will change.
-    // (The open panel moves to the page's body, so it is watched itself, not through the handle.)
-    var watch = new MutationObserver(function () { if (!dragging) mark(menuOpen() && handleBlock ? editor.view.nodeDOM(handleBlock.pos) : null); });
-    watch.observe(gripMenu.wrap, { attributes: true, attributeFilter: ["class"] });
-    watch.observe(gripMenu.panel, { attributes: true, attributeFilter: ["class"] });
+    gripMenu.onToggle = function (open) { if (!dragging) mark(open && handleBlock ? editor.view.nodeDOM(handleBlock.pos) : null); };
     function blockAt(event) {
       var doc = editor.state.doc;
       if (!doc.childCount) return null;
@@ -582,7 +545,7 @@
     // The bubble shows over a text selection and follows it; it stays while one of its menus or the link field is open.
     function placeBubble() {
       var sel = editor.state.selection;
-      var keep = mode === "link" || mode === "color" || (bubble.contains(document.activeElement)) || !!document.querySelector(".multiselect-panel.is-open");
+      var keep = mode === "link" || mode === "color" || (bubble.contains(document.activeElement)) || cd.menu.isOpen();
       var hasText = !sel.empty && editor.state.doc.textBetween(sel.from, sel.to, " ").trim() !== "";
       var show = (hasText && !sel.node && editor.isFocused && !ancestor(["codeBlock"])) || (keep && !bubble.hidden);
       if (!show) { bubble.hidden = true; return; }
@@ -598,18 +561,9 @@
         var last = rects[rects.length - 1];
         b = { top: last.top, bottom: last.bottom, left: last.left, right: last.right };
       }
-      var box = bubble.getBoundingClientRect();
-      var header = document.querySelector(".page-header-region");
-      var floor = (header ? header.getBoundingClientRect().bottom : 0) + 8;
       // On a touch screen the phone's own copy and paste menu sits above the selection, so the bubble goes below it.
-      var below = Math.max(a.bottom, b.bottom) + 12;
-      var top = coarse.matches ? below : Math.min(a.top, b.top) - box.height - 12;
-      if (top < floor) top = below;
-      if (coarse.matches && top + box.height > window.innerHeight - 70) top = Math.min(a.top, b.top) - box.height - 12;
       var mid = Math.abs(a.top - b.top) < 4 ? (a.left + b.right) / 2 : a.left + 40;
-      var left = mid - box.width / 2;
-      bubble.style.left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8)) + "px";
-      bubble.style.top = Math.round(top) + "px";
+      cd.place(bubble, { rect: { left: mid, right: mid, top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) }, side: coarse.matches ? "below" : "above", align: "center", gap: 12 });
     }
     editor.on("selectionUpdate", placeBubble);
     editor.on("blur", function () { setTimeout(placeBubble, 120); });
@@ -718,6 +672,7 @@
     // Above the block when there is room under the page header, otherwise just inside its top edge.
     // In the Markdown view the bar sits over the block's text there: `notebookBlockbarAnchor` gives its box, or null to hide it.
     function placeBlockbar() {
+      var toRight = false;
       var anchor = window.notebookBlockbarAnchor ? window.notebookBlockbarAnchor() : undefined;
       var r;
       if (anchor !== undefined) {
@@ -728,7 +683,7 @@
         root.hidden = false;
         r = anchor;
       } else {
-        var away = !editor.isFocused && !root.contains(document.activeElement) && !document.querySelector(".multiselect-panel.is-open");
+        var away = !editor.isFocused && !root.contains(document.activeElement) && !cd.menu.isOpen();
         if (rowTwo.hidden || away) {
           root.hidden = true;
           return;
@@ -746,14 +701,11 @@
         var table = dom.classList && dom.classList.contains("tableWrapper") ? dom.querySelector("table") : null;
         r = (table || dom).getBoundingClientRect();
         // Over a table the bar keeps to the right edge, where the line above usually ends, so it covers less of the text there.
-        if (table) r = { top: r.top, left: r.right - root.offsetWidth, right: r.right, bottom: r.bottom };
+        toRight = !!table;
       }
-      var header = document.querySelector(".page-header-rows, .page-header");
-      var floor = header ? header.getBoundingClientRect().bottom + 4 : 4;
-      var top = r.top - root.offsetHeight - 6;
-      if (top < floor) top = Math.min(Math.max(floor, r.top + 4), window.innerHeight - root.offsetHeight - 4);
-      root.style.left = Math.max(4, Math.min(r.left, window.innerWidth - root.offsetWidth - 4)) + "px";
-      root.style.top = top + "px";
+      var above = r.top - root.offsetHeight - 14 >= cd.area().top;
+      var inside = Math.max(cd.area().top, r.top + 4);
+      cd.place(root, { rect: above ? r : { left: r.left, right: r.right, top: inside, bottom: inside }, side: above ? "above" : "below", align: toRight ? "end" : "start", gap: above ? 6 : 0 });
     }
     window.notebookPlaceBlockbar = placeBlockbar;
     window.addEventListener("resize", placeBlockbar);
@@ -789,7 +741,7 @@
         }).set(current);
         ibtn(rowTwo, "copy", "Copy the code", function () {
           var text = codeBlock.textContent;
-          if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { if (window.ccToast) window.ccToast({ message: "Code copied" }); });
+          if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { cd.toast({ message: "Code copied" }); });
         });
         return;
       }
@@ -892,7 +844,7 @@
       else if (editor.isActive("blockquote")) value = "quote";
       else if (editor.isActive("codeBlock")) value = "code";
       blockSelect.set(value);
-      if (mode === "link" || document.querySelector(".multiselect-panel.is-open")) return;
+      if (mode === "link" || cd.menu.isOpen()) return;
       var sel = editor.state.selection;
       var sig = [mode, sel.node ? sel.node.type.name + JSON.stringify(sel.node.attrs) : ""];
       for (var d = sel.$from.depth; d > 0; d--) sig.push(sel.$from.node(d).type.name + JSON.stringify(sel.$from.node(d).attrs) + (sel.$from.node(d).type.name === "timelineItem" ? sel.$from.node(d).childCount : ""));

@@ -10,6 +10,7 @@ indexes the queue before every note search.
 from __future__ import annotations
 
 import html
+import json
 import re
 import sqlite3
 from typing import Any
@@ -98,14 +99,14 @@ def note_plain_text(content_md: str) -> str:
 def refresh_notes(conn: sqlite3.Connection) -> int:
     """Indexes the queued notes and returns how many were done."""
     uids = [r[0] for r in conn.execute("SELECT uid FROM notes_fts_pending").fetchall()]
-    for uid in uids:
-        conn.execute("DELETE FROM notes_fts WHERE uid = ?", (uid,))
-        row = conn.execute("SELECT title, content_md FROM notebook_documents WHERE uid = ?", (uid,)).fetchone()
-        if row is not None:
-            conn.execute("INSERT INTO notes_fts(uid, title, body) VALUES (?, ?, ?)", (uid, row[0] or "", note_plain_text(row[1])))
-        conn.execute("DELETE FROM notes_fts_pending WHERE uid = ?", (uid,))
-    if uids:
-        conn.commit()
+    if not uids:
+        return 0
+    # A few statements for the whole queue rather than four per note (after a rebuild, thousands of notes wait at once).
+    rows = conn.execute("SELECT d.uid, d.title, d.content_md FROM notes_fts_pending p JOIN notebook_documents d ON d.uid = p.uid").fetchall()
+    conn.execute("DELETE FROM notes_fts WHERE uid IN (SELECT uid FROM notes_fts_pending)")
+    conn.executemany("INSERT INTO notes_fts(uid, title, body) VALUES (?, ?, ?)", ((r[0], r[1] or "", note_plain_text(r[2])) for r in rows))
+    conn.execute("DELETE FROM notes_fts_pending WHERE uid IN (SELECT value FROM json_each(?))", (json.dumps(uids),))
+    conn.commit()
     return len(uids)
 
 

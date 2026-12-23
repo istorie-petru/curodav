@@ -15,10 +15,10 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import segno
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 
-from .. import access_tokens, api_activity, api_history, clock
+from .. import access_tokens, api_activity, api_contract, api_history, api_reference, clock
 from ..api_write import EditError
 from ..deps import get_db, templates, wants_json
 from .settings_libraries import library_context
@@ -93,6 +93,29 @@ def activity_page(request: Request, conn=Depends(get_db)):
         "changes": [c | {"when": _local(c["at"])} for c in api_history.list_changes(conn)],
         "conflict": request.query_params.get("conflict", ""),
     })
+
+
+@router.get(PAGE + "/api")
+def reference_page(request: Request):
+    return templates.TemplateResponse(request, "settings_api_reference.html", {
+        "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "REST API", "base": base_url(request), "area": None, "areas": api_reference.areas().values(),
+    })
+
+
+@router.get(PAGE + "/api/{area}")
+def reference_area_page(area: str, request: Request):
+    found = api_reference.areas().get(area)
+    if found is None:
+        return _redirect(PAGE + "/api")
+    return templates.TemplateResponse(request, "settings_api_reference.html", {
+        "active_tab": "settings_connections", "crumbs": [*_CRUMBS, {"url": PAGE + "/api", "name": "REST API"}], "title": found["name"], "area": found,
+    })
+
+
+@router.get(PAGE + "/openapi.json")
+def openapi_file():
+    """The contract for a signed-in browser; a tool with a token reads the same at /api/v1/openapi.json."""
+    return Response(api_contract.text(api_reference.document()), media_type="application/json", headers={"Cache-Control": "private, no-cache"})
 
 
 @router.get(PATH)

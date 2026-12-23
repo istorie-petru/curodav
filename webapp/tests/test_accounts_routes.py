@@ -117,3 +117,21 @@ def test_the_unlock_window_can_come_back_to_the_settings_page():
 
     assert accounts._next("/settings/accounts") == "/settings/accounts"
     assert accounts._next("https://elsewhere.example/") == "/accounts" and accounts._next("") == "/accounts"
+
+
+def test_a_contact_lists_its_vault_entries_only_while_the_vault_is_open(client, monkeypatch, tmp_path):
+    from src import db, vault_service as vs
+
+    monkeypatch.setattr(modules, "is_enabled", lambda key: True)
+    with db.connect(tmp_path / "t.db") as conn:
+        uid = db.create_contact_draft(conn)
+    client.post("/accounts/create", data={"password": "long-enough-pass", "confirm": "long-enough-pass"})
+    page = client.post("/accounts/entry", data={"title": "Bank login", "field_idx": ["1"], "field_key_1": "User name",
+                                                 "field_value_1": "ana", "field_secret_1": "0"}, follow_redirects=True)
+    entry = page.text.split('data-uuid="')[1].split('"')[0]
+    state = next(iter(session._open.values()))
+    vs._set_string(vs.find_entry(state.db, entry), vs.CONTACT_FIELD, uid)
+    shown = client.get(f"/contacts/{uid}").text
+    assert "Bank login" in shown and f"/accounts/entry/{entry}" in shown
+    client.post("/accounts/lock")
+    assert "Bank login" not in client.get(f"/contacts/{uid}").text

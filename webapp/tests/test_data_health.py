@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 pytestmark = pytest.mark.slow
+from cd_tags import tags
 from starlette.applications import Starlette
 from starlette.requests import Request
 
@@ -58,6 +59,13 @@ def _request(path="/settings/data-health", db_path=None, backup_dir=None):
         "headers": [], "app": app,
     }
     return Request(scope)
+
+
+def _backups_page(conn, tmp_path) -> str:
+    from src.routers import settings_backups
+
+    req = _request(path="/settings/backups", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
+    return settings_backups.backups_page(req, conn=conn).body.decode()
 
 
 class TestCreateAndListBackups:
@@ -301,8 +309,7 @@ class TestSettingsDataMaintenancePage:
         )
         assert resp.status_code == 200
         assert resp.context["active_tab"] == "settings_data_maintenance"
-        body = resp.body.decode()
-        assert "No backups yet" in body
+        assert "No backups yet" in _backups_page(conn, tmp_path)
 
     def test_shows_sync_cleanup_controls(self, conn, tmp_path):
         req = _request(path="/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
@@ -338,7 +345,7 @@ class TestSettingsDataMaintenancePage:
         req = _request(path="/settings/data-maintenance", db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups")
         body = settings_router.settings_data_maintenance(req, conn=conn).body.decode()
         # 2026-11-22: the status is three rows of the Status section, each with its actions in a menu.
-        assert "Healthy · " in body and "No backups yet" in body and "Actions for Sync" in body
+        assert "Healthy · " in body and "Actions for Sync" in body
 
     def test_backup_route_creates_a_backup_and_redirects(self, conn, tmp_path):
         backups_dir = tmp_path / "backups"
@@ -443,13 +450,15 @@ class TestDataMaintenanceRedesign2026_08_26:
         assert 'data-confirm-sheet' in body
 
     def test_backup_actions_live_in_the_backup_cards_menu(self, conn, tmp_path):
+        # 2026-12-22: Backups is a page of its own; the older backup files have a row there while any are kept, and
+        # the full backup to download is under Data, Export.
+        assert "Older backup files" not in _backups_page(conn, tmp_path)
         settings_router.data_health_backup(
             _request(db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn
         )
-        body = self._page(conn, tmp_path)
-        assert 'href="/export/data.json"' in body          # Download full backup
-        assert "Download full backup" in body
-        assert "Verify integrity" in body                   # per-backup actions
+        assert 'href="/export/data.json"' in self._page(conn, tmp_path)  # the full backup
+        body = _backups_page(conn, tmp_path)
+        assert "Older backup files" in body and "Verify integrity" in body
         assert "Restore this backup" in body
         # "Restore a file…" was removed 2026-09-08 (duplicate of the Sync
         # card's "Import data…", same /export/import-modal dialog).
@@ -463,7 +472,7 @@ class TestDataMaintenanceRedesign2026_08_26:
         )
         assert resp.status_code == 303
         backup = data_health.list_backups(tmp_path / "backups")[0]
-        body = self._page(conn, tmp_path)
+        body = _backups_page(conn, tmp_path)
         # Raw ISO timestamps became "Aug 25, 2026, 8:57 PM"-style text, and
         # the filename never renders as visible text -- it exists only as
         # the two menu forms' hidden inputs (verify + restore). 2026-09-08
@@ -486,7 +495,7 @@ class TestDataMaintenanceRedesign2026_08_26:
         settings_router.data_health_backup(
             _request(db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"), conn=conn
         )
-        body = self._page(conn, tmp_path)
+        body = _backups_page(conn, tmp_path)
         # 2026-09-08 direct request (minimal card text): an unverified
         # backup no longer gets its own "Not yet verified" meta line --
         # that state is already carried by the status pill above it
@@ -498,11 +507,11 @@ class TestDataMaintenanceRedesign2026_08_26:
             _request(db_path=tmp_path / "cache.sqlite", backup_dir=tmp_path / "backups"),
             filename=backup["filename"], conn=conn,
         )
-        body = self._page(conn, tmp_path)
+        body = _backups_page(conn, tmp_path)
         assert re.search(r"Verified [A-Z][a-z]{2} \d{1,2}, \d{4}", body)
 
     def test_no_backup_yet_message_lives_in_the_card_meta(self, conn, tmp_path):
-        body = self._page(conn, tmp_path)
+        body = _backups_page(conn, tmp_path)
         assert "No backups yet" in body
 
     def test_redesigned_dropdown_labels_render(self, conn, tmp_path):
@@ -516,7 +525,7 @@ class TestDataMaintenanceRedesign2026_08_26:
         # autosubmitting dropdown General/Appearance use, not <select>.
         body = self._page(conn, tmp_path)
         assert not re.search(r"<select\s", body)
-        assert body.count('data-ms-mode="single"') == 4  # files in backups, sync retention, and Export's data and format
+        assert len(tags(body, "cd-choice", mode="single")) == 3  # sync retention, and Export's data and format (files in backups: Backups)
         assert 'id="sync-retention-form"' in body and 'form="sync-retention-form"' in body
 
 

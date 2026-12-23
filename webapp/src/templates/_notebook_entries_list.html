@@ -5,7 +5,8 @@
 <div class="notebook-entry-group">
     <div class="notebook-entry-kind"><span class="cell-tag cal-{{ g.color }}">{{ icon(g.icon, 'icon-sm') }} {{ g.kind }}</span></div>
     <ul class="notebook-bibliography-sidebar-list">
-        {% for t in g.entries %}<li><a href="/notebook/glossary/{{ t.uid }}" data-modal>{{ t.term }}</a>{% if t.definition %} -- {{ t.definition }}{% endif %}</li>{% endfor %}
+        {# One row per entry in the note's sidebar; its definition shows on hover and in the entry's window. #}
+        {% for t in g.entries %}<li><a href="/notebook/glossary/{{ t.uid }}" data-modal{% if t.definition %} title="{{ t.definition }}"{% endif %}><span>{{ t.term }}</span></a></li>{% endfor %}
     </ul>
 </div>
 {% endfor %}

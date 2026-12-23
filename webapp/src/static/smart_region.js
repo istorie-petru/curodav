@@ -38,21 +38,11 @@
     return main ? [main] : [];
   }
 
-  // What a script does on new content, as modal.js does for a modal's body.
-  function rewire(root) {
-    ["CCAvatarCropper", "CCContactPhoneEmailRows", "CCLabelRolePicker", "CCLabelFormPicker", "CCEventFormatToggle", "CCHolidayDateSync",
-      "CCNotebookPropertyRows", "CCNotebookFieldOptionRows", "CCQuickAdd", "CCWidgetPreview"].forEach((name) => {
-      if (window[name] && window[name].init) window[name].init(root);
-    });
-    if (window.CCActionMenu) window.CCActionMenu.init();
-    document.dispatchEvent(new CustomEvent("cc-modal-content"));
-  }
-
   // A message the server put on the page (?note= / ?error=) becomes a toast; resolves whether there was one.
   function flashes(root) {
     const found = root.querySelectorAll("[data-dm-flash]");
     found.forEach((el) => {
-      if (window.ccToast) window.ccToast({ message: el.textContent.trim(), variant: el.getAttribute("data-dm-flash") === "error" ? "error" : "default" });
+      cd.toast({ message: el.textContent.trim(), variant: el.getAttribute("data-dm-flash") === "error" ? "error" : "default" });
       el.remove();
     });
     return found.length > 0;
@@ -73,7 +63,7 @@
     if (swapped.some((el) => el.matches("main"))) {
       if (next.title) document.title = next.title;
       Array.from(next.body.attributes).forEach((at) => { if (at.name.startsWith("data-")) document.body.setAttribute(at.name, at.value); });
-      swapped.forEach(rewire);
+      swapped.forEach((root) => document.dispatchEvent(new CustomEvent("cc-modal-content", { detail: { root } })));
     }
     swapped.forEach(flashes);
     return true;
@@ -150,7 +140,7 @@
       const next = new DOMParser().parseFromString(await resp.text(), "text/html");
       if (!resp.ok && !next.querySelector("[data-dm-flash]")) throw new Error("not saved");
       if (landed.pathname !== window.location.pathname || chrome(next) !== chrome(document)) {
-        if (window.ccToastNext) window.ccToastNext({ message: window.t ? window.t("Saved") : "Saved" });
+        cd.toast.next({ message: window.t("Saved") });
         window.location.href = landed.href;
         return;
       }
@@ -159,10 +149,10 @@
       landed.searchParams.delete("note");
       landed.searchParams.delete("error");
       history.replaceState(null, "", landed.pathname + landed.search + window.location.hash);
-      if (!hadNote && window.ccToast) window.ccToast({ message: window.t ? window.t("Saved") : "Saved" });
+      if (!hadNote) cd.toast({ message: window.t("Saved") });
       document.dispatchEvent(new CustomEvent("cc-region-refreshed"));
     } catch (err) {
-      if (window.ccToast) window.ccToast({ message: window.t ? window.t("Not saved. Try again.") : "Not saved. Try again.", variant: "error" });
+      cd.toast({ message: window.t("Not saved. Try again."), variant: "error" });
     } finally {
       if (endBusy) endBusy();
       if (submitter && submitter.isConnected) submitter.disabled = false;

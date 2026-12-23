@@ -6,21 +6,20 @@ body.snd.snd-side-hidden{--snd-side:0px;}
 .snd [hidden]{display:none !important;}
 .snd-top{grid-column:1 / -1; grid-row:1; position:relative; z-index:30; container-type:inline-size;}
 .snd-drawer-btn{display:none;}
-.snd-add{flex:none;}
 /* The sidebar: the main app's expanded ribbon. */
 .snd-side{grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:2px; min-height:0; overflow-y:auto; box-sizing:border-box; padding:var(--space-3) var(--space-2);
   background:var(--bg-elevated); border-right:1px solid var(--separator);}
 .snd-side-hidden .snd-side{display:none;}
 .snd-nav{display:flex; flex-direction:column; gap:2px;}
 .snd-nav a, .snd-nav .sidebar-all-apps-btn{display:flex; align-items:center; gap:10px; min-height:36px; padding:0 10px; border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm);
-  font-weight:var(--font-weight-bold); text-decoration:none;}
+  font-weight:var(--font-weight-regular); text-decoration:none;}
 .snd-nav .sidebar-all-apps-btn{width:100%; border:0; background:none; font-family:inherit; text-align:left; cursor:pointer;}
 .snd-nav a:hover, .snd-nav .sidebar-all-apps-btn:hover, .snd-nav .sidebar-all-apps-btn.is-open{color:var(--fg-primary); background:var(--row-hover); text-decoration:none;}
 .snd-nav a[aria-current="page"]{color:var(--fg-primary); background:var(--accent-neutral-subtle-strong);}
 .snd-nav a > span:not(.snd-art){min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .snd-nav .snd-art{width:22px; border-radius:5px;}
 .snd .snd-nav .snd-art .icon{width:12px; height:12px;}
-.snd-side-label{padding:var(--space-3) 10px 4px; font-size:var(--text-2xs); font-weight:var(--font-weight-bold); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
+.snd-side-label{padding:var(--space-3) 10px 4px; font-size:var(--text-2xs); font-weight:var(--font-weight-regular); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
 .snd-side-fill{flex:1; min-height:var(--space-3);}
 .snd-scrim{position:fixed; inset:0; z-index:45; background:var(--overlay-scrim);}
 .snd-tabs{display:none;}
@@ -40,19 +39,14 @@ body.snd.snd-side-hidden{--snd-side:0px;}
 .snd .snd-context .segmented{display:inline-flex; flex:none; flex-direction:row; flex-wrap:nowrap; width:auto; gap:0; padding:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass, var(--bg-secondary)); overflow:hidden;}
 /* The same look as the header views (Plack's Books, Comics, Shows; István 2026-12-17): flat glass segments, the picked one a lighter glass. */
 .snd .snd-context .seg-btn{display:inline-flex; align-items:center; width:auto; height:34px; padding:0 12px; border:0; border-radius:0; white-space:nowrap; background:transparent; box-shadow:none;
-  color:var(--hdr-fg, var(--fg-primary)); font-size:var(--text-sm); font-weight:var(--font-weight-medium, 500);}
+  color:var(--hdr-fg, var(--fg-primary)); font-size:var(--text-sm); font-weight:var(--font-weight-regular);}
 .snd .snd-context .seg-btn:not(.active){opacity:.85;}
 .snd .snd-context .seg-btn:not(.active):hover{background:var(--hdr-glass-hover, var(--bg-tertiary)); opacity:1;}
-.snd .snd-context .seg-btn.active{background:var(--hdr-glass-active, var(--bg-tertiary)); box-shadow:none; color:var(--hdr-fg, var(--fg-primary)); font-weight:var(--font-weight-bold);}
+.snd .snd-context .seg-btn.active{background:var(--hdr-glass-active, var(--bg-tertiary)); box-shadow:none; color:var(--hdr-fg, var(--fg-primary)); font-weight:var(--font-weight-regular);}
 .snd-context > .btn{display:inline-flex; align-items:center; gap:4px; flex:none; white-space:nowrap;}
-.snd .snd-context .snd-pick-all{display:none;}
 .snd .header-profile{flex:none; z-index:30;}
 .snd .profile-menu{position:absolute; top:calc(100% + 6px); right:0; left:auto; width:max-content; max-height:calc(100dvh - 90px); overflow-y:auto;}
 /* A narrow bar folds the tabs into one menu, and the statistics periods scroll. */
-@container (max-width:820px){
-  .snd .snd-context .snd-tabs, .snd .snd-context .snd-pick-sub{display:none;}
-  .snd .snd-context .snd-pick-all{display:inline-flex;}
-}
 @container (max-width:520px){
   .snd-top:has(.snd-periods) .header-bar-search{flex:1 0 72px;}
   .snd-context:has(.snd-periods){flex:0 1 auto;}
@@ -103,18 +97,18 @@ body.snd.snd-side-hidden{--snd-side:0px;}
 .snd-mix-a-rose{--mix-a:var(--tag-rose-fg);} .snd-mix-b-rose{--mix-b:var(--tag-rose-fg);} .snd-mix-c-rose{--mix-c:var(--tag-rose-fg);}
 .snd-sub{color:var(--fg-tertiary); font-size:var(--text-sm);}
 .snd-quicks{display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;}
-.snd-quick{display:flex; align-items:center; gap:12px; overflow:hidden; border-radius:6px; background:var(--bg-secondary); font-weight:var(--font-weight-bold); min-width:0;}
+.snd-quick{display:flex; align-items:center; gap:12px; overflow:hidden; border-radius:6px; background:var(--bg-secondary); font-weight:var(--font-weight-regular); min-width:0;}
 .snd-quick:hover{background:var(--bg-tertiary);}
 .snd-quick:not(.snd-song-card) .snd-art{width:56px; border-radius:0;}
 .snd-section{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:28px 0 12px;}
 .snd-section h2{margin:0;}
-.snd-section a{color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-bold);}
+.snd-section a{color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-regular);}
 .snd-picks{display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;}
 .snd-song-card{padding:6px 4px 6px 6px; gap:4px;}
 .snd-song-play{display:flex; align-items:center; gap:12px; flex:1; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
 .snd-song-card > .icon-btn{flex:none;}
 .snd-song-card .snd-art{width:48px; border-radius:6px;}
-.snd-song-card .snd-entry-text{font-weight:var(--font-weight-bold);}
+.snd-song-card .snd-entry-text{font-weight:var(--font-weight-regular);}
 .snd-song-card .snd-sub{font-weight:var(--font-weight-regular);}
 .snd-song-card .snd-sub .icon{width:14px; height:14px; margin-right:4px; vertical-align:-2px;}
 .snd-song-card.playing{background:var(--bg-tertiary);}
@@ -138,23 +132,23 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-song{display:flex; align-items:center; gap:12px; min-width:0;}
 .snd-song .snd-art{width:40px;}
 .snd-title{background:none; border:0; padding:2px 0; color:inherit; font:inherit; text-align:left; cursor:pointer;}
-.snd-line.playing .snd-title > span:first-child, .snd-queued.playing .snd-title > span:first-child{font-weight:var(--font-weight-bold);}
+.snd-line.playing .snd-title > span:first-child, .snd-queued.playing .snd-title > span:first-child{font-weight:var(--font-weight-regular);}
 .snd-album{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--fg-secondary);}
 .snd .snd-like{visibility:hidden;}
 .snd-line:hover .snd-like, .snd .snd-like[aria-pressed="true"], .snd .snd-like:focus-visible{visibility:visible;}
 .snd .icon-btn[data-like][aria-pressed="true"] .icon, .snd [data-do="favourite"][aria-pressed="true"] .icon{fill:var(--accent); color:var(--accent);}
 /* Menus are the app's (style.css, .explorer-context); Sound only keeps them above its player and film layers. */
-.snd .snd-menu{z-index:70; max-height:70vh; overflow-y:auto;}
+.snd .snd-menu{max-height:70vh; overflow-y:auto;}
 .snd-menu .action-menu-item{width:100%;}
 .snd-menu [role="menuitemradio"][aria-checked="true"]::after{margin-left:auto;}
-.snd-queue{grid-column:3; grid-row:2; width:340px; min-height:0; overflow-y:auto; box-sizing:border-box; padding:var(--space-3); background:var(--bg-elevated); border-left:1px solid var(--separator);}
+.snd-queue{grid-column:3; grid-row:2; width:var(--side-w, 420px); min-height:0; overflow-y:auto; box-sizing:border-box; padding:var(--space-3); background:var(--bg-elevated); border-left:1px solid var(--separator);}
 .snd-queue-tools{display:inline-flex; gap:var(--space-1); margin-left:auto;}
 .snd-side-head{display:flex; align-items:center; gap:var(--space-1); padding:0 4px 8px;}
 .snd-side-head strong{font-size:var(--text-lg); margin-right:auto;}
 .snd-queued{display:grid; grid-template-columns:44px minmax(0,1fr) auto; align-items:center; gap:12px; padding:6px 8px; margin-bottom:2px; border-radius:var(--radius-control);}
 .snd-queued:hover{background:var(--bg-secondary);}
 .snd-queued.is-past{opacity:.55;}
-.snd-queue-label{margin:var(--space-3) 8px var(--space-1); font-size:var(--text-sm); font-weight:var(--font-weight-bold); color:var(--fg-secondary);}
+.snd-queue-label{margin:var(--space-3) 8px var(--space-1); font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-secondary);}
 .snd-queue-label:first-child{margin-top:0;}
 /* A row's buttons show on hover or focus; on a touch screen always. */
 @media (hover:hover){ .snd-queued:not(:hover, :focus-within) .snd-queued-do{opacity:0;} }
@@ -179,7 +173,7 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-volume{flex:0 0 100px;}
 
 /* Lyrics: large lines, the sung one bright, words filling as they are sung, far lines softer. */
-.snd-lyrics{--ly-scale:1; display:flex; flex-direction:column; align-items:flex-start; gap:14px; font-size:calc(1.9rem * var(--ly-scale)); line-height:1.3; font-weight:var(--font-weight-bold);}
+.snd-lyrics{--ly-scale:1; display:flex; flex-direction:column; align-items:flex-start; gap:14px; font-size:calc(1.9rem * var(--ly-scale)); line-height:1.3; font-weight:var(--font-weight-regular);}
 .snd-lyrics[data-size="s"]{--ly-scale:.78;}
 .snd-lyrics[data-size="l"]{--ly-scale:1.25;}
 .snd-lyrics p{margin:0; white-space:pre-wrap; line-height:1.7; font-size:calc(var(--text-lg) * var(--ly-scale));}
@@ -232,7 +226,7 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-full-song{display:flex; flex-direction:column; align-items:center; gap:16px; min-width:0;}
 .snd-full-song > .snd-art{width:min(100%, 58vh);}
 .snd-full-name{display:flex; align-items:center; gap:16px; width:min(100%, 58vh); justify-content:space-between;}
-.snd-full-name [data-full-title]{font-size:1.5rem; font-weight:var(--font-weight-bold);}
+.snd-full-name [data-full-title]{font-size:1.5rem; font-weight:var(--font-weight-regular);}
 .snd-full-body > .snd-lyrics{height:100%; overflow-y:auto; padding:35vh 0 20vh; box-sizing:border-box; scrollbar-width:none; font-size:calc(2.2rem * var(--ly-scale));}
 .snd-full-body > .snd-lyrics:not(.synced){padding:24px 0;}
 /* The scrolling box clips sideways too: room on both sides lets the breathing dots and the grown sung line show whole, the words stay in place. */
@@ -257,33 +251,20 @@ button.snd-num .icon{display:none; color:var(--fg-primary);}
 .snd-selection strong{margin-right:8px;}
 
 /* "Add to playlist": the playlists as covers with their names under them. */
-.snd-picker{position:fixed; inset:0; z-index:68; display:flex; align-items:center; justify-content:center; padding:16px; background:rgb(0 0 0 / .5);}
-.snd-picker-box{display:flex; flex-direction:column; width:min(640px, 100%); max-height:min(70vh, 640px); padding:16px; border-radius:14px; background:var(--bg-elevated); box-shadow:0 18px 50px rgb(0 0 0 / .4); animation:snd-pop .16s var(--ease-standard);}
 .snd-picker-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:16px; overflow-y:auto; padding:4px;}
-.snd-picker .snd-tile span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.snd-picker-grid .snd-tile span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 
 /* Library care: Curodav's tables, bulk bar and windows. */
 .snd-care{max-width:1000px;}
 .snd-care-hint{margin:var(--space-2) 0 0; font-size:var(--text-sm); color:var(--fg-tertiary);}
-.snd-care-search{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); margin-bottom:var(--space-3);}
-.snd-care-search .field{flex:1 1 160px; margin:0; min-width:0;}
-.snd-care-search .field input{width:100%; box-sizing:border-box;}
 .snd-care-finder{margin-top:var(--space-4);}
-.snd-care-list .explorer-tr.is-current:not(.selected){background:var(--row-hover);}
-.snd-care-list .explorer-tr.is-off{opacity:.5;}
-.snd-care-list .explorer-tr input[type="radio"]{accent-color:var(--accent); width:16px; height:16px;}
-.snd-care-none{padding:var(--space-5); text-align:center; color:var(--fg-tertiary);}
-.snd-care-more{display:block; margin:var(--space-2) auto;}
-.snd-care-rename{width:100%; height:28px; padding:0 6px;}
-.snd-care-bulk{position:sticky; bottom:var(--space-3); left:auto; transform:none; width:fit-content; max-width:100%; margin:var(--space-3) auto 0; z-index:5; flex-wrap:wrap; height:auto; min-height:var(--music-player-h); padding-block:4px;}
-.snd-care-window{z-index:66;}
-.snd-care-window .modal{max-width:calc(100vw - 32px);}
 .snd-care-window .modal-body{padding:var(--space-4) var(--space-5); overflow-y:auto; display:flex; flex-direction:column; gap:var(--space-3); min-height:0; flex:1;}
 .snd-care-window .field{display:flex; flex-direction:column; gap:var(--space-1);}
 .snd-care-text{width:100%; min-height:300px; box-sizing:border-box; resize:vertical; font-family:ui-monospace, monospace; font-size:var(--text-sm);}
 .snd-care-proposals .btn{flex:none;}
+.snd-proposal-text{display:flex; flex:1 1 auto; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
 .snd-care-done{display:flex; flex-direction:column; align-items:center; gap:var(--space-1); padding:var(--space-6) var(--space-4); text-align:center; color:var(--fg-secondary); border:1px dashed var(--border-strong); border-radius:var(--radius-lg);}
-.snd-care-done strong{color:var(--fg-primary); font-size:var(--text-lg); font-weight:600;}
+.snd-care-done strong{color:var(--fg-primary); font-size:var(--text-lg); font-weight:var(--font-weight-regular);}
 .snd-care-done-mark{display:grid; place-items:center; width:44px; height:44px; margin-bottom:var(--space-2); border-radius:50%; color:var(--success); background:color-mix(in srgb, var(--success) 14%, transparent);}
 .snd-care-done-mark .icon{width:22px; height:22px;}
 a.snd-figure, button.snd-figure{border:0; font:inherit; color:inherit; text-align:left; cursor:pointer; text-decoration:none; transition:background-color var(--dur-fast) var(--ease-standard);}
@@ -359,7 +340,7 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
   .snd .snd-main{grid-column:1;}
   .snd-player{grid-row:3; display:flex; padding:6px 10px; background:var(--bg-secondary); border-top:0;}
   .snd-tabs{grid-column:1; grid-row:4; display:flex; justify-content:space-around; padding:4px 4px calc(4px + env(safe-area-inset-bottom)); border-top:1px solid var(--separator); background:var(--bg-elevated);}
-  .snd-tabs a{display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 8px; color:var(--fg-tertiary); font-size:var(--text-2xs); font-weight:var(--font-weight-bold); text-decoration:none;}
+  .snd-tabs a{display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 8px; color:var(--fg-tertiary); font-size:var(--text-2xs); font-weight:var(--font-weight-regular); text-decoration:none;}
   .snd-tabs a[aria-current="page"]{color:var(--fg-primary);}
   .snd-tabs .icon{width:20px; height:20px;}
   .snd-add-label{display:none;}
@@ -393,7 +374,7 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 }
 
 /* A song's details window: two fields to a row, long ones on their own. */
-.snd-song-fields{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--space-3);}
+.snd-song-fields{display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3);}
 .snd-song-fields .field{margin:0;}
 /* One text size in a window, as in Curodav's. */
 /* A shelf over a control that has its own label is a label too, so it takes the window's label size. */
@@ -401,31 +382,13 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-song-fields .is-wide{grid-column:1 / -1;}
 .snd-song-fields input, .snd-song-fields .snd-select{width:100%; min-width:0; box-sizing:border-box;}
 .snd-song-file{overflow-wrap:anywhere;}
-.snd .snd-menu.snd-menu-find{width:260px; max-height:min(320px, 50vh);}
-.snd-menu-find .search-field{position:sticky; top:0; z-index:1; display:flex; padding:var(--space-1); background:var(--bg-elevated);}
-.snd-menu-find .search-field > .icon{left:14px;}
 .snd-off-list{display:inline-flex; align-items:center; gap:var(--space-2); min-width:0;}
 .snd-queued-do, .snd-rank-end{display:inline-flex; align-items:center; gap:2px;}
 .snd .snd-rank .icon-btn{width:28px; height:28px;}
-@media (max-width:720px){ .snd-song-fields{grid-template-columns:minmax(0,1fr);} .snd-left [data-do="song-menu"]{display:inline-flex;} }
+@media (max-width:720px){ .snd-left [data-do="song-menu"]{display:inline-flex;} }
 
-/* Care tables: columns on a wide screen; on a phone each row is its name with the rest on a line under it. */
-.snd-care-list .explorer-thead, .snd-care-list .explorer-tr{grid-template-columns:var(--cols);}
-.snd-care-rest{display:contents;}
+/* Care figures on a phone (the care table's own rules are in care/review.css). */
 @media (max-width:760px){
-  .snd-care-list .explorer-thead{display:flex; align-items:center; gap:var(--space-2);}
-  .snd-care-list .explorer-thead > span{display:none;}
-  .snd-care-list .explorer-thead > span:first-of-type{display:block;}
-  .snd-care-list .explorer-tr{grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name menu" "rest menu"; column-gap:var(--space-2); row-gap:2px; padding-block:6px;}
-  .snd-care-list.is-selectable .explorer-tr{grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"pick name menu" "pick rest menu";}
-  .snd-care-list .explorer-tr > .explorer-check, .snd-care-list .explorer-tr > .explorer-check-gap{grid-area:pick;}
-  .snd-care-list .explorer-tr > .explorer-name{grid-area:name;}
-  .snd-care-list .explorer-tr > .icon-btn{grid-area:menu;}
-  .snd-care-list .explorer-item-title{white-space:normal; overflow-wrap:anywhere;}
-  .snd-care-list .snd-care-rest{grid-area:rest; display:flex; flex-wrap:wrap; align-items:center; gap:2px 12px; min-width:0;}
-  .snd-care-list .explorer-tr .explorer-cell{display:block; max-width:100%; white-space:normal; overflow-wrap:anywhere;}
-  .snd-care-list .explorer-cell:empty{display:none;}
-  .snd-care-list .explorer-cell[data-label]::before{content:attr(data-label) ": "; color:var(--fg-tertiary);}
   .snd-care .snd-figures:has(button.snd-figure){grid-template-columns:repeat(3, minmax(0,1fr)); gap:var(--space-2);}
   .snd-care .snd-figures:has(button.snd-figure) .snd-figure{padding:var(--space-3);}
 }
@@ -449,27 +412,9 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-title .snd-sub a:hover, [data-now-sub] a:hover, [data-full-sub] a:hover{text-decoration:underline;}
 .snd-now-text [data-now-sub]{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .snd-song-fields .multiselect-trigger .ms-summary{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
-.snd-artist-panel .search-field{position:sticky; top:-6px; z-index:1; display:flex; padding:var(--space-1) 0; background:var(--bg-elevated);}
-.snd-artist-panel .search-field > .icon{left:10px;}
-.snd-artist-panel .search-field input{width:100%;}
 .snd-care-window .modal-footer .btn-split{margin-left:auto;}
 
 /* Add a song: the file and its details left, MusicBrainz right (as the Library's Add window). */
-.snd-add-window{width:min(960px, calc(100vw - 32px));}
-.snd-add{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--space-5); align-items:start;}
-.snd-add-inputs, .snd-add-details, .snd-add-find{display:flex; flex-direction:column; gap:var(--space-3); min-width:0;}
-.snd-add .field{margin:0;}
-.snd-add input[type="text"], .snd-add .snd-select{width:100%; min-width:0; box-sizing:border-box;}
-.snd-add-state{margin:calc(-1 * var(--space-2)) 0 0;}
-.snd-add-state:empty{display:none;}
-.snd-add-same{margin:0; font-size:var(--text-sm); color:var(--fg-secondary);}
-.snd-add-find .search-field{display:flex;}
-.snd-add-find .search-field input{width:100%;}
-.snd-add-results{display:flex; flex-direction:column; gap:2px;}
-.snd-add-hit{display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; padding:var(--space-2); border:0; border-radius:var(--radius-sm); background:none; color:inherit; font:inherit; text-align:left; cursor:pointer;}
-.snd-add-hit:hover{background:var(--row-hover);}
-.snd-add-hit.is-picked{background:var(--accent-neutral-subtle-strong);}
-@media (max-width:720px){ .snd-add{grid-template-columns:minmax(0,1fr);} }
 /* The phone's one-row header: the sidebar button opens the drawer, and Add and the page's own few controls (Library care's
    tabs folded into one menu, the statistics periods, the playlists' plus) stay on the bar: the app header has no More. */
 @media (max-width:720px){
@@ -486,12 +431,8 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 
 /* Add an album: one page for the songs of one album (István, 2026-12-13), kept minimal: the cover is its own button,
    three fields beside it, the rest behind "Add a detail", then the song titles as plain editable lines. */
-.snd-add-album-grid{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:var(--space-5); align-items:start;}
-.snd-add-album-head{display:flex; gap:var(--space-4); align-items:flex-start;}
-.snd-add-cover{width:132px; padding:0; border:0; cursor:pointer;}
+.snd-add-cover{width:96px; padding:0; border:0; cursor:pointer;}
 .snd-add-cover img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;}
-.snd-add-album-fields{display:flex; flex-direction:column; gap:var(--space-2); flex:1; min-width:0;}
-.snd-add-more{align-self:flex-start;}
 .snd-add-lines{display:flex; flex-direction:column; max-height:44vh; overflow-y:auto; margin-top:var(--space-2);}
 .snd-add-line{display:grid; grid-template-columns:28px minmax(0,1fr) 48px 32px; align-items:center; gap:var(--space-3); padding:4px 8px; border-radius:var(--radius-control);}
 .snd-add-line-head{position:sticky; top:0; z-index:1; padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--border); border-radius:0; background:var(--bg-elevated, var(--bg-primary)); color:var(--fg-tertiary); font-size:var(--text-sm);}
@@ -504,14 +445,11 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-add-line.is-out{opacity:.45;}
 .snd-add-n{color:var(--fg-tertiary); text-align:right; font-variant-numeric:tabular-nums;}
 .snd-add-line-main{display:flex; flex-direction:column; min-width:0;}
-.snd-add input.snd-add-title, .snd-add-album input.snd-add-title{border:0; background:none; box-shadow:none; padding:4px 6px; min-height:0; width:100%;}
-.snd-add input.snd-add-title:focus{background:var(--bg-primary); box-shadow:0 0 0 2px var(--accent);}
+.snd-add-line input.snd-add-title{border:0; background:none; box-shadow:none; padding:4px 6px; min-height:0; width:100%;}
+.snd-add-line input.snd-add-title:focus{background:var(--bg-primary); box-shadow:0 0 0 2px var(--accent);}
 .snd-add-who{align-self:flex-start; padding:0 6px; border:0; background:none; color:var(--fg-secondary); font:inherit; font-size:var(--text-sm); cursor:pointer;}
 .snd-add-line-more{padding:4px 0 8px 32px;}
-@media (max-width:720px){ .snd-add-album-grid{grid-template-columns:minmax(0,1fr);} .snd-add-cover{width:96px;} }
 
-.snd-add.snd-add-album{display:block;}
-.snd-add[hidden]{display:none;}
 .snd-artist-pic{position:relative; padding:0; border:0; background:none; border-radius:50%; cursor:pointer; flex:none;}
 .snd-artist-pic > .snd-art{width:200px;}
 .snd-artist-pic-hint{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:50%; background:rgb(0 0 0 / .45); color:#fff; opacity:0; transition:opacity var(--dur-normal, .15s);}
@@ -520,9 +458,6 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-compact .snd-line{grid-template-columns:56px minmax(0,1fr) 36px 48px 36px;}
 .snd-compact .snd-line-head, .snd-compact .snd-album, .snd-compact .snd-added{display:none;}
 /* MusicBrainz sits apart, behind a divider, plain text only (István, 2026-12-13). */
-.snd-add-album-grid > .snd-add-find, .snd-add > .snd-add-find{padding-left:var(--space-5); border-left:1px solid var(--border);}
-.snd-add-hit-title{font-weight:normal; color:var(--fg-primary);}
-@media (max-width:720px){ .snd-add-album-grid > .snd-add-find, .snd-add > .snd-add-find{padding-left:0; border-left:0; padding-top:var(--space-4); border-top:1px solid var(--border);} }
 
 
 /* Guess the song (game.js) */
@@ -555,7 +490,7 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 .snd-game-option:hover, .snd-game-option[aria-selected="true"]{background:var(--accent-neutral-subtle-strong);}
 .snd-game-reveal{display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center;}
 .snd-game-reveal strong{font-size:var(--text-lg, 1.15rem);}
-.snd-game-score{font-size:56px; font-weight:var(--font-weight-bold); line-height:1.1; margin:4px 0;}
+.snd-game-score{font-size:56px; font-weight:var(--font-weight-regular); line-height:1.1; margin:4px 0;}
 .snd-game-list{display:flex; flex-direction:column; max-width:760px; margin:var(--space-4) 0;}
 .snd-game-row{display:flex; align-items:center; gap:var(--space-3); padding:6px 8px; border-radius:var(--radius-control);}
 .snd-game-row:hover{background:var(--accent-neutral-subtle-strong);}
@@ -581,15 +516,14 @@ a.snd-figure:hover, button.snd-figure:hover{background:var(--bg-tertiary);}
 }
 .snd-game-head{display:flex; gap:var(--space-3); align-items:center;}
 .snd-game-left{font-variant-numeric:tabular-nums;}
-.snd-game-left.is-low{color:var(--fg-primary); font-weight:var(--font-weight-bold);}
+.snd-game-left.is-low{color:var(--fg-primary); font-weight:var(--font-weight-regular);}
 
 /* One song's details in the right panel (sound/details.js): Curodav's view rows under a small cover and title. */
-.snd-details .snd-side-head{display:flex; align-items:center; gap:var(--space-1);}
-.snd-details-top{display:flex; align-items:center; gap:var(--space-3); margin:var(--space-2) 0 var(--space-3);}
-.snd-details-cover{flex:none; width:72px; height:72px; padding:0; border:0; border-radius:var(--radius-control); overflow:hidden; background:none; cursor:pointer; position:relative;}
-.snd-details-cover .snd-art{width:72px; height:72px;}
+.snd-details .snd-side-head{padding:var(--space-1) 0 0;}
+.snd-details-cover{flex:none; padding:0; border:0; cursor:pointer; position:relative;}
+.snd-details-cover .snd-art{width:40px; height:40px;}
 .snd-details-cover:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
 .snd-details-title{display:flex; flex-direction:column; min-width:0;}
 .snd-details-title strong, .snd-details-title .snd-sub{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.snd-details .vi-rows + .vi-rows{margin-top:var(--space-3); padding-top:var(--space-3); border-top:1px solid var(--separator);}
+
 .snd-details-lyrics{white-space:pre-line; display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden;}

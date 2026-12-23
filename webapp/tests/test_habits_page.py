@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import re
 
 import pytest
+from cd_tags import chosen, options, tag
 from starlette.requests import Request
 
 from src import db
@@ -151,10 +152,7 @@ class TestHabitDays:
         task = next(t for t in db.list_habit_tasks(conn) if t["title"] == "Swim")
         assert task["recurrence"] == "FREQ=WEEKLY;BYDAY=TU,TH"
         form = tasks_router.edit_task_form(task["uid"], _request(f"/tasks/{task['uid']}/edit"), conn=conn).body.decode()
-        assert re.search(r'value="TU" form="habit-task-form" data-short="Tue" checked', form)
-        assert re.search(r'value="TH" form="habit-task-form" data-short="Thu" checked', form)
-        assert 'data-short="Mon" checked' not in form
-        assert '<span class="ms-summary">Tue, Thu</span>' in form
+        assert chosen(tag(form, "cd-choice", name="habit_days")) == ["TU", "TH"]
         page = habits_router.habits_page(_request(), conn=conn).body.decode()
         assert "Tue, Thu" in page
 
@@ -201,15 +199,14 @@ class TestHabitRepeat:
         form = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
         assert "FREQ=" not in form
         assert 'data-repeat="days"' in form
-        assert re.search(r'name="habit_repeat" value="days"\s+form="habit-task-form"\s+checked', form)
-        assert '<span class="ms-summary">Weekdays</span>' in form
-        assert 'data-short="Sat" checked' not in form
-        assert "recurrence-input" not in form
+        assert chosen(tag(form, "cd-choice", name="habit_repeat")) == ["days"]
+        assert chosen(tag(form, "cd-choice", name="habit_days")) == ["MO", "TU", "WE", "TH", "FR"]
+        assert "<cd-recurrence" not in form
 
     def test_edit_form_keeps_an_unusual_rule(self, conn):
         _habit(conn, "h1", "Clean", recurrence="FREQ=WEEKLY;INTERVAL=2")
         form = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
-        assert re.search(r'name="habit_repeat" value="keep"\s+form="habit-task-form"\s+checked', form)
+        assert chosen(tag(form, "cd-choice", name="habit_repeat")) == ["keep"]
         assert "Once every 2 weeks (current)" in form
         assert '<input type="hidden" name="recurrence" value="FREQ=WEEKLY;INTERVAL=2">' in form
 
@@ -250,9 +247,10 @@ class TestPausesModal:
         db.add_habit_pause(conn, "p2", "h1", TODAY, TODAY, _now())
         db.add_habit_pause(conn, "old", "h1", "2020-01-01", "2020-01-02", _now())
         body = habits_router.pauses_modal(_request("/habits/pauses"), conn=conn).body.decode()
-        assert "<strong>All habits</strong>" in body and "<strong>Read</strong>" in body
+        assert "All habits" in body and "Read" in body
         assert "/habits/pauses/old/delete" not in body  # ended pauses aren't listed
-        assert 'name="task_uid" value="h1"' in body
+        body = habits_router.new_pause_modal(_request("/habits/pauses/new"), conn=conn).body.decode()
+        assert "h1" in options(tag(body, "cd-choice", name="task_uid"))
         assert "No soda" not in body  # avoid habits can't be paused (UI audit H-12)
 
 
@@ -328,9 +326,9 @@ class TestSecondPass20260926:
         _habit(conn, "h1", "Read")
         form = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
         assert "habit-choice-row" not in form and "habit-days-hint" not in form and "field-hint" not in form
-        assert 'data-ms-label="kind"' in form and 'id="look-habit-task-form"' in form
-        assert 'name="habit_color" value="purple"' in form and 'name="habit_icon" value=""' in form
-        assert "moon" in re.search(r'data-curated="([^"]*)"', form).group(1).split(",")
+        look = tag(form, "cd-look", id="look-habit-task-form")
+        assert tag(form, "cd-choice", name="habit_kind") and (look["name-color"], look["name-icon"]) == ("habit_color", "habit_icon")
+        assert "purple" in look["colors"].split(",") and "moon" in look["icons"].split(",")
 
     def test_backup_restore_keeps_look_and_reminder(self, conn):
         from src.routers import export as export_router
@@ -397,9 +395,8 @@ class TestEditFormMockup20260926:
     def test_form_order_and_half_width_hooks(self, conn):
         _habit(conn, "h1", "Read")
         form = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
-        order = [form.index(x) for x in ('name="title"', 'id="look-habit-task-form"', 'data-ms-label="kind"',
-                                         'data-ms-label="how often"', 'data-ms-label="daily goal"',
-                                         'data-ms-label="reminder"', 'name="description"')]
+        order = [form.index(x) for x in ('name="title"', 'id="look-habit-task-form"', 'name="habit_kind"', 'name="habit_repeat"',
+                                         'name="habit_goal"', 'name="reminder_time"', 'name="description"')]
         assert order == sorted(order)
         assert "habit-sub habit-sub-days" in form and "habit-sub habit-sub-week" in form
         assert "habit-sub habit-sub-amount" in form and "stepper-btn" not in form
@@ -419,16 +416,17 @@ class TestLookEverywhereAndCancel20260926:
         view = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn).body.decode()
         assert 'id="habit-task-form"' in view and "data-view-form" in view and "Cancel</a>" not in view
 
-    def test_a_new_habit_starts_as_its_view(self, conn):
+    def test_a_new_habit_is_a_new_window(self, conn):
         view = tasks_router.new_task_form(_request("/tasks/new"), habit=True, conn=conn).body.decode()
-        assert 'data-vf-new="/tasks/"' in view and 'name="is_habit"' in view
+        assert tag(view, "cd-window")["form"] == "habit-task-form" and 'name="is_habit"' in view and "data-view-form" not in view
 
     def test_group_form_uses_look_dropdown(self, conn):
         from src.routers import label_pages
 
         db.upsert_label_config(conn, {"name": "Uni", "color": "blue", "created_at": _now(), "label_group": "School"})
         body = label_pages.edit_group_modal("School", _request("/groups/School/edit"), conn=conn).body.decode()
-        assert 'id="look-group-form"' in body and 'name="color"' in body and 'name="icon"' in body
+        look = tag(body, "cd-look", id="look-group-form")
+        assert (look["name-color"], look["name-icon"]) == ("color", "icon")
 
     def test_old_pickers_are_gone(self):
         from pathlib import Path

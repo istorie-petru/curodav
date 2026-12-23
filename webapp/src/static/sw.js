@@ -596,7 +596,8 @@
 // v149 (2026-10-22): the worker no longer answers page navigations (that added a hop to every page load) and only
 // serves /static/ files cache-first by their exact versioned URL; the three script bundles replace ~46 script files.
 // v151 (2026-12-06): the design tokens moved from style.css to tokens.css, loaded before it.
-const CACHE_NAME = "cc-shell-v151";
+// v152 (2026-12-21): the component kit (ui/kit.js, ui/kit.css) replaces the look picker and a dozen other files.
+const CACHE_NAME = "cc-shell-v152";
 
 const SHELL_ASSETS = [
   "/static/manifest.webmanifest",
@@ -606,7 +607,8 @@ const SHELL_ASSETS = [
   "/static/bundle_b.js",
   "/static/bundle_c.js",
   "/static/icon_library.js",
-  "/static/look_picker.js",
+  "/static/ui/kit.js",
+  "/static/ui/kit.css",
   "/static/pwa.js",
   "/static/favicon-16.png",
   "/static/favicon-32.png",

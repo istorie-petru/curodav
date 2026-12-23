@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import files_tree, modules
+from . import files_tree, modules, stable_ids
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -42,6 +42,7 @@ def _schema(conn) -> None:
 
 
 modules.migration("video", "001_files", _schema)
+modules.migration("video", "002_uids", lambda conn: stable_ids.give(conn, "video_files"))
 
 
 def folder(conn: sqlite3.Connection) -> Path | None:
@@ -234,7 +235,7 @@ def listing(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         path = root / r["path"]
         place = places.get(r["path"])
         beside = [{"id": f"file-{i}", "label": p.stem[len(path.stem):].strip(".") or "Subtitles"} for i, p in enumerate(sidecars(path))]
-        out.append({"id": r["id"], "kind": r["kind"], "title": r["title"], "show": r["show"], "season": r["season"], "episode": r["episode"], "year": r["year"],
+        out.append({"id": r["id"], "uid": r["uid"], "kind": r["kind"], "title": r["title"], "show": r["show"], "season": r["season"], "episode": r["episode"], "year": r["year"],
                     "path": r["path"], "added_at": r["added_at"], "version": r["mtime"], "duration": found.get("duration") or (place["duration"] if place else 0),
                     "play": playable(r["path"], found), "hevc": found.get("video") == "hevc", "reading": not r["probe"],
                     "subtitles": beside + [{"id": f"track-{s['n']}", "label": s["label"]} for s in found.get("subtitles", [])],

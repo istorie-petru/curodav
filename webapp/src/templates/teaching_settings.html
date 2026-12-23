@@ -15,15 +15,15 @@
     {{ tx('calendar', 'Starts', 'start', '/teaching/api/' ~ y.uid, y.start, '2026-09-01') }}
     {{ tx('calendar', 'Ends', 'end', '/teaching/api/' ~ y.uid, y.end, '2027-06-15') }}
     {{ pick('sun', 'Holidays', 'holidays', '/teaching/api/' ~ y.uid, y.holidays or '', cal_options, empty='No holidays', uid=y.uid) }}
-    {% if years|length > 1 %}<div class="vi-row"><span class="vi-k">{{ icon('trash', 'icon-sm') }}{{ _("Remove") }}</span><div class="vi-v">{{ remove_menu(y.uid, y.title) }}</div></div>{% endif %}
+    {% if years|length > 1 %}<cd-row icon="trash" label="{{ _("Remove") }}">{{ remove_menu(y.uid, y.title) }}</cd-row>{% endif %}
 {% endcall %}
 {% endfor %}
 {% call vf_group('Space and tags') %}
-    <div class="vi-row"><span class="vi-k">{{ icon('box', 'icon-sm') }}{{ _("Space") }}</span><div class="vi-v"><span class="vi-text">{{ tagging.space }}</span></div></div>
+    <cd-row icon="box" label="{{ _("Space") }}"><span class="vi-text">{{ tagging.space }}</span></cd-row>
     {% for p in tagging.programmes %}
-    <div class="vi-row"><span class="vi-k">{{ icon('tag', 'icon-sm') }}{{ p.title }}</span><div class="vi-v">{% if p.tag %}<span class="cell-tag cal-green">{{ p.tag }}</span>{% else %}<a href="/teaching/programmes/{{ p.uid }}/edit" data-modal class="vi-empty">{{ _("Add a broad tag, as History") }}</a>{% endif %}</div></div>
+    <cd-row icon="tag" label="{{ p.title }}">{% if p.tag %}<span class="cell-tag cal-green">{{ p.tag }}</span>{% else %}<a href="/teaching/programmes/{{ p.uid }}/edit" data-modal class="vi-empty">{{ _("Add a broad tag, as History") }}</a>{% endif %}</cd-row>
     {% else %}
-    <div class="vi-row"><span class="vi-k">{{ icon('tag', 'icon-sm') }}{{ _("Tags") }}</span><div class="vi-v"><span class="vi-empty">{{ _("Programmes carry the tags: none yet") }}</span></div></div>
+    <cd-row icon="tag" label="{{ _("Tags") }}"><span class="vi-empty">{{ _("Programmes carry the tags: none yet") }}</span></cd-row>
     {% endfor %}
 {% endcall %}
 <p class="field-hint">{{ _("Breaks and special weeks come only from a holiday calendar in Settings › Calendar › Holidays. Only programmes carry tags, and broad ones (History, Debate); their classes, lessons and lesson plans take them.") }}</p>

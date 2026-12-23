@@ -43,7 +43,7 @@
             document.execCommand('copy');
             showCopyFeedback(btn);
         } catch (e) {
-            window.ccToast({ message: 'Could not copy link', variant: 'error' });
+            cd.toast({ message: 'Could not copy link', variant: 'error' });
         }
         document.body.removeChild(textarea);
     }

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_empty_state.html" import empty_state %}
+{% from "_page_header_narrow.html" import page_header_narrow with context %}
+{% from "_header_bar.html" import header_bar %}
+{# Notebook > Sources (canon 6.4): the works notes cite, one row each, as plain as Accounts. A row opens its window; + makes one.
+   They live in sources.bib in the Notes folder, which LaTeX, Zotero or an editor can read and change. #}
+{% block title %}{{ _("Sources - Notebook") }}{% endblock %}
+{% block main_class %}main-full-width nbp-main{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ static_url('app_pages.css') }}">{% endblock %}
+{% block content %}
+{% call page_header_narrow("Notebook", "notebook", views=nb_tabs) %}
+    {{ header_bar('/notebook/sources', 'Search the sources', q) }}
+    <a href="/notebook/sources/new" class="icon-btn" data-modal title="{{ _("New source") }}" aria-label="{{ _("New source") }}">{{ icon('plus', 'icon-sm') }}</a>
+{% endcall %}
+<div class="nbp nbp-one nbp-sources">
+    <section class="nbp-body" aria-label="{{ _("Sources") }}">
+    {% if sources %}
+    <ul class="nbp-list">
+        {% for s in sources %}
+        {% if loop.changed(s.type) %}<li class="nbp-group">{{ icon(s.icon, 'icon-sm') }}<span>{{ s.type_name|tr }}</span></li>{% endif %}
+        <li><a class="nbp-row nbp-entry-row nbp-source-row" href="/notebook/sources/{{ s.ref | urlencode }}" data-modal>
+            <span class="nbp-row-icon" data-style="color: var(--cal-text-{{ s.color }})">{{ icon(s.icon, 'icon-sm') }}</span>
+            <span class="nbp-row-title">{{ s.title or _("Untitled") }}{% if s.display_authors or s.year %}<span class="nbp-source-by">{{ s.display_authors }}{% if s.display_authors and s.year %}, {% endif %}{{ s.year }}</span>{% endif %}</span>
+            <span class="nbp-row-tags">{% if s.owned %}<span class="cell-tag cal-teal" title="{{ _("You have it in Plack") }}">{{ icon('library', 'icon-sm') }} Plack</span>{% endif %}<span class="cell-tag cal-gray nbp-source-handle">@{{ s.handle }}</span></span>
+        </a></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    {{ empty_state('No sources yet' if not q else 'No sources match', icon_name='quote') }}
+    {% endif %}
+    </section>
+</div>
+{% endblock %}
+{% block extra_scripts %}<script defer src="{{ static_url('notebook/sources_page.js') }}"></script>{% endblock %}

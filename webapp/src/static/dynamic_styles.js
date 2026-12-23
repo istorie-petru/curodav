@@ -25,7 +25,7 @@
 //
 // Global + MutationObserver, same convention as a11y_icon_labels.js --
 // covers async-CRUD region refreshes (async_crud.js), modal-injected
-// content, and quick_add/command-palette inserts with no per-feature
+// content, and quick_add inserts with no per-feature
 // re-init hook needed.
 (function () {
   function applyStyle(el) {

@@ -2,7 +2,7 @@
    drawer on a phone), places, real folders, videos and albums, a viewer with zoom, swipe and information, a select mode with a bar,
    and adding by drop or choosing, in chunks that carry on after a cut connection. Albums live in albums.js, the search box and the
    filter chips in search.js.
-   Data comes from /captures/data/…, pictures from /captures/image/…, files from /captures/file/…. */
+   Data comes through the API (captures/api.js); pictures and files from /api/v1/captures/…, opened by the media cookie. */
 (function () {
   "use strict";
   const view = document.getElementById("view"), scrub = document.getElementById("scrub");
@@ -13,23 +13,15 @@
   const selected = new Set();
   let size = Math.max(0, Math.min(HEIGHTS.length - 1, Number(localStorage.getItem(SIZE_KEY) ?? 2)));
 
-  const h = (tag, props, ...kids) => {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(props || {})) {
-      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-      else if (k === "class") el.className = v;
-      else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
-    }
-    el.append(...kids.flat().filter((k) => k != null && k !== false));
-    return el;
-  };
+  const h = cd.h;
+  const empty = (text) => cd("empty", { title: text, size: "compact" });
   // #/name/arg?filters: a folder's arg is a whole path; the timeline's filters are the part after "?".
   const route = () => {
     const [path, search = ""] = location.hash.replace(/^#\/?/, "").split("?");
     const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch (e) { return p; } });
     return { name: parts[0] || "all", arg: parts.slice(1).join("/"), params: Object.fromEntries(new URLSearchParams(search)) };
   };
-  const TIMELINE = new Set(["all", "videos", "favourites", "place"]);
+  const TIMELINE = new Set(["all", "videos", "favourites", "place", "person"]);
   // The timeline's filters; Videos, Favourites and a place link are filters too, so the chips show them.
   function filters(r = route()) {
     if (!TIMELINE.has(r.name)) return {};
@@ -37,56 +29,55 @@
     if (r.name === "videos") f.kind = "video";
     if (r.name === "favourites") f.favourites = "1";
     if (r.name === "place") f.place = r.arg;
+    if (r.name === "person") f.person = r.arg;
     return f;
   }
   function setFilters(f) {
     const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== "" && v != null)), keys = Array.from(p.keys());
+    if (p.has("person")) {  // a person has a page of their own, with the other filters after it
+      const id = p.get("person");
+      p.delete("person");
+      location.hash = "#/person/" + encodeURIComponent(id) + (Array.from(p.keys()).length ? "?" + p : "");
+      return;
+    }
     location.hash = keys.length === 1 && p.get("kind") === "video" ? "#/videos" : keys.length === 1 && p.get("favourites") ? "#/favourites" : "#/" + (keys.length ? "?" + p : "");
   }
   const folderHash = (path) => "#/folders" + (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
-  const dayName = (day) => new Date(day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const dayName = (day) => window.cd.dates.fmtLong(day, { weekday: true }); // the hub's dates, in the window's language
   const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const bytes = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
   const many = (n, word) => window.tn("%(num)s " + word, "%(num)s " + word + "s", n);  // keys: "%(num)s song" and so on (i18n/ro/scripts.json)
-  const failed = () => CCUI.toast("That did not work. Please try again.", { variant: "error" });
-  async function call(url, options) {
-    const resp = await fetch(url, { headers: { Accept: "application/json" }, ...options });
-    if (resp.redirected || resp.status === 401) { window.location.reload(); throw new Error("signed out"); }
-    return resp;
+  const failed = () => cd.toast("That did not work. Please try again.", { variant: "error" });
+  const { api, read, change } = window.ccCapturesApi;
+  // One item or a selection: `{favourite, archived, bin, restore}`. An item that is not there any more did not work.
+  async function markItems(uids, fields) {
+    const { changed } = await read(api.capturesChangeMany({ uids, ...fields }));
+    if (!changed) throw new Error("nothing changed");
   }
-  async function get(url) {
-    const resp = await call(url);
-    if (!resp.ok) throw new Error(resp.status);
-    return resp.json();
-  }
-  const post = async (url, body) => {
-    const resp = await call(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-    if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || window.t("The server answered %(n)s", { n: resp.status }));
-    return resp.json();
-  };
 
-  const Albums = window.ccCapturesAlbums, Dates = window.ccCapturesDates;
-  const helpers = { h, get, failed, many, pickCover: (a) => pickCover(a), filters: () => filters(), setFilters,
+  const Albums = window.ccCapturesAlbums, Dates = window.ccCapturesDates, People = window.ccCapturesPeople;
+  const helpers = { h, failed, many, pickCover: (a) => pickCover(a), filters: () => filters(), setFilters,
     refresh: (uid, made) => { search.dropChoices(); if (made) location.hash = "#/album/" + encodeURIComponent(uid); else render(); } };
   const search = window.ccCapturesSearch.setup(helpers);
 
-  function query(cursor, until) {
-    const r = route(), p = new URLSearchParams(filters(r));
-    if (cursor) p.set("cursor", cursor);
-    if (until) p.set("until", until);
-    if (r.name === "archive" || r.name === "bin") p.set("state", r.name);
-    if (r.name === "album") p.set("album", r.arg);
-    if (r.name === "folders") p.set("inside", r.arg);
-    return "/captures/data/items?" + p;
+  function askPage(cursor, until) {
+    const r = route(), p = { limit: 120, ...filters(r) };
+    if (cursor) p.cursor = cursor;
+    if (until) p.until = until;
+    if (r.name === "archive" || r.name === "bin") p.state = r.name;
+    if (r.name === "album") p.album = r.arg;
+    if (r.name === "folders") p.inside = r.arg;
+    return read(api.capturesTimeline(p));
   }
 
   // ---------------------------------------------------------------- justified rows
   const aspect = (item) => Math.max(0.5, Math.min(3, item.width && item.height ? item.width / item.height : 1.5));
   function tile(item) {
     const button = h("button", { type: "button", class: "cap-tile", "data-uid": item.uid, "aria-label": (item.kind === "video" ? "Video" : "Picture") + " from " + dayName(item.taken_day) },
-      h("img", { src: "/captures/image/" + item.uid + "?w=480", loading: "lazy", alt: "" }),
-      item.kind === "video" ? h("span", { class: "cap-time" }, CCUI.icon("play"), clock(item.duration)) : null,
-      item.favourite ? h("span", { class: "cap-fav" }, CCUI.icon("heart")) : null);
+      h("img", { src: "/api/v1/captures/" + item.uid + "/rendition?w=480", loading: "lazy", alt: "" }),
+      item.kind === "video" ? h("span", { class: "cap-time" }, cd.icon("play"), clock(item.duration)) : null,
+      item.favourite ? h("span", { class: "cap-fav" }, cd.icon("heart")) : null,
+      item.theirs ? h("span", { class: "cap-theirs", title: window.t("From %(name)s", { name: item.by }) }, cd.icon("users")) : null);
     button.addEventListener("click", (e) => {
       if (picking) { picking(item.uid); return; }
       if (selecting) { pick(item.uid, e.shiftKey); return; }
@@ -148,7 +139,7 @@
     if (loading || !next) return;
     loading = true;
     try {
-      const got = await get(query(next));
+      const got = await askPage(next);
       if (mine !== turn) return;
       next = got.next;
       draw(got.items);
@@ -167,11 +158,24 @@
     drawer(false);
     items = []; next = ""; loading = false; album = null;
     endSelect();
-    summary = await get("/captures/data/summary");
+    summary = await read(api.capturesSummary());
     if (mine !== turn) return;
     drawSide(r);
+    const peopleTab = document.querySelector('[data-tab="people"]');  // People only where faces are on for this account
+    if (peopleTab) peopleTab.hidden = !(summary.ai && summary.ai.faces);
+    if (summary.immich === "full" && !sessionStorage.getItem("cap-immich-full")) {  // once a visit: the import stopped for want of room
+      sessionStorage.setItem("cap-immich-full", "1");
+      cd.toast("The import from Immich stopped: this account has no room left", { variant: "error" });
+    }
     drawScrubber([]);
-    selectButton.hidden = r.name === "places" || r.name === "albums" || r.name === "similar";
+    selectButton.hidden = r.name === "places" || r.name === "albums" || r.name === "similar" || r.name === "people";
+    if (r.name === "people") {
+      await search.chips(null);
+      const box = h("div", {});
+      await People.grid(box, helpers, r.arg === "hidden");
+      if (mine === turn) view.replaceChildren(...box.childNodes);
+      return;
+    }
     if (r.name === "similar") { await search.chips(null); view.replaceChildren(); return drawSimilar(mine); }
     if (r.name === "places") { await search.chips(null); view.replaceChildren(); return drawPlaces(); }
     if (r.name === "albums") {
@@ -182,20 +186,23 @@
       return;
     }
     const f = filters(r), filtered = Object.keys(f).length > 0;
-    const [got, about, folder] = await Promise.all([
-      r.name === "folders" ? null : get(query("")),
-      r.name === "album" ? get("/captures/data/albums/" + encodeURIComponent(r.arg)) : null,
-      r.name === "folders" ? get("/captures/data/folders?path=" + encodeURIComponent(r.arg)).catch(() => null) : null]);
+    const [got, about, folder, who] = await Promise.all([
+      r.name === "folders" ? null : askPage(""),
+      r.name === "album" ? read(api.capturesAlbum({ uid: r.arg })) : null,
+      r.name === "folders" ? read(api.capturesFolders({ path: r.arg })).catch(() => null) : null,
+      r.name === "person" ? read(api.capturesPerson({ person: r.arg })).catch(() => null) : null]);
     if (mine !== turn) return;
-    await search.chips(TIMELINE.has(r.name) ? f : null, got && got.count, summary.total);
+    const { person: _person, ...chipFilters } = f;  // a person's page shows them in its header, not as a chip
+    await search.chips(TIMELINE.has(r.name) ? (r.name === "person" ? chipFilters : f) : null, got && got.count, summary.total);
     if (mine !== turn) return;
     view.replaceChildren();
     if (r.name === "folders") return drawFolder(folder, mine);
     album = about;
     if (album) view.append(Albums.header(album, helpers));
+    else if (who) view.append(People.header(who, helpers));
     else if (TITLES[r.name]) view.append(h("h1", { class: "cap-title" }, TITLES[r.name]));
     if (!got.items.length) {
-      view.append(CCUI.emptyState(album && album.kind === "auto" ? "Nothing matches these rules yet" : filtered ? "Nothing matches these filters" : EMPTY[r.name] || "Nothing here"));
+      view.append(empty(album && album.kind === "auto" ? "Nothing matches these rules yet" : filtered ? "Nothing matches these filters" : EMPTY[r.name] || "Nothing here"));
       return;
     }
     next = got.next;
@@ -203,28 +210,30 @@
     draw(got.items);
   }
 
-  // ---------------------------------------------------------------- similar pictures: same-day look-alikes, for review
+  // ---------------------------------------------------------------- similar pictures: look-alikes, for review (by their look with the AI, else same-day)
   // A picture clicked is chosen; a group's "Move chosen to bin" bins only those (the files stay), "Keep all" keeps the group as it is.
   async function drawSimilar(mine) {
-    view.append(h("h1", { class: "cap-title" }, "Similar pictures"),
-      h("p", { class: "cap-folder-line" }, "Photos from the same day that look alike. Choose the ones you do not need and move them to the bin; the files stay in your Photos folder."));
+    const intro = h("p", { class: "cap-folder-line" }, "Photos from the same day that look alike. Choose the ones you do not need and move them to the bin; the files stay in your Photos folder.");
+    view.append(h("h1", { class: "cap-title" }, "Similar pictures"), intro);
     const status = h("p", { class: "cap-folder-line" }, "Comparing your photos…");
     view.append(status);
     let got;
-    try { got = await get("/captures/data/similar"); } catch (e) { status.textContent = window.t("The comparison could not run"); return; }
+    try { got = await read(api.capturesSimilar()); } catch (e) { status.textContent = window.t("The comparison could not run"); return; }
     if (mine !== turn) return;
+    if (got.by_look) intro.textContent = window.t("Photos that look the same, from any day. Choose the ones you do not need and move them to the bin; the files stay in your Photos folder.");
     status.replaceChildren();
-    if (got.waiting) status.append(many(got.waiting, "photo") + " still to compare. ", h("button", { type: "button", class: "btn btn-sm outlined", onclick: render }, "Compare more"));
+    if (got.waiting && got.by_look) status.append(window.t("%(what)s still to be looked at; that happens quietly on the server.", { what: many(got.waiting, "photo") }));
+    else if (got.waiting) status.append(many(got.waiting, "photo") + " still to compare. ", h("button", { type: "button", class: "btn btn-sm outlined", onclick: render }, "Compare more"));
     else status.remove();
-    if (!got.groups.length) { view.append(CCUI.emptyState(got.waiting ? "No look-alikes among the photos compared so far" : "No look-alikes found")); return; }
+    if (!got.groups.length) { view.append(empty(got.waiting ? "No look-alikes among the photos compared so far" : "No look-alikes found")); return; }
     for (const group of got.groups) {
       const chosen = new Set(), section = h("section", { class: "cap-similar" });
-      const binButton = h("button", { type: "button", class: "btn btn-sm", disabled: true }, CCUI.icon("trash", "icon-sm"), " Move chosen to bin");
-      const keepButton = h("button", { type: "button", class: "btn btn-sm outlined" }, CCUI.icon("check", "icon-sm"), " Keep all");
+      const binButton = h("button", { type: "button", class: "btn btn-sm", disabled: true }, cd.icon("trash", "icon-sm"), " Move chosen to bin");
+      const keepButton = h("button", { type: "button", class: "btn btn-sm outlined" }, cd.icon("check", "icon-sm"), " Keep all");
       const row = h("div", { class: "cap-similar-row" }, group.items.map((item) => {
         const tile = h("button", { type: "button", class: "cap-tile", "aria-pressed": "false", title: item.name + " · " + item.taken_at.slice(11, 16) + " · " + bytes(item.filesize),
           "aria-label": "Choose " + item.name },
-          h("img", { src: "/captures/image/" + item.uid + "?w=480", alt: "", loading: "lazy" }), h("span", { class: "cap-time" }, item.taken_at.slice(11, 16) + " · " + bytes(item.filesize)));
+          h("img", { src: "/api/v1/captures/" + item.uid + "/rendition?w=480", alt: "", loading: "lazy" }), h("span", { class: "cap-time" }, item.taken_at.slice(11, 16) + " · " + bytes(item.filesize)));
         tile.addEventListener("click", () => {
           if (chosen.has(item.uid)) chosen.delete(item.uid); else chosen.add(item.uid);
           tile.classList.toggle("is-selected", chosen.has(item.uid));
@@ -236,17 +245,17 @@
       binButton.addEventListener("click", async () => {
         const uids = Array.from(chosen);
         try {
-          await post("/captures/items", { uids, binned: true });
-          CCUI.toast(window.t("%(what)s moved to the bin", { what: many(uids.length, "item") }), { actionLabel: "Undo", onAction: () => post("/captures/items", { uids, binned: false }).then(render).catch(failed) });
+          await markItems(uids, { bin: true });
+          cd.toast(window.t("%(what)s moved to the bin", { what: many(uids.length, "item") }), { actionLabel: "Undo", onAction: () => markItems(uids, { restore: true }).then(render).catch(failed) });
           render();
         } catch (e) { failed(); }
       });
       keepButton.addEventListener("click", async () => {
         try {
-          await post("/captures/similar/keep", { uids: group.items.map((i) => i.uid) });
+          await read(api.capturesKeepSimilar({ uids: group.items.map((i) => i.uid) }));
           section.remove();
-          CCUI.toast("Kept as they are");
-          if (!view.querySelector(".cap-similar")) view.append(CCUI.emptyState("No look-alikes left to review"));
+          cd.toast("Kept as they are");
+          if (!view.querySelector(".cap-similar")) view.append(empty("No look-alikes left to review"));
         } catch (e) { failed(); }
       });
       section.append(h("h2", {}, dayName(group.day), h("small", {}, many(group.items.length, "alike photo"))), row,
@@ -259,10 +268,10 @@
   function drawSide(r) {
     sideAlbums.replaceChildren(...summary.albums.map((a) => {
       const link = h("a", { href: "#/album/" + encodeURIComponent(a.uid), title: a.name + " · " + many(a.count, "item") },
-        a.cover ? h("img", { src: "/captures/image/" + a.cover + "?w=160", alt: "", loading: "lazy" }) : h("span", { class: "cap-side-cover" }, CCUI.icon("images")),
+        a.cover ? h("img", { src: "/api/v1/captures/" + a.cover + "/rendition?w=160", alt: "", loading: "lazy" }) : h("span", { class: "cap-side-cover" }, cd.icon("images")),
         h("span", {}, a.name),
-        a.kind === "auto" ? h("span", { class: "cap-auto", title: window.t("Auto album"), "aria-label": "Auto album" }, CCUI.icon("wand-sparkles"))
-          : a.pinned ? h("span", { class: "cap-pin", title: window.t("Pinned"), "aria-label": "Pinned" }, CCUI.icon("pin")) : null);
+        a.kind === "auto" ? h("span", { class: "cap-auto", title: window.t("Auto album"), "aria-label": "Auto album" }, cd.icon("wand-sparkles"))
+          : a.pinned ? h("span", { class: "cap-pin", title: window.t("Pinned"), "aria-label": "Pinned" }, cd.icon("pin")) : null);
       if (r.name === "album" && r.arg === a.uid) link.setAttribute("aria-current", "page");
       return link;
     }));
@@ -280,25 +289,25 @@
 
   // ---------------------------------------------------------------- folders: the real folders of the Photos folder
   async function drawFolder(folder, mine) {
-    if (!folder) { view.append(CCUI.emptyState("This folder is not there any more")); return; }
+    if (!folder) { view.append(empty("This folder is not there any more")); return; }
     const crumbs = h("nav", { class: "cap-crumbs", "aria-label": "Folder" });
     folder.crumbs.forEach((c, i) => {
-      if (i) crumbs.append(CCUI.icon("chevron-right"));
+      if (i) crumbs.append(cd.icon("chevron-right"));
       crumbs.append(i === folder.crumbs.length - 1 ? h("span", { "aria-current": "page" }, c.name) : h("a", { href: folderHash(c.path) }, c.name));
     });
     view.append(crumbs);
     if (folder.folders.length) {
       view.append(h("div", { class: "card-grid cap-albums cap-folders" }, folder.folders.map((f) => h("a", { class: "cap-album", href: folderHash(f.path) },
-        h("span", { class: "cap-album-cover" }, f.cover ? h("img", { src: "/captures/image/" + f.cover + "?w=480", loading: "lazy", alt: "" }) : CCUI.icon("folder")),
-        h("span", { class: "cap-album-name" }, CCUI.icon("folder"), h("span", { class: "cap-album-label" }, f.name)),
+        h("span", { class: "cap-album-cover" }, f.cover ? h("img", { src: "/api/v1/captures/" + f.cover + "/rendition?w=480", loading: "lazy", alt: "" }) : cd.icon("folder")),
+        h("span", { class: "cap-album-name" }, cd.icon("folder"), h("span", { class: "cap-album-label" }, f.name)),
         h("span", { class: "cap-album-meta" }, many(f.count, "item"))))));
     }
     if (!folder.count) {
-      if (!folder.folders.length) view.append(CCUI.emptyState("This folder is empty"));
+      if (!folder.folders.length) view.append(empty("This folder is empty"));
       return;
     }
     if (folder.folders.length) view.append(h("p", { class: "cap-folder-line" }, many(folder.count, "item") + " in " + folder.name));
-    const got = await get(query(""));
+    const got = await askPage("");
     if (mine !== turn) return;
     next = got.next;
     draw(got.items);
@@ -309,7 +318,7 @@
   // (and when the pointer comes near it), with the month under the handle in a bubble; dragging the handle jumps to a month.
   const thumb = scrub.querySelector(".cap-scrub-thumb"), bubble = scrub.querySelector(".cap-scrub-bubble"), track = scrub.querySelector(".cap-scrub-track");
   let scrubMonths = [], scrubTotal = 0, hideScrub = 0, dragging = false;
-  const monthYear = (month) => new Date(month + "-15T12:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  const monthYear = (month) => window.cd.dates.fmtMonth(month, { short: true });
   function drawScrubber(months) {
     scrubMonths = months;
     scrubTotal = months.reduce((n, m) => n + m.count, 0);
@@ -384,16 +393,16 @@
   }, { passive: true });
 
   function drawPlaces() {
-    if (!summary.places.length) { view.append(CCUI.emptyState("No places yet. Pictures with a position are listed here.")); return; }
+    if (!summary.places.length) { view.append(empty("No places yet. Pictures with a position are listed here.")); return; }
     const list = h("div", { class: "cap-places" });
-    const search = h("input", { type: "text", "aria-label": "Search places", autocomplete: "off", spellcheck: "false" });
+    const search = cd("search-field", { label: "Search places" }).make();
     const rows = summary.places.map((p) => h("button", { type: "button", class: "cap-place", onclick: () => setFilters({ place: p.place }) },
-      CCUI.icon("map-pin"), h("span", {}, p.place), h("span", {}, many(p.count, "item"))));
+      cd.icon("map-pin"), h("span", {}, p.place), h("span", {}, many(p.count, "item"))));
     search.addEventListener("input", () => {
       const words = search.value.toLocaleLowerCase();
       rows.forEach((row) => { row.hidden = !row.textContent.toLocaleLowerCase().includes(words); });
     });
-    list.append(window.CCSearchField.wrap(search), ...rows);
+    list.append(search, ...rows);
     view.append(list);
   }
 
@@ -405,7 +414,7 @@
       while (loading) await new Promise((resolve) => setTimeout(resolve, 50));
       loading = true;
       try {
-        const got = await get(query(next, month + "-01"));
+        const got = await askPage(next, month + "-01");
         if (mine !== turn) return;
         next = got.next;
         draw(got.items);
@@ -451,8 +460,8 @@
   function open(index) {
     close();
     if (index < 0) return;
-    const stage = h("div", { class: "cap-stage" }), when = h("div", { class: "cap-meta" }), panel = h("aside", { class: "cap-info", hidden: true });
-    const button = (label, icon, onclick) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick }, CCUI.icon(icon));
+    const stage = h("div", { class: "cap-stage" }), when = h("div", { class: "cap-meta" }), panel = h("aside", { class: "cap-info cd-side", hidden: true });
+    const button = (label, icon, onclick) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick }, cd.icon(icon));
     const back = button("Close", "arrow-left", close);
     const fav = button("Favourite", "heart", () => toggleFavourite());
     const info = button("Information", "info", () => { panel.hidden = !panel.hidden; info.setAttribute("aria-pressed", String(!panel.hidden)); });
@@ -460,15 +469,20 @@
     const bin = button("Delete", "trash", () => remove());
     const toAlbum = button("Add to album", "image-plus", () => Albums.addTo([items[viewer.index].uid], toAlbum, helpers, (a, added) => { if (album && a.uid === album.uid && !added) leave(); }));
     toAlbum.hidden = route().name === "bin";
-    const moreButton = button("More", "ellipsis", () => {
+    const moreEntries = () => {
       const item = items[viewer.index];
-      CCUI.menu.open({ anchor: moreButton, ariaLabel: window.t("More"), entries: [
-        { label: window.t("Download"), icon: "download", onSelect: () => h("a", { href: "/captures/file/" + item.uid + "?download=true", download: true }).click() },
-        { label: window.t("Change date"), icon: "calendar-clock", hidden: route().name === "bin", onSelect: () => Dates.open([item], { h, many, send: Albums.send }, () => { close(); render(); }) },
-        { label: "Use as album cover", icon: "image", hidden: !album, onSelect: () => Albums.send("/captures/albums/" + album.uid, { cover: item.uid }).then(() => CCUI.toast("Cover set")).catch(() => {}) },
-        { label: album && album.kind === "auto" ? "Take out of this album" : "Remove from album", icon: "image-minus", hidden: !album, onSelect: outOfAlbum },
-      ].filter((e) => !e.hidden) });
-    });
+      return [
+        { label: window.t("Play the original"), icon: "film", hidden: item.kind !== "video" || !summary.videos_playable,
+          onSelect: () => { const v = stage.querySelector("video"); if (v) { const at = v.currentTime; v.src = "/api/v1/captures/" + item.uid + "/file"; v.currentTime = at; v.play().catch(() => {}); } } },
+        { label: window.t("Download"), icon: "download", onSelect: () => h("a", { href: "/api/v1/captures/" + item.uid + "/file?download=true", download: true }).click() },
+        { label: window.t("Change date"), icon: "calendar-clock", hidden: route().name === "bin" || item.theirs, onSelect: () => Dates.open([item], { h, many }, () => { close(); render(); }) },
+        { label: "Use as album cover", icon: "image", hidden: !album || album.role !== "owner", onSelect: () => change(api.capturesChangeAlbum({ uid: album.uid }, { cover: item.uid })).then(() => cd.toast("Cover set")).catch(() => {}) },
+        { label: album && album.kind === "auto" ? "Take out of this album" : "Remove from album", icon: "image-minus", onSelect: outOfAlbum,
+          hidden: !album || !(album.role === "owner" || (album.role === "contributor" && !item.theirs)) },
+      ].filter((e) => !e.hidden);
+    };
+    const moreButton = button("More", "ellipsis", () => cd.menu(moreButton, moreEntries(), { label: window.t("More") }));
+    cd.contextMenu(stage, moreEntries);
     const box = h("div", { class: "cap-view", role: "dialog", "aria-modal": "true", "aria-label": "Viewer" },
       h("header", {}, back, when, fav, toAlbum, info, archive, bin, moreButton), h("div", { class: "cap-body" }, stage, panel));
     let scale = 1, x = 0, y = 0, drag = null, pointers = new Map(), startSpread = 0, startScale = 1;
@@ -476,12 +490,18 @@
     const apply = () => { const m = media(); if (m) m.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")"; stage.classList.toggle("zoomed", scale > 1); };
     const zoom = (to) => { scale = Math.max(1, Math.min(5, to)); if (scale === 1) { x = 0; y = 0; } apply(); };
 
-    // Curodav's view rows (ui/inspector.js): the day and the time are edited in place with Curodav's own day picker and
+    // Curodav's view rows (cd-inspector): the day and the time are edited in place with Curodav's own day picker and
     // saved at once (Saving, then Saved); the rest is what the file tells.
     function infoRows(item) {
-      const rows = CCUI.inspector();
+      const rows = cd("inspector").make();
+      if (item.theirs) {  // another account's: what the file tells, and whose it is; nothing to change
+        for (const [key, iconName, label, value] of [["by", "user", "Shared by", item.by], ["day", "calendar", "Date", dayName(item.taken_day)], ["time", "clock", "Time", item.taken_at.slice(11, 16)],
+          ["place", "map-pin", "Place", item.place], ["camera", "camera", "Camera", item.camera], ["name", "file", "File", item.name], ["size", "hard-drive", "Size", bytes(item.filesize)],
+          ["dims", "ruler", "Dimensions", item.width ? item.width + " × " + item.height : ""], ["length", "timer", "Length", item.duration ? clock(item.duration) : ""]]) if (value) rows.add({ key, icon: iconName, label, value });
+        return rows;
+      }
       const moveTo = async (day, time) => {
-        await post("/captures/items/date", { uids: [item.uid], day, time });
+        await read(api.capturesChangeDates({ uids: [item.uid], day, time }));
         item.taken_day = day;
         item.taken_at = day + "T" + time + item.taken_at.slice(16);
         viewer.moved = true; // the grid is drawn again when the viewer closes: the item may sit on another day now
@@ -498,7 +518,7 @@
           await moveTo(item.taken_day, hhmm);
           return hhmm;
         } });
-      for (const [key, iconName, label, value] of [["place", "map-pin", "Place", item.place], ["camera", "camera", "Camera", item.camera], ["name", "file", "File", item.name],
+      for (const [key, iconName, label, value] of [["description", "align-left", "Description", item.description], ["place", "map-pin", "Place", item.place], ["camera", "camera", "Camera", item.camera], ["name", "file", "File", item.name],
         ["size", "hard-drive", "Size", bytes(item.filesize)], ["dims", "ruler", "Dimensions", item.width ? item.width + " × " + item.height : ""],
         ["length", "timer", "Length", item.duration ? clock(item.duration) : ""]]) if (value) rows.add({ key, icon: iconName, label, value });
       return rows;
@@ -510,28 +530,29 @@
       const item = items[i];
       scale = 1; x = 0; y = 0;
       const picture = item.kind === "video"
-        ? h("video", { src: "/captures/file/" + item.uid, controls: true, autoplay: true, playsinline: true, poster: "/captures/image/" + item.uid + "?w=960" })
-        : h("img", { src: "/captures/image/" + item.uid + "?w=1600", alt: "", draggable: "false" });
+        ? h("video", { src: "/api/v1/captures/" + item.uid + "/play", controls: true, autoplay: true, playsinline: true, poster: "/api/v1/captures/" + item.uid + "/rendition?w=960" })
+        : h("img", { src: "/api/v1/captures/" + item.uid + "/rendition?w=1600", alt: "", draggable: "false" });
       stage.replaceChildren(...[picture,
-        i > 0 ? h("button", { type: "button", class: "cap-nav prev", "aria-label": "Newer", onclick: () => show(i - 1) }, CCUI.icon("chevron-left")) : null,
-        i < items.length - 1 ? h("button", { type: "button", class: "cap-nav next", "aria-label": "Older", onclick: () => show(i + 1) }, CCUI.icon("chevron-right")) : null].filter(Boolean));
+        i > 0 ? h("button", { type: "button", class: "cap-nav prev", "aria-label": "Newer", onclick: () => show(i - 1) }, cd.icon("chevron-left")) : null,
+        i < items.length - 1 ? h("button", { type: "button", class: "cap-nav next", "aria-label": "Older", onclick: () => show(i + 1) }, cd.icon("chevron-right")) : null].filter(Boolean));
       // A phone's header has no room for the long date.
-      const heading = window.innerWidth <= 640 ? new Date(item.taken_day + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : dayName(item.taken_day);
+      const heading = window.innerWidth <= 640 ? window.cd.dates.fmtShort(item.taken_day, true) : dayName(item.taken_day);
       when.replaceChildren(heading, h("small", {}, [item.taken_at.slice(11, 16), item.place].filter(Boolean).join(" · ")));
       fav.setAttribute("aria-pressed", String(item.favourite));
+      for (const own of [fav, archive, bin, toAlbum]) own.hidden = !!item.theirs || (own === toAlbum && route().name === "bin");
       archive.title = item.archived ? window.t("Take out of the archive") : "Archive";
       archive.setAttribute("aria-label", archive.title);
       bin.title = route().name === "bin" ? window.t("Restore") : "Delete";
       bin.setAttribute("aria-label", bin.title);
-      bin.replaceChildren(CCUI.icon(route().name === "bin" ? "rotate-ccw" : "trash"));
-      panel.replaceChildren(h("h2", {}, "Information"), infoRows(item).el);
-      for (const j of [i + 1, i - 1]) if (items[j] && items[j].kind === "photo") new Image().src = "/captures/image/" + items[j].uid + "?w=1600";
+      bin.replaceChildren(cd.icon(route().name === "bin" ? "rotate-ccw" : "trash"));
+      panel.replaceChildren(h("h2", {}, "Information"), infoRows(item));
+      for (const j of [i + 1, i - 1]) if (items[j] && items[j].kind === "photo") new Image().src = "/api/v1/captures/" + items[j].uid + "/rendition?w=1600";
       if (i > items.length - 8) more(turn);
     }
     async function toggleFavourite() {
       const item = items[viewer.index];
       try {
-        await post("/captures/item/" + item.uid, { favourite: !item.favourite });
+        await markItems([item.uid], { favourite: !item.favourite });
         item.favourite = !item.favourite;
         fav.setAttribute("aria-pressed", String(item.favourite));
         markFavourite(item);
@@ -547,28 +568,28 @@
     async function outOfAlbum() {
       const item = items[viewer.index], here = album;
       try {
-        await Albums.send("/captures/albums/" + here.uid + "/items", { remove: [item.uid] });
-        CCUI.toast(here.kind === "auto" ? "Taken out of this album" : "Removed from the album", { actionLabel: "Undo", onAction: () => Albums.send("/captures/albums/" + here.uid + "/items", { add: [item.uid] }).then(render).catch(() => {}) });
+        await change(api.capturesAlbumItems({ uid: here.uid }, { remove: [item.uid] }));
+        cd.toast(here.kind === "auto" ? "Taken out of this album" : "Removed from the album", { actionLabel: "Undo", onAction: () => change(api.capturesAlbumItems({ uid: here.uid }, { add: [item.uid] })).then(render).catch(() => {}) });
         leave();
       } catch (e) { /* the toast said why */ }
     }
     async function put() {
       const item = items[viewer.index], to = !item.archived;
       try {
-        await post("/captures/item/" + item.uid, { archived: to });
-        CCUI.toast(to ? "Moved to the archive" : "Taken out of the archive", { actionLabel: "Undo", onAction: () => post("/captures/item/" + item.uid, { archived: !to }).then(render).catch(failed) });
+        await markItems([item.uid], { archived: to });
+        cd.toast(to ? "Moved to the archive" : "Taken out of the archive", { actionLabel: "Undo", onAction: () => markItems([item.uid], { archived: !to }).then(render).catch(failed) });
         leave();
       } catch (e) { failed(); }
     }
     async function remove() {
       const item = items[viewer.index], restoring = route().name === "bin";
       try {
-        if (restoring) await post("/captures/item/" + item.uid + "/restore");
+        if (restoring) await markItems([item.uid], { restore: true });
         else {
-          if (!(await CCUI.confirm("Move this to the bin? The file stays in your Photos folder.", { confirmLabel: window.t("Move to bin") }))) return;
-          await post("/captures/item/" + item.uid + "/delete");
+          if (!(await cd.confirm("Move this to the bin? The file stays in your Photos folder.", { confirmLabel: window.t("Move to bin") }))) return;
+          await markItems([item.uid], { bin: true });
         }
-        CCUI.toast(restoring ? "Restored" : "Moved to the bin", restoring ? {} : { actionLabel: "Undo", onAction: () => post("/captures/item/" + item.uid + "/restore").then(render).catch(failed) });
+        cd.toast(restoring ? "Restored" : "Moved to the bin", restoring ? {} : { actionLabel: "Undo", onAction: () => markItems([item.uid], { restore: true }).then(render).catch(failed) });
         leave();
       } catch (e) { failed(); }
     }
@@ -622,7 +643,7 @@
   async function refreshHeader() {
     if (!album) return;
     try {
-      album = await get("/captures/data/albums/" + encodeURIComponent(album.uid));
+      album = await read(api.capturesAlbum({ uid: album.uid }));
       const old = view.querySelector(".cap-album-head");
       if (old) old.replaceWith(Albums.header(album, helpers));
     } catch (e) { /* the page is redrawn on the next visit */ }
@@ -631,7 +652,7 @@
     const el = view.querySelector('[data-uid="' + item.uid + '"]');
     if (!el) return;
     const mark = el.querySelector(".cap-fav");
-    if (item.favourite && !mark) el.append(h("span", { class: "cap-fav" }, CCUI.icon("heart")));
+    if (item.favourite && !mark) el.append(h("span", { class: "cap-fav" }, cd.icon("heart")));
     else if (!item.favourite && mark) mark.remove();
   }
 
@@ -642,7 +663,7 @@
     if (moved) render();
   }
   document.addEventListener("keydown", (e) => {
-    if (CCUI.menu.isOpen() || CCUI.confirmOpen() || CCUI.modal.isOpen()) return;
+    if (cd.menu.isOpen() || cd.confirm.isOpen() || cd.window.isOpen()) return;
     // Typing in a detail row, or the day picker, keeps its keys.
     if (e.target.closest && e.target.closest("input, textarea, .dtf-panel, .dtf-popover")) return;
     if (!viewer) {
@@ -680,8 +701,10 @@
   }
   // A click picks one; a click with Shift picks everything between it and the last one picked.
   function pick(uid, range) {
+    const theirs = (u) => { const i = items.find((x) => x.uid === u); return i && i.theirs && !(album && album.role === "owner"); };
+    if (theirs(uid)) { cd.toast("This is someone else's; only they can change it"); return; }
     const from = items.findIndex((i) => i.uid === lastPicked), to = items.findIndex((i) => i.uid === uid);
-    if (range && from >= 0) items.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((i) => selected.add(i.uid));
+    if (range && from >= 0) items.slice(Math.min(from, to), Math.max(from, to) + 1).forEach((i) => { if (!theirs(i.uid)) selected.add(i.uid); });
     else if (selected.has(uid)) selected.delete(uid);
     else selected.add(uid);
     lastPicked = uid;
@@ -690,48 +713,77 @@
   }
   function drawBar() {
     const name = route().name, chosen = () => Array.from(selected), none = !selected.size;
-    const b = (label, icon, onclick, always) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, disabled: none && !always, onclick }, CCUI.icon(icon));
+    const b = (label, icon, onclick, always) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, disabled: none && !always, onclick }, cd.icon(icon));
     const kids = [h("strong", { class: "cap-count" }, selected.size + " selected")];
-    if (name === "bin") kids.push(b("Restore", "rotate-ccw", () => bulk({ binned: false }, "restored")));
+    if (name === "bin") kids.push(b("Restore", "rotate-ccw", () => bulk({ restore: true }, "restored")));
     else {
       const add = b("Add to album", "image-plus", () => Albums.addTo(chosen(), add, helpers, (a) => { endSelect(); if (album && a.uid === album.uid) render(); }));
       const allFavourite = () => chosen().every((uid) => (items.find((i) => i.uid === uid) || {}).favourite);
       kids.push(add, b("Favourite", "heart", () => bulk({ favourite: !allFavourite() }, "")),
         name === "archive" ? b("Take out of the archive", "archive-restore", () => bulk({ archived: false }, "taken out of the archive", { archived: true }))
           : b("Archive", "archive", () => bulk({ archived: true }, "moved to the archive", { archived: false })));
-      kids.push(b("Change date", "calendar-clock", () => Dates.open(items.filter((i) => selected.has(i.uid)), { h, many, send: Albums.send }, () => { endSelect(); render(); })));
-      if (album) kids.push(b(album.kind === "auto" ? "Take out of this album" : "Remove from album", "image-minus", outOfAlbumMany));
-      kids.push(b("Delete", "trash", async () => {
-        if (!(await CCUI.confirm("Move " + many(selected.size, "item") + " to the bin? The files stay in your Photos folder.", { confirmLabel: window.t("Move to bin") }))) return;
-        bulk({ binned: true }, "moved to the bin", { binned: false });
-      }));
+      kids.push(b("Change date", "calendar-clock", () => Dates.open(items.filter((i) => selected.has(i.uid)), { h, many }, () => { endSelect(); render(); })));
+      if (album) kids.push(b(album.kind === "auto" ? "Take out of this album" : "Remove from album", "image-minus", () => outOfAlbumMany()));
+      kids.push(b("Delete", "trash", () => toBin(chosen())));
     }
     kids.push(h("span", { class: "spacer" }), b("Done", "x", endSelect, true));
     bar.replaceChildren(...kids);
     bar.hidden = false;
   }
+  async function toBin(uids) {
+    if (!(await cd.confirm("Move " + many(uids.length, "item") + " to the bin? The files stay in your Photos folder.", { confirmLabel: window.t("Move to bin") }))) return;
+    bulk({ bin: true }, "moved to the bin", { restore: true }, uids);
+  }
+  // A right click or a long press on a picture: what the viewer and the select bar offer, for it or for the whole selection.
+  function itemEntries(uids, tile) {
+    const some = uids.map((uid) => items.find((i) => i.uid === uid)).filter(Boolean), one = some.length === 1 ? some[0] : null, name = route().name;
+    if (!some.length) return null;
+    const mine = !some.some((i) => i.theirs), loved = some.every((i) => i.favourite), away = name === "archive";
+    return [
+      !!one && { label: window.t("Open"), icon: "maximize-2", onSelect: () => open(items.indexOf(one)) },
+      !selecting && { label: window.t("Select"), icon: "square-check", onSelect: () => { startSelect(); uids.forEach((uid) => pick(uid, false)); } },
+      null,
+      ...(name === "bin" ? [{ label: window.t("Restore"), icon: "rotate-ccw", onSelect: () => bulk({ restore: true }, "restored", undefined, uids) }] : [
+        mine && { label: loved ? window.t("Take out of favourites") : window.t("Favourite"), icon: loved ? "heart-off" : "heart", onSelect: () => bulk({ favourite: !loved }, "", undefined, uids) },
+        mine && { label: window.t("Add to album"), icon: "image-plus", onSelect: () => Albums.addTo(uids, tile, helpers, (a) => { if (selecting) endSelect(); if (album && a.uid === album.uid) render(); }) },
+        mine && { label: window.t("Change date"), icon: "calendar-clock", onSelect: () => Dates.open(some, { h, many }, () => { if (selecting) endSelect(); render(); }) },
+        !!one && !!album && album.role === "owner" && { label: window.t("Use as album cover"), icon: "image", onSelect: () => change(api.capturesChangeAlbum({ uid: album.uid }, { cover: one.uid })).then(() => cd.toast("Cover set")).catch(() => {}) },
+        !!album && (album.role === "owner" || (album.role === "contributor" && mine)) && { label: album.kind === "auto" ? window.t("Take out of this album") : window.t("Remove from album"), icon: "image-minus", onSelect: () => outOfAlbumMany(uids) },
+        mine && { label: away ? window.t("Take out of the archive") : window.t("Archive"), icon: away ? "archive-restore" : "archive",
+          onSelect: () => (away ? bulk({ archived: false }, "taken out of the archive", { archived: true }, uids) : bulk({ archived: true }, "moved to the archive", { archived: false }, uids)) },
+      ]),
+      !!one && { label: window.t("Download"), icon: "download", onSelect: () => h("a", { href: "/api/v1/captures/" + one.uid + "/file?download=true", download: true }).click() },
+      ...(name !== "bin" && mine ? [null, { label: window.t("Delete"), icon: "trash", danger: true, onSelect: () => toBin(uids) }] : []),
+    ].filter((e) => e !== false);
+  }
+  cd.contextMenu(document, (target) => {
+    const tile = target.closest(".cap-main .cap-grid .cap-tile[data-uid]");
+    if (tile) return picking ? null : itemEntries(selected.has(tile.dataset.uid) ? Array.from(selected) : [tile.dataset.uid], tile);
+    const link = target.closest('a[href^="#/album/"]');
+    if (link) return Albums.menuFor(decodeURIComponent(link.getAttribute("href").slice(8)), helpers);
+    return null; // an empty place: the browser's own menu (right click is for the thing under the pointer, István 2026-12-22)
+  });
   // Favourite stays on the page; archive, bin and restore take the items off it, with Undo.
-  async function bulk(fields, message, undo) {
-    const uids = Array.from(selected);
+  async function bulk(fields, message, undo, uids = Array.from(selected)) {
     try {
-      await post("/captures/items", { uids, ...fields });
+      await markItems(uids, fields);
       if ("favourite" in fields) {
         uids.forEach((uid) => { const item = items.find((i) => i.uid === uid); if (item) { item.favourite = fields.favourite; markFavourite(item); } });
-        CCUI.toast(many(uids.length, "item") + (fields.favourite ? " added to favourites" : " taken out of favourites"));
+        cd.toast(many(uids.length, "item") + (fields.favourite ? " added to favourites" : " taken out of favourites"));
         return;
       }
-      CCUI.toast(many(uids.length, "item") + " " + message, undo ? { actionLabel: "Undo", onAction: () => post("/captures/items", { uids, ...undo }).then(render).catch(failed) } : {});
+      cd.toast(many(uids.length, "item") + " " + message, undo ? { actionLabel: "Undo", onAction: () => markItems(uids, undo).then(render).catch(failed) } : {});
       endSelect();
       drop(uids);
       if (!items.length) render(); else refreshHeader();
     } catch (e) { failed(); }
   }
-  async function outOfAlbumMany() {
-    const uids = Array.from(selected), here = album;
+  async function outOfAlbumMany(uids = Array.from(selected)) {
+    const here = album;
     try {
-      await Albums.send("/captures/albums/" + here.uid + "/items", { remove: uids });
-      CCUI.toast(many(uids.length, "item") + (here.kind === "auto" ? " taken out of this album" : " removed from the album"),
-        { actionLabel: window.t("Undo"), onAction: () => Albums.send("/captures/albums/" + here.uid + "/items", { add: uids }).then(render).catch(() => {}) });
+      await change(api.capturesAlbumItems({ uid: here.uid }, { remove: uids }));
+      cd.toast(many(uids.length, "item") + (here.kind === "auto" ? " taken out of this album" : " removed from the album"),
+        { actionLabel: window.t("Undo"), onAction: () => change(api.capturesAlbumItems({ uid: here.uid }, { add: uids })).then(render).catch(() => {}) });
       endSelect();
       drop(uids);
       if (!items.length) render(); else refreshHeader();
@@ -742,14 +794,14 @@
     endSelect();
     picking = async (uid) => {
       try {
-        await Albums.send("/captures/albums/" + about.uid, { cover: uid });
-        CCUI.toast("Cover set");
+        await change(api.capturesChangeAlbum({ uid: about.uid }, { cover: uid }));
+        cd.toast("Cover set");
         endSelect();
       } catch (e) { /* the toast said why */ }
     };
     document.body.classList.add("cap-selecting");
     bar.replaceChildren(h("strong", { class: "cap-count" }, "Choose the cover"), h("span", { class: "spacer" }),
-      h("button", { type: "button", class: "icon-btn", title: window.t("Cancel"), "aria-label": "Cancel", onclick: endSelect }, CCUI.icon("x")));
+      h("button", { type: "button", class: "icon-btn", title: window.t("Cancel"), "aria-label": "Cancel", onclick: endSelect }, cd.icon("x")));
     bar.hidden = false;
   }
 
@@ -759,61 +811,41 @@
 
   // In chunks that carry on after a cut connection. The browser can only fingerprint a file on a secure address (https or this computer),
   // and only up to a size it can hold in memory; otherwise the file is sent in one piece.
-  async function sendOne(file) {
+  async function sendOne(file, { signal, onprogress }) {
     if (window.crypto && crypto.subtle && file.size <= HASH_LIMIT) {
+      onprogress(0);
       const sha256 = hex(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
-      const started = await post("/captures/uploads", { name: file.name, size: file.size, sha256 });
+      const started = await read(api.capturesStartUpload({ name: file.name, size: file.size, sha256 }));
       if (started.duplicate) return false;
       let at = started.received, misses = 0;
       while (at < file.size) {
+        signal.throwIfAborted();
         try {
-          const resp = await call("/captures/uploads/" + started.id + "?offset=" + at, { method: "PUT", body: file.slice(at, at + CHUNK) });
-          if (!resp.ok && resp.status !== 409) throw new Error(resp.status);
-          at = (await resp.json()).received;
+          at = (await read(api.capturesUploadChunk({ upload_id: started.id, offset: at }, file.slice(at, at + CHUNK), { signal }))).received;
+          onprogress(at / file.size);
           misses = 0;
         } catch (e) {
-          if (++misses > 3) throw e;
+          if (signal.aborted || ++misses > 3) throw e;
+          if (e.status === 409) { at = (await read(api.capturesUploadStatus({ upload_id: started.id }))).received; continue; }  // the server stopped elsewhere: on from there
           await new Promise((resolve) => setTimeout(resolve, 1500 * misses));
         }
       }
-      return (await post("/captures/uploads/" + started.id + "/finish")).new;
+      return (await read(api.capturesFinishUpload({ upload_id: started.id }, {}))).new;
     }
-    const form = new FormData();
-    form.append("file", file, file.name);
-    const resp = await call("/captures/upload", { method: "POST", body: form });
-    if (!resp.ok) throw new Error(resp.status);
-    return (await resp.json()).new;
+    return (await read(api.capturesAddFile({ file }, cd.send.by({ signal, onprogress })))).new;
   }
 
-  async function send(files) {
-    if (!files.length) return;
-    const job = CCUI.toast("", { title: "Adding", message: window.t("%(done)s of %(all)s", { done: 0, all: files.length }), persistent: true, progress: 0 });
-    let added = 0, had = 0, bad = 0;
-    for (const [i, file] of files.entries()) {
-      try { if (await sendOne(file)) added++; else had++; } catch (e) { bad++; }
-      job.set({ title: window.t("Adding"), message: i + 1 + " of " + files.length, progress: (i + 1) / files.length });
-    }
-    job.dismiss();
-    CCUI.toast([added + " added", had ? had + " already here" : "", bad ? bad + " failed" : ""].filter(Boolean).join(", "), bad ? { variant: "error" } : {});
-    render();
+  // The Upload window; a folder is opened, only pictures and videos are taken. A file Captures already keeps is not stored twice.
+  function addWindow(files, skipped) {
+    if (files && !files.length) { cd.toast(window.t("No pictures or videos found there"), { variant: "error" }); return; }
+    cd.window.upload({ title: window.t("Upload to Captures"), folders: true, wanted: accepted, accept: "image/*,video/*", files, skipped,
+      label: window.t("Drop pictures, videos or folders here, or click to choose"), formats: window.t("JPEG, PNG, HEIC, RAW, MP4, MOV and more"),
+      send: async (file, how) => ((await sendOne(file, how)) ? "" : window.t("Already here")),
+      onDone: (arrived) => { if (arrived.length) render(); } });
   }
-  function offer(files, skipped) {
-    if (skipped) CCUI.toast(window.t("%(what)s skipped (not a picture or video)", { what: many(skipped, "file") }));
-    if (!files.length) { CCUI.toast("No pictures or videos found there", { variant: "error" }); return; }
-    send(files);
-  }
-  // Curodav's upload window and page drop (ui/fields.js): folders are opened, only pictures and videos are taken.
-  function addWindow() {
-    const modal = CCUI.modal.open({ title: window.t("Add pictures and videos"), maxWidth: "460px" });
-    const box = CCUI.upload({ large: true, multiple: true, folders: true, wanted: accepted, accept: "image/*,video/*",
-      label: window.t("Drop pictures, videos or folders here, or click to choose"), formats: "JPEG, PNG, HEIC, RAW, MP4, MOV and more",
-      onFiles: (files, skipped) => { modal.close(); offer(files, skipped); } });
-    modal.body.append(box.el);
-    modal.footer.append(h("div", { class: "spacer" }), h("button", { type: "button", class: "btn outlined", onclick: () => modal.close() }, "Cancel"));
-  }
-  document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", addWindow));
-  CCUI.pageDrop({ title: window.t("Drop to add to Captures"), note: window.t("Pictures, videos or folders"), folders: true, wanted: accepted,
-    when: () => !CCUI.modal.isOpen(), onFiles: offer });
+  document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => addWindow()));
+  document.body.append(cd("page-drop", { title: window.t("Drop to add to Captures"), note: window.t("Pictures, videos or folders"), folders: true, wanted: accepted,
+    when: () => !cd.window.isOpen(), onFiles: addWindow }));
 
-  render().catch(() => view.replaceChildren(CCUI.emptyState("Your pictures could not be loaded")));
+  render().catch(() => view.replaceChildren(empty("Your pictures could not be loaded")));
 })();

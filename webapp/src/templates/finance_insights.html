@@ -20,21 +20,26 @@
 {% call empty_state('No accounts yet', icon_name='wallet') %}<a class="btn primary" href="/finance/accounts/new" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add an account") }}</a>{% endcall %}
 {% else %}
 <div class="card contact-list task-list fin-list">
-<div class="fin-cards">
-    <div class="fin-card"><span class="fin-card-label">{{ _("Income") }}</span><b class="fin-card-value">{{ money(totals.income, currency) }}</b><span class="fin-change">{{ year }}</span></div>
-    <div class="fin-card"><span class="fin-card-label">{{ _("Spent") }}</span><b class="fin-card-value">{{ money(totals.spent, currency) }}</b><span class="fin-change">{% if totals.spent_pct is not none %}{{ _("%(p)s%% of the income", p=totals.spent_pct) }}{% else %}{{ year }}{% endif %}</span></div>
-    <div class="fin-card"><span class="fin-card-label">{{ _("Left") }}</span><b class="fin-card-value">{{ money(totals.net, currency, true) }}</b><span class="fin-change">{% if totals.kept_pct is not none %}{{ _("%(p)s%% kept", p=totals.kept_pct) }}{% else %}{{ year }}{% endif %}</span></div>
-    {%- if totals.saved %}
-    <div class="fin-card"><span class="fin-card-label">{{ _("Into savings") }}</span><b class="fin-card-value">{{ money(totals.saved, currency, true) }}</b><span class="fin-change">{{ _("moved, not spent") }}</span></div>{% endif %}
+<div class="fin-cards is-fill">
+    {%- for c in cards %}
+    {%- set args = dict(c.args, a=money(c.args.a)) if c.args.money else c.args %}
+    <div class="fin-card"><span class="fin-card-label">{{ _(c.label) }}</span><b class="fin-card-value">{% if c.text %}{{ c.text }}{% else %}{{ money(c.value, currency, c.signed) }}{% endif %}</b><span class="fin-change">{{ _(c.sub, **args) if c.args else _(c.sub) }}</span></div>
+    {%- endfor %}
 </div>
 <div class="task-group">
-<div class="section-row fin-head"><span class="section-row-title">{{ _("Months") }}</span><span class="fin-head-sum">{{ _("of the income spent") }}</span></div>
+<div class="section-row fin-head"><span class="section-row-title">{{ _("Months") }}</span><span class="fin-head-sum">{{ _("of the income spent") if earning else _("against an average month") }}</span></div>
 {% for m in months|reverse if m.income or m.spent or m.so_far %}
 <div class="contact-row-wrap task-row fin-row fin-month-row">
     <span class="task-row-main">
         <a class="contact-row task-row-title" href="/finance/transactions?month={{ m.month }}" title="{{ _('in %(a)s, out %(b)s', a=money(m.income), b=money(m.spent)) }}">{{ m.title }}{% if m.so_far %} · {{ _("so far") }}{% endif %}</a>
     </span>
-    <span class="fin-meter" title="{{ _('%(p)s%% of the income spent', p=m.used) }}"><span class="fin-bar"><span class="fin-bar-fill {{ 'is-over' if m.used > 100 else 'is-out' }}" data-style="width:{{ [m.used, 100]|min }}%"></span></span><span class="fin-meter-pct">{{ m.used }}%</span></span>
+    {%- if not earning %}
+    <span class="fin-meter" title="{{ _('Spent %(a)s', a=money(m.spent)) }}"><span class="fin-bar"><span class="fin-bar-fill {{ 'is-over' if (m.vs or 0) > 0 else 'is-out' }}" data-style="width:{{ m.bar }}%"></span></span><span class="fin-meter-pct">{% if m.vs is none %}{% elif m.vs > 0 %}+{{ m.vs if m.vs <= 999 else '999' }}%{% elif m.vs < 0 %}−{{ -m.vs }}%{% else %}±0%{% endif %}</span></span>
+    {%- elif m.used is none %}
+    <span class="fin-meter" title="{{ _('Spent with no income this month') }}"><span class="fin-meter-none">{{ _("No income") }}</span></span>
+    {%- else %}
+    <span class="fin-meter" title="{{ _('%(p)s%% of the income spent', p=m.used) }}"><span class="fin-bar"><span class="fin-bar-fill {{ 'is-over' if m.used > 100 else 'is-out' }}" data-style="width:{{ [m.used, 100]|min }}%"></span></span><span class="fin-meter-pct">{{ m.used_label }}</span></span>
+    {%- endif %}
     <span class="pill-static pill-{{ 'green' if m.net > 0 else 'gray' }} fin-amt">{{ money(m.net, '', true) }}</span>
 </div>
 {% endfor %}

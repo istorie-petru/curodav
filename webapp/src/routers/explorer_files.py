@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from .. import explorer_files, explorer_frame
+from .. import explorer_files, explorer_frame, uploads
 from ..deps import get_db, templates
 
 router = APIRouter(prefix="/explorer/files", tags=["explorer"])
@@ -118,7 +118,7 @@ def new_file(path: str = Form(""), template: str = Form(""), name: str = Form(""
 
 @router.get("/upload")
 def upload_modal(request: Request, path: str = ""):
-    return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": "upload", "path": path})
+    return templates.TemplateResponse("explorer_files_modal.html", {"request": request, "mode": "upload", "path": path, "max_bytes": uploads.max_bytes()})
 
 
 @router.post("/upload")

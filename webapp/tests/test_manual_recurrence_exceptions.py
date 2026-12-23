@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -163,7 +164,7 @@ class TestEventDetailOccurrenceCard:
         body = calendar_router.edit_event_form(
             uid, _request(f"/events/{uid}/edit"), occurrence_date="2026-09-08T10:00:00", conn=conn,
         ).body.decode()
-        assert "This occurrence only" in body and 'name="occ_start_at" value="2026-09-08T10:00"' in body
+        assert "This occurrence" in body and tag(body, "cd-date-time-field", name="occ_start_at")["value"] == "2026-09-08T10:00"
         assert "Cancel this occurrence" not in body and "Move this occurrence" not in body and "Restore to series" not in body
 
     def test_a_moved_occurrence_shows_its_new_time(self, conn):
@@ -173,7 +174,7 @@ class TestEventDetailOccurrenceCard:
         body = calendar_router.edit_event_form(
             uid, _request(f"/events/{uid}/edit"), occurrence_date="2026-09-08T10:00:00", conn=conn,
         ).body.decode()
-        assert 'name="occ_start_at" value="2026-09-09T14:00"' in body
+        assert tag(body, "cd-date-time-field", name="occ_start_at")["value"] == "2026-09-09T14:00"
 
 
 class TestSavingTheOccurrenceTimes:

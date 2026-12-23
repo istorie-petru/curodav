@@ -37,7 +37,7 @@ try {
   // Dispatch the cross-surface change event synchronously and report whether
   // any surface listener claimed it (i.e. actually owns a region on THIS page
   // that it will refresh). Surfaces set detail.claimed = true when they are
-  // about to refresh a region they found on the page. modal.js uses the
+  // about to refresh a region they found on the page. ui/kit/window.js uses the
   // return value as its fallback: an unclaimed change means no live region
   // exists here, so the page falls back to a full reload instead of going
   // stale (progressive enhancement is preserved either way).
@@ -54,7 +54,7 @@ try {
 
   // POST a form to a mutation endpoint. Resolves with the parsed JSON body
   // on success; rejects with {message, status} on server/network errors so
-  // callers can surface a ccToast and leave the form in place. Opt in to the
+  // callers can surface a toast and leave the form in place. Opt in to the
   // change event with opts.change = {type, action, uid}.
   function post(url, form, opts) {
     var o = opts || {};
@@ -248,7 +248,7 @@ document.addEventListener("submit", function (e) {
     post(form.action, form, { change: { type: "task", action: "complete", uid: uidFromUrl(form.action) } })
       .catch(function (err) {
         if (btn && !wasDone) btn.classList.remove("is-done");
-        window.ccToast({ message: err.message || "Could not mark that done.", variant: "error" });
+        cd.toast({ message: err.message || "Could not mark that done.", variant: "error" });
       })
       .finally(function () {
         if (btn) btn.disabled = false;
@@ -257,12 +257,12 @@ document.addEventListener("submit", function (e) {
 
   // Generic handler for page forms with data-cc-change (not in modals).
   // These are progressive-enhancement: async submit + region refresh on success,
-  // fallback to reload on failure/no region. Matches modal.js's behavior.
+  // fallback to reload on failure/no region. Matches ui/kit/window.js's behavior.
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!form || !form.matches || !form.matches("[data-cc-change]") || form.matches("[data-cc-complete]")) return;
-    // Skip GET forms (handled elsewhere) and forms already handled by modal.js
-    // (modal.js handles forms inside #modal-body, which this listener won't see
+    // Skip GET forms (handled elsewhere) and forms already handled by ui/kit/window.js
+    // (ui/kit/window.js handles forms inside #modal-body, which this listener won't see
     // because modal content is injected into #modal-body after this listener runs).
     if (form.hasAttribute("data-modal-get")) return;
     var modalOverlay = document.getElementById("modal-overlay");
@@ -277,7 +277,7 @@ document.addEventListener("submit", function (e) {
     var changeAction = form.getAttribute("data-cc-action") || "edit";
     post(form.action, form, { change: { type: changeType, action: changeAction, uid: uidFromUrl(form.action) } })
       .catch(function (err) {
-        window.ccToast({ message: err.message || "Could not save.", variant: "error" });
+        cd.toast({ message: err.message || "Could not save.", variant: "error" });
         if (btn) {
           btn.disabled = false;
           btn.classList.remove("is-loading");
@@ -453,634 +453,15 @@ try {
       }
       const timeoutId = setTimeout(() => {
         pendingOpen.delete(link);
-        if (window.CCModal) {
-          window.CCModal.open(link.getAttribute("data-modal") || link.getAttribute("href"), link);
-        }
+        cd.window.open(link.getAttribute("data-modal") || link.getAttribute("href"), link);
       }, OPEN_DELAY_MS);
       pendingOpen.set(link, timeoutId);
     },
-    true // capture -- see header comment for why this must run before modal.js's own bubble-phase click listener
+    true // capture -- see header comment for why this must run before the window's own bubble-phase click listener
   );
 })();
 
 } catch (err) { console.error('inline_edit.js', err); }
-/* view_inline.js */
-try {
-// In-place editing of the rows of a view modal (templates/_view_rows.html). Clicking a value swaps in its editor, which is a
-// normal app component rendered into a <template>; the change is saved at once to the row's update-field URL and the
-// value is repainted. Escape cancels; a failed save reports a toast and restores the old value.
-(function () {
-  function fail(message) {
-    if (window.ccToast) window.ccToast({ message: message || "Could not save that change", variant: "error" });
-  }
-
-  async function save(host, value) {
-    // The row says it is saving, then shows a small tick (the same sign the apps' rows show, ui/feedback.js).
-    const sign = window.CCUI && window.CCUI.savingSign ? window.CCUI.savingSign(host) : { done() {}, failed() {} };
-    let resp, body;
-    try {
-      resp = await fetch(host.dataset.viUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ field: host.dataset.viField, value }),
-      });
-      body = await resp.json().catch(() => ({}));
-    } catch (err) { sign.failed(); throw err; }
-    if (!resp.ok) { sign.failed(); throw new Error(body.error || "Could not save that change"); }
-    sign.done();
-    document.dispatchEvent(new CustomEvent("cc-vi-saved", { detail: { url: host.dataset.viUrl, field: host.dataset.viField, body } }));
-    // A save that can be taken back says how: the toast offers Undo, which posts the field to the given address.
-    if (body.undo && window.ccToast) {
-      const undo = body.undo;
-      window.ccToast({
-        message: undo.message, duration: 12000, actionLabel: t("Undo"),
-        onAction: async () => {
-          const back = await fetch(undo.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ field: undo.field }) });
-          if (back.ok) { window.ccToast({ message: t("%(field)s put back", { field: undo.field }) }); document.dispatchEvent(new CustomEvent("cc-view-refresh")); }
-          else fail("Could not put it back");
-        },
-      });
-    }
-  }
-
-  function close(host) {
-    const box = host.querySelector(".vi-edit");
-    if (box) box.remove();
-    const shown = host.querySelector(".vi-display");
-    if (shown) shown.hidden = false;
-    host.classList.remove("is-editing");
-  }
-
-  function paint(host, field, text, color) {
-    const shown = host.querySelector(".vi-display");
-    if (!shown) return;
-    const empty = host.dataset.viEmpty || "";
-    if (field === "status") {
-      shown.innerHTML = "";
-      const pill = document.createElement("span");
-      pill.className = "cell-tag tag-" + color;
-      pill.textContent = text;
-      shown.appendChild(pill);
-    } else {
-      shown.innerHTML = "";
-      const span = document.createElement("span");
-      span.className = text ? (field === "description" || field === "notes" ? "detail-text" : "vi-text") : "vi-empty";
-      span.textContent = text || empty;
-      shown.appendChild(span);
-    }
-  }
-
-  // The editor is cloned from a <template> each time it opens, so a saved value is written back into the template too;
-  // otherwise opening the editor again would start from the value the window had when it was first drawn.
-  function syncTemplate(host, field, value, text) {
-    const tpl = host.querySelector("template.vi-editor");
-    if (!tpl) return;
-    const root = tpl.content;
-    const area = root.querySelector("textarea");
-    if (area) area.textContent = value || "";
-    const input = root.querySelector("input.vi-input");
-    if (input) input.setAttribute("value", value || "");
-    const hidden = root.querySelector(".dtf-value");
-    if (hidden) hidden.setAttribute("value", value || "");
-    const shown = root.querySelector(".dtf-input");
-    if (shown) shown.setAttribute("value", value ? text : "");
-    root.querySelectorAll("input.vi-status-radio, input.vi-choice-radio").forEach((r) => { if (r.value === value) r.setAttribute("checked", ""); else r.removeAttribute("checked"); });
-    const trigger = root.querySelector(".multiselect-trigger .ms-summary");
-    if (trigger && (field === "status" || root.querySelector(".vi-choice-radio"))) trigger.textContent = text;
-  }
-
-  // A row whose editor is a list of choices other than the status (a rating, say): it saves the picked label as plain text.
-  function isChoice(host) {
-    const tpl = host.querySelector("template.vi-editor");
-    return !!(tpl && tpl.content.querySelector(".vi-choice-radio, .vi-multi-check"));
-  }
-
-  function openEditor(host) {
-    if (host.classList.contains("is-editing")) return;
-    const tpl = host.querySelector("template.vi-editor");
-    if (!tpl) return;
-    const box = document.createElement("div");
-    box.className = "vi-edit";
-    box.appendChild(tpl.content.cloneNode(true));
-    host.classList.add("is-editing");
-    host.querySelector(".vi-display").hidden = true;
-    host.insertBefore(box, tpl);
-    const focusTarget = box.querySelector("textarea, input.vi-input, .dtf-input, .multiselect-trigger");
-    if (focusTarget) {
-      focusTarget.focus();
-      if (focusTarget.setSelectionRange && /^(textarea|input)$/i.test(focusTarget.tagName)) { const end = focusTarget.value.length; focusTarget.setSelectionRange(end, end); }
-    }
-    if (host.dataset.viField === "status" || isChoice(host)) {
-      const trigger = box.querySelector(".multiselect-trigger");
-      if (trigger) trigger.click();
-    }
-  }
-
-  document.addEventListener("click", (e) => {
-    const host = e.target.closest && e.target.closest(".vi-editable");
-    if (!host || e.target.closest(".vi-edit, a[href], button")) return;
-    openEditor(host);
-  });
-
-  document.addEventListener("keydown", (e) => {
-    const host = e.target.closest && e.target.closest(".vi-editable");
-    if (!host) return;
-    if (e.key === "Escape" && host.classList.contains("is-editing")) {
-      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
-      e.stopPropagation();
-      close(host);
-    } else if (e.key === "Enter" && e.target.matches && e.target.matches(".vi-edit input.vi-input")) {
-      e.preventDefault();
-      e.target.blur();
-    } else if ((e.key === "Enter" || e.key === " ") && e.target === host) {
-      e.preventDefault();
-      openEditor(host);
-    }
-  }, true);
-
-  // A list of checkboxes (tags): every tick saves the whole list and repaints the pills; the editor stays open for more ticks.
-  // The panel may be portaled out of the row while open, so the open row is found directly when the tick is not inside it.
-  document.addEventListener("change", async (e) => {
-    if (!(e.target.classList && e.target.classList.contains("vi-multi-check"))) return;
-    const host = e.target.closest(".vi-editable.is-editing") || document.querySelector(".vi-editable.is-editing");
-    if (!host) return;
-    const boxes = Array.from(document.querySelectorAll('input.vi-multi-check[name="' + e.target.name + '"]'));
-    const picked = boxes.filter((b) => b.checked);
-    try {
-      await save(host, picked.map((b) => b.value));
-      paint(host, "tags", "", "");
-      const shown = host.querySelector(".vi-display");
-      if (picked.length) shown.innerHTML = "";
-      picked.forEach((b) => { const pill = document.createElement("span"); pill.className = "cell-tag cal-" + (b.dataset.color || "gray"); pill.textContent = b.value; shown.appendChild(pill); shown.appendChild(document.createTextNode(" ")); });
-      const tpl = host.querySelector("template.vi-editor");
-      if (tpl) tpl.content.querySelectorAll("input.vi-multi-check").forEach((b) => { if (picked.some((p) => p.value === b.value)) b.setAttribute("checked", ""); else b.removeAttribute("checked"); });
-    } catch (err) { fail(err.message); e.target.checked = !e.target.checked; }
-  });
-
-  document.addEventListener("change", async (e) => {
-    const host = e.target.closest && e.target.closest(".vi-editable.is-editing");
-    if (!host) return;
-    const field = host.dataset.viField;
-    if (field === "due_at" && e.target.classList.contains("dtf-value")) {
-      const text = host.querySelector(".dtf-input").value;
-      try { await save(host, e.target.value || null); paint(host, field, e.target.value ? text : "", ""); syncTemplate(host, field, e.target.value || "", text); } catch (err) { fail(err.message); }
-      close(host);
-    } else if (e.target.classList.contains("vi-choice-radio")) {
-      const label = e.target.closest("label").textContent.trim();
-      try { await save(host, e.target.value); paint(host, field, e.target.value ? label : "", ""); syncTemplate(host, field, e.target.value, label); } catch (err) { fail(err.message); }
-      close(host);
-    } else if (field === "status" && e.target.classList.contains("vi-status-radio")) {
-      const label = e.target.closest("label").textContent.trim();
-      try { await save(host, e.target.value); paint(host, field, label, e.target.dataset.color || "gray"); syncTemplate(host, field, e.target.value, label); } catch (err) { fail(err.message); }
-      close(host);
-    }
-  });
-
-  // A date or status editor has nothing to save on blur (it saves when a value is chosen), so it closes when the pointer or
-  // the focus goes elsewhere. Text editors save and close on blur instead.
-  const keepOpenFor = ".dtf-panel, .multiselect-panel, .ms-panel";
-  function closeChoiceEditors(except) {
-    document.querySelectorAll(".vi-editable.is-editing").forEach((host) => {
-      const f = host.dataset.viField;
-      if (host !== except && (f === "due_at" || f === "status" || isChoice(host))) close(host);
-    });
-  }
-  document.addEventListener("mousedown", (e) => {
-    if (e.target.closest && e.target.closest(keepOpenFor)) return;
-    closeChoiceEditors(e.target.closest ? e.target.closest(".vi-editable.is-editing") : null);
-  }, true);
-  document.addEventListener("focusout", (e) => {
-    const host = e.target.closest && e.target.closest(".vi-editable.is-editing");
-    if (!host || !(host.dataset.viField === "due_at" || host.dataset.viField === "status" || isChoice(host))) return;
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (host.isConnected && !host.contains(active) && !(active && active.closest && active.closest(keepOpenFor))) close(host);
-    }, 150);
-  });
-
-  // A long text written in the compact editor (static/md_field.js) is left when the focus leaves the editor, not the hidden box.
-  document.addEventListener("focusout", (e) => {
-    const area = e.target.matches && e.target.matches(".vi-edit textarea, .vi-edit input.vi-input") ? e.target : null;
-    if (area && !area.classList.contains("md-source")) leave(area);
-  });
-  document.addEventListener("md-field-leave", (e) => { if (e.target.closest(".vi-edit")) leave(e.target); });
-
-  async function leave(area) {
-    const host = area.closest(".vi-editable");
-    if (!host || !host.classList.contains("is-editing")) return;
-    const field = host.dataset.viField;
-    const value = area.value.trim();
-    // A secret value is typed fresh and never shown: an empty editor changes nothing, and the row keeps its mask.
-    if (host.dataset.viSecret !== undefined) {
-      if (value) { try { await save(host, value); } catch (err) { fail(err.message); } }
-      area.value = "";
-      close(host);
-      return;
-    }
-    const html = area.mdField ? area.mdField.html() : null;
-    try {
-      await save(host, value);
-      paint(host, field, value, "");
-      if (html !== null && value) { const shown = host.querySelector(".vi-display"); shown.innerHTML = ""; const view = document.createElement("div"); view.className = "md-view"; view.innerHTML = html; shown.appendChild(view); }
-      syncTemplate(host, field, value, value);
-    } catch (err) { fail(err.message); }
-    close(host);
-  }
-})();
-
-} catch (err) { console.error('view_inline.js', err); }
-/* view_form.js */
-try {
-// A view window that is also its object's form (templates/_view_rows.html vf_row, rules/modals-and-inputs.md). Clicking a row
-// shows its inputs in place. A change saves the whole form as it is made (a text box when it is left), so a field never touched
-// is sent as it was. Esc puts an open row back as it was. A new object is created by its first save that has a title, and the
-// window then lives at the new object's address. Closing a row redraws the window with the saved values.
-(function () {
-  const FLOATING = ".multiselect-panel, .ms-panel, #multiselect-portal, .dtf-popover, .dtf-panel, .recurrence-popover, .cc-toast, .confirm-sheet, #modal-full, .nbslash, .cdx-mention-popup";
-  let saving = null;
-  let confirming = null; // the change a confirm sheet is asking about
-  const baseline = new WeakMap(); // form -> its values as last saved
-  const rowStart = new WeakMap(); // row -> its inputs' values when it opened
-  const savedSinceOpen = new WeakSet(); // forms saved since a row opened
-
-  function formOf(el) { return el && el.closest ? el.closest("form[data-view-form]") : formFor(el); }
-  function openRows(form) { return form.querySelectorAll("[data-vf-row].is-open, [data-vf-block].is-open"); }
-  function viewForms() { return document.querySelectorAll("#modal-overlay form[data-view-form], form[data-view-form]"); }
-
-  // An input moved out of the form while its panel is open still names the form it belongs to.
-  function formFor(el) {
-    const id = el && el.getAttribute && el.getAttribute("form");
-    const form = id ? document.getElementById(id) : null;
-    return form && form.hasAttribute("data-view-form") ? form : null;
-  }
-
-  function state(form) {
-    const parts = [];
-    for (const [k, v] of new FormData(form)) parts.push(k + "=" + (typeof v === "string" ? v : v.name + ":" + v.size));
-    return parts.join("&");
-  }
-
-  function fields(row) {
-    return Array.from(row.querySelectorAll(":scope > .vf-editor input, :scope > .vf-editor textarea, :scope > .vf-editor select"));
-  }
-
-  function remember(row) {
-    rowStart.set(row, fields(row).map((f) => [f, f.value, f.checked]));
-  }
-
-  // The fields a new object needs before its first save; a choice (radios) counts once a non-empty one is picked.
-  function needed(form) {
-    return (form.getAttribute("data-vf-required") || "title").split(" ").map((n) => {
-      const all = Array.from(form.elements).filter((f) => f.name === n);
-      if (!all.length || all[0].type !== "radio") return all[0];
-      const picked = all.find((f) => f.checked);
-      return { value: picked ? picked.value : "" };
-    }).filter(Boolean);
-  }
-
-  // A new object has something to save once its required fields are filled; a saved one once it differs from the last save.
-  function isDirty(form) {
-    if (form.hasAttribute("data-vf-new")) return needed(form).every((f) => f.value.trim());
-    return baseline.has(form) && state(form) !== baseline.get(form);
-  }
-
-  // Nothing saves while the window is open: the form is the buffer, and Done applies it (modals-and-inputs.md). A change only keeps its row open.
-  function changed() {}
-
-  // True once the form holds anything different from when the window was drawn.
-  function edited(form) {
-    return baseline.has(form) && state(form) !== baseline.get(form);
-  }
-  window.ccViewFormEdited = () => Array.from(viewForms()).some(edited);
-  // Saves what the docked panel's view holds before another item replaces it (static/modal.js); false when a save was refused.
-  window.ccViewFormSaveAll = async () => {
-    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return false;
-    if (saving) await saving;
-    for (const form of Array.from(document.querySelectorAll("#modal-overlay form[data-view-form]")).filter(edited)) {
-      if (form.hasAttribute("data-vf-new")) continue; // a new object with nothing to make it yet is left to the Discard question
-      if (!(await save(form, false))) return false;
-    }
-    return true;
-  };
-
-  function rowEdited(row) {
-    return (rowStart.get(row) || []).some(([f, value, checked]) => f.value !== value || f.checked !== checked);
-  }
-
-  function show(row, open) {
-    row.classList.toggle("is-open", open);
-    const display = row.querySelector(".vf-display");
-    if (display) display.hidden = open;
-    const editor = row.querySelector(":scope > .vf-editor");
-    if (editor) editor.hidden = !open;
-    if (open) {
-      const form = formOf(row);
-      const wasDirty = form && isDirty(form);
-      prepare(editor);
-      if (form && !wasDirty && baseline.has(form)) baseline.set(form, state(form)); // the line an empty list starts with is not a change
-      remember(row);
-      const boxes = editor ? Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).filter((b) => !b.closest(".multiselect")) : [];
-      const first = boxes[0] || (editor && editor.querySelector(".multiselect-trigger"));
-      if (first && first.mdField) first.mdField.focus(); // a long text written in the compact editor (md_field.js)
-      else if (first) first.focus();
-    }
-  }
-
-  // An empty list in an open row starts with one line to fill. Labels stay hidden where the row holds one box; where it holds
-  // several (work, address), each box keeps its label as a small word before it.
-  function prepare(editor) {
-    if (!editor || editor.dataset.vfReady) return;
-    editor.dataset.vfReady = "1";
-    editor.querySelectorAll("[data-repeatable-add], [data-rows-add]").forEach((add) => {
-      const host = document.getElementById(add.getAttribute("data-repeatable-add") || add.getAttribute("data-rows-add"));
-      if (host && !host.querySelector("input:not([type=hidden]), textarea")) add.click();
-    });
-    labels(editor);
-  }
-
-  const BOXES = "input[type=text]:not(.dtf-input), input[type=url], input[type=email], input[type=tel], input[type=number], input:not([type]), textarea";
-  function labels(editor) {
-    const boxes = Array.from(editor.querySelectorAll(BOXES)).filter((b) => !b.closest(".multiselect"));
-    editor.classList.toggle("vf-show-labels", boxes.length > 1);
-  }
-
-  // A line added to a list in an open row may give it a second box.
-  document.addEventListener("click", (e) => {
-    const add = e.target.closest && e.target.closest(".vf-inline [data-repeatable-add], .vf-inline [data-rows-add]");
-    if (add) setTimeout(() => labels(add.closest(".vf-inline")), 0);
-  });
-  // Esc: the row's inputs go back to what they held when it opened.
-  function revert(row) {
-    (rowStart.get(row) || []).forEach(([f, value, checked]) => {
-      if (f.value === value && f.checked === checked) return;
-      f.value = value;
-      f.checked = checked;
-      f.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  }
-
-  // Saves the whole form. Resolves true when it saved.
-  async function save(form, quiet) {
-    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) return confirming; //
-    confirming = null; // the change is waiting for a yes: asking again would stack a second sheet
-    while (saving) await saving; // one save at a time, so a new object is created once and two waiting saves never run together
-    const fresh = form.hasAttribute("data-vf-new");
-    if (fresh && needed(form).some((f) => !f.value.trim())) {
-      if (!quiet && window.ccToast) window.ccToast({ message: "Fill in what it needs first", variant: "error" });
-      return false;
-    }
-    if (!fresh && !isDirty(form)) return true;
-    let done;
-    saving = new Promise((resolve) => { done = resolve; });
-    let ok = false;
-    try {
-      const resp = await fetch(form.action, { method: "POST", headers: { "X-Requested-With": "fetch" }, body: new FormData(form) });
-      const body = await resp.json().catch(() => ({}));
-      if (resp.status === 409 && body.confirm && window.ccConfirmSheet) { // a change that removes things asks first
-        done();
-        saving = null;
-        confirming = new Promise((resolve) => {
-          window.ccConfirmSheet({ message: body.confirm, confirmLabel: body.confirm_label || "Confirm", onConfirm: () => {
-            const yes = document.createElement("input");
-            Object.assign(yes, { type: "hidden", name: body.confirm_field || "confirmed", value: "1" });
-            form.appendChild(yes);
-            confirming = null;
-            save(form).then((r) => { yes.remove(); resolve(r); });
-          }, onCancel: () => { // declined: the window stays open with the change still in the buffer
-            confirming = null;
-            resolve(false);
-          } });
-        });
-        return confirming;
-      }
-      if (!resp.ok) {
-        const message = body.error || body.message || (typeof body.detail === "string" ? body.detail : Array.isArray(body.detail) ? body.detail[0] && body.detail[0].msg : body.detail && body.detail.message) || "Could not save that change";
-        if (window.ccToast) window.ccToast({ message, variant: "error" });
-        return false;
-      }
-      ok = true;
-      savedSinceOpen.add(form);
-      if (body.note && window.ccToast) window.ccToast({ message: body.note });
-      if (window.CCModal) window.CCModal.markChanged();
-      Object.entries(body.form_values || {}).forEach(([name, value]) => { // a save route keyed by a hidden field learns the saved key
-        const field = form.querySelector('input[type=hidden][name="' + name + '"]');
-        if (field) field.value = value;
-      });
-      Object.entries(body.row_keys || {}).forEach(([name, keys]) => { // new repeatable rows learn the ids the save gave them, in order
-        form.querySelectorAll('input[type=hidden][name="' + name + '"]').forEach((field, i) => { if (keys[i]) field.value = keys[i]; });
-      });
-      if (body.page_url && body.old_page_url === location.pathname) history.replaceState(null, "", body.page_url); // the page behind was renamed
-      if (body.save_url) { // an object addressed by its name moves when it is renamed
-        form.action = body.save_url;
-        form.removeAttribute("data-vf-new");
-        if (window.CCModal && body.view_url) window.CCModal.setUrl(body.view_url);
-      } else if (fresh && body.uid) {
-        const base = form.getAttribute("data-vf-new");
-        form.removeAttribute("data-vf-new");
-        form.action = base + body.uid + (form.getAttribute("data-vf-save-suffix") || "");
-        const draft = form.querySelector('[name="draft_uid"]');
-        if (draft) draft.remove(); // a buffer contact is real now: closing must not discard it
-        document.querySelectorAll("#modal-overlay [data-discard-url]").forEach((el) => el.remove());
-        if (window.CCModal) window.CCModal.setUrl(body.view_url || base + body.uid + (form.getAttribute("data-vf-view-suffix") || ""));
-      }
-      baseline.set(form, state(form));
-    } finally {
-      done();
-      saving = null;
-    }
-    return ok;
-  }
-
-  // Rows close when the person moves on; once something was saved, the window is drawn again with the saved values.
-  // `next` is the index of a row the person just clicked: it opens again once the window is drawn.
-  async function settle(form, except, next) {
-    const rows = Array.from(openRows(form)).filter((r) => r !== except);
-    if (!rows.length || form.hasAttribute("data-vf-new")) return; // a new object keeps its rows open until it exists
-    if (saving) await saving;
-    if (savedSinceOpen.has(form) && !except && window.CCModal && !form.hasAttribute("data-vf-new")) {
-      savedSinceOpen.delete(form);
-      await window.CCModal.refresh();
-      const fresh = next != null && document.querySelectorAll("#modal-overlay form[data-view-form] [data-vf-row]")[next];
-      if (fresh) show(fresh, true);
-      return;
-    }
-    rows.forEach((r) => { if (!rowEdited(r)) show(r, false); }); // an edited row stays open: its new value is only in the buffer until Done
-  }
-
-  document.addEventListener("click", async (e) => {
-    const block = e.target.closest && e.target.closest("[data-vf-open-block]");
-    if (block) {
-      const wrap = block.closest("[data-vf-block]");
-      wrap.classList.add("is-open");
-      block.hidden = true;
-      wrap.querySelector(".vf-editor").hidden = false;
-      return;
-    }
-    const editor = e.target.closest && e.target.closest(".vf-inline");
-    if (editor && e.target === editor) { // a click in the empty part of an open row lands in its box
-      const box = Array.from(editor.querySelectorAll(BOXES + ", .dtf-input")).find((b) => !b.closest(".multiselect"));
-      if (box) box.focus();
-      return;
-    }
-    const value = e.target.closest && e.target.closest(".vf-v");
-    if (!value || e.target.closest("a[href]")) return;
-    const row = value.closest("[data-vf-row]");
-    const form = formOf(row);
-    if (!form || row.classList.contains("is-open")) return;
-    settle(form, row);
-    show(row, true);
-    // A row that is one dropdown (Repeats, Kind, Status) opens its list with the same click, so picking takes one click, not two.
-    const editor2 = row.querySelector(":scope > .vf-editor");
-    const boxes = editor2 ? Array.from(editor2.querySelectorAll(BOXES + ", .dtf-input, textarea")).filter((b) => !b.closest(".multiselect") && !b.closest("[hidden]")) : [];
-    const trigger = editor2 && editor2.querySelector(".multiselect-trigger");
-    if (trigger && !boxes.length && trigger.getAttribute("aria-expanded") !== "true") setTimeout(() => trigger.click(), 0);
-  });
-
-  // A view opened as a page (an entry from the Explorer) has no window to close: Done goes back to where it came from.
-  function leave() {
-    const from = document.referrer && new URL(document.referrer, location.href);
-    if (from && from.origin === location.origin && from.href !== location.href && history.length > 1) history.back();
-    else location.href = "/";
-  }
-
-  // Done waits for a save under way, or saves a text still being typed, then closes. Runs before the modal's own close.
-  document.addEventListener("click", async (e) => {
-    const done = e.target.closest && e.target.closest(".modal-footer [data-modal-cancel]");
-    if (!done) return;
-    const page = !done.closest("#modal-overlay");
-    const form = Array.from(viewForms()).find((f) => edited(f) && !f.closest("#modal-overlay") === page);
-    if (!form && !saving && !confirming) {
-      if (page && formOf(done.closest(".modal-footer").parentElement.querySelector("form[data-view-form]"))) { e.preventDefault(); leave(); }
-      return;
-    }
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (saving) await saving;
-    let ok = true;
-    if (confirming && window.ccConfirmOpen && window.ccConfirmOpen()) ok = await confirming;
-    else if (form && edited(form)) ok = await save(form, false);
-    if (ok && page) leave();
-    else if (ok && window.CCModal) window.CCModal.close(); // a refused save keeps the window open with what was typed, and says why
-  }, true);
-
-  document.addEventListener("keydown", (e) => {
-    const form = formOf(e.target);
-    if (!form) return;
-    const row = e.target.closest && e.target.closest("[data-vf-row]");
-    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".vf-v")) {
-      e.preventDefault();
-      e.target.click();
-    } else if (e.key === "Enter" && row && e.target.matches("input:not([type=checkbox]):not([type=radio]):not([type=file])") && !e.target.closest(".multiselect")) {
-      e.preventDefault(); // Enter saves the box and closes its row
-      settle(form, null);
-    } else if (e.key === "Escape" && row && row.classList.contains("is-open")) {
-      if (window.ccMdField && window.ccMdField.popupOpen(e)) return;
-      e.stopPropagation();
-      revert(row);
-      settle(form, null);
-    }
-  }, true);
-
-  // Esc with the focus outside the form (after a click on a row's plus, say) still closes the open row before the window.
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || formOf(e.target) || (e.target.closest && e.target.closest(FLOATING))) return;
-    const row = document.querySelector("#modal-overlay form[data-view-form] [data-vf-row].is-open");
-    if (!row) return;
-    e.stopPropagation();
-    revert(row);
-    settle(formOf(row), null);
-  }, true);
-
-  // Clicks outside an open row close it if it holds no change; dropdown panels and pickers float elsewhere but belong to the row.
-  document.addEventListener("pointerdown", (e) => {
-    viewForms().forEach((form) => {
-      const rows = openRows(form);
-      if (!rows.length) return;
-      if (Array.from(rows).some((r) => r.contains(e.target)) || (e.target.closest && e.target.closest(FLOATING))) return;
-      const target = e.target.closest && e.target.closest(".vf-v");
-      const row = target && target.closest("[data-vf-row]");
-      if (row && savedSinceOpen.has(form)) { // the click opens that row again after the window is drawn
-        e.preventDefault();
-        settle(form, null, Array.from(form.querySelectorAll("[data-vf-row]")).indexOf(row));
-        return;
-      }
-      settle(form, null);
-    });
-  });
-
-  // A text box saves when it is left (its change event); every other input saves on its change.
-  document.addEventListener("change", (e) => { const form = formOf(e.target); if (form) changed(form); });
-
-  // Removing a repeatable row changes the form without a change event.
-  document.addEventListener("click", (e) => {
-    const remove = e.target.closest && e.target.closest("[data-rows-remove], [data-repeatable-remove]");
-    const form = remove && formOf(remove);
-    if (form) setTimeout(() => changed(form), 0);
-  }, true);
-
-  // The baseline is taken at the first press in a newly drawn window, after every field script has set its starting values
-  // (the same moment the modal's own guard uses), so a script filling a hidden field never counts as a change.
-  function settleBaseline() {
-    viewForms().forEach((f) => { if (!baseline.has(f)) { baseline.set(f, state(f)); f.querySelectorAll("[data-vf-row].is-open").forEach(remember); } });
-  }
-  ["pointerdown", "keydown"].forEach((type) => document.addEventListener(type, (e) => { if (e.isTrusted) settleBaseline(); }, true));
-  document.addEventListener("cc-modal-content", () => setTimeout(settleBaseline, 300));
-
-  // The form is never submitted the plain way: it saves itself.
-  document.addEventListener("submit", (e) => {
-    const form = e.target;
-    if (form && form.hasAttribute && form.hasAttribute("data-view-form")) { e.preventDefault(); e.stopImmediatePropagation(); }
-  }, true);
-
-  // Calm windows (mockups/calm-2026-12-11). "Add a detail" shows a hidden empty row, already open; the line goes once every
-  // row is shown.
-  document.addEventListener("click", (e) => {
-    const pick = e.target.closest && e.target.closest("[data-vf-reveal]");
-    if (!pick) return;
-    const menu = pick.closest("[data-vf-add-detail]");
-    const scope = (menu && menu.closest("form[data-view-form], .modal, #modal-overlay")) || document;
-    const row = scope.querySelector('[data-vf-key="' + pick.getAttribute("data-vf-reveal") + '"]');
-    pick.remove();
-    if (menu && !menu.querySelector("[data-vf-reveal]")) menu.hidden = true;
-    if (!row) return;
-    row.classList.remove("is-unset");
-    const value = row.querySelector(".vf-v");
-    if (value) setTimeout(() => value.click(), 0);
-  });
-
-  // The title is the window's heading: a form marked data-vf-title-heading hides its Title row and lets the heading be typed
-  // into. The heading's text goes into the form's title field, so Done saves it with the rest.
-  function headingTitles() {
-    document.querySelectorAll("form[data-vf-title-heading]:not([data-vf-heading-ready])").forEach((form) => {
-      const box = form.querySelector("[name=title]");
-      const win = form.closest(".modal, .detail-page, #modal-overlay, main") || document;
-      const heading = win.querySelector(".detail-title, .modal-header h1");
-      if (!box || !heading) return;
-      form.setAttribute("data-vf-heading-ready", "");
-      const row = box.closest("[data-vf-row]");
-      if (row) row.hidden = true;
-      heading.setAttribute("contenteditable", "plaintext-only");
-      heading.setAttribute("spellcheck", "true");
-      heading.setAttribute("role", "textbox");
-      heading.setAttribute("aria-label", box.getAttribute("aria-label") || "Title");
-      heading.classList.add("is-editable-title");
-      heading.addEventListener("input", () => {
-        box.value = heading.textContent.replace(/\s+/g, " ").trim();
-        box.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      heading.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") { ev.preventDefault(); heading.blur(); }
-        if (ev.key === "Escape") { heading.textContent = box.defaultValue; box.value = box.defaultValue; ev.stopPropagation(); heading.blur(); }
-      });
-      heading.addEventListener("blur", () => { if (!heading.textContent.trim()) heading.textContent = box.value = box.defaultValue; });
-    });
-  }
-  document.addEventListener("cc-modal-content", () => setTimeout(headingTitles, 0));
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", headingTitles);
-  else headingTitles();
-})();
-
-} catch (err) { console.error('view_form.js', err); }
 /* notebook_export.js */
 try {
 // Exporting notes: ccExportNotes(uids) opens the Export window; its form, and "Export every note" in Settings > Notebook, post the
@@ -1088,7 +469,7 @@ try {
 (function () {
   const FORM = "notebook-export-form";
 
-  function toast(message, variant) { if (window.ccToast) window.ccToast({ message, variant }); }
+  function toast(message, variant) { cd.toast({ message, variant }); }
 
   // A build queued on the server (the Texign module): wait for it, then download the file it kept in Files.
   // What the checks found before the build (Documents > Builds lists them all); the build goes on regardless.
@@ -1158,9 +539,8 @@ try {
 
   // Opens the Export window for these notes (the explorer's Export, a note's Export button).
   window.ccExportNotes = function (uids, button) {
-    let url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
-    if (window.CCModal) window.CCModal.open(url, button);
-    else window.location.href = url;
+    const url = "/notebook/export?uids=" + encodeURIComponent(uids.join(","));
+    cd.window.open(url, button);
   };
 
   document.addEventListener("click", (e) => {
@@ -1176,435 +556,11 @@ try {
     e.preventDefault();
     e.stopPropagation();
     const inWindow = form.closest("#modal-dialog");
-    run(new FormData(form), e.submitter, inWindow && window.CCModal ? () => window.CCModal.close() : null);
+    run(new FormData(form), e.submitter, inWindow ? () => cd.window.close() : null);
   }, true);
 })();
 
 } catch (err) { console.error('notebook_export.js', err); }
-/* tag_input.js */
-try {
-// Progressive enhancement for `<input class="tag-input" list="...">`
-// (task_form.html/event_form.html/contact_form.html's Tags field) into a
-// recommend-as-you-type autocomplete over the current comma-separated
-// *fragment* being typed -- a plain native <datalist> popup replaces the
-// entire input value on selection, which breaks "tag1, tag2, |typing
-// tag3" the instant you pick a suggestion (it would wipe tag1/tag2). This
-// keeps the underlying <input>'s name/value exactly the same shape
-// (comma-separated text) the routers already parse via `_tags_list()`, so
-// nothing server-side needed to change, and the field still works with no
-// JS at all -- it's just a plain text input with a native datalist popup
-// in that case, not broken.
-//
-// A global script (loaded once in base.html), not a per-page one: form
-// pages loaded through modal.js arrive via `body.innerHTML = ...`, which
-// never executes any `<script>` tag inside that HTML -- only a
-// MutationObserver watching for newly-inserted `.tag-input` elements
-// reliably catches those, whether the form was fetched into the modal or
-// rendered as an ordinary full page.
-(function () {
-  const enhanced = new WeakSet();
-
-  function enhance(input) {
-    if (enhanced.has(input)) return;
-    enhanced.add(input);
-    const listId = input.getAttribute("list");
-    const datalist = listId && document.getElementById(listId);
-    if (!datalist) return;
-    const names = Array.from(datalist.options).map((o) => o.value);
-    input.setAttribute("autocomplete", "off");
-
-    const wrap = document.createElement("div");
-    wrap.className = "tag-input-wrap";
-    input.parentNode.insertBefore(wrap, input);
-    wrap.appendChild(input);
-    const menu = document.createElement("div");
-    menu.className = "tag-input-menu";
-    wrap.appendChild(menu);
-
-    function currentFragment() {
-      const parts = input.value.split(",");
-      return parts[parts.length - 1].trim();
-    }
-
-    function alreadyTagged() {
-      return input.value
-        .split(",")
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean);
-    }
-
-    let release = null;
-    function closeMenu() {
-      if (release) { release(); release = null; }
-      menu.innerHTML = "";
-      menu.classList.remove("is-open");
-    }
-
-    function pick(name) {
-      const parts = input.value.split(",");
-      parts[parts.length - 1] = " " + name;
-      input.value = parts.map((p) => p.trim()).filter(Boolean).join(", ") + ", ";
-      closeMenu();
-      input.focus();
-    }
-
-    function openMenu() {
-      const frag = currentFragment().toLowerCase();
-      if (!frag) {
-        closeMenu();
-        return;
-      }
-      const already = alreadyTagged();
-      const matches = names.filter(
-        (n) => n.toLowerCase().includes(frag) && !already.includes(n.toLowerCase())
-      );
-      if (!matches.length) {
-        closeMenu();
-        return;
-      }
-      menu.innerHTML = "";
-      matches.slice(0, 8).forEach((n) => {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "tag-input-option";
-        item.textContent = n;
-        // mousedown (not click) fires before the input's blur handler
-        // closes the menu, so the option is still there to be clicked.
-        item.addEventListener("mousedown", (e) => {
-          e.preventDefault();
-          pick(n);
-        });
-        menu.appendChild(item);
-      });
-      menu.classList.add("is-open");
-      // Below the field, or above it when there is more room (rule F15).
-      window.CCUI.place(menu, { anchor: input, matchWidth: true, gap: 2 });
-      if (!release) release = window.CCUI.floating.open(closeMenu, { panel: menu, anchor: input });
-    }
-
-    input.addEventListener("input", openMenu);
-    input.addEventListener("focus", openMenu);
-    input.addEventListener("blur", () => setTimeout(closeMenu, 120));
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeMenu();
-    });
-  }
-
-  function scan(root) {
-    (root.querySelectorAll ? root.querySelectorAll("input.tag-input") : []).forEach(enhance);
-    if (root.matches && root.matches("input.tag-input")) enhance(root);
-  }
-
-  document.addEventListener("DOMContentLoaded", () => scan(document));
-
-  new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      m.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) scan(node);
-      });
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true });
-})();
-
-} catch (err) { console.error('tag_input.js', err); }
-/* recurrence_picker.js */
-try {
-(function () {
-  const enhanced = new WeakSet();
-  let uid = 0;
-
-  const PRESETS = [
-    { value: "", label: t("Does not repeat") },
-    { value: "FREQ=DAILY", label: t("Daily") },
-    { value: "FREQ=WEEKLY", label: t("Weekly") },
-    { value: "FREQ=WEEKLY;INTERVAL=2", label: t("Every 2 weeks") },
-    { value: "FREQ=MONTHLY", label: t("Monthly") },
-    { value: "FREQ=YEARLY", label: t("Yearly") },
-  ];
-
-  // The app's `UNTIL=YYYY-MM-DD` dashed-date convention (see
-  // ical_rows.py::_normalize_rrule, which converts it to a proper
-  // RFC 5545 compact date only at export time) -- splitting the stored
-  // string on ";" and pulling UNTIL=/COUNT= out lets a preset's "Ends"
-  // state round-trip through the same plain-text `recurrence` field
-  // custom RRULEs already use, with no server-side parsing added.
-  function parseValue(value) {
-    const parts = (value || "").split(";").filter(Boolean);
-    let until = "";
-    let count = "";
-    const baseParts = [];
-    parts.forEach((part) => {
-      if (/^UNTIL=/i.test(part)) {
-        until = part.slice(6);
-      } else if (/^COUNT=/i.test(part)) {
-        count = part.slice(6);
-      } else {
-        baseParts.push(part);
-      }
-    });
-    return { base: baseParts.join(";"), until: until, count: count };
-  }
-
-  function enhance(input) {
-    if (enhanced.has(input)) return;
-    enhanced.add(input);
-    uid += 1;
-    const radioName = "recurrence-preset-" + uid; // group only, never submitted
-    const endsRadioName = "recurrence-ends-" + uid; // group only, never submitted
-
-    const currentValue = ["None", "Nothing"].includes(input.value) ? "" : input.value || ""; // a task that does not repeat stores "None"
-    const parsedCurrent = parseValue(currentValue);
-    const matched = PRESETS.find((p) => p.value === parsedCurrent.base);
-
-    const wrap = document.createElement("div");
-    wrap.className = "multiselect widget-list-multiselect recurrence-preset-select";
-    wrap.setAttribute("data-ms", "");
-    wrap.setAttribute("data-ms-mode", "single");
-    wrap.setAttribute("data-ms-label", "recurrence");
-
-    const trigger = document.createElement("button");
-    trigger.type = "button";
-    trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", t("Repeats"));
-    trigger.setAttribute("aria-haspopup", "true");
-    trigger.setAttribute("aria-expanded", "false");
-    const summary = document.createElement("span");
-    summary.className = "ms-summary";
-    trigger.appendChild(summary);
-    const caret = document.createElement("span");
-    caret.className = "filter-caret";
-    caret.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>';
-    trigger.appendChild(caret);
-    wrap.appendChild(trigger);
-
-    const panel = document.createElement("div");
-    panel.className = "multiselect-panel ms-panel";
-
-    const radios = [];
-    PRESETS.forEach((p) => {
-      const label = document.createElement("label");
-      label.className = "multiselect-option";
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = radioName;
-      radio.value = p.value;
-      if (matched && p.value === matched.value) radio.checked = true;
-      const span = document.createElement("span");
-      span.textContent = p.label;
-      label.appendChild(radio);
-      label.appendChild(span);
-      panel.appendChild(label);
-      radios.push(radio);
-    });
-
-    wrap.appendChild(panel);
-
-    const endsWrap = document.createElement("div");
-    endsWrap.className = "multiselect widget-list-multiselect recurrence-ends-select";
-    endsWrap.setAttribute("data-ms", "");
-    endsWrap.setAttribute("data-ms-mode", "single");
-    endsWrap.setAttribute("data-ms-label", "ends");
-    endsWrap.hidden = true; // toggled by sync() below
-
-    const endsTrigger = document.createElement("button");
-    endsTrigger.type = "button";
-    endsTrigger.className = "multiselect-trigger ms-trigger";
-    endsTrigger.setAttribute("aria-label", t("Ends"));
-    endsTrigger.setAttribute("aria-haspopup", "true");
-    endsTrigger.setAttribute("aria-expanded", "false");
-    const endsSummary = document.createElement("span");
-    endsSummary.className = "ms-summary";
-    endsTrigger.appendChild(endsSummary);
-    const endsCaret = document.createElement("span");
-    endsCaret.className = "filter-caret";
-    endsCaret.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>';
-    endsTrigger.appendChild(endsCaret);
-    endsWrap.appendChild(endsTrigger);
-
-    const endsPanel = document.createElement("div");
-    endsPanel.className = "multiselect-panel ms-panel";
-    endsWrap.appendChild(endsPanel);
-
-    function endsOption(value, labelText, extraNode) {
-      const label = document.createElement("label");
-      label.className = "multiselect-option recurrence-ends-option";
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = endsRadioName;
-      radio.value = value;
-      label.appendChild(radio);
-      const span = document.createElement("span");
-      span.textContent = labelText;
-      label.appendChild(span);
-      if (extraNode) label.appendChild(extraNode);
-      endsPanel.appendChild(label);
-      return radio;
-    }
-
-    const untilField = document.createElement("div");
-    untilField.className = "dtf dtf-date dtf--compact recurrence-ends-until";
-    untilField.dataset.dtf = "date";
-    untilField.dataset.dtfWeekStart = document.body.dataset.weekStart || "monday";
-    untilField.innerHTML =
-      '<input type="text" class="dtf-input" autocomplete="off" spellcheck="false" aria-label="Ends on">' +
-      '<button type="button" class="dtf-btn" tabindex="-1" aria-label="Choose end date"><svg class="icon icon-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg></button>' +
-      '<input type="hidden" class="dtf-value" value="">';
-    const untilInput = untilField.querySelector(".dtf-value");
-    const untilText = untilField.querySelector(".dtf-input");
-
-    const countInput = document.createElement("input");
-    countInput.type = "number";
-    countInput.min = "1";
-    countInput.step = "1";
-    countInput.className = "multiselect-new-input recurrence-ends-count";
-    countInput.setAttribute("aria-label", t("Occurrences"));
-
-    const neverRadio = endsOption("never", "Never");
-    const deadlineRadio = endsOption("deadline", "At project\u2019s deadline");
-    const deadlineOption = deadlineRadio.parentNode;
-    const form = input.closest("form");
-    const projectRadios = () => (form && form.elements["project"] ? Array.from(form.elements["project"]).filter((r) => r.type === "radio") : []);
-    function projectDeadline() {
-      const checked = projectRadios().find((r) => r.checked);
-      return checked && checked.dataset.deadline ? checked.dataset.deadline : "";
-    }
-    const untilRadio = endsOption("until", "On date", untilField);
-    const countRadio = endsOption("count", "After", countInput);
-    const occLabel = document.createElement("span");
-    occLabel.textContent = "occurrences";
-    countRadio.parentNode.appendChild(occLabel);
-
-    if (matched && matched.value) {
-      if (parsedCurrent.until && parsedCurrent.until === projectDeadline()) {
-        deadlineRadio.checked = true;
-      } else if (parsedCurrent.until) {
-        untilRadio.checked = true;
-        untilInput.value = parsedCurrent.until;
-        if (window.CCDateField) untilText.value = window.CCDateField.fmtDate(parsedCurrent.until);
-      } else if (parsedCurrent.count) {
-        countRadio.checked = true;
-        countInput.value = parsedCurrent.count;
-      } else {
-        neverRadio.checked = true;
-      }
-    } else {
-      neverRadio.checked = true;
-    }
-
-    const originalParent = input.parentNode;
-    input.setAttribute("autocomplete", "off");
-    input.style.display = "none";
-    const row = document.createElement("div");
-    row.className = "recurrence-preset-row";
-    row.appendChild(wrap);
-    row.appendChild(endsWrap);
-    originalParent.insertBefore(row, input);
-    wrap.appendChild(input);
-
-    // One input per row (rules/frontend-conventions.md): where the form gives Ends its own row, the Ends dropdown moves there,
-    // and the rows that only matter for a repeating rule ([data-recurrence-rule], the "Recurrence rules" section) follow it.
-    const scope = form || originalParent.closest(".field-grid") || originalParent.parentNode;
-    const endsSlot = scope ? scope.querySelector("[data-recurrence-ends-slot]") : null;
-    if (endsSlot) endsSlot.appendChild(endsWrap);
-    const ruleRows = scope ? scope.querySelectorAll("[data-recurrence-rule], [data-recurrence-rules], .holiday-field") : [];
-
-    function checkedPreset() {
-      return radios.find((r) => r.checked);
-    }
-
-    function isRecurring() {
-      const checked = checkedPreset();
-      return checked ? !!checked.value : !!currentValue;
-    }
-
-    function endsSuffix() {
-      if (deadlineRadio.checked && projectDeadline()) return ";UNTIL=" + projectDeadline();
-      if (untilRadio.checked && untilInput.value) return ";UNTIL=" + untilInput.value;
-      if (countRadio.checked && countInput.value) return ";COUNT=" + countInput.value;
-      return "";
-    }
-
-    function updateEndsSummary() {
-      if (deadlineRadio.checked && projectDeadline()) {
-        endsSummary.textContent = "Ends at project\u2019s deadline";
-        return;
-      }
-      if (untilRadio.checked && untilInput.value) {
-        endsSummary.textContent = "Ends " + (window.CCDateField ? window.CCDateField.fmtDate(untilInput.value) : untilInput.value);
-      } else if (countRadio.checked && countInput.value) {
-        endsSummary.textContent = "Ends after " + countInput.value + (countInput.value === "1" ? " occurrence" : " occurrences");
-      } else {
-        endsSummary.textContent = t("Never ends");
-      }
-    }
-
-    function updateSummary() {
-      const checked = checkedPreset();
-      if (!checked) {
-        // No preset matches the existing value (see file header comment)
-        // -- shown read-only, never rewritten until a preset is picked.
-        summary.textContent = currentValue || "Does not repeat";
-        return;
-      }
-      summary.textContent = PRESETS.find((p) => p.value === checked.value).label;
-    }
-
-    function sync() {
-      // The deadline option exists only while the chosen project has one.
-      deadlineOption.hidden = !projectDeadline();
-      if (deadlineRadio.checked && !projectDeadline()) neverRadio.checked = true;
-      const checked = checkedPreset();
-      if (checked) {
-        input.value = checked.value ? checked.value + endsSuffix() : "";
-      }
-      // else: nothing checked (unmatched existing value) -- leave the
-      // hidden input's value untouched until the user actually picks a
-      // preset.
-      endsWrap.hidden = !endsSlot && (!checked || !checked.value);
-      ruleRows.forEach((el) => { el.hidden = !isRecurring(); });
-      updateSummary();
-      updateEndsSummary();
-    }
-    sync();
-
-    projectRadios().forEach((r) => r.addEventListener("change", sync));
-    radios.forEach((r) => r.addEventListener("change", sync));
-    [neverRadio, deadlineRadio, untilRadio, countRadio].forEach((r) => r.addEventListener("change", sync));
-    untilText.addEventListener("focus", () => {
-      untilRadio.checked = true;
-      sync();
-    });
-    untilInput.addEventListener("change", () => {
-      untilRadio.checked = true;
-      sync();
-    });
-    countInput.addEventListener("focus", () => {
-      countRadio.checked = true;
-      sync();
-    });
-    countInput.addEventListener("input", () => {
-      countRadio.checked = true;
-      sync();
-    });
-  }
-
-  function scan(root) {
-    (root.querySelectorAll ? root.querySelectorAll("input.recurrence-input") : []).forEach(enhance);
-    if (root.matches && root.matches("input.recurrence-input")) enhance(root);
-  }
-
-  document.addEventListener("DOMContentLoaded", () => scan(document));
-
-  new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      m.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) scan(node);
-      });
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true });
-})();
-
-} catch (err) { console.error('recurrence_picker.js', err); }
 /* series_scope.js */
 try {
 /* Event form of a repeating event: the rule and the weekend/holiday policy belong to the series, so they are only
@@ -1666,1303 +622,6 @@ try {
 })();
 
 } catch (err) { console.error('series_scope.js', err); }
-/* reminders_picker.js */
-try {
-(function () {
-  const enhanced = new WeakSet();
-
-  const PRESETS = [
-    { minutes: 0, label: t("At start time") },
-    { minutes: 5, label: "5 minutes before" },
-    { minutes: 10, label: "10 minutes before" },
-    { minutes: 30, label: "30 minutes before" },
-    { minutes: 60, label: "1 hour before" },
-    { minutes: 1440, label: "1 day before" },
-  ];
-  const PRESET_MINUTES = new Set(PRESETS.map((p) => p.minutes));
-
-  function parseMinutes(raw) {
-    return (raw || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => s !== "" && /^-?\d+$/.test(s))
-      .map((s) => parseInt(s, 10));
-  }
-
-  function enhance(input) {
-    if (enhanced.has(input)) return;
-    enhanced.add(input);
-
-    const values = parseMinutes(input.value);
-    const presetSelected = new Set(values.filter((v) => PRESET_MINUTES.has(v)));
-    const customValues = values.filter((v) => !PRESET_MINUTES.has(v));
-
-    const wrap = document.createElement("div");
-    wrap.className = "multiselect widget-list-multiselect reminders-picker";
-    wrap.setAttribute("data-ms", "");
-    wrap.setAttribute("data-ms-mode", "select");
-    wrap.setAttribute("data-ms-label", "reminders");
-    input.parentNode.insertBefore(wrap, input);
-
-    const trigger = document.createElement("button");
-    trigger.type = "button";
-    trigger.className = "multiselect-trigger ms-trigger";
-    trigger.setAttribute("aria-label", t("Reminders"));
-    trigger.setAttribute("aria-haspopup", "true");
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.innerHTML =
-      '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-bell"></use></svg>' +
-      '<span class="ms-summary"></span>' +
-      '<span class="filter-caret"><svg class="icon icon-sm" aria-hidden="true"><use href="#icon-chevron-down"></use></svg></span>';
-    wrap.appendChild(trigger);
-    const summary = trigger.querySelector(".ms-summary");
-
-    const panel = document.createElement("div");
-    panel.className = "multiselect-panel ms-panel";
-    wrap.appendChild(panel);
-
-    const checkboxes = [];
-    PRESETS.forEach((p) => {
-      const label = document.createElement("label");
-      label.className = "multiselect-option";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.value = String(p.minutes);
-      cb.checked = presetSelected.has(p.minutes);
-      label.appendChild(cb);
-      const span = document.createElement("span");
-      span.textContent = p.label;
-      label.appendChild(span);
-      panel.appendChild(label);
-      checkboxes.push(cb);
-    });
-
-    // "Other minutes" escape hatch -- same idea as _widget_list_multiselect
-    // .html's "+ New shelf" row: one extra row at the bottom of the same
-    // panel rather than a separate control below it.
-    const customRow = document.createElement("label");
-    customRow.className = "multiselect-option multiselect-new-option";
-    const customInput = document.createElement("input");
-    customInput.type = "text";
-    customInput.className = "multiselect-new-input reminders-custom-input";
-    customInput.setAttribute("aria-label", t("Other minutes before, comma-separated"));
-    customInput.value = customValues.join(", ");
-    customRow.appendChild(customInput);
-    panel.appendChild(customRow);
-
-    input.setAttribute("autocomplete", "off");
-    input.style.display = "none";
-    wrap.appendChild(input);
-
-    function updateSummary() {
-      const checked = checkboxes.filter((cb) => cb.checked).length;
-      summary.textContent = checked === 0 ? t("No reminders") : checked + " selected";
-    }
-
-    function sync() {
-      const chosen = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
-      const custom = customInput.value
-        .split(",")
-        .map((s) => s.trim())
-        .filter((s) => s !== "" && /^-?\d+$/.test(s));
-      input.value = chosen.concat(custom).join(", ");
-      updateSummary();
-    }
-    sync();
-
-    checkboxes.forEach((cb) => cb.addEventListener("change", sync));
-    customInput.addEventListener("input", sync);
-  }
-
-  function scan(root) {
-    (root.querySelectorAll ? root.querySelectorAll("input.reminders-input") : []).forEach(enhance);
-    if (root.matches && root.matches("input.reminders-input")) enhance(root);
-  }
-
-  document.addEventListener("DOMContentLoaded", () => scan(document));
-
-  new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      m.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) scan(node);
-      });
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true });
-})();
-
-} catch (err) { console.error('reminders_picker.js', err); }
-/* date_time_fields.js */
-try {
-(function () {
-  const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-  // ---- dates ----------------------------------------------------------
-  const pad = (n) => String(n).padStart(2, "0");
-  const isoOf = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-  function dateOf(iso) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-    if (!m) return null;
-    const d = new Date(+m[1], +m[2] - 1, +m[3]);
-    return d.getMonth() === +m[2] - 1 ? d : null;
-  }
-  function fmtDate(iso) {
-    const d = dateOf(iso);
-    if (!d) return "";
-    return DOW[(d.getDay() + 6) % 7] + ", " + MON[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear();
-  }
-  // "20 Jan", or "20 Jan 2027" outside the current year: the display of a field marked data-dtf-short.
-  function fmtDateShort(iso) {
-    const d = dateOf(iso);
-    if (!d) return "";
-    return d.getDate() + " " + MON[d.getMonth()] + (d.getFullYear() === new Date().getFullYear() ? "" : " " + d.getFullYear());
-  }
-  function build(y, m, d) {
-    if (y < 100) y += 2000;
-    const dt = new Date(y, m - 1, d);
-    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? isoOf(dt) : null;
-  }
-  // "" -> "", unparseable -> null.
-  function parseDate(text) {
-    const t = (text || "").trim().toLowerCase();
-    if (!t) return "";
-    const today = new Date();
-    if (t === "today" || t === "t") return isoOf(today);
-    if (t === "tomorrow" || t === "tmw") return isoOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
-    if (t === "yesterday") return isoOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1));
-    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-    if (m) return build(+m[1], +m[2], +m[3]);
-    m = /^(\d{1,2})[\/.\-\s](\d{1,2})(?:[\/.\-\s](\d{2}|\d{4}))?$/.exec(t); // day first
-    if (m) return build(m[3] ? +m[3] : today.getFullYear(), +m[2], +m[1]);
-    m = /^(\d{2})(\d{2})(\d{4})$/.exec(t); // 29092023
-    if (m) return build(+m[3], +m[2], +m[1]);
-    m = /^(\d{1,2})\s+([a-z]{3})[a-z]*\.?(?:\s+(\d{4}))?$/.exec(t); // "20 Jan", "20 Jan 2027"
-    if (m) {
-      const mi = MON.findIndex((x) => x.toLowerCase() === m[2]);
-      if (mi >= 0) return build(m[3] ? +m[3] : today.getFullYear(), mi + 1, +m[1]);
-    }
-    // The field's own display text ("Sat, Sep 26, 2026") parses back.
-    m = /^(?:[a-z]{3},?\s+)?([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(t);
-    if (m) {
-      const mi = MON.findIndex((x) => x.toLowerCase() === m[1]);
-      if (mi >= 0) return build(+m[3], mi + 1, +m[2]);
-    }
-    return null;
-  }
-
-  // ---- times ----------------------------------------------------------
-  function fmtTime(hhmm, h12) {
-    const m = /^(\d{2}):(\d{2})$/.exec(hhmm || "");
-    if (!m) return "";
-    if (!h12) return hhmm;
-    let h = +m[1];
-    const ap = h < 12 ? "AM" : "PM";
-    h = h % 12 || 12;
-    return h + ":" + m[2] + " " + ap;
-  }
-  function parseTime(text) {
-    let t = (text || "").trim().toLowerCase().replace(/\s+/g, "");
-    if (!t) return "";
-    let ap = "";
-    const apm = /(a|p)\.?m?\.?$/.exec(t);
-    if (apm) {
-      ap = apm[1];
-      t = t.slice(0, apm.index);
-    }
-    let h;
-    let mi = 0;
-    let m = /^(\d{1,2})[:.h](\d{2})$/.exec(t);
-    if (m) {
-      h = +m[1];
-      mi = +m[2];
-    } else if ((m = /^(\d{3,4})$/.exec(t))) {
-      h = +m[1].slice(0, -2);
-      mi = +m[1].slice(-2);
-    } else if ((m = /^(\d{1,2})$/.exec(t))) {
-      h = +m[1];
-    } else return null;
-    if (ap) {
-      if (h < 1 || h > 12) return null;
-      h = (h % 12) + (ap === "p" ? 12 : 0);
-    }
-    if (h > 23 || mi > 59) return null;
-    return pad(h) + ":" + pad(mi);
-  }
-  const minutes = (hhmm) => (/^\d{2}:\d{2}$/.test(hhmm || "") ? +hhmm.slice(0, 2) * 60 + +hhmm.slice(3) : null);
-  const hhmmOf = (mins) => pad(Math.floor(mins / 60) % 24) + ":" + pad(mins % 60);
-
-  // ---- a field ----------------------------------------------------------
-  const kindOf = (f) => f.dataset.dtf;
-  const input = (f) => f.querySelector(".dtf-input");
-  const hidden = (f) => f.querySelector(".dtf-value");
-  const is12h = (f) => f.dataset.dtf12h === "1";
-
-  function display(f, value) {
-    return kindOf(f) === "date" ? (f.hasAttribute("data-dtf-short") ? fmtDateShort(value) : fmtDate(value)) : fmtTime(value, is12h(f));
-  }
-  function withinBounds(f, iso) {
-    if (kindOf(f) !== "date" || !iso) return true;
-    if (f.dataset.dtfMin && iso < f.dataset.dtfMin) return false;
-    if (f.dataset.dtfMax && iso > f.dataset.dtfMax) return false;
-    return true;
-  }
-  // Sets a field's value (already normalized) and tells everyone.
-  // A lone start and end time (a class's hours): moving the start moves the end by the same amount, so the length stays.
-  function carryEnd(f, before, value) {
-    const h = hidden(f);
-    if (kindOf(f) !== "time" || f.closest(".dtr") || h.name !== "start") return;
-    const scope = f.closest("form") || document;
-    const end = Array.from(scope.querySelectorAll('.dtf-time .dtf-value[name="end"]')).map((x) => x.closest(".dtf"))[0];
-    const was = minutes(before), now = minutes(value), until = end && minutes(hidden(end).value);
-    if (was === null || now === null || until === null || until <= was) return;
-    setValue(end, hhmmOf(Math.min(now + (until - was), 23 * 60 + 59)));
-  }
-  function setValue(f, value, fromRange) {
-    const h = hidden(f);
-    const changed = h.value !== value;
-    const before = h.value;
-    h.value = value;
-    input(f).value = display(f, value);
-    f.classList.remove("is-invalid");
-    if (changed) carryEnd(f, before, value);
-    if (changed) h.dispatchEvent(new Event("change", { bubbles: true }));
-    const range = f.closest(".dtr");
-    if (range && !fromRange) syncRange(range, f.dataset.dtrRole);
-  }
-  // Parses what was typed; returns false (and marks the field) if it can't.
-  // An empty required field only counts as a problem on submit
-  // (`forSubmit`) -- not while someone is still filling the form in.
-  function commit(f, forSubmit) {
-    const text = input(f).value;
-    const value = kindOf(f) === "date" ? parseDate(text) : parseTime(text);
-    if (value === null || !withinBounds(f, value)) {
-      f.classList.add("is-invalid");
-      return false;
-    }
-    if (value === "" && forSubmit && f.hasAttribute("data-dtf-required")) {
-      f.classList.add("is-invalid");
-      return false;
-    }
-    setValue(f, value);
-    return true;
-  }
-
-  // ---- a range --------------------------------------------------------
-  const part = (range, role) => range.querySelector('.dtf[data-dtr-role="' + role + '"]');
-  const val = (range, role) => {
-    const f = part(range, role);
-    return f ? hidden(f).value : "";
-  };
-  const put = (range, role, value) => {
-    const f = part(range, role);
-    if (f && hidden(f).value !== value) setValue(f, value, true);
-  };
-  function addDays(iso, n) {
-    const d = dateOf(iso);
-    return d ? isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) : iso;
-  }
-  const stamp = (date, time) => (date ? date + "T" + (time || "00:00") : "");
-  function stampMinutes(date, time) {
-    const d = dateOf(date);
-    const m = minutes(time) || 0;
-    return d ? d.getTime() / 60000 + m : null;
-  }
-  function fromStampMinutes(total) {
-    const d = new Date(total * 60000);
-    return [isoOf(d), pad(d.getHours()) + ":" + pad(d.getMinutes())];
-  }
-
-  function syncRange(range, changedRole) {
-    const allDay = range.hasAttribute("data-all-day");
-    let sd = val(range, "start-date");
-    let st = val(range, "start-time");
-    let ed = val(range, "end-date");
-    let et = val(range, "end-time");
-    const prevStart = range.dataset.prevStart || "";
-    // The start moved: move the end by the same amount (keep duration).
-    if ((changedRole === "start-date" || changedRole === "start-time") && prevStart && sd && ed) {
-      const [pd, pt] = prevStart.split("T");
-      const before = stampMinutes(pd, pt);
-      const now = stampMinutes(sd, st);
-      const end = stampMinutes(ed, et);
-      if (before !== null && now !== null && end !== null) {
-        [ed, et] = fromStampMinutes(end + (now - before));
-      }
-    }
-    if (sd && !ed) ed = sd;
-    if (!allDay && sd) {
-      if (!st) st = "09:00";
-      if (!et) et = hhmmOf(Math.min((minutes(st) || 0) + 60, 23 * 60 + 59));
-    }
-    // Never let the end come before the start.
-    if (sd && ed) {
-      if (allDay) {
-        if (ed < sd) ed = sd;
-      } else {
-        const s = stampMinutes(sd, st);
-        if (stampMinutes(ed, et) < s) [ed, et] = fromStampMinutes(s + 60);
-      }
-    }
-    put(range, "start-time", st);
-    put(range, "end-date", ed);
-    put(range, "end-time", et);
-    range.dataset.prevStart = sd ? sd + "T" + (st || "00:00") : "";
-    const startBox = range.querySelector(".dtr-start");
-    const endBox = range.querySelector(".dtr-end");
-    const startValue = allDay ? stamp(sd, "00:00") : stamp(sd, st);
-    const endValue = !ed ? "" : allDay ? ed + "T23:59" : stamp(ed, et);
-    for (const [box, v] of [[startBox, startValue], [endBox, endValue]]) {
-      if (box && box.value !== v) {
-        box.value = v;
-        box.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    }
-  }
-  function initRange(range) {
-    if (range.dataset.prevStart !== undefined) return;
-    const sd = val(range, "start-date");
-    range.dataset.prevStart = sd ? sd + "T" + (val(range, "start-time") || "00:00") : "";
-  }
-
-  // ---- the dropdown -----------------------------------------------------
-  let panel = null;
-  let openFor = null;
-  let view = null; // calendar month on show: Date (1st of month)
-
-  function ensurePanel() {
-    if (panel) return panel;
-    panel = document.createElement("div");
-    panel.className = "dtf-panel";
-    panel.hidden = true;
-    document.body.appendChild(panel);
-    panel.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box
-    panel.addEventListener("click", onPanelClick);
-    panel.addEventListener("keydown", onPanelKey);
-    return panel;
-  }
-  // Below the field, or above it when there is more room (rule F15).
-  function place() {
-    if (!openFor) return;
-    const r = openFor.getBoundingClientRect();
-    panel.style.minWidth = kindOf(openFor) === "time" ? Math.max(r.width, 150) + "px" : "";
-    window.CCUI.place(panel, { anchor: openFor });
-  }
-  let release = null;
-  function close(refocus) {
-    if (!panel || panel.hidden) return;
-    if (release) { release(); release = null; }
-    panel.hidden = true;
-    panel.innerHTML = "";
-    const f = openFor;
-    openFor = null;
-    if (f) {
-      f.classList.remove("is-open");
-      if (refocus) input(f).focus();
-    }
-  }
-  function open(f) {
-    ensurePanel();
-    if (openFor === f) return close(true);
-    close(false);
-    openFor = f;
-    f.classList.add("is-open");
-    panel.hidden = false;
-    if (kindOf(f) === "date") {
-      const cur = dateOf(hidden(f).value) || new Date();
-      view = new Date(cur.getFullYear(), cur.getMonth(), 1);
-      renderCalendar();
-      const sel = panel.querySelector(".dtf-day.is-selected") || panel.querySelector(".dtf-day.is-today");
-      if (sel) sel.focus({ preventScroll: true });
-    } else {
-      renderTimes();
-    }
-    place();
-    release = window.CCUI.floating.open(() => close(false), { panel, anchor: f });
-  }
-
-  function renderCalendar() {
-    const f = openFor;
-    const selected = hidden(f).value;
-    const today = isoOf(new Date());
-    const sundayFirst = f.dataset.dtfWeekStart === "sunday";
-    const first = new Date(view.getFullYear(), view.getMonth(), 1);
-    const offset = sundayFirst ? first.getDay() : (first.getDay() + 6) % 7;
-    const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
-    const names = sundayFirst ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-    let html =
-      '<div class="dtf-cal-head">' +
-      '<button type="button" class="dtf-nav" data-nav="-1" aria-label="Previous month">&lsaquo;</button>' +
-      '<span class="dtf-cal-title">' + MONTH_FULL[view.getMonth()] + " " + view.getFullYear() + "</span>" +
-      '<button type="button" class="dtf-nav" data-nav="1" aria-label="Next month">&rsaquo;</button></div>' +
-      '<div class="dtf-cal-grid" role="grid">' + names.map((n) => '<span class="dtf-dow">' + n + "</span>").join("");
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      const iso = isoOf(d);
-      const cls = ["dtf-day"];
-      if (d.getMonth() !== view.getMonth()) cls.push("is-outside");
-      if (iso === today) cls.push("is-today");
-      if (iso === selected) cls.push("is-selected");
-      const off = !withinBounds(f, iso);
-      html +=
-        '<button type="button" class="' + cls.join(" ") + '" data-iso="' + iso + '"' + (off ? " disabled" : "") +
-        ' tabindex="' + (iso === (selected || today) ? "0" : "-1") + '" aria-label="' + fmtDate(iso) + '">' + d.getDate() + "</button>";
-    }
-    html += '</div><div class="dtf-cal-foot"><button type="button" class="dtf-link" data-pick="today">Today</button>';
-    if (!f.hasAttribute("data-dtf-required")) html += '<button type="button" class="dtf-link" data-pick="">Clear</button>';
-    html += "</div>";
-    panel.className = "dtf-panel dtf-panel-date";
-    panel.innerHTML = html;
-  }
-
-  function renderTimes() {
-    const f = openFor;
-    const selected = hidden(f).value;
-    const range = f.closest(".dtr");
-    // An end time on the start's day shows how long the event would be.
-    let startMin = null;
-    if (range && f.dataset.dtrRole === "end-time" && val(range, "end-date") === val(range, "start-date")) {
-      startMin = minutes(val(range, "start-time"));
-    }
-    let html = '<div class="dtf-times" role="listbox">';
-    for (let m = 0; m < 24 * 60; m += 15) {
-      const v = hhmmOf(m);
-      let extra = "";
-      if (startMin !== null && m > startMin) {
-        const d = m - startMin;
-        const text = d < 60 ? d + " min" : Math.floor(d / 60) + " h" + (d % 60 ? " " + (d % 60) : "");
-        extra = '<span class="dtf-dur">' + text + "</span>";
-      }
-      html +=
-        '<button type="button" role="option" class="dtf-opt' + (v === selected ? " is-selected" : "") + '" data-time="' + v + '"' +
-        (v === selected ? ' aria-selected="true"' : "") + ">" + fmtTime(v, is12h(f)) + extra + "</button>";
-    }
-    html += "</div>";
-    panel.className = "dtf-panel dtf-panel-time";
-    panel.innerHTML = html;
-    // Scroll to the value (or the next quarter hour after it).
-    const want = minutes(selected) !== null ? minutes(selected) : (startMin !== null ? startMin + 60 : 9 * 60);
-    const target = panel.querySelector('[data-time="' + hhmmOf(Math.min(Math.ceil(want / 15) * 15, 23 * 60 + 45)) + '"]');
-    const list = panel.querySelector(".dtf-times");
-    if (target) {
-      list.scrollTop = target.offsetTop - list.clientHeight / 2 + target.offsetHeight / 2;
-      target.tabIndex = 0;
-    }
-  }
-
-  function onPanelClick(e) {
-    const f = openFor;
-    if (!f) return;
-    const nav = e.target.closest("[data-nav]");
-    if (nav) {
-      view = new Date(view.getFullYear(), view.getMonth() + +nav.dataset.nav, 1);
-      renderCalendar();
-      return;
-    }
-    const day = e.target.closest(".dtf-day");
-    if (day && !day.disabled) {
-      setValue(f, day.dataset.iso);
-      return close(true);
-    }
-    const pick = e.target.closest("[data-pick]");
-    if (pick) {
-      const v = pick.dataset.pick === "today" ? isoOf(new Date()) : "";
-      if (withinBounds(f, v)) setValue(f, v);
-      return close(true);
-    }
-    const t = e.target.closest(".dtf-opt");
-    if (t) {
-      setValue(f, t.dataset.time);
-      close(true);
-    }
-  }
-
-  function onPanelKey(e) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation(); // not the modal underneath
-      return close(true);
-    }
-    // Tab leaves through the field, so the browser moves on to the next one (the panel lives outside the modal).
-    if (e.key === "Tab") return close(true);
-    const day = e.target.closest && e.target.closest(".dtf-day");
-    if (day) {
-      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-      const monthStep = { PageUp: -1, PageDown: 1 }[e.key];
-      if (step || monthStep) {
-        e.preventDefault();
-        const d = dateOf(day.dataset.iso);
-        const next = step
-          ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + step)
-          : new Date(d.getFullYear(), d.getMonth() + monthStep, Math.min(d.getDate(), 28));
-        if (next.getMonth() !== view.getMonth() || next.getFullYear() !== view.getFullYear()) {
-          view = new Date(next.getFullYear(), next.getMonth(), 1);
-          renderCalendar();
-        }
-        const b = panel.querySelector('[data-iso="' + isoOf(next) + '"]');
-        if (b) b.focus();
-      }
-      return;
-    }
-    const t = e.target.closest && e.target.closest(".dtf-opt");
-    if (t && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      e.preventDefault();
-      const n = e.key === "ArrowDown" ? t.nextElementSibling : t.previousElementSibling;
-      if (n) n.focus();
-    } else if (t && (e.key === "Home" || e.key === "End")) {
-      e.preventDefault();
-      const all = t.parentElement.querySelectorAll(".dtf-opt");
-      (e.key === "Home" ? all[0] : all[all.length - 1]).focus();
-    }
-  }
-
-  // ---- wiring -----------------------------------------------------------
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest && e.target.closest(".dtf-btn");
-    if (btn) {
-      e.preventDefault();
-      const f = btn.closest(".dtf");
-      const range = f.closest(".dtr");
-      if (range) initRange(range);
-      commit(f);
-      open(f);
-      return;
-    }
-    if (panel && !panel.hidden && e.target.isConnected && !panel.contains(e.target) && !(openFor && openFor.contains(e.target))) close(false);
-  });
-  document.addEventListener("focusin", (e) => {
-    const f = e.target.closest && e.target.closest(".dtf");
-    const range = f && f.closest(".dtr");
-    if (range) initRange(range);
-  });
-  document.addEventListener("focusout", (e) => {
-    const box = e.target;
-    if (!box.classList || !box.classList.contains("dtf-input")) return;
-    const f = box.closest(".dtf");
-    // Moving into the open dropdown isn't leaving the field.
-    if (panel && !panel.hidden && e.relatedTarget && panel.contains(e.relatedTarget)) return;
-    commit(f);
-  });
-  document.addEventListener("keydown", (e) => {
-    const box = e.target;
-    if (!box.classList || !box.classList.contains("dtf-input")) return;
-    const f = box.closest(".dtf");
-    if (e.key === "Enter") {
-      e.preventDefault(); // commit the typing, don't submit the form
-      commit(f);
-      close(false);
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      commit(f);
-      open(f);
-      const target = panel.querySelector(".dtf-day.is-selected, .dtf-day.is-today, .dtf-opt.is-selected, .dtf-opt[tabindex='0']");
-      if (target) target.focus();
-    } else if (e.key === "Escape" && openFor === f) {
-      e.preventDefault();
-      e.stopPropagation();
-      close(false);
-    }
-  });
-  document.addEventListener("input", (e) => {
-    if (e.target.classList && e.target.classList.contains("dtf-input")) e.target.closest(".dtf").classList.remove("is-invalid");
-  });
-  document.addEventListener("change", (e) => {
-    const box = e.target;
-    if (!box.classList || !box.classList.contains("dtr-allday-box")) return;
-    const range = box.closest(".dtr");
-    initRange(range);
-    range.toggleAttribute("data-all-day", box.checked);
-    syncRange(range, "all-day");
-  });
-  // A required date that's still empty (or a box with unparsed typing)
-  // blocks the submit before any other handler sees it.
-  document.addEventListener(
-    "submit",
-    (e) => {
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement)) return;
-      let bad = null;
-      form.querySelectorAll(".dtf").forEach((f) => {
-        if (!commit(f, true) && !bad) bad = f;
-      });
-      if (bad) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        input(bad).focus();
-      }
-    },
-    true
-  );
-  window.addEventListener("resize", () => place());
-  document.addEventListener(
-    "scroll",
-    (e) => {
-      if (panel && !panel.hidden && !panel.contains(e.target)) place();
-    },
-    true
-  );
-
-  // For other scripts (holiday_date_sync.js): set a field by its hidden input.
-  window.CCDateField = {
-    set(hiddenInput, value) {
-      const f = hiddenInput && hiddenInput.closest(".dtf");
-      if (f) setValue(f, value || "");
-    },
-    parseDate,
-    parseTime,
-    fmtDate,
-  };
-})();
-
-} catch (err) { console.error('date_time_fields.js', err); }
-/* stepper.js */
-try {
-(function () {
-  const enhanced = new WeakSet();
-
-  function step(input, direction) {
-    const min = input.min !== "" ? parseFloat(input.min) : -Infinity;
-    const max = input.max !== "" ? parseFloat(input.max) : Infinity;
-    const amount = input.step && input.step !== "any" ? parseFloat(input.step) : 1;
-    let value = parseFloat(input.value);
-    if (Number.isNaN(value)) value = direction > 0 ? Math.max(min, 0) : (min !== -Infinity ? min : 0);
-    value += direction * amount;
-    if (value < min) value = min;
-    if (value > max) value = max;
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function enhance(stepperEl) {
-    if (enhanced.has(stepperEl)) return;
-    enhanced.add(stepperEl);
-    const input = stepperEl.querySelector('input[type="number"]');
-    const dec = stepperEl.querySelector(".stepper-dec");
-    const inc = stepperEl.querySelector(".stepper-inc");
-    if (!input || !dec || !inc) return;
-    dec.addEventListener("click", () => step(input, -1));
-    inc.addEventListener("click", () => step(input, 1));
-  }
-
-  function scan(root) {
-    if (root.querySelectorAll) root.querySelectorAll(".stepper").forEach(enhance);
-    if (root.matches && root.matches(".stepper")) enhance(root);
-  }
-
-  document.addEventListener("DOMContentLoaded", () => scan(document));
-
-  new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      m.addedNodes.forEach((node) => {
-        if (node.nodeType === 1) scan(node);
-      });
-    }
-  }).observe(document.documentElement, { childList: true, subtree: true });
-})();
-
-} catch (err) { console.error('stepper.js', err); }
-/* avatar_cropper.js */
-try {
-// Curodav's one crop editor (István 2026-12-17: every app uses Curodav's, made a bit better). Used by the upload
-// windows (avatar, banner, cover), Sound's and Plack's pictures and Pineart's crops.
-//
-//   CCCrop.open({source, ratio, ratios, round, title, applyLabel, maxOutput, outputName, output, rotate, extras, onRatio})
-//     source      a File, a Blob or a same-origin picture address
-//     ratio       width / height to start with; 0 = free, "original" = the picture's own
-//     ratios      when given, the ratio can be changed: [[label, value], ...]
-//     round       shows a round mask (avatars)
-//     output      "file" (default): resolves to the cropped File; "box": resolves to {box: [x0, y0, x1, y1]} in
-//                 fractions of the original picture (the server crops; turning is then not offered)
-//     extras      nodes shown under the tools (Pineart's switches)
-//   Resolves null when closed without Apply.
-//
-// Better than before: the stage uses the room the window has, the picture zooms (wheel, pinch, the zoom buttons or
-// + and -) by sizing the frame around its centre, a thirds grid shows while moving, a live preview shows the result
-// and its size in pixels, Reset, a double click fills the picture, arrow keys move the frame, Enter applies.
-(function () {
-  const MIN_SIDE = 24; // px, smallest the crop frame's side may get on screen
-  const t = (text, vars) => (window.t ? window.t(text, vars) : text);
-
-  // Per-`kind` defaults for the upload surfaces that hand an <input type=file> to the editor.
-  const KIND_CONFIG = {
-    avatar: { maxOutput: 240, ratio: 1, round: true, outputName: "avatar", alwaysSubmit: false },
-    banner: { maxOutput: 2400, ratio: 12, outputName: "banner", alwaysSubmit: true },
-    cover: { maxOutput: 900, ratio: 2 / 3, outputName: "cover", alwaysSubmit: true },
-    // Sound's and Plack's pictures (covers, artist and playlist pictures): square, kept large, never auto-submitted.
-    square: { maxOutput: 1200, ratio: 1, outputName: "picture", alwaysSubmit: false },
-  };
-  const KINDS = [
-    { selector: ".cover-upload-input", kind: "cover" },
-    { selector: ".avatar-upload-input", kind: "avatar" },
-    { selector: ".banner-upload-input", kind: "banner" },
-  ];
-
-  function init(root) {
-    KINDS.forEach(({ selector, kind }) => {
-      (root || document).querySelectorAll(selector).forEach((input) => {
-        if (input.dataset.ccCropperWired) return;
-        input.dataset.ccCropperWired = "1";
-        input.addEventListener("change", () => {
-          const file = input.files && input.files[0];
-          if (file) toInput(file, input, kind);
-        });
-      });
-    });
-  }
-
-  // A square-upload-input may be cloned from a <template> at any time (Sound's and Plack's windows), so it is caught
-  // by delegation. After Apply the input gets the cropped file and a second `change`, marked so it does not reopen
-  // the editor; the upload box's name and the form's own listeners then see the cropped picture.
-  document.addEventListener("change", (e) => {
-    const input = e.target;
-    if (!input.matches || !input.matches(".square-upload-input")) return;
-    if (input.dataset.ccCropped) { delete input.dataset.ccCropped; return; }
-    const file = input.files && input.files[0];
-    if (file) toInput(file, input, "square");
-  });
-
-  function settings(kind) {
-    const config = KIND_CONFIG[kind] || KIND_CONFIG.avatar;
-    return { ratio: config.ratio, round: config.round, maxOutput: config.maxOutput, outputName: config.outputName };
-  }
-
-  // Crop a picture that no input holds: resolves to the cropped File, or null.
-  function crop(file, kind) {
-    return open({ source: file, ...settings(kind) });
-  }
-
-  async function toInput(file, input, kind) {
-    const config = KIND_CONFIG[kind] || KIND_CONFIG.avatar;
-    const made = await open({ source: file, ...settings(kind) });
-    if (!made) {
-      input.value = "";
-      if (kind === "square") input.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
-    const dt = new DataTransfer();
-    dt.items.add(made);
-    input.files = dt.files;
-    updatePreview(input, URL.createObjectURL(made));
-    if (kind === "square") { input.dataset.ccCropped = "1"; input.dispatchEvent(new Event("change", { bubbles: true })); }
-    const form = input.form;
-    if (form && (config.alwaysSubmit || form.hasAttribute("data-autosubmit"))) form.requestSubmit();
-  }
-
-  // Re-open the editor on a stored picture (the upload window's Edit button).
-  async function edit(url, input, kind) {
-    const resp = await fetch(url);
-    if (!resp.ok) return;
-    const blob = await resp.blob();
-    toInput(new File([blob], "current", { type: blob.type }), input, kind);
-  }
-
-  // A chosen file is read as a data: address; the main pages' CSP allows data: pictures but not blob: ones.
-  function loadImage(source) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      if (typeof source === "string") { img.src = source; return; }
-      const reader = new FileReader();
-      reader.onload = () => { img.src = String(reader.result); };
-      reader.onerror = reject;
-      reader.readAsDataURL(source);
-    });
-  }
-
-  function el(tag, cls, attrs) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    for (const [k, v] of Object.entries(attrs || {})) if (v != null) node.setAttribute(k, v);
-    return node;
-  }
-  function iconButton(name, label, onClick) {
-    const b = el("button", "icon-btn", { type: "button", title: label, "aria-label": label });
-    b.innerHTML = `<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
-    b.addEventListener("click", onClick);
-    return b;
-  }
-
-  async function open(opts) {
-    let img;
-    try { img = await loadImage(opts.source); } catch (e) { return null; }
-    return new Promise((resolve) => build(img, opts, resolve));
-  }
-
-  function build(img, opts, resolve) {
-    const output = opts.output || "file";
-    const canTurn = opts.rotate !== false && output === "file";
-    const ratioOf = (v) => (v === "original" ? img.naturalWidth / img.naturalHeight : Number(v) || 0);
-    const state = { rotation: 0, ratio: ratioOf(opts.ratio || 0), box: { x: 0, y: 0, w: 0, h: 0 }, scale: 1, source: document.createElement("canvas") };
-    const name = opts.title || t("Adjust picture");
-
-    const overlay = el("div", "cropper-overlay");
-    const panel = el("div", "cropper-panel", { role: "dialog", "aria-modal": "true", "aria-label": name });
-    const header = el("div", "cropper-header");
-    const title = el("h2");
-    title.textContent = name;
-    header.append(title, iconButton("x", t("Close"), () => finish(null)));
-
-    const stage = el("div", "cropper-stage");
-    const canvas = el("canvas", "cropper-canvas");
-    const boxEl = el("div", "cropper-box" + (opts.round ? " is-round" : ""), { tabindex: "0", role: "group", "aria-label": t("Crop frame") });
-    ["n", "ne", "e", "se", "s", "sw", "w", "nw"].forEach((h) => boxEl.append(el("div", "cropper-box-handle", { "data-handle": h })));
-    stage.append(canvas, boxEl);
-
-    // Tools: the ratio choices (none when the ratio is fixed), zoom, turn, reset, and the live preview.
-    const tools = el("div", "cropper-toolbar");
-    const ratios = el("div", "cropper-ratios", { role: "group", "aria-label": t("Ratio") });
-    (opts.ratios || []).forEach(([label, value]) => {
-      const chip = el("button", "cropper-ratio", { type: "button", "aria-pressed": String(ratioOf(value) === state.ratio) });
-      chip.textContent = label;
-      chip.addEventListener("click", () => {
-        state.ratio = ratioOf(value);
-        ratios.querySelectorAll(".cropper-ratio").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
-        if (opts.onRatio) opts.onRatio(value);
-        defaultBox();
-      });
-      ratios.append(chip);
-    });
-    const buttons = el("div", "cropper-tools");
-    buttons.append(iconButton("zoom-out", t("Zoom out"), () => zoom(1.12)), iconButton("zoom-in", t("Zoom in"), () => zoom(1 / 1.12)));
-    if (canTurn) buttons.append(iconButton("rotate-ccw", t("Rotate left"), () => rotate(-90)), iconButton("rotate-cw", t("Rotate right"), () => rotate(90)));
-    buttons.append(iconButton("undo-2", t("Reset"), () => { state.rotation = 0; renderSource(); renderDisplay(); defaultBox(); }));
-    const preview = el("div", "cropper-preview" + (opts.round ? " is-round" : ""));
-    const previewCanvas = el("canvas");
-    const size = el("span", "cropper-size");
-    preview.append(previewCanvas, size);
-    tools.append(ratios, buttons, preview);
-
-    const body = el("div", "cropper-body");
-    body.append(stage, tools);
-    if (opts.extras && opts.extras.length) { const extras = el("div", "cropper-extras"); extras.append(...opts.extras); body.append(extras); }
-    const footer = el("div", "cropper-footer");
-    const cancel = el("button", "btn ghost", { type: "button" });
-    cancel.textContent = t("Cancel");
-    cancel.addEventListener("click", () => finish(null));
-    const apply = el("button", "btn primary", { type: "button" });
-    apply.textContent = opts.applyLabel || t("Apply");
-    apply.addEventListener("click", () => applyCrop());
-    footer.append(cancel, el("span", "spacer"), apply);
-    panel.append(header, body, footer);
-    overlay.append(panel);
-    document.body.append(overlay);
-    requestAnimationFrame(() => overlay.classList.add("is-open"));
-    const ctx = canvas.getContext("2d");
-
-    function renderSource() {
-      const swap = state.rotation === 90 || state.rotation === 270;
-      const nw = swap ? img.naturalHeight : img.naturalWidth;
-      const nh = swap ? img.naturalWidth : img.naturalHeight;
-      const src = state.source;
-      src.width = nw;
-      src.height = nh;
-      const sctx = src.getContext("2d");
-      sctx.save();
-      sctx.translate(nw / 2, nh / 2);
-      sctx.rotate((state.rotation * Math.PI) / 180);
-      sctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-      sctx.restore();
-    }
-
-    // The stage takes the room the window has: up to 760 px wide and 60% of the window's height.
-    function renderDisplay() {
-      const src = state.source;
-      const maxW = Math.max(200, Math.min(760, window.innerWidth - 48));
-      const maxH = Math.max(200, Math.min(560, window.innerHeight * 0.6));
-      const fit = Math.min(maxW / src.width, maxH / src.height, 1);
-      canvas.width = Math.max(1, Math.round(src.width * fit));
-      canvas.height = Math.max(1, Math.round(src.height * fit));
-      state.scale = canvas.width / src.width;
-      ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
-      stage.style.width = canvas.width + "px";
-      stage.style.height = canvas.height + "px";
-    }
-
-    function biggest() {
-      const w = canvas.width, h = canvas.height;
-      if (!state.ratio) return { w, h };
-      return w / h > state.ratio ? { w: h * state.ratio, h } : { w, h: w / state.ratio };
-    }
-    function centred(w, h) {
-      state.box = { w, h, x: (canvas.width - w) / 2, y: (canvas.height - h) / 2 };
-      paint();
-    }
-    function defaultBox() {
-      const most = biggest();
-      const k = state.ratio ? 0.9 : 0.85;
-      centred(most.w * k, most.h * k);
-    }
-    function fill() {
-      const most = biggest();
-      centred(most.w, most.h);
-    }
-
-    function clamp() {
-      const b = state.box;
-      if (state.ratio) {
-        b.w = Math.min(b.w, canvas.width, canvas.height * state.ratio);
-        b.h = b.w / state.ratio;
-      } else {
-        b.w = Math.min(b.w, canvas.width);
-        b.h = Math.min(b.h, canvas.height);
-      }
-      b.x = Math.max(0, Math.min(b.x, canvas.width - b.w));
-      b.y = Math.max(0, Math.min(b.y, canvas.height - b.h));
-    }
-
-    let previewQueued = false;
-    function paint() {
-      clamp();
-      const b = state.box;
-      boxEl.style.left = b.x + "px";
-      boxEl.style.top = b.y + "px";
-      boxEl.style.width = b.w + "px";
-      boxEl.style.height = b.h + "px";
-      if (!previewQueued) { previewQueued = true; requestAnimationFrame(drawPreview); }
-    }
-
-    function sourceBox() {
-      const b = state.box;
-      return { sx: b.x / state.scale, sy: b.y / state.scale, sw: b.w / state.scale, sh: b.h / state.scale };
-    }
-    function outSize() {
-      const { sw, sh } = sourceBox();
-      const max = opts.maxOutput || Infinity;
-      const k = Math.min(1, max / sw, max / sh);
-      const w = Math.max(1, Math.round(sw * k));
-      return { w, h: Math.max(1, state.ratio ? Math.round(w / state.ratio) : Math.round(sh * k)) };
-    }
-    function drawPreview() {
-      previewQueued = false;
-      const { sx, sy, sw, sh } = sourceBox();
-      const k = Math.min(72 / sw, 72 / sh);
-      previewCanvas.width = Math.max(1, Math.round(sw * k));
-      previewCanvas.height = Math.max(1, Math.round(sh * k));
-      previewCanvas.getContext("2d").drawImage(state.source, sx, sy, sw, sh, 0, 0, previewCanvas.width, previewCanvas.height);
-      const out = output === "box" ? { w: Math.round(sw), h: Math.round(sh) } : outSize();
-      size.textContent = out.w + " × " + out.h + " px";
-    }
-
-    function rotate(delta) {
-      state.rotation = ((state.rotation + delta) % 360 + 360) % 360;
-      renderSource();
-      renderDisplay();
-      defaultBox();
-    }
-
-    // Zoom = the frame grows or shrinks around its centre (a factor above 1 shows more of the picture).
-    function zoom(factor) {
-      const b = state.box;
-      const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-      const minW = state.ratio ? Math.max(MIN_SIDE, MIN_SIDE * state.ratio) : MIN_SIDE;
-      let w = Math.max(minW, b.w * factor);
-      let h = state.ratio ? w / state.ratio : Math.max(MIN_SIDE, b.h * factor);
-      const most = biggest();
-      if (state.ratio && w > most.w) { w = most.w; h = most.h; }
-      state.box = { w, h, x: cx - w / 2, y: cy - h / 2 };
-      paint();
-    }
-
-    // ---- moving and sizing the frame with the pointer; two fingers pinch to zoom ----
-    let drag = null;
-    const pointers = new Map();
-    const pointIn = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-    const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-
-    function down(mode, e) {
-      e.preventDefault();
-      pointers.set(e.pointerId, pointIn(e));
-      if (pointers.size === 2) { drag = { mode: "pinch", start: spread(), box: { ...state.box } }; return; }
-      if (mode === "pinch") return; // one finger on the picture outside the frame does nothing
-      const p = pointIn(e);
-      drag = { mode, x: p.x, y: p.y, box: { ...state.box } };
-      boxEl.classList.add("is-dragging");
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-    }
-    function move(e) {
-      if (!drag) return;
-      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pointIn(e));
-      if (drag.mode === "pinch") {
-        if (pointers.size < 2) return;
-        state.box = { ...drag.box };
-        zoom(drag.start / Math.max(1, spread()));
-        return;
-      }
-      const p = pointIn(e);
-      const dx = p.x - drag.x, dy = p.y - drag.y, s = drag.box, m = drag.mode;
-      const b = { ...s };
-      if (m === "move") { b.x = s.x + dx; b.y = s.y + dy; state.box = b; paint(); return; }
-      const roomW = m.includes("w") ? s.x + s.w : canvas.width - s.x;
-      const roomH = m.includes("n") ? s.y + s.h : canvas.height - s.y;
-      if (state.ratio) {
-        if (m === "n" || m === "s") b.w = (m === "s" ? s.h + dy : s.h - dy) * state.ratio;
-        else b.w = m.includes("e") ? s.w + dx : s.w - dx;
-        b.w = Math.max(Math.max(MIN_SIDE, MIN_SIDE * state.ratio), Math.min(b.w, roomW, roomH * state.ratio));
-        b.h = b.w / state.ratio;
-      } else {
-        if (m.includes("e")) b.w = s.w + dx;
-        if (m.includes("w")) b.w = s.w - dx;
-        if (m.includes("s")) b.h = s.h + dy;
-        if (m.includes("n")) b.h = s.h - dy;
-        b.w = Math.max(MIN_SIDE, Math.min(b.w, roomW));
-        b.h = Math.max(MIN_SIDE, Math.min(b.h, roomH));
-      }
-      if (m.includes("w")) b.x = s.x + s.w - b.w;
-      if (m.includes("n")) b.y = s.y + s.h - b.h;
-      state.box = b;
-      paint();
-    }
-    function up(e) {
-      pointers.delete(e.pointerId);
-      if (pointers.size) return;
-      drag = null;
-      boxEl.classList.remove("is-dragging");
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    }
-    boxEl.addEventListener("pointerdown", (e) => down(e.target.dataset.handle || "move", e));
-    canvas.addEventListener("pointerdown", (e) => down("pinch", e));
-    boxEl.addEventListener("dblclick", fill);
-    stage.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.06 : 1 / 1.06); }, { passive: false });
-
-    // ---- keys: arrows move the frame (Shift: 10 px), + and - zoom, Enter applies, Escape closes ----
-    overlay.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); return; }
-      if (e.key === "Enter" && !e.target.closest("button, .cropper-extras")) { e.preventDefault(); applyCrop(); return; }
-      if (e.target !== boxEl) return;
-      const step = e.shiftKey ? 10 : 1;
-      const at = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-      if (at) { e.preventDefault(); state.box.x += at[0]; state.box.y += at[1]; paint(); }
-      else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoom(1 / 1.06); }
-      else if (e.key === "-") { e.preventDefault(); zoom(1.06); }
-    });
-    overlay.addEventListener("pointerdown", (e) => { if (e.target === overlay) finish(null); });
-
-    let settled = false;
-    function finish(value) {
-      if (settled) return;
-      settled = true;
-      overlay.classList.remove("is-open");
-      setTimeout(() => overlay.remove(), 160);
-      resolve(value);
-    }
-
-    function applyCrop() {
-      const { sx, sy, sw, sh } = sourceBox();
-      if (output === "box") {
-        const W = state.source.width, H = state.source.height;
-        finish({ box: [sx / W, sy / H, (sx + sw) / W, (sy + sh) / H].map((v) => Math.min(1, Math.max(0, v))) });
-        return;
-      }
-      const o = outSize();
-      const out = document.createElement("canvas");
-      out.width = o.w;
-      out.height = o.h;
-      const octx = out.getContext("2d");
-      // White under transparent pixels, so a JPEG fallback never turns them black.
-      octx.fillStyle = "#ffffff";
-      octx.fillRect(0, 0, out.width, out.height);
-      octx.drawImage(state.source, sx, sy, sw, sh, 0, 0, out.width, out.height);
-      const webp = out.toDataURL("image/webp").indexOf("data:image/webp") === 0;
-      const type = webp ? "image/webp" : "image/jpeg";
-      out.toBlob((blob) => {
-        finish(blob ? new File([blob], (opts.outputName || "picture") + (webp ? ".webp" : ".jpg"), { type }) : null);
-      }, type, 0.9);
-    }
-
-    renderSource();
-    renderDisplay();
-    defaultBox();
-    boxEl.focus({ preventScroll: true });
-  }
-
-  function updatePreview(input, url) {
-    const wrap = input.closest(".avatar-upload");
-    if (!wrap) return;
-    let img = wrap.querySelector("img.avatar-circle");
-    if (!img) {
-      const placeholder = wrap.querySelector(".avatar-circle");
-      img = document.createElement("img");
-      img.className = placeholder ? placeholder.className : "avatar-circle avatar-large";
-      img.alt = "";
-      if (placeholder) placeholder.replaceWith(img);
-      else wrap.insertBefore(img, wrap.firstChild);
-    }
-    img.src = url;
-  }
-
-  window.CCCrop = { open };
-  window.CCAvatarCropper = { init, edit, crop, open };
-  document.addEventListener("DOMContentLoaded", () => init(document));
-})();
-
-} catch (err) { console.error('avatar_cropper.js', err); }
-/* upload_zone.js */
-try {
-// Drag-and-drop for the shared upload zone (_upload_zone.html): a dropped file
-// goes into the zone's own file input and fires `change`, so whatever is
-// already listening (the crop editor) runs exactly as for a picked file.
-(function () {
-  function zoneOf(e) {
-    return e.target.closest && e.target.closest("[data-upload-zone]");
-  }
-  document.addEventListener("dragover", function (e) {
-    var zone = zoneOf(e);
-    if (!zone) return;
-    e.preventDefault();
-    zone.classList.add("is-dragover");
-  });
-  document.addEventListener("dragleave", function (e) {
-    var zone = zoneOf(e);
-    if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove("is-dragover");
-  });
-  document.addEventListener("drop", function (e) {
-    var zone = zoneOf(e);
-    if (!zone) return;
-    e.preventDefault();
-    zone.classList.remove("is-dragover");
-    var input = zone.querySelector('input[type="file"]');
-    var files = e.dataTransfer && e.dataTransfer.files;
-    if (!input || !files || !files.length) return;
-    // A box that takes folders (ui/fields.js CCUI.upload with `folders`) opens them and takes the files inside.
-    if (zone.hasAttribute("data-upload-folders") && window.CCUI && window.CCUI.takeDrop) {
-      window.CCUI.takeDrop(e.dataTransfer, { folders: true, wanted: zone.ccWanted }).then(function (got) {
-        var dt = new DataTransfer();
-        got[0].forEach(function (f) { dt.items.add(f); });
-        input.files = dt.files;
-        input.ccFiles = got[0]; // the dropped files themselves, with where each sat (ccPath)
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      return;
-    }
-    input.files = files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  // The upload input (_inputs.html): the box shows the chosen file's name and a clear button. Clearing a stored
-  // file sets the hidden remove field, so Save drops it.
-  document.addEventListener("change", function (e) {
-    var input = e.target;
-    if (!input.matches || !input.matches('[data-upload-input] input[type="file"]')) return;
-    var root = input.closest("[data-upload-input]");
-    var value = root.querySelector("[data-upload-value]");
-    var names = Array.prototype.map.call(input.files || [], function (f) { return f.name; });
-    if (value) value.textContent = names.length ? names.join(", ") : value.getAttribute("data-empty");
-    var clear = root.querySelector("[data-upload-clear]");
-    if (clear) clear.hidden = !names.length && !root.hasAttribute("data-upload-stored");
-    var remove = root.querySelector("[data-upload-remove]");
-    if (remove && names.length) remove.value = "";
-  });
-  document.addEventListener("click", function (e) {
-    var clear = e.target.closest && e.target.closest("[data-upload-clear]");
-    if (!clear) return;
-    var root = clear.closest("[data-upload-input]");
-    var input = root.querySelector('input[type="file"]');
-    var value = root.querySelector("[data-upload-value]");
-    var remove = root.querySelector("[data-upload-remove]");
-    if (input) input.value = "";
-    if (value) value.textContent = value.getAttribute("data-empty");
-    if (remove) remove.value = "1";
-    root.removeAttribute("data-upload-stored");
-    clear.hidden = true;
-    if (input) {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      input.focus();
-    }
-  });
-  // Edit on a stored image: re-open the crop editor on it. Apply fills the
-  // zone's input and the upload form submits itself (data-autosubmit).
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-upload-edit]");
-    if (!btn || !window.CCAvatarCropper) return;
-    e.preventDefault();
-    var input = document.querySelector('input[type="file"][form="' + btn.getAttribute("data-upload-input") + '"]');
-    if (!input) return;
-    var kind = input.classList.contains("banner-upload-input") ? "banner" : "avatar";
-    window.CCAvatarCropper.edit(btn.getAttribute("data-upload-edit"), input, kind);
-  });
-})();
-
-} catch (err) { console.error('upload_zone.js', err); }
-/* picture_picker.js */
-try {
-// The Pineart tab of an upload window: the chosen picture is fetched from Art and handed to the zone's file input as if it had been
-// picked from disk, so the crop editor and the form run exactly as they do for an upload.
-(function () {
-  const get = (url) => fetch(url, { credentials: "same-origin" }).then((r) => { if (!r.ok) throw new Error(r.status); return r; });
-
-  function wire(host) {
-    const upload = host.querySelector("[data-picker-upload]"), box = host.querySelector("[data-picker]");
-    const grid = box.querySelector("[data-picker-grid]"), empty = box.querySelector("[data-picker-empty]"), more = box.querySelector("[data-picker-more]");
-    const search = box.querySelector("[data-picker-search]"), fit = box.querySelector("[data-picker-fit]");
-    const ratio = parseFloat(host.dataset.pickerRatio) || 0;
-    let cursor = "", timer = 0, turn = 0;
-
-    function tile(p) {
-      const b = document.createElement("button");
-      b.type = "button"; b.className = "picker-tile"; b.setAttribute("role", "option"); b.title = p.title; b.setAttribute("aria-label", p.title || "Picture");
-      const img = document.createElement("img");
-      img.src = "/picker/" + p.uid + "?w=480"; img.alt = ""; img.loading = "lazy";
-      b.append(img);
-      b.addEventListener("click", () => pick(p));
-      return b;
-    }
-    async function pick(p) {
-      try {
-        const blob = await (await get("/picker/" + encodeURIComponent(p.uid) + "?w=2400")).blob();
-        const input = upload.querySelector('input[type="file"]');
-        const data = new DataTransfer();
-        data.items.add(new File([blob], (p.title || "picture") + ".webp", { type: "image/webp" }));
-        input.files = data.files;
-        show("upload");
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      } catch (e) {
-        if (window.ccToast) window.ccToast({ message: "That picture could not be loaded", variant: "error" });
-      }
-    }
-    async function load(append) {
-      const mine = ++turn;
-      if (!append) { grid.replaceChildren(); cursor = ""; }
-      const q = new URLSearchParams({ q: search.value.trim(), cursor, limit: "48" });
-      if (ratio && fit.getAttribute("aria-pressed") === "true") q.set("fit", String(ratio));
-      try {
-        const got = await (await get("/picker/list?" + q)).json();
-        if (mine !== turn) return;
-        got.items.forEach((p) => grid.append(tile(p)));
-        cursor = got.next; more.hidden = !got.next;
-        empty.hidden = grid.children.length > 0;
-      } catch (e) {
-        if (window.ccToast) window.ccToast({ message: "Your pictures could not be loaded", variant: "error" });
-      }
-    }
-    function show(name) {
-      host.querySelectorAll("[data-picker-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.pickerTab === name)));
-      upload.hidden = name !== "upload"; box.hidden = name === "upload";
-      if (name === "pineart") { load(false); search.focus(); }
-    }
-    host.querySelectorAll("[data-picker-tab]").forEach((b) => b.addEventListener("click", () => show(b.dataset.pickerTab)));
-    fit.addEventListener("click", () => { fit.setAttribute("aria-pressed", String(fit.getAttribute("aria-pressed") !== "true")); load(false); });
-    more.addEventListener("click", () => load(true));
-    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => load(false), 250); });
-    search.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
-  }
-
-  function init(root) {
-    (root || document).querySelectorAll("[data-picker-host]").forEach((host) => {
-      if (host.dataset.pickerWired) return;
-      host.dataset.pickerWired = "1";
-      wire(host);
-    });
-  }
-  document.addEventListener("DOMContentLoaded", () => init(document));
-  document.addEventListener("cc-modal-content", () => init(document));
-})();
-
-} catch (err) { console.error('picture_picker.js', err); }
 /* contact_draft.js */
 try {
 // New-contact form: the photo lives in the upload modal, which replaces the
@@ -2984,85 +643,12 @@ try {
       headers: { "X-Requested-With": "fetch" },
       body: data,
     });
-    if (!window.CCModal) return;
-    window.CCModal.setUrl("/contacts/" + uid + "/edit");
-    window.CCModal.open("/contacts/" + uid + "/photo/modal");
+    cd.window.setUrl("/contacts/" + uid + "/edit");
+    cd.window.open("/contacts/" + uid + "/photo/modal");
   });
 })();
 
 } catch (err) { console.error('contact_draft.js', err); }
-/* contact_phone_email_rows.js */
-try {
-(function () {
-  let cloneCounter = 0;
-
-  function rewriteClonedTypePicker(root) {
-    // A row can hold several pickers (a pending transaction has Type and two Accounts): each proxy and its own radios get a token.
-    root.querySelectorAll(".contact-type-proxy").forEach(function (proxy) {
-      cloneCounter += 1;
-      const base = proxy.getAttribute("name"); // e.g. "phone_type" -- the real submitted field name, never rewritten
-      const token = "c" + cloneCounter;
-      const oldId = proxy.id;
-      const proxyId = base + "-proxy-" + token;
-      proxy.id = proxyId;
-      root.querySelectorAll(".contact-type-radio").forEach(function (radio) {
-        if (radio.dataset.proxyTarget !== oldId) return;
-        radio.name = (radio.dataset.proxyName || base) + "__" + token;
-        radio.dataset.proxyTarget = proxyId;
-      });
-    });
-  }
-
-  function wireContainer(container) {
-    if (container.dataset.ccWired) return;
-    container.dataset.ccWired = "1";
-
-    container.addEventListener("click", function (e) {
-      const addBtn = e.target.closest("[data-repeatable-add]");
-      if (addBtn) {
-        e.preventDefault();
-        const rows = document.getElementById(addBtn.getAttribute("data-repeatable-add"));
-        const tmpl = document.getElementById(addBtn.getAttribute("data-repeatable-template"));
-        if (rows && tmpl && tmpl.content) {
-          const clone = tmpl.content.cloneNode(true);
-          rewriteClonedTypePicker(clone);
-          rows.appendChild(clone);
-          const newInput = rows.lastElementChild ? rows.lastElementChild.querySelector("input") : null;
-          if (newInput) newInput.focus();
-        }
-        return;
-      }
-      const removeBtn = e.target.closest("[data-repeatable-remove]");
-      if (removeBtn) {
-        e.preventDefault();
-        const row = removeBtn.closest(".contact-multi-row, [data-repeatable-row]");
-        if (row) row.remove();
-      }
-    });
-  }
-
-  // Delegated at document level (same reasoning as static/app.js's own
-  // multiselect handling) so it works for both server-rendered rows and
-  // rows added later via the clone path above, and keeps working after a
-  // radio's own panel gets portaled out to #multiselect-portal mid-pick.
-  document.addEventListener("change", function (e) {
-    if (!e.target.matches || !e.target.matches(".contact-type-radio")) return;
-    const targetId = e.target.dataset.proxyTarget;
-    const proxy = targetId ? document.getElementById(targetId) : null;
-    if (proxy) proxy.value = e.target.value;
-  });
-
-  function init(root) {
-    (root || document).querySelectorAll("[data-repeatable-rows-scope]").forEach(wireContainer);
-  }
-
-  window.CCContactPhoneEmailRows = { init };
-  document.addEventListener("DOMContentLoaded", function () {
-    init(document);
-  });
-})();
-
-} catch (err) { console.error('contact_phone_email_rows.js', err); }
 /* entry_reference_pages.js */
 try {
 // Entry edit modal: older general references are rows (citation dropdown and pages) that a + button adds to; a + button on Sections adds an extra section with its own reference.
@@ -3078,7 +664,8 @@ try {
       counter += 1;
       list.insertAdjacentHTML("beforeend", tpl.innerHTML.replaceAll("__S__", "n" + Date.now().toString(36) + counter));
       const input = list.lastElementChild && list.lastElementChild.querySelector('input[name="section_title"]');
-      if (input) input.focus();
+      if (input) setTimeout(() => input.focus(), 50); // after the text's editor is drawn
+      cd.quietAll(list);
       return;
     }
     const btn = e.target.closest && e.target.closest("[data-entry-ref-add]");
@@ -3089,15 +676,19 @@ try {
     if (!rows || !tmpl) return;
     counter += 1;
     rows.insertAdjacentHTML("beforeend", tmpl.innerHTML.replaceAll("__I__", "n" + Date.now().toString(36) + counter));
+    const source = rows.lastElementChild && rows.lastElementChild.querySelector("cd-choice");
+    if (source && source.open) setTimeout(() => source.open(), 0); // a new reference starts by choosing its source
   });
-  // A web page reference takes an address instead of page numbers; the unused boxes are disabled so they are not submitted.
+  // A web page reference takes an address instead of page numbers, and no source takes neither; the unused boxes are disabled so they are not submitted.
   document.addEventListener("change", (e) => {
-    const radio = e.target;
-    if (!radio.matches || !radio.matches('.entry-ref-row input[type="radio"]')) return;
-    const row = radio.closest(".entry-ref-row");
+    const choice = e.target.closest && e.target.closest(".entry-ref-row cd-choice"); // its list floats while it is open
+    const radio = choice && (choice.panel || choice).querySelector('input[type="radio"]:checked');
+    if (!radio) return;
+    const row = choice.closest(".entry-ref-row");
     const web = radio.hasAttribute("data-web");
-    row.querySelectorAll(".entry-ref-url").forEach((f) => { f.hidden = !web; f.querySelector("input").disabled = !web; });
-    row.querySelectorAll(".entry-ref-page").forEach((f) => { f.hidden = web; f.querySelector("input").disabled = web; });
+    const box = (part, on) => { part.hidden = !on; part.querySelector("input").disabled = !on; };
+    row.querySelectorAll(".entry-ref-url").forEach((part) => box(part, web));
+    row.querySelectorAll(".entry-ref-page").forEach((part) => box(part, !web && !!radio.value));
   });
 })();
 
@@ -3139,7 +730,7 @@ try {
         var span = radio.parentNode.querySelector("span");
         if (i >= 0 && span) span.textContent = labels[i];
         if (radio.checked) {
-          var summary = radio.closest("[data-ms]").querySelector(".ms-summary");
+          var summary = (radio.closest("cd-choice") || form).querySelector(".ms-summary");
           var pill = summary && summary.querySelector(".pill-static");
           if (pill && span) pill.textContent = span.textContent; // a status shown as its pill keeps the pill
           else if (summary && span) summary.textContent = span.textContent;
@@ -3162,239 +753,84 @@ try {
 } catch (err) { console.error('citation_fields.js', err); }
 /* library_add.js */
 try {
-// The "Add to the library" window (templates/library_add_modal.html): the search asks /library/new/search as the text or the
-// Kind changes; a result row is picked and the footer's Add makes the entry. The one chosen or dropped file (one entry = one
-// file, never more) is attached to it.
+// The "Add to the library" window (templates/library_add_modal.html): the shared Add window (static/ui/kit/add.js). A file waits on
+// the server until its entry is added; the search asks the library itself and the online sources (/library/new/search).
 (function () {
-  var timer = null;
-  var asked = 0;
-  var files = new WeakMap(); // root -> the one dropped file waiting for Add
-  var picks = new WeakMap(); // result radio -> what Add sends for it
+  const h = cd.h, tr = cd.tr;
+  const KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "doi", "total", "url", "subtitle", "container_title", "volume", "issue", "pages", "type"];
+  const names = (authors) => (authors || []).map((a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "))).filter(Boolean).join(", ");
 
-  function rootOf(el) { return el && el.closest ? el.closest("[data-library-add]") : null; }
-  function root() { return document.querySelector("[data-library-add]"); }
-  function kindOf(r) { return new FormData(r).get("kind") || ""; }
-  function goButton() { return document.querySelector("[data-library-add-go]"); }
-  function text(r) { return r.querySelector("[data-library-add-q]").value.trim(); }
-  function toast(message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant || "default" }); }
-  function inModal(r) { return !!r.closest("#modal-overlay"); }
-
-  function el(tag, cls, content) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (content) e.textContent = content;
-    return e;
-  }
-
-  function cover(src, iconName) {
-    var box = el("span", "library-add-cover");
-    if (src) { var img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = src; box.appendChild(img); }
-    else box.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (iconName || "book-open") + '"></use></svg>';
-    return box;
-  }
-
-  function names(authors) { return (authors || []).map(function (a) { return [a.given, a.family].filter(Boolean).join(" "); }).filter(Boolean).join(", "); }
-
-  function line(main, sub, badge) {
-    var t = el("span", "library-add-text");
-    t.appendChild(el("span", "library-add-title", main));
-    t.appendChild(el("span", "library-add-sub", sub));
-    if (badge) t.appendChild(el("span", "library-add-badge", badge));
-    return t;
-  }
-
-  function render(r, data, q) {
-    var box = r.querySelector("[data-library-add-results]");
-    box.innerHTML = "";
-    (data.own || []).forEach(function (m) {
-      var row = el("a", "library-add-row is-own");
-      row.href = m.url;
-      row.setAttribute("role", "listitem");
-      row.appendChild(cover(m.cover, m.icon));
-      row.appendChild(line(m.title, [names(m.authors), m.year, m.kind].filter(Boolean).join(" · "), "Already in your library"));
-      box.appendChild(row);
-    });
-    (data.results || []).forEach(function (c) {
-      box.appendChild(pickRow(c, cover(c.cover_url ? "/library/lookup/cover?u=" + encodeURIComponent(c.cover_url) : "", ""),
-        line(c.title + (c.subtitle ? ": " + c.subtitle : ""), [names(c.authors) || c.publisher || c.container_title, c.year, c.kind, c.source].filter(Boolean).join(" · "))));
-    });
-    var down = data.errors || [];
-    if (down.length) {
-      var which = down.length > 1 ? down.slice(0, -1).join(", ") + " and " + down[down.length - 1] : down[0];
-      box.appendChild(el("p", "muted library-add-note", which + " could not be reached. Try again in a moment."));
-    }
-    if (!(data.own || []).length && !(data.results || []).length && !(data.errors || []).length) {
-      box.appendChild(el("p", "muted library-add-note", data.hint || (kindOf(r) === "game" ? "Games have no online source: add it as typed." : "Nothing found online.")));
-    }
-    var plus = el("span", "library-add-cover");
-    plus.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>';
-    var typed = pickRow({ title: q }, plus, line("“" + q + "” as typed", oneFile(r) ? "With the file " + oneFile(r).name : "Fill in the rest on its page"));
-    typed.classList.add("library-add-typed");
-    box.appendChild(typed);
-    syncGo();
-  }
-
-  // A row that can be added: picking it (the whole row is the radio's label) arms the footer's Add.
-  function pickRow(chosen, coverBox, text) {
-    var row = el("label", "library-add-row library-add-pick");
-    var radio = document.createElement("input");
-    radio.type = "radio";
-    radio.name = "library-add-pick";
-    radio.className = "sr-only";
-    picks.set(radio, chosen);
-    row.appendChild(radio);
-    row.appendChild(coverBox);
-    row.appendChild(text);
-    var mark = el("span", "library-add-check");
-    mark.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-check"></use></svg>';
-    row.appendChild(mark);
-    return row;
-  }
-
-  function picked(r) {
-    var on = r && r.querySelector('input[name="library-add-pick"]:checked');
-    return on ? picks.get(on) : null;
-  }
-
-  function oneFile(r) { return (r && files.get(r)) || null; }
-
-  function syncGo() {
-    var go = goButton();
-    if (go) go.disabled = !picked(root());
-  }
-
-  function search(r) {
-    var q = text(r);
-    var box = r.querySelector("[data-library-add-results]");
-    if (!q) { box.innerHTML = ""; syncGo(); return; }
-    var mine = ++asked;
-    box.setAttribute("aria-busy", "true");
-    if (!box.querySelector(".library-add-row")) box.innerHTML = '<p class="muted library-add-note">Searching…</p>';
-    fetch("/library/new/search?" + new URLSearchParams({ q: q, kind: kindOf(r) }), { headers: { "X-Requested-With": "fetch" } })
-      .then(function (resp) { return resp.json(); })
-      .then(function (data) { if (mine === asked) render(r, data, q); })
-      .catch(function () { if (mine === asked) box.innerHTML = '<p class="muted library-add-note">The search could not be made. Try again in a moment.</p>'; })
-      .finally(function () { if (mine === asked) box.removeAttribute("aria-busy"); });
+  async function post(url, fields, how) {
+    const form = new FormData();
+    Object.entries(fields).forEach(([k, v]) => (v instanceof File ? form.append(k, v, v.name) : form.append(k, v)));
+    const response = await cd.send(url, form, how), got = await response.json().catch(() => ({}));
+    if (response.ok) return got;
+    throw new Error((got.detail && got.detail[0] && got.detail[0].msg) || got.error || tr("That could not be added"));
   }
 
   // The new entry's page opens, except over a page with work in it (a note): there the window closes and the toast offers the page.
-  function opened(r, uid, title) {
-    var back = r.getAttribute("data-return-to");
-    var page = "/library/" + uid;
-    if (back && window.CCModal) { toast(window.t("“%(title)s” added", { title })); window.CCModal.markChanged(); window.CCModal.open(back); return; }
-    if (inModal(r) && !/^\/(explorer|library)(\/|$|\?)/.test(location.pathname)) {
-      window.CCModal.close();
-      if (window.ccToast) window.ccToast({ message: window.t("“%(title)s” added", { title }), actions: [{ label: window.t("Open"), onAction: function () { location.href = page; } }] });
+  function opened(back, added) {
+    const { uid, title } = added[added.length - 1], page = "/library/" + uid;
+    const said = added.length > 1 ? tr("Added %(n)s entries", { n: added.length }) : tr("“%(title)s” added", { title });
+    if (back) { cd.toast(said); cd.window.markChanged(); cd.window.open(back); return; }
+    const inside = document.querySelector("#modal-overlay [data-library-add]");
+    if (inside && !/^\/(explorer|library)(\/|$|\?)/.test(location.pathname)) {
+      cd.window.close();
+      cd.toast({ message: said, actions: added.length > 1 ? [] : [{ label: tr("Open"), onAction: () => { location.href = page; } }] });
       return;
     }
-    toast(window.t("“%(title)s” added", { title }));
-    location.href = page;
+    cd.toast(said);
+    location.href = added.length > 1 ? "/library" : page;
   }
 
-  function create(r, chosen, button) {
-    var body = new FormData();
-    body.append("chosen", JSON.stringify(chosen));
-    body.append("kind", kindOf(r));
-    body.append("space", new FormData(r).get("space") || "");
-    var file = oneFile(r);
-    if (file) body.append("file", file, file.name);
-    button.disabled = true;
-    fetch("/library/new", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: body })
-      .then(function (resp) { return resp.json().then(function (data) { return { ok: resp.ok, data: data }; }); })
-      .then(function (res) {
-        if (!res.ok || !res.data.uid) { button.disabled = false; toast((res.data.detail && res.data.detail[0] && res.data.detail[0].msg) || res.data.error || "That could not be added", "error"); return; }
-        opened(r, res.data.uid, chosen.title || "");
-      })
-      .catch(function () { button.disabled = false; toast("That could not be added", "error"); });
-  }
+  function wire(form) {
+    if (form.ccAdd) return;
+    form.ccAdd = true;
+    const about = JSON.parse(form.dataset.libraryAdd), picker = form.querySelector("cd-uploads").make(), reads = new Map();
+    const drop = (read) => { if (read && read.token) post("/library/new/drop", { token: read.token }).catch(() => {}); };
 
-  // "Author - Title (2001).epub" reads as "Author Title"; underscores and dots are spaces.
-  function guess(name) {
-    return name.replace(/\.[^.]+$/, "").replace(/[_.]+/g, " ").replace(/\s*[-–]\s*/g, " ").replace(/\s*[([].*?[)\]]\s*/g, " ").replace(/\s+/g, " ").trim();
-  }
-
-  function setFile(r, file) {
-    if (file) files.set(r, file); else files.delete(r);
-  }
-
-  // Empties the Files input (and its shown name) through its own clear button.
-  function clearFiles(r) {
-    var clear = r.querySelector("[data-upload-clear]");
-    if (clear && !clear.hidden) clear.click();
-    files.delete(r);
-  }
-
-  function take(r, list) {
-    list = Array.prototype.slice.call(list || []);
-    if (!list.length) return;
-    if (list.length > 1) { // one entry is one file, never more
-      clearFiles(r);
-      toast("One entry takes one file. Choose a single file.", "error");
-      return;
+    // One entry: what its file says about itself, or what the search was opened with.
+    function page(p) {
+      const read = p || { title: "", authors: [], year: "" };
+      let kind = p ? "book" : about.kind, space = about.space, hit = null, typed = !p;
+      const title = cd.add.text("title", read.title), authors = cd.add.text("authors", names(read.authors)), year = cd.add.text("year", read.year, true);
+      title.addEventListener("input", () => { typed = false; });
+      const kindPick = cd.add.pick(tr("Kind"), () => about.kinds.find(([k]) => k === kind)[1], () => about.kinds.map(([k, label]) => ({ label, checked: k === kind, onSelect: () => { kind = k; kindPick.paint(); find.look(); } })));
+      const spacePick = cd.add.pick(tr("Space"), () => (about.spaces.find((s) => s.uid === space) || about.spaces[0]).name, () => about.spaces.map((s) => ({ label: s.name, checked: s.uid === space, onSelect: () => { space = s.uid; spacePick.paint(); } })));
+      const find = cd.add.find({ label: tr("Search"),
+        ask: async (q) => {
+          const got = await (await fetch("/library/new/search?" + new URLSearchParams({ q, kind }), { headers: { "X-Requested-With": "fetch" } })).json();
+          const own = (got.own || []).map((m) => ({ title: m.title, sub: [names(m.authors), m.year, m.kind].filter(Boolean).join(" · "), badge: tr("Already in your library"), cover: cd.add.cover(m.cover, m.icon),
+            open: () => { if (form.closest("#modal-overlay")) cd.window.open(m.url); else location.href = m.url; } }));
+          const found = (got.results || []).map((c) => ({ title: c.title + (c.subtitle ? ": " + c.subtitle : ""), sub: [names(c.authors) || c.publisher || c.container_title, c.year, c.kind, c.source].filter(Boolean).join(" · "),
+            cover: cd.add.cover(c.cover_url ? "/library/lookup/cover?u=" + encodeURIComponent(c.cover_url) : ""), found: c }));
+          const down = got.errors || [];
+          return { items: [...own, ...found], note: down.length ? tr("%(which)s could not be reached. Try again in a moment.", { which: down.join(", ") }) : got.hint || (kind === "game" ? tr("Games have no online source: fill in the details.") : "") };
+        },
+        pick: ({ found }) => { hit = found; typed = false; title.value = found.title; authors.value = names(found.authors); year.value = String(found.year || "").slice(0, 4); },
+        typed: (q) => { if (typed) title.value = q; } }); // without a file, what is looked for is the title until one is picked or typed
+      const row = cd.openRow;
+      return { el: cd.add.page({ find, rows: [p ? row("file", tr("File"), h("span", { class: "vi-text" }, p.name)) : null, row("shapes", tr("Kind"), kindPick), row("type", tr("Title"), title),
+          row("user", tr("Authors"), authors), row("calendar", tr("Year"), year), row("layers", tr("Space"), spacePick)] }),
+        focus: () => { if (p) title.focus(); else find.focus(); const q = p ? [read.title, names(read.authors)].filter(Boolean).join(" ") : about.q; if (q) { if (!p) title.value = q; find.start(q); } },
+        add: async () => {
+          const chosen = {};
+          if (hit) KEEP.forEach((k) => { if (hit[k]) chosen[k] = hit[k]; });
+          Object.assign(chosen, { title: title.value.trim(), year: year.value.trim(), authors: hit && authors.value === names(hit.authors) ? hit.authors : authors.value.split(",").map((x) => x.trim()).filter(Boolean) });
+          if (!chosen.title) throw new Error(tr("The entry needs a title"));
+          const made = await post("/library/new", { chosen: JSON.stringify(chosen), kind, space, token: p ? p.token : "" });
+          return { uid: made.uid, title: chosen.title };
+        } };
     }
-    setFile(r, list[0]);
-    var q = r.querySelector("[data-library-add-q]");
-    q.value = guess(list[0].name);
-    var books = r.querySelector('input[name="kind"][value="book"]');
-    if (books && !books.checked) { books.checked = true; books.dispatchEvent(new Event("change", { bubbles: true })); }
-    else search(r);
-    q.focus();
+    setTimeout(() => cd.add(picker, { bare: tr("Add without a file"), startBare: !!about.q || ["film", "tv", "game"].includes(about.kind), // those have no file to give here
+      page, drop,
+      receive: async (file, how) => { reads.set(file, await post("/library/new/file", { file }, how)); },
+      plan: (files) => files.map((f) => reads.get(f)), forget: () => reads.forEach(drop),
+      close: () => cd.window.close(), done: (added) => opened(about.back, added) }));
   }
-
-  document.addEventListener("input", function (e) {
-    if (!(e.target.matches && e.target.matches("[data-library-add-q]"))) return;
-    var r = rootOf(e.target);
-    clearTimeout(timer);
-    timer = setTimeout(function () { search(r); }, 350);
-  });
-  document.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && e.target.matches && e.target.matches("[data-library-add-q]")) {
-      e.preventDefault();
-      clearTimeout(timer);
-      search(rootOf(e.target));
-    }
-  });
-  document.addEventListener("click", function (e) {
-    var go = e.target.closest && e.target.closest("[data-library-add-go]");
-    if (go) {
-      var r = root();
-      var chosen = picked(r);
-      if (chosen) create(r, chosen, go);
-      return;
-    }
-    var clear = e.target.closest && e.target.closest("[data-library-add] [data-upload-clear]");
-    if (clear) { var cr = rootOf(clear); files.delete(cr); syncGo(); if (text(cr)) search(cr); return; }
-    var own = e.target.closest && e.target.closest(".library-add-row.is-own");
-    if (own && inModal(own) && window.CCModal) { e.preventDefault(); window.CCModal.open(own.getAttribute("href")); }
-  });
-  document.addEventListener("change", function (e) {
-    if (!e.target.matches) return;
-    if (e.target.matches("[data-library-add-files]")) { take(rootOf(e.target) || root(), e.target.files); return; }
-    if (e.target.matches('[data-library-add] input[name="kind"]')) { search(rootOf(e.target)); return; }
-    if (e.target.matches('input[name="library-add-pick"]')) syncGo();
-  });
-  document.addEventListener("dragover", function (e) {
-    var r = rootOf(e.target);
-    if (!r || !e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, "Files") < 0) return;
-    e.preventDefault();
-    r.classList.add("is-dropping");
-  });
-  document.addEventListener("dragleave", function (e) { var r = rootOf(e.target); if (r && !r.contains(e.relatedTarget)) r.classList.remove("is-dropping"); });
-  document.addEventListener("drop", function (e) {
-    var r = rootOf(e.target);
-    if (!r || !e.dataTransfer || !e.dataTransfer.files.length) return;
-    r.classList.remove("is-dropping");
-    if (e.target.closest("[data-upload-zone]")) return; // the Files input takes it itself (upload_zone.js)
-    e.preventDefault();
-    // Dropped anywhere in the window, the files go into the Files input, which shows their names and fires change.
-    var input = r.querySelector("[data-library-add-files]");
-    if (!input) { take(r, e.dataTransfer.files); return; }
-    input.files = e.dataTransfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  // A window opened with text already in the box (from a picker's "add") searches for it at once.
-  document.addEventListener("cc-modal-content", function () { var r = root(); if (r && text(r)) search(r); });
-  document.addEventListener("DOMContentLoaded", function () { var r = root(); if (r && text(r)) search(r); });
+  const look = () => document.querySelectorAll("[data-library-add]").forEach(wire);
+  document.addEventListener("cc-modal-content", look);
+  document.addEventListener("DOMContentLoaded", look);
 })();
 
 } catch (err) { console.error('library_add.js', err); }
@@ -3403,32 +839,22 @@ try {
 // A library entry's page (templates/citation_view_modal.html): the side tabs, "Add a field" (the edition rows still empty for
 // this kind), Cite (copies the reference) and New note about it.
 (function () {
-  function toast(message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant || "default" }); }
+  function toast(message, variant) { cd.toast({ message: message, variant: variant || "default" }); }
 
-  function fillMenu(menu) {
-    var form = document.getElementById("citation-form");
-    var list = menu.querySelector("[data-entry-add-list]");
-    list.innerHTML = "";
-    form.querySelectorAll(".entry-section [data-vf-row].vf-unfilled:not([hidden])").forEach(function (row) {
-      var item = document.createElement("button");
-      item.type = "button";
-      item.className = "action-menu-item";
-      item.setAttribute("role", "menuitem");
-      item.innerHTML = row.querySelector(".vi-k").innerHTML;
-      item.addEventListener("click", function () {
+  // "Add a field" lists what is still empty, so it is filled as it opens.
+  document.addEventListener("cd-open", function (e) {
+    var menu = e.target.closest("[data-entry-add-field]");
+    if (!menu) return;
+    var rows = Array.from(document.querySelectorAll("#citation-form .entry-section [data-vf-row].vf-unfilled:not([hidden])"));
+    menu.setItems(rows.length ? rows.map(function (row) {
+      var key = row.querySelector(".vi-k"), glyph = key.querySelector(".icon");
+      return { label: key.textContent.trim(), icon: glyph ? glyph.cloneNode(true) : undefined, onSelect: function () {
         row.classList.remove("vf-unfilled");
         var value = row.querySelector(".vf-v");
         if (value) value.click();
-      });
-      list.appendChild(item);
-    });
-    if (!list.children.length) {
-      var none = document.createElement("p");
-      none.className = "muted entry-add-none";
-      none.textContent = window.t("Every field this kind has is filled");
-      list.appendChild(none);
-    }
-  }
+      } };
+    }) : [cd.h("div", { class: "action-menu-section" }, cd.h("p", { class: "muted entry-add-none" }, window.t("Every field this kind has is filled")))]);
+  });
 
   document.addEventListener("click", function (e) {
     var tab = e.target.closest && e.target.closest("[data-entry-tab]");
@@ -3460,15 +886,6 @@ try {
         .catch(function () { note.disabled = false; toast("The note could not be made", "error"); });
     }
   });
-  // The menu is filled as it opens, so it lists only what is still empty.
-  document.addEventListener("pointerdown", function (e) {
-    var trigger = e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
-    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
-  }, true);
-  document.addEventListener("keydown", function (e) {
-    var trigger = (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
-    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
-  }, true);
 })();
 
 } catch (err) { console.error('library_entry.js', err); }
@@ -3531,8 +948,7 @@ try {
     }
   });
 
-  // Kept for modal.js's wireContent() call; nothing to wire per render.
-  window.CCLabelRolePicker = { init() {} };
+  // Kept for ui/kit/window.js's wireContent() call; nothing to wire per render.
 })();
 
 } catch (err) { console.error('label_role_picker.js', err); }
@@ -3540,7 +956,7 @@ try {
 try {
 // Label form modal: toggles Project date fields when "Enable Project" is checked,
 // and shows a confirm sheet when turning off Space/Project that had real data.
-// Loaded globally in base.html so modal.js's wireContent() can init it.
+// Loaded globally in base.html so ui/kit/window.js's wireContent() can init it.
 
 (function () {
     function init(root) {
@@ -3590,16 +1006,9 @@ try {
                 const confirmMsg = checkConfirmOnSwitchAway(e.target);
                 if (confirmMsg) {
                     // Use the existing confirm-sheet mechanism
-                    window.ccConfirmSheet({
-                        anchor: e.target,
-                        message: confirmMsg,
-                        onConfirm: () => {
-                            enforceMutualExclusivity(e.target);
-                        },
-                        onCancel: () => {
-                            e.target.checked = !e.target.checked; // Revert
-                            updateProjectFieldsVisibility();
-                        },
+                    cd.confirm(confirmMsg).then((yes) => {
+                        if (!yes) { e.target.checked = !e.target.checked; updateProjectFieldsVisibility(); return; }
+                        enforceMutualExclusivity(e.target);
                     });
                 } else {
                     enforceMutualExclusivity(e.target);
@@ -3616,149 +1025,9 @@ try {
         }
     }
 
-    // Exported for modal.js wireContent()
-    window.CCLabelFormPicker = { init };
+    cd.onContent(init);
 })();
 } catch (err) { console.error('label_form_picker.js', err); }
-/* event_format_toggle.js */
-try {
-(function () {
-  function init(root) {
-    (root || document).querySelectorAll(".event-format-segmented").forEach((segmented) => {
-      if (segmented.dataset.ccWired) return;
-      segmented.dataset.ccWired = "1";
-
-      const form = segmented.closest("form");
-      if (!form) return;
-
-      segmented.querySelectorAll('input[type="radio"]').forEach((radio) => {
-        radio.addEventListener("change", () => {
-          if (!radio.checked) return;
-          if (radio.value === "none") {
-            ["location", "meeting_url"].forEach((name) => {
-              const input = form.querySelector('[name="' + name + '"]');
-              if (input) input.value = "";
-            });
-            return;
-          }
-          const otherName = radio.value === "in_person" ? "meeting_url" : "location";
-          const otherInput = form.querySelector('[name="' + otherName + '"]');
-          if (otherInput) otherInput.value = "";
-        });
-      });
-    });
-  }
-
-  window.CCEventFormatToggle = { init };
-  document.addEventListener("DOMContentLoaded", () => init(document));
-})();
-
-} catch (err) { console.error('event_format_toggle.js', err); }
-/* repeatable_rows.js */
-try {
-// Repeatable rows in a window: a host element (data-rows-host, data-rows-template="<id of a <template>>") holds rows (data-row); the plus
-// button (data-rows-add="<host id>") adds one from the template and the minus button (data-rows-remove) drops its row. Pasting several lines
-// into a field marked data-rows-split makes one row per line. Delegated at the document, so content injected into a window needs no set-up.
-(function () {
-  let counter = 0;
-
-  // A row comes from a <template>; "__IDX__" in it becomes a number no other row has, for rows that own a list of rows (a component with its parts).
-  function addRow(host, after, templateId) {
-    const tpl = document.getElementById(templateId || host.getAttribute("data-rows-template"));
-    if (!tpl) return null;
-    counter += 1;
-    const holder = document.createElement("template");
-    holder.innerHTML = tpl.innerHTML.replace(/__IDX__/g, "n" + Date.now().toString(36) + counter);
-    const row = holder.content.firstElementChild;
-    if (!row) return null;
-    if (after && after.nextSibling) host.insertBefore(row, after.nextSibling);
-    else host.appendChild(row);
-    if (window.CCActionMenu) window.CCActionMenu.init();
-    return row;
-  }
-
-  document.addEventListener("click", function (e) {
-    const add = e.target.closest("[data-rows-add]");
-    if (add) {
-      e.preventDefault();
-      const host = document.getElementById(add.getAttribute("data-rows-add"));
-      const row = host && addRow(host, null, add.getAttribute("data-rows-template"));
-      const field = row && row.querySelector("input:not([type=hidden])");
-      if (field) field.focus();
-      return;
-    }
-    const child = e.target.closest("[data-rows-add-child]");
-    if (child) {
-      e.preventDefault();
-      const block = child.closest("[data-row]");
-      const host = child.parentElement.querySelector("[data-rows-host]");
-      const made = host && addRow(host, null);
-      const parent = block && block.querySelector("input[name=ev_key]");
-      const link = made && made.querySelector("input[name=" + (child.getAttribute("data-rows-link") || "sub_parent") + "]");
-      if (link && parent) link.value = parent.value;
-      const field = made && made.querySelector("input:not([type=hidden])");
-      if (field) field.focus();
-      return;
-    }
-    const remove = e.target.closest("[data-rows-remove]");
-    if (remove) {
-      e.preventDefault();
-      const row = remove.closest("[data-row]");
-      if (row) row.remove();
-    }
-  });
-
-  document.addEventListener("paste", function (e) {
-    const input = e.target.closest && e.target.closest("input[data-rows-split]");
-    if (!input) return;
-    const text = (e.clipboardData || window.clipboardData).getData("text");
-    const lines = text.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-    if (lines.length < 2) return;
-    e.preventDefault();
-    const row = input.closest("[data-row]");
-    const host = row && row.closest("[data-rows-host]");
-    if (!host) return;
-    input.value = lines[0];
-    let after = row;
-    lines.slice(1).forEach(function (line) {
-      const made = addRow(host, after);
-      const field = made && made.querySelector("input[data-rows-split]");
-      if (field) field.value = line;
-      after = made || after;
-    });
-  });
-
-  // A drop-down inside a row (data-rows-pick items in an action menu): the chosen item goes into the row's hidden field and its label.
-  // The open panel is moved out of the row by the menu code, so the row is remembered when its trigger is pressed.
-  let lastPick = null;
-  document.addEventListener("pointerdown", function (e) {
-    const pick = e.target.closest && e.target.closest(".rows-pick");
-    if (pick) lastPick = pick;
-  }, true);
-  document.addEventListener("click", function (e) {
-    const item = e.target.closest && e.target.closest("[data-rows-pick]");
-    if (!item || !lastPick) return;
-    const field = lastPick.querySelector("input[type=hidden]");
-    const label = lastPick.querySelector(".rows-pick-label");
-    if (field) field.value = item.getAttribute("data-rows-pick");
-    if (label) label.innerHTML = item.innerHTML;
-  });
-
-  // An icon toggle that sets a hidden flag and greys out the field beside it (data-flag-toggle on the button, data-flag-target on the field's input).
-  document.addEventListener("click", function (e) {
-    const btn = e.target.closest && e.target.closest("[data-flag-toggle]");
-    if (!btn) return;
-    const on = btn.getAttribute("aria-pressed") !== "true";
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    const scope = btn.closest("form") || document;
-    const flag = scope.querySelector('input[name="' + btn.getAttribute("data-flag-toggle") + '"]');
-    if (flag) { flag.value = on ? "1" : ""; flag.dispatchEvent(new Event("change", { bubbles: true })); }
-    const target = scope.querySelector('input[name="' + btn.getAttribute("data-flag-target") + '"]');
-    if (target) { target.readOnly = on; target.classList.toggle("is-greyed", on); }
-  });
-})();
-
-} catch (err) { console.error('repeatable_rows.js', err); }
 /* university_way.js */
 try {
 // A way of evaluating: choosing its type adds the first empty event and/or task row that type usually needs (data-form-items on the form), if there is none yet.
@@ -3783,238 +1052,31 @@ document.addEventListener("change", (e) => {
 } catch (err) { console.error('university_way.js', err); }
 /* holiday_date_sync.js */
 try {
-(function () {
-  function init(root) {
-    const form = (root || document).querySelector("#holiday-form");
-    if (!form) return;
-    if (form.dataset.ccHolidayDateSyncWired) return;
-    form.dataset.ccHolidayDateSyncWired = "1";
-
-    const fromInput = form.querySelector('input[name="date_from"]');
-    const toInput = form.querySelector('input[name="date_to"]');
-    if (!fromInput || !toInput || !window.CCDateField) return;
-
-    fromInput.addEventListener("change", () => {
-      if (fromInput.value && !toInput.value) window.CCDateField.set(toInput, fromInput.value);
-    });
-    toInput.addEventListener("change", () => {
-      if (toInput.value && !fromInput.value) window.CCDateField.set(fromInput, toInput.value);
-    });
-  }
-
-  window.CCHolidayDateSync = { init };
-  document.addEventListener("DOMContentLoaded", () => init(document));
-})();
+// The holiday form: a first day fills an empty last day, and the other way round.
+document.addEventListener("change", (e) => {
+  const field = e.target.closest && e.target.closest("#holiday-form cd-date-field");
+  if (!field) return;
+  const [from, to] = ["date_from", "date_to"].map((name) => field.closest("form").querySelector('input[name="' + name + '"]').closest("cd-date-field"));
+  const other = field === from ? to : from;
+  if (field.value && !other.value) other.value = field.value;
+});
 
 } catch (err) { console.error('holiday_date_sync.js', err); }
-/* notebook_properties_rows.js */
-try {
-(function () {
-  let cloneCounter = 0;
-
-  function rewriteClonedPropertyKeyPicker(root) {
-    // The hidden proxy is a sibling of `.notebook-property-key-select`,
-    // not a descendant of it (see _notebook_property_key_picker.html's
-    // macro: the `.multiselect` wrapper and the `<input type="hidden">`
-    // are two separate top-level elements the macro emits) -- found by
-    // its real submitted name instead of DOM position, simpler than a
-    // `~` sibling-combinator query and correct regardless of exactly
-    // where the macro places it relative to its wrapper.
-    const proxy = root.querySelector('input[name="property_key"]');
-    if (!proxy) return; // not every repeatable row has one (none currently don't, but stay defensive)
-    cloneCounter += 1;
-    const token = "c" + cloneCounter;
-    const proxyId = "property-key-proxy-" + token;
-    const msId = "property-key-ms-" + token;
-    proxy.id = proxyId;
-    const wrapper = root.querySelector(".notebook-property-key-select");
-    if (wrapper) wrapper.id = msId;
-    root.querySelectorAll(".notebook-property-key-radio").forEach(function (radio) {
-      radio.name = "property_key_radio__" + token;
-      radio.dataset.proxyTarget = proxyId;
-    });
-    const newInput = root.querySelector(".notebook-property-key-new");
-    if (newInput) {
-      newInput.dataset.proxyTarget = proxyId;
-      newInput.dataset.msTarget = msId;
-    }
-  }
-
-  function wireContainer(container) {
-    if (container.dataset.ccWired) return;
-    container.dataset.ccWired = "1";
-
-    container.addEventListener("click", function (e) {
-      const addBtn = e.target.closest("[data-repeatable-add]");
-      if (addBtn) {
-        e.preventDefault();
-        const rows = document.getElementById(addBtn.getAttribute("data-repeatable-add"));
-        const tmpl = document.getElementById(addBtn.getAttribute("data-repeatable-template"));
-        if (rows && tmpl && tmpl.content) {
-          const clone = tmpl.content.cloneNode(true);
-          rewriteClonedPropertyKeyPicker(clone);
-          rows.appendChild(clone);
-          const newInput = rows.lastElementChild ? rows.lastElementChild.querySelector("input") : null;
-          if (newInput) newInput.focus();
-        }
-        return;
-      }
-      const removeBtn = e.target.closest("[data-repeatable-remove]");
-      if (removeBtn) {
-        e.preventDefault();
-        const row = removeBtn.closest(".notebook-property-row");
-        if (row) row.remove();
-      }
-    });
-  }
-
-  function init(root) {
-    (root || document).querySelectorAll("[data-notebook-properties-scope]").forEach(wireContainer);
-  }
-
-  // Radio pick -> proxy sync, same lookup-by-id shape (not `.closest(...)`)
-  // as contact_phone_email_rows.js's own sync listener -- app.js's shared
-  // multiselect portal moves an OPEN `.multiselect-panel` (the checked
-  // radio included) out to `#multiselect-portal` while the user is
-  // picking, so ancestry-based lookup would fail at exactly that moment.
-  document.addEventListener("change", function (e) {
-    if (!e.target.matches || !e.target.matches(".notebook-property-key-radio")) return;
-    const targetId = e.target.dataset.proxyTarget;
-    const proxy = targetId ? document.getElementById(targetId) : null;
-    if (proxy) proxy.value = e.target.value;
-  });
-
-  // Free-text "new property name" -> proxy sync, live on every keystroke
-  // (not just on Enter/blur) -- Save must capture whatever's typed even if
-  // the user never presses Enter at all, same as
-  // _widget_list_multiselect.html's own ms_allow_new text input (a real
-  // named form field there, always "successful" whether touched or not;
-  // here the proxy plays that role instead). Also clears any checked
-  // radio in the same panel so the UI doesn't show both a picked option
-  // and typed text as if both applied.
-  document.addEventListener("input", function (e) {
-    if (!e.target.matches || !e.target.matches(".notebook-property-key-new")) return;
-    const targetId = e.target.dataset.proxyTarget;
-    const proxy = targetId ? document.getElementById(targetId) : null;
-    if (!proxy) return;
-    proxy.value = e.target.value;
-    const panel = e.target.closest(".multiselect-panel");
-    const checked = panel ? panel.querySelector(".notebook-property-key-radio:checked") : null;
-    if (checked) checked.checked = false;
-  });
-
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter") return;
-    if (!e.target.matches || !e.target.matches(".notebook-property-key-new")) return;
-    e.preventDefault();
-    const value = e.target.value.trim();
-    if (!value) return;
-    // `data-ms-target` (id lookup), not `e.target.closest(".multiselect")`
-    // -- that `.closest()` fails here the same way app.js's own
-    // `ms.querySelector('input[type="checkbox"], input[type="radio"]')`
-    // did (same bugfix, same root cause): while the user is actively
-    // typing in this row's panel, the panel -- this input included -- is
-    // portaled to #multiselect-portal, outside its `.multiselect` wrapper
-    // entirely, so no ancestor-based lookup from the input can reach the
-    // wrapper any more. See _notebook_property_key_picker.html's own
-    // comment on `ms_id` for the full reasoning.
-    const msId = e.target.dataset.msTarget;
-    const ms = msId ? document.getElementById(msId) : null;
-    const summary = ms ? ms.querySelector(".ms-summary") : null;
-    if (summary) summary.textContent = value;
-    if (window.CCMultiselect && window.CCMultiselect.close) window.CCMultiselect.close();
-  });
-
-  window.CCNotebookPropertyRows = { init };
-  document.addEventListener("DOMContentLoaded", function () {
-    init(document);
-  });
-})();
-
-} catch (err) { console.error('notebook_properties_rows.js', err); }
 /* notebook_field_options_rows.js */
 try {
-(function () {
-  let cloneCounter = 0;
-
-  function wireContainer(container) {
-    if (container.dataset.ccWired) return;
-    container.dataset.ccWired = "1";
-
-    container.addEventListener("click", function (e) {
-      const addBtn = e.target.closest("[data-repeatable-add]");
-      if (addBtn) {
-        e.preventDefault();
-        const rows = document.getElementById(addBtn.getAttribute("data-repeatable-add"));
-        const tmpl = document.getElementById(addBtn.getAttribute("data-repeatable-template"));
-        if (rows && tmpl) {
-          cloneCounter += 1;
-          const token = "c" + cloneCounter;
-          const wrapper = document.createElement("div");
-          wrapper.innerHTML = tmpl.innerHTML.replace(/tmpl/g, token);
-          const row = wrapper.firstElementChild;
-          if (row) {
-            rows.appendChild(row);
-            const valueInput = row.querySelector('input[name="option_value"]');
-            if (valueInput) valueInput.focus();
-          }
-        }
-        return;
-      }
-      const removeBtn = e.target.closest("[data-repeatable-remove]");
-      if (removeBtn) {
-        e.preventDefault();
-        const row = removeBtn.closest(".notebook-field-option-row");
-        if (row) row.remove();
-      }
-    });
+// The note field's window: the chosen type decides which fields show, and an option's look goes into the two hidden inputs its row
+// sends (the rows share their names). Adding and removing rows is the kit's (ui/kit/lists.js).
+document.addEventListener("change", (e) => {
+  const { name, value, form } = e.target;
+  if (!name) return;
+  if (name === "type" && form) {
+    const grid = form.querySelector(".notebook-field-form-grid");
+    if (grid) grid.dataset.fieldType = value;
   }
-
-  function init(root) {
-    (root || document).querySelectorAll(".notebook-field-options-field").forEach(wireContainer);
-  }
-
-  // Type radio -> grid dataset, delegated on the document (not a listener
-  // on the <form> itself): same reason label_role_picker.js's Page switch
-  // is document-delegated -- the Type field's panel (ms_mode="single",
-  // _widget_list_multiselect.html) is portaled to #multiselect-portal
-  // while open (static/app.js), so its radios carry `form="notebook-field-
-  // form"` for submission purposes but are NOT DOM descendants of that
-  // `<form>` at the moment they're picked -- a `change` listener attached
-  // to the form element itself would never see the event, since DOM event
-  // bubbling follows the actual tree, not the `form` attribute's logical
-  // association.
-  document.addEventListener("change", function (e) {
-    if (!e.target.matches || !e.target.matches('input[name="type"]')) return;
-    if (!e.target.form) return;
-    const grid = e.target.form.querySelector(".notebook-field-form-grid");
-    if (grid) grid.dataset.fieldType = e.target.value;
-  });
-
-  // Row-scoped radio -> shared proxy sync, delegated on the document (same
-  // reasoning as notebook_properties_rows.js's own delegated listener --
-  // the Look picker's panel is portaled out to #multiselect-portal while
-  // open, so a plain ancestor lookup from the radio can't find anything
-  // useful anyway; going straight from the radio's own name is simplest).
-  document.addEventListener("change", function (e) {
-    const name = e.target.name;
-    if (!name) return;
-    let proxyId = null;
-    if (name.indexOf("option_color_radio__") === 0) {
-      proxyId = "field-option-color-proxy-" + name.slice("option_color_radio__".length);
-    } else if (name.indexOf("option_icon_radio__") === 0) {
-      proxyId = "field-option-icon-proxy-" + name.slice("option_icon_radio__".length);
-    }
-    if (!proxyId) return;
-    const proxy = document.getElementById(proxyId);
-    if (proxy) proxy.value = e.target.value;
-  });
-
-  window.CCNotebookFieldOptionRows = { init };
-  document.addEventListener("DOMContentLoaded", function () {
-    init(document);
-  });
-})();
+  const look = /^option_(color|icon)_radio__(.+)$/.exec(name);
+  const proxy = look && document.getElementById("field-option-" + look[1] + "-proxy-" + look[2]);
+  if (proxy) proxy.value = value;
+});
 
 } catch (err) { console.error('notebook_field_options_rows.js', err); }
 /* notebook_new_note.js */
@@ -4028,7 +1090,9 @@ try {
     const slot = document.getElementById("notebook-new-fields");
     if (!form || !slot || !form.dataset.fieldsUrl) return;
     const res = await fetch(form.dataset.fieldsUrl + "?template=" + encodeURIComponent(e.target.value));
-    if (res.ok) slot.innerHTML = await res.text();
+    if (!res.ok) return;
+    slot.innerHTML = await res.text();
+    document.getElementById("notebook-new-more").replaceChildren(...slot.querySelectorAll(".vf-add-detail"));
   });
 })();
 
@@ -4075,21 +1139,11 @@ try {
     return main ? [main] : [];
   }
 
-  // What a script does on new content, as modal.js does for a modal's body.
-  function rewire(root) {
-    ["CCAvatarCropper", "CCContactPhoneEmailRows", "CCLabelRolePicker", "CCLabelFormPicker", "CCEventFormatToggle", "CCHolidayDateSync",
-      "CCNotebookPropertyRows", "CCNotebookFieldOptionRows", "CCQuickAdd", "CCWidgetPreview"].forEach((name) => {
-      if (window[name] && window[name].init) window[name].init(root);
-    });
-    if (window.CCActionMenu) window.CCActionMenu.init();
-    document.dispatchEvent(new CustomEvent("cc-modal-content"));
-  }
-
   // A message the server put on the page (?note= / ?error=) becomes a toast; resolves whether there was one.
   function flashes(root) {
     const found = root.querySelectorAll("[data-dm-flash]");
     found.forEach((el) => {
-      if (window.ccToast) window.ccToast({ message: el.textContent.trim(), variant: el.getAttribute("data-dm-flash") === "error" ? "error" : "default" });
+      cd.toast({ message: el.textContent.trim(), variant: el.getAttribute("data-dm-flash") === "error" ? "error" : "default" });
       el.remove();
     });
     return found.length > 0;
@@ -4110,7 +1164,7 @@ try {
     if (swapped.some((el) => el.matches("main"))) {
       if (next.title) document.title = next.title;
       Array.from(next.body.attributes).forEach((at) => { if (at.name.startsWith("data-")) document.body.setAttribute(at.name, at.value); });
-      swapped.forEach(rewire);
+      swapped.forEach((root) => document.dispatchEvent(new CustomEvent("cc-modal-content", { detail: { root } })));
     }
     swapped.forEach(flashes);
     return true;
@@ -4187,7 +1241,7 @@ try {
       const next = new DOMParser().parseFromString(await resp.text(), "text/html");
       if (!resp.ok && !next.querySelector("[data-dm-flash]")) throw new Error("not saved");
       if (landed.pathname !== window.location.pathname || chrome(next) !== chrome(document)) {
-        if (window.ccToastNext) window.ccToastNext({ message: window.t ? window.t("Saved") : "Saved" });
+        cd.toast.next({ message: window.t("Saved") });
         window.location.href = landed.href;
         return;
       }
@@ -4196,10 +1250,10 @@ try {
       landed.searchParams.delete("note");
       landed.searchParams.delete("error");
       history.replaceState(null, "", landed.pathname + landed.search + window.location.hash);
-      if (!hadNote && window.ccToast) window.ccToast({ message: window.t ? window.t("Saved") : "Saved" });
+      if (!hadNote) cd.toast({ message: window.t("Saved") });
       document.dispatchEvent(new CustomEvent("cc-region-refreshed"));
     } catch (err) {
-      if (window.ccToast) window.ccToast({ message: window.t ? window.t("Not saved. Try again.") : "Not saved. Try again.", variant: "error" });
+      cd.toast({ message: window.t("Not saved. Try again."), variant: "error" });
     } finally {
       if (endBusy) endBusy();
       if (submitter && submitter.isConnected) submitter.disabled = false;
@@ -4319,728 +1373,30 @@ try {
 } catch (err) { console.error('calendar_past.js', err); }
 /* command_palette.js */
 try {
-// Universal command surface (1.2 side work, plans/open.md § Universal
-// command surface) -- one shared picker overlay backing two independent
-// invocation modes:
-//
-//   - Global mode: Ctrl-K / Cmd-K from anywhere, the tabbar's Search
-//     entry, or /search's own input (search.html) -- searches tasks/
-//     events/contacts by title/description/label (routers/search.py's
-//     GET /api/search) and navigates to whichever result you pick
-//     (CCModal.open -- the same mechanism every `data-modal` link in the
-//     app already uses). Global mode's own result rows also carry a
-//     Mark-done action (tasks only, not already done -- see buildActions
-//     below), and the input itself doubles as "Create task/event:
-//     '<query>'" once you've typed a title (open.md § Command palette
-//     actions).
-//   - Relation-picker mode: any `[data-relations-picker]` trigger (the
-//     Relations card's "Add a related event/task..." button,
-//     _task_relations.html/_event_relations.html) -- the overlay opens
-//     pre-scoped to `GET /api/search?for_task=<uid>` (or `for_event`),
-//     which applies the app's one relation rule server-side (share >=1
-//     label, not already linked -- see routers/search.py's api_search).
-//     Picking a result -- or typing a title and choosing "Create new" --
-//     fills the sibling `.relations-hidden-form` and submits it; the POST
-//     targets and the defensive `_shares_label` re-check on submit
-//     (routers/tasks.py's add_task_relation, routers/calendar.py's
-//     add_event_relation) are unchanged from the old <select>-based flow
-//     this replaces.
-//
-// A third mode, Label mode (entered from a result row's own "Add shelf"
-// action, searching routers/search.py's now-removed GET /api/labels),
-// existed from the original "Command palette actions" follow-up
-// (plans/open.md) through 2026-09-24 -- removed that day (direct
-// request, "search window simplification": "remove the Add shelf and
-// Delete buttons from the search window") along with its one entry point
-// and the two backend endpoints that existed only to serve it. See
-// buildActions below for what result-row actions remain.
-//
-// Two further additions, direct feedback (2026-08-15), both layered on top
-// of global mode rather than new modes of their own:
-//
-//   - Page navigation: global-mode results can now include the app's own
-//     pages (Dashboard/Calendar/Tasks/Contacts/Settings, every Space),
-//     computed server-side (routers/search.py's `_matching_pages`)
-//     and tagged `type: "page"` -- picking one is a plain navigation
-//     (`window.location.href`), not `CCModal.open`, and it carries no
-//     action buttons (buildActions skips `type === "page"` entirely).
-//   - Quick Capture (plans/quick-capture.md): typing a standalone `!t`/
-//     `!e`/`!c` token (see CAPTURE_MARKER_RE's own comment) anywhere in
-//     the global-mode input switches the results
-//     panel from search results to a single live-parsed preview row, fed by
-//     `GET /api/quick-capture/preview` instead of `/api/search` for as
-//     long as a marker is present. Enter posts the raw text to
-//     `POST /api/quick-capture`, which does the actual parse + create.
-//     This is genuinely a sub-state of global mode, not a fourth `mode`
-//     value -- `captureState.active` gates it, checked first in the
-//     input-debounce and Enter-key handlers below, falling through to the
-//     ordinary /api/search path the instant the marker is edited away.
-//
-// All three modes (plus the two global-mode additions above) share one
-// overlay (#command-palette-overlay, base.html) -- one query
-// implementation, one keyboard-nav implementation, one set of
-// result-rendering rules, not several independent UIs. It's a portal like
-// #modal-overlay/#color-popover (see base.html's own comments on those):
-// it must render on top of an already-open modal, since a
-// relations-picker trigger lives inside modal-body, so it can't be a
-// modal-body descendant or .modal-body's overflow:auto would clip it.
-//
-// Entry points are delegated at the document level (see the two
-// document.addEventListener("click"/"keydown") calls at the bottom)
-// rather than wired per-element the way e.g. relations_picker.js used to
-// -- a relations-picker trigger is frequently injected via modal.js's
-// innerHTML swap, which never runs <script> tags, and delegation means
-// this file needs no wireContent()-style re-init hook at all.
-(function () {
-  const overlay = document.getElementById("command-palette-overlay");
-  const input = document.getElementById("command-palette-input");
-  const resultsEl = document.getElementById("command-palette-results");
-  const closeBtn = document.getElementById("command-palette-close");
-  const filtersEl = document.getElementById("command-palette-filters");
-  const editModeMenuItem = document.getElementById("command-palette-edit-mode-item");
-  if (!overlay || !input || !resultsEl) return;
-
-  let mode = "global"; // "global" | "relation"
-  let relationCtx = null; // {forTask, forEvent, label, hiddenForm} when mode === "relation"
-  let typeFilter = ""; // "" | "task" | "event" | "contact" -- global mode only, see filter pills below
-  let activeIndex = -1;
-  let fetchToken = 0;
-  let debounceTimer = null;
-  // Result rows actually eligible for keyboard navigation, in display
-  // order -- excludes .command-palette-group-header elements (date-group
-  // dividers, global mode only), which are rendered as resultsEl children
-  // too but aren't selectable. Recomputed at the end of every render().
-  let currentRowEls = [];
-
-  const BUCKET_ORDER = ["overdue", "past", "week", "later", "nodate"];
-  const BUCKET_LABEL = { overdue: "Overdue", past: "Past", week: "This week", later: "Later", nodate: "No date" };
-
-  const BARE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-  function dateBucket(dateStr, type) {
-    if (!dateStr) return "nodate";
-    // A bare "YYYY-MM-DD" (a task's due_at, always date-only -- see
-    // routers/tasks.py's `due_at: str = Form("")`, straight from a plain
-    // date input) is parsed by `new Date()` as UTC midnight per the ES
-    // spec, while a full datetime like an event's start_at (no
-    // timezone suffix) parses as local time -- feeding the bare form
-    // through the same `new Date(dateStr)` call rolls it back to the
-    // previous local day in any timezone west of UTC, misbucketing a
-    // task due "today" as Overdue. Parsed as local calendar-date
-    // components instead so it lines up with `startOfToday` below,
-    // which is also local.
-    const d = BARE_DATE_RE.test(dateStr)
-      ? new Date(Number(dateStr.slice(0, 4)), Number(dateStr.slice(5, 7)) - 1, Number(dateStr.slice(8, 10)))
-      : new Date(dateStr);
-    if (isNaN(d.getTime())) return "nodate";
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diffDays = Math.floor((d.getTime() - startOfToday.getTime()) / 86400000);
-    if (diffDays < 0) return type === "event" ? "past" : "overdue";
-    if (diffDays <= 6) return "week";
-    return "later";
-  }
-
-  // Filter pills only make sense in global mode's plain search results --
-  // relation mode has its own narrower purpose, and Quick Capture's single
-  // preview row isn't a list to filter or navigate.
-  function updatePanelsVisibility() {
-    const show = mode === "global" && !captureState.active;
-    if (filtersEl) filtersEl.style.display = show ? "" : "none";
-  }
-  // Quick Capture sub-state (global mode only) -- {active, text}. `text`
-  // is the exact raw input the last preview was fetched for, re-sent
-  // verbatim to POST /api/quick-capture on Enter so the server parses the
-  // same string the preview was computed from.
-  const captureState = { active: false, text: "" };
-  const CAPTURE_MARKER_RE = /(^|\s)!(t|e|c)(\s|$)/;
-  const CAPTURE_TYPE_LABEL = { task: "Task", event: "Event", contact: "Contact" };
-  const CAPTURE_ICON = { task: "check-square", event: "calendar", contact: "user" };
-
-  const TYPE_ICON = { task: "check-square", event: "calendar", contact: "user", page: "layout" };
-
-  function editModeOn() {
-    return document.body.getAttribute("data-edit-mode") === "1";
-  }
-
-  function toggleEditMode() {
-    const turningOn = !editModeOn();
-    fetch("/settings/edit-mode", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "fetch" },
-      body: "enabled=" + (turningOn ? "1" : ""),
-    })
-      .then(function (resp) {
-        if (!resp.ok) throw new Error("failed");
-        close();
-        toast({ title: "Edit mode " + (turningOn ? "on" : "off") });
-        // The current page may render the widget grid (Dashboard/Space/
-        // Project/Label) with its edit controls baked into server-
-        // rendered HTML (routers/dashboard.py's widget_page_context) --
-        // simplest way to pick that up immediately, everywhere the
-        // palette can be opened from, is a full reload rather than
-        // trying to detect "does this page support edit mode" client-
-        // side. A page that doesn't render the grid just reloads with
-        // no visible change beyond the toast already shown.
-        window.location.reload();
-      })
-      .catch(function () {
-        toast({ message: "Could not change Edit mode.", variant: "error" });
-      });
-  }
-
-  function updateEditModeMenuItem() {
-    if (!editModeMenuItem) return;
-    editModeMenuItem.innerHTML = iconMarkup("edit") + " Turn " + (editModeOn() ? "off" : "on") + " Edit mode";
-  }
-
-  if (editModeMenuItem) editModeMenuItem.addEventListener("click", toggleEditMode);
-
-  function iconMarkup(name) {
-    return '<svg class="icon icon-sm" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>';
-  }
-
-  function escapeHtml(s) {
-    const d = document.createElement("div");
-    d.textContent = s == null ? "" : String(s);
-    return d.innerHTML;
-  }
-
-  function toast(opts) {
-    if (window.ccToast) window.ccToast(opts);
-  }
-
-  function open(opts) {
-    opts = opts || {};
-    mode = opts.forTask || opts.forEvent ? "relation" : "global";
-    relationCtx = mode === "relation" ? opts : null;
-    captureState.active = false;
-    typeFilter = "";
-    setActivePill("");
-    input.value = "";
-    input.setAttribute("aria-label", mode === "relation"
-      ? "Add a related " + (opts.label || "item")
-      : "Search tasks, events, contacts");
-    activeIndex = -1;
-    overlay.classList.add("is-open");
-    document.body.classList.add("command-palette-open");
-    updatePanelsVisibility();
-    updateEditModeMenuItem();
-    // Skip the auto-focus below the mobile breakpoint (same 720px cutoff
-    // style.css's own mobile blocks use) -- focusing a text input pops
-    // the on-screen keyboard immediately on phones, covering half the
-    // overlay before the person has even looked at it. Desktop keeps the
-    // immediate focus (no keyboard to summon, and it's the whole point of
-    // a keyboard-driven Ctrl-K palette).
-    if (!window.matchMedia || !window.matchMedia("(max-width:720px)").matches) {
-      window.setTimeout(function () {
-        input.focus();
-      }, 0);
-    }
-    runQuery("");
-  }
-
-  function close() {
-    overlay.classList.remove("is-open");
-    document.body.classList.remove("command-palette-open");
-    mode = "global";
-    relationCtx = null;
-    captureState.active = false;
-  }
-
-  function setActivePill(value) {
-    if (!filtersEl) return;
-    Array.from(filtersEl.children).forEach(function (btn) {
-      btn.classList.toggle("is-active", (btn.getAttribute("data-type-filter") || "") === value);
-    });
-  }
-
-  function runQuery(q) {
-    const token = ++fetchToken;
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    params.set("limit", "20");
-    if (mode === "relation" && relationCtx) {
-      if (relationCtx.forTask) params.set("for_task", relationCtx.forTask);
-      if (relationCtx.forEvent) params.set("for_event", relationCtx.forEvent);
-    }
-    if (mode === "global" && typeFilter) params.set("types", typeFilter);
-    fetch("/api/search?" + params.toString())
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (data) {
-        if (token !== fetchToken) return; // a newer keystroke's query already landed
-        render(q, data.results || [], data);
-      })
-      .catch(function () {
-        if (token !== fetchToken) return;
-        render(q, [], {});
-      });
-  }
-
-  function buildRows(q, items) {
-    const rows = items.map(function (item, i) {
-      return { kind: "result", item: item, index: i };
-    });
-    if (mode === "relation" && q) {
-      rows.push({ kind: "create", index: rows.length, title: q });
-    }
-    if (mode === "global" && q && "edit mode".indexOf(q.toLowerCase()) !== -1) {
-      rows.push({ kind: "toggle-edit-mode", index: rows.length });
-    }
-    if (mode === "global" && q) {
-      rows.push({ kind: "create-task", index: rows.length, title: q });
-      rows.push({ kind: "create-event", index: rows.length + 1, title: q });
-    }
-    return rows;
-  }
-
-  function emptyMessage(q, data) {
-    if (mode === "relation" && data && data.no_labels) {
-      return "Add a shelf to relate " + (relationCtx.label || "items") + ".";
-    }
-    if (q) return "No results.";
-    return mode === "relation"
-      ? "Type to search, or enter a title to create a new " + (relationCtx.label || "item") + "."
-      : "Type to search across tasks, events, and contacts.";
-  }
-
-  function runCapturePreview(rawText) {
-    const token = ++fetchToken;
-    fetch("/api/quick-capture/preview?text=" + encodeURIComponent(rawText))
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (data) {
-        if (token !== fetchToken) return;
-        renderCapturePreview(rawText, data);
-      })
-      .catch(function () {
-        if (token !== fetchToken) return;
-        renderCapturePreview(rawText, { ok: false, error: "Could not parse that." });
-      });
-  }
-
-  function captureSummary(data) {
-    const parts = [];
-    if (data.type === "task") {
-      if (data.due_date) parts.push("due " + data.due_date);
-      if (data.timeblock_count) parts.push(data.timeblock_count + " timeblock" + (data.timeblock_count === 1 ? "" : "s"));
-    } else if (data.type === "event") {
-      if (data.all_day && data.start) parts.push(data.start.slice(0, 10) + " (all day)");
-      else if (data.start) parts.push(data.start.replace("T", " ").slice(0, 16) + (data.end ? "–" + data.end.slice(11, 16) : ""));
-    } else if (data.type === "contact") {
-      if (data.phone) parts.push(data.phone);
-      if (data.email) parts.push(data.email);
-    }
-    if (data.labels && data.labels.length) parts.push(data.labels.map(function (l) { return "#" + l; }).join(" "));
-    return parts.join(" · ");
-  }
-
-  function renderCapturePreview(rawText, data) {
-    captureState.active = true;
-    captureState.text = rawText;
-    updatePanelsVisibility();
-    resultsEl.innerHTML = "";
-    const row = document.createElement("div");
-    row.className = "command-palette-row command-palette-capture-row";
-    if (!data || !data.ok) {
-      row.innerHTML =
-        iconMarkup("zap") +
-        '<span class="command-palette-row-text"><span class="command-palette-row-title">' +
-        escapeHtml((data && data.error) || "Keep typing…") + "</span></span>";
-    } else {
-      row.innerHTML =
-        iconMarkup(CAPTURE_ICON[data.type] || "zap") +
-        '<span class="command-palette-row-text"><span class="command-palette-row-title">' +
-        (CAPTURE_TYPE_LABEL[data.type] || "Item") + ": " + escapeHtml(data.title || "") +
-        '</span><span class="command-palette-row-subtitle">' +
-        escapeHtml(captureSummary(data)) + (captureSummary(data) ? " — " : "") + "Enter to create</span></span>";
-    }
-    resultsEl.appendChild(row);
-    activeIndex = -1;
-  }
-
-  function submitCapture() {
-    if (!captureState.active || !captureState.text) return;
-    const text = captureState.text;
-    fetch("/api/quick-capture", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text }),
-    })
-      .then(async function (resp) {
-        const data = await resp.json().catch(function () {
-          return {};
-        });
-        if (!resp.ok) throw new Error(data.error || "Could not capture that.");
-        toast({ title: (CAPTURE_TYPE_LABEL[data.type] || "Item") + " created", message: '"' + (data.title || "") + '"' });
-        // async-CRUD (features/async-crud.md): the page underneath should
-        // refresh its own region for the created entity instead of staying
-        // stale -- this is the only thing the palette adds to the flow (it
-        // already closed + toasted on its own).
-        if (data.type && window.ccApi && window.ccApi.dispatchChange) {
-          window.ccApi.dispatchChange({ type: data.type, action: "create" });
-        }
-        close();
-      })
-      .catch(function (err) {
-        toast({ message: err.message || "Could not capture that.", variant: "error" });
-      });
-  }
-
-  // Global mode only: reorders `rows` (buildRows' output) into date
-  // buckets and splices in {kind: "header"} marker rows ahead of each
-  // bucket's first item -- "create-task"/"create-event" rows (no `date`
-  // of their own, they're the typed query, not a result) are left where
-  // buildRows put them, after every real result, ungrouped. Relation/
-  // label mode results skip this entirely (their own rows.forEach branch
-  // never checks row.kind === "header", so returning `rows` unchanged is
-  // enough to leave that behavior exactly as it was).
-  function groupRowsByDate(rows) {
-    if (mode !== "global") return rows;
-    const resultRows = rows.filter(function (r) { return r.kind === "result"; });
-    const otherRows = rows.filter(function (r) { return r.kind !== "result"; });
-    if (!resultRows.length) return rows;
-    const buckets = {};
-    BUCKET_ORDER.forEach(function (b) { buckets[b] = []; });
-    resultRows.forEach(function (r) {
-      buckets[dateBucket(r.item.date, r.item.type)].push(r);
-    });
-    const grouped = [];
-    BUCKET_ORDER.forEach(function (b) {
-      if (!buckets[b].length) return;
-      grouped.push({ kind: "header", label: BUCKET_LABEL[b] });
-      grouped.push.apply(grouped, buckets[b]);
-    });
-    return grouped.concat(otherRows);
-  }
-
-  function render(q, items, data) {
-    captureState.active = false;
-    updatePanelsVisibility();
-    resultsEl.innerHTML = "";
-    const rows = groupRowsByDate(buildRows(q, items));
-
-    if (!rows.length) {
-      resultsEl.appendChild(window.ccEmptyState(emptyMessage(q, data)));
-      activeIndex = -1;
-      currentRowEls = [];
-      return;
-    }
-
-    rows.forEach(function (row) {
-      if (row.kind === "header") {
-        const header = document.createElement("div");
-        header.className = "command-palette-group-header";
-        header.textContent = row.label;
-        resultsEl.appendChild(header);
-        return;
-      }
-      const el = document.createElement("div");
-      el.className = "command-palette-row";
-
-      if (row.kind === "create") {
-        el.innerHTML =
-          iconMarkup("plus") +
-          '<span class="command-palette-row-text"><span class="command-palette-row-title">Create new ' +
-          escapeHtml(relationCtx.label || "item") + ': "' + escapeHtml(row.title) + '"</span></span>';
-        el.addEventListener("click", function () {
-          submitRelation("__new__", row.title);
-        });
-      } else if (row.kind === "toggle-edit-mode") {
-        const turningOn = !editModeOn();
-        el.innerHTML =
-          iconMarkup("edit") +
-          '<span class="command-palette-row-text"><span class="command-palette-row-title">Turn ' +
-          (turningOn ? "on" : "off") + " Edit mode</span></span>";
-        el.addEventListener("click", function () {
-          toggleEditMode();
-        });
-      } else if (row.kind === "create-task" || row.kind === "create-event") {
-        const typeLabel = row.kind === "create-task" ? "task" : "event";
-        el.innerHTML =
-          iconMarkup("plus") +
-          '<span class="command-palette-row-text"><span class="command-palette-row-title">Create ' +
-          typeLabel + ': "' + escapeHtml(row.title) + '"</span></span>';
-        el.addEventListener("click", function () {
-          createEntity(typeLabel, row.title);
-        });
-      } else {
-        const r = row.item;
-        const main = document.createElement("button");
-        main.type = "button";
-        main.className = "command-palette-row-main";
-        main.innerHTML =
-          iconMarkup(TYPE_ICON[r.type] || "file") +
-          '<span class="command-palette-row-text"><span class="command-palette-row-title">' +
-          escapeHtml(r.title) + '</span><span class="command-palette-row-subtitle">' +
-          escapeHtml(r.subtitle || "") + "</span></span>";
-        main.addEventListener("click", function () {
-          selectResult(r);
-        });
-        el.appendChild(main);
-        if (mode === "global" && r.type !== "page") {
-          const actions = buildActions(r);
-          if (actions) el.appendChild(actions);
-        }
-      }
-      resultsEl.appendChild(el);
-    });
-    currentRowEls = Array.from(resultsEl.children).filter(function (el) {
-      return el.classList.contains("command-palette-row");
-    });
-    activeIndex = currentRowEls.length ? 0 : -1;
-    highlightActive();
-  }
-
-  function buildActions(r) {
-    const defs = [];
-    if (r.type === "task" && r.status !== "done") {
-      defs.push({ icon: "check-square", label: t("Mark done"), danger: false, run: function () { completeTask(r); } });
-    }
-    if (!defs.length) return null;
-    const wrap = document.createElement("div");
-    wrap.className = "command-palette-row-actions";
-    defs.forEach(function (d) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "command-palette-action" + (d.danger ? " is-danger" : "");
-      btn.title = d.label;
-      btn.setAttribute("aria-label", d.label);
-      btn.innerHTML = iconMarkup(d.icon);
-      btn.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        d.run(btn);
-      });
-      wrap.appendChild(btn);
-    });
-    return wrap;
-  }
-
-  function entityUrl(r) {
-    if (r.type === "page") return r.url;
-    if (r.type === "task") return "/tasks/" + r.uid;
-    if (r.type === "event") return "/events/" + r.uid;
-    return "/contacts/" + r.uid;
-  }
-
-  function completeTask(r) {
-    fetch("/tasks/" + r.uid + "/complete", { method: "POST", headers: { "X-Requested-With": "fetch" } })
-      .then(function (resp) {
-        if (!resp.ok) throw new Error("failed");
-        toast({ title: "Task done", message: '"' + r.title + '"' });
-        close();
-        // async-CRUD (features/async-crud.md): tell the page underneath to
-        // refresh its own regions instead of leaving it stale.
-        document.dispatchEvent(
-          new CustomEvent("cc-entity-changed", { detail: { type: "task", action: "complete", uid: r.uid } })
-        );
-      })
-      .catch(function () {
-        toast({ message: "Could not mark that task done.", variant: "error" });
-      });
-  }
-
-  function createEntity(typeLabel, title) {
-    close();
-    const url = (typeLabel === "task" ? "/tasks/new" : "/events/new") + "?title=" + encodeURIComponent(title);
-    if (window.CCModal) {
-      window.CCModal.open(url);
-    } else {
-      window.location.href = url;
-    }
-  }
-
-  function highlightActive() {
-    currentRowEls.forEach(function (el, i) {
-      el.classList.toggle("is-active", i === activeIndex);
-    });
-  }
-
-  function moveActive(delta) {
-    const count = currentRowEls.length;
-    if (!count) return;
-    activeIndex = (activeIndex + delta + count) % count;
-    highlightActive();
-    const el = currentRowEls[activeIndex];
-    if (el) el.scrollIntoView({ block: "nearest" });
-  }
-
-  function activateCurrent() {
-    // A "result" row's clickable surface is the nested .command-palette-
-    // row-main button (see render() above), not the outer row itself --
-    // Enter should trigger the same thing a plain click on the row does,
-    // so it targets that inner button when present rather than the row's
-    // own (actionless, for "result" rows) click.
-    const el = currentRowEls[activeIndex];
-    if (!el) return;
-    const main = el.querySelector(".command-palette-row-main");
-    (main || el).click();
-  }
-
-  function selectResult(r) {
-    if (mode === "relation") {
-      submitRelation(r.uid, "");
-      return;
-    }
-    close();
-    // A note opens over the page (notebook_window.html); its window links to the note's own page.
-    if (r.type === "page" && /^\/notebook\/[\w-]+$/.test(r.url) && window.CCModal) {
-      window.CCModal.open(r.url + "/window");
-      return;
-    }
-    if (r.type === "page") {
-      // A page replaces the whole view, unlike an entity's detail modal
-      // layered over whatever page you were already on -- plain
-      // navigation, not CCModal.open.
-      window.location.href = r.url;
-      return;
-    }
-    const url = entityUrl(r);
-    if (window.CCModal) {
-      window.CCModal.open(url);
-    } else {
-      window.location.href = url;
-    }
-  }
-
-  function submitRelation(targetUid, newTitle) {
-    if (!relationCtx || !relationCtx.hiddenForm) return;
-    const form = relationCtx.hiddenForm;
-    const targetInput = form.querySelector('input[name="target_uid"]');
-    const titleInput = form.querySelector('input[name="new_title"]');
-    if (targetInput) targetInput.value = targetUid;
-    if (titleInput) titleInput.value = newTitle;
-    close();
-    form.requestSubmit();
-  }
-
-  input.addEventListener("input", function () {
-    window.clearTimeout(debounceTimer);
-    const raw = input.value;
-    const q = raw.trim();
-    debounceTimer = window.setTimeout(function () {
-      if (mode === "global" && CAPTURE_MARKER_RE.test(raw)) {
-        runCapturePreview(raw);
-      } else {
-        runQuery(q);
-      }
-    }, 150);
-  });
-
-  input.addEventListener("keydown", function (e) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      moveActive(1);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      moveActive(-1);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (captureState.active) {
-        submitCapture();
-      } else {
-        activateCurrent();
-      }
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      close();
-    }
-  });
-
-  // Type filter pills (global mode only) -- clicking a pill sets the
-  // active type and re-runs the current query with /api/search's
-  // existing `types` param (runQuery above), rather than filtering the
-  // already-fetched page of results client-side, so a filtered view
-  // still gets a full page of that one type instead of whatever fraction
-  // of the unfiltered 20-result page happened to match.
-  if (filtersEl) {
-    filtersEl.addEventListener("click", function (e) {
-      const btn = e.target.closest(".command-palette-pill");
-      if (!btn || mode !== "global") return;
-      typeFilter = btn.getAttribute("data-type-filter") || "";
-      setActivePill(typeFilter);
-      runQuery(input.value.trim());
-    });
-  }
-
-  if (closeBtn) closeBtn.addEventListener("click", close);
-  // Backdrop click closes, same convention as static/modal.js's own
-  // overlay (only when the click lands on the scrim itself, not the panel).
-  overlay.addEventListener("mousedown", function (e) {
-    if (e.target === overlay) close();
-  });
-
-  document.addEventListener("keydown", function (e) {
-    const combo = (e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K");
-    if (!combo) return;
-    e.preventDefault();
-    if (overlay.classList.contains("is-open")) close();
-    else if (window.CCModal) window.CCModal.open("/quick/add?focus=search");
-    else open({});
-  });
-
-  document.addEventListener("click", function (e) {
-    const relTrigger = e.target.closest("[data-relations-picker]");
-    if (relTrigger) {
-      e.preventDefault();
-      const forTask = relTrigger.getAttribute("data-for-task") || "";
-      const forEvent = relTrigger.getAttribute("data-for-event") || "";
-      const label = relTrigger.getAttribute("data-relations-label") || "item";
-      // The hidden submit form is rendered as this button's sibling
-      // (one add-row = one trigger button + one hidden form, see
-      // _task_relations.html/_event_relations.html) inside the same
-      // .relations-group -- matched by DOM adjacency, not an id lookup,
-      // since a page can in principle render more than one Relations card.
-      const group = relTrigger.closest(".relations-group");
-      const hiddenForm = group ? group.querySelector(".relations-hidden-form") : null;
-      if (!hiddenForm) return;
-      open({
-        forTask: forTask || undefined,
-        forEvent: forEvent || undefined,
-        label: label,
-        hiddenForm: hiddenForm,
-      });
-      return;
-    }
-    const openTrigger = e.target.closest("[data-command-palette-open]");
-    if (openTrigger) {
-      e.preventDefault();
-      if (window.CCModal) window.CCModal.open("/quick/add?focus=search", openTrigger);
-      else open({});
-    }
-  });
-
-  window.CCCommandPalette = { open: open, close: close };
-})();
+// Ctrl+K, or Command+K, opens the find-or-add window on its search box.
+document.addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
+  e.preventDefault();
+  cd.window.open("/quick/add?focus=search");
+});
 
 } catch (err) { console.error('command_palette.js', err); }
 /* quick_add.js */
 try {
 (() => {
-  // Sidebar "Add new" modal (templates/quick_add.html): every data type has its own form panel, and the
-  // type dropdown beside each panel's title switches between them (the dropdown in a panel always shows
-  // that panel's own kind). Exposed as window.CCQuickAdd so static/modal.js's wireContent() can re-run
-  // it on every injected modal fragment.
-  //
-  // The change listener lives on `document`, not on the panels: an open dropdown panel is moved out of the modal
-  // into #multiselect-portal, so its radios fire `change` outside the panels container.
-  const FORM_IDS = { task: "task-form", event: "event-form", contact: "contact-form", label: "label-form", transaction: "finance-transaction-form", note: "notebook-new-form" };
-
-  // On phones the matches sit right under the active panel's title box (the column to the right has no room), on
-  // wide screens they stay in their own column.
+  // The New window (templates/quick_add.html): a task and an event each have their own form, and the tabs above switch between them. A
+  // title typed under one tab goes along to the other.
+  // On phones the matches sit right under the title (the column to the right has no room), on wide screens in their own column.
   const PHONE = window.matchMedia("(max-width: 720px)");
+  const panel = () => document.querySelector(".quick-add-panel.is-active");
+  const title = () => panel() && panel().querySelector('input[name="title"]');
 
   function placeNext() {
     const side = document.querySelector(".qa-next");
     const split = side && side.closest(".modal-split");
-    if (!side || !split) return;
-    const title = PHONE.matches && document.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    const anchor = title && title.closest(".field");
-    if (anchor) anchor.after(side);
+    if (!split) return;
+    const row = PHONE.matches && title() && title().closest(".vi-row");
+    if (row) row.after(side);
     else if (side.parentNode !== split) split.append(side);
   }
 
@@ -5048,65 +1404,35 @@ try {
     container.dataset.active = kind;
     container.querySelectorAll("[data-quick-add-panel]").forEach((p) => p.classList.toggle("is-active", p.dataset.quickAddPanel === kind));
     const save = document.getElementById("quick-add-save");
-    if (save) save.setAttribute("form", FORM_IDS[kind] || "task-form");
+    if (save) save.setAttribute("form", kind + "-form");
     placeNext();
-  }
-
-  function onChange(e) {
-    const radio = e.target;
-    if (!radio.matches || !radio.matches("input[data-quick-add-tab]") || radio.dataset.restoring) return;
-    const container = document.getElementById("quick-add-panels");
-    if (!container) return;
-    const from = container.dataset.active;
-    setActive(container, radio.dataset.quickAddTab);
-    // Put the panel just left back on its own kind, so returning to it shows the right label.
-    const own = container.querySelector('[data-quick-add-panel="' + from + '"] input[data-quick-add-tab="' + from + '"]');
-    if (own && !own.checked) {
-      own.dataset.restoring = "1";
-      own.checked = true;
-      own.dispatchEvent(new Event("change", { bubbles: true }));
-      delete own.dataset.restoring;
-    }
-  }
-
-  function markSearchBoxes() {
-    document.querySelectorAll('.quick-add-panel input[name="title"]').forEach((box) => box.setAttribute("data-qa-search", "1"));
   }
 
   function setKind(kind) {
     const container = document.getElementById("quick-add-panels");
     if (!container) return;
-    const from = container.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    const text = from ? from.value : "";
-    document.querySelectorAll("[data-qa-kind-btn]").forEach((b) => b.classList.toggle("is-active", b.dataset.qaKindBtn === kind));
+    const text = title() ? title().value : "";
+    document.querySelectorAll("[data-qa-kind-btn]").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.qaKindBtn === kind);
+      b.setAttribute("aria-selected", b.dataset.qaKindBtn === kind ? "true" : "false");
+    });
     setActive(container, kind);
-    const to = container.querySelector(".quick-add-panel.is-active input[data-qa-search]");
-    if (to) {
-      if (text && !to.value) to.value = text;
-      to.focus();
-    }
+    if (!title()) return;
+    if (text) title().value = text;
+    title().focus();
   }
 
-  function onClick(e) {
+  document.addEventListener("click", (e) => {
     const t = e.target.closest && e.target.closest("[data-qa-kind-btn]");
     if (t) setKind(t.dataset.qaKindBtn);
-  }
-
-  let bound = false;
-  window.CCQuickAdd = {
-    onChange,
-    init() {
-      if (!bound) {
-        bound = true;
-        document.addEventListener("change", onChange);
-        document.addEventListener("click", onClick);
-        PHONE.addEventListener("change", placeNext);
-      }
-      markSearchBoxes();
-      const container = document.getElementById("quick-add-panels");
-      if (container) setActive(container, container.dataset.active || "task");
-    },
-  };
+  });
+  PHONE.addEventListener("change", placeNext);
+  cd.onContent(() => {
+    const container = document.getElementById("quick-add-panels");
+    if (!container) return;
+    container.querySelectorAll('input[name="title"]').forEach((box) => box.setAttribute("data-qa-search", "1"));
+    setActive(container, container.dataset.active || "task");
+  });
 })();
 
 } catch (err) { console.error('quick_add.js', err); }
@@ -5147,3 +1473,44 @@ try {
 })();
 
 } catch (err) { console.error('quick_next.js', err); }
+/* entry_type.js */
+try {
+// New event's first row, Type (István 2026-12-22): Event, or time for Work, Leisure, Sleep or Transport. Picking a kind turns the
+// window into New time with the same day and hours; picking Event there turns it back, bringing the title typed before.
+(() => {
+  const field = (data, name) => data.get(name) || "";
+  document.addEventListener("change", (e) => {
+    const input = e.target;
+    const form = input && input.form;
+    if (!form || !form.closest("#modal-overlay") || !window.cd || !cd.window.swap) return;
+    const data = new FormData(form);
+    if (form.id === "event-form" && input.name === "entry_type" && input.value && input.value !== "event") {
+      const a = field(data, "start_at"), b = field(data, "end_at");
+      cd.window.swap(`/calendar/time/new?${new URLSearchParams({ day: a.slice(0, 10), start: a.slice(11, 16), end: b.slice(11, 16), kind: input.value, title: field(data, "title") })}`);
+    } else if (form.id === "time-form" && input.name === "kind" && input.value === "event" && form.querySelector('input[name="carry_title"]')) {
+      cd.window.swap(`/events/new?${new URLSearchParams({ date: field(data, "day"), start_time: field(data, "start_time"), end_time: field(data, "end_time"), title: field(data, "carry_title") })}`);
+    }
+  });
+})();
+
+} catch (err) { console.error('entry_type.js', err); }
+/* where_pick.js */
+try {
+// The event's Where row (István 2026-12-22): a place is picked from the menu; "New place…" opens the typed Address row under it and
+// "Online" the Link row, so typing never shares the picked row (_event_view_form.html, routers/calendar.py _where_from).
+(() => {
+  document.addEventListener("change", (e) => {
+    const pick = e.target && e.target.closest && e.target.closest("cd-choice.where-pick");
+    if (!pick) return;
+    const form = pick.closest("form") || document;
+    const value = String(pick.value || "");
+    form.querySelectorAll("[data-where-row]").forEach((row) => {
+      const show = row.dataset.whereRow === value;
+      const was = !row.hidden;
+      row.hidden = !show;
+      if (show && !was) { const box = row.querySelector("input"); if (box) setTimeout(() => box.focus(), 0); }
+    });
+  });
+})();
+
+} catch (err) { console.error('where_pick.js', err); }

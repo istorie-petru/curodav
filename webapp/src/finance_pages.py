@@ -7,6 +7,7 @@ import sqlite3
 from datetime import date
 
 from . import finance, finance_stats
+from .i18n import N_
 
 TREND_MONTHS = 6
 CHART_MONTHS = 12
@@ -103,6 +104,11 @@ def month_page(conn: sqlite3.Connection, month: str, account: str = "", q: str =
             "open_accounts": [a for a in accounts if not a["closed"]]}
 
 
+def _pct_label(pct: int) -> str:
+    """A share as shown: a tiny income makes a huge share, so it stops at 999%+."""
+    return "999%+" if pct > 999 else f"{pct}%"
+
+
 def insights(conn: sqlite3.Connection, year: int, currency: str, today: date) -> dict:
     """A year in one currency: a row per month and a row per tag."""
     accounts = finance.list_accounts(conn)
@@ -121,11 +127,73 @@ def insights(conn: sqlite3.Connection, year: int, currency: str, today: date) ->
     for t in tags:
         t["limit"] = limits.get(t["tag"])
         t["pct"] = round(t["amount"] / spent_all * 100)
+    so_far = today.isoformat()[:7]
     for m in months:
         # How much of the month's income was spent: the bar in its row (over 100 when it spent more than came in).
-        m["used"] = round(m["spent"] / m["income"] * 100) if m["income"] else (100 if m["spent"] else 0)
-        m["so_far"] = m["month"] == today.isoformat()[:7]
-    totals["spent_pct"] = round(totals["spent"] / totals["income"] * 100) if totals["income"] else None
-    totals["kept_pct"] = round(totals["net"] / totals["income"] * 100) if totals["income"] else None
+        # No income at all: there is no share to show (None, the row says "No income"); a tiny income makes a huge share,
+        # so the label stops at "999%+" (2026-12-22: months without income read 100%, one with 0.01 income 475400%).
+        m["used"] = round(m["spent"] / m["income"] * 100) if m["income"] > 0 else (None if m["spent"] else 0)
+        m["used_label"] = "" if m["used"] is None else _pct_label(m["used"])
+        m["so_far"] = m["month"] == so_far
+    # Adaptive (István 2026-12-22): a year that earned is read against its income; a year with (almost) no income recorded
+    # is read against itself: the months against an average month, the cards about spending, the biggest tag, the balance.
+    earning = totals["income"] > 0 and totals["income"] * 10 >= totals["spent"]
+    full = [m["spent"] for m in months if m["spent"] and not m["so_far"]] or [m["spent"] for m in months if m["spent"]]
+    average = round(sum(full) / len(full)) if full else 0
+    if not earning:
+        top = max([m["spent"] for m in months] + [1])
+        for m in months:
+            m["bar"] = round(m["spent"] / top * 100)
+            m["vs"] = round((m["spent"] - average) / average * 100) if average and m["spent"] else None
+    last = finance_stats.year_months(finance.list_transactions(conn, {"date_from": f"{year - 1:04d}-01-01", "date_to": f"{year - 1:04d}-12-31"}),
+                                     {a["uid"]: a for a in accounts}, year - 1, currency)
+    last_income = sum(m["income"] for m in last)
+    cards = _cards(totals, months, tags, accounts, currency, year, earning, average, last_income, year == today.year)
     return {"currency": currency, "currencies": currencies, "months": months, "totals": totals, "tags": tags,
-            "has_accounts": bool(accounts)}
+            "has_accounts": bool(accounts), "cards": cards, "earning": earning}
+
+
+def _card(label: str, value=None, text: str = "", signed: bool = False, sub: str = "", **args) -> dict:
+    """One card: a label, a sum (or a short text), and the quiet line under it (translated in the template with args)."""
+    return {"label": label, "value": value, "text": text, "signed": signed, "sub": sub, "args": args}
+
+
+def _cards(totals, months, tags, accounts, currency, year, earning, average, last_income, this_year) -> list[dict]:
+    """The cards above the months. They change with the year: against the income when money came in, about the spending
+    itself when it did not. Each line under a sum says only what is true for this year's numbers."""
+    cards = []
+    if not totals["spent"] and not totals["income"]:
+        return [_card(N_("Spent"), 0, sub=N_("Nothing yet in %(y)s"), y=year)]
+    if earning:
+        income, net = totals["income"], totals["net"]
+        if last_income > 0:
+            change = round((income - last_income) / last_income * 100)
+            cards.append(_card(N_("Income"), income, sub=N_("%(p)s vs %(y)s"), p=("+" if change > 0 else "") + _pct_label(change) if change <= 999 else "999%+", y=year - 1))
+        else:
+            cards.append(_card(N_("Income"), income, sub=N_("in %(y)s"), y=year))
+        cards.append(_card(N_("Spent"), totals["spent"], sub=N_("%(p)s of the income"), p=_pct_label(round(totals["spent"] / income * 100))))
+        if net >= 0:
+            cards.append(_card(N_("Left"), net, signed=True, sub=N_("%(p)s kept"), p=_pct_label(round(net / income * 100))))
+        else:
+            cards.append(_card(N_("Left"), net, signed=True, sub=N_("%(p)s more than came in"), p=_pct_label(round(-net / income * 100))))
+    else:
+        cards.append(_card(N_("Spent"), totals["spent"], sub=N_("about %(a)s a month"), a=round(average, -2), money=True))  # whole units, like the tag rows
+        spending = [m for m in months if m["spent"]]
+        if len(spending) > 1:
+            top = max(spending, key=lambda m: m["spent"])
+            cards.append(_card(N_("Most in a month"), top["spent"], sub=top["title"]))
+        tagged = [t for t in tags if t["tag"]]
+        if tagged:
+            cards.append(_card(N_("Mostly on"), text=tagged[0]["tag"], sub=N_("%(p)s of the spending"), p=_pct_label(tagged[0]["pct"])))
+        if this_year:
+            mine = [a for a in accounts if a["currency"] == currency and not a["closed"]]
+            balance = sum(a["balance"] for a in mine)
+            if mine and balance > 0 and average > 0:
+                cards.append(_card(N_("Balance"), balance, sub=N_("lasts about %(n)s months at this rate"), n=balance // average))
+            elif mine:
+                cards.append(_card(N_("Balance"), balance, signed=True, sub=N_("across %(n)s accounts") if len(mine) > 1 else N_("in one account"), n=len(mine)))
+        if totals["income"] > 0:
+            cards.append(_card(N_("Income"), totals["income"], sub=N_("in %(y)s"), y=year))
+    if totals["saved"]:
+        cards.append(_card(N_("Into savings"), totals["saved"], signed=True, sub=N_("moved, not spent")))
+    return cards

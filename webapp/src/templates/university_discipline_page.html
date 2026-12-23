@@ -77,7 +77,7 @@
     {% call line(r.category_label, '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'Open the book', items=[
         {'href': '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'icon': 'edit', 'label': _('Edit'), 'modal': true},
         {'form_action': '/settings/academic/reading/' ~ r.task_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': _('Remove from the course'), 'danger': true}]) %}
-        {% if r.citation_id %}<a href="/library/{{ r.citation_id }}" data-modal>{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}{% if r.author %}<small class="uni-line-sub">{{ r.author }}{% if r.locator %}, {{ r.locator }}{% endif %}</small>{% elif r.locator %}<small class="uni-line-sub">{{ r.locator }}</small>{% endif %}
+        {% if r.citation_id %}<a href="/plack?open={{ r.citation_id|urlencode }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}{% if r.author %}<small class="uni-line-sub">{{ r.author }}{% if r.locator %}, {{ r.locator }}{% endif %}</small>{% elif r.locator %}<small class="uni-line-sub">{{ r.locator }}</small>{% endif %}
     {% endcall %}
     {% endfor %}
     {{ add_line('/settings/academic/reading/new?discipline=' ~ enc, 'Add a book') }}

@@ -13,7 +13,9 @@
     <button type="button" class="task-check is-{{ t.status }}" data-task-check data-uid="{{ t.uid }}" data-status="{{ t.status }}" aria-pressed="{{ 'true' if _done else 'false' }}" aria-label="{{ (_('Mark as not done: ') if _done else _('Mark as done: ')) ~ t.title }}" title="{{ status_labels[t.status] }}">{{ icon('check', 'icon-sm') }}</button>
     <span class="task-row-main">
         <a class="contact-row task-row-title" href="/tasks/{{ t.uid }}" data-modal>{{ t.title }}</a>
-        {% if _tag %}<a class="task-row-tag" href="/labels/{{ _tag.label | urlencode }}?tag={{ _tag.name | urlencode }}">{{ _tag.name }}</a>{% endif %}
+        {# A tag opens its space's page filtered to it (as the sidebar's tag links do); a space opens its page; a tag in no space has no page. #}
+        {% if _tag and _tag.space %}<a class="task-row-tag" href="/groups/{{ _tag.space | urlencode }}{% if not _tag.is_space %}?tag={{ _tag.name | urlencode }}{% endif %}">{{ _tag.name }}</a>
+        {% elif _tag %}<span class="task-row-tag">{{ _tag.name }}</span>{% endif %}
     </span>
     <span class="task-row-date{% if _late %} is-late{% endif %}">{% if t.due_at %}{{ t.due_at | relative_date }}{% endif %}</span>
     {{ action_menu([

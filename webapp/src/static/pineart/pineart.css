@@ -147,7 +147,7 @@ nav.views button.active {
   background: color-mix(in srgb, var(--color-danger) 16%, var(--color-surface));
   color: var(--color-danger);
 }
-input[type=search],
+input[type=search]:not([data-header-search]),
 input[type=text],
 input[type=number],
 input[type=url],
@@ -162,12 +162,12 @@ textarea {
   padding: 10px 14px;
   font-size: var(--text-md);
 }
-input::placeholder,
+input:not([data-header-search])::placeholder,
 textarea::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
 }
-input[type=search]:focus,
+input[type=search]:not([data-header-search]):focus,
 input[type=text]:focus,
 input[type=number]:focus,
 input[type=url]:focus,
@@ -296,7 +296,7 @@ input[type=radio]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
-/* The switch is Curodav's own (style.css .switch; ui/fields.js CCUI.switchBox). */
+/* The switch is Curodav's own: cd-switch. */
 .switch input:disabled + .slider {
   opacity: 0.5;
   cursor: not-allowed;
@@ -380,7 +380,7 @@ section.view.active {
 }
 h2.view-title {
   font-size: var(--text-xl);
-  font-weight: var(--font-weight-bold);
+  font-weight:var(--font-weight-regular);
   margin: 0 0 4px;
 }
 p.view-desc {
@@ -663,7 +663,7 @@ p.view-desc {
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-size: 12px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   padding: 6px 12px;
   border-radius: 18px;
   border: none;
@@ -785,21 +785,23 @@ p.view-desc {
   max-height: 88vh;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
 }
+.modal[data-modal-kind="new"] {
+  max-width: 560px;
+}
+.modal:is([data-modal-kind="upload"], [data-modal-kind="action"], [data-modal-kind="view"]) {
+  max-width: 440px;
+}
+.modal[data-modal-kind="find"] {
+  max-width: 560px;
+}
 .modal-header {
   display: block;
   flex-shrink: 0;
   padding: 20px 48px 14px 22px;
   border-bottom: 1px solid var(--color-border);
 }
-.modal-header h3 {
-  margin: 0 0 4px;
-  font-size: 15px;
-}
-.modal-header p.hint {
-  margin: 0;
-}
 .simple-modal-body,
-.link-modal-body,
+.rows-modal-body,
 .duplicates-modal-body {
   overflow-y: auto;
   flex: 1;
@@ -822,19 +824,13 @@ p.view-desc {
 .modal-footer .hint {
   margin: 0;
 }
-.delete-link {
-  background: none;
-  border: none;
-  color: var(--color-danger);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 8px 4px;
-  text-decoration: none;
-}
-.delete-link:hover {
-  text-decoration: underline;
-}
+/* A window of rows (cd.rows, cd.openRow): its inputs have no boxes, as in every View window of Curodav. */
+.rows-modal-body { padding: 16px 20px; width: 100%; }
+.rows-modal-body .vf-inline { flex: 1; }
+.rows-modal-body .vf-inline textarea { resize: none; }
+.modal-header:has(> .modal-header-menu) { padding-right: 88px; }
+.rows-modal-body .vf-inline :is(input[type=text], textarea, .custom-select) { width: 100%; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; }
+.rows-modal-body .vf-inline .custom-select { justify-content: flex-start; gap: 6px; }
 .field-grid {
   display: flex;
   gap: 16px;
@@ -900,7 +896,7 @@ p.view-desc {
 .modal .info-pane h3 {
   margin: 0 0 8px;
   font-size: 21px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
 }
 .modal .info-pane p.meta {
   color: var(--color-text-muted);
@@ -993,31 +989,22 @@ p.view-desc {
   color: var(--color-text-muted);
   font-style: italic;
 }
-.link-modal-body,
-.simple-modal-body {
-  padding: 22px;
-  width: 100%;
-}
-.link-modal-body h3,
 .simple-modal-body h3 {
   margin: 0 0 16px;
   font-size: 15px;
 }
-.link-modal-body label,
-.simple-modal-body label {
+.simple-modal-body label:not(.upload-zone) {
   display: block;
   font-size: 12px;
   color: var(--color-text-muted);
   margin: 12px 0 5px;
 }
-.link-modal-body input[type=text],
+.simple-modal-body label:not(.upload-zone):first-child {
+  margin-top: 0;
+}
 .simple-modal-body input[type=text],
 .simple-modal-body textarea,
 .simple-modal-body select {
-  width: 100%;
-}
-.duplicates-modal-body {
-  padding: 16px 22px;
   width: 100%;
 }
 .duplicates-modal-body .sidebar-list {
@@ -1079,22 +1066,6 @@ p.view-desc {
 }
 .crop-size {
   flex: 1;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  touch-action: none;
-}
-.crop-size span {
-  display: block;
-  width: 100%;
-  height: 4px;
-  border-radius: 99px;
-  background:
-    linear-gradient(
-      to right,
-      var(--color-accent) var(--fill, 100%),
-      rgba(127, 127, 127, 0.4) var(--fill, 100%));
 }
 .checkbox-list {
   max-height: 220px;
@@ -1146,7 +1117,7 @@ p.view-desc {
 }
 .board-card .board-name {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   margin-top: 9px;
   display: flex;
   align-items: center;
@@ -1276,7 +1247,7 @@ p.view-desc {
   user-select: none;
 }
 .graph-node--category text {
-  font-weight: 700;
+  font-weight:var(--font-weight-regular);
 }
 .tags-layout {
   display: flex;
@@ -1375,7 +1346,7 @@ p.view-desc {
 .tags-sidebar-tabs button.active {
   color: var(--color-text);
   border-bottom-color: var(--color-accent);
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
 }
 .tags-sidebar-tabs button:hover {
   color: var(--color-text);
@@ -1454,7 +1425,7 @@ p.view-desc {
   background: none;
   color: var(--color-text-muted);
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight:var(--font-weight-regular);
   cursor: pointer;
   transition: var(--transition-fast);
 }
@@ -1465,7 +1436,7 @@ p.view-desc {
 .settings-nav-item.active {
   background: var(--color-surface-2);
   color: var(--color-text);
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
 }
 .settings-content {
   flex: 1;
@@ -1499,7 +1470,7 @@ p.view-desc {
 .settings-group h4 {
   margin: 0 0 var(--space-3);
   font-size: var(--text-base);
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   color: var(--color-text);
 }
 .field-row {
@@ -1689,7 +1660,7 @@ p.view-desc {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   font-size: var(--text-sm);
 }
 .status-card-header .icon-btn {
@@ -1700,7 +1671,7 @@ p.view-desc {
   display: flex;
   align-items: center;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   margin: 0 0 4px;
 }
 .status-card-desc {
@@ -1716,7 +1687,7 @@ p.view-desc {
 }
 .links-group-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   margin: 0 0 10px;
   color: var(--color-text-muted);
 }
@@ -1785,7 +1756,7 @@ p.view-desc {
 .settings-card-row strong {
   display: block;
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   margin-bottom: 3px;
 }
 .settings-card-row p {
@@ -1871,32 +1842,6 @@ p.view-desc {
   border-radius: 50%;
   flex-shrink: 0;
 }
-.upload-preview {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 12px 0 4px;
-  max-height: 140px;
-  overflow: hidden;
-}
-.upload-preview img {
-  width: 62px;
-  height: 62px;
-  object-fit: cover;
-  border-radius: 8px;
-}
-.upload-more {
-  width: 62px;
-  height: 62px;
-  border-radius: 8px;
-  background: var(--color-surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
 .drop-overlay {
   position: fixed;
   inset: 0;
@@ -1911,7 +1856,7 @@ p.view-desc {
   border-radius: var(--radius-card);
   color: var(--color-text);
   font-size: 15px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   pointer-events: none;
   animation: drop-in 120ms ease-out;
 }
@@ -2174,7 +2119,7 @@ p.view-desc {
   top: 4px;
   left: 4px;
   font-size: 9px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   padding: 2px 6px;
   border-radius: 8px;
   background: var(--color-accent);
@@ -2403,7 +2348,7 @@ nav.views button {
   color: var(--fg-secondary);
   font: inherit;
   font-size: var(--text-sm);
-  font-weight: var(--font-weight-bold);
+  font-weight:var(--font-weight-regular);
   text-align: left;
 }
 nav.views button:hover {
@@ -2414,9 +2359,10 @@ nav.views button.active {
   background: var(--accent-neutral-subtle-strong);
   color: var(--fg-primary);
 }
+/* Icons the size of Sound's, Plack's and Captures' sidebar icons (István 2026-12-21: one look for the apps' sidebars). */
 .sidebar .micon svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   stroke-width: 2;
 }
 nav.views button > span:not(.micon) {
@@ -2526,7 +2472,7 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
   margin: 0;
 }
 
-/* Pineart's switches under Curodav's crop editor (avatar_cropper.js). */
+/* Pineart's switches under Curodav's crop editor. */
 .cropper-switch {
   display: flex;
   align-items: center;
@@ -2731,7 +2677,7 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
   flex: 1;
   margin: 0;
   font-size: 20px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
   line-height: 1.3;
   padding: 4px 6px;
   margin-left: -6px;
@@ -2744,12 +2690,12 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
 }
 .pin-title.is-empty {
   color: var(--color-text-muted);
-  font-weight: 500;
+  font-weight:var(--font-weight-regular);
 }
 .pin-title-input {
   flex: 1;
   font-size: 20px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
 }
 .pin-head > .vi-state {
   position: absolute;
@@ -2782,7 +2728,7 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
 .modal .info-pane h3.pin-section {
   margin: 22px 0 10px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight:var(--font-weight-regular);
 }
 .pin-more {
   display: grid;

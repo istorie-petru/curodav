@@ -5,7 +5,7 @@ from src/notifications.py.
 - GET  /notifications/panel            -> the panel's HTML (Notifications and Processes tabs)
 - GET  /notifications/{id}/open        -> marks it read and goes to its page
 - POST /notifications/{id}/read        -> marks one read (a click opens its card in the panel)
-- POST /notifications/quiet            -> keeps a quiet toast in the list (static/toast.js), already read
+- POST /notifications/quiet            -> keeps a quiet toast in the list (static/ui/kit/feedback.js), already read
 - POST /notifications/read             -> all read
 - POST /notifications/clear            -> the whole list removed, unread ones too
 - POST /notifications/processes/clear  -> finished processes removed

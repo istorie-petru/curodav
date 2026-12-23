@@ -2,7 +2,7 @@
 .cdx-footnote-ref {
   cursor: pointer;
   color: var(--accent);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-text);
   padding: 0 2px;
 }
 
@@ -40,7 +40,7 @@
 }
 .cdx-footnote-footer__heading {
   font-size: 0.8em;
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-text);
   color: var(--fg-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -99,17 +99,6 @@
 }
 .cdx-footnote-menu-btn:hover {
   background: var(--accent-neutral-hover);
-}
-.cdx-footnote-menu {
-  z-index: var(--z-popover, 1000);
-  display: flex;
-  flex-direction: row;
-  gap: 2px;
-  padding: 3px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--elevation-2);
 }
 .cdx-footnote-kinds {
   display: flex;

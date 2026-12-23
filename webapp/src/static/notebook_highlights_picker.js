@@ -35,6 +35,6 @@
     document.dispatchEvent(new CustomEvent("cc-highlight-picked", {
       detail: { quote: item.dataset.quote, citation: item.dataset.citation, citationUid: item.dataset.citationUid, color: item.dataset.color },
     }));
-    if (window.CCModal) window.CCModal.close();
+    cd.window.close();
   });
 })();

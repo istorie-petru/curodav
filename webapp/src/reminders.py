@@ -3,10 +3,12 @@
 The one reminder primitive the spec allows, plus the one extra mechanism
 it names:
 
-- **Events** remind at their start -- or at each of their own
-  `reminders` offsets (minutes before start, imported VALARMs) when they
-  have any. Timed events only; all-day events are covered by nothing
-  here (they have no moment to fire at).
+- **Events** remind at each of their own `reminders` offsets (minutes
+  before start, 0 at the start, imported VALARMs). An event with none is
+  not announced (István 2026-12-22: an empty list means no reminder, on
+  the web, the phones and here; migration 189 gave every older event that
+  relied on the old implicit "at its start" a real 0). Timed events only;
+  all-day events are covered by nothing here (they have no moment to fire at).
 - **Tasks** and **habits** remind on the day they're due: one morning
   digest each (generic when more than one -- "You have 3 tasks due
   today", never a list), at the digest time.
@@ -53,7 +55,7 @@ TICK_SECONDS = 60
 TYPES_KEY = "push_types"
 TYPES: tuple[str, ...] = ("events", "tasks", "habits", "blocks")
 TYPE_LABELS = {
-    "events": "Events, when they start",
+    "events": "Events, at their reminders",
     "tasks": "Tasks due today (morning)",
     "habits": "Habits due today (morning, or at their own time)",
     "blocks": "Sleep & leisure time starting",
@@ -187,7 +189,7 @@ def _event_notifications(conn, now: datetime) -> list[Notification]:
             if start is None or start.date() != day:
                 continue
             offsets = [int(m) for m in (e.get("reminders") or []) if isinstance(m, (int, float)) and 0 <= m <= 7 * 24 * 60]
-            for minutes in offsets or [0]:
+            for minutes in offsets:
                 moment = start - timedelta(minutes=minutes)
                 if not _in_window(moment, now):
                     continue

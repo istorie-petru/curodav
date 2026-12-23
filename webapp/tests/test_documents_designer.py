@@ -58,7 +58,7 @@ def test_the_documents_tab_is_a_list_and_new_asks_for_a_title_first(docs):
     assert docs.get("/documents/doc?path=" + quote(copied)).json()["doc"]["title"] == "My example"
     designer_page = docs.get("/documents/edit?path=" + quote(first)).text
     assert "data-dd-inspector" in designer_page and "/documents/open" not in designer_page and "data-dd-new" not in designer_page
-    assert 'href="/documents" title="Up to Documents"' in designer_page
+    assert 'up-href="/documents" up-label="Up to Documents"' in designer_page
 
 
 def test_saving_keeps_only_known_parts_and_design_choices_that_exist(docs):

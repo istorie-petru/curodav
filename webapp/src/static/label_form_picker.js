@@ -1,6 +1,6 @@
 // Label form modal: toggles Project date fields when "Enable Project" is checked,
 // and shows a confirm sheet when turning off Space/Project that had real data.
-// Loaded globally in base.html so modal.js's wireContent() can init it.
+// Loaded globally in base.html so ui/kit/window.js's wireContent() can init it.
 
 (function () {
     function init(root) {
@@ -50,16 +50,9 @@
                 const confirmMsg = checkConfirmOnSwitchAway(e.target);
                 if (confirmMsg) {
                     // Use the existing confirm-sheet mechanism
-                    window.ccConfirmSheet({
-                        anchor: e.target,
-                        message: confirmMsg,
-                        onConfirm: () => {
-                            enforceMutualExclusivity(e.target);
-                        },
-                        onCancel: () => {
-                            e.target.checked = !e.target.checked; // Revert
-                            updateProjectFieldsVisibility();
-                        },
+                    cd.confirm(confirmMsg).then((yes) => {
+                        if (!yes) { e.target.checked = !e.target.checked; updateProjectFieldsVisibility(); return; }
+                        enforceMutualExclusivity(e.target);
                     });
                 } else {
                     enforceMutualExclusivity(e.target);
@@ -76,6 +69,5 @@
         }
     }
 
-    // Exported for modal.js wireContent()
-    window.CCLabelFormPicker = { init };
+    cd.onContent(init);
 })();

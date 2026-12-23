@@ -3,7 +3,8 @@
 Feature document: curodav-notes/documentation/features/api-and-mcp.md
 
 These paths skip the session-cookie middleware (auth.API_PATHS) and accept only `Authorization: Bearer`, so a
-browser session can never be used to reach them and they stay closed on an install without a login.
+browser session can never be used to reach them and they stay closed on an install without a login. The one other way in is a web
+app's media cookie, for the files its pictures and players load (api_contract.media_cookie).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 
-from . import access_tokens, clock
+from . import access_tokens, api_contract, clock
 from .auth import client_ip
 from .deps import get_db
 from .routers.settings_api_access import base_url
@@ -52,18 +53,34 @@ def _deny(request: Request, status: int, error: str, message: str) -> HTTPExcept
                          headers={"WWW-Authenticate": challenge})
 
 
+def _media(request: Request, conn) -> dict[str, Any] | None:
+    """The token of a page's media cookie. One that ended counts as no token at all, not as a guess: a page may ask for a hundred
+    covers at once, and the address it shares with a phone must not be shut out for that."""
+    for app in access_tokens.WEB_APPS:
+        secret = api_contract.media_cookie(request, app)
+        token = access_tokens.check_media(conn, app, secret) if secret else None
+        if token and access_tokens.web_token_reaches(token, request.url.path):
+            return token
+    return None
+
+
 def authenticate(request: Request, conn, scope: str | None = "read") -> dict[str, Any]:
     key = client_ip(request)
     if len(_recent_failures(key)) >= FAILED_MAX:
         raise HTTPException(status_code=429, detail={"error": "rate_limited", "message": "Too many failed attempts; try later."},
                             headers={"Retry-After": str(FAILED_WINDOW_SECONDS)})
     secret = _bearer(request)
-    token = access_tokens.check_token(conn, secret, None)
-    if token is None:
+    token = _media(request, conn) if secret is None else access_tokens.check_token(conn, secret, None)
+    if token is None or (secret and access_tokens.is_media(token)):
+        if secret and access_tokens.ran_out(conn, secret):
+            raise _deny(request, 401, "expired_token", "The token ran out.")
         if secret:
             _failed.setdefault(key, []).append(clock.now().timestamp())
             raise _deny(request, 401, "invalid_token", "The token is unknown, expired or revoked.")
         raise _deny(request, 401, "", "A bearer token is required.")
+    request.state.api_caller = token.get("name") or ""  # for the log of failed calls (api_log.py)
+    if access_tokens.is_web(token) and not access_tokens.web_token_reaches(token, request.url.path):
+        raise _deny(request, 403, "insufficient_scope", "This web app's token is for its own part of the API.")
     if scope is not None and not access_tokens.has_scope(token, scope):
         raise _deny(request, 403, "insufficient_scope", f"This token may not use {scope}; change its access in Settings, API access.")
     return token

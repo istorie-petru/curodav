@@ -1,6 +1,7 @@
 """New files made in the explorer from the Templates folder, and the page's right-click menu."""
 
 import pytest
+from cd_tags import tag
 from fastapi.testclient import TestClient
 
 from src import main
@@ -138,8 +139,7 @@ def test_the_sidebar_tree_is_the_folders_as_they_are(client):
 
 
 def _new_menu(page: str) -> str:
-    start = page.index('id="explorer-new-menu"')
-    return page[start:page.index('id="explorer-context"', start)]
+    return tag(page, "cd-menu", id="explorer-new-menu").inner
 
 
 def test_a_folder_row_says_what_can_be_made_in_it_for_its_own_menu(client):

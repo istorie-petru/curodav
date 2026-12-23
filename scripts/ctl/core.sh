@@ -29,6 +29,29 @@ restore_db() {
   log "Restored the data from $(basename "$snapshot")."
 }
 
+# The API tokens and connected apps of the data that was replaced go into the restored database: one revoked since the snapshot
+# stays revoked, a phone paired since keeps working. The service must be stopped. Only columns both databases have are copied.
+keep_tokens() {
+  local from="$1"
+  runuser -u "$APP_USER" -- python3 -I - "$from" "$DB_FILE" <<'PY' || { err "The API tokens are those of the snapshot, not today's: look at them in Settings, API access."; return 1; }
+import sqlite3, sys
+now, back = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True), sqlite3.connect(sys.argv[2])
+def columns(conn, table):
+    return [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+for table in ("api_tokens", "oauth_clients", "oauth_codes", "oauth_spent_refresh"):
+    both = [c for c in columns(now, table) if c in columns(back, table)]
+    if not both:
+        continue  # a release from before API tokens has nothing to keep them in
+    names, marks = ", ".join(both), ", ".join("?" * len(both))
+    back.execute(f"DELETE FROM {table}")
+    back.executemany(f"INSERT INTO {table} ({names}) VALUES ({marks})", now.execute(f"SELECT {names} FROM {table}").fetchall())
+back.commit()
+back.close()
+now.close()
+PY
+  log "API tokens and paired phones are kept as they were just now."
+}
+
 prune_snapshots() {
   # shellcheck disable=SC2012
   { ls -1t "${BACKUP_DIR}"/pre-update-*.sqlite 2>/dev/null || true; } | tail -n +$((KEEP_SNAPSHOTS + 1)) | while read -r old; do rm -f "$old"; done
@@ -330,8 +353,10 @@ app_python() {
 # use '||', where 'set -e' does not apply. Packages are copied, not hardlinked, out of uv's cache, which the app user owns.
 build_release() {
   local source="$1" release_dir="$2"
-  local python
+  local python extras=""
   python="$(app_python)"
+  # Captures' AI packages (onnxruntime, numpy, tokenizers) stay in every release once 'apps captures ai install' asked for them.
+  [ -e "${SHARED_DIR}/captures-ai" ] && extras="--extra ai"
   rsync -a --exclude .git "$source/" "$release_dir/" || return 1
   chmod 0755 "$release_dir" || return 1
   chown -R "$APP_USER":"$APP_USER" "$release_dir" || return 1
@@ -339,7 +364,7 @@ build_release() {
     set -euo pipefail
     export HOME='${SHARED_DIR}'
     cd '${release_dir}/webapp'
-    uv sync --frozen --no-dev --compile-bytecode --link-mode=copy --python '${python}'
+    uv sync --frozen --no-dev ${extras} --compile-bytecode --link-mode=copy --python '${python}'
   " || { err "Building the release failed -- aborting, nothing swapped."; return 1; }
   chown -R -h root:root "$release_dir" || return 1
   if [ ! -x "${release_dir}/.venv/bin/python" ]; then
@@ -624,8 +649,10 @@ cmd_revert() {
   SERVICE_STOPPED=1
   systemctl stop "${APP_NAME}.service" || true
   if [ "$restore" -eq 1 ]; then
-    snapshot_db "${BACKUP_DIR}/before-revert-$(date +%Y%m%d_%H%M%S).sqlite" || exit 1
+    local replaced="${BACKUP_DIR}/before-revert-$(date +%Y%m%d_%H%M%S).sqlite"
+    snapshot_db "$replaced" || exit 1
     restore_db "$snapshot" || exit 1
+    if [ -f "$replaced" ]; then keep_tokens "$replaced" || true; fi
     rm -f "$SNAPSHOT_FILE"
   fi
   atomic_symlink "$target" "$CURRENT_LINK"
@@ -713,16 +740,21 @@ cmd_login() {
 
 # 'backup rehearse | status | copy | disk MOUNT_POINT | disk --off' (roadmap SV-1): the app's own backups, checked by
 # restoring the newest into a throw-away copy, and copied to a second disk. The work is src/backup_watch.py, run as the app.
+# 'backup now | password | setup [--existing] | snapshots | restore SNAPSHOT [--to DIR | --live]' (SV-13): backups that keep only differences, in
+# restic repositories on this disk and the second one. The app starts them by itself; the work is src/restic_backup.py, run as the app.
 backup_usage() {
   err "Usage: curodav-ctl backup rehearse | status | copy | disk MOUNT_POINT | disk --off"
+  err "       curodav-ctl backup now | password | setup [--existing] | snapshots | restore SNAPSHOT [--to DIR | --live]"
   exit 2
 }
 
-backup_python() {
+backup_module() {
   [ -L "$CURRENT_LINK" ] || { err "Nothing is deployed yet."; exit 1; }
-  runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.backup_watch "${@:3}"' \
+  runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m "$3" "${@:4}"' \
     _ "$ENV_FILE" "$CURRENT_LINK" "$@"
 }
+backup_python() { backup_module src.backup_watch "$@"; }
+restic_python() { backup_module src.restic_backup "$@"; }
 
 cmd_backup() {
   local action="${1:-}"
@@ -730,8 +762,55 @@ cmd_backup() {
   case "$action" in
     rehearse | status | copy) [ $# -eq 0 ] || backup_usage; require_root; backup_python "$action" ;;
     disk) [ $# -eq 1 ] || backup_usage; require_root; backup_disk "$1" ;;
+    setup) [ $# -eq 0 ] || [ "$*" = --existing ] || backup_usage; require_root; backup_setup "$@" ;;
+    now | snapshots | password) [ $# -eq 0 ] || backup_usage; require_root; restic_python "$action" ;;
+    restore)
+      if [ $# -eq 2 ] && [ "$2" = --live ]; then
+        require_root
+        log "Putting snapshot $1 back over the live data. A snapshot of now is made first; files made since stay."
+        restic_python restore "$1" --live
+      else
+        [ $# -eq 1 ] || { [ $# -eq 3 ] && [ "$2" = --to ]; } || backup_usage
+        require_root
+        backup_restore "$1" "${3:-}"
+      fi
+      ;;
     *) backup_usage ;;
   esac
+}
+
+# The app does this by itself at its first backup; this makes it happen now, installs restic when it is missing, and repairs.
+backup_setup() {
+  [ -L "$CURRENT_LINK" ] || { err "Nothing is deployed yet."; exit 1; }
+  if ! command -v restic >/dev/null 2>&1; then
+    command -v apt-get >/dev/null 2>&1 || { err "Install restic by hand first."; exit 1; }
+    log "Installing restic..."
+    apt-get update -qq || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends restic || { err "restic could not be installed."; exit 1; }
+  fi
+  restic_python setup "$@"
+}
+
+# Restores a snapshot into a new folder, never the live data. A folder named with --to is made for the app's user here, since
+# it may be on a disk only root can write to; the app then checks it again and refuses anything that is not new and empty.
+backup_restore() {
+  local snapshot="$1" dir="${2:-}" made=0
+  if [ -z "$dir" ]; then
+    restic_python restore "$snapshot"
+    return
+  fi
+  dir="$(realpath -m "$dir")"
+  if [ ! -e "$dir" ]; then
+    case "$dir/" in
+      "$(realpath -m "$DATA_DIR")"/*) err "${dir} is part of the live data; choose a folder outside it."; exit 1 ;;
+    esac
+    install -d -m 0700 -o "$APP_USER" "$dir"
+    made=1
+  fi
+  if ! restic_python restore "$snapshot" --to "$dir"; then
+    [ "$made" -eq 0 ] || rmdir "$dir" 2>/dev/null || true
+    exit 1
+  fi
 }
 
 # The second disk: a mounted disk that is not the data's. Its folder curodav-backups/ holds a marker, so the app writes nothing
@@ -757,4 +836,5 @@ backup_disk() {
   touch "${target}/.curodav-backup-disk"
   chown -R "${APP_USER}:" "$target"
   backup_python disk "$target"
+  log "Everything goes there with the next backup, encrypted. Keep its password off this server: sudo curodav-ctl backup password"
 }

@@ -10,8 +10,8 @@
   const $ = (sel, box) => (box || root).querySelector(sel);
   const $$ = (sel, box) => Array.from((box || root).querySelectorAll(sel));
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const icon = (name) => window.CCUI.icon(name);
-  const toast = (m) => window.CCUI.toast(m);
+  const icon = (name) => cd.icon(name);
+  const toast = (m) => cd.toast(m);
   const path = root.dataset.path;
 
   let doc = JSON.parse($("[data-dd-doc]").textContent);
@@ -349,8 +349,8 @@
     const typing = e.target.closest && e.target.closest("input, textarea, [contenteditable]");
     if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === "z") { e.preventDefault(); travel(e.shiftKey ? 1 : -1); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { e.preventDefault(); print(""); }
-    if (e.key === "Escape" && (open || picked.size) && !typing && !document.querySelector(".modal-overlay.open, #modal-overlay.open")) showDocument();
-    if ((e.key === "Delete" || e.key === "Backspace") && picked.size && !typing && !document.querySelector(".modal-overlay.open, #modal-overlay.open")) { e.preventDefault(); removePicked(); }
+    if (e.key === "Escape" && (open || picked.size) && !typing && !cd.window.isOpen()) showDocument();
+    if ((e.key === "Delete" || e.key === "Backspace") && picked.size && !typing && !cd.window.isOpen()) { e.preventDefault(); removePicked(); }
   });
 
   function applyZoom() {
@@ -427,8 +427,7 @@
     const b = el("button", "dd-pick");
     const txt = el("span", "", (list.find((x) => x.uid === current) || {}).name || t("Choose"));
     b.type = "button"; b.setAttribute("aria-label", label); b.append(txt, icon("chevron-down"));
-    b.addEventListener("click", () => window.CCUI.menu.open({ anchor: b, matchWidth: true, find: list.length > 8 ? t("Find") : undefined,
-      entries: list.map((x) => ({ label: x.name, checked: x.uid === current, onSelect: () => { current = x.uid; txt.textContent = x.name; onPick(x.uid); } })) }));
+    b.addEventListener("click", () => cd.menu(b, list.map((x) => ({ label: x.name, checked: x.uid === current, onSelect: () => { current = x.uid; txt.textContent = x.name; onPick(x.uid); } })), { matchWidth: true, find: list.length > 8 ? t("Find") : undefined }));
     return b;
   }
 
@@ -553,7 +552,7 @@
     const more = el("button", "icon-btn dd-module-more");
     more.type = "button"; more.setAttribute("aria-label", t("Actions for %(a)s", { a: info(m.type).label })); more.setAttribute("aria-haspopup", "true");
     more.append(icon("more"));
-    more.addEventListener("click", () => window.CCUI.menu.open({ anchor: more, align: "right", ariaLabel: more.getAttribute("aria-label"), entries: partMenu(m) }));
+    more.addEventListener("click", () => cd.menu(more, partMenu(m), { align: "right", label: more.getAttribute("aria-label") }));
     head.append(btn, more);
     li.append(head);
     li.addEventListener("dragstart", (e) => { e.stopPropagation(); e.dataTransfer.setData("application/x-dd-part", dragIds(m.id)); e.dataTransfer.effectAllowed = "move"; li.classList.add("is-dragging"); });
@@ -653,7 +652,7 @@
     if (menu) {
       const more = el("button", "icon-btn"); more.type = "button"; more.setAttribute("aria-label", t("Actions for %(a)s", { a: title })); more.setAttribute("aria-haspopup", "true");
       more.append(icon("more"));
-      more.addEventListener("click", () => window.CCUI.menu.open({ anchor: more, align: "right", ariaLabel: more.getAttribute("aria-label"), entries: menu }));
+      more.addEventListener("click", () => cd.menu(more, menu, { align: "right", label: more.getAttribute("aria-label") }));
       insp.tools.append(more);
     }
     insp.body.replaceChildren(...nodes);
@@ -835,8 +834,7 @@
     showDocument();
     const after = history.pos;
     const msg = list.length === 1 ? t("1 part removed.") : t("%(a)s parts removed.", { a: list.length });
-    if (window.ccToast) window.ccToast({ message: msg, actionLabel: t("Undo"), onAction: () => { if (history.pos === after) travel(-1); } });
-    else toast(msg);
+    cd.toast({ message: msg, actionLabel: t("Undo"), onAction: () => { if (history.pos === after) travel(-1); } });
   }
   $$("[data-dd-sel]").forEach((b) => b.addEventListener("click", () => {
     const what = b.dataset.ddSel;
@@ -943,7 +941,7 @@
 
   // All parts (István 2026-12-20): every part this kind prints, in a window of its own with a search, grouped, each with what it is.
   function allParts(groups, addIt) {
-    const m = window.CCUI.modal.open({ title: t("Add a part"), className: "dd-parts-window" });
+    const m = cd.window({ title: t("Add a part"), kind: "find", size: "large", cancel: t("Cancel"), className: "dd-parts-window" });
     const find = el("input", "dd-parts-find"); find.type = "search"; find.autocomplete = "off"; find.setAttribute("aria-label", t("Find a part"));
     const findBox = el("label", "dd-parts-findbox"); findBox.append(icon("search"), find);
     const list = el("div", "dd-parts-list");
@@ -977,8 +975,7 @@
   // From a note (István 2026-12-17: notes are copied in, never linked): a note, a tag's notes or a Markdown file becomes Text
   // parts at once, one a note, and is the document's own text from then on.
   function fromNote(anchorEl, where) {
-    window.CCUI.menu.open({ anchor: anchorEl, find: t("Find"), ariaLabel: t("From a note"),
-      entries: (choices.sources || []).map((x) => ({ label: x.name, onSelect: async () => {
+    cd.menu(anchorEl, (choices.sources || []).map((x) => ({ label: x.name, onSelect: async () => {
         let got;
         try { got = await (await api("/documents/doc/note?src=" + encodeURIComponent(x.uid))).json(); } catch (e) { toast(e.message); return; }
         const taken = new Set();
@@ -989,7 +986,7 @@
         changed(true);
         openPart(made[0].id);
         toast(made.length === 1 ? t("Copied in: it is this document's own text now.") : t("%(a)s notes copied in: they are this document's own text now.", { a: made.length }));
-      } })) });
+      } })), { find: t("Find"), label: t("From a note") });
   }
 
   // Every part's layout, under its own fields: width, alignment, the space around it, on which print it shows.
@@ -1264,7 +1261,7 @@
     const show = () => { txt.textContent = picked.length ? picked.join(", ") : t("None"); b.classList.toggle("is-empty", !picked.length); };
     show();
     const set = (next) => { picked = next; show(); onSet(picked.slice()); changed(false); };
-    b.addEventListener("click", () => window.CCUI.menu.open({ anchor: b, matchWidth: true, ariaLabel: label, className: "dd-words-menu", render: (panel) => {
+    b.addEventListener("click", () => cd.menu(b, null, { matchWidth: true, label: label, className: "dd-words-menu", render: (panel) => {
       const wrap = el("span", "search-field"), find = el("input");
       find.type = "text"; find.autocomplete = "off"; find.setAttribute("aria-label", t("Find or add a keyword"));
       wrap.append(icon("search"), find);
@@ -1324,12 +1321,12 @@
     });
     if (it.bank) kind.disabled = true;
     const menu = el("button", "icon-btn"); menu.type = "button"; menu.title = t("More"); menu.setAttribute("aria-label", t("Question %(a)s actions", { a: k + 1 })); menu.append(icon("more-horizontal"));
-    menu.addEventListener("click", () => window.CCUI.menu.open({ anchor: menu, entries: [
+    menu.addEventListener("click", () => cd.menu(menu, [
       { label: t("Move up"), icon: "arrow-up", disabled: k === 0, onSelect: () => { m.items.splice(k - 1, 0, m.items.splice(k, 1)[0]); changed(false); redraw(); } },
       { label: t("Move down"), icon: "arrow-down", disabled: k === m.items.length - 1, onSelect: () => { m.items.splice(k + 1, 0, m.items.splice(k, 1)[0]); changed(false); redraw(); } },
       { label: t("Duplicate"), icon: "copy", onSelect: () => { const c = JSON.parse(JSON.stringify(it)); c.id = newQuestion("short").id; delete c.bank; m.items.splice(k + 1, 0, c); changed(false); redraw(); } },
       { label: t("Remove the question"), icon: "trash", danger: true, onSelect: () => { m.items.splice(k, 1); changed(false); redraw(); refreshSummary(m); } },
-    ] }));
+    ]));
     head.append(num, kind, el("span", "spacer"), menu);
     card.append(head);
     const body = el("div", "dd-qcard-body");
@@ -1465,10 +1462,10 @@
     const redraw = () => { list.replaceChildren(...m.items.map((it, k) => questionCard(m, it, k, redraw))); refreshSummary(m); };
     redraw();
     const add = el("button", "btn btn-sm"); add.type = "button"; add.append(icon("plus"), el("span", "", t("Add a question")));
-    add.addEventListener("click", () => window.CCUI.menu.open({ anchor: add, ariaLabel: t("Add a question"), entries: (choices.qtypes || []).map((x) => ({ label: x.name, onSelect: () => {
+    add.addEventListener("click", () => cd.menu(add, (choices.qtypes || []).map((x) => ({ label: x.name, onSelect: () => {
       m.items.push(newQuestion(x.uid)); changed(false); redraw();
       const last = list.lastElementChild; if (last) { last.scrollIntoView({ block: "nearest" }); const f = last.querySelector("textarea, input"); if (f) f.focus(); }
-    } })) }));
+    } })), { label: t("Add a question") }));
     wrap.append(el("label", "", t("Questions")), list, add);
     return wrap;
   }
@@ -1873,7 +1870,7 @@
     const started = Date.now(), secs = () => Math.max(1, Math.round((Date.now() - started) / 1000));
     let label = "", pct = 0;
     const head = title;
-    const tst = window.ccToast({ title: head, message: " ", icon: "printer", persistent: true, progress: 0 });
+    const tst = cd.toast({ title: head, message: " ", icon: "printer", persistent: true, progress: 0 });
     const show = () => tst.set({ title: head, message: label + " · " + t("%(a)s s", { a: secs() }), icon: "printer", progress: pct / 100 });
     const w = {
       get open() { return tst.isAlive(); },
@@ -1883,12 +1880,12 @@
       tick() { show(); },
       done(text, buttons) {
         tst.dismiss();
-        window.ccToast({ title: name, message: text + " · " + t("%(a)s s", { a: secs() }), duration: 15000,
+        cd.toast({ title: name, message: text + " · " + t("%(a)s s", { a: secs() }), duration: 15000,
           actions: buttons.filter(([, kind]) => kind !== "ghost").map(([l, , act]) => ({ label: l, onAction: act })) });
       },
       failed(text, buttons) {
         tst.dismiss();
-        window.ccToast({ message: text, variant: "error", duration: 15000,
+        cd.toast({ message: text, variant: "error", duration: 15000,
           actions: buttons.filter(([, kind]) => kind !== "ghost").map(([l, , act]) => ({ label: l, onAction: act })) });
       },
     };
@@ -1944,7 +1941,7 @@
     return { key: stage, label, pct: (exam ? 5 : 0) + half + pct * scale };
   }
   async function print(what) {
-    if (!root.dataset.ready) { if (window.ccToast) window.ccToast({ message: t("TeX Live is not installed on the server, so the document cannot be printed yet."), variant: "error" }); return; }
+    if (!root.dataset.ready) { cd.toast({ message: t("TeX Live is not installed on the server, so the document cannot be printed yet."), variant: "error" }); return; }
     clearTimeout(saveTimer);
     if (what !== "answers") what = choices.teaching && walk().some((x) => x.type === "bank") ? "exam" : "";
     const exam = what === "exam";
@@ -1978,7 +1975,7 @@
         stop();
         const file = `/documents/jobs/${job}/file`, where = j.file || "";
         if (!w.open) {
-          if (window.ccToast) window.ccToast({ message: t("%(a)s is printed.", { a: name }), duration: 12000,
+          cd.toast({ message: t("%(a)s is printed.", { a: name }), duration: 12000,
             actionLabel: exam ? t("Download the ZIP") : t("Open the PDF"), onAction: () => window.open(file, "_blank", "noopener") });
           return;
         }
@@ -1992,7 +1989,7 @@
         stop();
         const why = j.error || t("see Builds");
         if (!w.open) {
-          if (window.ccToast) window.ccToast({ message: t("%(a)s could not be printed: %(b)s", { a: name, b: why }), variant: "error", duration: 12000 });
+          cd.toast({ message: t("%(a)s could not be printed: %(b)s", { a: name, b: why }), variant: "error", duration: 12000 });
           return;
         }
         return w.failed(t("%(a)s could not be printed: %(b)s", { a: name, b: why }),

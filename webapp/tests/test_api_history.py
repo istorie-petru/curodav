@@ -69,8 +69,8 @@ def test_undoing_a_new_note_removes_it(conn):
 
 
 def test_a_library_change_is_undone_with_its_ratings(conn):
-    uid = _call(conn, "library_save_entry", entry={"type": "film", "title": "Stalker"})["uid"]
-    _call(conn, "library_set_tracking", uid=uid, status="finished", rating=5)
+    uid = _call(conn, "plack_save_item", entry={"type": "film", "title": "Stalker"})["uid"]
+    _call(conn, "plack_set_tracking", uid=uid, status="finished", rating=5)
     api_history.undo(conn, _latest(conn)["uid"])
     assert api_service.get_citation(conn, uid)["media"]["status"] is None
 
@@ -161,3 +161,22 @@ def test_exam_items_are_known_in_one_query_and_get_their_menu(conn):
     uid, kind = (next(iter(known["event"])), "event") if known["event"] else (next(iter(known["task"])), "task")
     assert university_context.menu_for(conn, kind, uid)
     assert university_context.menu_for(conn, kind, "not-an-exam") == []
+
+
+def test_every_discipline_read_at_once_is_the_snapshot_of_each(conn):
+    """A backup's window reads all disciplines at once (api_history.disciplines); each must be exactly what take() reads alone."""
+    _semester_with_biology(conn)
+    _call(conn, "academic_save_discipline", name="Chemistry")
+    for name, day in (("Biology", "Monday"), ("Chemistry", "Tuesday")):
+        _call(conn, "academic_save_class_slot", discipline=name, weekday=day, start="10:00", end="12:00")
+        _call(conn, "academic_save_evaluation", discipline=name,
+              way={"name": "Exam", "weight": "100", "exams": [{"title": "Written", "day": "2027-01-20", "start": "09:00", "end": "11:00"}]})
+    db.upsert_task(conn, {"uid": "loose", "title": "Read ch. 2", "description": "", "status": "active", "created_at": "x", "updated_at": "x"})
+    conn.execute("INSERT INTO object_labels (object_type, object_id, label_name) VALUES ('task', 'loose', 'biology'), ('contact', 'c1', 'BIOLOGY')")
+    conn.commit()
+    keys = sorted({(r[0], r[1]) for r in conn.execute("SELECT semester_uid, discipline_tag FROM university_slots")}) + [("nowhere", "Nothing")]
+    at_once = api_history.disciplines(conn, keys)
+    for key in keys:
+        alone = api_history.take(conn, "discipline", list(key))
+        assert json.dumps(at_once[key], sort_keys=True, default=str) == json.dumps(alone, sort_keys=True, default=str)
+    assert at_once[keys[0]]["tables"]["teacher_tags"] and any(t["uid"] == "loose" for t in at_once[keys[0]]["tasks"])

@@ -2,7 +2,7 @@
    highlighting and line numbers, Markdown files in the note editor, a picture editor (rotate, flip, crop, resize) and a video player with its controls in
    the footer. Editor settings are kept per browser. */
 (function () {
-    const toast = (message, variant) => { if (window.ccToast) window.ccToast({ message, variant }); };
+    const toast = (message, variant) => { cd.toast({ message, variant }); };
     const footerOf = () => document.getElementById("modal-footer") || document;
     const dialogOf = () => document.getElementById("modal-dialog") || document;
 
@@ -69,13 +69,14 @@
             } catch (err) { toast(err.message, "error"); }
             saveBtn.disabled = false;
         }
+        const head = document.getElementById("modal-dialog") || document; // the settings are in the header's menu
+        const choices = [...head.querySelectorAll("[data-ce-setting]")], tabs = head.querySelector("[data-ce-tabs]"); // found now: an open menu is out of the window
         function apply() {
             box.style.setProperty("--ce-size", settings.size + "px");
-            footer.querySelectorAll("[data-ce-setting]").forEach((b) => {
+            choices.forEach((b) => {
                 const k = b.dataset.ceSetting;
                 if (k in settings && typeof settings[k] === "boolean") b.setAttribute("aria-checked", String(settings[k]));
             });
-            const tabs = footer.querySelector("[data-ce-tabs]");
             if (tabs) tabs.textContent = settings.tabs;
         }
         const styled = document.querySelector("style[nonce], script[nonce]");
@@ -85,7 +86,7 @@
             onCaret: where, keys: { "Mod-s": save },
         });
         if (saveBtn) saveBtn.addEventListener("click", save);
-        footer.querySelectorAll("[data-ce-setting]").forEach((b) => b.addEventListener("click", () => {
+        choices.forEach((b) => b.addEventListener("click", () => {
             const k = b.dataset.ceSetting;
             if (k === "smaller") settings.size = Math.max(10, settings.size - 1);
             else if (k === "larger") settings.size = Math.min(24, settings.size + 1);
@@ -322,12 +323,12 @@
 
     /* Video player ---------------------------------------------------------------------------------------------- */
     function wireVideo(box) {
-        if (box.dataset.wired || !window.CCUI.video) return;
+        if (box.dataset.wired) return;
         box.dataset.wired = "1";
         const video = box.querySelector("video");
         if (window.ccMusic && window.ccMusic.pause) window.ccMusic.pause();
-        // The controls are the shared ones (ui/video.js) that Curodav Sound's cinema uses too.
-        const controls = window.CCUI.video(video, {
+        // The controls are the shared ones (cd.video) that Curodav Sound's cinema uses too.
+        const controls = cd.video(video, {
             controls: footerOf(box), stage: document.getElementById("modal-dialog") || box, keys: dialogOf(), active: () => box.isConnected,
             idleClass: "is-idle", fullClass: "is-video-full", idleOnlyFull: true,
         });

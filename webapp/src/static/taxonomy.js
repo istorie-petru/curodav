@@ -41,7 +41,6 @@
             view = data.view;
             box.dataset.view = view;
             body.innerHTML = data.rows;
-            if (window.CCActionMenu) window.CCActionMenu.init();
             data.headers.forEach((text, i) => {
                 const th = document.getElementById("taxonomy-th-" + i);
                 if (th) th.textContent = text;
@@ -49,7 +48,7 @@
             if (next !== data.view || location.pathname !== data.url) history.replaceState(null, "", data.url);
             bindBulk();
         } catch (err) {
-            window.ccToast && window.ccToast({ message: "Could not load this view.", variant: "error" });
+            cd.toast({ message: "Could not load this view.", variant: "error" });
         }
     }
 
@@ -72,12 +71,12 @@
                 .then((r) => {
                     if (!r.ok) throw new Error();
                     load(view);
-                    window.ccToast({
+                    cd.toast({
                         title: f.dataset.rowToggle, message: "“" + name + "”", actionLabel: t("Undo"),
                         onAction: () => fetch(f.dataset.undoUrl, { method: "POST", headers: { "X-Requested-With": "fetch" } }).then(() => load(view)),
                     });
                 })
-                .catch(() => window.ccToast({ message: t("Could not update “%(name)s”.", { name }), variant: "error" }));
+                .catch(() => cd.toast({ message: t("Could not update “%(name)s”.", { name }), variant: "error" }));
         }
     });
 

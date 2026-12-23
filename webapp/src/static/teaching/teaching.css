@@ -3,7 +3,7 @@
 .teach-course{display:grid;gap:6px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:14px;padding:14px 16px}
 .teach-course:hover{border-color:var(--border-strong)}
 .teach-span{column-span:all}
-.teach-course-title{font-weight:600;font-size:1.05rem}
+.teach-course-title{font-weight:var(--font-weight-regular);font-size:1.05rem}
 .teach-course-sub,.teach-course-facts,.teach-facts{color:var(--text-secondary)}
 .teach-filters{display:grid;gap:10px}
 .teach-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -27,7 +27,7 @@
 .teach-block.is-selected{border-color:var(--accent);background:var(--accent-subtle)}
 .teach-block-main{flex:1;display:flex;gap:10px;align-items:center;text-decoration:none;color:inherit}
 .teach-block-main small{display:block;color:var(--text-secondary)}
-.teach-block-title{display:block;font-weight:600}
+.teach-block-title{display:block;font-weight:var(--font-weight-regular)}
 .teach-addblock{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .teach-split{display:grid;gap:4px;margin-top:10px}
 .teach-split-row{display:grid;grid-template-columns:1fr 3rem 2fr;gap:8px;align-items:center;padding:4px 8px}
@@ -45,7 +45,7 @@
 .teach-stack{display:grid;gap:16px;align-content:start}
 .teach-card{border:1px solid var(--border);border-radius:18px;padding:14px 18px;background:var(--bg-card,transparent);min-width:0}
 a.teach-card{text-decoration:none;color:inherit}a.teach-card:hover{border-color:var(--border-strong)}
-.teach-card-title{margin:2px 0 8px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.teach-card-title{margin:2px 0 8px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:var(--font-weight-regular);display:flex;justify-content:space-between;align-items:center}
 .teach-card-title > .cell-tag{text-transform:none;letter-spacing:normal;font-size:var(--pill-font-size);font-weight:var(--pill-font-weight)}
 .teach-line{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--separator);align-items:flex-start;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit}
 .teach-card-title + .teach-line,.teach-card > .teach-line:first-child{border-top:0}
@@ -59,7 +59,7 @@ a.teach-card{text-decoration:none;color:inherit}a.teach-card:hover{border-color:
 .teach-stat-k{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary)}
 .teach-stat b{font-size:1.15rem}
 .teach-table{width:100%;border-collapse:collapse}
-.teach-table th{color:var(--text-secondary);font-weight:500;font-size:.85rem;text-align:left;padding:6px}
+.teach-table th{color:var(--text-secondary);font-weight:var(--font-weight-regular);font-size:.85rem;text-align:left;padding:6px}
 .teach-table td{padding:8px 6px;border-top:1px solid var(--separator);vertical-align:top}
 .teach-table tr.is-link{cursor:pointer}
 .teach-table tr.is-link:hover td{background:var(--row-hover)}
@@ -97,7 +97,7 @@ a.teach-card{text-decoration:none;color:inherit}a.teach-card:hover{border-color:
 .teach-doc{line-height:1.6;max-width:68ch}
 .teach-doc p, .teach-doc ul, .teach-doc ol{margin:0 0 .6em}
 .teach-doc ul, .teach-doc ol{padding-left:1.4em}
-.teach-doc .teach-doc-h{margin:.4em 0 .3em;font-weight:var(--font-weight-bold)}
+.teach-doc .teach-doc-h{margin:.4em 0 .3em;font-weight:var(--font-weight-text)}
 .teach-doc blockquote{margin:0 0 .6em;padding-left:.8em;border-left:3px solid var(--border);color:var(--fg-secondary);font-style:italic}
 .vi-row.teach-doc-row > .vf-inline{grid-column:1;grid-row:auto}
 .vi-row.teach-doc-row > .vf-inline:not([hidden]){display:block}
@@ -174,7 +174,7 @@ input.sheet-h{font-weight:700}
 .sheet-opt-check{display:inline-flex;align-items:center}
 .sheet-stepper{display:inline-flex;align-items:center;gap:6px}
 .sheet-stepper span{min-width:4.5rem;text-align:center}
-.teach-section-title{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:700;margin:6px 4px -6px}
+.teach-section-title{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary);font-weight:var(--font-weight-regular);margin:6px 4px -6px}
 /* School years, programmes and the year plan (2026-12-17) */
 .teach-year-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 4px 12px;color:var(--fg-secondary);font-size:.9rem}
 .teach-year-line b{color:var(--fg-primary)}
@@ -187,7 +187,7 @@ input.sheet-h{font-weight:700}
 .teach-plan{width:100%;max-width:720px;margin:0 auto;padding:4px 0 32px}
 .teach-plan-note{margin:0 0 8px;color:var(--fg-secondary);font-size:.85rem}
 .teach-plan-month{margin-top:22px}
-.teach-plan-mh{display:flex;justify-content:space-between;margin:0 0 4px;padding:0 8px;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-secondary)}
+.teach-plan-mh{display:flex;justify-content:space-between;margin:0 0 4px;padding:0 8px;font-size:.75rem;font-weight:var(--font-weight-regular);letter-spacing:.08em;text-transform:uppercase;color:var(--fg-secondary)}
 .teach-plan-mh span+span{text-transform:none;letter-spacing:0}
 .teach-plan-row{display:grid;grid-template-columns:1fr 9rem 2.5rem;align-items:center;gap:12px;height:40px;padding:0 8px;border-radius:8px;color:var(--fg-primary);text-decoration:none}
 a.teach-plan-row:hover{background:var(--bg-secondary)}

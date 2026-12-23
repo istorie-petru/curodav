@@ -4,26 +4,25 @@
 {% from "_view_rows.html" import vi_rows, vf_row %}
 {% import "_glossary_field_groups.html" as gg with context %}
 {# A glossary entry's view is also its form (rules/modals-and-inputs.md): each row opens a group of its inputs and the form
-   saves itself (static/view_form.js). A new entry starts here with its name row open. #}
-{% macro ref_line(ref, entry_uid) %}{% if ref %}
-            <span class="detail-meta-value entry-section-ref"><a href="/library/{{ ref.ref_uid }}?return_to=/notebook/glossary/{{ entry_uid }}" data-modal>{{ ref.name }}</a>{% if ref.pages %} {% if ref.pages.lower().startswith(("http://", "https://")) %}<a class="detail-meta-label" href="{{ ref.pages }}" target="_blank" rel="noopener noreferrer">{{ ref.pages }}</a>{% else %}<span class="detail-meta-label">{{ ref.pages }}</span>{% endif %}{% endif %}</span>
-        {% endif %}{% endmacro %}
+   saves itself (static/ui/kit/forms.js). A new entry starts here with its name row open. #}
 {% block title %}{{ entry.term if entry else _("New entry") }}{% endblock %}
 {% block content %}
 {% set _uid = entry.uid if entry else '' %}
-{% call modal(kind="view", title=(entry.term if entry else 'New entry'), size="medium", back=(return_to or none), back_name='Back',
+{% call modal(kind=('view' if entry else 'new'), form=(none if entry else 'glossary-term-form'), title=(entry.term if entry else 'New entry'), size="medium", back=(return_to or none), back_name='Back',
               retire=([{'action': 'delete', 'url': '/notebook/glossary/' ~ entry.uid ~ '/delete', 'mode': 'confirm', 'label': 'Delete "' ~ entry.term ~ '"?', 'redirect': none, 'change': none}] if entry else none), done_menu=[]) %}
-<form method="post" id="glossary-term-form" class="vf-form" action="{{ ('/notebook/glossary/' ~ entry.uid ~ '/update') if entry else '/notebook/glossary' }}" data-view-form{% if not entry %} data-vf-new="/notebook/glossary/" data-vf-save-suffix="/update" data-vf-required="term"{% endif %} autocomplete="off">
-{% call vi_rows() %}
-{% call(part) vf_row('type', 'Name', open=not entry) %}{% if part == 'show' %}<span class="vi-text">{{ entry.term if entry else '' }}</span>{% if entry and entry.aliases %} <span class="vi-empty">{{ _("also %(a)s", a=(entry.aliases | join(', '))) }}</span>{% endif %}{% else %}{{ gg.name() }}{% endif %}{% endcall %}
-{% call(part) vf_row('shapes', 'Kind') %}{% if part == 'show' %}{% if entry %}<span class="cell-tag cal-{{ look.color }}">{{ icon(look.icon, 'icon-sm') }} {{ entry.kind }}</span>{% if entry.subject %} <span class="cell-tag cal-{{ subject_color }}">{{ entry.subject }}</span>{% endif %}{% endif %}{% else %}{{ gg.classify() }}{% endif %}{% endcall %}
-{% call(part) vf_row('align-left', 'Short text') %}{% if part == 'show' %}{% if entry and entry.definition %}<div class="entry-section-body">{{ entry.definition | md }}</div>{{ ref_line(section_refs.get('main'), _uid) }}{% else %}<span class="vi-empty">{{ _("Add a short text") }}</span>{% endif %}{% else %}{{ gg.short() }}{% endif %}{% endcall %}
-{% call(part) vf_row('list', 'Notes') %}{% if part == 'show' %}{% set _shown = namespace(any=false) %}{% for name, value in (field_values or {}).items() if value %}{% set _shown.any = true %}<div class="vi-text"><strong>{{ name }}</strong> {{ value }}</div>{{ ref_line(section_refs.get('field:' ~ name), _uid) }}{% endfor %}{% for s in sections %}{% set _shown.any = true %}<div class="vi-text"><strong>{{ s.title or 'Note' }}</strong> {{ s.body }}</div>{{ ref_line(section_refs.get('extra:' ~ loop.index), _uid) }}{% endfor %}{% if not _shown.any %}<span class="vi-empty">{{ _("Add notes and sections") }}</span>{% endif %}{% else %}{{ gg.kind_fields() }}{{ gg.section_rows() }}{% endif %}{% endcall %}
+<form method="post" id="glossary-term-form" class="vf-form" action="{{ ('/notebook/glossary/' ~ entry.uid ~ '/update') if entry else '/notebook/glossary' }}"{% if entry %} data-view-form{% else %} data-usual="term subject definition"{% endif %} autocomplete="off">
+{% call vi_rows('Entry') %}
+{% call(part) vf_row('type', 'Name', open=not entry) %}{% if part == 'show' %}<span class="vi-text">{{ entry.term if entry else '' }}</span>{% else %}{{ gg.name() }}{% endif %}{% endcall %}
+{% call(part) vf_row('shapes', 'Kind') %}{% if part == 'show' %}{% if entry %}<span class="cell-tag cal-{{ look.color }}">{{ icon(look.icon, 'icon-sm') }} {{ entry.kind }}</span>{% endif %}{% else %}{{ gg.kind() }}{% endif %}{% endcall %}
+{% call(part) vf_row('bookmark', 'Subject') %}{% if part == 'show' %}{% if entry and entry.subject %}<span class="cell-tag cal-{{ subject_color }}">{{ entry.subject }}</span>{% else %}<span class="vi-empty">{{ _("Add a subject") }}</span>{% endif %}{% else %}{{ gg.subject() }}{% endif %}{% endcall %}
+{% call(part) vf_row('type', 'Other names') %}{% if part == 'show' %}{% if entry and entry.aliases %}<span class="vi-text">{{ entry.aliases | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("Add other names") }}</span>{% endif %}{% else %}{{ gg.aliases() }}{% endif %}{% endcall %}
+{% call(part) vf_row('align-left', 'Short text') %}{% if part == 'show' %}{% if entry and entry.definition %}<div class="entry-section-body">{{ entry.definition | md }}</div>{% else %}<span class="vi-empty">{{ _("Add a short text") }}</span>{% endif %}{% else %}{{ gg.short() }}{% endif %}{% endcall %}
+{{ gg.short_source() }}
+{{ gg.kind_fields() }}
 {% call(part) vf_row('notebook', 'Wiki note') %}{% if part == 'show' %}{% if wiki %}<a href="/notebook/{{ wiki.uid }}">{{ wiki.title or 'Untitled' }}</a>{% else %}<span class="vi-empty">{{ _("Link a wiki note") }}</span>{% endif %}{% else %}{{ gg.wiki() }}{% endif %}{% endcall %}
-{% if selected_references %}
-{% call(part) vf_row('book-open', 'References') %}{% if part == 'show' %}{% for r in references %}<div class="vi-text"><a href="/library/{{ r.ref_uid }}?return_to=/notebook/glossary/{{ _uid }}" data-modal>{{ r.name }}</a>{% if r.pages %} <span class="vi-empty">{{ r.pages }}</span>{% endif %}</div>{% endfor %}{% else %}{{ gg.reference_rows() }}{% endif %}{% endcall %}
-{% endif %}
 {% endcall %}
+{{ gg.section_rows() }}
+{% if selected_references %}{{ gg.reference_rows() }}{% endif %}
 </form>
 {% if entry %}
 {% call detail_section('Mentioned in', count=mentions|length) %}

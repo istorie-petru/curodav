@@ -31,6 +31,7 @@ BROWSER_LIMITS_MS = {"editor open": 3000, "editor typing": 100, "editor change":
                      "page open": 3000, "page back": 3000, "page wait": 1000, "page render": 2000}
 # Requests aggregated for trends; any other request is stored only when it runs over its limit.
 WATCHED_ROUTES = {"/", "/tasks", "/calendar", "/contacts", "/notebook", "/notebook/{uid}/content"}
+WATCHED_PREFIX = "/api/v1/"  # every call of the API is kept per route and day, so Settings shows how each one does over time
 IGNORED_PATHS = ("/static", "/health", "/settings/logs/entries", "/perf/report")
 # Alert rules: slow share of today's measurements, and slowdown against the previous week.
 SLOW_SHARE = 0.2
@@ -249,7 +250,7 @@ class TimingMiddleware:
                 streamed = True
             elif message["type"] == "http.response.body":
                 path = getattr(scope.get("route"), "path", None) or "(unmatched)"
-                watched = path in WATCHED_ROUTES
+                watched = path in WATCHED_ROUTES or path.startswith(WATCHED_PREFIX)
                 # A body sent in parts (a song, a video, a download) takes as long as the listener's network does; the server's
                 # own share ends when its first part leaves.
                 end = first_body if streamed and first_body is not None else time.perf_counter()

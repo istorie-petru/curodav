@@ -134,6 +134,23 @@ def citation(conn: sqlite3.Connection, uid: str, edition: str = "") -> dict[str,
             "chapter_prefix": "cap." if style == "romanian" else "chap."}
 
 
+def new_note(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
+    """A new note about the entry: titled after it, in its space when that is a tag, with the entry in its bibliography.
+    Answers the note's uid and the address it opens at."""
+    from . import api_write, notes_files, tags
+
+    c = db.get_citation_raw(conn, uid)
+    if c is None:
+        raise EditError("not_found", f"No library entry with uid {uid}")
+    space = c.get("space") or ""
+    made = api_write.create_note(conn, title=f"Notes on {c['title']}", tag=space if space and tags.get_tag(conn, space) else "", source="web")
+    db.attach_notebook_citation(conn, made["uid"], uid)
+    conn.commit()
+    if notes_files.ACTIVE:  # the note opens in its own file, so the file is written now rather than after the usual pause
+        notes_files.sync_if_changed(conn)
+    return {"uid": made["uid"], "url": f"/explorer/note/{made['uid']}"}
+
+
 def book_file(conn: sqlite3.Connection, uid: str, edition: str, fmt: str) -> tuple[Path, str]:
     """(file, format) of one of the entry's files. A CBR or CB7 comic comes as the CBZ the server already makes for its own reader."""
     _entry(conn, uid)

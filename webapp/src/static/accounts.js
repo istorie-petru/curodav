@@ -3,7 +3,7 @@
    clears itself as soon as the server says the vault has locked. Delegated at the document, so windows need no set-up. */
 (function () {
   var CLEAR_AFTER = 30000, HIDE_AFTER = 20000;
-  var toast = function (message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant }); };
+  var toast = function (message, variant) { cd.toast({ message: message, variant: variant }); };
 
   function fetchSecret(uuid, field, action) {
     var body = new FormData();
@@ -97,9 +97,9 @@
     var data = new FormData(form);
     data.delete("sample");
     fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } }).then(function (r) {
-      if (!r.ok && window.ccToast) window.ccToast({ message: "Could not save the rule for new passwords", variant: "error" });
+      if (!r.ok) cd.toast({ message: "Could not save the rule for new passwords", variant: "error" });
     }).catch(function () {
-      if (window.ccToast) window.ccToast({ message: "Could not save -- network error. Please try again.", variant: "error" });
+      cd.toast({ message: "Could not save -- network error. Please try again.", variant: "error" });
     });
   }
   var typing = null;
@@ -158,7 +158,6 @@
     row.querySelectorAll("[aria-label]").forEach(function (el) { el.setAttribute("aria-label", el.getAttribute("aria-label").replace("__NAME__", name)); });
     if (name !== "Password") row.querySelectorAll("[data-acc-generate]").forEach(function (el) { el.remove(); });
     host.appendChild(row);
-    if (window.CCActionMenu) window.CCActionMenu.init();
     setHidden(row, hidden);
     return row;
   }
@@ -245,8 +244,8 @@
     params.delete("undo_password");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params.toString() : ""));
     var show = function () {
-      if (!window.ccToast) return setTimeout(show, 100);
-      window.ccToast({
+      if (!cd.toast) return setTimeout(show, 100);
+      cd.toast({
         message: "Password changed", duration: 12000, actionLabel: t("Undo"),
         onAction: function () {
           fetch("/accounts/entry/" + encodeURIComponent(uuid) + "/undo-field", {

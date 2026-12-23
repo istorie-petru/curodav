@@ -1,9 +1,24 @@
 {# View-modal rows: a label on the left, the value on the right. A row with a `field` is edited in place: clicking the value swaps in
-   the editor (always an app component, never a bare control) and static/view_inline.js saves it to `url`. #}
-{% macro vi_rows() -%}<div class="vi-rows">{{ caller() }}</div>{%- endmacro %}
-{% macro vi_row(icon_name, label, field='', url='', editor='', empty='', secret=false) -%}{% set label = label|tr %}
-<div class="vi-row"><span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label|tr }}</span>
-<div class="vi-v{% if field %} vi-editable{% endif %}"{% if field %} data-vi-field="{{ field }}" data-vi-url="{{ url }}" data-vi-empty="{{ empty }}"{% if secret %} data-vi-secret{% endif %} tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label|tr|lower)) }}"{% endif %}><span class="vi-display">{{ caller() }}</span>{% if field %}<template class="vi-editor">{{ editor }}</template>{% endif %}</div></div>
+   the editor (always an app component, never a bare control) and saves it to `url`. <cd-row> (static/ui/kit/rows.js) draws and saves. #}
+{# In a View window the rows are a soft card (style.css, View windows); `title` is the small word above it. A card with nothing to show
+   hides with its title. #}
+{% macro vi_rows(title='') -%}
+{% if title %}<div class="vi-group"><div class="settings-window-title" role="heading" aria-level="2">{{ title|tr }}</div><div class="vi-rows">{{ caller() }}</div></div>
+{% else %}<div class="vi-rows">{{ caller() }}</div>{% endif %}
+{%- endmacro %}
+{% macro vi_row(icon_name, label, field='', url='', editor='', empty='', secret=false) -%}
+<cd-row icon="{{ icon_name }}" label="{{ label|tr }}"{% if field %} field="{{ field }}" url="{{ url }}" empty="{{ empty }}"{% if secret %} secret{% endif %}{% endif %}>{{ caller() }}{% if field %}<template slot="edit">{{ editor }}</template>{% endif %}</cd-row>
+{%- endmacro %}
+{# The value alone, without its label: a title, a chip, a cell of a line that has its own label. #}
+{% macro vi_cell(label, field, url, editor, empty='', cls='') -%}
+<cd-row cell label="{{ label|tr }}" field="{{ field }}" url="{{ url }}" empty="{{ empty }}"{% if cls %} class="{{ cls }}"{% endif %}>{{ caller() }}<template slot="edit">{{ editor }}</template></cd-row>
+{%- endmacro %}
+{# Several answers before the row is clicked, drawn as its open choice draws them (choice.js list() and its pills), so the row
+   looks the same before and after a click (M13). #}
+{% macro vf_wrap() -%}<span class="vf-wrap">{{ caller() }}</span>{%- endmacro %}
+{% macro vf_people(people) -%}<span class="vf-wrap is-people">{% for p in people %}<span class="ms-person" title="{{ p.full_name or 'Unnamed' }}">{{ avatar(p, 'avatar-xs', true) }}<span>{{ p.full_name or 'Unnamed' }}</span></span>{% endfor %}</span>{%- endmacro %}
+{% macro vf_reminders(minutes) -%}
+<span class="vf-wrap is-words">{% for m in minutes %}<span class="ms-item">{{ reminder_text(m) }}{% if not loop.last %},{% endif %}</span>{% if not loop.last %} {% endif %}{% endfor %}</span>
 {%- endmacro %}
 {% macro vi_person(person) -%}<span class="vi-person">{{ avatar(person, '', true) }}{{ person.full_name or 'Unnamed' }}</span>{%- endmacro %}
 {# One linked item (a task, event or contact) as a compact row: icon and title on the left, a date on the right, grayed once it is past. #}
@@ -13,33 +28,39 @@
 
 {# A titled card of rows, the Settings look, for the organisation windows (tags, spaces and the like). #}
 {% macro vf_group(title) -%}{% set title = title|tr %}
-<div class="settings-window-title" role="heading" aria-level="2">{{ title }}</div>
-<div class="settings-window-card vi-rows">{{ caller() }}</div>
+<div class="vi-group"><div class="settings-window-title" role="heading" aria-level="2">{{ title }}</div>
+<div class="settings-window-card vi-rows">{{ caller() }}</div></div>
 {%- endmacro %}
 
 {# A row of a view that edits through the view's form (rules/modals-and-inputs.md, inline inputs). The caller gets 'show' for the
    quiet value and 'edit' for the app's own inputs, which stay in the form while hidden so a save never blanks them. An open row
-   keeps its place: the inputs sit in the value column without boxes or labels, and static/view_form.js saves each change as
-   it is made. A wide row (`vf-row-wide`) spans the window; a row holding several boxes lists them as small labelled lines. #}
+   keeps its place: the inputs sit in the value column without boxes or labels, and static/ui/kit/rows.js saves each change as
+   it is made. A wide row (`vf-row-wide`) spans the window. One input per row, always (M13): parts that
+   are useful alone are rows of their own, parts that only make sense together are one menu (<cd-parts> with vf_part lines). #}
 {# `unset` hides a row with no value until it is picked from "Add a detail" (vf_add_detail below); `key` names it there. #}
-{% macro vf_row(icon_name, label, open=false, cls='', attrs='', unset=false, key='') -%}{% set label = label|tr %}
-{% set _inline = true %}
-<div class="vi-row vf-row{% if open %} is-open{% endif %}{% if unset and not open %} is-unset{% endif %}{% if cls %} {{ cls }}{% endif %}" data-vf-row{% if key %} data-vf-key="{{ key }}"{% endif %}{% if attrs %} {{ attrs|safe }}{% endif %}>
-<span class="vi-k">{{ icon(icon_name, 'icon-sm') }}{{ label|tr }}</span>
-<div class="vi-v vf-v" tabindex="0" role="button" aria-label="{{ _("Edit %(a)s", a=(label|tr|lower)) }}"><span class="vi-display vf-display"{% if open %} hidden{% endif %}>{{ caller('show') }}</span></div>
-<div class="vf-editor{% if _inline %} vi-edit vf-inline{% else %} field-grid{% endif %}"{% if not open %} hidden{% endif %}>{{ caller('edit') }}</div>
-</div>
+{% macro vf_row(icon_name, label, open=false, cls='', attrs='', unset=false, key='') -%}
+<cd-row form-row icon="{{ icon_name }}" label="{{ label|tr }}"{% if key %} key="{{ key }}"{% endif %}{% if open %} open{% endif %}{% if unset %} unset{% endif %}{% if cls %} class="{{ cls }}"{% endif %}{% if attrs %} {{ attrs|safe }}{% endif %}>
+<div slot="show">{{ caller('show') }}</div>
+<div slot="edit">{{ caller('edit') }}</div>
+</cd-row>
+{%- endmacro %}
+
+{# A row whose input is always open, for a new object's fields and for a window that adds things: it looks as an open vf_row. #}
+{% macro open_row(icon_name, label, cls='', attrs='') -%}
+<div class="vi-row vf-row is-open{% if cls %} {{ cls }}{% endif %}"{% if attrs %} {{ attrs|safe }}{% endif %}><span class="vi-k">{{ icon(icon_name) }}{{ label|tr }}</span><div class="vf-editor vi-edit vf-inline">{{ caller() }}</div></div>
+{%- endmacro %}
+
+{# One line of the menu of a value with several parts (<cd-parts>, static/ui/kit/parts.js): its own label and exactly one input (M13). #}
+{% macro vf_part(icon_name, label, cls='', attrs='') -%}
+<div class="vf-part{% if cls %} {{ cls }}{% endif %}"{% if attrs %} {{ attrs|safe }}{% endif %}><span class="vi-k">{{ icon(icon_name) }}{{ label|tr }}</span><div class="vf-part-v">{{ caller() }}</div></div>
 {%- endmacro %}
 
 {# Calm windows (mockups/calm-2026-12-11): only rows with a value show, and this one line lists the empty ones. Picking one shows
    its row already open. `items` are dicts with key (the row's `key`), label and icon; with none left the line is not drawn. #}
 {% macro vf_add_detail(items) -%}
 {% if items %}
-<div class="action-menu vf-add-detail" data-vf-add-detail>
-    <button type="button" class="action-menu-trigger vf-add-detail-btn" aria-haspopup="true" aria-expanded="false">{{ icon('plus', 'icon-sm') }}<span>{{ _("Add a detail") }}</span></button>
-    <div class="action-menu-panel" role="menu"><div class="action-menu-section">
-        {% for it in items %}<button type="button" class="action-menu-item" role="menuitem" data-vf-reveal="{{ it.key }}">{{ icon(it.icon, 'icon-sm') }} <span>{{ it.label|tr }}</span></button>{% endfor %}
-    </div></div>
-</div>
+<cd-menu class="vf-add-detail" data-vf-add-detail align="start" find="{{ _("Search") }}" icon="plus" trigger-class="vf-add-detail-btn" text="{{ _("Add a detail") }}" label="{{ _("Add a detail") }}">
+    {% for it in items %}<button type="button" icon="{{ it.icon }}" data-vf-reveal="{{ it.key }}"><span>{{ it.label|tr }}</span></button>{% endfor %}
+</cd-menu>
 {% endif %}
 {%- endmacro %}

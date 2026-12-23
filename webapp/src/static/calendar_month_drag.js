@@ -151,7 +151,7 @@
         // drag/create bindings.
         window.ccApi.dispatchChange({ type: isTask ? "task" : "event", action: "move" });
       }).catch(() => {
-        window.ccToast({ message: "Could not save that move.", variant: "error" });
+        cd.toast({ message: "Could not save that move.", variant: "error" });
       });
     }
 
@@ -186,7 +186,7 @@
       // patch can safely recompute (see that branch's own comment).
       window.ccApi.dispatchChange({ type: "event", action: "move" });
     }).catch(() => {
-      window.ccToast({ message: "Could not save that change.", variant: "error" });
+      cd.toast({ message: "Could not save that change.", variant: "error" });
     });
   }
 
@@ -333,7 +333,7 @@
         const newStart = newDate + el.dataset.start.slice(10);
         const endDate = (el.dataset.end || el.dataset.start).slice(0, 10);
         if (newDate > endDate) {
-          window.ccToast({ message: "Can't drag the start past the event's own end.", variant: "error" });
+          cd.toast({ message: "Can't drag the start past the event's own end.", variant: "error" });
           return;
         }
         postReschedule(uid, newStart, el.dataset.end || null);
@@ -341,7 +341,7 @@
         const newEnd = newDate + (el.dataset.end ? el.dataset.end.slice(10) : "T23:59:00");
         const startDate = el.dataset.start.slice(0, 10);
         if (newDate < startDate) {
-          window.ccToast({ message: "Can't drag the end before the event's own start.", variant: "error" });
+          cd.toast({ message: "Can't drag the end before the event's own start.", variant: "error" });
           return;
         }
         postReschedule(uid, el.dataset.start, newEnd);

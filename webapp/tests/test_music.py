@@ -3,6 +3,7 @@
 import time
 
 import pytest
+from cd_tags import tag
 from fastapi.testclient import TestClient
 
 from src import db, main, music
@@ -87,6 +88,9 @@ def test_the_scan_button_fills_the_index_and_tracks_stream_with_seeking(client, 
     part = client.get(f"/music/track/{one}/stream", headers={"Range": "bytes=0-99"})
     assert part.status_code == 206 and len(part.content) == 100
     assert client.get(f"/music/track/{one}/cover").content == b"\xff\xd8jpeg"
+    tag = client.get(f"/music/track/{one}/cover").headers["etag"]
+    again = client.get(f"/music/track/{one}/cover", headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.content == b"" and again.headers["etag"] == tag
     assert client.get(f"/music/track/{two}/stream").status_code == 404  # outside the music folder
 
 
@@ -121,7 +125,7 @@ def test_an_edit_in_the_info_pane_writes_the_tag(client, monkeypatch, tmp_path):
     written = []
     monkeypatch.setattr(music, "write_tags", lambda conn, track_id, changes: written.append((track_id, changes)))
     pane = client.get(f"/explorer/info?type=track&uid={one}").text
-    assert 'data-vi-field="album"' in pane and 'data-explorer-cmd="play"' in client.get("/explorer?folder=music:recent").text
+    assert tag(pane, "cd-row", field="album")
     assert client.post(f"/explorer/track/{one}/update-field", json={"field": "album", "value": "New name"}).json() == {"ok": True}
     assert written == [(one, {"album": "New name"})]
 
@@ -157,7 +161,7 @@ def test_musicbrainz_candidates_and_applying_one(client, monkeypatch, tmp_path):
     page = client.get("/explorer/?folder=music:album:Band|Record".replace("/?", "?")).text
     assert "Find on MusicBrainz" in page
     modal = client.get("/music/album/match", params={"folder": "music:album:Band|Record"}).text
-    assert 'value="r1"' in modal and "data-confirm-sheet" in modal
+    assert 'value="r1"' in modal and "writes its titles, numbers, date and cover over the details in these files" in modal
     applied = []
     monkeypatch.setattr(music_brainz, "release", lambda rid: {"id": rid, "title": "Record (Deluxe)", "artist": "Band", "tracks": [{}, {}]})
     monkeypatch.setattr(music_brainz, "cover", lambda rid: None)

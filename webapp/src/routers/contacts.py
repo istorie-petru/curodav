@@ -4,11 +4,13 @@ import base64
 import hashlib
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from .. import clock, db
+from .. import clock, db, modules
+from .. import vault_service, vault_session
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates
 from ..image_convert import to_webp, write_cached_webp
@@ -79,7 +81,7 @@ def _tags_list(tags: str) -> list[str]:
 
 
 def _resolve_contact_label(tags: str, tags_labels: list[str], tags_labels_new: str) -> list[str]:
-    """The edit form's Label field (_contact_form_fields.html,
+    """The edit form's Label field (_contact_new_rows.html,
     ms_mode="single" + ms_allow_new) resolves to at most one tag --
     same "typed name always wins over the picked radio" pattern
     settings.py's `_resolve_calendar_name` already uses for its own
@@ -237,7 +239,7 @@ def _contacts_list_context(
         "request": request,
         "active_tab": "contacts",
         "contacts": contacts,
-        "contact_groups": _group_contacts(contacts, group),
+        "contact_groups": _group_contacts(contacts, group),  # cut to a part by _part() below
         "group": group,
         "group_mode": group,
         "q": q or "",
@@ -255,6 +257,25 @@ def _contacts_list_context(
         "views": _views(view),
         "unlinked_org_names": db.unlinked_organisation_names(conn) if view and not q else [],
     }
+
+
+ROWS_AT_ONCE = 200  # the list's rows sent at a time; the rest follow as it scrolls (_contacts_rows.html)
+
+
+def _part(ctx: dict, request: Request, start: int = 0) -> dict:
+    """Only the rows from `start` for a part of the list, their sections cut to them; a section begun in an earlier part
+    shows no second heading. `more_href` fetches the next part (3,000 contacts made 4.3 MB of page at once)."""
+    start, groups, out, seen = max(0, start), ctx["contact_groups"], [], 0
+    for group in groups:
+        first, rows = seen, group["contacts"]
+        seen += len(rows)
+        shown = rows[max(0, start - first):max(0, start + ROWS_AT_ONCE - first)]
+        if shown:
+            out.append({**group, "contacts": shown, "continued": start > first})
+    query = {k: v for k, v in request.query_params.multi_items() if k not in ("start", "region")}
+    more = start + ROWS_AT_ONCE < seen
+    return {**ctx, "contact_groups": out, "group_total": len(groups),
+            "more_href": "/contacts?" + urlencode([*query, ("start", start + ROWS_AT_ONCE)]) if more else ""}
 
 
 def _group_contacts(contacts: list[dict], mode: str = "") -> list[dict]:
@@ -300,13 +321,13 @@ def list_contacts(
     show: str = "",
     group: str = "",
     view: str = "",
+    start: int = 0,
     conn=Depends(get_db),
 ):
+    """The contacts, a part at a time: with `start`, only the rows from there, for the page to add as it scrolls."""
     filtered = "contacts_filtered" in request.query_params
-    return templates.TemplateResponse(
-        "contacts_list.html",
-        _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view),
-    )
+    ctx = _part(_contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view), request, start)
+    return templates.TemplateResponse("_contacts_rows.html" if start > 0 else "contacts_list.html", ctx)
 
 
 @router.get("/bulk-edit-modal")
@@ -392,7 +413,7 @@ def contacts_regions(
     if region != "list":
         return JSONResponse({"error": f"unknown region '{region}'"}, status_code=400)
     filtered = "contacts_filtered" in request.query_params
-    ctx = _contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view)
+    ctx = _part(_contacts_list_context(conn, request, q, tag, filtered, show="all" if archived == "1" else show, group=group, view=view), request)
     html = templates.env.get_template("_contacts_body.html").render(ctx)
     return HTMLResponse(html)
 
@@ -456,6 +477,16 @@ def _contact_links_context(conn, contact: dict) -> dict:
         "timeline": db.split_next_history(db.list_contact_objects(conn, contact["uid"], now), now),
         "organisation_items": _organisation_items(conn, contact.get("org")),
     }
+
+
+def _vault_entries(request: Request, conn, contact: dict) -> list[dict]:
+    """Accounts tied to the contact, listed only while this browser has the vault open; a locked vault shows nothing."""
+    if not modules.is_enabled("accounts"):
+        return []
+    state = vault_session.current(conn, request.cookies.get(vault_session.COOKIE))
+    if state is None:
+        return []
+    return vault_service.entries_for_contact(state.db, contact["uid"])
 
 
 def _organisation_items(conn, current: str | None) -> list[dict]:
@@ -582,6 +613,7 @@ def contact_detail(uid: str, request: Request, conn=Depends(get_db)):
             "banner": db.banner_for_object(conn, "contact", contact) if contact else None,
             **(_contact_edit_context(conn, contact) if contact else {}),
             **(_contact_links_context(conn, contact) if contact else {}),
+            "vault_entries": _vault_entries(request, conn, contact) if contact else [],
         },
     )
 
@@ -752,7 +784,7 @@ def contact_photo_modal(uid: str, request: Request, conn=Depends(get_db)):
             "form_id": "contact-photo-upload-form",
             "upload_action": f"/contacts/{uid}/photo",
             "field_name": "photo",
-            "input_class": "avatar-upload-input",
+            "crop": "avatar",
             "zone_label": "Choose or drop a photo",
             "preview_url": contact.get("photo_url") or "",
             "delete_url": f"/contacts/{uid}/photo/remove" if contact.get("photo_b64") else "",

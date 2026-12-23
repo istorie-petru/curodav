@@ -1,17 +1,19 @@
 /* Curodav Sound: one page whose views change by the address after "#", so the music never stops while browsing.
-   Data comes from /sound/data/…, files from /music/track/…. */
+   Data comes from /api/v1 through the generated client (static/api), covers and songs from there too, opened by the media cookie. */
 (function () {
   "use strict";
   const view = document.getElementById("view"), side = document.getElementById("side"), sideBody = document.getElementById("side-body");
   const full = document.getElementById("full"), sidePlaylists = document.querySelector("[data-side-playlists]");
   const bar = document.getElementById("player"), search = document.querySelector("[data-search]");
   const KEY = "cc-sound";
-  // The playing itself (queue, shuffle, repeat, media keys, the saved place) is the shared player in ui/player.js.
-  const P = window.CCUI.player({
+  // The playing itself (queue, shuffle, repeat, media keys, the saved place) is the shared player cd.player.
+  const FILES = "/api/v1/media/music";
+  const P = cd.player({
+    stream: (t) => FILES + "/tracks/" + t.uid + "/stream",
     key: KEY,
     keep: (p) => ({ queue: p.queue.map((t) => t.path), index: p.index, time: p.audio.currentTime || 0, shuffle: p.shuffle, repeat: p.repeat }),
     stopAfter: () => !!(window.ccSound.stopAfter && window.ccSound.stopAfter()),
-    metadata: (t) => ({ title: title(t), artist: t.artist || "", album: t.album || "", artwork: t.has_cover ? [{ src: cover(t, 512) }] : [] }),
+    metadata: (t) => ({ title: title(t), artist: t.artist || "", album: t.album || "", artwork: t.has_cover ? [256, 512].map((n) => ({ src: cover(t, n), sizes: n + "x" + n, type: "image/jpeg" })) : [] }),
   });
   const audio = P.audio;
   let lib = { tracks: [], playlists: [], collections: [] }, byPath = new Map();
@@ -22,43 +24,23 @@
   const chosen = new Set(); // places in the song table on the page
 
   // ---------------------------------------------------------------- small helpers
-  const h = (tag, props, ...kids) => {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(props || {})) {
-      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-      else if (k === "class") el.className = v;
-      else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
-    }
-    el.append(...kids.flat().filter((k) => k != null && k !== false));
-    return el;
-  };
-  const icon = (name) => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    svg.setAttribute("class", "icon icon-sm");
-    svg.setAttribute("aria-hidden", "true");
-    use.setAttribute("href", "#icon-" + name);
-    svg.append(use);
-    return svg;
-  };
+  const h = cd.h;
+  const icon = (name) => cd.icon(name);
   const button = (label, name, onclick, cls) => h("button", { type: "button", class: cls || "btn", onclick }, icon(name), " " + label);
   const iconButton = (label, name, onclick) => h("button", { type: "button", class: "icon-btn", title: label, "aria-label": label, onclick }, icon(name));
   const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   const fold = (s) => (s || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
-  const toast = (message, extra) => window.CCUI.toast(message, extra);
-  const empty = (text) => window.ccEmptyState(text);
+  const toast = (message, extra) => cd.toast(message, extra);
+  const empty = (text) => cd("empty", { title: text, size: "compact" });
   const many = (n, word) => window.tn("%(num)s " + word, "%(num)s " + word + "s", n);  // keys: "%(num)s song" and so on (i18n/ro/scripts.json)
 
-  async function send(url, body) {
-    const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-    if (!resp.ok) throw new Error(resp.status);
-    return resp.status === 204 ? null : resp.json();
-  }
+  const api = window.CurodavApi.open("sound", { media: true });
   const attempt = (work, failed) => work().catch(() => toast(failed, { variant: "error" }));
   // Work that takes a while: one toast with a bar, which stays across Sound's pages. Quick work shows none.
   function progress(heading) {
     let shown = null, closed = false, now = { message: "Working…", progress: null };
     const options = () => ({ title: heading, icon: "refresh-cw", ...now });
-    const show = () => { if (!closed && !shown) shown = window.CCUI.toast("", { ...options(), persistent: true, className: "toast-job" }); };
+    const show = () => { if (!closed && !shown) shown = cd.toast("", { ...options(), persistent: true, className: "toast-job" }); };
     const wait = setTimeout(show, 500);
     return {
       set(done, total, note) {
@@ -82,7 +64,7 @@
   // ---------------------------------------------------------------- the library
   // The library is kept in the browser (Cache API) and shown at once on the next open, then asked for again with its
   // ETag: an unchanged library is a short 304 and nothing is drawn twice (István, 2026-12-13).
-  const LIB_URL = "/sound/data/library";
+  const LIB_URL = "/sound/library";  // the name its copy is kept under
   let libTag = "", readingTimer = 0;
   const libBox = () => (window.caches ? caches.open(KEY) : Promise.reject(new Error("no cache")));
   // Japanese, Korean, Chinese and Cyrillic titles and names show in Latin letters (István, 2026-12-17): the server sends
@@ -120,9 +102,9 @@
   }
   // Reads the library; true when it differs from what is shown.
   async function load() {
-    const resp = await fetch(LIB_URL, { headers: { Accept: "application/json" }, cache: "no-cache" });
-    if (resp.redirected || resp.status === 401) { window.location.reload(); return false; }
-    if (!resp.ok) throw new Error(resp.status);
+    let resp;
+    try { resp = await api.response("musicLibrary", undefined, undefined, { cache: "no-cache" }); }
+    catch (e) { if (e.signedOut) { window.location.reload(); return false; } throw e; }
     const tag = resp.headers.get("ETag") || "", copy = resp.clone();
     const found = await resp.json();
     libBox().then((box) => box.put(LIB_URL, copy)).catch(() => {});
@@ -141,7 +123,7 @@
   const albumArtists = (t) => (t.album_artists && t.album_artists.length ? t.album_artists : [albumArtist(t)]);
   const takesPart = (t, name) => songArtists(t).includes(name) || albumArtists(t).includes(name);
   const title = (t) => t.title || t.path.split("/").pop();
-  const cover = (t, size) => "/music/track/" + t.id + "/cover?size=" + size + "&v=" + t.version;
+  const cover = (t, size) => FILES + "/tracks/" + t.uid + "/cover?size=" + size + "&v=" + t.version;
   const link = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
   const tracksOf = (paths) => paths.map((p) => byPath.get(p)).filter(Boolean);
 
@@ -202,7 +184,7 @@
   }
   function picture(p, tracks) {
     if (!p.picture) return art(tracks[0], 300);
-    return h("span", { class: "snd-art" }, h("img", { alt: "", src: "/music/playlist/" + p.uid + "/picture?v=" + p.picture }));
+    return h("span", { class: "snd-art" }, h("img", { alt: "", src: FILES + "/playlists/" + p.uid + "/picture?v=" + p.picture }));
   }
   const tile = (href, pictureEl, name, sub) => h("a", { class: "snd-tile", href }, pictureEl, h("span", {}, name), h("span", { class: "snd-sub" }, sub));
   const albumTile = (a) => tile(link("album", a.artist, a.name), art(a.tracks[0], 300), a.name, a.artist);
@@ -225,7 +207,7 @@
   }
 
   const artistLinks = (names) => names.flatMap((name, i) => [i ? ", " : null, h("a", { href: link("artist", name) }, name)]).filter(Boolean);
-  const added = (t) => new Date(t.added_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const added = (t) => window.cd.dates.fmtShort(t.added_at, true); // the hub's dates
   function songLine(t, i, list, extra) {
     const line = h("div", { class: "snd-line" + (chosen.has(i) ? " chosen" : ""), "data-path": t.path, "data-i": i, ondblclick: () => { if (!chosen.size) play(list, i); } },
       h("span", { class: "snd-lead" },
@@ -274,7 +256,7 @@
   const heartArt = () => h("span", { class: "snd-art snd-heart-art" }, icon("heart"));
 
   // ---------------------------------------------------------------- menus
-  const closeMenu = () => window.CCUI.menu.close();
+  const closeMenu = () => cd.menu.close();
   // Menus look and read like the explorer's: an icon per row, groups with lines between, key hints on the right.
   const MENU_ICONS = [[/^Play next/, "list-start"], [/^Play$/, "play"], [/^Shuffle/, "shuffle"], [/^Add to queue/, "list-end"], [/^Add to playlist/, "list-plus"],
     [/^(Remove from favourites|Unlike)/, "heart-off"], [/^(Add to favourites|Like)/, "heart"], [/^Select/, "check-square"], [/^Clear/, "x"], [/^Go to album/, "disc-3"],
@@ -282,19 +264,23 @@
     [/^Back/, "arrow-left"], [/^Refresh/, "rotate-cw"], [/^Statistics/, "bar-chart"], [/^Settings/, "settings"], [/^Library care/, "sparkles"], [/^Turn off/, "x"],
     [/(minutes|hour|this song)/, "timer"], [/^Mark/, "check"], [/^Find/, "search"], [/^Undo/, "rotate-ccw"], [/^Export/, "download"], [/^Import/, "upload"]];
   const iconFor = (label) => (MENU_ICONS.find(([pattern]) => pattern.test(label)) || [])[1];
-  // Sound's [label, work, opts] rows become the shared menu's entries; the menu itself is static/ui/menu.js.
+  // Sound's [label, work, opts] rows become the shared menu's entries; the menu itself is the kit's.
   const menuEntry = (row) => {
     if (!row) return null;
     const [label, work, opts = {}] = row;
     return { label, onSelect: work, icon: opts.icon || iconFor(label), checked: opts.checked, dot: opts.dot, key: opts.key, danger: label.startsWith("Delete") };
   };
+  // The same rows for a right click (cd.contextMenu).
+  const menuItems = (rows, find) => ({ entries: rows.map(menuEntry), find, className: "explorer-context snd-menu", maxHeight: find ? "min(320px, 50vh)" : "70vh" });
   // `find` names a search box for a long list: typing narrows the rows, Enter takes the first left.
-  function openMenu(anchor, entries, host, point, find) {
-    window.CCUI.menu.open({ anchor, point, host, find, entries: entries.map(menuEntry), className: "explorer-context snd-menu", maxHeight: find ? "min(320px, 50vh)" : "70vh" });
+  function openMenu(anchor, rows, host, point, find) {
+    const { entries, ...options } = menuItems(rows, find);
+    cd.menu(anchor, entries, { ...options, host, point });
   }
 
-  function songMenu(anchor, t, playlist, point) {
-    const row = anchor.closest("[data-i]");
+  const songMenu = (anchor, t, playlist) => openMenu(anchor, songRows(t, playlist, anchor.closest("[data-i]")));
+  const songItems = (t, playlist, row) => menuItems(songRows(t, playlist, row));
+  function songRows(t, playlist, row) {
     const entries = [
       ["Play next", () => enqueue([t], true)],
       ["Add to queue", () => enqueue([t], false)],
@@ -312,12 +298,12 @@
       kept.splice(kept.indexOf(t.path), 1);
       savePlaylist(playlist, kept);
     }]);
-    openMenu(anchor, entries, null, point);
+    return entries;
   }
   const select = (i) => { chosen.add(i); document.dispatchEvent(new CustomEvent("snd:chosen")); };
   function savePlaylist(p, tracks, done) {
     return attempt(async () => {
-      await send("/sound/data/playlists/" + encodeURIComponent(p.uid), { tracks });
+      await api.musicChangePlaylist({ uid: p.uid }, { tracks });
       p.tracks = tracks;
       if (done) toast(done);
       // Only a page that shows playlists is drawn again.
@@ -328,7 +314,7 @@
 
   function favourite(t) {
     return attempt(async () => {
-      await send("/sound/data/favourite", { path: t.path, on: !t.favourite });
+      await api.musicFavourite({ path: t.path, on: !t.favourite });
       t.favourite = !t.favourite;
       const kept = byPath.get(t.path);
       if (kept) kept.favourite = t.favourite;
@@ -384,19 +370,20 @@
   // A song to play now, followed by songs like it.
   const songCard = ({ track, rested }) => {
     const start = () => play(window.ccPicks.similar([track, ...window.ccPicks.shuffle(lib.tracks.filter((t) => t !== track), Date.now()).slice(0, 60)], Math.random, track), 0, false);
-    return h("div", { class: "snd-quick snd-song-card", "data-path": track.path,
-      oncontextmenu: (e) => { e.preventDefault(); songMenu(e.currentTarget, track, null, { x: e.clientX, y: e.clientY }); } },
+    const card = h("div", { class: "snd-quick snd-song-card", "data-path": track.path },
       h("button", { type: "button", class: "snd-song-play", title: "Play " + title(track), onclick: start }, art(track, 96),
         h("span", { class: "snd-entry-text" }, h("span", {}, title(track)),
           h("span", { class: "snd-sub" }, rested ? h("span", { title: window.t("Not heard for a while") }, icon("clock")) : null, track.artist || "Unknown artist"))),
       iconButton("More", "more", (e) => songMenu(e.currentTarget, track)));
+    cd.contextMenu(card, () => songItems(track));
+    return card;
   };
   const heading = (name, href) => h("div", { class: "snd-section" }, h("h2", {}, name), href ? h("a", { href, "aria-label": "All: " + name }, "All") : null);
   const shelfRow = (tiles) => h("div", { class: "snd-row" }, tiles);
   // An artist's round picture: their own (artist.jpg in their folder, István 2026-12-13), else a cover of theirs.
   function artistArt(name, track, size) {
     const at = (lib.artist_pictures || {})[name];
-    const pictureEl = at ? h("span", { class: "snd-art" }, icon("user"), h("img", { alt: "", loading: "lazy", src: "/sound/data/artist-picture?" + new URLSearchParams({ name, v: at }) })) : art(track, size);
+    const pictureEl = at ? h("span", { class: "snd-art" }, icon("user"), h("img", { alt: "", loading: "lazy", src: FILES + "/artists/picture?" + new URLSearchParams({ name, v: at }) })) : art(track, size);
     pictureEl.classList.add("snd-circle");
     return pictureEl;
   }
@@ -407,14 +394,13 @@
       let file = input.files[0];
       input.remove();
       if (!file) return;
-      if (window.CCAvatarCropper) file = await window.CCAvatarCropper.crop(file, "square");
+      file = await cd.crop(file, "square");
       if (!file) return;
       const form = new FormData();
       form.append("name", name);
       form.append("file", file);
       attempt(async () => {
-        const resp = await fetch("/sound/data/artist-picture", { method: "POST", body: form });
-        if (!resp.ok) throw new Error(resp.status);
+        await api.musicSetArtistPicture(form);
         await load();
         render();
         toast("Picture saved");
@@ -425,10 +411,7 @@
     else input.click();
   }
   const removeArtistPicture = (name) => attempt(async () => {
-    const form = new FormData();
-    form.append("name", name);
-    const resp = await fetch("/sound/data/artist-picture", { method: "POST", body: form });
-    if (!resp.ok) throw new Error(resp.status);
+    await api.musicSetArtistPicture({ name });
     await load();
     render();
     toast("Picture removed");
@@ -541,11 +524,11 @@
       const p = lib.playlists.find((x) => x.uid === uid);
       if (!p) return [empty("That playlist is gone")];
       const all = tracksOf(p.tracks), list = pick(all), heading = h("h1", {}, p.name);
-      const remove = () => window.CCUI.confirm("Delete the playlist " + p.name + "?").then((yes) => yes && attempt(async () => {
-        await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/delete");
+      const remove = () => cd.confirm("Delete the playlist " + p.name + "?").then((yes) => yes && attempt(async () => {
+        await api.musicDeletePlaylist({ uid });
         await load();
         location.hash = "#/";
-        toast("Playlist deleted", { actionLabel: "Undo", onAction: () => attempt(async () => { await send("/sound/data/playlists/" + encodeURIComponent(uid) + "/restore"); await load(); render(); }, "It could not be restored") });
+        toast("Playlist deleted", { actionLabel: "Undo", onAction: () => attempt(async () => { await api.musicRestorePlaylist({ uid }); await load(); render(); }, "It could not be restored") });
       }, "The playlist could not be deleted"));
       const missing = p.tracks.length - list.length;
       const more = iconButton("Playlist options", "more", (e) => {
@@ -614,7 +597,7 @@
     view.replaceChildren();
     paintSidebar();
     drawer(false);
-    if (!lib.tracks.length && !["settings", "stats", "care"].includes(name)) { const none = empty("No music yet"); none.append(button("Add a song", "upload", () => window.ccSound.addSong(), "btn primary")); view.append(none); return; }
+    if (!lib.tracks.length && !["settings", "stats", "care"].includes(name)) { const none = cd("empty", { title: "No music yet", icon: "music" }); none.append(button("Add a song", "upload", () => window.ccSound.addSong(), "btn primary")); view.append(none); return; }
     view.append(...views[name](...args).filter(Boolean));
     // Series and playlists put the picture, the name and the buttons side by side.
     const inline = ["playlist", "liked", "collection", "mix", "genre"].includes(name);
@@ -736,15 +719,14 @@
     const when = new Date();
     const day = [when.getFullYear(), String(when.getMonth() + 1).padStart(2, "0"), String(when.getDate()).padStart(2, "0")].join("-");
     const uid = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    send("/sound/data/plays", { plays: [{ uid, path: t.path, at: when.toISOString(), day, seconds: Math.round(listened) }] }).catch(() => { counted = false; });
+    api.musicPlays({ plays: [{ uid, path: t.path, at: when.toISOString(), day, seconds: Math.round(listened) }] }).catch(() => { counted = false; });
   }
 
   audio.addEventListener("timeupdate", () => {
     const length = audio.duration || 0, pct = length ? (audio.currentTime / length) * 100 : 0;
     all("[data-time]").forEach((el) => { el.textContent = clock(audio.currentTime); });
     all("[data-length]").forEach((el) => { el.textContent = clock(length); });
-    all("[data-fill]").forEach((el) => { el.style.width = pct + "%"; });
-    all("[data-seek]").forEach((el) => el.setAttribute("aria-valuenow", String(Math.round(pct))));
+    all("[data-seek]").forEach((bar) => { bar.step = 5 / (length || 100); if (!bar.moving) bar.value = pct / 100; });
     count();
     if (!lyricLoop && !audio.paused) runLyrics();
     followLyrics();
@@ -763,7 +745,7 @@
     else if (what === "repeat") P.cycleRepeat();
     else if (what === "queue") { if (side.hidden && window.ccSound.closeSong) window.ccSound.closeSong(); side.hidden = !side.hidden; paintSide(); paintPressed(); const now = sideBody.querySelector(".playing"); if (now) now.scrollIntoView({ block: "center" }); }
     else if (what === "queue-clear") { shownPath = null; lyrics = null; cancelAnimationFrame(lyricFrame); lyricBoxes().forEach((box) => box.replaceChildren(empty("Nothing is playing"))); P.clear(); }
-    else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: P.queue.slice(), name: "Queue of " + new Date().toLocaleDateString(undefined, { day: "numeric", month: "long" }) });
+    else if (what === "queue-save") window.ccSound.playlistWindow(null, { songs: P.queue.slice(), name: "Queue of " + window.cd.dates.fmtLong(new Date(), { year: false }) });
     else if (what === "lyrics") { if (route().name === "lyrics") history.back(); else location.hash = "#/lyrics"; }
     else if (what === "song-menu" && P.queue[P.index]) songMenu(b, byPath.get(P.queue[P.index].path) || P.queue[P.index]);
     else if (what === "mute") { audio.muted = !audio.muted; paintVolume(); }
@@ -775,19 +757,23 @@
     else if (what === "lyric-tools") openTools(b);
   });
 
-  const slider = window.CCUI.slider;
-  all("[data-seek]").forEach((el) => slider(el, () => audio.currentTime / (audio.duration || 1),
-    (v) => { if (audio.duration) audio.currentTime = v * audio.duration; }, () => 5 / (audio.duration || 100)));
+  all("[data-seek]").forEach((bar) => bar.addEventListener("input", () => P.seek(bar.value)));
   const volume = bar.querySelector("[data-volume]");
   function paintVolume() {
     const level = audio.muted ? 0 : audio.volume;
-    volume.querySelector("[data-volume-fill]").style.width = level * 100 + "%";
-    volume.setAttribute("aria-valuenow", String(Math.round(level * 100)));
+    if (!volume.moving) volume.value = level;
     pressed("mute", audio.muted);
     all('[data-do="mute"] use').forEach((u) => u.setAttribute("href", level ? "#icon-volume-2" : "#icon-volume-x"));
     try { localStorage.setItem(KEY + "-volume", String(audio.volume)); } catch (e) { /* storage blocked */ }
   }
-  slider(volume, () => (audio.muted ? 0 : audio.volume), (v) => { audio.muted = false; audio.volume = v; paintVolume(); }, () => 0.05);
+  // The slider at 0 pauses, and moving it up again plays on, like the phone; the mute button stays a plain mute.
+  let pausedByZero = false;
+  volume.addEventListener("input", () => {
+    audio.muted = false; audio.volume = volume.value; paintVolume();
+    if (Number(volume.value) === 0 && !audio.paused) { pausedByZero = true; toggle(); }
+    else if (Number(volume.value) > 0 && pausedByZero) { pausedByZero = false; if (audio.paused) toggle(); }
+  });
+  audio.addEventListener("play", () => { if (audio.volume > 0) pausedByZero = false; });
   const stored = parseFloat(localStorage.getItem(KEY + "-volume"));
   if (stored >= 0 && stored <= 1) audio.volume = stored;
   paintVolume();
@@ -795,18 +781,18 @@
   document.addEventListener("keydown", (e) => {
     // Space plays and pauses from almost anywhere: not while typing, not in a window or menu, and not on a button or link reached with the keyboard (there it presses it).
     const typing = e.target.closest("input, textarea, select, [contenteditable]"), pressable = e.target.closest("button, a, [role=slider], [role=menuitem]");
-    const covered = window.CCUI.menu.isOpen() || document.querySelector('[role="dialog"]:not([hidden]):not(#full)');
+    const covered = cd.menu.isOpen() || document.querySelector('[role="dialog"]:not([hidden]):not(#full)');
     if (e.code === "Space" && !e.repeat && P.queue.length && !typing && !covered && !(pressable && pressable.matches(":focus-visible"))) { e.preventDefault(); toggle(); }
-    else if (e.key === "Escape" && !full.hidden && !window.CCUI.menu.isOpen()) closeFull();
+    else if (e.key === "Escape" && !full.hidden && !cd.menu.isOpen()) closeFull();
   });
   // A button focused by the mouse would also be pressed when Space is let go; the key only plays and pauses.
   document.addEventListener("keyup", (e) => {
     const b = e.target.closest && e.target.closest("button, a");
-    if (e.code === "Space" && b && P.queue.length && !b.matches(":focus-visible") && !window.CCUI.menu.isOpen()) e.preventDefault();
+    if (e.code === "Space" && b && P.queue.length && !b.matches(":focus-visible") && !cd.menu.isOpen()) e.preventDefault();
   });
   // Keys the way other players have them: arrows move 5 seconds, Shift with them skips a song, M mutes.
   document.addEventListener("keydown", (e) => {
-    if (!P.queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || window.CCUI.menu.isOpen()) return;
+    if (!P.queue.length || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || cd.menu.isOpen()) return;
     if (e.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=menu]") || document.querySelector('[role="dialog"]:not([hidden]):not(#full)')) return;
     if (e.key.toLowerCase() === "m" && !e.shiftKey) { e.preventDefault(); audio.muted = !audio.muted; paintVolume(); return; }
     const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -962,44 +948,19 @@
     ];
   }
   function latinSwitch() {
-    const node = document.getElementById("switch").content.firstElementChild.cloneNode(true), input = node.querySelector("input");
-    input.checked = lyricsLatin();
-    input.setAttribute("aria-label", "Latin letters");
-    input.addEventListener("change", () => { keep(LY_LATIN, input.checked); lyrics = null; paintLyrics(); });
+    const node = cd("switch", { checked: lyricsLatin(), label: "Latin letters", onchange: () => { keep(LY_LATIN, node.checked); lyrics = null; paintLyrics(); } });
     return node;
   }
-  function closeTools(refocus) {
-    if (!toolsPanel) return;
-    const { panel, anchor, release } = toolsPanel;
-    toolsPanel = null;
-    release();
-    panel.remove();
-    anchor.setAttribute("aria-expanded", "false");
-    if (refocus === true && anchor.isConnected) anchor.focus({ preventScroll: true });
-  }
+  const closeTools = () => { if (toolsPanel) toolsPanel.close(); };
   function openTools(anchor) {
     const again = toolsPanel && toolsPanel.anchor === anchor;
     closeTools();
     if (again) return; // a second press on the button closes it
-    const panel = h("div", { class: "action-menu-panel is-open snd-menu snd-ly-panel", role: "dialog", "aria-label": "Lyrics settings" }, ...lyricTools());
-    (anchor.closest("#full") || document.body).append(panel);
-    // Right-aligned below the button, or above it when there is more room (rule F15).
-    window.CCUI.place(panel, { anchor, align: "end" });
-    toolsPanel = { panel, anchor, release: window.CCUI.floating.open(closeTools, { panel, anchor }) };
-    anchor.setAttribute("aria-expanded", "true");
+    const panel = h("div", { class: "action-menu-panel snd-menu snd-ly-panel", role: "dialog", "aria-label": "Lyrics settings" }, ...lyricTools());
+    toolsPanel = cd.popover({ panel, anchor, align: "end", host: anchor.closest("#full"), scroll: "stay", onClose: () => { toolsPanel = null; } });
     const first = panel.querySelector("button");
     if (first) first.focus({ preventScroll: true });
   }
-  document.addEventListener("pointerdown", (e) => {
-    if (toolsPanel && !toolsPanel.panel.contains(e.target) && !toolsPanel.anchor.contains(e.target)) closeTools();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !toolsPanel) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    closeTools(true);
-  }, true);
-  window.addEventListener("hashchange", () => closeTools());
   // The button shows only where lyrics are on screen: the lyrics page for the player, the lyrics column in full screen.
   function paintToolsButton() {
     const onPage = route().name === "lyrics";
@@ -1029,7 +990,7 @@
       lyricBoxes().forEach((box) => box.replaceChildren(empty("Looking for lyrics…")));
       paintTools();
       try {
-        const found = await (await fetch("/sound/data/lyrics/" + t.id)).json();
+        const found = await api.musicLyrics({ track_id: t.uid, beside: true });
         const latin = found.latin || {};
         mine.hasLatin = !!(latin.synced || latin.plain);
         const read = mine.hasLatin && lyricsLatin() ? { synced: latin.synced || found.synced, plain: latin.plain || found.plain } : found;
@@ -1118,7 +1079,7 @@
   };
 
   // The other scripts (films, extras, selection) add their views and actions to these.
-  window.ccSound = { genreList, hasGenre, hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, send, progress, each, header, route: () => route(), clock, many, slider, openMenu, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
+  window.ccSound = { genreList, hasGenre, hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, api, progress, each, header, route: () => route(), clock, many, openMenu, menuItems, songItems, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
     audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); }, lyricsLatinReset,
     library: () => lib, table: () => table, pick, sorts, words: () => pageWords, chosen, current: () => P.current(), player: P };
 
@@ -1137,7 +1098,9 @@
     history.replaceState(null, "", link("search", words));
     render();
   });
-  window.addEventListener("hashchange", () => { closeFull(); render(); if (route().name === "search") { search.value = route().args[0] || ""; search.focus(); } });
+  // The pages are drawn with parts from the scripts after this one (picks.js, extras.js, care.js...), so nothing is drawn before they all ran.
+  const scriptsRan = new Promise((ran) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", ran, { once: true }) : ran()));
+  scriptsRan.then(() => window.addEventListener("hashchange", () => { closeFull(); render(); if (route().name === "search") { search.value = route().args[0] || ""; search.focus(); } }));
   search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && !LOCAL.has(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
 
   view.append(empty("Loading your music…"));
@@ -1166,5 +1129,5 @@
     if (tries < 3) setTimeout(() => fresh(tries + 1), 1500 * (tries + 1));
     else if (!started) view.replaceChildren(empty("Your music could not be loaded"));
   });
-  keptLibrary().then((kept) => { if (kept && !started) { take(kept); start(); } }).finally(() => fresh(0));
+  Promise.all([keptLibrary(), scriptsRan]).then(([kept]) => { if (kept && !started) { take(kept); start(); } }).finally(() => fresh(0));
 })();

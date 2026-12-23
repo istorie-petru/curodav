@@ -54,8 +54,8 @@ def test_the_old_explorer_folders_of_the_apps_open_their_pages(client):
     def where(folder):
         return client.get("/explorer", params={"folder": folder}, follow_redirects=False).headers.get("location", "")
     assert where("contacts") == "/contacts" and where("finance") == "/finance/transactions" and where("vault") == "/accounts"
-    assert where("feeds") == "/feeds" and where("notebook") == "/notebook" and where("library") == "/library"
+    assert where("feeds") == "/feeds" and where("notebook") == "/notebook" and where("library") == "/plack"
     assert where("music") == "/sound" and where("pictures") == "/pineart"
     html = {"accept": "text/html"}
-    for url in ("/contacts", "/finance/transactions", "/accounts", "/library", "/notebook"):
+    for url in ("/contacts", "/finance/transactions", "/accounts", "/plack", "/notebook"):
         assert client.get(url, headers=html, follow_redirects=False).status_code == 200, url

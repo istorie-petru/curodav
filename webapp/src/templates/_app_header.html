@@ -1,22 +1,15 @@
-{# The header bar on the apps with a page of their own (Sound, Pineart, Captures), István 2026-12-10: the same strip as every
-   other page, with the sidebar button (`side='main'` for the main sidebar, else the app's own side panel, `side` naming its toggle), Back, Forward, Up to Home, the
-   search field (the `{% call %}` block, a header_bar with `live`) and the app's few buttons after it, then the bell and the
-   profile; `views` adds the app's view tabs. Import it `with context`. #}
+{# The header bar of the web apps with a page of their own (Sound, Plack, Pineart, Captures): the same <cd-header-bar> as every
+   Curodav page (static/ui/kit/header.js), with the app's side-panel button (`side` names its toggle, or 'main' for the main
+   sidebar), the search the `{% call %}` block's header_bar(live=true) describes (it searches this app only), the app's few
+   buttons from the same block, its view tabs (`views`), then the bell and the profile. No Up to Home (István 2026-12-21): the
+   avatar menu and All apps lead back. Import it `with context`. #}
 {% macro app_header(app, side=none, cls='', views=none) %}
-<div class="page-header-region app-header-region {{ cls }}">
-{% set _banner = page_header_banner(request) %}
-<header class="page-header-narrow app-header{% if _banner %} has-banner{% endif %}">
-    {# The profile's banner sits behind this bar as behind every Curodav page's (db.header_banner), 2026-12-13. #}
-    {% if _banner %}{% if _banner.version %}<img class="page-header-narrow-bg" src="/banners/image?scope={{ _banner.scope|urlencode }}&amp;v={{ _banner.version }}" alt="">{% else %}<img class="page-header-narrow-bg" src="{{ _banner.image_url }}" alt="" referrerpolicy="no-referrer">{% endif %}{% endif %}
-    {% if side == 'main' %}<button type="button" class="icon-btn header-sidebar-btn" data-sidebar-toggle title="{{ _("Expand sidebar") }}" aria-label="{{ _("Expand sidebar") }}" aria-pressed="false">{{ icon('sidebar', 'icon-sm') }}</button>
-    {% elif side %}<button type="button" class="icon-btn header-sidebar-btn" data-header-side="{{ side }}" title="{{ _("Show or hide the side panel") }}" aria-label="{{ _("Show or hide the side panel") }}">{{ icon('sidebar', 'icon-sm') }}</button>{% endif %}
-    {% set _up %}<a class="icon-btn page-header-narrow-back" href="/" title="{{ _("Up to %(a)s", a=_("Home")) }}" aria-label="{{ _("Up to %(a)s", a=_("Home")) }}">{{ icon('arrow-up', 'icon-sm') }}</a>{% endset %}
-    <div class="page-header-narrow-actions">{{ caller().replace('<span data-header-up hidden></span>'|safe, _up) }}</div>
-    {# `views`: the app's own view tabs, as every page's (header_views); its script marks the active one. #}
-    {% if views %}<nav class="header-views" aria-label="{{ _("Views") }}">{% for v in views %}<a class="header-view" href="{{ v.href }}" data-view="{{ v.key }}">{{ v.label|tr }}</a>{% endfor %}</nav>{% endif %}
-    {% set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}
-    {% set profile_app = app %}
-    {% include "_header_profile.html" %}
-</header>
-</div>
+{%- set _banner = page_header_banner(request) -%}
+{%- set _src = ((('/banners/image?scope=' ~ (_banner.scope|urlencode) ~ '&v=' ~ _banner.version) if _banner.version else _banner.image_url) if _banner else '') -%}
+<cd-header-bar app="{{ app }}"{% if header_look(request) == "calm" %} look="calm"{% endif %} class="page-header-region app-header-region {{ cls }}"{% if side %} side="{{ side }}"{% endif %}{% if _src %} banner="{{ _src }}"{% endif %}>
+{{ caller() }}
+{%- for v in (views or []) %}<a slot="views" class="header-view" href="{{ v.href }}" data-view="{{ v.key }}">{{ v.label|tr }}</a>{% endfor -%}
+{%- set _hp = profile_info(request) or {'name': '', 'photo': None, 'signed_in': False} %}{% set profile_app = app %}
+<div slot="end" class="header-end">{% include "_header_profile.html" %}</div>
+</cd-header-bar>
 {% endmacro %}

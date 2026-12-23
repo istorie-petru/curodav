@@ -2,7 +2,7 @@
 {% set page_add = {'href': '/contacts/new?kind=org', 'label': _('New organization')} if view == 'org' else none %}
 {% block title %}{{ _("Contacts") }}{% endblock %}
 {% block main_class %}main-shell{% endblock %}
-{# A list page: an item opens in the right panel (static/modal.js docks its view window there on a computer). #}
+{# A list page: an item opens in the right panel (static/ui/kit/window.js docks its view window there on a computer). #}
 {% block main_attrs %} data-panel-page{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ static_url('list_rows.css') }}">{% endblock %}
 {% block content %}

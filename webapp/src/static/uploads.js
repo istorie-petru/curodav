@@ -45,12 +45,14 @@
     const id = hex.slice(0, 32);
     const boundary = "curodav" + hex.slice(32);
     const body = multipart(form, boundary);
-    const toast = window.ccToast && window.ccToast({ title: "Uploading", message: "0%", icon: "upload", progress: 0, persistent: true });
+    // A caller with onprogress shows the progress itself (cd.send).
+    const toast = init.onprogress ? null : cd.toast({ title: "Uploading", message: "0%", icon: "upload", progress: 0, persistent: true });
     try {
       for (let at = 0; at < body.size; at += PART) {
         const response = await sendPart("/uploads/parts/" + id + "?offset=" + at, body.slice(at, at + PART), init.signal);
         if (!response.ok) return response;
         const sent = Math.min(1, (at + PART) / body.size);
+        if (init.onprogress) init.onprogress(sent);
         if (toast) toast.set({ title: t("Uploading"), message: Math.round(sent * 100) + "%", icon: "upload", progress: sent });
       }
       const headers = new Headers(init.headers);
@@ -61,4 +63,5 @@
       if (toast) toast.dismiss();
     }
   };
+  window.fetch.inParts = true;
 })();

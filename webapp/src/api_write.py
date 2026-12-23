@@ -160,7 +160,7 @@ def create_note(conn: sqlite3.Connection, *, title: str, note_type: str = "", ta
         raise EditError("not_found", f"No template with uid {template_uid}")
     if markdown and template:
         raise EditError("invalid", "give markdown or a template, not both")
-    new_blocks = _blocks_from(markdown) if markdown else []
+    new_blocks = _blocks_from(markdown, notebook_markdown_names.from_db(conn)) if markdown else []
     _resolve_citations(conn, new_blocks)
     blocks = (db.get_notebook_document_content(conn, template_uid) or {}).get("blocks", []) if template else new_blocks
     labels = _tag_labels(conn, tag)
@@ -173,7 +173,7 @@ def create_note(conn: sqlite3.Connection, *, title: str, note_type: str = "", ta
         tags.record(conn, "notebook", uid, [tag])
     if new_blocks and not template:
         db._rebuild_notebook_bibliography_from_footnotes(conn, uid, {"blocks": new_blocks})
-        conn.commit()
+    conn.commit()
     return {"uid": uid, "revision": now}
 
 

@@ -7,7 +7,7 @@
     <button type="button" class="icon-btn" data-video="back" title="{{ _("Back 10 seconds") }}" aria-label="{{ _("Back 10 seconds") }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>
     <button type="button" class="icon-btn" data-video="forward" title="{{ _("Forward 10 seconds") }}" aria-label="{{ _("Forward 10 seconds") }}">{{ icon('rotate-cw', 'icon-sm') }}</button>
     <span class="music-player-time" data-video-time>0:00</span>
-    <div class="music-player-seek" role="slider" tabindex="0" aria-label="{{ _("Position") }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-video-seek><span class="music-player-fill" data-video-fill></span></div>
+    <cd-slider class="music-player-seek" label="{{ _("Position") }}" data-video-seek><span class="music-player-fill" data-fill></span></cd-slider>
     <span class="music-player-time" data-video-length>0:00</span>
     <button type="button" class="icon-btn" data-video="mute" title="{{ _("Mute") }}" aria-label="{{ _("Mute") }}"><span data-video-show="sound">{{ icon('volume-2', 'icon-sm') }}</span><span data-video-show="muted" hidden>{{ icon('volume-x', 'icon-sm') }}</span></button>
     <button type="button" class="btn ghost btn-sm" data-video="speed" title="{{ _("Speed") }}" aria-label="{{ _("Speed") }}">1×</button>
@@ -15,7 +15,7 @@
 </span>
 {% endset %}
 {% block content %}
-{% call modal(kind="view", title=name, size="large", id="viewer-video", extra_html=_footer) %}
+{% call modal(kind="reader", title=name, size="large", id="viewer-video", extra_html=_footer) %}
 <div class="video-viewer" data-video-viewer><video class="vp-video" src="{{ src }}" preload="metadata" playsinline></video></div>
 {% endcall %}
 {% endblock %}

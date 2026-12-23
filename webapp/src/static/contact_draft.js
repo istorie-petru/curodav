@@ -17,8 +17,7 @@
       headers: { "X-Requested-With": "fetch" },
       body: data,
     });
-    if (!window.CCModal) return;
-    window.CCModal.setUrl("/contacts/" + uid + "/edit");
-    window.CCModal.open("/contacts/" + uid + "/photo/modal");
+    cd.window.setUrl("/contacts/" + uid + "/edit");
+    cd.window.open("/contacts/" + uid + "/photo/modal");
   });
 })();

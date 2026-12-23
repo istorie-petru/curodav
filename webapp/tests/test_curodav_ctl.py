@@ -273,3 +273,39 @@ def test_tls_check_reports_days_left_and_old_versions(tmp_path):
     assert "good for 60 days; TLS 1.0 and 1.1 refused" in _tls(tmp_path, 60, ())
     assert "TLS 1.0 and TLS 1.1 is still accepted" in _tls(tmp_path, 60, ("1.0", "1.1"))
     assert "ends in 5 days" in _tls(tmp_path, 5, ())
+
+
+BACKUP_STUBS = 'require_root() { :; }; restic_python() { echo "restic_python $*"; }; install() { shift 5; mkdir -p "$1"; }; restic() { :; }; '
+
+
+def _backup(tmp_path, command):
+    """A backup command on a pretend host; its exit code and what it said."""
+    (tmp_path / "data").mkdir(exist_ok=True)
+    (tmp_path / "current").mkdir(exist_ok=True)
+    if not (tmp_path / "link").is_symlink():
+        (tmp_path / "link").symlink_to(tmp_path / "current")
+    out = _helpers(tmp_path, f"DATA_DIR='{tmp_path / 'data'}'; CURRENT_LINK='{tmp_path / 'link'}'; {BACKUP_STUBS} "
+                             f"code=0; ( cmd_backup {command} ) 2>&1 || code=$?; echo \"exit $code\"")
+    lines = out.strip().splitlines()
+    return int(lines[-1].split()[1]), "\n".join(lines[:-1])
+
+
+def test_differences_only_backups_are_set_up_listed_and_restored(tmp_path):
+    assert _backup(tmp_path, "setup") == (0, "restic_python setup")
+    assert _backup(tmp_path, "setup --existing") == (0, "restic_python setup --existing")
+    assert _backup(tmp_path, "snapshots") == (0, "restic_python snapshots")
+    assert _backup(tmp_path, "password") == (0, "restic_python password")
+    assert _backup(tmp_path, "now") == (0, "restic_python now")
+    code, said = _backup(tmp_path, "restore abc --live")
+    assert code == 0 and said.endswith("restic_python restore abc --live") and "snapshot of now is made first" in said
+    assert _backup(tmp_path, "restore latest") == (0, "restic_python restore latest")
+    target = tmp_path / "other" / "back"
+    assert _backup(tmp_path, f"restore abcd1234 --to '{target}'") == (0, f"restic_python restore abcd1234 --to {target}")
+    for wrong in ("setup now", "restore", "restore a b", "restore a --to", "snapshots x", "password x"):
+        assert _backup(tmp_path, wrong)[0] == 2, wrong
+
+
+def test_a_snapshot_is_never_restored_into_the_live_data(tmp_path):
+    code, said = _backup(tmp_path, f"restore latest --to '{tmp_path / 'data' / 'files' / 'x'}'")
+    assert code == 1 and "live data" in said and "restic_python" not in said
+    assert not (tmp_path / "data" / "files").exists()

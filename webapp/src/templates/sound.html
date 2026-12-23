@@ -1,9 +1,10 @@
 {% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_inputs.html" import number_input, search_input, switch_input, text_input, textarea_input, upload_input %}
+{% from "_view_rows.html" import vi_rows, open_row %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
+<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}" data-time-format="{{ time_format(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,7 +15,9 @@
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
+    <link rel="stylesheet" href="{{ static_url('care/review.css') }}">
     <link rel="stylesheet" href="{{ static_url('sound/sound.css') }}">
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
     <script src="{{ static_url('ui/theme.js') }}"></script>
@@ -56,7 +59,7 @@
     <div class="snd-view" id="view" tabindex="-1"></div>
     <div class="snd-selection" id="selection" hidden role="toolbar" aria-label="{{ _("Selected songs") }}"></div>
 </div>
-<aside class="snd-queue" id="side" hidden aria-label="{{ _("Queue") }}">
+<aside class="snd-queue cd-side" id="side" hidden aria-label="{{ _("Queue") }}">
     <div class="snd-side-head"><strong>{{ _("Queue") }}</strong>
         <span class="snd-queue-tools" id="side-tools">
             <button type="button" class="icon-btn" data-do="queue-save" title="{{ _("Save as playlist") }}" aria-label="{{ _("Save as playlist") }}">{{ icon('list-plus', 'icon-sm') }}</button>
@@ -86,7 +89,7 @@
 {% macro progress() %}
 <span class="snd-progress">
     <span class="snd-time" data-time>0:00</span>
-    <div class="snd-seek" role="slider" tabindex="0" aria-label="{{ _("Position") }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-seek><span class="snd-track"><span data-fill></span></span></div>
+    <cd-slider class="snd-seek" label="{{ _("Position") }}" data-seek><span class="snd-track"><span data-fill></span></span></cd-slider>
     <span class="snd-time" data-length>0:00</span>
 </span>
 {% endmacro %}
@@ -105,12 +108,12 @@
         <button type="button" class="icon-btn" data-do="queue" title="{{ _("Queue") }}" aria-label="{{ _("Queue") }}" aria-pressed="false">{{ icon('list', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="sleep" title="{{ _("Sleep timer") }}" aria-label="{{ _("Sleep timer") }}" aria-pressed="false">{{ icon('timer', 'icon-sm') }}</button>
         <button type="button" class="icon-btn" data-do="mute" title="{{ _("Mute") }}" aria-label="{{ _("Mute") }}" aria-pressed="false">{{ icon('volume-2', 'icon-sm') }}</button>
-        <div class="snd-seek snd-volume" role="slider" tabindex="0" aria-label="{{ _("Volume") }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-volume><span class="snd-track"><span data-volume-fill></span></span></div>
+        <cd-slider class="snd-seek snd-volume" label="{{ _("Volume") }}" value="1" data-volume><span class="snd-track"><span data-fill></span></span></cd-slider>
         <button type="button" class="icon-btn" data-do="full" title="{{ _("Full screen") }}" aria-label="{{ _("Full screen") }}">{{ icon('maximize-2', 'icon-sm') }}</button>
     </div>
 </footer>
 
-<div class="snd-full" id="full" hidden role="dialog" aria-modal="true" aria-label="{{ _("Now playing") }}">
+<div class="snd-full" id="full" data-cd-covers hidden role="dialog" aria-modal="true" aria-label="{{ _("Now playing") }}">
     <div class="snd-full-top">
         <button type="button" class="icon-btn" data-do="close-full" title="{{ _("Close") }}" aria-label="{{ _("Close") }}">{{ icon('chevron-down') }}</button>
         <button type="button" class="icon-btn" data-do="lyric-tools" title="{{ _("Lyrics settings") }}" aria-label="{{ _("Lyrics settings") }}" aria-haspopup="dialog" aria-expanded="false" hidden>{{ icon('sliders', 'icon-sm') }}</button>
@@ -130,45 +133,29 @@
     <div class="snd-full-foot">{{ progress() }}{{ controls() }}</div>
 </div>
 <template id="playlist-fields">
-    <div class="snd-song-fields">
-        <label class="field is-wide"><span>{{ _("Name") }}</span>{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off'}) }}</label>
-        <label class="field is-wide" data-more><span>{{ _("About") }}</span>{{ textarea_input({'data-md': '', 'name': 'description', 'rows': 2, 'maxlength': 2000}) }}</label>
-        <div class="field is-wide" data-more><label class="snd-shelf-name">{{ _("Picture") }}</label>{{ upload_input('picture', accept='image/*', remove_name='remove_picture', attrs={'class': 'square-upload-input'}) }}</div>
-        <label class="snd-switch-row is-wide" data-fills><span>{{ _("Fill by rules") }}</span>{{ switch_input({'name': 'by_rules'}) }}</label>
-        <label class="field is-wide" data-rule><span>{{ _("Genre") }}</span><span class="snd-field-slot" data-genre></span></label>
-        <label class="field" data-rule><span>{{ _("From year") }}</span>{{ number_input({'name': 'year_from', 'min': 0}) }}</label>
-        <label class="field" data-rule><span>{{ _("To year") }}</span>{{ number_input({'name': 'year_to', 'min': 0}) }}</label>
-        <label class="field is-wide" data-rule><span>{{ _("Order") }}</span><span class="snd-field-slot" data-order></span></label>
-        <div class="field is-wide" data-other hidden><span>{{ _("Other rules, removed when these change") }}</span><span class="snd-sub" data-other-text></span></div>
+    <div>
+        {% call vi_rows('Playlist') %}
+        {% call open_row('type', 'Name') %}{{ text_input({'name': 'name', 'required': true, 'maxlength': 200, 'autocomplete': 'off', 'aria-label': _('Name')}) }}{% endcall %}
+        {% call open_row('align-left', 'About', cls='vf-row-text', attrs='data-more') %}{{ textarea_input({'data-md': '', 'name': 'description', 'rows': 2, 'maxlength': 2000, 'aria-label': _('About')}) }}{% endcall %}
+        {% call open_row('image', 'Picture', attrs='data-more') %}{{ upload_input('picture', accept='image/*', remove_name='remove_picture', attrs={'crop': 'square', 'pineart': true}) }}{% endcall %}
+        {% call open_row('wand-sparkles', 'Fill by rules', attrs='data-fills') %}<label class="switch-row">{{ switch_input({'name': 'by_rules', 'aria-label': _('Fill by rules')}) }}</label>{% endcall %}
+        {% endcall %}
+        <div data-rule>{% call vi_rows('Rules') %}
+        {% call open_row('music', 'Genre') %}<span class="snd-field-slot" data-genre></span>{% endcall %}
+        {% call open_row('calendar', 'From year') %}{{ number_input({'name': 'year_from', 'min': 0, 'aria-label': _('From year')}) }}{% endcall %}
+        {% call open_row('calendar', 'To year') %}{{ number_input({'name': 'year_to', 'min': 0, 'aria-label': _('To year')}) }}{% endcall %}
+        {% call open_row('list', 'Order') %}<span class="snd-field-slot" data-order></span>{% endcall %}
+        {% endcall %}</div>
+        <p class="snd-sub" data-other hidden>{{ _("Other rules, removed when these change") }}: <span data-other-text></span></p>
     </div>
 </template>
-<template id="song-media">
-    <div class="field"><span>{{ _("Cover") }}</span>{{ upload_input('cover', accept='image/*', remove_name='remove_cover', attrs={'class': 'square-upload-input'}) }}</div>
-    <label class="field is-wide"><span>{{ _("Lyrics") }}</span>{{ textarea_input({'data-md': 'plain', 'name': 'lyrics', 'rows': 4, 'spellcheck': 'false', 'placeholder': _('Lines starting with a time, such as [00:12.00], follow the song')}) }}</label>
-</template>
-<template id="song-file">
-    <div class="field is-wide"><span>{{ _("File") }}</span>{{ upload_input('song', accept='.mp3,.flac,.m4a,.ogg,.opus,.wav,audio/*', label='Choose or drop songs', multiple=True) }}</div>
-</template>
-<template id="switch">{{ switch_input({}) }}</template>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}
 <script src="{{ static_url('i18n.js') }}"></script>
 <script src="{{ static_url('phrases.js') }}"></script>
-<script src="{{ static_url('toast.js') }}"></script>
-<script src="{{ static_url('ui/feedback.js') }}"></script>
-<script src="{{ static_url('ui/menu.js') }}"></script>
-<script src="{{ static_url('ui/profile_menu.js') }}"></script>
-<script src="{{ static_url('ui/all_apps.js') }}"></script>
-<script src="{{ static_url('upload_zone.js') }}"></script>
+<script src="{{ static_url('ui/kit.js') }}" data-categories-src="{{ static_url('icons/lucide-categories.json') }}"></script>
 <script src="{{ static_url('uploads.js') }}"></script>
-<script src="{{ static_url('avatar_cropper.js') }}"></script>
-<script src="{{ static_url('ui/slider.js') }}"></script>
-<script src="{{ static_url('ui/player.js') }}"></script>
-<script src="{{ static_url('ui/modal.js') }}"></script>
-<script src="{{ static_url('ui/drop.js') }}"></script>
-<script src="{{ static_url('date_time_fields.js') }}"></script>
-<script src="{{ static_url('ui/fields.js') }}"></script>
-<script src="{{ static_url('ui/inspector.js') }}"></script>
+<script src="{{ static_url('api/connect.js') }}" data-client="{{ static_url('api/curodav-api.js') }}"></script>
 <script src="{{ static_url('sound/query.js') }}"></script>
 <script src="{{ static_url('sound/sound.js') }}"></script>
 <script src="{{ static_url('sound/filters.js') }}"></script>
@@ -176,9 +163,10 @@
 <script src="{{ static_url('sound/extras.js') }}"></script>
 <script src="{{ static_url('sound/select.js') }}"></script>
 <script src="{{ static_url('sound/menus.js') }}"></script>
+<script src="{{ static_url('care/review.js') }}"></script>
+<script src="{{ static_url('care/table.js') }}"></script>
 <script src="{{ static_url('sound/care.js') }}"></script>
 <script src="{{ static_url('sound/add.js') }}"></script>
-<script src="{{ static_url('ui/pineart_pick.js') }}"></script>
 <script src="{{ static_url('sound/pictures.js') }}"></script>
 <script src="{{ static_url('sound/details.js') }}"></script>
 <script src="{{ static_url('sound/game.js') }}"></script>

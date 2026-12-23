@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -111,19 +112,11 @@ class TestSpacesTree:
 class TestExpandToggle:
     """The button that opens the full sidebar sits in the page's header bar (István 2026-12-10), not on the ribbon."""
 
-    def test_expand_toggle_present_with_spaces(self, conn):
-        _tag(conn, "CS101", "Uni")
-        assert 'data-sidebar-toggle' in _page(conn) and 'id="sidebar-expand-toggle"' not in _page(conn)
-
-    def test_expand_toggle_present_with_nothing(self, conn):
-        assert 'data-sidebar-toggle' in _page(conn) and 'id="sidebar-expand-toggle"' not in _page(conn)
-
-    def test_expand_toggle_uses_the_dedicated_sidebar_icon_not_a_chevron(self, conn):
-        body = _page(conn)
-        toggle_start = body.index('header-sidebar-btn')
-        toggle_markup = body[toggle_start : toggle_start + 200]
-        assert "#icon-sidebar" in toggle_markup
-        assert "#icon-chevron-right" not in toggle_markup
+    def test_the_header_bar_opens_the_main_sidebar(self, conn):
+        for _ in range(2):  # without spaces, and with one
+            body = _page(conn)
+            assert tag(body, "cd-header-bar")["side"] == "main" and 'id="sidebar-expand-toggle"' not in body
+            _tag(conn, "CS101", "Uni")
 
 
 class TestSidebarQuickAdd:
@@ -139,10 +132,10 @@ class TestSidebarQuickAdd:
         body = resp.body.decode()
         assert 'class="header-add" href="/quick/add?default_tab=contact"' in body
 
-    def test_labels_manage_page_points_quick_add_at_label_tab(self, conn):
+    def test_a_settings_page_has_no_add_in_its_header(self, conn):
         resp = labels_router.manage_labels(_request("/settings/labels", conn), conn=conn)
         body = resp.body.decode()
-        assert 'class="header-add" href="/quick/add?default_tab=label"' in body
+        assert "plain" in tag(body, "cd-header-bar") and 'class="header-add"' not in body
 
 
 def test_spaces_can_be_hidden_and_reordered(conn):

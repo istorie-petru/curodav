@@ -29,9 +29,9 @@
       });
       var n = result.added.length;
       var message = n ? "Added " + n + " term" + (n === 1 ? "" : "s") + (result.restored ? " (" + result.restored + " you had removed)" : "") : "No new terms found in this document";
-      window.ccToast({ message: message });
+      cd.toast({ message: message });
     } catch (err) {
-      window.ccToast({ message: "Could not auto-fill the glossary.", variant: "error" });
+      cd.toast({ message: "Could not auto-fill the glossary.", variant: "error" });
     } finally {
       busy = false;
     }

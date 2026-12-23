@@ -25,7 +25,7 @@ from .db.citation_library import files_dir, fts_query
 MAX_HITS = 20
 SNIPPET_CHARS = 200
 READ_CALL_CHARS = 6000
-READ_HOUR_CHARS = 60_000
+READ_HOUR_CHARS = 300_000  # about a whole short book an hour: the books are the user's own (István 2026-12-22 wants the AI to read them)
 REGEX_MAX = 200
 GREP_SECONDS = 10
 FORMAT_ORDER = ["epub", "pdf", "fb2", "txt", "md"]

@@ -24,7 +24,7 @@ KINDS = [
     ("note", i18n.N_("Notes")),
     ("contact", i18n.N_("Contacts")),
     ("academic", i18n.N_("Academic")),
-    ("library", i18n.N_("Library")),
+    ("library", i18n.N_("Plack")),
     ("other", i18n.N_("Pages and more")),
 ]
 LEFT = ("event", "task", "habit")

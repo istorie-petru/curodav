@@ -21,11 +21,13 @@ import atexit
 import gzip
 import hashlib
 import json
+import os
 import re
 import shutil
 import sqlite3
 import tempfile
 import threading
+import zlib
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -103,8 +105,6 @@ def make(db_path: Path, backup_dir: Path, kind: str, skip_unchanged: bool = Fals
     copies), raises Unchanged instead when the data is the same as the newest backup's."""
     target_dir = folder(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    stamp = _local_now().strftime("%Y%m%d-%H%M")
-    path = target_dir / f"curodav-{stamp}-{kind}.sqlite.gz"
     with _lock, tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "copy.sqlite"
         source, copy = sqlite3.connect(db_path), sqlite3.connect(raw)
@@ -126,6 +126,7 @@ def make(db_path: Path, backup_dir: Path, kind: str, skip_unchanged: bool = Fals
             made.setdefault(day, {})[kind] = newest["name"]
             _write(target_dir / UNCHANGED, made)
             raise Unchanged(target_dir / newest["name"])
+        path = _new_path(target_dir, kind)
         marks[path.name] = mark
         _write(target_dir / FINGERPRINTS, marks)
         partial = path.with_suffix(".gz.part")
@@ -136,6 +137,15 @@ def make(db_path: Path, backup_dir: Path, kind: str, skip_unchanged: bool = Fals
     prune(backup_dir)
     picture_backups.safely(db_path, backup_dir)
     _warm_size(backup_dir)
+    return path
+
+
+def _new_path(target_dir: Path, kind: str) -> Path:
+    """The name for a backup made now. One made in the same minute keeps its own: this one takes the next free minute, so a
+    second restore never writes over the copy the first one kept."""
+    at = _local_now()
+    while (path := target_dir / f"curodav-{at:%Y%m%d-%H%M}-{kind}.sqlite.gz").exists():
+        at += timedelta(minutes=1)
     return path
 
 
@@ -283,6 +293,7 @@ def run_due(db_path: Path, backup_dir: Path) -> list[Path]:
                 notifications.report(conn, "backup:" + kind, title, kind="backup", url="/settings/backups")
             try:
                 out.append(make(db_path, backup_dir, kind, skip_unchanged=True))
+                unpack_ahead(out[-1])
                 message = "Saved"
             except Unchanged as same:
                 message = f"Nothing changed since the backup of {_entry(same.args[0])['time']}, so it stands for this one"
@@ -306,7 +317,7 @@ def _problem(db_path: Path, title: str, body: str, kind: str) -> None:
 
     try:
         with db.connect(db_path, reuse_schema=True) as conn:
-            notifications.problem(conn, title, body, "/settings/data-maintenance#backups", key=f"backup:{kind}:{_local_now().date().isoformat()}")
+            notifications.problem(conn, title, body, "/settings/backups", key=f"backup:{kind}:{_local_now().date().isoformat()}")
     except Exception:  # noqa: BLE001  the log line is the record
         pass
 
@@ -355,31 +366,91 @@ def opened(backup_dir: Path, name: str) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-# The last backup unpacked stays unpacked: unpacking a large database took about a second each time its window opened, and
-# opening one is usually followed by restoring something from it. A backup never changes once made (a new one gets a new
-# name), so the copy stays right; it is kept while its backup is, one at a time, in a private folder removed at exit.
+# Backups opened stay unpacked: unpacking took about a second each time a backup's window opened (3-5 s on the server with
+# the comparison, 2026-12-22), and opening one is usually followed by restoring something from it. A backup never changes
+# once made (a new one gets a new name), so a copy keyed by its name, size and time stays right. The copies are kept read-only
+# in a private folder beside the backups, not in /tmp (memory on Debian 13), at most OPENED_KEEP of them and OPENED_ROOM bytes,
+# the least recently opened going first; the folder goes when the server stops, and one a stopped server left goes at the
+# next open. The newest backup the scheduler makes is unpacked ahead, on a low-priority thread, as it is the one most opened.
+OPENED_KEEP, OPENED_ROOM = 3, 1 << 30
 _unpack_lock = threading.Lock()
-_unpack_dir: Path | None = None
+_unpack_dirs: dict[Path, Path] = {}
+
+
+def _opened_dir(backup_dir: Path) -> Path:
+    """This server's folder of unpacked backups (called under the lock)."""
+    backup_dir = Path(backup_dir)
+    found = _unpack_dirs.get(backup_dir)
+    if found is not None and found.is_dir():
+        return found
+    for old in backup_dir.glob(".opened-*"):  # left by a server that stopped without cleaning up
+        pid = old.name.rsplit("-", 1)[1]
+        if not (pid.isdigit() and (int(pid) == os.getpid() or _running(int(pid)))):
+            _remove_opened(old)
+    found = backup_dir / f".opened-{os.getpid()}"
+    found.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _unpack_dirs[backup_dir] = found
+    atexit.register(_remove_opened, found)
+    return found
+
+
+def _running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _remove_opened(where: Path) -> None:
+    for f in where.glob("*"):
+        try:
+            f.chmod(0o600)
+        except OSError:
+            pass
+    shutil.rmtree(where, True)
 
 
 def _unpacked(path: Path) -> Path:
-    global _unpack_dir
     with _unpack_lock:
-        if _unpack_dir is None or not _unpack_dir.is_dir():
-            _unpack_dir = Path(tempfile.mkdtemp(prefix="curodav-opened-backup-"))
-            atexit.register(shutil.rmtree, _unpack_dir, True)
+        here = _opened_dir(path.parent.parent)
         stat = path.stat()
-        raw = _unpack_dir / f"{path.name}-{stat.st_size}-{stat.st_mtime_ns}.sqlite"
+        raw = here / f"{path.name}-{stat.st_size}-{stat.st_mtime_ns}.sqlite"
         if raw.is_file():
+            os.utime(raw)  # the most recently opened, kept longest
             return raw
-        for old in _unpack_dir.iterdir():
-            old.unlink(missing_ok=True)
         part = raw.with_suffix(".part")
         with gzip.open(path, "rb") as fin, open(part, "wb") as fout:
             shutil.copyfileobj(fin, fout, 1 << 20)
-        part.chmod(0o600)
+        part.chmod(0o400)  # read only: it is opened read-only and must stay the backup as it was
         part.replace(raw)
+        kept = sorted(here.glob("*.sqlite"), key=lambda f: f.stat().st_mtime, reverse=True)
+        room = 0
+        for i, f in enumerate(kept):
+            room += f.stat().st_size
+            if f != raw and (i >= OPENED_KEEP or room > OPENED_ROOM):
+                f.chmod(0o600)
+                f.unlink(missing_ok=True)
         return raw
+
+
+def unpack_ahead(path: Path) -> threading.Thread:
+    """Unpacks a new backup on a low-priority thread, so opening it the first time reads a ready copy."""
+    def run() -> None:
+        try:
+            try:
+                os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+            except (OSError, AttributeError):
+                pass
+            _unpacked(path)
+        except Exception:  # noqa: BLE001  opening it unpacks it then
+            logger.exception("A backup could not be unpacked ahead")
+
+    thread = threading.Thread(target=run, name="backup-unpack-ahead", daemon=True)
+    thread.start()
+    return thread
 
 
 _AREAS = {
@@ -412,22 +483,40 @@ def _disciplines(conn: sqlite3.Connection) -> set[tuple[str, str]]:
     return keys
 
 
+@contextmanager
+def opened_file(raw: Path) -> Iterator[sqlite3.Connection]:
+    """A read-only connection to a database file that is already unpacked, such as one from a differences-only snapshot."""
+    conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
 def compare(live: sqlite3.Connection, backup_dir: Path, name: str) -> dict[str, Any]:
     """What differs between a backup and now: counts per area, and the notes and disciplines that are not the same."""
+    with opened(backup_dir, name) as old:
+        return compare_with(live, old)
+
+
+def compare_with(live: sqlite3.Connection, old: sqlite3.Connection) -> dict[str, Any]:
+    """compare, with the backup's database already open."""
     from . import api_history
 
-    with opened(backup_dir, name) as old:
-        before, now = _counts(old), _counts(live)
-        areas = [{"area": a, "then": before[a][0], "now": now[a][0], "then_latest": before[a][1], "now_latest": now[a][1]} for a in _AREAS]
-        then_notes = {r["uid"]: (r["title"], r["updated_at"]) for r in old.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0")}
-        now_notes = {r["uid"]: (r["title"], r["updated_at"]) for r in live.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0")}
-        notes = [{"uid": uid, "title": then[0] or "Untitled", "state": "deleted since" if uid not in now_notes else "changed since"}
-                 for uid, then in then_notes.items() if now_notes.get(uid) != then]
-        semesters = {r["uid"]: r["name"] for r in old.execute("SELECT uid, name FROM university_semesters")} if _has(old, "university_semesters") else {}
-        disciplines = []
-        for sem, tag in sorted(_disciplines(old)):
-            if not _same(api_history.take(old, "discipline", [sem, tag]), api_history.take(live, "discipline", [sem, tag])):
-                disciplines.append({"semester_uid": sem, "semester": semesters.get(sem, ""), "name": tag})
+    before, now = _counts(old), _counts(live)
+    areas = [{"area": a, "then": before[a][0], "now": now[a][0], "then_latest": before[a][1], "now_latest": now[a][1]} for a in _AREAS]
+    then_notes = {r["uid"]: (r["title"], r["updated_at"]) for r in old.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0")}
+    now_notes = {r["uid"]: (r["title"], r["updated_at"]) for r in live.execute("SELECT uid, title, updated_at FROM notebook_documents WHERE is_template = 0")}
+    notes = [{"uid": uid, "title": then[0] or "Untitled", "state": "deleted since" if uid not in now_notes else "changed since"}
+             for uid, then in then_notes.items() if now_notes.get(uid) != then]
+    semesters = {r["uid"]: r["name"] for r in old.execute("SELECT uid, name FROM university_semesters")} if _has(old, "university_semesters") else {}
+    disciplines = []
+    keys = sorted(_disciplines(old))
+    then_d, now_d = api_history.disciplines(old, keys), api_history.disciplines(live, keys)  # each side read at once, not per discipline
+    for sem, tag in keys:
+        if not _same(then_d[(sem, tag)], now_d[(sem, tag)]):
+            disciplines.append({"semester_uid": sem, "semester": semesters.get(sem, ""), "name": tag})
     notes.sort(key=lambda n: n["title"].lower())
     return {"areas": areas, "notes": notes, "disciplines": disciplines}
 
@@ -440,19 +529,84 @@ def _same(a: Any, b: Any) -> bool:
     return json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
 
 
+def unpack(path: Path, raw: Path) -> None:
+    """Unpacks a backup into `raw`; raises BackupError when the file is damaged, or holds no Curodav database."""
+    try:
+        with gzip.open(path, "rb") as fin, open(raw, "wb") as fout:
+            shutil.copyfileobj(fin, fout, 1 << 20)
+    except (OSError, EOFError, zlib.error) as exc:
+        raise BackupError(f"The backup could not be unpacked: {exc}") from exc
+    conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
+    try:
+        found = _has(conn, "tasks")
+    except sqlite3.DatabaseError as exc:
+        raise BackupError(f"The copy is damaged: {exc}") from exc
+    finally:
+        conn.close()
+    if not found:
+        raise BackupError("The copy holds no Curodav data")
+
+
+def _keep_access(db_path: Path, raw: Path) -> None:
+    """Who may get in stays as it is now: the live sign-ins, API tokens and app connections go into the unpacked backup. A browser
+    signed in or a phone paired since keeps working; one signed out or a token revoked since stays out."""
+    from . import access_tokens
+
+    live, copy = sqlite3.connect(db_path), sqlite3.connect(raw)
+    try:
+        copy.execute("CREATE TABLE IF NOT EXISTS login_sessions (sid TEXT PRIMARY KEY, created_at TEXT NOT NULL)")
+        access_tokens.ensure_schema(copy)
+        for table in ("login_sessions", *access_tokens.ACCESS_TABLES):
+            there = {r[1] for r in copy.execute(f"PRAGMA table_info({table})")}  # an older backup may lack a newer column
+            columns = ", ".join(r[1] for r in live.execute(f"PRAGMA table_info({table})") if r[1] in there)
+            copy.execute(f"DELETE FROM {table}")
+            copy.executemany(f"INSERT INTO {table} ({columns}) VALUES ({', '.join('?' * len(columns.split(', ')))})",
+                             live.execute(f"SELECT {columns} FROM {table}").fetchall())
+        copy.commit()
+    finally:
+        copy.close()
+        live.close()
+
+
+def _check(raw: Path) -> None:
+    conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
+    try:
+        problems = [r[0] for r in conn.execute("PRAGMA quick_check").fetchall()]
+    except sqlite3.DatabaseError as exc:
+        problems = [str(exc)]
+    finally:
+        conn.close()
+    if problems != ["ok"]:
+        raise BackupError("The copy is damaged: " + "; ".join(problems[:3]))
+
+
 def restore_all(db_path: Path, backup_dir: Path, name: str) -> Path:
     """Replaces the whole database with a backup, keeping the current one as a "before restoring" backup first. The
     pages are copied into the live file, so open connections see the restored data; migrations then bring an older
     backup up to date. The notes' files then take the restored notes (left alone, the newer files would win and write
-    today's text back over them, and a note deleted since would be deleted again); a note made since stays, as a note."""
+    today's text back over them, and a note deleted since would be deleted again); a note made since stays, as a note.
+    A damaged backup raises BackupError before anything is replaced. Who is signed in, and the
+    API tokens and paired phones, stay as they are now."""
+    path = _path(backup_dir, name)
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / "restore.sqlite"
+        unpack(path, raw)
+        return restore_file(db_path, backup_dir, raw)
+
+
+def restore_file(db_path: Path, backup_dir: Path, raw: Path) -> Path:
+    """restore_all from a database file of our own (it is changed: today's access is written into it)."""
+    _check(raw)
+    safety = make(db_path, backup_dir, "restore")
+    _put_back(db_path, raw)
+    return safety
+
+
+def _put_back(db_path: Path, raw: Path) -> None:
     from . import db, notes_files
 
-    path = _path(backup_dir, name)
-    safety = make(db_path, backup_dir, "restore")
-    with notes_files._lock, _lock, tempfile.TemporaryDirectory() as tmp:
-        raw = Path(tmp) / "restore.sqlite"
-        with gzip.open(path, "rb") as fin, open(raw, "wb") as fout:
-            shutil.copyfileobj(fin, fout)
+    with notes_files._lock, _lock:
+        _keep_access(db_path, raw)
         source, live = sqlite3.connect(raw), sqlite3.connect(db_path)
         try:
             source.backup(live)
@@ -461,20 +615,24 @@ def restore_all(db_path: Path, backup_dir: Path, name: str) -> Path:
             live.close()
         with db.connect(db_path) as conn:
             notes_files.sync(conn, restored=True)
-    return safety
 
 
 def restore_one(live: sqlite3.Connection, backup_dir: Path, name: str, kind: str, key: Any) -> str:
     """Brings back one note or one discipline as it was in the backup; returns the change uid, whose Undo reverses it."""
+    with opened(backup_dir, name) as old:
+        return restore_one_from(live, old, f"the {name[8:21]} backup", kind, key)
+
+
+def restore_one_from(live: sqlite3.Connection, old: sqlite3.Connection, source: str, kind: str, key: Any) -> str:
+    """restore_one, with the backup's database already open; `source` names it in the change ("the 2026-12-22 backup")."""
     from . import api_history
 
     if kind not in ("note", "discipline"):
         raise ValueError(kind)
-    with opened(backup_dir, name) as old:
-        then = api_history.take(old, kind, key)
+    then = api_history.take(old, kind, key)
     then = json.loads(json.dumps(then, default=str))
     now = api_history.take(live, kind, key)
     label = (then or {}).get("doc", {}).get("title") if kind == "note" else (key[1] if then else "")
     api_history.RESTORES[kind](live, key, then)
-    return api_history.record(live, tool="restore_from_backup", summary=f"Restored {label or 'an item'} from the {name[8:21]} backup",
+    return api_history.record(live, tool="restore_from_backup", summary=f"Restored {label or 'an item'} from {source}",
                               kind=kind, key=key, before=now, after=api_history.take(live, kind, key), source="backup")

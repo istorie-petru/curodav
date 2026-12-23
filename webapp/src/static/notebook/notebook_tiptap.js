@@ -82,7 +82,7 @@
       .catch(function () {
         inFlight = false;
         again = false;
-        if (failedSaves++ === 0) window.ccToast({ message: "Could not reach the server. Your changes are kept in this browser and will be sent when the connection returns.", variant: "error" });
+        if (failedSaves++ === 0) cd.toast({ message: "Could not reach the server. Your changes are kept in this browser and will be sent when the connection returns.", variant: "error" });
         scheduleRetry();
       });
   }
@@ -301,7 +301,7 @@
   // A note that failed to load stays closed: an empty editor would autosave over the real content.
   window.NotebookSave.load(contentUrl)
     .catch(function () {
-      window.ccToast({ message: "Could not open this document. Reload the page to try again.", variant: "error", persistent: true });
+      cd.toast({ message: "Could not open this document. Reload the page to try again.", variant: "error", persistent: true });
       return null;
     })
     .then(function (initial) {
@@ -368,19 +368,16 @@
           if (result.dropped.length) parts.push("These blocks are removed: " + result.dropped.join(", ") + ".");
           if (result.cleaned) parts.push(result.cleaned + " block" + (result.cleaned === 1 ? " loses" : "s lose") + " formatting the new editor cannot hold.");
           if (!parts.length) parts.push("Nothing is removed.");
-          window.ccConfirmSheet({
-            message: "Convert this note to the new editor? " + parts.join(" ") + " The earlier version stays in the note's history.",
-            confirmLabel: t("Convert"),
-            onConfirm: function () {
-              var body = JSON.stringify({ time: Date.now(), blocks: result.blocks, version: "tiptap" });
-              window.NotebookSave.put(contentUrl, body, false)
-                .then(function (resp) {
-                  if (resp) window.location.reload();
-                })
-                .catch(function () {
-                  window.ccToast({ message: "Could not convert this note.", variant: "error" });
-                });
-            },
+          cd.confirm("Convert this note to the new editor? " + parts.join(" ") + " The earlier version stays in the note's history.", { confirmLabel: t("Convert") }).then((yes) => {
+            if (!yes) return;
+            var body = JSON.stringify({ time: Date.now(), blocks: result.blocks, version: "tiptap" });
+            window.NotebookSave.put(contentUrl, body, false)
+              .then(function (resp) {
+                if (resp) window.location.reload();
+              })
+              .catch(function () {
+                cd.toast({ message: "Could not convert this note.", variant: "error" });
+              });
           });
         });
         banner.append(convert);

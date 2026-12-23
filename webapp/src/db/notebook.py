@@ -145,7 +145,13 @@ def list_notebook_documents(
 
 def _folder_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every note (no templates) with just what folders need, so content is never loaded for a count. A note sits in one
-    folder: its journal year, else its space, else Unfiled."""
+    folder: its journal year, else its space, else Unfiled. Read once a request: the Notebook page asks four times."""
+    from .core import memo
+
+    return memo(conn, ("folder rows",), lambda: _read_folder_rows(conn))
+
+
+def _read_folder_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = [dict(r) for r in conn.execute(
         "SELECT uid, title, note_type, created_at, updated_at, journal_week, pinned FROM notebook_documents WHERE is_template = 0")]
     by_uid = {r["uid"]: r for r in rows}
@@ -1166,29 +1172,27 @@ def delete_citation(conn: sqlite3.Connection, uid: str) -> None:
     from .citation_library import delete_citation_editions
     from .media import delete_citation_media
 
+    from .. import sources
+
     delete_citation_editions(conn, uid)
     delete_citation_media(conn, uid)
     conn.execute("DELETE FROM citations WHERE uid = ?", (uid,))
-    conn.execute("DELETE FROM notebook_citations WHERE citation_uid = ?", (uid,))
-    conn.execute("DELETE FROM citation_handles WHERE citation_uid = ?", (uid,))
-    conn.execute("DELETE FROM glossary_term_references WHERE ref_type = 'citation' AND ref_uid = ?", (uid,))
-    conn.execute("DELETE FROM glossary_section_refs WHERE citation_uid = ?", (uid,))
     conn.commit()
+    sources.unlink_plack(conn, uid)  # a Plack entry goes; the sources notes cite stay in Sources (5.9.0)
 
 
 def list_notebook_citations(conn: sqlite3.Connection, notebook_uid: str) -> list[dict[str, Any]]:
-    """This document's attached citations in the document's own order, each with the details of the edition it cites
-    (or of the work's first editions). `ref` is the picker value: the work's uid, or `uid@edition`."""
-    from .citation_library import with_edition
+    """This document's sources in the document's own order (Notebook Sources, 5.9.0). `ref` is the picker value: the source's
+    uid, or `uid@edition`."""
+    from .. import sources
 
     rows = conn.execute(
-        "SELECT nc.citation_uid, nc.edition_uid FROM notebook_citations nc JOIN citations c ON c.uid = nc.citation_uid "
-        "WHERE nc.notebook_uid = ? ORDER BY nc.position ASC, nc.created_at ASC",
+        "SELECT citation_uid, edition_uid FROM notebook_citations WHERE notebook_uid = ? ORDER BY position ASC, created_at ASC",
         (notebook_uid,),
     ).fetchall()
     out = []
     for r in rows:
-        c = with_edition(conn, get_citation(conn, r[0]), r[1])
+        c = sources.lookup(conn, sources.ref_of(r[0], r[1] or ""))
         if c:
             out.append(c)
     return out
@@ -1196,10 +1200,13 @@ def list_notebook_citations(conn: sqlite3.Connection, notebook_uid: str) -> list
 
 def set_notebook_citations(conn: sqlite3.Connection, notebook_uid: str, citation_uids: list[str]) -> None:
     """Replaces a document's whole attached-citation list in the given order; `uid@edition` cites that edition."""
+    from .. import sources
+
     now = datetime.now(timezone.utc).isoformat()
+    refs = [sources.from_plack(conn, ref) or ref for ref in dict.fromkeys(citation_uids)]  # an owned book cited here becomes a source
     conn.execute("DELETE FROM notebook_citations WHERE notebook_uid = ?", (notebook_uid,))
     seen = set()
-    for position, ref in enumerate(dict.fromkeys(citation_uids)):
+    for position, ref in enumerate(dict.fromkeys(refs)):
         citation_uid, _, edition_uid = ref.partition("@")
         if citation_uid in seen:
             continue

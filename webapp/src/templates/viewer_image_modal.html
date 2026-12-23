@@ -2,24 +2,18 @@
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import number_input %}
 {% block title %}{{ name }}{% endblock %}
-{% set _footer %}
-<span class="viewer-status" data-iv-hint></span>
-<a class="btn ghost" href="{{ src }}&amp;download=1">{{ icon('download', 'icon-sm') }} {{ _("Download") }}</a>
+{% set _hint %}<span class="viewer-status" data-iv-hint></span>{% endset %}
+{% set _save %}
 {% if writable %}
 <div class="btn-split">
-    <button type="button" class="btn primary btn-split-main" data-iv="save-copy" disabled>{{ icon('copy', 'icon-sm') }} <span class="btn-split-label">{{ _("Save a copy") }}</span></button>
-    <div class="action-menu btn-split-more">
-        <button type="button" class="action-menu-trigger btn primary btn-split-trigger" aria-label="{{ _("More ways to save") }}" aria-haspopup="true" aria-expanded="false">{{ icon('chevron-down', 'icon-sm') }}</button>
-        <div class="action-menu-panel" role="menu"><div class="action-menu-section">
-            <button type="button" class="action-menu-item" role="menuitem" data-iv="save-replace">{{ icon('save', 'icon-sm') }} {{ _("Replace the original") }}</button>
-        </div></div>
-    </div>
+    <button type="button" class="btn btn-split-main" data-iv="save-copy" disabled>{{ icon('copy', 'icon-sm') }} <span class="btn-split-label">{{ _("Save a copy") }}</span></button>
+    <cd-menu class="btn-split-more" icon="chevron-down" trigger-class="btn btn-split-trigger" label="{{ _("More ways to save") }}"><button icon="save" data-iv="save-replace">{{ _("Replace the original") }}</button></cd-menu>
 </div>
 {% endif %}
 {% endset %}
 {% block content %}
-{% call modal(kind="view", title=name, size="large", id="viewer-image", extra_html=_footer) %}
-<div class="image-viewer" data-image-viewer data-src="{{ src }}" data-path="{{ path }}" data-type="{{ {'png': 'image/png', 'webp': 'image/webp'}.get(ext, 'image/jpeg') }}">
+{% call modal(kind="reader", title=name, size="large", id="viewer-image", extra_html=_hint, save_html=_save, done_menu=[{'label': 'Download', 'icon': 'download', 'href': src ~ '&download=1'}]) %}
+<div class="image-viewer" data-modal-full data-image-viewer data-src="{{ src }}" data-path="{{ path }}" data-type="{{ {'png': 'image/png', 'webp': 'image/webp'}.get(ext, 'image/jpeg') }}">
     <div class="iv-bar" role="toolbar" aria-label="{{ _("Picture tools") }}" data-iv-tools>
         <span class="iv-group">
             <button type="button" class="icon-btn" data-iv="rotate-left" title="{{ _("Rotate left") }}" aria-label="{{ _("Rotate left") }}">{{ icon('rotate-ccw', 'icon-sm') }}</button>

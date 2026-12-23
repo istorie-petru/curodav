@@ -21,7 +21,24 @@
     var prevLink = document.querySelector(".cal-nav-prev");
     var nextLink = document.querySelector(".cal-nav-next");
     var labelEl = document.getElementById("cal-nav-label");
+    var todayLink = document.querySelector("[data-header-today]");
     if (!prevLink && !nextLink) return;
+
+    // Today is dimmed while now is on screen: Plan has it as its first day, Week and 4 weeks anywhere in it.
+    function localToday() {
+      var d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function markToday() {
+      var gridEl = document.getElementById(gridId);
+      if (!todayLink || !gridEl) return;
+      var iso = localToday();
+      var plan = gridEl.dataset.step === "1";
+      var first = gridEl.querySelector("[data-date]");
+      var shown = plan ? !!(first && first.dataset.date === iso) : !!gridEl.querySelector('[data-date="' + iso + '"]');
+      todayLink.classList.toggle("is-current", shown);
+      if (shown) todayLink.setAttribute("aria-current", "date"); else todayLink.removeAttribute("aria-current");
+    }
 
     function applyDataset() {
       var gridEl = document.getElementById(gridId);
@@ -42,10 +59,11 @@
       }
     }
 
-    // Paging is a fixed 7 days in both views. Clicking again before the fetch lands steps from the
+    // Paging steps the grid's data-step days: 7 in Week, 1 in Plan. Clicking again before the fetch lands steps from the
     // requested date, not from the stale link href, and an older response never overwrites a newer one.
     var gridStart = document.getElementById(gridId);
     var requested = gridStart ? gridStart.dataset.date || "" : "";
+    var step = gridStart ? parseInt(gridStart.dataset.step || "7", 10) : 7;
     var seq = 0;
     function shifted(days) {
       var base = requested ? new Date(requested + "T00:00:00Z") : new Date();
@@ -53,6 +71,11 @@
       return base.toISOString().slice(0, 10);
     }
 
+    var afterGo = null;
+    function goToday() {
+      afterGo = function () { if (window.CCCalendarNow) window.CCCalendarNow.scrollToNow(); };
+      go(localToday(), true);
+    }
     function go(dateVal, push) {
       requested = dateVal;
       var mine = ++seq;
@@ -60,6 +83,8 @@
         .then(function () {
           if (mine !== seq) return;
           applyDataset();
+          markToday();
+          if (afterGo) { afterGo(); afterGo = null; }
           if (push) {
             var gridEl = document.getElementById(gridId);
             var lq = gridEl && gridEl.dataset.label ? "&label=" + encodeURIComponent(gridEl.dataset.label) : "";
@@ -77,15 +102,33 @@
     if (prevLink) {
       prevLink.addEventListener("click", function (e) {
         e.preventDefault();
-        go(shifted(-7), true);
+        go(shifted(-step), true);
       });
     }
     if (nextLink) {
       nextLink.addEventListener("click", function (e) {
         e.preventDefault();
-        go(shifted(7), true);
+        go(shifted(step), true);
       });
     }
+    if (todayLink) {
+      todayLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        goToday();
+      });
+    }
+    // T goes to today, as the button does, when no box has the focus and no window is open.
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "t" && e.key !== "T") return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      var t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (window.cd && cd.window && cd.window.isOpen()) return;
+      if (!todayLink) return;
+      e.preventDefault();
+      goToday();
+    });
+    markToday();
     window.addEventListener("popstate", function () {
       var params = new URLSearchParams(window.location.search);
       go(params.get("date_") || "", false);
@@ -149,7 +192,7 @@
     // looking" default, not just an artifact of this being one function.
     function refreshWeek(dateVal) {
       var d = dateVal != null ? dateVal : weekEl.dataset.date || "";
-      var url = "/calendar/regions?region=week&date_=" + encodeURIComponent(d);
+      var url = "/calendar/regions?region=" + (weekEl.dataset.step === "1" ? "plan" : "week") + "&date_=" + encodeURIComponent(d);
       if (weekEl.dataset.label) url += "&label=" + encodeURIComponent(weekEl.dataset.label);
       // `refreshRegion` does `current.replaceWith(fragment)` -- a wholesale
       // node swap of #week-grid. `.time-grid-wrap` (the actual
@@ -165,50 +208,26 @@
           var newScroller = weekEl.querySelector(".time-grid-wrap");
           if (newScroller) newScroller.scrollTop = scrollTop;
         }
-        // Re-bind the swapped-in grid: ordinary events + drag-to-create
-        // (calendar.js), work-allocation blocks + unscheduled-task drag
-        // source (project_calendar.js), sidebar collapse (toggle script).
-        // All re-query their own elements/scroll container per init call.
+        // Re-bind the swapped-in grid: events, time allocations and drag-to-create (calendar.js). Each re-queries its own elements.
         if (window.CCWeekGrid) window.CCWeekGrid.init();
-        if (window.CCProjectCalendar) window.CCProjectCalendar.init();
         if (window.CCWeekAllDayDrag) window.CCWeekAllDayDrag.init();
-        if (window.CCActionMenu) window.CCActionMenu.init();
       });
     }
-    bindCalNav("week-grid", "/calendar/week", refreshWeek);
-  }
-
-  var dayEl = document.getElementById("day-grid");
-  if (dayEl) {
-    var dayUrl = "/calendar/regions?region=day&date_=" + encodeURIComponent(dayEl.dataset.date || "");
-    if (dayEl.dataset.label) dayUrl += "&label=" + encodeURIComponent(dayEl.dataset.label);
-
-    function refreshDay() {
-      return window.ccApi.refreshRegion(dayUrl, "day-grid").then(function () {
-        dayEl = document.getElementById("day-grid");
-        // Same shared init as Week's ordinary events + drag-to-create --
-        // Day never loads project_calendar.js/CCWeekAllDayDrag/
-        // CCUnscheduledPanel (no work-allocation blocks or unscheduled
-        // panel on this page), so only the one re-bind applies here.
-        if (window.CCWeekGrid) window.CCWeekGrid.init();
-      });
-    }
+    bindCalNav("week-grid", weekEl.dataset.base || "/calendar/week", refreshWeek);
   }
 
   // A month/4-week/week/day page re-renders on task changes too (a due-date
-  // drag or an allocation IS a task's scheduling; project_calendar.js's
-  // own mutations dispatch type "task", same as calendar_month_drag.js's
-  // task-chip drag now does).
+  // drag is a task's scheduling, and a task ticked inside a time allocation dispatches type "task").
   // Any other change saved from a window on this page (a time block, a holiday) refreshes the grid the same way.
   window.ccPageRefresh = function () {
-    var refresher = regionEl ? refreshMonth : fourweekEl ? refreshFourweek : weekEl ? refreshWeek : dayEl ? refreshDay : null;
+    var refresher = regionEl ? refreshMonth : fourweekEl ? refreshFourweek : weekEl ? refreshWeek : null;
     return refresher ? refresher() : Promise.reject(new Error("no grid"));
   };
 
   document.addEventListener("cc-entity-changed", function (e) {
     var detail = e.detail || {};
-    if (detail.type !== "event" && detail.type !== "task") return;
-    var refresher = regionEl ? refreshMonth : fourweekEl ? refreshFourweek : weekEl ? refreshWeek : dayEl ? refreshDay : null;
+    if (detail.type !== "event" && detail.type !== "task" && detail.type !== "time") return;
+    var refresher = regionEl ? refreshMonth : fourweekEl ? refreshFourweek : weekEl ? refreshWeek : null;
     if (!refresher) return;
     detail.claimed = true;
     refresher().catch(function () {

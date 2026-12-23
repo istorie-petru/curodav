@@ -22,6 +22,7 @@ import re
 from datetime import datetime, timezone
 
 import pytest
+from cd_tags import tag, tags
 from starlette.requests import Request
 
 from src import db
@@ -77,13 +78,7 @@ class TestLabelsManageRowRendersSwatchGridNotSelect:
         resp = labels_router.edit_label_modal("Uni", _request("/labels/Uni/edit"), conn=conn)
         body = resp.body.decode()
         assert '<select name="color" class="filter-select"' not in body
-        # 2026-09-26: the shared Look dropdown (_look_picker.html).
-        # 2026-09-27: colour comes from an inline `--habit-accent` style now
-        # (Settings > Appearance's Accent color reuses this same macro with
-        # a different colour palette -- see that macro's own `dot_var_
-        # prefix` comment), not a per-colour class.
-        assert 'id="look-label-form"' in body
-        assert '<span class="look-preview" data-style="--habit-accent:var(--cal-accent-blue);">' in body
+        assert tag(body, "cd-look", id="look-label-form")["color"] == "blue"
 
     def test_edit_modal_color_radio_form_attr_matches_the_one_edit_form(self, conn):
         db.upsert_label_config(conn, {"name": "Uni", "color": "green", "created_at": _now()})
@@ -145,11 +140,9 @@ class TestExpandedPaletteAndGroupedIcons:
         db.upsert_label_config(conn, {"name": "Uni", "color": "teal", "created_at": _now()})
         resp = labels_router.edit_label_modal("Uni", _request("/labels/Uni/edit"), conn=conn)
         body = resp.body.decode()
-        # 2026-09-26: Look dropdown swatches, named by their title.
-        label_look = body.split('class="label-tag-template"')[0]  # the tag rows carry their own pickers
-        assert label_look.count('class="look-swatch') == 24
-        for name in ("Red", "Lime", "Mint", "Teal", "Cyan", "Indigo", "Magenta", "Brown", "Slate"):
-            assert f'class="look-swatch" title="{name}"' in body
+        colors = tag(body, "cd-look", id="look-label-form")["colors"].split(",")
+        assert len(colors) == 24
+        assert {"red", "lime", "mint", "teal", "cyan", "indigo", "magenta", "brown", "slate"} <= set(colors)
 
     def test_label_edit_modal_groups_icons_with_headers(self, conn):
         db.upsert_label_config(conn, {"name": "Uni", "color": "blue", "created_at": _now()})
@@ -158,7 +151,7 @@ class TestExpandedPaletteAndGroupedIcons:
         # 2026-09-26 (Peter): one flat grid -- no section headings, but
         # every offered icon is still there.
         assert "look-group-label" not in body
-        offered = re.search(r'data-curated="([^"]*)"', body).group(1).split(",")
+        offered = tag(body, "cd-look", id="look-label-form")["icons"].split(",")
         for names in labels_router.LABEL_ICON_GROUPS.values():
             for name in names:
                 assert name in offered

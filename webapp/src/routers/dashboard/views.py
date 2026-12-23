@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from ... import clock, db, derived_state, habit_view, recurrence_expand
+from ... import app_defaults, clock, db, derived_state, habit_view, recurrence_expand
 from ...deps import EDIT_MODE_KEY, get_db, templates
 
 from .widgets import _filtered_tasks, _scope_child_names
@@ -134,72 +134,28 @@ def quick_next_rows(request: Request, q: str = "", conn=Depends(get_db)):
 
 @router.get("/quick/add")
 def quick_add_form(
-    request: Request, default_tab: str = "task", scope: str = "", label: str = "", focus: str = "", conn=Depends(get_db)
+    request: Request, default_tab: str = "task", label: str = "", conn=Depends(get_db)
 ):
-    from ..labels import COLORS, LABEL_ICON_GROUPS
-    from ..tasks import STATUS_ITEMS, STATUSES
+    """The header's +. A task or an event takes the rows of its own New window with what comes next beside them; a contact takes
+    the same rows without the draft; a tag is the New tag window itself."""
+    from ..calendar import _event_edit_context
+    from ..contacts import _contact_edit_context, _organisation_items
+    from ..labels import new_label_modal
+    from ..tasks import _task_context, _task_edit_context
+    from ..time_allocations import new_time_context
 
-    if default_tab not in ("task", "event", "contact", "label"):
-        default_tab = "task"
-
-    tag_names = db.list_tag_names_in_use(conn)
-    if scope:
-        allowed = db.label_selector_scope(conn, scope)
-        if allowed is not None:
-            tag_names = allowed
+    if default_tab == "label":
+        return new_label_modal(request, conn=conn)
     label = (label or "").strip()
-    if label and label not in tag_names:
-        tag_names = sorted(tag_names + [label], key=str.lower)
-    return templates.TemplateResponse(
-        "quick_add.html",
-        {
-            "request": request,
-            "active_tab": "dashboard",
-            "next_rows": _quick_next_rows(conn, ""),
-            "focus_search": focus == "search",
-            "q": "",
-            "default_tab": default_tab,
-            # Task-side context -- the shared field-grid partial
-            # (_task_form_fields.html) needs the same items new_task_form
-            # passes; task is None, so the edit-only branches don't render.
-            # (Importance/Urgency have no items here anymore -- side work,
-            # post-1.1, both are computed, not manually set.)
-            "task": None,
-            "statuses": STATUSES,
-            "status_items": STATUS_ITEMS,
-            "tag_names": tag_names,
-            "tag_name_items": [{"uid": n, "name": n} for n in tag_names],
-            "prefill_tags": [label] if label else [],
-            **db.project_picker_context(conn),
-            "today": clock.today().isoformat(),
-            # Event-side context -- same union new_event_form passes, all
-            # blank so the event form starts empty.
-            "event": None,
-            "prefill_start": None,
-            "prefill_end": None,
-            "prefill_all_day": False,
-            "holiday_calendar_names": db.list_holiday_calendar_names(conn),
-            # Contact-side context -- same union new_contact_form
-            # (routers/contacts.py) passes; contact is None, so the
-            # edit-only branches (remove-photo checkbox) don't render.
-            "contact": None,
-            "phone_types": db.CONTACT_PHONE_TYPES,
-            "email_types": db.CONTACT_EMAIL_TYPES,
-            "website_types": db.CONTACT_WEBSITE_TYPES,
-            "address_types": db.CONTACT_ADDRESS_TYPES,
-            "social_types": db.CONTACT_SOCIAL_TYPES,
-            # Label-side context -- same union new_label_modal
-            # (routers/labels.py) passes; l is None, so the edit-only
-            # banner branch doesn't render and role starts "none" (a
-            # brand-new label is always a plain label until Role is
-            # changed client-side).
-            "l": None,
-            "colors": COLORS,
-            "icon_groups": LABEL_ICON_GROUPS,  # nav icons reserved (UI audit L3)
-            "role": "none",
-            "group_options": [g["name"] for g in db.list_groups(conn)],
-        },
-    )
+    context = {"active_tab": "dashboard", "default_tab": default_tab if default_tab in ("task", "event", "time", "contact") else "task",
+               "prefill_tags": [label] if label else []}
+    if default_tab == "contact":
+        return templates.TemplateResponse("quick_add.html", {
+            "request": request, **_contact_edit_context(conn, None), **context, "contact": None, "organisation_items": _organisation_items(conn, "")})
+    return templates.TemplateResponse("quick_add.html", {
+        **_task_context(request), **_task_edit_context(conn, None), **_event_edit_context(conn, "", None, None), **new_time_context(), **context,
+        "task": None, "event": None, "next_rows": _quick_next_rows(conn, ""), "q": "",
+        "default_reminders": app_defaults.event_reminders(conn), "linked_tasks": [], "linked_events": []})
 
 
 from .. import welcome as _welcome  # noqa: E402  (the first-run guide lives beside Home)

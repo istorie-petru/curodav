@@ -63,7 +63,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from .. import auto_backups, backup_watch, picture_backups, storage_use
+from .. import picture_backups
 from .. import log as app_log
 from .. import perf
 from ..log import get_logger
@@ -74,6 +74,7 @@ from ..deps import (
     COLOR_MODES,
     COLOR_MODE_KEY,
     COLOR_THEME_KEY,
+    HEADER_LOOK_KEY,
     DARK_ONLY_THEMES,
     THEME_ALIASES,
     LIGHT_ONLY_THEMES,
@@ -110,16 +111,15 @@ logger = get_logger(__name__)
 
 HUB_DESCRIPTIONS = {
     "General": "Profile, notifications, time zone, wording and colours",
-    "Core": "Calendar, Tasks, tags, spaces and Feeds",
-    "Modules": "Switch the apps on or off: Notebook, Library, Documents, Captures and the rest, and their settings",
-    "Web apps": "Sound, Plack, Pineart and Captures: their addresses and their settings",
+    "Spaces and tags": "The spaces and tags that tie everything together",
+    "Apps": "Every app in the sidebar's order: switch them on or off and open their settings",
     "PDF engine": "Documents: TeX Live, new documents, themes and every build",
     "Connections": "Phone apps, computers and volumes that sync, AI and other tools",
-    "Data": "Backups, export and import, maintenance, published lists, logs",
+    "Data": "Storage, backups, export and import, maintenance, logs",
 }
 def _hub_groups() -> list[dict]:
     return [
-        {"url": g["items"][0][1], "icon": g["icon"], "name": g["name"], "desc": HUB_DESCRIPTIONS[g["name"]], "views": [{"name": text, "url": url} for text, url in g["items"]]}
+        {"url": g.get("home", g["items"][0][1]), "icon": g["icon"], "name": g["name"], "desc": HUB_DESCRIPTIONS[g["name"]], "views": [{"name": text, "url": url} for text, url in g["items"]]}
         for g in current_settings_groups()
     ]
 
@@ -199,10 +199,20 @@ def settings_general(request: Request, conn=Depends(get_db)):
     )
 
 
+
+def _app_pages() -> list[dict]:
+    """Settings > Apps: each app's settings page in the sidebar's order, with the app's own icon."""
+    from ..header_views import APP_SETTINGS
+
+    icons = {app.key: app.icon for app in sidebar_apps.APPS}
+    items = next(g["items"][1:] for g in current_settings_groups() if g["name"] == "Apps")
+    return [{"name": name, "url": url, "icon": icons.get(APP_SETTINGS.get(url, ""), "app-window")} for name, url in items]
+
 @router.get("/settings/modules")
 def settings_modules(request: Request):
     return templates.TemplateResponse("settings_modules.html", {
-        "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Modules",
+        "request": request, "active_tab": "settings_modules", "crumbs": _ROOT_CRUMB, "title": "Apps",
+        "app_pages": _app_pages(),
         "module_rows": [{"key": m.key, "title": m.title, "description": m.description, "icon": m.icon, "on": modules.is_enabled(m.key),
                          "forced": m.key in modules.forced_keys(), "exportable": bool(module_kit.kinds_of(m.key))} for m in modules.MODULES.values()],
         "services": module_workers.services_status(request.app.state.settings.db_path),
@@ -268,6 +278,17 @@ def settings_logs(request: Request, conn=Depends(get_db)):
 @router.get("/settings/logs/entries")
 def settings_log_entries(level: str = "important", after: int = 0):
     return JSONResponse(app_log.entries(level, after))
+
+
+@router.get("/settings/logs/text")
+def settings_log_text(conn=Depends(get_db)):
+    """The whole log as plain text, for Copy all (secrets already hidden as each line was kept), then every timing of the last 7
+    days, not only the 15 the page shows."""
+    heading = f"Curodav {release.VERSION}, log copied {clock.now().astimezone().strftime('%Y-%m-%d %H:%M:%S %Z')}"
+    rows = [f"{t['name']}  |  {t['kind']}  |  {t['count']} calls  |  average {t['average_ms']} ms  |  {t['trend']}  |  "
+            f"slowest {t['max_ms']} ms  |  {t['slow']} slow" for t in perf.summary(conn)]
+    timings = "\n\nTimings, last 7 days (worst first)\n" + ("\n".join(rows) if rows else "None recorded yet") + "\n"
+    return Response(app_log.as_text(heading) + timings, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/settings/notifications")
@@ -564,7 +585,7 @@ def profile_photo_upload_modal(request: Request, conn=Depends(get_db)):
             "form_id": "profile-photo-upload-form",
             "upload_action": "/settings/profile-photo",
             "field_name": "photo",
-            "input_class": "avatar-upload-input",
+            "crop": "avatar",
             "zone_label": "Choose or drop a photo",
             "preview_url": ("/settings/profile-photo/image?v=" + str(db.get_profile_photo(conn).get("version"))) if db.get_profile_photo(conn) else "",
             "delete_url": "/settings/profile-photo-remove" if db.get_profile_photo(conn) else "",
@@ -770,6 +791,8 @@ def settings_appearance(request: Request, conn=Depends(get_db)):
             "current_theme": theme,
             "theme_mode_note": "Black is always dark" if theme in DARK_ONLY_THEMES else "White is always light" if theme in LIGHT_ONLY_THEMES else "",
             "current_page_header_banner": db.header_banner(conn),
+            "current_header_look": "calm" if db.get_app_meta(conn, HEADER_LOOK_KEY) == "calm" else "banner",
+            "header_look_items": [{"uid": "banner", "name": "Banner"}, {"uid": "calm", "name": "Calm"}],
             "sidebar_layout": sidebar_apps.layout(conn, modules.is_enabled),
             "volume_items": [{"uid": k, "name": n} for k, n in volumes.STYLES],
             "current_volume_names": volumes.style(conn),
@@ -822,6 +845,15 @@ def set_color_mode(mode: str = Form(...), conn=Depends(get_db)):
     if mode not in COLOR_MODES:
         raise HTTPException(status_code=422, detail=f"Unknown mode: {mode!r}")
     db.set_app_meta(conn, COLOR_MODE_KEY, mode)
+
+
+@router.post("/settings/appearance/header")
+def set_header_look(look: str = Form(...), conn=Depends(get_db)):
+    """The header bar's look: the banner (or the accent) behind it, or calm in the page's own colour."""
+    if look not in ("banner", "calm"):
+        raise HTTPException(status_code=422, detail=f"Unknown header look: {look!r}")
+    db.set_app_meta(conn, HEADER_LOOK_KEY, "calm" if look == "calm" else "")
+    return RedirectResponse(url="/settings/appearance", status_code=303)
 
 
 @router.post("/settings/appearance/accent")
@@ -1176,15 +1208,6 @@ async def bulk_delete_time_blocks(request: Request, conn=Depends(get_db)):
 SYNC_GC_DAYS_CHOICES = [("30", "Keep 30 days"), ("90", "Keep 90 days"), ("0", "Keep forever")]
 
 
-def _storage(settings) -> dict:
-    """The last storage count, drawn; a new count starts in the background when it is old."""
-    data = storage_use.read(settings.backup_dir)
-    if storage_use.stale(data):
-        cache = getattr(settings, "photo_cache_dir", None) or Path(settings.db_path).parent / "photo_cache"
-        storage_use.refresh_in_background(settings.db_path, settings.backup_dir, cache)
-    return {**storage_use.view(data), "running": storage_use.running()}
-
-
 def _backups_dir(request: Request) -> Path:
     return request.app.state.settings.backup_dir
 
@@ -1228,7 +1251,7 @@ def _choices_with_stored_value(
 
 @router.get("/settings/data-maintenance")
 def settings_data_maintenance(request: Request, conn=Depends(get_db)):
-    """The merged Data & Maintenance page. Context is
+    """Settings > Data (Storage and Backups are pages of their own since 2026-12-22). Context is
         everything the three former pages used to gather separately: the data
         health summary (health_summary's `integrity`/`latest_backup`/
         `latest_verified_backup`/`sync`/`sync_gc`/`storage`/`entities`/
@@ -1245,7 +1268,7 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
         "request": request,
         "active_tab": "settings_data_maintenance",
         "crumbs": _ROOT_CRUMB,
-        "title": "Data & Maintenance",
+        "title": "Data",
         "conflicts": db.list_sync_conflicts(conn),
         "sync_gc_days_choices": _choices_with_stored_value(SYNC_GC_DAYS_CHOICES, sync_gc_days),
         "retention_items": [{"uid": v, "name": n} for v, n in _choices_with_stored_value(SYNC_GC_DAYS_CHOICES, sync_gc_days)],
@@ -1254,12 +1277,6 @@ def settings_data_maintenance(request: Request, conn=Depends(get_db)):
         "days_choices": _choices_with_stored_value(DAYS_CHOICES, auto_archive_days),
         "env_drift": _env_file_drift(request.app.state.settings),
         "restart_available": getattr(request.app.state.settings, "deploy_mode", "local") == "production",
-        "kept_backups": auto_backups.list_backups(request.app.state.settings.backup_dir),
-        "watch": backup_watch.status(request.app.state.settings.backup_dir),
-        "disk_use": _storage(request.app.state.settings),
-        "daily": auto_backups.DAILY,
-        "picture_backup_items": [{"uid": key, "name": name} for key, name in picture_backups.LEVELS],
-        "picture_backup_level": picture_backups.level(request.app.state.settings.db_path),
     }
     ctx.update(summary)
     ctx.update(export_context(conn))
@@ -1291,7 +1308,7 @@ def settings_data_health(request: Request, conn=Depends(get_db)):
 @router.post("/settings/data-health/backup")
 def data_health_backup(request: Request, conn=Depends(get_db)):
     path = data_health.create_backup(conn, _backups_dir(request))
-    return RedirectResponse(url=f"/settings/data-maintenance?note=Backup+created+({path.name}).", status_code=303)
+    return RedirectResponse(url=f"/settings/backups?note=Backup+created+({path.name}).", status_code=303)
 
 
 @router.post("/settings/data-health/verify")
@@ -1302,10 +1319,10 @@ def data_health_verify(request: Request, filename: str = Form(""), conn=Depends(
         latest = data_health.latest_backup(backups_dir)
         target = Path(latest["path"]) if latest else None
     if target is None:
-        return RedirectResponse(url="/settings/data-maintenance?error=No+backup+to+verify+yet.", status_code=303)
+        return RedirectResponse(url="/settings/backups?error=No+backup+to+verify+yet.", status_code=303)
     result = data_health.verify_backup(target)
     note = "Backup+verified+OK." if result.ok else f"Verification+found+{len(result.errors)}+problem(s)."
-    return RedirectResponse(url=f"/settings/data-maintenance?{'note' if result.ok else 'error'}={note}", status_code=303)
+    return RedirectResponse(url=f"/settings/backups?{'note' if result.ok else 'error'}={note}", status_code=303)
 
 
 @router.post("/settings/data-health/restore")
@@ -1321,7 +1338,7 @@ def data_health_restore(request: Request, filename: str = Form(...), conn=Depend
         raise HTTPException(400, "Invalid backup filename.")
     result = data_health.restore_backup(conn, target, backups_dir=backups_dir)
     if not result["ok"]:
-        return RedirectResponse(url="/settings/data-maintenance?error=Restore+aborted%3A+backup+failed+verification.", status_code=303)
+        return RedirectResponse(url="/settings/backups?error=Restore+aborted%3A+backup+failed+verification.", status_code=303)
     return RedirectResponse(
         url=f"/settings?note=Restored+{result['restored']}+row(s).+A+safety+backup+of+the+prior+state+was+made+first.",
         status_code=303,
@@ -1383,7 +1400,7 @@ def settings_advanced(request: Request, conn=Depends(get_db)):
 def set_picture_backups(level: str = Form(picture_backups.DEFAULT), conn=Depends(get_db)):
     """What the backups copy besides the database: nothing, the pictures (Art, banners, covers), or also Captures' photos."""
     db.set_app_meta(conn, picture_backups.SETTING, level if level in dict(picture_backups.LEVELS) else picture_backups.DEFAULT)
-    return RedirectResponse(url="/settings/data-maintenance#backups", status_code=303)
+    return RedirectResponse(url="/settings/backups", status_code=303)
 
 
 @router.post("/settings/task-auto-archive")

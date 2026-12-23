@@ -1,9 +1,10 @@
 """The task window, calm by default (mockups/calm-2026-12-11): a row shows only once it holds a value, the empty ones wait in
-"Add a detail", and the heading is the title, typed in place (static/view_form.js)."""
+"Add a detail", and the heading is the title, typed in place."""
 from __future__ import annotations
 
 import re
 
+from cd_tags import tag
 from src.routers import tasks as tasks_router
 from tests.test_detail_modals import _request, _seed_task, conn  # noqa: F401  (the shared database fixture)
 
@@ -12,8 +13,8 @@ def _window(conn, uid):
     return tasks_router.task_detail(uid, _request("/tasks/" + uid), conn=conn).body.decode()
 
 
-def _row_classes(html, key):
-    return re.search(r'<div class="([^"]*)" data-vf-row data-vf-key="' + key + '"', html).group(1).split()
+def _hidden(html, key):
+    return "unset" in tag(html, "cd-row", key=key)
 
 
 def _offered(html):
@@ -24,21 +25,21 @@ class TestOnlyFilledRows:
     def test_a_bare_task_hides_every_empty_row_and_offers_them(self, conn):
         _seed_task(conn, "t1")
         html = _window(conn, "t1")
-        for key in ("dates", "status", "tags", "people", "repeats", "links", "notes"):
-            assert "is-unset" in _row_classes(html, key)
-        assert _offered(html) == ["dates", "status", "tags", "people", "repeats", "links", "notes"]
+        for key in ("start", "due", "status", "tags", "people", "repeats", "links", "notes"):
+            assert _hidden(html, key)
+        assert _offered(html) == ["start", "due", "status", "tags", "people", "repeats", "links", "notes"]
 
     def test_filled_rows_show_and_leave_the_list(self, conn):
         _seed_task(conn, "t1", due_at="2026-09-01", status="waiting", description="Bring the notebook", tags=["Home"])
         html = _window(conn, "t1")
-        for key in ("dates", "status", "tags", "notes"):
-            assert "is-unset" not in _row_classes(html, key)
-        assert _offered(html) == ["people", "repeats", "links"]
+        for key in ("due", "status", "tags", "notes"):
+            assert not _hidden(html, key)
+        assert _offered(html) == ["start", "people", "repeats", "links"]
 
     def test_a_repeating_task_shows_its_repeats_row(self, conn):
         _seed_task(conn, "t1", recurrence="FREQ=WEEKLY")
         html = _window(conn, "t1")
-        assert "is-unset" not in _row_classes(html, "repeats") and "repeats" not in _offered(html)
+        assert not _hidden(html, "repeats") and "repeats" not in _offered(html)
 
 
 class TestTitleIsTheHeading:

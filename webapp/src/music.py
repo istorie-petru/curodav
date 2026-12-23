@@ -8,16 +8,22 @@ are read with mutagen and edited from the explorer's information pane; music_bra
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
+from stat import S_ISLNK, S_ISREG
 import threading
+import time
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import images, modules
+from . import images, modules, stable_ids
+from .log import get_logger
+
+log = get_logger(__name__)
 
 MODULE_KEY = "library"  # music is part of the Library
 EXTENSIONS = (".flac", ".mp3", ".m4a", ".ogg", ".opus", ".wav")
@@ -176,6 +182,7 @@ def _fill_schema(conn) -> None:
 
 
 modules.migration("music", "008_fill", _fill_schema)
+modules.migration("music", "009_uids", lambda conn: stable_ids.give(conn, "music_tracks"))
 
 
 SEP = "\x1f"
@@ -384,6 +391,9 @@ def scan(conn, root: Path, read: Reader, progress: "Callable[[int, int], None] |
         from . import music_fill
 
         music_fill.nudge(conn)
+    from . import music_loudness
+
+    music_loudness.nudge(conn)  # new and changed songs are measured in the background
     return result
 
 
@@ -524,11 +534,37 @@ def track(conn, track_id: int) -> dict | None:
 
 
 def inside(root: Path | None, path: str, real_root: Path | None = None) -> Path | None:
-    """The file, only when it sits inside the music folder. A loop over many songs passes `real_root` (root.resolve()) once."""
+    """The file, only when it sits inside the music folder. A loop over many songs passes `real_root` (root.resolve()) once,
+    and its songs' folders are then resolved once each rather than once per song."""
     if root is None:
         return None
-    resolved = Path(path).resolve()
-    return resolved if resolved.is_relative_to(real_root or root.resolve()) and resolved.is_file() else None
+    if real_root is None:
+        resolved = Path(path).resolve()
+        return resolved if resolved.is_relative_to(root.resolve()) and resolved.is_file() else None
+    try:
+        mode = os.lstat(path).st_mode
+    except (OSError, ValueError):
+        return None
+    if S_ISLNK(mode):  # a link points anywhere: resolved on its own
+        resolved = Path(path).resolve()
+        return resolved if resolved.is_relative_to(real_root) and resolved.is_file() else None
+    if not S_ISREG(mode):
+        return None
+    parent, name = os.path.split(path)
+    try:
+        folder = _real_folder(parent, int(time.monotonic() // 10))
+    except OSError:
+        return None
+    top = str(real_root)
+    if not (folder == top or folder.startswith(top.rstrip(os.sep) + os.sep)):  # compared as text: Path objects cost more than the check
+        return None
+    return Path(folder, name)
+
+
+@functools.lru_cache(maxsize=4096)
+def _real_folder(folder: str, _period: int) -> str:
+    """A folder resolved, kept ten seconds: what a link in its path points at is seen again after that."""
+    return os.path.realpath(folder)
 
 
 def cover(path: Path) -> tuple[bytes, str] | Path | None:
@@ -637,6 +673,58 @@ def cover_scaled(path: Path, size: int) -> bytes | None:
         except OSError:
             pass  # a read-only cache only costs speed
         return data
+
+
+WARM_SIZE = 300  # what Sound's album, artist and genre tiles ask for
+_WARMING = threading.Lock()
+
+
+def warm_covers(conn, size: int = WARM_SIZE) -> threading.Thread | None:
+    """Makes every album's cover at the tiles' size ahead of time, on one thread at the lowest CPU priority, so a first look
+    at the albums reads ready pictures instead of scaling 25 at once (2026-12-23, 0.5-0.7 s a cover on two cores). Albums
+    whose cover is ready cost a small read each. None when the folder is not ready or a warm-up is already running."""
+    root = folder()
+    if root is None or not _WARMING.acquire(blocking=False):
+        return None
+    try:
+        rows = conn.execute("SELECT MIN(id) AS id, path FROM music_tracks WHERE has_cover = 1 "
+                            "GROUP BY lower(COALESCE(NULLIF(albumartist, ''), artist, '')), lower(COALESCE(album, ''))").fetchall()
+    except Exception:
+        _WARMING.release()
+        raise
+    paths = [r["path"] for r in rows]
+
+    def run() -> None:
+        try:
+            try:
+                os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)  # this thread only: pages and songs go first
+            except (OSError, AttributeError):
+                pass
+            for rel in paths:
+                path = inside(root, rel)
+                if path is not None:
+                    cover_scaled(path, size)
+        except Exception:
+            log.exception("Covers could not be made ahead of time")
+        finally:
+            _WARMING.release()
+
+    thread = threading.Thread(target=run, name="cover-warm", daemon=True)
+    thread.start()
+    return thread
+
+
+def cover_etag(path: Path, size: int) -> str | None:
+    """A cover's validator from the file's and its folder's times alone, so a browser that has the cover gets a 304 without
+    the picture being read or scaled again (a list of songs asks for all its covers each time it is shown)."""
+    import hashlib
+
+    try:
+        stat, folder_stat = path.stat(), path.parent.stat()
+    except OSError:
+        return None
+    key = f"{path}|{stat.st_mtime_ns}|{stat.st_size}|{folder_stat.st_mtime_ns}|{max(64, min(size, 1200)) if size else 0}"
+    return '"' + hashlib.sha1(key.encode()).hexdigest()[:20] + '"'
 
 
 def cover_answer(path: Path, size: int) -> tuple[bytes, str] | Path | None:

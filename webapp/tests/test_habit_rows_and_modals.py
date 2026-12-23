@@ -27,6 +27,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db, habit_heatmap
@@ -100,7 +101,6 @@ class TestRecurrenceLabel:
         assert habit_heatmap.recurrence_label(None) == "Custom"
 
 
-
 class TestHabitTaskEditModal:
     def test_uses_dedicated_template_no_label_status_due_start(self, conn):
         _seed_task(conn, "h1", is_habit=1, title="Meditate", recurrence="FREQ=DAILY")
@@ -115,16 +115,6 @@ class TestHabitTaskEditModal:
         assert 'name="habit_repeat"' in body  # 2026-09-26: "How often" replaces the raw recurrence picker
         assert 'name="target_per_day"' in body
 
-    def test_has_a_work_sessions_card(self, conn):
-        # 2026-09-26 (Peter, same day, reversed): Work sessions was removed
-        # from habit modals, then asked back for the edit modal
-        # specifically ("should be able to be work scheduled -- return it
-        # to the edit modal") -- the view modal is unchanged, still none.
-        _seed_task(conn, "h1", is_habit=1, title="Meditate", recurrence="FREQ=DAILY")
-        resp = tasks_router.edit_task_form("h1", _request("/tasks/h1/edit"), conn=conn)
-        body = resp.body.decode()
-        assert "work_sessions_present" in body
-        assert "Work sessions" in body
 
     def test_plain_task_still_uses_generic_form(self, conn):
         _seed_task(conn, "p1", title="Plain task")
@@ -163,47 +153,7 @@ class TestHabitTaskViewModal:
         _seed_task(conn, "p1", title="Plain recurring", recurrence="FREQ=DAILY")
         resp = tasks_router.task_detail("p1", _request("/tasks/p1"), conn=conn)
         body = resp.body.decode()
-        assert 'class="vi-k"' in body and "Status" in body
-
-
-class TestHabitWorkSessionsStatus:
-    def test_daily_habit_requires_seven(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=DAILY")
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=DAILY", "2026-08-17", "2026-08-23")
-        assert info["required"] == 7
-        assert info["needed"] == 7
-
-    def test_weekly_habit_requires_one(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=WEEKLY")
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=WEEKLY", "2026-08-17", "2026-08-23")
-        assert info["required"] == 1
-        assert info["needed"] == 1
-
-    def test_dated_session_in_period_counts_toward_requirement(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=DAILY")
-        db.create_work_allocation(conn, "h1", "2026-08-18T09:00:00", "2026-08-18T10:00:00")
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=DAILY", "2026-08-17", "2026-08-23")
-        assert info["dated_in_period"] == 1
-        assert info["needed"] == 6
-
-    def test_dated_session_outside_period_does_not_count(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=WEEKLY")
-        db.create_work_allocation(conn, "h1", "2026-08-01T09:00:00", "2026-08-01T10:00:00")
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=WEEKLY", "2026-08-17", "2026-08-23")
-        assert info["needed"] == 1
-
-    def test_undated_placeholder_counts_toward_requirement(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=WEEKLY")
-        db.create_work_allocation(conn, "h1")  # undated placeholder
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=WEEKLY", "2026-08-17", "2026-08-23")
-        assert info["needed"] == 0
-
-    def test_fully_covered_daily_habit_needs_nothing_more(self, conn):
-        _seed_task(conn, "h1", is_habit=1, recurrence="FREQ=DAILY")
-        for day in range(17, 24):
-            db.create_work_allocation(conn, "h1", f"2026-08-{day:02d}T09:00:00", f"2026-08-{day:02d}T10:00:00")
-        info = db.habit_work_sessions_status(conn, "h1", "FREQ=DAILY", "2026-08-17", "2026-08-23")
-        assert info["needed"] == 0
+        assert tag(body, "cd-row", label="Status")
 
 
 class TestHabitWorkSessionsOnWeekView:
@@ -214,42 +164,4 @@ class TestHabitWorkSessionsOnWeekView:
         ).body.decode()
         assert "Meditate" in body
 
-    def test_daily_habit_persists_until_full_week_covered(self, conn):
-        _seed_task(conn, "h1", is_habit=1, title="Meditate", recurrence="FREQ=DAILY")
-        # Only 6 of the 7 days in the displayed week are scheduled.
-        for day in range(17, 23):
-            db.create_work_allocation(conn, "h1", f"2026-08-{day:02d}T09:00:00", f"2026-08-{day:02d}T10:00:00")
-        body = calendar_router.week_view(
-            _request("/calendar/week", query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert "Meditate" in body
 
-    def test_daily_habit_drops_off_once_full_week_covered(self, conn):
-        _seed_task(conn, "h1", is_habit=1, title="Meditate", recurrence="FREQ=DAILY")
-        for day in range(17, 24):
-            db.create_work_allocation(conn, "h1", f"2026-08-{day:02d}T09:00:00", f"2026-08-{day:02d}T10:00:00")
-        body = calendar_router.week_view(
-            _request("/calendar/week", query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        # The scheduled sessions still render as real calendar blocks --
-        # only the Unscheduled work panel's own item for this task drops.
-        assert 'data-task-title="Meditate"' not in body
-
-    def test_weekly_habit_drops_off_after_one_session_this_week(self, conn):
-        _seed_task(conn, "h1", is_habit=1, title="Water plants", recurrence="FREQ=WEEKLY")
-        db.create_work_allocation(conn, "h1", f"{_MONDAY}T09:00:00", f"{_MONDAY}T10:00:00")
-        body = calendar_router.week_view(
-            _request("/calendar/week", query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert 'data-task-title="Water plants"' not in body
-
-    def test_plain_non_habit_recurring_task_uses_generic_rule(self, conn):
-        """A plain recurring task (no habit label) isn't subject to the
-        habit "N sessions this period" rule -- one dated session anywhere
-        is enough to drop it off, same as before this slice."""
-        _seed_task(conn, "p1", title="Standup", recurrence="FREQ=DAILY")
-        db.create_work_allocation(conn, "p1", f"{_MONDAY}T09:00:00", f"{_MONDAY}T10:00:00")
-        body = calendar_router.week_view(
-            _request("/calendar/week", query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert 'data-task-title="Standup"' not in body

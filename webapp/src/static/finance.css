@@ -1,21 +1,22 @@
-/* Finance pages (finance_transactions.html, finance_accounts.html, finance_insights.html) and the account panel
-   (finance_account_view.html), on top of list_rows.css. Account colours come in as --fin-c through data-style (CSP). */
+/* Finance pages (finance_transactions.html, finance_accounts.html, finance_insights.html), on top of list_rows.css. The windows of
+   an account and a transaction open from other pages too, so their rules are in style.css. Account colours come in as --fin-c through data-style (CSP). */
 
-/* An account's dot, and its larger twin at the head of an account row. */
-.fin-dot{display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:var(--fin-c, var(--fg-tertiary)); vertical-align:middle;}
+/* The larger twin of an account's dot (.fin-dot, style.css), at the head of an account row. */
 .fin-dot-lg{width:10px; height:10px; margin-inline:9px;}
 
 /* The month (or the accounts' net worth, or the year) in one quiet line above the list. */
 .fin-sums{display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-5); margin:0 0 var(--space-3); padding-inline:var(--space-2); color:var(--fg-secondary); font-size:var(--text-sm);}
 .fin-sums i{font-style:normal;}
-.fin-sums b{color:var(--fg-primary); font-weight:var(--font-weight-bold); font-variant-numeric:tabular-nums;}
-.fin-sums-cur{font-weight:var(--font-weight-bold); color:var(--fg-primary);}
+.fin-sums b{color:var(--fg-primary); font-weight:var(--font-weight-regular); font-variant-numeric:tabular-nums;}
+.fin-sums-cur{font-weight:var(--font-weight-regular); color:var(--fg-primary);}
 .fin-change{color:var(--fg-tertiary); font-variant-numeric:tabular-nums;}
 /* Accounts: one quiet card per currency for the net worth. */
 .fin-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:var(--space-3); margin:0 0 var(--space-4);}
+/* Insights: its three or four cards share the whole row (auto-fill left an empty gap on the right). */
+.fin-cards.is-fill{grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));}
 .fin-card{display:flex; flex-direction:column; gap:2px; padding:var(--space-3) var(--space-4); border:1px solid var(--separator); border-radius:var(--radius-control); background:var(--bg-elevated); font-size:var(--text-sm);}
 .fin-card-label{color:var(--fg-secondary);}
-.fin-card-value{font-size:var(--text-lg); font-weight:var(--font-weight-bold); font-variant-numeric:tabular-nums;}
+.fin-card-value{font-size:var(--text-lg); font-weight:var(--font-weight-regular); font-variant-numeric:tabular-nums;}
 
 /* Transfers and corrections: a grey icon, the rest as any other row. */
 .fin-list .fin-icon-move{background:var(--bg-secondary); color:var(--fg-secondary);}
@@ -34,7 +35,8 @@
 /* Insights rows: a short bar with its percent between the name and the pill. */
 .fin-meter{flex:none; width:150px; display:flex; align-items:center; gap:var(--space-2); color:var(--fg-tertiary); font-size:var(--text-sm); font-variant-numeric:tabular-nums;}
 .fin-meter .fin-bar{min-width:0;}
-.fin-meter-pct{flex:none; width:40px; text-align:right;}
+.fin-meter-pct{flex:none; width:44px; text-align:right;}
+.fin-meter-none{flex:1 1 auto; text-align:right;}
 .fin-month-row{min-height:40px;}
 .fin-head-sum{color:var(--fg-tertiary); font-size:var(--text-sm); font-weight:var(--font-weight-regular);}
 @media (max-width:720px){ .fin-meter{width:auto;} .fin-meter .fin-bar, .fin-head-sum{display:none;} }
@@ -63,32 +65,3 @@
 .fin-twin{display:flex; flex-direction:column; gap:3px;}
 .fin-muted{color:var(--fg-tertiary);}
 @media (max-width:720px){ .fin-table .fin-bars-col, .fin-table .col-opt-1{display:none;} .fin-table tbody th{white-space:nowrap;} }
-
-/* The account panel (windows keep one text size, so the balance is bold, not bigger): balance and a year's line on top, then its rows, then its latest transactions with the balance after each. */
-.fin-panel-head{display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-3);}
-.fin-panel-balance{display:flex; flex-direction:column;}
-.fin-panel-label{color:var(--fg-secondary); font-size:var(--text-sm);}
-.fin-panel-head .fin-panel-amount{font-weight:var(--font-weight-bold); font-variant-numeric:tabular-nums;}
-.fin-chart{width:100%; height:96px; fill:none; stroke:var(--fin-c, var(--accent)); stroke-width:2; stroke-linejoin:round; vector-effect:non-scaling-stroke;}
-.fin-chart polyline{vector-effect:non-scaling-stroke;}
-.fin-chart-axis{display:flex; justify-content:space-between; color:var(--fg-tertiary); font-size:var(--text-xs); margin-top:-4px;}
-.fin-panel-list{margin-top:var(--space-4); display:flex; flex-direction:column;}
-.fin-panel-list-head{display:flex; justify-content:space-between; padding:0 var(--space-2) var(--space-1); color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-bold);}
-.fin-panel-list-head a{font-weight:var(--font-weight-regular);}
-.fin-ledger-row{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-2); border-radius:var(--radius-md); color:inherit; text-decoration:none;}
-.fin-ledger-row:hover{background:var(--row-hover); text-decoration:none;}
-.fin-ledger-main{flex:1 1 auto; min-width:0; display:flex; flex-direction:column;}
-.fin-ledger-title{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-.fin-ledger-sub{color:var(--fg-secondary); font-size:var(--text-xs);}
-.fin-ledger-amt, .fin-ledger-after{flex:none; font-variant-numeric:tabular-nums; text-align:right;}
-.fin-ledger-amt{min-width:84px;}
-.fin-ledger-amt.is-in{color:var(--tag-green-fg);}
-.fin-ledger-after{min-width:84px; color:var(--fg-tertiary); font-size:var(--text-sm);}
-.fin-ledger-none{color:var(--fg-secondary); padding:var(--space-2); margin:0;}
-
-/* Rows that belong to one kind: a transfer's "Arrives as" only between two currencies; a correction has no tag; an account's
-   Goal only for savings, Credit limit only for credit cards. */
-.finance-txn-grid:not([data-two-currencies]) .finance-fx-only{display:none;}
-.finance-txn-grid[data-txn-type="adjustment"] .finance-plain-only{display:none;}
-.finance-account-grid:not([data-acct-type="savings"]) .fin-savings-only{display:none;}
-.finance-account-grid:not([data-acct-type="credit_card"]) .fin-credit-only{display:none;}

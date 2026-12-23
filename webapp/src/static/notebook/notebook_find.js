@@ -32,19 +32,19 @@
       data.append("uids", box.value);
     });
     if (!data.getAll("uids").length) {
-      window.ccToast({ message: "Tick at least one document.", variant: "error" });
+      cd.toast({ message: "Tick at least one document.", variant: "error" });
       return;
     }
     var resp = await fetch("/notebook/find/replace", { method: "POST", headers: { "X-Requested-With": "fetch" }, body: data });
     if (!resp.ok) {
-      window.ccToast({ message: "Could not replace.", variant: "error" });
+      cd.toast({ message: "Could not replace.", variant: "error" });
       return;
     }
     var result = await resp.json();
     var s = result.documents === 1 ? "" : "s";
     var message = "Replaced " + result.replacements + " in " + result.documents + " document" + s;
-    if (result.warn) window.ccToast({ message: message + ". Open them to check the changes.", variant: "warning" });
-    else window.ccToast({ message: message });
+    if (result.warn) cd.toast({ message: message + ". Open them to check the changes.", variant: "warning" });
+    else cd.toast({ message: message });
     await preview(scope);
   }
 

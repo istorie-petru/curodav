@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -58,36 +59,70 @@ def _remember(conn, rows: list[tuple[str, os.stat_result]]) -> None:
 
 
 def _renamed_outside(conn, rel: str) -> str:
-    """Where a file the phone last saw at `rel` is now, when another program renamed or moved it; "" when it can't be told."""
+    """Where a file the phone last saw at `rel` is now, when another program renamed or moved it; "" when it can't be told.
+    The inode comes with each folder listing, so the files are first matched on it alone; only when no inode matches is each
+    file's size and time read. A path found nowhere is not looked for again for half a minute (a phone retries)."""
     conn.execute(_SEEN_SQL)
     seen = conn.execute("SELECT inode, size, mtime_ns FROM api_files_seen WHERE path = ?", (rel,)).fetchone()
     if seen is None or "/" not in rel:
+        return ""
+    key = (str(explorer_files.resolve(conn, "")), rel, tuple(seen))
+    if _NOWHERE.get(key, 0) > time.monotonic():
         return ""
     parent, top = rel.rsplit("/", 1)[0], rel.split("/", 1)[0]
     for area in dict.fromkeys((parent, top)):
         base = explorer_files.resolve(conn, area)
         if base is None or not base.is_dir():
             continue
-        by_time, count = [], 0
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".")] if area != parent else []
-            for name in filenames:
-                count += 1
-                if name.startswith(".") or count > _WALK_LIMIT:
-                    continue
-                path = Path(dirpath) / name
+        files = _files_under(str(base), deep=area != parent)
+        for child, entry in files:
+            if entry.inode() == seen[0]:
                 try:
-                    st = path.stat()
+                    if entry.stat().st_size == seen[1]:
+                        return area + "/" + child
                 except OSError:
-                    continue
-                child = area + "/" + path.relative_to(base).as_posix()
-                if st.st_ino == seen[0] and st.st_size == seen[1]:
-                    return child
-                if st.st_size == seen[1] and st.st_mtime_ns == seen[2]:
-                    by_time.append(child)
+                    pass
+        by_time = []
+        for child, entry in files:
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            if st.st_size == seen[1] and st.st_mtime_ns == seen[2]:
+                by_time.append(area + "/" + child)
         if len(by_time) == 1:
             return by_time[0]
+    if len(_NOWHERE) > 1000:
+        _NOWHERE.clear()
+    _NOWHERE[key] = time.monotonic() + 30
     return ""
+
+
+_NOWHERE: dict[tuple, float] = {}
+
+
+def _files_under(base: str, deep: bool) -> list[tuple[str, os.DirEntry]]:
+    """The files under a folder (relative path, entry), hidden ones and links to folders left out, at most _WALK_LIMIT looked at."""
+    out: list[tuple[str, os.DirEntry]] = []
+    stack, count = [("", base)], 0
+    while stack:
+        prefix, folder = stack.pop()
+        try:
+            with os.scandir(folder) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                if deep and not entry.name.startswith("."):
+                    stack.append((prefix + entry.name + "/", entry.path))
+                continue
+            count += 1
+            if count > _WALK_LIMIT:
+                return out
+            if not entry.name.startswith("."):
+                out.append((prefix + entry.name, entry))
+    return out
 
 
 def _row(conn, rel: str, p: Path) -> dict[str, Any]:
@@ -149,6 +184,15 @@ def _guard(run, *args) -> Any:
 
 def _item(conn, rel: str) -> dict[str, Any]:
     return _row(conn, rel, explorer_files.resolve(conn, rel))
+
+
+def present(conn: sqlite3.Connection, rel: str) -> tuple[dict[str, Any] | None, bool]:
+    """The file or folder as it is now, and whether it is no longer at the path asked for; None when nothing is there."""
+    here = _here(conn, rel)
+    path = explorer_files.resolve(conn, here)
+    if path is None or not path.exists():
+        return None, False
+    return _row(conn, here, path), here != _clean(rel)
 
 
 def make_folder(conn: sqlite3.Connection, rel: str, name: str) -> dict[str, Any]:
@@ -277,23 +321,28 @@ def search(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     if base is None or not base.is_dir():
         raise EditError("not_found", "No file tree")
     found: list[dict[str, Any]] = []
-    stack = [""]
+    # Only real folders are walked into (never a link), so a folder found inside one already checked stays inside the tree:
+    # each is listed once, without resolving its path again (a big tree took over a second).
+    stack: list[tuple[str, str]] = [("", str(base))]
     while stack and len(found) < SEARCH_LIMIT:
-        rel = stack.pop()
-        path = explorer_files.resolve(conn, rel)
-        if path is None or not path.is_dir():
+        rel, path = stack.pop()
+        try:
+            with os.scandir(path) as listing:
+                entries = sorted((e for e in listing if not e.name.startswith(".")), key=lambda e: explorer_files.natural(e.name))
+        except OSError:
             continue
-        for p in explorer_files._entries(path):
-            child = (rel + "/" if rel else "") + p.name
-            if files_tree.kind_of(child) == files_tree.PROTECTED or p.is_symlink() and not p.exists():
+        for e in entries:
+            child = (rel + "/" if rel else "") + e.name
+            link = e.is_symlink()
+            if files_tree.kind_of(child) == files_tree.PROTECTED or link and not os.path.exists(e.path):
                 continue
-            if needle in p.name.lower():
+            if needle in e.name.lower():
                 try:
-                    found.append(_row(conn, child, p))
+                    found.append(_row(conn, child, Path(e.path)))
                 except OSError:
                     continue
-            if p.is_dir() and not p.is_symlink():
-                stack.append(child)
+            if not link and e.is_dir(follow_symlinks=False):
+                stack.append((child, e.path))
     found.sort(key=lambda r: (r["type"] != "folder", r["path"].lower()))
     return {"query": query, "items": found[:SEARCH_LIMIT]}
 

@@ -1,32 +1,22 @@
 // A library entry's page (templates/citation_view_modal.html): the side tabs, "Add a field" (the edition rows still empty for
 // this kind), Cite (copies the reference) and New note about it.
 (function () {
-  function toast(message, variant) { if (window.ccToast) window.ccToast({ message: message, variant: variant || "default" }); }
+  function toast(message, variant) { cd.toast({ message: message, variant: variant || "default" }); }
 
-  function fillMenu(menu) {
-    var form = document.getElementById("citation-form");
-    var list = menu.querySelector("[data-entry-add-list]");
-    list.innerHTML = "";
-    form.querySelectorAll(".entry-section [data-vf-row].vf-unfilled:not([hidden])").forEach(function (row) {
-      var item = document.createElement("button");
-      item.type = "button";
-      item.className = "action-menu-item";
-      item.setAttribute("role", "menuitem");
-      item.innerHTML = row.querySelector(".vi-k").innerHTML;
-      item.addEventListener("click", function () {
+  // "Add a field" lists what is still empty, so it is filled as it opens.
+  document.addEventListener("cd-open", function (e) {
+    var menu = e.target.closest("[data-entry-add-field]");
+    if (!menu) return;
+    var rows = Array.from(document.querySelectorAll("#citation-form .entry-section [data-vf-row].vf-unfilled:not([hidden])"));
+    menu.setItems(rows.length ? rows.map(function (row) {
+      var key = row.querySelector(".vi-k"), glyph = key.querySelector(".icon");
+      return { label: key.textContent.trim(), icon: glyph ? glyph.cloneNode(true) : undefined, onSelect: function () {
         row.classList.remove("vf-unfilled");
         var value = row.querySelector(".vf-v");
         if (value) value.click();
-      });
-      list.appendChild(item);
-    });
-    if (!list.children.length) {
-      var none = document.createElement("p");
-      none.className = "muted entry-add-none";
-      none.textContent = window.t("Every field this kind has is filled");
-      list.appendChild(none);
-    }
-  }
+      } };
+    }) : [cd.h("div", { class: "action-menu-section" }, cd.h("p", { class: "muted entry-add-none" }, window.t("Every field this kind has is filled")))]);
+  });
 
   document.addEventListener("click", function (e) {
     var tab = e.target.closest && e.target.closest("[data-entry-tab]");
@@ -58,13 +48,4 @@
         .catch(function () { note.disabled = false; toast("The note could not be made", "error"); });
     }
   });
-  // The menu is filled as it opens, so it lists only what is still empty.
-  document.addEventListener("pointerdown", function (e) {
-    var trigger = e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
-    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
-  }, true);
-  document.addEventListener("keydown", function (e) {
-    var trigger = (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("[data-entry-add-field] .action-menu-trigger");
-    if (trigger) fillMenu(trigger.closest("[data-entry-add-field]"));
-  }, true);
 })();

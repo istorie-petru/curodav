@@ -3,8 +3,7 @@
 {% from "_modal.html" import modal %}
 {% block title %}{{ _("Glossary --") }} {{ document.title }}{% endblock %}
 {% block content %}
-{% call modal(kind="pick", title='Glossary', size="medium", back='/notebook/' ~ document.uid, back_name=document.title, form='glossary-attach-form', save_icon='check-square') %}
-<div class="card">
+{% call modal(kind="find", title='Glossary', size="small", back='/notebook/' ~ document.uid, back_name=document.title, form='glossary-attach-form', save_icon='check-square') %}
 <form method="post" id="glossary-attach-form" action="/notebook/{{ document.uid }}/glossary">
     <div class="field-grid">
         <div class="field field-wide">
@@ -28,6 +27,5 @@
         </div>
     </div>
 </form>
-</div>
 {% endcall %}
 {% endblock %}

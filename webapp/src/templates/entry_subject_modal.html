@@ -6,8 +6,8 @@
 {% block title %}{{ subject.name or _("New subject") }}{% endblock %}
 {% block content %}
 {% set _menu = [{'label': _('Delete'), 'icon': 'trash', 'danger': true, 'form_action': '/settings/notebook/entry-subjects/delete?name=' ~ (subject.name | urlencode), 'confirm': 'Delete the "' ~ subject.name ~ '" subject?'}] if not is_new else [] %}
-{% call modal(kind="view", title=(subject.name or 'New subject'), size="medium", menu=_menu) %}
-<form method="post" id="entry-subject-form" class="vf-form" action="/settings/notebook/entry-subjects" data-view-form{% if is_new %} data-vf-new="/settings/notebook/entry-subjects/" data-vf-required="name"{% endif %} autocomplete="off">
+{% call modal(kind=('view' if not is_new else 'new'), form=(none if not is_new else 'entry-subject-form'), title=(subject.name or 'New subject'), size="medium", menu=_menu) %}
+<form method="post" id="entry-subject-form" class="vf-form" action="/settings/notebook/entry-subjects"{% if not is_new %} data-view-form{% endif %} autocomplete="off">
     <input type="hidden" name="original" value="{{ subject.name }}">
 {% call vf_group('Subject') %}
 {{ fr.text_row('bookmark', 'Name', 'name', subject.name, 'None', open=is_new, attrs={'required': true, 'autofocus': is_new}) }}

@@ -83,7 +83,7 @@
 {% elif r.kind == 'entry' %}
 <div class="sec-row">
     <span class="sec-lead">{{ icon_pill('gray', _entry_icons.get(i.type, 'book-open')) }}</span>
-    <a class="sec-title" href="/library/{{ i.uid }}" data-modal>{{ i.title }}</a>
+    <a class="sec-title" href="/plack?open={{ i.uid | urlencode }}">{{ i.title }}</a>
     {{ pill(((i.type or 'entry')|replace('_', ' ')|capitalize|tr) ~ ((' · ' ~ i.year) if i.year else '')) }}
 </div>
 {% else %}

@@ -5,6 +5,9 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
+import httpx
+import pytest
+
 from src import feed_parse, feeds
 from tests.test_api_access import _bearer, _conn, _personal_token, app_client  # noqa: F401
 
@@ -159,3 +162,13 @@ def test_the_feeds_app_token_holds_only_feed_scopes():
     from src import access_tokens
     assert access_tokens.APPS["feeds"]["scopes"] == "read:feeds write:feeds"
     assert "read:feeds" in access_tokens.normal_scopes("write:feeds").split()
+
+
+def test_a_site_that_does_not_answer_is_refused_calmly_and_an_import_goes_on():
+    def get(url: str, headers: dict):
+        raise httpx.ConnectError("no route")
+
+    with pytest.raises(feeds.FeedsError, match="did not answer"):
+        feeds.add_source(db(), "https://away.example/feed.xml", {}, get)
+    opml = b'<opml><body><outline text="Away" xmlUrl="https://away.example/feed.xml"/></body></opml>'
+    assert feeds.import_opml(db(), opml, get) == {"added": 0, "skipped": ["Away: The address did not answer"]}

@@ -78,13 +78,6 @@ def _seed_task(conn, uid, due_at=None, tags=None):
 
 
 class TestWeekViewStrip:
-    def test_all_day_lives_in_the_sidebar_not_the_grid(self, conn):
-        resp = calendar_router.week_view(_request("/calendar/week"), conn=conn)
-        body = resp.body.decode()
-        assert "time-grid-top" in body
-        assert "time-grid-allday" not in body
-        assert 'data-notebook-sidebar-panel="allday"' in body
-        assert "All day" in body
 
     def test_sidebar_groups_items_by_day(self, conn):
         monday = _this_monday()
@@ -164,35 +157,3 @@ class TestWeekViewStrip:
         assert "t1" in body
 
 
-class TestDayViewStrip:
-    def test_all_day_items_are_an_agenda_list_shown_only_when_there_are_some(self, conn):
-        today_iso = date.today().isoformat()
-        empty = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn).body.decode()
-        assert "time-grid-top" in empty and 'class="day-agenda' not in empty
-        _seed_event(conn, "d_allday", start_at=f"{today_iso}T00:00:00", end_at=f"{today_iso}T23:59:00", all_day=True)
-        body = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn).body.decode()
-        assert 'class="day-agenda' in body and "time-grid-allday" not in body
-        assert ">All day<" in body
-
-    def test_all_day_event_and_task_render(self, conn):
-        today_iso = date.today().isoformat()
-        _seed_event(conn, "d_allday", start_at=f"{today_iso}T00:00:00", end_at=f"{today_iso}T23:59:00", all_day=True)
-        _seed_event(conn, "d_timed", start_at=f"{today_iso}T09:00:00", end_at=f"{today_iso}T10:00:00", all_day=False)
-        _seed_task(conn, "d_task", due_at=today_iso)
-        resp = calendar_router.day_view(today_iso, _request(f"/calendar/day/{today_iso}"), conn=conn)
-        body = resp.body.decode()
-        assert {e["uid"] for e in resp.context["all_day"]} == {"d_allday"}
-        assert {t["uid"] for t in resp.context["tasks"]} == {"d_task"}
-        assert "d_allday" in body
-        assert "d_task" in body
-        assert "allday-chip" not in body
-        assert 'class="color-dot cal-blue"' in body
-
-    def test_multiday_all_day_event_spanning_into_today_still_shows(self, conn):
-        today = date.today()
-        yesterday = (today - timedelta(days=1)).isoformat()
-        _seed_event(
-            conn, "span", start_at=f"{yesterday}T00:00:00", end_at=f"{today.isoformat()}T23:59:00", all_day=True
-        )
-        resp = calendar_router.day_view(today.isoformat(), _request(f"/calendar/day/{today.isoformat()}"), conn=conn)
-        assert {e["uid"] for e in resp.context["all_day"]} == {"span"}

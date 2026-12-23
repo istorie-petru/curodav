@@ -1,0 +1,20 @@
+{# New time's form (time_allocation_new_modal.html, and the Time tab of the header's +): kind, day and hours, each picked.
+   Needs `kind_names` and `ta_new` = {day, start, end}, with `types` (and kind, title) in its own window. #}
+{% from "_view_rows.html" import vi_rows %}
+{% import "_view_field_rows.html" as fr with context %}
+<form method="post" id="time-form" class="vf-form" action="/calendar/time" data-cc-change="time" autocomplete="off">
+    {% set _kinds = [] %}{% for k in ('work', 'leisure', 'sleep', 'transport') %}{% set _void = _kinds.append({'uid': k, 'name': _(kind_names[k])}) %}{% endfor %}
+    {% call vi_rows('Time') %}
+    {% if ta_new.types %}{# its own window: the Type turns it back into New event (static/entry_type.js) #}
+    {% set _look = {'work': ('briefcase', 'blue'), 'leisure': ('sun', 'green'), 'sleep': ('moon', 'violet'), 'transport': ('bus', 'gray')} %}
+    {% set _types = [{'uid': 'event', 'name': _('Event'), 'icon': 'calendar', 'color': 'blue'}] %}{% for k in _kinds %}{% set _void = _types.append({'uid': k.uid, 'name': k.name, 'icon': _look[k.uid][0], 'color': _look[k.uid][1]}) %}{% endfor %}
+    {{ fr.pick_row('layers', 'Type', 'kind', _types, ta_new.kind, 'time-form', open=true, blank=false) }}
+    <span data-modal-dock hidden></span>
+    <input type="hidden" name="carry_title" value="{{ ta_new.title }}">
+    {% else %}
+    {{ fr.pick_row('briefcase', 'Kind', 'kind', _kinds, 'work', 'time-form', open=true) }}
+    {% endif %}
+    {{ fr.date_row('calendar', 'Day', 'day', ta_new.day, '', open=true, required=true) }}
+    {{ fr.time_rows(ta_new.start, ta_new.end, open=true, required=true, start_name='start_time', end_name='end_time') }}
+    {% endcall %}
+</form>

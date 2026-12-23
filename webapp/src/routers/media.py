@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from ..drops import _guess  # noqa: F401  (kept importable from here)
 from .. import music_acoustid
-from .. import drops, book_annotations, library_add, book_highlight_notes, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, uploads
+from .. import drops, book_annotations, library_add, book_highlight_notes, book_bookmarks, book_details, book_find, book_speech, book_stats, book_convert, book_define, book_reader, book_search, citation_formats, clock, db, media, media_books, media_calibre_audit, media_exchange, media_metadata, plack_web, uploads
 from .. import tags as tag_store
 from ..deps import get_db, respond, templates, validation_response
 from ..log import get_logger
@@ -67,7 +67,7 @@ def add_window(request: Request, space: str = "", type: str = "", kind: str = ""
     pill = next((k for k, types in library_add.KIND_TYPES.items() if wanted == k or wanted in types), "")
     spaces = [{"uid": "", "name": "No space"}] + [{"uid": g["name"], "name": g["name"]} for g in db.list_groups(conn)]
     return templates.TemplateResponse("library_add_modal.html", {
-        "request": request, "kinds": library_add.KINDS, "kind": pill, "q": q, "return_to": _safe_return_to(return_to),
+        "request": request, "kinds": [(k, i18n.translate(label)) for k, label in library_add.KINDS], "kind": pill, "q": q, "return_to": _safe_return_to(return_to),
         "space": space if any(s["uid"] == space for s in spaces) else "", "space_items": spaces,
         "accept": ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + (media_books.ACCEPT.split(",") if media_books.library(conn) else [])))})
 
@@ -77,16 +77,37 @@ def add_search(q: str = "", kind: str = "", conn=Depends(get_db)):
     return JSONResponse(library_add.search(conn, q, kind if kind in library_add.KIND_TYPES else ""))
 
 
+@router.post("/new/file")
+def add_receive(file: UploadFile = File(...), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """The Add window's first step: the file waits aside (as Plack's do) and what it says about itself comes back."""
+    try:
+        return plack_web.receive(conn, file.filename or "", file.file)
+    except ValueError as exc:
+        return validation_response({"field": "file", "message": str(exc)}, x_requested_with, "/library/new")
+
+
+@router.post("/new/drop")
+def add_drop(token: str = Form(""), conn=Depends(get_db)):
+    return plack_web.drop_waiting(conn, token)
+
+
 @router.post("/new")
-def add_entry(chosen: str = Form("{}"), kind: str = Form(""), space: str = Form(""), file: UploadFile | None = File(None),
+def add_entry(chosen: str = Form("{}"), kind: str = Form(""), space: str = Form(""), token: str = Form(""),
               x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     try:
         picked = json.loads(chosen)
     except ValueError:
         picked = {}
-    has_file = file is not None and bool(file.filename)
-    uid, error = library_add.create(conn, picked if isinstance(picked, dict) else {}, kind if kind in library_add.KIND_TYPES else "", space.strip(),
-                                    file.file if has_file else None, file.filename if has_file else "")
+    picked = picked if isinstance(picked, dict) else {}
+    picked["authors"] = [media_metadata.split_name(a) if isinstance(a, str) else a for a in picked.get("authors") or [] if a]
+    kind = kind if kind in library_add.KIND_TYPES else ""
+    if token:
+        try:
+            uid, error = plack_web.add_waiting(conn, picked, kind, space.strip(), token)
+        except KeyError:
+            uid, error = "", "The file is no longer waiting. Upload it again"
+    else:
+        uid, error = library_add.create(conn, picked, kind, space.strip())
     if error:
         return validation_response({"field": "q", "message": error}, x_requested_with, "/library/new")
     return respond(x_requested_with, f"/library/{uid}", uid=uid, view_url=f"/library/{uid}")
@@ -424,7 +445,7 @@ def cover_modal(uid: str, request: Request, conn=Depends(get_db)):
         raise HTTPException(404)
     return templates.TemplateResponse("upload_modal.html", {
         "request": request, "title": i18n.N_("Cover"), "form_id": "cover-upload-form", "upload_action": f"/library/{uid}/cover",
-        "field_name": "cover", "input_class": "cover-upload-input", "zone_label": "Choose or drop a cover",
+        "field_name": "cover", "crop": "cover", "zone_label": "Choose or drop a cover",
         "preview_url": db.cover_url(c), "delete_url": f"/library/{uid}/cover/remove" if c.get("cover_custom") else "",
         "delete_label": "Remove your cover and show the fetched one again?" if c.get("cover_fetched") else "Remove this cover?",
         "back_url": f"/library/{uid}", "back_mode": "modal",
@@ -891,19 +912,14 @@ def track(uid: str, status: str = Form(""), x_requested_with: str | None = Heade
 
 @router.post("/{uid}/new-note")
 def new_note_about(uid: str, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
-    """A new note about the entry: titled after it, in its space when that is a tag, with the entry in its bibliography."""
-    from .. import api_write, notes_files, tags
+    """A new note about the entry (api_media.new_note), opened at once."""
+    from .. import api_media
+    from ..api_write import EditError
 
-    c = db.get_citation_raw(conn, uid)
-    if c is None:
+    try:
+        url = api_media.new_note(conn, uid)["url"]
+    except EditError:
         raise HTTPException(404)
-    space = c.get("space") or ""
-    made = api_write.create_note(conn, title=f"Notes on {c['title']}", tag=space if space and tags.get_tag(conn, space) else "", source="web")
-    db.attach_notebook_citation(conn, made["uid"], uid)
-    conn.commit()
-    if notes_files.ACTIVE:  # the note opens in its own file, so the file is written now rather than after the usual pause
-        notes_files.sync_if_changed(conn)
-    url = f"/explorer/note/{made['uid']}"
     return respond(x_requested_with, url, url=url)
 
 

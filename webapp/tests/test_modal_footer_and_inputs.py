@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from cd_tags import tag
 from starlette.requests import Request
 
 from src import db
@@ -105,24 +106,12 @@ def _seed_contact(conn, uid, **overrides):
 
 
 
-def _index(body: str, needle: str) -> int:
-    idx = body.find(needle)
-    assert idx != -1, f"{needle!r} not found in body"
-    return idx
-
-
 class TestModalHeaderBodyFooterSections:
-    """Every one of these forms must render all three sections, exactly
-    once each, for both the New (create) and Edit (existing-object) case."""
+    """Each of these forms is one window with a title and a form in it, new or existing; the kit draws the header and the footer."""
 
     def _assert_sections(self, body: str):
-        assert 'class="modal-header"' in body
-        assert 'class="modal-body"' in body
-        assert 'class="modal-footer"' in body
-        header_pos = _index(body, 'class="modal-header"')
-        body_pos = _index(body, 'class="modal-body"')
-        footer_pos = _index(body, 'class="modal-footer"')
-        assert header_pos < body_pos < footer_pos
+        window = tag(body, "cd-window", id="modal-target")
+        assert window["title"] and "<form" in window.inner
 
     def test_event_form_new(self, conn):
         resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
@@ -161,14 +150,9 @@ class TestFooterButtonPlacement:
         _seed_event(conn, "e1", title="My Event")
         resp = calendar_router.edit_event_form("e1", _request("/events/e1/edit"), conn=conn)
         body = resp.body.decode()
-        header_pos = _index(body, 'class="modal-header"')
-        body_pos = _index(body, 'class="modal-body"')
-        footer_pos = _index(body, 'class="modal-footer"')
-        # The event has no edit window: its view saves itself, so the footer holds Delete and Done, never Save or Cancel.
-        delete_pos = _index(body, "/events/e1/delete")
-        done_pos = _index(body, 'modal-done')  # calm windows: Done is the one button, Delete sits in the three-dots menu
-        assert header_pos < body_pos < footer_pos
-        assert delete_pos > footer_pos and done_pos > footer_pos
+        # The event has no edit window: its view saves itself, so there is no Save and Delete waits in the footer's menu.
+        assert "form" not in tag(body, "cd-window")
+        assert "/events/e1/delete" in tag(body, "cd-menu", slot="more").inner
         assert '<button type="submit" form="event-form"' not in body
 
     def test_event_new_has_no_delete_button(self, conn):
@@ -180,9 +164,7 @@ class TestFooterButtonPlacement:
         _seed_task(conn, "t1", title="My Task")
         resp = tasks_router.edit_task_form("t1", _request("/tasks/t1/edit"), conn=conn)
         body = resp.body.decode()
-        footer_pos = _index(body, 'class="modal-footer"')
-        delete_pos = _index(body, "/tasks/t1/delete")
-        assert delete_pos > footer_pos
+        assert "form" not in tag(body, "cd-window") and "/tasks/t1/delete" in tag(body, "cd-menu", slot="more").inner
         assert '<button type="submit" form="task-form"' not in body  # the view saves itself, it has no Save
 
     def test_a_new_contact_has_no_delete_button(self, conn):
@@ -219,13 +201,10 @@ class TestFullPageRenderingStillWorks:
 
 
 class TestRecurrencePresetInputs:
-    def test_event_form_recurrence_is_still_a_plain_input_server_side(self, conn):
-        # The picker is pure client-side JS enhancement -- server-rendered
-        # HTML still has to be a plain <input name="recurrence"> for
-        # recurrence_picker.js to progressively enhance at all.
+    def test_event_form_recurrence_is_the_kit_element(self, conn):
         resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
         body = resp.body.decode()
-        assert 'name="recurrence" class="recurrence-input"' in body
+        assert tag(body, "cd-recurrence", name="recurrence")["value"] == ""
 
     # test_task_form_recurrence_is_still_a_plain_input_server_side removed
     # 2026-08-08 -- task_form.html no longer has a Recurrence field at all
@@ -236,10 +215,10 @@ class TestRecurrencePresetInputs:
     # no longer exists, per this suite's standing rule for a superseded
     # feature.
 
-    def test_event_form_reminders_is_still_a_plain_input_server_side(self, conn):
+    def test_event_form_reminders_is_the_kit_element(self, conn):
         resp = calendar_router.new_event_form(_request("/events/new"), conn=conn)
         body = resp.body.decode()
-        assert 'name="reminders" class="reminders-input"' in body
+        assert "value" in tag(body, "cd-reminders", name="reminders")
 
 
 class TestNewContactView:
@@ -248,9 +227,8 @@ class TestNewContactView:
 
     def test_the_new_contact_view_starts_with_the_name_and_a_photo_window(self, conn):
         body = contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode()
-        assert 'data-vf-new="/contacts/"' in body and 'name="draft_uid"' in body and "data-discard-url=" in body
-        assert re.search(r'href="/contacts/[^"]+/photo/modal" data-modal class="avatar-upload"', body)
-        assert body.index('name="full_name"') < body.index('name="phone_value"') if 'name="phone_value"' in body else True
+        assert tag(body, "cd-window")["form"] == "contact-form" and "data-view-form" not in body and 'name="draft_uid"' in body and "data-discard-url=" in body
+        assert "data-draft-photo=" in body and body.index('name="full_name"') < body.index('name="phone_value"')
 
 class TestSubmissionUnaffectedByPickerUI:
     """The picker only changes what populates the `recurrence`/`reminders`

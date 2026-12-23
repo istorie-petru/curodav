@@ -74,11 +74,14 @@ def pdf_engine(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def captures(conn: sqlite3.Connection, db_path: Path | str) -> dict[str, Any]:
     """Settings > Modules > Captures: what is kept, which kinds of file the server can show, and where else the pictures come from."""
-    from . import captures as store, captures_heic, captures_timeline
+    from . import captures as store
 
-    kept = captures_timeline.kept(conn)
-    return {**kept, "folder": str(store.folder(db_path)), "heic": captures_heic.AVAILABLE, "rawpy": importlib.util.find_spec("rawpy") is not None,
-            "ffmpeg": bool(shutil.which("ffmpeg")), "ffprobe": bool(shutil.which("ffprobe"))}
+    tools = {"ffmpeg": bool(shutil.which("ffmpeg")), "ffprobe": bool(shutil.which("ffprobe"))}
+    if store.state(db_path) == "waiting":
+        return {"waiting": store.WAIT_NOTE, "folder": str(store.folder(db_path)), "shown": 0, "archived": 0, "binned": 0, "bytes": 0,
+                "heic": False, "rawpy": importlib.util.find_spec("rawpy") is not None, **tools}
+    counts = store.stats() or {"shown": 0, "archived": 0, "binned": 0, "bytes": 0, "heic": False, "rawpy": False, "unreachable": True}
+    return {**counts, "folder": str(store.folder(db_path)), **tools}
 
 
 def feeds(conn: sqlite3.Connection) -> dict[str, Any]:

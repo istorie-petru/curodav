@@ -108,7 +108,6 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 .nbtb-handle .nbtb-handle-icon{width:16px; height:16px; min-width:16px; min-height:16px; vertical-align:0; display:block;}
 .nbtb-handle .nbtb-grip > .multiselect-trigger{cursor:grab;}
 .nbtb-handle.is-dragging .nbtb-grip > .multiselect-trigger{cursor:grabbing;}
-.nbtb-handle .nbtb-grip > .multiselect-panel{left:0; right:auto;}
 .nbtb-block-mark{position:absolute; z-index:3; pointer-events:none; border-radius:var(--radius-sm, 4px); background:color-mix(in srgb, var(--accent) 9%, transparent);}
 .nbtb-block-mark[hidden]{display:none;}
 *:has(> #notebook-editor){position:relative;}
@@ -120,7 +119,6 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 .nbtb-bubble .nbtb-btn{display:inline-flex; align-items:center; justify-content:center;}
 .nbtb-bubble .nbtb-labeled-trigger:hover{background:var(--row-hover);}
 .nbtb-bubble .nbtb-actions + .nbtb-group{margin-left:6px;}
-.nbtb-panel-actions{max-height:min(60vh, 440px); overflow-y:auto;}
 /* Phones: a narrow column cannot justify without wide gaps, so text sits ragged right there; the handle stays clear of the text. */
 @media (max-width:720px){
   :is(#notebook-editor, .md-field) .tiptap.tiptap :is(p, li){text-align:left; hyphens:auto;}
@@ -200,7 +198,7 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 .notebook-sidebar-tabs.segmented{flex:1; min-width:0; flex-wrap:nowrap; justify-content:space-between;}
 .notebook-sidebar-tab{display:inline-flex; align-items:center; gap:6px; padding:6px 8px; white-space:nowrap;}
 .notebook-sidebar-tab:not(.active) .notebook-sidebar-tab-label{display:none;}
-.nb-panel-title{margin:var(--space-3) 0 var(--space-1); font-size:var(--text-xs); font-weight:var(--font-weight-bold); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
+.nb-panel-title{margin:var(--space-3) 0 var(--space-1); font-size:var(--text-xs); font-weight:var(--font-weight-regular); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
 .nb-panel-title:first-child{margin-top:0;}
 .nb-panel-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px;}
 .nb-panel-row{display:flex; align-items:center; gap:var(--space-2); padding:5px 6px; border-radius:var(--radius-sm); color:var(--fg-primary); font-size:var(--text-sm); text-decoration:none;}
@@ -208,7 +206,7 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 .nb-sources{gap:var(--space-3);}
 .nb-source-ref{font-size:var(--text-sm); line-height:1.45; color:var(--fg-primary);}
 .nb-source-pages{display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--space-2); margin-top:4px; font-size:var(--text-xs); color:var(--fg-secondary);}
-.nb-source-read{display:inline-flex; align-items:center; gap:4px; font-weight:var(--font-weight-bold);}
+.nb-source-read{display:inline-flex; align-items:center; gap:4px; font-weight:var(--font-weight-regular);}
 .nb-panel-highlights .highlight-item{width:100%; text-align:left;}
 
 /* Room for the block handle where the page leaves no margin beside the text (narrow windows, side panels open): the text and
@@ -248,3 +246,56 @@ body:has(.nbtb) .notebook-page-main > #notebook-editor{max-width:calc(70ch + 2 *
 :is(#notebook-editor, .md-field) .tiptap.tiptap .nbfig-slot .nbfig-tools{z-index:1;}
 /* An empty date's hint sits where the date will, against the line. */
 :is(#notebook-editor, .md-field) .tiptap.tiptap .timeline-date.is-empty::before{float:right;}
+
+/* Note sidebar (István 2026-12-22): the note page's right sidebar wears the Notebook page's folder sidebar (app_pages.css
+   .nbp-side / .nbp-tree): the same width (dragged on either page), page white, a thin left line, small grey headings and calm
+   rows. No tab strip; a part with nothing in it does not show, and the add rows wait at the foot. */
+.notebook-sidebar.nb-side{width:var(--rsb-w, var(--side-w, 420px)); gap:0; padding:var(--space-4) var(--space-3); background:var(--bg-elevated);
+  font-size:var(--text-sm); overflow-y:auto;}
+.notebook-sidebar.nb-side > .rsb-handle{position:fixed; top:var(--hdr-h, 56px); left:auto; right:calc(var(--rsb-w, var(--side-w, 420px)) - 4px);}
+main.notebook-main:has(.nb-side){margin-right:var(--rsb-w, var(--side-w, 420px));}
+html[data-notebook-sidebar-collapsed] main.notebook-main:has(.nb-side){margin-right:0;}
+@media (min-width:721px){
+  html:not([data-notebook-sidebar-collapsed]):has(.nb-side) .page-header-region > .page-header-rows{margin-right:var(--rsb-w, var(--side-w, 420px));}
+}
+.nb-side-part{margin-bottom:var(--space-4);}
+.nb-side-heading{margin:0 var(--space-2) var(--space-1); font-size:var(--text-xs); font-weight:var(--font-weight-regular); letter-spacing:.04em;
+  text-transform:uppercase; color:var(--fg-tertiary);}
+.nb-side-outline:not(:has(.notebook-toc-item)), .nb-side-entries:not(:has(li)){display:none;}
+.nb-side-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:1px;}
+.nb-side .notebook-toc{gap:1px;}
+.nb-side-row, .nb-side .notebook-toc-item, .nb-side .notebook-bibliography-sidebar-list a{display:flex; align-items:center; gap:var(--space-2); width:100%;
+  padding:6px var(--space-2); border:0; border-radius:var(--radius-md); background:none; color:var(--fg-primary); font:inherit;
+  font-size:var(--text-sm); text-align:left; text-decoration:none; cursor:pointer; box-sizing:border-box;}
+.nb-side-row > span, .nb-side .notebook-toc-item{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.nb-side .notebook-toc-item{display:block;}
+.nb-side-row > svg{flex:none; width:16px; height:16px; color:var(--fg-tertiary);}
+.nb-side-row:hover, .nb-side .notebook-toc-item:hover, .nb-side .notebook-bibliography-sidebar-list a:hover{background:var(--hover-bg, var(--bg-secondary)); color:var(--fg-primary); text-decoration:none;}
+/* One text column for every row: a 16px slot (an icon, an outline number, or empty under an Entries kind) and 8px, then the
+   text, so Outline, Entries and the add rows start their words on the same line. Every row is the same 32px tall. */
+.nb-side-row, .nb-side .notebook-toc-item, .nb-side .notebook-bibliography-sidebar-list a, .nb-side .notebook-entry-kind{min-height:32px;}
+.nb-side .notebook-toc-item{display:flex; align-items:center;}
+.nb-side .notebook-toc-item .notebook-toc-num{flex:none; display:inline-block; width:16px; min-width:16px; margin-right:0; text-align:left;}
+.nb-side .notebook-toc-item .notebook-toc-num:empty{display:inline-block;}
+.nb-side .notebook-toc-item[data-level="3"], .nb-side .notebook-toc-item[data-level="4"], .nb-side .notebook-toc-item[data-level="5"]{padding-left:var(--space-2);}
+.nb-side .notebook-toc-item[data-level="3"] .notebook-toc-num{width:auto; min-width:16px; margin-left:12px;}
+.nb-side .notebook-toc-item[data-level="4"] .notebook-toc-num{width:auto; min-width:16px; margin-left:24px;}
+.nb-side .notebook-toc-item[data-level="5"] .notebook-toc-num{width:auto; min-width:16px; margin-left:36px;}
+/* Entries: each kind a quiet row with its icon, its entries under it in the same text column (the list is redrawn by
+   notebook_glossary_autofill.js). */
+.nb-side .notebook-entry-group{margin:0;}
+.nb-side .notebook-entry-kind{display:flex; align-items:center; margin:0; padding:0 var(--space-2); color:var(--fg-tertiary); font-size:var(--text-sm);}
+.nb-side .notebook-entry-kind .cell-tag{display:inline-flex; align-items:center; gap:var(--space-2); padding:0; background:none; color:inherit; font-size:inherit;}
+.nb-side .notebook-entry-kind .cell-tag svg{width:16px; height:16px;}
+.nb-side .notebook-bibliography-sidebar-list{gap:1px; padding:0; color:var(--fg-tertiary);}
+.nb-side .notebook-bibliography-sidebar-list li{display:block;}
+.nb-side .notebook-bibliography-sidebar-list a{padding-left:calc(var(--space-2) + 16px + var(--space-2));}
+.nb-side .notebook-glossary-list .empty-state{display:none;}
+.nb-side .notebook-glossary-list{display:flex; flex-direction:column; gap:1px;}
+.nb-side .nb-sources{gap:var(--space-3); padding:0 var(--space-2);}
+/* The add rows: quieter than the parts above, darker on hover. */
+.nb-side-adds{margin:0 var(--space-2); padding-top:var(--space-3); border-top:1px solid var(--separator);}
+.nb-side-adds .nb-side-row{margin:0 calc(-1 * var(--space-2)); width:calc(100% + 2 * var(--space-2));}
+.nb-side:not(:has(.nb-side-part:not([hidden]) li, .notebook-toc-item)) .nb-side-adds{margin-top:0; padding-top:0; border-top:0;}
+.nb-side-adds .nb-side-row{color:var(--fg-tertiary);}
+.nb-side-adds .nb-side-row:hover{color:var(--fg-primary);}

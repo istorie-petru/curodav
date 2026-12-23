@@ -1,0 +1,287 @@
+{# Captures' Settings (settings_web.py): your account, and the accounts for the admin. #}
+{% from "_inputs.html" import password_input, text_input %}
+<!DOCTYPE html>
+<html lang="{{ language() }}" data-palette="{{ color_theme() }}" data-mode="{{ color_mode() }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="referrer" content="same-origin">
+    <title>{{ _("Settings") }} · {{ _("Curodav Captures") }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('captures/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
+    <link rel="stylesheet" href="{{ static_url('apps/kit.css') }}">
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+</head>
+<body>
+{% include "_icons_sprite.html" %}
+{% macro choice(id, name, label, options, current, disabled=False, note=None, confirm=None) %}
+<div class="app-settings-row{% if disabled %} is-off{% endif %}">
+    <label for="{{ id }}">{{ label }}{% if note %}<small>{{ note }}</small>{% endif %}</label>
+    <select id="{{ id }}" name="{{ name }}"{% if disabled %} disabled{% endif %}{% if confirm %} data-confirm-off="{{ confirm }}"{% endif %}>
+        {% for value, text in options %}<option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </select>
+    {% if disabled %}<input type="hidden" name="{{ name }}" value="{{ current }}">{% endif %}
+</div>
+{% endmacro %}
+{% macro size(n) %}{% if n >= GB %}{{ '%.1f'|format(n / GB) }} GB{% else %}{{ (n / 1048576)|round(1) }} MB{% endif %}{% endmacro %}
+<main class="app-settings">
+    <div class="app-settings-top">
+        <a class="icon-btn" href="/captures" title="{{ _("Back to Captures") }}" aria-label="{{ _("Back to Captures") }}">{{ icon('chevron-left', 'icon-sm') }}</a>
+        <h1>{{ _("Settings") }}</h1>
+        <form method="post" action="/captures/signout"><button type="submit" class="btn ghost btn-sm">{{ _("Sign out") }}</button></form>
+    </div>
+    {% if error %}<p class="auth-error" role="alert">{{ error|tr }}</p>{% endif %}
+    {% if shown %}
+    <section class="app-settings-card" aria-live="polite">
+        <h2>{{ shown.title|tr }}</h2>
+        <p>{{ shown.text|tr }}</p>
+        <p class="auth-secret"><code>{{ shown.secret }}</code></p>
+        <p><a class="btn primary btn-sm" href="/captures/settings">{{ _("Done") }}</a></p>
+    </section>
+    {% endif %}
+
+    <section class="app-settings-card">
+        <h2>{{ _("Your account") }}</h2>
+        <p>{{ account.name }} · {% if account.admin %}{{ _("admin, signs in with Curodav") }}{% else %}{{ account.username }}{% endif %} · {{ _("Uses") }} {{ size(used) }}{% if account.storage_limit %} {{ _("of") }} {{ size(account.storage_limit) }}{% endif %}</p>
+        <form method="post" action="/captures/settings/me">
+            <div class="field"><label for="me-name">{{ _("Name") }}</label>{{ text_input({'id': 'me-name', 'name': 'name', 'value': account.name}) }}</div>
+            <div class="field"><label for="me-language">{{ _("Language") }}</label>
+                <select id="me-language" name="language"><option value="en"{% if account.language != 'ro' %} selected{% endif %}>English</option><option value="ro"{% if account.language == 'ro' %} selected{% endif %}>Română</option></select></div>
+            <button type="submit" class="btn btn-sm">{{ _("Save") }}</button>
+        </form>
+    </section>
+
+    {% if not account.admin %}
+    <section class="app-settings-card">
+        <h2>{{ _("Password") }}</h2>
+        <form method="post" action="/captures/settings/password">
+            <div class="field"><label for="pw-current">{{ _("Current password") }}</label>{{ password_input({'id': 'pw-current', 'name': 'current', 'autocomplete': 'current-password', 'required': true}) }}</div>
+            <div class="field"><label for="pw-new">{{ _("New password") }}</label>{{ password_input({'id': 'pw-new', 'name': 'password', 'autocomplete': 'new-password', 'required': true, 'minlength': 10}) }}</div>
+            <div class="field"><label for="pw-again">{{ _("The password again") }}</label>{{ password_input({'id': 'pw-again', 'name': 'again', 'autocomplete': 'new-password', 'required': true, 'minlength': 10}) }}</div>
+            <button type="submit" class="btn btn-sm">{{ _("Change") }}</button>
+        </form>
+    </section>
+    <section class="app-settings-card">
+        <h2>{{ _("Two-step sign-in") }}</h2>
+        {% if two_step %}
+        <p>{{ _("Scan this with an authenticator app, then type the code it shows.") }}</p>
+        <div class="app-settings-qr">{{ two_step.qr }}</div>
+        <p><code>{{ two_step.key }}</code></p>
+        <form method="post" action="/captures/settings/two-step/confirm">
+            <div class="field"><label for="ts-code">{{ _("Code") }}</label>{{ text_input({'id': 'ts-code', 'name': 'code', 'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'required': true}) }}</div>
+            <button type="submit" class="btn primary btn-sm">{{ _("Turn on") }}</button>
+        </form>
+        {% elif account.two_step %}
+        <p>{{ _("On: signing in asks for a code from your authenticator app.") }}</p>
+        <form method="post" action="/captures/settings/two-step/off">
+            <div class="field"><label for="ts-off">{{ _("Code") }}</label>{{ text_input({'id': 'ts-off', 'name': 'code', 'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'required': true}) }}</div>
+            <button type="submit" class="btn btn-sm">{{ _("Turn off") }}</button>
+        </form>
+        {% else %}
+        <p>{{ _("Off. With it on, signing in also asks for a code from an authenticator app.") }}</p>
+        <form method="post" action="/captures/settings/two-step"><button type="submit" class="btn btn-sm">{{ _("Turn on") }}</button></form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if others or partners.mine %}
+    <section class="app-settings-card" id="sharing">
+        <h2>{{ _("Share my photos") }}</h2>
+        <p>{{ _("Someone you share with sees your photos and can download them, never change them. Only accounts on this Captures can be shared with.") }}</p>
+        {% if partners.mine %}
+        <table class="app-settings-people">
+            <tbody>
+            {% for p in partners.mine %}
+            <tr><td>{{ p.name }}</td><td>{% if p.since %}{{ _("from %(day)s")|format(day=p.since) }}{% else %}{{ _("all your photos") }}{% endif %}</td>
+                <td><form method="post" action="/captures/settings/partners/{{ p.id }}/stop"><button type="submit" class="btn btn-sm">{{ _("Stop sharing") }}</button></form></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+        {% set left = others|rejectattr("id", "in", partners.mine|map(attribute="id")|list)|list %}
+        {% if left %}
+        <form method="post" action="/captures/settings/partners">
+            <div class="field"><label for="partner">{{ _("Share my photos with") }}</label>
+                <select id="partner" name="partner">{% for o in left %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>
+            <div class="field"><label for="since">{{ _("From (optional)") }}</label>{{ text_input({"id": "since", "name": "since"}, type="date") }}</div>
+            <button type="submit" class="btn btn-sm">{{ _("Share") }}</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if partners.theirs %}
+    <section class="app-settings-card" id="shared-with-me">
+        <h2>{{ _("Shared with you") }}</h2>
+        <p>{{ _("Their photos stay theirs: they do not use your storage, and they are not in your People or your search.") }}</p>
+        {% for p in partners.theirs %}
+        <form method="post" action="/captures/settings/partners/{{ p.id }}/shown" class="app-settings-rows" data-autosave>
+            {{ choice('shown-' ~ p.id, 'shown', _("Show %(name)s's photos in my timeline")|format(name=p.name), [('1', _("On")), ('0', _("Off"))], '1' if p.shown else '0',
+                      note=_("from %(day)s")|format(day=p.since) if p.since else None) }}
+            <noscript><button type="submit" class="btn btn-sm">{{ _("Save") }}</button></noscript>
+        </form>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if not account.admin or devices %}
+    <section class="app-settings-card" id="devices">
+        <h2>{{ _("Your devices") }}</h2>
+        {% if devices %}
+        <table class="app-settings-people">
+            <tbody>
+            {% for d in devices %}
+            <tr><td>{{ d.name }}</td><td>{{ _("signed in %(day)s, last used %(used)s")|format(day=d.created_at[:10], used=d.used_at[:10]) }}</td>
+                <td><form method="post" action="/captures/settings/devices/{{ d.id }}/remove"><button type="submit" class="btn btn-sm">{{ _("Sign out") }}</button></form></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+        <p{% if devices %} class="app-settings-after-table"{% endif %}>{{ _("Sign in on the Captures phone app with your username and password to back up that phone into your account. Signing a phone out here ends its access at once.") }}</p>
+    </section>
+    {% endif %}
+
+    <section class="app-settings-card" id="immich">
+        <h2>{{ _("Bring photos from Immich") }}</h2>
+        {% set im = immich %}
+        {% if im and im.state == "running" %}
+        <div class="app-settings-rows" data-immich-running>
+            <div class="app-settings-row"><div class="app-settings-row-label">{{ _("Bringing from %(host)s")|format(host=im.host) }}</div>
+                <div class="app-settings-row-value">{% if im.phase == "index" %}{{ _("Looking at the photos you already keep") }}{% elif im.phase == "people" %}{{ _("Reading the people") }}{% elif im.phase == "albums" %}{{ _("Making the albums") }}{% elif im.phase == "archive" %}{{ _("Bringing the archive") }}{% else %}{{ _("Bringing the photos") }}{% endif %}</div></div>
+            <div class="app-settings-row"><div class="app-settings-row-label">{{ _("So far") }}</div>
+                <div class="app-settings-row-value">{{ ngettext("%(num)s brought", "%(num)s brought", im.imported) }}, {{ ngettext("%(num)s already here", "%(num)s already here", im.duplicates) }}{% if im.failed %}, {{ ngettext("%(num)s failed", "%(num)s failed", im.failed) }}{% endif %}</div></div>
+            {% if im.note %}<div class="app-settings-row"><div class="app-settings-row-label">{{ _("Waiting") }}</div><div class="app-settings-row-value">{{ _(im.note) }}</div></div>{% endif %}
+            <div class="app-settings-row"><div class="app-settings-row-label">{{ _("Stop the import") }}<span class="app-settings-row-note">{{ _("Your key is deleted at once. Starting again carries on where it stopped.") }}</span></div>
+                <div class="app-settings-row-value"><form method="post" action="/captures/settings/immich/stop"><button type="submit" class="btn btn-sm">{{ _("Stop") }}</button></form></div></div>
+        </div>
+        {% else %}
+        {% if im %}
+        <table class="app-settings-people">
+            <tbody>
+            <tr><td>{{ _("Last import") }}</td><td>{% if im.state == "done" %}{{ _("Finished") }}{% elif im.state == "full" %}{{ _("Stopped: no room left") }}{% elif im.state == "stopped" %}{{ _("Stopped") }}{% else %}{{ _("Failed") }}{% endif %} · {{ im.host }}{% if im.version %} (Immich {{ im.version }}){% endif %}</td></tr>
+            <tr><td>{{ _("Brought") }}</td><td>{{ ngettext("%(num)s photo or video", "%(num)s photos and videos", im.imported) }}, {{ ngettext("%(num)s album", "%(num)s albums", im.albums) }}, {{ ngettext("%(num)s named person", "%(num)s named people", im.people) }}</td></tr>
+            <tr><td>{{ _("Already here") }}</td><td>{{ ngettext("%(num)s duplicate skipped", "%(num)s duplicates skipped", im.duplicates) }}</td></tr>
+            {% if im.others or im.shared_albums %}<tr><td>{{ _("Other people's") }}</td><td>{{ ngettext("%(num)s photo skipped", "%(num)s photos skipped", im.others) }}{% if im.shared_albums %}; {{ _("albums shared with you, not brought:") }} {{ im.shared_albums|join(", ") }}{% endif %}</td></tr>{% endif %}
+            {% if im.trashed %}<tr><td>{{ _("In Immich's trash") }}</td><td>{{ ngettext("%(num)s skipped", "%(num)s skipped", im.trashed) }}</td></tr>{% endif %}
+            {% if im.failed %}<tr><td>{{ _("Failed") }}</td><td>{{ ngettext("%(num)s could not be brought", "%(num)s could not be brought", im.failed) }}{% for f in im.failures %}<br><small>{{ f.note }}</small>{% endfor %}</td></tr>{% endif %}
+            {% if im.note and im.state != "done" %}<tr><td>{{ _("Why") }}</td><td>{{ _(im.note) }}</td></tr>{% endif %}
+            </tbody>
+        </table>
+        {% endif %}
+        <p class="app-settings-after-table">{{ _("Brings your own photos and videos from your Immich, with their dates, places, favourites, archive, descriptions, your albums and your named people. Nothing in Immich is changed. Photos you already keep are not brought twice.") }}
+            {{ _("Make an API key in Immich under Account settings, API keys. It is kept encrypted only while the import runs.") }}</p>
+        <form method="post" action="/captures/settings/immich" autocomplete="off">
+            <div class="field"><label for="immich-url">{{ _("Immich address") }}</label>{{ text_input({"id": "immich-url", "name": "url", "value": immich_url or (im and im.address) or '', "placeholder": "https://photos.example.org"}) }}</div>
+            <div class="field"><label for="immich-key">{{ _("Your Immich API key") }}</label>{{ text_input({"id": "immich-key", "name": "key"}, type="password") }}</div>
+            <button type="submit" class="btn btn-sm">{% if im and im.state in ("stopped", "full", "failed") %}{{ _("Carry on") }}{% else %}{{ _("Start") }}{% endif %}</button>
+        </form>
+        {% endif %}
+    </section>
+
+    {% if my_ai %}
+    <section class="app-settings-card" id="my-ai">
+        <h2>{{ _("Your photos and AI") }}</h2>
+        <p>{{ _("Choose what is worked out for your own photos. Turning one off deletes what was found for it; it is worked out again if you turn it back on.") }}</p>
+        <form method="post" action="/captures/settings/my-ai" class="app-settings-rows" data-autosave>
+            {{ choice('my-search', 'search', _("Smart search"), [('1', _("On")), ('0', _("Off"))], '1' if my_ai.prefs.search else '0',
+                      disabled=not my_ai.server.search, note=None if my_ai.server.search else _("Turned off on this server"),
+                      confirm=_("Turn off smart search? What was found in your photos is deleted.")) }}
+            {{ choice('my-faces', 'faces', _("Faces and people"), [('1', _("On")), ('0', _("Off"))], '1' if my_ai.prefs.faces else '0',
+                      disabled=not my_ai.server.faces, note=None if my_ai.server.faces else _("Turned off on this server"),
+                      confirm=_("Turn off faces? Your people, with their names, are deleted.")) }}
+            {{ choice('my-alike', 'alike', _("Look-alikes"), [('ai', _("By how they look (AI)")), ('day', _("Same day only"))], my_ai.prefs.alike,
+                      disabled=not my_ai.server.search, note=None if my_ai.server.search else _("Same day only on this server")) }}
+            <noscript><button type="submit" class="btn btn-sm">{{ _("Save") }}</button></noscript>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if account.admin %}
+    <section class="app-settings-card" id="accounts">
+        <h2>{{ _("Accounts") }}</h2>
+        <p>{{ _("Everyone's pictures are private to them. A new account gets a setup code to hand over; with it they choose their password.") }}</p>
+        <form method="post" action="/captures/settings/accounts">
+            <div class="field"><label for="new-username">{{ _("Username") }}</label>{{ text_input({'id': 'new-username', 'name': 'username', 'required': true, 'autocapitalize': 'none', 'spellcheck': 'false'}) }}</div>
+            <div class="field"><label for="new-name">{{ _("Name") }}</label>{{ text_input({'id': 'new-name', 'name': 'name'}) }}</div>
+            <div class="field"><label for="new-limit">{{ _("Storage limit (GB)") }}</label>{{ text_input({'id': 'new-limit', 'name': 'limit', 'inputmode': 'decimal', 'placeholder': _("none")}) }}</div>
+            <button type="submit" class="btn primary btn-sm">{{ icon('plus', 'icon-sm') }} {{ _("Add account") }}</button>
+        </form>
+        <table class="app-settings-people">
+            <thead><tr><th>{{ _("Account") }}</th><th>{{ _("Pictures") }}</th><th>{{ _("Uses") }}</th><th>{{ _("Limit and state") }}</th><th></th></tr></thead>
+            <tbody>
+            {% for p in people %}
+            <tr>
+                <td><strong>{{ p.name }}</strong><br>{% if p.admin %}{{ _("admin") }}{% else %}{{ p.username }}{% endif %}{% if not p.admin and not p.set_up %} · {{ _("waiting for setup") }}{% endif %}{% if p.disabled %} · {{ _("off") }}{% endif %}</td>
+                <td>{{ p.count }}</td>
+                <td>{{ size(p.used) }}</td>
+                <td>{% if not p.admin %}
+                    <form method="post" action="/captures/settings/accounts/{{ p.id }}">
+                        {{ text_input({'name': 'limit', 'value': ('%.1f'|format(p.storage_limit / GB)) if p.storage_limit else '', 'placeholder': _("none"), 'aria-label': _("Storage limit (GB)"), 'inputmode': 'decimal'}) }}
+                        <select name="disabled" aria-label="{{ _("State") }}"><option value="0"{% if not p.disabled %} selected{% endif %}>{{ _("On") }}</option><option value="1"{% if p.disabled %} selected{% endif %}>{{ _("Off") }}</option></select>
+                        <button type="submit" class="btn btn-sm">{{ _("Save") }}</button>
+                    </form>{% endif %}</td>
+                <td>{% if not p.admin %}<form method="post" action="/captures/settings/accounts/{{ p.id }}/setup-code"><button type="submit" class="btn ghost btn-sm" title="{{ _("A new setup code; the old password stops working") }}">{{ _("New setup code") }}</button></form>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="app-settings-card" id="ai">
+        <h2>{{ _("Smart search and faces") }}</h2>
+        {% if not ai.models.clip.installed and not ai.models.faces.installed %}
+        <p>{{ _("Search by what is in a picture, people and look-alikes need the AI models, which run on this server and send nothing anywhere. Install them on the server with:") }}</p>
+        <p><code>sudo curodav-ctl apps captures ai install</code></p>
+        {% else %}
+        <p>{{ _("The pictures are looked at on this server, a few at a time and at a low priority; nothing leaves it. Everyone's people stay their own.") }}</p>
+        {% if ai.models.missing_libraries %}<p class="app-settings-error">{{ _("Missing on the server:") }} {{ ai.models.missing_libraries|join(", ") }}. <code>sudo curodav-ctl apps captures ai install</code></p>{% endif %}
+        <form method="post" action="/captures/settings/ai" class="app-settings-rows" data-autosave>
+            {{ choice('ai-on', 'on', _("Looking at pictures"), [('1', _("On")), ('0', _("Off"))], '1' if ai.settings.on else '0') }}
+            {{ choice('ai-intensity', 'intensity', _("Intensity"), [('light', _("Light: one core, at night")), ('normal', _("Normal: two cores, when quiet")), ('strong', _("Strong: all cores but one"))], ai.settings.intensity) }}
+            {{ choice('ai-search', 'search', _("Smart search"), [('1', _("On")), ('0', _("Off"))], '1' if ai.settings.search else '0', disabled=not ai.models.clip.installed, note=None if ai.models.clip.installed else _("not installed")) }}
+            {{ choice('ai-faces', 'faces', _("Faces and people"), [('1', _("On")), ('0', _("Off"))], '1' if ai.settings.faces else '0', disabled=not ai.models.faces.installed, note=None if ai.models.faces.installed else _("not installed")) }}
+            <noscript><button type="submit" class="btn btn-sm">{{ _("Save") }}</button></noscript>
+        </form>
+        <table class="app-settings-people">
+            <tbody>
+            {% if ai.models.clip.installed %}<tr><td>{{ _("Smart search") }}</td><td>{{ _("%(done)s pictures looked at, %(left)s waiting")|format(done=ai.vectors, left=ai.clip_waiting) }}</td></tr>{% endif %}
+            {% if ai.models.faces.installed %}<tr><td>{{ _("Faces") }}</td><td>{{ _("%(faces)s faces, %(people)s people, %(left)s pictures waiting")|format(faces=ai.faces, people=ai.people, left=ai.faces_waiting) }}</td></tr>{% endif %}
+            {% if ai.failed %}<tr><td>{{ _("Not readable") }}</td><td>{{ ngettext("%(num)s picture could not be read after three tries", "%(num)s pictures could not be read after three tries", ai.failed) }}</td></tr>{% endif %}
+            <tr><td>{{ _("Worker") }}</td><td>{% if ai.running %}{{ _("running") }}{% else %}{{ _("not running") }}{% endif %}</td></tr>
+            </tbody>
+        </table>
+        {% endif %}
+    </section>
+
+    {% if videos %}
+    <section class="app-settings-card" id="videos">
+        <h2>{{ _("Videos") }}</h2>
+        <p>{{ _("Some videos do not play smoothly in a browser or on a phone (HEVC, 4K, odd files). Captures can make a 1080p copy of just those to play; the original is never changed.") }}</p>
+        <form method="post" action="/captures/settings/videos" class="app-settings-rows" data-autosave>
+            {{ choice('videos-on', 'on', _("Playable copies"), [('0', _("Off")), ('1', _("On"))], '1' if videos.on else '0',
+                      disabled=not videos.tools or not videos.encoder, note=None if videos.tools and videos.encoder else _("ffmpeg is not installed")) }}
+            {{ choice('videos-intensity', 'intensity', _("Intensity"), [('light', _("Light: one core, at night")), ('normal', _("Normal: two cores, when quiet")), ('strong', _("Strong: all cores but one"))], videos.intensity,
+                      note=_("the same as for smart search and faces")) }}
+            <noscript><button type="submit" class="btn btn-sm">{{ _("Save") }}</button></noscript>
+        </form>
+        {% if not videos.tools %}<p><code>sudo curodav-ctl update</code> {{ _("installs ffmpeg.") }}</p>{% endif %}
+        <table class="app-settings-people">
+            <tbody>
+            <tr><td>{{ _("Encoder") }}</td><td>{{ videos.encoder or _("none") }}</td></tr>
+            <tr><td>{{ _("Videos") }}</td><td>{{ ngettext("%(num)s copy made", "%(num)s copies made", videos.made) }}, {{ ngettext("%(num)s plays as it is", "%(num)s play as they are", videos.plays) }}, {{ ngettext("%(num)s waiting", "%(num)s waiting", videos.waiting) }}{% if videos.failed %}, {{ ngettext("%(num)s could not be copied after three tries", "%(num)s could not be copied after three tries", videos.failed) }}{% endif %}</td></tr>
+            </tbody>
+        </table>
+    </section>
+    {% endif %}
+    {% endif %}
+</main>
+{% include "_i18n_script.html" %}
+<script src="{{ static_url('i18n.js') }}"></script>
+<script src="{{ static_url('phrases.js') }}"></script>
+<script src="{{ static_url('ui/kit.js') }}"></script>
+<script src="{{ static_url('apps/settings_autosave.js') }}"></script>
+<script src="{{ static_url('captures/immich.js') }}"></script>
+</body>
+</html>

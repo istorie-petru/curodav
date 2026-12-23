@@ -55,7 +55,7 @@
  "Spaces and password health": "Spații și sănătatea parolelor",
  "There is no way to recover the vault without its master password and key file.": "Seiful nu se poate recupera fără parola principală și fișierul-cheie.",
  "Unlock the vault": "Deblochează seiful",
- "Vault file": "Fișierul seifului",
+ "Vault file": "Seiful",
  "already in the vault": "deja în seif",
  "fine": "în regulă",
  "found,": "găsite,",
@@ -65,5 +65,13 @@
   "în %(num)s grupuri",
   "în %(num)s de grupuri"
  ],
- "seconds.": "secunde."
+ "seconds.": "secunde.",
+ "Change %(num)s entry": [
+  "Modifică %(num)s intrare",
+  "Modifică %(num)s intrări",
+  "Modifică %(num)s de intrări"
+ ],
+ "Make a new key file": "Fă un fișier-cheie nou",
+ "Too many wrong tries; wait %(a)s seconds.": "Prea multe încercări greșite; așteaptă %(a)s secunde.",
+ "Export as CSV": "Export CSV"
 }

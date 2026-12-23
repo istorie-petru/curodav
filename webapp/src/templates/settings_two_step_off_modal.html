@@ -3,7 +3,7 @@
 {% from "_inputs.html" import text_input %}
 {% block title %}{{ _("Turn off two-step sign-in") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Turn off two-step sign-in", size="small", form='two-step-off-form', save_label='Turn off', save_icon='shield-off') %}
+{% call modal(kind="action", title="Turn off two-step sign-in", size="small", form='two-step-off-form', save_label='Turn off', save_icon='shield-off') %}
 <form method="post" id="two-step-off-form" action="/settings/two-step/off" data-follow-redirect>
     <div class="field-grid">
         <div class="field field-wide">

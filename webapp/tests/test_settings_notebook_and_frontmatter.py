@@ -312,7 +312,7 @@ class TestBuiltinFields:
         assert "notebook-field-option-value" in body  # locked value span, not an input
         assert 'name="option_value"' not in body
         assert 'data-repeatable-add="notebook-field-option-rows"' not in body
-        assert "look-trigger" in body  # the Look pickers stay interactive
+        assert "<cd-look" in body  # the Look pickers stay interactive
 
 
 class TestHubCategory:

@@ -1,11 +1,5 @@
-{# The one empty-state component: an optional icon, a title, optional helper
-   text, and optional actions (the body of a `{% call %}`). `size` is ''
-   (page), 'compact' (inside widgets, grids and lists) or 'inset'. #}
+{# The one empty state: <cd-empty> (static/ui/kit/feedback.js draws it): an optional icon, a title, optional helper text, and
+   optional actions (the body of a `{% call %}`). `size` is '' (page), 'compact' (inside widgets, grids and lists) or 'inset'. #}
 {% macro empty_state(title, icon_name=none, text=none, size='') %}{% set title = title|tr %}{% set text = text|tr %}
-<div class="empty-state{% if size == '' %} empty-state-rich{% endif %}{% if size %} empty-state-{{ size }}{% endif %}">
-    {% if icon_name %}<div class="empty-state-icon">{{ icon(icon_name) }}</div>{% endif %}
-    <div class="empty-state-title">{{ title | phrase }}</div>
-    {% if text %}<div class="empty-state-text">{{ text }}</div>{% endif %}
-    {% if caller is defined %}{{ caller() }}{% endif %}
-</div>
+<cd-empty title="{{ title | phrase }}"{% if icon_name %} icon="{{ icon_name }}"{% endif %}{% if text %} text="{{ text }}"{% endif %}{% if size %} size="{{ size }}"{% endif %}>{% if caller is defined %}{{ caller() }}{% endif %}</cd-empty>
 {% endmacro %}

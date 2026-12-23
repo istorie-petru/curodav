@@ -127,7 +127,7 @@ def test_mcp_notifications_get_no_answer(conn):
 
 def test_mcp_lists_only_read_only_tools(conn):
     tools = _rpc(conn, "tools/list")["result"]["tools"]
-    assert {t["name"] for t in tools} >= {"search", "get_note", "list_citations"}
+    assert {t["name"] for t in tools} >= {"search", "get_note", "list_plack"}
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 

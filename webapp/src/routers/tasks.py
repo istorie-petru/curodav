@@ -8,13 +8,12 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from .. import app_defaults, clock, db, derived_state, duplicate, recurrence_expand, habit_heatmap, habit_view, university_plan, work_sessions
+from .. import app_defaults, clock, db, derived_state, duplicate, recurrence_expand, habit_heatmap, habit_view, university_plan
 from .. import tags as tag_store
 from .. import task_moves, validation
 from ..api_write import EditError
 from ..deps import get_db, respond, templates, validation_response
 from . import dashboard as dashboard_router
-from . import calendar as calendar_router  # _annotate_calendar_colors, for related events' identity dots
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -97,27 +96,16 @@ def _tags_list(tags: str) -> list[str]:
 
 
 def _work_allocation_context(conn, task: dict) -> dict:
-    """Context keys every task view modal needs for its Work sessions card: the scheduled work
-        blocks for this task plus the scheduled/completed/remaining hour totals
-        they add up to. `None` task -> empty, so templates never have to branch
-        on the object existing.
-    """
+    """The events a task's view links to, and the ones it could. `None` task -> empty, so templates never branch on it.
+    (Work sessions are gone: time for a task is a Work allocation on the calendar, routers/time_allocations.py.)"""
     if task is None:
-        return {"work_allocations": [], "work_hours": {"scheduled": 0.0, "completed": 0.0, "remaining": 0.0},
-                "linked_events": [], "link_candidates": [], "link_selected": []}
-    allocations = db.list_work_allocations_for_task(conn, task["uid"])
-    allocations = calendar_router._annotate_calendar_colors(conn, allocations)
+        return {"linked_events": [], "link_candidates": [], "link_selected": []}
     links = [link for link in db.links_for_task(conn, task["uid"]) if link["kind"] != "work_session"]
     since = (clock.today() - timedelta(days=14)).isoformat()
     return {
         "linked_events": links,
         "link_candidates": db.link_candidate_events(conn, task, since),
         "link_selected": [link["event"]["uid"] for link in links],
-        "work_allocations": allocations,
-        "work_hours": db.task_work_hours(conn, task["uid"]),
-        "work_difficulty": work_sessions.average_difficulty([a.get("difficulty") for a in allocations]),
-        "work_estimate_hours": work_sessions.estimated_hours(allocations),
-        "work_difficulties": work_sessions.DIFFICULTIES,
     }
 
 
@@ -189,6 +177,17 @@ def _build_task_groups(conn, open_tasks: list[dict], completed_tasks: list[dict]
     return groups
 
 
+GROUP_PAGE = 100  # rows a group shows before "Load more": the whole list was 8 MB of HTML on the performance seed (OR-1)
+
+
+def _page_groups(groups: list[dict]) -> list[dict]:
+    """Each group keeps its first GROUP_PAGE rows; `more` says how many wait behind its Load more row."""
+    for grp in groups:
+        grp["more"] = max(0, len(grp["tasks"]) - GROUP_PAGE)
+        grp["tasks"] = grp["tasks"][:GROUP_PAGE]
+    return groups
+
+
 def _tasks_list_context(
     conn,
     request: Request,
@@ -224,12 +223,7 @@ def _tasks_list_context(
     open_tasks = [t for t in tasks if t["status"] not in DONE_STATUSES]
     completed_tasks = [t for t in tasks if t["status"] in DONE_STATUSES]
 
-    _rendered = open_tasks + completed_tasks
-    _hours = db.task_work_hours_bulk(conn, [t["uid"] for t in _rendered])
-    for t in _rendered:
-        t["work_hours"] = _hours[t["uid"]]
-
-    groups = _build_task_groups(conn, open_tasks, completed_tasks, group)
+    groups = _page_groups(_build_task_groups(conn, open_tasks, completed_tasks, group))
     has_main_tasks = bool(open_tasks or completed_tasks)
     has_any = has_main_tasks
 
@@ -278,6 +272,9 @@ def tasks_regions(
     date_filter: str = "all",
     q: str | None = None,
     group: str = "",
+    kind: str = "",
+    name: str = "",
+    offset: int = 0,
     conn=Depends(get_db),
 ):
     """Async-CRUD region fragment (features/async-crud.md): renders a single
@@ -287,11 +284,30 @@ def tasks_regions(
     page reload. Takes the same query params as list_tasks; the client
     forwards the page's own query string so the refreshed region honors the
     active date filter."""
+    if region == "group":
+        return _group_rows(conn, request, date_filter, q, group, kind, name, offset)
     if region != "table":
         return JSONResponse({"error": f"unknown region '{region}'"}, status_code=400)
     ctx = _tasks_list_context(conn, request, date_filter, q, group)
     html = templates.env.get_template("_tasks_body.html").render(ctx)
     return HTMLResponse(html)
+
+
+def _group_rows(conn, request: Request, date_filter: str, q: str | None, group: str, kind: str, name: str, offset: int) -> HTMLResponse:
+    """The next page of one group's rows (region=group), with its own Load more row while rows remain."""
+    group = group if group in ("tag", "space", "none") else ""
+    tasks = _apply_date_filter(db.list_tasks(conn, q=q), date_filter)
+    tasks.sort(key=_due_at_key)
+    groups = _build_task_groups(conn, [t for t in tasks if t["status"] not in DONE_STATUSES], [t for t in tasks if t["status"] in DONE_STATUSES], group)
+    grp = next((g for g in groups if g["kind"] == kind and g["name"] == name), None)
+    if grp is None:
+        return HTMLResponse("")
+    offset = max(0, offset)
+    rows = grp["tasks"][offset:offset + GROUP_PAGE]
+    ctx = _task_context(request)
+    ctx.update({"rows": rows, "grp": grp, "next_offset": offset + len(rows), "more": max(0, len(grp["tasks"]) - offset - len(rows)),
+                "today_iso": clock.today().isoformat(), "soon_iso": (clock.today() + timedelta(days=2)).isoformat()})
+    return HTMLResponse(templates.env.get_template("_tasks_group_rows.html").render(ctx))
 
 
 @router.get("/board")
@@ -748,7 +764,6 @@ def task_detail(uid: str, request: Request, month: str | None = None, conn=Depen
         {
             "task": task,
             "banner": db.banner_for_task(conn, task) if task else None,
-            # Work sessions card (1.4) -- see _work_allocation_context above.
             **(_work_allocation_context(conn, task)),
         }
     )
@@ -843,15 +858,8 @@ def update_task(
     weekends: str = Form("__absent__"),
     contacts: list[str] = Form([]),
     contacts_present: str = Form(""),
-    work_sessions_present: str = Form(""),
     links_present: str = Form(""),
     linked_event_uids: list[str] = Form([]),
-    ws_uid: list[str] = Form([]),
-    ws_title: list[str] = Form([]),
-    ws_hours: list[str] = Form([]),
-    ws_difficulty: list[str] = Form([]),
-    ws_start: list[str] = Form([]),
-    ws_end: list[str] = Form([]),
     x_requested_with: str | None = Header(default=None),
     conn=Depends(get_db),
 ):
@@ -945,20 +953,7 @@ def update_task(
         db.set_object_contacts(conn, "task", row["uid"], db.resolve_contact_entries(conn, contacts))
     if links_present == "1":
         db.sync_task_links(conn, row["uid"], linked_event_uids)
-    if work_sessions_present == "1":
-        db.sync_work_sessions(conn, row["uid"], _work_session_rows(ws_uid, ws_title, ws_hours, ws_difficulty, ws_start, ws_end))
     return respond(x_requested_with, "/tasks")
-
-
-def _work_session_rows(uids, titles, hours, difficulties, starts, ends) -> list[dict]:
-    """Zip the edit form's parallel ws_* arrays back into one dict per session row."""
-    columns = [list(c) for c in (uids, titles, hours, difficulties, starts, ends)]
-    rows = []
-    for uid, title, hrs, difficulty, start, end in zip(*columns):
-        rows.append(
-            {"uid": uid, "title": title, "hours": hrs, "difficulty": difficulty.lower(), "start": start, "end": end}
-        )
-    return rows
 
 
 _UPDATABLE_FIELDS = {"status", "due_at", "title", "description"}
@@ -1037,6 +1032,7 @@ def complete_task(uid: str, x_requested_with: str | None = Header(default=None),
     if row:
         row["status"] = "done"
         row["progress"] = 1.0
+        row["updated_at"] = clock.now().isoformat()
         db.upsert_task(conn, row)
         # A recurring task's check-off isn't a one-time flip to done -- it
         # also records today in its completion history (the row that feeds
@@ -1066,6 +1062,7 @@ def archive_task(uid: str, x_requested_with: str | None = Header(default=None), 
     if row:
         row["status"] = "archived"
         row["progress"] = _progress_for_status("archived")
+        row["updated_at"] = clock.now().isoformat()
         db.upsert_task(conn, row)
     return respond(x_requested_with, "/tasks")
 
@@ -1081,6 +1078,7 @@ def unarchive_task(uid: str, x_requested_with: str | None = Header(default=None)
     if row:
         row["status"] = "active"
         row["progress"] = _progress_for_status("active")
+        row["updated_at"] = clock.now().isoformat()
         db.upsert_task(conn, row)
     return respond(x_requested_with, "/tasks")
 
@@ -1245,54 +1243,5 @@ def _safe_next(next_url: str) -> str | None:
     if isinstance(next_url, str) and next_url.startswith("/") and not next_url.startswith("//"):
         return next_url
     return None
-
-
-@router.post("/{uid}/work-allocations")
-def add_work_allocation(
-    uid: str,
-    start_at: str = Form(""),
-    end_at: str = Form(""),
-    next: str = Form(""),
-    x_requested_with: str | None = Header(default=None),
-    conn=Depends(get_db),
-):
-    """The Work sessions card's "+" button and the planning panels' "+" --
-        add a work session with NO date at all. A session added this way is an
-        unscheduled placeholder (no start/end), so the task stays on the
-        planning grids' "Unscheduled work" panel and is placed onto a real slot
-        by dragging it there (the create endpoints'
-        place-the-oldest-undated-session behavior). The old start/end datetime
-        inputs are gone from the modal but still honored here if a caller posts
-        them: a valid pair schedules the session directly, a malformed pair is
-        rejected the same as before (no-op). The panel posts a same-origin
-        `next` path to reload on the grid it was used from; the modal leaves it
-        empty and returns to the task.
-    """
-    task = db.get_task(conn, uid)
-    if task is not None:
-        if start_at and end_at and end_at > start_at:
-            db.create_work_allocation(conn, uid, start_at, end_at)
-        elif not (start_at or end_at):
-            db.create_work_allocation(conn, uid)  # undated session placeholder
-    return respond(x_requested_with, _safe_next(next) or f"/tasks/{uid}")
-
-
-@router.post("/{uid}/work-allocations/remove-latest")
-def remove_latest_work_allocation(
-    uid: str,
-    next: str = Form(""),
-    x_requested_with: str | None = Header(default=None),
-    conn=Depends(get_db),
-):
-    """The planning grids' "Unscheduled work" panel "−" button -- remove the
-        task's most recently added UNDATED work session, so it undoes the
-        panel's own "+" without ever touching an already-scheduled block (see
-        `db.remove_latest_work_allocation`'s own docstring). No-ops if the task
-        has no undated sessions left to remove, even if it has dated ones; never
-        touches the task. `next`, when present, is the planning page to return
-        to (same-origin path only, see `_safe_next`).
-    """
-    db.remove_latest_work_allocation(conn, uid)
-    return respond(x_requested_with, _safe_next(next) or f"/tasks/{uid}")
 
 

@@ -33,9 +33,9 @@ def _class(conn: sqlite3.Connection, event_uid: str) -> tuple[dict[str, Any], sq
 def statuses_of(conn: sqlite3.Connection, event_uids: list[str]) -> dict[str, dict[str, str]]:
     if not event_uids:
         return {}
-    rows = conn.execute("SELECT event_uid, status, note FROM university_attendance WHERE event_uid IN (SELECT value FROM json_each(?))",
-                        (json.dumps(event_uids),)).fetchall()
-    return {r["event_uid"]: {"status": r["status"], "note": r["note"]} for r in rows}
+    every = db.core.memo(conn, ("attendance marks",), lambda: {  # a mark is kept only for a class not simply attended: a short table
+        r["event_uid"]: {"status": r["status"], "note": r["note"]} for r in conn.execute("SELECT event_uid, status, note FROM university_attendance")})
+    return {uid: every[uid] for uid in event_uids if uid in every}
 
 
 def _mark(conn: sqlite3.Connection, event_uid: str) -> sqlite3.Row | None:

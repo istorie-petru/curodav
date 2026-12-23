@@ -1,15 +1,16 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_view_rows.html" import open_row, vi_rows %}
 {% from "_inputs.html" import password_input, upload_input %}
 {% block title %}{{ _("Import") }}{% endblock %}
 {% block content %}
-{% call modal(kind="form", title="Import accounts", size="small", form='accounts-import-form', save_label='Preview', save_icon='upload') %}
-<form method="post" action="/accounts/import" id="accounts-import-form" enctype="multipart/form-data" data-follow-redirect>
-    <div class="field-grid">
-        <div class="field field-wide"><label>{{ _("File") }}</label>{{ upload_input('file', accept='.kdbx,.csv,.json', form='accounts-import-form', label='Choose a file', large=True, formats='KeePass, CSV, Bitwarden JSON') }}</div>
-        <div class="field field-wide"><label>{{ _("Its password") }}</label>{{ password_input({'name': 'password', 'autocomplete': 'off'}) }}</div>
-        <div class="field field-wide"><label>{{ _("Its key file") }}</label>{{ upload_input('key_file', form='accounts-import-form', label='Choose a key file') }}</div>
-    </div>
+{% call modal(kind="upload", title="Import accounts", form='accounts-import-form', save_label='Preview', save_icon='upload') %}
+<form method="post" action="/accounts/import" id="accounts-import-form" enctype="multipart/form-data">
+    <cd-uploads field="file" follow label="{{ _("Choose or drop a file") }}" formats="KeePass, CSV, Bitwarden JSON" accept=".kdbx,.csv,.json" done-url="/accounts"></cd-uploads>
+    {% call vi_rows('When the file has a lock') %}
+    {% call open_row('lock', 'Its password') %}{{ password_input({'name': 'password', 'autocomplete': 'off', 'data-no-autofocus': true}) }}{% endcall %}
+    {% call open_row('key', 'Its key file') %}{{ upload_input('key_file', form='accounts-import-form', label='Choose a key file') }}{% endcall %}
+    {% endcall %}
 </form>
 {% endcall %}
 {% endblock %}

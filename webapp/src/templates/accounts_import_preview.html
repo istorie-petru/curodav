@@ -3,7 +3,7 @@
 {% from "_inputs.html" import switch_input %}
 {% block title %}{{ _("Import") }}{% endblock %}
 {% block content %}
-{% call modal(kind="question", title="Import accounts", size="small", form='accounts-import-apply', save_label='Import', save_icon='upload', back='/accounts/import', back_name='Import') %}
+{% call modal(kind="action", title="Import accounts", size="small", form='accounts-import-apply', save_label='Import', save_icon='upload', back='/accounts/import', back_name='Import') %}
 <div role="status" class="modal-sentence">{{ ngettext("%(num)s entry found", "%(num)s entries found", p.count) }}, {{ _("%(n)s already in the vault", n=p.duplicates) }}{% if p.groups %}, {{ ngettext("in %(num)s group", "in %(num)s groups", p.groups|length) }}{% endif %}.</div>
 <form method="post" action="/accounts/import/apply" id="accounts-import-apply" data-follow-redirect>
     <div class="field-grid">

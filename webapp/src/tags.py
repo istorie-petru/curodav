@@ -55,8 +55,15 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
 # ---------------------------------------------------------------- tags
 
 def get_tag(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:
-    row = conn.execute("SELECT * FROM label_config WHERE name = ? COLLATE NOCASE", ((name or "").strip(),)).fetchone()
-    return _tag(dict(row)) if row else None
+    from .db.core import memo
+
+    name = (name or "").strip()
+
+    def read() -> dict[str, Any] | None:
+        row = conn.execute("SELECT * FROM label_config WHERE name = ? COLLATE NOCASE", (name,)).fetchone()
+        return _tag(dict(row)) if row else None
+
+    return memo(conn, ("tag", name), read)  # a list of notes asks for the same few tags over and over
 
 
 def _tag(row: dict[str, Any]) -> dict[str, Any]:
@@ -96,8 +103,13 @@ def tag_styles(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
 
 
 def space_look(conn: sqlite3.Connection, space: str) -> dict[str, str]:
-    row = conn.execute("SELECT name, color, icon FROM label_groups WHERE name = ? COLLATE NOCASE", (space,)).fetchone()
-    return {"name": row["name"], "color": row["color"] or "gray", "icon": row["icon"] or "layers"} if row else {"name": space, "color": "gray", "icon": "layers"}
+    from .db.core import memo
+
+    def read() -> dict[str, str]:
+        row = conn.execute("SELECT name, color, icon FROM label_groups WHERE name = ? COLLATE NOCASE", (space,)).fetchone()
+        return {"name": row["name"], "color": row["color"] or "gray", "icon": row["icon"] or "layers"} if row else {"name": space, "color": "gray", "icon": "layers"}
+
+    return memo(conn, ("space look", space), read)
 
 
 def name_taken(conn: sqlite3.Connection, name: str, space: str | None = None) -> bool:

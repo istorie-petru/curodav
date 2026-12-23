@@ -7,7 +7,7 @@
 {# Bulk edit modal for a bulk-select selection. `fields` is a list of
    {name, label, kind: 'select'|'text'|'date', options: [(value, label)]};
    every field starts at "no change", so only what the user fills in is applied. #}
-{% call modal(kind="form", title='Edit ' ~ uids|length ~ ' ' ~ noun ~ ('' if uids|length == 1 else 's'), size="small", form='bulk-edit-form', save_icon='check-square') %}
+{% call modal(kind="action", title='Edit ' ~ uids|length ~ ' ' ~ noun ~ ('' if uids|length == 1 else 's'), size="small", form='bulk-edit-form', save_icon='check-square') %}
 <form method="post" id="bulk-edit-form" action="{{ post_url }}" data-cc-change="{{ change_type }}" data-cc-action="update">
     {% for uid in uids %}<input type="hidden" name="uids" value="{{ uid }}">{% endfor %}
     <div class="field-grid">
@@ -17,13 +17,13 @@
     {% set ms_mode = 'single' %}
     {% set ms_label = f.label %}
     {% set ms_selected = '' %}
-    {% set ms_wide = false %}
+    {% set ms_wide = true %}
     {% set ms_form_id = 'bulk-edit-form' %}
     {% set ms_items = [{'uid': '', 'name': _('No change')}] %}
     {% for value, text in f.options %}{% set _void = ms_items.append({'uid': value, 'name': text}) %}{% endfor %}
     {% include "_widget_list_multiselect.html" %}
     {% else %}
-    <div class="field">
+    <div class="field field-wide">
         <label>{{ f.label|tr }}</label>
         {% if f.kind == 'date' %}{{ date_field(f.name, '', label=f.label) }}
         {% else %}{{ text_input({'name': f.name, 'autocomplete': 'off'}) }}{% endif %}

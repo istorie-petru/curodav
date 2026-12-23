@@ -6,6 +6,7 @@
   `curodav-ctl backup rehearse` run the same thing at once.
 - Watch: once an hour the scheduler looks for a newest backup older than OLD_HOURS, a second-disk copy older than COPY_DAYS
   and a rehearsal that failed or is older than REHEARSE_DAYS + 1; each is a problem in the bell, at most once a day.
+  Differences-only backups (restic_backup) are rehearsed and watched the same way.
 - Second disk: a folder on another disk, set up on the server with `curodav-ctl backup disk <mount point>`, which writes
   `second-disk.json` beside the backups and a marker file into the folder. After every backup the new database copies and the
   picture files go there too. Nothing is written when the marker is missing (the disk is not mounted, so the folder would land
@@ -19,7 +20,6 @@ Feature document: curodav-notes/documentation/canon.md (Backups)
 
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import shutil
@@ -81,9 +81,8 @@ def _save(backup_dir: Path, part: str, value: dict[str, Any]) -> None:
 # Rehearsal
 
 def rehearse(db_path: Path, backup_dir: Path) -> dict[str, Any]:
-    """Restores the newest backup into a throw-away copy and checks it; stores and returns what was found."""
-    from . import migrations
-
+    """Restores the newest backup, and the newest differences-only snapshots, into throw-away copies and checks them; stores and
+    returns what was found."""
     backups = [e for e in auto_backups.list_backups(backup_dir) if e["kind"] != "restore"]
     at = _stamp(_now())
     if not backups:
@@ -95,45 +94,80 @@ def rehearse(db_path: Path, backup_dir: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="curodav-rehearsal-") as tmp:
         raw = Path(tmp) / "curodav.sqlite"
         try:
-            with gzip.open(auto_backups.folder(backup_dir) / newest["name"], "rb") as fin, open(raw, "wb") as fout:
-                shutil.copyfileobj(fin, fout, 1 << 20)
-        except (OSError, EOFError, gzip.BadGzipFile) as exc:
-            result["detail"] = f"The backup could not be unpacked: {exc}"
-            _save(backup_dir, "rehearsal", result)
-            return result
-        conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
-        try:
-            problems = [r[0] for r in conn.execute("PRAGMA integrity_check").fetchall()]
-            then = auto_backups._counts(conn)
-        except sqlite3.DatabaseError as exc:
-            problems, then = [str(exc)], {}
-        finally:
-            conn.close()
-        if problems != ["ok"]:
-            result["detail"] = "The copy is damaged: " + "; ".join(problems[:3])
-            _save(backup_dir, "rehearsal", result)
-            return result
-        try:
-            result["migrations"] = migrations.dry_run(raw)
-        except migrations.MigrationError as exc:
-            result["detail"] = f"The copy does not start on this version: {exc}"
-            _save(backup_dir, "rehearsal", result)
-            return result
+            auto_backups.unpack(auto_backups.folder(backup_dir) / newest["name"], raw)
+            result.update(_try_copy(raw, db_path))
+        except auto_backups.BackupError as exc:
+            result["detail"] = str(exc)
+    snapshots = _rehearse_snapshots(db_path, backup_dir)
+    if snapshots:
+        result["snapshots"] = snapshots
+        broken = [s for s in snapshots if not s["ok"]]
+        if broken:
+            result["detail"] = " ".join(([result["detail"] + "."] if not result["ok"] else []) + [f"{s['name']}: {s['detail']}" for s in broken])
+            result["ok"] = False
+        else:
+            result["detail"] += "; so does the newest differences-only backup"
+    if result["ok"]:
+        result["pictures_missing"] = _pictures_missing(db_path, backup_dir)
+    _save(backup_dir, "rehearsal", result)
+    return result
+
+
+def _try_copy(raw: Path, db_path: Path) -> dict[str, Any]:
+    """Whether an unpacked database is whole, starts on this version and holds what is there now."""
+    from . import migrations
+
+    found: dict[str, Any] = {"ok": False}
+    conn = sqlite3.connect(f"file:{raw}?mode=ro", uri=True)
+    try:
+        problems = [r[0] for r in conn.execute("PRAGMA integrity_check").fetchall()]
+        then = auto_backups._counts(conn)
+    except sqlite3.DatabaseError as exc:
+        problems, then = [str(exc)], {}
+    finally:
+        conn.close()
+    if problems != ["ok"]:
+        return {**found, "detail": "The copy is damaged: " + "; ".join(problems[:3])}
+    try:
+        found["migrations"] = migrations.dry_run(raw)
+    except migrations.MigrationError as exc:
+        return {**found, "detail": f"The copy does not start on this version: {exc}"}
     live = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         now = auto_backups._counts(live)
     finally:
         live.close()
-    result["counts"] = {area: {"then": then[area][0], "now": now[area][0]} for area in auto_backups._AREAS}
-    empty = [area for area, c in result["counts"].items() if c["then"] == 0 and c["now"] > 0]
-    if empty and len(empty) == len(result["counts"]):
-        result["detail"] = "The copy restores, but holds nothing of what is there now"
-    else:
-        result["ok"] = True
-        result["detail"] = "Restores and starts; " + ", ".join(f"{c['then']} {'library entries' if area == 'Library' else area.lower()}" for area, c in result["counts"].items())
-    result["pictures_missing"] = _pictures_missing(db_path, backup_dir)
-    _save(backup_dir, "rehearsal", result)
-    return result
+    found["counts"] = {area: {"then": then[area][0], "now": now[area][0]} for area in auto_backups._AREAS}
+    if all(c["then"] == 0 for c in found["counts"].values()) and all(c["now"] > 0 for c in found["counts"].values()):
+        return {**found, "detail": "The copy restores, but holds nothing of what is there now"}
+    counted = ", ".join(f"{c['then']} {'library entries' if area == 'Library' else area.lower()}" for area, c in found["counts"].items())
+    return {**found, "ok": True, "detail": "Restores and starts; " + counted}
+
+
+def _rehearse_snapshots(db_path: Path, backup_dir: Path) -> list[dict[str, Any]]:
+    """The same check on the newest differences-only snapshot of each repository that can be read now. A repository with no
+    snapshot yet is left out; so are all while a run is going (a first one can take hours), the watch says when they get old."""
+    from . import restic_backup
+
+    if not restic_backup.ready(db_path):
+        return []
+    out = []
+    with restic_backup.held(backup_dir, wait=60) as free:
+        for where in restic_backup.usable(backup_dir) if free else []:
+            one: dict[str, Any] = {"where": where, "name": f"The differences-only backup {restic_backup.NAMES[where]}", "ok": False}
+            try:
+                rows = restic_backup.snapshots(db_path, backup_dir, where)
+                if not rows:
+                    continue
+                one["snapshot"] = rows[0]["short"]
+                with tempfile.TemporaryDirectory(prefix="curodav-rehearsal-") as tmp:
+                    raw = Path(tmp) / "curodav.sqlite"
+                    restic_backup.dump_database(db_path, backup_dir, where, rows[0]["id"], raw)
+                    one.update(_try_copy(raw, db_path))
+            except (restic_backup.ResticError, OSError) as exc:
+                one["detail"] = str(exc)
+            out.append(one)
+    return out
 
 
 def _pictures_missing(db_path: Path, backup_dir: Path) -> int:
@@ -164,7 +198,7 @@ def rehearse_safely(db_path: Path, backup_dir: Path) -> dict[str, Any] | None:
         return None
     try:
         with db.connect(db_path, reuse_schema=True) as conn:
-            notifications.report(conn, "backup:rehearsal", "Rehearsing a restore", kind="backup", url="/settings/data-maintenance#backups")
+            notifications.report(conn, "backup:rehearsal", "Rehearsing a restore", kind="backup", url="/settings/backups")
         try:
             result = rehearse(db_path, backup_dir)
         except Exception as exc:  # noqa: BLE001  stored and shown, never lost in a thread
@@ -175,7 +209,7 @@ def rehearse_safely(db_path: Path, backup_dir: Path) -> dict[str, Any] | None:
             notifications.report(conn, "backup:rehearsal", "Rehearsing a restore", "done" if result["ok"] else "failed",
                                  message=result["detail"])
             if not result["ok"]:
-                notifications.problem(conn, "A backup did not restore", result["detail"], "/settings/data-maintenance#backups",
+                notifications.problem(conn, "A backup did not restore", result["detail"], "/settings/backups",
                                       key="backup-watch:rehearsal:" + result["at"])
         return result
     finally:
@@ -352,7 +386,9 @@ def warnings(backup_dir: Path) -> list[dict[str, str]]:
         if newest["at"] < now - timedelta(days=1) or rehearsal.get("at"):  # a fresh install gets a day to make its first one
             found.append({"key": "unrehearsed", "title": "No restore was rehearsed this week",
                           "body": "Rehearse now in Settings, Data & Maintenance, Backups"})
-    return found
+    from . import restic_backup
+
+    return found + restic_backup.warnings(backup_dir)
 
 
 def report_warnings(db_path: Path, backup_dir: Path) -> int:
@@ -365,12 +401,15 @@ def report_warnings(db_path: Path, backup_dir: Path) -> int:
     day = _now().date().isoformat()
     with db.connect(db_path, reuse_schema=True) as conn:
         for w in found:
-            notifications.problem(conn, w["title"], w["body"], "/settings/data-maintenance#backups", key=f"backup-watch:{w['key']}:{day}")
+            notifications.problem(conn, w["title"], w["body"], "/settings/backups", key=f"backup-watch:{w['key']}:{day}")
     return len(found)
 
 
 def after_backup(db_path: Path, backup_dir: Path, kind: str) -> None:
-    """Runs after every backup the scheduler makes: the copy to the second disk, then a rehearsal when one is due."""
+    """Runs after every backup the scheduler makes: the copy to the second disk, a rehearsal when one is due, then
+    the differences-only backup in a thread of its own (the rehearsal reads the snapshot before it)."""
+    from . import restic_backup
+
     try:
         result = copy_to_disk(db_path, backup_dir)
         if result is not None and not result["ok"]:
@@ -379,6 +418,7 @@ def after_backup(db_path: Path, backup_dir: Path, kind: str) -> None:
         logger.exception("Copying to the second disk failed")
     if kind in auto_backups.DAILY and rehearsal_due(backup_dir):
         rehearse_safely(db_path, backup_dir)
+    restic_backup.after_backup(db_path, backup_dir)
 
 
 _last_watch: dict[str, datetime] = {}
@@ -386,6 +426,8 @@ _last_watch: dict[str, datetime] = {}
 
 def tick(db_path: Path, backup_dir: Path) -> None:
     """Called every minute by the backup scheduler: the warnings, once an hour."""
+    from . import restic_backup
+
     now = _now()
     last = _last_watch.get(str(backup_dir))
     if last and now - last < timedelta(hours=1):
@@ -393,6 +435,7 @@ def tick(db_path: Path, backup_dir: Path) -> None:
     _last_watch[str(backup_dir)] = now
     try:
         report_warnings(db_path, backup_dir)
+        restic_backup.remind(db_path, backup_dir)
     except Exception:
         logger.exception("Looking at the backups failed")
 
@@ -401,7 +444,9 @@ def status(backup_dir: Path) -> dict[str, Any]:
     """What Settings, Data & Maintenance, Backups shows."""
     data = state(backup_dir)
     path = disk_path(backup_dir)
-    return {"rehearsal": data.get("rehearsal") or {}, "copy": data.get("copy") or {}, "disk": str(path) if path else "",
+    from . import restic_backup
+
+    return {"restic": restic_backup.status(backup_dir), "rehearsal": data.get("rehearsal") or {}, "copy": data.get("copy") or {}, "disk": str(path) if path else "",
             "warnings": warnings(backup_dir), "running": _running.locked()}
 
 
@@ -454,7 +499,14 @@ def main(argv: list[str]) -> int:
         r = s["rehearsal"]
         _say(f"Last rehearsal: {r['at'].replace('T', ' ')}, {'passed' if r.get('ok') else 'FAILED'}: {r.get('detail', '')}" if r else "Last rehearsal: never")
         c = s["copy"]
-        _say(f"Second disk: {s['disk']}; {c.get('detail', 'no copy yet')}" if s["disk"] else "Second disk: not set up")
+        _say(f"Second disk: {s['disk']}; {c.get('detail', 'no copy yet')}" if s["disk"] else "One disk; a second one is optional: curodav-ctl backup disk <mount point>")
+        d = s["restic"]
+        if not d["set_up"]:
+            _say("Differences-only backups: " + ("they start with the next backup" if d["installed"] else "restic is not installed (curodav-ctl backup setup installs it)"))
+        for repo in d["repos"]:
+            last = f"last snapshot {repo['at'].replace('T', ' ')} ({repo.get('snapshot', '')})" if repo.get("at") else "no snapshot yet"
+            _say(f"Differences-only backups {repo['name']}: {last}" + (f"; {repo['detail']}" if repo.get("detail") else "")
+                 + ("; books, music, films, pictures and photos are not in them: not enough room" if repo.get("media_left_out") else ""))
         for w in s["warnings"]:
             _say(f"Warning: {w['title']}. {w['body']}")
         return 1 if s["warnings"] else 0

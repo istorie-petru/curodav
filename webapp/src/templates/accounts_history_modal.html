@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
+{% from "_settings_rows.html" import item_row %}
 {% from "_empty_state.html" import empty_state %}
 {% block title %}{{ _("Earlier versions") }}{% endblock %}
 {% block content %}
-{% call modal(kind="manage", title="Earlier versions of " ~ e.title, size="medium", back='/accounts/entry/' ~ (e.uuid|urlencode), back_name=e.title) %}
+{% call modal(kind="view", title="Earlier versions of " ~ e.title, size="small", back='/accounts/entry/' ~ (e.uuid|urlencode), back_name=e.title) %}
 {% if versions %}
-<div class="contact-list">
+<div class="settings-window-card">
 {% for v in versions %}
-<div class="contact-row-wrap">
-    <div class="contact-row"><span class="contact-row-main"><span class="contact-row-name">{{ v.title }}</span><span class="contact-row-sub">{{ v.username }}</span></span>
-        <span class="notebook-row-edited">{{ v.modified.isoformat() | relative_date if v.modified else '' }}</span></div>
+{% call item_row(v.title, [v.username, v.modified.isoformat() | day if v.modified else ''] | select | join(' · '), 'history') %}
     <form method="post" action="/accounts/entry/{{ e.uuid|urlencode }}/history/{{ v.index }}/restore" class="form-inline">
         <button type="submit" class="icon-btn" title="{{ _("Bring back this version") }}" aria-label="{{ _("Bring back this version") }}" data-confirm-sheet="{{ _("Bring back this version? The current one is kept as an earlier version.") }}">{{ icon('rotate-ccw', 'icon-sm') }}</button></form>
-</div>
+{% endcall %}
 {% endfor %}
 </div>
 {% else %}{{ empty_state('No earlier versions', size='compact') }}{% endif %}

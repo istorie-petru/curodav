@@ -91,10 +91,10 @@ def test_songs_are_found_and_added_to_a_playlist_once(app_client):
                          (i, f"/music/Coro/{title}.mp3", title))
         conn.commit()
         hits = api_service.search(conn, "bella", api_service.kinds_for({"scopes": "read:media"}))
-        assert [(h["kind"], h["uid"]) for h in hits] == [("song", "1")]
+        assert [(h["kind"], h["uid"]) for h in hits] == [("song", conn.execute("SELECT uid FROM music_tracks WHERE id = 1").fetchone()[0])]
         uid = music_listening.save_playlist(conn, {"name": "Partisans"})
         assert _call(conn, "add_to_playlist", {"playlist_uid": uid, "song_ids": [1, 2]}, "write:media")["structuredContent"]["count"] == 2
-        again = _call(conn, "add_to_playlist", {"playlist_uid": uid, "song_ids": [1]}, "write:media")
+        again = _call(conn, "add_to_playlist", {"playlist_uid": uid, "song_ids": [hits[0]["uid"]]}, "write:media")
         again = again["structuredContent"]
         assert again["count"] == 2
         listed = _call(conn, "list_playlists", {}, "read:media")["structuredContent"]["items"]

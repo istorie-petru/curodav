@@ -1,39 +1,7 @@
-{% from "_inputs.html" import radio_input, text_input %}
+{# A property's name: one of the known keys, or a new one typed in. `proxy` sends it in one hidden input, since the rows share a name. #}
 {% macro notebook_property_key_picker(options, selected, row_key, form_id) %}
-{% set proxy_id = 'property-key-proxy-' ~ row_key %}
-{# `ms_id` lets static/notebook_properties_rows.js's own Enter handler
-   find this wrapper by id (`data-ms-target` below) instead of
-   `e.target.closest(".multiselect")` -- that `.closest()` lookup fails
-   the moment this row's panel is portaled to #multiselect-portal (true
-   while the user is actively picking/typing in it -- see
-   openPanelFor's own header comment in app.js), since the portaled panel
-   is no longer a DOM descendant of this wrapper at that point. app.js's
-   own generic radio-pick summary-sync has the same problem and solves it
-   via `wrapperFor()`'s `openPanel`-closure fallback -- not reachable from
-   this separate script, hence this id instead. #}
-{% set ms_id = 'property-key-ms-' ~ row_key %}
-<div id="{{ ms_id }}" class="multiselect widget-list-multiselect notebook-property-key-select" data-ms data-ms-mode="single" data-ms-label="property name">
-    <button type="button" class="multiselect-trigger ms-trigger" aria-haspopup="true" aria-expanded="false" aria-label="{{ _("Property name") }}">
-        <span class="ms-summary">{{ selected if selected else 'Name' }}</span>
-        <span class="filter-caret">{{ icon('chevron-down', 'icon-sm') }}</span>
-    </button>
-    <div class="multiselect-panel ms-panel">
-        {% for k in options %}
-        <label class="multiselect-option">
-            {{ radio_input({'name': 'property_key_radio__' ~ (row_key), 'value': k, 'class': 'notebook-property-key-radio', 'data-proxy-target': proxy_id, 'checked': (true if (k == selected) else false)}) }}
-            <span>{{ k }}</span>
-        </label>
-        {% endfor %}
-        <label class="multiselect-option multiselect-new-option">
-            {{ icon('plus', 'icon-sm') }}
-            {# Pre-filled when `selected` isn't one of the known `options`
-               (a document's own already-typed, not-yet-reused key) -- same
-               "the picked value might only exist as typed text, not a
-               real option" case _widget_list_multiselect.html's single
-               mode handles via ms_selected not matching any ms_items. #}
-            {{ text_input({'class': 'notebook-property-key-new', 'data-proxy-target': (proxy_id), 'data-ms-target': (ms_id), 'value': (selected if (selected and selected not in options) else '')}) }}
-        </label>
-    </div>
-</div>
-<input type="hidden" id="{{ proxy_id }}" name="property_key" value="{{ selected }}" form="{{ form_id }}">
+<cd-choice proxy allow-new mode="single" class="notebook-property-key-select" name="property_key" form="{{ form_id }}" label="{{ _("Property name") }}" empty="{{ _("Name") }}">
+    {%- for k in options %}<cd-option value="{{ k }}"{% if k == selected %} checked{% endif %}>{{ k }}</cd-option>{% endfor -%}
+    {%- if selected and selected not in options %}<cd-option value="{{ selected }}" checked>{{ selected }}</cd-option>{% endif -%}
+</cd-choice>
 {% endmacro %}

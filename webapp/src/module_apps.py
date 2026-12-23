@@ -6,7 +6,7 @@ Declaration order is mount order. The citation routers come before the notebook 
 from __future__ import annotations
 from . import i18n
 
-from . import art, book_find, captures, module_kit, modules, music, teaching, teaching_docs, music_care, music_listening, video  # noqa: F401  they register their module and schemas
+from . import art, book_find, captures, module_kit, modules, music, teaching, teaching_docs, music_care, music_listening, music_loudness, video  # noqa: F401  they register their module and schemas
 from .texign import jobs as texign_jobs  # noqa: F401  registers the Texign module, its table and its worker
 
 
@@ -20,18 +20,16 @@ def _r(path: str, name: str):
 
 
 modules.route("library", _r(".routers.sound", "router"))
-modules.route("library", _r(".routers.sound_care", "router"))
 modules.route("library", _r(".routers.pineart", "router"))
 modules.route("library", _r(".routers.plack", "router"))
 modules.route("library", _r(".routers.opds", "router"))
-modules.route("captures", _r(".routers.captures", "router"))
-modules.route("captures", _r(".routers.captures_web", "router"))
 modules.route("library", _r(".routers.media", "router"))
 modules.route("notebook", _r(".routers.notebook_highlights", "router"))
 modules.route("library", _r(".routers.media", "settings_router"))
 modules.route("library", _r(".routers.media", "calibre_router"))
 modules.route("library", _r(".routers.notebook", "legacy_citations_router"))
 modules.route("library", _r(".routers.notebook", "citations_router"))
+modules.route("notebook", _r(".routers.sources", "router"))  # before the notebook router, whose /{uid} would catch /notebook/sources
 modules.route("notebook", _r(".routers.notebook", "glossary_router"))
 modules.route("notebook", _r(".routers.notebook_export", "router"))
 modules.route("notebook", _r(".routers.notebook_markdown", "router"))
@@ -94,7 +92,7 @@ def _library_search(conn, q, limit):
 
     needle = q.lower()
     hits = [c for c in db.list_citations(conn) if needle in (c.get("title") or "").lower()][:limit]
-    return [{"title": c["title"], "url": f"/library/{c['uid']}", "subtitle": i18n.N_("Library")} for c in hits]
+    return [{"title": c["title"], "url": f"/plack?open={c['uid']}", "subtitle": "Plack"} for c in hits]
 
 
 def _finance_search(conn, q, limit):
@@ -109,9 +107,7 @@ modules.search_provider("finance", _finance_search)
 
 
 def _captures_search(conn, q, limit):
-    from . import captures_search
-
-    return [{k: h[k] for k in ("title", "url", "subtitle")} for h in captures_search.hits(conn, q, limit)]
+    return [{k: h.get(k, "") for k in ("title", "url", "subtitle")} for h in captures.search(conn, q, limit)]  # from the Captures worker
 
 
 modules.search_provider("captures", _captures_search)

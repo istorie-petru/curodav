@@ -3,31 +3,12 @@
 {% block title %}{{ _("Delete repeating event") }}{% endblock %}
 {% block content %}
 {# Asked before deleting a repeating event: just the occurrence that was open, or every event in the series. #}
-{% call modal(kind="question", title="Delete repeating event", size="small", back='/events/' ~ event.uid ~ ('?occurrence_date=' ~ (occurrence_date | urlencode) if occurrence_date else ''), back_name=event.title) %}
-<div class="card">
-    <p class="modal-sentence">{{ _("%(a)s repeats. What should be deleted?", a=(event.title)) }}</p>
-    {% if in_series %}
-    <form method="post" action="/events/{{ event.uid }}/delete" data-delete-undo="{{ _("This event") }}" data-delete-undo-redirect="/calendar" data-cc-change="event">
-        <button type="submit" class="btn ghost scope-choice">{{ icon('trash', 'icon-sm') }} {{ _("This event") }}</button>
-    </form>
-    <form method="post" action="/events/{{ event.uid }}/delete-following" data-delete-undo="{{ _("This and following events") }}" data-delete-undo-redirect="/calendar" data-cc-change="event">
-        <button type="submit" class="btn ghost scope-choice">{{ icon('trash', 'icon-sm') }} {{ _("This and following events") }}</button>
-    </form>
-    <form method="post" action="/events/{{ event.uid }}/delete-series" data-delete-undo="{{ _("All %(a)s events", a=(event.title)) }}" data-delete-undo-redirect="/calendar" data-cc-change="event">
-        <button type="submit" class="btn ghost scope-choice">{{ icon('trash', 'icon-sm') }} {{ _("All events in the series") }}</button>
-    </form>
-    {% else %}
-    {% if occurrence_date %}
-    <form method="post" action="/events/{{ event.uid }}/occurrences/cancel" data-delete-undo="{{ _("This event") }}" data-delete-undo-redirect="/calendar" data-cc-change="event">
-        <input type="hidden" name="occurrence_date" value="{{ occurrence_date }}">
-        <button type="submit" class="btn ghost scope-choice">{{ icon('trash', 'icon-sm') }} {{ _("Only this event (%(a)s)", a=(occurrence_date | relative_date)) }}</button>
-    </form>
-    {% endif %}
-    <form method="post" action="/events/{{ event.uid }}/delete" data-delete-undo="{{ _("All %(a)s events", a=(event.title)) }}" data-delete-undo-redirect="/calendar" data-cc-change="event">
-        <button type="submit" class="btn ghost scope-choice">{{ icon('trash', 'icon-sm') }} {{ _("All events in the series") }}</button>
-    </form>
-    {% endif %}
-</div>
-
+{% set _back = {'redirect': '/calendar', 'change': 'event'} %}{% set _all = dict(_back, label='All', action='/events/' ~ event.uid ~ ('/delete-series' if in_series else '/delete'), undo=_("All %(a)s events", a=event.title)) %}
+{% if in_series %}{% set _choices = [dict(_back, label='Only this one', action='/events/' ~ event.uid ~ '/delete', undo=_("This event")),
+    dict(_back, label='This and later ones', action='/events/' ~ event.uid ~ '/delete-following', undo=_("This and following events")), _all] %}
+{% elif occurrence_date %}{% set _choices = [dict(_back, label='Only this one', action='/events/' ~ event.uid ~ '/occurrences/cancel', undo=_("This event"), fields={'occurrence_date': occurrence_date}), _all] %}
+{% else %}{% set _choices = [_all] %}{% endif %}
+{% call modal(kind="question", title="Delete repeating event", size=('medium' if in_series else 'small'), back='/events/' ~ event.uid ~ ('?occurrence_date=' ~ (occurrence_date | urlencode) if occurrence_date else ''), back_name=event.title, choices=_choices) %}
+<p class="modal-sentence">{{ _("%(a)s repeats. What should be deleted?", a=(event.title)) }}{% if occurrence_date %} {{ _("This one is on %(a)s.", a=(occurrence_date | short_day)) }}{% endif %}</p>
 {% endcall %}
 {% endblock %}

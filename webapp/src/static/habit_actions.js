@@ -4,10 +4,10 @@
   function regionFor(form) {
     const page = form.closest("#habits-body");
     if (page) return { url: "/habits/regions", id: "habits-body" };
-    // The calendar day view already re-renders #day-grid on any task
+    // The calendar's Plan and Week already re-render #week-grid on any task
     // change (async_calendar.js -- keeps scroll, re-binds drag), so just
     // announce one instead of swapping it here.
-    if (form.closest("#day-grid")) return { dispatch: true, id: "day-grid" };
+    if (form.closest("#week-grid")) return { dispatch: true, id: "week-grid" };
     if (form.closest("#sec-region")) return { dispatch: true, id: "sec-region" };
     const card = form.closest(".widget-card[data-uid]");
     if (card && card.id) return { dispatch: true, id: card.id };
@@ -84,7 +84,7 @@
     } catch (err) {
       if (undo) undo();
       if (btn) btn.disabled = false;
-      window.ccToast({ message: err.message, variant: "error" });
+      cd.toast({ message: err.message, variant: "error" });
       return;
     }
     pendingFocus = { regionId: region.id, action: form.getAttribute("action") };

@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from .. import modules, note_templates, notebook_page, notebook_panel, notebook_props, notes_files, tags as tag_store, volumes
-from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, library_query, media, media_books, note_versions, notebook_fields, notebook_find, notebook_markdown_names, notebook_mentions
+from .. import app_defaults, book_speech, citation_formats, clock, db, icon_font, media, media_books, note_versions, notebook_fields, notebook_find, notebook_markdown_names, notebook_mentions
 from ..deps import get_db, respond, templates, validation_response, wants_json
 from ..log import get_logger
 from . import defaults
@@ -100,11 +100,23 @@ def _folder_context(conn, request: Request, kind: str, name: str, note_type: str
     }
 
 
+ROWS_AT_ONCE = 200  # the list's rows sent at a time; the rest follow as it scrolls (_notebook_rows.html)
+
+
 @router.get("")
-def list_documents(request: Request, view: str = "all", space: str = "", tag: str = "", q: str = "", sort: str = "updated", conn=Depends(get_db)):
-    """The Notebook's own page (notebook_page.py): views and spaces on the left, the notes of the chosen one; notes open over the page."""
-    return templates.TemplateResponse("notebook_page.html", {"request": request, "active_tab": "notebook",
-                                                             **notebook_page.context(conn, view, space.strip(), tag.strip(), q.strip(), sort)})
+def list_documents(request: Request, view: str = "all", space: str = "", tag: str = "", q: str = "", sort: str = "updated",
+                   start: int = 0, conn=Depends(get_db)):
+    """The Notebook's own page (notebook_page.py): views and spaces on the left, the notes of the chosen one; notes open over the page.
+    With `start`, only the list's rows from there, for the page to add as it scrolls."""
+    context = notebook_page.context(conn, view, space.strip(), tag.strip(), q.strip(), sort)
+    rows, start = context["rows"], max(0, start)
+    context["rows"] = rows[start:start + ROWS_AT_ONCE]
+    context["prev_kind"] = rows[start - 1].get("kind") if 0 < start <= len(rows) else None
+    more = start + ROWS_AT_ONCE < len(rows)
+    context["more_href"] = "/notebook?" + urlencode({**request.query_params, "start": start + ROWS_AT_ONCE}) if more else ""
+    if start:
+        return templates.TemplateResponse("_notebook_rows.html", {"request": request, **context})
+    return templates.TemplateResponse("notebook_page.html", {"request": request, "active_tab": "notebook", **context})
 
 
 @router.get("/folder")
@@ -226,6 +238,8 @@ def create_document(
     template_uid: str = Form(""),
     title: str = Form(""),
     open_note: str = Form(""),
+    open_in: str = Form(""),
+    space: str = Form(""),
     folder: str = Form(""),
     note_type: str | None = Form(None),
     note_type_new: str = Form(""),
@@ -241,7 +255,8 @@ def create_document(
     """Creates a note: blank, or from a template's body, type and frontmatter. The New note form can also set the
     title, type, labels, project and every frontmatter field up front; without those fields (the label-page
     widget, tests) the note starts as bare as before. `label` pre-attaches the label page it was created from.
-    With open_note the answer is a redirect into the editor."""
+    With open_note the answer is a redirect into the editor; open_in=window (the Notebook page) opens it in the note window
+    over the page instead, so the list stays where it was."""
     from . import dashboard as dashboard_router
 
     now = clock.now().isoformat()
@@ -274,10 +289,16 @@ def create_document(
     })
     if item_tags_field == "1":
         tag_store.record(conn, "notebook", uid, item_tags)
+    if (space := _s(space)) and not tags:  # the space the Notebook page shows (its +); a tag already gives one
+        try:
+            notebook_props.set_field(conn, uid, "space", space)
+        except ValueError:
+            pass
     if (folder := _s(folder)) and volumes.in_alpha(folder):  # made in a folder of α: its file starts there
         notes_files.place(conn, uid, folder)
     if open_note == "1":
-        return RedirectResponse(url=f"/notebook/{uid}", status_code=303)
+        where = {"window": f"/notebook/{uid}/window", "quick": f"/notebook/{uid}/window?new=1"}.get(_s(open_in), f"/notebook/{uid}")
+        return RedirectResponse(url=where, status_code=303)
     return respond(x_requested_with, f"/notebook/{uid}", status_code=201, uid=uid)
 
 
@@ -310,15 +331,10 @@ def templates_page(request: Request, conn=Depends(get_db)):
 
 
 @router.get("/citations")
-def citations_page(request: Request, q: str = "", conn=Depends(get_db)):
-    """The citations of the notebook: the same works the Library holds, as a plain table of title, author and keywords."""
-    items = db.page_citations(conn, q=q, limit=500)["items"]
-    for c in items:
-        c["display_authors"] = db.format_citation_authors(c.get("authors") or [])
-    return templates.TemplateResponse(
-        "notebook_citations_page.html",
-        {"request": request, "active_tab": "notebook", "crumbs": _NOTEBOOK_HOME_CRUMB, "citations": items, "q": q},
-    )
+def citations_page(request: Request):
+    """The citations table became Notebook > Sources (5.9.0)."""
+    query = request.url.query
+    return RedirectResponse(url="/notebook/sources" + (f"?{query}" if query else ""), status_code=303)
 
 
 @router.post("/templates")
@@ -518,12 +534,15 @@ def note_window_by_title(request: Request, title: str = "", conn=Depends(get_db)
 
 
 @router.get("/{uid}/window")
-def note_window(uid: str, request: Request, conn=Depends(get_db)):
-    """A note over the current page, in the compact editor (static/md_field.js), with full screen and a link to its page."""
+def note_window(uid: str, request: Request, conn=Depends(get_db), new: str = ""):
+    """A note over the current page, in the compact editor (static/md_field.js), with full screen and a link to its page. Its
+    title and its space and tags edit in place at the top; `new` marks a note just made from the Notebook page's +."""
     document = db.get_notebook_document(conn, uid) if uid else None
+    props = None
     if document is not None:
         db.note_opened(conn, uid)
-    return templates.TemplateResponse("notebook_window.html", {"request": request, "document": document})
+        props = notebook_props.context(conn, uid)
+    return templates.TemplateResponse("notebook_window.html", {"request": request, "document": document, "props": props, "made": new == "1"})
 
 
 @router.get("/{uid}")
@@ -594,17 +613,17 @@ def save_view(view: str = Form("live"), conn=Depends(get_db)):
 
 
 @router.get("/{uid}/props")
-def document_props(uid: str, request: Request, conn=Depends(get_db)):
+def document_props(uid: str, request: Request, lite: str = "", conn=Depends(get_db)):
     """The line of properties under the title, drawn again after a change that alters it."""
     ctx = notebook_props.context(conn, uid)
     if ctx is None:
         raise HTTPException(404)
-    return templates.TemplateResponse("_notebook_props.html", {"request": request, "p": ctx})
+    return templates.TemplateResponse("_notebook_props.html", {"request": request, "p": ctx, "p_lite": lite == "1"})
 
 
 @router.post("/{uid}/field")
 async def document_field(uid: str, request: Request, conn=Depends(get_db)):
-    """One in-place edit on the note page (title or a property), in the shape static/view_inline.js sends: {field, value}."""
+    """One in-place edit on the note page (title or a property), in the shape static/ui/kit/rows.js sends: {field, value}."""
     payload = await request.json()
     try:
         notebook_props.set_field(conn, uid, str(payload.get("field") or ""), payload.get("value"))
@@ -763,6 +782,8 @@ def delete_document(
 
 @router.get("/{uid}/bibliography")
 def document_bibliography_modal(uid: str, request: Request, conn=Depends(get_db)):
+    from .. import sources_find
+
     document = db.get_notebook_document(conn, uid)
     if document is None:
         return RedirectResponse(url="/notebook", status_code=303)
@@ -773,7 +794,7 @@ def document_bibliography_modal(uid: str, request: Request, conn=Depends(get_db)
             "request": request,
             "document": document,
             "attached_uids": [c["ref"] for c in attached],
-            "citation_items": db.picker_items(conn, [c["ref"] for c in attached], editions=True),
+            "citation_items": sources_find.options(conn, [c["ref"] for c in attached]),
         },
     )
 
@@ -1225,17 +1246,17 @@ legacy_citations_router = APIRouter(tags=["notebook-citations"])
 
 @legacy_citations_router.get("/notebook/citations/{rest:path}")
 def legacy_citations(rest: str, request: Request):
-    """The library used to live under the Notebook; old links to one of its pages still arrive. The bare address is the Notebook's own citations table."""
-    query = request.url.query
-    return RedirectResponse(url=f"/library/{rest}" + (f"?{query}" if query else ""), status_code=307)
+    """Old links to a cited work under the Notebook open its source (5.9.0)."""
+    query = f"?{request.url.query}" if request.url.query else ""
+    return RedirectResponse(url=(f"/notebook/sources/{rest}" if rest else "/notebook/sources") + query, status_code=307)
 
 _CITATIONS_CRUMB = [{"url": "/", "name": i18n.N_("Home")}]
 
 
 def _citation_authors_from_form(families: list[str], givens: list[str]) -> list[dict[str, str]]:
     """Zips the create/edit modal's parallel `author_family[]`/
-    `author_given[]` arrays (contact_phone_email_rows.js's generic
-    repeatable-row convention, see _contact_form_fields.html's phone/email
+    `author_given[]` arrays (ui/kit/lists.js's generic
+    repeatable-row convention, see _contact_new_rows.html's phone/email
     rows for the precedent) into the list db.upsert_citation expects.
     Rows where both fields are blank (an added-then-abandoned row) are
     dropped, same "blank row is absent" rule set_notebook_properties
@@ -1254,7 +1275,7 @@ def _safe_return_to(return_to: str) -> str:
     is a GET query param instead (the "new citation"/"new glossary term"
     link from an attach-picker modal, item I's modal-stack Cancel fix), but
     the risk is identical: an unvalidated value becomes an href fetched by
-    modal.js's openModal(), which would happily fetch an absolute/
+    ui/kit/window.js's openModal(), which would happily fetch an absolute/
     off-origin URL if allowed through."""
     return return_to if return_to.startswith("/") and not return_to.startswith("//") else ""
 
@@ -1297,259 +1318,35 @@ def _citation_edit_context(request: Request, c: dict | None, form_action: str, r
     }
 
 
-CITATION_SORT_OPTIONS = [
-    ("status", "Status (reading first)"),
-    ("title", "Title (A-Z)"),
-    ("type", "Type"),
-    ("year", "Year (newest first)"),
-    ("author", "Author"),
-    ("rating", "Rating (best first)"),
-]
-_CITATION_SORT_KEYS = frozenset(k for k, _ in CITATION_SORT_OPTIONS)
-
-
-def _resolve_citation_year_range(year_from: str, year_to: str) -> tuple[int | None, int | None]:
-    """Both blank by default -- "don't
-        autocomplete" unless Start actually has a value, at which point a
-        blank End is filled in as "present day" (today's year), not left open-
-        ended -- an unbounded "from 1900 onward" range reads as a mistake more
-        often than an intentional one. The reverse isn't true: End alone (no
-        Start) is a perfectly normal "everything up to year X" query and needs
-        no default for Start.
-    """
-    lo = db.parse_citation_year(year_from)
-    hi = db.parse_citation_year(year_to)
-    if lo is not None and hi is None:
-        hi = clock.now().year
-    return lo, hi
-
-
-PER_PAGE_COOKIE = "library_per_page"
-
-
 @citations_router.get("")
-def citations_library(
-    request: Request,
-    type: list[str] = Query([]),
-    author: list[str] = Query([]),
-    year_from: str = "",
-    year_to: str = "",
-    sort: str = "status",
-    sort2: str = "title",
-    q: str = "",
-    source: list[str] = Query([]),
-    status: list[str] = Query([]),
-    space: str = "",
-    offset: int = 0,
-    limit: int = 0,
-    fragment: str = "",
-    conn=Depends(get_db),
-):
-    """The Library: one page of entries, as many as fit the window (the page works that out and asks again), with a pager under them
-    that swaps the page in place."""
-    layout = "list" if request.query_params.get("layout") == "list" else "grid"  # covers by default (István 2026-12-12)
-    if limit <= 0:
-        try:
-            limit = int(request.cookies.get(f"{PER_PAGE_COOKIE}_{layout}", "0"))
-        except ValueError:
-            limit = 0
-    limit = max(4, min(limit or 24, 200))
-    source = source if isinstance(source, list) else []
-    type = [t for t in type if t]
-    status = [s for s in status if s] if isinstance(status, list) else []
-    if not fragment:
-        media_books.pull_soon(conn)
-    sort = sort if sort in _CITATION_SORT_KEYS else "status"
-    sort2 = sort2 if sort2 in _CITATION_SORT_KEYS else "title"
-    type_labels = dict(db.CITATION_TYPES)
-    year_lo, year_hi = _resolve_citation_year_range(year_from, year_to)
-    terms = library_query.parse(q, _library_kinds(conn))
-    type = [*type, *terms["types"]]
-    status = [*status, *terms["statuses"]]
-    spaces = [*([space] if space else []), *terms["spaces"]]
-    source = [*source, *terms["sources"]]
-    year_lo = terms["year_lo"] if terms["year_lo"] is not None else year_lo
-    year_hi = terms["year_hi"] if terms["year_hi"] is not None else year_hi
-    filters = dict(q=terms["text"], types=type, authors=author, year_lo=year_lo, year_hi=year_hi, sources=source, spaces=spaces, sort=sort, sort2=sort2,
-                   by_kind=True)
-    offset = max(0, offset)
-    page = db.page_citations(conn, statuses=status, limit=limit, offset=offset, **filters)
-    if not page["items"] and offset and page["total"]:  # past the end (fewer results than before): the last page instead
-        offset = (page["total"] - 1) // limit * limit
-        page = db.page_citations(conn, statuses=status, limit=limit, offset=offset, **filters)
-    citations = page["items"]
-    sources = db.sources_for(conn, citations)
-    media_router.decorate(conn, citations)
-    for c in citations:
-        c["type_label"] = type_labels.get(c["type"], c["type"])
-        c["source"] = sources[c["uid"]]
-    context = {
-        "request": request, "q": q, "active_tab": "library", "crumbs": _CITATIONS_CRUMB, "citations": citations, "layout": layout,
-        "library_total": sum(db.count_by_type(conn).values()), **media_router.list_controls(request, conn, type, sort),
-        "total": page["total"], "offset": offset, "limit": limit,
-        "current_query": request.url.query,
-        "active_filter_count": (
-            len(type) + len(author) + len(source) + len(status) + (1 if (year_from or year_to) else 0)
-            + (1 if (sort != "status" or sort2 != "title") else 0)
-        ),
-    }
-    return templates.TemplateResponse("_library_results.html" if fragment else "notebook_citations_list.html", context)
-
-
-def _library_kinds(conn) -> dict[str, str]:
-    """The Kinds the Library filters and searches by: every type, and Cited work (an entry with no file) before Other."""
-    kinds = dict(db.type_options(conn, db.CITATION_TYPES))
-    other = kinds.pop("other", None)
-    kinds[db.citation_library.CITED_WORK] = db.citation_library.CITED_WORK_LABEL
-    if other is not None:
-        kinds["other"] = other
-    return kinds
-
-
-@citations_router.get("/filters")
-def citations_filters_modal(
-    request: Request,
-    type: list[str] = Query([]),
-    author: list[str] = Query([]),
-    source: list[str] = Query([]),
-    status: list[str] = Query([]),
-    year_from: str = "",
-    year_to: str = "",
-    q: str = "",
-    sort: str = "status",
-    sort2: str = "title",
-    conn=Depends(get_db),
-):
-    """The Filters modal. Author options are built from
-        `db.author_options` (distinct values actually in the data,
-        same shape as the property-key picker), not a fixed list -- Type is
-        the other fixed, small (7-value) list; Year is a from/to interval, two plain number inputs, not a
-        dropdown at all -- `_resolve_citation_year_range`'s own comment has
-        the "blank End defaults to the present year, but only once Start is
-        set" rule. Sort is Primary (`sort`) + Secondary (`sort2`), two
-        independent single-select dropdowns sharing the
-        same CITATION_SORT_OPTIONS list -- `db.page_citations` has the
-        actual ordering. Type/
-        Author render with `ms_search=true` (the new
-        in-dropdown fuzzy filter, static/app.js's multiselect IIFE) so a
-        library with hundreds of authors stays usable. The Apply button's
-        href is server-rendered to already match the current query string (so
-        clicking it with no changes just closes the modal via a real
-        navigation back to the same filtered view); static/
-        notebook_citations_filters.js keeps it in sync live as the user
-        changes any control (including auto-filling End once Start gets a
-        value) -- see that file's own header comment for why a GET form can't
-        just submit itself through modal.js's generic (POST-shaped) form
-        handler.
-    """
-    source = source if isinstance(source, list) else []
-    current_query = request.url.query
-    # Same "render the common case server-side, let JS sync the rest"
-    # convention this app's other pre-paint defaults use -- the End field
-    # shows "present day" the moment Start has a value even before any JS
-    # runs (notebook_citations_filters.js does the equivalent live, for a
-    # Start typed *after* the modal's already open).
-    display_year_to = year_to or (str(clock.now().year) if year_from else "")
-    return templates.TemplateResponse(
-        "notebook_citations_filters_modal.html",
-        {
-            "request": request,
-            "type_items": [{"uid": k, "name": v} for k, v in _library_kinds(conn).items()],
-            "status_items": [{"uid": k, "name": v} for k, v in media.NEUTRAL_STATUSES],
-            "selected_statuses": status if isinstance(status, list) else [],
-            "selected_types": type,
-            "author_items": db.author_options(conn, "", author),
-            "selected_authors": author,
-            "selected_sources": source,
-            "selected_year_from": year_from,
-            "selected_year_to": display_year_to,
-            "sort_items": [{"uid": k, "name": v} for k, v in CITATION_SORT_OPTIONS],
-            "selected_sort": sort, "q": q, "layout": request.query_params.get("layout", ""),
-            "selected_sort2": sort2,
-            "apply_href": "/library" + (f"?{current_query}" if current_query else ""),
-        },
-    )
-
-
-@citations_router.get("/preview")
-def citations_preview(
-    request: Request,
-    type: list[str] = Query([]),
-    author: list[str] = Query([]),
-    source: list[str] = Query([]),
-    status: list[str] = Query([]),
-    year_from: str = "",
-    year_to: str = "",
-    q: str = "",
-    sort: str = "status",
-    sort2: str = "title",
-    conn=Depends(get_db),
-):
-    """The list shown beside the filters while they are changed: the first matches and their count."""
-    terms = library_query.parse(q, _library_kinds(conn))
-    year_lo, year_hi = _resolve_citation_year_range(year_from, year_to)
-    page = db.page_citations(
-        conn, q=terms["text"], types=[t for t in [*type, *terms["types"]] if t], authors=author,
-        year_lo=terms["year_lo"] if terms["year_lo"] is not None else year_lo,
-        year_hi=terms["year_hi"] if terms["year_hi"] is not None else year_hi,
-        sources=[*source, *terms["sources"]], statuses=[s for s in [*status, *terms["statuses"]] if s], spaces=terms["spaces"],
-        sort=sort if sort in _CITATION_SORT_KEYS else "status", sort2=sort2 if sort2 in _CITATION_SORT_KEYS else "title", limit=40,
-        by_kind=True)
-    items = page["items"]
-    media_router.decorate(conn, items)
-    return templates.TemplateResponse("_library_preview.html", {"request": request, "items": items, "total": page["total"]})
+def citations_library(request: Request):
+    """The Library page became Plack's (István 2026-12-22, 5.9.0): an address of the old page lands there, an entry asked for
+    by `open` opening in Plack's panel. The works themselves stay here until 6.0 (roadmap SP-11)."""
+    opened = request.query_params.get("open", "")
+    return RedirectResponse("/plack" + (f"?open={quote(opened)}" if opened else ""), status_code=303)
 
 
 @citations_router.get("/search")
 def search_citations(q: str = "", limit: int = 20, conn=Depends(get_db)):
-    """JSON autocomplete for the footnote slash-menu's "Page citation"
-        action (static/notebook/notebook_footnotes.js) -- the third JSON
-        exception in this router, same shape as `/notebook/search` above
-        (search_documents' own docstring) and `/notebook/search`'s router-
-        ordering care: registered before `/{uid}/edit` below so "search" is
-        never captured as a citation uid. Plain case-insensitive substring
-        match on title/container/author surnames (not the client-fuzzy
-        subsequence match `ms_search` does -- this is a live server round-trip
-        per keystroke, same tradeoff `/notebook/search` already made, not a
-        new one introduced here) -- good enough for picking one citation out
-        of a personal library, not a general search feature. Returns enough
-        fields for the client to both render a result row and assemble the
-        one hardcoded Chicago-inspired footnote string itself without a second round trip.
-    """
-    from .. import citation_handles
+    """The citation picker's old address: Notebook Sources answer it (routers/sources.py)."""
+    from .. import sources_find
 
-    citations = db.search_citations(conn, q, limit)
-    named = citation_handles.resolve(conn, q.strip().lstrip("@")) if q.strip() else None
-    if named and not any(c["uid"] == named[0] for c in citations):
-        found = db.get_citation(conn, named[0])
-        citations = ([found] if found else []) + list(citations)
-    handles = citation_handles.handle_map(conn, [c["uid"] for c in citations])
-    return JSONResponse(
-        [
-            {
-                "uid": c["uid"],
-                "handle": handles.get(c["uid"], ""),
-                "title": c["title"],
-                "type": c["type"],
-                "year": c.get("year") or "",
-                "authors": c.get("authors") or [],
-                "display": db.format_citation_display(c),
-            }
-            for c in citations
-        ]
-    )
+    return JSONResponse(sources_find.picker(conn, q, limit))
 
 
 @citations_router.get("/options")
 def citation_options(q: str = "", selected: list[str] = Query([]), conn=Depends(get_db)):
-    """Options for a server-searched dropdown (static/app.js, `data-ms-remote`): the chosen entries plus the best matches for `q`."""
+    """Options for a server-searched dropdown (static/app.js, `data-ms-remote`): the chosen entries plus the best matches for `q`.
+    Academic readings pick Plack works here; a note's sources use /notebook/sources/options."""
     return JSONResponse(db.picker_items(conn, selected, q))
 
 
 @citations_router.get("/edition-options")
 def citation_edition_options(q: str = "", selected: list[str] = Query([]), conn=Depends(get_db)):
-    """The same options, with each edition of a work that has several offered on its own (`uid@edition`)."""
-    return JSONResponse(db.picker_items(conn, selected, q, editions=True))
+    """The old address of a note's sources dropdown: Notebook Sources answer it."""
+    from .. import sources_find
+
+    return JSONResponse(sources_find.options(conn, selected, q))
 
 
 @citations_router.get("/author-options")
@@ -1559,25 +1356,19 @@ def citation_author_options(q: str = "", selected: list[str] = Query([]), conn=D
 
 @citations_router.post("/footnote")
 async def citation_footnote(request: Request, conn=Depends(get_db)):
-    """The text of a generated endnote in the chosen citation format."""
-    payload = await request.json()
-    kind = payload.get("kind") or "page_citation"
-    def pick(key):
-        uid, _, edition = (payload.get(key) or "").partition("@")
-        return db.with_edition(conn, db.get_citation(conn, uid), edition)
+    """The old address of a generated endnote's text: Notebook Sources answer it (routers/sources.py)."""
+    from . import sources as sources_router
 
-    citation = pick("citation") or pick("original")
-    if kind != "ibidem" and citation is None:
-        return JSONResponse({"error": "citation not found"}, status_code=404)
-    text = citation_formats.repeated(kind, citation, db.get_citation_format(conn), payload.get("page") or "", secondary=pick("secondary"))
-    return JSONResponse({"text": text})
+    return await sources_router.footnote(request, conn)
 
 
 @citations_router.get("/{uid}")
 def citation_view_modal(uid: str, request: Request, return_to: str = "", edition: str = "", conn=Depends(get_db)):
     c = db.get_citation(conn, uid)
     if c is None:
-        return RedirectResponse(url="/library", status_code=303)
+        return RedirectResponse(url="/plack", status_code=303)
+    if request.headers.get("sec-fetch-mode") == "navigate":  # the address typed or followed: the entry opens in Plack (5.9.0)
+        return RedirectResponse(url=f"/plack?open={quote(uid)}", status_code=303)
     type_label = dict(db.CITATION_TYPES).get(c["type"], c["type"])
     rows = [(label, c.get(key)) for key, label in _CITATION_VIEW_FIELDS if c.get(key)]
     view = media_router.view_context(conn, c)

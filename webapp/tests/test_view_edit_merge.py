@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from cd_tags import tag, tags
 from starlette.requests import Request
 
 from src import db
@@ -127,24 +128,20 @@ class TestSharedFooterPartial:
             seed(conn, f"{name}1")
             for label, fn in (("view", views), ("form", forms)):
                 body = fn(conn, f"{name}1").body.decode()
-                # The base.html modal shell (its own empty footer div, plus
-                # the overlay) comes after the content block, so scope the
-                # count to the fragment itself, from #modal-target up to
-                # where the shell begins.
-                fragment = body[body.index('id="modal-target"'):body.index('id="modal-overlay"')]
-                assert fragment.count('class="modal-footer"') == 1, (name, label)
+                assert len(tags(body, "cd-window")) == 1, (name, label)
 
     def test_views_edit_in_place_and_have_no_save(self, conn):
         _seed_event(conn, "e1"); _seed_task(conn, "t1"); _seed_contact(conn, "c1")
         for name, uid in (("event", "e1"), ("task", "t1"), ("contact", "c1")):
             body = self.FORMS[name](conn, uid).body.decode()
-            assert "data-view-form" in body and 'data-modal-cancel>Cancel' not in body, name
-            assert 'class="action-menu-item danger"' in body.split('class="modal-footer"')[1], name  # Delete, last in the footer's ⋯ menu
+            assert "data-view-form" in body and "form" not in tag(body, "cd-window"), name
+            assert "danger" in tags(tag(body, "cd-menu", slot="more").inner, "button")[-1], name  # Delete, last in the footer's ⋯ menu
 
-    def test_a_new_object_starts_as_its_view(self, conn):
-        assert 'data-vf-new="/tasks/"' in tasks_router.new_task_form(_request("/tasks/new"), conn=conn).body.decode()
-        assert 'data-vf-new="/events/"' in calendar_router.new_event_form(_request("/events/new"), conn=conn).body.decode()
-        assert 'data-vf-new="/contacts/"' in contacts_router.new_contact_form(_request("/contacts/new"), conn=conn).body.decode()
+    def test_a_new_object_is_sent_by_create_and_never_saves_itself(self, conn):
+        for form, body in (("task-form", tasks_router.new_task_form(_request("/tasks/new"), conn=conn)), ("event-form", calendar_router.new_event_form(_request("/events/new"), conn=conn)),
+                           ("contact-form", contacts_router.new_contact_form(_request("/contacts/new"), conn=conn))):
+            window = tag(body.body.decode(), "cd-window")
+            assert window["data-modal-kind"] == "new" and window["form"] == form and "data-view-form" not in window.inner
 
 
 class TestStableHeightMarker:

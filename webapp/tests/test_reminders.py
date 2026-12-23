@@ -1,5 +1,5 @@
 """Web Push P2 (2026-09-24, plans/ui-cleanup-2026-09.md item 7): the
-reminder scheduler -- events at start (or their own reminder offsets),
+reminder scheduler -- events at their own reminder offsets (none: not told),
 a morning digest for tasks and habits due today, sleep/leisure block
 starts; never sent twice; nothing while no device is subscribed."""
 
@@ -42,7 +42,7 @@ def _keys(conn, now):
 
 class TestEvents:
     def test_fires_at_start_within_grace(self, conn):
-        _event(conn, "standup", at(9, 0))
+        _event(conn, "standup", at(9, 0), reminders_=[0])
         assert _keys(conn, at(8, 59)) == []
         (n,) = reminders.due_notifications(conn, at(9, 5))
         assert n.title == "Standup" and "Starting now" in n.body and n.url == f"/calendar/day/{TODAY}"
@@ -53,6 +53,11 @@ class TestEvents:
         keys = _keys(conn, at(13, 31))
         assert keys == [f"event:dentist:{at(14, 0).isoformat()}:30"]
         assert _keys(conn, at(14, 0)) == []  # offsets replace the at-start one
+
+    def test_an_event_with_no_reminders_is_not_told(self, conn):
+        # István 2026-12-22: an empty list means no reminder, on the web, the phones and here.
+        _event(conn, "quiet", at(11, 0))
+        assert _keys(conn, at(11, 0)) == [] and _keys(conn, at(11, 5)) == []
 
     def test_offset_across_midnight(self, conn):
         tomorrow = TODAY + timedelta(days=1)
@@ -106,7 +111,7 @@ class TestTimeBlocks:
 
 class TestRunOnce:
     def test_idle_without_devices_then_sends_once(self, conn):
-        _event(conn, "standup", at(9, 0))
+        _event(conn, "standup", at(9, 0), reminders_=[0])
         calls = []
 
         def fake(**kw):
@@ -120,7 +125,7 @@ class TestRunOnce:
         assert len(calls) == 1
 
     def test_failed_send_retried_next_tick(self, conn):
-        _event(conn, "standup", at(9, 0))
+        _event(conn, "standup", at(9, 0), reminders_=[0])
         db.upsert_push_subscription(conn, "https://a.example/1", "k", "a", None, "now")
 
         def boom(**kw):
@@ -141,7 +146,7 @@ class TestSettings:
     def test_types_filter_and_all_off(self, conn):
         from src.routers import settings as settings_router
 
-        _event(conn, "standup", at(9, 0))
+        _event(conn, "standup", at(9, 0), reminders_=[0])
         db.upsert_task(conn, {"uid": "t1", "title": "Invoice", "description": "", "status": "active", "tags": [],
                               "due_at": TODAY.isoformat(), "created_at": _now_utc()})
         settings_router.set_notifications(types=["tasks"], digest_time="09:00", conn=conn)
@@ -165,8 +170,8 @@ class TestSettings:
         req = Request({"type": "http", "method": "GET", "path": "/settings/notifications", "headers": [], "query_string": b""})
         body = settings_router.settings_notifications(req, conn=conn).body.decode()
         assert 'action="/settings/notifications"' in body
-        assert body.count('name="types"') == 4
-        assert 'name="digest_time" value="08:00"' in body
+        assert '<cd-choice mode="select" name="types"' in body
+        assert '<cd-choice mode="single" name="digest_time"' in body and '08:00' in body
 
 
 def _habit(conn, uid, title=None, target=1, kind="build", reminder=None):
@@ -220,3 +225,18 @@ class TestPerHabitReminderTime:
         _habit(conn, "walk", reminder="12:00")
         db.set_app_meta(conn, reminders.TYPES_KEY, "events,tasks")
         assert _keys(conn, at(12, 0)) == []
+
+
+def test_older_events_keep_their_start_reminder_and_new_empty_ones_get_none(conn):
+    """Migration 189: events made before an empty list meant "none" relied on being told at their start; they keep it as a
+    real 0. All-day events never had one, and an event with reminders of its own keeps them."""
+    from src import migrations
+
+    _event(conn, "old", at(9, 0))
+    _event(conn, "own", at(10, 0), reminders_=[15])
+    _event(conn, "holiday", at(0, 0), all_day=1)
+    migrations._events_remind_as_they_say(conn)
+    assert [db.get_event(conn, u)["reminders"] for u in ("old", "own", "holiday")] == [[0], [15], []]
+    assert _keys(conn, at(9, 1)) == [f"event:old:{at(9, 0).isoformat()}:0"]
+    _event(conn, "new", at(12, 0))  # made afterwards with no reminder: none
+    assert _keys(conn, at(12, 1)) == []

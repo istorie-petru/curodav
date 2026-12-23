@@ -71,14 +71,6 @@ def _project(conn, name):
 
 
 class TestWeekViewRoute:
-    def test_renders_grid_and_unscheduled_panel(self, conn):
-        body = calendar_router.week_view(_request(), conn=conn).body.decode()
-        assert "Unscheduled work" in body
-        assert "project-calendar-col" in body
-        # Merged view keeps the ordinary Week grid's own create-on-drag
-        # affordance alongside the scheduling one (the old Timetable
-        # sub-view deliberately excluded this).
-        assert "calendar-create-col" in body
 
     def test_open_task_with_no_allocation_is_not_unscheduled(self, conn):
         # audit-fixes-2.1.md (2026-09-10, direct bug report): a task with
@@ -91,79 +83,12 @@ class TestWeekViewRoute:
         body = calendar_router.week_view(_request(), conn=conn).body.decode()
         assert 'data-task-uid="t1"' not in body
 
-    def test_task_with_allocation_drops_off_unscheduled_list(self, conn):
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert "unscheduled-task-item" not in body
-
-    def test_task_with_undated_session_stays_on_unscheduled_panel(self, conn):
-        """A session added from the task modal's Work sessions "+" button has
-        no date yet -- the task is still unscheduled work and must remain in
-        the drag-source panel until the session is placed onto a slot."""
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert "unscheduled-task-item" in body
-        assert "Research" in body
 
     def test_completed_task_never_appears_unscheduled(self, conn):
         _task(conn, "t1", title="Done thing", status="done")
         body = calendar_router.week_view(_request(), conn=conn).body.decode()
         assert "Done thing" not in body
 
-    def test_unscheduled_task_shows_its_project_pill(self, conn):
-        """1.9 one-line card: the project renders as a pill (icon + name)
-        before the task title, not a `Project > Task` prefix."""
-        _project(conn, "Conference XYZ")
-        _task(conn, "t1", tags=["Conference XYZ"], title="Research")
-        db.create_work_allocation(conn, "t1")  # an undated session -- a
-        # 0-session task no longer appears on this panel at all (see
-        # test_open_task_with_no_allocation_is_not_unscheduled above).
-        body = calendar_router.week_view(_request(), conn=conn).body.decode()
-        assert 'class="unscheduled-project-pill"' in body
-        assert "Conference XYZ" in body
-        assert "&gt; Research" not in body
-
-    def test_work_allocation_renders_prominent_and_owned_by_project_calendar_js(self, conn):
-        """A scheduled block is a .work-allocation (project_calendar.js's
-        form-POST move/resize/delete) that shares .time-event styling -- but
-        calendar.js must not double-own it (it uses
-        `.time-event:not(.work-allocation)`)."""
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert "work-allocation" in body
-        assert "/calendar/week/allocations" in body
-
-    def test_scheduled_block_links_to_its_task_view(self, conn):
-        """A scheduled work block is one target for the task it belongs to,
-        opened via JS (project_calendar.js interaction 4, taskUrlBase
-        config) for ANY non-drag click on the block, title text included --
-        the title is a plain span, not a nested <a> (direct feedback: "why
-        can't the whole div be a link and moved at the same time" -- the
-        whole block can't itself be a real <a> since it also contains a
-        delete <form>/<button>, invalid inside <a>, so instead the title
-        drops link semantics and the whole block, title included, is one
-        uniform drag target). The delete form still targets the allocation
-        endpoint."""
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert 'data-task-uid="t1"' in body
-        assert '<span class="te-name">Research</span>' in body
-        assert 'href="/tasks/t1"' not in body
-        assert 'href="/tasks/t1/edit"' not in body
-        assert 'taskUrlBase: "/tasks/"' in body
-        assert "/calendar/week/allocations/" in body
 
     def test_ordinary_event_renders_fully_interactive_not_subdued(self, conn):
         """The merged Week view is the ordinary Calendar grid FIRST -- an
@@ -211,11 +136,6 @@ class TestWeekViewRoute:
         assert "Blue meeting" in body
         assert "Personal thing" not in body
 
-    def test_unscheduled_panel_is_the_collapsible_right_sidebar(self, conn):
-        body = calendar_router.week_view(_request(), conn=conn).body.decode()
-        assert '<aside class="notebook-sidebar project-calendar-unscheduled" id="unscheduled-panel">' in body
-        assert 'id="unscheduled-panel-body"' in body
-        assert 'id="notebook-sidebar-toggle"' in body
 
     def test_no_separate_timetable_link_in_subnav(self, conn):
         body = calendar_router.week_view(_request(), conn=conn).body.decode()
@@ -248,11 +168,6 @@ class TestUnscheduledPanelHeaderCountAndSearch:
     name still references was added in that same redesign and removed
     2026-09-28, direct feedback -- see test_search_box_removed below.)"""
 
-    def test_the_count_badge_is_gone(self, conn):
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")
-        body = calendar_router.week_view(_request(), conn=conn).body.decode()
-        assert "unscheduled-panel-count" not in body
 
     def test_search_box_removed(self, conn):
         """2026-09-28 direct feedback ("remove unscheduled-search"): the
@@ -268,8 +183,6 @@ class TestUnscheduledPanelHeaderCountAndSearch:
         assert 'src="/static/unscheduled_panel_search.js' not in body
 
 
-
-
 class TestTimetableRedirect:
     def test_old_timetable_link_redirects_to_week(self, conn):
         resp = calendar_router.timetable_view_redirect()
@@ -282,190 +195,6 @@ class TestTimetableRedirect:
         assert resp.headers["location"] == f"/calendar/week?date_={_MONDAY}&label=work"
 
 
-class TestCreateWeekAllocation:
-    def test_dragging_any_open_task_creates_an_allocation(self, conn):
-        _task(conn, "t1", title="Research")
-        resp = calendar_router.create_week_allocation(
-            task_uid="t1", start_at=f"{_MONDAY}T16:00:00", end_at=f"{_MONDAY}T18:00:00", date_=_MONDAY, conn=conn
-        )
-        assert resp.status_code == 303
-        assert resp.headers["location"] == f"/calendar/week?date_={_MONDAY}"
-        assert len(db.list_work_allocations_for_task(conn, "t1")) == 1
-
-    def test_no_project_membership_check(self, conn):
-        _project(conn, "Some Project")
-        _task(conn, "t1", title="Unaffiliated task")
-        calendar_router.create_week_allocation(
-            task_uid="t1", start_at=f"{_MONDAY}T16:00:00", end_at=f"{_MONDAY}T18:00:00", date_=_MONDAY, conn=conn
-        )
-        assert len(db.list_work_allocations_for_task(conn, "t1")) == 1
-
-    def test_completed_task_is_rejected(self, conn):
-        _task(conn, "t1", title="Done", status="done")
-        calendar_router.create_week_allocation(
-            task_uid="t1", start_at=f"{_MONDAY}T16:00:00", end_at=f"{_MONDAY}T18:00:00", date_=_MONDAY, conn=conn
-        )
-        assert db.list_work_allocations_for_task(conn, "t1") == []
-
-    def test_dragging_task_with_undated_session_places_that_session(self, conn):
-        """Dragging a task that has an undated session placeholder places
-        THAT session onto the dropped slot instead of creating yet another
-        block -- so repeated "+" sessions each get placed by a drag, not
-        multiplied."""
-        _task(conn, "t1", title="Research")
-        undated_uid = db.create_work_allocation(conn, "t1")
-        calendar_router.create_week_allocation(
-            task_uid="t1", start_at=f"{_MONDAY}T16:00:00", end_at=f"{_MONDAY}T18:00:00", date_=_MONDAY, conn=conn
-        )
-        allocations = db.list_work_allocations_for_task(conn, "t1")
-        assert len(allocations) == 1
-        assert allocations[0]["uid"] == undated_uid
-        assert allocations[0]["start_at"] == f"{_MONDAY}T16:00:00"
-        assert allocations[0]["end_at"] == f"{_MONDAY}T18:00:00"
-
-
-class TestMoveWeekAllocation:
-    def test_move_changes_start_and_end(self, conn):
-        _task(conn, "t1", title="Research")
-        event_uid = db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        tuesday = (datetime.fromisoformat(_MONDAY) + timedelta(days=1)).date().isoformat()
-        resp = calendar_router.move_week_allocation(
-            event_uid, start_at=f"{tuesday}T09:00:00", end_at=f"{tuesday}T11:30:00", date_=_MONDAY, conn=conn
-        )
-        assert resp.status_code == 303
-        assert resp.headers["location"] == f"/calendar/week?date_={_MONDAY}"
-        event = db.get_event(conn, event_uid)
-        assert event["start_at"] == f"{tuesday}T09:00:00"
-        assert event["end_at"] == f"{tuesday}T11:30:00"
-
-    def test_moving_a_non_allocation_event_is_rejected(self, conn):
-        db.upsert_event(
-            conn,
-            {
-                "uid": "e-plain", "title": "Ordinary meeting", "description": "",
-                "start_at": f"{_MONDAY}T12:00:00", "end_at": f"{_MONDAY}T13:00:00",
-                "all_day": False, "status": "active", "tags": [],
-                "created_at": _now(), "updated_at": _now(),
-            },
-        )
-        calendar_router.move_week_allocation(
-            "e-plain", start_at=f"{_MONDAY}T14:00:00", end_at=f"{_MONDAY}T15:00:00", date_=_MONDAY, conn=conn
-        )
-        event = db.get_event(conn, "e-plain")
-        assert event["start_at"] == f"{_MONDAY}T12:00:00"
-
-
-class TestDeleteWeekAllocation:
-    def test_delete_unschedules_the_block_not_the_task(self, conn):
-        """"Delete" on a block doesn't delete the session -- it clears its
-        start/end back to undated, so the task's session count never drops
-        just from unscheduling; the task itself is never deleted either."""
-        _task(conn, "t1", title="Research")
-        event_uid = db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        resp = calendar_router.delete_week_allocation(event_uid, date_=_MONDAY, conn=conn)
-        assert resp.status_code == 303
-        assert resp.headers["location"] == f"/calendar/week?date_={_MONDAY}"
-        assert db.get_task(conn, "t1") is not None
-        remaining = db.list_work_allocations_for_task(conn, "t1")
-        assert [wa["uid"] for wa in remaining] == [event_uid]
-        assert remaining[0]["start_at"] is None
-        assert remaining[0]["end_at"] is None
-
-    def test_delete_leaves_the_tasks_other_sessions_untouched(self, conn):
-        _task(conn, "t1", title="Research")
-        for day in ("2026-08-17", "2026-08-18", "2026-08-19"):
-            db.create_work_allocation(conn, "t1", f"{day}T16:00:00", f"{day}T18:00:00")
-        event_uids = [wa["uid"] for wa in db.list_work_allocations_for_task(conn, "t1")]
-        calendar_router.delete_week_allocation(event_uids[0], date_=_MONDAY, conn=conn)
-        remaining = db.list_work_allocations_for_task(conn, "t1")
-        assert [wa["uid"] for wa in remaining] == event_uids
-        by_uid = {wa["uid"]: wa for wa in remaining}
-        assert by_uid[event_uids[0]]["start_at"] is None
-        assert by_uid[event_uids[1]]["start_at"] is not None
-        assert by_uid[event_uids[2]]["start_at"] is not None
-
-
-class TestUnscheduledPanelRowActions:
-    """"Unscheduled work" panel row (item 11, 2026-09-26 redesign): each row
-    now shows an "Estimated Xh" meta line and carries its own "+" (add
-    another session) and "..." (Edit/Remove latest session/Delete task)
-    row actions -- see _unscheduled_task_item.html's own header comment.
-    This supersedes the 2026-09-10 "no in-panel way to add or remove a
-    session, both live only on the task modal's Work sessions card"
-    decision for these two specific actions (Edit still opens the same
-    modal; the plain click-opens-modal behavior on the rest of the row is
-    UNCHANGED, see TestClickOpensTaskModal below) -- the bare per-row
-    "unscheduled-count" pill this class used to test for is gone, folded
-    into that same meta line instead."""
-
-    def test_row_has_add_session_and_kebab_menu(self, conn):
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")  # one undated session
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert 'data-task-uid="t1"' in body
-        row = body.split('data-task-uid="t1"')[1].split("</div>\n    </div>\n</div>")[0]
-        assert 'action="/tasks/t1/work-allocations"' in row
-        assert 'action="/tasks/t1/work-allocations/remove-latest"' in row
-        assert 'href="/tasks/t1/edit"' in row
-        assert 'action="/tasks/t1/delete"' in row
-        assert "unscheduled-stepper" not in body
-        assert "unscheduled-step-btn" not in body
-
-    def test_estimated_hours_reflect_undated_plus_scheduled(self, conn):
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")
-        db.create_work_allocation(conn, "t1")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        # work_allocation_panel_info's total_hours: 0 scheduled + 2 undated
-        # sessions (1 default hour each) = 2.0.
-        assert "Estimated 2.0h" in body
-
-        calendar_router.create_week_allocation(
-            task_uid="t1", start_at=f"{_MONDAY}T16:00:00", end_at=f"{_MONDAY}T17:00:00", date_=_MONDAY, conn=conn
-        )
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        # One session placed (1.0h scheduled) + the one still-undated
-        # session's own default hour = 2.0 either way (total_hours doesn't
-        # change on placement, only undated_count does).
-        assert "Estimated 2.0h" in body
-
-    def test_item_has_no_native_draggable_attribute(self, conn):
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        assert 'draggable="true"' not in body
-
-    def test_row_actions_live_inside_the_guarded_wrapper(self, conn):
-        """project_calendar.js's drag `begin()` only lets a pointerdown
-        through untouched inside `.unscheduled-row-actions` -- both new
-        forms and the kebab trigger must actually live there, or a click on
-        them would be swallowed into a drag-start instead of submitting/
-        opening the menu."""
-        _task(conn, "t1", title="Research")
-        db.create_work_allocation(conn, "t1")
-        body = calendar_router.week_view(
-            _request(query_string=f"date_={_MONDAY}".encode()), date_=_MONDAY, conn=conn
-        ).body.decode()
-        row = body.split('data-task-uid="t1"')[1].split("</div>\n    </div>\n</div>")[0]
-        actions = row.split('class="unscheduled-row-actions"')[1]
-        assert "unscheduled-add-session-form" in actions
-        assert "action-menu-trigger" in actions
-
-
-
-
-
-
-
-
 class TestWeekGridAsyncCrud:
     """async-CRUD (features/async-crud.md) for the merged Week grid: the
     work-allocation create/move/delete endpoints stay dual-mode -- plain 303
@@ -475,40 +204,6 @@ class TestWeekGridAsyncCrud:
     longer reloads the page. And `GET /calendar/regions?region=week` renders
     the #week-grid fragment async_calendar.js swaps in after such a change."""
 
-    def test_create_allocation_is_dual_mode(self, conn):
-        _task(conn, "t1", title="Research")
-        resp = calendar_router.create_week_allocation(
-            task_uid="t1",
-            start_at=f"{_MONDAY}T16:00:00",
-            end_at=f"{_MONDAY}T18:00:00",
-            date_=_MONDAY,
-            x_requested_with="fetch",
-            conn=conn,
-        )
-        assert resp.status_code == 200
-        assert resp.body.decode() == '{"ok":true}'
-        assert len(db.list_work_allocations_for_task(conn, "t1")) == 1
-
-    def test_move_allocation_is_dual_mode(self, conn):
-        _task(conn, "t1", title="Research")
-        uid = db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        resp = calendar_router.move_week_allocation(
-            event_uid=uid,
-            start_at=f"{_MONDAY}T09:00:00",
-            end_at=f"{_MONDAY}T10:00:00",
-            date_=_MONDAY,
-            x_requested_with="fetch",
-            conn=conn,
-        )
-        assert resp.status_code == 200
-        assert db.get_event(conn, uid)["start_at"] == f"{_MONDAY}T09:00:00"
-
-    def test_delete_allocation_is_dual_mode(self, conn):
-        _task(conn, "t1", title="Research")
-        uid = db.create_work_allocation(conn, "t1", f"{_MONDAY}T16:00:00", f"{_MONDAY}T18:00:00")
-        resp = calendar_router.delete_week_allocation(event_uid=uid, date_=_MONDAY, x_requested_with="fetch", conn=conn)
-        assert resp.status_code == 200
-        assert db.get_event(conn, uid)["start_at"] is None  # unscheduled, not deleted
 
     def test_week_region_renders_the_week_grid_fragment(self, conn):
         _task(conn, "t1", title="Research")

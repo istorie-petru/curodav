@@ -18,7 +18,7 @@ router = APIRouter(prefix="/explorer", tags=["explorer"])
 APP_FOLDERS = ("contacts", "finance", "vault", "music", "files", "feeds")
 # An app's folder from before the apps had their own pages again (sidebar_apps.py) opens that page.
 APP_PAGES = {"notebook": "/notebook", "journal": "/notebook?view=journal", "templates": "/notebook?view=templates", "terms": "/notebook?view=terms",
-             "pinned": "/notebook?view=pinned", "recent": "/notebook?view=recent", "library": "/library", "contacts": "/contacts",
+             "pinned": "/notebook?view=pinned", "recent": "/notebook?view=recent", "library": "/plack", "contacts": "/contacts",
              "finance": "/finance/transactions", "vault": "/accounts", "feeds": "/feeds", "feeds:sources": "/feeds", "feeds:links": "/feeds?show=links",
              "music": "/sound", "pictures": "/pineart"}
 
@@ -88,7 +88,7 @@ def _special_path(folder: str, title: str, names: dict | None = None) -> list[di
         return [{"name": "Spaces", "href": ""}]
     path = [] if explorer_files.in_application(folder) else [{"name": "/", "href": "/explorer"}]  # an application's view starts at the application
     if folder.startswith("library:type:"):
-        path.append({"name": i18n.N_("Library"), "href": "/explorer?folder=library"})
+        path.append({"name": "Plack", "href": "/explorer?folder=library"})
     if ":" in folder and not folder.startswith("library:type:"):
         top = folder.split(":")[0]
         path.append({"name": (names or {}).get(top, top.capitalize()), "href": "/explorer?folder=" + top})
@@ -245,7 +245,7 @@ def _path(space: str, space_name: str, tag: str, kind: str, title: str) -> list[
     if space:
         path.append({"name": space_name, "href": "/explorer?" + urlencode({"space": space})})
     if kind:
-        path.append({"name": i18n.N_("Library"), "href": path[-1]["href"]})
+        path.append({"name": "Plack", "href": path[-1]["href"]})
     if tag or kind:
         path.append({"name": title, "href": ""})
     path[-1] = {**path[-1], "href": ""}
@@ -329,7 +329,7 @@ def info_pane(request: Request, type: str = "", uid: str = "", conn=Depends(get_
 
 @router.post("/{type_}/{uid}/update-field")
 async def update_field(type_: str, uid: str, request: Request, conn=Depends(get_db)):
-    """In-place edit from the information pane, in the shape static/view_inline.js sends: {field, value}."""
+    """In-place edit from the information pane, in the shape static/ui/kit/rows.js sends: {field, value}."""
     payload = await request.json()
     before = None
     try:

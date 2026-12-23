@@ -3,14 +3,32 @@ preview; an edited picture takes its original's place (same item, date, album, f
 
 from __future__ import annotations
 
+import hashlib
 import io
-from pathlib import Path
 
+import pytest
 from PIL import Image
 
-from src import captures
-from tests.test_api_access import _conn, app_client  # noqa: F401
-from tests.test_captures_api import API, _db_path, _h, _jpeg, _send, client  # noqa: F401
+from src.apps.captures import store as captures
+from tests.captures_helpers import API, READ_TOKEN, bearer, cap, jpeg_bytes, upload  # noqa: F401
+
+
+@pytest.fixture
+def client(cap):  # noqa: F811
+    cap.admin()  # the phone's token is the admin's
+    return cap.client()
+
+
+def _h(client, token=None):
+    return bearer(token) if token else bearer()
+
+
+def _jpeg(colour="red", taken="2026:05:04 10:20:30") -> bytes:
+    return jpeg_bytes(colour, taken)
+
+
+def _send(client, h, name, data):
+    return upload(client, data, name, prefix=API, headers=h)
 
 
 def _fake_raw() -> bytes:
@@ -33,7 +51,7 @@ def test_a_raw_photo_is_kept_as_it_came_and_shown_from_its_preview(client):
     assert client.get(f"{API}/{uid}/file", headers=h).content == data
 
 
-def test_an_edited_picture_takes_its_originals_place_and_the_original_is_kept(client):
+def test_an_edited_picture_takes_its_originals_place_and_the_original_is_kept(client, cap):  # noqa: F811
     h = _h(client)
     uid = _send(client, h, "IMG_2.jpg", _jpeg("red", "2026:05:04 10:20:30"))["uid"]
     album = client.post(f"{API}/albums", json={"name": "Trip", "kind": "manual"}, headers=h).json()["uid"]
@@ -41,7 +59,6 @@ def test_an_edited_picture_takes_its_originals_place_and_the_original_is_kept(cl
     client.post(f"{API}/items", json={"uids": [uid], "favourite": True}, headers=h)
     client.get(f"{API}/{uid}/rendition", params={"w": 160}, headers=h)
     edited = _jpeg("blue", "2026:12:09 18:00:00")
-    import hashlib
     made = client.post(f"{API}/uploads", json={"name": "IMG_2.jpg", "size": len(edited), "sha256": hashlib.sha256(edited).hexdigest()}, headers=h).json()
     client.put(f"{API}/uploads/{made['id']}", params={"offset": 0}, content=edited, headers=h)
     done = client.post(f"{API}/uploads/{made['id']}/finish", json={"replaces": uid}, headers=h).json()
@@ -49,7 +66,7 @@ def test_an_edited_picture_takes_its_originals_place_and_the_original_is_kept(cl
     item = client.get(f"{API}/{uid}", headers=h).json()
     assert item["taken_at"] == "2026-05-04T10:20:30" and item["favourite"] is True and [a["uid"] for a in item["albums"]] == [album]
     assert client.get(f"{API}/{uid}/file", headers=h).content == edited
-    root = captures.folder(_db_path(client))
+    root = cap.owner(cap.admin()).root
     kept = list((root / captures.EDITS).rglob("IMG_2.*.jpg"))
     assert len(kept) == 1 and kept[0].read_bytes() != edited
     assert len(client.get(API, headers=h).json()["items"]) == 1

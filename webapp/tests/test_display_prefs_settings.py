@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from cd_tags import tag, tags
 from fastapi import HTTPException
 from starlette.requests import Request
 
@@ -209,39 +210,6 @@ class TestFmtHourFilter:
         body = resp.body.decode()
         assert ">12 AM<" in body
         assert ">11 PM<" in body
-
-
-class TestFmtTimeFilterInCalendarPages:
-    def test_event_time_respects_24h_default(self, tmp_path):
-        db_path = tmp_path / "cache.sqlite"
-        with db.connect(db_path) as c:
-            db.upsert_event(c, {
-                "uid": "e1", "title": "Standup", "description": "", "status": "active",
-                "all_day": 0, "start_at": "2026-08-12T14:30:00", "end_at": "2026-08-12T15:00:00",
-                "created_at": _now(),
-            })
-            resp = calendar_router.day_view("2026-08-12", _request_with_app("/calendar/day/2026-08-12", db_path), conn=c)
-        body = resp.body.decode()
-        assert "14:30" in body
-
-    def test_event_time_respects_12h_when_set(self, tmp_path):
-        db_path = tmp_path / "cache.sqlite"
-        with db.connect(db_path) as c:
-            db.set_app_meta(c, deps.TIME_FORMAT_KEY, "12h")
-            db.upsert_event(c, {
-                "uid": "e1", "title": "Standup", "description": "", "status": "active",
-                "all_day": 0, "start_at": "2026-08-12T14:30:00", "end_at": "2026-08-12T15:00:00",
-                "created_at": _now(),
-            })
-            resp = calendar_router.day_view("2026-08-12", _request_with_app("/calendar/day/2026-08-12", db_path), conn=c)
-        body = resp.body.decode()
-        assert "2:30 PM" in body
-        # The raw ISO value legitimately still appears in data-start
-        # (a machine-readable attribute static/calendar.js reads, not a
-        # display string) -- only the visible .te-time label should have
-        # switched format.
-        assert '<span class="te-time">2:30 PM' in body
-        assert '<span class="te-time">14:30' not in body
 
 
 # --------------------------------------------------------------------- #
@@ -501,9 +469,7 @@ class TestLabelIconInRenderedPages:
             # The task list shows one quiet tag without its icon (calm rows); the task's own view shows the pill.
             resp = tasks_router.task_detail("t1", _request_with_app("/tasks/t1", db_path), conn=c)
         body = resp.body.decode()
-        assert '#icon-book"' in body
-        assert "University" in body
-
+        assert tags(body, "cd-pill", title="University", icon="book")
 
 
 class TestSettingsAppearanceLabelIcons:

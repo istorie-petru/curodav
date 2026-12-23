@@ -8,8 +8,15 @@ import pytest
 
 from src import video
 from tests.test_music import client  # noqa: F401
+from tests.web_api import as_web_app
 
 ORIGIN = {"Origin": "http://testserver"}
+
+
+@pytest.fixture(autouse=True)
+def _token(request):
+    if "client" in request.fixturenames:
+        as_web_app(request.getfixturevalue("client"), "plack")
 
 
 @pytest.mark.parametrize("path,expected", [
@@ -48,15 +55,15 @@ def test_an_mkv_is_listed_repackaged_streamed_and_resumed(client, tmp_path, monk
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", "-f", "lavfi", "-i", "sine=d=1", "-i", str(tmp_path / "sub.srt"),
                     "-c:v", "libx264", "-c:a", "ac3", "-c:s", "srt", "-shortest", str(made)], check=True)
     shutil.copy(tmp_path / "sub.srt", folder / "Orchard (2019).en.srt")
-    client.get("/sound/data/videos")  # indexes; the files are read in the background
-    item = client.get("/sound/data/videos").json()["items"][0]
+    client.get("/api/v1/media/videos")  # indexes; the files are read in the background
+    item = client.get("/api/v1/media/videos").json()["items"][0]
     assert (item["title"], item["year"], item["play"]) == ("Orchard", "2019", "repack")
     assert [s["id"] for s in item["subtitles"]] == ["file-0", "track-0"]
-    url = f"/sound/video/{item['id']}"
+    url = f"/api/v1/media/videos/{item['id']}"
     assert client.get(url + "/file").status_code == 409
     assert client.post(url + "/prepare", headers=ORIGIN).json()["state"] in ("running", "ready")
     for _ in range(200):
-        if client.get(url + "/state").json()["state"] != "running":
+        if client.get(url).json()["state"] != "running":
             break
         time.sleep(0.05)
     part = client.get(url + "/file", headers={"Range": "bytes=0-9"})
@@ -65,12 +72,12 @@ def test_an_mkv_is_listed_repackaged_streamed_and_resumed(client, tmp_path, monk
         text = client.get(f"{url}/subtitles/{which}").text
         assert text.startswith("WEBVTT") and "Hello" in text
     assert client.get(url + "/poster").status_code == 200
-    client.post(url + "/place", json={"position": 0.4, "duration": 1}, headers=ORIGIN)
-    assert client.get("/sound/data/videos").json()["items"][0]["position"] == 0.4
-    client.post(url + "/place", json={"position": 0.95, "duration": 1}, headers=ORIGIN)
-    after = client.get("/sound/data/videos").json()["items"][0]
+    client.put(url + "/place", json={"position": 0.4, "duration": 1}, headers=ORIGIN)
+    assert client.get("/api/v1/media/videos").json()["items"][0]["position"] == 0.4
+    client.put(url + "/place", json={"position": 0.95, "duration": 1}, headers=ORIGIN)
+    after = client.get("/api/v1/media/videos").json()["items"][0]
     assert after["watched"] and after["position"] == 0
-    assert client.get("/sound/video/999/file").status_code == 404
+    assert client.get("/api/v1/media/videos/999/file").status_code == 404
     assert client.get(url + "/subtitles/file-9").status_code == 404
 
 

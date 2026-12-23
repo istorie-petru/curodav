@@ -275,7 +275,7 @@
   }
 
   function searchCitations(query, cb) {
-    var url = "/library/search?q=" + encodeURIComponent(query || "");
+    var url = "/notebook/sources/search?q=" + encodeURIComponent(query || "");
     fetch(url, { headers: { Accept: "application/json" } })
       .then(function (resp) {
         return resp.ok ? resp.json() : [];
@@ -289,7 +289,7 @@
   function renderCitationResultsInto(ul, items, onPick) {
     ul.innerHTML = "";
     if (!items.length) {
-      ul.appendChild(window.ccEmptyState("No matching citations", "li"));
+      ul.appendChild(cd("empty", { title: "No matching citations", size: "compact" }));
       return;
     }
     items.forEach(function (item) {
@@ -394,13 +394,6 @@
     mount.dispatchEvent(new CustomEvent("notebook-footnote-change"));
   }
 
-  function closeEntryMenu() {
-    var open = document.querySelector(".cdx-footnote-menu");
-    if (!open) return;
-    if (open._entry) window.NotebookFloating.release(open._entry);
-    open.remove();
-  }
-
   function buildEntryMenuButton(li) {
     var btn = document.createElement("button");
     btn.type = "button";
@@ -409,12 +402,7 @@
     btn.setAttribute("aria-label", t("Endnote actions"));
     btn.setAttribute("aria-haspopup", "menu");
     btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-more"></use></svg>';
-    btn.addEventListener("click", function () {
-      var already = document.querySelector(".cdx-footnote-menu");
-      closeEntryMenu();
-      if (already && already.dataset.for === li.id) return;
-      openEntryMenu(li, btn);
-    });
+    btn.addEventListener("click", function () { openEntryMenu(li, btn); });
     return btn;
   }
 
@@ -423,31 +411,9 @@
     var mark = markFor(li);
     if (!mark) return;
     var generated = !!mark.getAttribute("data-footnote-kind");
-    var menu = document.createElement("div");
-    menu.className = "cdx-footnote-menu nb-actions-row";
-    menu.setAttribute("role", "menu");
-    menu.dataset.for = li.id;
-    var items = generated
-      ? [["Regenerate", "edit-3", function () { openCitationModal(li); }], ["Remove generation", "x", function () { removeGeneration(mark); }]]
-      : [["Generate citation", "sparkles", function () { openCitationModal(li); }]];
-    items.forEach(function (item) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "nb-actions-btn";
-      b.setAttribute("role", "menuitem");
-      b.title = item[0];
-      b.setAttribute("aria-label", item[0]);
-      b.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + item[1] + '"></use></svg>';
-      b.addEventListener("click", function () {
-        closeEntryMenu();
-        item[2]();
-      });
-      menu.appendChild(b);
-    });
-    document.body.appendChild(menu);
-    // Right-aligned below its button, or above it when there is more room (rule F15).
-    window.CCUI.place(menu, { anchor: anchor, align: "end" });
-    menu._entry = window.NotebookFloating.open(menu, function () { menu.remove(); }, null, anchor);
+    cd.menu(anchor, generated
+      ? [{ label: t("Regenerate"), icon: "edit-3", onSelect: function () { openCitationModal(li); } }, { label: t("Remove generation"), icon: "x", onSelect: function () { removeGeneration(mark); } }]
+      : [{ label: t("Generate citation"), icon: "sparkles", onSelect: function () { openCitationModal(li); } }], { label: t("Endnote actions") });
   }
 
   // Back to manual editing: the generated text stays as the entry's text.
@@ -459,14 +425,10 @@
   function buildCitationSearchField(initialDisplay, onPick, filterItems) {
     var field = document.createElement("div");
     field.className = "cdx-footnote-edit-field";
-    var input = document.createElement("input");
-    input.type = "text";
-    input.setAttribute("aria-label", t("Search citations"));
-    input.className = "cdx-footnote-picker-input";
-    input.value = initialDisplay || "";
+    var input = cd("search-field", { label: t("Search citations"), "input-class": "cdx-footnote-picker-input", value: initialDisplay || "" });
     var results = document.createElement("ul");
     results.className = "cdx-footnote-picker-results";
-    field.appendChild(window.CCSearchField.wrap(input));
+    field.appendChild(input);
     field.appendChild(results);
     function runSearch() {
       searchCitations(input.value, function (items) {
@@ -518,6 +480,7 @@
     wrap.appendChild(fields);
 
     var saveAction = function () {};
+    var win = null;
 
     // The text is written by the server in the citation format chosen in Settings.
     function finish(data) {
@@ -528,14 +491,14 @@
         original: data.citations ? data.citations.original.uid : "",
         secondary: data.citations ? data.citations.secondary.uid : "",
       };
-      fetch("/library/footnote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      fetch("/notebook/sources/footnote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         .then(function (resp) { if (!resp.ok) throw new Error("format failed"); return resp.json(); })
         .then(function (result) {
           writeMark(mark, { "data-note": result.text, "data-footnote-kind": kind, "data-footnote-data": JSON.stringify(data) });
           refresh(mark);
-          window.CCModal.close();
+          win.close(true);
         })
-        .catch(function () { window.ccToast({ message: "Could not write the citation", variant: "error" }); });
+        .catch(function () { cd.toast({ message: "Could not write the citation", variant: "error" }); });
     }
 
     function renderKind() {
@@ -619,14 +582,15 @@
     }
 
     renderKind();
-    window.CCModal.openCustom({
-      title: current ? "Regenerate citation" : "Generate citation",
-      bodyNode: wrap,
-      footerNode: window.CCModal.footer({
-        label: current ? "Regenerate" : "Generate",
-        icon: "check-square",
-        onClick: function () { saveAction(); },
-      }),
+    // Generate keeps the window open until the server has written the citation; finish() then closes it.
+    win = cd.window({
+      title: current ? t("Regenerate citation") : t("Generate citation"),
+      kind: "action",
+      size: "medium",
+      body: wrap,
+      done: current ? t("Regenerate") : t("Generate"),
+      doneIcon: "check-square",
+      submit: function () { saveAction(); return false; },
     });
   }
 

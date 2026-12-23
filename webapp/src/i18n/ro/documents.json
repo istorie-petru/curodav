@@ -676,11 +676,6 @@
  "New documents are worksheets, articles, books, plans or slides": "Documentele noi sunt fișe, articole, cărți, planificări sau prezentări",
  "What it is": "Ce este",
  "Or start from a template or an example": "Sau pornește de la un șablon sau un exemplu",
- "Questions for a class, with an answer sheet": "Întrebări pentru o clasă, cu foaie de răspunsuri",
- "Text with headings, notes and sources": "Text cu titluri, note și surse",
- "Chapters, a cover and contents": "Capitole, copertă și cuprins",
- "Wide tables over several pages": "Tabele late pe mai multe pagini",
- "Wide pages to show on a screen": "Pagini late de arătat pe ecran",
  "More parts": "Mai multe părți",
  "Fewer parts": "Mai puține părți",
  "For": "Pentru",
@@ -760,5 +755,10 @@
  "Wide": "Lată",
  "Printing %(a)s": "Se tipărește %(a)s",
  "Exporting %(a)s": "Se exportă %(a)s",
- "Normalise the headings": "Normalizează titlurile"
+ "Normalise the headings": "Normalizează titlurile",
+ "Questions, answers": "Întrebări, răspunsuri",
+ "Text, sources": "Text, surse",
+ "Chapters, cover": "Capitole, copertă",
+ "Wide tables": "Tabele late",
+ "For a screen": "Pentru ecran"
 }

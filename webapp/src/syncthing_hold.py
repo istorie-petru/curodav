@@ -221,12 +221,12 @@ class Held:
                 if path is None or f.get("paused") or not _overlaps(path, paths):
                     continue  # a folder paused already is left as it is, and stays paused
                 files, size = _size(path)
-                instance.patch(f["id"], {"paused": True})
-                self.paused.append(_Paused(instance, f["id"], f.get("label") or f["id"], path, files, size))
                 held[f"{instance.name}|{f['id']}"] = {"label": f.get("label") or f["id"], "path": str(path), "reason": self.reason,
                                                       "since": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kept": False}
+                _save_held(self.conn, held)  # written down first, so `recover` finds a folder paused by a run that died here
+                self.paused.append(_Paused(instance, f["id"], f.get("label") or f["id"], path, files, size))
+                instance.patch(f["id"], {"paused": True})
                 logger.info("Syncthing (%s) folder %s paused: %s", instance.name, f["id"], self.reason)
-        _save_held(self.conn, held)
 
     def _release(self) -> None:
         from . import notifications
@@ -269,8 +269,8 @@ def hold(conn, paths, reason: str) -> Iterator[Held]:
     if migrations.DRY_RUN:  # a dry run on a copy moves nothing and must not touch the real Syncthing
         yield held
         return
-    held._pause([_real(p) for p in paths])
     try:
+        held._pause([_real(p) for p in paths])  # when one folder cannot be paused, nothing moves and those paused already are resumed
         yield held
     finally:
         held._release()

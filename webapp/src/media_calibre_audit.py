@@ -322,6 +322,7 @@ def _run(conn: sqlite3.Connection, job: str) -> str:
         if root is None or read is None:
             raise ValueError("The music folder is not ready")
         r = music.scan(conn, root, read, report)
+        music.warm_covers(conn)  # in the background, after every scan: new albums' covers are ready before anyone looks
         if not any(r[k] for k in ("added", "changed", "moved", "removed", "unreadable")):
             return QUIET
         return f"{r['added']} added, {r['changed']} changed, {r['removed']} removed" + (f", {r['unreadable']} unreadable" if r["unreadable"] else "")
