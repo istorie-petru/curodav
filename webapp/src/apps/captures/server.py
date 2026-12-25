@@ -9,6 +9,7 @@ canon: 10. Captures (photos), 23. Spheres and the ecosystem
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 import time
@@ -20,7 +21,7 @@ from ... import clock
 from ...log import get_logger
 from ..kit import accounts, store as kit_store, worker
 from ..kit.hub import Hub
-from . import api, immich, index, internal, schema, settings_web, upload, videos, web
+from . import api, immich, index, internal, links, schema, settings_web, upload, videos, web
 from .ai import client as ai_client
 from .store import owner_of
 
@@ -66,8 +67,8 @@ def backup(db_path: Path, folder: Path, day: str) -> Path | None:
     return target
 
 
-def care(data: Path, db_path: Path) -> None:
-    """One round of the quiet loop."""
+def care(data: Path, db_path: Path, hub: Hub | None = None) -> None:
+    """One round of the quiet loop: each account's folder looked at, stale uploads gone, the admin's links sent to the hub, a backup."""
     conn = kit_store.connect(db_path)
     try:
         for account in accounts.listing(conn):
@@ -78,17 +79,22 @@ def care(data: Path, db_path: Path) -> None:
             except Exception:
                 logger.exception("Looking at %s's folder failed", account["username"])
         upload.discard_stale(conn, data)
+        if hub is not None:
+            try:
+                links.sync(conn, hub)
+            except Exception:
+                logger.exception("Sending Captures' links to the hub failed")
     finally:
         conn.close()
     ai_client.ensure(data, db_path)
     backup(db_path, data / "backups", clock.now().date().isoformat())
 
 
-def _loop(data: Path, db_path: Path) -> None:
+def _loop(data: Path, db_path: Path, hub: Hub) -> None:
     time.sleep(30)
     while True:
         try:
-            care(data, db_path)
+            care(data, db_path, hub)
         except Exception:
             logger.exception("The Captures care round failed")
         time.sleep(SCAN_MINUTES * 60)
@@ -96,9 +102,9 @@ def _loop(data: Path, db_path: Path) -> None:
 
 def main() -> None:
     data, port, secret, hub_url = worker.environment()
-    app = create_app(data, Hub(hub_url), secret)
+    app = create_app(data, Hub(hub_url, app_token=os.environ.get("CURODAV_APP_TOKEN", "")), secret)
     ai_client.ensure(data, app.state.db_path)
-    threading.Thread(target=_loop, args=(data, app.state.db_path), daemon=True).start()
+    threading.Thread(target=_loop, args=(data, app.state.db_path, app.state.hub), daemon=True).start()
     threading.Thread(target=videos.loop, args=(data, app.state.db_path), daemon=True, name="captures-videos").start()
     threading.Thread(target=immich.loop, args=(data, app.state.db_path), daemon=True, name="captures-immich").start()
     worker.serve(app, port)

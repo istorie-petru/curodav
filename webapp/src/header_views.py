@@ -32,7 +32,7 @@ def header_views(kind: str, active: str, label: str = "", day: str = "", agenda:
 SETTINGS_GROUPS = [
     {"name": "General", "icon": "user-check", "items": [("Profile", "/settings/your-profile"), ("Notifications", "/settings/notifications"), ("Preferences", "/settings/general"), ("Appearance", "/settings/appearance")]},
     {"name": "Spaces and tags", "icon": "tag", "items": [("Spaces", "/settings/groups"), ("Tags", "/settings/labels")]},
-    {"name": "Apps", "icon": "puzzle", "items": [("Apps", "/settings/modules"), ("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks"), ("Feeds", "/settings/feeds")]},
+    {"name": "Apps", "icon": "puzzle", "items": [("Apps", "/settings/modules"), ("Calendar", "/settings/calendar"), ("Tasks", "/settings/tasks")]},
     {"name": "Connections", "icon": "link", "items": [("Connections", "/settings/connections")]},
     {"name": "Data", "icon": "database", "home": "/settings/data-maintenance", "items": [("Storage", "/settings/storage"), ("Backups", "/settings/backups"), ("Data", "/settings/data-maintenance"), ("Logs", "/settings/logs")]},
 ]
@@ -40,7 +40,7 @@ SETTINGS_GROUPS = [
 # Each app's settings page under the sidebar app it belongs to, so Settings > Apps lists them in the sidebar's order (ST-1).
 APP_SETTINGS = {"/settings/calendar": "calendar", "/settings/tasks": "tasks", "/settings/notebook": "notebook", "/settings/web-apps/plack": "plack",
                 "/settings/web-apps/sound": "music", "/settings/web-apps/pineart": "pictures", "/settings/web-apps/captures": "photos",
-                "/settings/feeds": "feeds", "/settings/finance": "finance", "/settings/accounts": "accounts", "/settings/academic": "university",
+                "/settings/finance": "finance", "/settings/accounts": "accounts", "/settings/academic": "university",
                 "/settings/teaching": "teaching"}
 
 

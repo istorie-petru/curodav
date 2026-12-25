@@ -58,6 +58,9 @@ def test_one_code_connects_every_phone_app_each_with_its_own_token(client):
         assert tokens["purse"]["scopes"] == "read:finance write:finance"
         # No other app, and no token that merely "reads", sees money.
         assert all("finance" not in tokens[app]["scopes"] for app in ("mini", "plack", "sound", "pineart"))
+        # Pineart reads and edits Feeds' articles and links beside its pictures; Sound and Plack do not.
+        assert set(tokens["pineart"]["scopes"].split()) == {"read:media", "write:media", "read:feeds", "write:feeds"}
+        assert all("feeds" not in tokens[app]["scopes"] for app in ("plack", "sound"))
         assert set(tokens["mini"]["scopes"].split()) == {f"{verb}:{area}" for area in ("calendar", "notes", "files", "contacts") for verb in ("read", "write")} | {"write:library", "read:university"} and tokens["sound"]["scopes"] == "read:media write:media"
         link = window.split('href="curodav://pair-all?', 1)[1].split('"', 1)[0].replace("&amp;", "&")
         secrets = dict(part.split("=", 1) for part in link.split("&"))

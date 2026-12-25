@@ -132,6 +132,483 @@
     "title": "AllocationTask",
     "type": "object"
    },
+   "AppLink": {
+    "description": "An app's item as the hub knows it. `item` is the app's own id for it; `uid` the hub's.",
+    "properties": {
+     "app": {
+      "title": "App",
+      "type": "string"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "day": {
+      "title": "Day",
+      "type": "string"
+     },
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "space": {
+      "title": "Space",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "uid": {
+      "title": "Uid",
+      "type": "string"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "uid",
+     "app",
+     "kind",
+     "item",
+     "title",
+     "url",
+     "day",
+     "space",
+     "tags",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "AppLink",
+    "type": "object"
+   },
+   "AppLinkBody": {
+    "description": "An app's item in the hub's links registry. On a change, `tags` and `space` left out keep what is stored.",
+    "properties": {
+     "day": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the day the item belongs to, YYYY-MM-DD; \"\" or left out for none",
+      "title": "Day"
+     },
+     "space": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "a space that exists; \"\" takes it off",
+      "title": "Space"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "tags that exist, all from one space; [] takes them all off",
+      "title": "Tags"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "url": {
+      "description": "where the item opens, under the app's own path, such as /captures/ab12",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "url"
+    ],
+    "title": "AppLinkBody",
+    "type": "object"
+   },
+   "AppLinkGone": {
+    "properties": {
+     "gone": {
+      "title": "Gone",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "gone"
+    ],
+    "title": "AppLinkGone",
+    "type": "object"
+   },
+   "AppLinkItemBody": {
+    "properties": {
+     "day": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the day the item belongs to, YYYY-MM-DD; \"\" or left out for none",
+      "title": "Day"
+     },
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "space": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "a space that exists; \"\" takes it off",
+      "title": "Space"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "tags that exist, all from one space; [] takes them all off",
+      "title": "Tags"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "url": {
+      "description": "where the item opens, under the app's own path, such as /captures/ab12",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "url",
+     "kind",
+     "item"
+    ],
+    "title": "AppLinkItemBody",
+    "type": "object"
+   },
+   "AppLinkKeyBody": {
+    "properties": {
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "item"
+    ],
+    "title": "AppLinkKeyBody",
+    "type": "object"
+   },
+   "AppLinkPage": {
+    "description": "`next` is the cursor of the page after this one, \"\" at the end.",
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/AppLink"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "next": {
+      "title": "Next",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "next"
+    ],
+    "title": "AppLinkPage",
+    "type": "object"
+   },
+   "AppLinkRefused": {
+    "properties": {
+     "error": {
+      "title": "Error",
+      "type": "string"
+     },
+     "item": {
+      "title": "Item",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "item",
+     "error",
+     "message"
+    ],
+    "title": "AppLinkRefused",
+    "type": "object"
+   },
+   "AppLinksBody": {
+    "description": "Up to 500 links to keep and 500 to forget, of the app in the address.",
+    "properties": {
+     "gone": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/AppLinkKeyBody"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gone"
+     },
+     "items": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/AppLinkItemBody"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Items"
+     }
+    },
+    "title": "AppLinksBody",
+    "type": "object"
+   },
+   "AppLinksKept": {
+    "properties": {
+     "gone": {
+      "title": "Gone",
+      "type": "integer"
+     },
+     "kept": {
+      "title": "Kept",
+      "type": "integer"
+     },
+     "refused": {
+      "items": {
+       "$ref": "#/components/schemas/AppLinkRefused"
+      },
+      "title": "Refused",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kept",
+     "gone",
+     "refused"
+    ],
+    "title": "AppLinksKept",
+    "type": "object"
+   },
+   "AppNotificationBody": {
+    "description": "A bell notification from the app in the address. The key is the app's own: told twice, it is stored once.",
+    "properties": {
+     "body": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Body"
+     },
+     "key": {
+      "examples": [
+       "import:2026-12-23"
+      ],
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "description": "reminder or problem",
+      "examples": [
+       "reminder"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "title": {
+      "examples": [
+       "The import from Immich is done"
+      ],
+      "title": "Title",
+      "type": "string"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Opens inside the app; the app's start page when empty",
+      "examples": [
+       "/captures#/"
+      ],
+      "title": "Url"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "title"
+    ],
+    "title": "AppNotificationBody",
+    "type": "object"
+   },
+   "AppNotified": {
+    "description": "`told` is false when the app's key was told before.",
+    "properties": {
+     "told": {
+      "title": "Told",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "told"
+    ],
+    "title": "AppNotified",
+    "type": "object"
+   },
+   "AppTile": {
+    "description": "One app of the hub's \"All apps\": `href` is a path on the hub, `icon` a kit icon name.",
+    "properties": {
+     "href": {
+      "title": "Href",
+      "type": "string"
+     },
+     "icon": {
+      "title": "Icon",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "icon",
+     "href"
+    ],
+    "title": "AppTile",
+    "type": "object"
+   },
+   "AppTileGroup": {
+    "properties": {
+     "apps": {
+      "items": {
+       "$ref": "#/components/schemas/AppTile"
+      },
+      "title": "Apps",
+      "type": "array"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "apps"
+    ],
+    "title": "AppTileGroup",
+    "type": "object"
+   },
+   "Apps": {
+    "description": "Every app that is on, under the headings of the sidebar's \"All apps\", for the apps that run on their own (Captures).",
+    "properties": {
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/AppTileGroup"
+      },
+      "title": "Groups",
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups"
+    ],
+    "title": "Apps",
+    "type": "object"
+   },
    "ArtBinned": {
     "properties": {
      "color": {
@@ -2473,6 +2950,36 @@
     "title": "CapturesChoiceAlbum",
     "type": "object"
    },
+   "CapturesChoicePerson": {
+    "properties": {
+     "face_uid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Uid"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "uid": {
+      "title": "Uid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "uid",
+     "name",
+     "face_uid"
+    ],
+    "title": "CapturesChoicePerson",
+    "type": "object"
+   },
    "CapturesCount": {
     "properties": {
      "count": {
@@ -4070,6 +4577,7 @@
     "type": "object"
    },
    "CapturesSearchChoices": {
+    "description": "`folders` are paths inside Photos, each taking in its subfolders; `people` the named ones, empty while faces are off.",
     "properties": {
      "albums": {
       "items": {
@@ -4090,6 +4598,22 @@
        "type": "string"
       },
       "title": "Countries",
+      "type": "array"
+     },
+     "folders": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "people": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CapturesChoicePerson"
+      },
+      "title": "People",
       "type": "array"
      },
      "places": {
@@ -4835,6 +5359,83 @@
      "read_at"
     ],
     "title": "CatalogueEntry",
+    "type": "object"
+   },
+   "Change": {
+    "description": "`key` is a space's or tag's name, `<app>/<kind>/<item>` of a link, or the uid of a task or event.",
+    "properties": {
+     "action": {
+      "enum": [
+       "set",
+       "gone"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "area": {
+      "enum": [
+       "space",
+       "tag",
+       "link",
+       "task",
+       "event"
+      ],
+      "title": "Area",
+      "type": "string"
+     },
+     "at": {
+      "title": "At",
+      "type": "string"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "seq": {
+      "title": "Seq",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "seq",
+     "at",
+     "area",
+     "key",
+     "action"
+    ],
+    "title": "Change",
+    "type": "object"
+   },
+   "Changes": {
+    "description": "`reset`: the cursor was missing or too old, so read everything once and go on from `cursor`. `more`: ask again at once.",
+    "properties": {
+     "cursor": {
+      "title": "Cursor",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Change"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "more": {
+      "title": "More",
+      "type": "boolean"
+     },
+     "reset": {
+      "title": "Reset",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "cursor",
+     "reset",
+     "more",
+     "items"
+    ],
+    "title": "Changes",
     "type": "object"
    },
    "Citation": {
@@ -11699,6 +12300,11 @@
    "MediaCollection": {
     "description": "`rules` is null for a hand-picked one. `picture` is the address of its own picture, or \"\".",
     "properties": {
+     "created_at": {
+      "default": "",
+      "title": "Created At",
+      "type": "string"
+     },
      "description": {
       "title": "Description",
       "type": "string"
@@ -12246,12 +12852,42 @@
    "MediaEntry": {
     "description": "`reference` is HTML.",
     "properties": {
+     "added": {
+      "default": "",
+      "title": "Added",
+      "type": "string"
+     },
      "authors": {
       "items": {
        "type": "string"
       },
       "title": "Authors",
       "type": "array"
+     },
+     "container_title": {
+      "default": "",
+      "title": "Container Title",
+      "type": "string"
+     },
+     "doi": {
+      "default": "",
+      "title": "Doi",
+      "type": "string"
+     },
+     "edition": {
+      "default": "",
+      "title": "Edition",
+      "type": "string"
+     },
+     "editions": {
+      "default": 0,
+      "title": "Editions",
+      "type": "integer"
+     },
+     "editors": {
+      "default": "",
+      "title": "Editors",
+      "type": "string"
      },
      "finished_on": {
       "title": "Finished On",
@@ -12266,6 +12902,11 @@
      },
      "isbn": {
       "title": "Isbn",
+      "type": "string"
+     },
+     "issue": {
+      "default": "",
+      "title": "Issue",
       "type": "string"
      },
      "keywords": {
@@ -12284,6 +12925,16 @@
       "title": "Own Details",
       "type": "boolean"
      },
+     "pages": {
+      "default": "",
+      "title": "Pages",
+      "type": "string"
+     },
+     "place": {
+      "default": "",
+      "title": "Place",
+      "type": "string"
+     },
      "publisher": {
       "title": "Publisher",
       "type": "string"
@@ -12301,6 +12952,11 @@
      },
      "started_on": {
       "title": "Started On",
+      "type": "string"
+     },
+     "subtitle": {
+      "default": "",
+      "title": "Subtitle",
       "type": "string"
      },
      "summary": {
@@ -20601,6 +21257,7 @@
     "type": "object"
    },
    "SignInBody": {
+    "description": "A phone signing in to an account local to an app beside the hub (src/apps/kit).",
     "properties": {
      "code": {
       "anyOf": [
@@ -22177,6 +22834,681 @@
      "total"
     ],
     "title": "SourcePage",
+    "type": "object"
+   },
+   "Space": {
+    "properties": {
+     "color": {
+      "title": "Color",
+      "type": "string"
+     },
+     "icon": {
+      "title": "Icon",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "icon",
+     "color"
+    ],
+    "title": "Space",
+    "type": "object"
+   },
+   "Spaces": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Space"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "Spaces",
+    "type": "object"
+   },
+   "SyncAnswered": {
+    "properties": {
+     "said": {
+      "title": "Said",
+      "type": "string"
+     }
+    },
+    "required": [
+     "said"
+    ],
+    "title": "SyncAnswered",
+    "type": "object"
+   },
+   "SyncBin": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/SyncBinItem"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "SyncBin",
+    "type": "object"
+   },
+   "SyncBinItem": {
+    "properties": {
+     "at": {
+      "title": "At",
+      "type": "integer"
+     },
+     "kept": {
+      "title": "Kept",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path",
+     "kept",
+     "size",
+     "at"
+    ],
+    "title": "SyncBinItem",
+    "type": "object"
+   },
+   "SyncChallenge": {
+    "properties": {
+     "challenge": {
+      "title": "Challenge",
+      "type": "string"
+     }
+    },
+    "required": [
+     "challenge"
+    ],
+    "title": "SyncChallenge",
+    "type": "object"
+   },
+   "SyncComputerPaired": {
+    "description": "`computer_id` signs every later call; the desktop pairs its Syncthing with `server_syncthing_id` on `sync_port`.",
+    "properties": {
+     "computer_id": {
+      "title": "Computer Id",
+      "type": "string"
+     },
+     "server_syncthing_id": {
+      "title": "Server Syncthing Id",
+      "type": "string"
+     },
+     "sync_port": {
+      "title": "Sync Port",
+      "type": "integer"
+     },
+     "token": {
+      "default": "",
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "computer_id",
+     "server_syncthing_id",
+     "sync_port"
+    ],
+    "title": "SyncComputerPaired",
+    "type": "object"
+   },
+   "SyncDeviceBody": {
+    "properties": {
+     "device_id": {
+      "examples": [
+       "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD"
+      ],
+      "title": "Device Id",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "examples": [
+       "Laptop"
+      ],
+      "title": "Name"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "title": "SyncDeviceBody",
+    "type": "object"
+   },
+   "SyncExpectBody": {
+    "properties": {
+     "deleted": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deleted"
+     },
+     "folder_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder Id"
+     },
+     "rewritten": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rewritten"
+     }
+    },
+    "title": "SyncExpectBody",
+    "type": "object"
+   },
+   "SyncExpected": {
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "expected"
+    ],
+    "title": "SyncExpected",
+    "type": "object"
+   },
+   "SyncFolder": {
+    "properties": {
+     "folder_id": {
+      "title": "Folder Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "folder_id",
+     "name"
+    ],
+    "title": "SyncFolder",
+    "type": "object"
+   },
+   "SyncFolderBody": {
+    "description": "A folder the device offers: `kind` takes it as a library folder, `volume` as a volume of that name.",
+    "properties": {
+     "device_id": {
+      "title": "Device Id",
+      "type": "string"
+     },
+     "folder_id": {
+      "title": "Folder Id",
+      "type": "string"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "examples": [
+       "music"
+      ],
+      "title": "Kind"
+     },
+     "volume": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume"
+     }
+    },
+    "required": [
+     "folder_id",
+     "device_id"
+    ],
+    "title": "SyncFolderBody",
+    "type": "object"
+   },
+   "SyncKind": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ],
+    "title": "SyncKind",
+    "type": "object"
+   },
+   "SyncLeft": {
+    "properties": {
+     "left": {
+      "title": "Left",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "left"
+    ],
+    "title": "SyncLeft",
+    "type": "object"
+   },
+   "SyncPairBody": {
+    "properties": {
+     "code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password"
+     },
+     "public_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Key"
+     },
+     "syncthing_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Syncthing Id"
+     }
+    },
+    "title": "SyncPairBody",
+    "type": "object"
+   },
+   "SyncPaired": {
+    "properties": {
+     "paired": {
+      "title": "Paired",
+      "type": "string"
+     }
+    },
+    "required": [
+     "paired"
+    ],
+    "title": "SyncPaired",
+    "type": "object"
+   },
+   "SyncRestoreBody": {
+    "properties": {
+     "folder_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folder Id"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     }
+    },
+    "title": "SyncRestoreBody",
+    "type": "object"
+   },
+   "SyncRestored": {
+    "properties": {
+     "restored": {
+      "title": "Restored",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "restored"
+    ],
+    "title": "SyncRestored",
+    "type": "object"
+   },
+   "SyncRunning": {
+    "properties": {
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "running"
+    ],
+    "title": "SyncRunning",
+    "type": "object"
+   },
+   "SyncShareBody": {
+    "properties": {
+     "device_id": {
+      "title": "Device Id",
+      "type": "string"
+     },
+     "kind": {
+      "description": "music, videos, notes, calibre, pineart, photos, or home for α",
+      "examples": [
+       "music"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "device_id"
+    ],
+    "title": "SyncShareBody",
+    "type": "object"
+   },
+   "SyncShared": {
+    "properties": {
+     "folder_id": {
+      "title": "Folder Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "receive_only": {
+      "title": "Receive Only",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "folder_id",
+     "label",
+     "receive_only"
+    ],
+    "title": "SyncShared",
+    "type": "object"
+   },
+   "SyncStatus": {
+    "properties": {
+     "device_id": {
+      "title": "Device Id",
+      "type": "string"
+     },
+     "devices": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Devices",
+      "type": "array"
+     },
+     "error": {
+      "title": "Error",
+      "type": "string"
+     },
+     "folders": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Folders",
+      "type": "array"
+     },
+     "home_shared": {
+      "title": "Home Shared",
+      "type": "boolean"
+     },
+     "installed": {
+      "title": "Installed",
+      "type": "boolean"
+     },
+     "kinds": {
+      "items": {
+       "$ref": "#/components/schemas/SyncKind"
+      },
+      "title": "Kinds",
+      "type": "array"
+     },
+     "running": {
+      "title": "Running",
+      "type": "boolean"
+     },
+     "sync_port": {
+      "title": "Sync Port",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "running",
+     "installed",
+     "device_id",
+     "sync_port",
+     "devices",
+     "folders",
+     "home_shared",
+     "error",
+     "kinds"
+    ],
+    "title": "SyncStatus",
+    "type": "object"
+   },
+   "SyncTrip": {
+    "description": "A folder the server's fuse paused: why, and how many files a device deleted or rewrote.",
+    "properties": {
+     "at": {
+      "title": "At",
+      "type": "integer"
+     },
+     "deleted_count": {
+      "title": "Deleted Count",
+      "type": "integer"
+     },
+     "folder_id": {
+      "title": "Folder Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "rewritten": {
+      "title": "Rewritten",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "folder_id",
+     "label",
+     "reason",
+     "deleted_count",
+     "rewritten",
+     "at"
+    ],
+    "title": "SyncTrip",
+    "type": "object"
+   },
+   "SyncTrips": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/SyncTrip"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "SyncTrips",
+    "type": "object"
+   },
+   "Tag": {
+    "properties": {
+     "archived": {
+      "title": "Archived",
+      "type": "boolean"
+     },
+     "color": {
+      "title": "Color",
+      "type": "string"
+     },
+     "icon": {
+      "title": "Icon",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "space": {
+      "description": "the space it belongs to, \"\" for an old tag that has none",
+      "title": "Space",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "space",
+     "color",
+     "icon",
+     "archived"
+    ],
+    "title": "Tag",
+    "type": "object"
+   },
+   "Tags": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/Tag"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "Tags",
     "type": "object"
    },
    "Task": {
@@ -25971,6 +27303,422 @@
  },
  "openapi": "3.1.0",
  "paths": {
+  "/api/v1/app-links/{app}": {
+   "get": {
+    "operationId": "listAppLinks",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tag",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Tag",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "space",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Space",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "day",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Day",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Cursor",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppLinkPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Links",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/app-links/{app}/batch": {
+   "post": {
+    "operationId": "keepAppLinks",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppLinksBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppLinksKept"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Keep Links",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/app-links/{app}/{kind}/{item}": {
+   "delete": {
+    "operationId": "forgetAppLink",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppLinkGone"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Forget Link",
+    "tags": [
+     "api-v1"
+    ]
+   },
+   "get": {
+    "operationId": "getAppLink",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppLink"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Link",
+    "tags": [
+     "api-v1"
+    ]
+   },
+   "put": {
+    "operationId": "keepAppLink",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "item",
+      "required": true,
+      "schema": {
+       "title": "Item",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppLinkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppLink"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Keep Link",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/app-notifications/{app}": {
+   "post": {
+    "operationId": "notifyFromApp",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppNotificationBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppNotified"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Notify From App",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/apps": {
+   "get": {
+    "description": "The hub's \"All apps\" (sidebar_apps.grouped), so an app that runs on its own can show the same panel. Names and headings are the\nEnglish keys of the catalogs: the app translates them into its own reader's language.",
+    "operationId": "apps",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Apps"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Apps",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
   "/api/v1/captures": {
    "get": {
     "description": "A page of pictures and videos, newest first. The search filters (q, kind, place, camera, album, folder, name, favourites,\nshape, from, to) narrow it and add `count` and `months` on the first page; `album` alone is that album in its own order; `inside` is a\nfolder's own items; `state` is archive or bin for those lists instead of the timeline; `until` (a day) makes the page reach back\nto that day in one go (up to 5000 items), for the scrubber.",
@@ -28172,6 +29920,71 @@
      "api-v1"
     ],
     "x-page-media": true
+   }
+  },
+  "/api/v1/changes": {
+   "get": {
+    "operationId": "listChanges",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Since",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "areas",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Areas",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 500,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Changes"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Changes",
+    "tags": [
+     "api-v1"
+    ]
    }
   },
   "/api/v1/citations": {
@@ -40992,6 +42805,521 @@
      }
     },
     "summary": "Update Source",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/spaces": {
+   "get": {
+    "operationId": "listSpaces",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Spaces"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Spaces",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync": {
+   "get": {
+    "operationId": "syncStatus",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncStatus"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sync Status",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/bin": {
+   "get": {
+    "operationId": "syncBin",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "folder_id",
+      "required": true,
+      "schema": {
+       "title": "Folder Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncBin"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Bin",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/bin/restore": {
+   "post": {
+    "operationId": "syncRestoreBin",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncRestoreBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncRestored"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Restore Bin",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/challenge": {
+   "get": {
+    "description": "A fresh challenge, only for a computer on the list (X-Curodav-Computer).",
+    "operationId": "syncChallenge",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncChallenge"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sync Challenge",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/devices": {
+   "post": {
+    "operationId": "syncPairDevice",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncDeviceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncPaired"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Pair Device",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/expect": {
+   "post": {
+    "description": "The computer's own fuse asked and got \"Yes, remove\": the server's fuse lets exactly these paths through (sync_fuse.expect).",
+    "operationId": "syncExpect",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncExpectBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncExpected"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Expect",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/folders": {
+   "post": {
+    "description": "Takes a folder a paired device offers: as a library kind (music, calibre, pineart...) or, with `volume`, as a volume.",
+    "operationId": "syncAcceptFolder",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncFolderBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncFolder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Accept Folder",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/leave": {
+   "post": {
+    "description": "Disconnect on the computer: off the list, its API connection and its Syncthing device gone, as Remove in Settings does.",
+    "operationId": "syncLeave",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncLeft"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sync Leave",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/pair": {
+   "post": {
+    "description": "Home network only, with the one-time code from Settings, Connections and the account password. A refusal, for whatever\nreason, is the answer of any API address (`_refuse`), so it says nothing about why.",
+    "operationId": "syncPairComputer",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncPairBody"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncComputerPaired"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Pair Computer",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/share": {
+   "post": {
+    "description": "Shares the server's Music, Books, Notes, Videos, Pineart or Photos folder, or with kind \"home\" α, with a paired device.",
+    "operationId": "syncShare",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SyncShareBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncShared"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Share",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/start": {
+   "post": {
+    "description": "Starts the server's Syncthing; it stays on, as the switch in Settings does.",
+    "operationId": "syncStart",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncRunning"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sync Start",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/trips": {
+   "get": {
+    "description": "The paused folders shared with the calling computer (not the others').",
+    "operationId": "syncTrips",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncTrips"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sync Trips",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/sync/trips/{folder_id}/{answer}": {
+   "post": {
+    "operationId": "syncAnswerTrip",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "folder_id",
+      "required": true,
+      "schema": {
+       "title": "Folder Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "answer",
+      "required": true,
+      "schema": {
+       "title": "Answer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SyncAnswered"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sync Answer Trip",
+    "tags": [
+     "api-v1"
+    ]
+   }
+  },
+  "/api/v1/tags": {
+   "get": {
+    "operationId": "listTags",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "space",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Space",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tags"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Tags",
     "tags": [
      "api-v1"
     ]

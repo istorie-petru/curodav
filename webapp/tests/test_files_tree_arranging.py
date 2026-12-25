@@ -67,8 +67,8 @@ def test_the_root_has_no_applications_and_old_links_go_to_the_root(client):
     assert "files%3AApplications" not in page and not (client.root / "Applications").exists()
     moved = client.get("/explorer", params={"folder": "files:Applications"}, follow_redirects=False)
     assert moved.status_code == 303 and moved.headers["location"] == "/explorer?folder=files"
-    for href in ("/notebook", "/plack", "/sound", "/pineart", "/feeds", "/contacts"):
-        assert f'href="{href}"' in tag(page, "cd-all-apps").inner  # the applications open from the sidebar's "All apps"
+    for href in ("/notebook", "/contacts"):  # the applications open from the sidebar (István 2026-12-24)
+        assert f'href="{href}"' in tag(page, "nav", id="mobile-nav-drawer").inner
 
 
 def test_the_spaces_folder_marks_no_folder_of_the_tree_as_current(client):

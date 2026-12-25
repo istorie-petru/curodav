@@ -4,7 +4,7 @@
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_section_row.html" import section_row %}
-{% from "_settings_rows.html" import link_row, menu_row, switch_row, text_row %}
+{% from "_settings_rows.html" import link_row, menu_row, select_row, switch_row, text_row %}
 {% from "_web_app_card.html" import web_app_card %}
 {{ page_header_narrow(app.title, app.icon) }}
 <div class="settings-stack">
@@ -31,6 +31,15 @@
                 [{'label': _('Open Pineart'), 'icon': 'image', 'href': '/pineart'}], 'Pictures actions', icon_name='image') }}
     {{ link_row('/pineart#/settings/general', 'Tidy up', 'Near-duplicate pictures' ~ ((', ' ~ v.unused ~ ' tags on no picture') if v.unused else ''), icon_name='sparkles') }}
     {{ link_row('/settings/connections#connections-sync', 'Sync from your computer', sync_hint, icon_name='folder-sync') }}
+</div>
+{# Feeds live in Pineart since István 2026-12-24 (they were Settings > Core > Feeds). #}
+{% call section_row('', id='feeds') %}{{ _("Feeds") }}{% endcall %}
+<div class="card">
+    {{ menu_row('Feeds followed', f.sources ~ (' feed' if f.sources == 1 else ' feeds'),
+                [{'label': _('Open Pineart'), 'icon': 'rss', 'href': '/pineart#/articles'}, {'label': _('Import OPML'), 'icon': 'upload', 'href': '/settings/feeds/import', 'modal': true},
+                 {'label': _('Export OPML'), 'icon': 'download', 'href': '/settings/feeds/export.opml'}], 'Feeds actions', icon_name='rss') }}
+    {{ select_row('/settings/feeds/new', 'feeds-keep-form', 'keep_limit', 'Articles kept', 'Older ones go, saved ones stay; each feed can change it', f.keep_items, f.keep, icon_name='archive') }}
+    {{ select_row('/settings/feeds/new', 'feeds-importance-form', 'importance', 'Importance', '', f.importance_items, f.importance, icon_name='flag') }}
 </div>
 {% endif %}
 </div>

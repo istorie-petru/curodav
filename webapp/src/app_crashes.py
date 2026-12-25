@@ -23,7 +23,8 @@ def _text(value: Any, limit: int) -> str:
 
 
 def record(reports: Any) -> int:
-    """Writes each report to the log as an error of component `phone.<app>`. Returns how many were written."""
+    """Writes each report to the log as an error of component `phone.<app>` (`desktop.<part>` for the desktop). Returns how many
+    were written."""
     if not isinstance(reports, list):
         raise ValueError("reports must be a list")
     written = 0
@@ -37,6 +38,8 @@ def record(reports: Any) -> int:
         if not trace:
             raise ValueError("trace is needed")
         head = " · ".join(x for x in (_text(r.get("version"), _SHORT), _text(r.get("device"), _SHORT), _text(r.get("at"), 40)) if x)
-        get_logger(f"phone.{app}").error("Crashed (%s)\n%s", head or "no details", trace)
+        # the desktop sends desktop-service, desktop-window, desktop-sound: logged as desktop.<part>, the phones as phone.<app>
+        component = "desktop." + app.removeprefix("desktop-") if app.startswith("desktop-") else f"phone.{app}"
+        get_logger(component).error("Crashed (%s)\n%s", head or "no details", trace)
         written += 1
     return written

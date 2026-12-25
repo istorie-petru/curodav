@@ -195,14 +195,27 @@ def suggest(conn: sqlite3.Connection, who: Owner, text: str, limit: int = 5) -> 
     return groups
 
 
+FOLDER_CHOICES = 500
+
+
 def choices(conn: sqlite3.Connection, who: Owner) -> dict[str, Any]:
-    """What the filter chips offer: the albums' choices plus the albums themselves."""
-    return {**captures_albums.choices(conn, who), "albums": [{"uid": a["uid"], "name": a["name"], "auto": a["kind"] == "auto"} for a in captures_albums.list_albums(conn, who)]}
+    """What the Filters panel offers: the albums' choices, the albums themselves, every folder that holds something (with the folders
+    above it, so a folder takes in its subfolders) and, while faces are on, the named people that are not hidden."""
+    folders: set[str] = set()
+    for (path,) in conn.execute(f"SELECT DISTINCT path FROM captures_items WHERE owner = ? AND {SHOWN} AND instr(path, '/') > 0", (who.id,)):  # noqa: S608
+        parts = path.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            folders.add("/".join(parts[:i]))
+        if len(folders) > FOLDER_CHOICES:
+            break
+    named = [{"uid": p["uid"], "name": p["name"], "face_uid": p["face_uid"]} for p in people.listing(conn, who) if p["name"]] if ai_work.offered(conn, who)["faces"] else []
+    return {**captures_albums.choices(conn, who), "albums": [{"uid": a["uid"], "name": a["name"], "auto": a["kind"] == "auto"} for a in captures_albums.list_albums(conn, who)],
+            "folders": sorted(folders, key=str.casefold)[:FOLDER_CHOICES], "people": named}
 
 
 def hits(conn: sqlite3.Connection, who: Owner, text: str, limit: int = 5) -> list[dict[str, str]]:
     """The main app's search (Ctrl-K, the API and MCP): the suggestions as links into Captures, each opening the timeline with that
-    filter, an album or a folder."""
+    filter (a folder is a filter too) or an album."""
     out = []
     for group in suggest(conn, who, text, limit):
         if group["kind"] in ("kind", "look"):  # a search by words is the AI worker's work, not the main search's
@@ -210,8 +223,6 @@ def hits(conn: sqlite3.Connection, who: Owner, text: str, limit: int = 5) -> lis
         for e in group["entries"]:
             if group["kind"] == "album":
                 url = "/captures#/album/" + quote(e["filter"]["album"])
-            elif group["kind"] == "folder":
-                url = "/captures#/folders/" + "/".join(quote(p) for p in e["filter"]["folder"].split("/"))
             else:
                 url = "/captures#/?" + urlencode(e["filter"])
             count = f" · {e['count']} item{'s' if e.get('count') != 1 else ''}" if "count" in e else ""

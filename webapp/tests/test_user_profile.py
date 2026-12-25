@@ -67,3 +67,13 @@ def test_profile_tells_the_web_interface_language(client):
         db.set_app_meta(conn, i18n.INTERFACE_KEY, "ro")
     assert client.get("/api/v1/profile", headers=token).json()["language"] == "ro"
     assert "profile.language" in client.get("/api/v1/server", headers=token).json()["features"]
+
+
+def test_every_app_token_reads_the_hubs_all_apps(client):
+    """GET /api/v1/apps: the sidebar's All apps, for an app that runs on its own (Captures) to show the same panel."""
+    groups = client.get("/api/v1/apps", headers=_h(client, "read:media")).json()["groups"]
+    apps = [a for g in groups for a in g["apps"]]
+    assert groups and all(g["title"] for g in groups)
+    assert {"key": "dashboard", "name": "Home", "icon": "home", "href": "/"} in apps
+    assert all(a["href"].startswith("/") for a in apps) and "spaces" not in {a["key"] for a in apps}
+    assert client.get("/api/v1/apps").status_code == 401

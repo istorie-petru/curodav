@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows, vf_row %}
+{% import "_view_field_rows.html" as fr with context %}
+{# One lesson of a course you teach (academic_teach.py): its topic comes from the syllabus; the window links its lesson plans and its
+   worksheet and keeps a short note. The view is also its form and saves itself (rules/modals-and-inputs.md). #}
+{% set _title = lesson.day|short_day ~ ', ' ~ lesson.start %}
+{% block title %}{{ _title }}{% endblock %}
+{% block content %}
+{% call modal(kind='view', title=_title, size="medium") %}
+<form method="post" id="academic-lesson-form" class="vf-form" action="/settings/academic/lesson/{{ lesson.event.uid }}" data-view-form autocomplete="off">
+    <input type="hidden" name="discipline" value="{{ d.name }}">
+    <input type="hidden" name="plans_sent" value="1">
+{% call vi_rows('Lesson') %}
+{{ fr.pick_row('list', 'Unit', 'unit', [{'uid': '', 'name': _('None')}] + units, lesson.unit, 'academic-lesson-form', empty='None') }}
+{% if module_on('notebook') %}
+{% call(part) vf_row('file-text', 'Lesson plans') %}{% if part == 'show' %}{% set _picked = plans | selectattr('uid', 'in', lesson.plans) | map(attribute='name') | list %}{% if _picked %}<span class="vi-text">{{ _picked | join(', ') }}</span>{% else %}<span class="vi-empty">{{ _("None") }}</span>{% endif %}{% else %}
+    {% set ms_mode = 'select' %}{% set ms_form_id = 'academic-lesson-form' %}{% set ms_name = 'plans' %}{% set ms_label = _('Lesson plans') %}{% set ms_empty = _('None') %}
+    {% set ms_items = plans %}{% set ms_selected = lesson.plans %}{% set ms_wide = false %}{% set ms_allow_new = false %}{% set ms_remote = '' %}
+    {% include '_widget_list_multiselect.html' %}{% set ms_empty = '' %}{% endif %}{% endcall %}
+{% endif %}
+{{ fr.pick_row('file-check', 'Worksheet', 'worksheet', [{'uid': '', 'name': _('None')}] + worksheets, lesson.worksheet, 'academic-lesson-form', empty='None') }}
+{{ fr.long_row('align-left', 'Note', 'note', lesson.note, 'Add a note') }}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

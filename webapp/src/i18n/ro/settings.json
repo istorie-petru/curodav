@@ -23,7 +23,6 @@
  "Activity - Settings": "Activitate - Setări",
  "All notes as one document": "Toate notițele într-un singur document",
  "Always on": "Mereu pornit",
- "An earlier semester": "Un semestru anterior",
  "An entry with the same title is updated, the rest are added": "O intrare cu același titlu se actualizează, restul se adaugă",
  "Appearance": "Aspect",
  "Appearance - Settings": "Aspect - Setări",
@@ -217,7 +216,6 @@
  "Search timezone": "Caută fusul orar",
  "Security": "Securitate",
  "Self-hosted, single user": "Găzduit de tine, un singur utilizator",
- "Semester": "Semestru",
  "Send test": "Trimite un test",
  "Separate programs can run beside Curodav, started and stopped from here. They are set up on the server, outside the app.": "Programe separate pot rula lângă Curodav, pornite și oprite de aici. Se instalează pe server, în afara aplicației.",
  "Services beside Curodav": "Servicii lângă Curodav",
@@ -258,7 +256,6 @@
  "Tuesday": "Marți",
  "Turn off": "Oprește",
  "Turn on": "Pornește",
- "University - Settings": "Facultate - Setări",
  "Unlock": "Deblochează",
  "Unlock the vault above first": "Deblochează mai întâi seiful de mai sus",
  "Unlock the vault above to change it": "Deblochează seiful de mai sus ca să o schimbi",
@@ -531,5 +528,7 @@
  "without books, music, films, pictures and photos": "fără cărți, muzică, filme, imagini și fotografii",
  "Only the database": "Doar baza de date",
  "Put this snapshot back, files and database? A snapshot of now is made first, files made since stay, and syncing waits until it is done. Sign-ins, API tokens and paired phones stay as they are.": "Pui la loc acest instantaneu, fișiere și bază de date? Întâi se face un instantaneu al stării de acum, fișierele făcute între timp rămân, iar sincronizarea așteaptă până se termină. Autentificările, tokenurile API și telefoanele asociate rămân cum sunt.",
- "Replace only the database with this snapshot's? What is there now is kept as a backup first. Files are not changed.": "Înlocuiești doar baza de date cu cea din acest instantaneu? Ce există acum se păstrează întâi ca o copie. Fișierele nu se schimbă."
+ "Replace only the database with this snapshot's? What is there now is kept as a backup first. Files are not changed.": "Înlocuiești doar baza de date cu cea din acest instantaneu? Ce există acum se păstrează întâi ca o copie. Fișierele nu se schimbă.",
+ "An earlier period": "O perioadă anterioară",
+ "Period": "Perioadă"
 }

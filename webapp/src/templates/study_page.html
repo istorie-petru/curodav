@@ -10,7 +10,7 @@
 {{ header_bar() }}{% endcall %}
 {% include "_flash.html" %}
 {% if not semester %}
-<div class="card">{% call empty_state('No semester set up', 'graduation-cap') %}<a class="btn primary" href="/settings/academic/semester?new=1" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New semester") }}</a>{% endcall %}</div>
+<div class="card">{% call empty_state('No period set up', 'graduation-cap') %}<a class="btn primary" href="/settings/academic/semester?new=1" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("New period") }}</a>{% endcall %}</div>
 
 {% else %}
 {% include "_university_timeline.html" %}
@@ -24,6 +24,12 @@
 <div class="card uni-unscheduled">
     <div class="card-title widget-header"><h2>{{ _("No timetable yet") }}</h2></div>
     <div class="uni-unscheduled-list">{% for u in unscheduled %}<a class="cell-tag cal-{{ u.color }}" href="{{ u.url }}">{{ icon(u.icon, 'icon-sm') }} {{ u.short }}</a>{% endfor %}</div>
+</div>
+{% endif %}
+{% if programmes %}
+<div class="card uni-unscheduled">
+    <div class="card-title widget-header"><h2>{{ _("Programmes") }}</h2></div>
+    <div class="uni-unscheduled-list">{% for p in programmes %}<a class="cell-tag cal-gray" href="{{ p.url }}">{{ icon('layers', 'icon-sm') }} {{ p.title }}{% if p.grade %} {{ p.grade }}{% endif %}</a>{% endfor %}</div>
 </div>
 {% endif %}
 {% endif %}

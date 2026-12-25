@@ -1,7 +1,7 @@
 {% from "_inputs.html" import text_input %}
-{% set page_add = ({'href': '/settings/academic/semester', 'label': _('Set up a semester')} if not semester else {'href': '/settings/academic/discipline/new', 'label': _('New discipline')}) %}
+{% set page_add = ({'href': '/settings/academic/semester', 'label': _('Set up a period')} if not semester else {'href': '/settings/academic/discipline/new', 'label': _('New discipline')}) %}
 {% extends "base.html" %}
-{% block title %}{{ _("University - Settings") }}{% endblock %}
+{% block title %}{{ app_name }} - {{ _("Settings") }}{% endblock %}
 {% block content %}
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_empty_state.html" import empty_state %}
@@ -10,23 +10,23 @@
 {% from "_settings_rows.html" import link_row %}
 {% from "_label_pill.html" import tag_pill %}
 {% from "_view_rows.html" import vi_person %}
-{{ page_header_narrow("University", "graduation-cap") }}
+{{ page_header_narrow(app_name, "graduation-cap") }}
 {% include "_flash.html" %}
 <div id="modal-target">
-{% call section_row('') %}{{ _("Semester") }}{% endcall %}
+{% call section_row('') %}{{ _("Period") }}{% endcall %}
 <div class="card">
     {% if semester %}
     {{ link_row('/settings/academic/semester', semester.name, (semester.start_date|short_day if semester.start_date else 'No start date') ~ ' to ' ~ (semester.end_date|short_day if semester.end_date else 'no end date') ~ ('. Classes end ' ~ semester.class_end_date|short_day if semester.class_end_date else '') ~ ((', ' ~ '%g'|format(credits_planned) ~ ' of ' ~ '%g'|format(semester.credits_target) ~ ' credits') if semester.credits_target else ((', ' ~ '%g'|format(credits_planned) ~ ' credits') if credits_planned else '')) ~ ((', ' ~ calendar) if calendar else ''), modal=true, icon_name='graduation-cap') }}
     {% for s in semesters if s.uid != semester.uid %}
     <form class="settings-field-row" method="post" action="/settings/academic/semester/select">
         <input type="hidden" name="uid" value="{{ s.uid }}">
-        <span class="settings-field-label">{{ s.name|tr }}<span class="settings-field-hint">{{ _("An earlier semester") }}</span></span><span class="spacer"></span>
+        <span class="settings-field-label">{{ s.name|tr }}<span class="settings-field-hint">{{ _("An earlier period") }}</span></span><span class="spacer"></span>
         <button type="submit" class="btn ghost">{{ _("Make current") }}</button>
     </form>
     {% endfor %}
-    {% else %}{{ empty_state('No semester yet', 'graduation-cap', size='compact') }}
+    {% else %}{{ empty_state('No period yet', 'graduation-cap', size='compact') }}
     {% endif %}
-    {{ link_row('/settings/academic/semester?new=1', 'New semester', 'Starts a new term with its own disciplines', modal=true) }}
+    {{ link_row('/settings/academic/semester?new=1', 'New period', 'Starts a new period with its own disciplines', modal=true) }}
 </div>
 {% if semester %}
 {% call section_row('') %}{{ _("Defaults") }}{% endcall %}
@@ -50,7 +50,7 @@
 {% call section_row('') %}{{ _("Disciplines") }}{% endcall %}
 <div class="card">
     {% if disciplines %}
-    <table class="entity-table settings-table">
+    <table class="cd-table entity-table settings-table">
         <thead><tr><th class="col-name">{{ _("Discipline") }}</th><th class="col-meta col-opt-2">{{ _("Teachers") }}</th><th class="col-num col-opt-1">{{ _("Classes") }}</th><th class="col-num col-opt-1">{{ _("Milestones") }}</th><th class="col-num col-opt-1">{{ _("Readings") }}</th><th class="col-actions-narrow"></th></tr></thead>
         <tbody>
         {% for d in disciplines %}

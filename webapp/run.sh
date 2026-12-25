@@ -40,7 +40,7 @@ if [[ "$PREVIEW" == 1 ]]; then
         CURODAV_DB_PATH CURODAV_BACKUP_DIR CURODAV_PHOTO_CACHE_DIR
   export CC_DB_PATH="$DATA/curodav.sqlite" CC_SKIP_AUTH=1 CC_DEPLOY_MODE=local
   export CURODAV_PORT="$PORT" CURODAV_HUB_URL="http://127.0.0.1:$PORT"  # the app workers beside the hub (Captures) reach it here
-  export CC_MODULES="${CC_MODULES:-notebook,library,finance,academic,teaching,captures,accounts,texign}"
+  export CC_MODULES="${CC_MODULES:-notebook,library,pineart,finance,academic,teaching,captures,accounts,texign}"
   uv sync --quiet --extra ai  # Captures' AI packages too, so a preview can try the models (plain uv sync would remove them)
   repair_urllib3
   uv run --quiet python scripts/build_static_bundle.py
@@ -50,6 +50,8 @@ if [[ "$PREVIEW" == 1 ]]; then
   fi
   # Documents to explore (My details, notes to copy in, one document of every kind, a template); added once per database.
   PYTHONPATH=src uv run --quiet python scripts/seed_preview_documents.py "$CC_DB_PATH" || echo "!!> Documents preview data could not be added." >&2
+  # Academic: a university semester and a school year you teach in, both running today (added once per database).
+  PYTHONPATH=src uv run --quiet python scripts/seed_preview_academic.py "$CC_DB_PATH" || echo "!!> Academic preview data could not be added." >&2
   echo "==> Preview on http://127.0.0.1:$PORT (data in $DATA, delete the folder to start fresh)"
   exec uv run --quiet uvicorn src.main:app --host 127.0.0.1 --port "$PORT"
 fi

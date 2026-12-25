@@ -1,4 +1,3 @@
-{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
@@ -7,8 +6,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
-    <title>{{ _("Curodav Plack") }}</title>
-    <link rel="icon" type="image/svg+xml" href="{{ static_url('plack/favicon.svg') }}">
+    <title>{{ part_name|tr }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('plack/favicon-' ~ part ~ '.svg') }}">
     <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
     <link rel="stylesheet" href="{{ static_url('style.css') }}">
     <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
@@ -18,46 +17,46 @@
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
     <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
-<body class="plk">
+<body class="plk" data-part="{{ part }}">
 {% include "_icons_sprite.html" %}
-{# Plack's own sidebar under the Curodav header, as Sound's (rule F14); an entry opens in the right panel (István 2026-12-13). #}
-{% call app_header('plack', side='[data-drawer]', cls='plk-top', views=[{'key': 'books', 'label': 'Books', 'href': '#books'}, {'key': 'comics', 'label': 'Comics', 'href': '#comics'}, {'key': 'shows', 'label': 'Shows', 'href': '#shows'}]) %}
+{# Plack's own sidebar under the Curodav header, as Sound's (rule F14); an entry is a page of its own (István 2026-12-23). #}
+{# No view tabs in the header (István 2026-12-23): the kind is a filter in View, sort and filter like the others. #}
+{% call app_header('plack', side='[data-drawer]', cls='plk-top') %}
     <button type="button" class="plk-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="plkSide" aria-label="{{ _("Menu") }}"></button>
-    {{ header_bar(scope='Plack', label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, filters_attr='data-plk-filters') }}
-    {# Library care's tabs and views take the place of Books, Comics and Shows while it shows (as Sound's). #}
+    {{ header_bar(scope=part_name, label='Search your library', live=true, field={'data-search': true, 'spellcheck': 'false'}, filters_attr='data-plk-filters') }}
+    {# Library care's picker and action while it shows (as Sound's). #}
     <div class="plk-context" data-plk-context></div>
     {# The header's one + (canon 2.2: no text in a header bar): every kind Plack holds. #}
     <button type="button" class="header-add plk-add-btn" data-plk-add data-accept="{{ add_accept }}" title="{{ _("Add") }}" aria-label="{{ _("Add to Plack") }}">{{ icon('plus', 'icon-sm') }}</button>
 {% endcall %}
-<aside class="plk-side" id="plkSide" aria-label="{{ _("Plack") }}">
+<aside class="plk-side" id="plkSide" aria-label="{{ part_name|tr }}">
     <nav class="plk-nav" aria-label="{{ _("Places") }}">
-        <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
-        <a href="#/search" data-nav="search">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
-        <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
-        <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
-        <a href="#/authors" data-nav="authors">{{ icon('user', 'icon-sm') }}<span>{{ _("Authors") }}</span></a>
-        <a href="#/genres" data-nav="genres">{{ icon('tags', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
+        <a href="#/" data-nav="home" title="{{ _("Home") }}">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+        <a href="#/tracking" data-nav="tracking" title="{{ _("Tracking") }}">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
+        <a href="#/library" data-nav="library" title="{{ _("Library") }}">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
     </nav>
-    {# Collections where Series were (István 2026-12-17), like Calibre's shelves and Sound's playlists. #}
+    {# The part's kinds (Books, Comics, Articles…), under Library, filled by plack.js. #}
+    <nav class="plk-nav plk-kinds" aria-label="{{ _("Kinds") }}" data-side-kinds hidden></nav>
+    <nav class="plk-nav" aria-label="{{ _("More places") }}">
+        <a href="#/genres" data-nav="genres" title="{{ _("Genres") }}">{{ icon('tags', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
+    </nav>
+    {# Collections where Series were (István 2026-12-17), like Calibre's shelves and Sound's playlists: the five newest, then All collections.
+       Search, Authors and Care left the sidebar (István 2026-12-24): the header searches, authors show in search, Care is in Settings. #}
     <div class="plk-side-label plk-side-head"><span>{{ _("Collections") }}</span><button type="button" class="icon-btn plk-side-add" data-plk-new-collection title="{{ _("New collection") }}" aria-label="{{ _("New collection") }}">{{ icon('plus', 'icon-sm') }}</button></div>
     <nav class="plk-nav plk-collections" aria-label="{{ _("Collections") }}" data-side-collections></nav>
     <span class="plk-side-fill"></span>
     <nav class="plk-nav" aria-label="{{ _("More") }}">
-        <a href="#/care" data-nav="care">{{ icon('wand-sparkles', 'icon-sm') }}<span>{{ _("Library care") }}</span></a>
-        <a href="#/settings" data-nav="settings">{{ icon('settings', 'icon-sm') }}<span>{{ _("Settings") }}</span></a>
-        {{ all_apps_button() }}
+        <a href="#/settings" data-nav="settings" title="{{ _("Settings") }}">{{ icon('settings', 'icon-sm') }}<span>{{ _("Settings") }}</span></a>
     </nav>
 </aside>
-{{ all_apps_panel('plack', 'is-app') }}
 <div class="plk-scrim" data-scrim hidden></div>
 <main class="plk-main" id="view" tabindex="-1"></main>
-<aside class="plk-panel cd-side" id="panel" hidden aria-label="{{ _("Entry") }}"></aside>
 {# On a phone: the four places at the foot, as the Android app's bar. #}
 <nav class="plk-tabbar" aria-label="{{ _("Plack") }}">
-    <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
-    <a href="#/search" data-nav="search">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
-    <a href="#/tracking" data-nav="tracking">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
-    <a href="#/library" data-nav="library">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
+    <a href="#/" data-nav="home" title="{{ _("Home") }}">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+    <a href="#/search" data-nav="search" title="{{ _("Search") }}">{{ icon('search', 'icon-sm') }}<span>{{ _("Search") }}</span></a>
+    <a href="#/tracking" data-nav="tracking" title="{{ _("Tracking") }}">{{ icon('list-checks', 'icon-sm') }}<span>{{ _("Tracking") }}</span></a>
+    <a href="#/library" data-nav="library" title="{{ _("Library") }}">{{ icon('library', 'icon-sm') }}<span>{{ _("Library") }}</span></a>
 </nav>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}

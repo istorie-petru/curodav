@@ -337,5 +337,17 @@
  "Could not save that": "Nu s-a putut salva",
  "Could not save that move. Reverted.": "Mutarea nu s-a putut salva. A fost anulată.",
  "Whole log copied": "Tot jurnalul a fost copiat",
- "Could not copy the log": "Jurnalul nu a putut fi copiat"
+ "Could not copy the log": "Jurnalul nu a putut fi copiat",
+ "Very small": "Foarte mici",
+ "Small": "Mici",
+ "Medium": "Medii",
+ "Large": "Mari",
+ "Very large": "Foarte mari",
+ "No albums yet": "Niciun album încă",
+ "No pictures yet": "Nicio imagine încă",
+ "No places yet": "Încă niciun loc",
+ "Manage": "Gestionează",
+ "Search places": "Caută locuri",
+ "Shared by you": "Partajate de tine",
+ "Nothing shared yet": "Nimic partajat încă"
 }

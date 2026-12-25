@@ -47,7 +47,7 @@ def _duplicate_class(conn: sqlite3.Connection, event: dict[str, Any]) -> dict[st
     slot = conn.execute("SELECT semester_uid, discipline_tag, kind FROM university_slots WHERE series_uid = ?", (event["series_uid"],)).fetchone()
     semester = up.get_semester(conn, slot["semester_uid"])
     if not semester:
-        raise EditError("not_found", "The semester of that class is gone")
+        raise EditError("not_found", "The period of that class is gone")
     start = _clock_part(event.get("start_at")) or "08:00"
     end = _clock_part(event.get("end_at"))
     if not end or end <= start:

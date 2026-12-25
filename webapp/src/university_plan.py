@@ -203,7 +203,7 @@ def save_semester(conn: sqlite3.Connection, *, uid: str | None, name: str, shelf
 
 # What a semester holds besides its tags. While any of these has a row of it, the semester stays (István 2026-12-21).
 _SEMESTER_TABLES = ("university_slots", "university_milestones", "university_grades", "university_attendance", "university_sheet",
-                    "university_topics", "university_readings")
+                    "university_topics", "university_readings", "university_lessons")
 _HELD = " UNION ALL ".join(["SELECT 1 FROM label_config WHERE code = s.shelf_name COLLATE NOCASE AND code != ''",
                             *(f"SELECT 1 FROM {t} WHERE semester_uid = s.uid" for t in _SEMESTER_TABLES)])
 
@@ -220,7 +220,7 @@ def delete_semester(conn: sqlite3.Connection, uid: str) -> None:
     gone = conn.execute(f"DELETE FROM university_semesters AS s WHERE s.uid = ? AND NOT EXISTS ({_HELD})", (uid,)).rowcount
     if not gone:
         conn.rollback()
-        raise PlanError("This semester still has disciplines, classes or exams. Only an empty semester can be deleted.")
+        raise PlanError("This period still has disciplines, classes or exams. Only an empty period can be deleted.")
     conn.execute("DELETE FROM app_meta WHERE key = ? OR (key = ? AND value = ?)", (f"academic_space:{uid}", CURRENT_KEY, uid))
     conn.commit()
 
@@ -388,7 +388,7 @@ def save_discipline(conn: sqlite3.Connection, semester: dict[str, Any], *, old: 
     if old and old.lower() != name.lower():
         for table in ("university_topics",):
             conn.execute(f"UPDATE {table} SET discipline_tag = ? WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE", (name, semester["uid"], old))
-        for table in ("university_slots", "university_milestones", "university_readings", "university_sheet"):
+        for table in ("university_slots", "university_milestones", "university_readings", "university_sheet", "university_lessons"):
             conn.execute(f"UPDATE {table} SET discipline_tag = ? WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE", (name, semester["uid"], old))
         conn.commit()
         _retitle_classes(conn, semester["uid"], name)
@@ -1584,7 +1584,7 @@ def import_file(conn: sqlite3.Connection, text: str, colors) -> str:
     from . import study_format
     semester = current_semester(conn)
     if not semester:
-        raise PlanError("Set up a semester in the University settings before importing a University file")
+        raise PlanError("Set up a period in the Academic settings before importing an Academic file")
     try:
         kind, data = study_format.load(text)
     except study_format.FormatError as exc:

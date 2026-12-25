@@ -39,6 +39,7 @@ UNIT_FILE="/etc/systemd/system/${APP_NAME}.service"
 PIPER_DIR="${BASE_DIR}/piper"
 PIPER_VOICES_DIR="${SHARED_DIR}/voices"
 PIPER_PORT=5150
+PIPER_VERSION="${CURODAV_PIPER_VERSION:-1.9.2}"  # piper-tts, pinned (voice install)
 PIPER_UNIT_FILE="/etc/systemd/system/${APP_NAME}-piper.service"
 
 # Texign ('texign install'): Curodav carries its own Texign in every release (texign/ beside webapp/); the standalone repository is archived.

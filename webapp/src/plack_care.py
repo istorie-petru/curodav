@@ -1018,3 +1018,49 @@ def first_words(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
     title = inside_title or _title_from(lines)
     guessed = inside_authors or ([_author_from(lines, title)] if title else [])
     return {"words": words, "title": title, "authors": [a for a in guessed if a], "read_from": read_from if words else ""}
+
+
+# ---- genres for many entries at once (the connector's plack_set_genres) ----
+SET_GENRES_MOST = 500  # entries in one call
+
+
+def set_genres(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Genres for many entries in one run with one Undo, each entry's list replacing its genres (empty clears them). Entries
+    the user locked ("Keep my own details") are left alone, as care leaves them. Answers counts only, never the entries,
+    so a long list costs little (István 2026-12-23): changed, already so, locked, and the ones that could not be set and why."""
+    if not isinstance(items, list) or not items:
+        raise ValueError("Give at least one entry: items as [{uid, genres}]")
+    if len(items) > SET_GENRES_MOST:
+        raise ValueError(f"At most {SET_GENRES_MOST} entries in one call")
+    locked = own(conn)
+    planned: dict[str, list[str]] = {}
+    same, kept, failed = 0, [], []
+    for it in items:
+        uid = str((it or {}).get("uid") or "").strip() if isinstance(it, dict) else ""
+        if not uid:
+            failed.append({"uid": "", "why": "no uid"})
+            continue
+        current = db.get_citation_raw(conn, uid)
+        if current is None:
+            failed.append({"uid": uid, "why": "not found"})
+            continue
+        if uid in locked:
+            kept.append(uid)
+            continue
+        try:
+            genres = plack_genres.clean(conn, [str(g) for g in it.get("genres") or []], keep=current.get("genres") or [])
+        except ValueError as exc:
+            failed.append({"uid": uid, "why": str(exc)})
+            continue
+        if genres == list(current.get("genres") or []):
+            same += 1
+        else:
+            planned[uid] = genres  # a uid given twice: the last list counts
+    uids = list(planned)
+
+    def change() -> None:
+        for uid, genres in planned.items():
+            db.set_citation_genres(conn, uid, genres)
+
+    change_uid = _run(conn, f"Genres for {len(uids)} {'entry' if len(uids) == 1 else 'entries'}", uids, change) if uids else ""
+    return {"changed": len(uids), "already_so": same, "locked": kept, "failed": failed, "change_uid": change_uid}

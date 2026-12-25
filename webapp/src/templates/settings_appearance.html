@@ -81,8 +81,8 @@
     {{ select_row('/settings/appearance/volumes', 'volume-names-form', 'names', 'Volume names', 'Your own volume shows only its letter', volume_items, current_volume_names) }}
 </div>
 {% call section_row('') %}{{ _("Sidebar") }}{% endcall %}
-{# The app links of the sidebar: drag a row by its handle to move it, the switch pins it to the sidebar (static/sidebar_settings.js saves at once).
-   An app that is not pinned is still in the sidebar's "All apps". #}
+{# The app links of the sidebar: drag a row by its handle to move it, the switch shows or hides it (static/sidebar_settings.js saves at once).
+   Every app shows unless hidden here (István 2026-12-24); there is no All apps. #}
 <div class="card sidebar-apps" id="sidebar" data-sidebar-apps data-save-url="/settings/appearance/sidebar">
     {% for app in sidebar_layout %}
     <div class="settings-field-row sidebar-app-row" data-key="{{ app.key }}" draggable="true">
@@ -90,11 +90,11 @@
         <span class="settings-row-badge" aria-hidden="true">{{ icon(app.icon, 'icon-sm') }}</span>
         <span class="settings-field-label">{{ app.name|tr }}{% if app.key == 'spaces' %}<span class="settings-field-hint">{{ _("The spaces under the app links") }}</span>{% elif app.key == 'music' %}<span class="settings-field-hint">{{ _("Opens Sound") }}</span>{% elif app.key == 'pictures' %}<span class="settings-field-hint">{{ _("Opens Pineart") }}</span>{% endif %}</span>
         <span class="spacer"></span>
-        <label class="switch-row">{{ switch_input({'name': 'shown', 'value': '1', 'checked': app.shown, 'disabled': app.fixed, 'aria-label': _("Pin %(a)s to the sidebar", a=(app.name|tr))}) }}</label>
+        <label class="switch-row">{{ switch_input({'name': 'shown', 'value': '1', 'checked': app.shown, 'disabled': app.fixed, 'aria-label': _("Show %(a)s in the sidebar", a=(app.name|tr))}) }}</label>
     </div>
     {% endfor %}
     <form method="post" action="/settings/appearance/sidebar/reset" class="settings-field-row">
-        <span class="settings-field-label">{{ _("Start over") }}<span class="settings-field-hint">{{ _("The first pinned apps, in the first order") }}</span></span>
+        <span class="settings-field-label">{{ _("Start over") }}<span class="settings-field-hint">{{ _("Every app, in the first order") }}</span></span>
         <span class="spacer"></span>
         <button type="submit" class="btn ghost">{{ icon('rotate-ccw', 'icon-sm') }} {{ _("Reset") }}</button>
     </form>

@@ -6,7 +6,7 @@
     <div class="card card-danger">
         {% if conflicts %}
         <p class="settings-hint"><span class="pill-static pill-red align-middle">{{ _("%(a)s unresolved sync conflict%(b)s", a=(conflicts|length), b=('s' if conflicts|length != 1 else '')) }}</span></p>
-        <table class="task-table">
+        <table class="cd-table task-table">
             <thead>
                 <tr>
                     <th>{{ _("Type") }}</th>

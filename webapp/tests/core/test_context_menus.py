@@ -25,6 +25,7 @@ ALLOWED = {
     "sound/extras.js": 1,  # a song line
     "plack/plack.js": 1,  # an item ([data-uid]) or a collection link
     "pineart/pineart.js": 5,  # a board card, a version, the picture shown, a picture card
+    "pineart/reader.js": 3,  # an article row, a feed row in Your feeds, a bookmark row
 }
 
 

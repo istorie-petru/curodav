@@ -54,7 +54,8 @@ def app_page(key: str, request: Request, view: str = "", conn=Depends(get_db)):
     from .settings_libraries import library_context
 
     values = settings_apps.sound(conn) if key == "sound" else settings_apps.pineart(conn)
-    return templates.TemplateResponse("settings_web_app.html", {**common, "v": values, "sync": library_context(request, conn)["sync"]})
+    feeds = settings_apps.feeds(conn) if key == "pineart" else {}
+    return templates.TemplateResponse("settings_web_app.html", {**common, "v": values, "f": feeds, "sync": library_context(request, conn)["sync"]})
 
 
 @router.post(WEB_APPS + "/{key}/address")

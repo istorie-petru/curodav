@@ -77,12 +77,17 @@ def layout_day(blocks: list[dict], start_min: int, total_min: int) -> None:
         b.update(top=round((b["from"] - start_min) * px, 1), height=max(round((b["to"] - b["from"]) * px, 1), 18))
 
 
-def schedule(conn, semester: dict, group: str, editing: bool = False) -> dict:
+def schedule(conn, semester: dict, group: str, editing: bool = False, also: list[dict] = ()) -> dict:
     """The weekly timetable: Monday to Friday, plus the weekend when a class falls on it. With `editing`, a block opens its slot and each
-    empty hour adds a class at that hour, for the Settings page."""
-    looks = {t["name"]: t for t in tags.tags_of_code(conn, semester["shelf_name"])}
-    abbr = up.abbreviations(conn, semester["uid"])
-    slots = up.list_slots(conn, semester["uid"])
+    empty hour adds a class at that hour, for the Settings page. `also` are other periods running at the same time, whose classes join the grid."""
+    from . import academic_teach
+
+    looks, abbr, slots, taught = {}, {}, [], set()
+    for p in [semester, *also]:  # a course name is unique only within its period; the weekly grid shows every running period's classes
+        looks.update({t["name"]: t for t in tags.tags_of_code(conn, p["shelf_name"])})
+        abbr.update(up.abbreviations(conn, p["uid"]))
+        slots += [{**x, "period": "" if p is semester else p["uid"]} for x in up.list_slots(conn, p["uid"])]
+        taught |= set(academic_teach.roles(conn, p["uid"]))
     used = {s["weekday"] for s in slots}
     last_day = 6 if 6 in used else (5 if 5 in used else 4)
     first_h = min([_minutes(s["start"]) // 60 for s in slots] + [8])
@@ -94,10 +99,11 @@ def schedule(conn, semester: dict, group: str, editing: bool = False) -> dict:
         for s in (x for x in slots if x["weekday"] == wd):
             look = looks.get(s["discipline"], {"color": "gray", "icon": ""})
             url = (f"/settings/academic/slot/{s['series_uid']}/edit" if editing
-                   else up.discipline_url(s["discipline"]))
+                   else up.discipline_url(s["discipline"]) + (f"?period={s['period']}" if s.get("period") else ""))
             blocks.append({"discipline": s["discipline"], "short": abbr.get(s["discipline"], s["discipline"]), "color": look.get("color") or "gray", "weeks": s["weeks"],
                            "start": s["start"], "end": s["end"], "room": s["room"], "kind_label": up.SLOT_KINDS.get(s["kind"], "Class"),
-                           "from": _minutes(s["start"]), "to": max(_minutes(s["end"] or s["start"]), _minutes(s["start"]) + 30), "url": url, "modal": editing})
+                           "from": _minutes(s["start"]), "to": max(_minutes(s["end"] or s["start"]), _minutes(s["start"]) + 30), "url": url, "modal": editing,
+                           "teach": s["discipline"].casefold() in taught})
         layout_day(blocks, start_min, total_min)
         cells = [{"top": round((h - first_h) * grid_layout.PX_PER_HOUR, 1), "url": f"/settings/academic/slot/new?weekday={wd}&start={h:02d}:00",
                   "label": f"Add a class on {up.WEEKDAYS[wd]} at {h:02d}:00"} for h in range(first_h, last_h)] if editing else []
@@ -194,19 +200,20 @@ def work(conn, semester: dict, today: date) -> list[dict]:
     return out
 
 
-def timeline(exam_rows: list[dict], work_rows: list[dict], today: date) -> list[dict]:
-    """Every exam, deadline, homework and reading of the semester in the order of its date, with a marker where today falls and the undated at the end."""
-    items = []
+def timeline(exam_rows: list[dict], work_rows: list[dict], today: date, lessons: list[dict] | None = None) -> list[dict]:
+    """Every exam, deadline, homework and reading of the semester in the order of its date, with a marker where today falls and the undated at the end.
+    `lessons` are the courses you teach's coming lessons (academic_teach.lesson_items), which sit among them."""
+    items = list(lessons or [])
     for m in exam_rows:
         extra = [m["look"]["name"]] + ([f"{m['weight']:g}%"] if m.get("weight") is not None else []) + ([m["start"]] if m.get("start") else []) \
             + (["can sit"] if m.get("eligible") is True else (["conditions not met"] if m.get("eligible") is False else []))
         items.append({"day": m["date"] or "", "title": m["title"], "sub": " · ".join(extra), "url": m["item_url"] or m["url"], "color": m["look"].get("color") or "gray", "icon": m["look"].get("icon") or "file-check",
-                      "grade": m.get("grade"), "way_url": m["url"], "grades_url": m["grades_url"], "kind": "Examination"})
+                      "grade": m.get("grade"), "way_url": m["url"], "grades_url": m["grades_url"], "kind": "Examination", "course": m["look"]["name"]})
     for w in work_rows:
         items.append({"day": w["due"] or "", "title": w["title"], "sub": f"{w['look']['name']} · {w['kind'].lower()}", "url": w["url"],
-                      "color": w["look"].get("color") or "gray", "icon": w["look"].get("icon") or "book-open", "grade": None, "way_url": "", "grades_url": "", "kind": w["kind"]})
+                      "color": w["look"].get("color") or "gray", "icon": w["look"].get("icon") or "book-open", "grade": None, "way_url": "", "grades_url": "", "kind": w["kind"], "course": w["look"]["name"]})
     iso = today.isoformat()
-    items.sort(key=lambda i: (not i["day"], i["day"], i["title"]))
+    items.sort(key=lambda i: (not i["day"], i["day"], i.get("start") or "", i["title"]))
     for i in items:
         i["past"] = bool(i["day"]) and i["day"] < iso
         i["when"] = when(i["day"], today) if i["day"] else "No date"
@@ -217,12 +224,17 @@ AHEAD_ROWS = 5  # the list of what is ahead is the nearest few
 AHEAD_DAYS = 14  # what is nearer than this belongs to the cards above (next class, examination, due)
 
 
-def semester_timeline(semester: dict, items: list[dict], today: date) -> dict:
+ALERT_ROWS = 3  # attendance asks first, at most this many, and the nearest things fill the rest of Soon
+
+
+def semester_timeline(semester: dict, items: list[dict], today: date, alerts: list[dict] | None = None) -> dict:
     """The "Ahead" component: what the student must plan for beyond the next two weeks (examinations, evaluations, deadlines), the nearest few
     with how far away each is, next to what is due soon."""
     horizon = today + timedelta(days=AHEAD_DAYS)
     far = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) > horizon and i["kind"] != "Reading"]
-    soon = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) <= horizon and (not i["past"] or i["kind"] == "Homework")][:AHEAD_ROWS]
+    soon = [i for i in items if i["day"] and date.fromisoformat(i["day"][:10]) <= horizon and (not i["past"] or i["kind"] == "Homework")]
+    shown = list(alerts or [])[:ALERT_ROWS]
+    soon = shown + soon[:AHEAD_ROWS - len(shown)]
     for i in far:
         days = (date.fromisoformat(i["day"][:10]) - today).days
         weeks = round(days / 7)
@@ -230,7 +242,25 @@ def semester_timeline(semester: dict, items: list[dict], today: date) -> dict:
     return {"rows": far[:AHEAD_ROWS], "soon": soon, "undated": [i for i in items if not i["day"] and i["kind"] != "Reading"], "count": len(far)}
 
 
+def running(conn, semester: dict, today: date) -> list[dict]:
+    """The other periods whose dates hold today (István 2026-12-23: the Academic page is one dashboard for both worlds, so a university
+    semester and the school year you teach in show together)."""
+    iso = today.isoformat()
+    return [p for p in up.list_semesters(conn) if p["uid"] != semester["uid"] and (p.get("start_date") or "9999") <= iso
+            <= (p.get("end_date") or p.get("class_end_date") or "")]
+
+
+def _items(conn, semester: dict, today: date) -> list[dict]:
+    from . import academic_teach
+
+    items = timeline(exams(conn, semester, today)["rows"], work(conn, semester, today), today, academic_teach.lesson_items(conn, semester))
+    for i in items:  # its windows edit the picked period, so a row of another period opens through its course page, which picks it
+        i["url"] = up.discipline_url(i["course"]) + f"?period={semester['uid']}" if i.get("course") else i["url"]
+    return items
+
+
 def overview(conn, semester: dict, group: str, today: date, now: datetime) -> dict:
+    also = running(conn, semester, today)
     looks = _looks(conn, semester)
     exam_rows = exams(conn, semester, today)
     coming = [r for g in exam_rows["groups"] for r in g["rows"]]
@@ -244,18 +274,27 @@ def overview(conn, semester: dict, group: str, today: date, now: datetime) -> di
     missed = sorted([{**c, "look": a["discipline"]} for a in attendance for c in a["missed"]], key=lambda c: c["date"], reverse=True)[:5]
     over = len([s for s in standing_rows if s["over"]])
     tight = sorted([s for s in standing_rows if s["left"] is not None], key=lambda s: s["left"])
-    items = timeline(exam_rows["rows"], due, today)
-    return {"summary": summary(conn, semester, today), "timeline": semester_timeline(semester, items, today), "next_classes": next_classes(conn, semester, now), "exams_soon": coming[:5], "tight": tight[:1], "today": today,
+    from . import academic_teach
+
+    items = timeline(exam_rows["rows"], due, today, academic_teach.lesson_items(conn, semester))
+    if also:
+        items = sorted(items + [i for p in also for i in _items(conn, p, today)], key=lambda i: (not i["day"], i["day"], i.get("start") or "", i["title"]))
+    alerts = [a for p in [semester, *also] for a in ua.alerts(conn, p, today)]
+    unscheduled = [{"name": d["name"], "color": d.get("color") or "gray", "icon": d.get("icon") or "book-open", "short": up.short_name(conn, semester["uid"], d["name"]),
+                    "url": up.discipline_url(d["name"])} for d in looks.values() if not d.get("slots")]
+    for p in also:  # a course of the other running period opens through its page, which picks that period
+        unscheduled += [{"name": d["name"], "color": d.get("color") or "gray", "icon": d.get("icon") or "book-open", "short": up.short_name(conn, p["uid"], d["name"]),
+                         "url": up.discipline_url(d["name"]) + f"?period={quote(p['uid'], safe='')}"} for d in _looks(conn, p).values() if not d.get("slots")]
+    return {"summary": summary(conn, semester, today), "timeline": semester_timeline(semester, items, today, alerts), "next_classes": next_classes(conn, semester, now), "exams_soon": coming[:5], "tight": tight[:1], "today": today,
             "exams_this_fortnight": len([r for r in coming if r["days_left"] <= 14]), "due": due[:6], "over": over,
-            "absences": standing_rows, "missed": missed, "disciplines": list(looks.values()), "schedule": schedule(conn, semester, group),
-            "unscheduled": [{"name": d["name"], "color": d.get("color") or "gray", "icon": d.get("icon") or "book-open", "short": up.short_name(conn, semester["uid"], d["name"]),
-                             "url": up.discipline_url(d["name"])} for d in looks.values() if not d.get("slots")]}
+            "absences": standing_rows, "missed": missed, "disciplines": list(looks.values()), "schedule": schedule(conn, semester, group, also=also), "also": also,
+            "unscheduled": unscheduled}
 
 
 def _page_add(semester: dict | None, view: str, disciplines: list[dict]) -> dict:
     """The header bar's add button of the study page: what can be added on the view that is open."""
     if not semester:
-        return {"href": "/settings/academic/semester", "label": "Set up a semester"}
+        return {"href": "/settings/academic/semester", "label": "Set up a period"}
     items = [{"href": "/settings/academic/slot/new", "icon": "clock", "label": "New weekly class"},
              {"href": "/settings/academic/discipline/new", "icon": "book-open", "label": "New discipline"}]
     items += [{"href": f"/settings/academic/evaluation/new?discipline={quote(d['name'], safe='')}", "icon": "file-check", "label": f"Examination: {d['name']}"}
@@ -277,4 +316,17 @@ def render(conn, request: Request, semester: dict | None = None):
     if semester:
         ctx.update(overview(conn, semester, name, today, clock.local_now()))
     ctx["page_add"] = _page_add(semester, view, ctx.get("disciplines") or [])
+    ctx["programmes"] = _programmes(conn)
+
     return templates.TemplateResponse("study_page.html", ctx)
+
+
+def _programmes(conn) -> list[dict]:
+    """Once Teaching's classes moved into Academic (academic_merge.py), its programmes are listed on the Academic page; they open where
+    they always lived."""
+    from . import academic_merge, module_kit as kit
+
+    if not academic_merge.merged(conn):
+        return []
+    return sorted(({"title": p["title"], "grade": p.get("grade") or "", "url": f"/teaching/programmes/{p['uid']}"} for p in kit.list_records(conn, "teaching", "programme")),
+                  key=lambda p: (p["grade"], p["title"].casefold()))

@@ -210,3 +210,53 @@ def start_autostart_services(db_path: str | Path) -> None:
 def stop_all_services() -> None:
     for key in list(_services):
         stop_service(key)
+
+
+# ---------------------------------------------------------------- keeping them alive
+
+_backoffs: dict[str, "supervise.Backoff"] = {}
+
+
+def _revive(name: str, start_again, tell) -> None:
+    from . import supervise
+
+    backoff = _backoffs.setdefault(name, supervise.Backoff())
+    if not backoff.ready():
+        return
+    logger.warning("%s stopped by itself; starting it again", name)
+    if start_again():
+        backoff.succeeded()
+        return
+    if backoff.failed() == supervise.TELL_AFTER:
+        tell()
+
+
+def supervise_all(db_path: str | Path) -> None:
+    """Called every minute: a worker or service that died by itself (not stopped on purpose, which forgets it) is started again,
+    waiting longer after each failed try, and the bell says so after three; their log files are kept short."""
+    from . import supervise
+
+    def tell(title: str) -> None:
+        from . import db, notifications
+
+        with db.connect(db_path, reuse_schema=True) as conn:
+            notifications.problem(conn, f"{title} stopped and does not start again", "See Settings, Logs", key=f"service-down:{title}")
+
+    for key, process in list(_running.items()):
+        if process.poll() is None:
+            _backoffs.pop(f"worker:{key}", None)
+            continue
+        if not modules.is_enabled(key):
+            _running.pop(key, None)
+            continue
+        _revive(f"worker:{key}", lambda key=key: start(key), lambda key=key: tell(f"The {key} worker"))
+    specs = load_services(db_path)
+    for key, process in list(_services.items()):
+        supervise.cap_log(_log_path(db_path, key))
+        if process.poll() is None:
+            _backoffs.pop(f"service:{key}", None)
+            continue
+        if key not in specs:
+            _services.pop(key, None)
+            continue
+        _revive(f"service:{key}", lambda key=key: start_service(db_path, key), lambda key=key: tell(specs[key]["title"]))

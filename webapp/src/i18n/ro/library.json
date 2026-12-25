@@ -1,4 +1,14 @@
 {
+ "All collections": "Toate colecțiile",
+ "No collections yet.": "Nicio colecție încă.",
+ "%(n)s could not be changed": "%(n)s nu au putut fi schimbate",
+ "%(n)s deleted": "%(n)s șterse",
+ "Added %(name)s": "S-a adăugat %(name)s",
+ "Delete %(n)s bookmarks?": "Ștergi %(n)s semne de carte?",
+ "Remove a keyword": "Elimină un cuvânt cheie",
+ "Removed %(name)s": "S-a eliminat %(name)s",
+ "Selected bookmarks": "Semne de carte selectate",
+ "These have no keywords": "Acestea nu au cuvinte cheie",
  "%(a)s more": "încă %(a)s",
  "%(a)s–%(b)s of %(c)s": "%(a)s–%(b)s din %(c)s",
  "%(num)s entry": [
@@ -402,5 +412,21 @@
  "Games have no online source: fill in the details.": "Jocurile nu au o sursă online: completează detaliile.",
  "Add a subject": "Adaugă un subiect",
  "Add alternate names": "Adaugă nume alternative",
- "Name of the field": "Numele câmpului"
+ "Name of the field": "Numele câmpului",
+ "%(n)s marked as read": "%(n)s marcate ca citite",
+ "%(n)s new": "%(n)s noi",
+ "%(n)s unread": "%(n)s necitite",
+ "Add a keyword": "Adaugă un cuvânt cheie",
+ "Delete this bookmark?": "Ștergi acest semn de carte?",
+ "Follow": "Urmărește",
+ "Follow a feed": "Urmărește un flux",
+ "Following %(name)s": "Urmărești %(name)s",
+ "No feeds yet": "Niciun flux încă",
+ "No keyword": "Fără cuvânt cheie",
+ "Not reached": "Nu a răspuns",
+ "Site": "Site",
+ "Stop following": "Nu mai urmări",
+ "Stop following %(name)s?": "Nu mai urmărești %(name)s?",
+ "The address is missing": "Lipsește adresa",
+ "Your feeds": "Fluxurile tale"
 }

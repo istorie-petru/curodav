@@ -1,4 +1,3 @@
-{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_inputs.html" import number_input, search_input, switch_input, text_input, textarea_input, upload_input %}
 {% from "_view_rows.html" import vi_rows, open_row %}
 {% from "_app_header.html" import app_header with context %}
@@ -34,33 +33,26 @@
 {# Sound's own sidebar under the Curodav header, as Pineart's and Captures' (rule F14): its places, then the playlists. #}
 <aside class="snd-side" id="sndSide" aria-label="{{ _("Sound") }}">
     <nav class="snd-nav" aria-label="{{ _("Your music") }}">
-        <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
-        <a href="#/songs" data-nav="songs">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
-        <a href="#/albums" data-nav="albums">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
-        <a href="#/artists" data-nav="artists">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
-        <a href="#/genres" data-nav="genres">{{ icon('tag', 'icon-sm') }}<span>{{ _("Genres") }}</span></a>
-        <a href="#/liked" data-nav="liked">{{ icon('heart', 'icon-sm') }}<span>{{ _("Liked songs") }}</span></a>
-        <a href="#/game" data-nav="game">{{ icon('gamepad-2', 'icon-sm') }}<span>{{ _("Guess the song") }}</span></a>
+        <a href="#/" data-nav="home" title="{{ _("Home") }}">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+        <a href="#/songs" data-nav="songs" title="{{ _("Songs") }}">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
+        <a href="#/albums" data-nav="albums" title="{{ _("Albums") }}">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
+        <a href="#/artists" data-nav="artists" title="{{ _("Artists") }}">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
     </nav>
     <div class="snd-side-label">{{ _("Playlists") }}</div>
     <nav class="snd-nav" aria-label="{{ _("Playlists") }}" data-side-playlists></nav>
     <nav class="snd-nav" aria-label="{{ _("All playlists") }}">
-        <a href="#/playlists" data-nav="playlists">{{ icon('list', 'icon-sm') }}<span>{{ _("All playlists") }}</span></a>
+        <a href="#/playlists" data-nav="playlists" title="{{ _("All playlists") }}">{{ icon('list', 'icon-sm') }}<span>{{ _("All playlists") }}</span></a>
     </nav>
-    <span class="snd-side-fill"></span>
-    <nav class="snd-nav" aria-label="{{ _("Library care") }}">
-        <a href="#/care" data-nav="care">{{ icon('wand-sparkles', 'icon-sm') }}<span>{{ _("Library care") }}</span></a>
-        {{ all_apps_button() }}
-    </nav>
+    {# Fewer places than the hub's sidebar (István 2026-12-24): Genres is a filter on Songs, Guess the song a card on Home,
+       Library care in Settings, Liked songs the first playlist, and only the five newest playlists here. #}
 </aside>
-{{ all_apps_panel('music', 'is-app') }}
 <div class="snd-scrim" data-scrim hidden></div>
 <div class="snd-main" role="main">
     <div class="snd-view" id="view" tabindex="-1"></div>
     <div class="snd-selection" id="selection" hidden role="toolbar" aria-label="{{ _("Selected songs") }}"></div>
 </div>
 <aside class="snd-queue cd-side" id="side" hidden aria-label="{{ _("Queue") }}">
-    <div class="snd-side-head"><strong>{{ _("Queue") }}</strong>
+    <div class="snd-side-head"><span class="snd-side-title">{{ _("Queue") }}</span>
         <span class="snd-queue-tools" id="side-tools">
             <button type="button" class="icon-btn" data-do="queue-save" title="{{ _("Save as playlist") }}" aria-label="{{ _("Save as playlist") }}">{{ icon('list-plus', 'icon-sm') }}</button>
             <button type="button" class="icon-btn" data-do="queue-clear" title="{{ _("Clear the queue") }}" aria-label="{{ _("Clear the queue") }}">{{ icon('trash', 'icon-sm') }}</button>
@@ -70,11 +62,11 @@
 </aside>
 {# On a phone: the five places most used, at the foot, under the player. #}
 <nav class="snd-tabs" aria-label="{{ _("Sound") }}">
-    <a href="#/" data-nav="home">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
-    <a href="#/songs" data-nav="songs">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
-    <a href="#/albums" data-nav="albums">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
-    <a href="#/artists" data-nav="artists">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
-    <a href="#/playlists" data-nav="playlists">{{ icon('list', 'icon-sm') }}<span>{{ _("Playlists") }}</span></a>
+    <a href="#/" data-nav="home" title="{{ _("Home") }}">{{ icon('home', 'icon-sm') }}<span>{{ _("Home") }}</span></a>
+    <a href="#/songs" data-nav="songs" title="{{ _("Songs") }}">{{ icon('music', 'icon-sm') }}<span>{{ _("Songs") }}</span></a>
+    <a href="#/albums" data-nav="albums" title="{{ _("Albums") }}">{{ icon('disc', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
+    <a href="#/artists" data-nav="artists" title="{{ _("Artists") }}">{{ icon('users', 'icon-sm') }}<span>{{ _("Artists") }}</span></a>
+    <a href="#/playlists" data-nav="playlists" title="{{ _("Playlists") }}">{{ icon('list', 'icon-sm') }}<span>{{ _("Playlists") }}</span></a>
 </nav>
 
 {% macro controls() %}

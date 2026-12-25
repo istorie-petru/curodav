@@ -16,7 +16,7 @@
 set -euo pipefail
 
 INSTALLED_PARTS="/usr/local/lib/curodav/ctl"
-PARTS=(common core network radicale apps extras atlas adopt preview)
+PARTS=(common core network radicale apps extras atlas adopt preview system)
 
 CTL_SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 CTL_PARTS=""
@@ -64,7 +64,7 @@ for part in "${PARTS[@]}"; do
 done
 
 SERVICE_PARTS=(core voice network)
-ALL_PARTS=(core network firewall apps "${EXTRA_PARTS[@]}" atlas)
+ALL_PARTS=(core system network firewall apps "${EXTRA_PARTS[@]}" atlas)
 
 usage() {
   cat <<EOF
@@ -101,6 +101,11 @@ Backups: made by the app at 10:00, 18:00 and every start
   backup restore SNAPSHOT [--to DIR]      put one ('latest' too) into a new folder, never over the live data
   backup restore SNAPSHOT --live          put one back over the live data: a snapshot of now first, files made since stay
 
+The host: for a server left alone for a year
+  system status                           automatic updates, the clock, the watchdog, the disk
+  system autoupdate on | off              Debian's security updates and cloudflared's, daily by themselves; never a reboot
+  system watchdog                         one look; its timer (set up by every update) restarts a frozen Curodav
+
 Network: reaching it from outside
   network setup [--domain=HOST] [--proxy=cloudflare|manual] [--reconfigure]
   network status | network remove
@@ -111,6 +116,7 @@ Web apps on host names of their own
   apps add sound|pineart|plack|captures HOST   for example: apps add sound sound.example.com
   apps remove APP
   apps split captures [--dry-run | --revert [MOVELIST]]   move Captures' pictures into its own folder (stops Curodav meanwhile)
+  apps split sound|plack|pineart --dry-run [--checksums]   plan moving an app's rows and files out of the hub, changing nothing
   apps captures ai install|remove|status [clip|faces]  Captures' local AI: smart search and faces (about 1.1 GB of models)
 
 Extras: each has install, status and remove
@@ -118,6 +124,9 @@ Extras: each has install, status and remove
   ocr install [--langs=eng+ron]           OCR languages for scanned PDFs
   voice install [--voices=NAME,NAME]      natural read-aloud voices (Piper)
   texign install [--dry-run]              PDF export of notes with Curodav's own Texign (TeX Live, several GB)
+
+Academic
+  academic merge [--dry-run]              move Teaching's classes into Academic as courses you teach (once; the dry run changes nothing)
 
 Atlas moved to Cphy (github.com/istorie-petru/cphy); its maps stay in C: > Maps
   atlas status | atlas remove [--yes]     what an earlier Atlas left: its environment, then its data (${ATLAS_DATA_DEFAULT}) if you say so
@@ -127,6 +136,7 @@ EOF
 list_parts() {
   cat <<'EOF'
   core       the app: install, update, revert, remove, logs, login, backup
+  system     the host: automatic security updates, the clock, the watchdog
   preview    the 'preview' branch run for a while, and the way back to the release
   network    nginx and the Cloudflare Tunnel (or your own proxy): reaching Curodav from outside
   firewall   ufw, allowing ssh only
@@ -289,6 +299,8 @@ cmd_part() {
     apps:captures) [ "${1:-}" = ai ] || { err "Usage: curodav-ctl apps captures ai install|remove|status"; exit 2; }; shift; apps_captures_ai "$@" ;;
     library:install | ocr:install | voice:install | texign:install | atlas:install) "${part}_install" "$@" ;;
     atlas:remove) atlas_remove "$@" ;;
+    system:autoupdate) system_autoupdate "$@" ;;
+    system:watchdog) [ $# -eq 0 ] || { system_usage; exit 2; }; system_watchdog ;;
     *:status)
       [ $# -eq 0 ] || { err "Usage: curodav-ctl ${part} status"; exit 2; }
       part_status "$part" ;;
@@ -299,6 +311,7 @@ cmd_part() {
       case "$part" in
         network) network_usage ;;
         apps) apps_usage ;;
+        system) system_usage ;;
         firewall) err "Usage: curodav-ctl firewall setup | status" ;;
         *) err "Usage: curodav-ctl ${part} install | status | remove" ;;
       esac
@@ -327,7 +340,11 @@ case "${1:-}" in
   login) shift; cmd_login "$@" ;;
   backup) shift; cmd_backup "$@" ;;
   adopt) shift; cmd_adopt "$@" ;;
-  network | firewall | apps | library | ocr | voice | texign | atlas) cmd_part "$@" ;;
+  academic)
+    shift
+    [ "${1:-}" = merge ] || { err "Usage: curodav-ctl academic merge [--dry-run]"; exit 2; }
+    shift; academic_merge "$@" ;;
+  network | firewall | apps | library | ocr | voice | texign | atlas | system) cmd_part "$@" ;;
   radicale)
     err "Radicale was retired in 5.4.1: 'curodav-ctl update' moved what it held into Curodav and took the service away."
     err "Phones get the calendar and contacts through Curodav Mini."

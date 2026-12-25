@@ -209,12 +209,13 @@
   const artistLinks = (names) => names.flatMap((name, i) => [i ? ", " : null, h("a", { href: link("artist", name) }, name)]).filter(Boolean);
   const added = (t) => window.cd.dates.fmtShort(t.added_at, true); // the hub's dates
   function songLine(t, i, list, extra) {
-    const line = h("div", { class: "snd-line" + (chosen.has(i) ? " chosen" : ""), "data-path": t.path, "data-i": i, ondblclick: () => { if (!chosen.size) play(list, i); } },
+    const at = () => Number(line.dataset.i);  // the row's place now: dragging a playlist row moves it without drawing the page again
+    const line = h("div", { class: "snd-line cd-table-row" + (chosen.has(i) ? " chosen" : ""), "data-path": t.path, "data-i": i, ondblclick: () => { if (!chosen.size) play(list, at()); } },
       h("span", { class: "snd-lead" },
         h("button", { type: "button", class: "snd-pick", role: "checkbox", "aria-checked": String(chosen.has(i)), "aria-label": "Select " + title(t), "data-pick": i }, icon("check")),
-        h("button", { type: "button", class: "snd-num", title: "Play " + title(t), "aria-label": "Play " + title(t), onclick: () => play(list, i) }, h("span", {}, String(i + 1)), icon("play"))),
+        h("button", { type: "button", class: "snd-num", title: "Play " + title(t), "aria-label": "Play " + title(t), onclick: () => play(list, at()) }, h("span", {}, String(i + 1)), icon("play"))),
       h("div", { class: "snd-song" }, art(t, 96),
-        h("div", { class: "snd-title", onclick: (e) => { if (!e.target.closest("a")) play(list, i); } },
+        h("div", { class: "snd-title", onclick: (e) => { if (!e.target.closest("a")) play(list, at()); } },
           h("span", {}, h("button", { type: "button", class: "snd-name" }, title(t))), h("span", { class: "snd-sub" }, artistLinks(songArtists(t))))),
       h("a", { class: "snd-album", href: link("album", albumArtist(t), t.album || "No album") }, t.album),
       h("span", { class: "snd-sub snd-added" }, added(t)),
@@ -222,38 +223,57 @@
       h("span", { class: "snd-sub snd-len" }, clock(t.duration)),
       iconButton("More", "more", (e) => songMenu(e.currentTarget, t, extra)));
     if (P.queue[P.index] && P.queue[P.index].path === t.path) line.classList.add("playing");
-    // A hand-made playlist, shown whole, is put in order by dragging.
+    // A hand-made playlist, shown whole, is put in order by dragging: the row moves where it is dropped and the page is not drawn again.
     if (extra && list.length === extra.tracks.length) draggable(line, i, (from, to) => {
       const kept = extra.tracks.slice();
       kept.splice(to, 0, ...kept.splice(from, 1));
-      savePlaylist(extra, kept);
+      list.splice(to, 0, ...list.splice(from, 1));
+      moveRow(line.parentElement, from, to);
+      savePlaylist(extra, kept, null, true);
     });
     return line;
   }
+  // Moves a drawn row and numbers the rows again; the rows' buttons read their place from data-i, so they keep working.
+  function moveRow(box, from, to) {
+    const rows = [...box.querySelectorAll(".snd-line[data-i]")];
+    if (!rows[from] || !rows[to]) return render();
+    if (from < to) rows[to].after(rows[from]); else rows[to].before(rows[from]);
+    if (chosen.size) { chosen.clear(); document.dispatchEvent(new CustomEvent("snd:chosen")); }
+    box.querySelectorAll(".snd-line[data-i]").forEach((row, k) => {
+      row.dataset.i = k;
+      row.querySelector("[data-pick]").dataset.pick = k;
+      row.querySelector(".snd-num span").textContent = String(k + 1);
+    });
+  }
   function draggable(el, i, move) {
     el.draggable = true;
-    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-snd-row", String(i)); e.dataTransfer.effectAllowed = "move"; });
+    const place = () => (el.dataset.i !== undefined ? Number(el.dataset.i) : i);
+    el.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-snd-row", String(place())); e.dataTransfer.effectAllowed = "move"; });
     el.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("text/x-snd-row")) { e.preventDefault(); el.classList.add("drop"); } });
     el.addEventListener("dragleave", () => el.classList.remove("drop"));
     el.addEventListener("drop", (e) => {
       e.preventDefault();
       el.classList.remove("drop");
       const from = +e.dataTransfer.getData("text/x-snd-row");
-      if (from !== i) move(from, i);
+      if (from !== place()) move(from, place());
     });
   }
   const songs = (list, extra) => {
     table = { list, playlist: extra || null };
-    return paged(h("div", { class: "snd-table" },
-      h("div", { class: "snd-line snd-line-head" }, h("span", { class: "snd-num" }, "#"), h("span", {}, "Title"), h("span", { class: "snd-album" }, "Album"),
+    return paged(h("div", { class: "cd-table snd-table" },
+      h("div", { class: "snd-line snd-line-head cd-table-head" }, h("span", { class: "snd-lead" },
+        h("button", { type: "button", class: "snd-pick", role: "checkbox", "aria-checked": "false", "aria-label": "Select all", title: window.t("Select all"), "data-pick-all": true }, icon("check")),
+        h("span", { class: "snd-num" }, "#")), h("span", {}, "Title"), h("span", { class: "snd-album" }, "Album"),
         h("span", { class: "snd-added" }, "Date added"), h("span", {}), h("span", { class: "snd-len" }, "Time"), h("span", {}))), list, (t, i) => songLine(t, i, list, extra));
   };
+  const albumSongs = (list) => { const box = songs(list); box.classList.add("snd-table-album"); return box; };
   const playActions = (list, ...more) => h("div", { class: "snd-actions" },
     h("button", { type: "button", class: "snd-big-play", title: window.t("Play"), "aria-label": "Play", onclick: () => play(list, 0, false) }, icon("play")),
     iconButton("Shuffle play", "shuffle", () => play(list, Math.floor(Math.random() * list.length), true)), ...more);
   const hero = (pictureEl, kind, name, ...facts) => h("div", { class: "snd-head" }, pictureEl,
     h("div", {}, h("div", { class: "snd-kind" }, kind), name, h("div", { class: "snd-sub" }, ...facts)));
-  const heartArt = () => h("span", { class: "snd-art snd-heart-art" }, icon("heart"));
+  // Liked songs wears a made cover like the mixes, always the same one (István 2026-12-24): rings round a filled heart in rose and coral.
+  const heartArt = () => h("span", { class: "snd-art snd-mix-made snd-mix-shape-0 snd-mix-a-rose snd-mix-b-coral snd-mix-c-magenta snd-liked-art" }, icon("heart"));
 
   // ---------------------------------------------------------------- menus
   const closeMenu = () => cd.menu.close();
@@ -301,11 +321,13 @@
     return entries;
   }
   const select = (i) => { chosen.add(i); document.dispatchEvent(new CustomEvent("snd:chosen")); };
-  function savePlaylist(p, tracks, done) {
+  // `quiet`: the page already shows the change (a dragged row), so it is drawn again only when saving fails.
+  function savePlaylist(p, tracks, done, quiet) {
     return attempt(async () => {
-      await api.musicChangePlaylist({ uid: p.uid }, { tracks });
+      try { await api.musicChangePlaylist({ uid: p.uid }, { tracks }); } catch (e) { if (quiet) render(); throw e; }
       p.tracks = tracks;
       if (done) toast(done);
+      if (quiet) return;
       // Only a page that shows playlists is drawn again.
       const { name, args } = route();
       if (name === "home" || name === "playlists" || (name === "playlist" && args[0] === p.uid)) render(); else paintSidebar();
@@ -427,9 +449,11 @@
       const heard = every.filter((a) => newest(a.tracks)).sort((a, b) => newest(b.tracks).localeCompare(newest(a.tracks))).slice(0, 12);
       const ownLists = lib.playlists.filter((p) => p.tracks.length).sort((a, b) => newest(tracksOf(b.tracks)).localeCompare(newest(tracksOf(a.tracks))));
       const album = (a) => quick(link("album", a.artist, a.name), art(a.tracks[0], 96), a.name);
-      const tiles = [liked().length ? quick("#/liked", heartArt(), "Liked Songs") : null,
+      const tiles = [liked().length ? quick("#/liked", heartArt(), "Liked songs") : null,
         ...ownLists.map((p) => quick(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name)),
-        ...[...new Set([...heard, ...fresh].map((a) => a.key))].map((key) => album(every.find((a) => a.key === key)))].filter(Boolean).slice(0, 8);
+        ...[...new Set([...heard, ...fresh].map((a) => a.key))].map((key) => album(every.find((a) => a.key === key)))].filter(Boolean).slice(0, 7);
+      // Guess the song left the sidebar for this card (István 2026-12-24).
+      tiles.push(quick("#/game", h("span", { class: "snd-art snd-guess-art" }, icon("gamepad-2")), "Guess the song"));
       const picks = window.ccPicks.grid(mine(), seed);
       const forYou = window.ccPicks.shuffle(every, day).slice(0, 12);
       const favourites = artists().sort((a, b) => plays(b[1]) - plays(a[1])).slice(0, 12);
@@ -442,17 +466,17 @@
     },
     songs() {
       const list = ordered(mine());
-      return [h("h1", {}, "Songs"), playActions(list), list.length ? songs(list) : none("No songs yet")];
+      return [playActions(list), list.length ? songs(list) : none("No songs yet")];
     },
-    artists: () => { const list = sortArtists(artists()); return [h("h1", {}, "Artists"), list.length ? paged(h("div", { class: "snd-grid" }), list, artistTile) : none("No artists yet")]; },
+    artists: () => { const list = sortArtists(artists()); return [list.length ? paged(h("div", { class: "snd-grid" }), list, artistTile) : none("No artists yet")]; },
     recent: () => { const list = byAdded(); return [h("h1", {}, "New in your library"), list.length ? paged(h("div", { class: "snd-grid" }), list, albumTile) : none("Nothing new")]; },
     liked() {
       const list = liked();
-      return [hero(heartArt(), "Playlist", h("h1", {}, "Liked Songs"), many(list.length, "song")),
-        list.length ? playActions(list) : null, list.length ? songs(ordered(list)) : none("Songs you like show up here")];
+      return [hero(heartArt(), "Playlist", h("h1", {}, "Liked songs"), many(list.length, "song")),
+        list.length ? playActions(list) : null, list.length ? songs(ordered(list)) : none("No liked songs yet")];
     },
-    albums: () => { const list = sortAlbums(albums(mine())); return [h("h1", {}, "Albums"), list.length ? paged(h("div", { class: "snd-grid" }), list, albumTile) : none("No albums yet")]; },
-    genres: () => [h("h1", {}, "Genres"), genres().length ? null : none("No genres yet"), h("div", { class: "snd-grid" }, sortGenres(genres()).map(([name, list]) => tile(link("genre", name), art(list[0], 300), name, many(list.length, "song"))))],
+    albums: () => { const list = sortAlbums(albums(mine())); return [list.length ? paged(h("div", { class: "snd-grid" }), list, albumTile) : none("No albums yet")]; },
+    genres: () => [genres().length ? null : none("No genres yet"), h("div", { class: "snd-grid" }, sortGenres(genres()).map(([name, list]) => tile(link("genre", name), art(list[0], 300), name, many(list.length, "song"))))],
     album(artist, name) {
       const whole = albums(lib.tracks).find((x) => x.artist === artist && x.name === name);
       if (!whole) return [empty("That album is not in your music")];
@@ -461,7 +485,7 @@
       const year = (a.tracks[0].date || "").slice(0, 4);
       return [hero(art(a.tracks[0], 600), "Album", h("h1", {}, a.name), artistLinks(albumArtists(a.tracks[0])),
         " · " + [year, many(a.tracks.length, "song"), clock(a.tracks.reduce((s, t) => s + t.duration, 0))].filter(Boolean).join(" · ")),
-        playActions(a.tracks), songs(a.tracks)];
+        playActions(a.tracks), albumSongs(a.tracks)];
     },
     // An artist's page, as music services have it (István, 2026-12-13): their round picture, Play and Shuffle,
     // their most played songs, the discography by kind, the albums they appear on and artists like them.
@@ -538,7 +562,7 @@
       const similar = iconButton("Play similar songs together", "sparkles", () => play(window.ccPicks.similar(list), 0, false));
       return [hero(picture(p, list), "Playlist", heading, [many(list.length, "song"), p.rules ? "fills itself" : "", missing ? many(missing, "song") + " missing" : ""].filter(Boolean).join(" · "),
           p.description ? h("p", { class: "snd-about" }, p.description) : null),
-        playActions(list, similar, more), list.length ? songs(list, p.rules ? null : p) : empty(p.rules ? "No song fits the rules" : "No songs yet. Add them from a song's menu.")];
+        playActions(list, similar, more), list.length ? songs(list, p.rules ? null : p) : empty(p.rules ? "No song fits the rules" : "No songs yet")];
     },
     search(words) {
       // The search language is sound/query.js: artist:queen year:>1990 is:liked -live, and so on.
@@ -556,13 +580,17 @@
 
   // ---------------------------------------------------------------- the sidebar's playlists
   // The places of the sidebar and the phone's tabs light up for the page shown, and for the pages under them.
-  const UNDER = { album: "albums", artist: "artists", genre: "genres", collection: "home", mix: "home" };
+  const UNDER = { album: "albums", artist: "artists", genre: "songs", genres: "songs", game: "home", collection: "home", mix: "home" };
   function paintSidebar() {
     const { name, args } = route();
     const here = UNDER[name] || name;
     document.querySelectorAll("[data-nav]").forEach((a) => { if (a.dataset.nav === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
     const top = sidePlaylists.scrollTop;
-    sidePlaylists.replaceChildren(...lib.playlists.map((p) => {
+    // Liked songs first, then the five newest playlists (István 2026-12-24); All playlists below has the rest.
+    const liked = h("a", { href: "#/liked", "data-nav": "liked", title: window.t("Liked songs") }, heartArt(), h("span", {}, window.t("Liked songs")));
+    if (name === "liked") liked.setAttribute("aria-current", "page");
+    const newestLists = lib.playlists.slice().sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || ""))).slice(0, 5);
+    sidePlaylists.replaceChildren(liked, ...newestLists.map((p) => {
       const a = h("a", { href: link("playlist", p.uid), title: p.name }, picture(p, tracksOf(p.tracks)), h("span", {}, p.name));
       if (name === "playlist" && args[0] === p.uid) a.setAttribute("aria-current", "page");
       return a;
@@ -613,8 +641,8 @@
     if (name === "lyrics") paintLyrics();
   }
 
-  // ---------------------------------------------------------------- the sidebar: hidden by the header's sidebar button, a drawer on a phone
-  const HIDDEN = KEY + "-side-hidden", drawerButton = document.querySelector("[data-drawer]"), scrim = document.querySelector("[data-scrim]");
+  // ---------------------------------------------------------------- the sidebar: folded to the icon rail by the header's sidebar button, a drawer on a phone
+  const FOLDED = KEY + "-side-folded", HIDDEN = KEY + "-side-hidden", drawerButton = document.querySelector("[data-drawer]"), scrim = document.querySelector("[data-scrim]");
   function drawer(open) {
     document.body.classList.toggle("snd-drawer-open", open);
     scrim.hidden = !open;
@@ -622,9 +650,9 @@
   }
   drawerButton.addEventListener("click", () => {
     if (window.matchMedia("(min-width:721px)").matches) {
-      const off = !document.body.classList.contains("snd-side-hidden");
-      document.body.classList.toggle("snd-side-hidden", off);
-      try { localStorage.setItem(HIDDEN, off ? "1" : ""); } catch (e) { /* storage blocked */ }
+      const fold = !document.body.classList.contains("app-rail");
+      document.body.classList.toggle("app-rail", fold);
+      try { localStorage.setItem(FOLDED, fold ? "1" : ""); localStorage.removeItem(HIDDEN); } catch (e) { /* storage blocked */ }
       return;
     }
     drawer(!document.body.classList.contains("snd-drawer-open"));
@@ -1080,7 +1108,7 @@
 
   // The other scripts (films, extras, selection) add their views and actions to these.
   window.ccSound = { genreList, hasGenre, hero, mixArt, playActions, songs, h, icon, iconButton, empty, toast, api, progress, each, header, route: () => route(), clock, many, openMenu, menuItems, songItems, closeMenu, views, render: () => render(), pauseMusic: () => audio.pause(),
-    audio, chip, art, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); }, lyricsLatinReset,
+    audio, chip, art, heartArt, picture, tile, link, tracksOf, albums, load, attempt, title, albumArtist, takesPart, play, enqueue, songMenu, savePlaylist, byPath: () => byPath, queued: (i) => P.queue[i], favouriteAll, paintLyrics: () => { lyrics = null; paintLyrics(); }, lyricsLatinReset,
     library: () => lib, table: () => table, pick, sorts, words: () => pageWords, chosen, current: () => P.current(), player: P };
 
   // ---------------------------------------------------------------- start
@@ -1094,17 +1122,24 @@
       render();
       return;
     }
-    if (!words) { history.replaceState(null, "", "#/search"); render(); return; }
-    history.replaceState(null, "", link("search", words));
-    render();
+    songsSearch(words);
   });
+  // Searching from a page without a list of its own shows Songs, narrowed by the words (István 2026-12-24).
+  function songsSearch(words) {
+    history.replaceState(null, "", "#/songs");
+    view.dataset.route = "#/songs";  // drawn as the same page, so the words stay
+    pageWords = words;
+    const q = words ? window.ccSoundQuery.compile(words) : null;
+    pageQuery = q && !q.empty ? q : null;
+    render();
+  }
   // The pages are drawn with parts from the scripts after this one (picks.js, extras.js, care.js...), so nothing is drawn before they all ran.
   const scriptsRan = new Promise((ran) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", ran, { once: true }) : ran()));
   scriptsRan.then(() => window.addEventListener("hashchange", () => { closeFull(); render(); if (route().name === "search") { search.value = route().args[0] || ""; search.focus(); } }));
-  search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && !LOCAL.has(route().name) && lib.tracks.length) { history.pushState(null, "", "#/search"); render(); } });
+  search.addEventListener("focus", () => { if (!["search", "care"].includes(route().name) && !LOCAL.has(route().name) && lib.tracks.length) { history.pushState(null, "", "#/songs"); render(); } });
 
   view.append(empty("Loading your music…"));
-  try { if (localStorage.getItem(HIDDEN)) document.body.classList.add("snd-side-hidden"); } catch (e) { /* storage blocked */ }
+  try { if (localStorage.getItem(FOLDED) || localStorage.getItem(HIDDEN)) document.body.classList.add("app-rail"); } catch (e) { /* storage blocked */ }
   let started = false;
   function start() {
     if (started) return;

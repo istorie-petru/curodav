@@ -450,13 +450,17 @@ def start_scheduler(db_path) -> "threading.Event":
     def loop() -> None:
         if stop.wait(60):
             return
+        from . import heartbeat
+
         while True:
+            heartbeat.beat("feeds", 600)  # up to 40 slow sources a pass
             try:
-                with db.connect(db_path) as conn:
+                with db.connect(db_path, reuse_schema=True) as conn:
                     refresh_due(conn)
             except Exception:
                 logger.exception("Feed fetching failed")
             if stop.wait(300):
+                heartbeat.forget("feeds")
                 return
 
     threading.Thread(target=loop, daemon=True, name="feeds").start()

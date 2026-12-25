@@ -79,7 +79,7 @@ def list_tags(conn: sqlite3.Connection, space: str | None = None) -> list[dict[s
 
 
 def tags_of_code(conn: sqlite3.Connection, code: str) -> list[dict[str, Any]]:
-    """The tags carrying a University semester's identification code."""
+    """The tags carrying an Academic period's identification code."""
     return [_tag(dict(r)) for r in conn.execute("SELECT * FROM label_config WHERE code = ? COLLATE NOCASE AND code != '' ORDER BY name COLLATE NOCASE", (code,))]
 
 
@@ -352,7 +352,7 @@ def space_renamed(conn: sqlite3.Connection, old: str, new: str) -> None:
 
 
 def semester_code(conn: sqlite3.Connection) -> str:
-    """The identification code of the current University semester, lowercase; "" when there is none. Tags carrying it are the
+    """The identification code of the current Academic period, lowercase; "" when there is none. Tags carrying it are the
     semester's disciplines."""
     from . import modules
 

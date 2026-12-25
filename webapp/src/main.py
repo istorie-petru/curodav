@@ -175,6 +175,12 @@ async def lifespan(app: FastAPI):
     from . import feeds
 
     feeds_stop = feeds.start_scheduler(settings.db_path)
+    from . import maintenance
+
+    care_stop = maintenance.start_scheduler(settings.db_path)
+    from . import outside
+
+    outside.bind(Path(settings.db_path).parent)
     system_temp = tempfile.tempdir
     if not os.environ.get("TMPDIR"):
         tempfile.tempdir = str(uploads.temp_dir())  # an upload is spooled to disk beside the data: /tmp may be held in memory
@@ -196,6 +202,7 @@ async def lifespan(app: FastAPI):
     tree_stop.set()
     syncthing_stop.set()
     feeds_stop.set()
+    care_stop.set()
     syncthing_service.stop()
     tempfile.tempdir = system_temp
 
@@ -285,8 +292,16 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "Something went wrong. It was logged."}, status_code=500)
 
     @app.get("/health")
-    def health():
-        return {"status": "ok", "version": release.VERSION}
+    def health(deep: int = 0):
+        """Answers while the app serves. `?deep=1` adds the background jobs (heartbeat.py) and answers 503 while one has stopped:
+        the server's watchdog restarts the app then, which brings every job back."""
+        if not deep:
+            return {"status": "ok", "version": release.VERSION}
+        from . import heartbeat
+
+        stopped = heartbeat.stopped()
+        body = {"status": "stopped jobs" if stopped else "ok", "version": release.VERSION, "stopped": stopped, "jobs": heartbeat.status()}
+        return JSONResponse(body, status_code=503 if stopped else 200)
 
     app.include_router(auth.router)
     from .routers import settings_api_access, settings_backups, settings_language, settings_two_step, settings_web_apps
@@ -295,7 +310,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_two_step.router)
     app.include_router(settings_backups.router)
     app.include_router(settings_language.router)
-    from .routers import api_art, api_clients, api_contacts, api_crashes, api_feeds, api_images, api_music, api_music_care, api_habits, api_notebook, api_notifications, api_plack, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth, web_tokens
+    from .routers import api_art, api_clients, api_contacts, api_crashes, api_feeds, api_hub, api_images, api_music, api_music_care, api_habits, api_notebook, api_notifications, api_plack, api_sync, api_teaching, api_v1, api_video, picker, mcp as mcp_router, oauth, sync_pipe, web_tokens
 
     app.include_router(oauth.router)
     app.include_router(web_tokens.router)
@@ -315,6 +330,9 @@ def create_app() -> FastAPI:
     app.include_router(picker.router)
     app.include_router(api_notebook.router)
     app.include_router(api_notifications.router)
+    app.include_router(api_hub.router)
+    app.include_router(api_sync.router)
+    app.include_router(sync_pipe.router)  # the Curodav pipe, outside /api/v1 (canon 5.1, FS-9)
     app.include_router(mcp_router.router)
     app.include_router(dashboard.router)
     app.include_router(search.router)

@@ -1,7 +1,8 @@
 """An app worker's only way to the hub: its /api/v1 and its OAuth endpoints, at CURODAV_HUB_URL.
 
 `token` asks the hub what a phone's bearer token may do (GET /api/v1/token), remembered for CACHE_SECONDS so a page of pictures
-costs one question. "Sign in with Curodav" is a normal OAuth client of the hub (`register`, `exchange`): the hub's consent page sits
+costs one question. `keep_links` sends the app's links with the worker's own token (CURODAV_APP_TOKEN, src/apps/__init__.py).
+"Sign in with Curodav" is a normal OAuth client of the hub (`register`, `exchange`): the hub's consent page sits
 behind its own login, so only the hub's owner can approve, and the token is ended again at once (`revoke`).
 canon: 23. Spheres and the ecosystem
 """
@@ -23,8 +24,9 @@ class HubDown(RuntimeError):
 
 
 class Hub:
-    def __init__(self, base: str, transport: httpx.BaseTransport | None = None):
+    def __init__(self, base: str, transport: httpx.BaseTransport | None = None, app_token: str = ""):
         self.base = base.rstrip("/")
+        self.app_token = app_token  # the worker's own token for the hub contract (CURODAV_APP_TOKEN); "" when the hub gave none
         self.transport = transport
         self._known: dict[str, tuple[float, dict[str, Any] | None]] = {}
         self._lock = threading.Lock()
@@ -72,5 +74,42 @@ class Hub:
         answer = self._request("GET", "/api/v1/profile", headers={"Authorization": f"Bearer {access}"})
         return answer.json() if answer.status_code == 200 else {}
 
+    def picture(self, access: str, kind: str) -> tuple[bytes, str] | None:
+        """The profile's `avatar` or `banner` and its media type, or None when there is none (kit/look.py keeps a copy)."""
+        answer = self._request("GET", f"/api/v1/profile/{kind}", headers={"Authorization": f"Bearer {access}"})
+        if answer.status_code != 200:
+            return None
+        return answer.content, answer.headers.get("content-type", "").split(";")[0].strip()
+
+    def apps(self, access: str) -> list[dict[str, Any]]:
+        """The hub's "All apps" groups (GET /api/v1/apps), [] when the hub has none to give (kit/look.py keeps a copy)."""
+        answer = self._request("GET", "/api/v1/apps", headers={"Authorization": f"Bearer {access}"})
+        groups = answer.json().get("groups") if answer.status_code == 200 else None
+        return groups if isinstance(groups, list) else []
+
     def revoke(self, access: str) -> None:
         self._request("DELETE", "/api/v1/token", headers={"Authorization": f"Bearer {access}"})
+
+    # ------------------------------------------------------------ the hub contract, with the worker's own token
+
+    def keep_links(self, app: str, items: list[dict[str, Any]], gone: list[dict[str, str]]) -> dict[str, Any]:
+        """Sends one batch of the app's links (POST /api/v1/app-links/<app>/batch): `{kept, gone, refused}`. HubDown when the hub
+        does not answer or refuses the batch as a whole, so the caller tries again on its next round."""
+        if not self.app_token:
+            raise HubDown("the hub gave this worker no token")
+        answer = self._request("POST", f"/api/v1/app-links/{app}/batch", json={"items": items, "gone": gone},
+                               headers={"Authorization": f"Bearer {self.app_token}"})
+        if answer.status_code != 200:
+            raise HubDown(f"the hub refused the links: {answer.status_code}")
+        return answer.json()
+
+    def notify(self, app: str, key: str, kind: str, title: str, body: str = "", url: str = "") -> bool:
+        """A bell notification in the hub (POST /api/v1/app-notifications/<app>): True when it was new. HubDown when it was not
+        stored, so the caller may tell it again later (the key keeps it to one)."""
+        if not self.app_token:
+            raise HubDown("the hub gave this worker no token")
+        answer = self._request("POST", f"/api/v1/app-notifications/{app}", json={"key": key, "kind": kind, "title": title, "body": body, "url": url},
+                               headers={"Authorization": f"Bearer {self.app_token}"})
+        if answer.status_code != 200:
+            raise HubDown(f"the hub refused the notification: {answer.status_code}")
+        return bool(answer.json().get("told"))

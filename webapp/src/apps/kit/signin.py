@@ -22,14 +22,14 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from ... import api_contract, api_problems
 from ...api_contract import takes
-from ...api_models import bodies, bodies_captures
+from ...api_models import bodies
 from ...api_models.common import Written
 from ...log import get_logger
-from . import accounts, devices, sessions, store
+from . import accounts, devices, look, pages, sessions, store
 from .hub import HubDown
 from .pages import language
 
@@ -145,9 +145,11 @@ def _signed_in(request: Request, conn: sqlite3.Connection, account_id: int, targ
 def router(name: str) -> APIRouter:
     """The sign-in routes of the app at /`name`."""
     r = APIRouter(prefix=f"/{name}", tags=[f"{name}-signin"])
+    favicon = f"{name}/favicon.svg" if (pages.STATIC / name / "favicon.svg").is_file() else "favicon-32.png"
 
     def page(request: Request, mode: str, status: int = 200, **context):
         return request.app.state.pages.TemplateResponse(request, "kit_auth.html", {"mode": mode, "title": request.app.state.title, "base": f"/{name}",
+                                                                                   "favicon": favicon,
                                                                                    "next": _safe_next(request, request.query_params.get("next")), **context},
                                                         status_code=status)
 
@@ -241,6 +243,14 @@ def router(name: str) -> APIRouter:
         response.delete_cookie(sessions.cookie(name), path=f"/{name}")
         return response
 
+    @r.get("/look/{kind}")
+    def look_picture(request: Request, kind: str, user: dict[str, Any] = Depends(account)):
+        """The admin's profile picture or banner, copied from the hub at sign-in (kit/look.py); nobody else has one here."""
+        got = look.picture(request.app.state.data, kind) if user["admin"] else None
+        if got is None:
+            raise HTTPException(404, "No such picture")
+        return Response(got[0], media_type=got[1], headers={"Cache-Control": "private, max-age=31536000"})
+
     @r.post("/web-token")
     def web_token(request: Request, user: dict[str, Any] = Depends(account), conn: sqlite3.Connection = Depends(connection)):
         """A page's own token for /api/v1/<app>, half an hour long; asking changes nothing about the sign-in."""
@@ -293,6 +303,7 @@ def router(name: str) -> APIRouter:
             if access is None:
                 return page(request, "signin", 400, error="Curodav did not accept the sign-in; try again.")
             profile = hub.profile(access)
+            look.keep_admin(conn, request.app.state.data, hub, access, profile)  # the header wears the hub's theme, accent and pictures
             hub.revoke(access)
         except HubDown as exc:
             return page(request, "signin", 503, error=f"Curodav did not answer ({exc}).")
@@ -327,7 +338,7 @@ def device_router(name: str) -> APIRouter:
         raise HTTPException(status, detail={"error": error, "message": message})
 
     @r.post("/signin", response_model=PhoneSignedIn, operation_id=f"{name}Signin")
-    def phone_signin(request: Request, body: takes(bodies_captures.SignInBody), conn: sqlite3.Connection = Depends(connection)) -> dict[str, Any]:
+    def phone_signin(request: Request, body: takes(bodies.SignInBody), conn: sqlite3.Connection = Depends(connection)) -> dict[str, Any]:
         username, password = str(body.get("username") or ""), str(body.get("password") or "")
         code, device = str(body.get("code") or ""), str(body.get("device") or "")
         keys = ("ip:" + client_ip(request), "user:" + username.strip().lower())

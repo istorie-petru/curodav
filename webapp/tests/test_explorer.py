@@ -287,8 +287,8 @@ def test_no_application_has_subfolders(client):
     with _conn(client) as conn:
         apps = explorer.tree(conn)["apps"] + explorer_apps.tree(conn, None)
     assert {a["key"] for a in apps} >= {"notebook", "library", "contacts"}
-    assert all(a["children"] == [] for a in apps if a["key"] != "feeds")  # every application is one flat list of its files
-    assert [c["key"] for a in apps if a["key"] == "feeds" for c in a["children"]] == ["feeds:sources", "feeds:links"]  # except Feeds: sources and links apart (2026-12-06)
+    assert all(a["children"] == [] for a in apps)  # every application is one flat list of its files
+    assert "feeds" not in {a["key"] for a in apps}  # Feeds moved into Pineart (István 2026-12-24)
 
 
 def test_the_library_is_the_standard_table_and_an_entry_without_a_file_opens_its_page(client):

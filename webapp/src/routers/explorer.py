@@ -9,17 +9,18 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from .. import files_tree, art, db, explorer, explorer_apps, explorer_new, explorer_books, explorer_feeds, explorer_files, explorer_music, explorer_pictures, library_edit, media, modules, tags
+from .. import files_tree, art, db, explorer, explorer_apps, explorer_new, explorer_books, explorer_files, explorer_music, explorer_pictures, library_edit, media, modules, tags
 from ..deps import get_db, respond, templates, validation_response
 
 router = APIRouter(prefix="/explorer", tags=["explorer"])
 
 
-APP_FOLDERS = ("contacts", "finance", "vault", "music", "files", "feeds")
+APP_FOLDERS = ("contacts", "finance", "vault", "music", "files")
 # An app's folder from before the apps had their own pages again (sidebar_apps.py) opens that page.
 APP_PAGES = {"notebook": "/notebook", "journal": "/notebook?view=journal", "templates": "/notebook?view=templates", "terms": "/notebook?view=terms",
              "pinned": "/notebook?view=pinned", "recent": "/notebook?view=recent", "library": "/plack", "contacts": "/contacts",
-             "finance": "/finance/transactions", "vault": "/accounts", "feeds": "/feeds", "feeds:sources": "/feeds", "feeds:links": "/feeds?show=links",
+             "finance": "/finance/transactions", "vault": "/accounts", "feeds": "/pineart#/articles", "feeds:sources": "/pineart#/articles", "feeds:links": "/pineart#/bookmarks",  # Feeds moved into Pineart (2026-12-24)
+            
              "music": "/sound", "pictures": "/pineart"}
 
 
@@ -116,7 +117,7 @@ def explorer_page(request: Request, space: str = "", tag: str = "", kind: str = 
     file_hits = explorer_files.search(conn, folder, q.strip()) if (folder == "files" or folder.startswith("files:")) and q.strip() else None
     table_type = explorer_books.table_type(folder, kind) if modules.is_enabled("library") and not tag else ""
     book_table = bool(table_type)
-    pictures = folder == explorer_pictures.FOLDER and modules.is_enabled("library")
+    pictures = folder == explorer_pictures.FOLDER and modules.is_enabled("pineart")
     sort = sort if sort in dict(explorer.SORTS) else ""  # empty: the folder's own order (Modified for notes and entries)
     view_key = "explorer_view:" + (folder or f"{space}|{tag}|{kind}")
     if view in ("list", "grid"):
@@ -262,9 +263,9 @@ def _info_context(conn, request: Request, type_: str, uid: str):
     if type_ == "binned":
         item = explorer_files.binned_item(conn, uid)
     elif type_ == "picture":
-        item = explorer_pictures.info(conn, uid) if modules.is_enabled("library") else None
+        item = explorer_pictures.info(conn, uid) if modules.is_enabled("pineart") else None
     else:
-        item = explorer_apps.info(conn, type_, uid, _vault_token(request)) if type_ in ("contact", "txn", "vault", "track", "file", "feed", "link") else explorer.info(conn, type_, uid)
+        item = explorer_apps.info(conn, type_, uid, _vault_token(request)) if type_ in ("contact", "txn", "vault", "track", "file") else explorer.info(conn, type_, uid)
     if item is None:
         raise HTTPException(404, "Not found")
     path = ""
@@ -339,8 +340,6 @@ async def update_field(type_: str, uid: str, request: Request, conn=Depends(get_
             if db.get_citation_raw(conn, uid) is None:
                 raise KeyError(uid)
             before = library_edit.apply(conn, {uid: {payload["field"]: payload.get("value") or ""}})
-        elif type_ in ("feed", "link"):
-            explorer_feeds.update_field(conn, type_, uid, payload.get("field") or "", payload.get("value"))
         elif type_ == "track":
             from .. import music
 

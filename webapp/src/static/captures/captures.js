@@ -21,28 +21,21 @@
     const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch (e) { return p; } });
     return { name: parts[0] || "all", arg: parts.slice(1).join("/"), params: Object.fromEntries(new URLSearchParams(search)) };
   };
-  const TIMELINE = new Set(["all", "videos", "favourites", "place", "person"]);
-  // The timeline's filters; Videos, Favourites and a place link are filters too, so the chips show them.
+  // One timeline, narrowed by the Filters panel (István 2026-12-23: not a view per way of looking). A person's page is where they are
+  // named and their faces looked after; it shows their pictures too.
+  const TIMELINE = new Set(["all", "person"]);
+  // The old views' addresses (#/videos, #/favourites, #/place/x, #/folders/x) become the same timeline with that filter.
+  const OLD = { videos: () => ({ kind: "video" }), favourites: () => ({ favourites: "1" }), place: (arg) => ({ place: arg }), folders: (arg) => (arg ? { folder: arg } : {}) };
   function filters(r = route()) {
     if (!TIMELINE.has(r.name)) return {};
     const f = { ...r.params };
-    if (r.name === "videos") f.kind = "video";
-    if (r.name === "favourites") f.favourites = "1";
-    if (r.name === "place") f.place = r.arg;
     if (r.name === "person") f.person = r.arg;
     return f;
   }
   function setFilters(f) {
-    const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== "" && v != null)), keys = Array.from(p.keys());
-    if (p.has("person")) {  // a person has a page of their own, with the other filters after it
-      const id = p.get("person");
-      p.delete("person");
-      location.hash = "#/person/" + encodeURIComponent(id) + (Array.from(p.keys()).length ? "?" + p : "");
-      return;
-    }
-    location.hash = keys.length === 1 && p.get("kind") === "video" ? "#/videos" : keys.length === 1 && p.get("favourites") ? "#/favourites" : "#/" + (keys.length ? "?" + p : "");
+    const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== "" && v != null));
+    location.hash = "#/" + (Array.from(p.keys()).length ? "?" + p : "");
   }
-  const folderHash = (path) => "#/folders" + (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "");
   const dayName = (day) => window.cd.dates.fmtLong(day, { weekday: true }); // the hub's dates, in the window's language
   const clock = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
   const bytes = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
@@ -66,7 +59,6 @@
     if (until) p.until = until;
     if (r.name === "archive" || r.name === "bin") p.state = r.name;
     if (r.name === "album") p.album = r.arg;
-    if (r.name === "folders") p.inside = r.arg;
     return read(api.capturesTimeline(p));
   }
 
@@ -151,7 +143,7 @@
 
   async function render() {
     const mine = ++turn, r = route();
-    if (r.name === "place") { setFilters(filters(r)); return; }
+    if (OLD[r.name]) { location.replace("#/" + (() => { const p = new URLSearchParams({ ...OLD[r.name](r.arg), ...r.params }); return Array.from(p.keys()).length ? "?" + p : ""; })()); return; }
     document.querySelectorAll("[data-tab]").forEach((a) => {
       if (a.dataset.tab === r.name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -161,14 +153,12 @@
     summary = await read(api.capturesSummary());
     if (mine !== turn) return;
     drawSide(r);
-    const peopleTab = document.querySelector('[data-tab="people"]');  // People only where faces are on for this account
-    if (peopleTab) peopleTab.hidden = !(summary.ai && summary.ai.faces);
     if (summary.immich === "full" && !sessionStorage.getItem("cap-immich-full")) {  // once a visit: the import stopped for want of room
       sessionStorage.setItem("cap-immich-full", "1");
       cd.toast("The import from Immich stopped: this account has no room left", { variant: "error" });
     }
     drawScrubber([]);
-    selectButton.hidden = r.name === "places" || r.name === "albums" || r.name === "similar" || r.name === "people";
+    selectButton.hidden = r.name === "places" || r.name === "albums" || r.name === "shared" || r.name === "similar" || r.name === "people";
     if (r.name === "people") {
       await search.chips(null);
       const box = h("div", {});
@@ -178,31 +168,31 @@
     }
     if (r.name === "similar") { await search.chips(null); view.replaceChildren(); return drawSimilar(mine); }
     if (r.name === "places") { await search.chips(null); view.replaceChildren(); return drawPlaces(); }
-    if (r.name === "albums") {
+    if (r.name === "albums" || r.name === "shared") {
       await search.chips(null);
       const box = h("div", {});
-      await Albums.grid(box, helpers);
+      await Albums.grid(box, helpers, r.name === "shared");
       if (mine === turn) view.replaceChildren(...box.childNodes);
       return;
     }
     const f = filters(r), filtered = Object.keys(f).length > 0;
-    const [got, about, folder, who] = await Promise.all([
-      r.name === "folders" ? null : askPage(""),
+    const [got, about, who] = await Promise.all([askPage(""),
       r.name === "album" ? read(api.capturesAlbum({ uid: r.arg })) : null,
-      r.name === "folders" ? read(api.capturesFolders({ path: r.arg })).catch(() => null) : null,
       r.name === "person" ? read(api.capturesPerson({ person: r.arg })).catch(() => null) : null]);
     if (mine !== turn) return;
     const { person: _person, ...chipFilters } = f;  // a person's page shows them in its header, not as a chip
-    await search.chips(TIMELINE.has(r.name) ? (r.name === "person" ? chipFilters : f) : null, got && got.count, summary.total);
+    await search.chips(TIMELINE.has(r.name) ? (r.name === "person" ? chipFilters : f) : null, got && got.count, summary.total, !!(summary.ai && summary.ai.faces));
     if (mine !== turn) return;
     view.replaceChildren();
-    if (r.name === "folders") return drawFolder(folder, mine);
     album = about;
     if (album) view.append(Albums.header(album, helpers));
     else if (who) view.append(People.header(who, helpers));
     else if (TITLES[r.name]) view.append(h("h1", { class: "cap-title" }, TITLES[r.name]));
     if (!got.items.length) {
-      view.append(empty(album && album.kind === "auto" ? "Nothing matches these rules yet" : filtered ? "Nothing matches these filters" : EMPTY[r.name] || "Nothing here"));
+      // The one empty state (canon 2.5): a whole empty timeline has its picture and one action, like Sound's; the rest stay small.
+      if (r.name === "all" && !filtered && !summary.total) view.append(cd("empty", { title: window.t("No pictures yet"), icon: "images" },
+        h("button", { type: "button", class: "btn primary", onclick: () => addWindow() }, cd.icon("upload"), window.t("Add pictures and videos"))));
+      else view.append(empty(album && album.kind === "auto" ? "Nothing matches these rules yet" : filtered ? "Nothing matches these filters" : EMPTY[r.name] || "Nothing here"));
       return;
     }
     next = got.next;
@@ -213,14 +203,13 @@
   // ---------------------------------------------------------------- similar pictures: look-alikes, for review (by their look with the AI, else same-day)
   // A picture clicked is chosen; a group's "Move chosen to bin" bins only those (the files stay), "Keep all" keeps the group as it is.
   async function drawSimilar(mine) {
-    const intro = h("p", { class: "cap-folder-line" }, "Photos from the same day that look alike. Choose the ones you do not need and move them to the bin; the files stay in your Photos folder.");
-    view.append(h("h1", { class: "cap-title" }, "Similar pictures"), intro);
+    // The sidebar's word as the heading, and no how-to line (canon 2.5): each group's two buttons say what they do.
+    view.append(h("h1", { class: "cap-title" }, "Similar"));
     const status = h("p", { class: "cap-folder-line" }, "Comparing your photos…");
     view.append(status);
     let got;
     try { got = await read(api.capturesSimilar()); } catch (e) { status.textContent = window.t("The comparison could not run"); return; }
     if (mine !== turn) return;
-    if (got.by_look) intro.textContent = window.t("Photos that look the same, from any day. Choose the ones you do not need and move them to the bin; the files stay in your Photos folder.");
     status.replaceChildren();
     if (got.waiting && got.by_look) status.append(window.t("%(what)s still to be looked at; that happens quietly on the server.", { what: many(got.waiting, "photo") }));
     else if (got.waiting) status.append(many(got.waiting, "photo") + " still to compare. ", h("button", { type: "button", class: "btn btn-sm outlined", onclick: render }, "Compare more"));
@@ -270,48 +259,27 @@
       const link = h("a", { href: "#/album/" + encodeURIComponent(a.uid), title: a.name + " · " + many(a.count, "item") },
         a.cover ? h("img", { src: "/api/v1/captures/" + a.cover + "/rendition?w=160", alt: "", loading: "lazy" }) : h("span", { class: "cap-side-cover" }, cd.icon("images")),
         h("span", {}, a.name),
-        a.kind === "auto" ? h("span", { class: "cap-auto", title: window.t("Auto album"), "aria-label": "Auto album" }, cd.icon("wand-sparkles"))
-          : a.pinned ? h("span", { class: "cap-pin", title: window.t("Pinned"), "aria-label": "Pinned" }, cd.icon("pin")) : null);
+        a.kind === "auto" ? h("span", { class: "cap-auto", title: window.t("Auto album"), "aria-label": "Auto album" }, cd.icon("wand-sparkles")) : null);  // no pin mark (István 2026-12-24)
       if (r.name === "album" && r.arg === a.uid) link.setAttribute("aria-current", "page");
       return link;
     }));
   }
+  const FOLDED = "captures-side-folded";
+  try { if (localStorage.getItem(FOLDED)) document.body.classList.add("app-rail"); } catch (e) { /* storage blocked */ }
   function drawer(open) {
     document.body.classList.toggle("cap-drawer-open", open);
     scrim.hidden = !open;
     drawerButton.setAttribute("aria-expanded", String(open));
   }
   drawerButton.addEventListener("click", () => {
-    if (window.matchMedia("(min-width:901px)").matches) { document.body.classList.toggle("cap-side-hidden"); return; }
+    if (window.matchMedia("(min-width:721px)").matches) {  // folds to the icon rail, kept on this browser
+      const fold = document.body.classList.toggle("app-rail");  // the pictures glide along (ui/motion.js)
+      try { localStorage.setItem(FOLDED, fold ? "1" : ""); } catch (e) { /* storage blocked */ }
+      return;
+    }
     drawer(!document.body.classList.contains("cap-drawer-open"));
   });
   scrim.addEventListener("click", () => drawer(false));
-
-  // ---------------------------------------------------------------- folders: the real folders of the Photos folder
-  async function drawFolder(folder, mine) {
-    if (!folder) { view.append(empty("This folder is not there any more")); return; }
-    const crumbs = h("nav", { class: "cap-crumbs", "aria-label": "Folder" });
-    folder.crumbs.forEach((c, i) => {
-      if (i) crumbs.append(cd.icon("chevron-right"));
-      crumbs.append(i === folder.crumbs.length - 1 ? h("span", { "aria-current": "page" }, c.name) : h("a", { href: folderHash(c.path) }, c.name));
-    });
-    view.append(crumbs);
-    if (folder.folders.length) {
-      view.append(h("div", { class: "card-grid cap-albums cap-folders" }, folder.folders.map((f) => h("a", { class: "cap-album", href: folderHash(f.path) },
-        h("span", { class: "cap-album-cover" }, f.cover ? h("img", { src: "/api/v1/captures/" + f.cover + "/rendition?w=480", loading: "lazy", alt: "" }) : cd.icon("folder")),
-        h("span", { class: "cap-album-name" }, cd.icon("folder"), h("span", { class: "cap-album-label" }, f.name)),
-        h("span", { class: "cap-album-meta" }, many(f.count, "item"))))));
-    }
-    if (!folder.count) {
-      if (!folder.folders.length) view.append(empty("This folder is empty"));
-      return;
-    }
-    if (folder.folders.length) view.append(h("p", { class: "cap-folder-line" }, many(folder.count, "item") + " in " + folder.name));
-    const got = await askPage("");
-    if (mine !== turn) return;
-    next = got.next;
-    draw(got.items);
-  }
 
   // ---------------------------------------------------------------- the scrubber
   // A thin line on the right that stands for the whole timeline, by how many items each month holds. It shows while the page scrolls
@@ -393,7 +361,8 @@
   }, { passive: true });
 
   function drawPlaces() {
-    if (!summary.places.length) { view.append(empty("No places yet. Pictures with a position are listed here.")); return; }
+    view.append(h("h1", { class: "cap-title" }, "Places"));
+    if (!summary.places.length) { view.append(empty("No places yet")); return; }
     const list = h("div", { class: "cap-places" });
     const search = cd("search-field", { label: "Search places" }).make();
     const rows = summary.places.map((p) => h("button", { type: "button", class: "cap-place", onclick: () => setFilters({ place: p.place }) },
@@ -438,7 +407,7 @@
     resizing = setTimeout(layout, 60);
   }).observe(view);
 
-  // ---------------------------------------------------------------- density: the buttons, and a pinch on a touch screen
+  // ---------------------------------------------------------------- density: the Picture size menu, and a pinch on a touch screen
   function resize(step) {
     const to = Math.max(0, Math.min(HEIGHTS.length - 1, size + step));
     if (to === size) return;
@@ -446,7 +415,10 @@
     try { localStorage.setItem(SIZE_KEY, String(size)); } catch (e) { /* storage blocked */ }
     layout();
   }
-  document.querySelectorAll("[data-size]").forEach((b) => b.addEventListener("click", () => resize(Number(b.dataset.size))));
+  // One header button for the size (canon 2.2: at most two page buttons besides Add); a pinch does the same on a touch screen.
+  const SIZES = ["Very small", "Small", "Medium", "Large", "Very large"];
+  document.querySelectorAll("[data-size-menu]").forEach((b) => b.addEventListener("click", () => cd.menu(b, SIZES.map((label, i) => ({
+    label: window.t(label), checked: i === size, onSelect: () => resize(i - size) })), { label: window.t("Picture size") })));
   const spread = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   let pinch = 0;
   view.addEventListener("touchstart", (e) => { pinch = e.touches.length === 2 ? spread(e.touches) : 0; }, { passive: true });
@@ -843,7 +815,16 @@
       send: async (file, how) => ((await sendOne(file, how)) ? "" : window.t("Already here")),
       onDone: (arrived) => { if (arrived.length) render(); } });
   }
-  document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => addWindow()));
+  // The header's one + (canon 2.2): on Albums it also makes an album, so the page needs no + of its own.
+  document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+    if (route().name !== "albums") { addWindow(); return; }
+    cd.menu(b, [
+      { label: window.t("New album"), icon: "folder-plus", onSelect: () => Albums.openWindow(null, "manual", helpers) },
+      { label: window.t("New auto album"), icon: "wand-sparkles", onSelect: () => Albums.openWindow(null, "auto", helpers) },
+      null,
+      { label: window.t("Add pictures and videos"), icon: "upload", onSelect: () => addWindow() },
+    ], { label: window.t("Add") });
+  }));
   document.body.append(cd("page-drop", { title: window.t("Drop to add to Captures"), note: window.t("Pictures, videos or folders"), folders: true, wanted: accepted,
     when: () => !cd.window.isOpen(), onFiles: addWindow }));
 

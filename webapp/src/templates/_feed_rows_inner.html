@@ -1,9 +1,0 @@
-{% from "_view_rows.html" import vi_row %}
-{% from "_inputs.html" import text_input, choice_input %}
-{% set _upd = '/explorer/' ~ item.type ~ '/' ~ item.uid ~ '/update-field' %}
-{% macro _text_editor(name, value) %}{{ text_input({'name': name, 'value': value or '', 'class': 'vi-input', 'aria-label': name|capitalize}) }}{% endmacro %}
-{% for name, label, ic, value in item.rows %}
-{% if name == 'importance' %}{% call vi_row(ic, label, field=name, url=_upd, editor=choice_input(label, item.importance_options, item.importance), empty='Medium') %}<span class="vi-text">{{ value|capitalize }}</span>{% endcall %}
-{% else %}{% call vi_row(ic, label, field=name, url=_upd, editor=_text_editor(name, value), empty='Add ' ~ label|lower) %}{% if value %}<span class="vi-text">{{ value }}</span>{% else %}<span class="vi-empty">{{ _("Add %(a)s", a=(label|tr|lower)) }}</span>{% endif %}{% endcall %}{% endif %}
-{% endfor %}
-{% for label, value in item.facts %}{% call vi_row('info', label) %}<span class="explorer-clip" title="{{ value }}">{{ (value | fmt_dt) if label in ('Saved', 'Last fetched') else value }}</span>{% endcall %}{% endfor %}

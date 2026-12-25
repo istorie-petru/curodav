@@ -284,7 +284,7 @@ def label_renamed(conn: sqlite3.Connection, old: str, new: str) -> None:
 
 
 def discipline_shelf(conn: sqlite3.Connection) -> str:
-    """The shelf of the current University semester, lowercase, whose tags are disciplines with an edit window; "" when there is none."""
+    """The shelf of the current Academic period, lowercase, whose tags are disciplines with an edit window; "" when there is none."""
     from . import modules
 
     if not modules.is_enabled("academic"):

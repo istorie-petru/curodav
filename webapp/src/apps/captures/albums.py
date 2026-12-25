@@ -261,11 +261,11 @@ def pin(conn: sqlite3.Connection, who: Owner, uid: str, pinned: bool = True) -> 
 
 
 def sidebar(conn: sqlite3.Connection, who: Owner, newest: int = 5) -> list[dict[str, Any]]:
-    """The albums the sidebar shows: the pinned ones, then the newest few that are not pinned."""
+    """The albums the sidebar shows: five at most (István 2026-12-24: no app's sidebar outgrows the hub's), the pinned ones first, then the newest."""
     albums = list_albums(conn, who)
     pinned = [a for a in albums if a["pinned"]]
     recent = sorted((a for a in albums if not a["pinned"]), key=lambda a: a["created_at"], reverse=True)[:newest]
-    return [{k: a[k] for k in ("uid", "name", "kind", "count", "cover", "pinned")} for a in pinned + recent]
+    return [{k: a[k] for k in ("uid", "name", "kind", "count", "cover", "pinned")} for a in (pinned + recent)[:newest]]
 
 
 def change_items(conn: sqlite3.Connection, who: Owner, uid: str, add: list[str] | None = None, remove: list[str] | None = None) -> dict[str, int]:

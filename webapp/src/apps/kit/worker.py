@@ -99,6 +99,10 @@ def environment() -> tuple[Path, int, str, str]:
 def serve(app: FastAPI, port: int) -> None:
     import uvicorn
 
+    from ... import maintenance
+    from . import store
+
     pages.speak_account_language()
+    maintenance.start_database_care(app.state.db_path, store.connect)  # a year without updates: the app's own database is looked after too
     threading.Thread(target=_follow_parent, args=(os.getppid(),), daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1", log_level="warning", access_log=False)

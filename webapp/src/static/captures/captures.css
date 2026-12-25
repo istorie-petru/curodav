@@ -7,10 +7,8 @@
 .cap-filters-foot{align-items:center; justify-content:space-between;}
 .cap-filters-count{font-size:var(--text-sm); color:var(--fg-secondary);}
 .cap-top .icon-btn[aria-pressed="true"]{background:var(--hdr-glass-hover);}
-.cap-mark{display:inline-flex; flex:none; width:30px; height:30px; align-items:center; justify-content:center; border-radius:30%; background:#0891b2; color:#fff;}
 .cap-drawer-btn{display:none;}
-.cap-density{display:flex; gap:var(--space-1);}
-.btn.cap-fab{display:none;}
+.cap-tabbar{display:none;}
 
 /* Suggestions, grouped by kind */
 .cap-suggest{position:fixed; z-index:40; top:calc(var(--cap-top) + 4px); left:max(8px, calc(50% - 320px)); right:max(8px, calc(50% - 320px)); max-height:min(70vh, 560px); overflow-y:auto; padding:var(--space-2); border:1px solid var(--border); border-radius:var(--radius-lg);
@@ -29,17 +27,16 @@
 /* The sidebar: the main app's expanded ribbon */
 .cap-side{position:fixed; z-index:20; top:var(--cap-top); left:0; bottom:0; width:var(--cap-side); box-sizing:border-box; display:flex; flex-direction:column; gap:2px; padding:var(--space-3) var(--space-2);
   overflow-y:auto; background:var(--bg-elevated); border-right:1px solid var(--separator);}
-.cap-side-brand{display:none;}
 .cap-nav{display:flex; flex-direction:column; gap:2px;}
-.cap-nav a, .cap-nav .cap-signout{display:flex; align-items:center; gap:10px; min-height:36px; padding:0 10px; border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-regular); text-decoration:none;}
-.cap-nav .cap-signout{width:100%; border:0; background:none; font-family:inherit; text-align:left; cursor:pointer;}
+.cap-nav a{display:flex; align-items:center; gap:10px; min-height:36px; padding:0 10px; border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-regular); text-decoration:none;}
 .cap-side-fill{flex:1; min-height:var(--space-3);}
-.cap-nav a:hover, .cap-nav .cap-signout:hover{color:var(--fg-primary); background:var(--row-hover); text-decoration:none;}
+.cap-nav a:hover{color:var(--fg-primary); background:var(--row-hover); text-decoration:none;}
 .cap-nav a[aria-current="page"]{color:var(--fg-primary); background:var(--accent-neutral-subtle-strong);}
 .cap-nav a > span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cap-nav img{width:22px; height:22px; border-radius:5px; object-fit:cover; flex:none;}
 .cap-nav .cap-side-cover{display:inline-flex; width:22px; height:22px; align-items:center; justify-content:center; border-radius:5px; background:var(--bg-secondary); color:var(--fg-tertiary); flex:none;}
-.cap-nav .cap-auto, .cap-nav .cap-pin{margin-left:auto; display:inline-flex; color:var(--fg-tertiary);}
+.cap-nav .cap-auto{margin-left:auto; display:inline-flex; color:var(--fg-tertiary);}
+.cap-nav .cap-auto .icon{width:13px; height:13px; min-width:0; min-height:0;}
 .cap-side-label{padding:var(--space-3) 10px 4px; font-size:var(--text-2xs); font-weight:var(--font-weight-regular); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
 .cap-side-sep{height:1px; margin:var(--space-2) 6px; background:var(--separator);}
 .cap-scrim{position:fixed; inset:0; z-index:35; background:var(--overlay-scrim);}
@@ -68,13 +65,14 @@
 .cap-folders > .cap-album{max-width:260px;}
 .cap-folder-line{margin:var(--space-3) 0 0; color:var(--fg-tertiary); font-size:var(--text-sm);}
 .cap-day{scroll-margin-top:calc(var(--cap-top) + 60px);}
-.cap-day h2, .cap-similar h2{margin:var(--space-4) 0 var(--space-2); font-size:var(--text-lg); display:flex; gap:var(--space-2); align-items:baseline;}
+.cap-day h2, .cap-similar h2{margin:var(--space-6) 0 var(--space-2); font-size:var(--text-base); color:var(--fg-secondary); display:flex; gap:var(--space-2); align-items:baseline;}
+.cap-main > .cap-day:first-child h2, .cap-album-head + .cap-day h2, .cap-head + .cap-similar h2{margin-top:0;}
 .cap-day h2 small, .cap-similar h2 small{color:var(--fg-tertiary); font-weight:var(--font-weight-regular); font-size:var(--text-sm);}
 .cap-grid{display:flex; flex-wrap:wrap; gap:4px;}
 .cap-tile{position:relative; flex:none; width:180px; height:180px; border:0; padding:0; background:var(--bg-secondary); border-radius:var(--radius-sm); overflow:hidden; cursor:pointer;}
 .cap-tile img{width:100%; height:100%; object-fit:cover; display:block;}
 .cap-tile .cap-time{position:absolute; right:6px; bottom:6px; display:flex; align-items:center; gap:4px; padding:2px 6px; border-radius:var(--radius-pill); background:rgba(0,0,0,.6); color:#fff; font-size:var(--text-xs);}
-.cap-places{max-width:640px; margin:0 auto;}
+.cap-places{max-width:640px;}
 .cap-place{display:flex; align-items:center; gap:var(--space-3); width:100%; padding:var(--space-3); border:0; border-bottom:1px solid var(--separator); background:none; color:var(--fg-primary); text-align:left; cursor:pointer; font:inherit;}
 .cap-place:hover{background:var(--bg-secondary);}
 .cap-place span:last-child{margin-left:auto; color:var(--fg-tertiary);}
@@ -96,16 +94,19 @@
 .cap-info dd{margin:2px 0 0; font-size:var(--text-sm); overflow-wrap:anywhere;}
 .cap-view .icon-btn[aria-pressed="true"]{background:rgba(255,255,255,.2);}
 .cap-fav{position:absolute; left:6px; top:6px; color:#fff; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));}
-.cap-title{margin:0 0 var(--space-2); font-size:var(--text-xl);}
+/* Three steps of size and colour, never weight (canon 2.6, István 2026-12-23): the page's title, its quiet line, then quiet section headings. */
+.cap-title{margin:0 0 var(--space-4); font-size:var(--text-title); line-height:1.15; color:var(--fg-primary);}
 .cap-places .search-field{margin-bottom:var(--space-3);}
 body.cap-viewing{overflow:hidden;}
 body.cap-viewing .toast-stack{z-index:100;}
 .cap-stage .cap-nav{position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; border-radius:50%; background:rgba(255,255,255,.14); border:0; color:#fff; cursor:pointer;}
 .cap-nav.prev{left:12px;} .cap-nav.next{right:12px;}
-.cap-head{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-2);}
+.cap-head{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4);}
 .cap-head .cap-title{flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cap-albums{--card-min:180px;}
-.cap-albums > .cap-album{max-width:300px;}
+/* Album covers about the size of a picture on the timeline, so the cards never outweigh the page's title (István 2026-12-23). */
+.cap-albums:not(.cap-folders){display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 170px)); gap:var(--space-4) var(--space-3);}
+.cap-album .cap-album-name{font-size:var(--text-sm);}
 .cap-album{display:flex; flex-direction:column; gap:var(--space-1); color:var(--fg-primary); text-decoration:none; border-radius:var(--radius-md);}
 .cap-album-cover{display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:var(--radius-md); overflow:hidden; background:var(--bg-secondary); color:var(--fg-tertiary);}
 .cap-album-cover img{width:100%; height:100%; object-fit:cover; display:block; transition:transform .2s ease;}
@@ -114,9 +115,10 @@ body.cap-viewing .toast-stack{z-index:100;}
 .cap-album-label{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .cap-album-meta{color:var(--fg-tertiary); font-size:var(--text-sm);}
 .cap-auto{display:inline-flex; color:var(--fg-tertiary);}
-.cap-album-head{margin-bottom:var(--space-2);}
-.cap-album-line{margin:0 0 0 44px; color:var(--fg-tertiary); font-size:var(--text-sm);}
-.cap-album-text{margin:var(--space-2) 0 0 44px; max-width:70ch; color:var(--fg-secondary); white-space:pre-line;}
+.cap-album-head{margin-bottom:var(--space-6);}
+.cap-album-head .cap-head{margin-bottom:0;}
+.cap-album-line{margin:4px 0 0; color:var(--fg-tertiary); font-size:var(--text-sm);}
+.cap-album-text{margin:var(--space-3) 0 0; max-width:70ch; color:var(--fg-secondary); white-space:pre-line;}
 .cap-match{margin:0 var(--space-1) var(--space-1); color:var(--fg-secondary); font-size:var(--text-sm);}
 .cap-tile::after{content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; transition:box-shadow .12s ease;}
 .cap-tile img{transition:transform .12s ease;}
@@ -136,39 +138,49 @@ body.cap-viewing .toast-stack{z-index:100;}
 .cap-similar .cap-tile::before{content:""; position:absolute; z-index:1; right:8px; top:8px; width:18px; height:18px; border-radius:50%; border:2px solid #fff; background:rgba(0,0,0,.25); box-shadow:0 1px 3px rgba(0,0,0,.5);}
 .cap-similar .cap-tile.is-selected::before{background:var(--accent); border-color:var(--accent);}
 
-@media (max-width:900px){
+/* A phone (720px and narrower, as every Curodav sidebar): the sidebar is a drawer from the header's sidebar button. */
+@media (max-width:720px){
   .cap{--cap-side:0px;}
   .cap-side{top:0; z-index:40; width:min(300px, 86vw); padding-top:var(--space-3); transform:translateX(-105%); transition:transform var(--dur-panel) var(--ease-panel);}
   .cap-drawer-open .cap-side{transform:none; box-shadow:0 0 40px rgb(0 0 0 / .35);}
-  .cap-side-brand{display:flex; align-items:center; gap:10px; padding:0 10px var(--space-3); font-weight:var(--font-weight-regular);}
+}
+@media (max-width:900px){
   .cap-main{padding-right:44px;}
 }
-@media (max-width:640px){
+@media (max-width:720px){
   .cap-selection{bottom:var(--space-2); padding:var(--space-1) var(--space-2);}
   .cap-album-line, .cap-album-text{margin-left:0;}
   .cap-main{padding:var(--space-2) 28px var(--space-6) var(--space-2);}
   .cap-scrub{width:30px; right:0;}
   .cap-scrub-year{display:none;}
   .cap-scrub-bubble{right:24px;}
-  .cap-add-label, .cap-density{display:none;}
-  .cap-top .cap-add{display:none;}
-  .btn.cap-fab{display:inline-flex; position:fixed; z-index:30; right:16px; bottom:calc(20px + env(safe-area-inset-bottom)); width:56px; height:56px; padding:0; justify-content:center; border-radius:16px; box-shadow:0 6px 18px rgb(0 0 0 / .3);}
-  .cap-selecting .btn.cap-fab{display:none;}
+  /* The four places at the foot, as Sound's and Plack's; the pictures, the scrubber and the selection bar stay above it. */
+  .cap-tabbar{position:fixed; z-index:30; left:0; right:0; bottom:0; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:4px 0 calc(4px + env(safe-area-inset-bottom)); background:var(--bg-elevated); border-top:1px solid var(--separator);}
+  .cap-tabbar a{display:flex; flex-direction:column; align-items:center; gap:2px; min-height:48px; justify-content:center; color:var(--fg-tertiary); font-size:var(--text-2xs); font-weight:var(--font-weight-regular); text-decoration:none;}
+  .cap-tabbar a[aria-current="page"]{color:var(--fg-primary);}
+  .cap-tabbar .icon{width:20px; height:20px;}
+  .cap-main{padding-bottom:calc(72px + env(safe-area-inset-bottom));}
+  .cap-scrub{bottom:calc(64px + env(safe-area-inset-bottom));}
+  .cap-selection{bottom:calc(64px + env(safe-area-inset-bottom));}
   .cap-body{flex-direction:column;}
   .cap-info{width:auto; max-height:40%;}
   .cap-view header{gap:var(--space-1); padding:var(--space-1);}
   .cap-crumbs{font-size:var(--text-base);}
+  .cap-title{font-size:24px;}
   .cap-albums.cap-folders, .cap-albums{--card-min:130px;}
+  .cap-albums:not(.cap-folders){grid-template-columns:repeat(auto-fill, minmax(100px, 1fr));}
   .cap-similar .cap-tile{width:calc(50% - var(--space-1)); height:auto; aspect-ratio:1;}
 }
-/* On a wide screen the header's sidebar button hides the side panel instead of opening a drawer. */
-@media (min-width:901px){
-  .cap.cap-side-hidden{--cap-side:0px;}
-  /* It slides out to the left and back (style.css "Sidebar motion"); the pictures beside it glide along (ui/motion.js). */
-  .cap-side{transition:transform var(--dur-panel) var(--ease-panel), visibility 0s;}
-  .cap-side-hidden .cap-side{width:232px; transform:translateX(-100%); visibility:hidden; transition:transform var(--dur-panel) var(--ease-panel), visibility 0s linear var(--dur-panel);}
+/* On a wider screen the header's sidebar button folds the sidebar to the icon rail of every Curodav sidebar (István 2026-12-24);
+   the albums stay, as their covers. The pictures beside it glide along (ui/motion.js). */
+@media (min-width:721px){
+  .cap.app-rail{--cap-side:var(--nav-rail);}
+  .cap-side{transition:width var(--dur-panel) var(--ease-panel);}
+  .app-rail .cap-side{overflow-x:hidden;}
+  .app-rail .cap-nav a{justify-content:center; gap:0; padding:0;}
+  .app-rail .cap-nav a > span:not(.cap-side-cover){display:none;}
+  .app-rail .cap-side-label{height:1px; padding:0; margin:var(--space-2) 4px; overflow:hidden; font-size:0; background:var(--separator);}
 }
-.cap-nav form{margin:0;}
 
 /* People: round faces in a grid, a person's header, the faces window */
 .cap-people{--card-min:130px;}
@@ -192,3 +204,33 @@ body.cap-viewing .toast-stack{z-index:100;}
 .cap-shared-dot{display:inline-block; width:7px; height:7px; margin-left:6px; border-radius:50%; background:var(--accent); flex:none;}
 .cap-share-note{margin:0 0 var(--space-3); color:var(--fg-secondary);}
 .cap-role{border:0; background:none; text-align:left; font:inherit; color:inherit; cursor:pointer;}
+
+/* Settings (captures_settings.html): Curodav's settings rows in Captures' frame, as Plack's Settings view. A card may hold forms
+   that save as they change, so the separator goes between rows wherever they sit. */
+.cap-settings .settings-stack{max-width:720px;}
+.cap-settings .card .settings-field-row{border-top:1px solid var(--separator);}
+.cap-settings .card > .settings-field-row:first-child, .cap-settings .card > :first-child > .settings-field-row:first-child,
+.cap-settings .card > :first-child > :first-child > .settings-field-row:first-child{border-top:0;}
+.cap-settings .card form{margin:0;}
+.cap-settings .settings-field-row.is-off .settings-field-label{color:var(--fg-tertiary);}
+button.settings-field-row.cap-set-open{width:100%; border:0; border-top:1px solid var(--separator); background:none; font:inherit; color:inherit; text-align:left; cursor:pointer;}
+.cap-settings .card > button.cap-set-open:first-child{border-top:0;}
+.cap-set-value{color:var(--fg-secondary); text-align:right;}
+.cap-set-text{max-width:16em;}
+.cap-set-note{margin:var(--space-3) 0 0; color:var(--fg-secondary); font-size:var(--text-sm);}
+.cap-set-qr svg{width:180px; height:180px; display:block; margin:0 auto;}
+.auth-secret{margin:var(--space-3) 0 0; padding:var(--space-3); border-radius:var(--radius-sm); background:var(--bg-secondary); text-align:center;}
+.auth-secret code{font-size:var(--text-lg); letter-spacing:.06em; user-select:all;}
+@media (max-width:640px){
+  /* A value, a switch, a choice or a ⋯ stays on its row, as in Plack's Settings; a typed box goes under its label (style.css). */
+  .cap-settings .settings-field-row:has(> :is(.cap-set-value, cd-switch, cd-menu, .icon:last-child):last-child){flex-wrap:nowrap;}
+  .cap-settings .settings-field-row:has(> :is(.cap-set-value, cd-switch, cd-menu):last-child) .settings-field-label{flex:1 1 auto; max-width:60%;}
+  .cap-set-value{max-width:50%;}
+  .cap-main.cap-settings{padding:var(--space-5) var(--space-3) calc(80px + env(safe-area-inset-bottom));}
+}
+/* style.css takes a phone page's top padding away for its own header; Captures keeps a little air under the bar, as Plack does. */
+@media (max-width:900px){ body.cap .cap-main{padding-top:var(--space-4);} }
+@media (max-width:640px){ body.cap .cap-main{padding-left:var(--space-3);} }
+.cap-manage{display:inline-flex; align-items:center; gap:6px; text-decoration:none; color:inherit;}
+.cap-section{margin:var(--space-6) 0 var(--space-3); font-size:var(--text-base); font-weight:var(--font-weight-regular); color:var(--fg-secondary);}
+.cap-head + .cap-section{margin-top:0;}

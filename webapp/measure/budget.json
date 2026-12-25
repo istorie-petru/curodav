@@ -1,4 +1,8 @@
 {
+ "GET /api/v1/changes": {
+  "queries": 10,
+  "best_ms": 6.7
+ },
  "GET /api/v1/citations": {
   "queries": 17,
   "best_ms": 8.3
@@ -306,6 +310,14 @@
  "GET /api/v1/sources": {
   "queries": 10,
   "best_ms": 5.7
+ },
+ "GET /api/v1/spaces": {
+  "queries": 10,
+  "best_ms": 6.1
+ },
+ "GET /api/v1/tags": {
+  "queries": 11,
+  "best_ms": 6.1
  },
  "GET /api/v1/tasks": {
   "queries": 13,

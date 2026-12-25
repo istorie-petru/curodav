@@ -231,7 +231,9 @@ def page_types() -> dict[str, str]:
 
 CORE_APPS = (("notebook", i18n.N_("Notebook"), "/settings/notebook", "notebook", "Notes, journal, entries and citations"),
              ("library", i18n.N_("Plack"), "/settings/web-apps/plack", "book-open", "Books, films and other works, with reading and watching progress"),
-             ("finance", i18n.N_("Finance"), "/settings/finance", "dollar-sign", "Accounts and transactions"))
+             ("finance", i18n.N_("Finance"), "/settings/finance", "dollar-sign", "Accounts and transactions"),
+             # Pineart stands on its own (István 2026-12-24): the pictures you collect, and Feeds' articles and bookmarks.
+             ("pineart", "Pineart", "/settings/web-apps/pineart", "image", "Pictures you collect, boards, and your feeds and bookmarks"))
 for _key, _title, _url, _icon, _description in CORE_APPS:
     register(Module(_key, _title, _url, icon=_icon, description=_description))
 

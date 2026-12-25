@@ -1,0 +1,70 @@
+/* Pineart's Articles and Bookmarks (reader.js): list rows in a centred 760 px column, as Curodav's list pages (canon 2.7).
+   No bold, no coloured text: a read article is quieter by its muted colour alone (canon 2.4, 2.6). */
+.pa-reading [data-pa-sort]{display:none;}
+.pa-read-tools{display:inline-flex; align-items:center; gap:4px;}
+.pa-read-tools[hidden], .pa-read-tabs[hidden]{display:none;}
+
+.pa-read{max-width:760px; margin:0 auto; padding:var(--space-4, 16px) var(--space-4, 16px) var(--space-10, 48px);}
+.pa-read-list{display:flex; flex-direction:column; gap:2px;}
+.pa-read-row{display:flex; align-items:center; gap:var(--space-2, 8px); padding:4px 4px 4px 12px; border-radius:var(--radius-md); transition:background-color var(--dur-fast) var(--ease-standard);}
+.pa-read-row:hover{background:var(--bg-secondary);}
+.pa-read-main{display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; padding:8px 0; border:0; background:none; color:var(--fg-primary); font:inherit; text-align:left; text-decoration:none; cursor:pointer;}
+.pa-read-main:hover{text-decoration:none;}
+.pa-read-meta{display:flex; align-items:center; gap:6px; font-size:var(--text-sm); color:var(--fg-tertiary);}
+.pa-read-meta .icon{width:14px; height:14px; min-width:14px;}
+.pa-read-title{font-size:var(--text-md, 15px); line-height:1.35; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;}
+.pa-read-sub{font-size:var(--text-sm); color:var(--fg-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.pa-read-row.is-read .pa-read-title{color:var(--fg-secondary);}
+.pa-read-end{height:1px;}
+
+/* A row's ⋯ waits for the pointer; on touch it always shows. */
+@media (hover:hover){ .pa-read-row:not(:hover):not(:focus-within) .pa-read-more{visibility:hidden;} }
+
+.pa-read-group + .pa-read-group{margin-top:var(--space-6, 24px);}
+.pa-read-group-title{padding:0 12px 6px; font-size:var(--text-sm); color:var(--fg-tertiary);}
+
+/* Bookmarks: a wider column for its table. */
+.pa-read.is-wide{max-width:1040px;}
+/* Bookmarks: the one table look (ui/kit/table.css), a slim ⋯ column at the end. */
+.pa-bm-title a{color:var(--fg-primary); text-decoration:none;}
+.pa-bm-title a:hover{text-decoration:underline;}
+.pa-bm-note{display:block; font-size:var(--text-sm); color:var(--fg-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:48ch;}
+.pa-bm-site, .pa-bm-day{white-space:nowrap;}
+.pa-bm-keys cd-pill + cd-pill{margin-left:4px;}
+.pa-bm-act{width:40px; text-align:right;}
+/* Picking several: the box shows on hover and stays while any row is picked; the bar floats at the foot, as Sound's. */
+.pa-bm-table .col-select{width:32px; padding-right:0;}
+.pa-bm-table :is(.pa-bm-pick, .pa-bm-pick-all){margin:0; accent-color:var(--accent); cursor:pointer;}
+@media (hover:hover){
+  .pa-bm-table:not(.choosing) .pa-bm-pick{opacity:0;}
+  .pa-bm-table:not(.choosing) tr:hover .pa-bm-pick, .pa-bm-pick:focus-visible{opacity:1;}
+}
+.pa-bm-table.choosing tbody tr{cursor:pointer; user-select:none;}
+.pa-bm-table tbody tr{cursor:default;}
+.pa-selection{position:sticky; bottom:16px; z-index:5; display:flex; align-items:center; gap:4px; flex-wrap:wrap; width:max-content; max-width:100%; margin:16px auto 0; padding:8px 12px; border-radius:var(--radius-control); background:var(--bg-elevated); box-shadow:var(--elevation-2, 0 8px 24px rgb(0 0 0 / .2));}
+.pa-selection[hidden]{display:none;}
+.pa-sel-count{margin-right:8px; color:var(--fg-secondary);}
+
+.pa-read-article{display:flex; flex-direction:column; gap:var(--space-3, 12px);}
+.pa-read-facts{font-size:var(--text-sm); color:var(--fg-secondary);}
+.pa-read-article p{margin:0; line-height:1.6;}
+
+.pa-read-feed{display:flex; align-items:center; gap:var(--space-2, 8px);}
+.pa-read-feed .vi-k{flex:1; min-width:0;}
+.pa-read-feed-name{color:var(--fg-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.pa-read-feed-facts{font-size:var(--text-sm); color:var(--fg-secondary); white-space:nowrap;}
+
+.pa-read-phone-bar{display:none;}
+@media (max-width:720px){
+  .pa-hdr .pa-read-tools, .pa-hdr .pa-read-tabs{display:none;}
+  .pa-read-phone-bar{display:flex; align-items:center; gap:4px; margin-bottom:var(--space-2, 8px);}
+  .pa-read-phone-tabs{display:flex; gap:4px; margin-right:auto;}
+  .pa-read-phone-tabs a{padding:6px 12px; border-radius:var(--radius-pill); color:var(--fg-secondary); font-size:var(--text-sm); text-decoration:none;}
+  .pa-read-phone-tabs a.active{background:var(--selected-bg); color:var(--fg-primary);}
+}
+@media (max-width:640px){
+  .pa-read{padding:var(--space-2, 8px) var(--space-2, 8px) 96px;}
+  .pa-read-feed-facts{display:none;}
+  .pa-selection{bottom:88px;}
+  .pa-selection .btn span{display:none;}
+}

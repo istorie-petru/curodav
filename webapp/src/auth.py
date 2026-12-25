@@ -80,6 +80,9 @@ PBKDF2_ITERATIONS = 600_000
 # CC_AUTH_SECRET can't be rotated at all (see rotate_session_secret's own
 # docstring).
 SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
+# A sign-in that is used stays: once a valid cookie has less than this left, a page load gets a fresh one for another
+# SESSION_MAX_AGE_SECONDS (same session id, so Sign out everywhere still ends it). Only a month without opening Curodav signs out.
+SESSION_RENEW_WITHIN_SECONDS = 60 * 60 * 24 * 15
 
 PUBLIC_PATHS = {"/login", "/login/code", "/health"}
 
@@ -426,6 +429,22 @@ def read_session_token(secret: str, token: str | None) -> str | None:
     return sub if isinstance(sub, str) else None
 
 
+def session_renewal(secret: str, token: str, now: float | None = None) -> str | None:
+    """A fresh cookie value for a valid `token` that ends within SESSION_RENEW_WITHIN_SECONDS, else None."""
+    username = read_session_token(secret, token)
+    if username is None:
+        return None
+    try:
+        b64 = token.split(".", 1)[0]
+        exp = json.loads(base64.urlsafe_b64decode(b64 + "=" * (-len(b64) % 4))).get("exp")
+    except Exception:
+        return None
+    now = time.time() if now is None else now
+    if not isinstance(exp, int) or exp - now > SESSION_RENEW_WITHIN_SECONDS:
+        return None
+    return make_session_token(secret, username, sid=session_id(token))
+
+
 def _wants_json(scope: dict) -> bool:
     """Whether an unauthenticated request to a protected route should get a
     401 JSON instead of a login redirect -- true for the `/api/*` surface
@@ -538,7 +557,19 @@ class AuthMiddleware:
         if token:
             secret = self._get_secret(settings, scope)
             if read_session_token(secret, token) and self._session_live(settings, token):
-                return await self.app(scope, receive, send)
+                fresh = session_renewal(secret, token) if scope["method"] == "GET" and not _wants_json(scope) else None
+                if fresh is None:
+                    return await self.app(scope, receive, send)
+                secure = is_secure_request(request)
+
+                async def renewing(message):
+                    if message["type"] == "http.response.start":
+                        cookie = (f"{SESSION_COOKIE}={fresh}; Max-Age={SESSION_MAX_AGE_SECONDS}; Path=/; HttpOnly; SameSite=lax"
+                                  + ("; Secure" if secure else ""))
+                        message = {**message, "headers": [*message.get("headers", []), (b"set-cookie", cookie.encode("latin-1"))]}
+                    await send(message)
+
+                return await self.app(scope, receive, renewing)
 
         return await self._deny(scope, receive, send, "/login")
 
@@ -656,7 +687,13 @@ _login_attempts: dict[str, list[float]] = {}
 
 def _prune(key: str, now: float) -> list[float]:
     attempts = [t for t in _login_attempts.get(key, []) if now - t < RATE_LIMIT_WINDOW_SECONDS]
-    _login_attempts[key] = attempts
+    if attempts:
+        _login_attempts[key] = attempts
+    else:  # an address seen once is not kept for ever: a year of internet scanners would pile up here
+        _login_attempts.pop(key, None)
+    if len(_login_attempts) > 10_000:
+        for old in [k for k, v in _login_attempts.items() if not v or now - v[-1] >= RATE_LIMIT_WINDOW_SECONDS]:
+            _login_attempts.pop(old, None)
     return attempts
 
 

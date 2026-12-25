@@ -1,4 +1,4 @@
-/* The apps' own pages beside the explorer: Notebook (notebook_page.html) and Feeds (feeds_page.html). A list of views on the left,
+/* The apps' own pages beside the explorer: Notebook (notebook_page.html). A list of views on the left,
    the chosen view's rows on the right; notes and articles open in a window over the page. */
 /* The reading font of notes (static/fonts/literata), for articles opened from Feeds. */
 @font-face{font-family:"Literata"; font-style:normal; font-weight:200 900; font-display:swap; src:url("/static/fonts/literata/literata-latin-wght-normal.woff2") format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
@@ -67,11 +67,6 @@
 .nbp-source-edit{opacity:0; flex:none;}
 .nbp-source:hover .nbp-source-edit, .nbp-source-edit:focus-visible{opacity:1;}
 .nbp-more{display:block; width:fit-content; margin:var(--space-4) auto;}
-.feed-article{font-family:"Literata", Georgia, serif; font-size:1.0625rem; line-height:1.65; max-width:68ch;}
-.feed-article p:first-child{margin-top:var(--space-2);}
-.feed-article img{max-width:100%; height:auto;}
-.feed-article-none{color:var(--fg-tertiary); font-family:inherit;}
-.feed-article-meta{color:var(--fg-tertiary); font-size:var(--text-sm);}
 /* Settings, Appearance, Sidebar (sidebar_settings.js). */
 .sidebar-app-row{gap:var(--space-2);}
 .sidebar-app-grip{cursor:grab; color:var(--fg-tertiary); flex:none;}

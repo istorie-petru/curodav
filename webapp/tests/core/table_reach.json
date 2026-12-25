@@ -1,0 +1,68 @@
+{
+ "api_history.py": [
+  "citation_ratings",
+  "citations"
+ ],
+ "api_media.py": [
+  "book_annotations",
+  "book_reading_state",
+  "citation_editions"
+ ],
+ "api_notebook.py": [
+  "citation_editions"
+ ],
+ "art_images.py": [
+  "citations"
+ ],
+ "auto_backups.py": [
+  "citations"
+ ],
+ "data_health.py": [
+  "citations"
+ ],
+ "db/labels.py": [
+  "citations"
+ ],
+ "db/notebook.py": [
+  "citation_editions",
+  "citations"
+ ],
+ "demo_data.py": [
+  "citations"
+ ],
+ "explorer.py": [
+  "art_items",
+  "citations"
+ ],
+ "explorer_books.py": [
+  "citation_editions"
+ ],
+ "explorer_music.py": [
+  "music_playlists",
+  "music_tracks"
+ ],
+ "explorer_pictures.py": [
+  "art_items"
+ ],
+ "feeds.py": [
+  "art_tags"
+ ],
+ "files_tree.py": [
+  "art_items",
+  "citation_editions"
+ ],
+ "notebook_markdown_names.py": [
+  "citation_handles"
+ ],
+ "search_more.py": [
+  "music_tracks"
+ ],
+ "settings_apps.py": [
+  "art_item_tags",
+  "art_items",
+  "art_tags"
+ ],
+ "tags.py": [
+  "citations"
+ ]
+}

@@ -19,11 +19,11 @@ WHAT = {
     "search": "Search", "list_notes": "List notes", "get_note": "Read note", "list_citations": "List library",
     "get_citation": "Read library entry", "list_entries": "List entries", "get_entry": "Read entry", "list_entry_kinds": "List entry kinds",
     "list_tasks": "List tasks", "get_task": "Read task", "list_events": "List events", "get_event": "Read event",
-    "media_now": "Reading and watching", "academic_overview": "Semester", "list_exams": "Exams", "get_discipline": "Read discipline",
+    "media_now": "Reading and watching", "academic_overview": "Period", "list_exams": "Exams", "get_discipline": "Read discipline",
     "list_organisation": "Spaces and tags", "list_note_versions": "Note versions", "edit_note": "Edit note",
     "restore_note_version": "Restore note version", "create_note": "Create note", "rename_note": "Rename note", "set_note_tag": "Tag note",
     "set_note_properties": "Note properties", "library_entry_types": "Library types", "library_save_entry": "Save library entry",
-    "library_set_tracking": "Track library entry", "academic_save_semester": "Save semester", "academic_save_discipline": "Save discipline",
+    "library_set_tracking": "Track library entry", "academic_save_semester": "Save period", "academic_save_discipline": "Save discipline",
     "academic_set_course_sheet": "Course sheet", "academic_set_teachers": "Teachers", "academic_save_class_slot": "Timetable",
     "academic_save_evaluation": "Evaluation", "academic_save_reading": "Reading",
     "academic_save_homework": "Homework",
@@ -33,7 +33,7 @@ WHAT = {
     "add_time_allocation": "Set time aside", "backup_status": "Backup status", "add_finance_account": "Add money account",
     "set_spending_limit": "Monthly limit", "finance_year": "A year of money", "new_playlist": "Make playlist", "book_highlights": "Book highlights",
     "list_plack_collections": "Plack collections", "add_to_plack_collection": "Add to collection",
-    "plack_edit_details": "Edit Plack details", "plack_genres": "Plack genres", "note_on_plack_item": "Note on Plack item",
+    "plack_edit_details": "Edit Plack details", "plack_genres": "Plack genres", "plack_set_genres": "Set Plack genres", "note_on_plack_item": "Note on Plack item",
     "note_guide": "Note guide", "save_plack_collection": "Save collection",
     "plack_care": "Library care", "plack_look_up": "Look up online", "plack_review": "Found details", "plack_accept": "Accept details",
     "plack_merge_authors": "Merge authors", "plack_undo": "Undo care change", "plack_files": "Book files", "plack_add_new_books": "Add new books",
@@ -82,7 +82,7 @@ def describe_tool(conn: sqlite3.Connection, name: str, args: Any) -> tuple[str, 
 
 _PATHS = {"search": "Search", "notes": "Notes", "citations": "Library", "entries": "Entries", "entry-kinds": "Entry kinds",
           "tasks": i18n.N_("Tasks"), "events": "Events", "habits": "Habits", "organisation": "Spaces and tags", "media": "Reading and watching",
-          "university": "University", "note-versions": "Note version", "finance": "Finance"}
+          "university": "Academic", "note-versions": "Note version", "finance": "Finance"}
 
 
 def describe_request(conn: sqlite3.Connection, method: str, path: str, query: str = "") -> tuple[str, str]:

@@ -1103,6 +1103,7 @@ def get_citation(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
     for field in ("doi", "url", "publisher", "place", "edition", "isbn"):
         c[field] = next((e[field] for e in editions if e[field]), "") or c[field]
     c["year"] = c["year"] or next((e["year"] for e in editions if e["year"]), "")
+    c["edition_count"] = len(editions)  # Plack's entry page says how many editions there are, with no second query
     return c
 
 

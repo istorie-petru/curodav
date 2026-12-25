@@ -350,14 +350,19 @@ def run_once(conn, now: datetime | None = None, sender=None) -> int:
 
 
 def _loop(db_path, stop_event: threading.Event) -> None:
+    from . import heartbeat
+
     while not stop_event.is_set():
+        heartbeat.beat("reminders", TICK_SECONDS)
         try:
-            with db.connect(db_path) as conn:
+            with db.connect(db_path, reuse_schema=True) as conn:  # the schema was set up at start: a full check every minute held write locks for nothing
                 with perf.timed("background", "reminder check"):
                     run_once(conn)
-                    from . import notifications
+                    from . import change_feed, notifications
 
                     notifications.prune(conn)
+                    change_feed.prune(conn)  # the apps' changes feed keeps KEEP_DAYS
+                    conn.commit()
         except Exception:
             log.exception("Reminder tick failed; will retry next minute")
         stop_event.wait(TICK_SECONDS)

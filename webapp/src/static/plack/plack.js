@@ -1,12 +1,12 @@
 /* Curodav Plack in the browser: Home (what to go on with, then shelves), Search (your library and the lookup sources in one
-   place, AniList-like), Tracking (the list by status) and Library (every cover), with an entry opening in the right panel
-   (István 2026-12-13). Books open in the reader, films and episodes play here, full screen.
+   place, AniList-like), Tracking (the list by status) and Library (every cover); an entry and a source's result open as pages
+   of their own (István 2026-12-23). Plack Books, Asiart, Video and Games share this file (PARTS). Books open in the reader, films and episodes play here, full screen.
    Tracking is never finer than what the server holds: a book shows how far it was read, a film or series the episodes played
    from the server, everything else its status. Status and rating are the only things changed here.
    Data comes from /api/v1/media through the generated client (static/api), covers and videos from there too, opened by the media cookie. */
 (function () {
   "use strict";
-  const view = document.getElementById("view"), panel = document.getElementById("panel");
+  const view = document.getElementById("view");
   const scrim = document.querySelector("[data-scrim]"), drawerButton = document.querySelector("[data-drawer]");
   const sideCollections = document.querySelector("[data-side-collections]");
   const field = document.querySelector("[data-search]"), filtersButton = document.querySelector("[data-plk-filters]");
@@ -16,25 +16,34 @@
   const tn = (one, many, n) => (window.tn ? window.tn(one, many, n) : (n === 1 ? one : many).replace("%(num)s", n));
   const STATUSES = ["current", "planned", "finished", "paused", "dropped"];
   const NEUTRAL = { current: "In progress", planned: "Planned", finished: "Finished", paused: "On hold", dropped: "Dropped" };
-  const HEADINGS = { current: "Watching and reading", planned: "To watch or read", finished: "Finished", paused: "On hold", dropped: "Dropped" };
+  // Plack's parts (István 2026-12-23; its words translated here, once): /plack/books, /plack/asiart, /plack/video and /plack/games are pages of their own, each
+  // with its own sidebar, Home and tracker and the same look. `kinds` are what it holds, `find` what Search asks the sources for.
+  const PARTS = {
+    books: { kinds: ["book", "comic", "article"], find: ["book"], headings: { current: t("Reading"), planned: t("To read") }, plan: t("Plan to read"), none: t("No books yet"), drop: t("Books, comics and articles") },
+    asiart: { kinds: ["manga", "anime"], find: ["manga", "anime"], headings: { current: t("Reading and watching"), planned: t("To read or watch") }, plan: t("Plan to read or watch"), none: t("No manga or anime yet"), drop: t("Manga chapters and anime episodes") },
+    video: { kinds: ["film", "tv"], find: ["film", "tv"], headings: { current: t("Watching"), planned: t("To watch") }, plan: t("Plan to watch"), none: t("No films or series yet"), drop: t("Films and episodes") },
+    games: { kinds: ["game"], find: [], headings: { current: t("Playing"), planned: t("To play") }, plan: t("Plan to play"), none: t("No games yet"), drop: t("Books, comics, films and episodes") },
+  };
+  const PART_KEY = PARTS[document.body.dataset.part] ? document.body.dataset.part : "books", PART = PARTS[PART_KEY];
+  const PART_OF = { manga: "asiart", anime: "asiart", film: "video", tv: "video", game: "games" };
+  const HEADINGS = { current: "Watching and reading", planned: "To watch or read", finished: "Finished", paused: "On hold", dropped: "Dropped", ...PART.headings };
   // The kinds the tabs offer, in this order, when the library holds any; Search asks the sources for these five.
-  const KINDS = [["book", "Books"], ["manga", "Manga"], ["comic", "Comics"], ["tv", "Series"], ["anime", "Anime"], ["film", "Films"], ["game", "Games"]];
-  const FIND_KINDS = [["book", "Books"], ["manga", "Manga"], ["anime", "Anime"], ["tv", "Series"], ["film", "Films"]];
+  const KINDS = [["book", "Books"], ["manga", "Manga"], ["comic", "Comics"], ["article", "Articles"], ["tv", "Series"], ["anime", "Anime"], ["film", "Films"], ["game", "Games"]];
+  const FIND_KINDS = [["book", "Books"], ["manga", "Manga"], ["anime", "Anime"], ["tv", "Series"], ["film", "Films"]].filter(([k]) => PART.find.includes(k));
   const ORDERS = [["recent", "Last opened"], ["added", "Newest added"], ["title", "Title"], ["author", "Author"], ["year", "Year"], ["rating", "Rating"], ["started", "Started"], ["finished", "Finished"]];
   // Tracking and Library show as a list, a table or a grid, picked in the header's View, sort and filter panel (István 2026-12-17).
   const LAYOUTS = [["list", "List"], ["table", "Table"], ["grid", "Grid"]];
   const SCREEN = new Set(["film", "tv", "anime"]);
-  // The header's three views (István 2026-12-13): Books, Comics and Shows; none picked shows everything, games included.
-  const VIEWS = { books: (type) => !["manga", "comic", "film", "tv", "anime", "game"].includes(type), comics: (type) => type === "manga" || type === "comic", shows: (type) => SCREEN.has(type) };
-  const VIEW_FIND = { books: ["book"], comics: ["manga"], shows: ["anime", "tv", "film"] };
-  const FKEY = "cc-plack-filters";
+  const FKEY = "cc-plack-filters-" + PART_KEY;  // each part keeps its own filters
 
-  let lib = { items: [], words: {}, scale: { top: 5, step: 1 } }, byUid = new Map(), loaded = false;
-  let open = null; // {uid} or {found} in the panel
+  let lib = { items: [], words: {}, scale: { top: 5, step: 1 } }, byUid = new Map(), allByUid = new Map(), loaded = false;
+  let open = null; // {uid} of the entry whose page shows
+  let asked = "";  // an entry asked for by the address (?open=<uid>), opened once the library is read
   let query = "", searchTimer = 0, turn = 0;
   const browseKept = new Map();
   let f = {};
   try { f = JSON.parse(sessionStorage.getItem(FKEY) || "{}") || {}; } catch (e) { f = {}; }
+  delete f.view;  // the header's old Books, Comics and Shows views, kept from before 2026-12-23
 
   // ---- small helpers ----
   const h = cd.h, icon = cd.icon;
@@ -70,11 +79,20 @@
       if (!loaded) view.replaceChildren(empty(t("The library could not be read. Please reload the page.")));
       return;
     }
+    // Every page of this part shows only its own kinds; an entry of another part is still found, to send it there.
+    allByUid = new Map(lib.items.map((i) => [i.uid, i]));
+    lib.items = lib.items.filter(inPart);
     byUid = new Map(lib.items.map((i) => [i.uid, i]));
     loaded = true;
+    paintKinds();
     paintCollections();
+    if (asked) {  // ?open=<uid>: its page, on its own part's page
+      const uid = asked;
+      asked = "";
+      if (!byUid.has(uid) && allByUid.has(uid)) { openItem(uid); return; }
+      history.replaceState(null, "", location.pathname + "#/item/" + encodeURIComponent(uid));
+    }
     render();
-    if (open && open.uid) { if (byUid.has(open.uid)) drawItem(open.uid, false); else closePanel(); }
   }
 
   // ---- covers and cards ----
@@ -151,8 +169,15 @@
     return null;
   }
 
-  // ---- the views and the order ----
-  const ofKind = (items) => (VIEWS[f.view] ? items.filter((i) => VIEWS[f.view](i.type)) : items);
+  // ---- the kind and the order ----
+  // The kind is a filter like the others (István 2026-12-23, the header's three views gone): on the pages whose Filters offer
+  // it, never on Home or Search, which show every kind.
+  const KIND_PAGES = new Set(["library", "tracking", "genre", "genres", "authors"]);
+  // Journal articles, web pages, theses and reports are Articles; a book chapter and anything else unknown is a book.
+  const ARTICLES = new Set(["article-journal", "conference-paper", "report", "thesis", "webpage"]);
+  const typeOf = (type) => (ARTICLES.has(type) ? "article" : KINDS.some(([k]) => k === type) ? type : "book");
+  const inPart = (item) => PART.kinds.includes(typeOf(item.type));
+  const ofKind = (items) => (f.kind && KIND_PAGES.has(route().name) ? items.filter((i) => typeOf(i.type) === f.kind) : items);
   const matches = (item, q) => !q || fold([item.title, item.authors.join(" "), item.series, item.year, item.tags.join(" ")].join(" ")).includes(fold(q));
   function order(items, how) {
     const by = {
@@ -182,20 +207,40 @@
     return h("div", { class: "plk-cont", role: "button", tabindex: "0", "data-uid": item.uid, onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
       cover(item, 200), h("span", { class: "plk-cont-text" }, h("strong", {}, item.title), h("span", { class: "plk-card-sub" }, line), p ? bar(p.value) : null), playBtn);
   }
+  function heroCard(item, next) {
+    const a = action(item), p = progress(item);
+    let line = p ? p.text : sub(item);
+    if (item.screen && item.screen.next && item.type !== "film" && item.screen.count > 1) line = t("S%(s)s · E%(e)s next", { s: item.screen.next.season || 1, e: item.screen.next.episode || "" });
+    const label = item.readable ? t("Continue reading") : SCREEN.has(item.type) ? t("Continue watching") : t("Go on with");
+    return h("section", { class: "plk-hero" },
+      h("button", { type: "button", class: "plk-hero-cover", "aria-label": item.title, onclick: () => openItem(item.uid) }, cover(item, 360)),
+      h("div", { class: "plk-hero-text" }, h("span", { class: "plk-hero-label" }, label), h("h2", {}, item.title),
+        h("span", { class: "plk-hero-sub" }, [item.authors.slice(0, 2).join(", "), line].filter(Boolean).join(" · ")), p ? bar(p.value) : null,
+        h("div", { class: "plk-hero-actions" }, a ? h("button", { type: "button", class: "btn primary", onclick: a.run }, icon(a.icon), a.label) : null,
+          h("button", { type: "button", class: "btn", onclick: () => openItem(item.uid) }, t("Details")))),
+      next.length ? h("div", { class: "plk-hero-next" }, next.map(continueCard)) : null);
+  }
   function home() {
     const items = ofKind(lib.items);
     const parts = [];
+    // No empty pages (István 2026-12-23): an empty part says what goes in it and shows what the sources suggest.
     if (!lib.items.length) {
-      parts.push(cd("empty", { title: t("Your library is empty"), icon: "library" }, h("a", { class: "btn primary", href: "#/search" }, icon("search"), t("Find something to add"))));
+      parts.push(h("section", { class: "plk-welcome" }, h("h1", {}, PART.none),
+        h("p", { class: "plk-note" }, PART.find.length ? t("Add something you read or watch, or pick from what the sources suggest below.") : t("Add a game you play or want to play; drop a cover on it later.")),
+        h("div", { class: "plk-welcome-actions" }, h("button", { type: "button", class: "btn primary", onclick: () => addWindow() }, icon("plus"), t("Add")),
+          PART.find.length ? h("a", { class: "btn", href: "#/search" }, icon("search"), t("Search the sources")) : null)));
+      parts.push(suggestions());
+      parts.push(elsewhere());
       return parts;
     }
+    // One big Continue card first (István 2026-12-23, 6a): what is in hand, the cover blurred behind; the next two beside it.
     const going = continuing(items).slice(0, 3);
-    if (going.length) parts.push(h("div", { class: "plk-conts" }, going.map(continueCard)));
+    if (going.length) parts.push(heroCard(going[0], going.slice(1)));
     const shown = new Set(going.map((i) => i.uid));
     const current = order(items.filter((i) => i.status === "current" && !shown.has(i.uid)), "recent");
     parts.push(shelf(t("In progress"), current.slice(0, 24), current.length > 8 ? "#/tracking?status=current" : null));
     const planned = order(items.filter((i) => i.status === "planned"), "added");
-    parts.push(shelf(t("Plan to read or watch"), planned.slice(0, 24), planned.length > 8 ? "#/tracking?status=planned" : null));
+    parts.push(shelf(PART.plan, planned.slice(0, 24), planned.length > 8 ? "#/tracking?status=planned" : null));
     parts.push(shelf(t("Recently added"), order(items, "added").slice(0, 16), "#/library"));
     const counts = new Map();
     items.forEach((i) => i.tags.forEach((tg) => counts.set(tg, (counts.get(tg) || 0) + 1)));
@@ -210,7 +255,33 @@
       if (bits.length) year.textContent = t("This year: %(what)s", { what: bits.join(" · ") });
     }).catch(() => {});
     parts.push(year);
+    parts.push(suggestions());
+    parts.push(elsewhere());  // every Home leads to the other parts (István 2026-12-23)
     return parts;
+  }
+  // The other parts of Plack with what they hold, so an empty part still leads somewhere.
+  const PART_NAMES = { books: "Plack Books", asiart: "Plack Asiart", video: "Plack Video", games: "Plack Games" };
+  function elsewhere() {
+    const all = [...allByUid.values()];
+    const cards = Object.keys(PARTS).filter((k) => k !== PART_KEY).map((k) => {
+      const mine = all.filter((i) => (PART_OF[typeOf(i.type)] || "books") === k);
+      return h("a", { class: "plk-part-card", href: "/plack/" + k }, h("span", { class: "plk-part-covers" }, mine.slice(0, 3).map((i) => cover(i, 200))),
+        h("span", { class: "plk-part-text" }, h("strong", {}, PART_NAMES[k]), h("span", { class: "plk-card-sub" }, mine.length ? tn("%(num)s entry", "%(num)s entries", mine.length) : t("Nothing yet"))));
+    });
+    return h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("Elsewhere in Plack"))), h("div", { class: "plk-parts" }, cards));
+  }
+  // What the sources suggest for this part (the server's kept starter shelves, without what is owned), at the foot of Home.
+  function suggestions() {
+    const box = h("div", { class: "plk-suggest" });
+    if (!PART.find.length) return box;
+    starterShelves().then((found) => {
+      const have = new Set(lib.items.map((i) => (i.title || "").toLowerCase()));
+      box.replaceChildren(...found.sections.filter((x) => PART.find.includes(x.key)).map((x) => {
+        const items = x.items.filter((i) => !i.in_library && !have.has((i.title || "").toLowerCase())).slice(0, 16);
+        return items.length ? foundShelf(t("Popular %(kind)s", { kind: kindLabel(x.key).toLowerCase() }), "", items, x.key, () => { location.hash = "#/search"; }) : null;
+      }).filter(Boolean));
+    }).catch(() => {});
+    return box;
   }
 
   // ---- Search: your library and the sources ----
@@ -229,25 +300,40 @@
     const q = query.trim();
     const box = h("div", { class: "plk-found" });
     const parts = [box];
-    const mine = q ? ofKind(lib.items).filter((i) => matches(i, q)) : [];
-    if (mine.length) box.append(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("In your library")), h("span", { class: "plk-card-sub" }, String(mine.length))),
-      grid(order(mine, "title").slice(0, 21), (i) => card(i, { pill: true }))));
+    // What you have, as cover cards, a plain line, then what the sources offer, leaving out what you already have (István
+    // 2026-12-23: "just have a divider line between them", "keep them all in grid").
+    const mine = q ? order(lib.items.filter((i) => matches(i, q)), "title") : [];
+    // Authors are found here now, not on a page of their own in the sidebar (István 2026-12-24).
+    const people = q && PART.kinds.some((k) => BOOK_KINDS.has(k)) ? counted("authors").filter(([n]) => fold(n).includes(fold(q))).slice(0, 12) : [];
+    if (people.length) box.append(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("span", { class: "plk-sec-title" }, h("h2", {}, t("Authors")), h("span", { class: "plk-card-sub" }, String(people.length)))),
+      h("div", { class: "plk-people" }, people.map(([n, c]) => h("a", { class: "plk-person", href: "#/author/" + encodeURIComponent(n) },
+        h("span", { class: "plk-avatar " + tintOf(n), "aria-hidden": "true" }, initial(n)), h("span", { class: "plk-person-name" }, n), h("small", {}, tn("%(num)s entry", "%(num)s entries", c)))))));
+    if (mine.length) box.append(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("span", { class: "plk-sec-title" }, h("h2", {}, t("In your library")), h("span", { class: "plk-card-sub" }, String(mine.length)))),
+      grid(mine.slice(0, 21), (i) => card(i, { pill: true }))), h("hr", { class: "plk-divider" }));
     const out = h("div", { class: "plk-found-out" }, h("p", { class: "plk-note" }, t("Searching…")));
     box.append(out);
+    // A match you already have shows above, not again among the new ones.
+    const fresh = (items) => items.filter((x) => !(x.in_library && byUid.get(x.in_library)));
+    if (!inView().length) {  // Games: no source to ask yet (LB-13), only your library
+      out.replaceChildren(q ? "" : h("p", { class: "plk-note" }, t("Type to search your library.")));
+      if (q && !mine.length) out.replaceChildren(h("p", { class: "plk-note" }, t("Nothing matches.")));
+      return parts;
+    }
     const mark = ++turn;
     const unreachable = () => { if (mark === turn) out.replaceChildren(h("p", { class: "plk-note" }, t("The sources could not be reached. Try again in a moment."))); };
     if (q && kind) {
       call("mediaSearch", { kind, q }).then((found) => {
         if (mark !== turn) return;
-        out.replaceChildren(h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("Everywhere")), h("span", { class: "plk-card-sub" }, found.note || "")),
-          found.items.length ? grid(found.items, (x) => foundCard(x, kind)) : h("p", { class: "plk-note" }, t("Nothing found."))));
+        const items = fresh(found.items);
+        out.replaceChildren(found.note ? h("p", { class: "plk-note" }, found.note) : "", items.length ? grid(items, (x) => foundCard(x, kind)) : h("p", { class: "plk-note" }, t("Nothing new found.")));
       }).catch(unreachable);
     } else if (q) {
       call("mediaSearchKinds", { kinds: kinds.join(","), q }).then((found) => {
         if (mark !== turn) return;
-        const shelves = found.sections.map((s) => foundShelf(kindLabel(s.key), String(s.items.length), s.items, s.key, () => change({ find: s.key, genre: "", year: "" })));
+        const shelves = found.sections.map((s) => [s, fresh(s.items)]).filter(([, items]) => items.length)
+          .map(([s, items]) => foundShelf(kindLabel(s.key), String(items.length), items, s.key, () => change({ find: s.key, genre: "", year: "" })));
         if (found.failed.length) shelves.push(h("p", { class: "plk-note" }, t("Not reached: %(what)s. Try again in a moment.", { what: found.failed.map(kindLabel).join(", ") })));
-        out.replaceChildren(...(shelves.length ? shelves : [h("p", { class: "plk-note" }, t("Nothing found."))]));
+        out.replaceChildren(...(shelves.length ? shelves : [h("p", { class: "plk-note" }, t("Nothing new found."))]));
       }).catch(unreachable);
     } else if (!kind) {
       starterShelves().then((found) => {
@@ -278,8 +364,8 @@
     }
     return parts;
   }
-  // The kinds the sources are asked for: the one picked in Filters, else every kind of the view (none picked: all five).
-  const inView = () => VIEW_FIND[f.view] || FIND_KINDS.map(([k]) => k);
+  // The kinds the sources are asked for: the one picked in Filters, else all five.
+  const inView = () => FIND_KINDS.map(([k]) => k);
   function findKinds() {
     const offered = inView();
     return offered.includes(f.find) ? [f.find] : offered;
@@ -291,14 +377,16 @@
       browseKept.clear();
       starterKept = null;
       await load();
-      openItem(made.uid);
+      // From a result's page its entry takes that page's place, so Back does not offer Add again.
+      if (route().name === "found") { history.replaceState(null, "", location.pathname + "#/item/" + encodeURIComponent(made.uid)); render(); } else openItem(made.uid);
     } catch (e) { failed(); }
   }
 
   // ---- Add: the shared Add window (ui/kit/add.js). Every file is an entry of its own; the episodes of one show share a page and
   // their entry, and a manga's chapters become one file. Books and comics keep their file; films and episodes go into Videos.
   // "Add without a file" tracks a work that has none. ----
-  const ADD_KINDS = [["book", "Book"], ["manga", "Comic"], ["film", "Film"], ["tv", "Series"], ["anime", "Anime"]];
+  // This part's kinds first (an entry of another kind is added there and its page opens).
+  const ADD_KINDS = [["book", "Book"], ["manga", "Comic"], ["film", "Film"], ["tv", "Series"], ["anime", "Anime"]].sort((a, b) => Number(!PART.kinds.includes(a[0])) - Number(!PART.kinds.includes(b[0])));
   const BOOK_KINDS = new Set(["book", "manga"]);
   const personName = (a) => (typeof a === "string" ? a : [a.given, a.family].filter(Boolean).join(" "));
   const SOURCE_KEEP = ["provider", "id", "cover_url", "summary", "publisher", "isbn", "total", "url", "subtitle"];
@@ -407,14 +495,14 @@
         starterKept = null;
         await load();
         if (uids.length > 1) cd.toast(t("Added %(n)s entries", { n: uids.length }));
-        else { cd.toast(t("Added to Plack")); openItem(uids[0]); }
+        else { cd.toast(t("Added to Plack")); openItem(uids[0]); }  // one of another part opens there (openItem)
       } });
   }
   // One entry's page: its details on the left, the sources for its kind on the right.
   function addPage(p) {
-    const read = p ? p.read : { kind: ({ books: "book", comics: "manga", shows: "film" })[f.view] || "book", title: "", authors: [], year: "" }, n = p ? p.files.length : 0;
+    const read = p ? p.read : { kind: ADD_KINDS[0][0], title: "", authors: [], year: "" }, n = p ? p.files.length : 0;
     // Episodes of a show already in the library join its entry, anime or series: the page takes its kind and says so.
-    const twin = read.kind === "tv" ? (lib.items || []).find((i) => (i.type === "tv" || i.type === "anime") && fold(i.title) === fold(read.title || "")) : null;
+    const twin = read.kind === "tv" ? [...allByUid.values()].find((i) => (i.type === "tv" || i.type === "anime") && fold(i.title) === fold(read.title || "")) : null;
     const allowed = (list) => (list || []).filter((g) => (lib.genres || []).includes(g)).slice(0, 3);
     let kind = twin ? twin.type : read.kind, status = "planned", genres = allowed(read.genres), genresFromHit = true, hit = null, typed = !p;
     const title = cd.add.text("title", read.title), authors = cd.add.text("authors", (read.authors || []).join(", ")), year = cd.add.text("year", read.year, true);
@@ -481,13 +569,10 @@
   const addButton = document.querySelector("[data-plk-add]");
   if (addButton) {
     addButton.addEventListener("click", () => addWindow());
-    // Right of the views, as Sound's + sits right of its tabs.
-    const views = document.querySelector(".plk-top .header-views");
-    if (views && window.matchMedia("(min-width: 721px)").matches) views.after(addButton);
   }
   // Files dragged over any Plack page show Curodav's drop overlay (cd-page-drop); dropped, they open the Add window with
   // them, or join the one that is open. Another window open (a collection's) leaves the drop alone.
-  document.body.append(cd("page-drop", { title: t("Drop to add to Plack"), note: t("Books, comics, films and episodes"), folders: true,
+  document.body.append(cd("page-drop", { title: t("Drop to add to %(name)s", { name: document.title.split(" ·")[0] || "Plack" }), note: PART.drop, folders: true,
     when: () => (adding ? adding.listing() : !cd.window.isOpen()),
     onFiles: (files) => { if (!files.length) return; if (adding) adding.take(files); else addWindow(files); } }));
 
@@ -529,20 +614,22 @@
     const cell = (...kids) => h("td", {}, ...kids);
     const body = h("tbody", {}, items.map((item) => {
       const p = progress(item);
-      return h("tr", { tabindex: "0", "data-uid": item.uid, onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
-        h("td", { class: "plk-td-cover" }, cover(item, 80)), h("td", { class: "plk-td-title" }, item.title), cell(item.authors.slice(0, 2).join(", ")),
+      return h("tr", { class: "is-link", tabindex: "0", "data-uid": item.uid, onclick: () => openItem(item.uid), onkeydown: (e) => { if (e.key === "Enter") openItem(item.uid); } },
+        h("td", { class: "plk-td-cover" }, cover(item, 80)), h("td", { class: "plk-td-title cd-table-main" }, item.title), cell(item.authors.slice(0, 2).join(", ")),
         cell(kindName(item.type)), cell(item.year || ""), h("td", { class: "plk-td-progress" }, p ? [bar(p.value), h("small", {}, p.text)] : ""),
         h("td", { class: "plk-line-rating" }, stars(rated(item))), cell(item.started_on ? day(item.started_on) : ""), cell(item.finished_on ? day(item.finished_on) : ""), cell(statusPill(item)));
     }));
     const head = h("thead", {}, h("tr", {}, ["", t("Title"), t("Author"), t("Kind"), t("Year"), t("Progress"), t("Rating"), t("Started"), t("Finished"), t("Status")].map((n) => h("th", {}, n))));
-    return h("div", { class: "plk-table-box" }, h("table", { class: "plk-table" }, head, body), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length)));
+    return h("div", { class: "plk-table-box" }, h("table", { class: "cd-table plk-table" }, head, body), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length)));
   }
 
   // ---- Library and series ----
+  const PAGE = 48;
   function library(r) {
     let items = ofKind(lib.items).filter((i) => matches(i, query));
     if (r.params.tag) items = items.filter((i) => i.tags.includes(r.params.tag));
-    if (f.status) items = items.filter((i) => (f.status === "none" ? !i.status : i.status === f.status));
+    const status = r.params.show || f.status;
+    if (status) items = items.filter((i) => (status === "none" ? !i.status : i.status === status));
     items = items.filter(ofGenre);
     items = order(items, f.order || "added");
     const head = r.params.tag ? heading(r.params.tag, h("a", { class: "btn btn-ghost btn-sm", href: "#/library" }, icon("x"), t("All entries"))) : null;
@@ -550,7 +637,20 @@
     const layout = layoutOf("library");
     if (layout === "table") return [head, table(items)];
     if (layout === "list") return [head, h("div", { class: "plk-list", role: "list" }, items.map(trackRow)), h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
-    return [head, grid(items, (i) => card(i)),
+    // No endless grid (István 2026-12-23): everything is a shelf per status, each with See all; a narrowed grid comes in pages.
+    if (!status && !query && !r.params.tag && !f.genre && items.length > PAGE) {
+      const groups = STATUSES.concat(["none"]).map((s) => [s, items.filter((i) => (s === "none" ? !i.status : i.status === s))]).filter(([, l]) => l.length);
+      return [head, ...groups.map(([s, l]) => shelf((s === "none" ? t("Not tracked") : t(HEADINGS[s] || NEUTRAL[s])) + " · " + l.length, l.slice(0, 18), "#/library?show=" + s)),
+        h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
+    }
+    const pages = Math.max(1, Math.ceil(items.length / PAGE)), at = Math.min(pages, Math.max(1, Number(r.params.page) || 1));
+    const go = (n) => { const q = new URLSearchParams(r.params); q.set("page", n); location.hash = "#/library?" + q.toString(); };
+    const back = r.params.show ? h("a", { class: "btn btn-ghost btn-sm", href: "#/library" }, icon("arrow-left"), t("All shelves")) : null;
+    return [head, back, grid(items.slice((at - 1) * PAGE, at * PAGE), (i) => card(i)),
+      pages > 1 ? h("nav", { class: "plk-pager", "aria-label": t("Pages") },
+        h("button", { type: "button", class: "btn btn-sm", disabled: at <= 1, onclick: () => go(at - 1) }, icon("chevron-left"), t("Previous")),
+        h("span", { class: "plk-card-sub" }, t("Page %(a)s of %(b)s", { a: at, b: pages })),
+        h("button", { type: "button", class: "btn btn-sm", disabled: at >= pages, onclick: () => go(at + 1) }, t("Next"), icon("chevron-right"))) : null,
       h("p", { class: "plk-count is-foot" }, tn("%(num)s entry", "%(num)s entries", items.length))];
   }
   // ---- Collections (István 2026-12-17): hand-picked in the order they were put there, or filled by rules each time ----
@@ -594,9 +694,23 @@
     return { el: button, value: () => value, close };
   }
   const ENTRY_DRAG = "application/x-plack-entry";
+  // The part's kinds under Library in its sidebar (Books, Comics, Articles…), when it holds more than one.
+  const sideKinds = document.querySelector("[data-side-kinds]");
+  function paintKinds() {
+    if (!sideKinds) return;
+    const have = KINDS.filter(([k]) => PART.kinds.includes(k) && lib.items.some((i) => typeOf(i.type) === k));
+    sideKinds.hidden = have.length < 2;
+    sideKinds.replaceChildren(...(have.length < 2 ? [] : have.map(([k, n]) => h("a", { href: "#/library", "data-nav": "kind:" + k,
+      onclick: (e) => { e.preventDefault(); f.kind = k; try { sessionStorage.setItem(FKEY, JSON.stringify(f)); } catch (x) { /* storage blocked */ } if (route().name === "library") render(); else location.hash = "#/library"; } },
+      h("span", {}, t(n)), h("small", {}, String(lib.items.filter((i) => typeOf(i.type) === k).length))))));
+  }
+  // The sidebar holds the five newest collections and a link to all of them (István 2026-12-24).
+  const SIDE_COLLECTIONS = 5;
   function paintCollections() {
-    sideCollections.replaceChildren(...collections().map((c) => {
-      const a = h("a", { href: "#/collection/" + encodeURIComponent(c.uid), "data-nav": "collection:" + c.uid }, icon(collectionIcon(c)), h("span", {}, c.name));
+    const all = collections(), newest = all.slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, SIDE_COLLECTIONS);
+    const more = all.length > SIDE_COLLECTIONS ? [h("a", { href: "#/collections", "data-nav": "collections", title: t("All collections") }, icon("list"), h("span", {}, t("All collections")))] : [];
+    sideCollections.replaceChildren(...newest.map((c) => {
+      const a = h("a", { href: "#/collection/" + encodeURIComponent(c.uid), "data-nav": "collection:" + c.uid, title: c.name }, icon(collectionIcon(c)), h("span", {}, c.name));
       if (!c.rules) {  // an entry dragged onto a hand-picked one joins it
         a.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes(ENTRY_DRAG)) { e.preventDefault(); a.classList.add("is-drop"); } });
         a.addEventListener("dragleave", () => a.classList.remove("is-drop"));
@@ -609,7 +723,15 @@
         });
       }
       return a;
-    }));
+    }), ...more);
+  }
+  // Every collection, for when the sidebar shows only the newest.
+  function collectionsPage() {
+    const all = collections().filter((c) => !query || fold(c.name).includes(fold(query.trim())));
+    if (!all.length) return [empty(query ? t("Nothing matches.") : t("No collections yet."))];
+    return [heading(t("Collections"), h("span", { class: "plk-card-sub" }, String(all.length))),
+      h("div", { class: "plk-words" }, all.map((c, n) => h("a", { class: "plk-word plk-tint-" + (n % 4), href: "#/collection/" + encodeURIComponent(c.uid) },
+        icon(collectionIcon(c)), h("span", {}, c.name), h("small", {}, String(c.entries.length)))))];
   }
   async function addToCollection(c, uids) {
     try {
@@ -800,7 +922,7 @@
     const head = h("div", { class: "plk-person-head" }, h("span", { class: "plk-avatar is-big " + tintOf(name), "aria-hidden": "true" }, initial(name)),
       h("div", {}, h("h1", {}, name), h("span", { class: "plk-card-sub" }, [tn("%(num)s in your library", "%(num)s in your library", mine.length), done ? t("%(n)s finished", { n: done }) : "", genres.join(", ")].filter(Boolean).join(" · "))));
     const parts = [head, h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("In your library"))), grid(mine, (i) => card(i, { pill: true })))];
-    if (mine.some((i) => VIEWS.books(i.type))) {
+    if (mine.some((i) => typeOf(i.type) === "book")) {
       const out = h("section", { class: "plk-shelf" }, h("div", { class: "plk-sec" }, h("h2", {}, t("More by %(a)s", { a: name }))), h("p", { class: "plk-note" }, t("Searching…")));
       parts.push(out);
       const mark = ++turn;
@@ -951,7 +1073,7 @@
   const FIELD = { authors: "Authors", year: "Year", publisher: "Publisher", isbn: "ISBN", summary: "Description", genres: "Genres", cover_url: "Cover" };
   const quote = (s) => "“" + s + "”";
   // The first words of the entry's book, read from the file (a scan's OCR copy too), with the title they suggest
-  // (István 2026-12-22): shown under a proposal and in an entry's panel, so a file with a name like "scan_0042" can be named.
+  // (István 2026-12-22): shown under a proposal and on an entry's page, so a file with a name like "scan_0042" can be named.
   function firstWords(uid, title, hasAuthors) {
     const box = h("div", { class: "cr-from-book" });
     call("mediaCareFirstWords", { uid }).then((got) => {
@@ -1053,7 +1175,8 @@
   const careKey = (section, g) => (section === "authors" ? "authors:" + g.names.map((n) => n.name).sort().join("|") : "dup:" + g.entries.map((e) => e.uid).sort().join(","));
   // Review, kept calm (István 2026-12-21, "too crowded"): one line of where things stand, then the proposals as plain rows.
   function careReview(o) {
-    const items = o.proposals.map(careItem);
+    // Only this part's entries wait here; the figures stay the whole library's.
+    const items = o.proposals.filter((x) => !x.uid || !allByUid.has(x.uid) || byUid.has(x.uid)).map(careItem);
     const files = o.files.new + o.files.gone + o.files.moved;
     const status = [t("%(a)s of %(b)s complete", { a: o.complete, b: o.total }),
       o.duplicates ? h("a", { href: "#/care/duplicates" }, tn("%(num)s doubled", "%(num)s doubled", o.duplicates)) : null,
@@ -1107,10 +1230,9 @@
   }
   function careSection(section, items) {
     const none = (text) => [empty(text)];
-    const kindOk = (type) => !VIEWS[f.view] || VIEWS[f.view](type);
     const words = (...xs) => !query || fold(xs.join(" ")).includes(fold(query));
     if (section === "missing") {
-      const shown = items.filter((x) => kindOk(x.type) && words(x.title, x.authors.join(" ")));
+      const shown = items.filter((x) => (!x.type || inPart(x)) && words(x.title, x.authors.join(" ")));
       if (!shown.length) return none(items.length ? t("Nothing matches.") : t("Every entry has an author, a year, a cover and genres."));
       careShown = () => shown.filter((x) => !x.own).map((x) => x.uid);
       return [careTable({ rows: shown, cols: [[t("Title"), "minmax(0,2fr)"], [t("Author")], [t("Kind"), "110px"], [t("Missing"), "minmax(0,1.4fr)"]],
@@ -1123,7 +1245,7 @@
     }
     if (section === "authors" || section === "duplicates") {
       const kind = section === "authors" ? "authors" : "duplicate";
-      const list = items.filter((g) => (kind === "authors" ? words(...g.names.map((n) => n.name)) : g.entries.some((e) => kindOk(e.type)) && words(g.entries[0].title)))
+      const list = items.filter((g) => (kind === "authors" ? words(...g.names.map((n) => n.name)) : g.entries.some((e) => !e.type || inPart(e)) && words(g.entries[0].title)))
         .map((g) => careItem({ ...g, kind, key: careKey(section, g) }));
       if (!list.length) return none(kind === "authors" ? t("Every author is spelled one way.") : t("No entries look doubled."));
       return [quietList(list, t(CARE_NAMES[section]), section)];
@@ -1206,53 +1328,46 @@
       r = route();
     }
     document.querySelectorAll(".plk-nav a[data-nav], .plk-tabbar a[data-nav]").forEach((a) => {
-      const on = a.dataset.nav === ({ author: "authors", genre: "genres" }[r.name] || r.name) || a.dataset.nav === r.name + ":" + r.arg;
+      const on = a.dataset.nav === ({ genre: "genres" }[r.name] || r.name) || a.dataset.nav === r.name + ":" + r.arg
+        || (r.name === "library" && a.dataset.nav === "kind:" + f.kind);
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    const pages = { home, search, tracking, library, series, collection, authors, author, genres, genre, care, settings: settingsPage };
+    const pages = { home, search, tracking, library, series, collection, collections: collectionsPage, authors, author, genres, genre, care, settings: settingsPage, item: itemPage, found: foundPage };
     const draw = pages[r.name] || home;
     if (r.name !== "care") careHeader(null);
-    document.querySelectorAll(".header-view[data-view]").forEach((a) => {
-      const on = a.dataset.view === f.view;
-      a.classList.toggle("active", on);
-      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    });
     view.replaceChildren(...draw(r).filter(Boolean));
     paintFilters();
   }
 
-  // ---- the right panel ----
+  // ---- an entry's page ----
+  // An entry is a page of its own (István 2026-12-23, 5a, "AniList-Netflix style"): #/item/<uid>; Back returns where you were.
+  // One of another part opens on that part's page.
   function openItem(uid) {
-    open = { uid };
-    drawItem(uid, true);
+    if (!byUid.has(uid) && allByUid.has(uid)) {
+      const there = PART_OF[allByUid.get(uid).type] || "books";
+      if (there !== PART_KEY) { location.href = "/plack/" + there + "?open=" + encodeURIComponent(uid); return; }
+    }
+    location.hash = "#/item/" + encodeURIComponent(uid);
   }
-  function showPanel() {
-    panel.hidden = false;
-    document.body.classList.add("plk-panel-open");
-    drawer(false);
-  }
-  function closePanel() {
-    open = null;
-    panel.hidden = true;
-    panel.replaceChildren();
-    document.body.classList.remove("plk-panel-open");
-  }
-  // The side panel's head (kit "Side panel"): cover and title, then its tools (⋯), X last; the foot holds only the main button.
-  function panelFrame(head, body, foot, tools) {
-    const close = h("button", { type: "button", class: "icon-btn plk-panel-close", title: t("Close"), "aria-label": t("Close"), onclick: closePanel }, icon("x"));
-    panel.replaceChildren(h("div", { class: "plk-panel-head cd-side-head" }, head, tools || null, close), h("div", { class: "plk-panel-body" }, body), h("div", { class: "plk-panel-foot" }, foot));
+  function itemPage(r) {
+    const box = h("div", { class: "plk-entry" });
+    if (!byUid.has(r.arg)) return [empty(loaded ? t("This entry is not in your library any more.") : t("Loading your library…"))];
+    open = { uid: r.arg };
+    drawItem(r.arg, true, box);
+    return [box];
   }
   // ---- the item: Curodav's view rows (cd-inspector, István 2026-12-17) ----
   // A click edits a detail in place with Curodav's own parts (day picker, menus), the row says Saving and then shows a
-  // tick, and only the page beside the panel is drawn again from memory: no reload, no jump, the panel stays as it is.
+  // tick, and only the page is drawn again from memory: no reload, no jump.
   const FIELDS = { title: "Title", authors: "Authors", year: "Year", series: "Series", volume: "Volume", publisher: "Publisher", isbn: "ISBN",
     genres: "Genres", keywords: "Keywords", summary: "Description", started_on: "Started", finished_on: "Finished" };
   const PATCH = ["title", "authors", "year", "genres", "series", "volume", "publisher", "isbn", "keywords", "started_on", "finished_on"];
   const filled = (v) => (Array.isArray(v) ? v.length > 0 : !!String(v || "").trim());
-  // The item in memory takes what was saved, and the page beside the panel is drawn again where it was.
+  // The item in memory takes what was saved, and the page is drawn again where it was.
   function refresh(uid, after) {
     const item = byUid.get(uid);
     if (item && after) PATCH.forEach((k) => { if (k in after) item[k] = after[k]; });
+    if (route().name === "item") return;  // the entry's page keeps its rows; they show what was saved
     const scroller = document.scrollingElement, y = scroller.scrollTop;
     render();
     scroller.scrollTop = y;
@@ -1277,6 +1392,14 @@
     const label = (v) => (top === 5 ? "★".repeat(Math.floor(v)) + (v % 1 ? "½" : "") + "  " + number(v) : number(v) + " / " + top);
     return values.map((v) => [v, label(v)]).concat([[0, t("Not rated")]]);
   }
+  // A long list of chips shows its first ones and "+n", which shows the rest in place.
+  const someChips = (list, n) => {
+    if (list.length <= n + 1) return chips(list);
+    const box = chips(list.slice(0, n));
+    const rest = h("button", { type: "button", class: "plk-chip plk-chip-more", onclick: () => { box.replaceWith(chips(list)); } }, "+" + (list.length - n));
+    box.append(rest);
+    return box;
+  };
   const chips = (list, cls, link) => h("span", { class: "plk-row-chips" }, list.map((w) => link
     ? h("a", { class: "plk-chip " + cls, href: link(w), onclick: (e) => e.stopPropagation() }, t(w)) : h("span", { class: "plk-chip" }, w)));
   function detailRow(uid, detail, k) {
@@ -1291,49 +1414,107 @@
     return { ...base, edit: "text" };
   }
   let panelHeading = null;
-  async function drawItem(uid, fresh) {
+  // An entry's page, Pineart's logic (István 2026-12-23): the cover large on the left with the way to read or watch under
+  // it; on the right the title, one line of tracking (status and the stars, a click changes them), the description, calm
+  // details as text, then More like this. The data changes only in Edit details; collections and the rest are in ⋯.
+  async function drawItem(uid, fresh, box) {
+    // Asked again while its page shows (a status changed from a menu): the page is drawn again.
+    if (!box) { if (route().name === "item" && route().arg === uid) render(); return; }
     const item = byUid.get(uid);
     if (!item) return;
-    showPanel();
-    const a = action(item);
-    const byline = [item.type ? kindName(item.type) : "", item.year, item.authors.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
-    panelHeading = h("h2", {}, item.title);
-    // The cover changes in place (plan step 7): a picture from this computer or Pineart, cropped 2:3; Remove brings the fetched one back.
-    const coverBtn = h("button", { type: "button", class: "plk-cover-btn", title: t("Change the cover"), "aria-label": t("Change the cover"), onclick: (e) => coverMenu(e.currentTarget, item) }, cover(item, 200));
-    const head = h("div", { class: "plk-panel-title" }, coverBtn, h("div", {}, panelHeading, h("span", { class: "plk-card-sub" }, byline)));
-    const tracking = cd("inspector").make(), about = cd("inspector").make();
-    const more = h("div", { class: "plk-more" });
+    const a = action(item), p = progress(item);
+    const byline = [item.type ? kindName(item.type) : "", item.authors.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+    const coverBtn = h("button", { type: "button", class: "plk-cover-btn", title: t("Change the cover"), "aria-label": t("Change the cover"), onclick: (e) => coverMenu(e.currentTarget, item) }, cover(item, 360));
     const menuBtn = h("button", { type: "button", class: "icon-btn", title: t("More"), "aria-label": t("More"), "aria-haspopup": "menu", onclick: (e) => moreMenu(e.currentTarget, item) }, icon("more"));
-    const primary = a ? h("button", { type: "button", class: "btn primary", onclick: a.run }, icon(a.icon), a.label) : h("button", { type: "button", class: "btn primary", onclick: closePanel }, t("Done"));
-    const aboutHead = h("div", { class: "plk-group-head", hidden: true }, t("About"));
-    panelFrame(head, [h("div", { class: "plk-group-head" }, t("Tracking")), tracking, aboutHead, about, more], [h("span", { class: "spacer" }), primary], menuBtn);
-    if (fresh) panel.scrollTop = 0;
+    const editBtn = h("button", { type: "button", class: "icon-btn", title: t("Edit details"), "aria-label": t("Edit details"), onclick: () => detailsWindow(uid) }, icon("pencil"));
+    const back = h("button", { type: "button", class: "plk-entry-back", onclick: () => { if (history.length > 1) history.back(); else location.hash = "#/"; } }, icon("arrow-left"), t("Back"));
+    // The way in: Read or Play under the cover, with how far it got; a book without a file says so.
+    const way = h("div", { class: "plk-entry-way" },
+      a ? h("button", { type: "button", class: "btn primary plk-entry-go", onclick: a.run }, icon(a.icon), a.label) : h("p", { class: "plk-note" }, item.readable === false && !SCREEN.has(item.type) ? t("No file to read yet.") : ""),
+      p ? h("div", { class: "plk-entry-progress" }, h("span", { class: "plk-card-sub" }, p.text), bar(p.value)) : null);
+    panelHeading = h("h1", {}, item.title);
+    const statusBtn = h("button", { type: "button", class: "plk-status-pill" + (item.status ? "" : " is-empty"), "aria-haspopup": "menu", onclick: (e) => statusMenu(e.currentTarget, item) },
+      h("span", {}, item.status ? word(item, item.status) : t("Add to tracking")), icon("chevron-down"));
+    const starsBox = h("span", { class: "plk-stars", role: "group", "aria-label": t("Rating") });
+    const text = h("div", { class: "plk-entry-text-box" });
+    const facts = h("div", { class: "plk-facts-groups" });
+    const subtitle = h("span", { class: "plk-entry-subtitle", hidden: true });
+    const genresLine = h("div", { class: "plk-entry-genres" });
+    const formatLine = h("p", { class: "plk-entry-format" });
+    const like = h("div", { class: "plk-like" });
+    const more = h("div", { class: "plk-more" });
+    box.replaceChildren(back,
+      h("div", { class: "plk-entry-grid" },
+        h("div", { class: "plk-entry-left" }, coverBtn),
+        h("div", { class: "plk-entry-right" },
+          h("div", { class: "plk-entry-titlebar" }, h("div", { class: "plk-entry-heading" }, panelHeading, subtitle, h("span", { class: "plk-entry-byline" }, byline)), editBtn, menuBtn),
+          h("div", { class: "plk-entry-track" }, statusBtn, starsBox), way,
+          text, genresLine, formatLine, facts, more)),
+      like);
+    if (fresh) window.scrollTo(0, 0);
+    fitCover(box);
     let detail = null;
-    tracking.add({ key: "status", label: t("Status"), value: item.status || "", empty: t("No status"), show: (s) => word(item, s), edit: "choice",
-      choices: () => STATUSES.map((s) => [s, word(item, s)]).concat([["", t("No status")]]),
-      save: async (s) => {
-        await track(item, { status: s });
-        // A status can fill in the dates (Started, Finished); the rows show what the server keeps.
-        const now = await call("mediaItem", { uid }).catch(() => null);
-        if (now && detail) ["started_on", "finished_on"].forEach((k) => { detail[k] = now[k]; item[k] = now[k]; tracking.set(k, now[k]); });
-        return s;
-      } });
-    const p = progress(item);
-    if (p) tracking.add({ key: "progress", label: item.readable ? t("Read") : t("Watched"), value: p.text, show: () => h("span", { class: "plk-row-progress" }, p.text, bar(p.value)) });
     try { detail = await call("mediaItem", { uid }); } catch (e) { return; }
     if (!open || open.uid !== uid) return;
-    const rating = detail.rating;
-    const rateRow = (name) => ({ key: "rating:" + name, label: name || t("Rating"), empty: name ? "—" : t("Not rated"), show: (v) => stars(v),
-      value: name ? (rating.criteria.find((c) => c.name === name) || {}).value : rating.overall, edit: "choice", choices: () => ratingChoices(rating.scale),
-      save: async (v) => { const got = await track(item, name ? { criteria: { [name]: v } } : { rating: v }); Object.assign(rating, got.rating || {}); return v ? v : null; } });
-    tracking.add(rateRow(""));
-    rating.criteria.forEach((c) => tracking.add(rateRow(c.name)));
-    tracking.add(detailRow(uid, detail, "started_on"));
-    tracking.add(detailRow(uid, detail, "finished_on"));
-    const aboutKeys = ["title", "authors", "genres", "year", "series", "volume", "publisher", "isbn", "keywords", "summary"];
-    aboutKeys.filter((k) => filled(detail[k]) || k === "title").forEach((k) => about.add(detailRow(uid, detail, k)));
-    aboutHead.hidden = false;
-    about.addDetail(aboutKeys.map((k) => ({ key: k, label: t(FIELDS[k]), add: () => detailRow(uid, detail, k) })));
+    // The stars: a click rates, a click on the same star takes the rating away. Other scales keep a small menu.
+    const rating = detail.rating, top = rating.scale.top;
+    const paintStars = () => {
+      const v = rating.overall || 0;
+      if (top === 5) starsBox.replaceChildren(...[1, 2, 3, 4, 5].map((n) => h("button", { type: "button", class: "plk-star" + (n <= v ? " is-on" : ""), "aria-label": t("%(n)s of 5", { n }),
+        onclick: async () => { try { const got = await track(item, { rating: n === v ? 0 : n }); Object.assign(rating, got.rating || {}); paintStars(); } catch (x) { failed(); } } }, "★")));
+      else {
+        const b = h("button", { type: "button", class: "plk-status-pill" + (v ? "" : " is-empty"), "aria-haspopup": "menu" }, h("span", {}, v ? stars(v) : t("Rate")), icon("chevron-down"));
+        b.addEventListener("click", () => cd.menu(b, ratingChoices(rating.scale).map(([x, label]) => ({ label, checked: v === x,
+          onSelect: async () => { try { const got = await track(item, { rating: x }); Object.assign(rating, got.rating || {}); paintStars(); } catch (e) { failed(); } } })), { label: t("Rating") }));
+        starsBox.replaceChildren(b);
+      }
+    };
+    paintStars();
+    // A long description shows its first lines and More; opened, the cover keeps the size it had.
+    if (filled(detail.summary)) {
+      const para = h("p", { class: "plk-entry-text is-clamped" }, String(detail.summary).replace(/\n{3,}/g, "\n\n").trim());
+      const moreBtn = h("button", { type: "button", class: "plk-quiet-link plk-entry-more", hidden: true, onclick: () => {
+        const opening = para.classList.contains("is-clamped");
+        if (opening && coverFit) coverFit.disconnect();
+        para.classList.toggle("is-clamped");
+        moreBtn.textContent = opening ? t("Less") : t("More");
+        if (!opening) fitCover(box);
+      } }, t("More"));
+      text.replaceChildren(para, moreBtn);
+      requestAnimationFrame(() => { moreBtn.hidden = para.scrollHeight <= para.clientHeight + 2; });
+    } else text.replaceChildren(h("p", { class: "plk-note" }, t("No description yet."), " ", h("button", { type: "button", class: "plk-quiet-link", onclick: () => detailsWindow(uid) }, t("Add one"))));
+    // The details as Goodreads shows a book, in Curodav's way (István 2026-12-23): the genres, one line of pages, files and
+    // first publication, then the entry's details as calm rows; the tracking stays in the line under the title (István 2026-12-23). All of it is text.
+    if (filled(detail.subtitle)) { subtitle.textContent = detail.subtitle; subtitle.hidden = false; }
+    genresLine.replaceChildren(...(filled(detail.genres) ? [chips(detail.genres, "is-genre", (g) => "#/genre/" + encodeURIComponent(g))] : []));
+    const formats = [...new Set((item.files || []).map((x) => x.format))];
+    const eps = detail.videos.length;
+    formatLine.textContent = [filled(detail.pages) && /^\d+$/.test(String(detail.pages).trim()) ? tn("%(num)s page", "%(num)s pages", Number(detail.pages)) : "",
+      eps > 1 ? tn("%(num)s episode", "%(num)s episodes", eps) : "", formats.join(", "),
+      filled(detail.year) ? t("First published %(y)s", { y: detail.year }) : ""].filter(Boolean).join(" · ");
+    const group = (title, rows) => {
+      rows = rows.filter(([, v]) => v);
+      return rows.length ? h("section", { class: "plk-facts-group" }, h("h2", { class: "plk-facts-title" }, title),
+        h("dl", { class: "plk-facts" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]))) : null;
+    };
+    const link = (href, label) => h("a", { href }, label);
+    const isbn = filled(detail.isbn) ? String(detail.isbn) : "";
+    facts.replaceChildren(...[
+      group(t("Details"), [
+        [t("Authors"), filled(detail.authors) && h("span", { class: "plk-row-links" }, detail.authors.map((n) => link("#/author/" + encodeURIComponent(n), n)))],
+        [t("Editors"), filled(detail.editors) && detail.editors],
+        [t("Series"), filled(detail.series) && link("#/series/" + encodeURIComponent(detail.series), detail.series + (filled(detail.volume) ? " · " + t("volume %(n)s", { n: detail.volume }) : ""))],
+        [t("Published"), filled(detail.publisher) && [detail.publisher, detail.place, detail.year].filter(filled).join(", ")],
+        [t("Edition"), filled(detail.edition) && detail.edition],
+        [t("In"), [detail.container_title, filled(detail.issue) ? t("no. %(n)s", { n: detail.issue }) : ""].filter(filled).join(", ")],
+        [t("Pages"), filled(detail.pages) && !/^\d+$/.test(String(detail.pages).trim()) && detail.pages],
+        ["ISBN", isbn],
+        ["DOI", filled(detail.doi) && h("a", { href: "https://doi.org/" + encodeURIComponent(detail.doi), target: "_blank", rel: "noopener noreferrer" }, detail.doi)],
+        [t("Keywords"), filled(detail.keywords) && someChips(detail.keywords, 8)],
+        [t("Editions"), detail.editions > 1 && String(detail.editions)],
+        [t("Link"), filled(detail.url) && h("a", { href: detail.url, target: "_blank", rel: "noopener noreferrer" }, detail.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])],
+      ]),
+    ].filter(Boolean));
     item.reference = detail.reference;
     item.own_cover = detail.own_cover;
     item.own_details = detail.own_details;
@@ -1348,26 +1529,114 @@
           icon(v.watched ? "check" : "play"), h("span", { class: "plk-ep-name" }, name), h("span", { class: "plk-card-sub" }, state)));
       });
     }
+    like.replaceChildren(...moreLikeThis(item, detail));
   }
+  // The cover is as tall as what stands beside it (István 2026-12-23): the right column sets the height, the cover keeps 2:3.
+  let coverFit = null;
+  function fitCover(box) {
+    if (coverFit) coverFit.disconnect();
+    const left = box.querySelector(".plk-entry-left"), right = box.querySelector(".plk-entry-right");
+    if (!left || !right || !window.ResizeObserver) return;
+    coverFit = new ResizeObserver(() => {
+      if (!left.isConnected) { coverFit.disconnect(); return; }
+      const art = left.querySelector(".plk-cover");
+      if (window.matchMedia("(max-width:900px)").matches) { left.style.width = ""; if (art) art.style.height = ""; return; }
+      // The cover's foot meets the column's foot exactly; past 420px wide the picture is trimmed at its sides, not shrunk.
+      const tall = right.offsetHeight;
+      left.style.width = Math.round(Math.min(420, Math.max(160, tall * 2 / 3))) + "px";
+      if (art) art.style.height = Math.max(240, tall) + "px";
+    });
+    coverFit.observe(right);
+  }
+  // Related (István 2026-12-23): the same series first, then the same authors, then shared keywords, from this part of the
+  // library; when it holds too few, the sources are asked for the series and the first author.
+  function moreLikeThis(item, detail) {
+    const tags = new Set([...(item.tags || []), ...(detail.keywords || [])]), authors = new Set(item.authors || []);
+    const scored = lib.items.filter((i) => i.uid !== item.uid).map((i) => {
+      let n = 0;
+      if (detail.series && i.series === detail.series) n += 8;
+      n += 4 * (i.authors || []).filter((x) => authors.has(x)).length;
+      n += (i.tags || []).filter((x) => tags.has(x)).length;
+      return [n, i];
+    }).filter(([n]) => n >= 1).sort((x, y) => y[0] - x[0]).slice(0, 12).map(([, i]) => i);
+    const row = h("div", { class: "plk-row" }, scored.map((i) => card(i)));
+    const section = h("section", { class: "plk-shelf plk-like-shelf", hidden: !scored.length }, h("div", { class: "plk-sec" }, h("h2", {}, t("Related"))), row);
+    const kind = PART.find.includes(item.type) ? item.type : PART.find[0];
+    const asks = [detail.series, (item.authors || [])[0]].filter(Boolean);
+    if (scored.length >= 8 || !kind || !asks.length) return [section];
+    // The sources: what they find for the series and the author, without this entry and what is already here.
+    const have = new Set(lib.items.map((i) => (i.title || "").toLowerCase()));
+    const seen = new Set([(item.title || "").toLowerCase()]);
+    Promise.all(asks.map((q) => call("mediaSearch", { kind, q }).catch(() => ({ items: [] })))).then((answers) => {
+      if (!row.isConnected) return;
+      const wanted = new Set([...authors].map((a) => a.toLowerCase()));
+      const found = answers.flatMap((x) => x.items || []).filter((x) => {
+        const title = (x.title || "").toLowerCase();
+        const byAuthor = (x.authors || []).some((a) => wanted.has(String(typeof a === "string" ? a : a.name || "").toLowerCase()));
+        const ok = !x.in_library && !have.has(title) && !seen.has(title) && (byAuthor || (detail.series && title.includes(detail.series.toLowerCase())));
+        if (ok) seen.add(title);
+        return ok;
+      }).slice(0, 12 - scored.length);
+      row.append(...found.map((x) => foundCard(x, x.type || kind)));
+      section.hidden = !row.childElementCount;
+    });
+    return [section];
+  }
+  // Edit details: the entry's data, one row each, changed in place (the kit's view window); the page is drawn again on close.
+  async function detailsWindow(uid) {
+    let detail;
+    try { detail = await call("mediaItem", { uid }); } catch (e) { failed(); return; }
+    const rows = cd("inspector").make();
+    const keys = ["title", "authors", "year", "genres", "series", "volume", "publisher", "isbn", "keywords", "summary"];
+    keys.filter((k) => filled(detail[k]) || k === "title").forEach((k) => rows.add(detailRow(uid, detail, k)));
+    rows.addDetail(keys.map((k) => ({ key: k, label: t(FIELDS[k]), add: () => detailRow(uid, detail, k) })));
+    // The dates read or watched are kept with the tracking but set here, beside the rest, so the page stays text.
+    const dates = cd("inspector").make();
+    dates.add(detailRow(uid, detail, "started_on"));
+    dates.add(detailRow(uid, detail, "finished_on"));
+    const item = byUid.get(uid);
+    cd.window({ title: t("Edit details"), kind: "view", className: "plk-details-window", cancel: false, body: [h("div", { class: "plk-group-head" }, t("Details")), rows, h("div", { class: "plk-group-head" }, t("Dates")), dates],
+      menu: item ? [{ label: t("Find details online"), icon: "search", onSelect: () => findOne(item) }] : null,
+      onClose: () => { if (route().name === "item" && route().arg === uid) render(); } });
+  }
+  // A result from the sources is a page too (#/found/<n>), shaped like an entry's: kept in memory while Plack is open.
+  const SOURCE_NAMES = { openlibrary: "Open Library", googlebooks: "Google Books", crossref: "Crossref", anilist: "AniList", tvmaze: "TVmaze", tmdb: "TMDB", mangadex: "MangaDex" };
+  const foundKept = new Map();
+  let foundSeq = 0;
   function openFound(found, kind) {
-    open = { found };
-    showPanel();
+    const key = String(++foundSeq);
+    foundKept.set(key, { found, kind });
+    location.hash = "#/found/" + key;
+  }
+  function foundPage(r) {
+    const kept = foundKept.get(r.arg);
+    if (!kept) return [cd("empty", { title: t("Search again to see this result."), icon: "search" }, h("a", { class: "btn primary", href: "#/search" }, icon("search"), t("Search")))];
+    const { found, kind } = kept;
     let status = "planned";
     const verb = SCREEN.has(kind) ? "watch" : "read";
     const words = lib.words[verb] || {};
-    const head = h("div", { class: "plk-panel-title" }, foundCover(found), h("div", {}, h("h2", {}, found.title),
-      h("span", { class: "plk-card-sub" }, [t((FIND_KINDS.find(([k]) => k === kind) || ["", kind])[1]), found.year, (found.authors || []).slice(0, 2).join(", ") || found.publisher].filter(Boolean).join(" · "))));
+    const byline = [kindLabel(kind), found.year, (found.authors || []).slice(0, 2).map((a) => (typeof a === "string" ? a : a.name || "")).filter(Boolean).join(", ") || found.publisher].filter(Boolean).join(" · ");
+    const back = h("button", { type: "button", class: "plk-entry-back", onclick: () => { if (history.length > 1) history.back(); else location.hash = "#/search"; } }, icon("arrow-left"), t("Back"));
+    const statusBtn = h("button", { type: "button", class: "btn", "aria-haspopup": "menu" }, h("span", {}, words[status] || t(NEUTRAL[status])), icon("chevron-down"));
+    statusBtn.addEventListener("click", () => cd.menu(statusBtn, STATUSES.map((x) => ({ label: words[x] || t(NEUTRAL[x]), checked: x === status,
+      onSelect: () => { status = x; statusBtn.firstChild.textContent = words[x] || t(NEUTRAL[x]); } })), { label: t("Status") }));
+    const add = h("button", { type: "button", class: "btn primary", onclick: () => addFound(found, kind, status) }, icon("plus"), t("Add"));
+    const source = found.url ? h("a", { class: "btn", href: found.url, target: "_blank", rel: "noopener noreferrer" },
+      SOURCE_NAMES[found.provider] || found.provider || t("Open"), icon("external-link")) : null;
     const rows = cd("inspector").make();
-    rows.add({ key: "status", label: t("Status"), value: status, show: (s) => words[s] || t(NEUTRAL[s]), edit: "choice",
-      choices: () => STATUSES.map((s) => [s, words[s] || t(NEUTRAL[s])]), quiet: true, save: async (s) => { status = s; return s; } });
     if (found.genres && found.genres.length) rows.add({ key: "genres", label: t("Genres"), value: found.genres.join(", ") });
-    if (found.url) rows.add({ key: "source", label: t("Source"), value: (found.provider || "").replace(/^\w/, (c) => c.toUpperCase()) || t("Open"),
-      show: (v) => h("a", { href: found.url, target: "_blank", rel: "noopener noreferrer" }, v, icon("external-link")) });
-    const body = [rows,
-      found.summary ? h("div", { class: "plk-more" }, h("p", { class: "plk-summary" }, found.summary)) : null];
-    panelFrame(head, body, [h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: () => addFound(found, kind, status) }, icon("plus"), t("Add"))]);
+    if (found.total) rows.add({ key: "total", label: kind === "manga" ? t("Chapters") : t("Episodes"), value: String(found.total) });
+    if (found.publisher) rows.add({ key: "publisher", label: t("Publisher"), value: found.publisher });
+    const box = h("div", { class: "plk-entry" },
+      h("div", { class: "plk-entry-head" }, back,
+        h("div", { class: "plk-entry-top" }, h("span", { class: "plk-cover-btn plk-found-cover" }, foundCover(found)),
+          h("div", { class: "plk-entry-heading" }, h("h1", {}, found.title), h("span", { class: "plk-entry-byline" }, byline),
+            h("div", { class: "plk-entry-actions" }, add, statusBtn, source)))),
+      h("div", { class: "plk-entry-body" }, h("div", { class: "plk-entry-main" }, found.summary ? h("p", { class: "plk-entry-text" }, found.summary.replace(/\n{3,}/g, "\n\n").trim()) : h("p", { class: "plk-note" }, t("The source gives no description."))),
+        h("aside", { class: "plk-entry-side" }, rows.childElementCount ? h("div", { class: "plk-facts-head" }, h("h2", {}, t("Details"))) : null, rows)));
+    return [box];
   }
-  // The status pill on a table row: Curodav's menu; the panel, when it shows this item, follows.
+  // The status pill on a table row: Curodav's menu; an entry's page, when it shows this item, follows.
   function statusEntries(item) {
     const set = (s) => track(item, { status: s }).then(() => { if (open && open.uid === item.uid) drawItem(item.uid, false); }, failed);
     return STATUSES.map((s) => ({ label: word(item, s), checked: item.status === s, onSelect: () => set(s) }))
@@ -1406,7 +1675,7 @@
   const moreMenu = (anchor, item) => cd.menu(anchor, itemEntries(item), { label: t("More") });
   cd.contextMenu(document, (target) => {
     if (target.closest(".plk-player, header")) return null;
-    const box = target.closest("[data-uid]"), item = box ? byUid.get(box.dataset.uid) : panel.contains(target) && open && open.uid ? byUid.get(open.uid) : null;
+    const box = target.closest("[data-uid]"), item = box ? byUid.get(box.dataset.uid) : route().name === "item" && open && open.uid ? byUid.get(open.uid) : null;
     if (item) {
       const a = action(item);
       return [a && { label: a.label, icon: a.icon, onSelect: a.run }, box ? { label: t("Details"), icon: "info", onSelect: () => openItem(item.uid) } : null,
@@ -1466,7 +1735,8 @@
     if (!ok) return;
     try {
       await call("mediaDelete", { uid: item.uid });
-      closePanel();
+      open = null;
+      if (route().name === "item") { if (history.length > 1) history.back(); else location.hash = "#/"; }
       cd.toast(t("%(t)s deleted", { t: item.title }));
       await load();
     } catch (e) { failed(); }
@@ -1559,6 +1829,11 @@
   const group = (label, ...options) => h("div", { class: "header-filters-group" }, h("div", { class: "header-filters-label" }, label), h("div", { class: "header-filters-options" }, ...options));
   function drawFilters() {
     const page = route().name, groups = [];
+    // The kind first, where the header's Books, Comics and Shows were.
+    if (KIND_PAGES.has(page)) {
+      const have = KINDS.filter(([k]) => lib.items.some((i) => typeOf(i.type) === k));
+      if (have.length > 1 || f.kind) groups.push(group(t("Kind"), opt(t("Any"), !f.kind, () => change({ kind: "" })), ...have.map(([k, n]) => opt(t(n), f.kind === k, () => change({ kind: k })))));
+    }
     if (page === "library" || page === "tracking") {
       groups.push(group(t("View"), ...LAYOUTS.map(([k, n]) => opt(t(n), layoutOf(page) === k, () => change({ ["layout_" + page]: k })))));
       groups.push(group(t("Sort"), ...ORDERS.map(([k, n]) => opt(t(n), (f.order || (page === "tracking" ? "recent" : "added")) === k, () => change({ order: k })))));
@@ -1590,15 +1865,14 @@
     }
     if (!groups.length) groups.push(h("p", { class: "header-filters-none" }, t("This page has no filters of its own.")));
     const foot = h("div", { class: "header-filters-foot" });
-    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ view: "", find: "", status: "", order: "", genre: "", year: "", shelf_genre: "" }); } }, t("Clear all")));
+    if (activeChips().length) foot.append(h("button", { type: "button", class: "btn btn-ghost btn-sm btn-keep-label", onclick: (e) => { e.stopPropagation(); change({ kind: "", find: "", status: "", order: "", genre: "", year: "", shelf_genre: "" }); } }, t("Clear all")));
     foot.append(h("span", { class: "spacer" }), h("button", { type: "button", class: "btn btn-sm primary btn-keep-label", "data-filters-done": "", onclick: (e) => { e.stopPropagation(); closeFilters(); } }, t("Done")));
     filtersPanel.replaceChildren(...groups, foot);
   }
-  // Every filter on is a pill in the search field, the header's view (Books, Comics, Shows) first; none on: everything.
-  const VIEW_NAMES = { books: "Books", comics: "Comics", shows: "Shows" };
+  // Every filter on is a pill in the search field, the kind first; none on: everything.
   function activeChips() {
     const page = route().name, chips = [];
-    if (VIEW_NAMES[f.view]) chips.push([t(VIEW_NAMES[f.view]), "view"]);
+    if (f.kind && KIND_PAGES.has(page)) chips.push([t((KINDS.find(([k]) => k === f.kind) || [f.kind, f.kind])[1]), "kind"]);
     if ((page === "library" || page === "series" || page === "collection" || (page === "tracking" && f.status !== "none")) && f.status) chips.push([f.status === "none" ? t("No status") : t(NEUTRAL[f.status]), "status"]);
     if ((page === "library" || page === "tracking") && f.shelf_genre) chips.push([t(f.shelf_genre), "shelf_genre"]);
     const kinds = findKinds(), kind = kinds.length === 1 ? kinds[0] : "";
@@ -1612,7 +1886,7 @@
     form.querySelectorAll(".plk-field-chip").forEach((el) => el.remove());
     const at = field.closest(".search-field, .cc-search-field") || field;
     const chips = activeChips();
-    chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change(key === "view" || key === "find" ? { [key]: "", find: "", genre: "", year: "" } : { [key]: "" }); } }, label, icon("x"))));
+    chips.forEach(([label, key]) => at.before(h("button", { type: "button", class: "header-filter-chip plk-field-chip", title: t("Remove this filter"), onclick: (e) => { e.stopPropagation(); change(key === "find" ? { [key]: "", find: "", genre: "", year: "" } : { [key]: "" }); } }, label, icon("x"))));
     filtersButton.classList.toggle("is-on", chips.length > 0);
     let badge = filtersButton.querySelector("span");
     if (chips.length) { if (!badge) { badge = h("span", { class: "explorer-view-badge" }); filtersButton.append(badge); } badge.textContent = String(chips.length); } else if (badge) badge.remove();
@@ -1644,32 +1918,32 @@
     document.addEventListener("click", (e) => { if (!filtersPanel.hidden && !filtersPanel.contains(e.target) && !e.target.closest(".action-menu-panel, [role=menu]")) closeFilters(); });
     window.addEventListener("resize", closeFilters);
   }
-  // A view applies on every page; picking the one that is on shows everything again.
-  document.querySelectorAll(".header-view[data-view]").forEach((a) => a.addEventListener("click", (e) => {
-    e.preventDefault();
-    change({ view: f.view === a.dataset.view ? "" : a.dataset.view, find: "", genre: "", year: "" });
-  }));
   // Typing searches the list in view; on Home it goes to Search, which also asks the sources.
   if (field) {
     field.addEventListener("input", () => {
       query = field.value;
       const r = route();
-      if (r.name === "home" && query.trim()) { location.hash = "#/search"; return; }
+      if (["home", "item", "found"].includes(r.name) && query.trim()) { location.hash = "#/search"; return; }
       clearTimeout(searchTimer);
       searchTimer = setTimeout(render, r.name === "search" ? 350 : 80);
     });
     field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimer); render(); } });
   }
 
-  // ---- the drawer on a phone ----
+  // ---- the sidebar: folded to the icon rail by the header's sidebar button (kept on this browser), a drawer on a phone ----
+  const FOLDED = "plack-side-folded";
+  try { if (localStorage.getItem(FOLDED)) document.body.classList.add("app-rail"); } catch (e) { /* storage blocked */ }
   function drawer(on) {
     document.body.classList.toggle("plk-drawer-open", on);
     scrim.hidden = !on;
     if (drawerButton) drawerButton.setAttribute("aria-expanded", String(on));
   }
   if (drawerButton) drawerButton.addEventListener("click", () => {
-    if (window.matchMedia("(min-width:901px)").matches) {
-      const flip = () => document.body.classList.toggle("plk-side-hidden");
+    if (window.matchMedia("(min-width:721px)").matches) {
+      const flip = () => {
+        const fold = document.body.classList.toggle("app-rail");
+        try { localStorage.setItem(FOLDED, fold ? "1" : ""); } catch (e) { /* storage blocked */ }
+      };
       if (window.ccMotion) window.ccMotion.glide([view], flip); else flip();
       return;
     }
@@ -1680,20 +1954,17 @@
     if (e.key !== "Escape" || player || cd.menu.isOpen() || cd.window.isOpen()) return;
     if (filtersPanel && !filtersPanel.hidden) { closeFilters(); filtersButton.focus(); return; }  // floating panels close on Esc (rules)
     if (document.body.classList.contains("plk-drawer-open")) drawer(false);
-    else if (!panel.hidden) closePanel();
   });
-  let shownPage = route().name;
-  // Another page closes the inspector; a filter or an entry on the same page keeps it.
-  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== shownPage && !panel.hidden) closePanel(); shownPage = route().name; if (!["search", "library", "tracking", "series", "collection", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { closeFilters(); drawer(false); if (route().name !== "item") open = null; if (!["search", "library", "tracking", "series", "collection", "authors", "genres", "care"].includes(route().name)) { query = ""; if (field) field.value = ""; } render(); view.scrollTop = 0; window.scrollTo(0, 0); });
   // Back from the reader: the place read may have moved on.
   window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && loaded && !player) load(); });
 
   window.ccPlack = { h, icon, route, render, openItem, play };
   view.replaceChildren(h("p", { class: "plk-note" }, t("Loading your library…")));
-  // An entry asked for by its address (/plack?open=<uid>, where the old Library's links now land) opens in the panel.
-  const asked = new URLSearchParams(location.search).get("open");
-  if (asked) { open = { uid: asked }; history.replaceState(null, "", location.pathname + location.hash); }
+  // An entry asked for by its address (/plack?open=<uid>, where the old Library's links now land) opens on its own page, in its own part.
+  asked = new URLSearchParams(location.search).get("open") || "";
+  if (asked) history.replaceState(null, "", location.pathname + location.hash);
   load();
   careFollow().catch(() => {});  // a run started before this page was opened is followed too
 })();

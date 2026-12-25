@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "_modal.html" import modal %}
 {% from "_inputs.html" import text_input %}
+{% from "_empty_state.html" import empty_state %}
 {% from "_view_rows.html" import vi_rows, open_row %}
 {% import "_view_field_rows.html" as fr with context %}
 {# The New school year window (István 2026-12-17): a block as a semester is in Academic. Its classes are made from the programmes, how many
-   of each; students do not come along, they are added at the first roll call. Breaks come only from a holiday calendar (Settings > Calendar). #}
+   of each. Breaks come only from a holiday calendar (Settings > Calendar). #}
 {% block title %}{{ _("New school year") }}{% endblock %}
 {% block content %}
 {% call modal(kind="new", title="New school year", size="medium", form='teaching-year-form') %}
@@ -23,7 +24,7 @@
     {% endfor %}
     {% endcall %}
     {% else %}
-    <p class="teach-facts">{{ _("No programme yet: make one under Programmes to fill new years with classes.") }}</p>
+    {{ empty_state('No programme yet', 'layers', 'Make one under Programmes to fill new years with classes.', 'compact') }}
     {% endif %}
 </form>
 {% endcall %}

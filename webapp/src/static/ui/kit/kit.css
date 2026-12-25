@@ -1,12 +1,12 @@
 /* The component kit's own styles (static/ui/kit/, built into ui/kit.css). The look of the parts lives with their classes in
    style.css, which every page loads; this file holds what the elements themselves need: how a tag lays out, the room it keeps
    before its script has drawn it, and the few parts that are new with the kit. */
-:where(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-page-drop, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-crop, cd-empty, cd-picture, cd-recurrence, cd-bulk-bar, cd-breadcrumb, cd-all-apps, cd-video, cd-segmented){display:block;}
+:where(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-page-drop, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-crop, cd-empty, cd-picture, cd-recurrence, cd-bulk-bar, cd-breadcrumb, cd-video, cd-segmented){display:block;}
 :where(cd-row){display:block;}
 :where(cd-menu, cd-search-field, cd-stepper, cd-switch, cd-slider, cd-player){display:inline-flex;}
 :where(cd-icon, cd-pill){display:contents;}
 /* The author style above wins over the browser's own rule for the hidden attribute. */
-:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-row, cd-menu, cd-search-field, cd-segmented, cd-pill, cd-recurrence, cd-all-apps)[hidden]{display:none;}
+:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-row, cd-menu, cd-search-field, cd-segmented, cd-pill, cd-recurrence)[hidden]{display:none;}
 cd-window[id="modal-target"]{display:block;}
 cd-recurrence.recurrence-preset-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);}
 
@@ -15,7 +15,7 @@ cd-recurrence.recurrence-preset-row{display:flex; flex-wrap:wrap; align-items:ce
 :is(cd-choice, cd-tags, cd-look, cd-reminders, cd-recurrence):not(:defined) > *{display:none;}
 cd-switch:not(:defined){display:inline-block; width:38px; height:22px;}
 cd-menu:not(:defined){display:inline-block; width:34px; height:34px; visibility:hidden;}
-cd-menu:not(:defined) > *, cd-window:not(:defined) > [slot], cd-all-apps:not(:defined) > *, cd-page-drop:not(:defined), cd-row:not(:defined) > [slot="edit"]{display:none;}
+cd-menu:not(:defined) > *, cd-window:not(:defined) > [slot], cd-page-drop:not(:defined), cd-row:not(:defined) > [slot="edit"]{display:none;}
 cd-row:not(:defined){min-height:44px; display:block;}
 cd-slider:not(:defined){height:16px;}
 cd-empty:not(:defined){min-height:120px;}
@@ -93,3 +93,13 @@ cd-segmented .seg-btn{display:inline-flex; align-items:center; justify-content:c
 .cd-side :is(cd-inspector, .vi-rows):not(:is(cd-inspector, .vi-rows) *){background:var(--bg-secondary); border-radius:var(--radius-lg); padding:0 var(--space-3); margin:0 0 var(--space-3);}
 .cd-side :is(cd-inspector, .vi-rows):empty{display:none;}
 .cd-side .vi-row:last-child, .cd-side cd-row:last-child .vi-row{border-bottom:0;}
+
+/* Each app's own colour (István 2026-12-24): the square behind its icon in the sidebar. Plack's parts match their favicons; Sound,
+   Pineart and Captures their phone apps. */
+.cd-app-color{background:var(--app-c, #5B6B7A); color:#fff;}
+.cd-app-color[data-app="dashboard"]{--app-c:#4F6475;} .cd-app-color[data-app="calendar"]{--app-c:#D0483F;} .cd-app-color[data-app="tasks"]{--app-c:#2D7FD3;}
+.cd-app-color[data-app="explorer"]{--app-c:#3E74C9;} .cd-app-color[data-app="notebook"]{--app-c:#B57A1F;}
+.cd-app-color[data-app="plack"]{--app-c:#8E3B5A;} .cd-app-color[data-app="plack_asiart"]{--app-c:#B8324F;} .cd-app-color[data-app="plack_video"]{--app-c:#3D4E9A;} .cd-app-color[data-app="plack_games"]{--app-c:#2F7A5B;}
+.cd-app-color[data-app="music"]{--app-c:#7A4BC2;} .cd-app-color[data-app="pictures"]{--app-c:#C8323C;} .cd-app-color[data-app="photos"]{--app-c:#1E9BB0;}
+.cd-app-color[data-app="contacts"]{--app-c:#E0862A;} .cd-app-color[data-app="finance"]{--app-c:#2E8B57;} .cd-app-color[data-app="accounts"]{--app-c:#5A5F8C;}
+.cd-app-color[data-app="university"]{--app-c:#3D6FB0;} .cd-app-color[data-app="teaching"]{--app-c:#8A5A2B;}

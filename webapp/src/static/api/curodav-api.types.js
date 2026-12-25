@@ -27,6 +27,98 @@
  * @property {string} title
  * @property {boolean} done
  */
+/** An app's item as the hub knows it. `item` is the app's own id for it; `uid` the hub's.
+ * @typedef {object} AppLink
+ * @property {string} uid
+ * @property {string} app
+ * @property {string} kind
+ * @property {string} item
+ * @property {string} title
+ * @property {string} url
+ * @property {string} day
+ * @property {string} space
+ * @property {Array<string>} tags
+ * @property {string} created_at
+ * @property {string} updated_at
+ */
+/** An app's item in the hub's links registry. On a change, `tags` and `space` left out keep what is stored.
+ * @typedef {object} AppLinkBody
+ * @property {string} title
+ * @property {string} url where the item opens, under the app's own path, such as /captures/ab12
+ * @property {(string|null)} [day] the day the item belongs to, YYYY-MM-DD; "" or left out for none
+ * @property {(Array<string>|null)} [tags] tags that exist, all from one space; [] takes them all off
+ * @property {(string|null)} [space] a space that exists; "" takes it off
+ */
+/**
+ * @typedef {object} AppLinkGone
+ * @property {boolean} gone
+ */
+/**
+ * @typedef {object} AppLinkItemBody
+ * @property {string} title
+ * @property {string} url where the item opens, under the app's own path, such as /captures/ab12
+ * @property {(string|null)} [day] the day the item belongs to, YYYY-MM-DD; "" or left out for none
+ * @property {(Array<string>|null)} [tags] tags that exist, all from one space; [] takes them all off
+ * @property {(string|null)} [space] a space that exists; "" takes it off
+ * @property {string} kind
+ * @property {string} item
+ */
+/**
+ * @typedef {object} AppLinkKeyBody
+ * @property {string} kind
+ * @property {string} item
+ */
+/** `next` is the cursor of the page after this one, "" at the end.
+ * @typedef {object} AppLinkPage
+ * @property {Array<AppLink>} items
+ * @property {string} next
+ */
+/**
+ * @typedef {object} AppLinkRefused
+ * @property {string} kind
+ * @property {string} item
+ * @property {string} error
+ * @property {string} message
+ */
+/** Up to 500 links to keep and 500 to forget, of the app in the address.
+ * @typedef {object} AppLinksBody
+ * @property {(Array<AppLinkItemBody>|null)} [items]
+ * @property {(Array<AppLinkKeyBody>|null)} [gone]
+ */
+/**
+ * @typedef {object} AppLinksKept
+ * @property {number} kept
+ * @property {number} gone
+ * @property {Array<AppLinkRefused>} refused
+ */
+/** A bell notification from the app in the address. The key is the app's own: told twice, it is stored once.
+ * @typedef {object} AppNotificationBody
+ * @property {string} key
+ * @property {string} kind reminder or problem
+ * @property {string} title
+ * @property {(string|null)} [body]
+ * @property {(string|null)} [url] Opens inside the app; the app's start page when empty
+ */
+/** `told` is false when the app's key was told before.
+ * @typedef {object} AppNotified
+ * @property {boolean} told
+ */
+/** One app of the hub's "All apps": `href` is a path on the hub, `icon` a kit icon name.
+ * @typedef {object} AppTile
+ * @property {string} key
+ * @property {string} name
+ * @property {string} icon
+ * @property {string} href
+ */
+/**
+ * @typedef {object} AppTileGroup
+ * @property {string} title
+ * @property {Array<AppTile>} apps
+ */
+/** Every app that is on, under the headings of the sidebar's "All apps", for the apps that run on their own (Captures).
+ * @typedef {object} Apps
+ * @property {Array<AppTileGroup>} groups
+ */
 /**
  * @typedef {object} ArtBinned
  * @property {string} uid
@@ -468,6 +560,12 @@
  * @property {boolean} auto
  */
 /**
+ * @typedef {object} CapturesChoicePerson
+ * @property {string} uid
+ * @property {string} name
+ * @property {(string|null)} face_uid
+ */
+/**
  * @typedef {object} CapturesCount
  * @property {number} count
  */
@@ -762,13 +860,15 @@
  * @property {number} gone
  * @property {number} skipped
  */
-/**
+/** `folders` are paths inside Photos, each taking in its subfolders; `people` the named ones, empty while faces are off.
  * @typedef {object} CapturesSearchChoices
  * @property {Array<number>} years
  * @property {Array<string>} places
  * @property {Array<string>} countries
  * @property {Array<string>} cameras
  * @property {Array<CapturesChoiceAlbum>} albums
+ * @property {Array<string>} [folders]
+ * @property {Array<CapturesChoicePerson>} [people]
  */
 /**
  * @typedef {object} CapturesShareAccount
@@ -909,6 +1009,21 @@
  * @property {Array<MediaFile>} files
  * @property {((number)|null)} read_fraction
  * @property {(string|null)} read_at
+ */
+/** `key` is a space's or tag's name, `<app>/<kind>/<item>` of a link, or the uid of a task or event.
+ * @typedef {object} Change
+ * @property {number} seq
+ * @property {string} at
+ * @property {("space"|"tag"|"link"|"task"|"event")} area
+ * @property {string} key
+ * @property {("set"|"gone")} action
+ */
+/** `reset`: the cursor was missing or too old, so read everything once and go on from `cursor`. `more`: ask again at once.
+ * @typedef {object} Changes
+ * @property {string} cursor
+ * @property {boolean} reset
+ * @property {boolean} more
+ * @property {Array<Change>} items
  */
 /** `handle` is what a note cites it by, "" until it was cited.
  * @typedef {object} Citation
@@ -2085,6 +2200,7 @@
  * @property {(MediaCollectionRules|null)} rules
  * @property {Array<string>} entries
  * @property {string} picture
+ * @property {string} [created_at]
  */
 /**
  * @typedef {object} MediaCollectionAdded
@@ -2191,6 +2307,16 @@
  * @property {string} reference
  * @property {boolean} own_cover
  * @property {boolean} [own_details]
+ * @property {string} [subtitle]
+ * @property {string} [edition]
+ * @property {string} [pages]
+ * @property {string} [place]
+ * @property {string} [container_title]
+ * @property {string} [issue]
+ * @property {string} [doi]
+ * @property {string} [editors]
+ * @property {string} [added]
+ * @property {number} [editions]
  */
 /**
  * @typedef {object} MediaFile
@@ -3726,7 +3852,7 @@
  * @property {Array<string>} modules
  * @property {Array<string>} features
  */
-/**
+/** A phone signing in to an account local to an app beside the hub (src/apps/kit).
  * @typedef {object} SignInBody
  * @property {string} username
  * @property {string} password
@@ -3945,6 +4071,152 @@
  * @typedef {object} SourcePage
  * @property {Array<Source>} items
  * @property {number} total
+ */
+/**
+ * @typedef {object} Space
+ * @property {string} name
+ * @property {string} icon
+ * @property {string} color
+ */
+/**
+ * @typedef {object} Spaces
+ * @property {Array<Space>} items
+ */
+/**
+ * @typedef {object} SyncAnswered
+ * @property {string} said
+ */
+/**
+ * @typedef {object} SyncBin
+ * @property {Array<SyncBinItem>} items
+ */
+/**
+ * @typedef {object} SyncBinItem
+ * @property {string} path
+ * @property {string} kept
+ * @property {number} size
+ * @property {number} at
+ */
+/**
+ * @typedef {object} SyncChallenge
+ * @property {string} challenge
+ */
+/** `computer_id` signs every later call; the desktop pairs its Syncthing with `server_syncthing_id` on `sync_port`.
+ * @typedef {object} SyncComputerPaired
+ * @property {string} computer_id
+ * @property {string} server_syncthing_id
+ * @property {number} sync_port
+ * @property {string} [token]
+ */
+/**
+ * @typedef {object} SyncDeviceBody
+ * @property {string} device_id
+ * @property {(string|null)} [name]
+ */
+/**
+ * @typedef {object} SyncExpectBody
+ * @property {(string|null)} [folder_id]
+ * @property {(Array<string>|null)} [deleted]
+ * @property {(Array<string>|null)} [rewritten]
+ */
+/**
+ * @typedef {object} SyncExpected
+ * @property {number} expected
+ */
+/**
+ * @typedef {object} SyncFolder
+ * @property {string} folder_id
+ * @property {string} name
+ */
+/** A folder the device offers: `kind` takes it as a library folder, `volume` as a volume of that name.
+ * @typedef {object} SyncFolderBody
+ * @property {string} folder_id
+ * @property {string} device_id
+ * @property {(string|null)} [kind]
+ * @property {(string|null)} [volume]
+ */
+/**
+ * @typedef {object} SyncKind
+ * @property {string} kind
+ * @property {string} name
+ */
+/**
+ * @typedef {object} SyncLeft
+ * @property {boolean} left
+ */
+/**
+ * @typedef {object} SyncPairBody
+ * @property {(string|null)} [code]
+ * @property {(string|null)} [password]
+ * @property {(string|null)} [name]
+ * @property {(string|null)} [public_key]
+ * @property {(string|null)} [syncthing_id]
+ * @property {(Array<string>|null)} [folders]
+ */
+/**
+ * @typedef {object} SyncPaired
+ * @property {string} paired
+ */
+/**
+ * @typedef {object} SyncRestoreBody
+ * @property {(string|null)} [folder_id]
+ * @property {(number|null)} [since]
+ */
+/**
+ * @typedef {object} SyncRestored
+ * @property {number} restored
+ */
+/**
+ * @typedef {object} SyncRunning
+ * @property {boolean} running
+ */
+/**
+ * @typedef {object} SyncShareBody
+ * @property {string} kind music, videos, notes, calibre, pineart, photos, or home for α
+ * @property {string} device_id
+ */
+/**
+ * @typedef {object} SyncShared
+ * @property {string} folder_id
+ * @property {string} label
+ * @property {boolean} receive_only
+ */
+/**
+ * @typedef {object} SyncStatus
+ * @property {boolean} running
+ * @property {boolean} installed
+ * @property {string} device_id
+ * @property {number} sync_port
+ * @property {Array<Record<string, any>>} devices
+ * @property {Array<Record<string, any>>} folders
+ * @property {boolean} home_shared
+ * @property {string} error
+ * @property {Array<SyncKind>} kinds
+ */
+/** A folder the server's fuse paused: why, and how many files a device deleted or rewrote.
+ * @typedef {object} SyncTrip
+ * @property {string} folder_id
+ * @property {string} label
+ * @property {string} reason
+ * @property {number} deleted_count
+ * @property {number} rewritten
+ * @property {number} at
+ */
+/**
+ * @typedef {object} SyncTrips
+ * @property {Array<SyncTrip>} items
+ */
+/**
+ * @typedef {object} Tag
+ * @property {string} name
+ * @property {string} space the space it belongs to, "" for an old tag that has none
+ * @property {string} color
+ * @property {string} icon
+ * @property {boolean} archived
+ */
+/**
+ * @typedef {object} Tags
+ * @property {Array<Tag>} items
  */
 /** Dates are YYYY-MM-DD, with a time when one was set. `progress` is 0 to 100. `recurrence` is the repeat rule (an RRULE), null when the task does not repeat; `reminders` are minutes before it is due (feature calendar.repeats).
  * @typedef {object} Task

@@ -112,7 +112,7 @@
   --cal-text-coral:#b55334;--cal-text-amber:#9a6a00;--cal-text-sage:#5f7964;--cal-text-sky:#1b7ba7;--cal-text-violet:#7564bd;--cal-text-plum:#9e5890;--cal-text-rose:#b44d65;--cal-text-sand:#7e735d;
 
   --font-system:"Lucide Glyphs","Noto Sans","Segoe UI",Cantarell,Ubuntu,Roboto,"Helvetica Neue",Arial,sans-serif;
-  --text-sm:13px;--text-base:15px;--text-lg:17px;--text-xl:18px;
+  --text-sm:13px;--text-base:15px;--text-lg:17px;--text-xl:18px;--text-title:28px;
   --text-xs:12px;--text-2xs:11px;
 
   --font-weight-regular:400;--font-weight-strong:500;--font-weight-text:600;
@@ -125,6 +125,9 @@
   /* Sidebars and side panels opening and closing (one motion in every app): quick, slowing into place. */
   --dur-panel:200ms;
   --ease-panel:cubic-bezier(.2,0,0,1);
+  /* Every left sidebar (István 2026-12-24): one width open, one icon rail folded, in the hub and in every web app. */
+  --nav-w:232px;
+  --nav-rail:52px;
 
   /* Spacing scale -- a real 4pt grid. Before this, margin/padding/gap
      across the file were one-off pixel values chosen per-component (3,5,

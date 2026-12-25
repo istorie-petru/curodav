@@ -1,4 +1,4 @@
-"""The Teaching module: courses (one class each, with its syllabus, calendar, readings, examination ways and students), a question bank, worksheet
+"""The Teaching module: courses (one class each, with its syllabus, calendar, readings and examination ways), a question bank, worksheet
 designs, and lesson plans as notes from a template. It declares its kinds of record on the shared module base (`module_kit`) and holds the rules
 that are specific to teaching: what a valid question is, how a design becomes exams, what a course pack contains.
 
@@ -65,6 +65,8 @@ YEAR = kit.declare(kit.Kind(MODULE, "year", "School year", (F("title", i18n.N_("
                                                             F("holidays", "Holidays"))))
 SESSION = kit.declare(kit.Kind(MODULE, "session", "Calendar row", (F("event_uid", "Class", required=True), F("date", "Date", "date"), F("plans", "Lesson plans", "links"),
                                                                     F("exam", "Worksheet", "link"), F("note", "Note", "longtext"), F("unit", "Unit", "link")), title_field="event_uid"))
+# Students are no longer kept (István 2026-12-23: no student list on a class). The kind stays declared so the records made before stay
+# in the database and in the module export; no page, window or API shows them.
 STUDENT = kit.declare(kit.Kind(MODULE, "student", "Student", (F("name", i18n.N_("Name"), required=True), F("class_name", "Class"), F("school", "School"), F("phone", "Phone"),
                                                               F("email", "Email"), F("notes", "Notes", "longtext")), title_field="name"))
 # A question or a text is written in a worksheet (`sheet`, teaching_sheet.py) and is the bank's at the same time. `own` are the keywords
@@ -101,7 +103,7 @@ def create(conn, kind: str, values: dict, **kw) -> dict:
 
 
 # ---------------------------------------------------------------- courses
-# A course is one class: its own records hold the weekly timetable, the syllabus, the examinations, the bibliography and the students.
+# A course is one class: its own records hold the weekly timetable, the syllabus, the examinations and the bibliography.
 # It shares nothing with University but the look of its pages.
 
 def ensure_space(conn: sqlite3.Connection) -> None:
@@ -263,7 +265,12 @@ def sync_year_events(conn: sqlite3.Connection, year_uid: str) -> None:
 
 
 def ensure_slot_events(conn: sqlite3.Connection) -> None:
-    """Lesson hours made before their events existed get them; nothing to do once each hour has its series."""
+    """Lesson hours made before their events existed get them; nothing to do once each hour has its series. After the move into Academic
+    the hours keep no events (Academic's timetable has them), so none are made again."""
+    from . import academic_merge
+
+    if academic_merge.merged(conn):
+        return
     for slot in _records(conn, "slot"):
         if not slot.get("series_uid"):
             sync_slot_events(conn, slot)
@@ -322,7 +329,6 @@ def courses(conn: sqlite3.Connection, year_uid: str | None = None) -> list[dict]
     year_uid = school_year(conn)["uid"] if year_uid is None else year_uid
     out = [c for c in _records(conn, "course") if not year_uid or year_of(conn, c)["uid"] == year_uid]
     for c in out:
-        c["students"] = len(_records(conn, "student", parent=c["uid"]))
         c["url"] = f"/teaching/courses/{c['uid']}"
         rows = lessons(conn, c)
         sessions = {s["event_uid"]: s for s in _records(conn, "session", parent=c["uid"])}
@@ -427,18 +433,18 @@ def course_view(conn: sqlite3.Connection, uid: str, month: str = "") -> dict | N
     return {"course": course, "year": year, "programme": prog if prog and prog["kind"] == "programme" else None, "unit_of": {r["uid"]: r["unit"] for r in placed}, "moved": {r["uid"] for r in placed if r["unit_moved"]}, "slots": _records(conn, "slot", parent=uid), "units": units, "evaluations": _records(conn, "evaluation", parent=uid),
             "readings": _records(conn, "reading", parent=uid), "rows": month_rows(conn, course, month), "month": month, "month_label": i18n.strftime(date(y, m, 1), "%B %Y"),
             "worksheet_options": [("", "No worksheet"), *[(w["uid"], w["title"]) for w in sheets]], "prev_month": prev_m, "next_month": next_m,
-            "students": _records(conn, "student", parent=uid), "worksheets": sheets, "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
+            "worksheets": sheets, "plans": list_plans(conn), "activity": kit.activity(conn, uid, 8)}
 
 
-PARTS = ("course", "slot", "unit", "evaluation", "reading", "student", "programme", "competence")
+PARTS = ("course", "slot", "unit", "evaluation", "reading", "programme", "competence")
 TOP = ("course", "programme")  # the parts that stand alone; the others live under a class or a programme
 UNDER = {"unit": ("course", "programme"), "competence": ("programme",)}
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
 def _save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, values: dict, keywords: list[str] | None = None) -> dict:
-    """Saves one part from its window: a class or a programme, or what lives under one (a lesson hour, a unit, an examination, a book,
-    a student; a programme's units and competențe). A part without a uid is made under its parent. Raises TeachingError naming the field."""
+    """Saves one part from its window: a class or a programme, or what lives under one (a lesson hour, a unit, an examination, a book;
+    a programme's units and competențe). A part without a uid is made under its parent. Raises TeachingError naming the field."""
     if kind not in PARTS:
         raise TeachingError("kind", "That cannot be saved here")
     declared = kit.kind_of(MODULE, kind)
@@ -490,8 +496,6 @@ def _save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, v
     course = kit.get(conn, course_uid)
     if not course or course["kind"] not in UNDER.get(kind, ("course",)):
         raise TeachingError("course", "No such class or programme")
-    if kind == "student":
-        clean.setdefault("class_name", course["class_name"])
     return create(conn, kind, clean, parent=course_uid, terms=terms)
 
 
@@ -510,31 +514,6 @@ def save_part(conn: sqlite3.Connection, course_uid: str, kind: str, uid: str, va
                 kit.update(conn, c["uid"], {"tag": saved.get("tag") or ""})
                 sync_course_events(conn, c["uid"])
     return saved
-
-
-def add_student(conn: sqlite3.Connection, course_uid: str, name: str) -> dict:
-    course = kit.get(conn, course_uid)
-    if not course or course["kind"] != "course":
-        raise TeachingError("course", "No such course")
-    return create(conn, "student", {"name": name, "class_name": course["class_name"], "school": ""}, parent=course_uid)
-
-
-def add_students(conn: sqlite3.Connection, course_uid: str, text: str) -> tuple[int, int]:
-    """Many students at once, one name per line; blank lines and names the class already has (or that repeat) are skipped.
-    Returns how many were added and how many skipped."""
-    known = {s["name"].strip().casefold() for s in _records(conn, "student", parent=course_uid)}
-    added = skipped = 0
-    for line in str(text or "").splitlines():
-        name = " ".join(line.split())
-        if not name:
-            continue
-        if name.casefold() in known:
-            skipped += 1
-            continue
-        add_student(conn, course_uid, name)
-        known.add(name.casefold())
-        added += 1
-    return added, skipped
 
 
 # ---------------------------------------------------------------- questions

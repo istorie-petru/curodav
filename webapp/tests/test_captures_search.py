@@ -112,12 +112,12 @@ def test_folders_are_read_from_disk_with_counts_and_only_their_own_items(env, tm
         captures_folders.listing(conn, who, "../..")
 
 
-def test_the_sidebar_shows_pinned_albums_then_the_five_newest(env):
+def test_the_sidebar_shows_five_albums_pinned_ones_first(env):
     conn, who = env
     made = [captures_albums.save(conn, who, "", {"name": f"A{i}", "kind": "manual"}) for i in range(8)]
     captures_albums.pin(conn, who, made[0])
     names = [a["name"] for a in captures_albums.sidebar(conn, who)]
-    assert names[0] == "A0" and len(names) == 6 and "A1" not in names
+    assert names[0] == "A0" and len(names) == 5 and "A1" not in names
     captures_albums.pin(conn, who, made[0], False)
     captures_albums.delete(conn, who, made[1])
     assert conn.execute("SELECT COUNT(*) FROM captures_album_pins").fetchone()[0] == 0
@@ -157,11 +157,14 @@ def test_one_accounts_search_never_shows_another_accounts_places_cameras_albums_
         captures_search.where(conn, bob, {"album": album})
     choices = captures_search.choices(conn, bob)
     assert choices["places"] == [] and choices["cameras"] == ["Apple iPhone 15"] and choices["albums"] == [] and choices["years"] == [2026]
+    assert choices["folders"] and all(f.startswith("2026") for f in choices["folders"]) and choices["people"] == []
+    assert "Secret" in captures_search.choices(conn, alice)["folders"], "her own Filters panel offers her folder"
     assert [f["name"] for f in captures_folders.listing(conn, bob)["folders"]] == ["2026"]
     with pytest.raises(KeyError):
         captures_folders.listing(conn, bob, "Secret")
     assert captures_timeline.page(conn, bob, scope=captures_folders.scope("Secret"))["items"] == []
     assert captures_search.suggest(conn, alice, "secret"), "her own search still finds them"
+    assert any(h["url"] == "/captures#/?folder=Secret" for h in captures_search.hits(conn, alice, "secret")), "a folder opens as a filter"
     conn.close()
 
     browser = cap.signed_in(cap.make("carol"))
@@ -171,7 +174,7 @@ def test_one_accounts_search_never_shows_another_accounts_places_cameras_albums_
     assert browser.get("/api/v1/captures", params={"album": album}).status_code == 404
     assert browser.get("/api/v1/captures", params={"inside": "Secret"}).json()["items"] == []
     assert browser.get("/api/v1/captures/folders", params={"path": "Secret"}).status_code == 404
-    assert browser.get("/api/v1/captures/choices").json() == {"years": [], "places": [], "countries": [], "cameras": [], "albums": []}
+    assert browser.get("/api/v1/captures/choices").json() == {"years": [], "places": [], "countries": [], "cameras": [], "albums": [], "folders": [], "people": []}
 
 
 def test_the_web_answers_search_folders_and_pins(cap):  # noqa: F811
@@ -192,4 +195,8 @@ def test_the_web_answers_search_folders_and_pins(cap):  # noqa: F811
     album = client.post("/api/v1/captures/albums", json={"name": "Winter", "kind": "manual"}).json()["uid"]
     assert client.post(f"/api/v1/captures/albums/{album}/pin", json={"pinned": True}).status_code == 200
     assert client.get("/api/v1/captures/summary").json()["albums"][0]["pinned"] is True
-    assert {"years", "places", "cameras", "albums"} <= set(client.get("/api/v1/captures/choices").json())
+    offered = client.get("/api/v1/captures/choices").json()
+    assert {"years", "places", "cameras", "albums", "folders", "people"} <= set(offered)
+    # A folder is a filter of the one timeline now (István 2026-12-23), taking in its subfolders.
+    assert top["folders"][0]["path"] in offered["folders"] and month in offered["folders"]
+    assert [i["uid"] for i in client.get("/api/v1/captures", params={"folder": top["folders"][0]["path"]}).json()["items"]] == [uid]

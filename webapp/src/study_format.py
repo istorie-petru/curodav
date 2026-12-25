@@ -18,7 +18,7 @@ UPGRADES: dict[int, Any] = {}  # {n: callable(data) -> data of version n + 1}
 
 
 class FormatError(ValueError):
-    """The file is not a valid University document."""
+    """The file is not a valid Academic document."""
 
 
 def _text(value: Any, field: str, required: bool = False) -> str:

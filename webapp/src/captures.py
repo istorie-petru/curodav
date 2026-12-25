@@ -90,15 +90,15 @@ def folder(db_path: Path | str) -> Path:
 apps.register(apps.App(NAME, MODULE, ("/captures", "/api/v1/captures"), "src.apps.captures.server", waiting=_waiting))
 
 
-def search(conn: sqlite3.Connection, q: str, limit: int) -> list[dict[str, Any]]:
-    """The admin's matches for the global search, from the worker; nothing when it does not answer."""
+def search(conn: sqlite3.Connection, q: str, limit: int) -> list[dict[str, Any]] | None:
+    """The admin's matches for the global search, from the worker; None when it does not answer."""
     answer = apps.call(NAME, "GET", "/captures/internal/search", params={"q": q, "limit": limit}, timeout=2.0)
     if answer is None:
-        return []
+        return None
     try:
         return list(answer.json().get("hits") or [])
     except ValueError:
-        return []
+        return None
 
 
 def stats() -> dict[str, Any] | None:

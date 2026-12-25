@@ -18,7 +18,7 @@ def _client(monkeypatch, tmp_path):
     monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
     monkeypatch.setenv("CC_BACKUP_DIR", str(tmp_path / "bk"))
     monkeypatch.setenv("CC_SKIP_AUTH", "1")
-    monkeypatch.setenv("CC_MODULES", "notebook,library,finance")
+    monkeypatch.setenv("CC_MODULES", "notebook,library,finance,pineart")
     return TestClient(main.create_app())
 
 
@@ -74,7 +74,7 @@ def test_music_opens_sound_and_its_folder_takes_songs(monkeypatch, tmp_path):
     with _client(monkeypatch, tmp_path) as client:
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)
-        assert 'href="/sound"' in tag(client.get("/").text, "cd-all-apps").inner  # Music opens Sound from All apps
+        assert 'href="/sound"' in client.get("/").text  # Music opens Sound from the profile menu (István 2026-12-24)
         assert client.get("/explorer", params={"folder": "music"}, follow_redirects=False).headers["location"] == "/sound"
         page = client.get("/explorer", params={"folder": "files:Collections/Music"}).text
         assert 'data-upload-path="Collections/Music"' in page and 'id="explorer-dropzone"' in page

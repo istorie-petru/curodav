@@ -32,8 +32,6 @@ BOOKS = _entry("book")
 CONTACT = {"href": "/contacts/new", "label": "Contact", "icon": "user-plus"}
 PICTURES = {"href": "/explorer/pictures/upload", "label": "Upload pictures", "icon": "image"}
 JOURNAL = {"form_action": "/notebook/journal/week", "label": "This week's journal", "icon": "calendar"}
-FEED = {"href": "/explorer/feeds/new?kind=feed", "label": "Feed", "icon": "rss"}
-LINK = {"href": "/explorer/feeds/new?kind=link", "label": "Link", "icon": "bookmark"}
 VAULT_ENTRY = {"href": "/accounts/entry/new", "label": "Vault entry", "icon": "key-round"}
 GLOSSARY = {"href": "/notebook/glossary/new?return_to=/explorer", "label": "Glossary entry", "icon": "tag"}
 FINANCE_ACCOUNT = {"href": "/finance/accounts/new", "label": "Finance account", "icon": "wallet"}
@@ -118,8 +116,6 @@ def offers(folder: str, space: str, tag: str, kind: str, rel: str, writable: boo
         return [_note(), JOURNAL]
     if folder == "pictures":
         return [PICTURES]
-    if top == "feeds":
-        return [FEED, LINK]
     if top in ("library", "lib"):
         return [_entry(folder.split(":", 2)[2] if folder.startswith("library:type:") else "")]
     if top == "contacts":

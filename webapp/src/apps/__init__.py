@@ -2,12 +2,15 @@
 
 An app has a name, the paths the hub forwards to it (Captures: /captures and /api/v1/captures), a data folder of its own
 (`<data>/apps/<name>/`), a port on 127.0.0.1 and a secret the hub sends on its own calls (search, counts). The worker is started
-by `module_workers` while the app's module is on, and reaches the hub only through /api/v1 at CURODAV_HUB_URL.
+by `module_workers` while the app's module is on, and reaches the hub only through /api/v1 at CURODAV_HUB_URL, with a token of
+its own (CURODAV_APP_TOKEN): made new by every hub process, kept only in memory on both sides, holding the app's own area and good
+only for the hub contract (its links, the changes feed, spaces and tags; `app_token_reaches`).
 The worker's own code lives in `src/apps/<name>/`; the sign-in, sessions and store it shares with the other apps in `src/apps/kit/`.
 """
 
 from __future__ import annotations
 
+import hmac
 import os
 import secrets
 import socket
@@ -15,6 +18,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from .. import config, modules
 from ..log import get_logger
@@ -22,6 +26,7 @@ from ..log import get_logger
 logger = get_logger(__name__)
 WEBAPP = Path(__file__).resolve().parents[2]
 SECRET_HEADER = "x-curodav-hub"  # the hub's own calls to a worker carry the app's secret in this header
+TOKEN_PREFIX = "cdva_"  # a worker's own token for the hub's /api/v1, never stored
 
 
 @dataclass(frozen=True)
@@ -36,6 +41,7 @@ class App:
 APPS: dict[str, App] = {}
 _ports: dict[str, int] = {}
 _secrets: dict[str, str] = {}
+_tokens: dict[str, str] = {}
 
 
 def register(app: App) -> App:
@@ -67,6 +73,33 @@ def secret(name: str) -> str:
     return _secrets.setdefault(name, secrets.token_urlsafe(32))
 
 
+def app_token(name: str) -> str:
+    """The worker's token for the hub's /api/v1, new for every hub process: the worker learns it from its environment."""
+    return _tokens.setdefault(name, f"{TOKEN_PREFIX}{name}_{secrets.token_urlsafe(32)}")
+
+
+def token_of(secret: str) -> dict[str, Any] | None:
+    """The token a worker's secret stands for, as api_auth uses it: the app's own area to read and write, nothing else."""
+    from .. import hub_links
+
+    name = secret.removeprefix(TOKEN_PREFIX).partition("_")[0]
+    held = _tokens.get(name)
+    if not held or not hmac.compare_digest(held, secret) or name not in hub_links.APPS:
+        return None
+    area = hub_links.APPS[name]
+    return {"uid": f"app:{name}", "kind": "app", "client_id": name, "name": name.capitalize(), "scopes": f"read:{area} write:{area}"}
+
+
+# What a worker's token may reach: the hub contract, and only its own links.
+_CONTRACT = ("/api/v1/changes", "/api/v1/spaces", "/api/v1/tags")
+
+
+def app_token_reaches(token: dict[str, Any], path: str) -> bool:
+    name = token.get("client_id")
+    own = f"/api/v1/app-links/{name}"
+    return path in _CONTRACT or path == own or path.startswith(own + "/") or path == f"/api/v1/app-notifications/{name}"
+
+
 def hub_url() -> str:
     """Where a worker reaches the hub's /api/v1 and /oauth: CURODAV_HUB_URL, else this machine on CURODAV_PORT (8000)."""
     named = os.environ.get("CURODAV_HUB_URL", "").strip().rstrip("/")
@@ -76,7 +109,7 @@ def hub_url() -> str:
 def worker_env(name: str) -> dict[str, str]:
     settings = config.load_settings()
     return {"CURODAV_APP_DATA": str(data_dir(settings.db_path, name)), "CURODAV_APP_PORT": str(port(name)),
-            "CURODAV_APP_SECRET": secret(name), "CURODAV_HUB_URL": hub_url()}
+            "CURODAV_APP_SECRET": secret(name), "CURODAV_APP_TOKEN": app_token(name), "CURODAV_HUB_URL": hub_url()}
 
 
 def app_for(path: str) -> App | None:

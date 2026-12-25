@@ -124,6 +124,8 @@ F_STRING_SQL_FILES = {
     "apps/captures/immich.py",  # reviewed 2026-12-20: column names from a fixed dict of Immich details; values bound
     "apps/captures/videos.py",  # reviewed 2026-12-20: _LEFT is a fixed condition with the TRIES constant; values bound
     "stable_ids.py",  # reviewed 2026-12-21: table and column names are literals of its callers in code; every value is bound
+    "hub_links.py",  # reviewed 2026-12-23: WHERE fragments are literals joined in code; every value is bound
+    "apps/split_plan.py",  # reviewed 2026-12-23: table names from table_owners and sqlite_master, column counts from PRAGMA; read-only hub
     "module_kit.py",  # reviewed 2026-12-06: only "?" placeholder lists and code-side WHERE and ORDER fragments; every value is bound
 }
 

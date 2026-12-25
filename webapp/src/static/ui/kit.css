@@ -2,12 +2,12 @@
 /* The component kit's own styles (static/ui/kit/, built into ui/kit.css). The look of the parts lives with their classes in
    style.css, which every page loads; this file holds what the elements themselves need: how a tag lays out, the room it keeps
    before its script has drawn it, and the few parts that are new with the kit. */
-:where(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-page-drop, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-crop, cd-empty, cd-picture, cd-recurrence, cd-bulk-bar, cd-breadcrumb, cd-all-apps, cd-video, cd-segmented){display:block;}
+:where(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-page-drop, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-crop, cd-empty, cd-picture, cd-recurrence, cd-bulk-bar, cd-breadcrumb, cd-video, cd-segmented){display:block;}
 :where(cd-row){display:block;}
 :where(cd-menu, cd-search-field, cd-stepper, cd-switch, cd-slider, cd-player){display:inline-flex;}
 :where(cd-icon, cd-pill){display:contents;}
 /* The author style above wins over the browser's own rule for the hidden attribute. */
-:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-row, cd-menu, cd-search-field, cd-segmented, cd-pill, cd-recurrence, cd-all-apps)[hidden]{display:none;}
+:is(cd-choice, cd-tags, cd-look, cd-reminders, cd-upload, cd-date-field, cd-time-field, cd-date-time-field, cd-parts, cd-inspector, cd-row, cd-menu, cd-search-field, cd-segmented, cd-pill, cd-recurrence)[hidden]{display:none;}
 cd-window[id="modal-target"]{display:block;}
 cd-recurrence.recurrence-preset-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);}
 
@@ -16,7 +16,7 @@ cd-recurrence.recurrence-preset-row{display:flex; flex-wrap:wrap; align-items:ce
 :is(cd-choice, cd-tags, cd-look, cd-reminders, cd-recurrence):not(:defined) > *{display:none;}
 cd-switch:not(:defined){display:inline-block; width:38px; height:22px;}
 cd-menu:not(:defined){display:inline-block; width:34px; height:34px; visibility:hidden;}
-cd-menu:not(:defined) > *, cd-window:not(:defined) > [slot], cd-all-apps:not(:defined) > *, cd-page-drop:not(:defined), cd-row:not(:defined) > [slot="edit"]{display:none;}
+cd-menu:not(:defined) > *, cd-window:not(:defined) > [slot], cd-page-drop:not(:defined), cd-row:not(:defined) > [slot="edit"]{display:none;}
 cd-row:not(:defined){min-height:44px; display:block;}
 cd-slider:not(:defined){height:16px;}
 cd-empty:not(:defined){min-height:120px;}
@@ -94,6 +94,16 @@ cd-segmented .seg-btn{display:inline-flex; align-items:center; justify-content:c
 .cd-side :is(cd-inspector, .vi-rows):not(:is(cd-inspector, .vi-rows) *){background:var(--bg-secondary); border-radius:var(--radius-lg); padding:0 var(--space-3); margin:0 0 var(--space-3);}
 .cd-side :is(cd-inspector, .vi-rows):empty{display:none;}
 .cd-side .vi-row:last-child, .cd-side cd-row:last-child .vi-row{border-bottom:0;}
+
+/* Each app's own colour (István 2026-12-24): the square behind its icon in the sidebar. Plack's parts match their favicons; Sound,
+   Pineart and Captures their phone apps. */
+.cd-app-color{background:var(--app-c, #5B6B7A); color:#fff;}
+.cd-app-color[data-app="dashboard"]{--app-c:#4F6475;} .cd-app-color[data-app="calendar"]{--app-c:#D0483F;} .cd-app-color[data-app="tasks"]{--app-c:#2D7FD3;}
+.cd-app-color[data-app="explorer"]{--app-c:#3E74C9;} .cd-app-color[data-app="notebook"]{--app-c:#B57A1F;}
+.cd-app-color[data-app="plack"]{--app-c:#8E3B5A;} .cd-app-color[data-app="plack_asiart"]{--app-c:#B8324F;} .cd-app-color[data-app="plack_video"]{--app-c:#3D4E9A;} .cd-app-color[data-app="plack_games"]{--app-c:#2F7A5B;}
+.cd-app-color[data-app="music"]{--app-c:#7A4BC2;} .cd-app-color[data-app="pictures"]{--app-c:#C8323C;} .cd-app-color[data-app="photos"]{--app-c:#1E9BB0;}
+.cd-app-color[data-app="contacts"]{--app-c:#E0862A;} .cd-app-color[data-app="finance"]{--app-c:#2E8B57;} .cd-app-color[data-app="accounts"]{--app-c:#5A5F8C;}
+.cd-app-color[data-app="university"]{--app-c:#3D6FB0;} .cd-app-color[data-app="teaching"]{--app-c:#8A5A2B;}
 /* <cd-header-bar> (header.js, canon 2.2): one bar on every page and in every web app. Its parts keep the classes the older
    header had (page-header-narrow, header-bar, header-views...), so style.css still lays it out; these rules make every bar the
    same size and the search field the same everywhere, and give the calm look (Settings > Appearance > Header bar: the macros write look="calm"). */
@@ -160,3 +170,62 @@ cd-header-bar .explorer-bar > .icon-btn.is-disabled{display:none;}
 /* The app the avatar menu is in, among Curodav and the web apps (István 2026-12-21). */
 :root .profile-menu .action-menu-item[aria-current="page"]{font-weight:var(--font-weight-regular);}
 :root .profile-menu .action-menu-item[aria-current="page"] .icon{background:var(--accent); color:var(--fg-on-accent, #fff);}
+
+/* One table look (István 2026-12-23, "uniform the tables look"; rules/components.md K14). Every table of data, in the hub and
+   in the apps, carries the class cd-table: a real <table class="cd-table">, or a grid of rows (.cd-table holding one
+   .cd-table-head and .cd-table-row lines, the owner giving grid-template-columns). No box around it: it sits on the page as
+   the Tasks list does. Heads small, grey, normal case, never bold, one thin line under them, kept on screen while the page
+   scrolls. Rows 44px, no lines between them; the first column in the body size, the rest small and grey; numbers
+   (.is-num) to the right in even figures. Hover tints the row grey and a picked row green, both with round corners. An app sets
+   only its columns, never these sizes and colours. */
+.cd-table{--cd-table-head-h:32px; --cd-table-row-h:44px; --cd-table-pad:8px; --cd-table-bg:var(--bg-elevated);
+  width:100%; font-size:var(--text-sm); color:var(--fg-secondary);}
+/* A small gap between rows, so two highlighted rows never touch (István 2026-12-23). */
+.cd-table{--cd-table-gap:8px;}
+table.cd-table{border-collapse:separate; border-spacing:0 var(--cd-table-gap); margin-block:calc(-1 * var(--cd-table-gap)); table-layout:auto;}
+.cd-table > .cd-table-row + .cd-table-row{margin-top:var(--cd-table-gap);}
+/* The sticky heads take the page's colour (body is bg-elevated); a box of another colour sets --cd-table-bg. */
+
+/* Heads */
+table.cd-table > thead > tr > th, .cd-table > .cd-table-head{
+  height:var(--cd-table-head-h); padding-block:0; text-align:left; vertical-align:middle;
+  font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-tertiary);
+  text-transform:none; letter-spacing:normal; white-space:nowrap;
+  border:0; border-bottom:1px solid var(--separator); background:var(--cd-table-bg);
+  position:sticky; top:0; z-index:1;}
+table.cd-table > thead > tr > th{padding-inline:var(--cd-table-pad); overflow:hidden; text-overflow:ellipsis;}
+.cd-table > .cd-table-head{min-height:var(--cd-table-head-h); box-shadow:none; border-radius:0; margin:0 0 var(--cd-table-gap);}
+.cd-table > .cd-table-head > *{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; font-weight:var(--font-weight-regular);}
+
+/* Rows: no lines between them; hover and a pick show as a soft tint with round corners, the same as the Tasks list
+   (István 2026-12-23: "smooth corners", one hover and one selection everywhere). The tint sits on the cells of a real
+   table (a row of cells cannot round), on the row itself in a grid. */
+.cd-table{--cd-table-radius:var(--radius-md); --cd-table-hover:var(--row-hover); --cd-table-picked:var(--accent-subtle);}
+table.cd-table > tbody > tr, .cd-table > .cd-table-row{border:0; background:none; box-shadow:none;}
+table.cd-table > tbody > tr > td{height:var(--cd-table-row-h); padding:4px var(--cd-table-pad); vertical-align:middle; border:0; box-shadow:none;
+  font-size:var(--text-sm); color:var(--fg-secondary); font-weight:var(--font-weight-regular); background:none;}
+table.cd-table > tbody > tr > td:first-child{border-top-left-radius:var(--cd-table-radius); border-bottom-left-radius:var(--cd-table-radius);}
+table.cd-table > tbody > tr > td:last-child{border-top-right-radius:var(--cd-table-radius); border-bottom-right-radius:var(--cd-table-radius);}
+.cd-table > .cd-table-row{min-height:var(--cd-table-row-h); padding-block:4px; border-radius:var(--cd-table-radius); font-size:var(--text-sm); color:var(--fg-secondary);}
+/* The main column: the first one, or the one after a select box. */
+table.cd-table > tbody > tr > td:first-child, table.cd-table > tbody > tr > td.col-select + td,
+.cd-table > .cd-table-row > :first-child, .cd-table > .cd-table-row > :is(.explorer-check, .explorer-check-gap):first-child + *,
+.cd-table .cd-table-main{font-size:var(--text-base); color:var(--fg-primary); font-weight:var(--font-weight-regular);}
+.cd-table .is-num, table.cd-table > thead > tr > th.is-num{text-align:right; font-variant-numeric:tabular-nums;}
+
+/* Hover, focus, selection: one grey for hover, one green for a pick, the pick kept while hovered. */
+table.cd-table > tbody > tr:hover, table.cd-table > tbody > tr:is(.selected, .is-selected, .chosen, [aria-selected="true"]){background:none;}
+table.cd-table > tbody > tr:hover > td, .cd-table > .cd-table-row:hover{background:var(--cd-table-hover);}
+table.cd-table > tbody > tr:is(.selected, .is-selected, .chosen, [aria-selected="true"]) > td,
+.cd-table > .cd-table-row:is(.selected, .is-selected, .chosen, [aria-selected="true"]),
+.cd-table > .cd-table-row:is(.selected, .is-selected, .chosen, [aria-selected="true"]):hover{background:var(--cd-table-picked);}
+table.cd-table > tbody > tr > td, .cd-table > .cd-table-row{transition:background-color var(--dur-fast, 120ms) var(--ease-standard, ease);}
+table.cd-table > tbody > tr:focus-visible, .cd-table > .cd-table-row:focus-visible{outline:2px solid var(--accent); outline-offset:-2px; border-radius:var(--cd-table-radius);}
+.cd-table [data-open], table.cd-table > tbody > tr.is-link{cursor:pointer;}
+/* The ⋯ of a row shows on hover where there is a mouse; a touch screen always shows it. */
+@media (hover:hover){ :is(table.cd-table > tbody > tr, .cd-table > .cd-table-row):not(:hover):not(:focus-within):not(.is-current) .cd-table-more{visibility:hidden;} }
+/* The house rules that stretch a hovered or picked row's colour into a card's padding (style.css) do not apply here:
+   the tint stays inside the row, round at both ends. */
+.card table.cd-table.cd-table > tbody > tr > td, table.cd-table.cd-table > tbody > tr > td{box-shadow:none;}
+/* A grey status word would sink into the hover grey: on a hovered row it stands on the page colour. */
+:is(table.cd-table > tbody > tr:hover > td, .cd-table > .cd-table-row:hover) .cell-tag:is(.tag-gray, .cal-gray){background:var(--bg-elevated);}

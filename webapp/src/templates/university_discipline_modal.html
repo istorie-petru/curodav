@@ -19,6 +19,11 @@
     {% call look_picker('look-discipline', 'university-discipline-form', d.color if d else 'blue', d.icon if d else none, colors, icon_groups, default_icon='book-open', no_icon_label='Book', label='Look') %}
     {% endcall %}{% endif %}{% endcall %}
 {% if d %}{% call vi_row('image', 'Banner') %}<a href="/banners/editor?scope={{ banner_scope|urlencode }}&amp;page_url={{ ('/settings/academic/discipline/' ~ d.name ~ '/edit')|urlencode }}&amp;from_modal=1" data-modal class="vi-text">{{ ('Change banner' if banner else 'Add a banner')|tr }}</a>{% endcall %}{% endif %}
+{% call(part) vf_row('graduation-cap', 'Role') %}{% if part == 'show' %}<span class="vi-text">{{ _("I teach it") if role == 'teach' else _("I study it") }}</span>{% else %}
+    {% set ms_mode = 'single' %}{% set ms_form_id = 'university-discipline-form' %}{% set ms_name = 'role' %}{% set ms_label = _('Role') %}
+    {% set ms_items = [{'uid': 'study', 'name': _('I study it')}, {'uid': 'teach', 'name': _('I teach it')}] %}
+    {% set ms_selected = role %}{% set ms_wide = false %}
+    {% include '_widget_list_multiselect.html' %}{% endif %}{% endcall %}
 {{ text_row('type', 'Short name', 'abbreviation', short or (values.abbreviation | default('')), 'Add a short name') }}
 {% set _taught = {'lecture': 'Lectures', 'seminar': 'Seminars', 'lab': 'Labs'} %}
 {% call vi_row('school', 'Taught as') %}{% if kinds %}{% for k in kinds %}<span class="cell-tag cal-{{ d.color if d else 'blue' }}">{{ _taught[k] }}</span> {% endfor %}{% else %}<span class="vi-empty">{{ _("Add classes to the timetable") }}</span>{% endif %}{% endcall %}

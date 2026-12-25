@@ -50,7 +50,7 @@ def _songs(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, A
 def _articles(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
     from . import feeds
 
-    return [_hit("article", a["uid"], a["title"], a["source_title"], a["published"], a["link"] or "/feeds", "read" if a["read"] else "unread")
+    return [_hit("article", a["uid"], a["title"], a["source_title"], a["published"], a["link"] or "/pineart#/articles/all", "read" if a["read"] else "unread")
             for a in feeds.list_items(conn, q=query, limit=limit)["items"]]
 
 
@@ -83,7 +83,12 @@ def _photos(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, 
         return []
     from . import captures
 
-    return [_hit("photo", h.get("uid") or h["url"], h["title"], h.get("subtitle", ""), None, h["url"]) for h in captures.search(conn, query, limit)][:limit]
+    hits = captures.search(conn, query, limit)
+    if hits is None:  # the worker does not answer: what it last told the hub's links registry (SP-6)
+        from . import hub_links
+
+        return [_hit("photo", f"{x['kind']}:{x['item']}", x["title"], "", x["day"] or None, x["url"]) for x in hub_links.search(conn, query, app="captures", limit=limit)]
+    return [_hit("photo", h.get("uid") or h["url"], h["title"], h.get("subtitle", ""), None, h["url"]) for h in hits][:limit]
 
 
 FINDERS: dict[str, Callable[[sqlite3.Connection, str, int], list[dict[str, Any]]]] = {

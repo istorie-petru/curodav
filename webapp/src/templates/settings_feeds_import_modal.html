@@ -4,7 +4,7 @@
 {% block content %}
 {% call modal(kind="upload", title='Import feeds', form='feeds-import-form', save_label='Import', save_icon='upload') %}
 <form id="feeds-import-form" method="post" action="/settings/feeds/import" enctype="multipart/form-data">
-    <cd-uploads field="file" label="{{ _("Choose or drop an OPML file") }}" formats=".opml · .xml" accept=".opml,.xml,text/x-opml,application/xml,text/xml" done-word="{{ _("Imported") }}" done-url="/settings/feeds"></cd-uploads>
+    <cd-uploads field="file" label="{{ _("Choose or drop an OPML file") }}" formats=".opml · .xml" accept=".opml,.xml,text/x-opml,application/xml,text/xml" done-word="{{ _("Imported") }}" done-url="/settings/web-apps/pineart"></cd-uploads>
 </form>
 {% endcall %}
 {% endblock %}

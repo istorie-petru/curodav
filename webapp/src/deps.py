@@ -387,11 +387,11 @@ def _request_conn(request: Request):
 
 
 def _university_app_name(request: Request = None) -> str:
-    """What the University app is called in the sidebar; the user can rename it in the University settings."""
+    """What the Academic app is called in the sidebar (University until 2026-12-23); the user can rename it in the Academic settings."""
     try:
-        return _cached_app_meta(request, "academic_app_name", "University") or "University"
+        return _cached_app_meta(request, "academic_app_name", "Academic") or "Academic"
     except Exception:
-        return "University"
+        return "Academic"
 
 
 templates.env.globals["university_app_name"] = _university_app_name
@@ -1345,7 +1345,7 @@ def _sidebar_apps(request: Request) -> list[dict]:
             rows = sidebar_apps.layout(conn, modules.is_enabled)
     except Exception:
         rows = [{"key": a.key, "name": a.name, "icon": a.icon, "href": a.href, "tabs": a.tabs, "shown": True, "fixed": False} for a in sidebar_apps.APPS
-                if not a.module or modules.is_enabled(a.module)]
+                if a.key not in sidebar_apps.WEB_APPS and (not a.module or modules.is_enabled(a.module))]
     for row in rows:
         if row["key"] == "university":
             row["name"] = _university_app_name(request)

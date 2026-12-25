@@ -156,6 +156,31 @@ def test_plack_details_are_edited_and_a_note_is_written_on_an_item(app_client):
         assert _call(conn, "note_on_plack_item", {"uid": "nope"}, "write:notes")["isError"]
 
 
+def test_many_items_get_genres_in_one_call_with_a_short_answer(app_client):
+    from src import api_history, db, plack_care, plack_genres
+
+    with _conn(app_client) as conn:
+        a, b, c, d = (_call(conn, "plack_save_item", {"entry": {"type": "book", "title": t}}, "write:library")["structuredContent"]["uid"]
+                      for t in ("Alpha", "Beta", "Gamma", "Delta"))
+        g1, g2 = plack_genres.genre_list(conn)[:2]
+        db.set_citation_genres(conn, b, [g2])
+        plack_care.set_own(conn, [d], True)
+        got = _call(conn, "plack_set_genres", {"items": [{"uid": a, "genres": [g1, g2]}, {"uid": b, "genres": [g2]}, {"uid": c, "genres": ["Not a genre"]},
+                                                         {"uid": d, "genres": [g1]}, {"uid": "nope", "genres": [g1]}]}, "write:media")
+        out = got["structuredContent"]
+        assert not got.get("isError")
+        assert (out["changed"], out["already_so"], out["locked"]) == (1, 1, [d])
+        assert [f["uid"] for f in out["failed"]] == [c, "nope"]
+        assert set(out) == {"changed", "already_so", "locked", "failed", "change_uid"}  # counts only, never the items
+        assert db.get_citation_raw(conn, a)["genres"] == [g1, g2] and db.get_citation_raw(conn, d)["genres"] == []
+        assert _call(conn, "plack_set_genres", {"items": [{"uid": a, "genres": []}]}, "write:media")["structuredContent"]["changed"] == 1
+        assert db.get_citation_raw(conn, a)["genres"] == []
+        plack_care.undo(conn, api_history.list_changes(conn, 1)[0]["uid"])
+        assert db.get_citation_raw(conn, a)["genres"] == [g1, g2]
+        assert _call(conn, "plack_set_genres", {"items": []}, "write:media")["isError"]
+        assert "error" in _rpc(conn, "tools/call", {"name": "plack_set_genres", "arguments": {"items": [{"uid": a, "genres": [g1]}]}}, "read:media")
+
+
 GUIDE_NOTE = """Intro with **bold**, *italic*, ~~gone~~, `code`, ==marked==, [red words]{.red}, [under]{.underline}, H~2~O, x^2^.
 
 ## Sources

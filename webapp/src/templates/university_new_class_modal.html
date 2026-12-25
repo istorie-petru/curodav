@@ -6,12 +6,12 @@
 {% block content %}
 {% call modal(kind="new", title='New class on a date', form='university-new-class-form', creating=true) %}
 <form method="post" id="university-new-class-form" class="vf-form" action="/settings/academic/class">
-    <input type="hidden" name="discipline" value="{{ d.name }}">
+    <input type="hidden" name="discipline" value="{{ d.name }}"><input type="hidden" name="back" value="{{ back }}">
     {% set _kinds = [] %}{% for k, n in kinds.items() %}{% set _void = _kinds.append({'uid': k, 'name': n}) %}{% endfor %}
     {% call vi_rows('Class') %}
     {{ fr.date_row('calendar', 'Date', 'day', day, '', open=true, required=true) }}
     {{ fr.time_rows(start, end, open=true, required=true) }}
-    {{ fr.pick_row('shapes', 'Kind', 'kind', _kinds, 'lecture', 'university-new-class-form', open=true) }}
+    {{ fr.pick_row('shapes', 'Kind', 'kind', _kinds, kind, 'university-new-class-form', open=true) }}
     {% endcall %}
 </form>
 {% endcall %}

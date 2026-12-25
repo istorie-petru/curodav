@@ -64,7 +64,7 @@ def _s(description: str, **extra: Any) -> dict[str, Any]:
     return {"type": "string", "description": description, **extra}
 
 
-_SEM = {"type": "string", "description": "A semester uid; the current one when left out."}
+_SEM = {"type": "string", "description": "A period uid; the current one when left out."}
 _LIMIT = {"type": "integer", "minimum": 1, "maximum": api_service.MAX_LIMIT, "description": "Page size."}
 _CURSOR = _s("The `next` value of the previous page.")
 
@@ -168,18 +168,18 @@ TOOLS = [
          "Books, manga, articles, films, series and anime in progress, on hold, planned, and finished recently, with progress and rating.",
          {"finished_days": {"type": "integer", "minimum": 0, "maximum": 3650, "description": "How far back finished entries go."}}, (),
          lambda c, a, _t: api_service.media_now(c, **a)),
-    Tool("academic_overview", "University semester",
-         "The current (or named) semester with each discipline's teachers, absences against the limit, and grade.",
-         {"semester_uid": _s("A semester uid; the current one when left out.")}, (),
+    Tool("academic_overview", "Academic period",
+         "The current (or named) period with each discipline's teachers, absences against the limit, and grade.",
+         {"semester_uid": _s("A period uid; the current one when left out.")}, (),
          lambda c, a, _t: api_service.university_overview(c, **a)),
-    Tool("list_exams", "List exams", "Exams, tests and other graded milestones of the semester, dated ones first.",
-         {"semester_uid": _s("A semester uid; the current one when left out."), "discipline": _s("Discipline name."),
+    Tool("list_exams", "List exams", "Exams, tests and other graded milestones of the period, dated ones first.",
+         {"semester_uid": _s("A period uid; the current one when left out."), "discipline": _s("Discipline name."),
           "upcoming": {"type": "boolean", "description": "Only those today or later."}}, (),
          lambda c, a, _t: api_service.list_exams(c, **a)),
     Tool("get_discipline", "Read a discipline",
          "One discipline: course sheet, timetable, ways of evaluating with grades and conditions, exams, readings "
          "and attendance per class, with the ids the university edit tools take.",
-         {"name": _s("Discipline name."), "semester_uid": _s("A semester uid; the current one when left out.")}, ("name",),
+         {"name": _s("Discipline name."), "semester_uid": _s("A period uid; the current one when left out.")}, ("name",),
          lambda c, a, _t: api_service.get_discipline(c, a["name"], semester_uid=a.get("semester_uid", ""))),
     Tool("list_note_versions", "List a note's versions",
          "The earlier versions kept of a note, newest first: one before every change made through the API or MCP.",
@@ -277,14 +277,14 @@ TOOLS = [
           "started_on": _s("YYYY-MM-DD."), "finished_on": _s("YYYY-MM-DD."), "rating": {"type": "number", "minimum": 0, "description": "Overall rating in the user's scale."},
           "criteria": {"type": "object", "description": "Criterion name to rating."}},
          ("uid",), lambda c, a, _t: api_library.set_tracking(c, **a), scope="write:library"),
-    Tool("academic_save_semester", "Save a semester",
-         "Creates a semester, or changes the name and dates of the one with uid. Dates are YYYY-MM-DD; the class end date is the last day of classes.",
-         {"name": _s("The semester's name, such as Autumn 2026."), "start_date": _s("First day."), "end_date": _s("Last day, exams included."),
-          "class_end_date": _s("Last day of classes."), "uid": _s("The semester to change; left out, a new one is made."),
-          "space": _s("An existing space for the semester and its tags; empty for none; left out, a new semester has none and an old one stays where it is.")}, ("name",),
+    Tool("academic_save_semester", "Save a period",
+         "Creates a period (a semester, a year or a few weeks), or changes the name and dates of the one with uid. Dates are YYYY-MM-DD; the class end date is the last day of classes.",
+         {"name": _s("The period's name, such as Autumn 2026 or 2026–2027."), "start_date": _s("First day."), "end_date": _s("Last day, exams included."),
+          "class_end_date": _s("Last day of classes."), "uid": _s("The period to change; left out, a new one is made."),
+          "space": _s("An existing space for the period and its tags; empty for none; left out, a new period has none and an old one stays where it is.")}, ("name",),
          lambda c, a, _t: api_university.save_semester(c, **a), scope="write:university"),
     Tool("academic_save_discipline", "Save a discipline",
-         "Adds a discipline to the semester (a free colour and an abbreviation are picked), or renames one given old_name.",
+         "Adds a discipline to the period (a free colour and an abbreviation are picked), or renames one given old_name.",
          {"name": _s("The discipline's name."), "old_name": _s("The current name, to rename it."), "color": _s("A colour name, such as blue."),
           "icon": _s("An icon name."), "semester_uid": _SEM}, ("name",),
          lambda c, a, _t: api_university.save_discipline(c, **a), scope="write:university"),
@@ -371,7 +371,7 @@ TOOLS = [
          "The school year, every class with its next lesson and next examination, and how many notes the lessons link.",
          {}, (), lambda c, a, _t: api_teaching.overview(c), scope="read:teaching"),
     Tool("get_course", "Read a class",
-         "One class: its sheet, timetable, syllabus units, examinations, readings, students, and the lessons of one month with their lesson plans.",
+         "One class: its sheet, timetable, syllabus units, examinations, readings, and the lessons of one month with their lesson plans.",
          {"uid": _s("The class uid, from teaching_overview."), "month": _s("YYYY-MM; this month when left out.")}, ("uid",),
          lambda c, a, _t: api_teaching.course(c, a["uid"], a.get("month", "")), scope="read:teaching"),
     Tool("list_lesson_plans", "List lesson plans",
@@ -391,7 +391,7 @@ _MODULE_OF = {t.name: texign_jobs.MODULE for t in _TEXIGN} | {n: "teaching" for 
 _MODULE_OF |= {n: "finance" for n in ("finance_overview", "list_transactions", "save_transaction", "add_finance_account", "set_spending_limit", "finance_year")}
 _MODULE_OF |= {n: "library" for n in ("list_playlists", "listening_stats", "add_to_playlist", "new_playlist", "list_pictures", "list_picture_albums",
                                       "book_highlights", "list_plack_collections", "add_to_plack_collection",
-                                      "plack_edit_details", "plack_genres", "note_on_plack_item", "save_plack_collection",
+                                      "plack_edit_details", "plack_set_genres", "plack_genres", "note_on_plack_item", "save_plack_collection",
                                       "plack_care", "plack_files", "plack_add_new_books", "plack_tidy_folders", "plack_care_run", "plack_skip", "plack_look_up", "plack_review", "plack_accept", "plack_merge_authors", "plack_undo")}
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
 # The University tools were renamed Academic, and the Library's Plack (5.9.0); the old names still work for one release and are not listed.

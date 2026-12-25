@@ -52,7 +52,7 @@ DEFAULT_SCOPES = " ".join(READ_SCOPES)
 _LEGACY = {"read": READ_SCOPES, "write": ("write:notes",)}
 TOKEN_PREFIX = "cdv_"
 ACCESS_TTL = timedelta(hours=1)
-REFRESH_TTL = timedelta(days=60)
+REFRESH_TTL = timedelta(days=400)  # rolling: a Claude connector left unused for a year still signs in by itself
 CODE_TTL = timedelta(minutes=5)
 ACTIVITY_KEEP = 2000
 MAX_CLIENTS = 50
@@ -175,7 +175,9 @@ APPS = {
     "mini": {"name": "Curodav Mini", "icon": "smartphone", "scopes": "read:calendar write:calendar read:notes write:notes write:library read:files write:files read:contacts write:contacts read:university"},
     "plack": {"name": "Curodav Plack", "icon": "book-open", "scopes": "read:media write:media"},
     "sound": {"name": "Curodav Sound", "icon": "headphones", "scopes": "read:media write:media"},
-    "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media"},
+    # Pineart holds Feeds' articles and links too (István 2026-12-24: one home for both); a Pineart token made before then
+    # reads pictures only, and the phone's Articles asks to pair again.
+    "pineart": {"name": "Curodav Pineart", "icon": "image", "scopes": "read:media write:media read:feeds write:feeds"},
     "feeds": {"name": "Curodav Feeds", "icon": "rss", "scopes": "read:feeds write:feeds"},
     "purse": {"name": "Curodav Purse", "icon": "wallet", "scopes": "read:finance write:finance"},
     "captures": {"name": "Curodav Captures", "icon": "camera", "scopes": "read:images write:images"},
@@ -212,10 +214,12 @@ def create_all_app_tokens(conn: sqlite3.Connection) -> dict[str, tuple[str, str]
 WEB_TTL = timedelta(minutes=30)
 MEDIA_TTL = timedelta(hours=2)
 _MEDIA = ":media"
-_EVERY_APP = ("/api/v1/problems", "/api/v1/server", "/api/v1/profile", "/api/v1/openapi.json")
+_EVERY_APP = ("/api/v1/problems", "/api/v1/server", "/api/v1/profile", "/api/v1/apps", "/api/v1/openapi.json")
 WEB_APPS = {
     "sound": {"name": "Sound in the browser", "paths": ("/api/v1/media/music",)},
-    "pineart": {"name": "Pineart in the browser", "paths": ("/api/v1/media/art", "/api/v1/images")},
+    # Pineart also reads articles and keeps bookmarks (5.9.1): Feeds' own routes, whose links already leave NSFW ones out.
+    "pineart": {"name": "Pineart in the browser", "paths": ("/api/v1/media/art", "/api/v1/images", "/api/v1/feeds", "/api/v1/links"),
+                "scopes": "read:media write:media read:feeds write:feeds"},
     "plack": {"name": "Plack in the browser", "paths": ("/api/v1/media",), "not": ("/api/v1/media/music", "/api/v1/media/art")},
 }
 
@@ -228,7 +232,7 @@ def create_web_token(conn: sqlite3.Connection, app: str) -> dict[str, Any] | Non
     secret, media, now = _new_secret(), _new_secret(), _now()
     conn.execute("DELETE FROM api_tokens WHERE kind = 'web' AND expires_at < ?", (_iso(now - timedelta(days=1)),))
     conn.executemany("INSERT INTO api_tokens (uid, name, kind, client_id, scopes, token_hash, expires_at, created_at) VALUES (?, ?, 'web', ?, ?, ?, ?, ?)", [
-        (str(uuid.uuid4()), WEB_APPS[app]["name"], app, "read:media write:media", _hash(secret), _iso(now + WEB_TTL), _iso(now)),
+        (str(uuid.uuid4()), WEB_APPS[app]["name"], app, WEB_APPS[app].get("scopes", "read:media write:media"), _hash(secret), _iso(now + WEB_TTL), _iso(now)),
         (str(uuid.uuid4()), WEB_APPS[app]["name"], app + _MEDIA, "read:media", _hash(media), _iso(now + MEDIA_TTL), _iso(now))])
     conn.commit()
     return {"token": secret, "expires_in": int(WEB_TTL.total_seconds()), "media": media}

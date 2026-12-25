@@ -45,8 +45,7 @@
     const name = C.h("button", { type: "button", class: "cap-title cap-person-title" + (person.name ? "" : " is-empty"), title: t("Rename") }, title(person));
     name.addEventListener("click", () => rename(person, C));
     return C.h("div", { class: "cap-album-head" },
-      C.h("div", { class: "cap-head" }, C.h("a", { class: "icon-btn", href: "#/people", title: t("People"), "aria-label": "Back to people" }, cd.icon("chevron-left")),
-        C.h("span", { class: "cap-person-face is-small" }, face(person.face_uid, C)), name, more));
+      C.h("div", { class: "cap-head" }, C.h("span", { class: "cap-person-face is-small" }, face(person.face_uid, C)), name, more));
   }
 
   async function change(person, fields, C) {

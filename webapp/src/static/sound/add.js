@@ -248,7 +248,20 @@
       focus: () => { fields.album.input.focus(); if (asked()) find.start(asked()); } };
   }
 
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-add-song]")) S.addSong(); });
+  // The header's one +: on Playlists it makes a playlist or brings one in, everywhere else it adds songs.
+  const onPlaylists = () => S.route().name === "playlists";
+  const labelAdd = () => {
+    const text = window.t(onPlaylists() ? "New playlist" : "Add a song");
+    document.querySelectorAll(".snd-top [data-add-song]").forEach((b) => { b.title = text; b.setAttribute("aria-label", text); b.setAttribute("aria-haspopup", String(onPlaylists())); });
+  };
+  window.addEventListener("hashchange", labelAdd);
+  labelAdd();
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-add-song]");
+    if (!button) return;
+    if (button.closest(".snd-top") && onPlaylists()) S.openMenu(button, [["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()]]);
+    else S.addSong();
+  });
   // Songs dropped anywhere on the page are listed in the Add window.
   document.body.append(cd("page-drop", { title: window.t("Drop to add to Sound"), note: window.t("Songs, an album or a folder"), folders: true, wanted: isSong,
     when: () => (adding ? adding.listing() : !cd.window.isOpen()),

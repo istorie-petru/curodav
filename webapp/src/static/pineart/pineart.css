@@ -1899,9 +1899,25 @@ p.view-desc {
     border-radius: 20px 20px 0 0;
   }
 }
-@media (max-width: 640px) {
-  .sidebar {
-    display: none;
+/* A phone (720px and narrower, as every Curodav sidebar): the sidebar is a drawer from the header's sidebar button (István
+   2026-12-24), the four places sit in the bar at the foot. */
+@media (max-width: 720px) {
+  body .sidebar {
+    top: 0;
+    z-index: 70;
+    width: min(300px, 86vw);
+    transform: translateX(-105%);
+    transition: transform var(--dur-panel) var(--ease-panel);
+  }
+  body.pa-drawer-open .sidebar {
+    transform: none;
+    box-shadow: 0 0 40px rgb(0 0 0 / .35);
+  }
+  .pa-scrim:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: var(--overlay-scrim);
   }
   body {
     padding-left: 0;
@@ -1920,6 +1936,8 @@ p.view-desc {
     z-index: 55;
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+@media (max-width: 640px) {
   .modal {
     flex-direction: column;
   }
@@ -2307,9 +2325,6 @@ body {
   --pa-side: 232px;
   padding-left: var(--pa-side);
 }
-body.pa-side-hidden {
-  --pa-side: 0px;
-}
 .pa-hdr {
   left: 0;
 }
@@ -2323,16 +2338,25 @@ body.pa-side-hidden {
   background: var(--bg-elevated);
   overflow-y: auto;
 }
-/* The side panel slides out to the left and back (style.css "Sidebar motion"); the boards glide along (ui/motion.js). */
-@media (min-width: 641px) {
+/* Folded by the header's sidebar button: the icon rail of every Curodav sidebar (István 2026-12-24); the boards glide along
+   (ui/motion.js). */
+@media (min-width: 721px) {
   .sidebar {
-    transition: transform var(--dur-panel) var(--ease-panel), visibility 0s;
+    transition: width var(--dur-panel) var(--ease-panel);
   }
-  body.pa-side-hidden .sidebar {
-    width: 232px;
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform var(--dur-panel) var(--ease-panel), visibility 0s linear var(--dur-panel);
+  body.app-rail {
+    --pa-side: var(--nav-rail);
+  }
+  body.app-rail .sidebar {
+    overflow-x: hidden;
+  }
+  body.app-rail nav.views button {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  body.app-rail nav.views button > span:not(.micon) {
+    display: none;
   }
 }
 nav.views {
@@ -2437,23 +2461,12 @@ body:has(#app .subview:not(.active) .search-row) .pa-hdr-sort {
     display: block;
   }
 }
-@media (max-width: 1000px) {
-  body {
-    --pa-side: 64px;
-  }
-  nav.views button {
-    justify-content: center;
-    padding: 0;
-  }
-  /* The narrow rail keeps the icons (each is a span too) and drops only the names. */
-  nav.views button > span:not(.micon) {
-    display: none;
-  }
-}
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   body {
     --pa-side: 0px;
   }
+}
+@media (max-width: 640px) {
   .pa-add > span {
     display: none;
   }

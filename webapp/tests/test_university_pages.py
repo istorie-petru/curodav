@@ -41,7 +41,7 @@ def sem(conn):
 
 def test_the_page_offers_to_set_up_a_semester_first(conn):
     html = _html(university.university_settings(_request(), conn=conn))
-    assert "No semester yet" in html and "/settings/academic/semester" in html
+    assert "No period yet" in html and "/settings/academic/semester" in html
 
 
 def test_a_semester_with_a_space_that_does_not_exist_is_refused_and_not_made(conn):
@@ -125,7 +125,7 @@ def test_importing_needs_the_semester_dates(conn):
 
 def test_the_study_page_without_a_semester_points_to_the_settings(conn):
     html = _html(study_page.render(conn, _request("/university")))
-    assert "No semester set up" in html
+    assert "No period set up" in html
 
 
 def test_classes_and_exams_can_be_edited_elsewhere_and_a_new_title_applies_everywhere(conn, sem):

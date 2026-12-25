@@ -128,3 +128,23 @@ def academic_rename(conn: sqlite3.Connection) -> None:
     conn.execute("UPDATE label_config SET page_type = 'academic' WHERE name IN (SELECT shelf_name FROM university_semesters) COLLATE NOCASE")
     if pinned:
         conn.execute("UPDATE label_config SET sidebar_pin = 1 WHERE name IN (SELECT shelf_name FROM university_semesters WHERE uid = ?) COLLATE NOCASE", (pinned,))
+
+
+def lessons(conn: sqlite3.Connection) -> None:
+    """A course can be one you teach (István 2026-12-23, Teaching joins Academic): each of its classes keeps the lesson plans (note uids),
+    the worksheet (a document uid) and a note of that lesson, and a syllabus topic may carry hours. Only adds; nothing existing changes."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS university_lessons (
+            event_uid TEXT PRIMARY KEY,
+            semester_uid TEXT NOT NULL,
+            discipline_tag TEXT NOT NULL,
+            plans TEXT NOT NULL DEFAULT '[]',
+            worksheet TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT ''
+        )
+        """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_university_lessons_discipline ON university_lessons(semester_uid, discipline_tag)")
+    if "hours" not in {r[1] for r in conn.execute("PRAGMA table_info(university_topics)")}:
+        conn.execute("ALTER TABLE university_topics ADD COLUMN hours REAL")
+    conn.commit()

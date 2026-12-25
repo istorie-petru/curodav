@@ -476,7 +476,7 @@
         tile("Genres", gen.genres.length, gen.without ? many(gen.without, "song") + " without" : "every song has one", "genres"),
         tile("With lyrics", share(lyr.counts.synced + lyr.counts.plain), share(lyr.counts.synced) + " timed", "lyrics"),
         tile("Albums matched", matched + " of " + alb.albums.length, "on MusicBrainz", "albums")),
-      ...(cards.length ? cards : [h("div", { class: "snd-care-done", role: "status" }, h("span", { class: "snd-care-done-mark" }, icon("check")), h("strong", {}, "All caught up"), h("span", {}, "Nothing to review right now. New proposals for duplicates, genres and artists show up here."))]),
+      ...(cards.length ? cards : [h("div", { class: "snd-care-done", role: "status" }, h("span", { class: "snd-care-done-mark" }, icon("check")), h("span", { class: "snd-care-done-title" }, "All caught up"))]),
       hidden ? h("button", { type: "button", class: "btn ghost btn-sm", onclick: () => { items.forEach((p) => skip(p.key, false)); S.render(); } }, icon("rotate-ccw"), " Show " + many(hidden, "skipped proposal")) : null,
       ...(later.length ? group("Also worth a look", ...later) : [])].filter(Boolean));
     const card = body.querySelector(".snd-care-proposals");

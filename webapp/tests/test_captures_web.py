@@ -33,7 +33,7 @@ def _jpeg(colour="red") -> bytes:
 
 def test_the_page_loads_the_shared_tools_settings_and_sign_out(client):
     page = client.get("/captures").text
-    for needle in ("tokens.css", "themes.css", "ui/theme.js", "ui/kit.js", "captures/captures.js", 'data-mode="system"', "#/favourites",
+    for needle in ("tokens.css", "themes.css", "ui/theme.js", "ui/kit.js", "captures/captures.js", 'data-mode="system"',
                    'href="/captures/settings"', 'action="/captures/signout"'):
         assert needle in page, needle
 
@@ -109,3 +109,26 @@ def test_what_the_page_could_not_reach_is_written_down(cap, caplog):
     assert got.json() == {"written": 1} and f"GET {API}: no answer (Failed to fetch)" in [r.getMessage() for r in caplog.records]
     assert cap.client().post(API + "/problems", json={"problems": []}).status_code == 401
     assert cap.client().post(API + "/problems", json={"problems": []}, headers=bearer(ADMIN_TOKEN)).json() == {"written": 0}
+
+
+def test_every_page_has_the_frame_of_sound_and_plack(client):
+    """canon 2.2 and 2.8: the avatar menu at the right (with Settings and Sign out), at most two page buttons besides Add, no
+    floating button, Captures' sidebar with Settings at its foot; Settings is drawn in the same frame, as rows."""
+    import re
+    for url in ("/captures", "/captures/settings"):
+        page = client.get(url).text
+        assert 'class="header-profile"' in page and "avatar-circle" in page, url
+        menu = page[page.index('class="header-profile"'):page.index("</cd-menu>")]
+        assert 'href="/captures/settings"' in menu and 'action="/captures/signout"' in menu, url
+        assert 'id="capSide"' in page and "cap-tabbar" in page and "cap-fab" not in page, url
+    page = client.get("/captures").text
+    bar = page[page.index("<cd-header-bar"):page.index("</cd-header-bar>")]
+    tools = re.findall(r'<button type="button" class="icon-btn[^"]*"', bar)
+    assert len(tools) <= 2, "at most two page buttons besides Add"
+    # One timeline (István 2026-12-23): no view per way of looking in the sidebar; they are the Filters panel's.
+    side = page[page.index('id="capSide"'):page.index("</aside>")]
+    for gone in ("#/videos", "#/favourites", "#/people", "#/places", "#/folders", "#/similar"):
+        assert gone not in side, gone
+    assert 'href="#/archive"' in side and 'href="#/bin"' in side and 'href="#/albums"' in side and 'href="#/shared"' in side  # Shared kept (2026-12-24)
+    settings = client.get("/captures/settings").text
+    assert "settings-field-row" in settings and "<select" not in settings and "<table" not in settings

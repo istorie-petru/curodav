@@ -131,7 +131,17 @@ apps_captures_ai() {
 }
 
 apps_split() {
-  [ "${1:-}" = captures ] || { err "Usage: curodav-ctl apps split captures [--dry-run | --revert [MOVELIST]]"; exit 2; }
+  case "${1:-}" in
+    captures) ;;
+    sound|plack|pineart)
+      # Only the dry run exists for these until their split is built (SP-10): it reads, plans and changes nothing, so Curodav keeps running.
+      local app="$1"; shift
+      case " $* " in *" --dry-run "*) ;; *) err "Only the dry run exists for $app for now: curodav-ctl apps split $app --dry-run [--checksums]"; exit 2 ;; esac
+      runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.apps.split_plan "${@:3}"' \
+        _ "$ENV_FILE" "$CURRENT_LINK" "$app" "$@"
+      return ;;
+    *) err "Usage: curodav-ctl apps split captures [--dry-run | --revert [MOVELIST]] | apps split sound|plack|pineart --dry-run [--checksums]"; exit 2 ;;
+  esac
   shift
   local dry=0 a status=0
   for a in "$@"; do [ "$a" = --dry-run ] && dry=1; done

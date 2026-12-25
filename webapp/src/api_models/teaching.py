@@ -136,7 +136,7 @@ class TeachingCard(Model):
     class_name: str
     track: str
     tag: str
-    students: int
+    students: int  # always 0 since the student list went (István 2026-12-23); kept for phones that read it (api_kept.py)
     lessons: int
     planned: int
     next_lesson: TeachingLesson | None
@@ -177,7 +177,7 @@ class TeachingCourseDetail(Model):
     units: list[TeachingUnit]
     evaluations: list[TeachingEvaluation]
     readings: list[TeachingReading]
-    students: list[TeachingStudent]
+    students: list[TeachingStudent]  # always empty since 2026-12-23, kept for older phones
     lessons: list[TeachingCalendarRow]
 
 

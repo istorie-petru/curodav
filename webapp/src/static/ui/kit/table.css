@@ -1,0 +1,59 @@
+
+/* One table look (István 2026-12-23, "uniform the tables look"; rules/components.md K14). Every table of data, in the hub and
+   in the apps, carries the class cd-table: a real <table class="cd-table">, or a grid of rows (.cd-table holding one
+   .cd-table-head and .cd-table-row lines, the owner giving grid-template-columns). No box around it: it sits on the page as
+   the Tasks list does. Heads small, grey, normal case, never bold, one thin line under them, kept on screen while the page
+   scrolls. Rows 44px, no lines between them; the first column in the body size, the rest small and grey; numbers
+   (.is-num) to the right in even figures. Hover tints the row grey and a picked row green, both with round corners. An app sets
+   only its columns, never these sizes and colours. */
+.cd-table{--cd-table-head-h:32px; --cd-table-row-h:44px; --cd-table-pad:8px; --cd-table-bg:var(--bg-elevated);
+  width:100%; font-size:var(--text-sm); color:var(--fg-secondary);}
+/* A small gap between rows, so two highlighted rows never touch (István 2026-12-23). */
+.cd-table{--cd-table-gap:8px;}
+table.cd-table{border-collapse:separate; border-spacing:0 var(--cd-table-gap); margin-block:calc(-1 * var(--cd-table-gap)); table-layout:auto;}
+.cd-table > .cd-table-row + .cd-table-row{margin-top:var(--cd-table-gap);}
+/* The sticky heads take the page's colour (body is bg-elevated); a box of another colour sets --cd-table-bg. */
+
+/* Heads */
+table.cd-table > thead > tr > th, .cd-table > .cd-table-head{
+  height:var(--cd-table-head-h); padding-block:0; text-align:left; vertical-align:middle;
+  font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-tertiary);
+  text-transform:none; letter-spacing:normal; white-space:nowrap;
+  border:0; border-bottom:1px solid var(--separator); background:var(--cd-table-bg);
+  position:sticky; top:0; z-index:1;}
+table.cd-table > thead > tr > th{padding-inline:var(--cd-table-pad); overflow:hidden; text-overflow:ellipsis;}
+.cd-table > .cd-table-head{min-height:var(--cd-table-head-h); box-shadow:none; border-radius:0; margin:0 0 var(--cd-table-gap);}
+.cd-table > .cd-table-head > *{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; font-weight:var(--font-weight-regular);}
+
+/* Rows: no lines between them; hover and a pick show as a soft tint with round corners, the same as the Tasks list
+   (István 2026-12-23: "smooth corners", one hover and one selection everywhere). The tint sits on the cells of a real
+   table (a row of cells cannot round), on the row itself in a grid. */
+.cd-table{--cd-table-radius:var(--radius-md); --cd-table-hover:var(--row-hover); --cd-table-picked:var(--accent-subtle);}
+table.cd-table > tbody > tr, .cd-table > .cd-table-row{border:0; background:none; box-shadow:none;}
+table.cd-table > tbody > tr > td{height:var(--cd-table-row-h); padding:4px var(--cd-table-pad); vertical-align:middle; border:0; box-shadow:none;
+  font-size:var(--text-sm); color:var(--fg-secondary); font-weight:var(--font-weight-regular); background:none;}
+table.cd-table > tbody > tr > td:first-child{border-top-left-radius:var(--cd-table-radius); border-bottom-left-radius:var(--cd-table-radius);}
+table.cd-table > tbody > tr > td:last-child{border-top-right-radius:var(--cd-table-radius); border-bottom-right-radius:var(--cd-table-radius);}
+.cd-table > .cd-table-row{min-height:var(--cd-table-row-h); padding-block:4px; border-radius:var(--cd-table-radius); font-size:var(--text-sm); color:var(--fg-secondary);}
+/* The main column: the first one, or the one after a select box. */
+table.cd-table > tbody > tr > td:first-child, table.cd-table > tbody > tr > td.col-select + td,
+.cd-table > .cd-table-row > :first-child, .cd-table > .cd-table-row > :is(.explorer-check, .explorer-check-gap):first-child + *,
+.cd-table .cd-table-main{font-size:var(--text-base); color:var(--fg-primary); font-weight:var(--font-weight-regular);}
+.cd-table .is-num, table.cd-table > thead > tr > th.is-num{text-align:right; font-variant-numeric:tabular-nums;}
+
+/* Hover, focus, selection: one grey for hover, one green for a pick, the pick kept while hovered. */
+table.cd-table > tbody > tr:hover, table.cd-table > tbody > tr:is(.selected, .is-selected, .chosen, [aria-selected="true"]){background:none;}
+table.cd-table > tbody > tr:hover > td, .cd-table > .cd-table-row:hover{background:var(--cd-table-hover);}
+table.cd-table > tbody > tr:is(.selected, .is-selected, .chosen, [aria-selected="true"]) > td,
+.cd-table > .cd-table-row:is(.selected, .is-selected, .chosen, [aria-selected="true"]),
+.cd-table > .cd-table-row:is(.selected, .is-selected, .chosen, [aria-selected="true"]):hover{background:var(--cd-table-picked);}
+table.cd-table > tbody > tr > td, .cd-table > .cd-table-row{transition:background-color var(--dur-fast, 120ms) var(--ease-standard, ease);}
+table.cd-table > tbody > tr:focus-visible, .cd-table > .cd-table-row:focus-visible{outline:2px solid var(--accent); outline-offset:-2px; border-radius:var(--cd-table-radius);}
+.cd-table [data-open], table.cd-table > tbody > tr.is-link{cursor:pointer;}
+/* The ⋯ of a row shows on hover where there is a mouse; a touch screen always shows it. */
+@media (hover:hover){ :is(table.cd-table > tbody > tr, .cd-table > .cd-table-row):not(:hover):not(:focus-within):not(.is-current) .cd-table-more{visibility:hidden;} }
+/* The house rules that stretch a hovered or picked row's colour into a card's padding (style.css) do not apply here:
+   the tint stays inside the row, round at both ends. */
+.card table.cd-table.cd-table > tbody > tr > td, table.cd-table.cd-table > tbody > tr > td{box-shadow:none;}
+/* A grey status word would sink into the hover grey: on a hovered row it stands on the page colour. */
+:is(table.cd-table > tbody > tr:hover > td, .cd-table > .cd-table-row:hover) .cell-tag:is(.tag-gray, .cal-gray){background:var(--bg-elevated);}

@@ -94,7 +94,8 @@ def _snapshot(cap, owner: dict[str, Any], with_account: bool) -> dict[str, Any]:
 
 def _url(path: str, theirs: dict[str, Any]) -> str:
     values = {"account_id": str(theirs["id"]), "upload_id": theirs["upload"], "uid": theirs["album"] if "/albums/" in path else theirs["item"],
-              "person": str(theirs["person"]), "face": str(theirs["face"]), "device_id": str(theirs["device"])}
+              "person": str(theirs["person"]), "face": str(theirs["face"]), "device_id": str(theirs["device"]),
+              "kind": "avatar"}  # /captures/look/{kind}: the admin's own profile picture, nobody else's
     return re.sub(r"\{(\w+)(:\w+)?\}", lambda m: values[m.group(1)], path)
 
 

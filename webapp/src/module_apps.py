@@ -20,7 +20,7 @@ def _r(path: str, name: str):
 
 
 modules.route("library", _r(".routers.sound", "router"))
-modules.route("library", _r(".routers.pineart", "router"))
+modules.route("pineart", _r(".routers.pineart", "router"))
 modules.route("library", _r(".routers.plack", "router"))
 modules.route("library", _r(".routers.opds", "router"))
 modules.route("library", _r(".routers.media", "router"))
@@ -49,7 +49,6 @@ modules.route("finance", _r(".routers.finance", "settings_router"))
 modules.route("finance", _r(".routers.finance", "old_settings_router"), guard=False)
 modules.route("library", _r(".routers.explorer_books", "router"))
 modules.route("notebook", _r(".routers.explorer_files", "router"), guard=False)
-modules.route("notebook", _r(".routers.explorer_feeds", "router"), guard=False)
 modules.route("notebook", _r(".routers.feeds_page", "router"), guard=False)
 modules.route("notebook", _r(".routers.settings_sidebar", "router"), guard=False)
 modules.route("notebook", _r(".routers.explorer_open", "router"), guard=False)
@@ -107,7 +106,7 @@ modules.search_provider("finance", _finance_search)
 
 
 def _captures_search(conn, q, limit):
-    return [{k: h.get(k, "") for k in ("title", "url", "subtitle")} for h in captures.search(conn, q, limit)]  # from the Captures worker
+    return [{k: h.get(k, "") for k in ("title", "url", "subtitle")} for h in captures.search(conn, q, limit) or []]  # from the Captures worker
 
 
 modules.search_provider("captures", _captures_search)

@@ -11,7 +11,7 @@ from src import api_university, db, search_page, university  # noqa: F401  (univ
 
 @pytest.fixture()
 def conn(tmp_path, monkeypatch, frozen_today):
-    monkeypatch.setenv("CC_MODULES", "academic,notebook,library")
+    monkeypatch.setenv("CC_MODULES", "academic,notebook,library,pineart")
     frozen_today(date(2026, 9, 20))
     with db.connect(tmp_path / "c.sqlite") as c:
         yield c

@@ -395,7 +395,7 @@ wheels = [
 
 [[package]]
 name = "command-center-web"
-version = "5.9.0"
+version = "5.9.1"
 source = { virtual = "webapp" }
 dependencies = [
     { name = "cryptography" },
@@ -519,7 +519,7 @@ wheels = [
 
 [[package]]
 name = "curodav"
-version = "5.9.0"
+version = "5.9.1"
 source = { virtual = "." }
 
 [[package]]

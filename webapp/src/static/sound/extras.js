@@ -29,12 +29,12 @@
     // The page's search looks in the names.
     const fold = (x) => (x || "").normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
     const named = (x) => !S.words() || fold(x.name).includes(fold(S.words()));
-    // One button: a new playlist, or one brought in from another player.
-    S.header("playlists", h("button", { type: "button", class: "icon-btn snd-round", title: window.t("New playlist"), "aria-label": "New playlist", "aria-haspopup": "true",
-      onclick: (e) => S.openMenu(e.currentTarget, [["New playlist", () => S.playlistWindow()], ["Import a playlist (M3U)", () => S.importPlaylist()]]) }, icon("plus")));
-    return [h("h1", {}, "Playlists"),
+    // The header's one + makes a new playlist here or brings one in (add.js), so the bar has no second +.
+    S.header("playlists");
+    const liked = S.pick(lib.tracks).filter((t) => t.favourite).length;
+    return [
       h("div", { class: "snd-grid snd-playlists" },
-        S.words() ? null : tile("#/liked", h("span", { class: "snd-art snd-heart-art" }, icon("heart")), "Liked Songs", many(S.pick(lib.tracks).filter((t) => t.favourite).length, "song")),
+        S.words() ? null : tile("#/liked", S.heartArt(), "Liked songs", liked ? many(liked, "song") : ""),
         lib.playlists.filter(named).map((p) => tile(link("playlist", p.uid), picture(p, tracksOf(p.tracks)), p.name, many(p.tracks.length, "song") + (p.rules ? " · fills itself" : "")))),
       lib.collections.some((c) => c.key !== "favourites") ? h("h2", {}, "From your listening") : null,
       h("div", { class: "snd-grid" }, lib.collections.filter((c) => c.key !== "favourites" && named(c))

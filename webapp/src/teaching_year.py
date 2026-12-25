@@ -5,7 +5,6 @@
 - A programme sits above the classes: grade level (History, grade 9) or any grade (a club, an optional). It keeps the units with their
   hours, competențe specifice and conținuturi, and the competențe themselves, once; it is the only thing with a tag (broad: History).
 - A new school year makes its classes from programmes (`new_year`); each class copies its programme's units and may change them.
-  Students do not come along: pupils change every year and are added at the first roll call.
 - The year plan of a class (the planificare calendaristică) lays its units over its lessons by their hours, in order; a lesson may be
   moved to another unit by hand (`session.unit`). Holidays of the year's calendar show as rows between the units.
 

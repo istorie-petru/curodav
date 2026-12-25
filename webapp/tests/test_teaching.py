@@ -28,10 +28,6 @@ def test_a_class_is_standalone_with_its_own_school_year_and_its_tag_made_in_the_
     assert [x["title"] for x in t.courses(conn)] == ["History91A"] and t.new_course(conn, "History91A")["title"] == "History91A 2"
     year = t.school_year(conn)
     assert year["start"].endswith("-09-01") and t.school_year(conn)["uid"] == year["uid"]
-    s = t.add_student(conn, c["uid"], "Andrei Popa")
-    assert s["class_name"] == "9th A" and t.courses(conn)[0]["students"] == 1
-    with pytest.raises(t.TeachingError):
-        t.add_student(conn, "nope", "x")
 
 
 def test_the_timetable_makes_numbered_lessons_and_a_month_calendar_links_plans_and_exams(conn):
@@ -162,10 +158,10 @@ def test_an_export_is_a_zip_of_pdfs_and_moves_the_worksheet_to_printed(conn):
         t.generate(conn, t.create(conn, "exam", {"title": "Empty"})["uid"])
 
 
-def test_the_course_pack_and_the_module_export_exclude_students(conn):
+def test_the_course_pack_leaves_out_students_and_the_module_export_keeps_the_old_records(conn):
     c = _class(conn)
     t.create(conn, "unit", {"title": "Rome"}, parent=c["uid"], terms={"keywords": ["empire"]})
-    t.add_student(conn, c["uid"], "Andrei Popa")
+    t.create(conn, "student", {"name": "Andrei Popa"}, parent=c["uid"])  # made before the student list went (2026-12-23)
     pack, name = t.course_pack(conn, c["uid"])
     assert pack.startswith(b"%PDF") and name == "History91A - course pack.pdf" and b"Andrei" not in pack
     z = zipfile.ZipFile(io.BytesIO(kit.export_zip(conn, "teaching")))

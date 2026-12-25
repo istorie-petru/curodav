@@ -100,7 +100,8 @@ voice_install() {
   log "Installing Piper into ${PIPER_DIR}..."
   # the system's python: one that uv put under /root would be out of the service's reach
   uv venv --allow-existing --python /usr/bin/python3 "${PIPER_DIR}/.venv"
-  uv pip install --python "${PIPER_DIR}/.venv/bin/python" --upgrade "piper-tts[http]"
+  # a pinned version: a repair a year from now installs what was tested, not whatever is newest then
+  uv pip install --python "${PIPER_DIR}/.venv/bin/python" "piper-tts[http]==${PIPER_VERSION}"
   log "Downloading the voices: ${list[*]}..."
   runuser -u "$APP_USER" -- env HOME="$SHARED_DIR" "${PIPER_DIR}/.venv/bin/python" -m piper.download_voices "${list[@]}" --data-dir "$PIPER_VOICES_DIR"
   cat > "$PIPER_UNIT_FILE" <<EOF
@@ -125,7 +126,7 @@ ReadWritePaths=${PIPER_VOICES_DIR}
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl daemon-reload
+  install_watchdog  # also writes the voices' restart backoff
   systemctl enable "${APP_NAME}-piper.service" >/dev/null
   systemctl restart "${APP_NAME}-piper.service"
   sleep 3
@@ -345,6 +346,7 @@ voice_remove() {
   if ! has_unit "${APP_NAME}-piper" && [ ! -d "$PIPER_DIR" ]; then log "No read-aloud voices are installed; nothing to do."; return 0; fi
   systemctl disable --now "${APP_NAME}-piper.service" 2>/dev/null || true
   rm -f "$PIPER_UNIT_FILE"
+  rm -rf "${PIPER_UNIT_FILE}.d"
   systemctl daemon-reload
   rm -rf "$PIPER_DIR" "$PIPER_VOICES_DIR"
   unset_env_var CC_PIPER_URL

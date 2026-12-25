@@ -129,5 +129,11 @@ def _stable_ids(conn: sqlite3.Connection) -> None:
     stable_ids.fill(conn, "captures_faces", "face_uid")
 
 
+def _hub_links(conn: sqlite3.Connection) -> None:
+    """What was last sent to the hub's links registry (links.py), so a round sends only what changed."""
+    conn.execute("CREATE TABLE captures_hub_links (kind TEXT NOT NULL, item TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (kind, item))")
+
+
 SERIES: list[Migration] = [("captures_001_owned", _first), ("captures_002_ai", _ai), ("captures_003_ai_prefs", _ai_prefs), ("captures_004_sharing", _sharing),
-                           ("captures_005_immich", _immich), ("captures_006_stable_ids", _stable_ids)]
+                           ("captures_005_immich", _immich), ("captures_006_stable_ids", _stable_ids),
+                           ("captures_007_hub_links", _hub_links)]

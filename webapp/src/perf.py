@@ -273,7 +273,7 @@ def start_flusher(db_path) -> threading.Event:
         while True:
             stopping = stop_event.wait(FLUSH_SECONDS)
             try:
-                with db.connect(db_path) as conn:
+                with db.connect(db_path, reuse_schema=True) as conn:
                     flush(conn)
             except Exception:
                 log.exception("Could not save timing statistics")

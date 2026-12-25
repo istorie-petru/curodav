@@ -13,21 +13,35 @@
   const span = (a) => (a.first ? (a.first === a.last ? shortDay(a.first) : shortDay(a.first) + " – " + shortDay(a.last)) : "");
 
   // ---------------------------------------------------------------- the grid of albums
-  async function grid(view, C) {
+  // `shared`: the Shared page (István 2026-12-24), the albums shared with this account, then those it shares, each under its heading.
+  async function grid(view, C, shared) {
     const { albums } = await read(api.capturesAlbums());
-    const add = C.h("button", { type: "button", class: "icon-btn", title: t("New album"), "aria-label": "New album", "aria-haspopup": "menu" }, cd.icon("plus"));
-    add.addEventListener("click", () => cd.menu(add, [
-      { label: t("New album"), icon: "folder-plus", onSelect: () => openWindow(null, "manual", C) },
-      { label: t("New auto album"), icon: "wand-sparkles", onSelect: () => openWindow(null, "auto", C) },
-    ], { label: t("New album") }));
-    view.append(C.h("div", { class: "cap-head" }, C.h("h1", { class: "cap-title" }, "Albums"), add));
-    if (!albums.length) { view.append(empty("No albums yet")); return; }
-    const cards = C.h("div", { class: "card-grid cap-albums" }, albums.map((a) => C.h("a", { class: "cap-album", href: "#/album/" + encodeURIComponent(a.uid) },
+    if (shared) {
+      view.append(C.h("div", { class: "cap-head" }, C.h("h1", { class: "cap-title" }, "Shared")));
+      const withMe = albums.filter((a) => a.role && a.role !== "owner"), byMe = albums.filter((a) => (!a.role || a.role === "owner") && a.shared);
+      if (!withMe.length && !byMe.length) { view.append(cd("empty", { title: t("Nothing shared yet"), icon: "users" })); return; }
+      for (const [title, list] of [["Shared with you", withMe], ["Shared by you", byMe]]) {
+        if (list.length) view.append(C.h("h2", { class: "cap-section" }, title), cards(list, C, true));
+      }
+      return;
+    }
+    // New albums come from the header's + (captures.js), so the page has no + of its own; an empty list offers the one action.
+    view.append(C.h("div", { class: "cap-head" }, C.h("h1", { class: "cap-title" }, "Albums")));
+    if (!albums.length) {
+      view.append(cd("empty", { title: t("No albums yet"), icon: "library" },
+        C.h("button", { type: "button", class: "btn primary", onclick: () => openWindow(null, "manual", C) }, cd.icon("folder-plus"), t("New album"))));
+      return;
+    }
+    view.append(cards(albums, C));
+  }
+
+  // The covers; on the Shared page the headings already say it, so no shared dot.
+  function cards(albums, C, plain) {
+    return C.h("div", { class: "card-grid cap-albums" }, albums.map((a) => C.h("a", { class: "cap-album", href: "#/album/" + encodeURIComponent(a.uid) },
       C.h("span", { class: "cap-album-cover" }, a.cover ? C.h("img", { src: "/api/v1/captures/" + a.cover + "/rendition?w=480", loading: "lazy", alt: "" }) : cd.icon(a.kind === "auto" ? "wand-sparkles" : "images")),
       C.h("span", { class: "cap-album-name" }, a.kind === "auto" ? C.h("span", { class: "cap-auto", title: t("Auto album"), "aria-label": "Auto album" }, cd.icon("wand-sparkles")) : null, C.h("span", { class: "cap-album-label" }, a.name),
-        a.shared || a.role !== "owner" ? C.h("span", { class: "cap-shared-dot", title: t("Shared"), "aria-label": "Shared" }) : null),
+        !plain && (a.shared || a.role !== "owner") ? C.h("span", { class: "cap-shared-dot", title: t("Shared"), "aria-label": "Shared" }) : null),
       C.h("span", { class: "cap-album-meta" }, [C.many(a.count, "item"), a.owner_name ? t("from %(name)s", { name: a.owner_name }) : ""].filter(Boolean).join(" · ")))));
-    view.append(cards);
   }
 
   // ---------------------------------------------------------------- an album's header
@@ -53,8 +67,7 @@
     const meta = [C.many(album.count, "item"), span(album), album.kind === "auto" ? "Auto album" : "",
       member ? t("Shared by %(name)s", { name: album.owner_name }) + (album.role === "contributor" ? " · " + t("you can add yours") : "") : album.shared ? "Shared" : ""].filter(Boolean).join(" · ");
     return C.h("div", { class: "cap-album-head" },
-      C.h("div", { class: "cap-head" }, C.h("a", { class: "icon-btn", href: "#/albums", title: t("Albums"), "aria-label": "Back to albums" }, cd.icon("arrow-left")),
-        C.h("h1", { class: "cap-title" }, album.name), more),
+      C.h("div", { class: "cap-head" }, C.h("h1", { class: "cap-title" }, album.name), more),
       C.h("p", { class: "cap-album-line" }, meta),
       album.description ? C.h("p", { class: "cap-album-text" }, album.description) : null);
   }

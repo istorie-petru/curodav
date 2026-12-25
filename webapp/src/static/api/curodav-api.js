@@ -5,6 +5,7 @@
 const OPERATIONS = {
   addFeed: ["POST", "/feeds", "json", "json"],
   apiDocument: ["GET", "/openapi.json", "", "json"],
+  apps: ["GET", "/apps", "", "json"],
   artAddBoard: ["POST", "/media/art/boards", "json", "json"],
   artAddLink: ["POST", "/media/art/links", "json", "json"],
   artAddRule: ["POST", "/media/art/rules", "json", "json"],
@@ -130,6 +131,8 @@ const OPERATIONS = {
   financeOverview: ["GET", "/finance", "", "json"],
   financeSetLimit: ["PUT", "/finance/limits", "json", "json"],
   financeTransactions: ["GET", "/finance/transactions", "", "json"],
+  forgetAppLink: ["DELETE", "/app-links/{app}/{kind}/{item}", "", "json"],
+  getAppLink: ["GET", "/app-links/{app}/{kind}/{item}", "", "json"],
   getCitation: ["GET", "/citations/{uid}", "", "json"],
   getContact: ["GET", "/contacts/{uid}", "", "json"],
   getDiscipline: ["GET", "/university/disciplines/{name}", "", "json"],
@@ -150,8 +153,12 @@ const OPERATIONS = {
   imagesSlot: ["PUT", "/images/slots/{kind}/{target}", "json", "json"],
   imagesUpload: ["POST", "/images", "form", "json"],
   importOpml: ["POST", "/feeds/opml", "bytes", "json"],
+  keepAppLink: ["PUT", "/app-links/{app}/{kind}/{item}", "json", "json"],
+  keepAppLinks: ["POST", "/app-links/{app}/batch", "json", "json"],
   libraryStats: ["GET", "/library/stats", "", "json"],
   linkCover: ["GET", "/links/{uid}/cover", "", "file"],
+  listAppLinks: ["GET", "/app-links/{app}", "", "json"],
+  listChanges: ["GET", "/changes", "", "json"],
   listCitations: ["GET", "/citations", "", "json"],
   listContacts: ["GET", "/contacts", "", "json"],
   listEntries: ["GET", "/entries", "", "json"],
@@ -167,6 +174,8 @@ const OPERATIONS = {
   listNoteVersions: ["GET", "/notes/{uid}/versions", "", "json"],
   listNotes: ["GET", "/notes", "", "json"],
   listSources: ["GET", "/sources", "", "json"],
+  listSpaces: ["GET", "/spaces", "", "json"],
+  listTags: ["GET", "/tags", "", "json"],
   listTasks: ["GET", "/tasks", "", "json"],
   listTimeAllocations: ["GET", "/time-allocations", "", "json"],
   markFeedItem: ["PATCH", "/feeds/items/{uid}", "json", "json"],
@@ -328,6 +337,7 @@ const OPERATIONS = {
   notificationsClearProcesses: ["POST", "/notifications/processes/clear", "", "json"],
   notificationsEverything: ["GET", "/notifications", "", "json"],
   notificationsRead: ["POST", "/notifications/read", "json", "json"],
+  notifyFromApp: ["POST", "/app-notifications/{app}", "json", "json"],
   organisation: ["GET", "/organisation", "", "json"],
   phoneCheckin: ["POST", "/reminders/phone", "json", "json"],
   profile: ["GET", "/profile", "", "json"],
@@ -346,6 +356,19 @@ const OPERATIONS = {
   searchFiles: ["GET", "/files/search", "", "json"],
   server: ["GET", "/server", "", "json"],
   setHabitDay: ["PUT", "/habits/{uid}/days/{day}", "json", "json"],
+  syncAcceptFolder: ["POST", "/sync/folders", "json", "json"],
+  syncAnswerTrip: ["POST", "/sync/trips/{folder_id}/{answer}", "", "json"],
+  syncBin: ["GET", "/sync/bin", "", "json"],
+  syncChallenge: ["GET", "/sync/challenge", "", "json"],
+  syncExpect: ["POST", "/sync/expect", "json", "json"],
+  syncLeave: ["POST", "/sync/leave", "", "json"],
+  syncPairComputer: ["POST", "/sync/pair", "json", "json"],
+  syncPairDevice: ["POST", "/sync/devices", "json", "json"],
+  syncRestoreBin: ["POST", "/sync/bin/restore", "json", "json"],
+  syncShare: ["POST", "/sync/share", "json", "json"],
+  syncStart: ["POST", "/sync/start", "", "json"],
+  syncStatus: ["GET", "/sync", "", "json"],
+  syncTrips: ["GET", "/sync/trips", "", "json"],
   teachingCourse: ["GET", "/teaching/courses/{uid}", "", "json"],
   teachingOverview: ["GET", "/teaching", "", "json"],
   teachingPlans: ["GET", "/teaching/plans", "", "json"],
@@ -524,6 +547,8 @@ export class CurodavApi extends Client {
   addFeed(body, options) { return this.call("addFeed", undefined, body, options); }
   /** This document. @returns {Promise<Record<string, any>>} */
   apiDocument(options) { return this.call("apiDocument", undefined, undefined, options); }
+  /** The hub's "All apps" (sidebar_apps.grouped), so an app that runs on its own can show the same panel. Names and headings are the English keys of the catalogs: the app translates them into its own reader's language. @returns {Promise<import('./curodav-api.types.js').Apps>} */
+  apps(options) { return this.call("apps", undefined, undefined, options); }
   /** Add Board @param {import('./curodav-api.types.js').ArtBoardBody} body @returns {Promise<import('./curodav-api.types.js').Uid>} */
   artAddBoard(body, options) { return this.call("artAddBoard", undefined, body, options); }
   /** Add Link @param {import('./curodav-api.types.js').ArtLinkBody} body @returns {Promise<import('./curodav-api.types.js').Uid>} */
@@ -774,6 +799,10 @@ export class CurodavApi extends Client {
   financeSetLimit(body, options) { return this.call("financeSetLimit", undefined, body, options); }
   /** Finance Transactions @param {{since?: string, offset?: number, limit?: number}} [params] @returns {Promise<import('./curodav-api.types.js').Transactions>} */
   financeTransactions(params, options) { return this.call("financeTransactions", params, undefined, options); }
+  /** Forget Link @param {{app: string, kind: string, item: string}} params @returns {Promise<import('./curodav-api.types.js').AppLinkGone>} */
+  forgetAppLink(params, options) { return this.call("forgetAppLink", params, undefined, options); }
+  /** Get Link @param {{app: string, kind: string, item: string}} params @returns {Promise<import('./curodav-api.types.js').AppLink>} */
+  getAppLink(params, options) { return this.call("getAppLink", params, undefined, options); }
   /** Get Citation @param {{uid: string}} params @returns {Promise<import('./curodav-api.types.js').CitationDetail>} */
   getCitation(params, options) { return this.call("getCitation", params, undefined, options); }
   /** Get Contact @param {{uid: string}} params @returns {Promise<import('./curodav-api.types.js').Contact>} */
@@ -814,10 +843,18 @@ export class CurodavApi extends Client {
   imagesUpload(body, options) { return this.call("imagesUpload", undefined, body, options); }
   /** Import Opml @param {BodyInit} body @returns {Promise<import('./curodav-api.types.js').FeedImported>} */
   importOpml(body, options) { return this.call("importOpml", undefined, body, options); }
+  /** Keep Link @param {{app: string, kind: string, item: string}} params @param {import('./curodav-api.types.js').AppLinkBody} body @returns {Promise<import('./curodav-api.types.js').AppLink>} */
+  keepAppLink(params, body, options) { return this.call("keepAppLink", params, body, options); }
+  /** Keep Links @param {{app: string}} params @param {import('./curodav-api.types.js').AppLinksBody} body @returns {Promise<import('./curodav-api.types.js').AppLinksKept>} */
+  keepAppLinks(params, body, options) { return this.call("keepAppLinks", params, body, options); }
   /** Reading statistics: time read, progress, books finished, streaks, for the week, month, year or all time. @param {{range?: string}} [params] @returns {Promise<import('./curodav-api.types.js').ReadingStats>} */
   libraryStats(params, options) { return this.call("libraryStats", params, undefined, options); }
   /** The preview picture of a link; `size` asks for a smaller copy. @param {{uid: string, size?: number}} params @returns {Promise<Blob>} */
   linkCover(params, options) { return this.call("linkCover", params, undefined, options); }
+  /** List Links @param {{app: string, kind?: string, tag?: string, space?: string, day?: string, cursor?: string, limit?: number}} params @returns {Promise<import('./curodav-api.types.js').AppLinkPage>} */
+  listAppLinks(params, options) { return this.call("listAppLinks", params, undefined, options); }
+  /** List Changes @param {{since?: string, areas?: string, limit?: number}} [params] @returns {Promise<import('./curodav-api.types.js').Changes>} */
+  listChanges(params, options) { return this.call("listChanges", params, undefined, options); }
   /** List Citations @param {{q?: string, types?: (Array<string>|null), cursor?: string, limit?: number}} [params] @returns {Promise<import('./curodav-api.types.js').CitationPage>} */
   listCitations(params, options) { return this.call("listCitations", params, undefined, options); }
   /** List Contacts @param {{q?: string, updated_since?: string, include_archived?: boolean}} [params] @returns {Promise<import('./curodav-api.types.js').Contacts>} */
@@ -848,6 +885,10 @@ export class CurodavApi extends Client {
   listNotes(params, options) { return this.call("listNotes", params, undefined, options); }
   /** Notebook Sources, the works notes cite, by title. @param {{q?: string, limit?: number}} [params] @returns {Promise<import('./curodav-api.types.js').SourcePage>} */
   listSources(params, options) { return this.call("listSources", params, undefined, options); }
+  /** List Spaces @returns {Promise<import('./curodav-api.types.js').Spaces>} */
+  listSpaces(options) { return this.call("listSpaces", undefined, undefined, options); }
+  /** List Tags @param {{space?: string}} [params] @returns {Promise<import('./curodav-api.types.js').Tags>} */
+  listTags(params, options) { return this.call("listTags", params, undefined, options); }
   /** List Tasks @param {{status?: string, tag?: string, due_before?: string, due_after?: string, cursor?: string, limit?: number}} [params] @returns {Promise<import('./curodav-api.types.js').TaskPage>} */
   listTasks(params, options) { return this.call("listTasks", params, undefined, options); }
   /** Each day's time allocations from `start` to `end` (both YYYY-MM-DD, at most 42 days), rules and hand-made ones together. @param {{start: string, end?: string}} params @returns {Promise<import('./curodav-api.types.js').TimeAllocations>} */
@@ -1170,6 +1211,8 @@ export class CurodavApi extends Client {
   notificationsEverything(options) { return this.call("notificationsEverything", undefined, undefined, options); }
   /** Read @param {import('./curodav-api.types.js').NotificationReadBody} body @returns {Promise<import('./curodav-api.types.js').Ok>} */
   notificationsRead(body, options) { return this.call("notificationsRead", undefined, body, options); }
+  /** Notify From App @param {{app: string}} params @param {import('./curodav-api.types.js').AppNotificationBody} body @returns {Promise<import('./curodav-api.types.js').AppNotified>} */
+  notifyFromApp(params, body, options) { return this.call("notifyFromApp", params, body, options); }
   /** Organisation @returns {Promise<import('./curodav-api.types.js').Organisation>} */
   organisation(options) { return this.call("organisation", undefined, undefined, options); }
   /** A phone app says which reminder types it now makes, so phone browsers stop getting them as Web Push. @param {import('./curodav-api.types.js').ReminderTypesBody} body @returns {Promise<import('./curodav-api.types.js').ReminderSettings>} */
@@ -1206,6 +1249,32 @@ export class CurodavApi extends Client {
   server(options) { return this.call("server", undefined, undefined, options); }
   /** Set Habit Day @param {{uid: string, day: string}} params @param {import('./curodav-api.types.js').HabitDayBody} body @returns {Promise<import('./curodav-api.types.js').HabitDetail>} */
   setHabitDay(params, body, options) { return this.call("setHabitDay", params, body, options); }
+  /** Takes a folder a paired device offers: as a library kind (music, calibre, pineart...) or, with `volume`, as a volume. @param {import('./curodav-api.types.js').SyncFolderBody} body @returns {Promise<import('./curodav-api.types.js').SyncFolder>} */
+  syncAcceptFolder(body, options) { return this.call("syncAcceptFolder", undefined, body, options); }
+  /** Sync Answer Trip @param {{folder_id: string, answer: string}} params @returns {Promise<import('./curodav-api.types.js').SyncAnswered>} */
+  syncAnswerTrip(params, options) { return this.call("syncAnswerTrip", params, undefined, options); }
+  /** Sync Bin @param {{folder_id: string}} params @returns {Promise<import('./curodav-api.types.js').SyncBin>} */
+  syncBin(params, options) { return this.call("syncBin", params, undefined, options); }
+  /** A fresh challenge, only for a computer on the list (X-Curodav-Computer). @returns {Promise<import('./curodav-api.types.js').SyncChallenge>} */
+  syncChallenge(options) { return this.call("syncChallenge", undefined, undefined, options); }
+  /** The computer's own fuse asked and got "Yes, remove": the server's fuse lets exactly these paths through (sync_fuse.expect). @param {import('./curodav-api.types.js').SyncExpectBody} body @returns {Promise<import('./curodav-api.types.js').SyncExpected>} */
+  syncExpect(body, options) { return this.call("syncExpect", undefined, body, options); }
+  /** Disconnect on the computer: off the list, its API connection and its Syncthing device gone, as Remove in Settings does. @returns {Promise<import('./curodav-api.types.js').SyncLeft>} */
+  syncLeave(options) { return this.call("syncLeave", undefined, undefined, options); }
+  /** Home network only, with the one-time code from Settings, Connections and the account password. A refusal, for whatever reason, is the answer of any API address (`_refuse`), so it says nothing about why. @param {import('./curodav-api.types.js').SyncPairBody} body @returns {Promise<import('./curodav-api.types.js').SyncComputerPaired>} */
+  syncPairComputer(body, options) { return this.call("syncPairComputer", undefined, body, options); }
+  /** Sync Pair Device @param {import('./curodav-api.types.js').SyncDeviceBody} body @returns {Promise<import('./curodav-api.types.js').SyncPaired>} */
+  syncPairDevice(body, options) { return this.call("syncPairDevice", undefined, body, options); }
+  /** Sync Restore Bin @param {import('./curodav-api.types.js').SyncRestoreBody} body @returns {Promise<import('./curodav-api.types.js').SyncRestored>} */
+  syncRestoreBin(body, options) { return this.call("syncRestoreBin", undefined, body, options); }
+  /** Shares the server's Music, Books, Notes, Videos, Pineart or Photos folder, or with kind "home" α, with a paired device. @param {import('./curodav-api.types.js').SyncShareBody} body @returns {Promise<import('./curodav-api.types.js').SyncShared>} */
+  syncShare(body, options) { return this.call("syncShare", undefined, body, options); }
+  /** Starts the server's Syncthing; it stays on, as the switch in Settings does. @returns {Promise<import('./curodav-api.types.js').SyncRunning>} */
+  syncStart(options) { return this.call("syncStart", undefined, undefined, options); }
+  /** Sync Status @returns {Promise<import('./curodav-api.types.js').SyncStatus>} */
+  syncStatus(options) { return this.call("syncStatus", undefined, undefined, options); }
+  /** The paused folders shared with the calling computer (not the others'). @returns {Promise<import('./curodav-api.types.js').SyncTrips>} */
+  syncTrips(options) { return this.call("syncTrips", undefined, undefined, options); }
   /** One class; `month` (YYYY-MM) picks the lessons listed, this month by default. @param {{uid: string, month?: string}} params @returns {Promise<import('./curodav-api.types.js').TeachingCourseDetail>} */
   teachingCourse(params, options) { return this.call("teachingCourse", params, undefined, options); }
   /** Overview @returns {Promise<import('./curodav-api.types.js').TeachingOverview>} */

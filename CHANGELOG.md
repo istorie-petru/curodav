@@ -4,6 +4,44 @@ All notable changes to this project are documented here, one entry per
 tagged release. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.9.1]
+
+Every app in its place: each app sits in the sidebar with its own colour, Plack splits into Books, Asiart, Video and Games, Feeds moves into Pineart, Teaching joins Academic, and every table of data has one look. There is no new Android release with this one.
+
+Updating from 5.9.0:
+
+- Back up the database first. Three migrations run once on the first start and only add: 190 gives the apps beside the hub a links registry and a changes feed, 191 lets an Academic course you teach keep each lesson's plans, worksheet and note (and a syllabus topic its hours), 192 keeps Pineart on, now a module of its own that holds Feeds.
+- Teaching joins Academic: try `sudo curodav-ctl academic merge --dry-run` first, then run it without `--dry-run`. It copies the database aside first, moves each school year to a period and each class to a course you teach, and leaves Teaching's records where they are. Afterwards /teaching and its class pages open Academic.
+- `sudo curodav-ctl update` sets up the curodav-watchdog timer, which restarts Curodav when it stops answering or one of its background jobs stops. `curodav-ctl system status` shows it, with automatic security updates, the clock and the disk.
+
+New:
+
+- Academic is one dashboard for the courses you study and the ones you teach. A course is one you study or one you teach (its sheet's role row). A course you teach has Course, Lessons and Year plan views: lessons month by month with their plans, worksheet and note, units with hours planned against the period's classes, and each dated exam shows the plans of the lessons before it.
+- Attendance in Academic: a course you study has an Attendance view with every class held and quick marks, + adds a class on a date, and Soon warns of absence limits and asks about last week's unmarked classes until All checked.
+- Plack splits into parts at /plack/books, /plack/asiart, /plack/video and /plack/games, each with its own sidebar, kinds, Home, tracker, filters and favicon. An entry, and a source's result, is a page of its own: the cover large on the left with Read or Play, the title, one line of tracking, the description and its details as text, and Related below (the same series, authors and keywords, then what the sources find).
+- Pineart reads too: Articles (Unread, All, Saved; an article opens as a reading window; Your feeds follows, changes and stops feeds) and Bookmarks as a table, where several can be picked to add or remove a keyword or be deleted. Pineart's phone token reads and edits articles and links too; older tokens read pictures only until paired again.
+- Curodav for GNOME connects with one code: Settings > Connections > Computers shows the code and lists each connected computer with Remove. The computer pairs only in person on the home network, with the code and the account password, and gets its own connection for tasks, calendar, contacts, music and folder sync. Folder sync stops a folder that a computer empties or rewrites and rings the bell; the Bin keeps 90 days.
+- Apps beside the hub (Captures first) keep links to their items in the hub and tell the bell; the AI connector's plack_set_genres sets the genres of up to 500 Plack items in one call with one Undo.
+- Background jobs are watched: /health?deep=1 says when one stopped, workers that die come back with a growing wait and the bell says so after three failures, and nightly care at 04:00 keeps the databases tidy.
+
+Changed:
+
+- Every app sits in the sidebar with its own colour square, and spaces look like apps; All apps and the pins are gone, and Settings > Appearance hides or orders each app. The web apps (Plack's parts, Sound, Pineart, Captures) are in the profile menu.
+- One sidebar rule for every app: Sound, Plack, Pineart and Captures fold to the icon rail like the hub and remember it, all at one width, and every app opens its drawer from the header button on a phone. Their sidebars are shorter: Sound keeps Home, Songs, Albums, Artists and five playlists; Plack five collections; Captures five albums.
+- One table look for every table of data (Settings, Explorer's list, Library care, Plack's table, Sound's songs, Pineart Bookmarks, Academic): no box, small grey heads that stay on screen, rows with round corners and a gap between them, one grey on hover and one green when picked.
+- University is called Academic and a semester is a Period wherever it shows; a name you gave the app stays.
+- Feeds lives in Pineart: its settings hold the feeds followed, OPML and new-feed defaults, and the hub's Feeds page, sidebar app, Explorer folder and Settings page are gone; their addresses open Pineart.
+- Captures wears the frame of Sound and Plack (the avatar menu, Settings at the sidebar's foot, a phone bar of places), has one timeline with filters, a Shared page under Photos, calmer album covers and a clearer text hierarchy.
+- Sound is calmer: no heading repeats the sidebar, one + in the bar, a plainer bulk bar with a select-all box, a dragged song stays where it is dropped, Liked songs has its own cover, and lyrics are laid out at the size of the sung line so nothing jumps.
+- A sign-in that is used stays: a page load renews the browser's session for another 30 days once it has under 15 left, and Sign out everywhere still ends it. The AI connector's sign-in lasts 400 days.
+- Teaching keeps no student list on a class; records made before stay in the database and the export.
+
+Fixed:
+
+- Background jobs no longer set up the database schema on every pass, which made a busy moment fail with "database is locked".
+- The apps' changes feed drops rows older than 30 days.
+- Icon-only pills are the same 24px square wherever they sit.
+
 ## [5.9.0]
 
 One kit, one look: every page and web app is built from the same parts, the API is typed from end to end, time on the calendar is planned with time allocations, and the Library lives in Plack. There is no new Android release with this one.

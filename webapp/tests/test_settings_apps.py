@@ -35,7 +35,7 @@ def test_each_new_app_has_its_own_settings_page_in_its_group(client):
                        ("/settings/pdf-engine/documents", ("New documents", "Colophon", "Cover details", "Each kind starts as")),
                        ("/settings/pdf-engine/builds", ("Documents and notes",)),
                        ("/settings/web-apps/captures", ("Pictures and videos", "HEIC pictures", "Place names", "Curodav Captures", "Address")),
-                       ("/settings/feeds", ("Feeds followed", "Articles kept", "Importance"))):
+                       ("/settings/web-apps/pineart", ("Feeds followed", "Articles kept", "Importance", "Open Pineart"))):
         page = client.get(url)
         assert page.status_code == 200, url
         assert all(w in page.text for w in words), url
@@ -81,10 +81,8 @@ def test_new_feeds_start_from_the_settings(client):
     assert client.post("/settings/feeds/new", data={"keep_limit": "500"}, follow_redirects=False).status_code == 303
     assert client.post("/settings/feeds/new", data={"importance": "high"}, follow_redirects=False).status_code == 303
     assert "error=" in client.post("/settings/feeds/new", data={"importance": "urgent"}, follow_redirects=False).headers["location"]
-    made = client.post("/explorer/feeds/new", data={"kind": "feed", "url": "https://tech.example/feed.xml"}, headers={"X-Requested-With": "fetch"})
-    assert made.status_code == 201
     with _conn(client) as conn:
-        source = feeds.get_source(conn, made.json()["uid"])
+        source = feeds.add_source(conn, "https://tech.example/feed.xml", {})
     assert (source["keep_limit"], source["importance"]) == (500, "high")
 
 

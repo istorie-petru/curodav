@@ -26,7 +26,6 @@
         <a class="teach-card" href="{{ c.url }}">
             <div class="teach-card-title"><span>{{ c.title }}</span>{% if c.tag %}<span class="cell-tag cal-green">{{ c.tag }}</span>{% endif %}</div>
             <div class="teach-line"><span class="teach-k">{{ _("Class") }}</span><span class="teach-v">{{ c.class_name or 'Not named yet' }}</span></div>
-            <div class="teach-line"><span class="teach-k">{{ _("Students") }}</span><span class="teach-v">{{ c.students }}</span></div>
             <div class="teach-line"><span class="teach-k">{{ _("Next lesson") }}</span><span class="teach-v">{% if c.next_lesson %}{{ c.next_lesson.date|short_day }}, {{ c.next_lesson.start }}<small>{{ _("%(a)s of %(b)s lessons planned", a=(c.planned), b=(c.lessons)) }}</small>{% else %}{{ _("None") }}{% endif %}</span></div>
             {% if c.where %}<div class="teach-line"><span class="teach-k">{{ _("Now") }}</span><span class="teach-v">{% if c.where.unit %}{{ _("Unit %(n)s", n=c.where.n) }}, {{ c.where.unit.title|truncate(40) }}{% if c.where.lesson %}<small>{{ _("lesson %(k)s of %(n)s", k=c.where.lesson, n=c.where.of) }}{% if c.where.pace == 'behind' %} <span class="cell-tag cal-orange">{{ _("behind") }}</span>{% elif c.where.pace == 'ahead' %} <span class="cell-tag cal-blue">{{ _("ahead") }}</span>{% endif %}</small>{% endif %}{% else %}{{ c.where.label }}{% endif %}</span></div>
             <progress class="teach-progress" value="{{ c.where.share }}" max="100" aria-label="{{ _("Lessons taught") }}">{{ c.where.share }}%</progress>{% endif %}

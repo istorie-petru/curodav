@@ -114,9 +114,12 @@ async def save_kind_default(request: Request, conn=Depends(get_db)):
     return _back(DOCS)
 
 
+FEEDS_SETTINGS = "/settings/web-apps/pineart"  # Feeds' settings sit in Pineart's since István 2026-12-24
+
+
 @feeds_router.get("")
-def feeds_page(request: Request, conn=Depends(get_db)):
-    return _page(request, "settings_feeds.html", "settings_feeds", "Feeds", s=settings_apps.feeds(conn))
+def feeds_page():
+    return RedirectResponse(FEEDS_SETTINGS + "#feeds", status_code=301)
 
 
 @feeds_router.post("/new")
@@ -129,27 +132,27 @@ def save_feed_defaults(keep_limit: str = Form(""), importance: str = Form(""), c
     try:
         feeds.set_new_defaults(conn, fields)
     except feeds.FeedsError as exc:
-        return _back("/settings/feeds", error=str(exc))
-    return _back("/settings/feeds")
+        return _back(FEEDS_SETTINGS, error=str(exc))
+    return _back(FEEDS_SETTINGS)
 
 
 @feeds_router.get("/import")
 def import_window(request: Request):
-    return templates.TemplateResponse("settings_feeds_import_modal.html", {"request": request, "active_tab": "settings_feeds"})
+    return templates.TemplateResponse("settings_feeds_import_modal.html", {"request": request, "active_tab": "settings_web_apps"})
 
 
 @feeds_router.post("/import")
 async def import_opml(file: UploadFile, conn=Depends(get_db)):
     data = await file.read()
     if not data:
-        return _back("/settings/feeds", error="Choose an OPML file first")
+        return _back(FEEDS_SETTINGS, error="Choose an OPML file first")
     try:
         done = feeds.import_opml(conn, data)
     except feeds.FeedsError as exc:
-        return _back("/settings/feeds", error=str(exc))
+        return _back(FEEDS_SETTINGS, error=str(exc))
     skipped = len(done["skipped"])
     note = f"{done['added']} feed{'s' if done['added'] != 1 else ''} added" + (f", {skipped} skipped" if skipped else "")
-    return _back("/settings/feeds", note=note)
+    return _back(FEEDS_SETTINGS, note=note)
 
 
 @feeds_router.get("/export.opml")

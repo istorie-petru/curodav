@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import supervise
 from .log import get_logger
 
 logger = get_logger(__name__)
@@ -32,11 +33,13 @@ IGNORES = ["(?d).DS_Store", "(?d)Thumbs.db", "(?d)desktop.ini", "(?d)*.tmp", "(?
            "metadata.db", "metadata_db_prefs_backup.json", "*.opf"]  # what other programs leave beside notes and books
 NOTES_OPTIONS = {"fsWatcherDelayS": 30, "order": "newestFirst"}  # the Notes folder: wait for typing to pause, newest note first
 VOLUMES_META = "syncthing_volumes"  # {folder id: {"name": shown name}}; a volume's files live in libraries/Volumes/<folder id>
+SERVER_IS_SOURCE = {"music", "calibre", "videos"}  # canon 5.1: made by share_kind, these send only; a desktop keeps a read-only copy
 RECEIVE_ONLY = {"pineart", "photos"}  # folders Curodav only reads from the computer: Pineart's own data, and the pictures a computer sends to Photos
 HOME_ID = "curodav-home"  # α, the user's own volume on the server (Home before 2026-12-17), offered by Curodav to the devices the user picks
 KEY_META = "syncthing_api_key"
 ON_META = "syncthing_on"
-VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": "30"}}  # what a sync deletes or replaces on the server is kept 30 days
+BIN_DAYS = "90"  # canon 5.1: the Curodav Bin keeps what a sync deletes or replaces on the server 90 days
+VERSIONS = {"type": "trashcan", "params": {"cleanoutDays": BIN_DAYS}}
 _process: subprocess.Popen | None = None
 _lock = threading.Lock()
 
@@ -164,6 +167,7 @@ def start(conn, db_path: str | Path) -> None:
                 raise SyncthingError("Syncthing could not set itself up: " + done.stderr.decode("utf-8", "replace")[-300:])
         log_dir = data_dir(db_path) / "services"
         log_dir.mkdir(parents=True, exist_ok=True)
+        supervise.cap_log(log_dir / "syncthing.log")
         with open(log_dir / "syncthing.log", "ab") as log:
             _process = subprocess.Popen([exe, "serve", f"--home={folder}", f"--gui-address=127.0.0.1:{gui_port()}", f"--gui-apikey={_key(conn)}",
                                          "--no-browser", "--no-restart"], stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
@@ -201,6 +205,27 @@ def stop(conn=None) -> None:
         db.set_app_meta(conn, ON_META, "")
 
 
+_restarts = supervise.Backoff()
+
+
+def _bring_back(conn, db_path: str | Path) -> None:
+    """Syncthing should run but stopped (it crashed, or was killed for memory): start it again, waiting longer after each failure."""
+    if not wanted(conn) or not binary() or not _restarts.ready():
+        return
+    try:
+        logger.warning("Syncthing stopped while it should run; starting it again")
+        start(conn, db_path)
+        _restarts.succeeded()
+    except Exception as exc:  # noqa: BLE001  told below, tried again later
+        failures = _restarts.failed()
+        logger.warning("Syncthing did not come back (%d in a row): %s", failures, exc)
+        if failures == supervise.TELL_AFTER:
+            from . import notifications
+
+            notifications.problem(conn, "Syncthing stopped and does not start again", str(exc)[:300], "/settings/connections",
+                                  key="syncthing:down")
+
+
 def wanted(conn) -> bool:
     from . import db
 
@@ -230,6 +255,9 @@ def _settle(conn) -> None:
             _call(conn, "DELETE", "/rest/config/folders/default")
         elif not (f.get("versioning") or {}).get("type"):  # folders accepted before 5.1.4
             _call(conn, "PATCH", "/rest/config/folders/" + urllib.request.quote(f["id"], safe=""), {"versioning": VERSIONS})
+        elif f["versioning"].get("type") == "trashcan" and (f["versioning"].get("params") or {}).get("cleanoutDays") != BIN_DAYS:
+            versioning = {**f["versioning"], "params": {**(f["versioning"].get("params") or {}), "cleanoutDays": BIN_DAYS}}  # 30 -> 90 days
+            _call(conn, "PATCH", "/rest/config/folders/" + urllib.request.quote(f["id"], safe=""), {"versioning": versioning})
     _books_folder(conn)
 
 
@@ -453,6 +481,36 @@ def set_volume_direction(conn, folder_id: str, receive_only: bool) -> None:
     _call(conn, "PATCH", _folder_url(folder_id), {"type": "receiveonly" if receive_only else "sendreceive"})
 
 
+def share_kind(conn, db_path: str | Path, kind: str, device_id: str) -> dict:
+    """Shares the server's folder for a kind (or α, kind "home") with a paired device, making the folder when there is none; the
+    device then adds a folder with the same id wherever it likes, so nothing waits on either side (Curodav for GNOME, api_sync.py)."""
+    if kind == "home":
+        share_home(conn, device_id)
+        path = home_path(conn)
+        home = (_alpha_folder(conn, path) if path is not None and path.exists() else None) or {"id": HOME_ID}
+        return {"folder_id": home["id"], "label": "α", "receive_only": False}
+    if kind not in TARGETS:
+        raise SyncthingError("Choose one of: " + ", ".join([*TARGETS, "home"]))
+    if not any(d["deviceID"] == device_id for d in _call(conn, "GET", "/rest/config/devices") or []):
+        raise SyncthingError("That device is not paired")
+    path = target(db_path, kind)
+    existing = next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if Path(f["path"]).resolve() == path.resolve()), None)
+    if existing is not None:
+        add_volume_device(conn, existing["id"], device_id)
+        return {"folder_id": existing["id"], "label": existing.get("label") or TARGETS[kind][0], "receive_only": existing.get("type") == "receiveonly"}
+    folder_id = "curodav-" + kind
+    path.mkdir(parents=True, exist_ok=True)
+    (path / ".stfolder").mkdir(exist_ok=True)
+    _call(conn, "PUT", _folder_url(folder_id), {
+        "id": folder_id, "label": TARGETS[kind][0], "path": str(path),
+        "type": "receiveonly" if kind in RECEIVE_ONLY else "sendonly" if kind in SERVER_IS_SOURCE else "sendreceive",
+        "devices": [{"deviceID": device_id}], "rescanIntervalS": 3600, "fsWatcherEnabled": True, "ignorePerms": True, "versioning": VERSIONS,
+        **(NOTES_OPTIONS if kind == "notes" else {})})
+    if kind in ("notes", "calibre"):
+        _call(conn, "POST", "/rest/db/ignores?folder=" + urllib.request.quote(folder_id, safe=""), {"ignore": IGNORES})
+    return {"folder_id": folder_id, "label": TARGETS[kind][0], "receive_only": kind in RECEIVE_ONLY}
+
+
 def add_volume_device(conn, folder_id: str, device_id: str) -> None:
     """Shares the volume with one more paired device."""
     folder = next((f for f in _call(conn, "GET", "/rest/config/folders") or [] if f["id"] == folder_id), None)
@@ -516,7 +574,7 @@ def start_scheduler(db_path) -> threading.Event:
 
     def loop():
         try:
-            with db.connect(db_path) as conn:
+            with db.connect(db_path, reuse_schema=True) as conn:
                 from . import syncthing_hold
 
                 syncthing_hold.recover(conn)  # folders a move left paused when Curodav stopped half way stay paused, and the user is told
@@ -524,18 +582,28 @@ def start_scheduler(db_path) -> threading.Event:
                     start(conn, db_path)
         except Exception:
             logger.exception("Syncthing did not start")
+        from . import heartbeat
+
         while not stop_event.wait(60):
+            heartbeat.beat("syncthing", 60)
             try:
-                with db.connect(db_path) as conn:
+                with db.connect(db_path, reuse_schema=True) as conn:
                     if not running(conn):
+                        _bring_back(conn, db_path)
                         continue
+                    _restarts.succeeded()
             except Exception:
                 continue
+            supervise.cap_log(data_dir(db_path) / "services" / "syncthing.log")
             try:
-                with db.connect(db_path) as conn:
+                with db.connect(db_path, reuse_schema=True) as conn:
                     after_sync(conn, db_path)
             except Exception:
                 logger.exception("Syncthing check failed")
+        heartbeat.forget("syncthing")
 
     threading.Thread(target=loop, daemon=True, name="syncthing").start()
+    from . import sync_fuse
+
+    sync_fuse.start(db_path, stop_event)  # the server's own delete fuse over what devices send (FS-6)
     return stop_event

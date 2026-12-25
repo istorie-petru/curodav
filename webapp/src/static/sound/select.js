@@ -18,6 +18,9 @@
       line.classList.toggle("chosen", on);
       line.querySelector("[data-pick]").setAttribute("aria-checked", String(on));
     });
+    // The header's box: ticked when every song is, a dash when only some are.
+    const all = view.querySelector("[data-pick-all]"), total = S.table() ? S.table().list.length : 0;
+    if (all) all.setAttribute("aria-checked", !chosen.size ? "false" : chosen.size >= total ? "true" : "mixed");
     bar.hidden = !chosen.size;
     if (!chosen.size) { bar.replaceChildren(); delete bar.dataset.kind; last = -1; return; }
     if (bar.dataset.kind !== kind()) fill();
@@ -25,34 +28,43 @@
   }
   const kind = () => { const p = S.table() && S.table().playlist; return p ? p.uid : ""; };
   const clear = () => { chosen.clear(); paint(); };
+  // Icon buttons with their names as tooltips; the less used actions wait in ⋯ (István 2026-12-24: a plainer bar).
   function act(label, name, work) {
-    return h("button", { type: "button", class: "btn ghost btn-sm", title: label, "aria-label": label, onclick: (e) => work(e.currentTarget) }, icon(name), h("span", {}, label));
+    return h("button", { type: "button", class: "icon-btn", title: window.t(label), "aria-label": label, onclick: (e) => work(e.currentTarget) }, icon(name));
   }
+  const selectAll = () => { S.table().list.forEach((_, i) => chosen.add(i)); paint(); };
   function fill() {
     const playlist = S.table() && S.table().playlist;
     bar.dataset.kind = kind();
-    bar.replaceChildren(h("strong", { "data-count": true }, chosen.size + " selected"),
+    const remove = () => {
+      const table = S.table();
+      // The places in the playlist, not the paths, so a song kept twice keeps its other copy.
+      const shown = table.list.map((t) => t.path), kept = [];
+      let at = 0;
+      for (const path of playlist.tracks) {
+        if (path !== shown[at]) { kept.push(path); continue; }
+        if (!chosen.has(at)) kept.push(path);
+        at++;
+      }
+      chosen.clear();
+      S.savePlaylist(playlist, kept, "Removed from " + playlist.name);
+    };
+    const more = (anchor) => window.cd.menu(anchor, [
+      { label: "Play next", icon: "list-start", onSelect: () => { S.enqueue(picked(), true); clear(); } },
+      { label: "Add to queue", icon: "list-end", onSelect: () => { S.enqueue(picked(), false); clear(); } },
+      null,
+      { label: "Like", icon: "heart", onSelect: () => S.favouriteAll(picked(), true) },
+      { label: "Unlike", icon: "heart-off", onSelect: () => S.favouriteAll(picked(), false) },
+      ...(playlist ? [null, { label: "Remove from this playlist", icon: "x", onSelect: remove }] : []),
+      null,
+      { label: "Select all", icon: "check-square", onSelect: selectAll },
+    ], { className: "explorer-context snd-menu" });
+    bar.replaceChildren(h("span", { class: "snd-sel-count", "data-count": true }, chosen.size + " selected"),
       act("Play", "play", () => { S.play(picked(), 0); clear(); }),
-      act("Play next", "list-start", () => { S.enqueue(picked(), true); clear(); }),
-      act("Add to queue", "list-end", () => { S.enqueue(picked(), false); clear(); }),
       act("Add to playlist", "list-plus", () => S.pickPlaylist(picked())),
       act("Edit details", "pencil", () => S.editSongs(picked())),
-      act("Like", "heart", () => S.favouriteAll(picked(), true)),
-      act("Unlike", "heart-off", () => S.favouriteAll(picked(), false)),
-      ...(playlist ? [act("Remove", "trash", () => {
-        const table = S.table();
-        // The places in the playlist, not the paths, so a song kept twice keeps its other copy.
-        const shown = table.list.map((t) => t.path), kept = [];
-        let at = 0;
-        for (const path of playlist.tracks) {
-          if (path !== shown[at]) { kept.push(path); continue; }
-          if (!chosen.has(at)) kept.push(path);
-          at++;
-        }
-        chosen.clear();
-        S.savePlaylist(playlist, kept, "Removed from " + playlist.name);
-      })] : []),
-      act("Select all", "check-square", () => { S.table().list.forEach((_, i) => chosen.add(i)); paint(); }),
+      act("More", "more", more),
+      h("span", { class: "snd-sel-gap" }),
       act("Done", "x", clear));
   }
   function toggle(i, range) {
@@ -65,6 +77,13 @@
 
   // Before the row's own buttons and links see the click.
   view.addEventListener("click", (e) => {
+    if (e.target.closest("[data-pick-all]")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const total = S.table() ? S.table().list.length : 0;
+      if (chosen.size >= total) clear(); else selectAll();
+      return;
+    }
     const line = e.target.closest(".snd-line[data-i]");
     if (!line) return;
     const pick = e.target.closest("[data-pick]");
@@ -80,8 +99,7 @@
     if (e.key === "Escape" && chosen.size) clear();
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && S.table() && S.table().list.length) {
       e.preventDefault();
-      S.table().list.forEach((_, i) => chosen.add(i));
-      paint();
+      selectAll();
     }
   });
   document.addEventListener("snd:chosen", () => { delete bar.dataset.kind; paint(); });

@@ -1,0 +1,26 @@
+{# Computers connected in person with one code (FS-16), for Curodav for GNOME (sync_computers.py) and folders the server's fuse paused (sync_fuse.py). Expects
+`sync_computers`, `sync_trips` and `sync_pair_code` (settings_libraries.library_context). #}
+{% from "_settings_rows.html" import item_row %}
+<div class="card settings-card" id="connections-computers">
+    {% for t in sync_trips %}
+    {% call item_row(_("%(a)s is paused", a=t.label), t.reason ~ '. ' ~ _("Remove them here too, or bring them back from the Bin?"), 'shield-alert') %}
+    <form class="form-inline" method="post" action="/settings/libraries/fuse"><input type="hidden" name="folder" value="{{ t.id }}">
+        <button type="submit" name="answer" value="restore" class="btn primary btn-sm">{{ _("Restore") }}</button>
+        <button type="submit" name="answer" value="yes" class="btn btn-sm">{{ _("Yes, remove") }}</button></form>
+    {% endcall %}
+    {% endfor %}
+    {% for c in sync_computers %}
+    {% call item_row(c.name, (_("Last synced %(a)s", a=(c.last_day|short_day)) if c.last_seen else _("Connected")) ~ ' · ' ~ c.last_ip, 'monitor') %}
+    <form method="post" action="/settings/libraries/computer-remove" data-confirm-sheet="{{ _("Disconnect %(a)s? It is cut off at once; its files stay where they are.", a=c.name) }}" data-confirm-label="{{ _("Remove") }}">
+        <input type="hidden" name="computer" value="{{ c.id }}">
+        <button type="submit" class="icon-btn" title="{{ _("Remove %(a)s", a=c.name) }}" aria-label="{{ _("Remove %(a)s", a=c.name) }}">{{ icon('x', 'icon-sm') }}</button></form>
+    {% endcall %}
+    {% endfor %}
+    {% if sync_pair_code %}
+    {% call item_row(_("Code %(a)s", a=sync_pair_code.code), _("Enter it with your password in Curodav on the computer, at home, within %(a)s minutes. It works once.", a=sync_pair_code.minutes), 'key-round') %}{% endcall %}
+    {% else %}
+    {% call item_row(_("Connect a computer"), _("One code connects tasks, calendar, contacts, music and folders. Only on your home network."), 'key-round') %}
+    <form method="post" action="/settings/libraries/pair-code"><button type="submit" class="btn btn-sm">{{ _("Show a code") }}</button></form>
+    {% endcall %}
+    {% endif %}
+</div>

@@ -1,4 +1,3 @@
-{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
 {% from "_app_header.html" import app_header with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
@@ -14,6 +13,7 @@
        toast, menu and window styles fill the rest. #}
     <style nonce="{{ csp_nonce() }}">@import url("{{ static_url('tokens.css') }}") layer(main); @import url("{{ static_url('style.css') }}") layer(main); @import url("{{ static_url('ui/kit.css') }}") layer(main); @import url("{{ static_url('themes.css') }}") layer(main);</style>
     <link rel="stylesheet" href="{{ static_url('pineart/pineart.css') }}">
+    <link rel="stylesheet" href="{{ static_url('pineart/reader.css') }}">
     <style nonce="{{ csp_nonce() }}">:root{--accent:{{ accent_color_hex(request) }};--fg-on-accent:{{ accent_text_color(request) }};}</style>
     <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
@@ -23,15 +23,15 @@
   <nav class="views" id="topNav" aria-label="{{ _("Views") }}">
     <button type="button" data-view="boards" data-sub="unorganized" data-label="{{ _("Feed") }}"></button>
     <button type="button" data-view="boards" data-sub="organized" data-label="{{ _("Boards") }}" class="active"></button>
-    <button type="button" data-view="links" data-label="{{ _("Links") }}"></button>
+    <button type="button" data-view="articles" data-label="{{ _("Articles") }}"></button>
+    <button type="button" data-view="bookmarks" data-label="{{ _("Bookmarks") }}"></button>
   </nav>
   <div class="sidebar-spacer"></div>
   <nav class="views" aria-label="{{ _("Settings") }}">
     <button type="button" data-view="settings" data-label="{{ _("Pineart settings") }}"></button>
-    {{ all_apps_button() }}
   </nav>
 </aside>
-{{ all_apps_panel('pictures', 'is-app') }}
+<div class="pa-scrim" data-pa-scrim hidden></div>
 {% call app_header('pineart', side='[data-pa-side]', cls='pa-hdr') %}
   <button type="button" data-pa-side hidden aria-hidden="true" tabindex="-1"></button>
   {{ header_bar(scope='Pineart', label='Search your collection', live=true, mirror='section.view.active .search-row input[type=search]', filters_attr='data-header-mirror-filters') }}
@@ -47,6 +47,7 @@
 <script src="{{ static_url('ui/kit.js') }}" data-categories-src="{{ static_url('icons/lucide-categories.json') }}"></script>
 <script src="{{ static_url('ui/motion.js') }}"></script>
 <script src="{{ static_url('api/connect.js') }}" data-client="{{ static_url('api/curodav-api.js') }}"></script>
+<script src="{{ static_url('pineart/reader.js') }}"></script>
 <script src="{{ static_url('pineart/pineart.js') }}"></script>
 </body>
 </html>

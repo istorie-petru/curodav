@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 
-from . import access_tokens, api_contract, clock
+from . import access_tokens, api_contract, apps, clock
 from .auth import client_ip
 from .deps import get_db
 from .routers.settings_api_access import base_url
@@ -31,7 +31,13 @@ def resource_metadata_url(request: Request) -> str:
 def _recent_failures(key: str) -> list[float]:
     now = clock.now().timestamp()
     kept = [t for t in _failed.get(key, []) if now - t < FAILED_WINDOW_SECONDS]
-    _failed[key] = kept
+    if kept:
+        _failed[key] = kept
+    else:
+        _failed.pop(key, None)
+    if len(_failed) > 10_000:
+        for old in [k for k, v in _failed.items() if not v or now - v[-1] >= FAILED_WINDOW_SECONDS]:
+            _failed.pop(old, None)
     return kept
 
 
@@ -70,6 +76,8 @@ def authenticate(request: Request, conn, scope: str | None = "read") -> dict[str
         raise HTTPException(status_code=429, detail={"error": "rate_limited", "message": "Too many failed attempts; try later."},
                             headers={"Retry-After": str(FAILED_WINDOW_SECONDS)})
     secret = _bearer(request)
+    if secret and secret.startswith(apps.TOKEN_PREFIX):
+        return _app_worker(request, secret, scope, key)
     token = _media(request, conn) if secret is None else access_tokens.check_token(conn, secret, None)
     if token is None or (secret and access_tokens.is_media(token)):
         if secret and access_tokens.ran_out(conn, secret):
@@ -83,6 +91,20 @@ def authenticate(request: Request, conn, scope: str | None = "read") -> dict[str
         raise _deny(request, 403, "insufficient_scope", "This web app's token is for its own part of the API.")
     if scope is not None and not access_tokens.has_scope(token, scope):
         raise _deny(request, 403, "insufficient_scope", f"This token may not use {scope}; change its access in Settings, API access.")
+    return token
+
+
+def _app_worker(request: Request, secret: str, scope: str | None, key: str) -> dict[str, Any]:
+    """An app worker's own token (src/apps): its area of the data, and only the hub contract's routes."""
+    token = apps.token_of(secret)
+    if token is None:
+        _failed.setdefault(key, []).append(clock.now().timestamp())
+        raise _deny(request, 401, "invalid_token", "The token is unknown, expired or revoked.")
+    request.state.api_caller = token["name"]
+    if not apps.app_token_reaches(token, request.url.path):
+        raise _deny(request, 403, "insufficient_scope", "An app's own token is for the hub contract only.")
+    if scope is not None and not access_tokens.has_scope(token, scope):
+        raise _deny(request, 403, "insufficient_scope", f"This token may not use {scope}.")
     return token
 
 

@@ -87,7 +87,7 @@ def _semester(conn: sqlite3.Connection, uid: str) -> dict[str, Any] | None:
 
 
 _SCOPED = ("university_sheet", "university_slots", "university_topics", "university_milestones", "university_readings",
-           "university_grades")
+           "university_grades", "university_lessons")
 
 
 def _discipline(conn: sqlite3.Connection, key: list[str]) -> dict[str, Any]:
@@ -264,7 +264,7 @@ def _restore_semester(conn: sqlite3.Connection, uid: str, snap: dict[str, Any] |
     if snap is None:
         if conn.execute("SELECT 1 FROM university_slots WHERE semester_uid = ? UNION SELECT 1 FROM university_sheet WHERE semester_uid = ?",
                         (uid, uid)).fetchone():
-            raise EditError("invalid", "The semester has disciplines with details now; undo those changes first")
+            raise EditError("invalid", "The period has disciplines with details now; undo those changes first")
         conn.execute("DELETE FROM university_semesters WHERE uid = ?", (uid,))
     else:
         _put_rows(conn, "university_semesters", [snap["row"]])

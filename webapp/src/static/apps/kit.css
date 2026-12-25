@@ -1,4 +1,4 @@
-/* The pages of the apps that run beside Curodav (src/apps/kit/templates, src/apps/<app>/templates): sign-in on top of Curodav's auth card, and Settings. */
+/* The pages of the apps that run beside Curodav (src/apps/kit/templates, src/apps/<app>/templates): sign-in on top of Curodav's auth card. Settings is drawn in each app's own frame (captures_settings.html). */
 .auth-hint{margin:var(--space-3) 0 0; font-size:var(--text-sm); color:var(--fg-secondary); line-height:1.5;}
 .auth-hint a{color:var(--accent);}
 .auth-divider{display:flex; align-items:center; gap:var(--space-2); margin:var(--space-4) 0 var(--space-2); color:var(--fg-tertiary); font-size:var(--text-sm);}
@@ -7,29 +7,3 @@
 .auth-secret{margin:var(--space-3) 0 0; padding:var(--space-3); border-radius:var(--radius-sm); background:var(--bg-secondary); text-align:center;}
 .auth-secret code{font-size:var(--text-lg); letter-spacing:.06em; user-select:all;}
 
-.app-settings{max-width:720px; margin:0 auto; padding:var(--space-4) var(--space-4) var(--space-6);}
-.app-settings-top{display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-4);}
-.app-settings-top h1{flex:1; margin:0; font-size:var(--text-xl);}
-.app-settings-card{background:var(--surface-container-high); border-radius:var(--radius-card); box-shadow:var(--elevation-1); padding:var(--space-4); margin-bottom:var(--space-4);}
-.app-settings-card h2{margin:0 0 var(--space-3); font-size:var(--text-lg);}
-.app-settings-card p{margin:0 0 var(--space-3); color:var(--fg-secondary);}
-.app-settings-card form{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); margin:0 0 var(--space-3);}
-.app-settings-card form .field{flex:1 1 180px; margin:0;}
-.app-settings-people{width:100%; border-collapse:collapse; font-size:var(--text-sm);}
-.app-settings-people th, .app-settings-people td{padding:var(--space-2); border-bottom:1px solid var(--border); text-align:left; vertical-align:middle;}
-.app-settings-people td form{margin:0; flex-wrap:nowrap; gap:var(--space-2);}
-.app-settings-people input{max-width:7em;}
-.app-settings-qr svg{width:180px; height:180px; display:block; margin:0 0 var(--space-3);}
-.app-settings-people td:nth-child(2), .app-settings-people td:nth-child(3){white-space:nowrap;}
-/* Settings rows: a label (with a short note under it) and its dropdown, saved as it changes. */
-.app-settings-card form.app-settings-rows{display:block;}
-.app-settings-row{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-2) 0; border-bottom:1px solid var(--border);}
-.app-settings-row:last-of-type{border-bottom:0;}
-.app-settings-row label{display:flex; flex-direction:column; gap:2px; font-weight:var(--font-weight-regular);}
-.app-settings-row label small{color:var(--fg-tertiary); font-weight:normal;}
-.app-settings-row select{max-width:60%;}
-.app-settings-row.is-off label{color:var(--fg-tertiary);}
-.app-settings-row-label{display:flex; flex-direction:column; gap:2px; font-weight:var(--font-weight-regular);}
-.app-settings-row-note{color:var(--fg-tertiary); font-weight:normal; font-size:var(--text-sm, .875rem);}
-.app-settings-row-value{text-align:right; color:var(--fg-secondary);}
-.app-settings-after-table{margin-top:var(--space-4);}

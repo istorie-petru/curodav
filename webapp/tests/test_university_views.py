@@ -149,7 +149,7 @@ def test_only_an_empty_semester_can_be_deleted(client, tmp_path):
         full = up.current_semester(conn)["uid"]
         assert f"/semester/{full}/delete" not in client.get("/settings/academic/semester").text
         refused = client.post(f"/settings/academic/semester/{full}/delete", headers=FETCH)
-        assert refused.status_code == 409 and "Only an empty semester" in refused.json()["detail"]
+        assert refused.status_code == 409 and "Only an empty period" in refused.json()["detail"]
         assert up.get_semester(conn, full)
 
         empty = client.post("/settings/academic/semester", data={"name": "Spring", "start_date": "2027-02-20", "end_date": "2027-06-30"}, headers=FETCH).json()["uid"]

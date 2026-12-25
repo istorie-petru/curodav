@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_modal.html" import modal %}
+{% from "_view_rows.html" import vi_rows %}
+{% import "_view_field_rows.html" as fr with context %}
+{# A unit of a course you teach (academic_teach.py): a syllabus topic with its hours. Its lessons are linked from each lesson's window.
+   The view is also its form and saves itself (rules/modals-and-inputs.md). #}
+{% block title %}{{ unit.title if unit else _("New unit") }}{% endblock %}
+{% block content %}
+{% set _retire = [{'action': 'delete', 'url': '/settings/academic/unit/' ~ unit.uid ~ '/delete?discipline=' ~ (d.name|urlencode), 'mode': 'confirm', 'label': _('Remove this unit? Its lessons stay.'), 'redirect': none, 'change': none}] if unit else none %}
+{% call modal(kind=('view' if unit else 'new'), form=(none if unit else 'academic-unit-form'), title=(unit.title if unit else 'New unit'), size="medium", retire=_retire) %}
+<form method="post" id="academic-unit-form" class="vf-form" action="/settings/academic/unit"{% if unit %} data-view-form{% endif %} autocomplete="off">
+    <input type="hidden" name="discipline" value="{{ d.name }}">
+    <input type="hidden" name="uid" value="{{ unit.uid if unit else '' }}">
+{% call vi_rows('Unit') %}
+{{ fr.text_row('type', 'Title', 'title', unit.title if unit else '', 'Add the title', open=not unit) }}
+{{ fr.text_row('hash', 'Number', 'number', unit.number if unit else '', 'After the last unit', number=true) }}
+{{ fr.text_row('clock', 'Hours', 'hours', ('%g'|format(unit.hours)) if unit and unit.hours is not none else '', 'Add the hours', number=true) }}
+{% endcall %}
+</form>
+{% endcall %}
+{% endblock %}

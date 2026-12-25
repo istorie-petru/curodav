@@ -134,7 +134,6 @@ class TestSettingsHub:
             "/settings/appearance",
             "/settings/labels",
             "/settings/groups",
-            "/settings/feeds",  # 2026-12-09
             "/settings/storage",  # 2026-12-22
             "/settings/backups",  # 2026-12-22
             "/settings/notebook",  # 2026-10-02

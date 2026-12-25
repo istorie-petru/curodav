@@ -38,6 +38,26 @@ class Profile(Model):
     language: Literal["en", "ro"]
 
 
+class AppTile(Model):
+    """One app of the hub's "All apps": `href` is a path on the hub, `icon` a kit icon name."""
+
+    key: str
+    name: str
+    icon: str
+    href: str
+
+
+class AppTileGroup(Model):
+    title: str
+    apps: list[AppTile]
+
+
+class Apps(Model):
+    """Every app that is on, under the headings of the sidebar's "All apps", for the apps that run on their own (Captures)."""
+
+    groups: list[AppTileGroup]
+
+
 # ---- search and organisation
 
 class SearchHit(Model):

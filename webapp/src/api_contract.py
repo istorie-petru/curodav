@@ -207,12 +207,12 @@ def _routers() -> list[APIRouter]:
     depend on what one server has on."""
     from .apps.captures.api import router as captures
     from .apps.kit import signin
-    from .routers import (api_art, api_clients, api_contacts, api_crashes, api_feeds, api_habits, api_images, api_music, api_music_care, api_notebook,
-                          api_notifications, api_plack, api_teaching, api_v1, api_video)
+    from .routers import (api_art, api_clients, api_contacts, api_crashes, api_feeds, api_habits, api_hub, api_images, api_music, api_music_care,
+                          api_notebook, api_notifications, api_plack, api_sync, api_teaching, api_v1, api_video)
     from .texign import api as documents
 
     return [m.router for m in (api_clients, api_v1, api_crashes, api_contacts, api_feeds, api_music, api_music_care, api_video, api_plack, api_habits, api_teaching,
-                               api_art, api_images, api_notebook, api_notifications, documents)] + [signin.device_router("captures"), captures]
+                               api_art, api_images, api_notebook, api_notifications, api_hub, api_sync, documents)] + [signin.device_router("captures"), captures]
 
 
 def document() -> dict[str, Any]:

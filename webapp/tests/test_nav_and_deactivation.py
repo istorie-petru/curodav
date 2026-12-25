@@ -78,7 +78,7 @@ class TestActiveTabHighlighting:
         resp = contacts_router.list_contacts(_request("/contacts"), conn=conn)
         assert resp.context["active_tab"] == "contacts"
         body = resp.body.decode()
-        assert 'data-tab="contacts" class="tab-btn tab-btn-app active"' in body and 'data-tab="explorer" class="tab-btn tab-btn-app active"' not in body
+        assert 'data-tab="contacts" class="tab-btn tab-btn-app active"' in body and 'data-tab="explorer" class="tab-btn tab-btn-app active"' not in body  # every app sits in the sidebar (István 2026-12-24)
 
     def test_contact_detail_and_edit_sub_pages_highlight_contacts_tab(self, conn):
         db.upsert_contact(conn, {"uid": "p1", "full_name": "Ada Lovelace", "created_at": _now(), "updated_at": _now()})

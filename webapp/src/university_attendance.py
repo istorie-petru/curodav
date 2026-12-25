@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
-from . import clock, db
+from . import clock, db, i18n
 from . import university_plan as up
 
 STATUSES = {"attended": "Attended", "missed": "Missed", "excused": "Excused", "marked_present": "Marked present", "cancelled": "Cancelled", "made_up": "Made up"}
 TONES = {"attended": "green", "missed": "red", "excused": "orange", "marked_present": "teal", "cancelled": "gray", "made_up": "blue"}
 KINDS = ("lecture", "seminar", "lab")
+PLURALS = {"lecture": "Lectures", "seminar": "Seminars", "lab": "Labs"}
 LIMIT_KEYS = {kind: f"absences_{kind}" for kind in KINDS}
 
 
@@ -87,16 +88,23 @@ EXAM_NOTE = "Exam: "
 def sync_exam_overlaps(conn: sqlite3.Connection) -> int:
     """A class that overlaps an exam event of the course sheets is cancelled (the calendar then hides it), noted "Exam: <title>"; once the exam moves
     away or goes, that cancel is lifted. A class the student marked by hand is left alone. Returns how many classes changed. Safe to repeat."""
-    exams = []
-    for r in conn.execute("SELECT event_uid FROM university_milestones WHERE event_uid IS NOT NULL AND event_uid != ''").fetchall():
+    from .academic_teach import ROLE_KEY
+
+    exams: dict[str, list[tuple[str, str, str]]] = {}  # by period: an exam only clears the classes of its own period
+    for r in conn.execute("SELECT event_uid, semester_uid FROM university_milestones WHERE event_uid IS NOT NULL AND event_uid != ''").fetchall():
         e = db.get_event(conn, r["event_uid"])
         if e and (e.get("status") or "active") != "archived" and e.get("start_at") and not e.get("all_day"):
-            exams.append((e["start_at"][:16], (e.get("end_at") or e["start_at"])[:16], e.get("title") or "exam"))
+            exams.setdefault(r["semester_uid"], []).append((e["start_at"][:16], (e.get("end_at") or e["start_at"])[:16], e.get("title") or "exam"))
+    taught = {(r["semester_uid"], r["discipline_tag"].casefold()) for r in conn.execute(
+        "SELECT semester_uid, discipline_tag FROM university_sheet WHERE key = ? AND value = 'teach'", (ROLE_KEY,))}
     changed = 0
-    for slot in conn.execute("SELECT series_uid FROM university_slots").fetchall():
-        for c in up.series_members(conn, slot["series_uid"]):
+    for slot in conn.execute("SELECT series_uid, semester_uid, discipline_tag FROM university_slots").fetchall():
+        if (slot["semester_uid"], slot["discipline_tag"].casefold()) in taught:
+            continue  # a test you give is held in your own lesson: the lesson is not cancelled
+        own = exams.get(slot["semester_uid"], [])
+        for c in up.series_members(conn, slot["series_uid"]) if own else []:
             start, end = c["start_at"][:16], (c.get("end_at") or c["start_at"])[:16]
-            hit = next((t for s, e, t in exams if s < end and start < e), None)
+            hit = next((t for s, e, t in own if s < end and start < e), None)
             mark = _mark(conn, c["uid"])
             auto = bool(mark and mark["status"] == "cancelled" and (mark["note"] or "").startswith(EXAM_NOTE))
             if hit and not mark:
@@ -225,9 +233,9 @@ def discipline_attendance(conn: sqlite3.Connection, semester_uid: str, disciplin
         cap = caps.get(kind)
         left = None if cap is None else cap - missed
         kinds.append({"kind": kind, "label": up.SLOT_KINDS[kind], "total": len([r for r in of_kind if r["status"] != "cancelled"]), "held": len(held),
-                      "missed": missed, "limit": cap, "left": left, "over": left is not None and left < 0, "at_risk": left is not None and 0 <= left <= 1})
+                      "missed": missed, "limit": cap, "left": left, "over": left is not None and left < 0, "at_risk": left is not None and 0 <= left <= max(1, (cap or 0) // 4)})
     return {"classes": rows, "kinds": kinds, "missed": [r for r in rows if r["status"] == "missed"],
-            "over": any(k["over"] for k in kinds), "at_risk": any(k["at_risk"] for k in kinds)}
+            "over": any(k["over"] for k in kinds), "at_risk": any(k["at_risk"] for k in kinds), "checked": checked(conn, semester_uid, discipline)}
 
 
 def semester_attendance(conn: sqlite3.Connection, semester: dict[str, Any], today: date | None = None) -> list[dict[str, Any]]:
@@ -244,3 +252,56 @@ def move_class(conn: sqlite3.Connection, event_uid: str, start_at: str, end_at: 
     """A class dragged or edited to another time is made up: the same occurrence moves and is marked made up. Returns its uid."""
     make_up(conn, event_uid, start_at, end_at)
     return event_uid
+
+
+CHECKED_KEY = "attendance_checked"  # a course sheet row: the day up to which the student looked over the classes (István 2026-12-24)
+CHECK_DAYS = 7  # Soon asks to look over the classes of the last week that nobody marked
+
+
+def checked(conn: sqlite3.Connection, semester_uid: str, discipline: str) -> str:
+    row = conn.execute("SELECT value FROM university_sheet WHERE semester_uid = ? AND discipline_tag = ? COLLATE NOCASE AND key = ?",
+                       (semester_uid, discipline, CHECKED_KEY)).fetchone()
+    return row["value"] if row else ""
+
+
+def set_checked(conn: sqlite3.Connection, semester_uid: str, discipline: str, day: date | None = None) -> None:
+    """"All checked": every past class up to today was looked over, so the unmarked ones were attended."""
+    up._put_sheet(conn, semester_uid, discipline, CHECKED_KEY, "Attendance checked", (day or clock.today()).isoformat(), 9999)
+    conn.commit()
+
+
+def unchecked(data: dict[str, Any], today: date) -> list[dict[str, Any]]:
+    """The classes of the last week that nobody marked and were not looked over: they count as attended only by default."""
+    since = max(data.get("checked") or "", (today - timedelta(days=CHECK_DAYS)).isoformat())
+    return [c for c in data["classes"] if c["past"] and c["date"] > since and c["status"] == "attended" and not c["note"]]
+
+
+def alerts(conn: sqlite3.Connection, semester: dict[str, Any], today: date | None = None) -> list[dict[str, Any]]:
+    """What attendance asks of the student now, for the Academic page's Soon card (István 2026-12-24, "attendance might still be weak"): a
+    course over its absence limit, one close to it, and a course whose classes of the last week were not looked over. A course you teach has none."""
+    from urllib.parse import quote
+
+    from .academic_teach import roles
+
+    today = today or clock.today()
+    teach = roles(conn, semester["uid"])
+    out = []
+    for a in semester_attendance(conn, semester, today):
+        d = a["discipline"]
+        if d["name"].casefold() in teach:
+            continue
+        base = up.discipline_url(d["name"])
+        item = {"day": today.isoformat(), "start": "", "kind": "Attendance", "title": d["name"], "course": d["name"], "color": d.get("color") or "gray",
+                "url": f"{base}?view=attendance&period={quote(semester['uid'], safe='')}", "grade": None, "way_url": "", "grades_url": ""}
+        for k in a["kinds"]:
+            kind = i18n.gettext(PLURALS[k["kind"]]).lower()
+            if k["over"]:
+                out.append({**item, "icon": "alert-triangle", "sub": i18n.gettext("Over the absence limit: %(a)s") % {"a": kind}, "when": i18n.gettext("over")})
+            elif k["at_risk"]:
+                text = i18n.gettext("One absence left: %(a)s") if k["left"] == 1 else (i18n.gettext("No absences left: %(a)s") if k["left"] == 0 else i18n.gettext("%(n)s absences left: %(a)s"))
+                out.append({**item, "icon": "calendar-x", "sub": text % {"a": kind, "n": k["left"]}, "when": i18n.gettext("careful")})
+        left = unchecked(a, today)
+        if left:
+            text = i18n.gettext("Check the attendance of one class") if len(left) == 1 else i18n.gettext("Check the attendance of %(n)s classes") % {"n": len(left)}
+            out.append({**item, "icon": "check-square", "sub": text, "when": i18n.gettext("this week")})
+    return out

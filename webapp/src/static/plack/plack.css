@@ -1,6 +1,6 @@
-/* Curodav Plack: the Curodav header, Plack's own sidebar (a drawer on a phone), the page, and an entry in the right panel
-   (docked from 1100px, a sheet below). Colours and controls are the main app's; covers are 2:3. */
-.plk{--plk-side:232px; --plk-top:56px; --plk-panel:var(--side-w, 420px); min-height:100vh; margin:0; padding:0; background:var(--bg-elevated);}
+/* Curodav Plack (Books, Asiart, Video and Games share it): the Curodav header, Plack's own sidebar (a drawer on a phone)
+   and the page; an entry is a page too. Colours and controls are the main app's; covers are 2:3. */
+.plk{--plk-side:232px; --plk-top:56px; min-height:100vh; margin:0; padding:0; background:var(--bg-elevated);}
 .page-header-region.app-header-region.plk-top{position:sticky; top:0; z-index:30;}
 .plk-drawer-btn{display:none;}
 .plk-top .header-filters-btn[aria-expanded="true"]{background:var(--hdr-glass-hover);}
@@ -9,9 +9,8 @@
 .plk-side{position:fixed; z-index:20; top:var(--plk-top); left:0; bottom:0; width:var(--plk-side); box-sizing:border-box; display:flex; flex-direction:column; gap:2px; padding:var(--space-3) var(--space-2);
   overflow-y:auto; background:var(--bg-elevated); border-right:1px solid var(--separator);}
 .plk-nav{display:flex; flex-direction:column; gap:2px;}
-.plk-nav a, .plk-nav .sidebar-all-apps-btn{display:flex; align-items:center; gap:10px; min-height:36px; padding:0 10px; border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-regular); text-decoration:none;}
-.plk-nav .sidebar-all-apps-btn{width:100%; border:0; background:none; font-family:inherit; text-align:left; cursor:pointer;}
-.plk-nav a:hover, .plk-nav .sidebar-all-apps-btn:hover, .plk-nav .sidebar-all-apps-btn.is-open{color:var(--fg-primary); background:var(--row-hover); text-decoration:none;}
+.plk-nav a{display:flex; align-items:center; gap:10px; min-height:36px; padding:0 10px; border-radius:var(--radius-sm); color:var(--fg-secondary); font-size:var(--text-sm); font-weight:var(--font-weight-regular); text-decoration:none;}
+.plk-nav a:hover{color:var(--fg-primary); background:var(--row-hover); text-decoration:none;}
 .plk-nav a[aria-current="page"]{color:var(--fg-primary); background:var(--accent-neutral-subtle-strong);}
 .plk-nav a > span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .plk-side-label{padding:var(--space-3) 10px 4px; font-size:var(--text-2xs); font-weight:var(--font-weight-regular); letter-spacing:.06em; text-transform:uppercase; color:var(--fg-tertiary);}
@@ -104,14 +103,13 @@
 .plk-status{display:inline-flex; align-items:center; gap:4px; min-height:28px; padding:0 6px 0 10px; border:0; border-radius:var(--radius-pill); background:var(--accent-neutral-subtle-strong); color:var(--fg-primary); font:inherit; font-size:var(--text-xs); font-weight:var(--font-weight-regular); cursor:pointer; white-space:nowrap;}
 .plk-status:hover{filter:brightness(.96);}
 .plk-list-more{align-self:flex-start; margin:var(--space-1) 8px;}
+/* Search, two parts (István 2026-12-23): what you have, a plain line, then what the sources offer. */
+.plk-divider{height:0; margin:var(--space-5) 0; border:0; border-top:1px solid var(--separator);}
+.plk-divider + .plk-found-out > .plk-shelf:first-child .plk-sec{margin-top:0;}
 .plk-table-box{overflow-x:auto;}
-.plk-table{width:100%; border-collapse:collapse; font-size:var(--text-sm);}
-.plk-table th{position:sticky; top:0; padding:6px 10px; border-bottom:1px solid var(--separator); background:var(--bg-elevated); color:var(--fg-secondary); font-weight:var(--font-weight-regular); font-size:var(--text-xs); text-align:left; white-space:nowrap;}
-.plk-table td{padding:4px 10px; border-bottom:1px solid var(--separator); white-space:nowrap; color:var(--fg-secondary);}
-.plk-table tr{cursor:pointer;}
-.plk-table tbody tr:hover{background:var(--row-hover);}
-.plk-table tbody tr:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
-.plk-table .plk-td-title{color:var(--fg-primary); font-weight:var(--font-weight-regular); white-space:normal; min-width:180px;}
+/* The table view has the one table look (ui/kit/table.css); here only what its columns need. */
+.plk-table.cd-table > tbody > tr > td{white-space:nowrap;}
+.plk-table.cd-table > tbody > tr > td.plk-td-title{white-space:normal; min-width:180px;}
 .plk-td-cover{width:28px;}
 .plk-td-cover .plk-cover{width:24px;}
 .plk-td-cover .plk-cover-title{display:none;}
@@ -120,21 +118,11 @@
 .plk-td-progress small{font-size:var(--text-xs); color:var(--fg-tertiary);}
 
 /* The right panel: the page's own white, a thin left edge (rule F14) */
-.plk-panel{position:fixed; z-index:25; top:var(--plk-top); right:0; bottom:0; width:var(--plk-panel); box-sizing:border-box; display:flex; flex-direction:column; background:var(--bg-elevated); border-left:1px solid var(--separator);}
-.plk-panel[hidden]{display:none;}
-.plk-panel-head{padding:var(--space-4) var(--space-4) 0;}
-.plk-panel-title{flex:1; min-width:0; display:flex; gap:var(--space-3); align-items:center;}
-.plk-panel-title > .plk-cover{width:40px; flex:none;}
 .plk-cover-btn{width:40px; flex:none; padding:0; border:0; background:none; border-radius:var(--radius-sm); cursor:pointer; position:relative;}
 .plk-cover-btn > .plk-cover{width:100%;}
 .plk-cover-btn:hover > .plk-cover, .plk-cover-btn:focus-visible > .plk-cover{opacity:.8;}
 .plk-cover-btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
 .plk-settings{max-width:720px;}
-.plk-panel-title h2{margin:0 0 2px; font-size:var(--text-base); line-height:1.25; overflow-wrap:anywhere;}
-.plk-panel-title .plk-card-sub{white-space:normal;}
-.plk-panel-body{flex:1; min-height:0; overflow-y:auto; padding:0 var(--space-4) var(--space-4);}
-.plk-panel-foot{display:flex; align-items:center; gap:var(--space-2); padding:var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); border-top:1px solid var(--separator);}
-.plk-panel-foot .spacer{flex:1;}
 .plk-row-label{color:var(--fg-secondary);}
 .plk-row-progress{display:flex; flex-direction:column; gap:4px; flex:1;}
 .plk-summary{margin:0 0 var(--space-2); font-size:var(--text-sm); line-height:1.55; color:var(--fg-secondary); white-space:pre-line;}
@@ -152,12 +140,6 @@
 .plk-tags{display:flex; flex-wrap:wrap; gap:6px; margin-top:var(--space-3);}
 .plk-tag{padding:2px 10px; border-radius:var(--radius-pill); background:var(--bg-secondary); color:var(--fg-secondary); font-size:var(--text-xs); text-decoration:none;}
 .plk-tag:hover{color:var(--fg-primary); text-decoration:none;}
-@media (min-width:1100px){
-  .plk-panel-open .plk-main{margin-right:var(--plk-panel);}
-}
-@media (max-width:1099px){
-  .plk-panel{top:auto; left:0; width:auto; max-height:88vh; border-left:0; border-radius:var(--radius-lg) var(--radius-lg) 0 0; box-shadow:0 -12px 40px rgb(0 0 0 / .25); z-index:45;}
-}
 
 /* The player: full screen, black */
 .plk-player{position:fixed; inset:0; z-index:90; background:#000; color:#fff; display:flex; align-items:center; justify-content:center;}
@@ -176,11 +158,13 @@
 body.plk-playing{overflow:hidden;}
 body.plk-playing .toast-stack{z-index:100;}
 
-/* A phone: the sidebar is a drawer */
-@media (max-width:900px){
+/* A phone (720px and narrower, as every Curodav sidebar): the sidebar is a drawer */
+@media (max-width:720px){
   .plk{--plk-side:0px;}
   .plk-side{top:0; z-index:40; width:min(300px, 86vw); padding-top:var(--space-3); transform:translateX(-105%); transition:transform var(--dur-panel) var(--ease-panel);}
   .plk-drawer-open .plk-side{transform:none; box-shadow:0 0 40px rgb(0 0 0 / .35);}
+}
+@media (max-width:900px){
   .plk-main{padding:var(--space-3) var(--space-3) var(--space-6);}
   .plk-line{grid-template-columns:40px minmax(0,1fr) auto;}
   .plk-line-rating, .plk-line-progress{display:none;}
@@ -190,40 +174,39 @@ body.plk-playing .toast-stack{z-index:100;}
   .plk-row{grid-auto-columns:112px;}
   .plk-conts{grid-template-columns:1fr;}
 }
-/* On a wide screen the header's sidebar button hides the side panel instead of opening a drawer. */
-@media (min-width:901px){
-  .plk.plk-side-hidden{--plk-side:0px;}
-  .plk-side{transition:transform var(--dur-panel) var(--ease-panel), visibility 0s;}
-  .plk-side-hidden .plk-side{width:232px; transform:translateX(-100%); visibility:hidden; transition:transform var(--dur-panel) var(--ease-panel), visibility 0s linear var(--dur-panel);}
+/* On a wider screen the header's sidebar button folds the sidebar to the icon rail of every Curodav sidebar (István 2026-12-24);
+   the kinds and the collections stay, as their icons. */
+@media (min-width:721px){
+  .plk.app-rail{--plk-side:var(--nav-rail);}
+  .plk-side{transition:width var(--dur-panel) var(--ease-panel);}
+  .app-rail .plk-side{overflow-x:hidden;}
+  .app-rail .plk-nav a{justify-content:center; gap:0; padding:0;}
+  .app-rail .plk-nav a > span{display:none;}
+  .app-rail .plk-side-label{height:1px; padding:0; margin:var(--space-2) 4px; overflow:hidden; font-size:0; background:var(--separator);}
+  .app-rail .plk-side-label > *, .app-rail .plk-kinds{display:none;}
 }
 @media (prefers-reduced-motion:reduce){ .plk-card-art, .plk-side{transition:none;} }
-.plk-line .plk-cover-title, .plk-cont .plk-cover-title, .plk-panel-title .plk-cover-title{display:none;}
+.plk-line .plk-cover-title, .plk-cont .plk-cover-title{display:none;}
 .plk-player .icon-btn, .plk-player .btn{background:transparent; border-color:transparent;}
 .plk-player .icon-btn:hover, .plk-player .btn:hover{background:rgb(255 255 255 / .16);}
 .plk-tabbar{display:none;}
-@media (max-width:900px){
+@media (max-width:720px){
   .plk-tabbar{position:fixed; z-index:30; left:0; right:0; bottom:0; display:grid; grid-template-columns:repeat(4, 1fr); padding:4px 0 calc(4px + env(safe-area-inset-bottom)); background:var(--bg-elevated); border-top:1px solid var(--separator);}
   .plk-tabbar a{display:flex; flex-direction:column; align-items:center; gap:2px; min-height:48px; justify-content:center; color:var(--fg-tertiary); font-size:var(--text-2xs); font-weight:var(--font-weight-regular); text-decoration:none;}
   .plk-tabbar a[aria-current="page"]{color:var(--fg-primary);}
   .plk-main{padding-bottom:calc(80px + env(safe-area-inset-bottom));}
-  .plk-panel{z-index:46;}
 }
 @media (max-width:640px){ .plk-tabs{flex-wrap:nowrap; overflow-x:auto; margin-right:calc(-1 * var(--space-3)); padding-right:var(--space-3);} .plk-tab{flex:none;} }
-/* A phone: the views take a row of their own under the bar, as on every Curodav page. */
+/* A phone: the plain 56px bar, no row of views under it (István 2026-12-23). */
 @media (max-width:720px){
-  .plk-top.app-header-region > .page-header-narrow{height:auto; min-height:56px; flex-wrap:wrap; row-gap:0; padding:11px 12px 0;}
-  .plk-top .header-views{order:9; flex:1 1 100%; display:flex; height:40px; margin:11px -12px 0; padding:0; gap:0; border-radius:0; background:none; border-top:1px solid rgb(255 255 255 / .22);}
-  .plk-top .header-view{flex:1; justify-content:center; text-align:center;}
-  /* Library care hides the views: the bar is the plain 56px one again, its controls in the middle. */
-  body.plk-in-care .plk-top.app-header-region > .page-header-narrow{height:56px; padding:0 12px; flex-wrap:nowrap;}
+  .plk-top.app-header-region > .page-header-narrow{height:56px; padding:0 12px; flex-wrap:nowrap;}
 }
 @media (max-width:900px){ body.plk .plk-main{padding-top:var(--space-4);} }
 .plk-count.is-foot{margin-top:var(--space-6); text-align:center;}
 
-/* Library care, as Sound's (István 2026-12-21): its tabs and views sit in the header where Books, Comics and Shows are. */
+/* Library care, as Sound's (István 2026-12-21): its picker and action sit in the header. */
 .plk-context{display:flex; align-items:center; gap:6px; flex:0 0 auto; min-width:0;}
 .plk-context:empty{display:none;}
-body.plk-in-care .plk-top .header-views{display:none;}
 .plk .plk-context .segmented{display:inline-flex; flex:none; flex-direction:row; flex-wrap:nowrap; width:auto; gap:0; padding:0; margin:0; border-radius:var(--radius-md, 8px); background:var(--hdr-glass, var(--bg-secondary)); overflow:hidden;}
 .plk .plk-context .seg-btn{display:inline-flex; align-items:center; width:auto; height:34px; padding:0 12px; border:0; border-radius:0; white-space:nowrap; background:transparent; box-shadow:none; color:var(--hdr-fg, var(--fg-primary)); font-size:var(--text-sm);}
 .plk .plk-context .seg-btn:not(.active){opacity:.85;}
@@ -318,5 +301,92 @@ body.plk-in-care .plk-top .header-views{display:none;}
 @media (max-width:720px){ .plk-quiet-row{flex-wrap:wrap; row-gap:4px;} .plk-quiet-adds{order:5; flex:1 0 100%; justify-content:flex-start; padding-left:40px;} }
 .plk-own{display:inline-flex; margin-left:6px; color:var(--fg-tertiary, var(--fg-secondary)); vertical-align:-2px;}
 .plk-own .icon{width:13px; height:13px;}
-.plk-panel .cr-from-book{margin-top:var(--space-4); display:flex; flex-direction:column; gap:var(--space-2);}
 .cr-from-book:empty{display:none;}
+
+/* Plack's parts (István 2026-12-23): the part's kinds sit under Library in its sidebar, a little indented, with counts. */
+.plk-kinds[hidden]{display:none;}
+.plk-kinds a{min-height:32px; padding-left:36px;}
+.plk-kinds a small{margin-left:auto; color:var(--fg-tertiary); font-size:var(--text-xs);}
+
+/* Home's Continue card (6a): a plain card (no blur, István 2026-12-23): the cover, the title, one big action; the next two beside. */
+.plk-hero{display:flex; align-items:center; gap:var(--space-5); margin-bottom:var(--space-2); padding:var(--space-5); border-radius:var(--radius-lg, 14px); background:var(--bg-secondary, var(--surface-1)); border:1px solid var(--separator);}
+.plk-hero-cover{flex:none; width:120px; padding:0; border:0; background:none; cursor:pointer; border-radius:var(--radius-sm);}
+.plk-hero-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;}
+.plk-hero-label{font-size:var(--text-xs); color:var(--fg-secondary);}
+.plk-hero-text h2{margin:0; font-size:var(--text-2xl, 26px); line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.plk-hero-sub{color:var(--fg-secondary); font-size:var(--text-sm);}
+.plk-hero .plk-bar{max-width:320px;}
+.plk-hero-actions{display:flex; gap:var(--space-2); margin-top:var(--space-2);}
+.plk-hero-next{flex:0 1 300px; display:flex; flex-direction:column; gap:var(--space-2); min-width:0;}
+@media (max-width:900px){ .plk-hero{flex-wrap:wrap; padding:var(--space-4); gap:var(--space-4);} .plk-hero-cover{width:84px;} .plk-hero-next{flex:1 1 100%;} .plk-hero-text h2{font-size:var(--text-xl, 20px);} }
+
+/* An entry's page, Pineart's logic (István 2026-12-23): the cover large on the left with Read or Play under it; the title,
+   one line of tracking (status, stars), the description, calm details and More like this on the right. No inputs on the page. */
+.plk-entry{max-width:1180px;}
+.plk-entry-back{display:inline-flex; align-items:center; gap:6px; margin-bottom:var(--space-4); padding:4px 10px 4px 6px; border:0; border-radius:var(--radius-sm); background:none; color:var(--fg-secondary); font:inherit; font-size:var(--text-sm); cursor:pointer;}
+.plk-entry-back:hover{background:var(--bg-hover, var(--surface-1)); color:var(--fg-primary);}
+/* The cover is as tall as the column beside it: a script sets its width from that height (2:3), between 160 and 360px. */
+.plk-entry-grid{display:flex; gap:var(--space-7, 40px); align-items:flex-start;}
+.plk-entry-left{flex:none; width:240px;}
+.plk-entry-left .plk-cover{aspect-ratio:auto;}
+@media (max-width:900px){ .plk-entry-left .plk-cover{aspect-ratio:2 / 3;} }
+.plk-entry-left > .plk-cover-btn{display:block; width:100%; padding:0; border:0; background:none; border-radius:var(--radius-md, 10px); cursor:pointer;}
+.plk-entry-way{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3);}
+.plk-entry-way:empty{display:none;}
+.plk-entry-go{min-height:40px;}
+.plk-entry-way > .plk-note:empty{display:none;}
+.plk-entry-progress{display:flex; flex-direction:column; gap:4px; min-width:160px;}
+.plk-entry-right{flex:1; min-width:0; max-width:760px; display:flex; flex-direction:column; gap:var(--space-4);}
+.plk-entry-titlebar{display:flex; align-items:flex-start; gap:var(--space-1);}
+.plk-entry-heading{flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;}
+.plk-entry-heading h1{margin:0; font-size:clamp(24px, 3vw, 32px); line-height:1.15;}
+.plk-entry-byline{color:var(--fg-secondary);}
+.plk-entry-track{display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3);}
+.plk-status-pill{display:inline-flex; align-items:center; gap:2px; min-height:30px; margin-left:-8px; padding:4px 6px 4px 8px; border:0; border-radius:var(--radius-sm); background:none; color:var(--fg-secondary); font:inherit; font-size:var(--text-sm); cursor:pointer;}
+.plk-status-pill .icon{opacity:.6;}
+.plk-status-pill:hover{background:var(--bg-hover, var(--surface-1)); color:var(--fg-primary);}
+.plk-status-pill.is-empty{color:var(--fg-secondary);}
+.plk-stars{display:inline-flex; gap:2px;}
+.plk-star{padding:0 2px; border:0; background:none; font-size:22px; line-height:1; color:var(--separator); cursor:pointer;}
+.plk-star.is-on{color:var(--accent-amber, #e0a100);}
+.plk-star:hover, .plk-stars:hover .plk-star.is-on{color:var(--accent-amber, #e0a100);}
+.plk-entry-subtitle{font-size:var(--text-lg, 17px); color:var(--fg-secondary);}
+.plk-entry-genres:empty, .plk-entry-format:empty{display:none;}
+.plk-entry-genres .plk-row-chips{padding:0;}
+.plk-entry-format{margin:0; color:var(--fg-secondary); font-size:var(--text-sm);}
+/* The details in Curodav's way (canon: rows on soft grey cards under small group titles). */
+.plk-facts-groups{display:flex; flex-direction:column; gap:var(--space-4); margin-top:var(--space-2);}
+.plk-facts-title{margin:0 0 var(--space-2) var(--space-1); font-size:var(--text-xs); font-weight:inherit; color:var(--fg-secondary);}
+.plk-facts{display:grid; grid-template-columns:minmax(110px, auto) 1fr; margin:0; padding:var(--space-1) var(--space-4); border-radius:var(--radius-md, 10px); background:var(--bg-secondary, var(--surface-1));}
+.plk-facts dt, .plk-facts dd{padding:10px 0; border-bottom:1px solid var(--separator);}
+.plk-facts dt{color:var(--fg-secondary); padding-right:var(--space-4);}
+.plk-facts dd{margin:0; min-width:0; overflow-wrap:anywhere;}
+.plk-facts dt:nth-last-of-type(1), .plk-facts dd:last-child{border-bottom:0;}
+.plk-facts .plk-row-chips{padding:0;}
+.plk-like-shelf{margin-top:var(--space-6);}
+@media (max-width:900px){
+  .plk-entry-grid{flex-direction:column; gap:var(--space-4);}
+  .plk-entry-left{width:140px;}
+}
+.plk-entry-text{margin:0; font-size:var(--text-base); line-height:1.6; white-space:pre-line; color:var(--fg-primary);}
+.plk-found-cover{cursor:default;}
+.plk-entry-main .cr-from-book{margin-top:var(--space-4); display:flex; flex-direction:column; gap:var(--space-2);}
+.plk-welcome{display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-6) 0 var(--space-4);}
+.plk-welcome h1{margin:0; font-size:var(--text-2xl, 26px);}
+.plk-welcome .plk-note{margin:0; max-width:560px;}
+.plk-welcome-actions{display:flex; gap:var(--space-2); margin-top:var(--space-2);}
+.plk-suggest:empty{display:none;}
+.plk-pager{display:flex; align-items:center; justify-content:center; gap:var(--space-3); margin-top:var(--space-5);}
+.plk-parts{display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:var(--space-3);}
+.plk-part-card{display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3); border:1px solid var(--separator); border-radius:var(--radius-md, 10px); color:inherit; text-decoration:none;}
+.plk-part-card:hover{border-color:var(--fg-tertiary);}
+.plk-part-covers{display:flex; flex:none; width:92px; min-height:60px;}
+.plk-part-covers > *{width:40px; flex:none; border-radius:4px;}
+.plk-part-covers > * + *{margin-left:-14px;}
+.plk-part-covers .plk-cover-title{display:none;}
+.plk-part-text{display:flex; flex-direction:column; gap:2px; min-width:0;}
+.plk-entry-right > .plk-more:empty{display:none;}
+.plk-entry-right p{margin:0;}
+.plk-entry-text.is-clamped{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; line-clamp:5; overflow:hidden;}
+.plk-entry-text-box{display:flex; flex-direction:column; align-items:flex-start; gap:var(--space-1);}
+.plk-chip-more{border:0; font:inherit; cursor:pointer; color:var(--fg-secondary);}

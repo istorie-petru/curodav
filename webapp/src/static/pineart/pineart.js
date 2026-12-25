@@ -778,6 +778,7 @@
   // src/icons.ts
   var SPRITE_ID = {
     search: "search",
+    rss: "rss",
     home: "home",
     compass: "compass",
     settings: "settings",
@@ -1453,7 +1454,10 @@
   var SETTINGS_TABS = ["general", "tags", "trash"];
   function parse2(hash) {
     const path = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-    if (path[0] === "links") return { view: "links" };
+    if (path[0] === "links") return { view: "bookmarks" };
+    // Articles and bookmarks (5.9.1) are drawn by reader.js over Feeds' own data.
+    if (path[0] === "articles") return { view: "articles", tab: ["all", "saved"].includes(path[1]) ? path[1] : "unread" };
+    if (path[0] === "bookmarks") return { view: "bookmarks" };
     if (path[0] === "board" && path[1]) return { view: "board", id: Number(path[1]) };
     if (path[0] === "settings") {
       const tab = path[1] && SETTINGS_TABS.includes(path[1]) ? path[1] : "general";
@@ -1466,6 +1470,10 @@
     switch (route.view) {
       case "links":
         return "#/links";
+      case "articles":
+        return route.tab && route.tab !== "unread" ? `#/articles/${route.tab}` : "#/articles";
+      case "bookmarks":
+        return "#/bookmarks";
       case "board":
         return `#/board/${route.id}`;
       case "settings":
@@ -5464,7 +5472,12 @@
       case "links":
         teardown = renderLinksView(app);
         break;
+      case "articles":
+      case "bookmarks":
+        teardown = window.paReader ? window.paReader.render(app, route) : null;
+        break;
     }
+    document.body.classList.toggle("pa-reading", route.view === "articles" || route.view === "bookmarks");
     syncNav(route);
   }
   function syncNav(route) {
@@ -5479,23 +5492,29 @@
   var NAV_ITEMS = [
     ["boards", "Feed", "home", "unorganized"],
     ["boards", "Boards", "boards", "organized"],
-    ["links", "Links", "link", void 0]
+    ["articles", "Articles", "rss", void 0],
+    ["bookmarks", "Bookmarks", "bookmark", void 0]
   ];
   function buildNav() {
     for (const [view, label, iconName, sub] of NAV_ITEMS) {
       const selector = sub ? `#topNav [data-view="${view}"][data-sub="${sub}"]` : `#topNav [data-view="${view}"]`;
       const button = document.querySelector(selector);
-      if (button) button.innerHTML = `${icon(iconName)}<span>${button.dataset.label || label}</span>`;
+      if (button) { button.innerHTML = `${icon(iconName)}<span>${button.dataset.label || label}</span>`; button.title = button.dataset.label || label; }
     }
     const settingsButton = document.querySelector('.sidebar [data-view="settings"]');
-    if (settingsButton) settingsButton.innerHTML = `${icon("settings")}<span>${settingsButton.dataset.label}</span>`;
-    const side = document.querySelector("[data-pa-side]");
+    if (settingsButton) { settingsButton.innerHTML = `${icon("settings")}<span>${settingsButton.dataset.label}</span>`; settingsButton.title = settingsButton.dataset.label; }
+    // The header's sidebar button folds the sidebar to the icon rail (kept on this browser); on a phone it opens it as a drawer.
+    const side = document.querySelector("[data-pa-side]"), scrim = document.querySelector("[data-pa-scrim]");
+    const drawer = (open) => { document.body.classList.toggle("pa-drawer-open", open); if (scrim) scrim.hidden = !open; };
     if (side) side.addEventListener("click", () => {
-      if (window.matchMedia("(max-width: 640px)").matches) return;
-      document.body.classList.toggle("pa-side-hidden");
-      try { localStorage.setItem("pineart.sideHidden", document.body.classList.contains("pa-side-hidden") ? "1" : ""); } catch {}
+      if (window.matchMedia("(max-width: 720px)").matches) { drawer(!document.body.classList.contains("pa-drawer-open")); return; }
+      const fold = document.body.classList.toggle("app-rail");
+      try { localStorage.setItem("pineart.sideFolded", fold ? "1" : ""); localStorage.removeItem("pineart.sideHidden"); } catch {}
     });
-    try { if (localStorage.getItem("pineart.sideHidden") === "1") document.body.classList.add("pa-side-hidden"); } catch {}
+    if (scrim) scrim.addEventListener("click", () => drawer(false));
+    document.querySelector(".sidebar")?.addEventListener("click", (e) => { if (e.target.closest("[data-view]")) drawer(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("pa-drawer-open")) drawer(false); });
+    try { if (localStorage.getItem("pineart.sideFolded") === "1" || localStorage.getItem("pineart.sideHidden") === "1") document.body.classList.add("app-rail"); } catch {}
     for (const [view, label, iconName, sub] of NAV_ITEMS) {
       const button = el("button", sub ? { "data-view": view, "data-sub": sub } : { "data-view": view });
       button.innerHTML = `${icon(iconName)}<span>${label}</span>`;
@@ -5504,7 +5523,7 @@
     document.querySelectorAll("[data-view]").forEach((button) => {
       button.addEventListener("click", () => {
         const view = button.dataset.view;
-        if (view === "links") navigate({ view: "links" });
+        if (view === "links" || view === "articles" || view === "bookmarks") navigate({ view });
         else if (view === "settings") navigate({ view: "settings", tab: "general" });
         else navigate({ view: "boards", sub: button.dataset.sub ?? "organized" });
       });
@@ -5524,17 +5543,20 @@
     const PAGES = [
       { view: "boards", sub: "unorganized" },
       { view: "boards", sub: "organized" },
-      { view: "links" },
+      { view: "articles" },
+      { view: "bookmarks" },
       { view: "settings", tab: "general" }
     ];
     const pageIndex = (route) => {
       switch (route.view) {
         case "boards":
           return route.sub === "unorganized" ? 0 : 1;
-        case "links":
+        case "articles":
           return 2;
-        case "settings":
+        case "bookmarks":
           return 3;
+        case "settings":
+          return 4;
         default:
           return -1;
       }
@@ -5637,5 +5659,16 @@
     }
     console.error(event.error ?? event.message);
   });
+  // What reader.js needs of the collection (Bookmarks, 5.9.1): picture addresses that the media cookie opens, and in NSFW mode
+  // the links Feeds leaves out (an NSFW keyword), straight from the collection, never otherwise.
+  window.paArt = {
+    imageUrl,
+    nsfw: nsfwOn,
+    async hiddenLinks() {
+      if (!nsfwOn()) return [];
+      return (await data()).links;
+    },
+    changed: forget,
+  };
   void boot();
 })();

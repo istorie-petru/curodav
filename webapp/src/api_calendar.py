@@ -84,7 +84,7 @@ def save_task(conn: sqlite3.Connection, *, uid: str = "", fields: dict[str, Any]
         raise EditError("conflict", "Change the deadline of an exam on the course sheet")
     rule, minutes = _rule(fields), _reminders(fields)
     if managed and rule is not None and rule != (existing.get("recurrence") or ""):
-        raise EditError("conflict", "University tasks do not repeat")
+        raise EditError("conflict", "Academic tasks do not repeat")
     base = dict(existing or {})
     if rule is not None:
         base["recurrence"] = rule or None
@@ -151,7 +151,7 @@ def delete_event(conn: sqlite3.Connection, uid: str, scope: str = "this") -> dic
     if event is None:
         raise EditError("not_found", f"No event with uid {uid}")
     if modules.is_enabled("academic") and (university_plan.is_class(conn, event) or university_plan.is_locked(conn, "event", uid)):
-        raise EditError("conflict", "University classes and exams are changed in the web app")
+        raise EditError("conflict", "Academic classes and exams are changed in the web app")
     if event.get("series_uid"):
         event_series.delete_scope(conn, uid, scope)
     else:
@@ -198,7 +198,7 @@ def save_event(conn: sqlite3.Connection, *, uid: str = "", fields: dict[str, Any
     if managed and not is_class and moved:
         raise EditError("conflict", "Change the date of an exam on the course sheet")
     if managed and (scope != "this" or (rule is not None and rule != ((series or {}).get("rule") or ""))):
-        raise EditError("conflict", "University classes and exams repeat as their course sheet says: change them in the web app")
+        raise EditError("conflict", "Academic classes and exams repeat as their course sheet says: change them in the web app")
     if not managed and (scope != "this" or (rule and not series)):
         return _save_repeating(conn, existing, base, rule, scope, series, fields)
     # A work session's title belongs to its task, as in the web form.

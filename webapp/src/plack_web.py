@@ -74,7 +74,11 @@ def item(conn: sqlite3.Connection, uid: str) -> dict[str, Any]:
             "volume": c.get("volume") or "", "isbn": full.get("isbn") or "", "keywords": c.get("keywords") or [], "genres": c.get("genres") or [],
             "url": c.get("url") or "", "started_on": c.get("started_on") or "", "finished_on": c.get("finished_on") or "",
             "rating": api_media.rating(conn, uid), "videos": videos, "reference": citation_formats.bibliography(c), "own_cover": bool(c.get("cover_custom")),
-            "own_details": uid in plack_care.own(conn)}
+            "own_details": uid in plack_care.own(conn),
+            # The rest of what the entry holds, shown as text on its page (István 2026-12-23, as Goodreads shows a book).
+            "subtitle": c.get("subtitle") or "", "edition": full.get("edition") or "", "pages": c.get("pages") or "", "place": full.get("place") or "",
+            "container_title": c.get("container_title") or "", "issue": c.get("issue") or "", "doi": full.get("doi") or "", "editors": c.get("editors") or "",
+            "added": (c.get("created_at") or "")[:10], "editions": int(full.get("edition_count") or 0)}
 
 
 def track(conn: sqlite3.Connection, uid: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -244,6 +248,14 @@ def save_settings(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, A
 
 # ---- Add (István 2026-12-17): one entry for every kind Plack holds, with its one file when the kind keeps files ----
 ADD_KINDS = ("book", "manga", "film", "tv", "anime")
+# Plack's parts (István 2026-12-23), each at /plack/<part>: which part an entry's kind lives in; anything else is Books.
+PART_OF = {"manga": "asiart", "anime": "asiart", "film": "video", "tv": "video", "game": "games"}
+
+
+def part_of(kind: str | None) -> str:
+    return PART_OF.get(kind or "", "books")
+
+
 ADD_ACCEPT = ",".join(dict.fromkeys(db.citation_library.UPLOAD_ACCEPT.split(",") + media_books.ACCEPT.split(",") + list(video.EXTENSIONS)))
 
 

@@ -11,7 +11,7 @@
    foot to a fuller filter window (the Library's). `view_attr` puts a "View, sort and filter" button after the field instead of
    Filters. `today` ({href, current}) puts a Today button where Up goes (the calendar's views). #}
 {% set _APPS = {'/tasks': 'Tasks', '/notebook': 'Notebook', '/notebook/glossary': 'Glossary', '/notebook/sources': 'Sources',
-                '/library': 'Library', '/contacts': 'Contacts', '/feeds': 'Feeds', '/accounts': 'Accounts',
+                '/library': 'Library', '/contacts': 'Contacts', '/accounts': 'Accounts',
                 '/finance/transactions': 'Finance', '/finance/accounts': 'Finance', '/finance/insights': 'Finance', '/teaching': 'Teaching'} %}
 {% macro header_bar(action='/search', label='Search everything', value='', keep=none, undo=none, nav=none, scope=none, filters=none, live=false, field=none, field_html=none, mirror=none, filters_attr=none, more=none, view_attr=none, today=none) %}
 {%- set _scope = scope or (none if action == '/search' else (_APPS.get(action) or ('Documents' if action.startswith('/documents') else action.strip('/').split('/')[0]|capitalize))) -%}

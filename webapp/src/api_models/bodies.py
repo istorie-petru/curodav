@@ -429,3 +429,51 @@ class CrashBody(Body):
 
 class CrashesBody(Body):
     reports: list[CrashBody]
+
+
+# ---------------------------------------------------------------- what an app beside the hub tells it, and its phones' sign-in
+
+class SignInBody(Body):
+    """A phone signing in to an account local to an app beside the hub (src/apps/kit)."""
+
+    username: str
+    password: str
+    code: Text = Field(None, description="with two-step on")
+    device: Text = None
+
+
+class AppLinkBody(Body):
+    """An app's item in the hub's links registry. On a change, `tags` and `space` left out keep what is stored."""
+
+    title: str
+    url: str = Field(description="where the item opens, under the app's own path, such as /captures/ab12")
+    day: Text = Field(None, description="the day the item belongs to, YYYY-MM-DD; \"\" or left out for none")
+    tags: Texts = Field(None, description="tags that exist, all from one space; [] takes them all off")
+    space: Text = Field(None, description="a space that exists; \"\" takes it off")
+
+
+class AppLinkItemBody(AppLinkBody):
+    kind: str
+    item: str
+
+
+class AppLinkKeyBody(Body):
+    kind: str
+    item: str
+
+
+class AppLinksBody(Body):
+    """Up to 500 links to keep and 500 to forget, of the app in the address."""
+
+    items: list[AppLinkItemBody] | None = None
+    gone: list[AppLinkKeyBody] | None = None
+
+
+class AppNotificationBody(Body):
+    """A bell notification from the app in the address. The key is the app's own: told twice, it is stored once."""
+
+    key: str = Field(examples=["import:2026-12-23"])
+    kind: str = Field(examples=["reminder"], description="reminder or problem")
+    title: str = Field(examples=["The import from Immich is done"])
+    body: str | None = None
+    url: str | None = Field(default=None, examples=["/captures#/"], description="Opens inside the app; the app's start page when empty")

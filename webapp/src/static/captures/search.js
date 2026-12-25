@@ -162,22 +162,32 @@
     function drawPanel() {
       const f = shown.filters, year = (y) => ({ from: y + "-01-01", to: y + "-12-31" });
       const datesOn = !!(f.from || f.to), isYear = (y) => f.from === year(y).from && f.to === year(y).to;
+      // Every way of narrowing the one timeline (István 2026-12-23): what were Videos, Favourites, People, Places and Folders.
       const groups = [
         group(t("Kind"), opt(t("Any"), !f.kind, () => change({ kind: "" })), opt(t("Photos"), f.kind === "photo", () => change({ kind: "photo" })), opt(t("Videos"), f.kind === "video", () => change({ kind: "video" }))),
+        group(t("Favourites"), opt(t("All"), !f.favourites, () => change({ favourites: "" })), opt(t("Favourites only"), !!f.favourites, () => change({ favourites: "1" }))),
         group(t("Date"), opt(t("Any time"), !datesOn, () => change({ from: "", to: "" })),
           ...choices.years.slice(0, 8).map((y) => opt(String(y), isYear(y), () => change(year(y)))),
           opt(datesOn && !choices.years.some(isYear) ? dateLabel(f.from, f.to) : t("Choose dates…"), datesOn && !choices.years.some(isYear), chooseDates)),
+        longOrShort(t("Person"), (choices.people || []).map((x) => [x.uid, x.name]), f.person, "person"),
         longOrShort(t("Place"), choices.places.map((p) => [p, p]), f.place, "place"),
-        longOrShort(t("Camera"), choices.cameras.map((p) => [p, p]), f.camera, "camera"),
+        longOrShort(t("Folder"), (choices.folders || []).map((p) => [p, p]), f.folder, "folder"),
         longOrShort(t("Album"), choices.albums.map((x) => [x.uid, x.name]), f.album, "album"),
-        group(t("Favourites"), opt(t("All"), !f.favourites, () => change({ favourites: "" })), opt(t("Favourites only"), !!f.favourites, () => change({ favourites: "1" }))),
+        longOrShort(t("Camera"), choices.cameras.map((p) => [p, p]), f.camera, "camera"),
         group(t("Shape"), opt(t("Any"), !f.shape, () => change({ shape: "" })), ...SHAPES.map(([v, text]) => opt(t(text), f.shape === v, () => change({ shape: v })))),
       ];
       const on = Object.keys(f).length > 0;
       const foot = C.h("div", { class: "header-filters-foot cap-filters-foot" },
         C.h("span", { class: "cap-filters-count", role: "status" }, on ? window.tn("%(num)s match", "%(num)s matches", shown.count || 0) : C.many(shown.total || 0, "item")));
       if (on) foot.append(C.h("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: (e) => { e.stopPropagation(); closePanel(); C.setFilters({}); } }, t("Clear all")));
-      panel.replaceChildren(...groups.filter(Boolean), foot);
+      // People and Places are pages for looking after them (naming and merging faces, the list of places), not ways of browsing.
+      const manage = [choices.faces ? [t("People"), "#/people", "users"] : null, choices.places.length ? [t("Places"), "#/places", "map-pin"] : null].filter(Boolean);
+      const manageRow = manage.length ? group(t("Manage"), ...manage.map(([label, href, iconName]) => {
+        const a = C.h("a", { class: "header-filter-opt cap-manage", href }, cd.icon(iconName, "icon-sm"), label);
+        a.addEventListener("click", () => closePanel());
+        return a;
+      })) : null;
+      panel.replaceChildren(...groups.filter(Boolean), ...(manageRow ? [manageRow] : []), foot);
     }
 
     // Each filter set shows as a chip in the search field, like the other apps' filters; its cross takes it away.
@@ -190,6 +200,7 @@
       if (f.look) list.push([window.t("Looks like “%(text)s”", { text: f.look }), { look: "" }]);
       if (f.kind) list.push([f.kind === "video" ? t("Videos") : t("Photos"), { kind: "" }]);
       if (f.from || f.to) list.push([dateLabel(f.from, f.to), { from: "", to: "" }]);
+      if (f.person) list.push([((choices.people || []).find((x) => x.uid === f.person) || {}).name || t("Person"), { person: "" }]);
       if (f.place) list.push([f.place, { place: "" }]);
       if (f.camera) list.push([f.camera, { camera: "" }]);
       if (f.album) list.push([albumName(f.album), { album: "" }]);
@@ -209,12 +220,13 @@
     }
 
     // `filters` is null off the timeline (the Filters button hides); `count` is the number of matches when filters are set.
-    async function chips(filters, count, total) {
+    async function chips(filters, count, total, faces) {
       if (!filters) { shown = null; closePanel(); drawChips(); filterButton.hidden = true; return; }
       filterButton.hidden = false;
       if (!choices) {
-        try { choices = await read(api.capturesChoices()); } catch (e) { choices = { years: [], places: [], cameras: [], albums: [] }; }
+        try { choices = await read(api.capturesChoices()); } catch (e) { choices = { years: [], places: [], cameras: [], albums: [], folders: [], people: [] }; }
       }
+      choices.faces = !!faces;
       shown = { filters, count, total };
       drawChips();
       if (!panel.hidden) drawPanel();

@@ -43,7 +43,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("CC_DB_PATH", str(tmp_path / "c.sqlite"))
     monkeypatch.setenv("CC_BACKUP_DIR", str(tmp_path / "bk"))
     monkeypatch.setenv("CC_SKIP_AUTH", "1")
-    monkeypatch.setenv("CC_MODULES", "notebook,library")
+    monkeypatch.setenv("CC_MODULES", "notebook,library,pineart")
     monkeypatch.delenv("CC_MUSIC_DIR", raising=False)
     fake = FakeSyncthing()
     monkeypatch.setattr(st, "_call", fake)

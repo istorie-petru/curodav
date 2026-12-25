@@ -496,6 +496,7 @@ cmd_update() {
     atlas_cleanup_later
     adopt_once
     radicale_retire
+    install_watchdog
     return 0
   fi
 
@@ -552,6 +553,7 @@ cmd_update() {
     atlas_cleanup_later
     adopt_once
     radicale_retire
+    install_watchdog
   else
     err "Health check FAILED. Rolling back..."
     systemctl stop "${APP_NAME}.service" || true
@@ -681,7 +683,8 @@ cmd_remove_core() {
   systemctl stop "${APP_NAME}.service" "${APP_NAME}-piper.service" 2>/dev/null || true
   systemctl disable "${APP_NAME}.service" "${APP_NAME}-piper.service" 2>/dev/null || true
   rm -f "$UNIT_FILE" "$PIPER_UNIT_FILE"
-  systemctl daemon-reload
+  rm -rf "${PIPER_UNIT_FILE}.d"
+  remove_watchdog
 
   if id -u "$APP_USER" >/dev/null 2>&1; then
     userdel "$APP_USER" 2>/dev/null || true
@@ -837,4 +840,33 @@ backup_disk() {
   chown -R "${APP_USER}:" "$target"
   backup_python disk "$target"
   log "Everything goes there with the next backup, encrypted. Keep its password off this server: sudo curodav-ctl backup password"
+}
+
+# Teaching's classes move into Academic (step 3 of the merge, src/academic_merge.py). The dry run reads only, with Curodav running. The move
+# stops Curodav, copies the database aside, moves, and puts the copy back if the move fails; once done it says so and does nothing again.
+academic_merge() {
+  local dry=0 a status=0 copy
+  for a in "$@"; do
+    case "$a" in
+      --dry-run) dry=1 ;;
+      *) err "Usage: curodav-ctl academic merge [--dry-run]"; exit 2 ;;
+    esac
+  done
+  require_root
+  if [ "$dry" = 1 ]; then
+    runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.academic_merge --dry-run' _ "$ENV_FILE" "$CURRENT_LINK"
+    return
+  fi
+  copy="${BACKUP_DIR}/before-academic-merge-$(date +%Y%m%d_%H%M%S).sqlite"
+  systemctl stop "${APP_NAME}.service" || true
+  snapshot_db "$copy" || { systemctl start "${APP_NAME}.service" || true; err "Could not copy the database aside; nothing moved."; exit 1; }
+  runuser -u "$APP_USER" -- bash -c 'set -a; . "$1"; set +a; cd "$2/webapp" && exec "$2/.venv/bin/python" -m src.academic_merge' _ "$ENV_FILE" "$CURRENT_LINK" || status=$?
+  if [ "$status" -ne 0 ]; then
+    warn "The move failed; putting back the database from before it (${copy})."
+    restore_db "$copy" || err "Could not put the copy back: restore ${copy} by hand."
+  else
+    log "The database from before the move is kept in ${copy}."
+  fi
+  systemctl start "${APP_NAME}.service" || warn "systemd could not start ${APP_NAME}.service."
+  return "$status"
 }

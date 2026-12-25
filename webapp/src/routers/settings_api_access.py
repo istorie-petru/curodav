@@ -73,12 +73,14 @@ def connections_page(request: Request, conn=Depends(get_db)):
     tokens = [t | {"access": access_tokens.describe(t["scopes"]), "app": access_tokens.app_of(t)} for t in access_tokens.list_tokens(conn)]
     apps = [{"key": key, **app, "tokens": [t for t in tokens if t["app"] == key]} for key, app in access_tokens.APPS.items()
             if not app.get("retired") or any(t["app"] == key for t in tokens)]
+    from .. import sync_computers
     from . import settings as settings_page
 
+    computer_tokens = sync_computers.token_uids(conn)  # listed under Computers, not as tools
     cfg = request.app.state.settings
     return templates.TemplateResponse(request, "settings_connections.html", {
         "active_tab": "settings_connections", "crumbs": _CRUMBS, "title": "Connections",
-        "apps": apps, "tools": [t for t in tokens if not t["app"]], "base": base_url(request),
+        "apps": apps, "tools": [t for t in tokens if not t["app"] and t["uid"] not in computer_tokens], "base": base_url(request),
         "env_drift": settings_page._env_file_drift(cfg),
         "restart_available": getattr(cfg, "deploy_mode", "local") == "production",
         **library_context(request, conn),
@@ -197,6 +199,11 @@ def save_token_access(uid: str, grant: list[str] = Form(default=[]), conn=Depend
 
 @router.post(PATH + "/tokens/{uid}/revoke")
 def revoke_token(uid: str, conn=Depends(get_db)):
+    from .. import sync_computers
+
+    computer = sync_computers.of_token(conn, uid)
+    if computer:  # a computer's own connection: the computer goes with it (FS-16)
+        sync_computers.remove(conn, computer)
     access_tokens.revoke_token(conn, uid)
     return _redirect(PAGE, note="Access removed")
 

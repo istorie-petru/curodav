@@ -67,7 +67,7 @@ def _template_database(tmp_path_factory):
 
     # Made before any test runs, with the settings every test starts from, so no test's own changes end up in it.
     held = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith(("CC_", "CURODAV_"))}
-    os.environ.update({"CC_MODULES": "notebook,library,finance", "CC_RESTIC_BIN": "", "CC_MACHINE_SYNCTHING": "off"})
+    os.environ.update({"CC_MODULES": "notebook,library,finance,pineart", "CC_RESTIC_BIN": "", "CC_MACHINE_SYNCTHING": "off"})
     try:
         make()
     finally:
@@ -83,7 +83,7 @@ def _template_database(tmp_path_factory):
 def _core_apps_on(monkeypatch):
     """Notebook, Library and Finance are modules that a new database starts without; the tests use them, so they are forced on.
     A test that sets CC_MODULES itself replaces this."""
-    monkeypatch.setenv("CC_MODULES", "notebook,library,finance")
+    monkeypatch.setenv("CC_MODULES", "notebook,library,finance,pineart")
 
 
 @pytest.fixture(autouse=True)

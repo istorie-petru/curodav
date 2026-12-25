@@ -1,0 +1,89 @@
+{# Captures' frame, the same as Sound's and Plack's (canon 2.2, 2.3, 2.8): the header bar with the search, the page's few buttons,
+   Add and the avatar at the right; Captures' own sidebar under it, with Settings at its foot; the bar of places at a phone's foot.
+   captures.html (the pictures) and captures_settings.html (Settings) fill it. `look` comes from kit/look.py: the admin wears the
+   hub's theme, accent, banner and profile picture; everyone else the default look and their initial. `base` is "" on the
+   pictures' page (its links are #/…) and "/captures" on Settings. Sign out and the account's name live in the avatar menu. #}
+{% from "_header_bar.html" import header_bar with context %}
+{# The <head> of Settings; captures.html writes the same lines itself (the kit's core test reads them there). #}
+{% macro head(title) %}
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="referrer" content="same-origin">
+    <title>{{ title }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ static_url('captures/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ static_url('tokens.css') }}">
+    <link rel="stylesheet" href="{{ static_url('style.css') }}">
+    <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
+    <link rel="stylesheet" href="{{ static_url('themes.css') }}">
+    <link rel="stylesheet" href="{{ static_url('captures/captures.css') }}">
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ look.accent }};--fg-on-accent:{{ look.ink }};}</style>
+    <script src="{{ static_url('ui/theme.js') }}"></script>
+{% endmacro %}
+
+{# The avatar at the right and its menu (as _header_profile.html): the account, Captures' own three rows with Settings first,
+   Curodav for the admin (the hub's owner), and Sign out. #}
+{% macro profile(base) %}
+{%- set _pic -%}{% if look.avatar %}<img class="avatar-circle" src="{{ look.avatar }}" alt="">{% else %}<span class="avatar-circle avatar-colored" data-style="--tile-swatch:var(--accent)">{{ (look.name or '?')[:1]|upper }}</span>{% endif %}{%- endset -%}
+<cd-menu class="header-profile" label="{{ _("Your menu") }}" panel-class="profile-menu">
+    <button slot="trigger" type="button" class="header-profile-trigger" aria-label="{{ look.name }}" title="{{ look.name }}">{{ _pic }}</button>
+    <div class="profile-card" role="presentation" data-menu-raw>
+        {{ _pic }}
+        <span class="profile-card-text"><strong>{{ look.name }}</strong><span>{{ _("Signed in") }}</span></span>
+    </div>
+    <div class="action-menu-section">
+        <a class="action-menu-item" role="menuitem" href="/captures/settings">{{ icon('settings', 'icon-sm') }} {{ _("Captures settings") }}</a>
+        <a class="action-menu-item" role="menuitem" href="{{ base }}#/similar">{{ icon('copy', 'icon-sm') }} {{ _("Similar") }}</a>
+        <a class="action-menu-item" role="menuitem" href="{{ base }}#/bin">{{ icon('trash', 'icon-sm') }} {{ _("Bin") }}</a>
+    </div>
+    {% if account.admin %}
+    <div class="action-menu-section">
+        <a class="action-menu-item" role="menuitem" href="/">{{ icon('home', 'icon-sm') }} Curodav</a>
+        <a class="action-menu-item" role="menuitem" href="/captures" aria-current="page">{{ icon('camera', 'icon-sm') }} Captures</a>
+    </div>
+    {% endif %}
+    <div class="action-menu-section">
+        <form class="form-inline" method="post" action="/captures/signout"><button type="submit" class="action-menu-item" role="menuitem">{{ icon('log-out', 'icon-sm') }} {{ _("Sign out") }}</button></form>
+    </div>
+</cd-menu>
+{% endmacro %}
+
+{# The header: `tools` is the page's own buttons and Add (a caller block). #}
+{% macro header(base='') %}
+<cd-header-bar app="captures" class="page-header-region app-header-region cap-top" side="[data-drawer]"{% if look.banner %} banner="{{ look.banner }}"{% endif %}>
+    <button type="button" class="cap-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="capSide" aria-label="{{ _("Menu") }}"></button>
+    {{ caller() }}
+    <div slot="end" class="header-end">{{ profile(base) }}</div>
+</cd-header-bar>
+{% endmacro %}
+
+{#- One timeline (István 2026-12-23), and Shared beside it (2026-12-24): videos, favourites, people, places and folders are the Filters panel's, Similar the avatar menu's. #}
+{% macro sidebar(base='', current='') %}
+<aside class="cap-side" id="capSide" aria-label="{{ _("Captures") }}">
+    <nav class="cap-nav" aria-label="{{ _("Views") }}">
+        <a href="{{ base }}#/" data-tab="all" title="{{ _("Photos") }}">{{ icon('images', 'icon-sm') }}<span>{{ _("Photos") }}</span></a>
+        <a href="{{ base }}#/shared" data-tab="shared" title="{{ _("Shared") }}">{{ icon('users', 'icon-sm') }}<span>{{ _("Shared") }}</span></a>
+    </nav>
+    <div class="cap-side-label">{{ _("Albums") }}</div>
+    <nav class="cap-nav" aria-label="{{ _("Albums") }}" data-side-albums></nav>
+    <nav class="cap-nav" aria-label="{{ _("All albums") }}">
+        <a href="{{ base }}#/albums" data-tab="albums" title="{{ _("All albums") }}">{{ icon('library', 'icon-sm') }}<span>{{ _("All albums") }}</span></a>
+    </nav>
+    <span class="cap-side-fill"></span>
+    <nav class="cap-nav" aria-label="{{ _("More") }}">
+        <a href="{{ base }}#/archive" data-tab="archive" title="{{ _("Archive") }}">{{ icon('archive', 'icon-sm') }}<span>{{ _("Archive") }}</span></a>
+        <a href="{{ base }}#/bin" data-tab="bin" title="{{ _("Bin") }}">{{ icon('trash', 'icon-sm') }}<span>{{ _("Bin") }}</span></a>
+        <a href="/captures/settings"{% if current == 'settings' %} aria-current="page"{% endif %} title="{{ _("Settings") }}">{{ icon('settings', 'icon-sm') }}<span>{{ _("Settings") }}</span></a>
+    </nav>
+</aside>
+<div class="cap-scrim" data-scrim hidden></div>
+{% endmacro %}
+
+{# On a phone: the three places most used at the foot, as Sound's and Plack's. #}
+{% macro tabbar(base='', current='') %}
+<nav class="cap-tabbar" aria-label="{{ _("Captures") }}">
+    <a href="{{ base }}#/" data-tab="all" title="{{ _("Photos") }}">{{ icon('images', 'icon-sm') }}<span>{{ _("Photos") }}</span></a>
+    <a href="{{ base }}#/albums" data-tab="albums" title="{{ _("Albums") }}">{{ icon('library', 'icon-sm') }}<span>{{ _("Albums") }}</span></a>
+    <a href="/captures/settings"{% if current == 'settings' %} aria-current="page"{% endif %} title="{{ _("Settings") }}">{{ icon('settings', 'icon-sm') }}<span>{{ _("Settings") }}</span></a>
+</nav>
+{% endmacro %}

@@ -29,8 +29,8 @@ function careTable(o, use = {}) {
     visible.forEach((r) => (every ? chosen.delete(r) : chosen.add(r)));
     paint();
   } }, icon("check")) : null;
-  const list = h("div", { class: "explorer-table care-list" + (selectable ? " is-selectable" : ""), role: "listbox", "aria-multiselectable": selectable ? "true" : false },
-    grid(h("div", { class: "explorer-thead" }, all, o.cols.map((c) => h("span", {}, c[0])), o.menu ? h("span", {}) : null)));
+  const list = h("div", { class: "cd-table explorer-table care-list" + (selectable ? " is-selectable" : ""), role: "listbox", "aria-multiselectable": selectable ? "true" : false },
+    grid(h("div", { class: "explorer-thead cd-table-head" }, all, o.cols.map((c) => h("span", {}, c[0])), o.menu ? h("span", {}) : null)));
   const more = h("button", { type: "button", class: "btn ghost btn-sm care-more", onclick: () => draw() }, window.t("Show more"));
   list.append(more);
 
@@ -71,7 +71,7 @@ function careTable(o, use = {}) {
       // On a phone the headings are gone, so a bare figure or the new file name says what it is.
       "data-label": o.cols[i][0] === "Will be" || /^(\d+( ♥)?|Yes|No)$/.test(String(c)) ? o.cols[i][0] : false }, c instanceof Node ? c : String(c))));
     const hasMenu = o.menu && o.menu(r).length;
-    const el = grid(h("div", { class: "explorer-item explorer-tr" + (can(r) ? "" : " is-off"), tabindex: 0, role: "option", "aria-selected": "false" },
+    const el = grid(h("div", { class: "explorer-item explorer-tr cd-table-row" + (can(r) ? "" : " is-off"), tabindex: 0, role: "option", "aria-selected": "false" },
       selectable ? (can(r) ? h("button", { type: "button", class: "explorer-check", "aria-label": window.t("Select"), onclick: (e) => { e.stopPropagation(); toggle(r); } }, icon("check")) : h("span", { class: "explorer-check-gap" })) : null,
       cells[0], h("span", { class: "care-rest" }, ...cells.slice(1)),
       o.menu ? (hasMenu ? h("button", { type: "button", class: "icon-btn", title: window.t("Actions"), "aria-label": window.t("Actions"), "aria-haspopup": "true",

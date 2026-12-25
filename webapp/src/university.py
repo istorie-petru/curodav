@@ -21,10 +21,11 @@ from . import app_defaults, clock, db, modules, tags
 from . import university_evaluation as ue
 from . import university_attendance as ua
 from . import university_plan as up
+from . import academic_teach as at
 from .deps import get_db, templates, wants_json
 
-MODULE = modules.register(modules.Module("academic", i18n.N_("University"), "/settings/academic", icon="graduation-cap",
-                                         description="Semesters, classes, exams and readings, with a study page"))
+MODULE = modules.register(modules.Module("academic", i18n.N_("Academic"), "/settings/academic", icon="graduation-cap",
+                                         description="Periods, courses you study or teach, exams and readings, with a study page"))
 
 
 def _enabled() -> None:
@@ -118,7 +119,7 @@ def university_settings(request: Request, conn=Depends(get_db)):
         _group.set(semester["shelf_name"])
         ctx.update(disciplines=up.disciplines(conn, semester), url_for_discipline=url_for_discipline, group=_group.get(),
                    calendar=semester.get("holiday_calendar") or "", credits_planned=up.credits_planned(conn, semester["uid"]),
-                   defaults=up.defaults(conn), app_name=db.get_app_meta(conn, "academic_app_name") or "University",
+                   defaults=up.defaults(conn), app_name=db.get_app_meta(conn, "academic_app_name") or "Academic",
                    reminder_items=[{"uid": k, "name": n} for k, n in app_defaults.reminder_choices(up.REMINDER_MINUTES)],
                    length_items=[{"uid": k, "name": n} for k, n in up.LENGTH_CHOICES], grade_items=[{"uid": k, "name": k} for k in up.GRADE_CHOICES])
     return templates.TemplateResponse("settings_university.html", ctx)
@@ -186,7 +187,7 @@ def semester_delete(uid: str, x_requested_with: str | None = Header(default=None
         up.delete_semester(conn, uid)
     except up.PlanError as exc:
         raise HTTPException(409, i18n.gettext(str(exc))) from exc
-    return _saved(x_requested_with, HOME, "Semester deleted")
+    return _saved(x_requested_with, HOME, "Period deleted")
 
 
 @router.post("/semester/select")
@@ -210,7 +211,8 @@ def _discipline_form_context(request: Request, conn, semester: dict, d: dict | N
     banner = db.get_page_banner(conn, banner_scope(d["name"])) if d else None
     return {"request": request, "d": d, "colors": _colors(), "icon_groups": _icon_groups(d.get("icon") if d else None), "values": values,
             "banner": banner, "banner_scope": banner_scope(d["name"]) if d else "",
-            "kinds": up.course_kinds(conn, semester["uid"], d["name"]) if d else [], "short": up.short_name(conn, semester["uid"], d["name"]) if d else ""}
+            "kinds": up.course_kinds(conn, semester["uid"], d["name"]) if d else [], "short": up.short_name(conn, semester["uid"], d["name"]) if d else "",
+            "role": at.role(conn, semester["uid"], d["name"]) if d else "study"}
 
 
 @router.get("/discipline/new")
@@ -226,7 +228,7 @@ def discipline_edit(name: str, request: Request, conn=Depends(get_db)):
 
 @router.post("/discipline")
 def discipline_save(old: str = Form(""), name: str = Form(""), color: str = Form("gray"), icon: str = Form(""), abbreviation: str = Form(""), code: str = Form(""),
-                    credits: str = Form(""), type: str = Form(""),
+                    credits: str = Form(""), type: str = Form(""), role: str | None = Form(None),
                     summary: str | None = Form(None), x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
     semester = _semester(conn)
     try:
@@ -236,6 +238,8 @@ def discipline_save(old: str = Form(""), name: str = Form(""), color: str = Form
         if isinstance(summary, str):
             values["summary"] = summary
         up.save_sheet(conn, semester["uid"], saved, values)
+        if isinstance(role, str) and role:
+            at.set_role(conn, semester["uid"], saved, role)
     except up.PlanError as exc:
         _bad(exc)
     renamed = {"page_url": url_for_discipline(saved), "old_page_url": url_for_discipline(old)} if old and old != saved else {}
@@ -298,6 +302,15 @@ def attendance_limits_form(name: str, request: Request, conn=Depends(get_db)):
     settings = ua.settings(conn, semester["uid"], d["name"])
     rows = [{"kind": k, "label": up.SLOT_KINDS[k], **settings[k]} for k in up.course_kinds(conn, semester["uid"], d["name"])]
     return templates.TemplateResponse("university_attendance_limits_modal.html", {"request": request, "d": d, "rows": rows})
+
+
+@router.post("/attendance/{name}/checked")
+def attendance_checked(name: str, conn=Depends(get_db)):
+    """"All checked": the student looked over every class held so far; the unmarked ones were attended, and Soon stops asking."""
+    semester = _semester(conn)
+    d = _discipline(conn, semester, name)
+    ua.set_checked(conn, semester["uid"], d["name"])
+    return _note(url_for_discipline(d["name"]) + "?view=attendance")
 
 
 @router.post("/attendance/{name}")
@@ -514,26 +527,28 @@ def _slot_context(request: Request, conn, semester: dict, d: dict | None, slot: 
 
 
 @router.get("/class/new")
-def class_new(request: Request, discipline: str, day: str = "", conn=Depends(get_db)):
+def class_new(request: Request, discipline: str, day: str = "", back: str = "", conn=Depends(get_db)):
     """A class on a date of its own: a make-up class or an extra one, with the date and the kind, from the usual hours of that kind."""
     semester = _semester(conn)
     d = _discipline(conn, semester, discipline)
     slots = up.list_slots(conn, semester["uid"], d["name"])
     usual = {s["kind"]: (s["start"], s["end"]) for s in reversed(slots)}
+    own = [k for k in up.course_kinds(conn, semester["uid"], d["name"]) if k in up.SLOT_KINDS]  # the kinds the course has come first, and only they when it has any
+    kind = own[0] if own else "lecture"
     return templates.TemplateResponse("university_new_class_modal.html", {
-        "request": request, "d": d, "day": day or clock.today().isoformat(), "kinds": up.SLOT_KINDS, "usual": usual,
-        "start": usual.get("lecture", ("10:00", "12:00"))[0], "end": usual.get("lecture", ("10:00", "12:00"))[1]})
+        "request": request, "d": d, "day": day or clock.today().isoformat(), "kinds": {k: up.SLOT_KINDS[k] for k in own} or up.SLOT_KINDS, "usual": usual,
+        "kind": kind, "back": back, "start": usual.get(kind, ("10:00", "12:00"))[0], "end": usual.get(kind, ("10:00", "12:00"))[1]})
 
 
 @router.post("/class")
-def class_create(discipline: str = Form(...), day: str = Form(""), kind: str = Form("lecture"), start: str = Form(""), end: str = Form(""), conn=Depends(get_db)):
+def class_create(discipline: str = Form(...), day: str = Form(""), kind: str = Form("lecture"), start: str = Form(""), end: str = Form(""), back: str = Form(""), conn=Depends(get_db)):
     semester = _semester(conn)
     d = _discipline(conn, semester, discipline)
     try:
         up.add_class(conn, semester, d["name"], kind, day, start, end)
     except up.PlanError as exc:
         _bad(exc)
-    return _note(url_for_discipline(d["name"]))
+    return _note(url_for_discipline(d["name"]) + ("?view=attendance" if back == "attendance" else ""))
 
 
 @router.get("/slot/new")
@@ -651,6 +666,83 @@ def reading_delete(task_uid: str, discipline: str = "", conn=Depends(get_db)):
     return _note(url_for_discipline(discipline) if discipline else HOME)
 
 
+# ---------------------------------------------------------------- a lesson of a course you teach
+
+@router.get("/lesson/{event_uid}/edit")
+def lesson_edit(event_uid: str, request: Request, discipline: str, conn=Depends(get_db)):
+    semester = _semester(conn)
+    d = _discipline(conn, semester, discipline)
+    try:
+        current = at.lesson(conn, semester, d["name"], event_uid)
+    except up.PlanError:
+        raise HTTPException(404, "No such class") from None
+    return templates.TemplateResponse("academic_lesson_modal.html", {"request": request, "d": d, "lesson": current,
+                                                                     "plans": [{"uid": n["uid"], "name": n["title"]} for n in at.plan_choices(conn, d["name"], current["plans"])],
+                                                                     "worksheets": [{"uid": w["uid"], "name": w["title"]} for w in at.worksheets(conn)],
+                                                                     "units": [{"uid": u["uid"], "name": f"{u['number']}. {u['title']}"} for u in at.units(conn, semester, d["name"])["rows"]]})
+
+
+@router.post("/lesson/{event_uid}")
+async def lesson_save(event_uid: str, request: Request, x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    """Saves the parts of a lesson the form sent: its lesson plans, its worksheet and its note."""
+    form = await request.form()
+    semester = _semester(conn)
+    d = _discipline(conn, semester, str(form.get("discipline") or ""))
+    try:
+        if "unit" in form:
+            at.set_lesson_unit(conn, semester, d["name"], event_uid, str(form["unit"]))
+        at.save_lesson(conn, semester, d["name"], event_uid,
+                       plans=[str(v) for v in form.getlist("plans")] if "plans" in form or "plans_sent" in form else None,
+                       worksheet=str(form["worksheet"]) if "worksheet" in form else None, note=str(form["note"]) if "note" in form else None)
+    except up.PlanError as exc:
+        _bad(exc)
+    return _saved(x_requested_with, url_for_discipline(d["name"]), uid=event_uid, save_url=f"/settings/academic/lesson/{event_uid}",
+                  view_url=f"/settings/academic/lesson/{event_uid}/edit?discipline={quote(d['name'], safe='')}")
+
+
+# ---------------------------------------------------------------- a unit of a course you teach
+
+def _unit_context(request, d: dict, unit: dict | None) -> dict:
+    return {"request": request, "d": d, "unit": unit}
+
+
+@router.get("/unit/new")
+def unit_new(request: Request, discipline: str, conn=Depends(get_db)):
+    semester = _semester(conn)
+    return templates.TemplateResponse("academic_unit_modal.html", _unit_context(request, _discipline(conn, semester, discipline), None))
+
+
+@router.get("/unit/{uid}/edit")
+def unit_edit(uid: str, request: Request, discipline: str, conn=Depends(get_db)):
+    semester = _semester(conn)
+    d = _discipline(conn, semester, discipline)
+    unit = at.get_unit(conn, semester, d["name"], uid)
+    if not unit:
+        raise HTTPException(404, "No such unit")
+    return templates.TemplateResponse("academic_unit_modal.html", _unit_context(request, d, unit))
+
+
+@router.post("/unit")
+def unit_save(discipline: str = Form(...), uid: str = Form(""), title: str = Form(""), number: str = Form(""), hours: str = Form(""),
+              x_requested_with: str | None = Header(default=None), conn=Depends(get_db)):
+    semester = _semester(conn)
+    d = _discipline(conn, semester, discipline)
+    try:
+        saved = at.save_unit(conn, semester, d["name"], uid=uid, title=title, number=number, hours=hours)
+    except up.PlanError as exc:
+        _bad(exc)
+    return _saved(x_requested_with, url_for_discipline(d["name"]), uid=saved, save_url="/settings/academic/unit", created=not uid,
+                  view_url=f"/settings/academic/unit/{saved}/edit?discipline={quote(d['name'], safe='')}", form_values={"uid": saved})
+
+
+@router.post("/unit/{uid}/delete")
+def unit_delete(uid: str, discipline: str, conn=Depends(get_db)):
+    semester = _semester(conn)
+    d = _discipline(conn, semester, discipline)
+    at.delete_unit(conn, semester, d["name"], uid)
+    return _note(url_for_discipline(d["name"]))
+
+
 # ---------------------------------------------------------------- homework
 
 @router.get("/homework/new")
@@ -766,6 +858,8 @@ def attendance_save(event_uid: str, status: str = Form(...), note: str = Form(""
         return RedirectResponse("/calendar", status_code=303)
     if back == "semester":
         return _note(up.APP_URL)
+    if back == "attendance" and discipline:
+        return _note(url_for_discipline(discipline) + "?view=attendance")
     return _note(url_for_discipline(discipline) if discipline else HOME)
 
 

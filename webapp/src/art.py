@@ -17,7 +17,7 @@ from typing import Any
 
 from . import art_links, feeds, modules, user_profile
 
-MODULE_KEY = "library"
+MODULE_KEY = "pineart"  # its own module since István 2026-12-24 (it was part of the Library)
 MAX_BYTES = 60 * 1024 * 1024
 SIZES = (480, 1600)
 FORMATS = {"JPEG": ("jpg", "image/jpeg"), "PNG": ("png", "image/png"), "WEBP": ("webp", "image/webp"), "GIF": ("gif", "image/gif"), "AVIF": ("avif", "image/avif")}

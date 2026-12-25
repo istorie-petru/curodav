@@ -28,7 +28,7 @@ HOME = "Collections/Notes/Documents"
 def client(tmp_path, monkeypatch, frozen_today):
     frozen_today(TODAY)
     for key, value in {"CC_DB_PATH": str(tmp_path / "cache.sqlite"), "CC_AUTH_USERNAME": "alice", "CC_AUTH_PASSWORD": "s3cret-pass",
-                       "CC_MODULES": "notebook,library,finance,academic,teaching"}.items():
+                       "CC_MODULES": "notebook,library,finance,academic,teaching,pineart"}.items():
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("CC_SKIP_AUTH", raising=False)
     # At a pinned noon the morning backup and the reminders are due at once, and would write to the database beside the test.

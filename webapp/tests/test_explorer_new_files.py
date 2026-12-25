@@ -178,7 +178,6 @@ TABLE = [  # folder key, its path, what a right click may offer to make there (l
     ("terms", "", ["Glossary entry"]),
     ("notebook", "", ["Note", "This week's journal"]),
     ("pictures", "", ["Upload pictures"]),
-    ("feeds", "", ["Feed", "Link"]),
     ("library", "", ["Add to the library"]),
     ("contacts", "", ["Contact"]),
     ("finance", "", ["Transaction", "Finance account"]),

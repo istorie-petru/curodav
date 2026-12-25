@@ -32,7 +32,7 @@ def _main(client, url):
     return re.search(r"<main [^>]*>", page.text).group(0)
 
 
-@pytest.mark.parametrize("url", ["/settings/general", "/settings/notifications", "/accounts", "/feeds"])
+@pytest.mark.parametrize("url", ["/settings/general", "/settings/notifications", "/accounts"])
 def test_a_page_whose_scripts_survive_a_swap_refreshes_in_place(client, url):
     assert "data-smart-main data-smart-post" in _main(client, url)
 

@@ -258,6 +258,13 @@ def plack_details(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, Any]
     return _guard(lambda: plack_web.edit(conn, a["uid"], {k: v for k, v in a.items() if k != "uid"}))
 
 
+def plack_many_genres(conn: sqlite3.Connection, a: dict[str, Any]) -> dict[str, Any]:
+    from . import plack_care
+
+    _plack_on()
+    return _guard(lambda: plack_care.set_genres(conn, a.get("items") or []))
+
+
 def plack_genre_list(conn: sqlite3.Connection, _a: dict[str, Any]) -> dict[str, Any]:
     from . import plack_genres
 
@@ -570,6 +577,16 @@ def tools(Tool: type, s: Callable[..., dict[str, Any]]) -> list[Any]:  # noqa: N
               "year": s("Year."), "series": s("Series."), "volume": s("Volume or number in the series."), "publisher": s("Publisher."), "isbn": s("ISBN."),
               "summary": s("A summary."), "keywords": arr("Keywords."), "genres": arr("Up to three genres from plack_genres."),
               "started_on": s("YYYY-MM-DD or empty."), "finished_on": s("YYYY-MM-DD or empty.")}, ("uid",), run(plack_details), scope="write:media"),
+        Tool("plack_set_genres", "Set genres on many Plack items",
+             "Sets the genres of many Plack items in one call (up to 500): each item's list (up to three from plack_genres) replaces its genres, "
+             "an empty list leaves it with none. One Undo for the whole call (plack_undo with change_uid). Items the user locked with "
+             "\"Keep my own details\" are left alone. Answers only counts: changed, already_so, locked uids and failed [{uid, why}], never the items, "
+             "so prefer it to plack_edit_details whenever more than one item's genres change.",
+             {"items": {"type": "array", "description": "The items and their genres.",
+                        "items": {"type": "object", "properties": {"uid": s("The Plack item's uid, from list_plack."),
+                                                                   "genres": arr("Up to three genres from plack_genres.")},
+                                  "required": ["uid", "genres"]}}},
+             ("items",), run(plack_many_genres), scope="write:media"),
         Tool("plack_genres", "List Plack genres", "The genres a Plack item can have (the user's list).", {}, (), run(plack_genre_list), scope="read:media"),
         Tool("note_on_plack_item", "Write a note on a Plack item",
              "Makes a new note about one Plack item (\"Notes on <title>\" unless title is given), with the item in the note's bibliography and in its "

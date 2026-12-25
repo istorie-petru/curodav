@@ -153,6 +153,7 @@ class MediaCollection(Model):
     rules: MediaCollectionRules | None
     entries: list[str]
     picture: str
+    created_at: str = ""  # the sidebar shows the five newest
 
 
 class MediaLibrary(Model):
@@ -201,6 +202,17 @@ class MediaEntry(Model):
     reference: str
     own_cover: bool
     own_details: bool = False
+    # What the entry's page shows as text besides (2026-12-23); empty when not known.
+    subtitle: str = ""
+    edition: str = ""
+    pages: str = ""
+    place: str = ""
+    container_title: str = ""
+    issue: str = ""
+    doi: str = ""
+    editors: str = ""
+    added: str = ""
+    editions: int = 0
 
 
 class MediaMarked(Model):

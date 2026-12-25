@@ -1,4 +1,4 @@
-"""Teaching pages and actions: the classes, with their timetable, syllabus, examinations, calendar and students.
+"""Teaching pages and actions: the classes, with their timetable, syllabus, examinations and calendar.
 
 A page shows; a row edits in place through `POST /teaching/api/{uid}` (one field at a time); a button that adds, moves or removes something is a form that
 redirects back. The rules of teaching are in `src/teaching.py`, the shared record store in `src/module_kit.py`.
@@ -57,8 +57,23 @@ def _lines(value) -> list[str]:
 HOME_VIEWS = (("courses", "Classes"), ("programmes", "Programmes"))
 
 
+def _moved(conn, course_uid: str = "") -> RedirectResponse | None:
+    """After Teaching's classes moved into Academic (academic_merge.py), the home and the class pages open Academic's: a class opens its
+    course, in its period. Programmes stay here."""
+    from .. import academic_merge, university_plan as up
+
+    if not academic_merge.merged(conn):
+        return None
+    where = academic_merge.merged_map(conn).get("courses", {}).get(course_uid) if course_uid else None
+    if where:
+        return RedirectResponse(up.discipline_url(where[1]) + "?period=" + quote(where[0]), status_code=303)
+    return RedirectResponse(up.APP_URL, status_code=303)
+
+
 @router.get("")
 def teaching_home(request: Request, view: str = "courses", q: str = "", conn=Depends(get_db)):
+    if view == "courses" and (moved := _moved(conn)):
+        return moved
     if view == "exams":  # the old Worksheets tab: worksheets are documents now
         return RedirectResponse("/documents", status_code=303)
     if view not in dict(HOME_VIEWS):  # Lesson plans (plain notes now) and Questions (the retired bank) were tabs here
@@ -141,7 +156,7 @@ def programme_part_new(uid: str, kind: str, request: Request, conn=Depends(get_d
     return _part_window(request, conn, uid, kind, None)
 
 
-COURSE_VIEWS = (("course", "Course"), ("plan", "Year plan"), ("calendar", "Calendar"), ("students", "Students"))
+COURSE_VIEWS = (("course", "Course"), ("plan", "Year plan"), ("calendar", "Calendar"))
 
 
 @router.get("/courses/new")
@@ -152,6 +167,8 @@ def course_new(request: Request, conn=Depends(get_db)):
 @router.get("/courses/{uid}")
 def course_page(uid: str, request: Request, view: str = "course", month: str = "", conn=Depends(get_db)):
     _record(conn, uid, "course")
+    if moved := _moved(conn, uid):
+        return moved
     t.ensure_slot_events(conn)
     view = view if view in dict(COURSE_VIEWS) else "course"
     data = t.course_view(conn, uid, month if len(month) == 7 else "")
@@ -163,8 +180,7 @@ def course_page(uid: str, request: Request, view: str = "course", month: str = "
                                                                "crumbs": [{"url": "/teaching", "name": i18n.N_("Teaching")}],
                                                                "page_add": {"label": "Add", "items": [{"href": f"/teaching/courses/{uid}/parts/{k}/new", "modal": True, "icon": i, "label": label} for k, i, label in (
                                                                    ("slot", "clock", "Lesson to the timetable"), ("unit", "list", "Syllabus unit"), ("evaluation", "file-check", "Examination"),
-                                                                   ("reading", "book", "Book"), ("student", "user", "Student"))] + [
-                                                                   {"href": f"/teaching/courses/{uid}/students/import", "modal": True, "icon": "users", "label": "Several students"}]}})
+                                                                   ("reading", "book", "Book"))]}})
 
 
 @router.get("/settings")
@@ -182,13 +198,8 @@ def teaching_settings(request: Request, conn=Depends(get_db)):
 
 @router.get("/courses/{uid}/students")
 def students_page(uid: str):
-    return RedirectResponse(f"/teaching/courses/{uid}?view=students", status_code=303)
-
-
-@router.get("/students/{uid}")
-def student_page(uid: str, request: Request, conn=Depends(get_db)):
-    s = _record(conn, uid, "student")
-    return _part_window(request, conn, s["parent"], "student", s)
+    """The Students tab is gone (István 2026-12-23); an old link lands on the class."""
+    return RedirectResponse(f"/teaching/courses/{uid}", status_code=303)
 
 
 @router.get("/exams/{uid}")
@@ -241,7 +252,7 @@ def new_thing(what: str, conn=Depends(get_db)):
 # ---------------------------------------------------------------- the parts of a class, each in its own window (University's course sheet flow)
 
 PART_TITLES = {"course": ("title", "New class"), "slot": ("weekday", "New lesson hour"), "unit": ("title", "New unit"), "evaluation": ("title", "New examination"),
-               "reading": ("title", "New book"), "student": ("name", "New student"), "programme": ("title", "New programme"), "competence": ("code", "New competență")}
+               "reading": ("title", "New book"), "programme": ("title", "New programme"), "competence": ("code", "New competență")}
 
 
 def _part_window(request: Request, conn, course_uid: str, kind: str, record: dict | None):
@@ -304,24 +315,11 @@ async def part_save(course: str, kind: str, request: Request, x_requested_with: 
     course_uid = saved["uid"] if kind in t.TOP else course
     holder = kit.get(conn, course_uid) or {}
     view_url = f"/teaching/{'programmes' if kind == 'programme' else 'courses'}/{course_uid}/edit" if kind in t.TOP else f"/teaching/parts/{saved['uid']}"
-    back = (f"/teaching/programmes/{course_uid}" if holder.get("kind") == "programme" else f"/teaching/courses/{course_uid}") + ("?view=students" if kind == "student" else "")
+    back = (f"/teaching/programmes/{course_uid}" if holder.get("kind") == "programme" else f"/teaching/courses/{course_uid}")
     if wants_json(x_requested_with):
         return JSONResponse({"ok": True, "uid": saved["uid"], "save_url": f"/teaching/courses/{course_uid}/parts/{kind}", "view_url": view_url,
                              "form_values": {"uid": saved["uid"]}}, status_code=200 if uid else 201)
     return RedirectResponse(back, status_code=303)
-
-
-@router.get("/courses/{uid}/students/import")
-def students_import_window(uid: str, request: Request, conn=Depends(get_db)):
-    return templates.TemplateResponse("teaching_students_import.html", {"request": request, "course": _record(conn, uid, "course")})
-
-
-@router.post("/courses/{uid}/students/import")
-def students_import(uid: str, names: str = Form(""), conn=Depends(get_db)):
-    _record(conn, uid, "course")
-    added, skipped = t.add_students(conn, uid, names)
-    note = f"{added} student{'' if added == 1 else 's'} added" + (f", {skipped} already in the class" if skipped else "")
-    return _note(f"/teaching/courses/{uid}?view=students", note)
 
 
 @router.post("/courses/{uid}/rows/{event}/unit")
@@ -387,7 +385,7 @@ def delete_record(uid: str, conn=Depends(get_db)):
     holder = kit.get(conn, r["parent"]) if r["parent"] else None
     back = {"course": "/teaching", "programme": "/teaching?view=programmes", "year": "/settings/teaching"}.get(
         r["kind"], f"/teaching/programmes/{r['parent']}" if holder and holder["kind"] == "programme"
-        else f"/teaching/courses/{r['parent']}?view=students" if r["kind"] == "student" else f"/teaching/courses/{r['parent']}" if r["parent"] else "/teaching")
+        else f"/teaching/courses/{r['parent']}" if r["parent"] else "/teaching")
     try:
         t.delete_record(conn, uid)
     except t.TeachingError as exc:

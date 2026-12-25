@@ -5729,7 +5729,6 @@ try {
 //   <cd-bulk-bar prefix="labels" merge="Merge" edit delete="Delete">  the bar that acts on ticked rows (static/bulk_select.js)
 //   <cd-pill color="blue" icon="tag" href>Name</cd-pill>, cd.pill(name, {color, icon, href})   a coloured name
 //   <cd-breadcrumb><a href>Home</a><a href>Space</a></cd-breadcrumb>
-//   <cd-all-apps><cd-app group="Study" href icon current>Library</cd-app>…</cd-all-apps>   opened by [data-all-apps]
 (function () {
   "use strict";
   const { h, icon, tr } = cd;
@@ -5832,38 +5831,6 @@ try {
     }
   });
 
-  // ---- every app, at a sidebar's foot ----
-  cd.define("all-apps", class extends cd.Element {
-    build() {
-      const groups = new Map();
-      [...this.children].forEach((app) => {
-        const name = app.getAttribute("group") || "";
-        if (!groups.has(name)) groups.set(name, []);
-        groups.get(name).push(h("div", { class: "all-apps-tile" + (app.hasAttribute("current") ? " is-current" : "") }, h("a", { href: app.getAttribute("href"), class: "all-apps-link" },
-          h("span", { class: "all-apps-icon" }, icon(app.getAttribute("icon"), "")), h("span", { class: "all-apps-name" }, app.textContent.trim()))));
-      });
-      this.classList.add("all-apps-panel");
-      this.id = "all-apps-panel";
-      this.setAttribute("role", "dialog");
-      this.setAttribute("aria-label", tr("All apps"));
-      this.hidden = true;
-      this.replaceChildren(...[...groups].map(([title, tiles]) => h("div", { class: "all-apps-group" }, h("div", { class: "all-apps-title" }, title), h("div", { class: "all-apps-grid" }, tiles))));
-    }
-    // Beside its button on the side that has room. On a phone the main sidebar's drawer shows it in place, and an app's spans the screen.
-    toggle(button) {
-      if (this.float && this.float.isOpen()) { this.float.close(); return; }
-      this.hidden = false;
-      const wide = window.matchMedia("(min-width: 721px)").matches;
-      this.float = cd.popover({ panel: this, anchor: button, side: "right", gap: 8, host: this.parentNode, stay: true, onClose: () => { this.hidden = true; button.classList.remove("is-open"); } });
-      if (!wide) cd.unplace(this);
-      button.classList.add("is-open");
-    }
-  });
-  document.addEventListener("click", (e) => {
-    const button = e.target.closest && e.target.closest("[data-all-apps]");
-    const panel = button && document.querySelector("cd-all-apps");
-    if (panel) panel.toggle(button);
-  });
 })();
 
 } catch (err) { console.error('ui/kit/lists.js', err); }

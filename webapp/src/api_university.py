@@ -34,9 +34,9 @@ def _semester(conn: sqlite3.Connection, uid: str = "") -> dict[str, Any]:
     try:
         semester = api_service._semester(conn, uid)
     except api_service.NotFound:
-        raise EditError("not_found", f"No semester {uid}") from None
+        raise EditError("not_found", f"No period {uid}") from None
     if semester is None:
-        raise EditError("not_found", "There is no semester yet; save one first")
+        raise EditError("not_found", "There is no period yet; save one first")
     return semester
 
 

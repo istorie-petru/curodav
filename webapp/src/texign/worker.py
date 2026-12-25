@@ -15,11 +15,14 @@ logger = get_logger(__name__)
 def main(pause: float = 1.0) -> None:
     path = config.load_settings().db_path
     parent = os.getppid()
-    with db.connect(path) as conn:
-        jobs.fail_interrupted(conn)
+    try:  # at the app's start the database may be busy with its migrations: a failure here must not end the worker
+        with db.connect(path) as conn:
+            jobs.fail_interrupted(conn)
+    except Exception:
+        logger.exception("Texign worker: the jobs cut off by a restart could not be marked failed")
     while os.getppid() == parent:
         try:
-            with db.connect(path) as conn:
+            with db.connect(path, reuse_schema=True) as conn:
                 modules.load_stored(conn)  # Files and Notebook switches change while this runs
                 busy = jobs.run_next(conn)
         except Exception:

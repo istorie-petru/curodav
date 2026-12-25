@@ -10,7 +10,7 @@
 {% call section_row('') %}{{ _("Changes") }}{% endcall %}
 <div class="card table-scroll table-responsive" id="api-changes">
     {% if changes %}
-    <table class="entity-table">
+    <table class="cd-table entity-table">
         <thead><tr><th class="col-opt-1">{{ _("When") }}</th><th class="col-name">{{ _("What") }}</th><th class="col-opt-2">{{ _("Who") }}</th><th class="col-actions">{{ _("Actions") }}</th></tr></thead>
         <tbody>
         {% for c in changes %}

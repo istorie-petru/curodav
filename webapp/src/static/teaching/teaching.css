@@ -4,7 +4,7 @@
 .teach-course:hover{border-color:var(--border-strong)}
 .teach-span{column-span:all}
 .teach-course-title{font-weight:var(--font-weight-regular);font-size:1.05rem}
-.teach-course-sub,.teach-course-facts,.teach-facts{color:var(--text-secondary)}
+.teach-course-sub,.teach-course-facts{color:var(--text-secondary)}
 .teach-filters{display:grid;gap:10px}
 .teach-chips{display:flex;flex-wrap:wrap;gap:6px}
 .teach-chips .is-picked{outline:2px solid var(--accent)}
@@ -58,11 +58,8 @@ a.teach-card{text-decoration:none;color:inherit}a.teach-card:hover{border-color:
 .teach-stat{background:var(--row-alt);border-radius:18px;padding:14px 18px;display:grid;gap:2px}
 .teach-stat-k{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text-secondary)}
 .teach-stat b{font-size:1.15rem}
-.teach-table{width:100%;border-collapse:collapse}
-.teach-table th{color:var(--text-secondary);font-weight:var(--font-weight-regular);font-size:.85rem;text-align:left;padding:6px}
-.teach-table td{padding:8px 6px;border-top:1px solid var(--separator);vertical-align:top}
-.teach-table tr.is-link{cursor:pointer}
-.teach-table tr.is-link:hover td{background:var(--row-hover)}
+/* The lessons table has the one table look (ui/kit/table.css); its rows hold several lines, so they read from the top. */
+.teach-table.cd-table > tbody > tr > td{vertical-align:top; padding-block:10px;}
 .teach-bar{display:block;width:100%;height:10px;border-radius:5px;overflow:hidden;margin:10px 0 6px;background:var(--row-alt)}
 .teach-bar .p0{fill:#9fd3b2}.teach-bar .p1{fill:#9db7ea}.teach-bar .p2{fill:#ecc08b}.teach-bar .p3{fill:#e69a9a}.teach-bar .p4{fill:#c4aee8}
 .teach-export{display:grid}

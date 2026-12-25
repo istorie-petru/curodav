@@ -171,8 +171,18 @@ class CapturesChoiceAlbum(Model):
     auto: bool
 
 
+class CapturesChoicePerson(Model):
+    uid: str
+    name: str
+    face_uid: str | None
+
+
 class CapturesSearchChoices(CapturesAlbumChoices):
+    """`folders` are paths inside Photos, each taking in its subfolders; `people` the named ones, empty while faces are off."""
+
     albums: list[CapturesChoiceAlbum]
+    folders: list[str] = []
+    people: list[CapturesChoicePerson] = []
 
 
 class CapturesOwnAlbum(Model):

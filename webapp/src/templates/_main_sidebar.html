@@ -1,7 +1,6 @@
 {# The main sidebar and the phone's bottom bar, shared by base.html and the apps with a page of their own (Pineart, Captures;
    page frame 2026-12-12). Needs `active_tab`, `_add` and add_control (from _quick_add_target.html).
    The Explorer's folder tree is never here: it sits in the explorer's right column (István 2026-12-12). #}
-{% from "_all_apps.html" import all_apps_button, all_apps_panel with context %}
     {% if not hide_tabbar %}
     <nav class="tabbar" id="mobile-nav-drawer" role="navigation" aria-label="{{ _("Main") }}">
         <div class="mobile-nav-handle" id="mobile-nav-handle" aria-hidden="true"></div>
@@ -9,9 +8,9 @@
         {# The app links, in the order and with the ones shown that Settings, Appearance, Sidebar chose (sidebar_apps.py). Each app has its own
            page; the explorer's folder tree sits under the Explorer link. #}
         {% set _sb_apps = sidebar_apps(request) %}
-        {# Pinned apps, plus the app you are in when it is not pinned, so the sidebar always shows where you are. #}
-        {% for app in _sb_apps if app.key != 'spaces' and (app.shown or active_tab in app.tabs) %}
-        <a href="{{ app.href }}" data-tab="{{ app.key }}" class="tab-btn tab-btn-app {% if active_tab in app.tabs %}active{% endif %}" title="{{ app.name|tr }}" aria-label="{{ app.name|tr }}">{{ icon(app.icon) }}<span>{{ app.name|tr }}</span></a>
+        {# Every app that is on, each on its own colour (István 2026-12-24); Settings, Appearance can hide one. No All apps. #}
+        {% for app in _sb_apps if app.key != 'spaces' and app.shown %}
+        <a href="{{ app.href }}" data-tab="{{ app.key }}" class="tab-btn tab-btn-app {% if active_tab in app.tabs %}active{% endif %}" title="{{ app.name|tr }}" aria-label="{{ app.name|tr }}"><i class="app-square cd-app-color" data-app="{{ app.key }}" aria-hidden="true">{{ icon(app.icon) }}</i><span>{{ app.name|tr }}</span></a>
         {% endfor %}
         {% set _sb_groups = sidebar_groups(request) if (_sb_apps | selectattr('key', 'equalto', 'spaces') | selectattr('shown') | list) else [] %}
         {% if _sb_groups %}
@@ -28,26 +27,12 @@
         {% set _g_active = request.url.path == group_href and not ns.child_active %}
         <div class="sidebar-tree-item {% if has_children %}has-children{% endif %}" data-space-name="{{ g.name|tr }}">
           <div class="sidebar-tree-row">
-            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}">{% if g.icon and g.icon != 'layers' %}<span class="sidebar-group-glyph" data-style="color: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon) }}</span>{% else %}{# A space without its own icon shows its first letter in its colour, so folded spaces can be told apart (audit 2026-12-16, M6). #}<span class="sidebar-group-glyph sidebar-group-initial cal-{{ g.color or ['blue', 'green', 'orange', 'purple', 'teal', 'red', 'indigo', 'magenta', 'yellow'][loop.index0 % 9] }}" aria-hidden="true">{{ (g.name|tr)[:1]|upper }}</span>{% endif %}<span>{{ g.name|tr }}</span></a>
-            {% if has_children %}
-            <button type="button" class="sidebar-tree-toggle" aria-expanded="{{ 'true' if ns.child_active else 'false' }}" aria-label="{{ _("Toggle %(a)s tags", a=(g.name)) }}">{{ icon('chevron-right', 'sidebar-tree-chevron') }}</button>
-            {% endif %}
+            <a href="{{ group_href }}" class="tab-btn tab-btn-space {% if _g_active %}active{% elif ns.child_active %}has-active-child{% endif %}" title="{{ g.name|tr }}" aria-label="{{ g.name|tr }}">{% if g.icon and g.icon != 'layers' %}<span class="sidebar-group-glyph space-square" data-style="--space-c: var(--cal-text-{{ g.color or 'gray' }})">{{ icon(g.icon) }}</span>{% else %}{# A space without its own icon shows its first letter in its colour, so folded spaces can be told apart (audit 2026-12-16, M6). #}<span class="sidebar-group-glyph sidebar-group-initial space-square" data-style="--space-c: var(--cal-text-{{ g.color or ['blue', 'green', 'orange', 'purple', 'teal', 'red', 'indigo', 'magenta', 'yellow'][loop.index0 % 9] }})" aria-hidden="true">{{ (g.name|tr)[:1]|upper }}</span>{% endif %}<span>{{ g.name|tr }}</span></a>
           </div>
-          {% if has_children %}
-          <div class="sidebar-tree-children">
-            {% for child in g.children %}
-            {% set child_href = child.href or '/labels/' ~ child.name %}
-            <a href="{{ child_href }}" class="tab-btn tab-btn-child {% if request.url.path == child.path and request.query_params.get('tag') == child.name %}active{% endif %}" title="{{ child.name|tr }}">{{ icon(child.icon or 'tag') }}<span>{{ child.abbreviation or child.name }}</span></a>
-            {% endfor %}
-          </div>
-          {% endif %}
         </div>
         {% endfor %}
         {% endif %}
         <div class="spacer"></div>
-        {# "All apps" (_all_apps.html). On a phone the drawer shows its grid in place of the pinned links (István 2026-12-11). #}
-        {{ all_apps_button('tab-btn') }}
-        {{ all_apps_panel(active_tab or '') }}
         <!-- Universal command surface (1.2 side work) -- Ctrl-K/Cmd-K opens
              the same overlay from anywhere; this tab is the discoverable,
              clickable entry point plus a real /search fallback for no-JS

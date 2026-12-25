@@ -1,4 +1,4 @@
-"""Captures' Settings page (/captures/settings): the signed-in account's own (name, language, password, two-step, the room it uses)
+"""Captures' Settings page (/captures/settings), drawn in Captures' own frame with the avatar menu (captures_frame.html): the signed-in account's own (name, language, password, two-step, the room it uses)
 and, for the admin, the accounts: make one (a setup code to hand over), give a new setup code, set its storage limit, turn it off;
 and the AI: the admin's switch, intensity and features for the server, and every account's own choices for its photos. Each account
 brings its own photos from Immich here (immich.py); nobody, the admin neither, can start one for another account.
@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from markupsafe import Markup
 
-from ..kit import accounts, devices
+from ..kit import accounts, devices, look
 from ..kit.signin import account, admin, connection
 from . import immich, sharing, store, timeline, videos
 from .ai import client as ai_client, models as ai_models, work as ai_work
@@ -46,7 +46,7 @@ def _page(request: Request, conn: sqlite3.Connection, user: dict[str, Any], stat
     return request.app.state.pages.TemplateResponse(request, "captures_settings.html", {
         "account": user, "used": store.used(conn, me), "people": people, "GB": GB, "ai": ai, "my_ai": my_ai,
         "partners": sharing.partners(conn, me), "others": sharing.people(conn, me), "videos": _videos(conn) if user["admin"] else None,
-        "immich": immich.status(conn, me), "devices": devices.listing(conn, user["id"]), **extra}, status_code=status)
+        "immich": immich.status(conn, me), "devices": devices.listing(conn, user["id"]), "look": look.of(conn, user, "/captures"), **extra}, status_code=status)
 
 
 def _videos(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -101,7 +101,7 @@ def change_password(request: Request, current: str = Form(""), password: str = F
 def two_step_start(request: Request, conn: sqlite3.Connection = Depends(connection), user: dict[str, Any] = Depends(account)):
     if user["admin"]:
         return _back()
-    key, link = accounts.two_step_start(conn, user["id"])
+    key, link = accounts.two_step_start(conn, user["id"], "Curodav Captures")
     qr = Markup(segno.make(link, error="m").svg_inline(scale=4, border=4, dark="#000", light="#fff", omitsize=True))
     return _page(request, conn, user, two_step={"key": key, "qr": qr})
 

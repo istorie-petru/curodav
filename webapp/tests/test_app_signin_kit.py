@@ -127,3 +127,61 @@ def test_sign_in_with_curodav_makes_the_admin_and_ends_the_hub_token(cap):
     assert "István" in browser.get("/captures/settings").text
     assert cap.client().get("/captures/signin/curodav/done", params={"code": "good", "state": state}).status_code == 400, \
         "without the note in its cookie the answer is refused"
+
+
+def _curodav_signin(cap):
+    browser = cap.client()
+    start = browser.get("/captures/signin/curodav", follow_redirects=False)
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    done = browser.get("/captures/signin/curodav/done", params={"code": "good", "state": state}, follow_redirects=False)
+    assert done.status_code == 303
+    return browser
+
+
+def test_the_admin_wears_the_hubs_look_and_only_the_admin_gets_the_picture(cap, monkeypatch):
+    """canon 2.2: the avatar at the right of the header. The admin's theme, accent and profile picture are copied at sign-in;
+    the picture is served only to the admin, and everyone else has their initial and the default look."""
+    picture = b"\xff\xd8\xff fake jpeg"
+    monkeypatch.setattr(cap.hub, "profile", lambda access: {"name": "István", "theme": "nord", "accent": "#88c0d0", "avatar": "7", "banner": ""}, raising=False)
+    monkeypatch.setattr(cap.hub, "picture", lambda access, kind: (picture, "image/jpeg"), raising=False)
+    admin = _curodav_signin(cap)
+    page = admin.get("/captures").text
+    assert 'data-palette="nord"' in page and "--accent:#88c0d0" in page and 'src="/captures/look/avatar?v=7"' in page
+    assert "/captures/look/banner" not in page, "no banner in the hub, none in the header"
+    got = admin.get("/captures/look/avatar")
+    assert got.status_code == 200 and got.content == picture and got.headers["content-type"] == "image/jpeg"
+    assert admin.get("/captures/look/banner").status_code == 404
+    ana = cap.signed_in(cap.make("ana", "Ana"))
+    assert ana.get("/captures/look/avatar").status_code == 404, "another account never gets the admin's picture"
+    theirs = ana.get("/captures").text
+    assert "/captures/look/" not in theirs and 'data-palette="fidelity"' in theirs and ">A</span>" in theirs
+    assert cap.client().get("/captures/look/avatar", follow_redirects=False).status_code in (303, 401)
+
+
+def test_no_one_has_all_apps_in_captures(cap, monkeypatch):
+    """István 2026-12-24: there is no All apps any more, in the hub or in an app; Captures' sidebar holds only its own places."""
+    monkeypatch.setattr(cap.hub, "profile", lambda access: {"name": "István"}, raising=False)
+    monkeypatch.setattr(cap.hub, "apps", lambda access: [{"title": "Plan", "apps": [{"key": "tasks", "name": "Tasks", "icon": "check-square", "href": "/tasks/open"}]}], raising=False)
+    admin = _curodav_signin(cap)
+    assert "data-all-apps" not in admin.get("/captures").text and "<cd-all-apps" not in admin.get("/captures/settings").text
+    ana = cap.signed_in(cap.make("ana", "Ana"))
+    assert "data-all-apps" not in ana.get("/captures").text
+
+
+def test_a_hub_without_all_apps_keeps_the_look(cap, monkeypatch):
+    def older(access):
+        raise RuntimeError("404 on /api/v1/apps")
+    monkeypatch.setattr(cap.hub, "profile", lambda access: {"name": "István", "accent": "#88c0d0"}, raising=False)
+    monkeypatch.setattr(cap.hub, "apps", older, raising=False)
+    page = _curodav_signin(cap).get("/captures").text
+    assert "--accent:#88c0d0" in page and "data-all-apps" not in page
+
+
+def test_a_look_that_cannot_be_copied_never_stops_the_sign_in(cap, monkeypatch):
+    def broken(access, kind):
+        raise RuntimeError("the hub is having a bad day")
+    monkeypatch.setattr(cap.hub, "profile", lambda access: {"name": "István", "avatar": "3"}, raising=False)
+    monkeypatch.setattr(cap.hub, "picture", broken, raising=False)
+    admin = _curodav_signin(cap)
+    page = admin.get("/captures").text
+    assert "/captures/look/avatar" not in page and ">I</span>" in page and cap.hub.revoked == ["hub-access"]

@@ -18,7 +18,7 @@
 {% call section_row('') %}{{ _("Timings, last 7 days") }}{% endcall %}
 <div class="card" id="timings">
     {% if timings %}
-    <table class="entity-table settings-table">
+    <table class="cd-table entity-table settings-table">
         <thead><tr><th class="col-name">{{ _("Name") }}</th><th class="col-meta col-opt-2">{{ _("Kind") }}</th><th class="col-num">{{ _("Calls") }}</th><th class="col-num col-opt-1">{{ _("Average") }}</th><th class="col-num col-opt-2">{{ _("Trend") }}</th><th class="col-num col-opt-1">{{ _("Slowest") }}</th><th class="col-num col-opt-2">{{ _("Slow") }}</th></tr></thead>
         <tbody>
         {% for t in timings %}

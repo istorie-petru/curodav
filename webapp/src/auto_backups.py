@@ -336,10 +336,17 @@ def start_scheduler(db_path: Path, backup_dir: Path) -> threading.Event:
         except Exception as exc:
             logger.exception("Server start backup failed")
             _problem(db_path, "The server start backup failed", str(exc), "start")
+        from . import heartbeat
+
         while not stop.is_set():
-            run_due(db_path, backup_dir)
-            backup_watch.tick(db_path, backup_dir)
+            heartbeat.beat("backups", 60)
+            try:  # one bad pass (a folder that cannot be read, a full disk) must not end the automatic backups for good
+                run_due(db_path, backup_dir)
+                backup_watch.tick(db_path, backup_dir)
+            except Exception:
+                logger.exception("Automatic backup pass failed; trying again in a minute")
             stop.wait(60)
+        heartbeat.forget("backups")
 
     threading.Thread(target=loop, daemon=True, name="auto-backups").start()
     return stop
@@ -475,7 +482,7 @@ def _counts(conn: sqlite3.Connection) -> dict[str, tuple[int, str]]:
 
 def _disciplines(conn: sqlite3.Connection) -> set[tuple[str, str]]:
     keys: set[tuple[str, str]] = set()
-    for table in ("university_sheet", "university_slots", "university_milestones", "university_topics", "university_readings"):
+    for table in ("university_sheet", "university_slots", "university_milestones", "university_topics", "university_readings", "university_lessons"):
         try:
             keys |= {(r[0], r[1]) for r in conn.execute(f"SELECT DISTINCT semester_uid, discipline_tag FROM {table}")}
         except sqlite3.Error:

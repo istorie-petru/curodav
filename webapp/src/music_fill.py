@@ -243,7 +243,7 @@ def _loop(db_path: str) -> None:
 
     while True:
         try:
-            with db.connect(Path(db_path)) as conn:
+            with db.connect(Path(db_path), reuse_schema=True) as conn:
                 run(conn)
         except Exception:
             log.exception("Filling in country, language and Latin letters failed")

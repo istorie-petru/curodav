@@ -402,7 +402,7 @@ button.btn .icon, a.btn .icon{margin-right:2px;}
 
 .tabbar{
   position:fixed; top:0; left:0; bottom:0; z-index:var(--z-rail);
-  width:52px;
+  width:var(--nav-rail);
   display:flex; flex-direction:column; align-items:center;
   gap:4px; padding:var(--space-4) var(--space-2);
   background:var(--bg-elevated);
@@ -490,8 +490,13 @@ html[data-sidebar-expanded] .sidebar-header{padding-left:2px;}
 .sidebar-tree-toggle .icon{width:16px; height:16px; transition:transform var(--dur-fast) var(--ease-standard);}
 .sidebar-tree-toggle[aria-expanded="true"] .icon{transform:rotate(90deg);}
 .sidebar-tree-children{display:none; width:100%; flex-direction:column;}
-.tab-btn.tab-btn-space .sidebar-group-glyph{display:inline-flex; flex:none; margin:0; overflow:visible;}
-.tab-btn.tab-btn-space .sidebar-group-initial{width:20px; height:20px; border-radius:6px; align-items:center; justify-content:center; font-size:11px; font-weight:var(--font-weight-regular); line-height:1;}
+.tab-btn.tab-btn-space .sidebar-group-glyph{display:inline-flex; flex:none; width:24px; height:24px; align-items:center; justify-content:center; margin:0; overflow:visible;}
+.tab-btn.tab-btn-space .sidebar-group-glyph svg{width:15px; height:15px;}
+/* A space looks like an app (István 2026-12-24): its colour fills the square, the icon or initial is white. */
+.tab-btn.tab-btn-space .space-square{background:var(--space-c, var(--cal-text-gray)); color:#fff; border-radius:7px;}
+.tab-btn.tab-btn-space .space-square svg{color:#fff;}
+[data-theme="dark"] .tab-btn.tab-btn-space .space-square{background:color-mix(in srgb, var(--space-c, var(--cal-text-gray)) 62%, #000);}
+.tab-btn.tab-btn-space .sidebar-group-initial{border-radius:7px; align-items:center; justify-content:center; font-size:11px; font-weight:var(--font-weight-regular); line-height:1;}
 .tab-btn.tab-btn-space.has-active-child{color:var(--fg-primary);}
 
 .sidebar-section-label{
@@ -501,8 +506,8 @@ html[data-sidebar-expanded] .sidebar-header{padding-left:2px;}
 }
 
 @media (min-width:721px){
-  html[data-sidebar-expanded] .tabbar{width:240px; transition:width var(--dur-normal) var(--ease-standard); align-items:stretch;}
-  html[data-sidebar-expanded] main{margin-left:240px;}
+  html[data-sidebar-expanded] .tabbar{width:var(--nav-w); transition:width var(--dur-normal) var(--ease-standard); align-items:stretch;}
+  html[data-sidebar-expanded] main{margin-left:var(--nav-w);}
 
   html[data-sidebar-expanded] .tab-btn{
     flex-direction:row; width:100%; justify-content:flex-start; gap:10px;
@@ -547,7 +552,7 @@ main{
   flex:1; width:100%;
   max-width:1120px; margin:0 auto;
   padding:var(--space-5) var(--space-5) var(--space-6);
-  margin-left:52px;
+  margin-left:var(--nav-rail);
   min-width:0;
 }
 main.main-full-width{max-width:none;}
@@ -746,9 +751,10 @@ label.seg-btn[hidden]{display:none;}
 @container rtable (max-width:720px){ .col-opt-1{display:none;} }
 @container rtable (max-width:520px){ .col-opt-2{display:none;} }
 table{width:100%; border-collapse:collapse; font-size:var(--text-base);}
+/* A bare table already looks like the one table look (ui/kit/table.css): small grey heads in normal case, one thin line. */
 thead th{
-  text-align:left; font-weight:var(--font-weight-regular); color:var(--fg-secondary); font-size:var(--text-sm);
-  text-transform:uppercase; letter-spacing:.04em; padding:12px 8px; border-bottom:2px solid var(--separator);
+  text-align:left; font-weight:var(--font-weight-regular); color:var(--fg-tertiary); font-size:var(--text-sm);
+  height:32px; padding:0 8px; border-bottom:1px solid var(--separator);
   white-space:nowrap;
 }
 tbody tr{border-bottom:1px solid var(--separator);}
@@ -3997,10 +4003,12 @@ button.avatar-upload{background:none; border:none; padding:0; cursor:pointer;}
 .sec-lead{flex:none; width:26px; display:flex; align-items:center; justify-content:center; color:var(--fg-tertiary);}
 .sec-pills{flex:none; display:flex; align-items:center; gap:var(--space-1);}
 .sec-row.is-done .sec-title{text-decoration:line-through; color:var(--fg-tertiary);}
-.icon-pill{display:inline-flex; align-items:center; justify-content:center; padding:4px; line-height:0;}
+/* An icon-only pill is always a 24px square, whatever element carries it (span, button) and whatever font it inherits. */
+.icon-pill{display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:24px; height:24px; padding:0; line-height:0;}
+.icon-pill .icon{width:16px; height:16px; vertical-align:0;}
 /* A task's pill in agenda rows is also its check (_widget_items.html task_pill): a check shows on hover, and stays once done. */
 .task-done-form{display:inline-flex; margin:0;}
-.task-done-pill{border:0; cursor:pointer; font:inherit;}
+.task-done-pill{border:0; cursor:pointer; font-family:inherit;}
 .task-done-pill .task-done-check{display:none;}
 .task-done-pill:hover .task-done-icon, .task-done-pill:focus-visible .task-done-icon, .task-done-pill.is-done .task-done-icon{display:none;}
 .task-done-pill:hover .task-done-check, .task-done-pill:focus-visible .task-done-check, .task-done-pill.is-done .task-done-check{display:inline-flex;}
@@ -4321,7 +4329,7 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
     border-bottom:1px solid var(--separator); background:var(--bg-elevated);
     margin-left:52px; min-width:0;
   }
-  html[data-sidebar-expanded] .page-header-region > .page-header-rows{margin-left:240px;}
+  html[data-sidebar-expanded] .page-header-region > .page-header-rows{margin-left:var(--nav-w);}
   html:not([data-notebook-sidebar-collapsed]):has(.notebook-sidebar) .page-header-region > .page-header-rows{margin-right:240px;}
   .page-header-narrow .spacer{flex:1 1 0; min-width:0;}
   .page-header-region .page-header-narrow-actions{flex:0 1 auto; min-width:0; flex-wrap:nowrap; max-width:100%;}
@@ -4803,6 +4811,29 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 /* University: the course sheet is sections of three-column lines (what, value, actions on the far right); the sections flow into one, two or three columns. */
 .uni-course{column-width:34rem; column-gap:var(--space-4); margin-bottom:var(--space-4);}
 .uni-course > .uni-sec{break-inside:avoid; margin-bottom:var(--space-4);}
+.uni-course-wide{column-width:auto;}   /* a taught course's Lessons and Year plan views: one table across the page */
+.uni-lessons-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:7.5rem minmax(12rem,2fr) minmax(8rem,1fr) minmax(8rem,1fr) minmax(8rem,1.5fr); gap:var(--space-3); align-items:center; padding-inline:var(--space-2); text-decoration:none;}
+.uni-lessons-table > .cd-table-row > *{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.uni-units-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:4rem minmax(12rem,1fr) 6rem 6rem 6rem; gap:var(--space-3); align-items:center; padding-inline:var(--space-2); text-decoration:none;}
+.uni-slots-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:minmax(5rem,1fr) minmax(5rem,1fr) 7.5rem minmax(6rem,1fr) minmax(5rem,1.2fr) 2rem; gap:var(--space-2); align-items:center; padding-inline:var(--space-2);}
+.uni-slots-table > .cd-table-row > *{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.uni-ways-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:minmax(6rem,1.2fr) minmax(5rem,1fr) 5rem 5rem minmax(6rem,1.4fr) 2rem; gap:var(--space-4); align-items:center; padding-inline:var(--space-2);}
+.uni-ways-table.is-teach > :is(.cd-table-head, .cd-table-row){grid-template-columns:minmax(6rem,1.2fr) minmax(5rem,1fr) minmax(6rem,1.2fr) minmax(6rem,1.4fr) 2rem;}
+.uni-books-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:minmax(8rem,2fr) minmax(5rem,1fr) minmax(4rem,1fr) 6rem 2rem; gap:var(--space-2); align-items:center; padding-inline:var(--space-2);}
+:is(.uni-ways-table, .uni-books-table) > .cd-table-row > *{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;}
+.uni-att-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:minmax(6rem,1fr) 6rem 8rem 6rem; gap:var(--space-4); align-items:center; padding-inline:var(--space-2);}
+.uni-total-row{margin-top:var(--space-2); border-top:1px solid var(--separator); border-radius:0;}   /* the final grade closes the ways of evaluating */
+.uni-held-table > :is(.cd-table-head, .cd-table-row){display:grid; grid-template-columns:9rem minmax(6rem,1fr) minmax(7rem,1fr) minmax(8rem,2fr) 2rem; gap:var(--space-4); align-items:center; padding-inline:var(--space-2);}
+.uni-check-line .btn{white-space:nowrap;}
+.uni-check-actions{display:flex; gap:var(--space-2); flex:none;} .uni-check-actions form{margin:0;}
+.uni-check-line{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin:0 0 var(--space-3); color:var(--fg-secondary); font-size:var(--text-sm);}
+@media (max-width:640px){ .uni-check-line{flex-direction:column; align-items:stretch; text-align:left;} .uni-check-actions{justify-content:flex-start;} .uni-check-line > span:empty{display:none;} }
+/* On a phone the course's tables keep their columns and scroll sideways inside their section, never the page. */
+@media (max-width:640px){ .uni-course .cd-table{overflow-x:auto;} .uni-course .cd-table > :is(.cd-table-head, .cd-table-row){min-width:34rem;} .uni-course .cd-table > .cd-table-head{position:static;} }
+.uni-row-opens{position:relative; cursor:pointer;}   /* a row that opens a window through a link over it, its ⋯ above the link */
+.uni-row-opens > .cd-table-more{position:relative; z-index:1;}
+.uni-slots-table{--cd-table-bg:var(--bg-surface, var(--bg-elevated));}
+.uni-plan-sum{margin:0 0 var(--space-2); color:var(--fg-secondary); font-size:var(--text-sm);}
 .uni-sec{background:var(--bg-card, transparent); border:1px solid var(--border); border-radius:var(--radius-lg, 12px); padding:var(--space-2) var(--space-3);}
 .uni-sec-title{margin:var(--space-2) 0 var(--space-1); font-size:var(--text-sm); font-weight:var(--font-weight-regular); color:var(--fg-secondary); text-transform:uppercase; letter-spacing:.08em;}
 .uni-line{display:grid; grid-template-columns:minmax(4.5rem, 7rem) 1fr auto; gap:var(--space-3); align-items:start; padding:var(--space-2) 0; border-top:1px solid var(--separator); color:inherit; text-decoration:none;}
@@ -4821,6 +4852,10 @@ input.is-greyed{opacity:.5; background:var(--bg-hover, transparent);}
 .uni-line-opens .uni-line-value a{position:relative; z-index:1;}
 .uni-line-chevron{color:var(--fg-tertiary); display:inline-flex;}
 .uni-line-add{color:var(--fg-tertiary);}
+/* A section title with arrows on the right (a course's lessons, month by month). */
+.uni-sec-title-nav{display:flex; align-items:center; justify-content:space-between;}
+.uni-sec-nav{display:inline-flex; gap:var(--space-1);}
+.uni-line-indent{padding-left:var(--space-3);}
 .uni-line-add:hover{color:var(--fg-primary);}
 @media (max-width:520px){.uni-line{grid-template-columns:1fr auto;}.uni-line-label{grid-column:1 / -1; font-size:var(--text-sm);}}
 .uni-grade-head{margin-top:var(--space-2);}
@@ -4996,7 +5031,6 @@ html[data-notebook-sidebar-collapsed] body main.accounts-page:has(.accounts-side
 .log-lines .log-card:first-child{border-top:0;}
 .log-lines .log-card-head{min-height:34px;}
 .log-lines .log-card.is-warning, .log-lines .log-card.is-error, .log-lines .log-card.is-critical{border-left-width:3px; padding-left:var(--space-2);}
-#timings .settings-table tbody td, #timings .settings-table thead th{height:34px; font-size:var(--text-sm);}
 .log-card-level{flex:none; width:72px; font-size:var(--text-sm); color:var(--fg-tertiary);}
 .log-card.is-warning .log-card-level{color:var(--warning, var(--fg-secondary));}
 .log-card.is-error .log-card-level, .log-card.is-critical .log-card-level{color:var(--danger);}
@@ -5051,17 +5085,15 @@ html[data-sidebar-expanded] .sidebar-explorer-tree{display:block;}
 
 /* Details view: a table with a header row; icons view: tiles. One click selects, the selection shows in the accent tint. */
 .explorer-list{grid-area:list; min-width:0;}
-.explorer-table{display:flex; flex-direction:column; border:1px solid var(--separator); border-radius:var(--radius-md); overflow:hidden; background:var(--bg-elevated);}
+/* The list has the one table look (ui/kit/table.css: cd-table, cd-table-head, cd-table-row); here only its columns. */
+.explorer-table{display:flex; flex-direction:column;}
 .explorer-thead, .explorer-tr{display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 96px; gap:var(--space-3); align-items:center; padding:0 var(--space-3);}
-.explorer-thead{height:32px; font-size:var(--text-sm); color:var(--fg-tertiary); border-bottom:1px solid var(--separator); background:var(--bg-secondary);}
-.explorer-tr{min-height:40px; border-bottom:1px solid var(--separator); cursor:default; user-select:none;}
-.explorer-tr:last-child{border-bottom:0;}
+.explorer-tr{cursor:default; user-select:none;}
 .explorer-name{display:flex; align-items:center; gap:var(--space-2); min-width:0;}
 .explorer-thumb{width:20px; height:28px; object-fit:cover; border-radius:2px; flex:none;}
 .explorer-cell{color:var(--fg-secondary); font-size:var(--text-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .explorer-item-title{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .explorer-item:hover{background:var(--row-hover);}
-.explorer-item.selected{background:var(--selected-bg);}
 .explorer-item:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
 .explorer-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:var(--space-2);}
 .explorer-tile{display:flex; flex-direction:column; align-items:center; gap:var(--space-1); padding:var(--space-3) var(--space-2); border-radius:var(--radius-md);
@@ -5633,8 +5665,6 @@ main.explorer-page{padding-left:0; padding-right:0;}
 @media (min-width:721px){main.explorer-page:has(> .page-header-region){padding-top:var(--hdr-total, var(--hdr-h, 56px));}}  /* phones: the header is sticky, not fixed, so no room is kept for it */
 main.explorer-page > .explorer{padding:0; column-gap:0;}
 .explorer-page .explorer-list{padding-right:0;}
-.explorer-page .explorer-table{border:0; border-radius:0; background:transparent;}
-.explorer-page .explorer-thead{position:sticky; top:0; z-index:1;}
 .explorer-page .explorer-tr:last-child{border-bottom:1px solid var(--separator);}
 .explorer-page .explorer-grid, .explorer-page .explorer-more, .explorer-page .explorer-month-row{padding:var(--space-2) var(--space-3);}
 .explorer-page .explorer-selection{margin:0; border-width:0 0 1px; border-radius:0;}
@@ -5853,46 +5883,13 @@ main.explorer-page .explorer-info-hint{text-align:center;}
 /* A phone has its own Back; the room goes to the search. */
 @media (max-width:600px){.app-header-region [data-history-back], .app-header-region [data-history-forward]{display:none !important;}}
 
-/* All apps (layout audit 2026-12-11, option B): the sidebar holds the pinned apps (chosen in Settings, Appearance, Sidebar); this
-   panel, opened from its foot, holds every app under four headings. On a phone the drawer shows it as a grid in place of the
-   pinned links (István 2026-12-11). */
-.sidebar-all-apps-btn.is-open{background:var(--hover-bg, rgba(0,0,0,.06));}
-.all-apps-panel{
-  position:fixed; left:60px; bottom:12px; z-index:calc(var(--z-rail) + 1);
-  width:min(440px, calc(100vw - 80px)); max-height:min(80vh, 640px); overflow-y:auto;
-  padding:var(--space-3) var(--space-3) var(--space-2);
-  background:var(--surface-container-high); border-radius:var(--radius-lg); box-shadow:var(--elevation-3);
-  text-align:left;
-}
-.all-apps-panel[hidden]{display:none;}
-html[data-sidebar-expanded] .all-apps-panel{left:248px;}
-/* Sound, Pineart and Captures (is-app): the button sits at the foot of their own 232px sidebar, the panel opens beside it. */
-.all-apps-panel.is-app{left:calc(232px + var(--space-2)); z-index:60;}
-.all-apps-group + .all-apps-group{margin-top:var(--space-3);}
-.all-apps-title{padding:0 6px 4px; font-size:var(--text-sm); color:var(--fg-tertiary);}
-.all-apps-grid{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:2px;}
-.all-apps-tile{border-radius:var(--radius-md, 8px);}
-.all-apps-tile:hover, .all-apps-tile:focus-within{background:var(--hover-bg, rgba(0,0,0,.05));}
-.all-apps-tile.is-current .all-apps-name{font-weight:var(--font-weight-regular);}
-.all-apps-link{display:flex; align-items:center; gap:8px; padding:8px; color:var(--fg-primary); text-decoration:none; min-width:0;}
-.all-apps-icon{display:inline-flex; color:var(--fg-secondary);}
-.all-apps-name{font-size:var(--text-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-@media (max-width:720px){
-  .tabbar .tab-btn-app, .tabbar .sidebar-all-apps-btn{display:none;}
-  .tabbar .mobile-nav-handle{order:-2;}
-  .tabbar .all-apps-panel, .tabbar .all-apps-panel[hidden]{
-    display:block; order:-1; position:static; width:100%; max-height:none; overflow:visible;
-    box-shadow:none; background:none; padding:var(--space-1) 0 var(--space-2);
-  }
-  .all-apps-grid{grid-template-columns:repeat(4, minmax(0, 1fr)); gap:4px;}
-  .all-apps-link{flex-direction:column; gap:6px; padding:10px 2px; text-align:center;}
-  .all-apps-icon{width:44px; height:44px; align-items:center; justify-content:center; border-radius:12px; background:var(--surface-container, rgba(0,0,0,.05));}
-  .all-apps-tile.is-current .all-apps-icon{background:var(--accent); color:var(--on-accent, #fff);}
-  .all-apps-name{font-size:12px; max-width:100%;}
-  .all-apps-tile:hover, .all-apps-tile:focus-within{background:none;}
-  /* In an app's drawer the panel opens over it, across the screen. */
-  .all-apps-panel.is-app{left:var(--space-2); right:var(--space-2); bottom:var(--space-2); width:auto;}
-}
+/* Every app in the sidebar (István 2026-12-24): each app link shows its icon on the app's own colour (.cd-app-color, ui/kit/kit.css);
+   there is no All apps. On a folded rail only the squares show. */
+.tabbar .app-square{display:inline-flex; align-items:center; justify-content:center; flex:none; width:24px; height:24px; border-radius:7px; font-style:normal;}
+.tabbar .app-square svg{width:15px; height:15px; color:#fff;}
+/* On the rail the square sits in the middle of its highlight (István 2026-12-25): the old tab padding leaned it right and down. */
+@media (min-width:721px){ html:not([data-sidebar-expanded]) .tabbar :is(.tab-btn-app, .tab-btn-space){padding:0; flex-direction:row; justify-content:center; align-items:center;} }
+@media (max-width:720px){ .tabbar .mobile-nav-handle{order:-2;} }
 .settings-field-hint.settings-field-warn{color:var(--warning-fg, #b45309);}
 /* A link inside the header's Filters panel looks like the panel's own options, not like the white buttons on the green header. */
 .page-header-region .page-header-narrow .page-header-narrow-actions .header-filters-panel a.btn.ghost{color:var(--fg-primary); background:none; border:1px solid var(--border); border-radius:14px; height:28px;}
@@ -5988,10 +5985,10 @@ html[data-sidebar-expanded] .all-apps-panel{left:248px;}
 .accounts-health-inline .accounts-health-bar{width:96px; margin:0;}
 .accounts-health-inline .accounts-health-text{white-space:nowrap;}
 
-/* Pineart and Captures keep their own sidebar, like Sound (István 2026-12-12). On a phone Captures opens it as a drawer from
-   the header's sidebar button, and Pineart keeps its Add button (its places are in its own bottom bar). */
+/* The web apps keep their own sidebar (István 2026-12-12). On a phone every one opens it as a drawer from the header's sidebar
+   button (István 2026-12-24), and Pineart keeps its Add button on the bar. */
 @media (max-width:720px){
-  .app-header-region.cap-top .page-header-narrow .header-sidebar-btn{display:inline-grid !important; place-items:center; order:0; margin-right:0;}
+  .app-header-region .page-header-narrow .header-sidebar-btn{display:inline-grid !important; place-items:center; order:0; margin-right:0;}
   .app-header-region.pa-hdr .page-header-narrow:not(.is-more-open) .page-header-narrow-actions > .pa-add.pa-add{display:inline-grid !important; order:2; margin:0;}
 }
 

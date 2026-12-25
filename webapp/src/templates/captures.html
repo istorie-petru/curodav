@@ -1,9 +1,10 @@
-{# Captures' page, drawn by its own worker (src/apps/captures/web.py) for the signed-in account: the hub's header parts that read
-   Curodav's own profile (the banner, the bell, the all-apps panel) are not here; Settings and Sign out are Captures' own. #}
-{% from "_inputs.html" import search_input %}
+{# Captures' page, drawn by its own worker (src/apps/captures/web.py) for the signed-in account, in Captures' frame
+   (src/apps/captures/templates/captures_frame.html): the header with the search, Picture size, Select and Add, the avatar menu
+   (Settings, Sign out), the sidebar and a phone's bar of places. #}
+{% import "captures_frame.html" as frame with context %}
 {% from "_header_bar.html" import header_bar with context %}
 <!DOCTYPE html>
-<html lang="{{ language() }}" data-palette="{{ color_theme(request) }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
+<html lang="{{ language() }}" data-palette="{{ look.theme }}" data-mode="{{ color_mode(request) }}" data-week-start="{{ week_start(request) }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,55 +16,24 @@
     <link rel="stylesheet" href="{{ static_url('ui/kit.css') }}">
     <link rel="stylesheet" href="{{ static_url('themes.css') }}">
     <link rel="stylesheet" href="{{ static_url('captures/captures.css') }}">
+    {# The account's accent (kit/look.py): the admin's from the hub, the default green for everyone else. #}
+    <style nonce="{{ csp_nonce() }}">:root{--accent:{{ look.accent }};--fg-on-accent:{{ look.ink }};}</style>
     <script src="{{ static_url('ui/theme.js') }}"></script>
 </head>
 <body class="cap">
 {% include "_icons_sprite.html" %}
-{# The header bar every page has (<cd-header-bar>, static/ui/kit/header.js): side panel, the search (Captures only), two page
-   tools, Add, then Settings in the end slot. Captures has no Curodav profile here, so the bar shows the accent. #}
-<cd-header-bar app="captures" class="page-header-region app-header-region cap-top" side="[data-drawer]">
-    <button type="button" class="cap-drawer-btn" data-drawer hidden aria-expanded="false" aria-controls="capSide" aria-label="{{ _("Menu") }}"></button>
+{# At most two page buttons besides Add (canon 2.2): Picture size opens its menu, Select starts choosing. #}
+{% call frame.header() %}
     {{ header_bar(scope='Captures', label='Search places, albums, folders, files, dates and cameras', live=true, filters_attr='data-filters aria-pressed="false"',
         field={'id': 'capQuery', 'spellcheck': 'false', 'role': 'combobox', 'aria-expanded': 'false', 'aria-controls': 'capSuggest', 'aria-autocomplete': 'list'}) }}
     <div slot="keep" class="cap-suggest" id="capSuggest" role="listbox" aria-label="{{ _("Suggestions") }}" hidden></div>
-    <span class="cap-density" role="group" aria-label="{{ _("Picture size") }}">
-        <button type="button" class="icon-btn" data-size="-1" title="{{ _("Smaller pictures") }}" aria-label="{{ _("Smaller pictures") }}">{{ icon('minus', 'icon-sm') }}</button>
-        <button type="button" class="icon-btn" data-size="1" title="{{ _("Bigger pictures") }}" aria-label="{{ _("Bigger pictures") }}">{{ icon('plus', 'icon-sm') }}</button>
-    </span>
+    <button type="button" class="icon-btn cap-size-btn" data-size-menu aria-haspopup="menu" title="{{ _("Picture size") }}" aria-label="{{ _("Picture size") }}">{{ icon('zoom-in', 'icon-sm') }}</button>
     <button type="button" class="icon-btn" data-select aria-pressed="false" title="{{ _("Select") }}" aria-label="{{ _("Select") }}">{{ icon('square-check', 'icon-sm') }}</button>
-    <button type="button" class="header-add cap-add" data-add title="{{ _("Add") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('plus', 'icon-sm') }}</button>
-    <div slot="end" class="header-end"><a class="icon-btn cap-account" href="/captures/settings" title="{{ account.name }} · {{ _("Settings") }}" aria-label="{{ _("Settings") }}">{{ icon('settings', 'icon-sm') }}</a></div>
-</cd-header-bar>
-<aside class="cap-side" id="capSide" aria-label="{{ _("Captures") }}">
-    <div class="cap-side-brand"><span class="cap-mark">{{ icon('camera', 'icon-sm') }}</span>{{ _("Captures") }}</div>
-    <nav class="cap-nav" aria-label="{{ _("Views") }}">
-        <a href="#/" data-tab="all">{{ icon('images', 'icon-sm') }}<span>{{ _("Timeline") }}</span></a>
-        <a href="#/videos" data-tab="videos">{{ icon('film', 'icon-sm') }}<span>{{ _("Videos") }}</span></a>
-        <a href="#/favourites" data-tab="favourites">{{ icon('heart', 'icon-sm') }}<span>{{ _("Favourites") }}</span></a>
-        <a href="#/people" data-tab="people" hidden>{{ icon('users', 'icon-sm') }}<span>{{ _("People") }}</span></a>
-        <a href="#/places" data-tab="places">{{ icon('map-pin', 'icon-sm') }}<span>{{ _("Places") }}</span></a>
-        <a href="#/folders" data-tab="folders">{{ icon('folder', 'icon-sm') }}<span>{{ _("Folders") }}</span></a>
-        <a href="#/similar" data-tab="similar">{{ icon('copy', 'icon-sm') }}<span>{{ _("Similar") }}</span></a>
-    </nav>
-    <div class="cap-side-label">{{ _("Albums") }}</div>
-    <nav class="cap-nav" aria-label="{{ _("Albums") }}" data-side-albums></nav>
-    <nav class="cap-nav" aria-label="{{ _("All albums") }}">
-        <a href="#/albums" data-tab="albums">{{ icon('library', 'icon-sm') }}<span>{{ _("All albums") }}</span></a>
-    </nav>
-    <div class="cap-side-sep"></div>
-    <nav class="cap-nav" aria-label="{{ _("Kept apart") }}">
-        <a href="#/archive" data-tab="archive">{{ icon('archive', 'icon-sm') }}<span>{{ _("Archive") }}</span></a>
-        <a href="#/bin" data-tab="bin">{{ icon('trash', 'icon-sm') }}<span>{{ _("Bin") }}</span></a>
-    </nav>
-    <span class="cap-side-fill"></span>
-    <nav class="cap-nav" aria-label="{{ _("Account") }}">
-        <a href="/captures/settings">{{ icon('settings', 'icon-sm') }}<span>{{ account.name }}</span></a>
-        <form method="post" action="/captures/signout"><button type="submit" class="cap-signout">{{ icon('log-out', 'icon-sm') }}<span>{{ _("Sign out") }}</span></button></form>
-    </nav>
-</aside>
-<div class="cap-scrim" data-scrim hidden></div>
+    <button type="button" class="header-add cap-add" data-add title="{{ _("Add pictures and videos") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('plus', 'icon-sm') }}</button>
+{% endcall %}
+{{ frame.sidebar() }}
 <main class="cap-main" id="view" tabindex="-1"></main>
-<button type="button" class="btn primary cap-fab" data-add title="{{ _("Add") }}" aria-label="{{ _("Add pictures and videos") }}">{{ icon('upload', 'icon-sm') }}</button>
+{{ frame.tabbar() }}
 <div class="cap-scrub" id="scrub" aria-hidden="true" hidden><span class="cap-scrub-track"></span><span class="cap-scrub-thumb"></span><span class="cap-scrub-bubble"></span></div>
 <script src="{{ static_url('icon_library.js') }}" data-src="{{ static_url('icons/lucide-library.svg') }}"></script>
 {% include "_i18n_script.html" %}

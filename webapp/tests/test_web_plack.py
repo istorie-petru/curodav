@@ -46,7 +46,7 @@ def _item(client, uid):
 
 def test_the_page_loads_with_its_own_look(client):
     page = client.get("/plack").text
-    assert "plack/plack.js" in page and "plack/favicon.svg" in page and "data-plk-filters" in page
+    assert "plack/plack.js" in page and "plack/favicon-books.svg" in page and "data-plk-filters" in page
     assert 'data-palette="fidelity"' in page and "ui/theme.js" in page
 
 
@@ -113,8 +113,8 @@ def test_a_plack_host_opens_plack_at_its_root(client):
 
 def test_plack_is_a_web_app_and_an_app_in_the_sidebar(client, monkeypatch):
     assert "plack" in {key for key, *_ in web_apps.APPS}
-    assert sidebar_apps.BY_KEY["plack"].href == "/plack"
-    assert any("plack" in apps for _, apps in sidebar_apps.GROUPS)
+    assert sidebar_apps.BY_KEY["plack"].href == "/plack/books"
+    assert "plack" in sidebar_apps.WEB_APPS  # opened from the profile menu, not the sidebar (István 2026-12-24)
     monkeypatch.setenv("CC_MODULES", "notebook")
     assert client.get("/plack").status_code == 404
 
@@ -656,3 +656,23 @@ def test_the_first_pages_give_an_author_beside_the_title(client):
     assert got["title"] == "Pădurea Spânzuraților" and got["authors"] == ["Liviu Rebreanu"]
     client.patch(f"/api/v1/media/items/{uid}", json={"authors": got["authors"]}, headers=ORIGIN)
     assert [a["family"] for a in _entry(client, uid)["authors"]] == ["Rebreanu"]
+
+
+def test_plack_parts_are_pages_of_their_own(client):
+    """Plack Books, Asiart, Video and Games (István 2026-12-23): each its own page; /plack alone is Books, an asked entry goes along."""
+    html = {"accept": "text/html"}
+    for part, name in (("books", "Plack Books"), ("asiart", "Plack Asiart"), ("video", "Plack Video"), ("games", "Plack Games")):
+        page = client.get(f"/plack/{part}", headers=html)
+        assert page.status_code == 200 and f'data-part="{part}"' in page.text and name in page.text, part
+    assert client.get("/plack/nothing", headers=html).status_code == 404
+    got = client.get("/plack?open=abc", headers=html, follow_redirects=False)
+    assert got.status_code == 307 and got.headers["location"] == "/plack/books?open=abc"
+
+
+def test_the_web_apps_stay_out_of_the_sidebar(client):  # István 2026-12-24: they remain in the profile menu
+    with db.connect(client.app.state.settings.db_path, reuse_schema=True) as conn:
+        sidebar_apps.save(conn, [{"key": "dashboard", "shown": True}, {"key": "plack", "shown": True}])
+        rows = {r["key"]: r for r in sidebar_apps.layout(conn)}
+        assert not set(sidebar_apps.WEB_APPS) & set(rows)
+        assert not set(sidebar_apps.WEB_APPS) & {r["key"] for g in sidebar_apps.grouped(list(rows.values())) for r in g["apps"]}
+    assert 'href="/plack/books"' not in client.get("/").text.split('id="mobile-nav-drawer"')[1].split("</nav>")[0]

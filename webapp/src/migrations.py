@@ -51,6 +51,16 @@ def _modules_stay_on(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT INTO app_meta (key, value) VALUES ('modules_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (",".join(sorted(keys)),))
 
 
+def _pineart_on(conn: sqlite3.Connection) -> None:
+    """Pineart became a module of its own and Feeds moved into it (István 2026-12-24). An installation that already existed keeps
+    Pineart, and with it its feeds and saved links, on."""
+    if not getattr(_run, "existing_install", False):
+        return
+    row = conn.execute("SELECT value FROM app_meta WHERE key = 'modules_enabled'").fetchone()
+    keys = {k for k in ((row[0] if row else "") or "").split(",") if k} | {"pineart"}
+    conn.execute("INSERT INTO app_meta (key, value) VALUES ('modules_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (",".join(sorted(keys)),))
+
+
 def _citation_handles(conn: sqlite3.Connection) -> None:
     """Library sources get a handle the first time a note cites them; sources already cited in a note get theirs now."""
     conn.execute("CREATE TABLE IF NOT EXISTS citation_handles (handle TEXT PRIMARY KEY COLLATE NOCASE, citation_uid TEXT NOT NULL, "
@@ -288,6 +298,15 @@ def _list_snapshots(conn: sqlite3.Connection) -> None:
 def _task_reminders(conn: sqlite3.Connection) -> None:
     if "reminders_json" not in {r[1] for r in conn.execute("PRAGMA table_info(tasks)")}:
         conn.execute("ALTER TABLE tasks ADD COLUMN reminders_json TEXT NOT NULL DEFAULT '[]'")
+
+
+def _links_and_feed(conn: sqlite3.Connection) -> None:
+    """The links registry and the changes feed for the apps beside the hub (SP-6): two new tables and the triggers that fill the
+    feed. Nothing that exists is changed."""
+    from . import change_feed, hub_links
+
+    conn.executescript(hub_links.TABLE)
+    change_feed.install(conn)
 
 
 def _events_remind_as_they_say(conn: sqlite3.Connection) -> None:
@@ -751,6 +770,9 @@ MIGRATIONS: list[Migration] = [
     Migration(188, "Tasks keep reminders, in minutes before they are due, as events do", _task_reminders),
     Migration(189, "Events that were told at their start without a reminder of their own keep it as a real reminder", _events_remind_as_they_say,
               destructive=True),
+    Migration(190, "Apps beside the hub keep links to their items, and a changes feed tells them what changed", _links_and_feed),
+    Migration(191, "Academic courses you teach keep each lesson's plans, worksheet and note, and syllabus topics may carry hours", migrations_university.lessons),
+    Migration(192, "Pineart is a module of its own and holds Feeds; an existing installation keeps it on", _pineart_on),
 ]
 
 

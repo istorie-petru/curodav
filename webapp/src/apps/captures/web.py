@@ -9,11 +9,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 
-from ..kit.signin import account
+from ..kit import look
+from ..kit.signin import account, connection
 
 router = APIRouter(prefix="/captures", tags=["captures"])
 
 
 @router.get("")
-def page(request: Request, user: dict[str, Any] = Depends(account)):
-    return request.app.state.pages.TemplateResponse(request, "captures.html", {"account": user})
+def page(request: Request, conn=Depends(connection), user: dict[str, Any] = Depends(account)):
+    return request.app.state.pages.TemplateResponse(request, "captures.html", {"account": user, "look": look.of(conn, user, "/captures")})

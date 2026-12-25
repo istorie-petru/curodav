@@ -218,15 +218,16 @@ def change(conn: sqlite3.Connection, account_id: int, name: str | None = None, s
 
 # ---------------------------------------------------------------- two-step sign-in
 
-def two_step_start(conn: sqlite3.Connection, account_id: int) -> tuple[str, str]:
-    """A key that waits for a correct code before two-step turns on: (key, otpauth link for the QR code)."""
+def two_step_start(conn: sqlite3.Connection, account_id: int, issuer: str = "Curodav") -> tuple[str, str]:
+    """A key that waits for a correct code before two-step turns on: (key, otpauth link for the QR code). `issuer` is what the
+    authenticator app shows above the code, "Curodav Captures" for Captures."""
     account = get(conn, account_id)
     key = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
     conn.execute("UPDATE accounts SET totp_pending = ? WHERE id = ?", (key, account_id))
     conn.commit()
     from urllib.parse import quote
 
-    return key, f"otpauth://totp/{quote('Curodav Captures')}:{quote(account['username'])}?secret={key}&issuer={quote('Curodav Captures')}&digits=6&period=30"
+    return key, f"otpauth://totp/{quote(issuer)}:{quote(account['username'])}?secret={key}&issuer={quote(issuer)}&digits=6&period=30"
 
 
 def _step(key: str, code: str) -> int | None:

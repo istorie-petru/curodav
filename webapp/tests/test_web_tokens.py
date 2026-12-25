@@ -54,6 +54,16 @@ def test_a_token_opens_its_own_app_only(app_client):
         assert conn.execute("SELECT COUNT(*) FROM api_activity").fetchone()[0] == 0
 
 
+def test_pineart_reads_feeds_and_links_but_no_other_app_does(app_client):
+    """Pineart's articles and bookmarks (5.9.1) go through Feeds' own routes; Sound's and Plack's tokens still cannot."""
+    _login(app_client)
+    pineart, sound, plack = (_token(app_client, app).json()["token"] for app in ("pineart", "sound", "plack"))
+    get = lambda path, secret: app_client.get("/api/v1" + path, headers=_bearer(secret)).status_code
+    assert get("/feeds", pineart) == 200 and get("/feeds/items", pineart) == 200 and get("/links", pineart) == 200
+    assert get("/feeds", sound) == 403 and get("/links", plack) == 403
+    assert get("/notes", pineart) == 403 and get("/media/music/library", pineart) == 403
+
+
 def test_a_token_that_ran_out_is_told_apart_and_does_not_count_as_guessing(app_client):
     _login(app_client)
     old = _token(app_client, "plack").json()["token"]

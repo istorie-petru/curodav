@@ -2,6 +2,7 @@
 {% from "_page_header_narrow.html" import page_header_narrow with context %}
 {% from "_header_bar.html" import header_bar %}
 {% from "_action_menu.html" import action_menu %}
+{% from "_empty_state.html" import empty_state %}
 {% block title %}{{ d.name }}{% endblock %}
 {# The course sheet: sections of three-column lines (what, its value, its actions on the far right). The last line of a section adds to it. #}
 {% macro edit_btn(url, label) %}{% set label = label|tr %}<a href="{{ url }}" data-modal class="icon-btn" title="{{ label|tr }}" aria-label="{{ label|tr }}">{{ icon('sliders-horizontal', 'icon-sm') }}</a>{% endmacro %}
@@ -19,73 +20,221 @@
 {% endmacro %}
 {% macro g(v) %}{{ '%g'|format(v) }}{% endmacro %}
 {% block content %}
-{% call page_header_narrow(d.name, d.icon or 'book-open', icon_color=d.color, banner=banner, banner_image_scope=banner_image_scope) %}
+{% call page_header_narrow(d.name, d.icon or 'book-open', icon_color=d.color, banner=banner, banner_image_scope=banner_image_scope, views=views) %}
 {{ header_bar() }}
     {{ edit_btn('/settings/academic/discipline/' ~ enc ~ '/edit', 'The discipline: name, look, code, credits') }}
 {% endcall %}
 {% include "_flash.html" %}
 {% set sheet_url = '/settings/academic/sheet/' ~ enc ~ '?section=' %}
 {% set st = standing %}
-<div class="uni-course">
+<div class="uni-course{{ " uni-course-wide" if view != "course" }}">
+{% if view == 'course' %}
 <section class="uni-sec">
     {% call line('Short name', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{{ short }}{% endcall %}
     {% call line('Taught as', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if kinds %}{{ kinds|map(attribute='label')|join(', ') }}{% else %}<span class="text-muted">{{ _("Add classes to the timetable") }}</span>{% endif %}{% endcall %}
 </section>
 
 <section class="uni-sec">
-    <h2 class="uni-sec-title">{{ _("Timetable") }}</h2>
-    {% for s in slots %}
-    {% call line(s.kind_label, '/settings/academic/slot/' ~ s.series_uid ~ '/edit', 'Open the ' ~ s.kind_label|lower, items=[
-        {'href': '/settings/academic/slot/' ~ s.series_uid ~ '/edit', 'icon': 'edit', 'label': _('Edit'), 'modal': true},
-        {'form_action': '/settings/academic/slot/' ~ s.series_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete all classes of this slot?'}]) %}
-        {{ s.weekday_name }} {{ s.start }} {{ _("to") }} {{ s.end }}{% if s.weeks != 'all' %}, {{ s.weeks }} {{ _("weeks") }}{% endif %}{% if s.room %}, {{ s.room }}{% endif %}{% if s.teacher_names %}<small class="uni-line-sub">{{ s.teacher_names }}</small>{% endif %}
-    {% endcall %}
-    {% endfor %}
-    {{ add_line('/settings/academic/slot/new?discipline=' ~ enc, 'Add a class to the timetable') }}
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Timetable") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/slot/new?discipline={{ enc }}" data-modal aria-label="{{ _("Add a class to the timetable") }}" title="{{ _("Add a class to the timetable") }}">{{ icon('plus', 'icon-sm') }}</a></span></h2>
+    {# the weekly classes as a table in the one table look (components.md K14); a row opens its class, its ⋯ deletes it #}
+    {% if slots %}
+    <div class="cd-table uni-slots-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Kind") }}</span><span role="columnheader">{{ _("Day") }}</span><span role="columnheader">{{ _("Time") }}</span><span role="columnheader">{{ _("Weeks")|tr }}</span><span role="columnheader">{{ _("Room") }}</span><span></span></div>
+        {% for s in slots %}
+        <div class="cd-table-row uni-row-opens" role="row">
+            <span role="cell">{{ s.kind_label|tr }}</span>
+            <span role="cell">{{ s.weekday_name|tr }}</span>
+            <span role="cell">{{ s.start }}–{{ s.end }}</span>
+            <span role="cell">{{ _("Every week") if s.weeks == 'all' else (_("Odd weeks") if s.weeks == 'odd' else _("Even weeks")) }}</span>
+            <span role="cell" title="{{ s.teacher_names or '' }}">{{ s.room or '' }}</span>
+            <span class="cd-table-more">{{ action_menu([{'form_action': '/settings/academic/slot/' ~ s.series_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': _('Delete'), 'danger': true, 'confirm': 'Delete all classes of this slot?'}], _('Actions for %(what)s', what=s.kind_label|tr)) }}</span>
+            <a class="uni-line-open" href="/settings/academic/slot/{{ s.series_uid }}/edit" data-modal aria-label="{{ _('Edit') }}: {{ s.kind_label|tr }}, {{ s.weekday_name|tr }} {{ s.start }}"></a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('No timetable yet', 'clock', none, 'compact') }}
+    {% endif %}
+</section>
+
+{% endif %}
+{% if role == 'teach' and view == 'plan' %}
+{# The syllabus of a course you teach: each unit with its hours and how many of its lessons are placed and taught, as a table in the one table look
+   (components.md K14), under the year plan's totals; a row opens the unit. #}
+<section class="uni-lessons">
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Units") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/unit/new?discipline={{ enc }}" data-modal aria-label="{{ _("Add a unit with its hours") }}" title="{{ _("Add a unit with its hours") }}">{{ icon('plus', 'icon-sm') }}</a></span></h2>
+    {% if units.rows %}
+    <p class="uni-plan-sum">{{ _("%(h)s hours planned for %(c)s classes", h=g(units.hours), c=units.classes) }}{% if units.hours > units.classes %} <span class="is-warning">{{ _("More hours than classes in the period") }}</span>{% endif %}</p>
+    <div class="cd-table uni-units-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Unit") }}</span><span role="columnheader">{{ _("Title") }}</span><span role="columnheader" class="is-num">{{ _("Hours") }}</span><span role="columnheader" class="is-num">{{ _("Taught") }}</span><span role="columnheader" class="is-num">{{ _("Lessons") }}</span></div>
+        {% for u in units.rows %}
+        <a class="cd-table-row" role="row" href="/settings/academic/unit/{{ u.uid }}/edit?discipline={{ enc }}" data-modal aria-label="{{ _("Open the unit") }}, {{ u.title }}">
+            <span role="cell">{{ u.number }}</span>
+            <span role="cell" class="cd-table-main">{{ u.title }}</span>
+            <span role="cell" class="is-num">{{ g(u.hours) if u.hours is not none else '' }}</span>
+            <span role="cell" class="is-num">{{ u.taught }}</span>
+            <span role="cell" class="is-num">{{ u.planned }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('No units yet', 'list', none, 'compact') }}
+    {% endif %}
+</section>
+
+{% endif %}
+{% if role != 'teach' and view == 'attendance' %}
+{# A course you study (István 2026-12-24): every class held, newest first, with how it went, as a table in the one table look
+   (components.md K14). A row opens the class's attendance; its ⋯ marks it at once. The classes of the last week nobody marked are
+   asked about on the Academic page until "All checked". #}
+<section class="uni-lessons">
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Classes held") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/attendance/{{ enc }}" data-modal aria-label="{{ _("Edit the absences allowed") }}" title="{{ _("Edit the absences allowed") }}">{{ icon('sliders-horizontal', 'icon-sm') }}</a></span></h2>
+    <p class="uni-plan-sum">{% for a in attendance %}{{ (a.label ~ 's')|tr }}: {{ _("%(a)s missed", a=(a.missed)) }}{% if a.limit is not none %}, {{ _("%(a)s left", a=(a.left)) }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {# the two things done here most: a class that was not on the timetable, and "I looked them over" (István 2026-12-24) #}
+    <div class="uni-check-line">
+        <span>{% if att.unchecked %}{{ _("Unmarked classes count as attended.") }}{% endif %}</span>
+        <span class="uni-check-actions">
+            <a class="btn ghost btn-sm" href="/settings/academic/class/new?discipline={{ enc }}&back=attendance" data-modal>{{ icon('plus', 'icon-sm') }} {{ _("Add a class") }}</a>
+            {% if att.unchecked %}<form method="post" action="/settings/academic/attendance/{{ enc }}/checked"><button class="btn ghost btn-sm" type="submit">{{ icon('check', 'icon-sm') }} {{ _("All checked") }}</button></form>{% endif %}
+        </span>
+    </div>
+    {% if att.classes_held %}
+    <div class="cd-table uni-held-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Date") }}</span><span role="columnheader">{{ _("Class") }}</span><span role="columnheader">{{ _("Status") }}</span><span role="columnheader">{{ _("Note") }}</span><span></span></div>
+        {% for c in att.classes_held %}
+        {% set quick = [] %}{% for k in ['attended', 'missed', 'excused', 'marked_present', 'cancelled'] if k != c.status %}{% set _v = quick.append({'form_action': '/university/class/' ~ c.uid ~ '/attendance', 'fields': {'status': k, 'keep_note': '1', 'back': 'attendance'}, 'icon': 'check', 'label': statuses[k]}) %}{% endfor %}
+        <div class="cd-table-row uni-row-opens{{ ' is-unchecked' if c.uid in att.unchecked }}" role="row">
+            <span role="cell" class="cd-table-main">{{ c.date|short_day }} {{ c.start }}</span>
+            <span role="cell">{{ c.kind_label|tr }} {{ c.number }}</span>
+            <span role="cell"><span class="cell-tag tag-{{ c.tone }}">{{ c.status_label|tr }}</span></span>
+            <span role="cell">{{ c.note }}</span>
+            <span class="cd-table-more">{{ action_menu(quick, _('Actions for %(what)s', what=(c.date|short_day))) }}</span>
+            <a class="uni-line-open" href="/university/class/{{ c.uid }}/attendance?back=attendance" data-modal aria-label="{{ _("Attendance") }}: {{ c.date|short_day }} {{ c.start }}"></a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('No classes held yet', 'calendar', none, 'compact') }}
+    {% endif %}
+</section>
+{% endif %}
+{% if role == 'teach' and view == 'lessons' %}
+{# A course you teach (academic_teach.py): each class of the month with its unit, lesson plans, worksheet and note, as a table in the one table
+   look (components.md K14); a row opens the lesson. #}
+<section class="uni-lessons">
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ lessons.label }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="?view=lessons&month={{ lessons.prev }}{{ keep }}" aria-label="{{ _("Previous month") }}" data-smart-link>{{ icon('chevron-left', 'icon-sm') }}</a><a class="icon-btn" href="?view=lessons&month={{ lessons.next }}{{ keep }}" aria-label="{{ _("Next month") }}" data-smart-link>{{ icon('chevron-right', 'icon-sm') }}</a></span></h2>
+    {% if lessons.rows %}
+    <div class="cd-table uni-lessons-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Date") }}</span><span role="columnheader">{{ _("Lesson plans") }}</span><span role="columnheader">{{ _("Unit") }}</span><span role="columnheader">{{ _("Worksheet") }}</span><span role="columnheader">{{ _("Note") }}</span></div>
+        {% for r in lessons.rows %}
+        <a class="cd-table-row" role="row" href="/settings/academic/lesson/{{ r.uid }}/edit?discipline={{ enc }}" data-modal aria-label="{{ _("Open the lesson") }}, {{ r.day|short_day }} {{ r.start }}">
+            <span role="cell">{{ r.day|short_day }} {{ r.start }}</span>
+            <span role="cell" class="cd-table-main">{% for p in r.plans %}{{ p.title }}{% if not loop.last %}, {% endif %}{% else %}<span class="text-muted">{{ _("No plan yet") }}</span>{% endfor %}</span>
+            <span role="cell">{{ r.topic or '' }}</span>
+            <span role="cell">{{ r.worksheet.title if r.worksheet else '' }}</span>
+            <span role="cell">{{ r.note or '' }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('No lessons this month' if slots else 'No lessons yet', 'calendar', none, 'compact') }}
+    {% endif %}
+</section>
+{% endif %}
+
+{% if view == 'course' %}
+{% if role != 'teach' %}
+<section class="uni-sec">
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Attendance") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/attendance/{{ enc }}" data-modal aria-label="{{ _("Edit the absences allowed") }}" title="{{ _("Edit the absences allowed") }}">{{ icon('sliders-horizontal', 'icon-sm') }}</a></span></h2>
+    {# what each kind of class allows and how much of it is used, as a table in the one table look (components.md K14); a row opens the limits #}
+    {% if attendance %}
+    <div class="cd-table uni-att-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Kind") }}</span><span role="columnheader" class="is-num">{{ _("Missed") }}</span><span role="columnheader" class="is-num">{{ _("Allowed") }}</span><span role="columnheader" class="is-num">{{ _("Left") }}</span></div>
+        {% for a in attendance %}
+        <div class="cd-table-row uni-row-opens{{ ' is-over' if a.over }}" role="row">
+            <span role="cell">{{ (a.label ~ 's')|tr }}</span>
+            <span role="cell" class="is-num">{{ a.missed }}</span>
+            <span role="cell" class="is-num">{% if a.limit is not none %}{{ a.limit }}{% if a.percent is not none and a.number is none %} ({{ g(a.percent) }}%){% endif %}{% else %}<span class="text-muted">{{ _("No limit") }}</span>{% endif %}</span>
+            <span role="cell" class="is-num{{ ' is-warning' if a.over }}">{% if a.left is not none %}{{ a.left }}{% endif %}</span>
+            <a class="uni-line-open" href="/settings/academic/attendance/{{ enc }}" data-modal aria-label="{{ _("Edit the absences allowed") }}: {{ (a.label ~ 's')|tr }}"></a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('Choose what the course has first', 'users', none, 'compact') }}
+    {% endif %}
+</section>
+{% endif %}
+
+<section class="uni-sec">
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Examination") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/evaluation/new?discipline={{ enc }}" data-modal aria-label="{{ _("Add a way of evaluating") }}" title="{{ _("Add a way of evaluating") }}">{{ icon('plus', 'icon-sm') }}</a></span></h2>
+    {# the ways of evaluating as a table in the one table look (components.md K14); a row opens its way, its ⋯ adds a date or opens the grades #}
+    {% if st.ways %}
+    <div class="cd-table uni-ways-table{{ ' is-teach' if role == 'teach' }}" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Name") }}</span><span role="columnheader">{{ _("Type") }}</span>
+            {% if role != 'teach' %}<span role="columnheader" class="is-num">{{ _("Weight") }}</span><span role="columnheader" class="is-num">{{ _("Grade") }}</span>{% endif %}
+            <span role="columnheader">{{ _("Dates") }}</span>{% if role == 'teach' %}<span role="columnheader">{{ _("Lesson plans") }}</span>{% endif %}<span></span></div>
+        {% for w in st.ways %}
+        {% set ns = namespace(plans=[]) %}{% for m in w.milestones %}{% set ns.plans = ns.plans + examined.get(m.uid, []) %}{% endfor %}
+        <div class="cd-table-row uni-row-opens" role="row">
+            <span role="cell">{{ w.name }}</span>
+            <span role="cell">{{ w.form or '' }}</span>
+            {% if role != 'teach' %}<span role="cell" class="is-num">{% if w.elimination %}{{ _("Elimination") }}{% elif w.weight is not none %}{{ g(w.weight) }}%{% endif %}</span>
+            <span role="cell" class="is-num{{ ' is-warning' if w.passed is sameas false }}">{% if w.elimination %}{{ _("Passed") if w.passed else ('' if w.passed is none else _("Failed")) }}{% elif w.grade is not none %}{{ g(w.grade) }}{% endif %}</span>{% endif %}
+            <span role="cell">{% for m in w.milestones %}{{ (m.date|short_day) if m.date else _('no date') }}{% if m.title != w.name %} {{ m.title }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+            {% if role == 'teach' %}<span role="cell">{{ ns.plans | map(attribute='title') | join(', ') }}</span>{% endif %}
+            <span class="cd-table-more">{{ action_menu([{'href': '/settings/academic/milestone/new?discipline=' ~ enc ~ '&way=' ~ w.id, 'icon': 'plus', 'label': _('Add an event or task'), 'modal': true}, {'href': '/settings/academic/grades?discipline=' ~ enc, 'icon': 'award', 'label': _('Grades'), 'modal': true}], _('Actions for %(what)s', what=w.name)) }}</span>
+            <a class="uni-line-open" href="/settings/academic/evaluation/{{ w.id }}/edit?discipline={{ enc }}" data-modal aria-label="{{ _('Edit') }}: {{ w.name }}"></a>
+        </div>
+        {% endfor %}
+        {% if role != 'teach' %}
+        <div class="cd-table-row uni-row-opens uni-total-row" role="row">
+            <span role="cell">{{ _("Final grade") }}</span>
+            <span role="cell">{{ _("Passing grade %(a)s", a=(g(passing))) }}</span>
+            <span role="cell" class="is-num"></span>
+            <span role="cell" class="is-num{{ ' is-warning' if st.passed is sameas false }}">{% if st.final is not none %}{{ g(st.final) }}{% elif st.so_far is not none %}{{ g(st.so_far) }}{% endif %}</span>
+            <span role="cell">{% if st.final is not none %}{% if st.passed is sameas false %}{{ _("not passed") }}{% endif %}{% elif st.so_far is not none %}{{ _("so far, %(a)s of %(b)s graded", a=(st.graded), b=(st.weighted)) }}{% else %}<span class="text-muted">{{ _("No grades yet") }}</span>{% endif %}</span>
+            <span class="cd-table-more"></span>
+            <a class="uni-line-open" href="/settings/academic/grades?discipline={{ enc }}" data-modal aria-label="{{ _("Edit the grades") }}"></a>
+        </div>
+        {% endif %}
+    </div>
+    {% for w in st.warnings %}<p class="uni-plan-sum is-warning">{{ w }}</p>{% endfor %}
+    {% endif %}
 </section>
 
 <section class="uni-sec">
-    <h2 class="uni-sec-title">{{ _("Examination") }}</h2>
-    {% call line('Attendance', '/settings/academic/attendance/' ~ enc, 'Edit the absences allowed') %}
-        {% for a in attendance %}<span class="uni-line-row{{ ' is-over' if a.over }}">{{ a.label|tr }}s:
-            {% if a.limit is not none %}{{ a.missed }} {{ _("missed of") }} {{ a.limit }} {{ _("allowed") }}{% if a.percent is not none and a.number is none %} ({{ g(a.percent) }}%){% endif %}{% else %}{{ a.missed }} {{ _("missed, no limit set") }}{% endif %}</span>
-        {% else %}<span class="text-muted">{{ _("Choose what the course has first") }}</span>{% endfor %}
-    {% endcall %}
-    {% call line('Grade', '/settings/academic/grades?discipline=' ~ enc, 'Edit the grades') %}
-        {% if st.final is not none %}<b>{{ g(st.final) }}</b>{% if st.passed is sameas false %} <span class="text-muted">{{ _("not passed") }}</span>{% endif %}
-        {% elif st.so_far is not none %}{{ g(st.so_far) }} <span class="text-muted">{{ _("so far, %(a)s of %(b)s graded", a=(st.graded), b=(st.weighted)) }}</span>
-        {% else %}<span class="text-muted">{{ _("No grades yet") }}</span>{% endif %}
-        <small class="uni-line-sub">{{ _("Passing grade %(a)s", a=(g(passing))) }}</small>
-        {% for w in st.warnings %}<small class="uni-line-sub is-warning">{{ w }}</small>{% endfor %}
-    {% endcall %}
-    {% for w in st.ways %}
-    {% call line(w.name, '/settings/academic/evaluation/' ~ w.id ~ '/edit?discipline=' ~ enc, 'Edit ' ~ w.name, items=[{'href': '/settings/academic/milestone/new?discipline=' ~ enc ~ '&way=' ~ w.id, 'icon': 'plus', 'label': _('Add an event or task'), 'modal': true}, {'href': '/settings/academic/grades?discipline=' ~ enc, 'icon': 'award', 'label': _('Grades'), 'modal': true}]) %}
-        <span class="uni-line-row">{% if w.elimination %}{{ _("Elimination") }}{% elif w.weight is not none %}{{ g(w.weight) }}{{ _("% of the grade") }}{% else %}{{ _("No weight") }}{% endif %}{% if w.form %}, {{ w.form|lower }}{% endif %}</span>
-        {% if w.elimination %}<small class="uni-line-sub">{% if w.passed %}{{ _("Passed") }}{% else %}{{ _("Failed") }}{% endif %}</small>
-        {% elif w.grade is not none %}<small class="uni-line-sub">{{ _("Grade") }} {{ g(w.grade) }}{{ _(", at least") }} {{ g(w.minimum) }} {{ _("to pass") }}{% if w.passed is sameas false %}{{ _(": not passed") }}{% endif %}</small>{% endif %}
-        {% for sub in w.subs %}<small class="uni-line-sub">{{ sub.name }}{% if sub.weight is not none %}, {{ g(sub.weight) }}%{% endif %}{% if sub.grade is not none %}, {{ g(sub.grade) }}{% endif %}</small>{% endfor %}
-        {% for m in w.milestones %}<small class="uni-line-sub"><a href="/settings/academic/milestone/{{ m.uid }}/edit" data-modal>{{ m.title }}</a>, {{ (m.date|short_day) if m.date else 'no date' }}</small>{% endfor %}
-        {% for n in w.linked_notes %}<small class="uni-line-sub">{{ icon('file-text', 'icon-sm') }} <a href="/notebook/{{ n.uid }}">{{ n.title or 'Untitled' }}</a></small>{% endfor %}
-    {% endcall %}
-    {% endfor %}
-    {{ add_line('/settings/academic/evaluation/new?discipline=' ~ enc, 'Add a way of evaluating') }}
-</section>
-
-<section class="uni-sec">
-    <h2 class="uni-sec-title">{{ _("Bibliography") }}</h2>
-    {% for r in readings %}
-    {% call line(r.category_label, '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'Open the book', items=[
-        {'href': '/settings/academic/reading/' ~ r.task_uid ~ '/edit', 'icon': 'edit', 'label': _('Edit'), 'modal': true},
-        {'form_action': '/settings/academic/reading/' ~ r.task_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': _('Remove from the course'), 'danger': true}]) %}
-        {% if r.citation_id %}<a href="/plack?open={{ r.citation_id|urlencode }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}{% if r.author %}<small class="uni-line-sub">{{ r.author }}{% if r.locator %}, {{ r.locator }}{% endif %}</small>{% elif r.locator %}<small class="uni-line-sub">{{ r.locator }}</small>{% endif %}
-    {% endcall %}
-    {% endfor %}
-    {{ add_line('/settings/academic/reading/new?discipline=' ~ enc, 'Add a book') }}
+    <h2 class="uni-sec-title uni-sec-title-nav"><span>{{ _("Bibliography") }}</span>
+        <span class="uni-sec-nav"><a class="icon-btn" href="/settings/academic/reading/new?discipline={{ enc }}" data-modal aria-label="{{ _("Add a book") }}" title="{{ _("Add a book") }}">{{ icon('plus', 'icon-sm') }}</a></span></h2>
+    {# the course's books as a table in the one table look (components.md K14); a row opens the reference, its ⋯ opens the book or removes it #}
+    {% if readings %}
+    <div class="cd-table uni-books-table" role="table">
+        <div class="cd-table-head" role="row"><span role="columnheader">{{ _("Title") }}</span><span role="columnheader">{{ _("Author") }}</span><span role="columnheader">{{ _("Where") }}</span><span role="columnheader">{{ _("Kind") }}</span><span></span></div>
+        {% for r in readings %}
+        <div class="cd-table-row uni-row-opens" role="row">
+            <span role="cell" title="{{ r.title }}">{{ r.title }}</span>
+            <span role="cell">{{ r.author or '' }}</span>
+            <span role="cell">{{ r.locator or '' }}</span>
+            <span role="cell">{{ r.category_label|tr }}</span>
+            <span class="cd-table-more">{{ action_menu(([{'href': '/plack?open=' ~ (r.citation_id|urlencode), 'icon': 'book-open', 'label': _('Open in the library')}] if r.citation_id else []) + [{'form_action': '/settings/academic/reading/' ~ r.task_uid ~ '/delete?discipline=' ~ enc, 'icon': 'trash', 'label': _('Remove from the course'), 'danger': true}], _('Actions for %(what)s', what=r.title)) }}</span>
+            <a class="uni-line-open" href="/settings/academic/reading/{{ r.task_uid }}/edit" data-modal aria-label="{{ _('Edit') }}: {{ r.title }}"></a>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    {{ empty_state('No books yet', 'book-open', none, 'compact') }}
+    {% endif %}
 </section>
 
 {% if texign_on %}
 <section class="uni-sec">
-    <h2 class="uni-sec-title">{{ _("Semester book") }}</h2>
+    <h2 class="uni-sec-title">{{ _("Period book") }}</h2>
     <div class="uni-line"><span class="uni-line-label">{{ _("Notes of the course") }}</span>
         <div class="uni-line-value">{% if book_notes %}{{ book_notes }} {{ _("note") }}{{ '' if book_notes == 1 else 's' }} {{ _("carry this course's tag, bound by title into one PDF with a bibliography") }}{% else %}<span class="text-muted">{{ _("Tag notes with %(a)s to bind them into a book", a=(d.name)) }}</span>{% endif %}</div>
         <div class="uni-line-actions"><form method="post" action="/university/disciplines/{{ enc }}/book"><button type="submit" class="btn btn-secondary"{% if not book_notes %} disabled{% endif %}>{{ icon('file-text', 'icon-sm') }} {{ _("Build the book") }}</button></form></div>
@@ -97,5 +246,6 @@
     <h2 class="uni-sec-title">{{ _("Other notes") }}</h2>
     {% call line('Summary', '/settings/academic/discipline/' ~ enc ~ '/edit', 'Open the discipline') %}{% if notes_text %}<span class="uni-line-text">{{ notes_text }}</span>{% else %}<span class="text-muted">{{ _("Whatever did not make the cut but is good to know without searching for the file") }}</span>{% endif %}{% endcall %}
 </section>
+{% endif %}
 </div>
 {% endblock %}

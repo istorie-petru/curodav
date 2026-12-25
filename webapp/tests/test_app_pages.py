@@ -29,16 +29,16 @@ def _tabs(page: str) -> list[str]:
 
 
 def test_the_sidebar_follows_the_order_and_the_apps_chosen(client):
-    assert _tabs(client.get("/").text)[:5] == ["dashboard", "calendar", "tasks", "explorer", "notebook"]
-    apps = [{"key": "dashboard", "shown": False}, {"key": "feeds", "shown": True}, {"key": "tasks", "shown": False}, {"key": "nonsense"}]
+    assert _tabs(client.get("/").text)[:5] == ["dashboard", "calendar", "tasks", "notebook", "contacts"]
+    apps = [{"key": "dashboard", "shown": False}, {"key": "contacts", "shown": True}, {"key": "tasks", "shown": False}, {"key": "nonsense"}]
     saved = client.post("/settings/appearance/sidebar", json={"apps": apps}).json()["apps"]
     assert saved[0] == {"key": "dashboard", "shown": True} and all(a["key"] != "nonsense" for a in saved)  # Home always shows
     tabs = _tabs(client.get("/").text)
-    assert tabs[:2] == ["dashboard", "feeds"] and "tasks" not in tabs and "calendar" in tabs  # an app the list leaves out keeps showing
+    assert tabs[:2] == ["dashboard", "contacts"] and "tasks" not in tabs and "calendar" in tabs  # an app the list leaves out keeps showing
     client.post("/settings/appearance/sidebar", json={"apps": [{"key": "spaces", "shown": False}]})
     with _conn(client) as conn:
         assert next(a for a in sidebar_apps.layout(conn) if a["key"] == "spaces")["shown"] is False
-    assert "Sidebar" in client.get("/settings/appearance").text and 'data-key="feeds"' in client.get("/settings/appearance").text
+    assert "Sidebar" in client.get("/settings/appearance").text and 'data-key="contacts"' in client.get("/settings/appearance").text
     client.post("/settings/appearance/sidebar/reset")
     assert _tabs(client.get("/").text)[:3] == ["dashboard", "calendar", "tasks"]
     assert client.post("/settings/appearance/sidebar", json={"apps": []}).status_code == 400
@@ -81,26 +81,11 @@ def test_a_moved_file_keeps_to_the_kinds(client):
         assert explorer_files.copy(conn, "Collections/Notes/cat.png", "Collections/Notes/Documents") == "Collections/Notes/Documents/cat.png"  # α takes any file
 
 
-def test_the_feeds_page_and_an_article_window(client):
-    with _conn(client) as conn:
-        conn.execute("INSERT INTO feed_sources (uid, url, site_url, title, keyword, importance, keep_limit, etag, last_modified, last_fetch, next_fetch, "
-                     "interval_min, failures, last_error, created_at, deleted_at) VALUES ('s1', 'https://x.example/feed', '', 'History Today', '', 'medium', "
-                     "200, '', '', '', '2099-01-01', 60, 0, '', '2026-12-01', '')")
-        conn.execute("INSERT INTO feed_items (uid, source_uid, guid, title, link, author, published, summary, is_read, starred, fetched_at) VALUES "
-                     "('i1', 's1', 'g1', 'Archives open', 'https://x.example/a', 'Ana', '2026-12-09T10:00:00Z', 'First lines.', 0, 0, '2026-12-09')")
-        conn.commit()
-    page = client.get("/feeds").text
-    assert "Archives open" in page and 'href="/feeds/article/i1" data-modal' in page and "History Today" in page
-    window = client.get("/feeds/article/i1").text
-    assert "First lines." in window and "Read on the site" in window
-    assert "Archives open" not in client.get("/feeds").text  # opened: read, so out of Unread
-    assert "Archives open" in client.get("/feeds", params={"show": "all"}).text
-    assert client.post("/feeds/article/i1", data={"starred": "1"}, headers={"X-Requested-With": "fetch"}).json()["starred"] is True
-    assert "Archives open" in client.get("/feeds", params={"show": "starred"}).text
-    client.post("/feeds/article/i1", data={"read": "0"})
-    assert client.post("/feeds/read-all", headers={"X-Requested-With": "fetch"}).json()["marked"] == 1
-    assert client.get("/feeds/article/nope").status_code == 404
-
+def test_the_old_feeds_addresses_open_pineart(client):  # Feeds moved into Pineart (István 2026-12-24)
+    where = lambda url: client.get(url, follow_redirects=False).headers["location"]
+    assert where("/feeds") == "/pineart#/articles" and where("/feeds?show=starred") == "/pineart#/articles/saved"
+    assert where("/feeds?show=links") == "/pineart#/bookmarks" and where("/feeds/article/i1") == "/pineart#/articles/all"
+    assert where("/settings/feeds") == "/settings/web-apps/pineart#feeds"
 
 def test_the_notebook_page_opens_notes_in_their_window(client):
     with _conn(client) as conn:
@@ -164,24 +149,15 @@ def test_curodav_offers_home_to_a_device_by_itself(client, monkeypatch):
             st.share_home(conn, "STRANGER")  # only a paired device
 
 
-def _all_apps(page: str) -> str:
-    return tag(page, "cd-all-apps").inner
-
-
-def test_the_sidebar_holds_the_pinned_apps_and_all_apps_holds_every_one(client):
-    """Layout audit 2026-12-11, option B: a few apps are pinned at first; "All apps" lists every app that is on, grouped. It has no
-    pins: pinning is done in Settings, Appearance, Sidebar (István 2026-12-11)."""
+def test_the_sidebar_holds_every_app_and_there_is_no_all_apps(client):
+    """István 2026-12-24: every app that is on sits in the sidebar on its own colour, the spaces under them; no All apps, no pins.
+    The web apps (Plack's parts, Sound, Pineart, Captures) are opened from the profile menu."""
     page = client.get("/").text
-    assert set(_tabs(page)) == set(sidebar_apps.DEFAULT_PINNED) - {"spaces"}
-    panel = _all_apps(page)
-    for app in sidebar_apps.APPS:
-        if app.key != "spaces":
-            assert f'href="{app.href}"' in panel, app.key
-    assert "data-pin-key" not in panel and client.post("/settings/appearance/sidebar/pin", json={"key": "feeds"}).status_code in (404, 405)
-    with _conn(client) as conn:
-        assert ["Plan", "Write", "Collect", "Life and study"] == [g["title"] for g in sidebar_apps.grouped(sidebar_apps.layout(conn))]
+    expected = [a.key for a in map(sidebar_apps.BY_KEY.get, sidebar_apps.ORDER) if a.key != "spaces" and (not a.module or modules.is_enabled(a.module))]
+    assert _tabs(page) == expected and 'class="app-square cd-app-color" data-app="calendar"' in page
+    assert "cd-all-apps" not in page and "data-all-apps" not in page
+    assert client.post("/settings/appearance/sidebar/pin", json={"key": "contacts", "shown": True}).status_code in (404, 405)
+    for key in sidebar_apps.WEB_APPS:
+        assert f'data-tab="{key}"' not in page
+    assert "contacts" in _tabs(client.get("/contacts").text)
 
-
-def test_the_app_you_are_in_shows_in_the_sidebar_even_unpinned(client):
-    assert "feeds" not in _tabs(client.get("/").text)
-    assert "feeds" in _tabs(client.get("/feeds").text)

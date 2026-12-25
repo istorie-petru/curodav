@@ -353,7 +353,7 @@ def reader_response(request: Request, conn, uid: str, edition: str = "", page: i
             **_reader_settings(conn), "position": book_reader.position(conn, uid), "annotations": book_annotations.listing(conn, uid),
             "bookmarks": book_bookmarks.listing(conn, uid), "start_page": max(0, page),
             "cited_by": db.list_entries_citing(conn, uid), "notes_citing": db.list_notes_citing(conn, uid), "reference": citation_formats.bibliography(c), "footnote": citation_formats.footnote(c),
-            "pane": pane, "plack": plack, "hide_tabbar": pane or plack, "citation": {"uid": uid, "title": c["title"], "type": c["type"], "year": c.get("year") or "",
+            "pane": pane, "plack": plack, "plack_part": plack_web.part_of(c.get("type")), "hide_tabbar": pane or plack, "citation": {"uid": uid, "title": c["title"], "type": c["type"], "year": c.get("year") or "",
                                                             "authors": c.get("authors") or [], "display": db.format_citation_display(c)} if pane else None,
             **({**frame, "active_tab": "explorer"} if frame else {}),
         })

@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
+from . import outside
 from .log import get_logger
 
 log = get_logger("media")
@@ -59,9 +60,13 @@ def _fetch(url: str, data: bytes | None = None, headers: dict[str, str] | None =
     request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (fixed https hosts only)
-            return response.read(MAX_COVER_BYTES + 1)
+            body = response.read(MAX_COVER_BYTES + 1)
+        outside.record(url, True)
+        return body
     except Exception as exc:  # network, TLS, HTTP status: all mean "not reachable now"
         status = getattr(exc, "code", None)
+        if outside.counts_as_down(status if isinstance(status, int) else None):
+            outside.record(url, False, str(exc))
         wait = str((getattr(exc, "headers", None) or {}).get("Retry-After") or "")
         raise LookupError_(str(exc), status if isinstance(status, int) else None, float(wait) if wait.isdigit() else 0) from exc
 

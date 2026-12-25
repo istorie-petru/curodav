@@ -67,6 +67,17 @@ def profile(conn=Depends(get_db), token=Depends(require_token)):
     return {**user_profile.get(conn), **account_look(conn), "language": i18n.interface_language(conn)}
 
 
+@router.get("/apps", response_model=organiser.Apps, operation_id="apps")
+def apps(conn=Depends(get_db), token=Depends(require_token)):
+    """The hub's "All apps" (sidebar_apps.grouped), so an app that runs on its own can show the same panel. Names and headings are the
+    English keys of the catalogs: the app translates them into its own reader's language."""
+    from .. import modules, sidebar_apps
+
+    groups = sidebar_apps.grouped(sidebar_apps.layout(conn, modules.is_enabled))
+    return {"groups": [{"title": g["title"], "apps": [{"key": a["key"], "name": a["name"], "icon": a["icon"], "href": a["href"]} for a in g["apps"]]}
+                       for g in groups]}
+
+
 @router.get("/profile/{kind}", operation_id="profilePicture", **api_contract.binary("image/jpeg"))
 def profile_picture(kind: str, conn=Depends(get_db), token=Depends(require_token)):
     """`avatar` or `banner`; the caller adds `?v=` with the version from /profile to cache it."""

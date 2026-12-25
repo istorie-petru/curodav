@@ -72,7 +72,7 @@ def test_real_files_are_linked_locally_and_copied_on_a_server(monkeypatch, tmp_p
     music_dir.mkdir()
     (music_dir / "a.flac").write_bytes(b"fLaC")
     monkeypatch.setenv("CC_MUSIC_DIR", str(music_dir))
-    monkeypatch.setenv("CC_MODULES", "notebook,library,finance")
+    monkeypatch.setenv("CC_MODULES", "notebook,library,finance,pineart")
     with _client(monkeypatch, tmp_path):
         with db.connect(tmp_path / "c.sqlite") as conn:
             files_tree.sync(conn)

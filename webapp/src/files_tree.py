@@ -430,7 +430,7 @@ def plan(conn: sqlite3.Connection) -> list[Entry]:
     out: list[Entry] = []
     if modules.is_enabled("library"):
         out += _library(conn, names)
-    if modules.is_enabled("library"):
+    if modules.is_enabled("pineart"):
         out += _pictures(conn, names)
     out += _links(conn)
     return out
@@ -702,8 +702,11 @@ def start_scheduler(db_path) -> "threading.Event":
         if stop.wait(17):
             notes_files.stop()
             return
+        from . import heartbeat
+
         seen = None
         while True:
+            heartbeat.beat("files tree", 300)  # a pass over a big library can take minutes
             try:
                 with db.connect(db_path, reuse_schema=True) as conn:
                     now = _signature(conn)
@@ -718,6 +721,7 @@ def start_scheduler(db_path) -> "threading.Event":
             except Exception:
                 logger.exception("File tree sync failed")
             if stop.wait(INTERVAL):
+                heartbeat.forget("files tree")
                 notes_files.stop()
                 return
 

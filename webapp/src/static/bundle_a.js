@@ -284,8 +284,8 @@ try {
   // sidebars are drawers over the page, and nothing beside them moves.
   var TOGGLES = [
     { button: "[data-sidebar-toggle]", wide: 721, follow: "main > :not(.page-header-region):not(script), .page-header-region > .page-header-rows" },
-    { button: "body.cap [data-drawer]", wide: 901, follow: ".cap-main" },
-    { button: "[data-pa-side]", wide: 641, follow: "body > main#app" },
+    { button: "body.cap [data-drawer]", wide: 721, follow: ".cap-main" },
+    { button: "[data-pa-side]", wide: 721, follow: "body > main#app" },
   ];
 
   function still() { return reduced.matches || !Element.prototype.animate; }

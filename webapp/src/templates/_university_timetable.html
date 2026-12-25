@@ -14,7 +14,7 @@
                 {% for c in d.cells %}<a class="uni-hour" href="{{ c.url }}" data-modal aria-label="{{ c.label|tr }}" title="{{ c.label|tr }}" data-style="top:{{ (c.top / schedule.height * 100)|round(3) }}%; height:{{ (schedule.cell_height / schedule.height * 100)|round(3) }}%"></a>{% endfor %}
                 {% for b in d.blocks %}
                 <a class="week-event uni-class cal-{{ b.color }}{% if b.diagonal %} uni-diag uni-diag-{{ b.diagonal }}{% endif %}" href="{{ b.url }}"{% if b.modal %} data-modal{% endif %}
-                   title="{{ b.discipline }}, {{ b.kind_label|lower }} {{ b.start }} to {{ b.end }}{% if b.room %}, {{ b.room }}{% endif %}{% if b.weeks != 'all' %}, {{ b.weeks }} weeks{% endif %}"
+                   title="{{ b.discipline }}{% if b.teach %} ({{ _("you teach it") }}){% endif %}, {{ b.kind_label|lower }} {{ b.start }} to {{ b.end }}{% if b.room %}, {{ b.room }}{% endif %}{% if b.weeks != 'all' %}, {{ b.weeks }} weeks{% endif %}"
                    data-style="top:{{ (b.top / schedule.height * 100)|round(3) }}%; height:{{ (b.height / schedule.height * 100)|round(3) }}%; left:{{ b.left }}%; width:{{ b.width }}%;">
                     <span class="we-name">{{ b.short }}</span><span class="we-room">{{ b.start }}{% if b.room %} {{ b.room }}{% endif %}</span>
                 </a>

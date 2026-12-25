@@ -92,7 +92,7 @@ def export_context(conn) -> dict:
         semester = university_plan.current_semester(conn)
         if semester:
             names = [d["name"] for d in university_plan.disciplines(conn, semester)]
-            university_items = [{"uid": "university", "name": "Academic semester", "preview": f"Includes: {semester['name']} with {len(names)} disciplines"},
+            university_items = [{"uid": "university", "name": "Academic period", "preview": f"Includes: {semester['name']} with {len(names)} disciplines"},
                                 *({"uid": f"university:{n}", "name": f"Academic: {n}", "preview": f"Includes: the timetable, topics, exams and readings of {n}"} for n in names)]
     from .. import data_health
 
@@ -303,7 +303,7 @@ def download_selective(
 
         semester = university_plan.current_semester(conn) if modules.is_enabled("academic") else None
         if not semester:
-            return _redirect_with_error("/settings", "There is no semester to export.")
+            return _redirect_with_error("/settings", "There is no period to export.")
         try:
             filename, text = university_plan.export_file(conn, semester, "semester" if data_type == "university" else "discipline:" + data_type.split(":", 1)[1])
         except university_plan.PlanError as exc:

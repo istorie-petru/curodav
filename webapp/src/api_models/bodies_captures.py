@@ -5,14 +5,7 @@ from typing import Literal
 from pydantic import Field
 
 from ..api_contract import Body, Number, NumberOrText, WholeOrText
-from .bodies import Flag, Text, Texts, UidsBody
-
-
-class SignInBody(Body):
-    username: str
-    password: str
-    code: Text = Field(None, description="with two-step on")
-    device: Text = None
+from .bodies import Flag, SignInBody, Text, Texts, UidsBody  # noqa: F401  SignInBody is the kit's, every app's phone sign-in
 
 
 class CapturesRulesBody(Body):

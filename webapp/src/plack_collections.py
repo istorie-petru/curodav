@@ -92,6 +92,7 @@ def listing(conn: sqlite3.Connection, items: list[dict[str, Any]]) -> list[dict[
         rules = json.loads(c["rules_json"]) if c["rules_json"] else None
         entries = matching(items, rules) if rules else [u for u in c["entries"] if u in known]
         out.append({"uid": c["uid"], "name": c["name"], "description": c["description"], "icon": c.get("icon") or "", "rules": rules, "entries": entries,
+                    "created_at": c.get("created_at") or "",  # the sidebar shows the five newest
                     "picture": f"/api/v1/media/collections/{c['uid']}/picture?v={c['picture_at']}" if c["has_picture"] else ""})
     return out
 

@@ -192,9 +192,9 @@ def _entries(path: Path) -> list[Path]:
         return []
 
 
-# The folders of the applications' own views (the Notebook's folders, Library, Music, Pictures, Feeds, Contacts, Finance, Accounts):
+# The folders of the applications' own views (the Notebook's folders, Library, Music, Pictures, Contacts, Finance, Accounts):
 # they open from the sidebar and are not part of the file tree.
-APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures", "feeds"})
+APP_FOLDERS = frozenset({"notebook", "journal", "terms", "templates", "pinned", "recent", "library", "contacts", "finance", "vault", "music", "pictures"})
 APP_TABS = {"journal": "notebook", "terms": "notebook", "templates": "notebook", "pinned": "notebook", "recent": "notebook", "lib": "library",
             "vault": "accounts"}
 

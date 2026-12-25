@@ -27,19 +27,21 @@ def test_every_teaching_view_opens(client):
         t.create(conn, "unit", {"title": "Rome"}, parent=course["uid"], terms={"keywords": ["empire"]})
         t.create(conn, "evaluation", {"title": "Test"}, parent=course["uid"])
         t.create(conn, "reading", {"title": "Manual"}, parent=course["uid"])
-        student = t.add_student(conn, course["uid"], "Andrei")
+        t.create(conn, "student", {"name": "Andrei"}, parent=course["uid"])  # a record from before the student list went
         t.new_plan(conn, "Cold War", tag_names=["History"])
     for url in ("/teaching", "/teaching?q=hist", "/settings/teaching",
-                f"/teaching/courses/{course['uid']}", f"/teaching/courses/{course['uid']}?view=calendar&month=2027-01", f"/teaching/courses/{course['uid']}?view=students",
-                f"/teaching/students/{student['uid']}"):
+                f"/teaching/courses/{course['uid']}", f"/teaching/courses/{course['uid']}?view=calendar&month=2027-01"):
         assert client.get(url).status_code == 200, url
     assert client.get("/teaching?view=exams").headers["location"] == "/documents"
     assert client.get("/teaching?view=plans").headers["location"] == "/teaching"  # lesson plans are plain notes
     assert client.get("/teaching?view=questions").headers["location"] == "/teaching"  # the question bank is retired
     page = client.get(f"/teaching/courses/{course['uid']}").text
     assert "Timetable" in page and "Syllabus" in page and "Examination" in page and "Bibliography" in page and "Andrei" not in page
-    assert "Andrei" in client.get(f"/teaching/courses/{course['uid']}?view=students").text and "Calendar" in client.get(f"/teaching/courses/{course['uid']}?view=calendar").text
-    assert client.get(f"/teaching/courses/{course['uid']}/students").status_code == 303
+    assert "Calendar" in client.get(f"/teaching/courses/{course['uid']}?view=calendar").text
+    # No student list (István 2026-12-23): no tab, no names, and an old link lands on the class.
+    assert "Andrei" not in client.get(f"/teaching/courses/{course['uid']}?view=students").text and "view=students" not in page
+    assert client.get(f"/teaching/courses/{course['uid']}/students").headers["location"] == f"/teaching/courses/{course['uid']}"
+    assert "Andrei" not in client.get("/teaching").text
     assert "Next lesson" in client.get("/teaching").text
     assert client.get(f"/teaching/courses/{course['uid']}/pack.pdf").content.startswith(b"%PDF")
 
@@ -157,44 +159,36 @@ def test_each_part_of_a_class_opens_in_a_window_and_saves_from_it(client):
     course = made.json()["uid"]
     assert made.json()["save_url"] == f"/teaching/courses/{course}/parts/course"
     for kind, data in (("slot", {"weekday": "Tuesday", "start": "09:00", "end": "09:50", "weeks": "odd weeks", "room": "4"}), ("unit", {"title": "Dacia", "keywords": "dacians, romans"}),
-                       ("evaluation", {"title": "Test", "date": "2027-01-12", "start": "09:00", "exam": ""}), ("reading", {"title": "Atlas", "category": "Recommended"}),
-                       ("student", {"name": "Ioana"})):
+                       ("evaluation", {"title": "Test", "date": "2027-01-12", "start": "09:00", "exam": ""}), ("reading", {"title": "Atlas", "category": "Recommended"})):
         assert client.get(f"/teaching/courses/{course}/parts/{kind}/new").status_code == 200, kind
         r = client.post(f"/teaching/courses/{course}/parts/{kind}", data={"uid": "", **data}, headers=fetch)
         assert r.status_code == 201, (kind, r.text)
         assert client.get(r.json()["view_url"]).status_code == 200
     page = client.get(f"/teaching/courses/{course}").text
     assert "Tuesday" in page and "09:00 to 09:50" in page and "Dacia" in page and "dacians" in page and "Atlas" in page and "/parts/slot/new" in page
-    with _conn(client) as conn:
-        student = kit.list_records(conn, "teaching", "student", parent=course)[0]
-    assert student["class_name"] == "9th B"
-    assert client.get(f"/teaching/students/{student['uid']}").status_code == 200
-    edited = client.post(f"/teaching/courses/{course}/parts/student", data={"uid": student["uid"], "name": "Ioana Pop", "school": "CN"}, headers=fetch)
-    assert edited.status_code == 200 and "Ioana Pop" in client.get(f"/teaching/courses/{course}?view=students").text
+    assert client.get(f"/teaching/courses/{course}/parts/student/new").status_code == 404  # students are not kept
     bad = client.post(f"/teaching/courses/{course}/parts/slot", data={"uid": "", "weekday": "Monday", "start": "9am", "end": "10:00"}, headers=fetch)
     assert bad.status_code == 400 and bad.json()["field"] == "start"
     backwards = client.post(f"/teaching/courses/{course}/parts/slot", data={"uid": "", "weekday": "Monday", "start": "11:00", "end": "10:00"}, headers=fetch)
     assert backwards.status_code == 400
-    assert client.post(f"/teaching/courses/{course}/parts/student", data={"uid": "", "name": " "}, headers=fetch).status_code == 400
+    assert client.post(f"/teaching/courses/{course}/parts/student", data={"uid": "", "name": "Ioana"}, headers=fetch).status_code == 400
     assert client.post(f"/teaching/courses/{course}/parts/question", data={"uid": ""}, headers=fetch).status_code == 400
 
 
 def test_the_sidebar_shows_teaching_when_the_module_is_on(client):
     page = client.get("/teaching").text
-    assert 'href="/teaching" data-tab="teaching"' in page and 'class="tab-btn tab-btn-app active"' in page.split('data-tab="teaching"')[1][:60]
+    assert 'data-tab="teaching" class="tab-btn tab-btn-app active"' in page  # every app sits in the sidebar (István 2026-12-24)
 
 
-def test_several_students_are_added_one_per_line_and_known_names_are_skipped(client):
+def test_students_made_before_stay_in_the_database_but_no_window_or_import_opens_them(client):
     with _conn(client) as conn:
         course = t.new_course(conn, "History91A", "9th A")
-        t.add_student(conn, course["uid"], "Andrei Popa")
-    assert client.get(f"/teaching/courses/{course['uid']}/students/import").status_code == 200
-    r = client.post(f"/teaching/courses/{course['uid']}/students/import", data={"names": "Maria Ionescu\n\n  andrei popa \nIoana  Pop\nMaria Ionescu\n"})
-    assert r.status_code == 303 and "2%20students%20added" in r.headers["location"]
+        old = t.create(conn, "student", {"name": "Andrei Popa"}, parent=course["uid"])
+    assert client.get(f"/teaching/parts/{old['uid']}").status_code == 404
+    assert client.get(f"/teaching/students/{old['uid']}").status_code == 404
+    assert client.get(f"/teaching/courses/{course['uid']}/students/import").status_code in (404, 405)
     with _conn(client) as conn:
-        names = sorted(s["name"] for s in kit.list_records(conn, "teaching", "student", parent=course["uid"]))
-        classes = {s["class_name"] for s in kit.list_records(conn, "teaching", "student", parent=course["uid"])}
-    assert names == ["Andrei Popa", "Ioana Pop", "Maria Ionescu"] and classes == {"9th A"}
+        assert [s["name"] for s in kit.list_records(conn, "teaching", "student", parent=course["uid"])] == ["Andrei Popa"]
 
 
 def test_an_examination_has_type_weight_eliminatory_lesson_plans_and_one_worksheet_design(client):

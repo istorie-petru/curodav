@@ -82,14 +82,14 @@ class TestSpacesTree:
         assert 'href="/groups/Uni" class="tab-btn tab-btn-space' in body
         assert "sidebar-tree-toggle" not in body
 
-    def test_every_tag_of_a_space_is_listed_under_it(self, conn):
+    def test_a_space_with_tags_has_no_chevron_and_no_tag_list(self, conn):
+        # István 2026-12-24: the spaces no longer open in the sidebar; their tags live on the space's page.
         _tag(conn, "CS101", "Uni")
         _tag(conn, "Art", "Uni")
         body = _page(conn)
-        assert "sidebar-tree-item has-children" in body
-        assert 'aria-label="Toggle Uni tags"' in body
-        assert 'href="/groups/Uni?tag=CS101" class="tab-btn tab-btn-child' in body
-        assert 'href="/groups/Uni?tag=Art" class="tab-btn tab-btn-child' in body
+        assert 'href="/groups/Uni" class="tab-btn tab-btn-space' in body
+        assert "sidebar-tree-toggle" not in body
+        assert "tab-btn-child" not in body
 
     def test_an_archived_tag_is_left_out(self, conn):
         _tag(conn, "Old", "Uni")

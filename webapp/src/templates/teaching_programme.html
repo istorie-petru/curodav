@@ -3,6 +3,7 @@
 {% from "_header_bar.html" import header_bar %}
 {% from "_teaching_rows.html" import uline, uadd %}
 {% from "_action_menu.html" import action_menu %}
+{% from "_empty_state.html" import empty_state %}
 {# A programme (István 2026-12-17): what is taught above the classes, at a grade level or for any grade (a club, an optional). Its units
    carry hours, competențe specifice and conținuturi; a class made from it copies them. Only a programme has a tag, a broad one. #}
 {% block title %}{{ tp.title }}{% endblock %}
@@ -51,7 +52,7 @@
     {% for c in pv.classes %}
     <a class="uni-line uni-line-opens teach-line-link" href="{{ c.url }}"><span class="uni-line-label">{{ c.year_title }}</span><span class="uni-line-value">{{ c.title }}{% if c.class_name %}<small class="uni-line-sub">{{ c.class_name }}</small>{% endif %}</span><span class="uni-line-actions"><span class="uni-line-chevron" aria-hidden="true">{{ icon('chevron-right', 'icon-sm') }}</span></span></a>
     {% else %}
-    <p class="teach-facts">{{ _("No class yet. A new school year makes classes from this programme.") }}</p>
+    {{ empty_state('No class yet', 'graduation-cap', 'A new school year makes classes from this programme.', 'compact') }}
     {% endfor %}
 </section>
 </div>
